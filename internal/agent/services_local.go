@@ -4,13 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/devservice"
+	"github.com/scm2342/magrathea/internal/sign"
 )
 
 // ListServices returns the services of this device with their local backends and their state (plan 61 §8).
@@ -74,22 +79,14 @@ func (l *localService) SetServiceBackend(ctx context.Context,
 	if !found {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("this device has no service "+m.GetName()))
 	}
-	a.backendsMu.Lock()
-	path := filepath.Join(a.opt.Dir, devservice.BackendsFile)
-	backends, err := devservice.ReadBackends(path)
-	if err == nil {
+	if err := a.updateBackends(m.GetName(), func(ports map[uint32]string) map[uint32]string {
 		if m.GetBackend() == "" {
-			delete(backends[m.GetName()], m.GetPort())
+			delete(ports, m.GetPort())
 		} else {
-			if backends[m.GetName()] == nil {
-				backends[m.GetName()] = map[uint32]string{}
-			}
-			backends[m.GetName()][m.GetPort()] = m.GetBackend()
+			ports[m.GetPort()] = m.GetBackend()
 		}
-		err = devservice.WriteBackends(path, backends)
-	}
-	a.backendsMu.Unlock()
-	if err != nil {
+		return ports
+	}); err != nil {
 		return nil, err
 	}
 	p, _ := peer(ctx)
@@ -99,6 +96,128 @@ func (l *localService) SetServiceBackend(ctx context.Context,
 		return nil, err
 	}
 	return connect.NewResponse(&localv1.SetServiceBackendResponse{}), nil
+}
+
+// updateBackends changes the local backends of the service name in the file of the backends; nil from f removes them.
+func (a *Agent) updateBackends(name string, f func(map[uint32]string) map[uint32]string) error {
+	a.backendsMu.Lock()
+	defer a.backendsMu.Unlock()
+	path := filepath.Join(a.opt.Dir, devservice.BackendsFile)
+	backends, err := devservice.ReadBackends(path)
+	if err != nil {
+		return err
+	}
+	ports := backends[name]
+	if ports == nil {
+		ports = map[uint32]string{}
+	}
+	if ports = f(ports); len(ports) == 0 {
+		delete(backends, name)
+	} else {
+		backends[name] = ports
+	}
+	return devservice.WriteBackends(path, backends)
+}
+
+// PublishService publishes or changes a service of this device (plan 61 §4.3, §8): the agent signs the request with
+// the device key (purpose service-request; only this code signs it) and sends it to a server node, which checks it
+// against the offer of the profile. After the request was applied, the given backends go into the file of the
+// backends; a port that stays keeps its backend, the backends of the other ports go. The consent as SetServiceBackend.
+func (l *localService) PublishService(ctx context.Context,
+	req *connect.Request[localv1.PublishServiceRequest]) (*connect.Response[localv1.PublishServiceResponse], error) {
+	a := l.a
+	if err := a.otherRight(ctx, actionServiceOther, req.Header().Get(InteractiveHeader) == "1"); err != nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	}
+	m := req.Msg
+	ports := slices.Sorted(slices.Values(m.GetPorts()))
+	ports = slices.Compact(ports)
+	for p, be := range m.GetBackends() {
+		if !slices.Contains(ports, p) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("a backend for port %d, which is not "+
+				"a port of the service", p))
+		}
+		if err := devservice.CheckBackend(be); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+	}
+	groups := slices.Compact(slices.Sorted(slices.Values(m.GetGroups())))
+	zone := slices.Compact(slices.Sorted(slices.Values(m.GetZoneNames())))
+	resp, err := a.sendServiceRequest(ctx, &signv1.DeviceServiceRequest{Name: m.GetName(), Ports: ports,
+		Groups: groups, ZoneNames: zone})
+	if err != nil {
+		return nil, err
+	}
+	if err := a.updateBackends(m.GetName(), func(old map[uint32]string) map[uint32]string {
+		maps.DeleteFunc(old, func(p uint32, _ string) bool { return !slices.Contains(ports, p) })
+		maps.Copy(old, m.GetBackends())
+		return old
+	}); err != nil {
+		return nil, err
+	}
+	p, _ := peer(ctx)
+	a.log.Info("a service published through the agent socket", "caller", p, "service", m.GetName(), "ports", ports,
+		"groups", groups, "zone_names", zone, "state", resp.GetState())
+	return connect.NewResponse(&localv1.PublishServiceResponse{ServiceId: resp.GetServiceId(),
+		State: resp.GetState()}), nil
+}
+
+// RemoveService removes a service of this device (plan 61 §4.3, §8) with a signed request, and its local backends.
+func (l *localService) RemoveService(ctx context.Context,
+	req *connect.Request[localv1.RemoveServiceRequest]) (*connect.Response[localv1.RemoveServiceResponse], error) {
+	a := l.a
+	if err := a.otherRight(ctx, actionServiceOther, req.Header().Get(InteractiveHeader) == "1"); err != nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	}
+	name := req.Msg.GetName()
+	if _, err := a.sendServiceRequest(ctx, &signv1.DeviceServiceRequest{Name: name, Remove: true}); err != nil {
+		return nil, err
+	}
+	if err := a.updateBackends(name, func(map[uint32]string) map[uint32]string { return nil }); err != nil {
+		return nil, err
+	}
+	p, _ := peer(ctx)
+	a.log.Info("a service removed through the agent socket", "caller", p, "service", name)
+	return connect.NewResponse(&localv1.RemoveServiceResponse{}), nil
+}
+
+// sendServiceRequest signs r with the device key and sends it to a server node. The time of each request is later
+// than the time of the last one (the state refuses an older or equal time: the replay).
+func (a *Agent) sendServiceRequest(ctx context.Context, r *signv1.DeviceServiceRequest) (*apiv1.RequestServiceResponse,
+	error) {
+	a.serviceReqMu.Lock()
+	defer a.serviceReqMu.Unlock()
+	a.mu.RLock()
+	if a.chain != nil {
+		r.NetworkId = a.chain.Current().GetNetworkId()
+	}
+	r.DeviceId = a.state.DeviceID
+	a.mu.RUnlock()
+	if r.DeviceId == "" {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this device is not enrolled"))
+	}
+	r.Version = 1
+	r.TimeMs = max(a.opt.Now().UnixMilli(), a.serviceReqMs+1)
+	signed, err := sign.SignMessage(sign.PurposeServiceRequest, r, a.signer())
+	if err != nil {
+		return nil, err
+	}
+	a.serviceReqMs = r.TimeMs
+	send := a.requestService
+	if send == nil {
+		send = func(ctx context.Context, signed *signv1.Signed) (*apiv1.RequestServiceResponse, error) {
+			var out *apiv1.RequestServiceResponse
+			err := a.newClient().agentCall(ctx, func(ctx context.Context, c apiv1connect.AgentServiceClient) error {
+				resp, err := c.RequestService(ctx, connect.NewRequest(&apiv1.RequestServiceRequest{Request: signed}))
+				if err == nil {
+					out = resp.Msg
+				}
+				return err
+			})
+			return out, err
+		}
+	}
+	return send(ctx, signed)
 }
 
 // otherRight checks that the caller is the user who joined the host, root or the user of the agent; another user

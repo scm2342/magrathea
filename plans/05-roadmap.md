@@ -659,15 +659,15 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] Plan 59 (c): the Gateway API in the operator; the VM test `k8s-names`. Done (2026-12-19, plan 59 §3.8).
   - [x] Plan 59 (d): the PROXY protocol in the generic forwarder (for the Kubernetes proxy and the services). Done
     (2026-12-19, plan 59 §5).
-  - [ ] Plan 61 (c): the request of a device (the freshness, R-08; the rate in the state, R-04) and the offers to a
-    profile. Use 2.
+  - [x] Plan 61 (c): the request of a device (the freshness, R-08; the rate in the state, R-04) and the offers to a
+    profile. Use 2. Done (2026-12-19, plan 61 §14); the admin commands of the offers and the approval are in step d.
   - [ ] Plan 61 (d): the admin frontends, the network document, the VM test `device-services`, the documentation of
     the servers.
   - [ ] Plan 60 (b) to (d): the attachments: the state, the frontends, the VM test, the documentation.
   - [ ] Plan 59 (e): the documentation with the recipe; the VM test `k8s-https`.
   - [ ] Plan 61 (e): use 3, the devices of users: the offers to groups, `own`, the lifetime, the consent with
     polkit (R-05), the pre-approval, the tray and the local web GUI.
-  - [ ] Plan 39: the lines of plan 61 §12 for A3, A5 and A6 (with plan 61 (c)).
+  - [x] Plan 39: the lines of plan 61 §12 for A3, A5 and A6 (with plan 61 (c)). Done (2026-12-19).
   - [ ] A security round before the tag, then the full check and the status.
 
 ## Designed, without a release (2026-12-04)

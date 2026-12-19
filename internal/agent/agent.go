@@ -195,6 +195,10 @@ type Agent struct {
 	keysErr          error                   // ADR-0062: the credentials of the unit can not be read
 	oldVoters        sync.Map                // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
 	testTargets      func([]target) []target // tests: changes the targets
+	serviceReqMu     sync.Mutex              // one request of a service at a time (services_local.go)
+	serviceReqMs     int64                   // the time of the last request of a service (later than each earlier one)
+	// requestService sends a signed request of a service to a server node (nil: a client of the agent; tests set it).
+	requestService func(ctx context.Context, signed *signv1.Signed) (*apiv1.RequestServiceResponse, error)
 	// rediscoveredAt: the last search for nodes with new keys (unix ms; rediscover).
 	rediscoveredAt atomic.Int64
 	// The agreement of a second node (ADR-0043). peers returns the other nodes of the manifest, peerBundle the

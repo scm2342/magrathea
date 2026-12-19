@@ -570,9 +570,9 @@ The CLI, the web GUI, the TUI and MCP have the same functions. The TUI runs each
 
 - **The commands of the host** are only in the CLI: `install`, `uninstall`, `up`, `down`, `service`, `agent`, `nebula`,
   `hooks`, `server`, `signer`, `edge`, `k8s operator`, `k8s proxy`, `gateway`, `wgbridge`, `services list`,
-  `services backend`, `services supervise`, `services run`, `backup verify`, `monitor serve`, `completion`, `licenses`,
-  `docs`, `help`, `version`, and the commands that start a frontend (`gui`, `tui`, `tray`, `mcp`). They change the host,
-  start a service, or print local information.
+  `services publish`, `services remove`, `services backend`, `services supervise`, `services run`, `backup verify`,
+  `monitor serve`, `completion`, `licenses`, `docs`, `help`, `version`, and the commands that start a frontend (`gui`,
+  `tui`, `tray`, `mcp`). They change the host, start a service, or print local information.
 - **The offline root key** stays on the machine of the admin: `root init`, `root pub`, `root sign`, `admin root set`
   and each command with `-root-key`. The web GUI shows the CLI command, and it does the part without the root key
   (`-root-detached`, or a network without an offline root).

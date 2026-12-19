@@ -20,6 +20,7 @@ release changes a control. It describes release 0.32, and §4 adds functions tha
 | IdP, SCIM client | the organization | – | the identities of the users (ADR-0053, ADR-0055) |
 | WireGuard bridge (release 0.50, plan 58, ADR-0090) | a device or a server node with a public WireGuard port; a second Nebula instance for the bridge identity | the configuration bundle of its agent (the peers, the rules; under the agreement of two nodes) | the WireGuard key of the bridge and the key of the bridge identity; the traffic of its peers in plain text between WireGuard and Nebula |
 | WireGuard peer | a device with a standard WireGuard client | the bridge (its public key in the configuration); an approver with `-approval admin` | its WireGuard key, without a protection of Magrathea; its configuration file (a private key when the frontend made it) |
+| Service of a device (release 0.51, plan 61, ADR-0093) | a Linux device (the host); the unit `magrathea-services` with its own user, one proxy process (Nebula in user space) for each service | the configuration bundle of its agent (the ports, the recorded key); the offer of the profile of the host in the state | the key of each service identity (encrypted with `services-key`; each process only its own key); the traffic of the service in plain text between Nebula and the local backend |
 
 The boundaries:
 
@@ -78,6 +79,11 @@ of plan 30, or the limits of the documentation).
   device; the reports are bounded and checked (S-35: the path reports before the batch; the posture size); the idle
   and confirmation limits (ADR-0059); revocation and the blocklist.
 - **Stays:** a device can lie in its own reports (posture, paths) about itself; the admin sees them as reports.
+- **Services of a device (release 0.51, plan 61 §12):** root on a host (or a person with its device key) publishes
+  services inside the offer of its profile, up to the quota and the rate of the state (10 applied requests in one hour),
+  and opens each local port of the host as a backend. It can not get a name outside the patterns of the offer without an
+  approver, a group outside the offer, or a name outside its subtree; a service identity is not in `any` and has no
+  signing key, so it can not reach a host or a server node that the policy does not admit or sign for a user.
 
 ### A4 – A user without a role
 
@@ -103,6 +109,8 @@ of plan 30, or the limits of the documentation).
   security alert; IDEA-0041). One owner on a network without a second owner can do high changes alone after a step-up
   (the documentation recommends two owners). The automatic backup (plan 44): two owners together can send the state,
   encrypted to their recipient, to their target after the waiting time; the notice and the audit make it visible.
+  Services of a device (plan 61 §12): an admin defines a service (high) and an offer (critical), but can not make a
+  host send a local port: the backend is a setting on the host.
 
 ### A6 – One compromised server node
 
@@ -132,6 +140,11 @@ of plan 30, or the limits of the documentation).
   own file (S-189), and the state machine compares the state after the change with the document. The public call
   `ListJoinDocuments` gives the required documents of the network while access requests are on (their texts are
   public then).
+- **Release 0.51 (plan 61 §12):** the key of a service identity and each request of a host to publish, change or
+  remove a service need a statement that the device key of the host signs; the state machine checks the signature,
+  the time (later than the last request, inside the clock window) and the offer. One node can refuse or delay
+  requests, but it can not set the key of a service, make a request of a device, or keep a request and submit it
+  later.
 
 ### A7 – A local attacker on a device
 
@@ -275,6 +288,7 @@ of plan 30, or the limits of the documentation).
 | Post-quantum backup keys (release 0.46, question 457; SR-2026-12-14) | A "store now, decrypt later" attacker: a copy of an encrypted backup now (A8, a thief of a file), a quantum computer later | With the gate `check/pq-backup` the network refuses X25519 recipients for a new setting; `backup show` warns about X25519 recipients from before; the backups use only the hybrid age recipients (ML-KEM-768 with X25519) | The backups from before the change of the recipients stay encrypted to X25519: the admin deletes the old copies; until all server nodes have the gate, the network accepts only X25519 recipients |
 | OpenBSD and FreeBSD (release 0.48, plan 57, ADR-0087) | A7a (another user of the host), a thief of the disk or of a copy of it, root, the user `_magrathea` of the agent | `magrathea service` runs the agent as `_magrathea` and Nebula as root (no capabilities on the BSDs), the agent socket only for root and the group `wheel` (also for the user who joined); the agent on OpenBSD runs with `pledge` and `unveil` (no `exec`, only its folders); Magrathea does not change pf (the mode `off`, question 442) and gives the zone to unbound only while the agent holds the stub port (S-181); the device keys are plain files (0600, `key_protection: none`); the signer of a server node has its wrapping key in a file of `_magrathea_signer`, the node reports `key_protection: file`, and the list of the nodes warns; no backup of the folder of the signer (S-364); the documented pf rules fail closed (base rules before the anchor; `magrathea nebula` stops without the interface group; S-362), and an exit node blocks the networks of the interfaces of the host (S-361); the children of the service end with it (S-371) | Root and a copy of the disk have the device keys and the keys of a server node (the documentation says to encrypt the disk); no `pledge` for the server and the signer, and no sandbox of the systemd units: only the users separate them, and the signer has access to the network (a weaker containment of A6 than on Linux); the user `_magrathea_server` writes the configuration of the root Nebula of a node (as `_magrathea` on a device; no path to code as root known; A-07 of SR-2026-12-15b); the pf rules of the host admin decide what the overlay can reach, and a server node has no hooks to load them again (not tested as a gateway, S-363); a violation of `pledge` ends the agent with SIGABRT, and only the log line of the service shows it |
 | The WireGuard bridge (release 0.50, plan 58, ADR-0090) | A3 (root on the bridge host, also its owner), A3 (root on an exit node), A1 (the WireGuard port), a thief of the key of a peer, A4 and A5 (peers, users with an offer), A6 (a server node: the peer table) | WireGuard accepts a packet of a peer only from its addresses; the agent drops each packet from `wg0` that does not go to the Nebula device of the bridge identity or to the DNS of the pools (no peer to the host, its local network or another peer); the bridge identity has its own certificate with only the pools and a group that the policy can not select, and only rules with `local_cidr` for each peer; the destination permits a peer only with `cidr` (Nebula checks the source against the certificate); the exit nodes have only the public ranges, and the WireGuard ranges are not public and do not overlap a route; the peer table is in the configuration bundle under the agreement of two nodes; unique keys, a blocklist of the keys, a quarantine of the addresses; the gate, the maximum lifetime, the quota, the approval of the offer and the risk classes; the host of a bridge is a service device, a device of an admin or a server node (behind the gate of ADR-0038); the `wg-quick` file only from parsed values (a fuzz target); the server nodes never make or see a private key of a peer, MCP never makes one, and the CLI writes the file with the mode 0600; new keys of a bridge on the request of an admin (high; the host makes them only while the bundle has its current keys) | Root on the bridge host reads the traffic of its peers and sends as them inside its pools; a stolen key of a peer works until the revocation or the end of the peer; the bridge is a single entry point; certificates of exit nodes from before the gate have `0.0.0.0/0` until their end; a private key that the CLI or the web GUI made is on the screen (the QR code) and in the file of the frontend host |
+| Services of a device (release 0.51, plan 61, ADR-0093) | A3 (root on the host), A5 (an admin: the offers), A6 (a server node: the requests and the keys), a compromised proxy process, a client that the policy admits | The gate `device_services` (critical to turn on); the offer of the profile limits the groups, the names in the zone, the number and the lifetime; a name outside the patterns of the offer waits for an approver (high, with the content that the approver saw); the requests and the keys need a statement of the device key, later than the last one, and at most 10 applied requests in one hour in the state; the quota counts the held addresses; a service identity has its own group `mg:device-service`, not in `any`, and no signing key; it follows its host and its offer; the backend only on `127.0.0.0/8` or `::1`; each proxy process gets only its own key and closes its file access with Landlock | The backend sees each connection from a loopback address: a program that trusts local connections trusts each admitted client (the warning of `publish` and `backend`, the documentation); a compromised proxy reads the traffic of its service and connects to the loopback addresses of the host; root on the host answers for its services |
 
 ## 5. The accepted risks (plan 30)
 

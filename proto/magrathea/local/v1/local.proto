@@ -63,6 +63,10 @@ service LocalAgentService {
   // Release 0.51 (plan 61 §8): the services of this device and their local backends.
   rpc ListServices(ListServicesRequest) returns (ListServicesResponse);
   rpc SetServiceBackend(SetServiceBackendRequest) returns (SetServiceBackendResponse);
+  // Release 0.51 (plan 61 §4.3, §8): publish, change or remove a service of this device. The agent signs the request
+  // with the device key and sends it to a server node; the state machine checks it against the offer.
+  rpc PublishService(PublishServiceRequest) returns (PublishServiceResponse);
+  rpc RemoveService(RemoveServiceRequest) returns (RemoveServiceResponse);
 }
 
 message ListServicesRequest {}
@@ -98,6 +102,25 @@ message SetServiceBackendRequest {
 }
 
 message SetServiceBackendResponse {}
+
+message PublishServiceRequest {
+  string name = 1; // the name of the service (a DNS label)
+  repeated uint32 ports = 2; // TCP ports
+  repeated string groups = 3; // the names of the groups of the audience (groups of the offer)
+  repeated string zone_names = 4; // names directly in the zone (a device of a profile)
+  map<uint32, string> backends = 5; // the local backend of a port (127.0.0.0/8 or ::1 with a port)
+}
+
+message PublishServiceResponse {
+  string service_id = 1;
+  string state = 2; // active, or pending (it waits for an approver)
+}
+
+message RemoveServiceRequest {
+  string name = 1;
+}
+
+message RemoveServiceResponse {}
 
 message GetCredentialKeyRequest {}
 

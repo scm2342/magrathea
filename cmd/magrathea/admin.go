@@ -2058,17 +2058,6 @@ func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	}
 }
 
-// splitList splits a list separated by commas; empty elements are removed.
-func splitList(s string) []string {
-	var out []string
-	for _, e := range strings.Split(s, ",") {
-		if e = strings.TrimSpace(e); e != "" {
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
 // reviewer returns the Confirm hook of the admin client (plans/19): it shows the review of each change set (risk
 // class, effects) and, in an interactive terminal (stdin and stdout), asks for a confirmation on stderr unless yes.
 // Without a terminal and without yes, it refuses (release 0.41, question 431): a script gives -yes; yesFlag: the

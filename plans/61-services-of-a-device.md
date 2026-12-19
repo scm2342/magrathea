@@ -365,6 +365,22 @@ the policy). It is the audience with the least access, so it can be a later step
   `service` and `service-other`, as `grant` and `grant-other`), the page `doc/admin/services.md`. Step b is complete;
   the commands `publish`, `stop`, `start`, `remove` and `allow` of §8 are in step e.
 - (c) The request of a device and the offers to a profile. Use 2.
+  Done (2026-12-19). The command `SERVICE_REQUEST` (66) with a `DeviceServiceRequest` that the device key signs
+  (purpose `service-request`); the agent call `RequestService` (the rate limit of `Renew` for each device); the table
+  `service_requests` (migration 80) with the time of the last request and the counter of the window; the operation
+  `ApproveService` (116, high) with the content that the approver saw (the ports, the groups, the names). The local
+  calls `PublishService` and `RemoveService` and the commands `magrathea services publish` and `services remove`; the
+  agent signs the purpose only in this code. Technical defaults, decided by the agent: only a device of a profile can
+  publish in this step (the devices of users in step e); the request names the groups by name, and the state machine
+  takes their IDs; each group must be in the offer, and a service of a profile needs at least one group; the rate is a
+  fixed window of one hour from the first request; a new service with a name directly in the zone outside the patterns
+  of the offer waits for an approver (also with `approval: none`), a change of an active service can not add such a
+  name (remove it and publish it again); the end of a service is the lifetime of the offer from its activation; a
+  service of a device counts only while the offer of its host exists, and only with the groups that the offer still
+  has; the undo of `ApproveService` is `RemoveService`; MCP can propose `ApproveService`; the agent gives each request
+  a time later than its last request; `publish` keeps the backends of the ports that stay; `-port` is a list with
+  `<port>=<backend>`; `publish` and `remove` need the same polkit actions as `backend`. The admin commands (the offers,
+  the approval) are in step d.
 - (d) The frontends of the admin functions, the network document, the VM test, the documentation of the servers.
 - (e) Use 3: the offers to groups, `own`, the lifetime, the consent, the pre-approval, the tray and the local web
   GUI; its tests and its documentation.

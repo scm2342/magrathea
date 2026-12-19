@@ -28,10 +28,14 @@ import (
 // `supervise`; it starts `run` for each service. The command is not `service`: that is the supervisor of a device
 // without systemd.
 func servicesCommand() *command {
-	c := group("services", leaf("list", servicesListMain), leaf("backend", servicesBackendMain),
+	c := group("services", leaf("list", servicesListMain), leaf("publish", servicesPublishMain),
+		leaf("remove", servicesRemoveMain), leaf("backend", servicesBackendMain),
 		leaf("supervise", servicesSuperviseMain), leaf("run", servicesRunMain))
-	c.usage = "usage: magrathea services list | backend <service> <port>=<backend> | supervise | run\n" +
+	c.usage = "usage: magrathea services list | publish -name <service> -port <ports> -to <groups> [-zone <names>] | " +
+		"remove <service> | backend <service> <port>=<backend> | supervise | run\n" +
 		"  list       the services of this device, their ports with the local backends, and their state\n" +
+		"  publish    publish or change a service of this device inside the offer of its profile\n" +
+		"  remove     remove a service of this device\n" +
 		"  backend    set the local backend of a port of a service (127.0.0.0/8 or ::1 with a port); " +
 		"<port>= sets the default\n" +
 		"  supervise  run the proxies of the services of this device: one process for each service (the unit " +
@@ -197,6 +201,113 @@ func servicesBackendMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(x.stdout, "Port %d of %s goes to %s.\n", p, fs.Arg(0), backend)
 		}
 		fmt.Fprint(x.stderr, backendWarning)
+		return 0
+	}
+}
+
+// splitList splits a list separated by commas; empty elements are removed (also used by the admin commands).
+func splitList(v string) []string {
+	var out []string
+	for p := range strings.SplitSeq(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// parseServicePorts reads the ports of -port: "443,8443=127.0.0.1:9443" (a port with an optional local backend).
+func parseServicePorts(v string) ([]uint32, map[uint32]string, error) {
+	var ports []uint32
+	backends := map[uint32]string{}
+	for _, item := range splitList(v) {
+		port, backend, withBackend := strings.Cut(item, "=")
+		p, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || p == 0 {
+			return nil, nil, fmt.Errorf("the port %q is not a TCP port", port)
+		}
+		ports = append(ports, uint32(p))
+		if withBackend {
+			backends[uint32(p)] = backend
+		}
+	}
+	if len(ports) == 0 {
+		return nil, nil, errors.New("-port is necessary")
+	}
+	return ports, backends, nil
+}
+
+func servicesPublishMain(fs *flag.FlagSet, x cmdIO) func() int {
+	socket := fs.String("socket", "", socketHelpUp)
+	name := fs.String("name", "", "the `name` of the service (a DNS label)")
+	portList := fs.String("port", "", "the TCP `ports`, separated by commas; <port>=<backend> sets the local backend "+
+		"(127.0.0.0/8 or ::1 with a port; the default is the same port on 127.0.0.1)")
+	to := fs.String("to", "", "the `groups` of the audience, separated by commas (groups of the offer)")
+	zone := fs.String("zone", "", "the `names` directly in the zone, separated by commas (inside the patterns of the "+
+		"offer at once, else after an approval)")
+	return func() int {
+		usage := func(err error) int {
+			if err != nil {
+				fmt.Fprintln(x.stderr, "magrathea services publish:", err)
+			}
+			fmt.Fprintln(x.stderr, "usage: magrathea services publish [-socket <agent socket>] -name <service> "+
+				"-port <port>[=<backend>],... -to <group>,... [-zone <name>,...]")
+			return 2
+		}
+		if fs.NArg() != 0 || *name == "" {
+			return usage(nil)
+		}
+		ports, backends, err := parseServicePorts(*portList)
+		if err != nil {
+			return usage(err)
+		}
+		groups := splitList(*to)
+		if len(groups) == 0 {
+			return usage(errors.New("-to is necessary"))
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
+		defer cancel()
+		s, ok := servicesSocket(ctx, *socket, x, "publish")
+		if !ok {
+			return 1
+		}
+		resp, err := s.Local().PublishService(ctx, connect.NewRequest(&localv1.PublishServiceRequest{Name: *name,
+			Ports: ports, Groups: groups, ZoneNames: splitList(*zone), Backends: backends}))
+		if err != nil {
+			fmt.Fprintln(x.stderr, "magrathea services publish:", err)
+			return 1
+		}
+		if resp.Msg.GetState() == "pending" {
+			fmt.Fprintf(x.stdout, "The service %s (%s) waits for an approver of the network. Its name and its "+
+				"address are reserved.\n", *name, resp.Msg.GetServiceId())
+		} else {
+			fmt.Fprintf(x.stdout, "The service %s (%s) is %s. magrathea services list shows its state on this device.\n",
+				*name, resp.Msg.GetServiceId(), resp.Msg.GetState())
+		}
+		fmt.Fprint(x.stderr, backendWarning)
+		return 0
+	}
+}
+
+func servicesRemoveMain(fs *flag.FlagSet, x cmdIO) func() int {
+	socket := fs.String("socket", "", socketHelpUp)
+	return func() int {
+		if fs.NArg() != 1 {
+			fmt.Fprintln(x.stderr, "usage: magrathea services remove [-socket <agent socket>] <service>")
+			return 2
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		s, ok := servicesSocket(ctx, *socket, x, "remove")
+		if !ok {
+			return 1
+		}
+		if _, err := s.Local().RemoveService(ctx, connect.NewRequest(&localv1.RemoveServiceRequest{
+			Name: fs.Arg(0)})); err != nil {
+			fmt.Fprintln(x.stderr, "magrathea services remove:", err)
+			return 1
+		}
+		fmt.Fprintf(x.stdout, "The service %s is removed.\n", fs.Arg(0))
 		return 0
 	}
 }

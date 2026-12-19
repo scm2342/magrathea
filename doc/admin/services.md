@@ -26,6 +26,46 @@ the part on the device.
 - The identity follows its host: while the host is pending, suspended, lapsed, revoked or restricted, the service is
   not in the overlay.
 
+## A service that a server publishes
+
+A device of a profile (for example a server) can publish services itself, inside the **offer** of its profile. The
+offer sets:
+
+- the groups that a service can have (destination-only groups);
+- the most services of one device (1 to 100);
+- the longest time until the end of a service (or no end);
+- the names directly in the zone that a service can get (names or patterns, for example `wiki` or `web*`);
+- if each new service waits for an approver (`admin`) or not (`none`).
+
+Root on the device publishes, changes and removes the services of the device:
+
+```sh
+sudo magrathea services publish -name wiki -port 443=127.0.0.1:8080 -to share-web -zone wiki
+sudo magrathea services publish -name wiki -port 443,8443 -to share-web    # a change: the same name
+sudo magrathea services remove wiki
+```
+
+- `-port` is a list of TCP ports. `<port>=<backend>` also sets the local backend of the port. A change keeps the
+  backends of the ports that stay.
+- `-to` is a list of groups of the offer, by name. At least one group is necessary.
+- `-zone` is a list of names directly in the zone, for example `wiki.<zone>`. The service always also has the name
+  `<service>.<host>`.
+- The agent signs the request with the device key and sends it to a server node. The server nodes check it against
+  the offer of the profile of the device. No session of a user is necessary.
+- A new service is active at once, except when the offer requires an approver, or when a name directly in the zone
+  is not in the names of the offer. Then the service waits for an approver of the network. Its name and its address
+  are reserved. When the offer has a lifetime, the time starts when the service becomes active.
+- A change of an active service can not add a name directly in the zone outside the offer: remove the service and
+  publish it again.
+- The limits: the services of a device that are not removed are at most the number of the offer. The addresses of
+  the services of a device that are in use or held after a removal are at most two times that number. At most 10
+  requests of a device are applied in one hour. The time of each request must be later than the time of the last
+  applied request of the device, and inside the permitted clock difference.
+- A service of a device follows its offer: when the profile has no offer any more, the service is not in the overlay.
+  A group that the offer does not have any more is not a group of the service any more.
+- `services publish` and `services remove` need the same polkit actions as `services backend` (refer to
+  [The local backends](#the-local-backends)).
+
 ## The local backends
 
 The backend of a port is an address on the device: `127.0.0.0/8` or `::1` with a port. The agent refuses each other

@@ -108,6 +108,12 @@ const (
 	// LocalAgentServiceSetServiceBackendProcedure is the fully-qualified name of the
 	// LocalAgentService's SetServiceBackend RPC.
 	LocalAgentServiceSetServiceBackendProcedure = "/magrathea.local.v1.LocalAgentService/SetServiceBackend"
+	// LocalAgentServicePublishServiceProcedure is the fully-qualified name of the LocalAgentService's
+	// PublishService RPC.
+	LocalAgentServicePublishServiceProcedure = "/magrathea.local.v1.LocalAgentService/PublishService"
+	// LocalAgentServiceRemoveServiceProcedure is the fully-qualified name of the LocalAgentService's
+	// RemoveService RPC.
+	LocalAgentServiceRemoveServiceProcedure = "/magrathea.local.v1.LocalAgentService/RemoveService"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -165,6 +171,10 @@ type LocalAgentServiceClient interface {
 	// Release 0.51 (plan 61 §8): the services of this device and their local backends.
 	ListServices(context.Context, *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error)
 	SetServiceBackend(context.Context, *connect.Request[v1.SetServiceBackendRequest]) (*connect.Response[v1.SetServiceBackendResponse], error)
+	// Release 0.51 (plan 61 §4.3, §8): publish, change or remove a service of this device. The agent signs the request
+	// with the device key and sends it to a server node; the state machine checks it against the offer.
+	PublishService(context.Context, *connect.Request[v1.PublishServiceRequest]) (*connect.Response[v1.PublishServiceResponse], error)
+	RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -322,6 +332,18 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("SetServiceBackend")),
 			connect.WithClientOptions(opts...),
 		),
+		publishService: connect.NewClient[v1.PublishServiceRequest, v1.PublishServiceResponse](
+			httpClient,
+			baseURL+LocalAgentServicePublishServiceProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("PublishService")),
+			connect.WithClientOptions(opts...),
+		),
+		removeService: connect.NewClient[v1.RemoveServiceRequest, v1.RemoveServiceResponse](
+			httpClient,
+			baseURL+LocalAgentServiceRemoveServiceProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("RemoveService")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -351,6 +373,8 @@ type localAgentServiceClient struct {
 	getCredentialKey  *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
 	listServices      *connect.Client[v1.ListServicesRequest, v1.ListServicesResponse]
 	setServiceBackend *connect.Client[v1.SetServiceBackendRequest, v1.SetServiceBackendResponse]
+	publishService    *connect.Client[v1.PublishServiceRequest, v1.PublishServiceResponse]
+	removeService     *connect.Client[v1.RemoveServiceRequest, v1.RemoveServiceResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -473,6 +497,16 @@ func (c *localAgentServiceClient) SetServiceBackend(ctx context.Context, req *co
 	return c.setServiceBackend.CallUnary(ctx, req)
 }
 
+// PublishService calls magrathea.local.v1.LocalAgentService.PublishService.
+func (c *localAgentServiceClient) PublishService(ctx context.Context, req *connect.Request[v1.PublishServiceRequest]) (*connect.Response[v1.PublishServiceResponse], error) {
+	return c.publishService.CallUnary(ctx, req)
+}
+
+// RemoveService calls magrathea.local.v1.LocalAgentService.RemoveService.
+func (c *localAgentServiceClient) RemoveService(ctx context.Context, req *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error) {
+	return c.removeService.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -529,6 +563,10 @@ type LocalAgentServiceHandler interface {
 	// Release 0.51 (plan 61 §8): the services of this device and their local backends.
 	ListServices(context.Context, *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error)
 	SetServiceBackend(context.Context, *connect.Request[v1.SetServiceBackendRequest]) (*connect.Response[v1.SetServiceBackendResponse], error)
+	// Release 0.51 (plan 61 §4.3, §8): publish, change or remove a service of this device. The agent signs the request
+	// with the device key and sends it to a server node; the state machine checks it against the offer.
+	PublishService(context.Context, *connect.Request[v1.PublishServiceRequest]) (*connect.Response[v1.PublishServiceResponse], error)
+	RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -682,6 +720,18 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("SetServiceBackend")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServicePublishServiceHandler := connect.NewUnaryHandler(
+		LocalAgentServicePublishServiceProcedure,
+		svc.PublishService,
+		connect.WithSchema(localAgentServiceMethods.ByName("PublishService")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceRemoveServiceHandler := connect.NewUnaryHandler(
+		LocalAgentServiceRemoveServiceProcedure,
+		svc.RemoveService,
+		connect.WithSchema(localAgentServiceMethods.ByName("RemoveService")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -732,6 +782,10 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceListServicesHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetServiceBackendProcedure:
 			localAgentServiceSetServiceBackendHandler.ServeHTTP(w, r)
+		case LocalAgentServicePublishServiceProcedure:
+			localAgentServicePublishServiceHandler.ServeHTTP(w, r)
+		case LocalAgentServiceRemoveServiceProcedure:
+			localAgentServiceRemoveServiceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -835,4 +889,12 @@ func (UnimplementedLocalAgentServiceHandler) ListServices(context.Context, *conn
 
 func (UnimplementedLocalAgentServiceHandler) SetServiceBackend(context.Context, *connect.Request[v1.SetServiceBackendRequest]) (*connect.Response[v1.SetServiceBackendResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetServiceBackend is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) PublishService(context.Context, *connect.Request[v1.PublishServiceRequest]) (*connect.Response[v1.PublishServiceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.PublishService is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.RemoveService is not implemented"))
 }

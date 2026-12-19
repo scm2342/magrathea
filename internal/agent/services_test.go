@@ -3,9 +3,11 @@ package agent
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -253,5 +255,110 @@ func TestServiceBackendCall(t *testing.T) {
 	}
 	if s := list(); !s.GetPorts()[0].GetDefaultBackend() {
 		t.Errorf("after the reset: %v", s)
+	}
+}
+
+// TestServicePublishCall (plan 61 §4.3, §8): publish and remove through the agent socket. The agent signs the request
+// with the device key (purpose service-request), with a later time for each request; only the user who joined the
+// host (or root, or the user of the agent) publishes, another user needs service-other. A backend only for a port of
+// the service, only in 127.0.0.0/8 or ::1. A change keeps the backends of the ports that stay; a refused request
+// changes no backend; a removal removes the backends.
+func TestServicePublishCall(t *testing.T) {
+	dir := t.TempDir()
+	a := newAgent(dir, nil)
+	a.opt.Keys = FileKeys{Dir: filepath.Join(dir, "keys")}
+	_, signer, err := a.opt.Keys.Make("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.sign = signer
+	a.own = unixUser(uint32(os.Getuid() + 1))
+	a.state = &State{DeviceID: "dev_1"}
+	a.opt.Now = func() time.Time { return time.UnixMilli(1_000_000) } // the same time for each request
+	var got []*signv1.DeviceServiceRequest
+	var refuse error
+	a.requestService = func(_ context.Context, s *signv1.Signed) (*apiv1.RequestServiceResponse, error) {
+		if err := sign.VerifyAll(sign.PurposeServiceRequest, s, signer.Public()); err != nil {
+			t.Errorf("the request is not signed by the device key: %v", err)
+		}
+		r := &signv1.DeviceServiceRequest{}
+		if err := proto.Unmarshal(s.GetBody(), r); err != nil {
+			t.Fatal(err)
+		}
+		if refuse != nil {
+			return nil, refuse
+		}
+		got = append(got, r)
+		return &apiv1.RequestServiceResponse{ServiceId: "dsv_1", State: "pending"}, nil
+	}
+	l := &localService{a}
+	ctx := stranger(4242, 100, 77)
+	publish := func(r *localv1.PublishServiceRequest) (*localv1.PublishServiceResponse, error) {
+		resp, err := l.PublishService(ctx, connect.NewRequest(r))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg, nil
+	}
+	backends := func() devservice.Backends {
+		t.Helper()
+		b, err := devservice.ReadBackends(filepath.Join(dir, devservice.BackendsFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	wiki := &localv1.PublishServiceRequest{Name: "wiki", Ports: []uint32{8443, 443, 443}, Groups: []string{"web", "a"},
+		ZoneNames: []string{"wiki"}, Backends: map[uint32]string{443: "127.0.0.1:8080", 8443: "[::1]:9443"}}
+	if _, err := publish(wiki); connect.CodeOf(err) != connect.CodePermissionDenied || len(got) != 0 {
+		t.Errorf("another user: %v", err)
+	}
+	a.state.JoinedBy = strconv.Itoa(4242)
+	for _, c := range []map[uint32]string{{22: "127.0.0.1:22"}, {443: "10.0.0.1:443"}} {
+		bad := proto.Clone(wiki).(*localv1.PublishServiceRequest)
+		bad.Backends = c
+		if _, err := publish(bad); connect.CodeOf(err) != connect.CodeInvalidArgument || len(got) != 0 {
+			t.Errorf("the backends %v: %v", c, err)
+		}
+	}
+	resp, err := publish(wiki)
+	if err != nil || resp.GetServiceId() != "dsv_1" || resp.GetState() != "pending" {
+		t.Fatalf("publish: %v %v", resp, err)
+	}
+	if r := got[0]; r.GetVersion() != 1 || r.GetDeviceId() != "dev_1" || r.GetName() != "wiki" || r.GetRemove() ||
+		!slices.Equal(r.GetPorts(), []uint32{443, 8443}) || !slices.Equal(r.GetGroups(), []string{"a", "web"}) ||
+		!slices.Equal(r.GetZoneNames(), []string{"wiki"}) || r.GetTimeMs() != 1_000_000 {
+		t.Errorf("the request %v", r)
+	}
+	if b := backends()["wiki"]; len(b) != 2 || b[443] != "127.0.0.1:8080" || b[8443] != "[::1]:9443" {
+		t.Errorf("the backends after publish: %v", b)
+	}
+	refuse = connect.NewError(connect.CodeFailedPrecondition, errors.New("not a group of the offer"))
+	if _, err := publish(&localv1.PublishServiceRequest{Name: "wiki", Ports: []uint32{443}}); err == nil {
+		t.Error("a refused request")
+	}
+	if b := backends()["wiki"]; len(b) != 2 {
+		t.Errorf("a refused request changed the backends: %v", b)
+	}
+	refuse = nil
+	if _, err := publish(&localv1.PublishServiceRequest{Name: "wiki", Ports: []uint32{443, 80}, Groups: []string{"a"}}); err != nil {
+		t.Fatal(err)
+	}
+	if b := backends()["wiki"]; len(b) != 1 || b[443] != "127.0.0.1:8080" {
+		t.Errorf("the backends after a change: %v", b)
+	}
+	if _, err := l.RemoveService(ctx, connect.NewRequest(&localv1.RemoveServiceRequest{Name: "wiki"})); err != nil {
+		t.Fatal(err)
+	}
+	if r := got[len(got)-1]; !r.GetRemove() || r.GetName() != "wiki" || len(r.GetPorts()) != 0 {
+		t.Errorf("the removal %v", r)
+	}
+	if _, ok := backends()["wiki"]; ok {
+		t.Error("the backends after the removal")
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i].GetTimeMs() <= got[i-1].GetTimeMs() {
+			t.Errorf("request %d has the time %d, not later than %d", i, got[i].GetTimeMs(), got[i-1].GetTimeMs())
+		}
 	}
 }
