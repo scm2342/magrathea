@@ -354,6 +354,7 @@ type K8SPublication struct {
 	Address6      string                 `protobuf:"bytes,4,opt,name=address6,proto3" json:"address6,omitempty"`
 	Names         []string               `protobuf:"bytes,5,rep,name=names,proto3" json:"names,omitempty"`                                // the full names in the zone
 	LastSeenMs    int64                  `protobuf:"varint,6,opt,name=last_seen_ms,json=lastSeenMs,proto3" json:"last_seen_ms,omitempty"` // ListK8sClusters: the last presence of the device (0: never; stale after 24 hours)
+	NameResults   []*K8SNameResult       `protobuf:"bytes,7,rep,name=name_results,json=nameResults,proto3" json:"name_results,omitempty"` // the result of each extra name of the last request (plan 59 §3.7)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -430,19 +431,89 @@ func (x *K8SPublication) GetLastSeenMs() int64 {
 	return 0
 }
 
-type K8SPendingRequest struct {
+func (x *K8SPublication) GetNameResults() []*K8SNameResult {
+	if x != nil {
+		return x.NameResults
+	}
+	return nil
+}
+
+// K8sNameResult is the result of an extra name of a publication (plan 59 §3.1).
+type K8SNameResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Namespace     string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Service       string                 `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
-	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`   // Pending or NamePending
-	Request       *v11.PublishService    `protobuf:"bytes,4,opt,name=request,proto3" json:"request,omitempty"` // ListK8sClusters: the request (an approval is the same operation)
+	Name          *v11.K8SExtraName      `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Result        string                 `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"` // applied, waiting or refused
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"` // empty when applied; else a condition: NamePending, NameNotPermitted, NameConflict, LimitReached, NameTooLong
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *K8SNameResult) Reset() {
+	*x = K8SNameResult{}
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *K8SNameResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*K8SNameResult) ProtoMessage() {}
+
+func (x *K8SNameResult) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use K8SNameResult.ProtoReflect.Descriptor instead.
+func (*K8SNameResult) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *K8SNameResult) GetName() *v11.K8SExtraName {
+	if x != nil {
+		return x.Name
+	}
+	return nil
+}
+
+func (x *K8SNameResult) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *K8SNameResult) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type K8SPendingRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Service   string                 `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
+	Reason    string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`   // Pending or NamePending
+	Request   *v11.PublishService    `protobuf:"bytes,4,opt,name=request,proto3" json:"request,omitempty"` // ListK8sClusters: the request (an approval is the same operation)
+	// NamePending of extra names (plan 59 §3.7): the source namespace of the names that wait; the request has only them.
+	SourceNamespace string `protobuf:"bytes,5,opt,name=source_namespace,json=sourceNamespace,proto3" json:"source_namespace,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
 func (x *K8SPendingRequest) Reset() {
 	*x = K8SPendingRequest{}
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[6]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -454,7 +525,7 @@ func (x *K8SPendingRequest) String() string {
 func (*K8SPendingRequest) ProtoMessage() {}
 
 func (x *K8SPendingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[6]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -467,7 +538,7 @@ func (x *K8SPendingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use K8SPendingRequest.ProtoReflect.Descriptor instead.
 func (*K8SPendingRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{6}
+	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *K8SPendingRequest) GetNamespace() string {
@@ -498,6 +569,13 @@ func (x *K8SPendingRequest) GetRequest() *v11.PublishService {
 	return nil
 }
 
+func (x *K8SPendingRequest) GetSourceNamespace() string {
+	if x != nil {
+		return x.SourceNamespace
+	}
+	return ""
+}
+
 // K8sClusterInfo is a cluster for the frontends of an admin (ListK8sClusters).
 type K8SClusterInfo struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
@@ -515,7 +593,7 @@ type K8SClusterInfo struct {
 
 func (x *K8SClusterInfo) Reset() {
 	*x = K8SClusterInfo{}
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[7]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -527,7 +605,7 @@ func (x *K8SClusterInfo) String() string {
 func (*K8SClusterInfo) ProtoMessage() {}
 
 func (x *K8SClusterInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[7]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -540,7 +618,7 @@ func (x *K8SClusterInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use K8SClusterInfo.ProtoReflect.Descriptor instead.
 func (*K8SClusterInfo) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{7}
+	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *K8SClusterInfo) GetCluster() *v11.PutK8SCluster {
@@ -602,7 +680,7 @@ type K8SServiceSubmitRequest struct {
 
 func (x *K8SServiceSubmitRequest) Reset() {
 	*x = K8SServiceSubmitRequest{}
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[8]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +692,7 @@ func (x *K8SServiceSubmitRequest) String() string {
 func (*K8SServiceSubmitRequest) ProtoMessage() {}
 
 func (x *K8SServiceSubmitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[8]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -627,7 +705,7 @@ func (x *K8SServiceSubmitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use K8SServiceSubmitRequest.ProtoReflect.Descriptor instead.
 func (*K8SServiceSubmitRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{8}
+	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *K8SServiceSubmitRequest) GetSession() *v1.Signed {
@@ -652,7 +730,7 @@ type K8SServiceSubmitResponse struct {
 
 func (x *K8SServiceSubmitResponse) Reset() {
 	*x = K8SServiceSubmitResponse{}
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -664,7 +742,7 @@ func (x *K8SServiceSubmitResponse) String() string {
 func (*K8SServiceSubmitResponse) ProtoMessage() {}
 
 func (x *K8SServiceSubmitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -677,7 +755,7 @@ func (x *K8SServiceSubmitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use K8SServiceSubmitResponse.ProtoReflect.Descriptor instead.
 func (*K8SServiceSubmitResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{9}
+	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{10}
 }
 
 type K8SServiceEnrollProxyRequest struct {
@@ -692,7 +770,7 @@ type K8SServiceEnrollProxyRequest struct {
 
 func (x *K8SServiceEnrollProxyRequest) Reset() {
 	*x = K8SServiceEnrollProxyRequest{}
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -704,7 +782,7 @@ func (x *K8SServiceEnrollProxyRequest) String() string {
 func (*K8SServiceEnrollProxyRequest) ProtoMessage() {}
 
 func (x *K8SServiceEnrollProxyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -717,7 +795,7 @@ func (x *K8SServiceEnrollProxyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use K8SServiceEnrollProxyRequest.ProtoReflect.Descriptor instead.
 func (*K8SServiceEnrollProxyRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{10}
+	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *K8SServiceEnrollProxyRequest) GetPublicationId() string {
@@ -761,7 +839,7 @@ type K8SServiceEnrollProxyResponse struct {
 
 func (x *K8SServiceEnrollProxyResponse) Reset() {
 	*x = K8SServiceEnrollProxyResponse{}
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[11]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -773,7 +851,7 @@ func (x *K8SServiceEnrollProxyResponse) String() string {
 func (*K8SServiceEnrollProxyResponse) ProtoMessage() {}
 
 func (x *K8SServiceEnrollProxyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[11]
+	mi := &file_magrathea_api_v1_k8s_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -786,7 +864,7 @@ func (x *K8SServiceEnrollProxyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use K8SServiceEnrollProxyResponse.ProtoReflect.Descriptor instead.
 func (*K8SServiceEnrollProxyResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{11}
+	return file_magrathea_api_v1_k8s_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *K8SServiceEnrollProxyResponse) GetDeviceId() string {
@@ -854,7 +932,7 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\apending\x18\x03 \x03(\v2#.magrathea.api.v1.K8sPendingRequestR\apending\x12(\n" +
 	"\x10unpinned_key_ids\x18\x04 \x03(\tR\x0eunpinnedKeyIds\x121\n" +
 	"\x15unused_pinned_key_ids\x18\x05 \x03(\tR\x12unusedPinnedKeyIds\x127\n" +
-	"\tmanifests\x18\x06 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\"\xe2\x01\n" +
+	"\tmanifests\x18\x06 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\"\xa6\x02\n" +
 	"\x0eK8sPublication\x12C\n" +
 	"\vpublication\x18\x01 \x01(\v2!.magrathea.raft.v1.PublishServiceR\vpublication\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1a\n" +
@@ -862,12 +940,18 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\baddress6\x18\x04 \x01(\tR\baddress6\x12\x14\n" +
 	"\x05names\x18\x05 \x03(\tR\x05names\x12 \n" +
 	"\flast_seen_ms\x18\x06 \x01(\x03R\n" +
-	"lastSeenMs\"\xa0\x01\n" +
+	"lastSeenMs\x12B\n" +
+	"\fname_results\x18\a \x03(\v2\x1f.magrathea.api.v1.K8sNameResultR\vnameResults\"t\n" +
+	"\rK8sNameResult\x123\n" +
+	"\x04name\x18\x01 \x01(\v2\x1f.magrathea.raft.v1.K8sExtraNameR\x04name\x12\x16\n" +
+	"\x06result\x18\x02 \x01(\tR\x06result\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xcb\x01\n" +
 	"\x11K8sPendingRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x18\n" +
 	"\aservice\x18\x02 \x01(\tR\aservice\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12;\n" +
-	"\arequest\x18\x04 \x01(\v2!.magrathea.raft.v1.PublishServiceR\arequest\"\xe5\x02\n" +
+	"\arequest\x18\x04 \x01(\v2!.magrathea.raft.v1.PublishServiceR\arequest\x12)\n" +
+	"\x10source_namespace\x18\x05 \x01(\tR\x0fsourceNamespace\"\xe5\x02\n" +
 	"\x0eK8sClusterInfo\x12:\n" +
 	"\acluster\x18\x01 \x01(\v2 .magrathea.raft.v1.PutK8sClusterR\acluster\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12D\n" +
@@ -911,7 +995,7 @@ func file_magrathea_api_v1_k8s_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_k8s_proto_rawDescData
 }
 
-var file_magrathea_api_v1_k8s_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_magrathea_api_v1_k8s_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_magrathea_api_v1_k8s_proto_goTypes = []any{
 	(*K8SServiceLoginRequest)(nil),        // 0: magrathea.api.v1.K8sServiceLoginRequest
 	(*K8SServiceLoginResponse)(nil),       // 1: magrathea.api.v1.K8sServiceLoginResponse
@@ -919,47 +1003,51 @@ var file_magrathea_api_v1_k8s_proto_goTypes = []any{
 	(*K8SServiceGetClusterRequest)(nil),   // 3: magrathea.api.v1.K8sServiceGetClusterRequest
 	(*K8SServiceGetClusterResponse)(nil),  // 4: magrathea.api.v1.K8sServiceGetClusterResponse
 	(*K8SPublication)(nil),                // 5: magrathea.api.v1.K8sPublication
-	(*K8SPendingRequest)(nil),             // 6: magrathea.api.v1.K8sPendingRequest
-	(*K8SClusterInfo)(nil),                // 7: magrathea.api.v1.K8sClusterInfo
-	(*K8SServiceSubmitRequest)(nil),       // 8: magrathea.api.v1.K8sServiceSubmitRequest
-	(*K8SServiceSubmitResponse)(nil),      // 9: magrathea.api.v1.K8sServiceSubmitResponse
-	(*K8SServiceEnrollProxyRequest)(nil),  // 10: magrathea.api.v1.K8sServiceEnrollProxyRequest
-	(*K8SServiceEnrollProxyResponse)(nil), // 11: magrathea.api.v1.K8sServiceEnrollProxyResponse
-	(*v1.Signed)(nil),                     // 12: magrathea.sign.v1.Signed
-	(*v11.PutK8SCluster)(nil),             // 13: magrathea.raft.v1.PutK8sCluster
-	(*v11.PublishService)(nil),            // 14: magrathea.raft.v1.PublishService
-	(*ConfigBundle)(nil),                  // 15: magrathea.api.v1.ConfigBundle
+	(*K8SNameResult)(nil),                 // 6: magrathea.api.v1.K8sNameResult
+	(*K8SPendingRequest)(nil),             // 7: magrathea.api.v1.K8sPendingRequest
+	(*K8SClusterInfo)(nil),                // 8: magrathea.api.v1.K8sClusterInfo
+	(*K8SServiceSubmitRequest)(nil),       // 9: magrathea.api.v1.K8sServiceSubmitRequest
+	(*K8SServiceSubmitResponse)(nil),      // 10: magrathea.api.v1.K8sServiceSubmitResponse
+	(*K8SServiceEnrollProxyRequest)(nil),  // 11: magrathea.api.v1.K8sServiceEnrollProxyRequest
+	(*K8SServiceEnrollProxyResponse)(nil), // 12: magrathea.api.v1.K8sServiceEnrollProxyResponse
+	(*v1.Signed)(nil),                     // 13: magrathea.sign.v1.Signed
+	(*v11.PutK8SCluster)(nil),             // 14: magrathea.raft.v1.PutK8sCluster
+	(*v11.PublishService)(nil),            // 15: magrathea.raft.v1.PublishService
+	(*v11.K8SExtraName)(nil),              // 16: magrathea.raft.v1.K8sExtraName
+	(*ConfigBundle)(nil),                  // 17: magrathea.api.v1.ConfigBundle
 }
 var file_magrathea_api_v1_k8s_proto_depIdxs = []int32{
-	12, // 0: magrathea.api.v1.K8sServiceLoginResponse.session:type_name -> magrathea.sign.v1.Signed
-	12, // 1: magrathea.api.v1.K8sServiceGetClusterRequest.session:type_name -> magrathea.sign.v1.Signed
-	12, // 2: magrathea.api.v1.K8sServiceGetClusterRequest.query:type_name -> magrathea.sign.v1.Signed
-	13, // 3: magrathea.api.v1.K8sServiceGetClusterResponse.cluster:type_name -> magrathea.raft.v1.PutK8sCluster
+	13, // 0: magrathea.api.v1.K8sServiceLoginResponse.session:type_name -> magrathea.sign.v1.Signed
+	13, // 1: magrathea.api.v1.K8sServiceGetClusterRequest.session:type_name -> magrathea.sign.v1.Signed
+	13, // 2: magrathea.api.v1.K8sServiceGetClusterRequest.query:type_name -> magrathea.sign.v1.Signed
+	14, // 3: magrathea.api.v1.K8sServiceGetClusterResponse.cluster:type_name -> magrathea.raft.v1.PutK8sCluster
 	5,  // 4: magrathea.api.v1.K8sServiceGetClusterResponse.publications:type_name -> magrathea.api.v1.K8sPublication
-	6,  // 5: magrathea.api.v1.K8sServiceGetClusterResponse.pending:type_name -> magrathea.api.v1.K8sPendingRequest
-	12, // 6: magrathea.api.v1.K8sServiceGetClusterResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	14, // 7: magrathea.api.v1.K8sPublication.publication:type_name -> magrathea.raft.v1.PublishService
-	14, // 8: magrathea.api.v1.K8sPendingRequest.request:type_name -> magrathea.raft.v1.PublishService
-	13, // 9: magrathea.api.v1.K8sClusterInfo.cluster:type_name -> magrathea.raft.v1.PutK8sCluster
-	5,  // 10: magrathea.api.v1.K8sClusterInfo.publications:type_name -> magrathea.api.v1.K8sPublication
-	6,  // 11: magrathea.api.v1.K8sClusterInfo.pending:type_name -> magrathea.api.v1.K8sPendingRequest
-	12, // 12: magrathea.api.v1.K8sServiceSubmitRequest.session:type_name -> magrathea.sign.v1.Signed
-	12, // 13: magrathea.api.v1.K8sServiceSubmitRequest.request:type_name -> magrathea.sign.v1.Signed
-	12, // 14: magrathea.api.v1.K8sServiceEnrollProxyResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	15, // 15: magrathea.api.v1.K8sServiceEnrollProxyResponse.config:type_name -> magrathea.api.v1.ConfigBundle
-	0,  // 16: magrathea.api.v1.K8sService.Login:input_type -> magrathea.api.v1.K8sServiceLoginRequest
-	3,  // 17: magrathea.api.v1.K8sService.GetCluster:input_type -> magrathea.api.v1.K8sServiceGetClusterRequest
-	8,  // 18: magrathea.api.v1.K8sService.Submit:input_type -> magrathea.api.v1.K8sServiceSubmitRequest
-	10, // 19: magrathea.api.v1.K8sService.EnrollProxy:input_type -> magrathea.api.v1.K8sServiceEnrollProxyRequest
-	1,  // 20: magrathea.api.v1.K8sService.Login:output_type -> magrathea.api.v1.K8sServiceLoginResponse
-	4,  // 21: magrathea.api.v1.K8sService.GetCluster:output_type -> magrathea.api.v1.K8sServiceGetClusterResponse
-	9,  // 22: magrathea.api.v1.K8sService.Submit:output_type -> magrathea.api.v1.K8sServiceSubmitResponse
-	11, // 23: magrathea.api.v1.K8sService.EnrollProxy:output_type -> magrathea.api.v1.K8sServiceEnrollProxyResponse
-	20, // [20:24] is the sub-list for method output_type
-	16, // [16:20] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	7,  // 5: magrathea.api.v1.K8sServiceGetClusterResponse.pending:type_name -> magrathea.api.v1.K8sPendingRequest
+	13, // 6: magrathea.api.v1.K8sServiceGetClusterResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	15, // 7: magrathea.api.v1.K8sPublication.publication:type_name -> magrathea.raft.v1.PublishService
+	6,  // 8: magrathea.api.v1.K8sPublication.name_results:type_name -> magrathea.api.v1.K8sNameResult
+	16, // 9: magrathea.api.v1.K8sNameResult.name:type_name -> magrathea.raft.v1.K8sExtraName
+	15, // 10: magrathea.api.v1.K8sPendingRequest.request:type_name -> magrathea.raft.v1.PublishService
+	14, // 11: magrathea.api.v1.K8sClusterInfo.cluster:type_name -> magrathea.raft.v1.PutK8sCluster
+	5,  // 12: magrathea.api.v1.K8sClusterInfo.publications:type_name -> magrathea.api.v1.K8sPublication
+	7,  // 13: magrathea.api.v1.K8sClusterInfo.pending:type_name -> magrathea.api.v1.K8sPendingRequest
+	13, // 14: magrathea.api.v1.K8sServiceSubmitRequest.session:type_name -> magrathea.sign.v1.Signed
+	13, // 15: magrathea.api.v1.K8sServiceSubmitRequest.request:type_name -> magrathea.sign.v1.Signed
+	13, // 16: magrathea.api.v1.K8sServiceEnrollProxyResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	17, // 17: magrathea.api.v1.K8sServiceEnrollProxyResponse.config:type_name -> magrathea.api.v1.ConfigBundle
+	0,  // 18: magrathea.api.v1.K8sService.Login:input_type -> magrathea.api.v1.K8sServiceLoginRequest
+	3,  // 19: magrathea.api.v1.K8sService.GetCluster:input_type -> magrathea.api.v1.K8sServiceGetClusterRequest
+	9,  // 20: magrathea.api.v1.K8sService.Submit:input_type -> magrathea.api.v1.K8sServiceSubmitRequest
+	11, // 21: magrathea.api.v1.K8sService.EnrollProxy:input_type -> magrathea.api.v1.K8sServiceEnrollProxyRequest
+	1,  // 22: magrathea.api.v1.K8sService.Login:output_type -> magrathea.api.v1.K8sServiceLoginResponse
+	4,  // 23: magrathea.api.v1.K8sService.GetCluster:output_type -> magrathea.api.v1.K8sServiceGetClusterResponse
+	10, // 24: magrathea.api.v1.K8sService.Submit:output_type -> magrathea.api.v1.K8sServiceSubmitResponse
+	12, // 25: magrathea.api.v1.K8sService.EnrollProxy:output_type -> magrathea.api.v1.K8sServiceEnrollProxyResponse
+	22, // [22:26] is the sub-list for method output_type
+	18, // [18:22] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_k8s_proto_init() }
@@ -974,7 +1062,7 @@ func file_magrathea_api_v1_k8s_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_k8s_proto_rawDesc), len(file_magrathea_api_v1_k8s_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

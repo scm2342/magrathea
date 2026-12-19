@@ -198,6 +198,31 @@ compromised cluster (A11) can send a false namespace, but only a namespace of th
   routes of one namespace do not replace the waiting request of another one.
 - A smaller scope removes the names outside it in the same change, as plan 56 §4.
 
+### 3.7 The state of step (a) (technical defaults, decided by the agent)
+
+- `PublishService` gets `names` (each with the name relative to the zone and the source: the kind `service` or
+  `route`, the namespace, the object) and `source_namespace` (empty: the namespace of the Service). A request with
+  `names` has no `short_name` and no `zone_name`. A request of an operator of release 0.47 to 0.50 (only
+  `short_name` and `zone_name`) keeps the rules of plan 56, with one more check when the gate is open: a short name
+  is not the name of another namespace of the cluster object, and not a free label.
+- A name with `*` is refused in step (a) (`NameNotPermitted`); step (b) adds the wildcards.
+- The state keeps the result of each name of the last request (`k8s_name_results`): `applied`, `waiting` or
+  `refused`, with the reason (`NameNotPermitted`, `NameConflict`, `NamePending`, `LimitReached`, `NameTooLong`).
+  `GetCluster` and `ListK8sClusters` give the results. `NameOutsideZone` stays in the operator: the state machine
+  gets only names in the zone.
+- The names that wait for an approval are one waiting request for each publication and source namespace
+  (`k8s_pending_names`): the `PublishService` with the names of that source namespace that wait. The approval is
+  operation 99 with this request, as before. It records an approval for each name and its source namespace
+  (`k8s_name_approvals`), and applies the last request of the operator again. An approval goes when no publication
+  of the cluster asks for the name from that source namespace.
+- The order at a limit: first the names that the publication has, then the new names in the order of the alphabet.
+  The limit of a cluster (`max_names`) counts the extra names of all its publications.
+- A change of the cluster object (`PutK8sCluster`) removes the extra names that are now refused, without an approval.
+  It does not apply a waiting name; the next request of the operator does.
+- The gate `k8s/names` opens: `names` and `source_namespace` of `PublishService`; `gateway_api`, `max_names` and
+  `free_labels` of the cluster object; `kind` and `zone_names` of a namespace entry; a pattern with more than one
+  label.
+
 ## 4. Wildcard names
 
 - A wildcard name is `*.<parent>`, for example `*.apps.prod`. The `*` is the full first label. It has A and AAAA

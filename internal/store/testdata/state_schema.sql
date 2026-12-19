@@ -603,17 +603,38 @@ CREATE TABLE k8s_clusters (
 			proxy_keys      TEXT NOT NULL CHECK (proxy_keys IN ('memory', 'secret')),
 			created_ms      INTEGER NOT NULL,
 			updated_ms      INTEGER NOT NULL,
-			last_request_ms INTEGER NOT NULL DEFAULT 0,
+			last_request_ms INTEGER NOT NULL DEFAULT 0, gateway_api TEXT NOT NULL DEFAULT 'off' CHECK (gateway_api IN ('off', 'on')), max_names INTEGER NOT NULL DEFAULT 500 CHECK (max_names BETWEEN 1 AND 10000), free_labels TEXT NOT NULL DEFAULT '',
 			UNIQUE (network_id, name)
 		) STRICT;
+
+-- table k8s_name_approvals
+CREATE TABLE k8s_name_approvals (
+				cluster_id       TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
+				name             TEXT NOT NULL,
+				source_namespace TEXT NOT NULL,
+				approved_ms      INTEGER NOT NULL,
+				PRIMARY KEY (cluster_id, name, source_namespace)
+			) STRICT, WITHOUT ROWID;
+
+-- table k8s_name_results
+CREATE TABLE k8s_name_results (
+				publication_id   TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+				name             TEXT NOT NULL,
+				source_kind      TEXT NOT NULL CHECK (source_kind IN ('service', 'route')),
+				source_namespace TEXT NOT NULL,
+				source_object    TEXT NOT NULL,
+				result           TEXT NOT NULL CHECK (result IN ('applied', 'waiting', 'refused')),
+				reason           TEXT NOT NULL,
+				PRIMARY KEY (publication_id, name)
+			) STRICT, WITHOUT ROWID;
 
 -- table k8s_names
 CREATE TABLE k8s_names (
 			network_id     TEXT NOT NULL REFERENCES networks (id),
 			name           TEXT NOT NULL,
 			publication_id TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
-			kind           TEXT NOT NULL CHECK (kind IN ('template', 'short', 'zone')),
-			approved       INTEGER NOT NULL CHECK (approved IN (0, 1)),
+			kind           TEXT NOT NULL CHECK (kind IN ('template', 'short', 'zone', 'extra')),
+			approved       INTEGER NOT NULL CHECK (approved IN (0, 1)), source_kind TEXT NOT NULL DEFAULT '', source_namespace TEXT NOT NULL DEFAULT '', source_object TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (network_id, name)
 		) STRICT, WITHOUT ROWID;
 
@@ -636,7 +657,8 @@ CREATE INDEX k8s_namespace_groups_group ON k8s_namespace_groups (group_id);
 CREATE TABLE k8s_namespaces (
 			cluster_id  TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
 			namespace   TEXT NOT NULL,
-			short_names TEXT NOT NULL,
+			short_names TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'services'
+				CHECK (kind IN ('services', 'routes', 'controller')), zone_names TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (cluster_id, namespace)
 		) STRICT, WITHOUT ROWID;
 
@@ -650,6 +672,15 @@ CREATE TABLE k8s_pending (
 			created_ms INTEGER NOT NULL,
 			PRIMARY KEY (cluster_id, namespace, service)
 		) STRICT, WITHOUT ROWID;
+
+-- table k8s_pending_names
+CREATE TABLE k8s_pending_names (
+				publication_id   TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+				source_namespace TEXT NOT NULL,
+				request          BLOB NOT NULL,
+				created_ms       INTEGER NOT NULL,
+				PRIMARY KEY (publication_id, source_namespace)
+			) STRICT, WITHOUT ROWID;
 
 -- table k8s_proxies
 CREATE TABLE k8s_proxies (
@@ -692,7 +723,7 @@ CREATE TABLE k8s_publications (
 			replicas            INTEGER NOT NULL CHECK (replicas = 1),
 			request             BLOB NOT NULL,
 			created_ms          INTEGER NOT NULL,
-			updated_ms          INTEGER NOT NULL,
+			updated_ms          INTEGER NOT NULL, source_namespace TEXT NOT NULL DEFAULT '',
 			UNIQUE (cluster_id, namespace, service)
 		) STRICT;
 

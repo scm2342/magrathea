@@ -68,6 +68,14 @@ message K8sPublication {
   string address6 = 4;
   repeated string names = 5; // the full names in the zone
   int64 last_seen_ms = 6; // ListK8sClusters: the last presence of the device (0: never; stale after 24 hours)
+  repeated K8sNameResult name_results = 7; // the result of each extra name of the last request (plan 59 §3.7)
+}
+
+// K8sNameResult is the result of an extra name of a publication (plan 59 §3.1).
+message K8sNameResult {
+  magrathea.raft.v1.K8sExtraName name = 1;
+  string result = 2; // applied, waiting or refused
+  string reason = 3; // empty when applied; else a condition: NamePending, NameNotPermitted, NameConflict, LimitReached, NameTooLong
 }
 
 message K8sPendingRequest {
@@ -75,6 +83,8 @@ message K8sPendingRequest {
   string service = 2;
   string reason = 3; // Pending or NamePending
   magrathea.raft.v1.PublishService request = 4; // ListK8sClusters: the request (an approval is the same operation)
+  // NamePending of extra names (plan 59 §3.7): the source namespace of the names that wait; the request has only them.
+  string source_namespace = 5;
 }
 
 // K8sClusterInfo is a cluster for the frontends of an admin (ListK8sClusters).

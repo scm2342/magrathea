@@ -6,6 +6,7 @@ package mcp
 // of the operator; only the operator proposes it, and only a person approves it.
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"strconv"
@@ -70,6 +71,9 @@ type K8sCluster struct {
 	MaxServices        uint32              `json:"max_services"`
 	Publish            string              `json:"publish"`
 	ProxyKeys          string              `json:"proxy_keys"`
+	GatewayAPI         string              `json:"gateway_api"`          // off or on: the names of the routes of the Gateway API
+	MaxNames           uint32              `json:"max_names"`            // the extra names of all publications
+	FreeLabels         []string            `json:"free_labels"`          // labels below the cluster label for the patterns of the namespaces
 	KeyReport          string              `json:"key_report,omitempty"` // the time of the last report of the operator
 	UnpinnedKeyIDs     []string            `json:"unpinned_key_ids,omitempty"`
 	UnusedPinnedKeyIDs []string            `json:"unused_pinned_key_ids,omitempty"`
@@ -81,8 +85,18 @@ type K8sCluster struct {
 // K8sNamespace is an entry of the scope of a cluster.
 type K8sNamespace struct {
 	Namespace  string   `json:"namespace"`
+	Kind       string   `json:"kind"` // services, routes or controller
 	Groups     []string `json:"groups"`
 	ShortNames []string `json:"short_names"`
+	ZoneNames  []string `json:"zone_names,omitempty"`
+}
+
+// K8sNameResult is the result of an extra name of a publication.
+type K8sNameResult struct {
+	Name   string `json:"name"`             // relative to the zone
+	Source string `json:"source"`           // <service|route> <namespace>/<object>
+	Result string `json:"result"`           // applied, waiting or refused
+	Reason string `json:"reason,omitempty"` // NamePending, NameNotPermitted, NameConflict, LimitReached, NameTooLong
 }
 
 // K8sService is a published Service.
@@ -100,8 +114,12 @@ type K8sService struct {
 	Address4    string   `json:"address4,omitempty"`
 	Address6    string   `json:"address6,omitempty"`
 	Names       []string `json:"names"`
-	LastSeen    string   `json:"last_seen,omitempty"`
-	Stale       bool     `json:"stale"`
+	// The source namespace of a Service of a controller namespace (the namespace of its Gateway), and the result of
+	// each extra name.
+	SourceNamespace string          `json:"source_namespace,omitempty"`
+	NameResults     []K8sNameResult `json:"name_results,omitempty"`
+	LastSeen        string          `json:"last_seen,omitempty"`
+	Stale           bool            `json:"stale"`
 }
 
 // K8sWaitingRequest is a request of the operator that waits for an admin.
@@ -112,6 +130,9 @@ type K8sWaitingRequest struct {
 	Groups    []string `json:"groups"`
 	ShortName string   `json:"short_name,omitempty"`
 	ZoneName  string   `json:"zone_name,omitempty"`
+	// NamePending of extra names: the names of one source namespace that wait.
+	SourceNamespace string          `json:"source_namespace,omitempty"`
+	Names           []K8sNameResult `json:"names,omitempty"`
 }
 
 func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, error) {
@@ -141,12 +162,14 @@ func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, er
 			ZoneNames: c.GetZoneNames(), MaxServices: c.GetMaxServices(), Publish: c.GetPublish(),
 			ProxyKeys: c.GetProxyKeys(), UnpinnedKeyIDs: cleanAll(k.GetUnpinnedKeyIds()),
 			UnusedPinnedKeyIDs: cleanAll(k.GetUnusedPinnedKeyIds()), Services: []K8sService{}, Waiting: []K8sWaitingRequest{},
-			ChartValues: admin.K8sChartValues(k, l)}
+			ChartValues: admin.K8sChartValues(k, l), GatewayAPI: cmp.Or(c.GetGatewayApi(), "off"),
+			MaxNames: cmp.Or(c.GetMaxNames(), 500), FreeLabels: c.GetFreeLabels()}
 		if k.GetReportMs() != 0 {
 			kc.KeyReport = time.UnixMilli(k.GetReportMs()).UTC().Format(time.RFC3339)
 		}
 		for _, n := range c.GetNamespaces() {
-			e := K8sNamespace{Namespace: n.GetNamespace(), Groups: []string{}, ShortNames: n.GetShortNames()}
+			e := K8sNamespace{Namespace: n.GetNamespace(), Kind: cmp.Or(n.GetKind(), "services"), Groups: []string{},
+				ShortNames: n.GetShortNames(), ZoneNames: n.GetZoneNames()}
 			for _, id := range n.GetGroupIds() {
 				e.Groups = append(e.Groups, group[id])
 			}
@@ -158,7 +181,10 @@ func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, er
 				UID: pub.GetServiceUid(), Account: pub.GetServiceAccount(), AccountUID: pub.GetServiceAccountUid(),
 				Ports: k8sPorts(pub), Groups: pub.GetGroups(), ShortName: pub.GetShortName(), ZoneName: pub.GetZoneName(),
 				Device: p.GetDeviceId(), Address4: p.GetAddress4(), Address6: p.GetAddress6(), Names: p.GetNames(),
-				Stale: admin.K8sPublicationStale(p, now)}
+				Stale: admin.K8sPublicationStale(p, now), SourceNamespace: pub.GetSourceNamespace()}
+			for _, r := range p.GetNameResults() {
+				s.NameResults = append(s.NameResults, k8sNameResult(r.GetName(), r.GetResult(), r.GetReason()))
+			}
 			if p.GetLastSeenMs() != 0 {
 				s.LastSeen = time.UnixMilli(p.GetLastSeenMs()).UTC().Format(time.RFC3339)
 			}
@@ -166,12 +192,23 @@ func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, er
 		}
 		for _, w := range k.GetPending() {
 			r := w.GetRequest()
-			kc.Waiting = append(kc.Waiting, K8sWaitingRequest{Service: w.GetNamespace() + "/" + w.GetService(),
-				Reason: w.GetReason(), Groups: r.GetGroups(), ShortName: r.GetShortName(), ZoneName: r.GetZoneName()})
+			wr := K8sWaitingRequest{Service: w.GetNamespace() + "/" + w.GetService(), Reason: w.GetReason(),
+				Groups: r.GetGroups(), ShortName: r.GetShortName(), ZoneName: r.GetZoneName(),
+				SourceNamespace: w.GetSourceNamespace()}
+			for _, n := range r.GetNames() {
+				wr.Names = append(wr.Names, k8sNameResult(n, "waiting", w.GetReason()))
+			}
+			kc.Waiting = append(kc.Waiting, wr)
 		}
 		out.Clusters = append(out.Clusters, kc)
 	}
 	return out, nil
+}
+
+// k8sNameResult is an extra name with its source and result.
+func k8sNameResult(n *raftv1.K8SExtraName, result, reason string) K8sNameResult {
+	return K8sNameResult{Name: n.GetName(), Source: n.GetSourceKind() + " " + n.GetSourceNamespace() + "/" +
+		n.GetSourceObject(), Result: result, Reason: reason}
 }
 
 // k8sPorts returns the ports of a publication as <protocol>/<port>.

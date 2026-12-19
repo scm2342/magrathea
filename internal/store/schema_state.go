@@ -1509,6 +1509,54 @@ var stateMigrations = []Migration{
 		`CREATE INDEX wireguard_peers_bridge ON wireguard_peers (bridge_id, host)`,
 		`CREATE INDEX wireguard_peers_owner ON wireguard_peers (owner_user_id)`,
 	)},
+	// Release 0.51 (plan 59 §3, the gate k8s/names): the extra names of a publication with their sources and results,
+	// the kinds of a namespace entry, the Gateway API switch, the limit of the names and the free labels.
+	{Version: 78, Name: "kubernetes names", Up: func(ctx context.Context, tx *sql.Tx) error {
+		if err := execAll(
+			`ALTER TABLE k8s_clusters ADD COLUMN gateway_api TEXT NOT NULL DEFAULT 'off' CHECK (gateway_api IN ('off', 'on'))`,
+			`ALTER TABLE k8s_clusters ADD COLUMN max_names INTEGER NOT NULL DEFAULT 500 CHECK (max_names BETWEEN 1 AND 10000)`,
+			`ALTER TABLE k8s_clusters ADD COLUMN free_labels TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE k8s_namespaces ADD COLUMN kind TEXT NOT NULL DEFAULT 'services'
+				CHECK (kind IN ('services', 'routes', 'controller'))`,
+			`ALTER TABLE k8s_namespaces ADD COLUMN zone_names TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE k8s_publications ADD COLUMN source_namespace TEXT NOT NULL DEFAULT ''`,
+			// The source of an extra name (kind 'extra'); empty for the other kinds.
+			`ALTER TABLE k8s_names ADD COLUMN source_kind TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE k8s_names ADD COLUMN source_namespace TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE k8s_names ADD COLUMN source_object TEXT NOT NULL DEFAULT ''`,
+			// The result of each extra name of the last request of the operator (plan 59 §3.7).
+			`CREATE TABLE k8s_name_results (
+				publication_id   TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+				name             TEXT NOT NULL,
+				source_kind      TEXT NOT NULL CHECK (source_kind IN ('service', 'route')),
+				source_namespace TEXT NOT NULL,
+				source_object    TEXT NOT NULL,
+				result           TEXT NOT NULL CHECK (result IN ('applied', 'waiting', 'refused')),
+				reason           TEXT NOT NULL,
+				PRIMARY KEY (publication_id, name)
+			) STRICT, WITHOUT ROWID`,
+			// An approval of a person is for the name and the source namespace (plan 59 §3.6).
+			`CREATE TABLE k8s_name_approvals (
+				cluster_id       TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
+				name             TEXT NOT NULL,
+				source_namespace TEXT NOT NULL,
+				approved_ms      INTEGER NOT NULL,
+				PRIMARY KEY (cluster_id, name, source_namespace)
+			) STRICT, WITHOUT ROWID`,
+			// The names that wait for an approval: one request for each publication and source namespace.
+			`CREATE TABLE k8s_pending_names (
+				publication_id   TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+				source_namespace TEXT NOT NULL,
+				request          BLOB NOT NULL,
+				created_ms       INTEGER NOT NULL,
+				PRIMARY KEY (publication_id, source_namespace)
+			) STRICT, WITHOUT ROWID`,
+		)(ctx, tx); err != nil {
+			return err
+		}
+		return looserCheck("k8s_names", "CHECK (kind IN ('template', 'short', 'zone'))",
+			"CHECK (kind IN ('template', 'short', 'zone', 'extra'))")(ctx, tx)
+	}},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

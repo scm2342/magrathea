@@ -219,15 +219,15 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 	if resp.Publications, err = s.k8sPublications(ctx, c.GetId()); err != nil {
 		return nil, err
 	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT namespace, service, reason FROM k8s_pending WHERE cluster_id = ?
-		ORDER BY namespace, service`, c.GetId())
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT namespace, service, reason, source FROM (`+qK8sPending+`)
+		ORDER BY namespace, service, source`, c.GetId())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		p := &apiv1.K8SPendingRequest{}
-		if err := rows.Scan(&p.Namespace, &p.Service, &p.Reason); err != nil {
+		if err := rows.Scan(&p.Namespace, &p.Service, &p.Reason, &p.SourceNamespace); err != nil {
 			return nil, err
 		}
 		resp.Pending = append(resp.Pending, p)
@@ -240,6 +240,12 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 	}
 	return connect.NewResponse(resp), nil
 }
+
+// qK8sPending are the requests of a cluster (?1) that wait for a person: a whole request (k8s_pending), and the names
+// of one source namespace (plan 59 §3.7).
+const qK8sPending = `SELECT namespace, service, reason, request, '' AS source FROM k8s_pending WHERE cluster_id = ?1
+	UNION ALL SELECT p.namespace, p.service, 'NamePending', w.request, w.source_namespace FROM k8s_pending_names w
+		JOIN k8s_publications p ON p.id = w.publication_id WHERE p.cluster_id = ?1`
 
 // maxK8sKeyID is the maximum length of a key ID in the key report of an operator (S-349).
 const maxK8sKeyID = 128
@@ -335,9 +341,32 @@ func (s *Server) k8sPublications(ctx context.Context, cluster string) ([]*apiv1.
 			return nil, err
 		}
 		p.Names = names
+		if p.NameResults, err = k8sNameResults(ctx, s.cfg.State, r.id); err != nil {
+			return nil, err
+		}
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// k8sNameResults returns the result of each extra name of a publication (plan 59 §3.7).
+func k8sNameResults(ctx context.Context, q querier, pub string) ([]*apiv1.K8SNameResult, error) {
+	rows, err := q.QueryContext(ctx, `SELECT name, source_kind, source_namespace, source_object, result, reason FROM
+		k8s_name_results WHERE publication_id = ? ORDER BY name`, pub)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*apiv1.K8SNameResult
+	for rows.Next() {
+		n := &raftv1.K8SExtraName{}
+		r := &apiv1.K8SNameResult{Name: n}
+		if err := rows.Scan(&n.Name, &n.SourceKind, &n.SourceNamespace, &n.SourceObject, &r.Result, &r.Reason); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // Submit gives a request of the operator to the cluster (K8S_REQUEST, plan 56 §6). The state machine checks the
@@ -363,8 +392,19 @@ func (k *k8sService) Submit(ctx context.Context, req *connect.Request[apiv1.K8SS
 	actor := s.k8sActor(ctx, sess.GetClusterId(), sess.GetPod())
 	switch ch := r.GetChange().(type) {
 	case *raftv1.K8SRequest_Publish:
-		s.audit(ctx, actor, auditK8sPublished, ch.Publish.GetId(), map[string]any{"namespace": ch.Publish.GetNamespace(),
-			"service": ch.Publish.GetService()})
+		details := map[string]any{"namespace": ch.Publish.GetNamespace(), "service": ch.Publish.GetService()}
+		if len(ch.Publish.GetNames()) > 0 { // plan 59 §8: the names with their sources
+			var names []string
+			for _, n := range ch.Publish.GetNames() {
+				names = append(names, n.GetName()+" ("+n.GetSourceKind()+" "+n.GetSourceNamespace()+"/"+
+					n.GetSourceObject()+")")
+			}
+			details["names"] = names
+		}
+		if ch.Publish.GetSourceNamespace() != "" {
+			details["source_namespace"] = ch.Publish.GetSourceNamespace()
+		}
+		s.audit(ctx, actor, auditK8sPublished, ch.Publish.GetId(), details)
 	case *raftv1.K8SRequest_Unpublish:
 		s.audit(ctx, actor, auditK8sUnpublished, ch.Unpublish.GetPublicationId(), nil)
 	}
@@ -617,15 +657,15 @@ func (a *adminService) ListK8SClusters(ctx context.Context, _ *connect.Request[a
 				}
 			}
 		}
-		rows, err := s.cfg.State.QueryContext(ctx, `SELECT namespace, service, reason, request FROM k8s_pending
-			WHERE cluster_id = ? ORDER BY namespace, service`, id)
+		rows, err := s.cfg.State.QueryContext(ctx, `SELECT namespace, service, reason, request, source FROM (`+
+			qK8sPending+`) ORDER BY namespace, service, source`, id)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			p := &apiv1.K8SPendingRequest{Request: &raftv1.PublishService{}}
 			var req []byte
-			if err := rows.Scan(&p.Namespace, &p.Service, &p.Reason, &req); err != nil {
+			if err := rows.Scan(&p.Namespace, &p.Service, &p.Reason, &req, &p.SourceNamespace); err != nil {
 				rows.Close()
 				return nil, err
 			}

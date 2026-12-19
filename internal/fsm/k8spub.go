@@ -47,11 +47,16 @@ type k8sScope struct {
 	zoneNames                                            []string
 	maxServices                                          int
 	namespaces                                           map[string]k8sNSScope
+	gatewayAPI                                           string   // plan 59 §3.4: off or on
+	maxNames                                             int      // plan 59 §3.1
+	freeLabels                                           []string // plan 59 §3.6
 }
 
 type k8sNSScope struct {
 	groups     map[string]string // name: ID
 	shortNames []string
+	kind       string   // plan 59 §3.2: services, routes or controller
+	zoneNames  []string // plan 59 §3.6
 }
 
 // entry returns the scope of the namespace: its own entry, else the entry "*".
@@ -65,18 +70,20 @@ func (k *k8sScope) entry(ns string) (k8sNSScope, bool) {
 
 func loadK8sScope(ctx context.Context, q querier, networkID, id string) (*k8sScope, error) {
 	k := &k8sScope{id: id, namespaces: map[string]k8sNSScope{}}
-	var zone string
+	var zone, free string
 	err := q.QueryRowContext(ctx, `SELECT name, profile_id, name_template, publish, proxy_namespace, zone_names,
-		max_services FROM k8s_clusters WHERE id = ? AND network_id = ?`, id, networkID).Scan(&k.name, &k.profile,
-		&k.template, &k.publish, &k.proxyNamespace, &zone, &k.maxServices)
+		max_services, gateway_api, max_names, free_labels FROM k8s_clusters WHERE id = ? AND network_id = ?`, id,
+		networkID).Scan(&k.name, &k.profile, &k.template, &k.publish, &k.proxyNamespace, &zone, &k.maxServices,
+		&k.gatewayAPI, &k.maxNames, &free)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	k.zoneNames = splitList(zone)
-	rows, err := q.QueryContext(ctx, `SELECT n.namespace, n.short_names, coalesce(g.name, ''), coalesce(g.id, '')
+	k.zoneNames, k.freeLabels = splitList(zone), splitList(free)
+	rows, err := q.QueryContext(ctx, `SELECT n.namespace, n.short_names, n.kind, n.zone_names, coalesce(g.name, ''),
+		coalesce(g.id, '')
 		FROM k8s_namespaces n LEFT JOIN k8s_namespace_groups ng ON ng.cluster_id = n.cluster_id AND ng.namespace = n.namespace
 		LEFT JOIN groups g ON g.id = ng.group_id WHERE n.cluster_id = ?`, id)
 	if err != nil {
@@ -84,13 +91,13 @@ func loadK8sScope(ctx context.Context, q querier, networkID, id string) (*k8sSco
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var ns, short, gname, gid string
-		if err := rows.Scan(&ns, &short, &gname, &gid); err != nil {
+		var ns, short, kind, zn, gname, gid string
+		if err := rows.Scan(&ns, &short, &kind, &zn, &gname, &gid); err != nil {
 			return nil, err
 		}
 		e, ok := k.namespaces[ns]
 		if !ok {
-			e = k8sNSScope{groups: map[string]string{}, shortNames: splitList(short)}
+			e = k8sNSScope{groups: map[string]string{}, shortNames: splitList(short), kind: kind, zoneNames: splitList(zn)}
 			k.namespaces[ns] = e
 		}
 		if gid != "" {
@@ -178,9 +185,12 @@ func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService
 	if err := checkPorts(o.GetPorts()); err != nil {
 		return err
 	}
-	scope, ok := k.entry(ns)
-	if !ok {
-		return reject("PublishService: the namespace %s is not in the scope of the cluster %s", ns, k.name)
+	if err := c.checkExtraNames(ctx, o); err != nil {
+		return err
+	}
+	src, scope, err := k.sourceScope(o)
+	if err != nil {
+		return err
 	}
 	if len(o.GetGroups()) > maxK8sPatterns || !sortedUnique(o.GetGroups()) {
 		return reject("PublishService: the groups must be sorted, without a duplicate, at most %d", maxK8sPatterns)
@@ -189,7 +199,7 @@ func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService
 	for _, g := range o.GetGroups() {
 		id, ok := scope.groups[g]
 		if !ok {
-			return reject("PublishService: %s: the group %s is not in the scope of the namespace %s", condGroupNotPerm, g, ns)
+			return reject("PublishService: %s: the group %s is not in the scope of the namespace %s", condGroupNotPerm, g, src)
 		}
 		groups = append(groups, id)
 	}
@@ -231,23 +241,30 @@ func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService
 	if err != nil {
 		return err
 	}
+	var extra []k8sNameResult
+	if len(o.GetNames()) > 0 {
+		if extra, err = c.evalExtraNames(ctx, k, o, src, approved); err != nil {
+			return err
+		}
+	}
 	request, err := proto.MarshalOptions{Deterministic: true}.Marshal(o)
 	if err != nil {
 		return err
 	}
 	if oldID == "" {
 		if err := c.exec(ctx, `INSERT INTO k8s_publications (id, cluster_id, namespace, service, service_uid,
-			service_account, service_account_uid, ports, replicas, request, created_ms, updated_ms) VALUES (?, ?, ?, ?, ?,
-			?, ?, ?, 1, ?, ?, ?)`, o.GetId(), k.id, ns, svc, o.GetServiceUid(), o.GetServiceAccount(),
-			o.GetServiceAccountUid(), portsText(o.GetPorts()), request, c.now, c.now); err != nil {
+			service_account, service_account_uid, ports, replicas, request, created_ms, updated_ms, source_namespace)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`, o.GetId(), k.id, ns, svc, o.GetServiceUid(),
+			o.GetServiceAccount(), o.GetServiceAccountUid(), portsText(o.GetPorts()), request, c.now, c.now,
+			o.GetSourceNamespace()); err != nil {
 			return err
 		}
 		if err := c.reserveProxy(ctx, k, o.GetId(), k.proxyName(ns, svc)); err != nil {
 			return err
 		}
 	} else if err := c.exec(ctx, `UPDATE k8s_publications SET service_account = ?, service_account_uid = ?, ports = ?,
-		request = ?, updated_ms = ? WHERE id = ?`, o.GetServiceAccount(), o.GetServiceAccountUid(),
-		portsText(o.GetPorts()), request, c.now, o.GetId()); err != nil {
+		request = ?, updated_ms = ?, source_namespace = ? WHERE id = ?`, o.GetServiceAccount(), o.GetServiceAccountUid(),
+		portsText(o.GetPorts()), request, c.now, o.GetSourceNamespace(), o.GetId()); err != nil {
 		return err
 	}
 	if err := c.setPublicationGroups(ctx, o.GetId(), groups); err != nil {
@@ -257,12 +274,12 @@ func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService
 		return err
 	}
 	for _, n := range names {
-		if err := c.exec(ctx, `INSERT INTO k8s_names VALUES (?, ?, ?, ?, ?)`, c.net.id, n.name, o.GetId(), n.kind,
-			n.approved); err != nil {
+		if err := c.exec(ctx, `INSERT INTO k8s_names (network_id, name, publication_id, kind, approved) VALUES (?, ?, ?,
+			?, ?)`, c.net.id, n.name, o.GetId(), n.kind, n.approved); err != nil {
 			return err
 		}
 	}
-	return nil
+	return c.storeExtraNames(ctx, k, o, extra, approved)
 }
 
 // k8sNames returns the names of a publication (plan 56 §7): the name of the template, the short name and the name
@@ -282,6 +299,15 @@ func (c *changeSet) k8sNames(ctx context.Context, k *k8sScope, scope k8sNSScope,
 		case !matchAny(scope.shortNames, s):
 			return nil, reject("PublishService: %s: the short name %s is not in the scope of the namespace %s",
 				condNameNotPermitted, s, ns)
+		}
+		// Plan 59 §3.6: the label of another namespace and a free label are not short names.
+		if _, other := k.namespaces[s]; other && s != ns || slices.Contains(k.freeLabels, s) {
+			if on, err := gateOpen(ctx, c.apply, featureK8sNames); err != nil {
+				return nil, err
+			} else if on {
+				return nil, reject("PublishService: %s: the short name %s is not in the scope of the namespace %s",
+					condNameNotPermitted, s, ns)
+			}
 		}
 		if full := s + "." + k.name; full != tmpl {
 			names = append(names, k8sName{name: full, kind: "short"})
@@ -351,8 +377,13 @@ const qK8sReleasing = `SELECT count(DISTINCT a.host_number) FROM ip_allocations 
 	AND NOT EXISTS (SELECT 1 FROM devices e WHERE e.network_id = d.network_id AND e.host_number = d.host_number AND
 	e.created_ms > d.created_ms)`
 
-// qK8sZoneName: a publication has the name directly in the zone.
-const qK8sZoneName = `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ? AND kind = 'zone'`
+// qK8sZoneName: a publication has the name directly in the zone (a name of one label).
+const qK8sZoneName = `SELECT 1 FROM k8s_names WHERE network_id = ?1 AND kind IN ('zone', 'extra') AND name = ?2`
+
+// qK8sLabelReserved: an extra name of a publication has this first label below the zone (plan 59 §3.6: the label is
+// reserved as the label of an admin record; admin records can share it). An extra name below a cluster label has the
+// cluster label, which is reserved too.
+const qK8sLabelReserved = `SELECT 1 FROM k8s_names WHERE network_id = ?1 AND kind = 'extra' AND name LIKE '%.' || ?2`
 
 // reserveProxy reserves the name and the lowest free address of the device of a new publication (replica 0).
 func (c *changeSet) reserveProxy(ctx context.Context, k *k8sScope, pub, name string) error {
@@ -436,7 +467,9 @@ func (c *changeSet) operatorPublish(ctx context.Context, o *raftv1.PublishServic
 	}
 	if err == nil {
 		old := &raftv1.PublishService{}
-		if proto.Unmarshal(applied, old) == nil && proto.Equal(old, o) {
+		// An equal request changes nothing; a request with extra names is checked again (plan 59 §3.7: the scope of
+		// the cluster object can permit a name that waited or was refused).
+		if proto.Unmarshal(applied, old) == nil && proto.Equal(old, o) && len(o.GetNames()) == 0 {
 			return c.exec(ctx, `DELETE FROM k8s_pending WHERE cluster_id = ? AND namespace = ? AND service = ?`, k.id,
 				o.GetNamespace(), o.GetService())
 		}
@@ -516,18 +549,28 @@ func (c *changeSet) approvePublication(ctx context.Context, o *raftv1.PublishSer
 	err := c.tx.QueryRowContext(ctx, `SELECT p.request FROM k8s_pending p JOIN k8s_clusters k ON k.id = p.cluster_id
 		WHERE p.cluster_id = ? AND p.namespace = ? AND p.service = ? AND k.network_id = ?`, o.GetClusterId(),
 		o.GetNamespace(), o.GetService(), c.net.id).Scan(&raw)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return reject("PublishService: the operator of the cluster has no request for the Service %s/%s",
-			o.GetNamespace(), o.GetService())
-	case err != nil:
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	pending := &raftv1.PublishService{}
-	if err := proto.Unmarshal(raw, pending); err != nil {
-		return err
+	if err == nil {
+		if err := proto.Unmarshal(raw, pending); err != nil {
+			return err
+		}
 	}
-	if !proto.Equal(pending, o) {
+	if err != nil || !proto.Equal(pending, o) {
+		// Plan 59 §3.7: the names of one source namespace that wait.
+		if found, err := c.approvePendingNames(ctx, o); err != nil || found {
+			return err
+		}
+		names, err := c.exists(ctx, `SELECT 1 FROM k8s_pending_names WHERE publication_id = ?`, o.GetId())
+		if err != nil {
+			return err
+		}
+		if raw == nil && !names {
+			return reject("PublishService: the operator of the cluster has no request for the Service %s/%s",
+				o.GetNamespace(), o.GetService())
+		}
 		return reject("PublishService: the operation is not equal to the request of the operator (a newer request?)")
 	}
 	if err := c.publishService(ctx, o, true); err != nil {
@@ -547,19 +590,23 @@ func (c *changeSet) approvalLine(ctx context.Context, o *raftv1.PublishService) 
 	if err := c.tx.QueryRowContext(ctx, `SELECT name FROM k8s_clusters WHERE id = ?`, o.GetClusterId()).Scan(&cluster); err != nil {
 		return err
 	}
-	rows, err := column(ctx, c.tx, `SELECT name || char(9) || kind FROM k8s_names WHERE publication_id = ? ORDER BY
-		CASE kind WHEN 'template' THEN 0 WHEN 'short' THEN 1 ELSE 2 END, name`, o.GetId())
+	rows, err := column(ctx, c.tx, `SELECT name || char(9) || kind || char(9) || source_kind || char(9) ||
+		source_namespace || char(9) || source_object FROM k8s_names WHERE publication_id = ? ORDER BY
+		CASE kind WHEN 'template' THEN 0 WHEN 'short' THEN 1 WHEN 'zone' THEN 2 ELSE 3 END, name`, o.GetId())
 	if err != nil {
 		return err
 	}
 	var names []string
 	for _, r := range rows {
-		name, kind, _ := strings.Cut(r, "\t")
-		switch kind {
+		f := strings.Split(r, "\t")
+		name := f[0]
+		switch f[1] {
 		case "short":
 			name += " (short name)"
 		case "zone":
 			name += " (directly in the zone)"
+		case k8sKindExtra:
+			name += " (from the " + f[2] + " " + f[3] + "/" + f[4] + ")"
 		}
 		names = append(names, name)
 	}
@@ -721,15 +768,19 @@ func (c *changeSet) shrinkK8sScope(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	type pub struct{ id, ns, svc string }
+	type pub struct {
+		id, ns, svc string
+		request     []byte
+	}
 	var pubs []pub
-	rows, err := c.tx.QueryContext(ctx, `SELECT id, namespace, service FROM k8s_publications WHERE cluster_id = ? ORDER BY id`, id)
+	rows, err := c.tx.QueryContext(ctx, `SELECT id, namespace, service, request FROM k8s_publications WHERE cluster_id = ?
+		ORDER BY id`, id)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var p pub
-		if err := rows.Scan(&p.id, &p.ns, &p.svc); err != nil {
+		if err := rows.Scan(&p.id, &p.ns, &p.svc, &p.request); err != nil {
 			rows.Close()
 			return err
 		}
@@ -743,12 +794,20 @@ func (c *changeSet) shrinkK8sScope(ctx context.Context, id string) error {
 		return reject("PutK8sCluster: the cluster has %d publications, more than max_services %d", len(pubs), k.maxServices)
 	}
 	for _, p := range pubs {
-		scope, ok := k.entry(p.ns)
-		if !ok {
+		o := &raftv1.PublishService{}
+		if err := proto.Unmarshal(p.request, o); err != nil {
+			return err
+		}
+		// Plan 59 §3.2: the namespace (or the namespace of the Gateway) is no longer in the scope, or its kind changed.
+		_, scope, err := k.sourceScope(o)
+		if asRejection(err) != nil {
 			if err := c.unpublish(ctx, p.id); err != nil {
 				return err
 			}
 			continue
+		}
+		if err != nil {
+			return err
 		}
 		var keep []string
 		for _, g := range scope.groups {
@@ -770,6 +829,9 @@ func (c *changeSet) shrinkK8sScope(ctx context.Context, id string) error {
 			}
 		}
 		if err := c.shrinkNames(ctx, k, scope, p.id, p.ns, p.svc); err != nil {
+			return err
+		}
+		if err := c.shrinkExtraNames(ctx, k, p.id); err != nil {
 			return err
 		}
 	}

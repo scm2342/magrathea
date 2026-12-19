@@ -29,8 +29,14 @@ func (c *changeSet) putDNSRecord(ctx context.Context, o *raftv1.PutDNSRecord) er
 		return reject("TTL %d s: 1 to 86400", o.GetTtlS())
 	}
 	top := name[strings.LastIndexByte(name, '.')+1:] // the label below the zone (plan 56 §4)
-	if err := k8sLabelFree(ctx, c.tx, c.net.id, "the DNS name below the zone", top); err != nil {
+	if err := k8sRecordLabelFree(ctx, c.tx, c.net.id, "the DNS name below the zone", top); err != nil {
 		return err
+	}
+	// Plan 59 §3.6: an extra name of a Service with more labels.
+	if taken, err := c.exists(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ?`, c.net.id, name); err != nil {
+		return err
+	} else if taken {
+		return reject("the DNS name %q is the name of a Kubernetes Service", name)
 	}
 	switch o.GetType() {
 	case "A", "AAAA":

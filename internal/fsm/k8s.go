@@ -6,6 +6,7 @@ package fsm
 // the proxies of the cluster, with strict outbound.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -113,6 +114,23 @@ const qK8sLabel = `SELECT 1 FROM k8s_clusters WHERE network_id = ? AND name = ?`
 // names of devices and of nodes, and the label directly below the zone of an admin record. The table is empty before the
 // gate of PutK8sCluster opens, so an older node has the same result.
 func k8sLabelFree(ctx context.Context, q querier, networkID, what, name string) error {
+	if err := k8sRecordLabelFree(ctx, q, networkID, what, name); err != nil {
+		return err
+	}
+	var one int
+	err := q.QueryRowContext(ctx, qK8sLabelReserved, networkID, name).Scan(&one)
+	switch {
+	case err == nil:
+		return reject("%s %q is the first label of the name of a Kubernetes Service", what, name)
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	return nil
+}
+
+// k8sRecordLabelFree refuses the label of a cluster and a name of one label of a Service: an admin record can not be
+// at or below them. An admin record can share the first label of the extra names of more labels (plan 59 §3.6).
+func k8sRecordLabelFree(ctx context.Context, q querier, networkID, what, name string) error {
 	var one int
 	err := q.QueryRowContext(ctx, qK8sLabel, networkID, name).Scan(&one)
 	switch {
@@ -263,26 +281,31 @@ func (c *changeSet) putK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster) 
 		return err
 	}
 	jwks, zone := o.GetJwks(), strings.Join(o.GetZoneNames(), ",")
+	gatewayAPI, maxNames := cmp.Or(o.GetGatewayApi(), k8sGatewayAPIOff), cmp.Or(o.GetMaxNames(), defK8sNamesCluster)
+	free := strings.Join(o.GetFreeLabels(), ",")
 	if old == nil {
 		if err := c.exec(ctx, `INSERT INTO k8s_clusters (id, network_id, name, issuer, jwks, audience, operator,
 			proxy_namespace, profile_id, name_template, zone_names, max_services, publish, proxy_keys, created_ms,
-			updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, o.GetId(), c.net.id, o.GetName(),
-			o.GetIssuer(), jwks, o.GetAudience(), o.GetOperator(), o.GetProxyNamespace(), o.GetProfileId(),
-			o.GetNameTemplate(), zone, o.GetMaxServices(), o.GetPublish(), o.GetProxyKeys(), c.now, c.now); err != nil {
+			updated_ms, gateway_api, max_names, free_labels) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			?)`, o.GetId(), c.net.id, o.GetName(), o.GetIssuer(), jwks, o.GetAudience(), o.GetOperator(),
+			o.GetProxyNamespace(), o.GetProfileId(), o.GetNameTemplate(), zone, o.GetMaxServices(), o.GetPublish(),
+			o.GetProxyKeys(), c.now, c.now, gatewayAPI, maxNames, free); err != nil {
 			return err
 		}
 	} else if err := c.exec(ctx, `UPDATE k8s_clusters SET issuer = ?, jwks = ?, audience = ?, operator = ?,
 		proxy_namespace = ?, name_template = ?, zone_names = ?, max_services = ?, publish = ?, proxy_keys = ?,
-		updated_ms = ? WHERE id = ?`, o.GetIssuer(), jwks, o.GetAudience(), o.GetOperator(), o.GetProxyNamespace(),
-		o.GetNameTemplate(), zone, o.GetMaxServices(), o.GetPublish(), o.GetProxyKeys(), c.now, o.GetId()); err != nil {
+		updated_ms = ?, gateway_api = ?, max_names = ?, free_labels = ? WHERE id = ?`, o.GetIssuer(), jwks,
+		o.GetAudience(), o.GetOperator(), o.GetProxyNamespace(), o.GetNameTemplate(), zone, o.GetMaxServices(),
+		o.GetPublish(), o.GetProxyKeys(), c.now, gatewayAPI, maxNames, free, o.GetId()); err != nil {
 		return err
 	}
 	if err := c.exec(ctx, `DELETE FROM k8s_namespaces WHERE cluster_id = ?`, o.GetId()); err != nil {
 		return err
 	}
 	for _, ns := range o.GetNamespaces() {
-		if err := c.exec(ctx, `INSERT INTO k8s_namespaces VALUES (?, ?, ?)`, o.GetId(), ns.GetNamespace(),
-			strings.Join(ns.GetShortNames(), ",")); err != nil {
+		if err := c.exec(ctx, `INSERT INTO k8s_namespaces (cluster_id, namespace, short_names, kind, zone_names) VALUES
+			(?, ?, ?, ?, ?)`, o.GetId(), ns.GetNamespace(), strings.Join(ns.GetShortNames(), ","),
+			cmp.Or(ns.GetKind(), k8sKindServices), strings.Join(ns.GetZoneNames(), ",")); err != nil {
 			return err
 		}
 		for _, g := range ns.GetGroupIds() {
@@ -363,6 +386,9 @@ func k8sReachWarnings(ctx context.Context, q querier, networkID string) ([]strin
 
 // checkK8sCluster checks the fields of a PutK8sCluster (plan 56 §4, §5.1).
 func (c *changeSet) checkK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster, old *k8sClusterRow) error {
+	if err := c.checkK8sNamesFields(ctx, o); err != nil {
+		return err
+	}
 	switch {
 	case old != nil && old.name != o.GetName():
 		return reject("PutK8sCluster: the name of a cluster does not change (%s)", old.name)
@@ -390,7 +416,7 @@ func (c *changeSet) checkK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster
 	case o.GetMaxServices() < 1 || o.GetMaxServices() > maxK8sServices:
 		return reject("PutK8sCluster: at most 1 to %d Services", maxK8sServices)
 	case len(o.GetZoneNames()) > maxK8sPatterns || !sortedUnique(o.GetZoneNames()) ||
-		slices.ContainsFunc(o.GetZoneNames(), func(p string) bool { return !validPattern(p) }):
+		slices.ContainsFunc(o.GetZoneNames(), func(p string) bool { return !validNamePattern(p) }):
 		return reject("PutK8sCluster: the zone names must be names or patterns (a-z, 0-9, '-', '*'), sorted, without "+
 			"a duplicate, at most %d", maxK8sPatterns)
 	}
@@ -448,7 +474,7 @@ func (c *changeSet) checkK8sNamespaces(ctx context.Context, list []*raftv1.K8SNa
 				"duplicate, at most %d", n, maxK8sPatterns)
 		}
 		for _, p := range ns.GetShortNames() {
-			if !validPattern(p) {
+			if !validNamePattern(p) {
 				return reject("PutK8sCluster: the short name %q of the namespace %s (a-z, 0-9, '-', '*')", p, n)
 			}
 		}
@@ -519,8 +545,9 @@ func k8sKeep(o, state *raftv1.PutK8SCluster) (*raftv1.PutK8SCluster, error) {
 	for _, name := range o.GetKeep() {
 		fd := fields.ByName(protoreflect.Name(name))
 		switch {
-		case fd == nil || fd.Number() < 3 || fd.Number() > 14:
-			return nil, reject("PutK8sCluster: keep %q is not a field of the cluster (issuer to proxy_keys)", name)
+		case fd == nil || fd.Number() < 3 || fd.Number() > 14 && fd.Number() < k8sNamesFieldsMin || fd.Number() > 18:
+			return nil, reject("PutK8sCluster: keep %q is not a field of the cluster (issuer to proxy_keys, "+
+				"gateway_api to free_labels)", name)
 		case seen[name]:
 			return nil, reject("PutK8sCluster: keep %q twice", name)
 		case dst.Has(fd):
@@ -538,30 +565,42 @@ func k8sKeep(o, state *raftv1.PutK8SCluster) (*raftv1.PutK8SCluster, error) {
 // nil when the network has no cluster with the ID.
 func K8sClusterOf(ctx context.Context, q querier, id string) (*raftv1.PutK8SCluster, error) {
 	k := &raftv1.PutK8SCluster{Id: id}
-	var zone string
+	var zone, gatewayAPI, free string
+	var maxNames uint32
 	err := q.QueryRowContext(ctx, `SELECT name, issuer, jwks, audience, operator, proxy_namespace, profile_id,
-		name_template, zone_names, max_services, publish, proxy_keys FROM k8s_clusters WHERE id = ?`, id).Scan(&k.Name,
-		&k.Issuer, &k.Jwks, &k.Audience, &k.Operator, &k.ProxyNamespace, &k.ProfileId, &k.NameTemplate, &zone,
-		&k.MaxServices, &k.Publish, &k.ProxyKeys)
+		name_template, zone_names, max_services, publish, proxy_keys, gateway_api, max_names, free_labels FROM
+		k8s_clusters WHERE id = ?`, id).Scan(&k.Name, &k.Issuer, &k.Jwks, &k.Audience, &k.Operator, &k.ProxyNamespace,
+		&k.ProfileId, &k.NameTemplate, &zone, &k.MaxServices, &k.Publish, &k.ProxyKeys, &gatewayAPI, &maxNames, &free)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	k.ZoneNames = splitList(zone)
-	rows, err := q.QueryContext(ctx, `SELECT namespace, short_names FROM k8s_namespaces WHERE cluster_id = ?
-		ORDER BY namespace`, id)
+	k.ZoneNames, k.FreeLabels = splitList(zone), splitList(free)
+	// The defaults stay empty: a cluster without the fields of release 0.51 needs no gate (the undo, the export).
+	if gatewayAPI == k8sGatewayAPIOn {
+		k.GatewayApi = gatewayAPI
+	}
+	if maxNames != defK8sNamesCluster {
+		k.MaxNames = maxNames
+	}
+	rows, err := q.QueryContext(ctx, `SELECT namespace, short_names, kind, zone_names FROM k8s_namespaces WHERE
+		cluster_id = ? ORDER BY namespace`, id)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var ns, short string
-		if err := rows.Scan(&ns, &short); err != nil {
+		var ns, short, kind, zn string
+		if err := rows.Scan(&ns, &short, &kind, &zn); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		k.Namespaces = append(k.Namespaces, &raftv1.K8SNamespace{Namespace: ns, ShortNames: splitList(short)})
+		e := &raftv1.K8SNamespace{Namespace: ns, ShortNames: splitList(short), ZoneNames: splitList(zn)}
+		if kind != k8sKindServices {
+			e.Kind = kind
+		}
+		k.Namespaces = append(k.Namespaces, e)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

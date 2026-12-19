@@ -806,6 +806,8 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_PutDocument{PutDocument: v}}
 	case *raftv1.PutK8SCluster:
 		return &raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: v}}
+	case *raftv1.PublishService:
+		return &raftv1.Operation{Op: &raftv1.Operation_PublishService{PublishService: v}}
 	}
 	panic("operation")
 }

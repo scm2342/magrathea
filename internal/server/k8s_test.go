@@ -419,3 +419,85 @@ func TestK8sLimits(t *testing.T) {
 		t.Errorf("over the limit of the enrollments: %v", err)
 	}
 }
+
+// TestK8sNameResults: GetCluster and ListK8sClusters give the result of each extra name, and the names that wait with
+// their source namespace (plan 59 §3.7); the audit event has the names with their sources.
+func TestK8sNameResults(t *testing.T) {
+	x := newK8sTestEnv(t)
+	e, owner, kc, cluster, client := x.e, x.owner, x.kc, x.cluster, x.client
+	ctx := context.Background()
+	opKey, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := client.Login(ctx, connect.NewRequest(&apiv1.K8SServiceLoginRequest{ClusterId: cluster.Id,
+		Token: kc.token("magrathea-system", "magrathea-operator", "sa-op"), PublicKey: opKey.Public().Key}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := login.Msg.GetSession()
+	pubID := mustID(ids.Publication)
+	src := func(name string) *raftv1.K8SExtraName {
+		return &raftv1.K8SExtraName{Name: name, SourceKind: "service", SourceNamespace: "tools", SourceObject: "gitlab"}
+	}
+	pub := &raftv1.PublishService{Id: pubID, ClusterId: cluster.Id, Namespace: "tools", Service: "gitlab",
+		ServiceUid: "svc-1", ServiceAccount: ids.K8sProxyName(pubID), ServiceAccountUid: "sa-gitlab",
+		Ports: []*raftv1.K8SPort{{Protocol: "tcp", Port: 443}},
+		Names: []*raftv1.K8SExtraName{src("gitlab"), src("gitlab-ci.prod"), src("wiki.prod")}}
+	r, err := sign.SignMessage(sign.PurposeK8sRequest, &raftv1.K8SRequest{Version: 1, NetworkId: e.net.NetworkID,
+		ClusterId: cluster.Id, TimeMs: time.Now().UnixMilli(), Change: &raftv1.K8SRequest_Publish{Publish: pub}}, opKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Submit(ctx, connect.NewRequest(&apiv1.K8SServiceSubmitRequest{Session: session, Request: r})); err != nil {
+		t.Fatal(err)
+	}
+	q, _ := sign.SignMessage(sign.PurposeK8sQuery, &apiv1.K8SClusterQuery{Version: 1, NetworkId: e.net.NetworkID,
+		ClusterId: cluster.Id, TimeMs: time.Now().UnixMilli()}, opKey)
+	got, err := client.GetCluster(ctx, connect.NewRequest(&apiv1.K8SServiceGetClusterRequest{Session: session, Query: q}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := func(rs []*apiv1.K8SNameResult) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, strings.TrimSpace(r.GetName().GetName()+" "+r.GetResult()+" "+r.GetReason()))
+		}
+		return strings.Join(out, ", ")
+	}
+	want := "gitlab waiting NamePending, gitlab-ci.prod applied, wiki.prod refused NameNotPermitted"
+	if ps := got.Msg.GetPublications(); len(ps) != 1 || text(ps[0].GetNameResults()) != want ||
+		!slices.Contains(ps[0].GetNames(), "gitlab-ci.prod.home.internal") {
+		t.Errorf("GetCluster: %v", got.Msg.GetPublications())
+	}
+	if p := got.Msg.GetPending(); len(p) != 1 || p[0].GetReason() != "NamePending" || p[0].GetSourceNamespace() != "tools" {
+		t.Errorf("the waiting names %v", p)
+	}
+	// The admin view has the waiting request: the approval is the same operation.
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	list, err := (&adminService{e.srv}).ListK8SClusters(sctx, connect.NewRequest(&apiv1.ListK8SClustersRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl := list.Msg.GetClusters()
+	if len(cl) != 1 || len(cl[0].GetPending()) != 1 || len(cl[0].GetPending()[0].GetRequest().GetNames()) != 1 ||
+		text(cl[0].GetPublications()[0].GetNameResults()) != want {
+		t.Fatalf("ListK8sClusters: %v", cl)
+	}
+	if res := e.changeSet(owner, op(cl[0].GetPending()[0].GetRequest())); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	got, err = client.GetCluster(ctx, connect.NewRequest(&apiv1.K8SServiceGetClusterRequest{Session: session, Query: q}))
+	if err != nil || !strings.HasPrefix(text(got.Msg.GetPublications()[0].GetNameResults()), "gitlab applied") {
+		t.Errorf("after the approval: %v, %v", got, err)
+	}
+	var n int
+	if err := e.local.QueryRow(`SELECT count(*) FROM local_audit_events WHERE instr(payload, ?) > 0`,
+		"wiki.prod (service tools/gitlab)").Scan(&n); err != nil || n != 1 {
+		t.Errorf("the audit event with the names: %d, %v", n, err)
+	}
+}

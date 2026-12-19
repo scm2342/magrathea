@@ -144,13 +144,13 @@ func TestK8sClusterFields(t *testing.T) {
 		"keys mode":       {func(k *raftv1.PutK8SCluster) { k.ProxyKeys = "disk" }, "proxy keys"},
 		"max":             {func(k *raftv1.PutK8SCluster) { k.MaxServices = 0 }, "Services"},
 		"zone names":      {func(k *raftv1.PutK8SCluster) { k.ZoneNames = []string{"b", "a"} }, "zone names"},
-		"zone pattern":    {func(k *raftv1.PutK8SCluster) { k.ZoneNames = []string{"a.b"} }, "zone names"},
+		"zone pattern":    {func(k *raftv1.PutK8SCluster) { k.ZoneNames = []string{"a..b"} }, "zone name"},
 		"jwks":            {func(k *raftv1.PutK8SCluster) { k.Jwks = []byte(`{"keys":[{"kty":"oct","kid":"a"}]}`) }, "keys of the cluster"},
 		"namespace":       {func(k *raftv1.PutK8SCluster) { k.Namespaces[0].Namespace = "Tools" }, "namespace"},
 		"namespace order": {func(k *raftv1.PutK8SCluster) {
 			k.Namespaces = append(k.Namespaces, &raftv1.K8SNamespace{Namespace: "a"})
 		}, "sorted"},
-		"short name": {func(k *raftv1.PutK8SCluster) { k.Namespaces[0].ShortNames = []string{"git.lab"} }, "short name"},
+		"short name": {func(k *raftv1.PutK8SCluster) { k.Namespaces[0].ShortNames = []string{"git..lab"} }, "short name"},
 		"group":      {func(k *raftv1.PutK8SCluster) { k.Namespaces[0].GroupIds = []string{"grp_x"} }, "does not exist"},
 		"profile":    {func(k *raftv1.PutK8SCluster) { k.ProfileId = "prf_x" }, "does not exist"},
 	} {
