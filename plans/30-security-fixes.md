@@ -3011,9 +3011,11 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   Landlock permits `/etc` and `/nix/store`, and the network rule limits ports, not addresses or UDP. Fix: the
   documentation says the real limits. Done: `doc/admin/services.md` names the four read paths, no write, the TCP
   ports on each address and no limit of UDP.
-- [ ] S-451 (low, P-OPS): the agent reports `device/service-proxy` also when the kernel has no Landlock; then each
-  proxy ends at once, and no frontend shows it. Fix: the capability needs Landlock; the documentation says it. Tests:
-  agent.
+- [x] S-451 (low, P-OPS): the agent reports `device/service-proxy` also when the kernel has no Landlock; then each proxy
+  ends at once, and no frontend shows it. Fix: the capability needs Landlock; the documentation says it. Tests:
+  agent. Done: the capability `device/service-proxy` needs Landlock or `-without-landlock` in the unit or a drop-in;
+  `TestServiceCapability`; `doc/admin/services.md`. The state of each proxy in the frontends stays with S-430 in the
+  backlog.
 - [x] S-452 (low, P-DOC): two parts of `doc/admin/https.md` (the web server outside Kubernetes, the advice for
   `approver-policy`) are not tested and not marked. Fix: mark them. Done: the section "A web server outside
   Kubernetes" and the advice of `approver-policy` in `doc/admin/https.md` are marked as not tested.

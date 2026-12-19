@@ -46,9 +46,10 @@ func TestBridgeCapability(t *testing.T) {
 // magrathea-services (no nft: the proxies run Nebula in user space); a server node never.
 func TestServiceCapability(t *testing.T) {
 	units := t.TempDir()
-	old := unitDirs
+	old, oldABI := unitDirs, landlockABI
 	unitDirs = []string{units}
-	t.Cleanup(func() { unitDirs = old })
+	landlockABI = func() int { return 1 }
+	t.Cleanup(func() { unitDirs, landlockABI = old, oldABI })
 	t.Setenv("MAGRATHEA_NFT", filepath.Join(t.TempDir(), "nft"))
 	has := func(l []string) bool { return slices.Contains(l, ServiceProxy) }
 	if has(Report()) {
@@ -59,5 +60,23 @@ func TestServiceCapability(t *testing.T) {
 	}
 	if !has(Report()) || has(Host()) {
 		t.Errorf("with the unit: the agent %v, the node %v", has(Report()), has(Host()))
+	}
+	// S-451 (SR-2026-12-19): without Landlock each proxy stops at once, so the capability needs Landlock, or the choice
+	// of the admin -without-landlock in the unit or in a drop-in of it.
+	landlockABI = func() int { return 0 }
+	if has(Report()) {
+		t.Error("the capability without Landlock")
+	}
+	dropin := filepath.Join(units, "magrathea-services.service.d")
+	if err := os.MkdirAll(dropin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dropin, "landlock.conf"), []byte("[Service]\nExecStart=\n"+
+		"ExecStart=/usr/local/bin/magrathea services supervise -dir /var/lib/magrathea -without-landlock\n"),
+		0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !has(Report()) {
+		t.Error("no capability with -without-landlock in a drop-in")
 	}
 }

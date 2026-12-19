@@ -3,10 +3,12 @@
 package devfeature
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 
 	"github.com/scm2342/magrathea/internal/syscmd"
+	"golang.org/x/sys/unix"
 )
 
 // unitDirs are the directories of the systemd units (tests change them).
@@ -26,12 +28,35 @@ func hostCapabilities(unit string) []string {
 const servicesUnit = "magrathea-services.service"
 
 // serviceCapabilities: a Linux device runs the proxies of its services only with the unit magrathea-services (plan 61
-// §8): the Nebula of each proxy runs in user space, without nft.
+// §8): the Nebula of each proxy runs in user space, without nft. Each proxy refuses to run without Landlock, so the
+// capability also needs Landlock, or the choice of the admin -without-landlock in the unit (S-451, SR-2026-12-19).
 func serviceCapabilities() []string {
-	if unitExists(servicesUnit) {
+	if unitExists(servicesUnit) && (landlockABI() >= 1 || unitHas(servicesUnit, []byte("-without-landlock"))) {
 		return []string{ServiceProxy}
 	}
 	return nil
+}
+
+// landlockABI is the Landlock ABI of the kernel (0: none; tests change it).
+var landlockABI = func() int {
+	abi, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION)
+	if errno != 0 {
+		return 0
+	}
+	return int(abi)
+}
+
+// unitHas reports whether the unit file or one of its drop-ins has the text.
+func unitHas(unit string, text []byte) bool {
+	for _, d := range unitDirs {
+		files, _ := filepath.Glob(filepath.Join(d, unit+".d", "*.conf"))
+		for _, f := range append([]string{filepath.Join(d, unit)}, files...) {
+			if b, err := os.ReadFile(f); err == nil && bytes.Contains(b, text) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // unitExists reports whether a directory of the systemd units has the unit.

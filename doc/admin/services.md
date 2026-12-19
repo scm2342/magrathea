@@ -58,7 +58,9 @@ magrathea admin service remove gitlab                       # low
   a service with a key and a certificate. Refer to [Installation](../installation.md) for its user and its sandbox,
   and to [The keys of a device](devices.md#the-keys-of-a-device) for the keys of the services.
 - A host runs services only when its agent reports the capability `device/service-proxy`: a Linux device with the
-  unit `magrathea-services`. A server node can not be a host.
+  unit `magrathea-services` and a kernel with Landlock (Linux 5.13 or later, with `landlock` in the list of the LSMs).
+  Each proxy refuses to run without Landlock, except when the admin of the device adds `-without-landlock` to
+  `magrathea services supervise` in the unit (or in a drop-in of it). A server node can not be a host.
 - The identity follows its host: while the host is pending, suspended, lapsed, revoked or restricted, the service is
   not in the overlay.
 - The device lists (`magrathea admin device list`, the page Devices of the web GUI, the tab Devices of the TUI and
