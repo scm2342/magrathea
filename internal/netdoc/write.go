@@ -92,6 +92,10 @@ func Write(d *Document) ([]byte, error) {
 			if c.WireGuard != nil {
 				err = add(t, c.WireGuard)
 			}
+		case TypeServices:
+			if c.Services != nil {
+				err = add(t, c.Services)
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -270,5 +274,45 @@ func canonical(d *Document) *Document {
 		}
 		c.WireGuard = &w
 	}
+	if d.Services != nil {
+		c.Services = canonicalServices(d.Services, sorted)
+	}
 	return &c
+}
+
+// canonicalServices sorts the lists of the services type and leaves out its defaults.
+func canonicalServices(s *Services, sorted func([]string) []string) *Services {
+	set := func(l []string) []string { // an empty list is no list (omitempty)
+		if len(l) == 0 {
+			return nil
+		}
+		return sorted(l)
+	}
+	out := &Services{Gate: s.Gate}
+	if out.Gate == DefaultServicesGate {
+		out.Gate = ""
+	}
+	for n, x := range s.Services {
+		if out.Services == nil {
+			out.Services = map[string]Service{}
+		}
+		hosts := sorted(x.Hosts)
+		if hosts == nil {
+			hosts = []string{}
+		}
+		ports := slices.Clone(x.Ports)
+		slices.Sort(ports)
+		out.Services[n] = Service{Hosts: hosts, Ports: ports, Groups: set(x.Groups), ZoneNames: set(x.ZoneNames)}
+	}
+	for _, o := range s.Offers {
+		o.Groups, o.ZoneNames = set(o.Groups), set(o.ZoneNames)
+		if o.Approval == DefaultServiceApproval {
+			o.Approval = ""
+		}
+		out.Offers = append(out.Offers, o)
+	}
+	slices.SortFunc(out.Offers, func(a, b ServiceOffer) int {
+		return cmp.Or(cmp.Compare(a.Profile, b.Profile), cmp.Compare(a.Group, b.Group))
+	})
+	return out
 }

@@ -23,6 +23,7 @@ const (
 	KindDNS     = "dns" // by DNSKey
 	KindK8s     = "k8s cluster"
 	KindBridge  = "WireGuard bridge"
+	KindService = "service" // a service of an admin (plan 61)
 )
 
 // Resolver gives the IDs of the existing objects of the state, new IDs, and the devices that are members of a group
@@ -59,7 +60,8 @@ func Diff(cur, doc *Document, r Resolver, opts ...Option) (*Plan, error) {
 	}
 	var del []func() error
 	for _, step := range []func() (func() error, error){d.groups, d.profiles, d.idps, d.memberships, d.routes, d.exits,
-		d.dns, d.settings, d.nodes, d.k8sClusters, d.wireGuard, d.options, d.texts} {
+		d.dns, d.settings, d.nodes, d.k8sClusters, d.wireGuard, d.services, d.options,
+		d.texts} {
 		later, err := step()
 		if err != nil {
 			return nil, err
@@ -224,6 +226,14 @@ func op(o any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_DeleteWireGuardBridge{DeleteWireGuardBridge: v}}
 	case *raftv1.SetWireGuardOffer:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardOffer{SetWireGuardOffer: v}}
+	case *raftv1.SetDeviceServices:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceServices{SetDeviceServices: v}}
+	case *raftv1.PutService:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutService{PutService: v}}
+	case *raftv1.RemoveService:
+		return &raftv1.Operation{Op: &raftv1.Operation_RemoveService{RemoveService: v}}
+	case *raftv1.PutServiceOffer:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutServiceOffer{PutServiceOffer: v}}
 	}
 	panic(fmt.Sprintf("netdoc: no operation for %T", o))
 }
@@ -977,6 +987,118 @@ func (d *differ) wireGuard() (func() error, error) {
 				return err
 			}
 			d.remove(op(&raftv1.DeleteWireGuardBridge{Id: id}), "- WireGuard bridge "+n)
+		}
+		return nil
+	}, nil
+}
+
+func serviceOfferKey(o ServiceOffer) string {
+	return offerKey(ExitOffer{Profile: o.Profile, Group: o.Group})
+}
+
+// services is the difference of the services type (plan 61): the gate, the services of the admins and the offers. A
+// service of an admin changes only while the gate is on: a gate that goes on comes first, a gate that goes off after
+// the services and the offers. The removed services come before the new ones (a new service can take a name of a
+// removed one). The offers that go are last. The services that devices publish are not in the document.
+func (d *differ) services() (func() error, error) {
+	if d.doc.Services == nil {
+		return nil, nil
+	}
+	doc, cur := d.doc.Services, d.cur.Services
+	if cur == nil {
+		cur = &Services{}
+	}
+	gate := or(doc.Gate, DefaultServicesGate)
+	gateChanged := gate != or(cur.Gate, DefaultServicesGate)
+	setGate := func() {
+		d.add(op(&raftv1.SetDeviceServices{Mode: gate}), "~ services gate "+gate)
+	}
+	if gateChanged && gate != DefaultServicesGate {
+		setGate()
+	}
+	for _, n := range names(cur.Services) {
+		if _, ok := doc.Services[n]; ok {
+			continue
+		}
+		id, err := d.id(KindService, n)
+		if err != nil {
+			return nil, err
+		}
+		d.remove(op(&raftv1.RemoveService{Id: id}), "- service "+n+" (it ends its identities)")
+	}
+	for _, n := range names(doc.Services) {
+		x := doc.Services[n]
+		old, exists := cur.Services[n]
+		if exists && reflect.DeepEqual(x, old) {
+			continue
+		}
+		if gate == DefaultServicesGate && !gateChanged {
+			return nil, fmt.Errorf("services.services.%s: the gate is off: a service changes only with the gate "+
+				"profiles or all", n)
+		}
+		id, _, err := d.idOrNew(KindService, n)
+		if err != nil {
+			return nil, err
+		}
+		hosts, err := d.ids(KindDevice, x.Hosts)
+		if err != nil {
+			return nil, fmt.Errorf("services.services.%s: %w", n, err)
+		}
+		groups, err := d.ids(KindGroup, x.Groups)
+		if err != nil {
+			return nil, fmt.Errorf("services.services.%s: %w", n, err)
+		}
+		slices.Sort(hosts) // the state wants the IDs sorted
+		slices.Sort(groups)
+		line := "~ service " + n
+		if !exists {
+			line = "+ service " + n
+		}
+		d.add(op(&raftv1.PutService{Id: id, Name: n, HostIds: hosts, Ports: x.Ports, Groups: groups,
+			ZoneNames: x.ZoneNames}), line)
+	}
+	curOffers := map[string]ServiceOffer{}
+	for _, o := range cur.Offers {
+		curOffers[serviceOfferKey(o)] = o
+	}
+	docOffers := map[string]bool{}
+	for _, o := range doc.Offers {
+		k := serviceOfferKey(o)
+		if docOffers[k] {
+			return nil, fmt.Errorf("services.offers: two offers of the %s", k)
+		}
+		docOffers[k] = true
+		if old, ok := curOffers[k]; ok && reflect.DeepEqual(old, o) {
+			continue
+		}
+		kind, target, err := d.offerTarget(ExitOffer{Profile: o.Profile, Group: o.Group})
+		if err != nil {
+			return nil, fmt.Errorf("services.offers: %w", err)
+		}
+		groups, err := d.ids(KindGroup, o.Groups)
+		if err != nil {
+			return nil, fmt.Errorf("services.offers (%s): %w", k, err)
+		}
+		slices.Sort(groups)
+		d.add(op(&raftv1.PutServiceOffer{TargetKind: kind, TargetId: target, Groups: groups, Own: o.Own, Max: o.Max,
+			LifetimeMs: int64(o.Lifetime), Approval: or(o.Approval, DefaultServiceApproval), ZoneNames: o.ZoneNames}),
+			"~ service offer of the "+k)
+	}
+	if gateChanged && gate == DefaultServicesGate {
+		setGate()
+	}
+	return func() error {
+		for _, k := range names(curOffers) {
+			if docOffers[k] {
+				continue
+			}
+			o := curOffers[k]
+			kind, target, err := d.offerTarget(ExitOffer{Profile: o.Profile, Group: o.Group})
+			if err != nil {
+				return err
+			}
+			d.remove(op(&raftv1.PutServiceOffer{TargetKind: kind, TargetId: target, Clear: true}),
+				"- service offer of the "+k)
 		}
 		return nil
 	}, nil

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,6 +85,13 @@ func ExportDocument(ctx context.Context, q querier, types []string) (*netdoc.Doc
 			if all && d.WireGuard != nil && d.WireGuard.Ranges == nil && d.WireGuard.MaxLifetime == 0 &&
 				len(d.WireGuard.Bridges) == 0 && len(d.WireGuard.Offers) == 0 {
 				d.WireGuard = nil
+			}
+		case netdoc.TypeServices:
+			d.Services, err = e.services(ctx)
+			// As the clusters: the export of all types has the type only when the network uses it.
+			if all && d.Services != nil && d.Services.Gate == "" && len(d.Services.Services) == 0 &&
+				len(d.Services.Offers) == 0 {
+				d.Services = nil
 			}
 		}
 		if err != nil {
@@ -498,6 +506,102 @@ func (e *exporter) wireGuard(ctx context.Context) (*netdoc.WireGuard, error) {
 	return out, err
 }
 
+// services is the services type (plan 61 §10): the gate, the services of the admins (not the services that devices
+// publish) and the offers. The hosts of a service are its identities on devices that are not revoked; a group that is
+// deleted is not in it.
+func (e *exporter) services(ctx context.Context) (*netdoc.Services, error) {
+	out := &netdoc.Services{}
+	if err := e.q.QueryRowContext(ctx, `SELECT device_services FROM networks WHERE id = ?`, e.net).Scan(
+		&out.Gate); err != nil {
+		return nil, err
+	}
+	if out.Gate == netdoc.DefaultServicesGate {
+		out.Gate = ""
+	}
+	type svc struct{ id, name, ports string }
+	var list []svc
+	if err := e.each(ctx, `SELECT id, name, ports FROM services WHERE network_id = ? AND source = 'admin'
+		AND state <> 'removed' ORDER BY name`, func(rows *sql.Rows) error {
+		var s svc
+		if err := rows.Scan(&s.id, &s.name, &s.ports); err != nil {
+			return err
+		}
+		list = append(list, s)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	for _, s := range list {
+		x := netdoc.Service{Hosts: []string{}}
+		for _, p := range splitLines(s.ports) {
+			n, err := strconv.ParseUint(p, 10, 16)
+			if err != nil {
+				return nil, fmt.Errorf("the ports of the service %s: %w", s.name, err)
+			}
+			x.Ports = append(x.Ports, uint32(n))
+		}
+		hosts, err := column(ctx, e.q, `SELECT d.name FROM service_identities i JOIN devices d ON d.id = i.device_id
+			WHERE i.service_id = ? AND i.removed_ms IS NULL AND d.state <> 'revoked' ORDER BY d.name`, s.id)
+		if err != nil {
+			return nil, err
+		}
+		x.Hosts = append(x.Hosts, hosts...)
+		if x.Groups, err = column(ctx, e.q, `SELECT g.name FROM service_groups sg JOIN groups g ON g.id = sg.group_id
+			WHERE sg.service_id = ? AND g.deleted_ms IS NULL ORDER BY g.name`, s.id); err != nil {
+			return nil, err
+		}
+		if x.ZoneNames, err = column(ctx, e.q, `SELECT name FROM service_names WHERE service_id = ? ORDER BY name`,
+			s.id); err != nil {
+			return nil, err
+		}
+		if out.Services == nil {
+			out.Services = map[string]netdoc.Service{}
+		}
+		out.Services[s.name] = x
+	}
+	type offer struct {
+		kind, target string
+		o            netdoc.ServiceOffer
+	}
+	var offers []offer
+	if err := e.each(ctx, `SELECT target_kind, target_id, own, max, lifetime_ms, approval, zone_names FROM service_offers
+		WHERE network_id = ? AND NOT (target_kind = 'group'
+			AND target_id IN (SELECT id FROM groups WHERE deleted_ms IS NOT NULL))`, func(rows *sql.Rows) error {
+		var x offer
+		var lifetime int64
+		var zone string
+		if err := rows.Scan(&x.kind, &x.target, &x.o.Own, &x.o.Max, &lifetime, &x.o.Approval, &zone); err != nil {
+			return err
+		}
+		x.o.Lifetime, x.o.ZoneNames = netdoc.Duration(lifetime), splitLines(zone)
+		if x.o.Approval == netdoc.DefaultServiceApproval {
+			x.o.Approval = ""
+		}
+		offers = append(offers, x)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	for _, x := range offers {
+		var err error
+		if x.kind == "profile" {
+			x.o.Profile, err = name(e.profileN, x.target, "profile")
+		} else {
+			x.o.Group, err = name(e.groupN, x.target, "group")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if x.o.Groups, err = column(ctx, e.q, `SELECT g.name FROM service_offer_groups o JOIN groups g
+			ON g.id = o.group_id WHERE o.network_id = ? AND o.target_kind = ? AND o.target_id = ?
+			AND g.deleted_ms IS NULL ORDER BY g.name`, e.net, x.kind, x.target); err != nil {
+			return nil, err
+		}
+		out.Offers = append(out.Offers, x.o)
+	}
+	return out, nil
+}
+
 func (e *exporter) settings(ctx context.Context) (*netdoc.Settings, error) {
 	out := &netdoc.Settings{Network: map[string]netdoc.Setting{}, Profiles: map[string]map[string]netdoc.Setting{},
 		Groups: map[string]map[string]netdoc.Setting{}}
@@ -722,6 +826,8 @@ func NewDocResolver(ctx context.Context, q querier, now func() time.Time) (*DocR
 		netdoc.KindDNS:     `SELECT name || ' ' || type || ' ' || value, id FROM dns_records WHERE network_id = ?`,
 		netdoc.KindK8s:     `SELECT name, id FROM k8s_clusters WHERE network_id = ?`,
 		netdoc.KindBridge:  `SELECT name, id FROM wireguard_bridges WHERE network_id = ? AND deleted_ms IS NULL`,
+		netdoc.KindService: `SELECT name, id FROM services WHERE network_id = ? AND source = 'admin'
+			AND state <> 'removed'`,
 	} {
 		m, err := e.pairs(ctx, query)
 		if err != nil {
@@ -751,7 +857,8 @@ func (r *DocResolver) ID(kind, name string) (string, bool) {
 func (r *DocResolver) NewID(kind string) (string, error) {
 	prefix, ok := map[string]string{netdoc.KindGroup: ids.Group, netdoc.KindProfile: ids.Profile,
 		netdoc.KindIdp: ids.Idp, netdoc.KindExit: ids.ExitNode, netdoc.KindRoute: ids.Route,
-		netdoc.KindDNS: ids.DNSRecord, netdoc.KindK8s: ids.K8sCluster, netdoc.KindBridge: ids.WireGuardBridge}[kind]
+		netdoc.KindDNS: ids.DNSRecord, netdoc.KindK8s: ids.K8sCluster, netdoc.KindBridge: ids.WireGuardBridge,
+		netdoc.KindService: ids.DeviceService}[kind]
 	if !ok {
 		return "", fmt.Errorf("the document does not make a %s", kind)
 	}

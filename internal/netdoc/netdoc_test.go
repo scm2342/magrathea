@@ -84,6 +84,13 @@ wireguard:
     home: {device: gw2, endpoint: "vpn.example.org:51820"}
   offers:
     - {group: home, bridges: [home], approval: admin, groups: inherit}
+services:
+  gate: profiles
+  services:
+    gitlab: {hosts: [web2, web1], ports: [443, 22], groups: [servers], zoneNames: [git]}
+  offers:
+    - {profile: server, groups: [servers], max: 3, approval: admin, zoneNames: ["web*", api]}
+    - {group: home, own: true, max: 2, lifetime: 480m, approval: none}
 `
 
 func TestParseWriteRoundTrip(t *testing.T) {
@@ -106,7 +113,14 @@ func TestParseWriteRoundTrip(t *testing.T) {
 		// WireGuard: the defaults (peersPerUser 3, approval admin) left out.
 		"wireguard:\n  ranges:\n    ipv4: 10.99.0.0/16\n  maxLifetime: 30d\n  bridges:\n    home:\n      device: gw2\n" +
 			"      endpoint: vpn.example.org:51820\n  offers:\n    - group: home\n      bridges:\n        - home\n" +
-			"      groups: inherit\n"} {
+			"      groups: inherit\n",
+		// Services: the lists sorted (the ports as numbers), the offers by profile, then group; approval admin left
+		// out.
+		"services:\n  gate: profiles\n  services:\n    gitlab:\n      hosts:\n        - web1\n        - web2\n" +
+			"      ports:\n        - 22\n        - 443\n      groups:\n        - servers\n      zoneNames:\n" +
+			"        - git\n  offers:\n    - group: home\n      own: true\n      max: 2\n      lifetime: 8h\n" +
+			"      approval: none\n    - profile: server\n      groups:\n        - servers\n      max: 3\n" +
+			"      zoneNames:\n        - api\n        - web*\n"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the canonical form has no %q:\n%s", want, out)
 		}
@@ -188,6 +202,21 @@ func TestParseRefuses(t *testing.T) {
 		"wg offer dup":      {"version: 1\nnetwork: h\nwireguard:\n  offers: [{group: g, bridges: [a, a]}]\n", "two times"},
 		"wg peers":          {"version: 1\nnetwork: h\nwireguard:\n  peers: {}\n", "peers"},
 		"wg negative":       {"version: 1\nnetwork: h\nwireguard:\n  maxLifetime: -1ms\n", "maxLifetime"},
+		"svc gate":          {"version: 1\nnetwork: h\nservices:\n  gate: on\n", "gate"},
+		"svc no port":       {"version: 1\nnetwork: h\nservices:\n  services: {s: {hosts: [a], ports: []}}\n", "port"},
+		"svc port zero":     {"version: 1\nnetwork: h\nservices:\n  services: {s: {hosts: [a], ports: [0]}}\n", "65535"},
+		"svc port dup":      {"version: 1\nnetwork: h\nservices:\n  services: {s: {hosts: [a], ports: [80, 80]}}\n", "each one time"},
+		"svc host dup":      {"version: 1\nnetwork: h\nservices:\n  services: {s: {hosts: [a, a], ports: [80]}}\n", "two times"},
+		"svc field":         {"version: 1\nnetwork: h\nservices:\n  services: {s: {hosts: [a], ports: [80], source: device}}\n", "source"},
+		"svc offer both":    {"version: 1\nnetwork: h\nservices:\n  offers: [{profile: p, group: g, max: 1, own: true}]\n", "exactly one"},
+		"svc offer max":     {"version: 1\nnetwork: h\nservices:\n  offers: [{profile: p, groups: [a]}]\n", "max"},
+		"svc offer target":  {"version: 1\nnetwork: h\nservices:\n  offers: [{profile: p, max: 1}]\n", "at least one group"},
+		"svc offer own":     {"version: 1\nnetwork: h\nservices:\n  offers: [{profile: p, max: 1, own: true}]\n", "only for the offer of a group"},
+		"svc offer life":    {"version: 1\nnetwork: h\nservices:\n  offers: [{group: g, max: 1, own: true}]\n", "needs a lifetime"},
+		"svc offer names":   {"version: 1\nnetwork: h\nservices:\n  offers: [{group: g, max: 1, own: true, lifetime: 1h, zoneNames: [a]}]\n", "only for the offer of a profile"},
+		"svc offer approve": {"version: 1\nnetwork: h\nservices:\n  offers: [{profile: p, max: 1, groups: [a], approval: auto}]\n", "approval"},
+		"svc offer dup":     {"version: 1\nnetwork: h\nservices:\n  offers: [{profile: p, max: 1, groups: [a, a]}]\n", "two times"},
+		"svc negative":      {"version: 1\nnetwork: h\nservices:\n  offers: [{profile: p, max: 1, groups: [a], lifetime: -1ms}]\n", "lifetime"},
 	} {
 		_, err := Parse([]byte(c.doc))
 		if err == nil || !strings.Contains(err.Error(), c.want) {

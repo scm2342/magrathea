@@ -38,7 +38,9 @@ magrathea admin service remove gitlab                       # low
 - The policy admits clients to a group of the service, for example `allow from group:dev to group:share-git tcp/443`.
   The selector `any` does not select a service.
 - The same functions are in the web GUI (the page Services), in the TUI (the command palette) and in MCP (as
-  proposals, refer to [AI tools (MCP)](mcp.md)).
+  proposals, refer to [AI tools (MCP)](mcp.md)). The network document has the gate, the offers and the services of
+  the admins, not the services that devices publish (refer to [The configuration as a
+  document](config.md)).
 
 ## How a service runs
 

@@ -3,8 +3,8 @@
 `magrathea config export` writes the network configuration as one YAML document: the policy, the groups and their
 users, the profiles, the DNS records, the routes, the exit nodes and their offers, the client settings of the network,
 the profiles and the groups, the settings of the server nodes as participants, the identity providers, the identity
-rules, the network options, the Kubernetes clusters and the WireGuard bridges. Keep the document in git to see what
-changed and when.
+rules, the network options, the Kubernetes clusters, the WireGuard bridges and the services of devices. Keep the
+document in git to see what changed and when.
 
 ```sh
 magrathea config export -out home.yaml               # all object types
@@ -28,6 +28,24 @@ magrathea config export -types policy,groups         # only some object types
   bridge or an offer. The type has the ranges, the gate (`maxLifetime`, `peersPerUser`), the bridges and the offers;
   it does not have the peers (each peer has the key of a client and an owner). A document with `wireguard` needs
   release 0.50 or later on all server nodes.
+- The export of all object types has `services` only when the network has the gate of the services on, a service of
+  an admin or an offer ([Services of a device](services.md)). The type has the gate (`off`, `profiles` or `all`), the
+  services of the admins and the offers. It does not have the services that devices publish: a document does not
+  change or remove them. A document with `services` needs release 0.51 or later on all server nodes. An example:
+
+  ```yaml
+  services:
+    gate: profiles
+    services:
+      gitlab: {hosts: [web1, web2], ports: [22, 443], groups: [share-git], zoneNames: [git]}
+    offers:
+      - {profile: web, groups: [share-web], max: 3, zoneNames: ["web*"]}
+      - {group: staff, own: true, max: 3, lifetime: 8h, approval: none}
+  ```
+
+  `hosts` are devices of a profile, by name. `max` is necessary. The offer of a group needs a `lifetime`; `own` is
+  only for the offer of a group, `zoneNames` only for the offer of a profile. `approval` is `admin` (the default) or
+  `none`.
 - Durations have one unit: `d`, `h`, `m`, `s` or `ms`, for example `30d`. `-1ms` means "off" or "unlimited", as the
   setting says.
 
@@ -55,6 +73,10 @@ magrathea config plan -detailed-exitcode home.yaml   # the exit code 0: no chang
   back). The host of a bridge does not change. The ranges (`ipv4` and `ipv6`, both or none) change only while the gate is off and no bridge has a pool
   (also a bridge that was deleted in the last 30 days): a document that changes the ranges has `maxLifetime: 0s` and
   no bridges.
+- A service of an admin that is not in `services.services` is removed: its identities end. The name of a service does
+  not change: a new name is a new service. A service changes only while the gate is `profiles` or `all`: a document
+  that turns the gate on puts it on first, a document that turns it off puts it off after the services. An offer that
+  is not in `services.offers` is removed.
 - A document does not make or delete users and devices. A login, a device or a server node that the network does not
   have is an error.
 - The document has only the users of a group: the devices in a group stay members.

@@ -390,8 +390,8 @@ var managedTypes = map[string][]string{
 	"policy": {netdoc.TypePolicy}, "dns": {netdoc.TypeDNS}, "routes": {netdoc.TypeRoutes}, "exits": {netdoc.TypeExits},
 	"groups": {netdoc.TypeGroups, netdoc.TypeMemberships}, "profiles": {netdoc.TypeProfiles},
 	"settings": {netdoc.TypeSettings}, "kubernetes": {netdoc.TypeK8sClusters},
-	"wireguard": {netdoc.TypeWireGuard},
-	"advanced":  {netdoc.TypeNodes, netdoc.TypeIdps, netdoc.TypeIdentityRules, netdoc.TypeOptions},
+	"wireguard": {netdoc.TypeWireGuard}, "services": {netdoc.TypeServices},
+	"advanced": {netdoc.TypeNodes, netdoc.TypeIdps, netdoc.TypeIdentityRules, netdoc.TypeOptions},
 }
 
 // managedNote is the note of a page whose object types are managed ("": none, or the node is older).

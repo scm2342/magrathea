@@ -97,6 +97,9 @@ func Parse(b []byte) (*Document, error) {
 		case TypeWireGuard:
 			d.WireGuard = &WireGuard{}
 			err = strict(v, d.WireGuard)
+		case TypeServices:
+			d.Services = &Services{}
+			err = strict(v, d.Services)
 		default:
 			return nil, fmt.Errorf("netdoc: line %d: unknown key %q (the object types: %s)", k.Line, k.Value,
 				strings.Join(Types, ", "))
@@ -246,6 +249,56 @@ func (d *Document) check() error {
 			if dup := firstDuplicate(o.Bridges); dup != "" {
 				return fmt.Errorf("wireguard.offers[%d].bridges: %s two times", i, dup)
 			}
+		}
+	}
+	return d.Services.check()
+}
+
+// check checks the services type (the state machine checks the names, the limits and the patterns).
+func (s *Services) check() error {
+	if s == nil {
+		return nil
+	}
+	switch s.Gate {
+	case "", "off", "profiles", "all":
+	default:
+		return fmt.Errorf("services.gate: %q (off, profiles or all)", s.Gate)
+	}
+	for name, x := range s.Services {
+		if len(x.Ports) == 0 {
+			return fmt.Errorf("services.services.%s: at least one port", name)
+		}
+		for i, p := range x.Ports {
+			if p < 1 || p > 65535 || slices.Contains(x.Ports[:i], p) {
+				return fmt.Errorf("services.services.%s.ports: %d (1 to 65535, each one time)", name, p)
+			}
+		}
+		if dup := cmp.Or(firstDuplicate(x.Hosts), firstDuplicate(x.Groups), firstDuplicate(x.ZoneNames)); dup != "" {
+			return fmt.Errorf("services.services.%s: %s two times", name, dup)
+		}
+	}
+	for i, o := range s.Offers {
+		where := fmt.Sprintf("services.offers[%d]", i)
+		switch {
+		case (o.Profile == "") == (o.Group == ""):
+			return fmt.Errorf("%s: exactly one of profile and group", where)
+		case o.Max < 1:
+			return fmt.Errorf("%s: max is 1 or more", where)
+		case o.Lifetime < 0:
+			return fmt.Errorf("%s: lifetime 0s (no end) or a positive duration", where)
+		case o.Approval != "" && o.Approval != "admin" && o.Approval != "none":
+			return fmt.Errorf("%s: approval %q (admin or none)", where, o.Approval)
+		case len(o.Groups) == 0 && !o.Own:
+			return fmt.Errorf("%s: at least one group, or own", where)
+		case o.Profile != "" && o.Own:
+			return fmt.Errorf("%s: own is only for the offer of a group", where)
+		case o.Group != "" && o.Lifetime == 0:
+			return fmt.Errorf("%s: the offer of a group needs a lifetime", where)
+		case o.Group != "" && len(o.ZoneNames) > 0:
+			return fmt.Errorf("%s: zoneNames are only for the offer of a profile", where)
+		}
+		if dup := cmp.Or(firstDuplicate(o.Groups), firstDuplicate(o.ZoneNames)); dup != "" {
+			return fmt.Errorf("%s: %s two times", where, dup)
 		}
 	}
 	return nil

@@ -27,11 +27,13 @@ const (
 	TypeOptions       = "options"
 	TypeK8sClusters   = "k8sClusters"
 	TypeWireGuard     = "wireguard"
+	TypeServices      = "services"
 )
 
 // Types are the object types in the order of the canonical form.
 var Types = []string{TypePolicy, TypeGroups, TypeMemberships, TypeProfiles, TypeDNS, TypeRoutes, TypeExits,
-	TypeSettings, TypeNodes, TypeIdps, TypeIdentityRules, TypeOptions, TypeK8sClusters, TypeWireGuard}
+	TypeSettings, TypeNodes, TypeIdps, TypeIdentityRules, TypeOptions, TypeK8sClusters, TypeWireGuard,
+	TypeServices}
 
 // Document is a network document. A nil field is a type that the document does not control; Present lists the types
 // of the document (also an empty one: `groups: {}` deletes all groups, plan 43 §5).
@@ -52,6 +54,7 @@ type Document struct {
 	Options       *Options
 	K8sClusters   map[string]K8sCluster
 	WireGuard     *WireGuard
+	Services      *Services
 }
 
 // Group is a group: its description, and the IdP mapping of an IdP-managed group (plan 32 §7.5).
@@ -328,6 +331,42 @@ const (
 	DefaultWireGuardApproval     = "admin"
 )
 
+// Services are the services of devices (plan 61): the gate, the services that an admin defines and the offers. The
+// services that devices publish are not in the document; a document does not change or remove them.
+type Services struct {
+	Gate     string             `yaml:"gate,omitempty"` // off (default), profiles or all
+	Services map[string]Service `yaml:"services,omitempty"`
+	Offers   []ServiceOffer     `yaml:"offers,omitempty"`
+}
+
+// Service is a service that an admin defines: its hosts (devices of a profile, by name), its TCP ports, its groups
+// and its names directly in the zone. The name of a service does not change.
+type Service struct {
+	Hosts     []string `yaml:"hosts"`
+	Ports     []uint32 `yaml:"ports"`
+	Groups    []string `yaml:"groups,omitempty"`
+	ZoneNames []string `yaml:"zoneNames,omitempty"`
+}
+
+// ServiceOffer is the offer of a profile or a group (exactly one of them): the right of its devices to publish
+// services.
+type ServiceOffer struct {
+	Profile   string   `yaml:"profile,omitempty"`
+	Group     string   `yaml:"group,omitempty"`
+	Groups    []string `yaml:"groups,omitempty"` // the groups that a service can have
+	Own       bool     `yaml:"own,omitempty"`    // the audience: the other devices of the same user (only a group)
+	Max       uint32   `yaml:"max"`              // the most services of one device, 1 to 100
+	Lifetime  Duration `yaml:"lifetime,omitempty"`
+	Approval  string   `yaml:"approval,omitempty"` // admin (default) or none
+	ZoneNames []string `yaml:"zoneNames,omitempty"`
+}
+
+// The defaults of the services type: the canonical form leaves them out.
+const (
+	DefaultServicesGate    = "off"
+	DefaultServiceApproval = "admin"
+)
+
 // Has reports whether the document has the object type t.
 func (d *Document) Has(t string) bool {
 	switch t {
@@ -359,6 +398,8 @@ func (d *Document) Has(t string) bool {
 		return d.K8sClusters != nil
 	case TypeWireGuard:
 		return d.WireGuard != nil
+	case TypeServices:
+		return d.Services != nil
 	}
 	return false
 }
@@ -395,6 +436,8 @@ func Section(d *Document, t string) *Document {
 		s.K8sClusters = d.K8sClusters
 	case TypeWireGuard:
 		s.WireGuard = d.WireGuard
+	case TypeServices:
+		s.Services = d.Services
 	}
 	return s
 }
