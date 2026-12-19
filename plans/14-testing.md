@@ -95,6 +95,21 @@ Host eu.nixbuild.net
 and the host key of the service in `~/.ssh/known_hosts` (from the documentation of nixbuild.net). Not tested yet:
 the cost of one run, and the Android emulator test on the service.
 
+### The duration of the check (the base for a comparison with `check-remote`)
+
+The local full `check` (the machine of the maintainer, at most 6 builds at the same time). The start and the end
+are from `check-status`; the number of builds is the count of `nix` (all derivations, also the small ones). A change
+of `README.md`, `doc/` or `mobile/` changes the source of all VM tests, so each of these runs built all of them.
+
+| Date | Commit | Builds | Duration | Failed | Note |
+|------|--------|--------|----------|--------|------|
+| 2026-12-19 | `1f33dbb6` | 1517 | 84 min 21 s | 3 | `TestStopDuringLongPoll` (load), `android-emulator` (an ANR under load; passed alone), `device-services` (the bug S-462) |
+| 2026-12-19 | `d25a2603` | 1442 | 84 min 11 s | 3 | `consent` (a bug: the start of a CA certificate after the clock of the server), `routing` and `device-services` (load: the enrollment hung 13 s, a QEMU stopped; both passed alone) |
+
+Earlier local runs took 65 to 95 minutes for approximately 1350 builds. The first run on a remote store (`nixda`,
+2026-12-17) stopped after 20 minutes and 58 builds at a limit of 32 vCPUs. A run of `check-remote` on nixbuild.net
+on the same commit is open: record it in this table (the duration, the builds, the CPU time and the cost).
+
 ## Tests for each phase
 
 | Phase | Tests that start in this phase |
