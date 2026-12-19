@@ -15,6 +15,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/slackhq/nebula"
 	"github.com/slackhq/nebula/config"
@@ -157,7 +158,7 @@ func TestDataPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &Config{Backend: "127.0.0.1", Ports: []Port{{Protocol: "tcp", Port: 443, Target: target}}, Health: "127.0.0.1:0"}
-	p := &Proxy{cfg: cfg, log: log, version: "test", now: time.Now, dial: netDialer{}, keys: keys, cert: pcPEM,
+	p := &Proxy{cfg: cfg, log: log, version: "test", now: time.Now, fwd: &overlayproxy.Forwarder{Log: log}, keys: keys, cert: pcPEM,
 		bundle: &apiv1.ConfigBundle{NebulaConfig: nebulaCfg, CaBundle: caPEM}}
 	if why := p.notReady(); why != "nebula does not run" {
 		t.Errorf("before the start: %q", why)

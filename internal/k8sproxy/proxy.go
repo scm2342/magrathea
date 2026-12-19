@@ -20,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/slackhq/nebula/cert"
@@ -71,13 +72,8 @@ type Proxy struct {
 	version string
 	store   KeyStore // nil: keys: memory
 	now     func() time.Time
-	dial    dialer // the backend (net.Dialer; a test replaces it)
-	// The limits of the forwarder (S-339): the open connections of all ports, and the idle time of a connection
-	// (0: the defaults).
-	maxConns int
-	idle     time.Duration
-	connsMu  sync.Mutex
-	conns    int
+	// fwd connects the ports to the backend, with the limits of S-339 (the defaults).
+	fwd *overlayproxy.Forwarder
 	// fetch asks another node for the configuration (the agreement, S-334); nil: fetchBundle.
 	fetch func(ctx context.Context, t target) (*apiv1.ConfigBundle, error)
 
@@ -92,7 +88,7 @@ type Proxy struct {
 	chain  *manifest.Chain
 	bundle *apiv1.ConfigBundle
 	last   *apiv1.K8SServiceEnrollProxyResponse // the last enrollment with the current certificate
-	nebula *nebulaRun
+	nebula *overlayproxy.Nebula
 }
 
 // New returns a proxy. store is nil for keys: memory.
@@ -108,8 +104,8 @@ func New(cfg *Config, store KeyStore, version string, log *slog.Logger) (*Proxy,
 	if cfg.Keys == "secret" && store == nil {
 		return nil, errors.New("k8s proxy: keys secret without a store")
 	}
-	return &Proxy{cfg: cfg, log: log, version: version, store: store, now: time.Now, dial: netDialer{}, fp: fp, pins: pins},
-		nil
+	return &Proxy{cfg: cfg, log: log, version: version, store: store, now: time.Now,
+		fwd: &overlayproxy.Forwarder{Log: log}, fp: fp, pins: pins}, nil
 }
 
 // token reads the projected ServiceAccount token (the kubelet renews the file).
@@ -503,7 +499,7 @@ func (p *Proxy) notReady() string {
 	if n == nil {
 		return "nebula does not run"
 	}
-	if !n.lighthouseUp() {
+	if !n.LighthouseUp() {
 		return "no lighthouse answers"
 	}
 	return ""

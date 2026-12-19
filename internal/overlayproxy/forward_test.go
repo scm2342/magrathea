@@ -1,4 +1,4 @@
-package k8sproxy
+package overlayproxy
 
 import (
 	"context"
@@ -22,13 +22,13 @@ func (d pipeDialer) DialContext(context.Context, string, string) (net.Conn, erro
 // connection over the limit of open connections of the proxy ends at once.
 func TestForwardLimits(t *testing.T) {
 	d := pipeDialer{backends: make(chan net.Conn, 4)}
-	p := &Proxy{log: slog.New(slog.NewTextHandler(io.Discard, nil)), dial: d, idle: 200 * time.Millisecond, maxConns: 1}
+	p := &Forwarder{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Dial: d, Idle: 200 * time.Millisecond, MaxConns: 1}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	go p.serve(l, "backend:443")
+	go p.Serve(l, "backend:443")
 	c1, err := net.Dial("tcp", l.Addr().String())
 	if err != nil {
 		t.Fatal(err)
