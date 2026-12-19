@@ -152,6 +152,26 @@ sudo magrathea services allow -clear
 - `services allow` needs the same polkit actions as `services backend`. The pre-approval is a file of the agent. It
   protects the user against the programs of the device; the offer stays the limit of the network.
 
+## The services of the devices of users
+
+With the gate `all`, an offer to a group of users lets the devices of its users publish services:
+
+```sh
+magrathea admin service gate all                                              # critical
+magrathea admin service offer -group devs -own -to share-dev -max 2 -lifetime 8h -approval none   # critical
+```
+
+- The offer of a group needs a `-lifetime` (an end for each service) and has no names in the zone. `-own` permits the
+  audience `own`: the other devices of the same user. The policy then admits the devices of the user to the ports of
+  the service; no rule is necessary.
+- A user in more groups gets the union of their offers: each group and `own` of an offer, the largest `-max`, the
+  longest `-lifetime`, and no approval when one offer has `-approval none`.
+- The name of a service of a device of a user is `<service>.<device>.<login>` in the zone, for example
+  `preview.laptop.alice.home.internal`. It has no other name.
+- A service of a user stops at its end, and when the device disconnects or leaves the network. While the user is
+  disabled or removed, the service is not in the overlay. The user can stop and start it (refer to [Services of your device](../user/services.md)).
+- A start that adds a group waits for an approver when the offer requires one.
+
 ## The local backends
 
 The backend of a port is an address on the device: `127.0.0.0/8` or `::1` with a port. The agent refuses each other

@@ -397,6 +397,37 @@ the policy). It is the audience with the least access, so it can be a later step
 - (e) Use 3: the offers to groups, `own`, the lifetime, the consent, the pre-approval, the tray and the local web
   GUI; the device lists and the topology with the identities of the services (§10, from step d); its tests and its
   documentation.
+  Done (2026-12-19). The state: a group offer for users (the union of the offers of the groups of a user, as the
+  WireGuard offers), `own` (an inbound rule from the group `u:<login>` on the identity), the lifetime of each service
+  (migration 82), stop and start in the signed request, the expiry step. The agent: `StopService`, `StartService`,
+  `StopAllServices`, `SetServiceAllow`; the CLI `services stop|start|allow`, `publish -to own -for`; the status line
+  "this device offers N services" in the CLI, the web GUI, the TUI, MCP (read) and the tray, with "Stop all
+  services"; the page "This device", "Services" of the local web GUI; the identities in the device lists and in the
+  topology of all frontends. The VM test `device-services` has use 3; `doc/user/services.md`. Technical defaults,
+  decided by the agent:
+  - The union of the group offers: each group and `own`, the largest `max`, the longest `lifetime`, and no approval
+    when one offer has `approval: none` (as the WireGuard offers). A group offer needs a lifetime and has no zone
+    names.
+  - A stopped service has `end_ms` = the time of the stop; the expiry step stops an active service at its end and
+    removes a service that is stopped for 30 days.
+  - A start of an active service with a new group, and a start with a group or a name outside the offer, wait for an
+    approver; the agent keeps the last request of each service (`services-published.json`), and a start sends it
+    again (with a new lifetime when given).
+  - §9 says that the services stop when the agent stops. The agent stops them at a disconnect (the switch of plan 41)
+    and before "Forget network", not at a restart or a crash of the agent: an update of the package restarts the
+    agent, and the end of the service and its certificate limit it. The supervisor of the services stops all
+    proxies while the device is disconnected (fail closed).
+  - The pre-approval: 1 to 16 port ranges that never cover all ports, `own` or groups, an end in the next 30 days
+    and at least 5 minutes from now. Inside it, publish and start need only the action `use`; without `-for`, the
+    lifetime is the rest of the pre-approval. `remove` and `backend` always need the action `service`.
+  - `StopAllServices` and a disconnect send no stop for a service at its end (its proxy stopped itself).
+  - The identities in the device lists: after the devices, with the state of the service and the host in the column
+    of the owner; no actions of a device; the filters `current`, `all` and `service` show them, `waiting` and
+    `pending` the waiting ones, `active` the ones in the overlay. An older node or a role without the right gives
+    none, without an error.
+  The VM test has the polkit consent only through root (the sandbox of the VM has no polkit agent): the unit tests
+  of the agent have the consent, a port outside the pre-approval without the password, and the stop at a
+  disconnect; the unit tests of the state machine have the end of the lifetime and the removal after 30 days.
 
 ## 15. The security review of 2026-12-19 and the questions
 

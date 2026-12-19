@@ -341,6 +341,7 @@ this table there is no record of the phones, the OS versions and the IdPs.
 | 2026-12-19 | `main` before v0.50.0 (1504ddbf, the code of 01dfe945 without the test fix) | Windows level B (plan 52): the join with a NixOS server node, the tunnel, the login, the NRPT rule, disconnect and connect, `uninstall -purge` | The same VM in a NixOS test (`windows-level-b`) | Passed |
 
 | 2026-12-19 | `main` before 0.51 (a125c8a1 and the commit of plan 59 step e) | `vm-test k8s-https` (plan 59 §11.1): the recipe of `doc/admin/https.md`; a device reaches a route with the root; a certificate outside the limits of the intermediate is refused | k3s in a NixOS VM test, cert-manager 1.22.0, Envoy Gateway 1.10.1, curl with OpenSSL | Passed |
+| 2026-12-19 | `main` before 0.51 (plan 61 step e) | `device-services` with use 3: a group offer, `own` (the desk of the user reaches the service, another device does not), the refusals of the offer, the status line, the device list, stop and start, the pre-approval, the stop at a disconnect | NixOS VM test with 5 VMs | Passed (the third run; the first two found the status line of root and a wrong name in the test) |
 Open for release 0.35 (plan 46 §5.3; the owner, on a phone): the web GUI in the app: the open, the warning, the login
 with the password and the TOTP code, a change with a step-up and a change that becomes a proposal; the layout in
 portrait and landscape, the keyboard over the forms, the dark mode; a download of a join file and of a backup through

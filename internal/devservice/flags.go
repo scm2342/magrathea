@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
@@ -137,4 +138,16 @@ func AllowRequest(clearIt bool, portList, to, until string, now time.Time) (*loc
 	}
 	return &localv1.SetServiceAllowRequest{Allow: &localv1.ServiceAllow{Ports: ranges, Own: own, Groups: groups,
 		UntilMs: end.UnixMilli()}}, nil
+}
+
+// OfferedServices is the number of the services of a configuration bundle in the overlay (an end in the future or
+// none): the value of GetStatusResponse.services_offered, also for `magrathea status` from the state directory.
+func OfferedServices(b *apiv1.ConfigBundle, now time.Time) uint32 {
+	var n uint32
+	for _, s := range b.GetServices() {
+		if s.GetEndMs() == 0 || s.GetEndMs() > now.UnixMilli() {
+			n++
+		}
+	}
+	return n
 }

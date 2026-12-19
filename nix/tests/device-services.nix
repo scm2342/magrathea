@@ -3,6 +3,9 @@
 # address, and gets its names; the device other (no rule) gets no name and no connection; the laptop does not reach
 # the host web itself. Then an offer to the profile web: web publishes wiki itself (a name inside the offer: active at
 # once) and docs (a name outside the offer: it waits until an admin approves it). A removal stops the service.
+# Use 3 (plan 61 step e): an offer to a group of users; the laptop of alice publishes dev for the audience own: the
+# desk of alice reaches it, the device other does not; stop and start; the pre-approval; the status line, the device
+# list; a disconnect stops the service.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -30,6 +33,25 @@ in
           pkgs.oath-toolkit
           pkgs.curl
         ];
+        # The backend of the service dev of alice (use 3): only on the loopback address.
+        services.nginx.enable = true;
+        services.nginx.virtualHosts.dev = {
+          listen = [
+            {
+              addr = "127.0.0.1";
+              port = 3000;
+            }
+          ];
+          locations."/".return = "200 'dev'";
+        };
+      };
+    desk =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        services.resolved.enable = true;
+        environment.systemPackages = [ pkgs.curl ];
       };
     other =
       { pkgs, ... }:
@@ -94,7 +116,7 @@ in
     import shlex
 
     start_all()
-    for m in (server, laptop, other, web):
+    for m in (server, laptop, other, web, desk):
         m.wait_for_unit("multi-user.target")
 
     def show(title, text):
@@ -127,7 +149,7 @@ in
     alice = lambda cmd: laptop.succeed(as_alice("magrathea " + cmd))
 
     def diagnose():
-        for m in (server, laptop, other, web):
+        for m in (server, laptop, other, web, desk):
             for unit in ("magrathea-nebula", "magrathea-agent", "magrathea-server", "magrathea-services"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 40")
                 show(f"{m.name} {unit}", out)
@@ -136,10 +158,10 @@ in
         _, out = laptop.execute(as_alice("magrathea admin -yes service list") + " 2>&1")
         show("admin service list", out)
 
-    def identity_ip(service):
+    def identity_ip(service, host="web"):
         out = alice(f"admin -yes service show {service}")
         show(f"service {service}", out)
-        found = re.search(r"^  \S+ (\d+\.\d+\.\d+\.\d+) on web: runs$", out, re.M)
+        found = re.search(rf"^  \S+ (\d+\.\d+\.\d+\.\d+) on {host}: runs$", out, re.M)
         assert found is not None, out
         return found.group(1)
 
@@ -150,8 +172,8 @@ in
         rc, out = m.execute(f"resolvectl query --cache=no --legend=no {name} 2>&1")
         assert rc != 0, f"{m.name} resolves {name}: {out}"
 
-    def ready(name):
-        web.wait_until_succeeds(f"magrathea services list | grep -E '^{name} .* ready '", timeout=180)
+    def ready(name, m=None):
+        (m or web).wait_until_succeeds(f"magrathea services list | grep -E '^{name} .* ready '", timeout=180)
 
     try:
         with subtest("the network, the owner, the host web and the device other"):
@@ -247,6 +269,67 @@ in
             laptop.wait_until_fails(f"curl -sf --max-time 3 http://{ip}:443/", timeout=120)
             out = alice("admin -yes service list")
             assert "service wiki" not in out, out
+
+        with subtest("use 3: an offer to a group of users, and the desk of alice"):
+            login(step_up=True)
+            alice("admin -yes group create devs")
+            alice("admin -yes group members devs alice")
+            alice("admin -yes service gate all")
+            alice("admin -yes service offer -group devs -own -max 2 -lifetime 8h -approval none")
+            alice("admin -yes token create -user alice -out /tmp/desk.mgjoin")
+            copy_text(laptop.succeed("cat /tmp/desk.mgjoin"), desk, "/tmp/desk.mgjoin")
+            desk.succeed("magrathea-join -yes -name desk /tmp/desk.mgjoin")
+            desk.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 10.87", timeout=90)
+
+        with subtest("own: the desk of alice reaches the service dev of the laptop, other does not"):
+            # The laptop is a device of alice. Zone names and groups outside the offer are refused.
+            laptop.fail("magrathea services publish -name bad -port 3000 -to own -zone bad")
+            laptop.fail("magrathea services publish -name bad -port 3000 -to share-web")
+            laptop.fail("magrathea services publish -name bad -port 3000 -to own -for 9h")
+            out = laptop.succeed("magrathea services publish -name dev -port 3000 -to own -for 1h")
+            show("publish dev", out)
+            assert re.search(r"is active until \S+", out), out
+            ready("dev", laptop)
+            ip = identity_ip("dev.laptop", "laptop")
+            desk.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:3000/ | grep -q dev", timeout=120)
+            resolves(desk, "dev.laptop.alice.home.internal", ip)
+            other.fail(f"curl -sf --max-time 3 http://{ip}:3000/")
+            not_resolved(other, "dev.laptop.alice.home.internal")
+            out = laptop.succeed("magrathea status")
+            show("status", out)
+            assert "this device offers 1 service in the network" in out, out
+            out = alice("admin -yes device list")
+            show("device list", out)
+            assert re.search(r"^dev\.laptop\.alice\.home\.internal\s+active .*\(active, service dev of laptop\)$", out, re.M), out
+
+        with subtest("stop and start"):
+            laptop.succeed("magrathea services stop dev")
+            desk.wait_until_fails(f"curl -sf --max-time 3 http://{ip}:3000/", timeout=120)
+            out = laptop.succeed("magrathea services list")
+            show("list after the stop", out)
+            assert re.search(r"^dev\s+stopped\s+3000\s+own\s+-$", out, re.M), out
+            out = laptop.succeed("magrathea services start -for 2h dev")
+            show("start dev", out)
+            assert "is active until" in out, out
+            desk.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:3000/ | grep -q dev", timeout=120)
+
+        with subtest("the pre-approval"):
+            laptop.fail("magrathea services allow -ports 1-65535 -to own -until 2h")
+            laptop.succeed("magrathea services allow -ports 3000-3999 -to own -until 3h")
+            out = laptop.succeed("magrathea services list")
+            show("list with the pre-approval", out)
+            assert "Pre-approval: ports 3000-3999, audience own, until" in out, out
+            laptop.succeed("magrathea services allow -clear")
+            assert "Pre-approval" not in laptop.succeed("magrathea services list")
+
+        with subtest("a disconnect stops the services of the device"):
+            laptop.succeed("magrathea disconnect")
+            desk.wait_until_fails(f"curl -sf --max-time 3 http://{ip}:3000/", timeout=120)
+            laptop.succeed("magrathea connect")
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes service list") + " | grep -q 'service dev (device, stopped'",
+                                       timeout=120)
+            out = laptop.succeed("magrathea services list")
+            assert re.search(r"^dev\s+stopped", out, re.M), out
     except Exception:
         diagnose()
         raise

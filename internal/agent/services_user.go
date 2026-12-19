@@ -17,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/generation"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -336,11 +337,7 @@ func (l *localService) StopAllServices(ctx context.Context,
 // serviceCounts are the services of this device in the overlay (an end in the future or none) and the active services
 // that it published, for the status (plan 61 §8: "this device offers N services").
 func (a *Agent) serviceCounts(now time.Time) (offered, published uint32) {
-	for _, s := range a.currentBundle().GetServices() {
-		if s.GetEndMs() == 0 || s.GetEndMs() > now.UnixMilli() {
-			offered++
-		}
-	}
+	offered = devservice.OfferedServices(a.currentBundle(), now)
 	all, _ := a.publishedServices()
 	for _, p := range all {
 		if p.GetState() == "active" && (p.GetEndMs() == 0 || p.GetEndMs() > now.UnixMilli()) {

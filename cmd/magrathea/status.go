@@ -19,6 +19,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/hint"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -159,6 +160,10 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		// Release 0.40 (plan 47 §6.1): the session of an admin is in the memory of the running agent: its socket.
 		for _, l := range debugFromSocket(frontendSocket(""), now) {
 			fmt.Fprintf(stdout, "Debug:       %s\n", l)
+		}
+		for _, l := range devclient.ServiceNotices(&localv1.GetStatusResponse{ // plan 61 §8
+			ServicesOffered: devservice.OfferedServices(bundle, now)}) {
+			fmt.Fprintf(stdout, "Services:    %s\n", l)
 		}
 		for _, kind := range []string{"operational", "bootstrap"} {
 			pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))

@@ -66,6 +66,7 @@ You are a user when you have a login in a network, or when you use a device that
 | [Daily use](user/daily-use.md) | The status of your device, names, the exit node, your settings, a new device. |
 | [Android](user/android.md) | The Android app. |
 | [WireGuard peers](user/wireguard.md) | A phone or a computer with a standard WireGuard app: add, configure, renew, revoke. |
+| [Services of your device](user/services.md) | Publish a port of your device for a time and an audience: stop, start, the pre-approval. |
 | [Documents](user/documents.md) | The terms of use and the announcements of your network: show, accept, withdraw. |
 | [Security and privacy](user/security.md) | What the join protects, what the admins can see and what they can not see. |
 

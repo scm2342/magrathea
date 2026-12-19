@@ -118,6 +118,10 @@ Refer to [Changes and audit](admin/changes.md) for the details.
 - **Kubernetes Service**: a Service of a Kubernetes cluster with the class `magrathea.io/lb` becomes a device of the
   overlay, through a proxy in the cluster. It gets a name, an address and groups; its groups are only destinations.
   Refer to [Kubernetes Services](admin/kubernetes.md).
+- **Service of a device**: TCP ports of a Linux device in the overlay under an own name and address, with its own
+  groups. An admin defines it, or the device publishes it inside an **offer** (a profile, or a group of users with
+  the audience `own`: the other devices of the same user). Refer to [Services of a device](admin/services.md) and
+  [Services of your device](user/services.md).
 - **Invitation without a token**: a link or QR code that is not a secret. The device joins through the IdP or an
   access request. Refer to [Devices](admin/devices.md#invitations-without-a-token).
 - **Debug mode**: the user of a device lets a user with the role `debugger` read diagnostic data of the device, for
