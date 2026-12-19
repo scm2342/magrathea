@@ -213,9 +213,11 @@ connections.
   (`services-key`): Nebula of the host can not open them, and the unit `magrathea-services` can not open the keys of
   the device.
 - Each proxy process gets only the key of its own service. Before Nebula starts, the process closes its file access
-  with Landlock: it can read only the files of the name resolution and of the time zone. With Linux 6.7 or later, it
-  can also connect only to the ports of its backends and to port 53. A compromised proxy can read the traffic of its
-  service and connect to the loopback addresses of the host, but it can not read a key.
+  with Landlock: it can read only below `/etc`, `/run/systemd/resolve`, `/usr/share/zoneinfo` and `/nix/store` (the
+  name resolution, the time zone and the program files; the file modes apply too), and it can write no file. With
+  Linux 6.7 or later, its TCP connections go only to the ports of its backends and to port 53, on each address; UDP
+  has no limit. A compromised proxy can read the traffic of its service and connect to these ports of the host and of
+  other hosts, but it can not read a key or the state directory of the agent.
 - The unit `magrathea-services` hides the directories of the sockets of the host (`/run/magrathea`,
   `/run/magrathea-agent` and the sockets of a server node): a proxy can not give commands to the Nebula of the host or
   call the agent.

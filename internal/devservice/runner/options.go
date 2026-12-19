@@ -26,7 +26,8 @@ type Input struct {
 	Ports       []devservice.Port `json:"ports"`
 }
 
-// ReadDirs are the paths that a process of a service can read after Landlock: the name resolution and the time zone.
+// ReadDirs are the paths that a process of a service can read after Landlock: the name resolution, the time zone and
+// the program files (S-450: the documentation names each one).
 var ReadDirs = []string{"/etc", "/run/systemd/resolve", "/usr/share/zoneinfo", "/nix/store"}
 
 // Options are the inputs of Run.

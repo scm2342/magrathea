@@ -3000,9 +3000,10 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
 - [ ] S-449 (low, P-DOC): `doc/user/services.md` says "a program can not publish a port without you"; the members of
   the group of the agent socket and the pre-approval are exceptions. Fix: the sentence names them;
   `doc/admin/devices.md` names each call of the action `service`.
-- [ ] S-450 (low, P-DOC): the documentation says a proxy reads only the files of the name resolution and the time
-  zone; Landlock permits `/etc` and `/nix/store`, and the network rule limits ports, not addresses or UDP. Fix: the
-  documentation says the real limits.
+- [x] S-450 (low, P-DOC): the documentation says a proxy reads only the files of the name resolution and the time zone;
+  Landlock permits `/etc` and `/nix/store`, and the network rule limits ports, not addresses or UDP. Fix: the
+  documentation says the real limits. Done: `doc/admin/services.md` names the four read paths, no write, the TCP
+  ports on each address and no limit of UDP.
 - [ ] S-451 (low, P-OPS): the agent reports `device/service-proxy` also when the kernel has no Landlock; then each
   proxy ends at once, and no frontend shows it. Fix: the capability needs Landlock; the documentation says it. Tests:
   agent.
