@@ -2001,3 +2001,26 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      S-443 (low, not small) into the backlog. The findings of the review of plan 59 (area A2, S-455 to S-461: 5 medium,
      2 low) follow the same rule.
      **Decision by the agent (auto mode, SR-2026-12-19):** the recommendation.
+522. The way to post-quantum cryptography (62 §12.3): one breaking release for all items, or steps behind gates.
+     **Recommendation:** steps, in the order of 62 §12.3, each behind a feature gate (plan 23). The items of class K
+     come first, because an attacker can record data now. The signatures follow. A network in use then needs no new
+     start.
+523. Hybrid or only post-quantum algorithms (62 §8): **Recommendation:** hybrid in each place, as the backups have
+     it (question 457): ML-KEM-768 with X25519 for a key agreement and for encryption, ML-DSA-65 with Ed25519 for a
+     signature. The verifier needs the two signatures. A fault in a new algorithm or in its code then does not make
+     Magrathea weaker than today.
+524. The Nebula handshake (62 PQ-01, ADR-0040): a patch for a pre-shared key, our own post-quantum handshake, or wait
+     for upstream ("pqIX"). **Recommendation:** first a small patch for a pre-shared key that the server nodes
+     give to the devices and change regularly (protection against an attacker who was never a member), and a
+     question to the Nebula project about its plan. No own post-quantum handshake before the upstream design is
+     known: a fork of a security protocol needs a review that we cannot give.
+525. A pre-shared key for the WireGuard bridge (62 PQ-03; changes a decision of 58): **Recommendation:** yes. The
+     frontend makes the key for each client and seals it to a key of the bridge in the new hybrid format of
+     PQ-02. The server nodes store only the sealed key.
+526. The first step and its release (62 §12.3, 05): **Recommendation:** release 0.52 with PQ-05 (the hybrid key
+     agreement of TLS is mandatory between Magrathea parts), PQ-04 (no new backup to an X25519 recipient) and
+     PQ-02 (the credential key in a hybrid format, with a new seal of all records and a notice to replace the
+     old secrets).
+527. The signing key of an Android device (62 PQ-08): the Keystore has only classical keys. **Recommendation:** the
+     device has the P-256 key in the hardware and an ML-DSA key in software (sealed by the Keystore), and signs
+     with the two keys. This question waits for the step of the signatures.
