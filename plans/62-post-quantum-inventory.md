@@ -3,6 +3,7 @@
 Status: investigation (2026-12-20), at commit `cfb91534` (`main` after release 0.51). No decision, no release.
 This document lists each place where Magrathea, the patched Nebula and the release chain use cryptography that a
 quantum computer can break. It does not give the design of the change: that is the next step.
+A summary in simple words, with the attack surface and the effort of a change, is in §12.
 Related: plan 16 (keys and wire formats), plan 39 (the threat model; its only quantum row is the backup),
 question 457 (post-quantum backup keys, release 0.46).
 
@@ -31,21 +32,22 @@ Each item has one class. The class tells how urgent the item is.
 
 ## 3. Summary
 
-The table has the items in the order of their weight. "Size" is the size of the change in Magrathea.
+The table has the items in the order of their weight. "Owner" tells who can make the change: our code
+(Magrathea), Nebula upstream (a change needs a patch of our copy of Nebula), or an external party (§12).
 
-| ID | Item | Class | Why it is important | What limits a change |
-|----|------|-------|---------------------|----------------------|
-| PQ-01 | Nebula handshake: Noise IX with X25519, no pre-shared key | K | All traffic of the overlay. A recorded handshake gives the session keys later | Upstream Nebula: no PQ pattern, no PSK option |
-| PQ-02 | Credential key: NaCl sealed box (X25519) in the replicated state | K | TOTP seeds, IdP client secrets and refresh tokens, webhook secrets, backup-target secrets. The ciphertext is on each server node and in each backup | Own format, but without a version; 32-byte keys in protos, schema and all frontends |
-| PQ-03 | WireGuard bridge: Curve25519, no pre-shared key | K | The traffic between a WireGuard client and the bridge | The WireGuard protocol **(external)**; plan 58 refuses a PSK in the state |
-| PQ-04 | Backups to X25519 age recipients of a network from before 0.46, or with a closed gate | K | The full state, off-site | Only a warning tells the admin to replace them |
-| PQ-05 | TLS 1.2 fallback and old peers | K | The Go default is hybrid; a peer without it gets classical ECDHE | Peers; `MinVersion: TLS12` on the edge and on the outbound clients |
-| PQ-06 | Nebula certificates: Ed25519 CA, X25519 host key in the certificate | S | A forged CA signature gives each identity and each group of the overlay | Upstream Nebula: the `curve` value fixes the signature algorithm |
-| PQ-07 | Offline root key and the manifest chain: Ed25519 | S | The trust anchor. A client verifies the chain from version 1, thus each old key stays a possible fork point | Own format; 32-byte keys; no re-anchor of the chain |
-| PQ-08 | Node keys, vote keys, device keys, proposer keys, token proof keys: Ed25519 (P-256 on Android) | S | All authentication and all approvals of the control plane | Own format; hard-coded algorithm at 48 call sites; size limits (§8) |
-| PQ-09 | TLS authentication between Magrathea parts: Ed25519 certificates with a pin | S | Server authentication of the API and of Raft | Own code, typed to Ed25519 |
-| PQ-10 | Release chain: minisign, OpenPGP repository key, APK key, gitsign | S / 3P | A forged release | The tools have no PQ mode **(external)** |
-| PQ-11 | OIDC, WebAuthn, ACME and web PKI, Kubernetes tokens | 3P | Logins, the edge certificate, the operator | The third party |
+| ID | Item | Class | Owner | Why it is important | What limits a change |
+|----|------|-------|-------|---------------------|----------------------|
+| PQ-01 | Nebula handshake: Noise IX with X25519, no pre-shared key | K | Nebula upstream | All traffic of the overlay. A recorded handshake gives the session keys later | Upstream Nebula: no PQ pattern, no PSK option |
+| PQ-02 | Credential key: NaCl sealed box (X25519) in the replicated state | K | Our code | TOTP seeds, IdP client secrets and refresh tokens, webhook secrets, backup-target secrets. The ciphertext is on each server node and in each backup | Own format, but without a version; 32-byte keys in protos, schema and all frontends |
+| PQ-03 | WireGuard bridge: Curve25519, no pre-shared key | K | External (the WireGuard protocol); the path for a PSK is our code | The traffic between a WireGuard client and the bridge | The WireGuard protocol **(external)**; plan 58 refuses a PSK in the state |
+| PQ-04 | Backups to X25519 age recipients of a network from before 0.46, or with a closed gate | K | Our code | The full state, off-site | Only a warning tells the admin to replace them |
+| PQ-05 | TLS 1.2 fallback and old peers | K | Our code for our parts; external for other peers | The Go default is hybrid; a peer without it gets classical ECDHE | Peers; `MinVersion: TLS12` on the edge and on the outbound clients |
+| PQ-06 | Nebula certificates: Ed25519 CA, X25519 host key in the certificate | S | Nebula upstream; our code fixes the choice | A forged CA signature gives each identity and each group of the overlay | Upstream Nebula: the `curve` value fixes the signature algorithm |
+| PQ-07 | Offline root key and the manifest chain: Ed25519 | S | Our code | The trust anchor. A client verifies the chain from version 1, thus each old key stays a possible fork point | Own format; 32-byte keys; no re-anchor of the chain |
+| PQ-08 | Node keys, vote keys, device keys, proposer keys, token proof keys: Ed25519 (P-256 on Android) | S | Our code; external for the Android Keystore | All authentication and all approvals of the control plane | Own format; hard-coded algorithm at 48 call sites; size limits (§8) |
+| PQ-09 | TLS authentication between Magrathea parts: Ed25519 certificates with a pin | S | Our code | Server authentication of the API and of Raft | Own code, typed to Ed25519 |
+| PQ-10 | Release chain: minisign, OpenPGP repository key, APK key, gitsign | S / 3P | External | A forged release | The tools have no PQ mode **(external)** |
+| PQ-11 | OIDC, WebAuthn, ACME and web PKI, Kubernetes tokens | 3P | External | Logins, the edge certificate, the operator | The third party |
 
 ## 4. Class K: key agreement and encryption
 
@@ -340,3 +342,116 @@ an ML-KEM-768 public key has 1184 bytes and a ciphertext 1088 bytes; an Ed25519 
   value, the list of signatures), but the public keys, the schema, the size limits and the manifest chain do not.
 - Some parts cannot change now, because a third party decides: Android device keys in hardware, the APK key,
   passkeys, IdPs, the public CAs, Kubernetes tokens, the package tools, unmanaged Nebula clients.
+
+## 12. Summary for readers who are not cryptographers
+
+The column "Owner" in the tables tells who can make the change:
+
+- **Our code:** Magrathea. We can change it without another project.
+- **Nebula upstream:** the Nebula project. We can change it only with a patch in our copy of Nebula, which then
+  is not compatible with the original.
+- **External:** another party (a protocol, a tool, a platform or a service). We can only wait, or add our own
+  control beside it.
+
+### 12.1 The problem in simple words
+
+Magrathea and Nebula use two kinds of cryptography.
+
+- **Locks with a shared secret** (AES, ChaCha20, SHA-256). A quantum computer does not break them. They stay safe.
+- **Locks with a public key.** They do two jobs:
+  - *Key agreement:* two computers that never met agree on a secret through the internet.
+  - *Signatures:* a computer proves who it is, or proves that it approved something.
+
+A large quantum computer can calculate the private key from the public key. Then the two jobs fail.
+No public information shows that such a computer exists today. Nobody knows the date when one will exist.
+
+The two jobs fail in different ways:
+
+- **Key agreement fails backwards in time.** An attacker can record encrypted data today and keep it. When the
+  attacker gets a quantum computer, the attacker decrypts the recorded data. Thus the damage starts today, for
+  each secret that is still important on that later day.
+- **Signatures fail only from that day on.** An attacker cannot use a quantum computer of the future to log in
+  today. A change before that day is sufficient. But the change must be complete before that day.
+
+### 12.2 How vulnerable are we today
+
+Today, an attacker without a quantum computer gets no advantage. All parts are safe against the computers of today.
+The risk is the recorded data, and the time that a full change needs.
+
+**What an attacker can collect today, and read later:**
+
+| What the attacker does today | What the attacker reads later | Item | Owner |
+|------------------------------|-------------------------------|------|-------|
+| Records the encrypted packets between two devices of the overlay (at an internet provider, in a WLAN, at a data center) | All traffic of the overlay from that time, if the applications in the overlay have no protection of their own | PQ-01 | Nebula upstream |
+| Records the packets between a WireGuard client and its bridge | The traffic of that client | PQ-03 | External (the WireGuard protocol) |
+| Gets one copy of the state: the disk of one server node, a disk image, or a decrypted backup | The second-factor seeds (TOTP) of the users and the secrets for the login providers (IdPs). The secrets of the webhooks and the access keys of the backup storage. Also material to guess passwords | PQ-02 | Our code |
+| Copies an encrypted backup of a network that still uses the old type of backup key | The full state of the network: users, devices, rules, the audit log, and the secrets of the line above | PQ-04 | Our code |
+| Records the HTTPS traffic of the edge with an old client or an old proxy | Login codes and the data of the user provisioning (SCIM) | PQ-05 | External (the other end of the connection) |
+
+Two facts decrease the risk:
+
+- Many applications in the overlay have their own encryption (HTTPS, SSH). Its strength against a quantum computer
+  depends on each application, not on Magrathea.
+- The traffic between two current Magrathea programs (agent, server node, edge) has a key agreement that is safe
+  against a quantum computer already. The backups of a network that started with release 0.46 or later also have it.
+
+One fact increases the risk:
+
+- The copy of the state is the worst case. The attacker needs no network position, only one file. The secrets in
+  it stay valid for years if nobody replaces them. A person who has a backup key today has this file legitimately.
+
+**What an attacker with a quantum computer can do on that later day, if nothing changes:**
+
+| What the attacker can do | Item | Owner |
+|--------------------------|------|-------|
+| Make certificates for the overlay. The attacker can then be each device and each group, and the firewall rules give no protection | PQ-06 | Nebula upstream |
+| Be a server node, the offline root, an admin or a device for the control plane. The attacker can then approve changes, add devices and change the rules | PQ-07, PQ-08, PQ-09 | Our code |
+| Sign a false release that the tools of the users accept | PQ-10 | External (minisign, OpenPGP, Android, sigstore) |
+| Log in as a user through a passkey or a login provider, if those parties did not change | PQ-11 | External |
+
+**The conclusion:** the confidentiality of the overlay traffic and of the stored secrets has a risk now, because
+an attacker can record data now. The control of the network (who can log in, approve and sign) has no risk now.
+It needs a complete change before a quantum computer exists.
+
+### 12.3 The effort
+
+The estimates assume that the owner permits a breaking change. That is: a new network, and new keys for all devices
+and server nodes. No compatibility with older releases or with upstream Nebula clients is necessary.
+The estimates are approximate. They come from the inventory, not from a design.
+
+| Size | Meaning |
+|------|---------|
+| S | Some days. One area of the code. |
+| M | One to two weeks. Formats, state and all frontends change. |
+| L | Three weeks or more. A change of a protocol, with a security review of the design. |
+| – | No work for us now: the external party must change first. |
+
+| Work | Items | Owner | Size | What it includes | What stays open |
+|------|-------|-------|------|------------------|-----------------|
+| Make the safe key agreement mandatory for TLS between Magrathea parts. Refuse TLS 1.2 where both ends are ours | PQ-05 | Our code | S | A fixed list of key agreements, TLS 1.3 on the relay path, tests | External: browsers, login providers and storage services select their own TLS |
+| Refuse the old type of backup key | PQ-04 | Our code | S | Take the old path and the gate out of the code | The admin must delete the old backup files |
+| New encryption for the secrets in the state | PQ-02 | Our code | M | A new sealed format with a version and a hybrid key (classical and post-quantum together). The format changes in the state, the protos, all frontends and the Android core | After the change, the users and admins must replace the secrets that were in old copies: TOTP seeds, provider secrets, storage keys |
+| A pre-shared key for the WireGuard bridge | PQ-03 | Our code (the protocol is external and has the slot for the key) | S to M | A secret for each client, in the client configuration and the QR code. The bridge gets it in a sealed form (this needs the format of the line above) | Changes a decision of plan 58 |
+| Nebula: a shared secret in the handshake (first step) | PQ-01 | Nebula upstream (our patch) and our code (the distribution of the secret) | M | A patch of our Nebula. The secret comes from the server nodes with the configuration and changes regularly | Protects only against an attacker who was never a member of the network. A member, or a stolen device, knows the secret |
+| Nebula: a post-quantum key agreement in the handshake (full step) | PQ-01 | Nebula upstream (our patch) | L | A new handshake pattern with ML-KEM in our Nebula, larger handshake packets, tests on all platforms | We keep a fork of the Nebula protocol until upstream has its own. A review by cryptographers is necessary |
+| Signatures of the control plane: two signatures (classical and post-quantum) on each object | PQ-07, PQ-08 | Our code | L | An algorithm for each public key. Changes of the state schema, the 48 fixed call sites, the signer and the key files. Larger limits for the request header and the QR code. A new start of the manifest chain | External: the hardware key store of Android has only classical keys. The choice is a post-quantum key in software or a classical key in hardware |
+| Certificates for TLS between Magrathea parts | PQ-09 | Our code | M | Post-quantum identity keys of the server nodes. Easier after the line above | Depends on the support in the Go standard library (not verified) |
+| Nebula certificates with a post-quantum signature | PQ-06 | Nebula upstream (our patch) and our code (the CA, the state rules) | L | A new certificate type in our Nebula, a larger certificate in the handshake | The same fork as the handshake. Unmanaged Nebula clients cannot join |
+| Release files: a second, post-quantum signature that `magrathea` can verify | PQ-10 | Our code (an added control) | S to M | A new release key, a verify command, the release tool | External: the package tools, the Android package signature and the git tags stay classical |
+| Passkeys, login providers, public certificates, Kubernetes tokens, the Android package | PQ-10, PQ-11 | External | – | Follow each party when it changes | – |
+
+**The sum by owner:**
+
+- **Our code:** about two months of work in total, without the reviews (the lines with S and M, and the L line of
+  the signatures).
+- **Nebula upstream:** the three lines with a patch of Nebula are the largest and the most uncertain part. They
+  change a security protocol that another project owns. With them, our Nebula is a fork.
+- **External:** no work now. These parts stay classical until each party changes.
+
+**A possible order,** from the inventory only:
+
+1. The lines for PQ-05, PQ-04 and PQ-02. They stop the collection of data that Magrathea controls fully.
+2. The shared secret for Nebula and for the WireGuard bridge. This is a partial protection for the traffic, at a
+   moderate cost.
+3. The signatures of the control plane, then the certificates for TLS.
+4. The post-quantum handshake and the certificates of Nebula, together with the upstream project if possible.
