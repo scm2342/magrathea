@@ -1357,13 +1357,13 @@
         getting-started = pkgs.testers.runNixOSTest (
           import ./tests/getting-started.nix { magrathea = config.packages.magrathea; }
         );
-        # The upgrade of a v0.50.0 network (the binary and the module of the tag) to the current release (plans/14).
-        upgrade-v0_50_0 = pkgs.testers.runNixOSTest (
-          import ./tests/upgrade-v0.50.0.nix {
+        # The upgrade of a v0.51.0 network (the binary and the module of the tag) to the current release (plans/14).
+        upgrade-v0_51_0 = pkgs.testers.runNixOSTest (
+          import ./tests/upgrade-v0.51.0.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea;
-            oldModule = "${inputs.magrathea-v0_50_0}/nix/module.nix";
-            oldMagrathea = inputs'.magrathea-v0_50_0.packages.magrathea;
+            oldModule = "${inputs.magrathea-v0_51_0}/nix/module.nix";
+            oldMagrathea = inputs'.magrathea-v0_51_0.packages.magrathea;
           }
         );
         # Release 0.17 (plans/29): the debug mode: a session of the device, the queries of a debugger.
