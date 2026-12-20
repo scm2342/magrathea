@@ -325,6 +325,18 @@ CREATE TABLE dns_records (
 			UNIQUE (network_id, name, type, value)
 		) STRICT;
 
+-- table document_attachments
+CREATE TABLE document_attachments (
+			document_id TEXT NOT NULL,
+			version     INTEGER NOT NULL,
+			position    INTEGER NOT NULL CHECK (position BETWEEN 0 AND 3),
+			type        TEXT NOT NULL CHECK (type IN ('ca-certificate')),
+			label       TEXT NOT NULL,
+			content     BLOB NOT NULL CHECK (length(content) BETWEEN 1 AND 16384),
+			PRIMARY KEY (document_id, version, position),
+			FOREIGN KEY (document_id, version) REFERENCES document_versions (document_id, version)
+		) STRICT, WITHOUT ROWID;
+
 -- table document_versions
 CREATE TABLE document_versions (
 			document_id  TEXT NOT NULL REFERENCES documents (id),
@@ -577,7 +589,7 @@ CREATE TABLE issued_certs (
 			not_before_ms INTEGER NOT NULL,
 			not_after_ms  INTEGER NOT NULL CHECK (not_after_ms > not_before_ms),
 			key_epoch     INTEGER NOT NULL CHECK (key_epoch >= 0) -- key epoch of the device; older epochs are blocked
-		) STRICT;
+		, subject_id TEXT) STRICT;
 
 -- index issued_certs_device
 CREATE INDEX issued_certs_device ON issued_certs (device_id) WHERE device_id IS NOT NULL;
@@ -603,17 +615,38 @@ CREATE TABLE k8s_clusters (
 			proxy_keys      TEXT NOT NULL CHECK (proxy_keys IN ('memory', 'secret')),
 			created_ms      INTEGER NOT NULL,
 			updated_ms      INTEGER NOT NULL,
-			last_request_ms INTEGER NOT NULL DEFAULT 0,
+			last_request_ms INTEGER NOT NULL DEFAULT 0, gateway_api TEXT NOT NULL DEFAULT 'off' CHECK (gateway_api IN ('off', 'on')), max_names INTEGER NOT NULL DEFAULT 500 CHECK (max_names BETWEEN 1 AND 10000), free_labels TEXT NOT NULL DEFAULT '',
 			UNIQUE (network_id, name)
 		) STRICT;
+
+-- table k8s_name_approvals
+CREATE TABLE k8s_name_approvals (
+				cluster_id       TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
+				name             TEXT NOT NULL,
+				source_namespace TEXT NOT NULL,
+				approved_ms      INTEGER NOT NULL,
+				PRIMARY KEY (cluster_id, name, source_namespace)
+			) STRICT, WITHOUT ROWID;
+
+-- table k8s_name_results
+CREATE TABLE k8s_name_results (
+				publication_id   TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+				name             TEXT NOT NULL,
+				source_kind      TEXT NOT NULL CHECK (source_kind IN ('service', 'route')),
+				source_namespace TEXT NOT NULL,
+				source_object    TEXT NOT NULL,
+				result           TEXT NOT NULL CHECK (result IN ('applied', 'waiting', 'refused')),
+				reason           TEXT NOT NULL,
+				PRIMARY KEY (publication_id, name)
+			) STRICT, WITHOUT ROWID;
 
 -- table k8s_names
 CREATE TABLE k8s_names (
 			network_id     TEXT NOT NULL REFERENCES networks (id),
 			name           TEXT NOT NULL,
 			publication_id TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
-			kind           TEXT NOT NULL CHECK (kind IN ('template', 'short', 'zone')),
-			approved       INTEGER NOT NULL CHECK (approved IN (0, 1)),
+			kind           TEXT NOT NULL CHECK (kind IN ('template', 'short', 'zone', 'extra')),
+			approved       INTEGER NOT NULL CHECK (approved IN (0, 1)), source_kind TEXT NOT NULL DEFAULT '', source_namespace TEXT NOT NULL DEFAULT '', source_object TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (network_id, name)
 		) STRICT, WITHOUT ROWID;
 
@@ -636,7 +669,8 @@ CREATE INDEX k8s_namespace_groups_group ON k8s_namespace_groups (group_id);
 CREATE TABLE k8s_namespaces (
 			cluster_id  TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
 			namespace   TEXT NOT NULL,
-			short_names TEXT NOT NULL,
+			short_names TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'services'
+				CHECK (kind IN ('services', 'routes', 'controller')), zone_names TEXT NOT NULL DEFAULT '', wildcards TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (cluster_id, namespace)
 		) STRICT, WITHOUT ROWID;
 
@@ -650,6 +684,15 @@ CREATE TABLE k8s_pending (
 			created_ms INTEGER NOT NULL,
 			PRIMARY KEY (cluster_id, namespace, service)
 		) STRICT, WITHOUT ROWID;
+
+-- table k8s_pending_names
+CREATE TABLE k8s_pending_names (
+				publication_id   TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+				source_namespace TEXT NOT NULL,
+				request          BLOB NOT NULL,
+				created_ms       INTEGER NOT NULL,
+				PRIMARY KEY (publication_id, source_namespace)
+			) STRICT, WITHOUT ROWID;
 
 -- table k8s_proxies
 CREATE TABLE k8s_proxies (
@@ -692,7 +735,7 @@ CREATE TABLE k8s_publications (
 			replicas            INTEGER NOT NULL CHECK (replicas = 1),
 			request             BLOB NOT NULL,
 			created_ms          INTEGER NOT NULL,
-			updated_ms          INTEGER NOT NULL,
+			updated_ms          INTEGER NOT NULL, source_namespace TEXT NOT NULL DEFAULT '',
 			UNIQUE (cluster_id, namespace, service)
 		) STRICT;
 
@@ -779,7 +822,8 @@ CREATE TABLE networks (
 			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0), idle_user_ms INTEGER NOT NULL DEFAULT 2592000000 CHECK (idle_user_ms >= 0), idle_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_service_ms >= 0), confirm_user_ms INTEGER NOT NULL DEFAULT 15552000000 CHECK (confirm_user_ms >= 0), confirm_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_service_ms >= 0), idle_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_start_ms >= 0), consent_step_ms INTEGER NOT NULL DEFAULT 0, oidc_local_credentials TEXT NOT NULL DEFAULT 'permitted'
 			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0, backup_run_ms INTEGER NOT NULL DEFAULT 0, credential_pubkey BLOB, approval_requirements BLOB, wireguard_cidr4 TEXT NOT NULL DEFAULT '', wireguard_cidr6 TEXT NOT NULL DEFAULT '', wireguard_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (wireguard_max_lifetime_ms BETWEEN 0 AND 7776000000), wireguard_peers_per_user INTEGER NOT NULL DEFAULT 3
-			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100)) STRICT;
+			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100), device_services TEXT NOT NULL DEFAULT 'off'
+			CHECK (device_services IN ('off', 'profiles', 'all'))) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -1080,6 +1124,99 @@ CREATE TABLE seal_times (
 			node_id TEXT PRIMARY KEY,
 			time_ms INTEGER NOT NULL
 		) STRICT, WITHOUT ROWID;
+
+-- table service_groups
+CREATE TABLE service_groups (
+			service_id TEXT NOT NULL REFERENCES services (id) ON DELETE CASCADE,
+			group_id   TEXT NOT NULL REFERENCES groups (id),
+			PRIMARY KEY (service_id, group_id)
+		) STRICT, WITHOUT ROWID;
+
+-- table service_identities
+CREATE TABLE service_identities (
+			id            TEXT PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			service_id    TEXT NOT NULL REFERENCES services (id),
+			device_id     TEXT NOT NULL REFERENCES devices (id),
+			name          TEXT NOT NULL,
+			host_number   INTEGER NOT NULL CHECK (host_number >= 16),
+			nebula_pubkey BLOB,
+			keys_ms       INTEGER NOT NULL DEFAULT 0, -- the time of the newest statement of the key
+			nebula_key_ms INTEGER NOT NULL DEFAULT 0, -- the record of the current key: older certificates are blocked
+			created_ms    INTEGER NOT NULL,
+			removed_ms    INTEGER
+		) STRICT;
+
+-- index service_identities_device
+CREATE INDEX service_identities_device ON service_identities (device_id);
+
+-- index service_identities_host
+CREATE UNIQUE INDEX service_identities_host ON service_identities (service_id, device_id)
+			WHERE removed_ms IS NULL;
+
+-- index service_identities_name
+CREATE UNIQUE INDEX service_identities_name ON service_identities (network_id, name) WHERE removed_ms IS NULL;
+
+-- table service_names
+CREATE TABLE service_names (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			service_id TEXT NOT NULL REFERENCES services (id) ON DELETE CASCADE,
+			PRIMARY KEY (network_id, name)
+		) STRICT, WITHOUT ROWID;
+
+-- table service_offer_groups
+CREATE TABLE service_offer_groups (
+			network_id  TEXT NOT NULL,
+			target_kind TEXT NOT NULL,
+			target_id   TEXT NOT NULL,
+			group_id    TEXT NOT NULL REFERENCES groups (id),
+			PRIMARY KEY (network_id, target_kind, target_id, group_id),
+			FOREIGN KEY (network_id, target_kind, target_id) REFERENCES service_offers (network_id, target_kind, target_id)
+				ON DELETE CASCADE
+		) STRICT, WITHOUT ROWID;
+
+-- table service_offers
+CREATE TABLE service_offers (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			target_kind TEXT NOT NULL CHECK (target_kind IN ('profile', 'group')),
+			target_id   TEXT NOT NULL,
+			own         INTEGER NOT NULL CHECK (own IN (0, 1)),
+			max         INTEGER NOT NULL CHECK (max BETWEEN 1 AND 100),
+			lifetime_ms INTEGER NOT NULL CHECK (lifetime_ms >= 0),
+			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
+			zone_names  TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (network_id, target_kind, target_id),
+			CHECK (target_kind = 'group' OR own = 0),
+			CHECK (target_kind = 'profile' OR (zone_names = '' AND lifetime_ms > 0))
+		) STRICT;
+
+-- table service_requests
+CREATE TABLE service_requests (
+			device_id   TEXT PRIMARY KEY REFERENCES devices (id),
+			last_ms     INTEGER NOT NULL,
+			window_ms   INTEGER NOT NULL,
+			count       INTEGER NOT NULL CHECK (count >= 0)
+		) STRICT, WITHOUT ROWID;
+
+-- table services
+CREATE TABLE services (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			source     TEXT NOT NULL CHECK (source IN ('admin', 'device')),
+			ports      TEXT NOT NULL CHECK (ports <> ''),
+			own        INTEGER NOT NULL DEFAULT 0 CHECK (own IN (0, 1)),
+			state      TEXT NOT NULL CHECK (state IN ('pending', 'active', 'stopped', 'removed')),
+			created_ms INTEGER NOT NULL,
+			end_ms     INTEGER NOT NULL DEFAULT 0,
+			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0),
+			CHECK ((state = 'removed') = (removed_ms IS NOT NULL))
+		) STRICT;
+
+-- index services_admin_name
+CREATE UNIQUE INDEX services_admin_name ON services (network_id, name) WHERE source = 'admin' AND
+			state <> 'removed';
 
 -- table session_revocations
 CREATE TABLE session_revocations (
