@@ -2,7 +2,7 @@
 
 Status: investigation (2026-12-20), at commit `cfb91534` (`main` after release 0.51). No decision, no release.
 This document lists each place where Magrathea, the patched Nebula and the release chain use cryptography that a
-quantum computer can break. It does not give the design of the change: that is the next step.
+quantum computer can break. It does not give the design of the change: that is plan 63.
 A summary in simple words, with the attack surface and the effort of a change, is in §12.
 Related: plan 16 (keys and wire formats), plan 39 (the threat model; its only quantum row is the backup),
 question 457 (post-quantum backup keys, release 0.46).

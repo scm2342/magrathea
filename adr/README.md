@@ -97,3 +97,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0091](0091-more-names-for-a-kubernetes-service.md) | More names for a Kubernetes Service, and HTTPS outside Magrathea | Accepted |
 | [ADR-0092](0092-typed-attachments-of-documents.md) | Typed attachments of documents; a CA certificate only for the zone | Accepted |
 | [ADR-0093](0093-services-of-a-device-with-their-own-identity.md) | Services of a device with their own identity, published inside an offer | Accepted |
+| [ADR-0094](0094-hybrid-post-quantum-cryptography.md) | Hybrid post-quantum cryptography in the formats of Magrathea; Nebula waits for upstream | Proposed |

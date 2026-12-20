@@ -66,6 +66,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [60-document-attachments.md](60-document-attachments.md) | Attachments of documents (draft, release 0.51): a fixed list of types, the first one a CA certificate with name constraints for the zone; show and save in all frontends, no installation (ADR-0092) |
 | [61-services-of-a-device.md](61-services-of-a-device.md) | Services of a device (draft, release 0.51): a publication without Kubernetes on a server or on a device of a user, with its own identity; offers with a scope, a quota and an approval; the backend only local; the consent of the user (ADR-0093) |
 | [62-post-quantum-inventory.md](62-post-quantum-inventory.md) | Post-quantum cryptography (investigation, no release): the inventory of each place with cryptography that a quantum computer can break, by class and with the limits of a change |
+| [63-post-quantum-design.md](63-post-quantum-design.md) | Post-quantum cryptography, the design (draft, no release): hybrid TLS, sealed values and signatures in the formats of Magrathea, a pre-shared key for the WireGuard bridge, the anchor manifest; Nebula waits for upstream (ADR-0094) |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

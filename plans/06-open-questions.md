@@ -2012,8 +2012,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      signature. The verifier needs the two signatures. A fault in a new algorithm or in its code then does not make
      Magrathea weaker than today.
      **Decision (2026-12-20, the owner):** the recommendation, hybrid in each place.
-524. ~~The Nebula handshake~~ (62 PQ-01, ADR-0040): a patch for a pre-shared key, our own post-quantum handshake, or wait
-     for upstream ("pqIX"). **Recommendation:** first a small patch for a pre-shared key that the server nodes
+524. ~~The Nebula handshake~~ (62 PQ-01, ADR-0040): a patch for a pre-shared key, our own post-quantum handshake, or
+     wait for upstream ("pqIX"). **Recommendation:** first a small patch for a pre-shared key that the server nodes
      give to the devices and change regularly (protection against an attacker who was never a member), and a
      question to the Nebula project about its plan. No own post-quantum handshake before the upstream design is
      known: a fork of a security protocol needs a review that we cannot give.
@@ -2029,7 +2029,29 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      agreement of TLS is mandatory between Magrathea parts), PQ-04 (no new backup to an X25519 recipient) and
      PQ-02 (the credential key in a hybrid format, with a new seal of all records and a notice to replace the
      old secrets).
-     **Open:** waits for the design (question 522).
+     **Changed after question 522 (2026-12-20):** the design is plan 63. **Recommendation:** three releases after
+     the owner approves the design: step A (63 §4), step B (63 §6), step C (63 §7, §8); step D (the classical paths
+     go away) one release later.
 527. The signing key of an Android device (62 PQ-08): the Keystore has only classical keys. **Recommendation:** the
      device has the P-256 key in the hardware and an ML-DSA key in software (sealed by the Keystore), and signs
      with the two keys. This question waits for the step of the signatures.
+528. TLS to external parties (63 §4.1): a browser, an IdP, a storage service or a reverse proxy can select a classical
+     key agreement. **Recommendation:** do not refuse. The client offers the hybrid key agreement first, and a
+     metric and the status of each target show the result. Only the edge target of a server node gets a setting
+     `require_pq`. A refusal would stop logins and backups because of a service that we do not control.
+529. Backups to X25519 recipients (63 §4.2; a conflict of security with resilience, ADR-0002): **Recommendation:**
+     refuse a new backup to such a recipient. The network setting `backup.allow_classic_recipients` (critical)
+     permits it, with a warning in each frontend.
+530. MCP and WireGuard peers after the gate `wireguard/psk` (63 §4.4): MCP never makes a private key, and a
+     pre-shared key is a secret of the same kind. **Recommendation:** MCP cannot make a peer after the gate; the
+     tool tells the user to use the CLI, the TUI or the web GUI. No bridge without a pre-shared key for MCP.
+531. The join text without a signature (63 §6.3): a hybrid descriptor does not fit into a QR code.
+     **Recommendation:** the text `MGJ2:` and the link have the network fingerprint, the endpoints with their
+     pins, the token and the end time, and no signature. The device verifies the manifest chain against the
+     fingerprint. The file form keeps the signed descriptor. The design review checks what the signature
+     protects today.
+532. The secrets with the mark `classical_exposure` (63 §4.3): **Recommendation:** a view in each frontend with the
+     action for each secret, and a network setting that requires a new TOTP enrollment for all users. No
+     mandatory replacement: the admin decides how probable a copy from before is.
+533. ADR-0094 (63): **Recommendation:** Accepted after the security review of the design (63 §11) and the answers
+     to 526 to 532.
