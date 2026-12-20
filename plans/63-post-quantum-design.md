@@ -300,6 +300,18 @@ of Magrathea, because the verification of the chain is our code already (`tlspin
   about the key is hybrid. An attacker must thus break ML-DSA, inside the 7 days of a TLS key, to be a server
   node in TLS. The signed requests and answers of the signature layer are a second control with the full hybrid
   rule. Plan 39 gets this as a risk that stays.
+- **The second control is only for the integrity.** The signatures of the requests stop a false server node from
+  changing the commands and the answers. They do not stop the disclosure: a false server node gets all that a client
+  sends, for example the password and the TOTP code of a login, or the token of an enrollment. Thus the risk is
+  larger than "a false answer" for these connections.
+- **A later step (for the review):** a channel binding with the full key set. After the TLS 1.3 handshake, the
+  server node signs the TLS exporter of the connection (`ConnectionState.ExportKeyingMaterial`, a fixed label,
+  both roles in the signed data) with its key set, in the way of RFC 9261 (Exported Authenticators) and RFC 9266.
+  The client checks this proof before it sends a request; 0-RTT stays off. The check goes into the dial step of
+  the clients (`DialTLSContext`), not into each request: else a client sends a request before the proof. The
+  first candidates are the connections with secrets: the login and the enrollment. The cost: one more round trip
+  for each connection and a part of the protocol that is our own. Another project (Hotblack) selected this way for
+  all its connections; this design keeps the ML-DSA key of §7 as the base.
 - The edge replicas: the ML-DSA key of the TLS identity comes from the shared key (HMAC-SHA256 with a new label).
   The authentication is the shared symmetric key, as today.
 
@@ -354,6 +366,9 @@ signing keys.
 - The construction of §4.3 (HPKE with a context) and of §6.1 (two signatures on one message) uses standard parts
   in a standard way. The anchor manifest (§6.4) and the TLS statement (§7) are our own constructions: the review
   looks at them first.
+- The review of §7 also decides about the channel binding of §7 ("a later step"): not needed, only for the login
+  and the enrollment, or for all connections between Magrathea parts. It looks at the disclosure to a false server
+  node, not only at the integrity.
 - ADR-0094 stays Proposed until the review and the answers of §12.
 
 ## 12. Open questions
