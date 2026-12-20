@@ -5,6 +5,7 @@
 #                                                       files, verify them: dist/<tag>/
 #   release homebrew <dist/<tag>> [base URL]            the Homebrew formula of the macOS tarballs (plan 51)
 #   release scoop <dist/<tag>> [base URL]               the Scoop manifest of the Windows zips (plan 52 step j)
+#   release all [-commit <commit>] [tag]                all steps: the tag, sign, the push, publish, Homebrew, Scoop
 #   release notes [tag]                                 the section of the tag in CHANGELOG.md
 #   release publish [tag]                               the GitHub release of dist/<tag>/, the images (edge, k8s) on
 #                                                       ghcr.io, and the package repositories of dist/repo-<tag>/ on
@@ -30,6 +31,13 @@ usage:
   release scoop <dist/<tag>> [base URL]
       write the Scoop manifest magrathea.json for the Windows zips of the release to stdout (the base URL as for
       release homebrew)
+  release all [-commit <commit>] [tag, default v<VERSION>]
+      all steps of a release in one command (release/README.md steps 2 to 6): the signed tag on the commit (default
+      HEAD) with the message of .cache/tag-<tag>.txt, release sign, the push of main and the tag, release publish,
+      and the Homebrew tap and the Scoop bucket. A step that is done already is skipped; the tag and each push need
+      a yes in the terminal. The keys: RELEASE_MINISIGN_KEY, RELEASE_APK_KEYSTORE, RELEASE_GPG_HOME from the
+      environment or from .env in the project root (only RELEASE_* lines; refer to release/env.example);
+      RELEASE_GIT_REMOTE (default github).
   release notes [tag, default v<VERSION>]
       write the section of the tag in CHANGELOG.md (of the tag) to stdout, without its heading
   release publish [-force-pages] [tag, default v<VERSION>]
@@ -627,11 +635,129 @@ end
 FORMULA
 }
 
+# load_env <file>: the variables RELEASE_* of a file in the format of .env (KEY=value, one in each line; quotes
+# around the value are removed). Only RELEASE_* names; the file is not run as shell code. A variable that is set
+# already (for example by direnv) stays. No file: nothing.
+load_env() {
+  local f=$1 line key val
+  [ -f "$f" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    case "$line" in '' | '#'*) continue ;; esac
+    line=${line#export }
+    key=${line%%=*}
+    val=${line#*=}
+    [ "$key" != "$line" ] || die "$f: not KEY=value: $line"
+    [[ "$key" =~ ^RELEASE_[A-Z0-9_]+$ ]] || die "$f: only RELEASE_* variables: $key"
+    case "$val" in \"*\") val=${val#\"} val=${val%\"} ;; \'*\') val=${val#\'} val=${val%\'} ;; esac
+    if [ -z "${!key+x}" ]; then
+      export "$key=$val"
+    fi
+  done <"$f"
+}
+
+# confirm <question>: yes only with the answer y or yes from the terminal.
+confirm() {
+  local a
+  printf '%s [y/N] ' "$1" >/dev/tty
+  read -r a </dev/tty || return 1
+  case "$a" in y | Y | yes) return 0 ;; *) return 1 ;; esac
+}
+
+# update_tap <repository> <file> <path in the repository> <tag>: commit the file to the repository (the Homebrew tap,
+# the Scoop bucket) and push it after a question. Nothing when the file is the same.
+update_tap() {
+  local repo=$1 file=$2 path=$3 tag=$4 dir
+  test -f "$file" || die "no file $file (release sign writes it)"
+  dir=$(mktemp -d "$PRJ_ROOT/.cache/release-tap.XXXXXX")
+  git clone -q --depth 1 "git@github.com:$repo.git" "$dir" || { rm -rf "$dir"; die "can not clone $repo"; }
+  mkdir -p "$dir/$(dirname "$path")"
+  cp "$file" "$dir/$path"
+  if git -C "$dir" diff --quiet -- "$path" && git -C "$dir" ls-files --error-unmatch "$path" >/dev/null 2>&1; then
+    echo "release: $repo has the file of $tag already"
+  else
+    git -C "$dir" add -- "$path"
+    git -C "$dir" commit -q -m "magrathea ${tag#v}" -- "$path"
+    if confirm "release: push $path of $tag to $repo?"; then
+      git -C "$dir" push -q origin HEAD
+      echo "release: $repo has the file of $tag"
+    else
+      echo "release: not pushed to $repo" >&2
+    fi
+  fi
+  rm -rf "$dir"
+}
+
+# cmd_all: all steps of release/README.md (2 to 6) in one command; each step that is done already is skipped, and
+# each push needs a yes. The keys come from the environment or from .env (load_env).
+cmd_all() {
+  local commit=HEAD
+  if [ "${1:-}" = -commit ]; then
+    [ $# -ge 2 ] || usage
+    commit=$2
+    shift 2
+  fi
+  [ $# -le 1 ] || usage
+  cd "$PRJ_ROOT"
+  load_env "$PRJ_ROOT/.env"
+  local tag=${1:-v$(cat VERSION)} remote=${RELEASE_GIT_REMOTE:-github} msg owner
+  [ -n "${RELEASE_MINISIGN_KEY:-}" ] && [ -n "${RELEASE_APK_KEYSTORE:-}" ] && [ -n "${RELEASE_GPG_HOME:-}" ] ||
+    die "set RELEASE_MINISIGN_KEY, RELEASE_APK_KEYSTORE and RELEASE_GPG_HOME (in .env; refer to release/env.example)"
+  # 1. The signed tag with the message of .cache/tag-<tag>.txt.
+  if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    echo "release: the tag $tag exists ($(git rev-parse --short "$tag^{commit}"))"
+  else
+    msg=.cache/tag-$tag.txt
+    test -s "$msg" || die "no tag $tag and no message $msg (the summary of the release)"
+    [ "$(git cat-file -t "$commit" 2>/dev/null)" = commit ] || die "no commit $commit"
+    [ "$(git show "$commit:VERSION")" = "${tag#v}" ] || die "VERSION of $commit is not ${tag#v}"
+    git log -1 --format='release: the commit %h %s' "$commit"
+    sed 's/^/  | /' "$msg"
+    confirm "release: tag $tag on $(git rev-parse --short "$commit") with this message?" || die "no tag"
+    git tag -s "$tag" "$commit" -F "$msg"
+  fi
+  verify_tag "$tag"
+  # 2. The signed files.
+  if [ -f "dist/$tag/SHA256SUMS.minisig" ] && [ -d "dist/repo-$tag" ]; then
+    echo "release: dist/$tag is signed already (remove dist/$tag and dist/repo-$tag to sign again)"
+  else
+    cmd_sign "$RELEASE_MINISIGN_KEY" "$RELEASE_APK_KEYSTORE" "$RELEASE_GPG_HOME" "$tag"
+  fi
+  # 3. The push of the tag, and of main when main has the tag.
+  local refs=("$tag")
+  if git merge-base --is-ancestor "$tag" main 2>/dev/null; then
+    refs=(main "$tag")
+  fi
+  if git ls-remote --exit-code --tags "$remote" "refs/tags/$tag" >/dev/null 2>&1 &&
+    { [ "${refs[0]}" != main ] || [ "$(git ls-remote "$remote" refs/heads/main | cut -f1)" = "$(git rev-parse main)" ]; }; then
+    echo "release: $remote has ${refs[*]} already"
+  elif confirm "release: push ${refs[*]} to $remote (the pre-push hook runs check)?"; then
+    git push "$remote" "${refs[@]}"
+  else
+    die "not pushed: the next steps need the tag on GitHub"
+  fi
+  # 4. The GitHub release, the images and the package repositories.
+  cmd_publish "$tag"
+  # 5. The Homebrew tap and the Scoop bucket.
+  owner=$(github_repo)
+  owner=${owner%%/*}
+  update_tap "$owner/homebrew-magrathea" "dist/homebrew-$tag/magrathea.rb" Formula/magrathea.rb "$tag"
+  update_tap "$owner/scoop-magrathea" "dist/scoop-$tag/magrathea.json" bucket/magrathea.json "$tag"
+  echo "release: $tag is done. Next on main: VERSION, the Helm charts and the upgrade test (release/README.md step 4)"
+}
+
 [ $# -ge 1 ] || usage
 sub=$1
 shift
 case "$sub" in
 apk-key) cmd_apk_key "$@" ;;
+all) cmd_all "$@" ;;
+# The reader of .env (the check release-tool-rules): check-env <file> prints the RELEASE_* variables that it sets.
+check-env)
+  [ $# -eq 1 ] || usage
+  load_env "$1"
+  env | grep '^RELEASE_' | sort || true
+  ;;
 # The rule of the long tests on a file (the check release-tool-rules): check-long-tests <file> <version>.
 # The rule of the vulnerability database on a file (the check release-tool-rules): check-vulndb <file> <commit time>.
 check-vulndb)

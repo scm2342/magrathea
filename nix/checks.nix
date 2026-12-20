@@ -965,6 +965,18 @@
             if (cd work && ${tool}/bin/release pages-version "file://$PWD/../does-not-exist" 2>/dev/null); then
               echo "a failed fetch gave a version"; exit 1
             fi
+            # release all: the reader of .env takes only RELEASE_* lines, removes quotes, keeps a set variable, and
+            # runs no shell code of the file.
+            printf '%s\n' '# keys' 'RELEASE_MINISIGN_KEY="/k/minisign.key"' "export RELEASE_GPG_HOME='/k/gnupg'" \
+              'RELEASE_APK_KEYSTORE=/k/$(touch pwned)apk.p12' "" > e.env
+            got=$(RELEASE_GPG_HOME=/set/gnupg ${tool}/bin/release check-env e.env)
+            want=$(printf '%s\n' 'RELEASE_APK_KEYSTORE=/k/$(touch pwned)apk.p12' 'RELEASE_GPG_HOME=/set/gnupg' \
+              'RELEASE_MINISIGN_KEY=/k/minisign.key')
+            [ "$got" = "$want" ] || { echo "check-env: got '$got'"; exit 1; }
+            [ ! -e pwned ] || { echo "check-env ran code of the file"; exit 1; }
+            printf 'PATH=/evil\n' > bad.env
+            if ${tool}/bin/release check-env bad.env 2>/dev/null; then echo "check-env took PATH"; exit 1; fi
+            [ -z "$(${tool}/bin/release check-env does-not-exist.env)" ] || { echo "check-env without a file"; exit 1; }
             touch $out
           '';
         # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the

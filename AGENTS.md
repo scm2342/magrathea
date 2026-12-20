@@ -175,7 +175,8 @@ the self-update (plan 42 step g) has no release yet. The parts of Phase 7 that m
   runs it; the check `notices-up-to-date`),
   `update-vulndb` (a new pinned copy of the Go vulnerability database for the check `govulncheck`; before a release),
   `install-hooks` (pre-push hook that runs `check`),
-  `release sign <minisign key> <APK keystore>
+  `release all [tag]` (all steps of a release: the tag, the signature, the push, publish, Homebrew, Scoop; the keys
+  from `.env`), `release sign <minisign key> <APK keystore>
   <GPG home> [tag]` and `release apk-key <file>` (the signed release of a tag, `release/README.md`).
 - Run the devshell commands through `nix develop -c <command>` (for example `nix develop -c check`) in a shell
   that may be older than the flake, for example the shell of an agent session (it keeps the `PATH` of its start).

@@ -232,7 +232,7 @@
           }
           {
             name = "release";
-            help = "the release of a tag: release apk-key <keystore> | release sign <minisign key> <APK keystore> <GPG home> [tag] | release publish [tag] (release/README.md)";
+            help = "the release of a tag: release all [-commit <c>] [tag] (all steps, keys from .env) | release apk-key <keystore> | release sign <minisign key> <APK keystore> <GPG home> [tag] | release publish [tag] (release/README.md)";
             package = pkgs.writeShellApplication {
               name = "release";
               runtimeInputs = [

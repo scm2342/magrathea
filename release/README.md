@@ -175,6 +175,27 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    magrathea-edge-image-<VERSION>.tar.gz` and pushes it. The first push of `magrathea-k8s` makes a private package:
    set it to public as the package of the edge.
 
+**All steps in one command.** `release all [-commit <commit>] [tag]` does steps 2 to 6 for a tag (default
+`v<VERSION>`), in this order, and skips each step that is done already (a second run continues after a failure):
+
+1. The signed tag (`git tag -s <tag> <commit> -F .cache/tag-<tag>.txt`; the default commit is `HEAD`). The message
+   is the summary of the release; the agent of the release writes it into `.cache/tag-<tag>.txt`. The tool shows the
+   commit and the message and asks first. `VERSION` of the commit must be the version of the tag.
+2. `release sign` with the keys of the configuration (not when `dist/<tag>/SHA256SUMS.minisig` and
+   `dist/repo-<tag>/` exist: remove them to sign again).
+3. The push of the tag, and of `main` when `main` has the tag, to the remote `github` (after a question; the
+   pre-push hook runs `check`).
+4. `release publish`.
+5. The Homebrew formula and the Scoop manifest: a clone of the tap and of the bucket in `.cache/`, one commit each,
+   and the push after a question.
+
+The configuration: `RELEASE_MINISIGN_KEY`, `RELEASE_APK_KEYSTORE` and `RELEASE_GPG_HOME` (the paths of the three
+keys), and `RELEASE_GIT_REMOTE` (default `github`). They come from the environment, or from the file `.env` in the
+project root: copy `release/env.example` to `.env` (git ignores it) and set the paths. The tool reads only the
+`RELEASE_*` lines of `.env` and runs no code of it; a variable that is set in the environment wins. direnv loads
+`.env` too (`dotenv_if_exists .env` in `.envrc`). The file has only paths: the passwords of the keys stay prompts.
+After `release all`, the next version on `main` (step 4) is a commit of the agent.
+
 A reported vulnerability: the steps of `SECURITY.md` ("How a report is handled"); its fix follows the rules of the
 classification of the security rounds (a patch release for a critical or high finding).
 
