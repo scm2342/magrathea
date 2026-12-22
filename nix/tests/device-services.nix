@@ -6,6 +6,11 @@
 # Use 3 (plan 61 step e): an offer to a group of users; the laptop of alice publishes dev for the audience own: the
 # desk of alice reaches it, the device other does not; stop and start; the pre-approval; the status line, the device
 # list; a disconnect stops the service.
+# Release 0.52 (plan 64 §12, ADR-0095): the identity of the caller. The service ident of an admin on other has a backend
+# on a unix socket (nix/tests/identity-backend.py writes the identity into its log), a loopback TCP backend and a
+# socket of another owner. Without the option the TLV has the kind unknown and the table has no rows; with it, the
+# laptop of alice and the device bobpc of bob get their logins and groups. A local process on other is refused by the
+# backend, the socket of another owner by the supervisor, and a group change closes an open connection.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -49,6 +54,13 @@ in
           locations."/".return = "200 'dev'";
         };
       };
+    bobpc =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        environment.systemPackages = [ pkgs.curl ];
+      };
     desk =
       { pkgs, ... }:
       {
@@ -63,7 +75,12 @@ in
         imports = [ common ];
         services.magrathea.agent.enable = true;
         services.resolved.enable = true;
-        environment.systemPackages = [ pkgs.curl ];
+        environment.systemPackages = [
+          pkgs.curl
+          pkgs.python3
+        ];
+        # The host of the service ident (plan 64): its own rate limit of the key and certificate requests.
+        environment.etc."identity-backend.py".source = ./identity-backend.py;
       };
     web =
       { pkgs, ... }:
@@ -121,7 +138,7 @@ in
     import time
 
     start_all()
-    for m in (server, laptop, other, web, desk):
+    for m in (server, laptop, other, web, desk, bobpc):
         m.wait_for_unit("multi-user.target")
 
     def show(title, text):
@@ -154,7 +171,7 @@ in
     alice = lambda cmd: laptop.succeed(as_alice("magrathea " + cmd))
 
     def diagnose():
-        for m in (server, laptop, other, web, desk):
+        for m in (server, laptop, other, web, desk, bobpc):
             for unit in ("magrathea-nebula", "magrathea-agent", "magrathea-server", "magrathea-services"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 40")
                 show(f"{m.name} {unit}", out)
@@ -180,6 +197,8 @@ in
             show(f"{m.name}: the blocklist of {f}", out)
         _, out = server.execute("journalctl -u magrathea-server --no-pager | grep -iE 'service|renew|block' | tail -n 40")
         show("server: the service lines of magrathea-server", out)
+        _, out = other.execute("cat /run/idb/log; cat /var/lib/magrathea/current/identities.json")
+        show("other: the log of the identity backend and the table", out)
 
     def identity_ip(service, host="web"):
         # "runs": the identity is in the overlay and the host reports that its proxy runs (S-430). The report of the
@@ -312,6 +331,102 @@ in
             laptop.wait_until_fails(f"curl -sf --max-time 3 http://{ip}:443/", timeout=120)
             out = alice("admin -yes service list")
             assert "service wiki" not in out, out
+
+        def idlog():
+            return other.succeed("cat /run/idb/log")
+
+        def callers(service):
+            # The rows of the table of a service in the generation of other.
+            out = other.succeed("python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); "
+                              "print(sum(len(x.get(\"callers\") or []) for x in t.values() "
+                              "if x[\"service\"] == sys.argv[2]))' "
+                              f"/var/lib/magrathea/current/identities.json {service}")
+            return int(out.strip())
+
+        with subtest("the identity of the caller: a service without the option gives the kind unknown"):
+            login(step_up=True)
+            alice("admin -yes user create -login bob -name Bob")
+            alice("admin -yes token create -user bob -out /tmp/bobpc.mgjoin")
+            copy_text(laptop.succeed("cat /tmp/bobpc.mgjoin"), bobpc, "/tmp/bobpc.mgjoin")
+            bobpc.succeed("magrathea-join -yes -name bobpc /tmp/bobpc.mgjoin")
+            bobpc.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 10.87", timeout=90)
+            login(step_up=True)
+            alice("admin -yes group create share-id")
+            alice("admin -yes group create idall")
+            alice("admin -yes group create idops")
+            alice("admin -yes group members idall alice bob")
+            alice("admin -yes group members idops alice")
+            laptop.succeed("printf 'allow from device:laptop to group:share-git tcp/443\\n"
+                           "allow from device:laptop to group:share-web tcp/443\\n"
+                           "allow from group:idall to group:share-id tcp/443\\n"
+                           "allow from group:idops to group:share-id tcp/443\\n"
+                           "allow from group:idall to group:share-id tcp/8443\\n"
+                           "allow from group:idall to group:share-id tcp/9443\\n"
+                           "allow from any to any icmp\\n' > /tmp/policy.mgpolicy")
+            alice("admin -yes policy set /tmp/policy.mgpolicy")
+            alice("admin -yes service put -name ident -hosts other -port 443,8443,9443 -to share-id")
+            other.succeed("mkdir -m 0755 -p /run/idb && touch /run/idb/log")
+            other.succeed("systemd-run --unit idb-good python3 /etc/identity-backend.py good")
+            other.succeed("systemd-run --unit idb-bad python3 /etc/identity-backend.py bad")
+            other.wait_for_file("/run/idb/magrathea.sock")
+            other.wait_for_file("/run/idb/bad.sock")
+            other.wait_until_succeeds("magrathea services list | grep -q '^ident '", timeout=120)
+            other.succeed("magrathea services backend ident 443=unix:/run/idb/magrathea.sock")
+            other.succeed("magrathea services backend ident 8443=127.0.0.1:8090")
+            other.succeed("magrathea services backend ident 9443=unix:/run/idb/bad.sock")
+            out = other.succeed("magrathea services list")
+            show("other: services with unix backends", out)
+            assert "unix:/run/idb/magrathea.sock (owner uid 0)" in out, out
+            # A path that the unit can not see is refused.
+            other.fail("magrathea services backend ident 443=unix:/tmp/x.sock")
+            ready("ident", other)
+            ip = identity_ip("ident", "other")
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q 'kind.:.unknown'", timeout=180)
+            out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
+            show("laptop: the identity without the option", out)
+            assert '"kind":"unknown"' in out and "alice" not in out, out
+            assert callers("ident") == 0
+            # A loopback TCP backend gets no header.
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:8443/ | grep -q 'tcp plain'", timeout=60)
+            # A local process of other that connects to the socket: the backend refuses its uid.
+            other.fail("curl -sf --max-time 3 --unix-socket /run/idb/magrathea.sock http://x/")
+            other.wait_until_succeeds("grep -q 'refused uid 0' /run/idb/log", timeout=30)
+            # A socket of another owner: the supervisor refuses it, and the caller gets no connection.
+            laptop.fail(f"curl -sf --max-time 3 http://{ip}:9443/")
+            other.wait_until_succeeds("journalctl -u magrathea-services --no-pager | "
+                                    "grep -q 'not the recorded owner'", timeout=30)
+            assert "refused uid 65534" not in idlog()
+
+        with subtest("the identity of the caller: two users, their logins and groups"):
+            login(step_up=True)
+            alice("admin -yes service put -name ident -hosts other -port 443,8443,9443 -to share-id -identity")
+            out = alice("admin -yes service list")
+            show("service list with the identity", out)
+            assert re.search(r"^service ident .*identity of the caller", out, re.M), out
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q 'login.:.alice'", timeout=180)
+            out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
+            show("laptop: the identity", out)
+            assert '"device":"laptop"' in out and '"groups":["idall","idops"]' in out and '"kind":"device"' in out, out
+            bobpc.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q 'login.:.bob'", timeout=180)
+            out = bobpc.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
+            show("bobpc: the identity", out)
+            assert '"device":"bobpc"' in out and '"groups":["idall"]' in out, out
+            assert callers("ident") >= 2
+
+        with subtest("the identity of the caller: a group change closes the open connection"):
+            laptop.succeed(f"(curl -sN --max-time 600 http://{ip}:443/hold > /tmp/hold.out 2>&1; "
+                           "echo $? > /tmp/hold.rc) >/dev/null 2>&1 &")
+            other.wait_until_succeeds("grep -q '^hold .*alice' /run/idb/log", timeout=60)
+            login(step_up=True)
+            alice("admin -yes group members idops")
+            other.wait_until_succeeds("grep -q '^closed .*alice' /run/idb/log", timeout=180)
+            laptop.wait_for_file("/tmp/hold.rc")
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q 'groups.:..idall..,'",
+                                       timeout=180)
+            out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
+            show("laptop: the identity after the group change", out)
+            assert '"groups":["idall"]' in out, out
+            alice("admin -yes service remove ident")
 
         with subtest("use 3: an offer to a group of users, and the desk of alice"):
             login(step_up=True)

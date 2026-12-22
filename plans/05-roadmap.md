@@ -692,9 +692,9 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] (e) IDEA-0056: `mobile/` out of the source of the binary of the VM tests, then the documentation out of the
     binary of the VM tests (plan 14). Done (2026-12-22, 375121b3): only `mcp` and `android-emulator` of the VM
     tests depend on `doc/` or `mobile/`.
-  - [ ] (f) Plan 64 (ADR-0095, questions 537 to 541): the identity of the caller for the backend of a service. Its
-    steps are in plan 64 §13; first the security review of the design. Steps (a) to (e) done (2026-12-22, 59bc655d,
-    2048355f); step (f): the VM test waits for the fix of a blocklist race of service certificates.
+  - [x] (f) Plan 64 (ADR-0095, questions 537 to 541): the identity of the caller for the backend of a service. Its
+    steps are in plan 64 §13; first the security review of the design. Done (2026-12-22, 59bc655d, 2048355f, the VM test
+    with S-463 and S-465).
   - [ ] (g) The documentation, then a security round before the tag, then the full check and the status.
 
 ## Designed, without a release (2026-12-04)

@@ -231,12 +231,12 @@ Decided (the owner, 2026-12-22): 537 (variant H), 538 (the non-goal), 539 (only 
   `runner/seccomp_linux.go`, `devservice/identity.go`, the forwarder of `internal/overlayproxy`.
 - [x] (e) `pkg/serviceid` and the format page. Done: `pkg/serviceid` with the fuzz target `FuzzReadHeader`;
   `doc/admin/service-identity.md`.
-- [ ] (f) The VM test, the documentation, plan 39. Done: `doc/admin/services.md`, the rows of §10 in plan 39. Open: the
+- [x] (f) The VM test, the documentation, plan 39. Done: `doc/admin/services.md`, the rows of §10 in plan 39; the
   extension of the VM test `device-services` (the device `bobpc` of bob, the backend `nix/tests/identity-backend.py`
-  on the host `other`). Its first checks pass (the kind `unknown`, no rows, the refused path); then the server nodes
-  put the new certificate of the service `ident` into the blocklist (`oldServiceCerts`: NotBefore plus
-  `ClockTolerance` is one second before `nebula_key_ms`), and the proxy loses its tunnels. The same symptom stopped
-  the unchanged subtest of the service `docs` once. The cause is not found yet.
+  on the host `other`: the kind `unknown` without the option, a loopback TCP backend without the TLV, a refused local
+  process and a refused path, the logins and groups of two users, the close after a group change). It found S-463 (a
+  new certificate of a service in the blocklist; the signer issues with its own clock) and S-465 (the requests of a
+  host used the budget of its renewals); both are fixed (plan 30).
 
 ## 14. Technical defaults of the implementation
 
