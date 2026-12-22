@@ -675,10 +675,10 @@ Not public yet, for friends and other early users, but set up as a public projec
 - [ ] Release 0.52 (the owner, 2026-12-22, question 536): the field finding of 2026-12-21 (plan 28 "Field
   findings"), the diagnosis data (plan 11 §3), the backlog items S-430, S-442 and S-443 (plan 30) a narrower
   source for the VM tests (plan 14, IDEA-0056) and the identity of the caller for a service (plan 64). The steps:
-  - [ ] (a) Question 534 on Android: the app gives the connected networks of the underlay (`LinkProperties`) to the
+  - [x] (a) Question 534 on Android: the app gives the connected networks of the underlay (`LinkProperties`) to the
     core; the core excludes each connected network that is more specific than a route of the VPN, and the app makes
     a new TUN when they change. An underlay DNS server in such a network goes on the underlay. Failing tests first
-    (`mobile/vpn_test.go`, `mobile/dns_test.go`) with the scenario of H1.
+    (`mobile/vpn_test.go`, `mobile/dns_test.go`) with the scenario of H1. Done (2026-12-22, 1effbebf).
   - [ ] (b) Question 535, the first part: the log of the decisions of the resolver of the core (no query names), and
     the host configuration of Magrathea, the underlay DNS servers and the connected networks in the scope `network`
     on all platforms.

@@ -2073,6 +2073,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Decision (2026-12-22, the owner):** the recommendation, in release 0.52. The work starts now, without the
      confirmation of H1: the rule is correct also when H1 is not the cause, and the diagnosis data of 535 finds the
      real cause.
+     Note (2026-12-22, the implementation): on Linux, a local network that is equal to the route also stays on the
+     underlay (the agent gives the route the metric 30000), unless `routes.forced` has it. Android follows the
+     decision: only a more specific network. A later question can make the two equal.
 535. ~~The diagnosis data of the debug mode~~ (11 §3, "Diagnosis data"): **Recommendation:** all five items of the
      table, in this order: the logs of the resolver of the core and the host configuration in the scope `network`
      (first, so that the next field failure can be examined), then the logs of Nebula in the scope `logs` on all
