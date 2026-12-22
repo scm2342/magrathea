@@ -32,7 +32,7 @@ confirm. The keys never leave the device.
 | The traffic of a [WireGuard peer](wireguard.md) | the host of the bridge decrypts the traffic of each of its peers before it goes into the network, also the traffic of a device of the network to a peer: root on that host can read it |
 | The last handshake of a WireGuard peer | the bridge reports it; the admins see it (only the day when they turned off the view of the connected devices) |
 | The DNS names of a WireGuard peer | the configuration of a peer makes the DNS of the bridge the resolver of the client: the bridge gets the names that the client looks up while the tunnel is on. With the option `-dns-forward` of the bridge, it sends the names outside the network zone to the resolvers of its host. |
-| The state of your device in a debug session | only when you turn on the debug mode, or when you accepted the debug grant on the device and an admin starts a session in its limits: a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end (`magrathea debug status` shows who read what) |
+| The state of your device in a debug session | only when you turn on the debug mode, or when you accepted the debug grant on the device and an admin starts a session in its limits: a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end (`magrathea debug status` shows who read what). The network data and the logs tell where the device is: the local networks, the DNS servers of the local network and the addresses in the internet of the peers. |
 
 ## What they can not see
 

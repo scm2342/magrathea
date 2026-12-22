@@ -79,7 +79,9 @@ func NewCore(dir string, p Platform) *Core {
 	c := &Core{dir: dir, p: p, log: log, ring: ring, keys: keys, res: res,
 		factory: func(fd int) overlay.DeviceFactory { return overlay.NewFdDeviceFromConfig(&fd) }}
 	// Nebula from the level info: its debug lines can come for each packet.
-	c.neb = &inproc{dir: dir, keys: keys, log: slog.New(levelFloor{Handler: h, min: slog.LevelInfo}), version: Version}
+	// The ring marks its lines: a debug grant of an earlier text does not give them (S-467).
+	nh := ring.NebulaHandler(&logHandler{p: p, level: slog.LevelInfo})
+	c.neb = &inproc{dir: dir, keys: keys, log: slog.New(levelFloor{Handler: nh, min: slog.LevelInfo}), version: Version}
 	// The agent reports this version to the server nodes (release 0.19, plan 33); the CLI sets it in "agent".
 	agent.Version = Version
 	return c

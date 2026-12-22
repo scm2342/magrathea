@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/localcred"
@@ -85,7 +86,8 @@ func parsePages(base, instance string, inApp bool) (*pageSet, error) {
 		"managements":  func() []string { return []string{"manual", "automatic"} },
 		"methods":      func() []string { return []string{"password", "totp", "recovery", "webauthn"} },
 		"stepups":      func() []string { return []string{"any", "webauthn", "webauthn-high"} },
-		"debugScopes":  func() []string { return debugScopes }}
+		"debugScopes":  func() []string { return debugScopes },
+		"scopeWords":   consent.ScopeWords} // S-467: the data of each scope in the question of the session
 	for k, v := range funcs {
 		fm[k] = v
 	}

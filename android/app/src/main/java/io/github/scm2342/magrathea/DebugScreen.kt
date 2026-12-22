@@ -63,11 +63,13 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
     var hours by remember { mutableStateOf(4) }
     var mcp by remember { mutableStateOf(false) }
     val scopes = listOf("state", "network", "logs", "metrics")
-    // The labels of the scopes (the key stays the value).
+    // The labels of the scopes (the key stays the value). S-467: they name the data of each scope, as the text of
+    // the debug grant (the local networks and the DNS servers of the place, the lines of Nebula).
     val scopeLabels = mapOf(
-        "state" to "State of the device (versions, settings, certificates)",
-        "network" to "Network and tunnels",
-        "logs" to "Logs of the agent",
+        "state" to "State of the device (versions, settings, certificates, the local networks that overlap a route)",
+        "network" to "Network and tunnels, with the addresses of the peers, the local networks and the DNS servers " +
+            "of the Wi-Fi or mobile network (they tell where the phone is)",
+        "logs" to "Logs of the app, the agent and Nebula, with the names and the addresses of the peers",
         "metrics" to "Metrics of the agent",
     )
     val chosen = remember { mutableStateMapOf<String, Boolean>().apply { scopes.forEach { put(it, true) } } }

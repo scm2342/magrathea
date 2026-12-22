@@ -80,7 +80,10 @@ magrathea debug off                    # end the session now
 - When you end a session, no admin can start a new one for the pause of the grant (for example 24 hours).
 - The agent of the device checks each query against its own copy of the grant. A server node can not make the grant
   larger.
-- A debugger never gets keys, tokens or the content of your traffic, and can not run commands on the device.
+- A debugger never gets keys, tokens or the content of your traffic, and can not run commands on the device. The
+  text of the grant names the data of each scope. The network data and the logs tell where the device is: the local
+  networks and the DNS servers of the Wi-Fi or the network that the device uses, and the addresses in the internet
+  of the devices that it talks to.
 - A change of the grant by the admin makes a new version. The old acceptance does not apply: an admin can not start a
   session until you accept the new version.
 - The web GUI ("This device", "The debug grant of the network") and the Android app (the tab Settings, "Debug mode",

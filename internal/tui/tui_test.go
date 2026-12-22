@@ -991,7 +991,8 @@ func TestDebugMode(t *testing.T) {
 	wantScreen(t, m, "DEBUG MODE", "off (D: on for 4 hours", "D debug mode")
 	// On asks first (question 430); n changes nothing.
 	keys(t, m, "D")
-	wantScreen(t, m, "Turn on the debug mode for 4 hours?", "A debugger can read the state and the logs", "y yes")
+	// S-467: the question names the data of each scope (the local networks, the lines of Nebula).
+	wantScreen(t, m, "Turn on the debug mode for 4 hours?", "A debugger can read all scopes", "local", "Nebula", "y yes")
 	if f.debug.GetUntilMs() != 0 {
 		t.Fatal("D turned the debug mode on without the question")
 	}

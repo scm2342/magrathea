@@ -452,7 +452,7 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 			case cur.GetGenerator() > 0 && cur.GetDebugGrant() == nil:
 				op.Text = cur.GetOwnText()
 			case cur.GetDebugGrant() != nil:
-				op.Text = strings.TrimSuffix(strings.TrimSuffix(cur.GetText(), consent.DebugGrantText(cur.GetDebugGrant())), "\n\n")
+				op.Text = strings.TrimSuffix(strings.TrimSuffix(cur.GetText(), consent.LimitsText(cur)), "\n\n")
 			}
 		}
 	}

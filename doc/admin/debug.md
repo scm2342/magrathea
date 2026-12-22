@@ -2,8 +2,11 @@
 
 With the debug mode, a user with the role `debugger` can read diagnostic data of one device: its state, its network,
 its logs and its metrics. The user of the device turns it on, for a limited time and for some scopes. With the debug
-grant, an admin can turn it on in the limits that the user accepted. The data never contains keys, tokens or
-traffic, and a debugger can not send commands to the device.
+grant, an admin can turn it on in the limits that the user accepted. The data never contains keys, tokens or the
+content of the traffic, and a debugger can not send commands to the device. The data tells where the device is: the
+local networks and the DNS servers of the local network, and the addresses in the internet of the peers. At the log
+level `debug` (the client setting `log.level`), the lines of Nebula also have the addresses and the ports of dropped
+packets.
 
 - The device side is in the CLI, the TUI ("This device", key `D`), the web GUI ("This device") and the Android app
   (the tab "Settings", "Debug mode"; refer to [Android](../user/android.md)).
@@ -39,9 +42,9 @@ a session on or off, install the full build for that time ([Installation](../ins
 
 | Scope | Data |
 |-------|------|
-| `state` | The versions, the platform, the configuration version and hash, the effective settings, the certificates (metadata), the DNS and the exit node. |
-| `network` | The Nebula tunnels with their underlay addresses, the DNS status, the exit node, and the host configuration (below). |
-| `logs` | The newest lines of the agent (the last 2000 lines in memory), then the newest lines of Nebula (below); at most 256 KiB; `-level` selects the lowest level. |
+| `state` | The versions, the platform, the configuration version and hash, the effective settings, the certificates (metadata), the DNS, the exit node, and the routes that overlap a local network, with that local network (`route_overlaps`). |
+| `network` | The Nebula tunnels with their underlay addresses, the DNS status, the exit node, and the host configuration with the local networks and the DNS servers of the local network (below). |
+| `logs` | The newest lines of the agent (the last 2000 lines in memory), then the newest lines of Nebula with the names and the underlay addresses of the peers (below); at most 256 KiB; `-level` selects the lowest level. |
 | `metrics` | The Prometheus text of the agent. |
 
 The host configuration in the scope `network` (the object `host`) is the configuration that Magrathea intended, not
@@ -168,7 +171,8 @@ In the web GUI: the page "Documents", "Publish a document" with the type "debug 
 | The pause after the user ended a session of an admin | `-pause` | 24 hours | 1 hour to 30 days |
 | The end of an acceptance | `-valid` | no end | at most 365 days |
 
-- Magrathea writes the text of the limits. The text file of the admin is optional and comes before it.
+- Magrathea writes the text of the limits. The text file of the admin is optional and comes before it. The text names
+  the data of each scope, as the table of the scopes above.
 - Each change of the title, the text or the limits makes a new version: each device must accept it again.
 - The grant is never required: `document require` and `document enforce` refuse it. Without the grant, only the user
   turns on a session.
@@ -195,6 +199,13 @@ magrathea admin debug session laptop off
 - `magrathea debug off` on the device ends the session at once on the device, then in the state, and starts the
   pause.
 - The withdrawal of the grant ends the session at once. A new version needs a new acceptance.
+- The text of the limits has a generator version. The text of the version 1 (server nodes of release 0.51 or older)
+  does not name the local networks, the DNS servers of the local network and the lines of Nebula. In a session of an
+  admin under a grant that the device accepted with that text, the agent leaves out the object `host` of the scope
+  `network`, the local network of each entry of `route_overlaps` of the scope `state`, and the lines of Nebula of the
+  scope `logs`. To get them, publish a new version of the grant (for example with the same limits): it has the
+  current text, and each device must accept it again. A session that the user turns on gives all data of its
+  scopes.
 
 On Linux, the acceptance and the withdrawal need the polkit action `org.magrathea.agent.grant` (the own password of
 the user; refer to [Devices](devices.md)). The end of a session needs only `org.magrathea.agent.use`. On Android,
@@ -205,3 +216,6 @@ The feature gate (refer to [Server nodes](server-nodes.md)):
 - The debug mode needs release 0.17 or later on all server nodes.
 - The debug grant needs release 0.40 or later on all server nodes. The device needs an agent of release 0.40 or
   later to accept it.
+- The current text of the limits (the generator version 2) needs release 0.52 or later on all server nodes; before,
+  the server nodes write the text of the version 1. An agent of release 0.51 or earlier refuses a grant with the
+  current text (it can not check the text): update the agents before you publish a new version.

@@ -61,14 +61,17 @@ func TestDebugGrantText(t *testing.T) {
 // command line does not set.
 func TestDebugGrantMerge(t *testing.T) {
 	l := &signv1.DebugGrant{MaxSessionMs: 3600_000, Scopes: []string{"state"}, PauseMs: 86400_000}
-	cur := &apiv1.Document{Id: "doc_1", Type: consent.TypeDebugGrant, Title: "T", Target: "network",
-		Text: consent.GrantText("Own text.", l), DebugGrant: l}
-	op := &raftv1.PutDocument{DocumentId: "doc_1", Type: consent.TypeDebugGrant, DebugGrant: &signv1.DebugGrant{Mcp: true}}
-	mergeDocument(op, cur, map[string]bool{"id": true, "mcp": true})
-	g := op.GetDebugGrant()
-	if op.GetText() != "Own text." || g.GetMaxSessionMs() != 3600_000 || !g.GetMcp() || g.GetPauseMs() != 86400_000 ||
-		strings.Join(g.GetScopes(), ",") != "state" {
-		t.Fatalf("the next version: %v", op)
+	// S-467: the current version can have the text of the generator version 1 (an earlier release) or 2.
+	for _, gen := range []uint32{1, consent.DebugGrantGenerator} {
+		cur := &apiv1.Document{Id: "doc_1", Type: consent.TypeDebugGrant, Title: "T", Target: "network",
+			Text: consent.GrantTextVersion("Own text.", l, gen), DebugGrant: l, Generator: gen}
+		op := &raftv1.PutDocument{DocumentId: "doc_1", Type: consent.TypeDebugGrant, DebugGrant: &signv1.DebugGrant{Mcp: true}}
+		mergeDocument(op, cur, map[string]bool{"id": true, "mcp": true})
+		g := op.GetDebugGrant()
+		if op.GetText() != "Own text." || g.GetMaxSessionMs() != 3600_000 || !g.GetMcp() || g.GetPauseMs() != 86400_000 ||
+			strings.Join(g.GetScopes(), ",") != "state" {
+			t.Fatalf("the next version of the generator %d: %v", gen, op)
+		}
 	}
 }
 

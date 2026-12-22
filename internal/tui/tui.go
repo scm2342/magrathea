@@ -932,7 +932,8 @@ func (m *model) helpSections() []helpSection {
 			{"C", "connect or disconnect this device (when the setting permits it)"},
 			{"e", "select the next exit node: the default, each offered exit node, off"},
 			{"a", "add a device: a token for one new device of yours, as a QR code (w writes the join file)"},
-			{"D", "debug mode on (4 hours, all scopes; it asks first) or off: a debugger can read the state and the logs"},
+			{"D", "debug mode on (4 hours, all scopes; it asks first and names the data) or off: a debugger can read" +
+				" the state, the network with the local networks of this device, the logs and the metrics"},
 			{"t", "reconnect a tunnel: close the tunnel to a peer; the next packet builds it again"},
 			{"T", "reconnect all tunnels (not the tunnels to the server nodes)"},
 			{"F", "forget the network: type its name to continue"},

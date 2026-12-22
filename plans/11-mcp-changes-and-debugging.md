@@ -287,3 +287,11 @@ decided (marked "TD"; they do not change the decision of question 535):
   the file `magrathea-log.txt` in the cache of the app through a FileProvider (only that folder) and the share sheet,
   without the app itself. The text is the ring at the level info and higher, at most 256 KiB, after a line with the
   version and the time.
+- The consent texts (S-467 of plan 30, SR-2026-12-22): the text of the limits of the debug grant has the generator
+  version 2 (`internal/consent`): it names the local networks and the DNS servers of the local network (`network`,
+  and the overlaps in `state`) and the lines of Nebula with the addresses of the peers (`logs`). The server nodes write
+  the version 2 only with the gate `check/fixes-0.52`. The agent keeps the generator of the accepted grant
+  (`agent.json`; none: version 1); in a session of an admin under a grant of the version 1 it leaves out the object
+  `host`, the local network of `route_overlaps` and the lines of Nebula (on Android the ring marks them). The
+  question of the TUI, the scopes of the web GUI, the labels of the Android app, the usage of `magrathea debug on`
+  and the descriptions of the MCP tools use the same words.

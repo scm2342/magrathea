@@ -32,7 +32,9 @@ The debug mode of this device: a user with the role debugger can read the data o
 the end of the session. Never keys, tokens or traffic; no commands. Each query is in the audit log.
   on          turn on a debug session (default: 4 hours, all scopes; at most 7 days)
     -for D      the duration
-    -scope S    the scopes, separated by commas: state, network, logs, metrics
+    -scope S    the scopes, separated by commas: state (with the local networks that overlap a route),
+                network (also the local networks and the DNS servers of the local network: they tell where
+                the device is), logs (of the agent and of Nebula, with the addresses of the peers), metrics
     -mcp        the queries of MCP sessions (an AI tool of the debugger) too
   off         end the debug session, also a session that an admin started under the debug grant (then no admin
               can start a new one for the pause of the grant)

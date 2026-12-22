@@ -3185,13 +3185,25 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   `SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register`; `doc/admin/services.md`,
   `doc/admin/service-identity.md`, plan 64 §4 and plan 39 corrected. Tests: `TestDenyUnixSockets` (each call gives
   EPERM after the filter), `TestServicesUnitIOUring`.
-- [ ] S-467 (high, P-PRIV, A5; C-01, E-02, D-07): a debug grant of generator version 1 says "the network data (the
+- [x] S-467 (high, P-PRIV, A5; C-01, E-02, D-07): a debug grant of generator version 1 says "the network data (the
   tunnels, the DNS, the exit node)" and "the logs of the agent", but the scopes now give the local networks and the
   DNS servers of the place (`host`) and the log lines of Nebula (the underlay addresses of the peers). A session under
   a grant from 0.51 reads them without a new consent (a bypass of the debug consent). Also the session question of
   the TUI, the scope labels of the Android app and the descriptions of the MCP tools. Fix: the new texts (generator
   version 2); under a grant of version 1 a session gives the old content (no `host`, no lines of Nebula). Tests: a
   session under a grant of version 1 and of version 2.
+  Done: `consent.DebugGrantGenerator` = 2 (`DebugGrantTextVersion`, `LimitsText`, `ScopeWords`; the words of the
+  version 1 stay unchanged, and `CheckGrantText` accepts both versions with their own text). The state machine writes
+  the version 2 only with the gate `check/fixes-0.52` (TD: the gate of the release, not an own feature; a node of 0.51
+  writes the version 1). The agent keeps the generator of the accepted grant (`agent.json`, `generator`; none: 1); in
+  a session of an admin under the version 1 it leaves out `host`, the local network of `route_overlaps` (scope
+  `state`) and the lines of Nebula (Android: `LogRing.NebulaHandler` marks them in the ring). A session of the user
+  gives all. The question of the TUI, the scopes of the web GUI ("This device"), the Android labels, the usage of
+  `magrathea debug on` and the MCP descriptions name the data. Docs: `doc/admin/debug.md`, `doc/user/documents.md`,
+  `doc/user/security.md`; plan 11 §3. Open: an agent of 0.51 refuses the whole list of grants when the list has a
+  debug grant of the version 2 (also its carrier and locked grants) until its update; `doc/admin/debug.md` says to
+  update the agents first. Tests: `TestDebugGrantGenerator`, `TestDebugGrantGeneratorRing` (agent),
+  `TestDebugGrantGenerator2` (consent), `TestDebugGrantMerge` (both versions), `TestDebugMode` (TUI).
 - [x] S-468 (medium, P-I, A6 with one node or without the agreement; B-02): `IdentityTable.Lookup` checks the
   certificate name and the key, but gives the backend the name of the table (`c.Name`), and a row of a device without a
   login passes for a certificate with `u:<login>`; a row of the kind `node` is not checked against the certificate. One

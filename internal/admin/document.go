@@ -92,7 +92,7 @@ func MergeDocument(op *raftv1.PutDocument, cur *apiv1.Document, set map[string]b
 			g.PauseMs = l.GetPauseMs()
 		}
 		if !set["text-file"] {
-			own := strings.TrimSuffix(cur.GetText(), consent.DebugGrantText(l))
+			own := strings.TrimSuffix(cur.GetText(), consent.LimitsText(cur)) // S-467: the generator of the version
 			op.Text = strings.TrimSuffix(own, "\n\n")
 		}
 	}

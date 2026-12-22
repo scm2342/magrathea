@@ -98,3 +98,45 @@ func TestGeneratedTexts(t *testing.T) {
 		t.Error("WithOwn")
 	}
 }
+
+// TestDebugGrantGenerator2 (S-467, SR-2026-12-22): the text of the generator version 2 names the data that the scopes
+// give (the local networks and the DNS servers of the place, the lines of Nebula with the addresses of the peers);
+// the text of the version 1 stays the same, so that a grant of an earlier release keeps its hash and its check.
+func TestDebugGrantGenerator2(t *testing.T) {
+	g := &signv1.DebugGrant{MaxSessionMs: 3600_000, Scopes: []string{"logs", "network", "state"}, PauseMs: 86400_000}
+	v2 := DebugGrantTextVersion(g, 2)
+	for _, want := range []string{"the local networks", "the DNS servers of the local network", "Nebula",
+		"the addresses in the internet"} {
+		if !strings.Contains(v2, want) {
+			t.Errorf("the text of the version 2 has no %q:\n%s", want, v2)
+		}
+	}
+	if DebugGrantGenerator != 2 || DebugGrantText(g) != v2 {
+		t.Errorf("the current generator is %d", DebugGrantGenerator)
+	}
+	v1 := DebugGrantTextVersion(g, 1)
+	for _, want := range []string{"- the network data (the tunnels, the DNS, the exit node)\n", "- the logs of the agent\n"} {
+		if !strings.Contains(v1, want) {
+			t.Errorf("the text of the version 1 changed: no %q:\n%s", want, v1)
+		}
+	}
+	for _, c := range []struct {
+		gen  uint32
+		text string
+		ok   bool
+	}{{1, v1, true}, {2, v2, true}, {1, v2, false}, {2, v1, false}, {3, v2, false}, {0, v1, false}} {
+		d := &apiv1.Document{Id: "doc_1", Kind: KindGrant, Type: TypeDebugGrant, Text: "Own.\n\n" + c.text,
+			Generator: c.gen, DebugGrant: g}
+		if err := CheckGrantText(d); (err == nil) != c.ok {
+			t.Errorf("generator %d: %v", c.gen, err)
+		}
+		if c.ok && LimitsText(d) != c.text {
+			t.Errorf("generator %d: the text of the limits of the document", c.gen)
+		}
+	}
+	for _, s := range GrantScopes {
+		if ScopeWords(s) == "" || ScopeWords(s) != scopeWords[2][s] {
+			t.Errorf("the words of the scope %s", s)
+		}
+	}
+}

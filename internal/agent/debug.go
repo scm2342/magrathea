@@ -86,8 +86,9 @@ type logRing struct {
 }
 
 type logLine struct {
-	level slog.Level
-	text  string
+	level  slog.Level
+	text   string
+	nebula bool // a line of Nebula (Android: LogRing.NebulaHandler; S-467)
 }
 
 func (r *logRing) add(l logLine) {
@@ -102,7 +103,10 @@ func (r *logRing) add(l logLine) {
 }
 
 // tail returns the newest lines at level or higher, at most max bytes, the oldest first.
-func (r *logRing) tail(level slog.Level, max int) []byte {
+func (r *logRing) tail(level slog.Level, max int) []byte { return r.tailOf(level, max, true) }
+
+// tailOf is tail, without the lines of Nebula when nebula is false.
+func (r *logRing) tailOf(level slog.Level, max int, nebula bool) []byte {
 	r.mu.Lock()
 	ordered := append(slices.Clone(r.lines[r.next:]), r.lines[:r.next]...)
 	r.mu.Unlock()
@@ -110,7 +114,7 @@ func (r *logRing) tail(level slog.Level, max int) []byte {
 	size := 0
 	for i := len(ordered) - 1; i >= 0; i-- {
 		l := ordered[i]
-		if l.level < level {
+		if l.level < level || (l.nebula && !nebula) {
 			continue
 		}
 		if size+len(l.text)+1 > max {
@@ -136,12 +140,24 @@ func NewLogRing() *LogRing { return &LogRing{} }
 // Handler returns a handler that writes each record to next and into the ring.
 func (r *LogRing) Handler(next slog.Handler) slog.Handler { return newRingHandler(next, &r.r) }
 
+// NebulaHandler is Handler for the log of Nebula: the ring marks its lines, so that the agent can leave them out of an
+// answer under a debug grant that does not name them (S-467).
+func (r *LogRing) NebulaHandler(next slog.Handler) slog.Handler {
+	h := newRingHandler(next, &r.r)
+	h.nebula = true
+	return h
+}
+
 // Text returns the newest lines at level or higher, at most max bytes, the oldest first.
 func (r *LogRing) Text(level slog.Level, max int) string { return string(r.r.tail(level, max)) }
 
 // logsAnswer is the answer of the scope logs: the lines of the agent, then the lines of magrathea nebula from its
-// runtime folder (question 535; nebulalog), each part at most half of the answer when both are there.
-func (a *Agent) logsAnswer(level slog.Level) []byte {
+// runtime folder (question 535; nebulalog), each part at most half of the answer when both are there. Without nebula
+// (a session under a grant of the generator version 1, S-467): only the lines of the agent.
+func (a *Agent) logsAnswer(level slog.Level, nebula bool) []byte {
+	if !nebula {
+		return a.logs.tailOf(level, debugAnswerMax, false)
+	}
 	path := filepath.Join(a.opt.NebulaRunDir, nebulalog.FileName)
 	if _, err := os.Stat(path); err != nil {
 		return a.logs.tail(level, debugAnswerMax)
@@ -162,6 +178,8 @@ type ringHandler struct {
 	text slog.Handler // formats into buf
 	buf  *bytes.Buffer
 	mu   *sync.Mutex
+	// nebula marks the lines as lines of Nebula (LogRing.NebulaHandler).
+	nebula bool
 }
 
 func newRingHandler(next slog.Handler, ring *logRing) *ringHandler {
@@ -180,7 +198,7 @@ func (h *ringHandler) Handle(ctx context.Context, r slog.Record) error {
 	_ = h.text.Handle(ctx, r)
 	line := strings.TrimRight(h.buf.String(), "\n")
 	h.mu.Unlock()
-	h.ring.add(logLine{level: r.Level, text: line})
+	h.ring.add(logLine{level: r.Level, text: line, nebula: h.nebula})
 	if h.next.Enabled(ctx, r.Level) {
 		return h.next.Handle(ctx, r)
 	}
@@ -188,11 +206,13 @@ func (h *ringHandler) Handle(ctx context.Context, r slog.Record) error {
 }
 
 func (h *ringHandler) WithAttrs(as []slog.Attr) slog.Handler {
-	return &ringHandler{next: h.next.WithAttrs(as), ring: h.ring, text: h.text.WithAttrs(as), buf: h.buf, mu: h.mu}
+	return &ringHandler{next: h.next.WithAttrs(as), ring: h.ring, text: h.text.WithAttrs(as), buf: h.buf, mu: h.mu,
+		nebula: h.nebula}
 }
 
 func (h *ringHandler) WithGroup(name string) slog.Handler {
-	return &ringHandler{next: h.next.WithGroup(name), ring: h.ring, text: h.text.WithGroup(name), buf: h.buf, mu: h.mu}
+	return &ringHandler{next: h.next.WithGroup(name), ring: h.ring, text: h.text.WithGroup(name), buf: h.buf, mu: h.mu,
+		nebula: h.nebula}
 }
 
 // debugTimes gives the times of a debug session of the duration d (0: off): the time and the end of the signed
@@ -478,9 +498,11 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 	a.debug.mu.Lock()
 	admin := a.debug.admin
 	a.debug.mu.Unlock()
-	if err := debugConsent(st, admin, a.opt.Now().UnixMilli(), q); err != nil {
+	now := a.opt.Now().UnixMilli()
+	if err := debugConsent(st, admin, now, q); err != nil {
 		return nil, err
 	}
+	full := !oldGrantSession(st, admin, now)
 	pj := protojson.MarshalOptions{UseProtoNames: true}
 	switch q.GetScope() {
 	case "state":
@@ -488,6 +510,11 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 		status.Tunnels = nil
 		b := a.currentBundle()
 		m := map[string]any{"agent_version": Version, "platform": runtime.GOOS + "/" + runtime.GOARCH}
+		if !full { // S-467: the text of a grant of the version 1 does not name the local networks
+			for _, o := range status.GetRouteOverlaps() {
+				o.Network = ""
+			}
+		}
 		if raw, err := pj.Marshal(status); err == nil {
 			m["status"] = json.RawMessage(raw)
 		}
@@ -505,7 +532,9 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 			Exit: status.GetExit()}); err == nil {
 			m["network"] = json.RawMessage(raw)
 		}
-		m["host"] = a.hostNetwork() // question 535
+		if full { // question 535; S-467: not under a grant of the version 1
+			m["host"] = a.hostNetwork()
+		}
 		return limitJSON(m)
 	case "logs":
 		level := slog.LevelInfo
@@ -517,7 +546,7 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 		case "error":
 			level = slog.LevelError
 		}
-		return a.logsAnswer(level), nil
+		return a.logsAnswer(level, full), nil
 	case "metrics":
 		g, ok := a.opt.Registry.(prometheus.Gatherer)
 		if !ok {
@@ -577,6 +606,14 @@ func debugConsent(st DebugState, admin adminSession, now int64, q *apiv1.DebugQu
 		return nil
 	}
 	return errors.New("no debug session on this device (the user did not turn it on; for a service device: magrathea debug service on)")
+}
+
+// oldGrantSession reports whether the agent answers a query in the session of an admin under a debug grant whose text
+// has the generator version 1 (S-467, SR-2026-12-22). That text does not name the local networks, the DNS servers of
+// the local network and the lines of Nebula: the answer leaves them out. A session that the user turned on is not
+// one: the user read the current question.
+func oldGrantSession(st DebugState, admin adminSession, now int64) bool {
+	return st.UntilMs <= now && st.Grant != nil && st.Grant.Generator < 2 && adminUntil(st, admin, now) > 0
 }
 
 func limitJSON(m map[string]any) ([]byte, error) {

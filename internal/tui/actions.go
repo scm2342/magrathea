@@ -15,6 +15,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -757,9 +758,12 @@ func (m *model) toggleDebug() tea.Cmd {
 	if !on {
 		return m.setDebug(false)
 	}
-	m.ask = &yesNo{lines: []string{"Turn on the debug mode for 4 hours?",
-		"A debugger can read the state and the logs of this device (all scopes). D turns it off again.",
-		"magrathea debug on has the other options."},
+	// S-467: the question names the data of each scope (the words of the current text of the debug grant).
+	lines := []string{"Turn on the debug mode for 4 hours?", "A debugger can read all scopes of this device:"}
+	for _, sc := range consent.GrantScopes {
+		lines = append(lines, "- "+consent.ScopeWords(sc))
+	}
+	m.ask = &yesNo{lines: append(lines, "D turns it off again. magrathea debug on has the other options."),
 		yes: func() tea.Cmd { return m.setDebug(true) }, no: "Debug mode: nothing changed."}
 	return nil
 }

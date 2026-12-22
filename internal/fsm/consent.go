@@ -192,7 +192,15 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 				return err
 			}
 		}
-		kind, generator, text = consent.KindGrant, consent.DebugGrantGenerator, consent.GrantText(text, limits)
+		// S-467 (SR-2026-12-22): the text of the generator version 2 only with the gate of release 0.52 (a node of
+		// an older release writes the version 1).
+		gen := uint32(1)
+		if open, err := gateOpen(ctx, c.apply, featureFixes052); err != nil {
+			return err
+		} else if open {
+			gen = consent.DebugGrantGenerator
+		}
+		kind, generator, text = consent.KindGrant, gen, consent.GrantTextVersion(text, limits, gen)
 	} else if o.GetDebugGrant() != nil {
 		return reject("PutDocument: limits of a debug grant in a document of the type %s", o.GetType())
 	}

@@ -38,6 +38,9 @@ type DebugGrant struct {
 	AcceptedMs   int64    `json:"accepted_ms"`       // the local clock
 	EndMs        int64    `json:"end_ms,omitempty"`  // the end of the acceptance in the local clock (0: none)
 	UserID       string   `json:"user_id,omitempty"` // the user of the device (the accepter of the signed records)
+	// Generator is the generator version of the text of the limits that the user accepted (S-467, SR-2026-12-22).
+	// 0: a grant accepted on release 0.51 or earlier, the text of the version 1.
+	Generator uint32 `json:"generator,omitempty"`
 }
 
 // adminSession is the session of an admin in the state, from the last long-poll.
@@ -288,7 +291,7 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 	a.mu.Lock()
 	a.state.Debug.Grant = &DebugGrant{DocumentID: doc.GetId(), Version: doc.GetVersion(), Hash: doc.GetHash(),
 		Title: doc.GetTitle(), MaxSessionMs: l.GetMaxSessionMs(), Scopes: l.GetScopes(), MCP: l.GetMcp(),
-		PauseMs: l.GetPauseMs(), AcceptedMs: now, EndMs: now + valid, UserID: userID}
+		PauseMs: l.GetPauseMs(), AcceptedMs: now, EndMs: now + valid, UserID: userID, Generator: doc.GetGenerator()}
 	a.mu.Unlock()
 	a.log.Info("debug: the grant is accepted on this device", "document", doc.GetId(), "version", doc.GetVersion())
 	return a.saveState()

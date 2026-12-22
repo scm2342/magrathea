@@ -88,7 +88,7 @@ no commands. Each query is in the audit log.</p>
 {{else}}{{if .Service}}<p>On until {{.Service}}: an admin turned it on (a service device).</p>{{else}}<p>Off.</p>{{end}}
 <form method="post" action="{{base}}/device/debug" class="panel local"><input type="hidden" name="action" value="on">
   <label>For <select name="for"><option>30m</option><option>1h</option><option selected>4h</option><option>24h</option><option>168h</option></select></label>
-  <fieldset><legend>Scopes</legend>{{range $sc := debugScopes}}<label><input type="checkbox" name="scope-{{$sc}}" value="on" checked> {{$sc}}</label>{{end}}</fieldset>
+  <fieldset><legend>Scopes</legend>{{range $sc := debugScopes}}<label><input type="checkbox" name="scope-{{$sc}}" value="on" checked> {{$sc}}: {{scopeWords $sc}}</label>{{end}}</fieldset>
   <label><input type="checkbox" name="mcp" value="on"{{if .MCPAlways}} checked{{end}}> Also the queries of MCP sessions (an AI tool of the debugger)</label>
   <button type="submit">Turn on</button>
 </form>{{end}}
