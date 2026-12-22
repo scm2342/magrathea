@@ -34,7 +34,14 @@ a narrower source for the VM tests. The new state needs release 0.52 on all serv
   for it in the same second as the record of its key (the signer issues with its own clock); the server node now
   waits until its clock is at the record. S-465: the service requests of a host have their own rate limit, so that
   the automatic renewals do not block `magrathea services start`.
-- The security round SR-2026-12-22 (S-466 to S-483): see plan 30.
+- The security round SR-2026-12-22 (S-466 to S-483): see plan 30. Changes that an admin sees:
+  - The text of a debug grant has the version 2 (S-467): it names the local networks, the DNS servers of the
+    underlay and the log lines of Nebula. Under a grant of the version 1, a session of an admin does not get these
+    data. An agent of 0.51 refuses the list of grants when it has a debug grant of the version 2 (also its carrier
+    and locked grants): update the agents before a new debug grant.
+  - The service proxies refuse a unix socket and `io_uring` (S-466). The unit `magrathea-services` has the
+    supplementary group `magrathea-services`, so that the recipe of a socket of systemd works (S-474).
+  - Android: a local network inside a route of `routes.forced` stays in the tunnel (S-473).
 - `release all` (`nix develop -c release all [tag]`): all steps of a release in one command, with the paths and
   names from the git-ignored file `.env` (`release/env.example`).
 - The VM tests use a binary without the documentation and a source without `mobile/`: a change of the documentation
