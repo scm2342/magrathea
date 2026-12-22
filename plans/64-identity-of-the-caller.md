@@ -219,7 +219,7 @@ Decided (the owner, 2026-12-22): 537 (variant H), 538 (the non-goal), 539 (only 
 
 - [x] (a) The security review of the design (§11); ADR-0095 Accepted.
 - [x] (b) The state and the compiler: the option `identity` of a service and of an offer, `identities.json`, the gate
-  `services/identity`; the frontends of the option. Done: migration 83 (the columns `identity` of `services` and
+  `services/identity`; the frontends of the option. Done: migration 84 (the columns `identity` of `services` and
   `service_offers`), the gate in `otherFeatures`, the host capability `device/service-identity`, the rows in
   `ServiceConfig.callers`, the flag `-identity` (CLI, and the TUI through its palette), the web GUI, MCP reads it, the
   network document.

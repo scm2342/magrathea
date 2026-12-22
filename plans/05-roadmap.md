@@ -686,14 +686,15 @@ Not public yet, for friends and other early users, but set up as a public projec
     the device in the frontends); the log lines of Nebula in the scope `logs` on all platforms; "Share the logs" in
     the Android app. Done (2026-12-22, 60b5df61, e99cfba5, bb2e6cd7; plan 11 §3); `check-bsd`, `check-windows` and
     `check-darwin` before the tag.
-  - [ ] (d) S-430 (the state of each bridge in the frontends, the monitoring and the runbooks), S-442 (the names of a
+  - [x] (d) S-430 (the state of each bridge in the frontends, the monitoring and the runbooks), S-442 (the names of a
     request that waits stay in the request until the approval), S-443 (a revocation ends the service identities of
-    the host).
+    the host). Done (2026-12-22, 21b244e4, b494956e, 18319d4f).
   - [x] (e) IDEA-0056: `mobile/` out of the source of the binary of the VM tests, then the documentation out of the
     binary of the VM tests (plan 14). Done (2026-12-22, 375121b3): only `mcp` and `android-emulator` of the VM
     tests depend on `doc/` or `mobile/`.
   - [ ] (f) Plan 64 (ADR-0095, questions 537 to 541): the identity of the caller for the backend of a service. Its
-    steps are in plan 64 §13; first the security review of the design.
+    steps are in plan 64 §13; first the security review of the design. Steps (a) to (e) done (2026-12-22, 59bc655d,
+    2048355f); step (f): the VM test waits for the fix of a blocklist race of service certificates.
   - [ ] (g) The documentation, then a security round before the tag, then the full check and the status.
 
 ## Designed, without a release (2026-12-04)
