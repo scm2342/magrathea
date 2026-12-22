@@ -596,3 +596,61 @@ func TestBridgeCertKeyRecordBetweenReads(t *testing.T) {
 			"blocked", issued, nextMs)
 	}
 }
+
+// TestBridgeCertSignerClockKeyRecord: as TestServiceCertSignerClockKeyRecord for the identity of a bridge (S-415).
+func TestBridgeCertSignerClockKeyRecord(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.SetCAs(signerClockCA{e.srv.cfg.CA}, nil)
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	gw := e.enroll(e.makeUserToken(laptop, user, "auto"), "gw")
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: gw.id,
+		Endpoint: "vpn.example.org:51820"}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(30 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
+		admin.Op(bridge)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := sign.SignMessage(sign.PurposeWireGuardBridge, &signv1.WireGuardBridgeKeys{Version: 1,
+		NetworkId: e.net.NetworkID, BridgeId: bridge.Id, DeviceId: gw.id, NebulaPubkey: pub,
+		WireguardPubkey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)),
+		TimeMs:          time.Now().UnixMilli()}, gw.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gw.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+		&apiv1.RecordWireGuardBridgeKeysRequest{Keys: s})); err != nil {
+		t.Fatal(err)
+	}
+	keyMs := (time.Now().UnixMilli()/1000 + 1) * 1000
+	if _, err := e.state.Exec(`UPDATE wireguard_bridges SET nebula_key_ms = ? WHERE id = ?`, keyMs,
+		bridge.Id); err != nil {
+		t.Fatal(err)
+	}
+	r, err := gw.client.RenewWireGuardBridge(ctx, connect.NewRequest(&apiv1.RenewWireGuardBridgeRequest{BridgeId: bridge.Id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := parseCert(t, r.Msg.GetCert())
+	if issued := c.NotBefore().Add(pki.ClockTolerance).UnixMilli(); issued < keyMs {
+		t.Errorf("the certificate is issued at %d, before the record of its key at %d", issued, keyMs)
+	}
+	old, err := e.srv.oldBridgeCerts(ctx, time.Now().UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(old) != 0 {
+		t.Errorf("the new certificate is blocked: %x", old)
+	}
+}

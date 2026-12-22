@@ -432,3 +432,58 @@ func TestServiceCertKeyRecordBetweenReads(t *testing.T) {
 			issued, nextMs)
 	}
 }
+
+// signerClockCA is the CA of the signer process (S-09, ADR-0057): it issues with its own clock and ignores the time of
+// the request.
+type signerClockCA struct{ pki.Issuer }
+
+func (c signerClockCA) Issue(req pki.HostCertRequest, _ time.Time) (cert.Certificate, error) {
+	return c.Issuer.Issue(req, time.Now())
+}
+
+// TestServiceCertSignerClockKeyRecord: the record of a key has the next whole second (the FSM rounds up), and the
+// agent asks for the certificate in the same second. The signer issues with its own clock, not with the time of the
+// request: the certificate must still not be older than the record, else oldServiceCerts blocks it at once, and the
+// proxy of the service loses its tunnels (the VM test device-services, about 1 of 6 runs).
+func TestServiceCertSignerClockKeyRecord(t *testing.T) {
+	e, _, web, svc := serviceEnv(t)
+	ctx := context.Background()
+	e.srv.SetCAs(signerClockCA{e.srv.cfg.CA}, nil)
+	var identity string
+	if err := e.state.QueryRow(`SELECT id FROM service_identities WHERE service_id = ?`, svc).Scan(&identity); err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := sign.SignMessage(sign.PurposeServiceKeys, &signv1.ServiceKeys{Version: 1, NetworkId: e.net.NetworkID,
+		IdentityId: identity, DeviceId: web.id, NebulaPubkey: pub, TimeMs: time.Now().UnixMilli()}, web.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := web.client.RecordServiceKeys(ctx, connect.NewRequest(&apiv1.RecordServiceKeysRequest{Keys: s})); err != nil {
+		t.Fatal(err)
+	}
+	// The record as the FSM writes it when the agent asks in the same second: the next whole second.
+	keyMs := (time.Now().UnixMilli()/1000 + 1) * 1000
+	if _, err := e.state.Exec(`UPDATE service_identities SET nebula_key_ms = ? WHERE id = ?`, keyMs,
+		identity); err != nil {
+		t.Fatal(err)
+	}
+	r, err := web.client.RenewService(ctx, connect.NewRequest(&apiv1.RenewServiceRequest{IdentityId: identity}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := parseCert(t, r.Msg.GetCert())
+	if issued := c.NotBefore().Add(pki.ClockTolerance).UnixMilli(); issued < keyMs {
+		t.Errorf("the certificate is issued at %d, before the record of its key at %d", issued, keyMs)
+	}
+	old, err := e.srv.oldServiceCerts(ctx, time.Now().UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fp, _ := c.Fingerprint(); len(old) != 0 {
+		t.Errorf("the new certificate %s is blocked: %x", fp, old)
+	}
+}

@@ -146,6 +146,37 @@ func keyRecord(ctx context.Context, q *sql.DB, query, id string, pub []byte) (in
 	return keyMs, nil
 }
 
+// maxKeyRecordWait is the longest wait for the time of a key record (issueAfter): the FSM rounds the record up to the
+// next whole second of the leader; a longer wait is a clock of this node far behind, and the agent asks another node.
+const maxKeyRecordWait = 3 * time.Second
+
+// issueAfter returns the issue time of a certificate of a key with the record keyMs: not before the record (S-415),
+// else oldServiceCerts or oldBridgeCerts blocks the new certificate at once. The time that the node gives to the CA
+// is not enough: the signer process issues with its own clock (S-09, ADR-0057). So the node waits until its clock (the
+// clock of its signer) is at the record; the record is at most about one second ahead (the FSM rounds it up to the
+// next whole second), and an agent asks for the certificate right after the record.
+func (s *Server) issueAfter(ctx context.Context, keyMs int64) (time.Time, error) {
+	at := time.UnixMilli(keyMs)
+	now := s.cfg.Now()
+	if d := at.Sub(now); d > 0 {
+		if d > maxKeyRecordWait {
+			return time.Time{}, connect.NewError(connect.CodeUnavailable, fmt.Errorf("the record of the key is %v "+
+				"ahead of the clock of this node: ask again", d.Round(time.Millisecond)))
+		}
+		t := time.NewTimer(d)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return time.Time{}, ctx.Err()
+		case <-t.C:
+		}
+		if now = s.cfg.Now(); now.Before(at) {
+			now = at // a CA in this process issues with this time
+		}
+	}
+	return now, nil
+}
+
 // testHookKeyRead runs between the reads of the state in serviceCert and bridgeCert (only in tests): it can apply a
 // new key record there, as the Raft log can at any time.
 var testHookKeyRead func()
@@ -191,11 +222,9 @@ func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, ide
 	if err != nil {
 		return nil, err
 	}
-	now := s.cfg.Now()
-	// As S-415: the issue time is not before the record of the current Nebula key, else oldServiceCerts blocks the
-	// new certificate.
-	if at := time.UnixMilli(keyMs); now.Before(at) {
-		now = at
+	now, err := s.issueAfter(ctx, keyMs) // as S-415
+	if err != nil {
+		return nil, err
 	}
 	lifetime := min(time.Duration(e.GetMaxLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
 	if endMs > 0 {
