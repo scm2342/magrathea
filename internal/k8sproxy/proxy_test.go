@@ -58,14 +58,14 @@ func TestParseConfig(t *testing.T) {
 		}
 	}
 	// The ports of the forwarder: the target of each TCP port; with proxy_protocol v2 the header on each port.
-	if got := fmt.Sprint(c.forwardPorts()); got != "[{443 gitlab.tools.svc:443 false} {22 gitlab.tools.svc:2222 false}]" {
+	if got := fmt.Sprint(c.forwardPorts()); got != "[{443 gitlab.tools.svc:443 false false} {22 gitlab.tools.svc:2222 false false}]" {
 		t.Errorf("the ports: %s", got)
 	}
 	v2, err := ParseConfig([]byte(good + "proxy_protocol: v2\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(v2.forwardPorts()); got != "[{443 gitlab.tools.svc:443 true} {22 gitlab.tools.svc:2222 true}]" {
+	if got := fmt.Sprint(v2.forwardPorts()); got != "[{443 gitlab.tools.svc:443 true false} {22 gitlab.tools.svc:2222 true false}]" {
 		t.Errorf("the ports with the PROXY protocol: %s", got)
 	}
 	c.Keys = "secret"
