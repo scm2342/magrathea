@@ -236,3 +236,17 @@ of the client.
   `debug_get_metrics`, `debug_compare_with_expected` (compares the client state with the compiled
   configuration).
 - Without debug mode, Magrathea knows only the posture report of the client (refer to 10).
+
+### Diagnosis data (question 535; the field finding of 28, 2026-12-21)
+
+The field finding of plan 28 ("No DNS on a new Wi-Fi without the exit node") showed gaps of the scopes. The
+recommendation of question 535:
+
+| Item | Platforms | Content |
+|------|-----------|---------|
+| The decisions of the DNS resolver of the core | Android (only there the core forwards the names outside the zone; on the other platforms the resolver of the system does it) | Each forward failure (the path: zone, underlay or tunnel; the server; the rcode or the error), and counters for each path. No query name: a name tells what the user does |
+| The host configuration that Magrathea made | All | In the scope `network`: the routes, the excluded routes and the DNS servers that Magrathea set (the VpnService on Android, the routes and the DNS of the interface on Linux, the BSDs and macOS, the NRPT on Windows), the DNS servers and the connected networks of the underlay, and for each underlay DNS server whether it goes into the tunnel |
+| The overlap check | All | A route of Magrathea that overlaps a directly connected network of the underlay: a warning in the scope `network` and in the status of the device (the frontends show it). The behaviour is question 534 |
+| The logs of Nebula | All | The log lines of Nebula (and on Android of the core) in the scope `logs`, in the same ring as the lines of the agent or in a second ring. Today a remote session sees no handshake error on any platform: on Android they go to logcat, on the other platforms Nebula is its own process and logs to the system log |
+| A local export of the logs | Android (and iOS later) | "Share the logs" in the app: the ring as a file, after a question to the user. The desktops have the system log and the files |
+

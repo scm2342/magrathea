@@ -96,3 +96,37 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
   documentation, release 0.10.0. Done: `android-release` (unsigned, of `VERSION`), `release-sign-android`, the build
   without Nix (`android/build-core.sh`, tested; Gradle without Nix not tested), the fastlane metadata, the draft of
   the F-Droid metadata (plan 09).
+
+## Field findings
+
+### No DNS on a new Wi-Fi without the exit node (2026-12-21; questions 534 and 535)
+
+The owner's phone, the app of release 0.51. Not reproduced, the cause is not confirmed.
+
+- At home with the exit node: all worked. On the Wi-Fi at work the app showed "connected", but names did not
+  resolve. "No exit node": still no internet. Disconnect: the internet worked. Connect again without the exit node:
+  no internet. The exit node again: the internet worked. Thus the failure is repeatable on that network and occurs
+  only without the exit node; the change of the network while connected is not the cause.
+- The path (checked in the code on 2026-12-22): Android sends all queries to the DNS servers of the VpnService (the
+  overlay addresses of the lighthouses, `dnsAddrs`); the core takes them from the TUN (`mobile/dns.go`).
+  `resolver.route()` sends a name outside the zone to the DNS servers of the underlay (`SetUnderlayDNS`), on the
+  sockets of the app, **unless `vpnSettings.inTunnel(server)` is true**: then the query goes into Nebula. Without the
+  exit node the routes of the VpnService are the overlay networks and all `tun.unsafe_routes`, and there are no
+  excluded routes: `gateway.LocalNetworks()` is excluded only with a full tunnel (`mobile/vpn.go`). With the exit
+  node and `dns.servers`, the queries go to the servers of the admin (the mode full).
+- **H1 (most probable):** the DNS server of the work Wi-Fi is in an unsafe route of the network (for example a route
+  to the home LAN behind a subnet gateway, `192.168.0.0/16` or `10.0.0.0/8`). The query then goes through Nebula to
+  the subnet gateway, nobody answers, and each name times out. Android also sends the rest of the work LAN into the
+  tunnel: the VPN routes win over the directly connected network. On Linux the longer prefix wins, so a connected
+  `/24` wins over a `/16` unsafe route.
+- **H2:** the core has no or old underlay DNS servers (`setUpstream`). Less probable: a new connect registers the
+  network callback again, and it delivers the current `LinkProperties`.
+- **H3:** the work Wi-Fi gives only IPv6 or link-local DNS servers (`fe80::1%wlan0`); `route()` sends a query into
+  the tunnel only to a server of the same IP version.
+- **The diagnosis was not possible remotely.** A debug session would show "connected, DNS split, tunnels up". The
+  resolver logs nothing; the underlay DNS servers and the routes of the VpnService are in no scope; the logs of the
+  core and of Nebula go only to logcat; a user without adb can not export a log. The diagnosis data is question 535
+  (plan 11 §3, "Diagnosis data").
+- Next: the facts of the owner (the DNS servers of the work Wi-Fi, the unsafe routes of the network, `exit.dns` and
+  `dns.servers` of the phone, a logcat during a failure if possible). If H1 is confirmed: a failing test first
+  (`mobile/vpn_test.go`, `mobile/dns_test.go`), then the fix of question 534.
