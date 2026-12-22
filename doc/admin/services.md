@@ -285,8 +285,9 @@ sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock          
   user can write it. The agent refuses a path below `/home`, `/root`, `/run/user`, `/tmp` and `/var/tmp`: the unit
   `magrathea-services` can not see them. Use `/run/<application>/magrathea.sock`.
 - **The check of the certificate.** The proxy gives the identity of the table only when the certificate of the tunnel
-  of the caller confirms it: the name, the Nebula public key, and `u:<login>` for a device of a user. The groups are
-  the groups of the table that the certificate also has. Else the kind is `unknown`.
+  of the caller confirms it: the name, the Nebula public key, the kind, the device name, and `u:<login>` for a device
+  of a user (a device without a login has no `u:` group). The groups are the groups of the table that the certificate
+  also has. Else the kind is `unknown`.
 - **A change closes the connection.** With each new configuration of the host, the proxy computes the identity of
   each open connection again. When it changed (a group, the login, the device), the proxy closes the connection. A new
   certificate with the same values closes nothing.

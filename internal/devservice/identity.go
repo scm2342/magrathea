@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 )
 
@@ -88,7 +89,8 @@ type PeerCert struct {
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,252}$`)
 
 // Lookup returns the identity of a caller from a remote overlay address (plan 64 §6): the entry of the table only
-// when the certificate of the tunnel confirms it (the name, the key, u:<login> for a device of a user); the groups
+// when the certificate of the tunnel confirms it (the name, the key, the device name and u:<login> for a device, no
+// login and a node ID as the name for a server node); the groups
 // are the groups of the entry that the certificate also has. Else the kind unknown. The table can only remove
 // rights.
 func (t *IdentityTable) Lookup(remote netip.Addr, cert *PeerCert) *serviceid.Identity {
@@ -104,14 +106,37 @@ func (t *IdentityTable) Lookup(remote netip.Addr, cert *PeerCert) *serviceid.Ide
 		return id
 	}
 	c := t.Callers[i]
+	if c.CertName == "" || cert.Name != c.CertName || len(c.Key) == 0 || !bytes.Equal(cert.Key, c.Key) {
+		return id
+	}
+	// S-468 (SR-2026-12-22): the certificate decides the kind, the device name and the login; the table can not
+	// make a caller another device, a device of a profile or a server node.
+	var logins []string
+	for _, g := range cert.Groups {
+		if l, ok := strings.CutPrefix(g, "u:"); ok {
+			logins = append(logins, l)
+		}
+	}
 	switch {
-	case c.CertName == "" || cert.Name != c.CertName || len(c.Key) == 0 || !bytes.Equal(cert.Key, c.Key):
+	case len(logins) > 1:
 		return id
-	case c.Kind == serviceid.KindDevice && c.Login != "" && !slices.Contains(cert.Groups, "u:"+c.Login):
-		return id
-	case c.Kind != serviceid.KindDevice && c.Kind != serviceid.KindNode:
-		return id
-	case c.Kind == serviceid.KindNode && c.Login != "":
+	case c.Kind == serviceid.KindNode:
+		// The certificate of a server node has the node ID as its name, and no u:<login>.
+		if c.Login != "" || len(logins) != 0 || !ids.Valid(ids.Node, cert.Name) {
+			return id
+		}
+	case c.Kind == serviceid.KindDevice:
+		// The certificate of a device: <device>.<login>.<zone> with u:<login>, or <device>.<zone> without u:.
+		login, prefix := "", c.Name+"."
+		if len(logins) == 1 {
+			login, prefix = logins[0], c.Name+"."+logins[0]+"."
+		}
+		// A device name is a label without a dot.
+		if c.Name == "" || strings.Contains(c.Name, ".") || c.Login != login || ids.Valid(ids.Node, cert.Name) ||
+			!strings.HasPrefix(cert.Name, prefix) {
+			return id
+		}
+	default:
 		return id
 	}
 	out := &serviceid.Identity{V: serviceid.Version, Network: t.Network, Service: t.Service, Kind: c.Kind}

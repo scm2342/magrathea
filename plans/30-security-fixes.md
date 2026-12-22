@@ -3192,12 +3192,16 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   the TUI, the scope labels of the Android app and the descriptions of the MCP tools. Fix: the new texts (generator
   version 2); under a grant of version 1 a session gives the old content (no `host`, no lines of Nebula). Tests: a
   session under a grant of version 1 and of version 2.
-- [ ] S-468 (medium, P-I, A6 with one node or without the agreement; B-02): `IdentityTable.Lookup` checks the
-  certificate name and the key, but gives the backend the name of the table (`c.Name`), and a row of a device without
-  a login passes for a certificate with `u:<login>`; a row of the kind `node` is not checked against the
-  certificate. One false node can make a caller another device, a device of a profile or a node (plan 64 §6 and plan
-  39 say it can not). Fix: the device name comes from the certificate; a row without a login only for a certificate
-  without `u:`; the kind `node` only for a certificate of a node. Tests: each case.
+- [x] S-468 (medium, P-I, A6 with one node or without the agreement; B-02): `IdentityTable.Lookup` checks the
+  certificate name and the key, but gives the backend the name of the table (`c.Name`), and a row of a device without a
+  login passes for a certificate with `u:<login>`; a row of the kind `node` is not checked against the certificate. One
+  false node can make a caller another device, a device of a profile or a node (plan 64 §6 and plan 39 say it can not).
+  Fix: the device name comes from the certificate; a row without a login only for a certificate without `u:`; the kind
+  `node` only for a certificate of a node. Tests: each case. Done: `Lookup` takes the kind, the device name and the
+  login from the certificate: a device row needs the certificate name `<device>.<login>.<zone>` with exactly one
+  `u:<login>` (or `<device>.<zone>` without `u:`) and a device name without a dot; a node row needs a node ID (`nod_…`,
+  the name of each node certificate) and no `u:`. The name of a node is not in its certificate: plan 64 §6 and
+  `doc/admin/service-identity.md` say that it comes from the table. Tests: `TestIdentityLookupCertificate`.
 - [x] S-469 (medium, P-I, A3; A-01, C-02, B-05): the run state and its reason of S-430 are free text of the host (up
   to 16 KiB) in `ListDeviceServices`, `ListWireGuard` and the device lists; only `admin wireguard list` cleans them
   (as S-383, S-318). Fix: the server keeps only the known states and a cleaned reason of at most 200 characters.

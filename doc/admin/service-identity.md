@@ -51,7 +51,7 @@ The value of the TLV `0xE0` is a JSON object in UTF-8, at most 8192 bytes:
 | `service` | The name of the service. |
 | `kind` | `device`, `node` or `unknown`. |
 | `device` | The device name of the caller. Only for the kind `device`. |
-| `node` | The name of the server node. Only for the kind `node`. |
+| `node` | The name of the server node. Only for the kind `node`. The certificate of a server node has its ID, not its name: the name comes from the table of the network. |
 | `login` | The login of the user of the device. Only for the kind `device`; not there for a device of a profile. |
 | `groups` | The groups of the caller that a rule of the policy for this service names. Not there when there is none. |
 

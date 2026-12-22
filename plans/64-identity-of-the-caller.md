@@ -121,7 +121,12 @@ to the applications in its overlay." The backend gets the identity only through 
   confirms it: the name of the certificate is the device name of the entry, the public key is the key of the entry,
   and the certificate has `u:<login>` for a device of a user. `groups` = the groups of the entry ∩ the groups of the
   certificate. Else the identity is `unknown`. Thus the table can only remove rights: one server node alone (A6) can
-  not make a caller another user or add a group. The groups of the certificate alone never go out.
+  not make a caller another user or add a group. The groups of the certificate alone never go out. S-468
+  (SR-2026-12-22): `Lookup` compared only the certificate name with the entry and gave the device name of the entry.
+  Now the certificate decides the kind, the device name and the login: a device entry needs the certificate name
+  `<device>.<login>.<zone>` with exactly one `u:<login>`, or `<device>.<zone>` without `u:`; a node entry needs a node
+  ID as the certificate name and no `u:`. The name of a server node is not in its certificate (the certificate has the
+  node ID): one server node can give another node name to the certificate of a node.
 - An old certificate with a removed group gives that group only when the table still has it: after the next
   generation, the intersection removes it.
 - **The close after a change (question 540, R-10).** After each new generation, the proxy computes the identity of
