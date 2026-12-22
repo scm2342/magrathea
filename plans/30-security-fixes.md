@@ -2996,8 +2996,14 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   back (a stop, the gate, the offer, a suspended host) a blocklist entry would break the service when it comes back,
   so `doc/admin/services.md` says the delay and that a removal or a revocation blocks at once (decided by the agent,
   auto mode).
-- [ ] S-442 (low, P-A, A3; backlog): a request that waits reserves its names directly in the zone. Fix: keep the names
-  in the request until the approval. Not small: the backlog.
+- [x] S-442 (low, P-A, A3; backlog): a request that waits reserves its names directly in the zone. Fix: keep the names
+  in the request until the approval. Not small: the backlog. Done (release 0.52, the gate `check/fixes-0.52`): the
+  new names of a waiting service go into `services.pending_names` (state migration 83), not into `service_names`; the
+  request checks that each name is free now, the approval checks it again and reserves it (`servicepending.go`); a
+  name that the service had already (a stopped service) stays reserved; the list of the services shows the requested
+  names, so the approval from the list names them. Tests: `TestS442PendingNames` (fsm, also the result of an older
+  node), `TestS442PendingNamesAPI` (server: `RequestService`, `CreateUser`, the approval from
+  `ListDeviceServices`); `doc/admin/services.md`.
 - [x] S-443 (low, P-RES; backlog): the services of a revoked or replaced host keep their names and addresses. Fix: a
   revocation ends the identities of the host. Not small: the backlog. Done (release 0.52, the gate
   `check/fixes-0.52`): `endHostServices` after each revocation (`SetDeviceState`, the self-revocation, the local

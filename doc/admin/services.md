@@ -36,7 +36,8 @@ magrathea admin service remove gitlab                       # low
   `service offer -clear -profile <name>` removes it (medium): its services stop.
 - **The approval** `service approve <service>`: a service that waits becomes active (high). The approval has the
   ports, the groups and the names that the list showed: when the host changed the service in the meantime, the
-  approval is refused; look at it again.
+  approval is refused; look at it again. The approval also refuses a service when one of its new names directly in
+  the zone is not free now (for example a new login or device has it).
 - `<service>` is the name of the service, `<service>.<host>` (a service that devices publish can have the same name
   on more hosts), or its ID.
 - The policy admits clients to a group of the service, for example `allow from group:dev to group:share-git tcp/443`.
@@ -106,8 +107,12 @@ sudo magrathea services remove wiki
 - The agent signs the request with the device key and sends it to a server node. The server nodes check it against
   the offer of the profile of the device. No session of a user is necessary.
 - A new service is active at once, except when the offer requires an approver, or when a name directly in the zone
-  is not in the names of the offer. Then the service waits for an approver of the network. Its name and its address
-  are reserved. When the offer has a lifetime, the time starts when the service becomes active.
+  is not in the names of the offer. Then the service waits for an approver of the network. Its name
+  `<service>.<host>` and its address are reserved. Its new names directly in the zone are not reserved: they stay
+  in the request until the approval, so a waiting service does not block a login, a device or a record. The request
+  refuses a name that is not free; the approval checks each name again. With server nodes older than release 0.52
+  (the gate `check/fixes-0.52`), a waiting service reserves its names at once. When the offer has a lifetime, the
+  time starts when the service becomes active.
 - A change of an active service can not add a name directly in the zone outside the offer: remove the service and
   publish it again.
 - The limits: the services of a device that are not removed are at most the number of the offer. The addresses of

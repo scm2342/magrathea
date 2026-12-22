@@ -364,6 +364,12 @@ func (c *changeSet) hostServiceRequest(ctx context.Context, r *signv1.DeviceServ
 			return err
 		}
 	}
+	// S-442 (SR-2026-12-19): the new names of a service that waits stay in the request until the approval.
+	if wait, err := c.waitingService(ctx, id); err != nil {
+		return err
+	} else if wait {
+		return c.setPendingGroupsNames(ctx, op, id, groups, r.GetZoneNames(), had)
+	}
 	return c.setServiceGroupsNames(ctx, op, id, groups, r.GetZoneNames())
 }
 
@@ -455,13 +461,16 @@ func (c *changeSet) approveService(ctx context.Context, o *raftv1.ApproveService
 	if err != nil {
 		return err
 	}
-	names, err := column(ctx, c.tx, `SELECT name FROM service_names WHERE service_id = ? ORDER BY name`, o.GetId())
+	names, waiting, err := serviceRequestedNames(ctx, c.tx, o.GetId())
 	if err != nil {
 		return err
 	}
 	if ports != portsLines(o.GetPorts()) || !slices.Equal(groups, o.GetGroups()) ||
 		!slices.Equal(names, o.GetZoneNames()) {
 		return reject("%s: the service %s changed: look at it again", op, o.GetId())
+	}
+	if err := c.reservePendingNames(ctx, op, o.GetId(), waiting); err != nil { // S-442
+		return err
 	}
 	for _, g := range groups {
 		if !slices.Contains(offer.groups, g) {

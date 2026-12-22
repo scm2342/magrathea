@@ -1670,6 +1670,11 @@ var stateMigrations = []Migration{
 	{Version: 82, Name: "device service lifetime", Up: execAll(
 		`ALTER TABLE services ADD COLUMN lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0)`,
 	)},
+	// S-442 (SR-2026-12-19): the names directly in the zone that a waiting service requested (one on each line). They
+	// are not reserved: the approval checks them again and moves them to service_names.
+	{Version: 83, Name: "device service pending names", Up: execAll(
+		`ALTER TABLE services ADD COLUMN pending_names TEXT NOT NULL DEFAULT ''`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

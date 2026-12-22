@@ -270,7 +270,9 @@ const featureFixes045 = "check/fixes-0.45"
 const featureFixes046 = "check/fixes-0.46"
 
 // featureFixes052: the fixes that change a result of the state machine (release 0.52): a revocation of a host ends the
-// identities of its services (S-443). A node of an older release would keep the identities.
+// identities of its services (S-443); the new names directly in the zone of a service that waits for an approval stay
+// in the request until the approval (S-442). A node of an older release would keep the identities and reserve the
+// names.
 const featureFixes052 = "check/fixes-0.52"
 
 // featurePQBackup (release 0.46, question 457): a new setting of the backup recipients has only post-quantum age

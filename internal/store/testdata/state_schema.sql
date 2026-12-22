@@ -1210,7 +1210,7 @@ CREATE TABLE services (
 			state      TEXT NOT NULL CHECK (state IN ('pending', 'active', 'stopped', 'removed')),
 			created_ms INTEGER NOT NULL,
 			end_ms     INTEGER NOT NULL DEFAULT 0,
-			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0),
+			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0), pending_names TEXT NOT NULL DEFAULT '',
 			CHECK ((state = 'removed') = (removed_ms IS NOT NULL))
 		) STRICT;
 

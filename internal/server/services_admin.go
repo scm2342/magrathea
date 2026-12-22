@@ -105,6 +105,15 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 			sv.Id); err != nil {
 			return nil, err
 		}
+		// S-442: the new names of a waiting service are in its request until the approval (not reserved).
+		var pending string
+		if err := q.QueryRowContext(ctx, `SELECT pending_names FROM services WHERE id = ?`, sv.Id).Scan(&pending); err != nil {
+			return nil, err
+		}
+		if pending != "" {
+			sv.ZoneNames = append(sv.ZoneNames, strings.Split(pending, "\n")...)
+			slices.Sort(sv.ZoneNames)
+		}
 		irows, err := q.QueryContext(ctx, `SELECT i.id, i.device_id, d.name, i.name, i.host_number,
 				i.nebula_pubkey IS NOT NULL, d.state, coalesce((SELECT features FROM device_postures p
 					WHERE p.device_id = i.device_id), '')
