@@ -689,8 +689,9 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [ ] (d) S-430 (the state of each bridge in the frontends, the monitoring and the runbooks), S-442 (the names of a
     request that waits stay in the request until the approval), S-443 (a revocation ends the service identities of
     the host).
-  - [ ] (e) IDEA-0056: `mobile/` out of the source of the binary of the VM tests, then the documentation out of the
-    binary of the VM tests (plan 14).
+  - [x] (e) IDEA-0056: `mobile/` out of the source of the binary of the VM tests, then the documentation out of the
+    binary of the VM tests (plan 14). Done (2026-12-22, 375121b3): only `mcp` and `android-emulator` of the VM
+    tests depend on `doc/` or `mobile/`.
   - [ ] (f) Plan 64 (ADR-0095, questions 537 to 541): the identity of the caller for the backend of a service. Its
     steps are in plan 64 §13; first the security review of the design.
   - [ ] (g) The documentation, then a security round before the tag, then the full check and the status.
