@@ -466,6 +466,10 @@ func autostartHint(goos string, uid int, exists func(string) bool) string {
 		"~/.config/autostart/magrathea-tray.desktop with the two lines [Desktop Entry] and Hidden=true"
 }
 
+// systemFileExists says whether a file of the system exists (the LaunchAgent of all users). A test replaces it: the
+// test must not depend on an installation of Magrathea on the host.
+var systemFileExists = func(p string) bool { _, err := os.Stat(p); return err == nil }
+
 // launchctlRun runs launchctl in the session of the user (macOS).
 func launchctlRun(name string, args ...string) ([]byte, error) {
 	return exec.Command(name, args...).CombinedOutput()
@@ -489,8 +493,7 @@ func removeAutostart() (path string, removed bool, err error) {
 	}
 	if goruntime.GOOS == "darwin" {
 		old := darwinOldUserAgent(path)
-		exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
-		if err := overrideSystemTray(launchctlRun, os.Getuid(), exists, false); err != nil {
+		if err := overrideSystemTray(launchctlRun, os.Getuid(), systemFileExists, false); err != nil {
 			return path, false, fmt.Errorf("launchctl enable: %w", err)
 		}
 		if old {
@@ -534,8 +537,7 @@ func installAutostart(args []string) (string, error) {
 		}
 		darwinOldUserAgent(path)
 		// The entry of the user replaces the tray of all users in the session of the user.
-		exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
-		if err := overrideSystemTray(launchctlRun, os.Getuid(), exists, true); err != nil {
+		if err := overrideSystemTray(launchctlRun, os.Getuid(), systemFileExists, true); err != nil {
 			return path, fmt.Errorf("launchctl disable: %w", err)
 		}
 		return path, nil

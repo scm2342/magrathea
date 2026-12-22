@@ -31,6 +31,11 @@ func TestAutostartEntry(t *testing.T) {
 // TestRemoveAutostart: `magrathea tray -remove-autostart` removes the entry of -install-autostart (Linux: the desktop
 // entry; macOS: the LaunchAgent); without an entry it says so.
 func TestRemoveAutostart(t *testing.T) {
+	// Hermetic: the LaunchAgent of all users of an installation on the host is not there for the test (the override of
+	// it has its own test, TestOverrideSystemTray).
+	old := systemFileExists
+	systemFileExists = func(string) bool { return false }
+	t.Cleanup(func() { systemFileExists = old })
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path, err := installAutostart(nil)
