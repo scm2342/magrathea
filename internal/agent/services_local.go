@@ -187,6 +187,16 @@ func (l *localService) PublishService(ctx context.Context,
 	req *connect.Request[localv1.PublishServiceRequest]) (*connect.Response[localv1.PublishServiceResponse], error) {
 	a := l.a
 	m := req.Msg
+	interactive := req.Header().Get(InteractiveHeader) == "1"
+	// S-479 (SR-2026-12-22): a unix socket backend always needs the action service (no pre-approval covers it). Ask
+	// for it before hostBackend looks at the path: a caller with only the action use learns nothing about a path.
+	if slices.ContainsFunc(slices.Collect(maps.Values(m.GetBackends())), devservice.IsUnix) &&
+		!granted(ctx, actionService) {
+		if err := a.authorize(ctx, actionService, interactive); err != nil {
+			return nil, connect.NewError(connect.CodePermissionDenied, err)
+		}
+		ctx = context.WithValue(ctx, grantedKey{}, actionService)
+	}
 	ports := slices.Sorted(slices.Values(m.GetPorts()))
 	ports = slices.Compact(ports)
 	stored := map[uint32]string{}
@@ -203,7 +213,7 @@ func (l *localService) PublishService(ctx context.Context,
 	}
 	groups := slices.Compact(slices.Sorted(slices.Values(m.GetGroups())))
 	zone := slices.Compact(slices.Sorted(slices.Values(m.GetZoneNames())))
-	resp, err := a.publishService(ctx, req.Header().Get(InteractiveHeader) == "1", &signv1.DeviceServiceRequest{
+	resp, err := a.publishService(ctx, interactive, &signv1.DeviceServiceRequest{
 		Name: m.GetName(), Ports: ports, Groups: groups, ZoneNames: zone, Own: m.GetOwn(),
 		LifetimeMs: m.GetLifetimeMs()}, stored)
 	if err != nil {

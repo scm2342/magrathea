@@ -631,6 +631,14 @@ func TestServiceUnixBackend(t *testing.T) {
 	if got := checked[len(checked)-1]; got != "/run/app/magrathea.sock 0" {
 		t.Errorf("the owner of root: %s", got)
 	}
+	// S-479 (SR-2026-12-22): a publish with a unix socket backend asks for the action service before the agent
+	// looks at the path. A caller with only the action use learns nothing about the path.
+	n := len(checked)
+	_, err = l.PublishService(stranger(4242, 100, 77), connect.NewRequest(&localv1.PublishServiceRequest{Name: "x",
+		Ports: []uint32{3000}, Own: true, Backends: map[uint32]string{3000: "unix:/var/lib/magrathea/x/s.sock"}}))
+	if connect.CodeOf(err) != connect.CodePermissionDenied || len(checked) != n {
+		t.Errorf("a publish with a unix socket backend and only the action use: %v, the checks %q", err, checked[n:])
+	}
 	// The pre-approval does not cover a unix socket backend.
 	al := &localv1.ServiceAllow{Ports: []*localv1.PortRange{{From: 1, To: 65000}}, Own: true,
 		UntilMs: time.Now().Add(time.Hour).UnixMilli()}

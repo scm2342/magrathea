@@ -3254,8 +3254,11 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   read. Fix: keep the deadline of the application. Tests: pkg.
 - [ ] S-478 (low, P-DOC; B-08): when root sets a backend on a device of a user, the owner is the joined user, not
   root. Fix: the documentation says it, or root can give the owner. Tests: agent.
-- [ ] S-479 (low, P-C; C-04): `PublishService` checks the path of a `unix:` backend before the consent: a caller with
-  only the action `use` learns whether a path exists. Fix: the consent first. Tests: agent.
+- [x] S-479 (low, P-C; C-04): `PublishService` checks the path of a `unix:` backend before the consent: a caller with
+  only the action `use` learns whether a path exists. Fix: the consent first. Tests: agent. Done: `PublishService`
+  asks for the action `service` before `hostBackend` when a backend is `unix:` (the later consent then has the grant;
+  one question). Tests: `TestServiceUnixBackend` (only `use`: permission denied, and the check of the path does not
+  run).
 - [ ] S-480 (low, P-DOC; C-05): the local web GUI sets a `unix:` backend without the note on the check of the uid that
   the CLI prints. Fix: the same note. Tests: gui.
 - [x] S-481 (low, P-SUPPLY, A10; D-03): `release all` takes a remote tag with the same name as pushed without a
