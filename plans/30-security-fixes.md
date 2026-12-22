@@ -3238,4 +3238,5 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
 - [ ] S-483 (low, P-C; D-05): `dotenv_if_exists .env` in `.envrc` loads each value of the file into the shell of the
   devshell (also into each tool that runs there). Fix: `.env` has only paths and names, no passphrases; the release
   tool reads it itself; `release/env.example` and `release/README.md` say it. Tests: `release-tool-rules`.
-- [ ] S-484 (low, P-DOC; D-06): the CHANGELOG of 0.52 does not name S-463, S-465 and `release all`. Fix: the entries.
+- [x] S-484 (low, P-DOC; D-06): the CHANGELOG of 0.52 does not name S-463, S-465 and `release all`. Fix: the entries.
+  Done: `CHANGELOG.md`.

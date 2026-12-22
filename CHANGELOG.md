@@ -30,6 +30,13 @@ a narrower source for the VM tests. The new state needs release 0.52 on all serv
   alerts and the runbooks show it.
 - S-442: the names of a waiting service stay in the request until the approval. S-443: a revocation ends the services
   of the host. The gate `check/fixes-0.52`.
+- S-463: a new certificate of a service identity or of a WireGuard bridge identity was blocked when the agent asked
+  for it in the same second as the record of its key (the signer issues with its own clock); the server node now
+  waits until its clock is at the record. S-465: the service requests of a host have their own rate limit, so that
+  the automatic renewals do not block `magrathea services start`.
+- The security round SR-2026-12-22 (S-466 to S-483): see plan 30.
+- `release all` (`nix develop -c release all [tag]`): all steps of a release in one command, with the paths and
+  names from the git-ignored file `.env` (`release/env.example`).
 - The VM tests use a binary without the documentation and a source without `mobile/`: a change of the documentation
   or of the Android core builds only the VM tests `mcp` and `android-emulator` again.
 
