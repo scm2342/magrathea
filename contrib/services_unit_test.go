@@ -34,3 +34,26 @@ func TestServicesUnitSockets(t *testing.T) {
 		}
 	}
 }
+
+// TestServicesUnitIOUring (S-466, SR-2026-12-22): io_uring makes a unix socket past the seccomp filter of a proxy
+// (IORING_OP_SOCKET). The unit refuses the io_uring calls as a second layer; nix/module.nix has the same line.
+func TestServicesUnitIOUring(t *testing.T) {
+	const deny = "~io_uring_setup io_uring_enter io_uring_register"
+	unit, err := os.ReadFile("systemd/magrathea-services.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(unit), "\nSystemCallFilter="+deny+"\n") {
+		t.Error("the unit permits io_uring")
+	}
+	module, err := os.ReadFile("../nix/module.nix")
+	if os.IsNotExist(err) {
+		return
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)servicesUnit = dataDir: \{.*?\n  \};`).Find(module)
+	if !strings.Contains(string(m), `"`+deny+`"`) {
+		t.Error("nix/module.nix permits io_uring")
+	}
+}

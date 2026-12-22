@@ -169,7 +169,7 @@ of plan 30, or the limits of the documentation).
   unix socket gets it, and the backend checks the uid of `magrathea-services`) and can not put a false backend (the
   recorded owner uid at each connect, the path check). A7b as root forges each identity to the backends of the host:
   the backend trusts its host. A compromised proxy can not reach the backend of another service: the supervisor
-  connects, and seccomp refuses `AF_UNIX` in the proxy.
+  connects, and seccomp refuses `AF_UNIX`, io_uring and the access to a sibling process in the proxy (S-466).
 - **A7c (another app on the same phone, release 0.35, plan 46, ADR-0076):** an app with the permission `INTERNET`
   connects to each port of `127.0.0.1` with any `Host` and `Origin`, and can bind a free port; it can not read the
   memory, the files or the WebView data of the app. Controls of the web GUI in the app: the link with the single-use

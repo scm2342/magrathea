@@ -17,7 +17,7 @@ The API and the format have the version 0: there is no promise of compatibility 
 - A backend on a unix socket gets the header at the start of **each** connection, also when the proxy can not confirm
   the caller. Then the kind is `unknown`. A connection without the header is never a connection of the proxy.
 - The supervisor of the proxies (the user `magrathea-services`) connects to the socket. The proxy of the service
-  itself can not open a unix socket.
+  itself can not open a unix socket: a seccomp filter refuses `AF_UNIX` sockets and io_uring.
 
 ## The header
 

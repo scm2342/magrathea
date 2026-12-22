@@ -38,6 +38,9 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service @sandbox
+# S-466 (SR-2026-12-22): io_uring makes a socket past the seccomp filter of the proxies (IORING_OP_SOCKET). systemd
+# has no group for io_uring alone (@aio also has the old calls): the three calls by name.
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
 SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 # S-437 (SR-2026-12-19): the group magrathea opens the control socket of the Nebula of the host, and Landlock does not

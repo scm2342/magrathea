@@ -75,7 +75,10 @@ to the applications in its overlay." The backend gets the identity only through 
   socket pair for a connection to the backend of a port of its own service. The supervisor connects, checks the
   owner, and passes the descriptor (`SCM_RIGHTS`). A seccomp filter refuses `socket(AF_UNIX, …)` in the proxy. Thus a
   compromised proxy of service B can not connect to the backend of service A. This works on each kernel; Landlock is
-  not necessary for it.
+  not necessary for it. S-466 (SR-2026-12-22): `IORING_OP_SOCKET` makes a socket inside `io_uring_enter`, past the
+  check of `socket`. The filter also refuses `io_uring_setup`, `io_uring_enter`, `io_uring_register`, `ptrace`,
+  `pidfd_getfd` and `process_vm_readv/writev` (EPERM), and the unit refuses the io_uring calls by name (systemd has
+  no group for io_uring alone).
 - **The backend checks the sender.** The backend admits only connections whose peer credentials have the uid of
   `magrathea-services` (a number, not a name: in a container, a name can have another uid). The Go package of §8 does
   this check. A backend without code (nginx, a Python server) can use a second control: a socket in a directory with

@@ -3173,13 +3173,18 @@ the level A of the BSDs does not build `mobile/` (D-08; it has no code for the B
 change from shipping the build without the documentation (D-09); `update_tap` pushes the stored files without a check
 (D-10); plan 39 has no rows for questions 534 and 535 (E-06: added in the round).
 
-- [ ] S-466 (high, P-DOC and P-AUTHZ, A7b with a compromised proxy; E-01, B-01): the seccomp filter of a service proxy
+- [x] S-466 (high, P-DOC and P-AUTHZ, A7b with a compromised proxy; E-01, B-01): the seccomp filter of a service proxy
   refuses only `socket` and `socketpair` with `AF_UNIX`. `IORING_OP_SOCKET` makes a unix socket past it, and the
   unit permits io_uring (`@system-service`). A compromised proxy of service B can connect to the backend of service
   A and write any identity; `doc/admin/services.md` and plan 39 claim the opposite (high by the P-DOC rule). Fix: the
   filter also refuses `io_uring_setup`, `io_uring_enter` and `io_uring_register`; the unit has
   `SystemCallFilter=~@io_uring` (if the version of systemd knows the group). Tests: a test of the filter with
-  io_uring (fails today).
+  io_uring (fails today). Done: the filter refuses the three io_uring calls and also `ptrace`, `pidfd_getfd`,
+  `process_vm_readv` and `process_vm_writev` (EPERM; the case without Landlock); systemd 262 has no group
+  `@io_uring` (only `@aio` with the old calls), so the unit in `contrib` and `nix/module.nix` has
+  `SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register`; `doc/admin/services.md`,
+  `doc/admin/service-identity.md`, plan 64 §4 and plan 39 corrected. Tests: `TestDenyUnixSockets` (each call gives
+  EPERM after the filter), `TestServicesUnitIOUring`.
 - [ ] S-467 (high, P-PRIV, A5; C-01, E-02, D-07): a debug grant of generator version 1 says "the network data (the
   tunnels, the DNS, the exit node)" and "the logs of the agent", but the scopes now give the local networks and the
   DNS servers of the place (`host`) and the log lines of Nebula (the underlay addresses of the peers). A session under

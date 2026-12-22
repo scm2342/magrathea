@@ -207,7 +207,12 @@ let
       PrivateDevices = true;
       ProtectKernelTunables = true;
       ProtectProc = "invisible";
-      SystemCallFilter = [ "@system-service" "@sandbox" ];
+      # S-466 (SR-2026-12-22): no io_uring (IORING_OP_SOCKET makes a socket past the seccomp filter of the proxies).
+      SystemCallFilter = [
+        "@system-service"
+        "@sandbox"
+        "~io_uring_setup io_uring_enter io_uring_register"
+      ];
       # S-437 (SR-2026-12-19): the sockets of the host are not in the view of the proxies (contrib has the same list).
       InaccessiblePaths = [
         "-/run/magrathea"

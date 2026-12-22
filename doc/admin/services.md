@@ -308,9 +308,11 @@ sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock          
   Linux 6.7 or later, its TCP connections go only to the ports of its backends and to port 53, on each address; UDP
   has no limit. A compromised proxy can read the traffic of its service and connect to these ports of the host and of
   other hosts, but it can not read a key or the state directory of the agent.
-- A proxy can not open a unix socket (a seccomp filter refuses it). The supervisor connects to the unix socket of a
-  backend of the own service of the proxy and gives the proxy the connection: a compromised proxy can not reach the
-  backend of another service.
+- A proxy can not open a unix socket: a seccomp filter refuses `socket` and `socketpair` with `AF_UNIX`, io_uring
+  (which can make a socket past that check), and `ptrace`, `pidfd_getfd`, `process_vm_readv` and
+  `process_vm_writev` (the access to another proxy of the same user). The unit `magrathea-services` also refuses the
+  io_uring calls. The supervisor connects to the unix socket of a backend of the own service of the proxy and gives the
+  proxy the connection: a compromised proxy can not reach the backend of another service.
 - The unit `magrathea-services` hides the directories of the sockets of the host (`/run/magrathea`,
   `/run/magrathea-agent` and the sockets of a server node): a proxy can not give commands to the Nebula of the host or
   call the agent.

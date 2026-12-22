@@ -7,6 +7,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/scm2342/magrathea/internal/devfeature"
 )
@@ -46,6 +49,28 @@ func TestDenyUnixSockets(t *testing.T) {
 		}
 		if _, err := syscall.Write(pair[0], []byte("x")); err != nil {
 			t.Fatalf("an existing unix socket: %v", err)
+		}
+		// S-466 (SR-2026-12-22): IORING_OP_SOCKET makes a unix socket inside io_uring_enter, past the check of
+		// socket(2); a sibling proxy of the same uid gives its descriptors to ptrace and pidfd_getfd. The filter
+		// refuses these calls.
+		var params [120]byte
+		for _, c := range []struct {
+			name string
+			nr   uintptr
+			args [3]uintptr
+		}{
+			{"io_uring_setup", unix.SYS_IO_URING_SETUP, [3]uintptr{4, uintptr(unsafe.Pointer(&params[0]))}},
+			{"io_uring_enter", unix.SYS_IO_URING_ENTER, [3]uintptr{^uintptr(0)}},
+			{"io_uring_register", unix.SYS_IO_URING_REGISTER, [3]uintptr{^uintptr(0)}},
+			{"ptrace", unix.SYS_PTRACE, [3]uintptr{unix.PTRACE_PEEKDATA, uintptr(os.Getppid())}},
+			{"pidfd_getfd", unix.SYS_PIDFD_GETFD, [3]uintptr{^uintptr(0)}},
+			{"process_vm_readv", unix.SYS_PROCESS_VM_READV, [3]uintptr{uintptr(os.Getppid())}},
+			{"process_vm_writev", unix.SYS_PROCESS_VM_WRITEV, [3]uintptr{uintptr(os.Getppid())}},
+		} {
+			r, _, errno := syscall.Syscall(c.nr, c.args[0], c.args[1], c.args[2])
+			if errno != syscall.EPERM {
+				t.Errorf("%s after the filter: %d, %v (want EPERM)", c.name, int(r), errno)
+			}
 		}
 		return
 	}
