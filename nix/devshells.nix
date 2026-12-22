@@ -122,7 +122,7 @@
                 "internal/backup FuzzBackupFileHeader" "internal/fsm FuzzDocumentText" \
                 "internal/netdoc FuzzNetworkDocument" "internal/k8stoken FuzzVerify" \
                 "internal/wgconf FuzzFile" \
-                "internal/cacert FuzzParse"; do
+                "internal/cacert FuzzParse" "pkg/serviceid FuzzReadHeader"; do
                 set -- $t
                 echo "fuzz-long: $2 ($1) for $d" | tee -a "$log"
                 if ! go test -run XXX -fuzz "^$2\$" -fuzztime "$d" "./$1" 2>&1 | tee -a "$log"; then

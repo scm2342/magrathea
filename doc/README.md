@@ -51,6 +51,7 @@ Refer to [the admin guide](admin/README.md).
 | [From a plain Nebula network](admin/migration.md) | Move a network that you made by hand with Nebula to Magrathea. |
 | [The edge](admin/edge.md) | The public component of an organization: discovery, access requests, OIDC through the edge, SCIM. |
 | [Services of a device](admin/services.md) | TCP ports of a Linux device in the overlay under an own name, address and groups: the identity, the proxy, the local backends. |
+| [The identity of the caller](admin/service-identity.md) | The format of the identity that a backend on a unix socket gets from the proxy of a service; the Go package `pkg/serviceid`. |
 | [Kubernetes Services](admin/kubernetes.md) | The Services of a Kubernetes cluster in the overlay: the cluster object, the operator, names, groups. |
 | [HTTPS for the web sites](admin/https.md) | Certificates of a private CA for the web sites of the overlay: the offline root, an intermediate for each cluster, cert-manager and a Gateway. |
 

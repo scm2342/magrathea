@@ -476,6 +476,8 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzFile$" -fuzztime 5s ./internal/wgconf
             # Plan 60 §3.3: the reader of a CA certificate (an admin gives it; each node and each agent reads it).
             go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/cacert
+            # Plan 64 §8: the reader of the identity of the caller (a backend reads it from the proxy of a service).
+            go test -run XXX -parallel 2 -fuzz "^FuzzReadHeader$" -fuzztime 5s ./pkg/serviceid
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done

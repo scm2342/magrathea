@@ -24,6 +24,8 @@ A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and m
 - [WireGuard bridges](wireguard.md): devices with a standard WireGuard app through a bridge.
 - [Services of a device](services.md): TCP ports of a Linux device in the overlay under an own name, address and
   groups.
+- [The identity of the caller](service-identity.md): the format of the identity that a backend on a unix socket gets
+  from the proxy of a service.
 - [Local hooks](hooks.md): programs of the host admin that run at the events of the agent.
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.
 - [Unmanaged devices](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.

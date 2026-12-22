@@ -24,6 +24,7 @@ let
     ../cmd
     ../gen
     ../internal
+    ../pkg # the public Go packages (pkg/serviceid)
     ../contrib
   ]
   ++ lib.optionals docs [

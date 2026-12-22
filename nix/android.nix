@@ -101,6 +101,7 @@
             ../go.sum
             ../gen
             ../internal
+            ../pkg
             ../mobile
           ];
         };
