@@ -3133,3 +3133,19 @@ three runs; question 521 applies, 0.51):
   `TestBridgeCertKeyRecordBetweenReads` (a hook applies a new key record between the reads; both failed before the
   fix); the VM test `device-services` prints the fingerprints, the blocklists and the service identities of the
   state when it fails.
+
+During the work on release 0.52 (2026-12-22), the VM test `device-services` failed in about one of six runs (the
+service proxy lost its tunnels two seconds after a new certificate). Two more points:
+
+- [x] S-463 (medium, P-A): a regression of S-415 and S-462. `serviceCert` and `bridgeCert` set the issue time to the
+  record of the key (`max(now, keyMs)`), but the signer issues with its own clock (S-09, ADR-0057). When the agent
+  asks in the same second as the record (the FSM records the next whole second), NotBefore plus `ClockTolerance` is
+  one second before the record, and `oldServiceCerts` or `oldBridgeCerts` blocks the new certificate of the current
+  key. The unit tests did not see it: their CA in the process uses the given time. Fix: `issueAfter` waits until the
+  clock of the node is at the record (the signer runs on the same host; at most 3 s, else `Unavailable` and the agent
+  asks again), and keeps the clamp for a CA in the process. Done: tests `TestServiceCertSignerClockKeyRecord` and
+  `TestBridgeCertSignerClockKeyRecord` (a CA with the clock of the signer; both failed before the fix); the VM test
+  `device-services` (80d3c056). The blocklist rule does not change.
+- [ ] S-464 (low, P-OPS; backlog): each new service identity gets two keys on the agent: `devservice.Files` (from
+  `writeGeneration`) makes a key through `Keys.Public`, and `devservice.Step` replaces it ("a new key of a service
+  (the state has no key)"). Fix: one key for each identity. No security effect; the backlog.
