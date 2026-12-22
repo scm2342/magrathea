@@ -293,11 +293,10 @@ in
             show("the size in the listing", size.group(1) if size else "(none)")
             on_desktop = desktop.succeed("stat -c %s /tmp/s3.mgbackup; sha256sum /tmp/s3.mgbackup")
             show("downloaded", on_desktop)
-            data = desktop.succeed("base64 -w0 /tmp/s3.mgbackup").strip()  # in parts: a command line has a limit
-            laptop.succeed("rm -f /tmp/s3.b64")
-            for i in range(0, len(data), 65536):
-                laptop.succeed(f"echo -n {data[i:i + 65536]} >> /tmp/s3.b64")
-            laptop.succeed("base64 -d /tmp/s3.b64 > /tmp/s3.mgbackup")
+            # Through the shared directory of the driver: the copy in base64 parts over the shell lost 26 kB on
+            # 2026-12-22 (1278309 bytes on the desktop, 1251813 on the laptop).
+            desktop.copy_from_machine("/tmp/s3.mgbackup", "s3-copy")
+            laptop.copy_from_host(str(desktop.out_dir / "s3-copy" / "s3.mgbackup"), "/tmp/s3.mgbackup")
             on_laptop = laptop.succeed("stat -c %s /tmp/s3.mgbackup; sha256sum /tmp/s3.mgbackup")
             show("on the laptop", on_laptop)
             assert on_laptop.split()[1] == on_desktop.split()[1], "the copy to the laptop changed the file"
