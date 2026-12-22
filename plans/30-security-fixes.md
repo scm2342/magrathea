@@ -3209,9 +3209,14 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   (`serviceOffer.identityFor`) give the identity to a service of a device of a user only when each group of the
   service is a group of an offer of the user with `identity`; plan 64 §14 and `doc/admin/services.md` say it. No
   gate: the state machine changes only a warning of the review, not the state.
-- [ ] S-471 (medium, P-DOC; C-03): the review text of the option `identity` says "the members of these groups", but
+- [x] S-471 (medium, P-DOC; C-03): the review text of the option `identity` says "the members of these groups", but
   the table has the sources that the policy admits to the service. Fix: the text names the sources of the policy, and
   `doc/admin/services.md` explains that a later policy change widens them. Tests: the golden texts.
+  Done: the review text (`identityWarning`), the flag `-identity` of `admin service offer`, the label of the web GUI,
+  the comments of the network document and of the proto say "each source that the policy admits to these groups,
+  also after a later change of the policy"; `doc/admin/services.md` explains which sources and that the review of a
+  later policy change does not name the identity. Not done (the recommendation of C-03, not the fix of the round): a
+  warning in the review of a `SetPolicy` that widens the callers of a service with the identity.
 - [x] S-472 (medium, P-A; B-04): `AgreementHash` and `MergeBlocklists` do not handle the local blocklist in
   `services[].nebula_config` (S-409 did it only for the WireGuard bridges; in 0.51 too). After a local revocation on
   one node, a host of a service gets no agreement and no new configuration. Fix: as S-409 for the services. Tests:

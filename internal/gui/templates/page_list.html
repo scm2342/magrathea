@@ -383,7 +383,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   {{$a := index .Fields "approval"}}<label>Approval <select name="approval"><option value="admin"{{if ne $a "none"}} selected{{end}}>admin: a new service waits for an approver</option><option value="none"{{if eq $a "none"}} selected{{end}}>none: a new service is active at once</option></select></label>
   <label>Names directly in the zone that a service can get (names or patterns such as web*, separated by commas; only a profile) <input name="zone" value="{{index .Fields "zone"}}"></label>
   <label><input type="checkbox" name="own"{{if index .Checks "own"}} checked{{end}}> Audience own: the other devices of the same user (only a group)</label>
-  <label><input type="checkbox" name="identity"{{if index .Checks "identity"}} checked{{end}}> Identity of the caller: the host learns the logins and devices of the members of these groups</label>
+  <label><input type="checkbox" name="identity"{{if index .Checks "identity"}} checked{{end}}> Identity of the caller: the host learns the logins and devices of each source that the policy admits to these groups, also after a later change of the policy</label>
 {{end}}
 
 {{define "k8s-fields"}}

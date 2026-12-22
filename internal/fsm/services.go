@@ -40,8 +40,11 @@ const (
 // them.
 const FeatureServiceIdentity = "services/identity"
 
-// identityWarning is the text of the review of a service or an offer with the identity (plan 64 §7).
-const identityWarning = "the host learns the logins and devices of the members of these groups"
+// identityWarning is the text of the review of a service or an offer with the identity (plan 64 §7). The table of
+// the callers has each source that a rule of the policy admits to the groups of the service (S-471): not only the
+// members of a group, and a later change of the policy can add sources.
+const identityWarning = "the host learns the logins and devices of each source that the policy admits to these " +
+	"groups, also after a later change of the policy"
 
 // checkIdentityGate refuses the option identity while a server node does not know it.
 func (c *changeSet) checkIdentityGate(ctx context.Context, op string) error {

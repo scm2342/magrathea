@@ -362,7 +362,7 @@ type ServiceOffer struct {
 	Approval  string   `yaml:"approval,omitempty"` // admin (default) or none
 	ZoneNames []string `yaml:"zoneNames,omitempty"`
 	// Identity: the backends of the services get the identity of the caller; the host learns the logins and devices
-	// of the members of the groups.
+	// of each source that the policy admits to the groups (also after a later change of the policy).
 	Identity bool `yaml:"identity,omitempty"`
 }
 

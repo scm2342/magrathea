@@ -59,7 +59,8 @@ func serviceOfferFlags(fs *flag.FlagSet) func(l admin.ServiceLookup) (*raftv1.Pu
 		"(web*), separated by commas (only a profile)")
 	own := fs.Bool("own", false, "the audience: the other devices of the same user (only a group)")
 	identity := fs.Bool("identity", false, "the backends of the services get the identity of the caller (only a "+
-		"backend on a unix socket); the host learns the logins and devices of the members of the groups")
+		"backend on a unix socket); the host learns the logins and devices of each source that the policy admits to "+
+		"the groups, also after a later change of the policy")
 	clear := fs.Bool("clear", false, "remove the offer")
 	return func(l admin.ServiceLookup) (*raftv1.PutServiceOffer, error) {
 		// S-454: a change of an offer keeps the current values of the flags that the command line does not set.

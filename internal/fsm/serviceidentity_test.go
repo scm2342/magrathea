@@ -15,7 +15,7 @@ import (
 
 // TestServiceIdentityOption (plan 64 §7, §9, ADR-0095): the option identity of a service of an admin and of an offer
 // is off by default, needs the gate services/identity (all server nodes), goes into the undo, and the review says
-// what the host learns.
+// what the host learns: the sources that the policy admits, not the members of the groups (S-471).
 func TestServiceIdentityOption(t *testing.T) {
 	n := newAdminNet(t)
 	n.enableAll()
@@ -56,7 +56,8 @@ func TestServiceIdentityOption(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(rv.Warnings, func(w string) bool {
-		return strings.Contains(w, "the host learns the logins and devices of the members of these groups")
+		return strings.Contains(w, "the host learns the logins and devices of each source that the policy admits to "+
+			"these groups, also after a later change of the policy")
 	}) {
 		t.Errorf("the review of an offer with the identity: %v", rv.Warnings)
 	}

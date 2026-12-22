@@ -3264,7 +3264,7 @@ type PutServiceOffer struct {
 	ZoneNames  []string               `protobuf:"bytes,8,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"`     // names and patterns directly in the zone (only a profile); sorted, unique
 	Clear      bool                   `protobuf:"varint,9,opt,name=clear,proto3" json:"clear,omitempty"`                             // remove the offer (the other fields are empty)
 	// The identity of the caller for the backends of the services of the offer (plan 64 §7, the gate services/identity):
-	// the host learns the logins and devices of the members of the groups of the audience.
+	// the host learns the logins and devices of each source that the policy admits to the groups of the audience.
 	Identity      bool `protobuf:"varint,10,opt,name=identity,proto3" json:"identity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

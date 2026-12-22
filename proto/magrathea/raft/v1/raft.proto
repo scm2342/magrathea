@@ -369,7 +369,7 @@ message PutServiceOffer {
   repeated string zone_names = 8; // names and patterns directly in the zone (only a profile); sorted, unique
   bool clear = 9; // remove the offer (the other fields are empty)
   // The identity of the caller for the backends of the services of the offer (plan 64 §7, the gate services/identity):
-  // the host learns the logins and devices of the members of the groups of the audience.
+  // the host learns the logins and devices of each source that the policy admits to the groups of the audience.
   bool identity = 10;
 }
 

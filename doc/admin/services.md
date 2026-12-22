@@ -261,12 +261,16 @@ magrathea admin service offer -profile web -to share-web -identity              
 sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock                 # on the host
 ```
 
-- **The option `identity`.** A service of an admin and an offer have the option (off by default). The review of an
-  offer with the option says "the host learns the logins and devices of the members of these groups": the host gets a
-  table of the callers of its services (their overlay addresses, device names, logins, groups and Nebula public
-  keys). A service of a device of a user with the audience `own` has the identity also without the option: the table
-  then has only the devices of the same user. Without the option, the backend gets the kind `unknown`, and the host
-  gets no rows.
+- **The option `identity`.** A service of an admin and an offer have the option (off by default). The review of an offer
+  with the option says "the host learns the logins and devices of each source that the policy admits to these groups,
+  also after a later change of the policy": the host gets a table of the callers of its services (their overlay
+  addresses, device names, logins, groups and Nebula public keys). The table has each device and server node that a rule
+  of the policy admits to a group of the service (a rule with a group, a device name or `any` as the source), not only
+  the members of a group. A later change of the policy that admits more sources adds them to the table with the next
+  configuration, and the review of that change does not name the identity. Before you widen a rule to a service with the
+  option, look at `admin service list` for the option. A service of a device of a user with the audience `own` has the
+  identity also without the option: the table then has only the devices of the same user. Without the option, the
+  backend gets the kind `unknown`, and the host gets no rows.
 - **The gate.** The option needs all server nodes with the feature `services/identity`. The host must report the
   capability `device/service-identity` (a Linux device on amd64, arm64 or riscv64; the proxy refuses unix sockets with
   a seccomp filter). An older agent refuses the backend `unix:`.
