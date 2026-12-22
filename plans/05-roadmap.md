@@ -679,12 +679,13 @@ Not public yet, for friends and other early users, but set up as a public projec
     core; the core excludes each connected network that is more specific than a route of the VPN, and the app makes
     a new TUN when they change. An underlay DNS server in such a network goes on the underlay. Failing tests first
     (`mobile/vpn_test.go`, `mobile/dns_test.go`) with the scenario of H1. Done (2026-12-22, 1effbebf).
-  - [ ] (b) Question 535, the first part: the log of the decisions of the resolver of the core (no query names), and
+  - [x] (b) Question 535, the first part: the log of the decisions of the resolver of the core (no query names), and
     the host configuration of Magrathea, the underlay DNS servers and the connected networks in the scope `network`
     on all platforms.
-  - [ ] (c) Question 535, the second part: the overlap check on all platforms (the scope `network` and the status of
+  - [x] (c) Question 535, the second part: the overlap check on all platforms (the scope `network` and the status of
     the device in the frontends); the log lines of Nebula in the scope `logs` on all platforms; "Share the logs" in
-    the Android app.
+    the Android app. Done (2026-12-22, 60b5df61, e99cfba5, bb2e6cd7; plan 11 §3); `check-bsd`, `check-windows` and
+    `check-darwin` before the tag.
   - [ ] (d) S-430 (the state of each bridge in the frontends, the monitoring and the runbooks), S-442 (the names of a
     request that waits stay in the request until the approval), S-443 (a revocation ends the service identities of
     the host).
