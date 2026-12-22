@@ -672,7 +672,7 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] A security round before the tag (SR-2026-12-19, S-431 to S-461; S-442 and S-443 in the backlog), then the
     full check and the status.
 
-- [ ] Release 0.52 (the owner, 2026-12-22, question 536): the field finding of 2026-12-21 (plan 28 "Field
+- [x] Release 0.52 (the owner, 2026-12-22, question 536): the field finding of 2026-12-21 (plan 28 "Field
   findings"), the diagnosis data (plan 11 §3), the backlog items S-430, S-442 and S-443 (plan 30) a narrower
   source for the VM tests (plan 14, IDEA-0056) and the identity of the caller for a service (plan 64). The steps:
   - [x] (a) Question 534 on Android: the app gives the connected networks of the underlay (`LinkProperties`) to the
@@ -695,7 +695,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] (f) Plan 64 (ADR-0095, questions 537 to 541): the identity of the caller for the backend of a service. Its
     steps are in plan 64 §13; first the security review of the design. Done (2026-12-22, 59bc655d, 2048355f, the VM test
     with S-463 and S-465).
-  - [ ] (g) The documentation, then a security round before the tag, then the full check and the status.
+  - [x] (g) The documentation, then a security round before the tag (SR-2026-12-22, S-466 to S-484, all fixed in
+    0.52, question 545), then the full check and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43

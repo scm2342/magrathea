@@ -73,7 +73,9 @@ device, a gateway and a server node, questions 479 to 483; the fixes of SR-2026-
 SR-2026-12-17, question 486); release 0.50 (plan 58, ADR-0090: the WireGuard bridge, questions 493 to 498; S-291 and
 S-399; the fixes of SR-2026-12-18, question 513); release 0.51 (plan 59, ADR-0091: more names for a
 Kubernetes Service, HTTPS; plan 60, ADR-0092: attachments of documents; plan 61, ADR-0093: services of a device;
-questions 499 to 520; the fixes of SR-2026-12-19, question 521)**
+questions 499 to 520; the fixes of SR-2026-12-19, question 521); release 0.52 (plan 64, ADR-0095: the identity of
+the caller for the backend of a service; the Android local networks and the diagnosis data, questions 534 to 544;
+S-430, S-442, S-443; the fixes of SR-2026-12-22, question 545)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
