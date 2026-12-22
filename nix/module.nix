@@ -201,6 +201,8 @@ let
       ExecStart = "${bin} services supervise -dir ${dataDir}";
       User = "magrathea-services";
       Group = "magrathea";
+      # S-474 (SR-2026-12-22): the group of the socket of a backend without the check of the uid (contrib too).
+      SupplementaryGroups = [ "magrathea-services" ];
       CapabilityBoundingSet = "";
       AmbientCapabilities = "";
       NoNewPrivileges = true;

@@ -5,6 +5,9 @@
 #                             header and answers with the JSON of the TLV 0xE0) and 127.0.0.1:8090 (TCP: it answers
 #                             "tcp plain" or "tcp proxy", the first bytes)
 #   identity-backend.py bad:  /run/idb/bad.sock, listened by the user nobody (not the recorded owner root)
+#   identity-backend.py recipe: the recipe "a backend without code for the check" of doc/admin/service-identity.md:
+#                             the socket of systemd (descriptor 3) in /run/myapp, no check of the uid; it runs as the
+#                             user myapp and writes its events to stdout (the journal)
 #
 # The path /hold sends the answer and keeps the connection open until the proxy closes it ("closed <JSON>").
 import json
@@ -16,7 +19,7 @@ import sys
 import threading
 
 SIG = b"\r\n\r\n\x00\r\nQUIT\n"
-LOG = open("/run/idb/log", "a", buffering=1)
+LOG = sys.stdout if sys.argv[1] == "recipe" else open("/run/idb/log", "a", buffering=1)
 
 
 def log(line):
@@ -67,7 +70,10 @@ def answer(c, body):
 
 def handle(c, kind, uid):
     try:
-        if kind == "unix":
+        if kind == "recipe":  # no check of the peer: the directory and the group of the socket are the control
+            body = header(c)
+            log("recipe " + body)
+        elif kind == "unix":
             _, peer, _ = struct.unpack("3i", c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
             if peer != uid:
                 log("refused uid %d" % peer)
@@ -86,7 +92,8 @@ def handle(c, kind, uid):
 
 
 def serve(s, kind, uid):
-    s.listen(16)
+    if kind != "recipe":  # a listen(2) on the socket of systemd makes the backend the listener (SO_PEERCRED)
+        s.listen(16)
     while True:
         c, _ = s.accept()
         threading.Thread(target=handle, args=(c, kind, uid), daemon=True).start()
@@ -102,7 +109,10 @@ def unix(path):
 
 
 svc = pwd.getpwnam("magrathea-services").pw_uid
-if sys.argv[1] == "good":
+if sys.argv[1] == "recipe":
+    LOG.reconfigure(line_buffering=True)
+    serve(socket.socket(fileno=3), "recipe", svc)
+elif sys.argv[1] == "good":
     t = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     t.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     t.bind(("127.0.0.1", 8090))

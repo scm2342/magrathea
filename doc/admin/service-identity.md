@@ -123,12 +123,16 @@ WantedBy=sockets.target
 ```
 
 - The directory has the owner root, the group `magrathea-services` and the mode `0750`: other local users can not
-  open the socket. `DirectoryMode` applies only when systemd makes the directory; the line of tmpfiles.d makes it with
-  the correct owner and group first. The supervisor refuses a directory that a user other than root or the recorded
-  owner owns.
-- systemd listens on the socket and gives it to `myapp`: the owner of the listener is root. Set the backend as root
-  on a device of a profile: `sudo magrathea services backend <service> <port>=unix:/run/myapp/magrathea.sock`. On a
-  device of a user, the recorded owner is always the user who joined the device: a socket of systemd does not agree.
+  open the socket. The supervisor of the proxies is in the group `magrathea-services` (the unit `magrathea-services`
+  has `SupplementaryGroups=magrathea-services`). Do not give the socket or the directory to all users (for example
+  the mode `0666`): a backend without the check then accepts a false header from each local user.
+- `DirectoryMode` applies only when systemd makes the directory; the line of tmpfiles.d makes it with the correct
+  owner and group first. The supervisor refuses a directory that a user other than root or the recorded owner owns.
+- systemd listens on the socket and gives it to `myapp`: the owner of the listener is root. The application must use
+  the socket as it is: a new `listen(2)` on it makes the application the listener, and the supervisor then refuses
+  the socket ("not the recorded owner"). Set the backend as root on a device of a profile:
+  `sudo magrathea services backend <service> <port>=unix:/run/myapp/magrathea.sock`. On a device of a user, the
+  recorded owner is always the user who joined the device: a socket of systemd does not agree.
 - The backend must still read the header and refuse each connection without a valid header.
 
 ## Go

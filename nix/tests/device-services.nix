@@ -11,6 +11,9 @@
 # socket of another owner. Without the option the TLV has the kind unknown and the table has no rows; with it, the
 # laptop of alice and the device bobpc of bob get their logins and groups. A local process on other is refused by the
 # backend, the socket of another owner by the supervisor, and a group change closes an open connection.
+# S-474 (SR-2026-12-22): the recipe "a backend without code for the check" of doc/admin/service-identity.md, as on the
+# page: the directory of tmpfiles.d, the socket unit (the group magrathea-services, the mode 0660) and a backend
+# without the check of the uid. The caller gets its identity, and a local user can not open the socket.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -81,6 +84,30 @@ in
         ];
         # The host of the service ident (plan 64): its own rate limit of the key and certificate requests.
         environment.etc."identity-backend.py".source = ./identity-backend.py;
+        # S-474: the recipe of doc/admin/service-identity.md, with the same lines as the page.
+        users.users.myapp = {
+          isSystemUser = true;
+          group = "myapp";
+        };
+        users.groups.myapp = { };
+        systemd.tmpfiles.rules = [ "d /run/myapp 0750 root magrathea-services -" ];
+        systemd.sockets.myapp-magrathea = {
+          description = "The socket of myapp for the proxy of its Magrathea service";
+          wantedBy = [ "sockets.target" ];
+          listenStreams = [ "/run/myapp/magrathea.sock" ];
+          socketConfig = {
+            SocketUser = "myapp";
+            SocketGroup = "magrathea-services";
+            SocketMode = "0660";
+            DirectoryMode = "0750";
+          };
+        };
+        systemd.services.myapp-magrathea = {
+          serviceConfig = {
+            User = "myapp";
+            ExecStart = "${pkgs.python3}/bin/python3 /etc/identity-backend.py recipe";
+          };
+        };
       };
     web =
       { pkgs, ... }:
@@ -403,7 +430,9 @@ in
             out = alice("admin -yes service list")
             show("service list with the identity", out)
             assert re.search(r"^service ident .*identity of the caller", out, re.M), out
-            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q 'login.:.alice'", timeout=180)
+            # The groups need the new certificate of the laptop (the group idops): wait for them, not only the login.
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | "
+                                       "grep -q 'groups.:..idall.,.idops..,.*login.:.alice'", timeout=180)
             out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
             show("laptop: the identity", out)
             assert '"device":"laptop"' in out and '"groups":["idall","idops"]' in out and '"kind":"device"' in out, out
@@ -412,6 +441,24 @@ in
             show("bobpc: the identity", out)
             assert '"device":"bobpc"' in out and '"groups":["idall"]' in out, out
             assert callers("ident") >= 2
+
+        with subtest("the identity of the caller: the socket recipe of the documentation (S-474)"):
+            out = other.succeed("stat -c '%a %U %G' /run/myapp /run/myapp/magrathea.sock")
+            show("other: the directory and the socket of the recipe", out)
+            assert out.split("\n")[:2] == ["750 root magrathea-services", "660 myapp magrathea-services"], out
+            other.succeed("magrathea services backend ident 9443=unix:/run/myapp/magrathea.sock")
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:9443/ | grep -q 'login.:.alice'",
+                                       timeout=120)
+            out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:9443/")
+            show("laptop: the identity through the recipe", out)
+            assert '"device":"laptop"' in out and '"kind":"device"' in out, out
+            # A local user is not in the group magrathea-services: the directory refuses it.
+            out = other.fail("runuser -u nobody -- curl -sS --max-time 3 --unix-socket /run/myapp/magrathea.sock "
+                             "http://x/ 2>&1")
+            show("other: nobody and the socket of the recipe", out)
+            _, out = other.execute("journalctl -u myapp-magrathea --no-pager | tail -n 5")
+            show("other: the log of the recipe backend", out)
+            assert "recipe " in out, out
 
         with subtest("the identity of the caller: a group change closes the open connection"):
             laptop.succeed(f"(curl -sN --max-time 600 http://{ip}:443/hold > /tmp/hold.out 2>&1; "

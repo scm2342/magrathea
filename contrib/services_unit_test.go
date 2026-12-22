@@ -57,3 +57,30 @@ func TestServicesUnitIOUring(t *testing.T) {
 		t.Error("nix/module.nix permits io_uring")
 	}
 }
+
+// TestServicesUnitGroup (S-474, SR-2026-12-22): the recipe of doc/admin/service-identity.md for a backend without
+// the check of the uid gives the socket directory and the socket to the group magrathea-services. The supervisor
+// runs with Group=magrathea: systemd gives it the group magrathea-services only through SupplementaryGroups.
+func TestServicesUnitGroup(t *testing.T) {
+	unit, err := os.ReadFile("systemd/magrathea-services.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(unit), "\nSupplementaryGroups=magrathea-services\n") {
+		t.Error("the unit does not have the group magrathea-services")
+	}
+	doc, err := os.ReadFile("../doc/admin/service-identity.md")
+	if err == nil && !strings.Contains(string(doc), "SocketGroup=magrathea-services") {
+		t.Error("the recipe of the documentation uses another group")
+	}
+	module, err := os.ReadFile("../nix/module.nix")
+	if os.IsNotExist(err) {
+		return
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)servicesUnit = dataDir: \{.*?\n  \};`).Find(module)
+	if !strings.Contains(string(m), `SupplementaryGroups = [ "magrathea-services" ];`) {
+		t.Error("nix/module.nix does not give the group magrathea-services")
+	}
+}

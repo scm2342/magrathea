@@ -13,6 +13,9 @@ Type=simple
 ExecStart=/usr/local/bin/magrathea services supervise -dir /var/lib/magrathea
 User=magrathea-services
 Group=magrathea
+# S-474 (SR-2026-12-22): the socket of a backend without the check of the uid has the group magrathea-services
+# (doc/admin/service-identity.md). With Group=, systemd does not add the primary group of the user.
+SupplementaryGroups=magrathea-services
 LoadCredentialEncrypted=services-key:/var/lib/magrathea/services-key.cred
 # No capability, no device, the network of the host (the backends are on its loopback addresses). Each proxy process
 # closes its file access with Landlock before Nebula starts.
