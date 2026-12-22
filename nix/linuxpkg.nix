@@ -21,6 +21,9 @@
   # The release in the AppStream metadata: the date (YYYY-MM-DD) and the type (stable or development).
   date ? "2026-01-01",
   releaseType ? "development",
+  # README.md of /usr/share/doc. The packages of the VM tests have a stub (plan 14, IDEA-0056): a change of README.md
+  # then does not build them again.
+  readme ? ../README.md,
 }:
 assert format == "apk" -> name == "magrathea-agent"; # Alpine: only the minimal build (question 302)
 let
@@ -181,7 +184,7 @@ runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
   fix ${../contrib/polkit/50-magrathea.rules} files/50-magrathea.rules
   fix ${../contrib/polkit/org.magrathea.agent.policy} files/org.magrathea.agent.policy
   ${lib.concatMapStrings (u: "fix ${../contrib/systemd}/${u} files/${u}\n") units}
-  cp ${../README.md} files/README.md
+  cp ${readme} files/README.md
   ${lib.optionalString desktop ''
     cp ${../contrib/desktop}/${appId}.desktop ${../contrib/desktop}/magrathea-tray.desktop files/
     sed -e 's|@VERSION@|${version}|' -e 's|@DATE@|${date}|' -e 's|@TYPE@|${releaseType}|' \

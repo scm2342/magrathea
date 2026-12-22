@@ -127,6 +127,37 @@ A VM test builds again only when a file changes that can change its result. The 
 The result: a change of `README.md`, `doc/` or `mobile/` builds no VM test again (except that one test). Record the
 duration of the next full check in the table above.
 
+Done (release 0.52 step e):
+
+- `nix/magrathea.nix` has the argument `docs` (default `true`). The source of the binary has no `mobile/`. The
+  vendor directory and the Go checks (`go-test`, `golangci-lint`, `govulncheck`, `fuzz`, `go-mod-tidy`,
+  `notices-up-to-date`) use `passthru.fullSrc`: with `mobile/`, `README.md` and `doc/`. The vendor directory keeps its
+  name `magrathea-go-modules` and its hash. It is a fixed-output derivation: a change of its source changes its
+  derivation, but not its output, and thus not the output of the binary.
+- `docs = false` (the packages `magrathea-nodocs` and `magrathea-agent-nodocs`): the build tag `magrathea_nodocs`
+  (`docs_nodocs.go`: one stub page `README.md` instead of `docs.go`), a source without `README.md` and `doc/`, and no
+  `go test` in the build (the tests of `cmd/magrathea` read `doc/`; `go-test` runs them).
+- All VM tests use these builds: the checks, `slowChecks`, level B of the BSDs, levels B and C of macOS, the server
+  node of `android-emulator-test`, the images of the VM tests (`legacyPackages.testImages`) and the packages of the
+  VM tests (`pkgOf`, with a stub `README.md` in `/usr/share/doc`). Only the VM test `mcp` (`read_documentation`) uses
+  the full build.
+- The release, `release-repo`, `linux-packages`, the images `edge-image` and `k8s-image` (and their OCI layouts), the
+  Android builds and `gen-up-to-date` do not change: they use the full build or their own source.
+- The check `nodocs-same-commands` compares the two builds: `magrathea -h`, `magrathea version` and `magrathea
+  completion bash` are equal; `magrathea docs` of the build without the documentation lists the stub page.
+  `go-test` compiles the tag (`go vet -tags magrathea_nodocs`).
+- The check `module-firewalls` writes the output paths of the two systems, not their derivation paths: the path of
+  a derivation changes with the derivation of the vendor directory.
+
+The measured effect (2026-12-22): the output paths of the 101 checks and packages (`nix eval`), before and after
+one line more in `README.md`, `doc/concepts.md` and `mobile/core.go`. Of the VM tests, only `mcp` and
+`android-emulator` (the app has `mobile/`) changed. The other changed outputs are not VM tests: the full build and
+the release (`magrathea`, `magrathea-agent`, `release`, `linux-packages`, the images, the Android builds), the Go
+checks (`go-test`, `golangci-lint`, `govulncheck`, `fuzz`, `go-mod-tidy`, `notices-up-to-date`), `desktop-files`,
+`release-tool-rules` and `nodocs-same-commands`. Before, all VM tests changed. The paths of the derivations of the
+VM tests change (the derivation of the vendor directory is an input), but Nix builds again only when an output path
+changes.
+
 ## Tests for each phase
 
 | Phase | Tests that start in this phase |

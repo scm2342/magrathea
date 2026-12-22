@@ -40,3 +40,5 @@ change Go code or Nix (all VM tests build again in any case), and 70 (approximat
 - Other narrower dependencies are possible (for example, a VM test that needs no Android, no Windows parts), but each
   VM test uses the one binary: a Go change builds all VM tests again. A split of the binary is not proposed.
 - Measure before and after: the duration table of plan 14 ("The duration of the check").
+- Done in release 0.52 step (e): both steps, as described above. Plan 14 ("The source of the VM tests") has the
+  details and the measured effect.

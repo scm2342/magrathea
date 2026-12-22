@@ -160,7 +160,7 @@
             {
               requiredSystemFeatures = [ "kvm" ];
               nativeBuildInputs = [
-                config.packages.magrathea
+                config.packages.magrathea-nodocs # the server node (plan 14, IDEA-0056)
                 jdk # avdmanager
                 pkgs.yq-go
                 pkgs.curl # plan 46 §5.2: the requests of another app (A7c) through adb forward

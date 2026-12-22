@@ -11,8 +11,8 @@
           import file {
             inherit os;
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
-            bsdMagrathea = config.packages.magrathea.overrideAttrs (old: {
+            magrathea = config.packages.magrathea-nodocs;
+            bsdMagrathea = config.packages.magrathea-nodocs.overrideAttrs (old: {
               pname = "magrathea-${os}-amd64";
               env = old.env // {
                 GOOS = os;
@@ -31,9 +31,11 @@
           cmd,
           ports,
           description,
+          # The images of the VM tests have the build without the documentation (plan 14, IDEA-0056).
+          docs ? true,
         }:
         let
-          bin = config.packages.magrathea.override { inherit version; };
+          bin = config.packages.magrathea.override { inherit version docs; };
         in
         pkgs.dockerTools.buildLayeredImage {
           inherit name;
@@ -64,6 +66,28 @@
             > $out/digest
           cat $out/digest
         '';
+      # The arguments of the images (refer to packages.edge-image).
+      edgeImage = {
+        name = "magrathea-edge";
+        cmd = [
+          "edge"
+          "-config"
+          "/etc/magrathea/edge.yaml"
+        ];
+        ports = [ "8080/tcp" ];
+        description = "The edge of Magrathea (doc/admin/edge.md)";
+      };
+      k8sImage = {
+        name = "magrathea-k8s";
+        cmd = [
+          "k8s"
+          "operator"
+          "-config"
+          "/etc/magrathea/operator.yaml"
+        ];
+        ports = [ "8081/tcp" ];
+        description = "The Kubernetes operator and proxy of Magrathea (doc/admin/kubernetes.md)";
+      };
     in
     {
       # Pinned Nebula (refer to plans/spikes/README.md). The Go module uses the same version.
@@ -78,8 +102,13 @@
         inherit (config.packages) nebula;
         version = "${pkgs.lib.fileContents ../VERSION}-dev";
       };
+      # The build of the VM tests (plan 14, IDEA-0056): without the user documentation (one stub page) and without
+      # README.md and doc/ in its source. Thus a change of the documentation does not build the VM tests again. Only the
+      # VM test mcp (read_documentation) uses the full build.
+      packages.magrathea-nodocs = config.packages.magrathea.override { docs = false; };
       # The minimal build (release 0.33, plan 41 §2.5): the agent and the local commands of a device.
       packages.magrathea-agent = config.packages.magrathea.override { minimal = true; };
+      packages.magrathea-agent-nodocs = config.packages.magrathea-nodocs.override { minimal = true; };
       packages.release = pkgs.callPackage ./release.nix {
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;
@@ -183,7 +212,7 @@
       packages.darwin-level-b = pkgs.writeShellApplication {
         name = "darwin-level-b";
         runtimeInputs = [
-          config.packages.magrathea
+          config.packages.magrathea-nodocs # plan 14, IDEA-0056
           pkgs.oath-toolkit
           pkgs.curl
         ];
@@ -198,7 +227,7 @@
       # it as the own user (the devshell command darwin-level-c gives the path).
       packages.darwin-level-c = pkgs.writeShellApplication {
         name = "darwin-level-c";
-        runtimeInputs = [ config.packages.magrathea ];
+        runtimeInputs = [ config.packages.magrathea-nodocs ]; # plan 14, IDEA-0056
         # Each step reports PASS or FAIL and the test continues: no errexit.
         bashOptions = [
           "nounset"
@@ -211,26 +240,12 @@
       # <VERSION>-dev.
       # - edge (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge);
       # - k8s (release 0.47, plan 56 §9.1; contrib/helm/magrathea-k8s): the operator and the proxies.
-      packages.edge-image = image {
-        name = "magrathea-edge";
-        cmd = [
-          "edge"
-          "-config"
-          "/etc/magrathea/edge.yaml"
-        ];
-        ports = [ "8080/tcp" ];
-        description = "The edge of Magrathea (doc/admin/edge.md)";
-      };
-      packages.k8s-image = image {
-        name = "magrathea-k8s";
-        cmd = [
-          "k8s"
-          "operator"
-          "-config"
-          "/etc/magrathea/operator.yaml"
-        ];
-        ports = [ "8081/tcp" ];
-        description = "The Kubernetes operator and proxy of Magrathea (doc/admin/kubernetes.md)";
+      packages.edge-image = image edgeImage;
+      packages.k8s-image = image k8sImage;
+      # The same images for the VM tests, with the build without the documentation (plan 14, IDEA-0056).
+      legacyPackages.testImages = {
+        edge = image (edgeImage // { docs = false; });
+        k8s = image (k8sImage // { docs = false; });
       };
       # Question 455: the image as an OCI layout with gzip layers, for ghcr.io. The build is deterministic, thus the
       # digest of its manifest is known before the push: release sign signs it (magrathea-<name>-image-<version>.digest),

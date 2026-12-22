@@ -14,7 +14,7 @@
         chaos = pkgs.testers.runNixOSTest (
           import ./tests/chaos.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.51 (plan 59 §9): HTTPS with cert-manager and Envoy Gateway from pinned images and the recipe of
@@ -23,8 +23,8 @@
         k8s-https = pkgs.testers.runNixOSTest (
           import ./tests/k8s-https.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
-            k8sImage = config.packages.k8s-image;
+            magrathea = config.packages.magrathea-nodocs;
+            k8sImage = config.legacyPackages.testImages.k8s;
             chart = ../contrib/helm/magrathea-k8s;
             images = config.legacyPackages.k8sHttpsImages;
             certManager = pkgs.fetchurl {
@@ -115,6 +115,8 @@
               pkgs.callPackage ./linuxpkg.nix {
                 inherit name format;
                 bin = bin.override { version = "${version}-dev"; };
+                # IDEA-0056 (plan 14): a stub README.md, as the binary of the VM tests has no documentation.
+                readme = pkgs.writeText "README.md" "# Magrathea\n\nA package of the VM tests.\n";
                 # apk has no "~": a development build is _pre1 (dev) or _pre2 (dev2), before the release.
                 version =
                   if format == "apk" then
@@ -128,14 +130,14 @@
             pkgs.testers.runNixOSTest (
               import ./tests/pkg-server.nix {
                 magratheaModule = ./module.nix;
-                magrathea = config.packages.magrathea;
+                magrathea = config.packages.magrathea-nodocs;
                 inherit (pkgFiles) foreign;
                 inherit name image format selinux deps;
                 pkg = {
-                  magrathea = pkgFiles.pkgOf format "magrathea" config.packages.magrathea "dev";
-                  server = pkgFiles.pkgOf format "magrathea-server" config.packages.magrathea "dev";
-                  update = pkgFiles.pkgOf format "magrathea" config.packages.magrathea "dev2";
-                  serverUpdate = pkgFiles.pkgOf format "magrathea-server" config.packages.magrathea "dev2";
+                  magrathea = pkgFiles.pkgOf format "magrathea" config.packages.magrathea-nodocs "dev";
+                  server = pkgFiles.pkgOf format "magrathea-server" config.packages.magrathea-nodocs "dev";
+                  update = pkgFiles.pkgOf format "magrathea" config.packages.magrathea-nodocs "dev2";
+                  serverUpdate = pkgFiles.pkgOf format "magrathea-server" config.packages.magrathea-nodocs "dev2";
                 };
               }
             );
@@ -143,9 +145,9 @@
           # with a test key as release sign does it; wrong-key.asc is another key for the tests of the refusal.
           repoTest = rec {
             sources = pkgs.lib.concatMap (f: [
-              (pkgFiles.pkgOf f "magrathea" config.packages.magrathea "dev")
-              (pkgFiles.pkgOf f "magrathea-agent" config.packages.magrathea-agent "dev")
-              (pkgFiles.pkgOf f "magrathea-server" config.packages.magrathea "dev")
+              (pkgFiles.pkgOf f "magrathea" config.packages.magrathea-nodocs "dev")
+              (pkgFiles.pkgOf f "magrathea-agent" config.packages.magrathea-agent-nodocs "dev")
+              (pkgFiles.pkgOf f "magrathea-server" config.packages.magrathea-nodocs "dev")
             ]) [ "deb" "rpm" ];
             unsigned = pkgs.callPackage ./repo.nix { } {
               inherit sources;
@@ -190,13 +192,13 @@
             pkgs.testers.runNixOSTest (
               import ./tests/pkg.nix {
                 magratheaModule = ./module.nix;
-                magrathea = config.packages.magrathea;
+                magrathea = config.packages.magrathea-nodocs;
                 inherit (pkgFiles) foreign;
                 inherit name image format selinux deps;
                 pkg = {
-                  magrathea = pkgFiles.pkgOf format "magrathea" config.packages.magrathea "dev";
-                  agent = pkgFiles.pkgOf format "magrathea-agent" config.packages.magrathea-agent "dev";
-                  update = pkgFiles.pkgOf format "magrathea" config.packages.magrathea "dev2";
+                  magrathea = pkgFiles.pkgOf format "magrathea" config.packages.magrathea-nodocs "dev";
+                  agent = pkgFiles.pkgOf format "magrathea-agent" config.packages.magrathea-agent-nodocs "dev";
+                  update = pkgFiles.pkgOf format "magrathea" config.packages.magrathea-nodocs "dev2";
                 };
               }
             );
@@ -213,7 +215,7 @@
                 modules = [
                   ./module.nix
                   {
-                    services.magrathea.package = config.packages.magrathea;
+                    services.magrathea.package = config.packages.magrathea-nodocs;
                     services.magrathea.agent.enable = true;
                     services.magrathea.agent.nebulaPort = 4243;
                     services.magrathea.agent.openFirewall = [ "192.168.1.0/24" ];
@@ -223,7 +225,7 @@
                     system.stateVersion = "25.11";
                   }
                 ];
-              }).config.system.build.toplevel.drvPath
+              }).config.system.build.toplevel.outPath
           ) [ false true ]
         );
         # D-07 (SR-2026-12-02, plan 38): go.mod and go.sum are tidy (`go mod tidy -diff`). The Go modules of the whole
@@ -237,7 +239,7 @@
             '';
             modules = pkgs.stdenv.mkDerivation {
               name = "magrathea-tidy-gomodcache";
-              inherit (m) src;
+              src = m.fullSrc;
               nativeBuildInputs = [
                 m.go
                 pkgs.cacert
@@ -257,7 +259,7 @@
           in
           pkgs.runCommand "magrathea-go-mod-tidy" { nativeBuildInputs = [ m.go ]; } (
             ''
-              mkdir src && cp -r ${m.src}/. src && chmod -R u+w src && cd src # Go ignores a go.mod in $TMPDIR
+              mkdir src && cp -r ${m.fullSrc}/. src && chmod -R u+w src && cd src # Go ignores a go.mod in $TMPDIR
             ''
             + env
             + ''
@@ -282,6 +284,24 @@
               "level-c.ps1 parses"'
             touch $out
           '';
+        # IDEA-0056 (plan 14): the VM tests use the build without the documentation. It must have the same commands,
+        # flags and version as the full build: only magrathea docs and the documentation of magrathea mcp differ.
+        nodocs-same-commands =
+          let
+            full = config.packages.magrathea;
+            nodocs = config.packages.magrathea-nodocs;
+          in
+          pkgs.runCommand "magrathea-nodocs-same-commands" { } ''
+            for b in full:${full} nodocs:${nodocs}; do
+              d=''${b%%:*}; mkdir $d
+              ''${b#*:}/bin/magrathea -h > $d/help 2>&1
+              ''${b#*:}/bin/magrathea version > $d/version 2>&1
+              ''${b#*:}/bin/magrathea completion bash > $d/completion 2>&1
+            done
+            diff -ru full nodocs
+            ${nodocs}/bin/magrathea docs | grep -q 'README.md'
+            touch $out
+          '';
         # The notices of the other licenses (internal/notices, `magrathea licenses`): the file agrees with the modules of
         # the vendor directory of the build. After a change of go.mod: update-notices (update-vendor-hash runs it).
         notices-up-to-date =
@@ -289,7 +309,7 @@
             m = config.packages.magrathea;
           in
           pkgs.runCommand "magrathea-notices-up-to-date" { nativeBuildInputs = [ m.go ]; } ''
-            mkdir src && cp -r ${m.src}/. src && chmod -R u+w src && cd src
+            mkdir src && cp -r ${m.fullSrc}/. src && chmod -R u+w src && cd src
             ${m.postPatch}
             ln -s ${m.goModules} vendor
             export HOME=$TMPDIR GOTOOLCHAIN=local GOFLAGS=-mod=vendor GOCACHE=$TMPDIR/go-cache
@@ -344,6 +364,7 @@
         # All Go unit tests of the main module, with the vendored dependencies of the package build.
         go-test = config.packages.magrathea.overrideAttrs (old: {
           pname = "magrathea-go-test";
+          src = old.passthru.fullSrc; # with mobile/ and the documentation
           doCheck = true;
           checkPhase = ''
             runHook preCheck
@@ -362,6 +383,8 @@
             GOOS=windows GOARCH=amd64 go vet $(go list ./... | grep -v '/mobile$')
             GOOS=windows GOARCH=amd64 go vet -tags magrathea_agent ./cmd/magrathea
             go test -tags magrathea_agent ./cmd/magrathea
+            # The build of the VM tests (plan 14, IDEA-0056): the stub page of the build tag magrathea_nodocs.
+            go vet -tags magrathea_nodocs . ./internal/userdocs ./internal/mcp ./cmd/magrathea
             # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time. At most 4 packages at
             # once (-p 4): with one package for each core next to the VM tests, the Raft tests starved and failed on time.
             go test -p 4 -timeout 30m ./...
@@ -372,6 +395,7 @@
         # golangci-lint (plan 30): the standard linters, with the configuration .golangci.yml.
         golangci-lint = config.packages.magrathea.overrideAttrs (old: {
           pname = "magrathea-golangci-lint";
+          src = old.passthru.fullSrc; # with mobile/ and the documentation
           nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.golangci-lint ];
           doCheck = true;
           checkPhase = ''
@@ -388,6 +412,7 @@
         # the dependencies and of the standard library of the Go of the build.
         govulncheck = config.packages.magrathea.overrideAttrs (old: {
           pname = "magrathea-govulncheck";
+          src = old.passthru.fullSrc; # with mobile/ and the documentation
           nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
             # Built with the Go of the module (the source packages of govulncheck must know its Go version).
             (pkgs.govulncheck.override { buildGoLatestModule = pkgs.buildGoModule.override { go = pkgs.goMagrathea; }; })
@@ -420,6 +445,7 @@
         # seeds also run in go-test. Two workers: the other checks run at the same time.
         fuzz = config.packages.magrathea.overrideAttrs (old: {
           pname = "magrathea-fuzz";
+          src = old.passthru.fullSrc; # with mobile/ and the documentation
           doCheck = true;
           checkPhase = ''
             runHook preCheck
@@ -1026,7 +1052,7 @@
         embedded-pki-reload = pkgs.testers.runNixOSTest (
           import ./tests/spike-pki-reload.nix {
             inherit (config.packages) nebula;
-            daemon = "${config.packages.magrathea}/bin/magrathea nebula";
+            daemon = "${config.packages.magrathea-nodocs}/bin/magrathea nebula";
             name = "embedded-pki-reload";
           }
         );
@@ -1044,77 +1070,77 @@
         e2e-basic = pkgs.testers.runNixOSTest (
           import ./tests/e2e-basic.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.6 step 0.6i1: three server nodes; join, partition 2/1, loss of 2 of 3 voters (plans/08, plans/23).
         cluster = pkgs.testers.runNixOSTest (
           import ./tests/cluster.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.15 (plan 31, question 171): the declarative join on NixOS.
         declarative-join = pkgs.testers.runNixOSTest (
           import ./tests/declarative-join.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.15 (plan 31, question 169): a route network that is also the network of a local interface.
         local-route = pkgs.testers.runNixOSTest (
           import ./tests/local-route.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.15 (plan 31): one host is the gateway of a route to its uplink network and an exit node.
         gateway-exit = pkgs.testers.runNixOSTest (
           import ./tests/gateway-exit.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.29 (plan 37, ADR-0061): magrathea tray with a fake desktop on the session bus.
         tray = pkgs.testers.runNixOSTest (
           import ./tests/tray.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.36 (plan 42 §3.3, ADR-0072): the NetworkManager VPN plugin and the profile of the tray.
         nm-plugin = pkgs.testers.runNixOSTest (
           import ./tests/nm-plugin.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.28 (plan 36, ADR-0060): direct paths first; two clients behind their firewall in one LAN.
         direct-paths = pkgs.testers.runNixOSTest (
           import ./tests/direct-paths.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.15 (ADR-0051): relays on the server nodes that the admin selects.
         relay = pkgs.testers.runNixOSTest (
           import ./tests/relay.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.14 (ADR-0046, ADR-0050): the restore of a lost network from an encrypted backup.
         restore = pkgs.testers.runNixOSTest (
           import ./tests/restore.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.7 (plans/24): subnet gateways (NAT, the site block, -site-connections).
         routing = pkgs.testers.runNixOSTest (
           import ./tests/routing.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.8 (plans/24): client settings (locked, advanced, the DNS mode full, the posture report).
@@ -1122,8 +1148,8 @@
         edge-k3s = pkgs.testers.runNixOSTest (
           import ./tests/edge-k3s.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
-            edgeImage = config.packages.edge-image;
+            magrathea = config.packages.magrathea-nodocs;
+            edgeImage = config.legacyPackages.testImages.edge;
             chart = ../contrib/helm/magrathea-edge;
           }
         );
@@ -1131,8 +1157,8 @@
         k8s-services = pkgs.testers.runNixOSTest (
           import ./tests/k8s-services.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
-            k8sImage = config.packages.k8s-image;
+            magrathea = config.packages.magrathea-nodocs;
+            k8sImage = config.legacyPackages.testImages.k8s;
             chart = ../contrib/helm/magrathea-k8s;
           }
         );
@@ -1140,8 +1166,8 @@
         k8s-names = pkgs.testers.runNixOSTest (
           import ./tests/k8s-names.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
-            k8sImage = config.packages.k8s-image;
+            magrathea = config.packages.magrathea-nodocs;
+            k8sImage = config.legacyPackages.testImages.k8s;
             chart = ../contrib/helm/magrathea-k8s;
             gatewayCRDs = pkgs.fetchurl {
               url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml";
@@ -1154,15 +1180,15 @@
         switch = pkgs.testers.runNixOSTest (
           import ./tests/switch.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.33 (plan 41 §2.5, ADR-0067): the minimal build magrathea-agent on a device.
         agent-minimal = pkgs.testers.runNixOSTest (
           import ./tests/agent-minimal.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
-            magratheaAgent = config.packages.magrathea-agent;
+            magrathea = config.packages.magrathea-nodocs;
+            magratheaAgent = config.packages.magrathea-agent-nodocs;
           }
         );
         # Release 0.33 (plan 41 §2.3, ADR-0068): the webhook of the network to an HTTPS receiver.
@@ -1172,11 +1198,11 @@
         pkg-alpine = pkgs.testers.runNixOSTest (
           import ./tests/pkg-alpine.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
             inherit (pkgFiles) foreign;
             pkg = {
-              agent = pkgFiles.pkgOf "apk" "magrathea-agent" config.packages.magrathea-agent "dev";
-              update = pkgFiles.pkgOf "apk" "magrathea-agent" config.packages.magrathea-agent "dev2";
+              agent = pkgFiles.pkgOf "apk" "magrathea-agent" config.packages.magrathea-agent-nodocs "dev";
+              update = pkgFiles.pkgOf "apk" "magrathea-agent" config.packages.magrathea-agent-nodocs "dev2";
             };
           }
         );
@@ -1259,70 +1285,70 @@
         pkg-edge = pkgs.testers.runNixOSTest (
           import ./tests/pkg-edge.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
             inherit (pkgFiles) foreign;
             image = pkgFiles.foreign.images.fedora43;
             format = "rpm";
             deps = pkgFiles.foreign.extraPackages.fedora43;
             pkg = {
-              magrathea = pkgFiles.pkgOf "rpm" "magrathea" config.packages.magrathea "dev";
-              edge = pkgFiles.pkgOf "rpm" "magrathea-edge" config.packages.magrathea "dev";
-              update = pkgFiles.pkgOf "rpm" "magrathea" config.packages.magrathea "dev2";
-              edgeUpdate = pkgFiles.pkgOf "rpm" "magrathea-edge" config.packages.magrathea "dev2";
+              magrathea = pkgFiles.pkgOf "rpm" "magrathea" config.packages.magrathea-nodocs "dev";
+              edge = pkgFiles.pkgOf "rpm" "magrathea-edge" config.packages.magrathea-nodocs "dev";
+              update = pkgFiles.pkgOf "rpm" "magrathea" config.packages.magrathea-nodocs "dev2";
+              edgeUpdate = pkgFiles.pkgOf "rpm" "magrathea-edge" config.packages.magrathea-nodocs "dev2";
             };
           }
         );
         webhook = pkgs.testers.runNixOSTest (
           import ./tests/webhook.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.37 (plan 44, ADR-0074): the automatic backups to the spool, S3 (versitygw) and WebDAV.
         backup-targets = pkgs.testers.runNixOSTest (
           import ./tests/backup-targets.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.33 (plan 41 §2.2): "Forget network": the self-revocation, the deletion, the declarative join.
         forget = pkgs.testers.runNixOSTest (
           import ./tests/forget.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.33 (ADR-0069): polkit decides the agent socket calls of the users outside the groups.
         polkit = pkgs.testers.runNixOSTest (
           import ./tests/polkit.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         device-keys = pkgs.testers.runNixOSTest (
           import ./tests/device-keys.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         settings = pkgs.testers.runNixOSTest (
           import ./tests/settings.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.9 (plans/25): unmanaged Nebula clients (the plain Nebula of nixpkgs, both ways).
         unmanaged = pkgs.testers.runNixOSTest (
           import ./tests/unmanaged.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.50 (plan 58): the WireGuard bridge on a device and on a server node.
         wireguard = pkgs.testers.runNixOSTest (
           import ./tests/wireguard.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.51 (plan 61, ADR-0093): the services of devices (a service of an admin, an offer to a profile,
@@ -1330,19 +1356,19 @@
         device-services = pkgs.testers.runNixOSTest (
           import ./tests/device-services.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.9.5 (plan 27): a server node as a gateway and as an exit node, behind a gate.
         node-routing = pkgs.testers.runNixOSTest (
           import ./tests/node-routing.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Phase 1 step 9f: the integration harness (namespaces in one VM, reachability matrix).
         netns-matrix = pkgs.testers.runNixOSTest (
-          import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea; }
+          import ./tests/netns-matrix.nix { magrathea = config.packages.magrathea-nodocs; }
         );
         # Phase 1 step 9i: the release build (all Linux targets of plans/09 stage 1 build at each check).
         release = config.packages.release;
@@ -1351,17 +1377,17 @@
         darwin-level-c = config.packages.darwin-level-c;
         # The installation without the NixOS module (contrib/, doc/installation.md).
         plain-systemd = pkgs.testers.runNixOSTest (
-          import ./tests/plain-systemd.nix { magrathea = config.packages.magrathea; }
+          import ./tests/plain-systemd.nix { magrathea = config.packages.magrathea-nodocs; }
         );
         # The tutorial doc/getting-started.md: one server node, two clients, a policy for a service.
         getting-started = pkgs.testers.runNixOSTest (
-          import ./tests/getting-started.nix { magrathea = config.packages.magrathea; }
+          import ./tests/getting-started.nix { magrathea = config.packages.magrathea-nodocs; }
         );
         # The upgrade of a v0.51.0 network (the binary and the module of the tag) to the current release (plans/14).
         upgrade-v0_51_0 = pkgs.testers.runNixOSTest (
           import ./tests/upgrade-v0.51.0.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
             oldModule = "${inputs.magrathea-v0_51_0}/nix/module.nix";
             oldMagrathea = inputs'.magrathea-v0_51_0.packages.magrathea;
           }
@@ -1370,45 +1396,47 @@
         debug-mode = pkgs.testers.runNixOSTest (
           import ./tests/debug-mode.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.35 (plan 47, ADR-0077): the documents, the gate with mg:restricted, the acceptance.
         consent = pkgs.testers.runNixOSTest (
           import ./tests/consent.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.17 (plans/29): the mode auto-restricted and the promotion.
         auto-restricted = pkgs.testers.runNixOSTest (
           import ./tests/auto-restricted.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.16 (question 175): a token address in the IP pool lease of a node, in a /24.
         token-address = pkgs.testers.runNixOSTest (
           import ./tests/token-address.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.2: governance with two admins (plans/19).
         governance = pkgs.testers.runNixOSTest (
           import ./tests/governance.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.40: the network document, a proposer of a CI job, managed scopes (plan 43 §11).
         config = pkgs.testers.runNixOSTest (
           import ./tests/config.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.5: the MCP server through stdio (plans/22).
+        # The one VM test with the full build (plan 14, IDEA-0056): it reads the documentation of the binary
+        # (read_documentation). All other VM tests use magrathea-nodocs.
         mcp = pkgs.testers.runNixOSTest (
           import ./tests/mcp.nix {
             magratheaModule = ./module.nix;
@@ -1419,49 +1447,49 @@
         edge = pkgs.testers.runNixOSTest (
           import ./tests/edge.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.4: the overlay DNS with systemd-resolved (plans/21).
         dns = pkgs.testers.runNixOSTest (
           import ./tests/dns.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.3: the TUI in tmux (plans/20).
         tui = pkgs.testers.runNixOSTest (
           import ./tests/tui.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.11: the local web GUI in a real browser (plans/29).
         gui = pkgs.testers.runNixOSTest (
           import ./tests/gui.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Release 0.21 (plan 32, step e): OIDC with Keycloak: the IdP, the rules, the enrollment, the lapse.
         oidc = pkgs.testers.runNixOSTest (
           import ./tests/oidc.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Phase 1 step 10: the end-user mode without systemd units (questions 74-76).
         up-mode = pkgs.testers.runNixOSTest (
           import ./tests/up-mode.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         # Phase 1 step 9h: the resilience tests for one node (plans/08, plans/14).
         resilience-single = pkgs.testers.runNixOSTest (
           import ./tests/resilience-single.nix {
             magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
+            magrathea = config.packages.magrathea-nodocs;
           }
         );
         spike-readopt = pkgs.testers.runNixOSTest (
