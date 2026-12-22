@@ -993,6 +993,30 @@
             if (cd work && ${tool}/bin/release pages-version "file://$PWD/../does-not-exist" 2>/dev/null); then
               echo "a failed fetch gave a version"; exit 1
             fi
+            # S-481 (SR-2026-12-22): release all and release publish take a tag on the remote only when it is the object
+            # of the local signed tag; another tag of the same name (other commit, or other tag object) stops them.
+            r="file://$PWD/remote.git"
+            rtag() { (cd work && ${tool}/bin/release check-remote-tag "$r" v9.9.9); }
+            if rtag 2>/dev/null; then echo "check-remote-tag without a local tag"; exit 1; fi
+            git -C work tag -a -m "v9.9.9" v9.9.9
+            [ "$(rtag)" = absent ] || { echo "check-remote-tag before the push: '$(rtag)'"; exit 1; }
+            git -C work push -q "$r" v9.9.9
+            [ "$(rtag)" = same ] || { echo "check-remote-tag after the push: '$(rtag)'"; exit 1; }
+            git -C work tag -d v9.9.9 >/dev/null && git -C work tag -a -m "another v9.9.9" v9.9.9
+            if rtag 2>/dev/null; then echo "accepted another tag object of the same commit"; exit 1; fi
+            touch work/b && git -C work add b && git -C work commit -q -m b
+            git -C work tag -f -a -m "v9.9.9" v9.9.9 >/dev/null
+            if rtag 2>/dev/null; then echo "accepted the remote tag of another commit"; exit 1; fi
+            if (cd work && ${tool}/bin/release check-remote-tag "file://$PWD/../does-not-exist" v9.9.9 2>/dev/null); then
+              echo "accepted a remote that does not answer"; exit 1
+            fi
+            # cmd_all and cmd_publish use the rule before the push and before gh release create.
+            awk '/^cmd_all\(\)/ { p = 1 } p && /remote_tag_rule / && !r { r = NR } p && /git push "\$remote"/ { g = NR }
+              p && /^}/ { exit } END { if (!r || !g || r > g) { print "cmd_all: no remote_tag_rule before the push"; exit 1 } }' \
+              ${./release-tool.sh}
+            awk '/^cmd_publish\(\)/ { p = 1 } p && /remote_tag_rule / && !r { r = NR } p && /gh release create/ { c = NR }
+              p && /^}/ { exit } END { if (!r || !c || r > c) { print "cmd_publish: no remote_tag_rule before the release"; exit 1 } }' \
+              ${./release-tool.sh}
             # release all: the reader of .env takes only RELEASE_* lines, removes quotes, keeps a set variable, and
             # runs no shell code of the file.
             printf '%s\n' '# keys' 'RELEASE_MINISIGN_KEY="/k/minisign.key"' "export RELEASE_GPG_HOME='/k/gnupg'" \

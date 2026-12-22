@@ -136,7 +136,9 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    valid signature stops it), and that the trusted comment of the signature of `SHA256SUMS` names the tag and its
    commit (a release of another commit or another tag stops it: run `release sign` again; S-260). It takes the
    section of the tag from `CHANGELOG.md` of the tag as the notes (`release notes [tag]` shows them), and runs `gh
-   release create` with `--verify-tag` (it stops when the tag is not on GitHub) and the title "Magrathea <VERSION>".
+   release create` with `--verify-tag` and the title "Magrathea <VERSION>". Before it, the tool compares the tag on
+   GitHub with the local signed tag (the object of the tag, `git ls-remote`): when GitHub has no tag, or another tag
+   of the same name (another commit, or another tag object of the same commit), the tool stops (S-481).
    `RELEASE_GITHUB_REPO` selects another repository (default `scm2342/magrathea`). Each file has its `.minisig`
    beside it. The copy of `minisign.pub` is only for convenience: a user gets the key from a different source (the
    repository or the documentation) and compares it.
@@ -184,7 +186,8 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
 2. `release sign` with the keys of the configuration (not when `dist/<tag>/SHA256SUMS.minisig` and
    `dist/repo-<tag>/` exist: remove them to sign again).
 3. The push of the tag, and of `main` when `main` has the tag, to the remote `github` (after a question; the
-   pre-push hook runs `check`).
+   pre-push hook runs `check`). Not when the remote has the tag and `main` already. A tag of the same name on the
+   remote must be the local tag (the same tag object); else the tool stops, as `git push` does.
 4. `release publish`.
 5. The Homebrew formula and the Scoop manifest: a clone of the tap and of the bucket in `.cache/`, one commit each,
    and the push after a question.

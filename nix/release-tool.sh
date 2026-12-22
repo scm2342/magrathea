@@ -297,6 +297,32 @@ pages_order_rule() {
     die "GitHub Pages has the repositories of v$old, newer than v$new (release publish -force-pages $1 replaces them)"
 }
 
+# remote_tag_rule <remote> <tag> (S-481): prints "absent" when the remote has no tag of the name, and "same" when the
+# tag on the remote is the object of the local signed tag. Another tag of the same name on the remote (another commit,
+# or another tag object of the same commit) or a remote that does not answer stops the tool: `git push` refuses such
+# a tag too, and the signed files must not become the release of another tag.
+remote_tag_rule() {
+  local remote=$1 tag=$2 mine theirs out rc=0
+  mine=$(git rev-parse -q --verify "refs/tags/$tag") || die "no tag $tag"
+  out=$(git ls-remote --exit-code "$remote" "refs/tags/$tag") || rc=$?
+  case $rc in
+  0) ;;
+  2)
+    echo absent
+    return 0
+    ;;
+  *) die "can not read the tags of $remote" ;;
+  esac
+  theirs=$(awk -v r="refs/tags/$tag" '$2 == r { print $1 }' <<<"$out")
+  if [ -z "$theirs" ]; then
+    echo absent
+    return 0
+  fi
+  [ "$theirs" = "$mine" ] ||
+    die "$remote has another tag $tag ($theirs, the local tag is $mine): compare them; do not publish on it"
+  echo same
+}
+
 cmd_apk_key() {
   [ $# -eq 1 ] || usage
   ks=$1
@@ -444,6 +470,10 @@ cmd_publish() {
   echo "release: verify the package repositories with release/repo-key.asc of $tag"
   repo_verify "$rdir" "$pubdir/repo-key.asc"
   repo_rule "$rdir" "$out"
+  # S-481: the tag on GitHub is the local signed tag (--verify-tag of gh only checks that a tag of the name exists).
+  local state
+  state=$(remote_tag_rule "git@github.com:$(github_repo).git" "$tag")
+  [ "$state" = same ] || die "GitHub has no tag $tag (push it first)"
   # S-277: the repositories on GitHub Pages do not go back to an older version (the subject of the commit of gh-pages).
   local published
   published=$(pages_version "git@github.com:$(github_repo).git")
@@ -728,7 +758,10 @@ cmd_all() {
   if git merge-base --is-ancestor "$tag" main 2>/dev/null; then
     refs=(main "$tag")
   fi
-  if git ls-remote --exit-code --tags "$remote" "refs/tags/$tag" >/dev/null 2>&1 &&
+  # S-481: a tag of the same name on the remote must be the local tag.
+  local state
+  state=$(remote_tag_rule "$remote" "$tag")
+  if [ "$state" = same ] &&
     { [ "${refs[0]}" != main ] || [ "$(git ls-remote "$remote" refs/heads/main | cut -f1)" = "$(git rev-parse main)" ]; }; then
     echo "release: $remote has ${refs[*]} already"
   elif confirm "release: push ${refs[*]} to $remote (the pre-push hook runs check)?"; then
@@ -803,6 +836,11 @@ check-absent)
 check-repo-key)
   [ $# -eq 3 ] || usage
   repo_key_rule "$@"
+  ;;
+# The rule of S-481 (the check release-tool-rules): check-remote-tag <remote> <tag>.
+check-remote-tag)
+  [ $# -eq 2 ] || usage
+  remote_tag_rule "$@"
   ;;
 # The rule of S-277 (the check release-tool-rules): check-pages-order <new tag> <published tag>.
 check-pages-order)

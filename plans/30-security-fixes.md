@@ -3230,9 +3230,12 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   only the action `use` learns whether a path exists. Fix: the consent first. Tests: agent.
 - [ ] S-480 (low, P-DOC; C-05): the local web GUI sets a `unix:` backend without the note on the check of the uid that
   the CLI prints. Fix: the same note. Tests: gui.
-- [ ] S-481 (low, P-SUPPLY, A10; D-03): `release all` takes a remote tag with the same name as pushed without a
+- [x] S-481 (low, P-SUPPLY, A10; D-03): `release all` takes a remote tag with the same name as pushed without a
   comparison of the tag object, and then publishes the signed files on it. Fix: compare the object of the remote tag
-  with the local one, stop on a difference. Tests: `release-tool-rules`.
+  with the local one, stop on a difference. Tests: `release-tool-rules`. Done: `remote_tag_rule` (`release
+  check-remote-tag <remote> <tag>`: absent, same, or a stop) before the push of `release all` and before `gh release
+  create` of `release publish`; the check tests a tag of another commit, another tag object of the same commit and a
+  remote that does not answer; release/README.md steps 3 and 5.
 - [ ] S-482 (low, P-OPS; D-04): after a failed signature of the GPG repositories, a second `release all` can not
   continue. Fix: the step can run again. Tests: `release-tool-rules`.
 - [ ] S-483 (low, P-C; D-05): `dotenv_if_exists .env` in `.envrc` loads each value of the file into the shell of the
