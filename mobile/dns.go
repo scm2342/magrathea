@@ -31,11 +31,13 @@ type resolver struct {
 	upstream []string     // the DNS servers of the underlay network (from the app)
 	tunnel   func(netip.Addr) bool
 	forward  func(req *dns.Msg, servers []string) *dns.Msg
+	diag     *dnsDiag // the counters and the failures of the paths (question 535)
 }
 
 func newResolver() *resolver {
 	return &resolver{stub: zone.NewStub(), tunnel: func(netip.Addr) bool { return false },
-		forward: func(req *dns.Msg, servers []string) *dns.Msg { return zone.Forward(req, servers, true) }}
+		forward: func(req *dns.Msg, servers []string) *dns.Msg { return zone.Forward(req, servers, true) },
+		diag:    newDNSDiag()}
 }
 
 // set gives the resolver the zone view, the addresses of the DNS servers of the VpnService, and the routes of the
@@ -98,18 +100,29 @@ func (r *resolver) intercepts(a netip.Addr) bool {
 
 // resolve answers one DNS message: the zone from the stub, other names from the underlay servers (servers outside
 // the tunnel), or SERVFAIL without one.
+// The diagnosis counts the query on its path and logs a failure, without the name.
 func (r *resolver) resolve(req *dns.Msg, underlay []string, local bool) *dns.Msg {
 	if local || len(req.Question) != 1 {
+		r.diag.query(pathZone)
 		w := &msgWriter{}
 		r.stub.ServeDNS(w, req)
+		if reason := failed(w.m); reason != "" {
+			r.diag.failure(pathZone, "core", reason)
+		}
 		return w.m
 	}
+	r.diag.query(pathUnderlay)
 	if len(underlay) == 0 {
+		r.diag.failure(pathUnderlay, serverList(nil), "no DNS server outside the tunnel")
 		m := new(dns.Msg)
 		m.SetRcode(req, dns.RcodeServerFailure)
 		return m
 	}
-	return r.forward(req, underlay)
+	m := r.forward(req, underlay)
+	if reason := failed(m); reason != "" {
+		r.diag.failure(pathUnderlay, serverList(underlay), reason)
+	}
+	return m
 }
 
 func questionName(req *dns.Msg) string {
@@ -224,15 +237,13 @@ func (q *dnsQueue) take(qr query) ([]byte, bool) {
 	local, to, underlay := q.r.route(questionName(req), qr.src.Is4())
 	if !local && to.IsValid() {
 		now := time.Now()
+		q.expire(now)
+		q.r.diag.query(pathTunnel)
 		q.mu.Lock()
-		for k, e := range q.nat {
-			if now.Sub(e.at) > natTimeout {
-				delete(q.nat, k)
-			}
-		}
 		k := natKey{server: to, client: qr.src, port: qr.srcPort, id: req.Id}
 		if _, ok := q.nat[k]; !ok && len(q.nat) >= maxNAT {
 			q.mu.Unlock()
+			q.r.diag.failure(pathTunnel, to.String(), "too many queries without an answer")
 			return nil, false
 		}
 		q.nat[k] = natEntry{orig: qr.dst, at: now}
@@ -251,6 +262,22 @@ func (q *dnsQueue) take(qr query) ([]byte, bool) {
 	return nil, false
 }
 
+// expire removes the NAT entries without an answer after natTimeout: a failure of the path tunnel.
+func (q *dnsQueue) expire(now time.Time) {
+	var lost []netip.Addr
+	q.mu.Lock()
+	for k, e := range q.nat {
+		if now.Sub(e.at) > natTimeout {
+			delete(q.nat, k)
+			lost = append(lost, k.server)
+		}
+	}
+	q.mu.Unlock()
+	for _, s := range lost {
+		q.r.diag.failure(pathTunnel, s.String(), "no answer in "+natTimeout.String())
+	}
+}
+
 // Write gives the TUN the packets of Nebula; an answer to a query through the tunnel gets the address of the DNS
 // server of the VpnService.
 func (q *dnsQueue) Write(p []byte) (int, error) {
@@ -264,6 +291,9 @@ func (q *dnsQueue) Write(p []byte) (int, error) {
 		delete(q.nat, k)
 		q.mu.Unlock()
 		if found {
+			if reason := rcodeOf(a.payload); reason != "" {
+				q.r.diag.failure(pathTunnel, a.src.String(), reason)
+			}
 			if _, err := q.Queue.Write(udpPacket(e.orig, a.dst, 53, a.dstPort, a.payload)); err != nil {
 				return 0, err
 			}

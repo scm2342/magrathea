@@ -44,6 +44,13 @@ a session on or off, install the full build for that time ([Installation](../ins
 | `logs` | The newest lines of the agent (the last 2000 lines in memory, at most 256 KiB); `-level` selects the lowest level. |
 | `metrics` | The Prometheus text of the agent. |
 
+On Android, the core of the app answers the DNS queries of the phone (refer to [Android](../user/android.md)). It
+counts the queries of each path: `zone` (the names of the network), `underlay` (the DNS servers of the local network
+of the phone) and `tunnel` (a DNS server in a route of the VPN, through Nebula). It writes each failure of a forward
+into its log: the path, the server and the error (`SERVFAIL`, `REFUSED`, no answer). The same failure again within
+one minute is counted, and the next line gives the number of the repeats (`repeated`). The log never has the name of
+a query.
+
 The data comes from the device: it is not trusted. Use it for diagnosis only. On a terminal, the CLI and the TUI
 show each control character of the data as an escape (for example `\x1b`), so that a device can not control the
 terminal. To get the data unchanged, write it to a file or a pipe (`magrathea admin debug logs laptop > laptop.log`).

@@ -70,7 +70,9 @@ type Core struct {
 func NewCore(dir string, p Platform) *Core {
 	log := slog.New(&logHandler{p: p, level: slog.LevelInfo})
 	keys := newKeystoreKeys(p, filepath.Join(dir, "keys"))
-	c := &Core{dir: dir, p: p, log: log, keys: keys, res: newResolver(),
+	res := newResolver()
+	res.diag.setLog(log)
+	c := &Core{dir: dir, p: p, log: log, keys: keys, res: res,
 		factory: func(fd int) overlay.DeviceFactory { return overlay.NewFdDeviceFromConfig(&fd) }}
 	c.neb = &inproc{dir: dir, keys: keys, log: log, version: Version}
 	// The agent reports this version to the server nodes (release 0.19, plan 33); the CLI sets it in "agent".
