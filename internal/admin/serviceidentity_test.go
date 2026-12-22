@@ -36,6 +36,11 @@ func TestServiceIdentities(t *testing.T) {
 	if got := ServiceIdentities(v, "")[1].StateText(); got != "active, service wiki of backup, not in the overlay" {
 		t.Errorf("the state: %q", got)
 	}
+	// S-430: an identity in the overlay whose proxy does not run.
+	v.Services[0].Identities[0].ProxyState, v.Services[0].Identities[0].ProxyReason = "fails", "the start fails: x"
+	if got := ServiceIdentities(v, "")[2].StateText(); got != "active, service wiki of nas, the proxy fails: the start fails: x" {
+		t.Errorf("the state with the proxy: %q", got)
+	}
 	for _, code := range []connect.Code{connect.CodeUnimplemented, connect.CodePermissionDenied} {
 		if ids, err := ServiceIdentitiesOf(nil, connect.NewError(code, errors.New("x")), ""); err != nil || ids != nil {
 			t.Errorf("%v: %v %v", code, ids, err)

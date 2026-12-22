@@ -211,3 +211,34 @@ tests:
             exp_annotations:
               summary: "A lowering of the approval requirements waits: each owner and admin checks it (magrathea admin approvals show) and cancels an unknown one (magrathea admin approvals cancel)."
               runbook_url: "doc/admin/runbooks.md#a-lowering-of-the-approval-requirements-waits"
+  # S-430: a bridge that one node reports down and another up does not alert; a bridge down on all nodes alerts after
+  # 15 minutes. The same for the proxy of a service.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_wireguard_bridge_up{node="n1",bridge="home"}'
+        values: '1 0x30'
+      - series: 'magrathea_wireguard_bridge_up{node="n2",bridge="home"}'
+        values: '1 0x30'
+      - series: 'magrathea_wireguard_bridge_up{node="n1",bridge="office"}'
+        values: '0x30'
+      - series: 'magrathea_wireguard_bridge_up{node="n2",bridge="office"}'
+        values: '1x30'
+      - series: 'magrathea_service_proxy_up{node="n1",service="wiki",host="web1"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MagratheaWireGuardBridgeDown
+      - eval_time: 20m
+        alertname: MagratheaWireGuardBridgeDown
+        exp_alerts:
+          - exp_labels: {severity: warning, bridge: home}
+            exp_annotations:
+              summary: "The WireGuard bridge home does not run: magrathea admin wireguard list shows why."
+              runbook_url: "doc/admin/runbooks.md#a-wireguard-bridge-does-not-run"
+      - eval_time: 20m
+        alertname: MagratheaServiceProxyDown
+        exp_alerts:
+          - exp_labels: {severity: warning, service: wiki, host: web1}
+            exp_annotations:
+              summary: "The proxy of the service wiki on web1 does not run: magrathea admin service list shows why."
+              runbook_url: "doc/admin/runbooks.md#the-proxy-of-a-service-does-not-run"

@@ -2,7 +2,6 @@ package runner
 
 import (
 	"context"
-	"github.com/scm2342/magrathea/internal/wgbridge"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -10,6 +9,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/runstate"
+	"github.com/scm2342/magrathea/internal/wgbridge"
 )
 
 // child is the process of one bridge.
@@ -38,6 +40,9 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
 	lastReason := ""
+	// S-430 (SR-2026-12-18): the state of each bridge for the agent (or the server node), which reports it.
+	track := &runstate.Tracker{Dir: o.StatusDir}
+	flushErr := ""
 	for {
 		want := bridgeIDs(o.ConfigDir)
 		if ok, reason := wgbridge.RunAllows(o.DataDir, o.ModeFile, time.Now()); !ok {
@@ -48,13 +53,16 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 			}
 			lastReason = reason
 			want = map[string]bool{}
+			track.SetReason(reason)
 		} else {
 			lastReason = ""
+			track.SetReason("")
 		}
 		for id, c := range children {
 			if !want[id] {
 				stopChild(o.Log, id, c)
 				delete(children, id)
+				track.Gone(id)
 			}
 		}
 		now := time.Now()
@@ -69,6 +77,8 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 					c.backoff = min(max(2*c.backoff, time.Second), time.Minute)
 					if code == ExitRestart {
 						c.backoff = 0 // a new configuration: at once
+					} else {
+						track.Exited(id, code, now)
 					}
 					c.next = now.Add(c.backoff)
 				default:
@@ -86,7 +96,16 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 				o.Log.Error("start a WireGuard bridge", "bridge", id, "error", err)
 				c.backoff = min(max(2*c.backoff, time.Second), time.Minute)
 				c.next = now.Add(c.backoff)
+				track.Failed(id, err, now)
+			} else {
+				track.Started(id, now)
 			}
+		}
+		if err := track.Flush(now); err != nil && err.Error() != flushErr {
+			o.Log.Warn("the state of the WireGuard bridges for the agent", "error", err)
+			flushErr = err.Error()
+		} else if err == nil {
+			flushErr = ""
 		}
 		select {
 		case <-ctx.Done():

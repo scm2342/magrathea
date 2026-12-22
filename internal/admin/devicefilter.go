@@ -77,6 +77,7 @@ type ServiceIdentity struct {
 	IP4     string   `json:"ip4,omitempty"`
 	IP6     string   `json:"ip6,omitempty"`
 	Groups  []string `json:"groups,omitempty"`
+	Proxy   string   `json:"proxy,omitempty"` // S-430: the state of the proxy when it does not run (RunStateText)
 }
 
 // ServiceIdentities are the identities of the services for a state filter of the device lists ("" is current):
@@ -90,7 +91,8 @@ func ServiceIdentities(v *apiv1.ListDeviceServicesResponse, filter string) []Ser
 		}
 		for _, id := range s.GetIdentities() {
 			i := ServiceIdentity{Name: id.GetName(), Host: id.GetHostName(), Service: s.GetName(), State: s.GetState(),
-				Runs: id.GetRuns(), IP4: id.GetIp4(), IP6: id.GetIp6(), Groups: s.GetGroups()}
+				Runs: id.GetRuns(), IP4: id.GetIp4(), IP6: id.GetIp6(), Groups: s.GetGroups(),
+				Proxy: RunStateText(id.GetProxyState(), id.GetProxyReason(), id.GetProxyReportedMs())}
 			switch filter {
 			case "", "current", "all", "service":
 			case "waiting", "pending":
@@ -115,8 +117,11 @@ func ServiceIdentities(v *apiv1.ListDeviceServicesResponse, filter string) []Ser
 // the lists show the first word as the state).
 func (i ServiceIdentity) StateText() string {
 	t := i.State + ", service " + i.Service + " of " + i.Host
-	if i.State == "active" && !i.Runs {
+	switch {
+	case i.State == "active" && !i.Runs:
 		t += ", not in the overlay"
+	case i.State == "active" && i.Proxy != "":
+		t += ", the proxy " + i.Proxy
 	}
 	return t
 }

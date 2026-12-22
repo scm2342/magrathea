@@ -325,16 +325,48 @@ func ServiceDetailLines(s *apiv1.DeviceServiceInfo) []string {
 	}
 	out := []string{line}
 	for _, i := range s.GetIdentities() {
-		state := "runs"
-		switch {
-		case !i.GetCapable():
-			state = "the host does not report device/service-proxy"
-		case !i.GetKey():
-			state = "waits for the key of the host"
-		case !i.GetRuns():
-			state = "not in the overlay (host " + i.GetHostState() + ")"
-		}
-		out = append(out, fmt.Sprintf("  %s %s on %s: %s", i.GetName(), i.GetIp4(), i.GetHostName(), state))
+		out = append(out, fmt.Sprintf("  %s %s on %s: %s", i.GetName(), i.GetIp4(), i.GetHostName(), IdentityState(i)))
+	}
+	return out
+}
+
+// IdentityState is the state of a service identity for the lists: the capability, the key and the overlay, then the
+// proxy that the host reports (S-430). "runs": in the overlay, and the proxy runs (or the host does not report it).
+func IdentityState(i *apiv1.ServiceIdentityInfo) string {
+	switch {
+	case !i.GetCapable():
+		return "the host does not report device/service-proxy"
+	case !i.GetKey():
+		return "waits for the key of the host"
+	case !i.GetRuns():
+		return "not in the overlay (host " + i.GetHostState() + ")"
+	}
+	if p := RunStateText(i.GetProxyState(), i.GetProxyReason(), i.GetProxyReportedMs()); p != "" {
+		return "in the overlay, but the proxy " + p
+	}
+	return "runs"
+}
+
+// IdentityRuns reports whether the identity is in the overlay and its proxy runs (or the host does not report it).
+func IdentityRuns(i *apiv1.ServiceIdentityInfo) bool {
+	return i.GetCapable() && i.GetKey() && i.GetRuns() && (i.GetProxyState() == "" || i.GetProxyState() == "runs")
+}
+
+// RunStateText is the state of a process that its host reported (S-430), for example "fails: the start fails: …
+// (reported …)"; empty when it runs or when the host does not report it.
+func RunStateText(state, reason string, reported int64) string {
+	switch state {
+	case "", "runs":
+		return ""
+	case "unknown":
+		return "is unknown: " + reason
+	}
+	out := state
+	if reason != "" {
+		out += ": " + reason
+	}
+	if reported > 0 {
+		out += " (reported " + time.UnixMilli(reported).UTC().Format(time.RFC3339) + ")"
 	}
 	return out
 }

@@ -300,6 +300,35 @@ A revocation is final: the device can not be activated again (`device activate` 
 
 Check: `magrathea admin device list` shows the device as active.
 
+## A WireGuard bridge does not run
+
+Signs: the alert `MagratheaWireGuardBridgeDown`; `magrathea admin wireguard list` shows the bridge as `stopped`,
+`fails` or with an unknown state; the peers of the bridge can not connect.
+
+1. Read the reason in `magrathea admin wireguard list` (refer to [WireGuard](wireguard.md#the-bridge)).
+2. `stopped`, the firewall mode: set the mode `managed` on the host again ([Host integration](hooks.md)).
+   `stopped`, disconnected: the user of the host connects it again (`magrathea connect`). `stopped`, the unit does
+   not run: on the host, `systemctl start magrathea-wgbridge` (a server node: `magrathea-server-wgbridge`).
+3. `fails`: on the host, read `journalctl -u magrathea-wgbridge`. Usual causes: the UDP port of the endpoint is in
+   use, the kernel has no module `wireguard`, or `nft` is missing.
+4. The state is unknown: the host sent no report for two hours. Examine the host (it is off, or it has no network).
+5. A bridge on a server node: its node has the metric; read the log of the unit `magrathea-server-wgbridge` there.
+
+Check: `magrathea admin wireguard list` shows `runs`, and a peer has a new handshake.
+
+## The proxy of a service does not run
+
+Signs: the alert `MagratheaServiceProxyDown`; `magrathea admin service list` shows "in the overlay, but the proxy"
+and the state.
+
+1. Read the reason in `magrathea admin service list` (refer to [Services of a device](services.md)).
+2. `stopped`: the user connects the device again, or root starts the unit (`systemctl start magrathea-services`).
+3. `fails`: on the host, read `journalctl -u magrathea-services`. Usual causes: a kernel without Landlock, or a
+   local port of the service that is in use.
+4. The state is unknown: the host sent no report for two hours. Examine the host.
+
+Check: `magrathea admin service list` shows the identity as `runs`.
+
 ## The state machine stopped
 
 Signs: the alert `MagratheaFSMStopped`; the node stops, and its log has "the state machine stopped" and
@@ -347,5 +376,7 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaBackupTargetPending`, the webhook event `backup.target_pending` | [An unknown backup target waits](#an-unknown-backup-target-waits) |
 | `MagratheaBackupMissing`, the webhook event `alert.backup_missing` | [A backup is missing on the target](#a-backup-is-missing-on-the-target) |
 | `MagratheaApprovalsLowering`, the webhook event `approvals.lowering_pending` | [A lowering of the approval requirements waits](#a-lowering-of-the-approval-requirements-waits) |
+| `MagratheaWireGuardBridgeDown` | [A WireGuard bridge does not run](#a-wireguard-bridge-does-not-run) |
+| `MagratheaServiceProxyDown` | [The proxy of a service does not run](#the-proxy-of-a-service-does-not-run) |
 | the webhook events `alert.log_diverged`, `alert.signer_refused`, `alert.config_rollback` | [A log that differs, a signer that refuses, a rollback](#a-log-that-differs-a-signer-that-refuses-a-rollback) |
 | the webhook events `alert.old_voter`, `alert.unlogged_certificate` | [An old voter](#an-old-voter), [A compromised server node](#a-compromised-server-node) |

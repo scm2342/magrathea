@@ -190,6 +190,16 @@ func (s *Server) wireGuardView(ctx context.Context, user string, full bool) (*ap
 			nullString(b.HostId, b.ServerNode)); err != nil {
 			return nil, err
 		}
+		if b.ServerNode {
+			continue // S-430: a bridge on a server node has its state in the metrics of that node
+		}
+		h, err := loadHostRuns(ctx, s.cfg.State, b.HostId)
+		if err != nil {
+			return nil, err
+		}
+		if r, st, reason := h.state(runKindBridge, b.Id, s.cfg.Now()); r != nil {
+			b.RunState, b.RunReason, b.RunReportedMs, b.LastContactMs = st, reason, h.reportedMs, r.GetContactMs()
+		}
 	}
 	for _, p := range peers {
 		p.info.Bridge = names[p.bridge]

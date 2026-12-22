@@ -219,6 +219,9 @@ let
       ];
       Restart = "always";
       RestartSec = 2;
+      # S-430: the state of each proxy (supervisor.json) for the agent (the group magrathea reads it).
+      RuntimeDirectory = "magrathea-services";
+      RuntimeDirectoryMode = "0750";
     };
   };
 

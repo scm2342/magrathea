@@ -161,3 +161,19 @@ groups:
         annotations:
           summary: "The newest backup of the target {{ $labels.target }} is not on the target (the check of a second node): magrathea admin backup show."
           runbook_url: "doc/admin/runbooks.md#a-backup-is-missing-on-the-target"
+      # S-430 (SR-2026-12-18): a WireGuard bridge or the proxy of a service does not run: its host reports it, or the
+      # host sent no report for two hours. Each node reports a bridge of a device; only its node a bridge of a node.
+      - alert: MagratheaWireGuardBridgeDown
+        expr: max without (node, instance) (magrathea_wireguard_bridge_up) == 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "The WireGuard bridge {{ $labels.bridge }} does not run: magrathea admin wireguard list shows why."
+          runbook_url: "doc/admin/runbooks.md#a-wireguard-bridge-does-not-run"
+      - alert: MagratheaServiceProxyDown
+        expr: max without (node, instance) (magrathea_service_proxy_up) == 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "The proxy of the service {{ $labels.service }} on {{ $labels.host }} does not run: magrathea admin service list shows why."
+          runbook_url: "doc/admin/runbooks.md#the-proxy-of-a-service-does-not-run"

@@ -58,7 +58,8 @@ and have a sandbox. The exceptions:
   `magrathea-server-wgbridge`) has `CAP_NET_ADMIN`, `CAP_NET_BIND_SERVICE` and `CAP_SYS_ADMIN`, and only the
   namespace type `net`. It needs `CAP_SYS_ADMIN` to make the network namespace of each bridge. The supervisor keeps
   the capabilities; each bridge process drops `CAP_SYS_ADMIN` before it reads from the network. A path unit starts it
-  only when the generation of the host has a bridge.
+  only when the generation of the host has a bridge. The supervisor writes the state of each bridge into its runtime
+  directory (`/run/magrathea-wgbridge/supervisor.json`); the agent reads it and reports it.
 - The services of a device: the unit `magrathea-services` runs a proxy for each service, as the user
   `magrathea-services`, without a capability and without a device, in the network of the host (the backends are on
   its loopback addresses). Each proxy process gets only the key of its own service and closes its file access with
@@ -66,7 +67,8 @@ and have a sandbox. The exceptions:
   list of the security modules) the proxies do not start. The host admin can let them start there with
   `magrathea services supervise -without-landlock` in a drop-in of the unit; each proxy can then read the files of the
   unit, also the keys of the other services. A path unit starts the unit only when the generation of the device has a
-  service.
+  service. The supervisor writes the state of each proxy into `/run/magrathea-services/supervisor.json` (the group
+  `magrathea` reads it); the agent reports it.
 
 ## Get the release
 

@@ -106,6 +106,11 @@ func serviceRows(l *lists, v *listView) {
 				st = "pending, waits for the key of the host"
 			case !i.GetRuns():
 				st = "stopped, not in the overlay (host " + i.GetHostState() + ")"
+			case !admin.IdentityRuns(i): // S-430: the proxy that the host reports
+				word := map[string]string{"fails": "failed", "stopped": "stopped", "starts": "pending",
+					"unknown": "offline"}[i.GetProxyState()]
+				st = word + ", the proxy " + admin.RunStateText(i.GetProxyState(), i.GetProxyReason(),
+					i.GetProxyReportedMs())
 			}
 			addr := dash(i.GetIp4())
 			if i.GetIp6() != "" {

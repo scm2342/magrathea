@@ -103,6 +103,9 @@ type Config struct {
 	OidcPublicOnly bool
 	// BackupSpool is the spool folder of the automatic backups of this node (plan 44 §3.6); empty: none.
 	BackupSpool string
+	// BridgeStatusDir is the runtime folder of the WireGuard bridges of this node (S-430: their state in the metrics);
+	// empty: none.
+	BridgeStatusDir string
 
 	Limits   *Limits               // rate limits; nil: DefaultLimits
 	Registry prometheus.Registerer // metrics (plans/12); nil: a private registry

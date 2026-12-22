@@ -103,6 +103,9 @@ type Options struct {
 	// WGBridgeStatusDir is the folder of the status files of the WireGuard bridges (plan 58 §6); default
 	// wgbridge.StatusDir.
 	WGBridgeStatusDir string
+	// ServicesStatusDir is the runtime folder of the unit magrathea-services (the state of each proxy, S-430); default
+	// devservice.StatusDir.
+	ServicesStatusDir string
 	TunDev            string // default defaultTunDev ("mg0"; macOS: empty, the system decides)
 	LogLevel          string
 	SocketPath        string // agent socket for local frontends (plans/13); empty: none
@@ -190,6 +193,7 @@ type Agent struct {
 	reloadPending    atomic.Bool
 	lastReport       atomic.Int64            // the last status report with the posture (unix ms; plans/24)
 	reportedFirewall atomic.Value            // the firewall status of the last posture report (plan 54; a string)
+	reportedRuns     atomic.Value            // the states of the bridges and proxies of the last posture report (S-430)
 	genMu            sync.Mutex              // one writeGeneration at a time (the loop, and SetExit from the socket)
 	bridgeCerts      sync.Map                // bridge ID → the new certificate of its identity (plan 58; wgbridge.go)
 	serviceCerts     sync.Map                // service identity ID → its new certificate (plan 61; services.go)

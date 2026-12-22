@@ -229,6 +229,8 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- backupTargetsDesc
 	ch <- approvalsLoweringDesc
 	ch <- backupCheckDesc
+	ch <- bridgeUpDesc
+	ch <- proxyUpDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -248,6 +250,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 	s.collectFleet(ctx, ch)
 	s.collectIdle(ctx, ch)
+	s.collectRuns(ctx, ch) // S-430
 	s.collectDeviceFeatures(ctx, ch)
 	var anomalies float64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issue_anomalies WHERE resolved_index IS NULL`).Scan(&anomalies); err == nil {

@@ -234,6 +234,18 @@ message Posture {
   // Release 0.52 (questions 534, 535): the routes of Magrathea that overlap a connected network of the underlay, without
   // the network; absent: none, or an agent before 0.52.
   repeated RouteOverlap route_overlaps = 12;
+  // S-430 (SR-2026-12-18): the state of each WireGuard bridge and each service proxy of this host, from the files of
+  // their supervisors; absent: an agent before 0.52, or no bridge and no service.
+  repeated RunState runs = 13;
+}
+
+// RunState is the state of the process of a WireGuard bridge or of the proxy of a service on its host (S-430).
+message RunState {
+  string kind = 1; // wireguard-bridge or service
+  string id = 2; // the ID of the bridge or of the service identity
+  string state = 3; // runs, starts, fails or stopped
+  string reason = 4; // why it does not run (no time and no count: a report changes only with the state)
+  int64 contact_ms = 5; // a bridge: the newest handshake of a peer (0: none)
 }
 
 message ReportStatusResponse {}

@@ -42,6 +42,21 @@ changes it. The host of a bridge does not change.
   reports the capability `wireguard-bridge` (Linux, not Android: a host with the program `nft` and the unit
   `magrathea-wgbridge`, a server node with the unit `magrathea-server-wgbridge`). `admin wireguard list` shows a host
   that can not run the bridge. A disconnected device (`magrathea disconnect`) stops its bridges.
+- The host also needs the kernel module `wireguard`. Refer to [Installation](../installation.md) for the units.
+- **The state of a bridge.** The agent of a device that hosts a bridge reports the state of the bridge (with each
+  posture report: at each change, else each hour), and the newest handshake of a peer. `admin wireguard list`, the
+  page WireGuard of the web GUI, the TUI (through its command palette) and the MCP tool `list_wireguard` show it:
+  - `runs`, with the last handshake of a peer;
+  - `stopped` and the reason: the firewall mode of the host is not `managed`, the device is disconnected, or the
+    unit `magrathea-wgbridge` does not run;
+  - `fails` and the reason: the bridge process stops again and again (for example the UDP port is in use, or the
+    kernel has no module `wireguard`). The log of the unit `magrathea-wgbridge` on the host has the details;
+  - `starts`: the unit did not start the bridge yet;
+  - `the state is unknown`: the host sent no report for two hours (for example it is off).
+
+  An agent older than release 0.52 does not report the state. A bridge on a server node has its state only in the
+  metric `magrathea_wireguard_bridge_up` of that node. The metric and the alert `MagratheaWireGuardBridgeDown` are in
+  [Monitoring](monitoring.md); the steps are in [Runbooks](runbooks.md#a-wireguard-bridge-does-not-run).
 - A bridge on a server node needs `admin node routing on` ([Routing](routing.md)). A separate device is the better
   place; in a small network the server node can be the only host with a public address.
 - The endpoint is the address that the clients use: a DNS name or an address, and the UDP port (`[IPv6]:port` for an

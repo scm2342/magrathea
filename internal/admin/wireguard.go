@@ -161,6 +161,41 @@ func (c *Client) WireGuardPeerFile(ctx context.Context, peerID string, private [
 	return cfg.File()
 }
 
+// WireGuardBridgeState is the state of a bridge for a frontend: the capability and the keys, then the state that the
+// host reports (S-430) with the newest handshake of a peer. A bridge on a server node has its state in the metrics of
+// that node.
+func WireGuardBridgeState(b *apiv1.WireGuardBridgeInfo) string {
+	switch {
+	case !b.GetHosted():
+		return "the host can not run a bridge (it does not report the capability)"
+	case b.GetPublicKey() == "":
+		return "waits for the keys of the host"
+	case b.GetRekeyMs() != 0:
+		return "new keys asked " + time.UnixMilli(b.GetRekeyMs()).UTC().Format(time.RFC3339)
+	case b.GetServerNode():
+		return "keys recorded; the state is in the metric magrathea_wireguard_bridge_up of the server node " +
+			b.GetHostName()
+	case b.GetRunState() == "":
+		return "keys recorded; the host does not report the state (an agent before 0.52)"
+	}
+	s := "runs"
+	if t := RunStateText(b.GetRunState(), b.GetRunReason(), b.GetRunReportedMs()); t != "" {
+		s = t
+		if b.GetRunState() == "unknown" {
+			s = "the state " + t
+		}
+	}
+	if c := b.GetLastContactMs(); c > 0 {
+		s += ", last handshake " + time.UnixMilli(c).UTC().Format(time.RFC3339)
+	}
+	return s
+}
+
+// WireGuardBridgeRuns reports whether a bridge runs, or no state is known (a server node, an older agent).
+func WireGuardBridgeRuns(b *apiv1.WireGuardBridgeInfo) bool {
+	return b.GetHosted() && b.GetPublicKey() != "" && (b.GetRunState() == "" || b.GetRunState() == "runs")
+}
+
 // WireGuardPeerState is the state of a peer for a frontend: the state, the end, the idle time, the last handshake and
 // the outdated configuration.
 func WireGuardPeerState(p *apiv1.WireGuardPeerInfo) string {

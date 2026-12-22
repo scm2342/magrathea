@@ -76,6 +76,15 @@ magrathea admin service remove gitlab                       # low
   (a stop, the gate, the offer, a suspended host), its last certificate is not in the blocklist: root on the host can
   answer at the address of the service until the end of that certificate (the certificate lifetime of the profile of
   the host). A removal of the service, or a revocation of the host, puts its certificates into the blocklist at once.
+- **The state of the proxy.** The agent of the host reports the state of the proxy of each service (with each
+  posture report: at each change, else each hour). `admin service list`, the page Services of the web GUI, the TUI
+  (through its command palette) and the MCP tool `list_services` show an identity as `runs` when it is in the
+  overlay and its proxy runs. Else "in the overlay, but the proxy" and the state: `stopped` (the device is
+  disconnected, or the unit `magrathea-services` does not run), `fails` (the proxy stops again and again, for example
+  without Landlock; the log of the unit `magrathea-services` has the details), `starts`, or unknown (the host sent no
+  report for two hours). An agent older than release 0.52 does not report the state. The metric
+  `magrathea_service_proxy_up` and the alert `MagratheaServiceProxyDown` are in [Monitoring](monitoring.md); the steps
+  are in [Runbooks](runbooks.md#the-proxy-of-a-service-does-not-run).
 - The device lists (`magrathea admin device list`, the page Devices of the web GUI, the tab Devices of the TUI and
   the MCP tool `list_devices`) show each identity after the devices, with its host. The topology (`magrathea admin
   topology`, the page Topology and the MCP tool `get_topology`) lists them under "Services of devices".

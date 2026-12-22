@@ -384,15 +384,7 @@ func wireguardAdminList(w io.Writer, v *apiv1.ListWireGuardResponse) {
 		if b.GetServerNode() {
 			host = "server node " + b.GetHostName()
 		}
-		state := "keys recorded"
-		switch {
-		case !b.GetHosted():
-			state = "the host can not run a bridge (it does not report the capability)"
-		case b.GetPublicKey() == "":
-			state = "waits for the keys of the host"
-		case b.GetRekeyMs() != 0:
-			state = "new keys asked " + time.UnixMilli(b.GetRekeyMs()).Format(time.RFC3339)
-		}
+		state := textsafe.Clean(admin.WireGuardBridgeState(b)) // the reason comes from the host
 		fmt.Fprintf(w, "bridge %-12s %s, %s, pools %s %s, %d active peers, %s\n", b.GetName(), host,
 			textsafe.Clean(b.GetEndpoint()), b.GetPool4(), b.GetPool6(), b.GetPeers(), state)
 		if k := b.GetPublicKey(); k != "" {

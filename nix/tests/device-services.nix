@@ -23,7 +23,7 @@ in
         imports = [ common ];
         services.magrathea.server.enable = true;
         # The diagnosis: the service identities and the issue log of the state (read only).
-        environment.systemPackages = [ pkgs.sqlite ];
+        environment.systemPackages = [ pkgs.sqlite pkgs.curl ];
       };
     laptop =
       { pkgs, ... }:
@@ -118,6 +118,7 @@ in
   testScript = ''
     import re
     import shlex
+    import time
 
     start_all()
     for m in (server, laptop, other, web, desk):
@@ -181,9 +182,16 @@ in
         show("server: the service lines of magrathea-server", out)
 
     def identity_ip(service, host="web"):
-        out = alice(f"admin -yes service show {service}")
+        # "runs": the identity is in the overlay and the host reports that its proxy runs (S-430). The report of the
+        # host can come some seconds after the identity.
+        pattern = rf"^  \S+ (\d+\.\d+\.\d+\.\d+) on {host}: runs$"
+        for _ in range(60):
+            out = alice(f"admin -yes service show {service}")
+            found = re.search(pattern, out, re.M)
+            if found is not None:
+                break
+            time.sleep(2)
         show(f"service {service}", out)
-        found = re.search(rf"^  \S+ (\d+\.\d+\.\d+\.\d+) on {host}: runs$", out, re.M)
         assert found is not None, out
         return found.group(1)
 
@@ -257,6 +265,10 @@ in
             web.succeed("test -e /run/magrathea/nebula.sock")
             ip = identity_ip("gitlab")
             assert ip != web_ip, ip
+            # S-430: the host reports the state of the proxy; the metric of the server node shows it.
+            server.wait_until_succeeds("curl -sf http://127.0.0.1:9464/metrics | grep -E "
+                                       + shlex.quote(r'^magrathea_service_proxy_up\{host="web",service="gitlab"\} 1$'),
+                                       timeout=120)
             laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q gitlab", timeout=120)
             resolves(laptop, "gitlab.web.home.internal", ip)
             resolves(laptop, "git.home.internal", ip)

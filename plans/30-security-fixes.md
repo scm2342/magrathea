@@ -2905,8 +2905,21 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   `TestPeersBothSides`.
 - [x] S-429 (low, P-A): the DNS of the bridge has no limit of TCP connections for each peer. Fix: a limit of the
   connections for each source address. Tests: zone. Done: `LimitPerSource` (8 connections); `TestLimitPerSource`.
-- [ ] S-430 (low, P-OPS; backlog): nothing tells an admin that a bridge does not run (the list, the monitoring page,
-  the runbooks). Fix: the host reports the state of each bridge with the contacts. Not small: the backlog.
+- [x] S-430 (low, P-OPS; backlog): nothing tells an admin that a bridge does not run (the list, the monitoring page,
+  the runbooks). Fix: the host reports the state of each bridge with the contacts. Not small: the backlog. Done
+  (release 0.52): the supervisors of the bridges and of the service proxies write `supervisor.json` (package
+  `runstate`: runs, stopped, fails, starts, with the reason) in their runtime directories (new: `RuntimeDirectory`
+  of `magrathea-services`); the agent reports the states and the last handshake of each bridge in its posture
+  (`Posture.runs`; no change of the state schema, the content is informational) and reports soon after a change; the
+  lists (`ListWireGuard`, `ListDeviceServices`) show the state, a report older than 2 hours is "unknown"; the CLI,
+  the TUI and the web GUI (`admin.WireGuardBridgeState`, `admin.IdentityState`) and MCP (the same fields and a
+  summary) show it; the metrics `magrathea_wireguard_bridge_up` and `magrathea_service_proxy_up` (a bridge of a
+  server node only from that node), the alerts `MagratheaWireGuardBridgeDown` and `MagratheaServiceProxyDown` with
+  their runbooks. Tests: `TestState`, `TestTrackerWrites` (runstate), `TestPostureRunStates` (agent),
+  `TestS430RunStates` (server: the posture through `ReportStatus`, the lists, the texts, the metrics, an old
+  report), the alert tests of `monitoring-rules`, the VM test `device-services` (the proxy reports "runs");
+  `doc/admin/wireguard.md`, `doc/admin/services.md`, `doc/admin/monitoring.md`, `doc/admin/runbooks.md`,
+  `doc/installation.md`. This also closes the state of each proxy of S-451.
 
 ## The security round of 2026-12-19 (SR-2026-12-19; question 521)
 

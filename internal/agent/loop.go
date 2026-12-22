@@ -187,6 +187,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 // one long-poll of the configuration.
 func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) error {
 	a.checkHostFirewall() // plan 54: a change of the firewall of a gateway or an exit node
+	a.checkRunStates()    // S-430: a bridge or a proxy of a service that stops or runs again
 	// The posture report also each hour (plans/24): a change of the overrides between two configurations.
 	if b := a.currentBundle(); b != nil && a.opt.Now().Sub(time.UnixMilli(a.lastReport.Load())) >= postureInterval {
 		a.report(ctx, c, b.GetConfigVersion(), "")
@@ -321,6 +322,8 @@ func (a *Agent) posture(version uint64) *apiv1.Posture {
 	p.HostFirewall = a.hostFirewall()   // release 0.41 (plan 54)
 	p.RouteOverlaps = a.routeOverlaps() // release 0.52 (questions 534, 535)
 	a.reportedFirewall.Store(postureKey(p.HostFirewall, p.RouteOverlaps))
+	p.Runs = a.runStates() // S-430
+	a.reportedRuns.Store(runStatesKey(p.Runs))
 	eff := a.effective(b, o)
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]

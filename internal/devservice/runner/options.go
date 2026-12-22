@@ -44,6 +44,7 @@ type SuperviseOptions struct {
 	DataDir   string // the folder of the agent: its file disconnected
 	ConfigDir string // the current generation: <dir>/current
 	KeysDir   string // <dir>/services
+	StatusDir string // the runtime directory of the unit: the state of each proxy for the agent ("": none; S-430)
 	WrapKey   []byte // the wrapping key services-key (nil: plain key files)
 	Exe       string // the magrathea binary
 	// RunArgs are more arguments of `magrathea services run` (for example -without-landlock).

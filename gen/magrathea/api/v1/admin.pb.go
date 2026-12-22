@@ -272,19 +272,24 @@ func (x *DeviceServiceInfo) GetLifetimeMs() int64 {
 
 // ServiceIdentityInfo is the identity of a service on one host.
 type ServiceIdentityInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	HostId        string                 `protobuf:"bytes,2,opt,name=host_id,json=hostId,proto3" json:"host_id,omitempty"`
-	HostName      string                 `protobuf:"bytes,3,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
-	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"` // the full name in the overlay (the certificate)
-	Ip4           string                 `protobuf:"bytes,5,opt,name=ip4,proto3" json:"ip4,omitempty"`
-	Ip6           string                 `protobuf:"bytes,6,opt,name=ip6,proto3" json:"ip6,omitempty"`
-	Key           bool                   `protobuf:"varint,7,opt,name=key,proto3" json:"key,omitempty"`         // the host recorded the key of the identity
-	Runs          bool                   `protobuf:"varint,8,opt,name=runs,proto3" json:"runs,omitempty"`       // the identity is a host of the policy now (its host, the gate, the state and the offer permit it)
-	Capable       bool                   `protobuf:"varint,9,opt,name=capable,proto3" json:"capable,omitempty"` // the agent of the host reports device/service-proxy
-	HostState     string                 `protobuf:"bytes,10,opt,name=host_state,json=hostState,proto3" json:"host_state,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	HostId    string                 `protobuf:"bytes,2,opt,name=host_id,json=hostId,proto3" json:"host_id,omitempty"`
+	HostName  string                 `protobuf:"bytes,3,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
+	Name      string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"` // the full name in the overlay (the certificate)
+	Ip4       string                 `protobuf:"bytes,5,opt,name=ip4,proto3" json:"ip4,omitempty"`
+	Ip6       string                 `protobuf:"bytes,6,opt,name=ip6,proto3" json:"ip6,omitempty"`
+	Key       bool                   `protobuf:"varint,7,opt,name=key,proto3" json:"key,omitempty"`         // the host recorded the key of the identity
+	Runs      bool                   `protobuf:"varint,8,opt,name=runs,proto3" json:"runs,omitempty"`       // the identity is a host of the policy now (its host, the gate, the state and the offer permit it)
+	Capable   bool                   `protobuf:"varint,9,opt,name=capable,proto3" json:"capable,omitempty"` // the agent of the host reports device/service-proxy
+	HostState string                 `protobuf:"bytes,10,opt,name=host_state,json=hostState,proto3" json:"host_state,omitempty"`
+	// S-430 (SR-2026-12-18): the state of the proxy that the host reported (runs, starts, fails, stopped; empty: not
+	// reported, for example an agent before 0.52), why it does not run, and the time of the report of the host.
+	ProxyState      string `protobuf:"bytes,11,opt,name=proxy_state,json=proxyState,proto3" json:"proxy_state,omitempty"`
+	ProxyReason     string `protobuf:"bytes,12,opt,name=proxy_reason,json=proxyReason,proto3" json:"proxy_reason,omitempty"`
+	ProxyReportedMs int64  `protobuf:"varint,13,opt,name=proxy_reported_ms,json=proxyReportedMs,proto3" json:"proxy_reported_ms,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ServiceIdentityInfo) Reset() {
@@ -385,6 +390,27 @@ func (x *ServiceIdentityInfo) GetHostState() string {
 		return x.HostState
 	}
 	return ""
+}
+
+func (x *ServiceIdentityInfo) GetProxyState() string {
+	if x != nil {
+		return x.ProxyState
+	}
+	return ""
+}
+
+func (x *ServiceIdentityInfo) GetProxyReason() string {
+	if x != nil {
+		return x.ProxyReason
+	}
+	return ""
+}
+
+func (x *ServiceIdentityInfo) GetProxyReportedMs() int64 {
+	if x != nil {
+		return x.ProxyReportedMs
+	}
+	return 0
 }
 
 // ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).
@@ -633,22 +659,29 @@ func (x *ListWireGuardResponse) GetOffered() []*WireGuardOffered {
 }
 
 type WireGuardBridgeInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	HostId        string                 `protobuf:"bytes,3,opt,name=host_id,json=hostId,proto3" json:"host_id,omitempty"`
-	HostName      string                 `protobuf:"bytes,4,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
-	ServerNode    bool                   `protobuf:"varint,5,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
-	Endpoint      string                 `protobuf:"bytes,6,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	Pool4         string                 `protobuf:"bytes,7,opt,name=pool4,proto3" json:"pool4,omitempty"`
-	Pool6         string                 `protobuf:"bytes,8,opt,name=pool6,proto3" json:"pool6,omitempty"`
-	PublicKey     string                 `protobuf:"bytes,9,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"` // empty: the host did not record its keys yet
-	KeysMs        int64                  `protobuf:"varint,10,opt,name=keys_ms,json=keysMs,proto3" json:"keys_ms,omitempty"`
-	DnsForward    bool                   `protobuf:"varint,11,opt,name=dns_forward,json=dnsForward,proto3" json:"dns_forward,omitempty"`
-	HostState     string                 `protobuf:"bytes,12,opt,name=host_state,json=hostState,proto3" json:"host_state,omitempty"`
-	Peers         uint32                 `protobuf:"varint,13,opt,name=peers,proto3" json:"peers,omitempty"`                    // the active peers
-	Hosted        bool                   `protobuf:"varint,14,opt,name=hosted,proto3" json:"hosted,omitempty"`                  // the host reports the capability wireguard-bridge
-	RekeyMs       int64                  `protobuf:"varint,15,opt,name=rekey_ms,json=rekeyMs,proto3" json:"rekey_ms,omitempty"` // an admin asked for new keys at this time; the host did not record them yet (0: no)
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name       string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	HostId     string                 `protobuf:"bytes,3,opt,name=host_id,json=hostId,proto3" json:"host_id,omitempty"`
+	HostName   string                 `protobuf:"bytes,4,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
+	ServerNode bool                   `protobuf:"varint,5,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`
+	Endpoint   string                 `protobuf:"bytes,6,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	Pool4      string                 `protobuf:"bytes,7,opt,name=pool4,proto3" json:"pool4,omitempty"`
+	Pool6      string                 `protobuf:"bytes,8,opt,name=pool6,proto3" json:"pool6,omitempty"`
+	PublicKey  string                 `protobuf:"bytes,9,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"` // empty: the host did not record its keys yet
+	KeysMs     int64                  `protobuf:"varint,10,opt,name=keys_ms,json=keysMs,proto3" json:"keys_ms,omitempty"`
+	DnsForward bool                   `protobuf:"varint,11,opt,name=dns_forward,json=dnsForward,proto3" json:"dns_forward,omitempty"`
+	HostState  string                 `protobuf:"bytes,12,opt,name=host_state,json=hostState,proto3" json:"host_state,omitempty"`
+	Peers      uint32                 `protobuf:"varint,13,opt,name=peers,proto3" json:"peers,omitempty"`                    // the active peers
+	Hosted     bool                   `protobuf:"varint,14,opt,name=hosted,proto3" json:"hosted,omitempty"`                  // the host reports the capability wireguard-bridge
+	RekeyMs    int64                  `protobuf:"varint,15,opt,name=rekey_ms,json=rekeyMs,proto3" json:"rekey_ms,omitempty"` // an admin asked for new keys at this time; the host did not record them yet (0: no)
+	// S-430 (SR-2026-12-18): the state of the bridge that its device reported (runs, starts, fails, stopped; empty: not
+	// reported: an agent before 0.52, or a bridge on a server node, which has it in its metrics), why it does not run,
+	// the time of the report, and the newest handshake of a peer that the host reported (0: none).
+	RunState      string `protobuf:"bytes,16,opt,name=run_state,json=runState,proto3" json:"run_state,omitempty"`
+	RunReason     string `protobuf:"bytes,17,opt,name=run_reason,json=runReason,proto3" json:"run_reason,omitempty"`
+	RunReportedMs int64  `protobuf:"varint,18,opt,name=run_reported_ms,json=runReportedMs,proto3" json:"run_reported_ms,omitempty"`
+	LastContactMs int64  `protobuf:"varint,19,opt,name=last_contact_ms,json=lastContactMs,proto3" json:"last_contact_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -784,6 +817,34 @@ func (x *WireGuardBridgeInfo) GetHosted() bool {
 func (x *WireGuardBridgeInfo) GetRekeyMs() int64 {
 	if x != nil {
 		return x.RekeyMs
+	}
+	return 0
+}
+
+func (x *WireGuardBridgeInfo) GetRunState() string {
+	if x != nil {
+		return x.RunState
+	}
+	return ""
+}
+
+func (x *WireGuardBridgeInfo) GetRunReason() string {
+	if x != nil {
+		return x.RunReason
+	}
+	return ""
+}
+
+func (x *WireGuardBridgeInfo) GetRunReportedMs() int64 {
+	if x != nil {
+		return x.RunReportedMs
+	}
+	return 0
+}
+
+func (x *WireGuardBridgeInfo) GetLastContactMs() int64 {
+	if x != nil {
+		return x.LastContactMs
 	}
 	return 0
 }
@@ -8994,7 +9055,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"identities\x12\x10\n" +
 	"\x03own\x18\f \x01(\bR\x03own\x12\x1f\n" +
 	"\vlifetime_ms\x18\r \x01(\x03R\n" +
-	"lifetimeMs\"\xf2\x01\n" +
+	"lifetimeMs\"\xe2\x02\n" +
 	"\x13ServiceIdentityInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12\x1b\n" +
@@ -9007,7 +9068,11 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\acapable\x18\t \x01(\bR\acapable\x12\x1d\n" +
 	"\n" +
 	"host_state\x18\n" +
-	" \x01(\tR\thostState\"\x89\x02\n" +
+	" \x01(\tR\thostState\x12\x1f\n" +
+	"\vproxy_state\x18\v \x01(\tR\n" +
+	"proxyState\x12!\n" +
+	"\fproxy_reason\x18\f \x01(\tR\vproxyReason\x12*\n" +
+	"\x11proxy_reported_ms\x18\r \x01(\x03R\x0fproxyReportedMs\"\x89\x02\n" +
 	"\x10ServiceOfferInfo\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
@@ -9031,7 +9096,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\abridges\x18\x05 \x03(\v2%.magrathea.api.v1.WireGuardBridgeInfoR\abridges\x12<\n" +
 	"\x06offers\x18\x06 \x03(\v2$.magrathea.api.v1.WireGuardOfferInfoR\x06offers\x129\n" +
 	"\x05peers\x18\a \x03(\v2#.magrathea.api.v1.WireGuardPeerInfoR\x05peers\x12<\n" +
-	"\aoffered\x18\b \x03(\v2\".magrathea.api.v1.WireGuardOfferedR\aoffered\"\x99\x03\n" +
+	"\aoffered\x18\b \x03(\v2\".magrathea.api.v1.WireGuardOfferedR\aoffered\"\xa5\x04\n" +
 	"\x13WireGuardBridgeInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x17\n" +
@@ -9052,7 +9117,12 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"host_state\x18\f \x01(\tR\thostState\x12\x14\n" +
 	"\x05peers\x18\r \x01(\rR\x05peers\x12\x16\n" +
 	"\x06hosted\x18\x0e \x01(\bR\x06hosted\x12\x19\n" +
-	"\brekey_ms\x18\x0f \x01(\x03R\arekeyMs\"\xc1\x01\n" +
+	"\brekey_ms\x18\x0f \x01(\x03R\arekeyMs\x12\x1b\n" +
+	"\trun_state\x18\x10 \x01(\tR\brunState\x12\x1d\n" +
+	"\n" +
+	"run_reason\x18\x11 \x01(\tR\trunReason\x12&\n" +
+	"\x0frun_reported_ms\x18\x12 \x01(\x03R\rrunReportedMs\x12&\n" +
+	"\x0flast_contact_ms\x18\x13 \x01(\x03R\rlastContactMs\"\xc1\x01\n" +
 	"\x12WireGuardOfferInfo\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +

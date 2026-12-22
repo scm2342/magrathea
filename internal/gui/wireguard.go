@@ -107,15 +107,7 @@ func (s *Server) wireguardData(r *http.Request, d *pageData) *wireguardView {
 			if b.GetServerNode() {
 				host = "server node " + b.GetHostName()
 			}
-			state := "active"
-			switch {
-			case !b.GetHosted():
-				state = "stopped: the host can not run a bridge"
-			case b.GetPublicKey() == "":
-				state = "waiting for the keys of the host"
-			case b.GetRekeyMs() != 0:
-				state = "active, new keys asked"
-			}
+			state := admin.WireGuardBridgeState(b) // S-430: with the state that the host reports
 			p.Rows = append(p.Rows, wgBridgeRow{ID: b.GetId(), Name: b.GetName(), Host: host, Endpoint: b.GetEndpoint(),
 				Pools: b.GetPool4() + ", " + b.GetPool6(), State: state, DNSForward: b.GetDnsForward(), Peers: b.GetPeers(),
 				Key: b.GetPublicKey()})

@@ -130,6 +130,11 @@ message ServiceIdentityInfo {
   bool runs = 8; // the identity is a host of the policy now (its host, the gate, the state and the offer permit it)
   bool capable = 9; // the agent of the host reports device/service-proxy
   string host_state = 10;
+  // S-430 (SR-2026-12-18): the state of the proxy that the host reported (runs, starts, fails, stopped; empty: not
+  // reported, for example an agent before 0.52), why it does not run, and the time of the report of the host.
+  string proxy_state = 11;
+  string proxy_reason = 12;
+  int64 proxy_reported_ms = 13;
 }
 
 // ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).
@@ -174,6 +179,13 @@ message WireGuardBridgeInfo {
   uint32 peers = 13; // the active peers
   bool hosted = 14; // the host reports the capability wireguard-bridge
   int64 rekey_ms = 15; // an admin asked for new keys at this time; the host did not record them yet (0: no)
+  // S-430 (SR-2026-12-18): the state of the bridge that its device reported (runs, starts, fails, stopped; empty: not
+  // reported: an agent before 0.52, or a bridge on a server node, which has it in its metrics), why it does not run,
+  // the time of the report, and the newest handshake of a peer that the host reported (0: none).
+  string run_state = 16;
+  string run_reason = 17;
+  int64 run_reported_ms = 18;
+  int64 last_contact_ms = 19;
 }
 
 message WireGuardOfferInfo {

@@ -85,6 +85,14 @@ type WireGuardBridge struct {
 	RekeyAsked string `json:"rekey_asked,omitempty"`
 	DNSForward bool   `json:"dns_forward"`
 	Peers      uint32 `json:"active_peers"`
+	// S-430: the state that the host of the bridge reports (runs, starts, fails, stopped, unknown; empty: not reported,
+	// for example a bridge on a server node), why it does not run, the time of the report, the newest handshake of a
+	// peer, and the summary of the lists.
+	RunState    string `json:"run_state,omitempty"`
+	RunReason   string `json:"run_reason,omitempty"`
+	RunReported string `json:"run_reported,omitempty"`
+	LastContact string `json:"last_handshake,omitempty"`
+	Summary     string `json:"summary"`
 }
 
 // WireGuardOffer is an offer of list_wireguard.
@@ -142,7 +150,9 @@ func (t *tools) listWireGuard(ctx context.Context, _ struct{}) (WireGuardList, e
 		out.Bridges = append(out.Bridges, WireGuardBridge{Name: b.GetName(), Host: b.GetHostName(),
 			ServerNode: b.GetServerNode(), HostState: b.GetHostState(), Hosted: b.GetHosted(), Endpoint: b.GetEndpoint(),
 			Pool4: b.GetPool4(), Pool6: b.GetPool6(), PublicKey: b.GetPublicKey(), KeysAt: ms(b.GetKeysMs()),
-			RekeyAsked: ms(b.GetRekeyMs()), DNSForward: b.GetDnsForward(), Peers: b.GetPeers()})
+			RekeyAsked: ms(b.GetRekeyMs()), DNSForward: b.GetDnsForward(), Peers: b.GetPeers(),
+			RunState: b.GetRunState(), RunReason: b.GetRunReason(), RunReported: ms(b.GetRunReportedMs()),
+			LastContact: ms(b.GetLastContactMs()), Summary: admin.WireGuardBridgeState(b)})
 	}
 	for _, o := range v.GetOffers() {
 		out.Offers = append(out.Offers, WireGuardOffer{Target: o.GetTargetKind() + " " + o.GetTargetName(),

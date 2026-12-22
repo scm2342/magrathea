@@ -146,6 +146,15 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 		if err := irows.Err(); err != nil {
 			return nil, err
 		}
+		for _, id := range sv.Identities { // S-430: the state of the proxy that the host reported
+			h, err := loadHostRuns(ctx, q, id.HostId)
+			if err != nil {
+				return nil, err
+			}
+			if r, st, reason := h.state(runKindService, id.Id, s.cfg.Now()); r != nil {
+				id.ProxyState, id.ProxyReason, id.ProxyReportedMs = st, reason, h.reportedMs
+			}
+		}
 	}
 
 	orows, err := q.QueryContext(ctx, `SELECT o.target_kind, o.target_id, coalesce(p.name, g.name, ''), o.own, o.max,

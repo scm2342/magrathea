@@ -65,6 +65,7 @@ import (
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"github.com/scm2342/magrathea/internal/tracing"
+	"github.com/scm2342/magrathea/internal/wgbridge"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
 	"golang.org/x/crypto/curve25519"
@@ -446,9 +447,11 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(), Guarded: nw != nil && nw.guarded,
 		OidcPublicOnly: nw != nil && nw.oidcPublicOnly,
 		BackupSpool:    nw.spool(),
-		SignerState:    signerState(rt.keys),
-		KeyProtection:  keyProtection(rt.keys),
-		Fresh:          func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
+		// S-430: the state of the bridges of this node in its metrics.
+		BridgeStatusDir: cmp.Or(rt.bridges.statusDir, wgbridge.ServerStatusDir),
+		SignerState:     signerState(rt.keys),
+		KeyProtection:   keyProtection(rt.keys),
+		Fresh:           func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
 				return false

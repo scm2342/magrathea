@@ -80,8 +80,9 @@ func servicesSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
+		status, _, _ := strings.Cut(os.Getenv("RUNTIME_DIRECTORY"), ":") // S-430: the state of each proxy
 		err = runner.Supervise(ctx, runner.SuperviseOptions{DataDir: *dir, ConfigDir: filepath.Join(*dir, "current"),
-			KeysDir: filepath.Join(*dir, devservice.KeysDir), WrapKey: wrap, Exe: exe, RunArgs: args,
+			KeysDir: filepath.Join(*dir, devservice.KeysDir), StatusDir: status, WrapKey: wrap, Exe: exe, RunArgs: args,
 			Log: nebularun.NewLogger(x.stdout)})
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services supervise:", err)
