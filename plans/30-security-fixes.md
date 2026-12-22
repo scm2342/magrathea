@@ -3237,30 +3237,48 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   can give a connected network inside a forced route (for example a DHCP `/9` inside `10.0.0.0/8`), and that part
   leaves the tunnel. Linux keeps a forced route in the tunnel. The rule itself is the decision of question 534.
   Fix: no exclusion inside a route of `routes.forced`. Tests: `mobile/vpn_test.go`.
-- [ ] S-474 (medium, P-DOC; D-01, E-03, B-06): the recipe "a backend without code for the check" in
+- [x] S-474 (medium, P-DOC; D-01, E-03, B-06): the recipe "a backend without code for the check" in
   `doc/admin/service-identity.md` uses the group `magrathea-services`, but the unit runs with `Group=magrathea` and
   without that supplementary group: the supervisor can not open the socket, and an admin opens it for all. Fix:
-  `SupplementaryGroups=magrathea-services` in the unit and in `nix/module.nix` (or a recipe that works), and a test
-  of the recipe in the VM test. Tests: the VM test `device-services`.
+  `SupplementaryGroups=magrathea-services` in the unit and in `nix/module.nix` (or a recipe that works), and a test of
+  the recipe in the VM test. Tests: the VM test `device-services`. Done: `SupplementaryGroups=magrathea-services` in the
+  unit (contrib and `nix/module.nix`; the group owns no file of Magrathea, and the proxies can not open a unix socket,
+  S-466). The VM test runs the recipe exactly as the page: the line of tmpfiles.d, the socket unit (`0660`, the group
+  `magrathea-services`), a backend without the check of the uid as the user `myapp`; the caller gets its identity, and
+  the user nobody can not open the socket. The run found one more trap: a new `listen(2)` of the application on the
+  socket of systemd makes the application the listener (`SO_PEERCRED`), and the supervisor refuses it; the page says it.
+  The wait of the subtest "two users" now waits for the groups (a race with the new certificate). Tests:
+  `TestServicesUnitGroup`, the VM test `device-services`.
 - [x] S-475 (low, P-A, A7b; A-03): the bucket `requests` of S-465 is checked before the kind of the request, so it
   also refuses a stop and a removal (S-434: the safe direction is never refused). Fix: a stop and a removal do not use
   the bucket. Tests: server.
   Done: a stop and a removal use their own bucket `requestsSafe` (the same values, the limit `request_stop` of
   `magrathea_rate_limited_total`): each request is an entry of the log, so they keep a limit, but other requests do
   not use it. `doc/admin/services.md` says it.
-- [ ] S-476 (low, P-A; D-02, E-04): `serviceid.Listen` sets no mode of the socket; with the umask 022 the supervisor
-  can not connect. Fix: `Listen` sets the mode 0666 (the peer check protects) or documents the mode. Tests: pkg.
-- [ ] S-477 (low, P-A; B-07, E-05): `serviceid.Conn` clears a read deadline that the application set before the first
-  read. Fix: keep the deadline of the application. Tests: pkg.
-- [ ] S-478 (low, P-DOC; B-08): when root sets a backend on a device of a user, the owner is the joined user, not
-  root. Fix: the documentation says it, or root can give the owner. Tests: agent.
+- [x] S-476 (low, P-A; D-02, E-04): `serviceid.Listen` sets no mode of the socket; with the umask 022 the supervisor
+  can not connect. Fix: `Listen` sets the mode 0666 (the peer check protects) or documents the mode. Tests: pkg. Done:
+  `Listen` sets the mode 0666 after the bind (the check of the uid in `Accept` is the control); the Go section of
+  `doc/admin/service-identity.md` says it, and that the directory must let `magrathea-services` through. Tests:
+  `TestListenMode` (umask 022).
+- [x] S-477 (low, P-A; B-07, E-05): `serviceid.Conn` clears a read deadline that the application set before the first
+  read. Fix: keep the deadline of the application. Tests: pkg. Done: `Conn` has its own `SetDeadline` and
+  `SetReadDeadline`; the read of the header uses the earlier one of its time limit and the deadline of the application,
+  and sets the deadline of the application again after the header. Tests: `TestDeadlineKept`.
+- [x] S-478 (low, P-DOC; B-08): when root sets a backend on a device of a user, the owner is the joined user, not root.
+  Fix: the documentation says it, or root can give the owner. Tests: agent. Done: the documentation
+  (`doc/admin/services.md`, `doc/admin/service-identity.md`) says the rule of the code: the user who joined the host
+  through the agent socket (not root), on each device and also when root sets the backend; else the caller. A socket of
+  systemd works on a host that root joined. No new option for the owner (it would need all frontends). Tests:
+  `TestServiceUnixBackend` (root on a host that the user 4242 joined records 4242).
 - [x] S-479 (low, P-C; C-04): `PublishService` checks the path of a `unix:` backend before the consent: a caller with
   only the action `use` learns whether a path exists. Fix: the consent first. Tests: agent. Done: `PublishService`
   asks for the action `service` before `hostBackend` when a backend is `unix:` (the later consent then has the grant;
   one question). Tests: `TestServiceUnixBackend` (only `use`: permission denied, and the check of the path does not
   run).
-- [ ] S-480 (low, P-DOC; C-05): the local web GUI sets a `unix:` backend without the note on the check of the uid that
-  the CLI prints. Fix: the same note. Tests: gui.
+- [x] S-480 (low, P-DOC; C-05): the local web GUI sets a `unix:` backend without the note on the check of the uid that
+  the CLI prints. Fix: the same note. Tests: gui. Done: the notice after a `unix:` backend has the note of the CLI
+  (the user `magrathea-services`, the recorded owner), and the text of the page says that the backend must admit only
+  that user. Tests: `TestLocalServicesPage`.
 - [x] S-481 (low, P-SUPPLY, A10; D-03): `release all` takes a remote tag with the same name as pushed without a
   comparison of the tag object, and then publishes the signed files on it. Fix: compare the object of the remote tag
   with the local one, stop on a difference. Tests: `release-tool-rules`. Done: `remote_tag_rule` (`release
