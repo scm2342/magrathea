@@ -3236,8 +3236,10 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   check-remote-tag <remote> <tag>`: absent, same, or a stop) before the push of `release all` and before `gh release
   create` of `release publish`; the check tests a tag of another commit, another tag object of the same commit and a
   remote that does not answer; release/README.md steps 3 and 5.
-- [ ] S-482 (low, P-OPS; D-04): after a failed signature of the GPG repositories, a second `release all` can not
-  continue. Fix: the step can run again. Tests: `release-tool-rules`.
+- [x] S-482 (low, P-OPS; D-04): after a failed signature of the GPG repositories, a second `release all` can not
+  continue. Fix: the step can run again. Tests: `release-tool-rules`. Done: `signed_rule` (`release check-signed
+  <tag>`) needs `SHA256SUMS.minisig` and the GPG signatures `InRelease`, `Release.gpg`, `repomd.xml.asc`;
+  `release sign` signs the repositories in `dist/.repo-<tag>.tmp` and renames it at the end; release/README.md.
 - [ ] S-483 (low, P-C; D-05): `dotenv_if_exists .env` in `.envrc` loads each value of the file into the shell of the
   devshell (also into each tool that runs there). Fix: `.env` has only paths and names, no passphrases; the release
   tool reads it itself; `release/env.example` and `release/README.md` say it. Tests: `release-tool-rules`.

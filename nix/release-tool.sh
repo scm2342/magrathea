@@ -424,10 +424,24 @@ cmd_sign() {
 
   # Question 444: the apt and dnf repositories of the packages, signed with the GPG key (beside dist/<tag>/).
   echo "release: sign the package repositories (the password of the GPG key)"
+  # S-482: in a temporary directory, renamed at the end: dist/repo-<tag> exists only with its signatures, so that
+  # release all signs again after a failure (a wrong password).
   rdir="dist/repo-$tag"
-  rm -rf "$rdir" && cp -r "$repo" "$rdir" && chmod -R u+w "$rdir"
-  repo_rule "$rdir" "$out"
-  GNUPGHOME=$gh GPG_TTY=$(tty 2>/dev/null || true) magrathea-repo-sign "$rdir" "$repokey"
+  local rtmp="dist/.repo-$tag.tmp"
+  rm -rf "$rdir" "$rtmp" && cp -r "$repo" "$rtmp" && chmod -R u+w "$rtmp"
+  repo_rule "$rtmp" "$out"
+  GNUPGHOME=$gh GPG_TTY=$(tty 2>/dev/null || true) magrathea-repo-sign "$rtmp" "$repokey"
+  mv "$rtmp" "$rdir"
+}
+
+# signed_rule <tag> (S-482): the release of the tag is signed already when dist/<tag>/ has the minisign signature of
+# SHA256SUMS and dist/repo-<tag>/ has the GPG signatures of the repositories (the last products of release sign).
+signed_rule() {
+  local tag=$1 r="dist/repo-$1" f
+  for f in "dist/$tag/SHA256SUMS.minisig" "$r/apt/dists/stable/InRelease" "$r/apt/dists/stable/Release.gpg" \
+    "$r/rpm/repodata/repomd.xml.asc"; do
+    [ -f "$f" ] || return 1
+  done
 }
 
 cmd_notes() {
@@ -748,7 +762,7 @@ cmd_all() {
   fi
   verify_tag "$tag"
   # 2. The signed files.
-  if [ -f "dist/$tag/SHA256SUMS.minisig" ] && [ -d "dist/repo-$tag" ]; then
+  if signed_rule "$tag"; then
     echo "release: dist/$tag is signed already (remove dist/$tag and dist/repo-$tag to sign again)"
   else
     cmd_sign "$RELEASE_MINISIGN_KEY" "$RELEASE_APK_KEYSTORE" "$RELEASE_GPG_HOME" "$tag"
@@ -836,6 +850,11 @@ check-absent)
 check-repo-key)
   [ $# -eq 3 ] || usage
   repo_key_rule "$@"
+  ;;
+# The rule of S-482 (the check release-tool-rules): check-signed <tag> (in the directory of dist/).
+check-signed)
+  [ $# -eq 1 ] || usage
+  signed_rule "$1"
   ;;
 # The rule of S-481 (the check release-tool-rules): check-remote-tag <remote> <tag>.
 check-remote-tag)

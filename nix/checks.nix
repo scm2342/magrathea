@@ -1010,6 +1010,23 @@
             if (cd work && ${tool}/bin/release check-remote-tag "file://$PWD/../does-not-exist" v9.9.9 2>/dev/null); then
               echo "accepted a remote that does not answer"; exit 1
             fi
+            # S-482 (SR-2026-12-22): "signed already" in release all needs the last products of release sign: the
+            # minisign signature and the GPG signatures of the repositories. After a failed GPG signature the step
+            # runs again; release sign signs the repositories in a temporary directory and renames it at the end.
+            mkdir -p s/dist/v1.2.3 s/dist/repo-v1.2.3/apt/dists/stable s/dist/repo-v1.2.3/rpm/repodata
+            signed() { (cd s && ${tool}/bin/release check-signed v1.2.3); }
+            if signed 2>/dev/null; then echo "signed without SHA256SUMS.minisig"; exit 1; fi
+            touch s/dist/v1.2.3/SHA256SUMS.minisig
+            if signed 2>/dev/null; then echo "signed without the signatures of the repositories"; exit 1; fi
+            touch s/dist/repo-v1.2.3/apt/dists/stable/InRelease s/dist/repo-v1.2.3/apt/dists/stable/Release.gpg
+            if signed 2>/dev/null; then echo "signed without repomd.xml.asc"; exit 1; fi
+            touch s/dist/repo-v1.2.3/rpm/repodata/repomd.xml.asc
+            signed || { echo "refused a complete signed release"; exit 1; }
+            awk '/^cmd_all\(\)/ { p = 1 } p && /signed_rule / { r = 1 } p && /^}/ { exit } END { if (!r) { print "cmd_all: no signed_rule"; exit 1 } }' \
+              ${./release-tool.sh}
+            awk '/^cmd_sign\(\)/ { p = 1 } p && /magrathea-repo-sign "\$rtmp"/ { s = NR } p && /mv "\$rtmp" "\$rdir"/ { m = NR }
+              p && /^}/ { exit } END { if (!s || !m || s > m) { print "cmd_sign: the repositories are not signed in a temporary directory"; exit 1 } }' \
+              ${./release-tool.sh}
             # cmd_all and cmd_publish use the rule before the push and before gh release create.
             awk '/^cmd_all\(\)/ { p = 1 } p && /remote_tag_rule / && !r { r = NR } p && /git push "\$remote"/ { g = NR }
               p && /^}/ { exit } END { if (!r || !g || r > g) { print "cmd_all: no remote_tag_rule before the push"; exit 1 } }' \

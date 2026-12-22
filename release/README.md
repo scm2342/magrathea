@@ -183,8 +183,11 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
 1. The signed tag (`git tag -s <tag> <commit> -F .cache/tag-<tag>.txt`; the default commit is `HEAD`). The message
    is the summary of the release; the agent of the release writes it into `.cache/tag-<tag>.txt`. The tool shows the
    commit and the message and asks first. `VERSION` of the commit must be the version of the tag.
-2. `release sign` with the keys of the configuration (not when `dist/<tag>/SHA256SUMS.minisig` and
-   `dist/repo-<tag>/` exist: remove them to sign again).
+2. `release sign` with the keys of the configuration. Not when `dist/<tag>/SHA256SUMS.minisig` and the GPG
+   signatures of `dist/repo-<tag>/` (`InRelease`, `Release.gpg`, `repomd.xml.asc`) exist: remove `dist/<tag>/` and
+   `dist/repo-<tag>/` to sign again. `release sign` signs the repositories in a temporary directory and renames it
+   to `dist/repo-<tag>/` only after the signature: after a failure (for example a wrong password of the GPG key), the
+   next run signs again (S-482).
 3. The push of the tag, and of `main` when `main` has the tag, to the remote `github` (after a question; the
    pre-push hook runs `check`). Not when the remote has the tag and `main` already. A tag of the same name on the
    remote must be the local tag (the same tag object); else the tool stops, as `git push` does.
