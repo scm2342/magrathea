@@ -142,9 +142,12 @@ func (s *Server) localServicesPost(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad form", http.StatusBadRequest)
 			return
 		}
-		req = &localv1.SetServiceBackendRequest{Name: name, Port: uint32(port),
-			Backend: strings.TrimSpace(r.PostFormValue("backend"))}
+		backend := strings.TrimSpace(r.PostFormValue("backend"))
+		req = &localv1.SetServiceBackendRequest{Name: name, Port: uint32(port), Backend: backend}
 		done = fmt.Sprintf("The backend of port %d of %s is set", port, name)
+		if devservice.IsUnix(backend) {
+			done += unixBackendNote
+		}
 	case "allow":
 		ar, err := devservice.AllowRequest(false, r.PostFormValue("ports"), r.PostFormValue("to"),
 			strings.TrimSpace(r.PostFormValue("until")), s.o.Now())
@@ -180,6 +183,12 @@ func (s *Server) localServicesPost(w http.ResponseWriter, r *http.Request) {
 	}
 	redirect(w, r, page, done+".")
 }
+
+// unixBackendNote is the note of the CLI for a backend on a unix socket (S-480, SR-2026-12-22): the backend gets a
+// header with the identity of the caller, and it must check the sender.
+const unixBackendNote = ". The backend gets the PROXY protocol header with the identity of the caller: it must " +
+	"admit only connections of the user magrathea-services (id -u magrathea-services), and the listener of the " +
+	"socket must be the recorded owner"
 
 // stateWords adds the state of an answer: pending (it waits for an approver) or the end.
 func stateWords(done, state string, endMs int64) string {

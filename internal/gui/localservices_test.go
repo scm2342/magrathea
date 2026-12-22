@@ -95,6 +95,16 @@ func TestLocalServicesPage(t *testing.T) {
 			t.Errorf("no call %q in %q", c.call, e.f.calls)
 		}
 	}
+	// S-480 (SR-2026-12-22): a unix socket backend gets the note of the CLI on the check of the uid.
+	loc := e.req("POST", "/device/services", url.Values{"action": {"backend"}, "name": {"dev"}, "port": {"3000"},
+		"backend": {"unix:/run/x/magrathea.sock"}}, nil).Header().Get("Location")
+	if note, _ := url.QueryUnescape(loc); !strings.Contains(note, "magrathea-services") ||
+		!strings.Contains(note, "recorded owner") {
+		t.Errorf("no note on the check of the uid: %s", note)
+	}
+	if body := e.req("GET", "/device/services", nil, nil).Body.String(); !strings.Contains(body, "magrathea-services") {
+		t.Error("the page does not name the check of the uid for a unix socket backend")
+	}
 	n := len(e.f.calls)
 	for _, bad := range []url.Values{{"action": {"publish"}, "name": {"api"}, "ports": {"8080"}},
 		{"action": {"allow"}, "ports": {"1-65535"}, "to": {"own"}, "until": {"7d"}}, // all ports: the agent refuses
