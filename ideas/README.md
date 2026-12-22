@@ -60,7 +60,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0054](0054-services-of-a-device-without-kubernetes.md) | Services of a device without Kubernetes (servers and devices of users) | Promoted to plan 61 / ADR-0093 (release 0.51) | ADR-0009, ADR-0014, ADR-0020, ADR-0052, ADR-0077, ADR-0085, ADR-0090, ADR-0091, ADR-0093 |
 | [IDEA-0055](0055-x509-client-certificates-for-services.md) | X.509 certificates for the services behind Magrathea (a client CA, client certificates) | New | ADR-0014, ADR-0026, ADR-0052, ADR-0085, ADR-0091, ADR-0092, ADR-0093 |
 | [IDEA-0056](0056-a-narrower-source-for-the-vm-tests.md) | A narrower source for the VM tests (`mobile/` and the documentation out of the binary of the VM tests) | Promoted to plan 14 (release 0.52) | ADR-0020, ADR-0032, ADR-0034 |
-| [IDEA-0057](0057-an-sdk-for-applications.md) | An SDK for applications (Go, then a C ABI): Dial and Listen in the overlay without TUN and root, the verified identity of the caller | New | ADR-0004, ADR-0007, ADR-0014, ADR-0026, ADR-0040, ADR-0052, ADR-0075, ADR-0085, ADR-0093 |
+| [IDEA-0057](0057-an-sdk-for-applications.md) | An SDK for applications (Go, then a C ABI): Dial and Listen in the overlay without TUN and root, the verified identity of the caller | Variant H promoted to plan 64 / ADR-0095 (release 0.52); variant E stays | ADR-0004, ADR-0007, ADR-0014, ADR-0026, ADR-0040, ADR-0052, ADR-0075, ADR-0085, ADR-0093, ADR-0095 |
 
 ## Rules (ADR-0031)
 

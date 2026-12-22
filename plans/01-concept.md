@@ -61,7 +61,9 @@ Rules for conflicts:
 
 - Magrathea does not replace the Nebula data plane. Magrathea configures Nebula and embeds it. It does not
   make a fork of Nebula.
-- Magrathea is not an identity provider. It has a full local user store, and OIDC is optional (ADR-0026).
+- Magrathea is not an identity provider for other services: it does not issue tokens, and it is not an OIDC
+  provider. It has a full local user store, and OIDC is optional (ADR-0026). It gives the identity of its users and
+  devices to the applications in its overlay (ADR-0095, plan 64).
 - Magrathea does not need a public web presence. The join link and `.well-known` are optional (ADR-0024).
 - Magrathea is not a multi-tenant SaaS. It is self-hosted. The data model permits more than one Nebula network for
   each cluster. v1 manages one network.

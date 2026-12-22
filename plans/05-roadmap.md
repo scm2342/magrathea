@@ -673,8 +673,8 @@ Not public yet, for friends and other early users, but set up as a public projec
     full check and the status.
 
 - [ ] Release 0.52 (the owner, 2026-12-22, question 536): the field finding of 2026-12-21 (plan 28 "Field
-  findings"), the diagnosis data (plan 11 §3), the backlog items S-430, S-442 and S-443 (plan 30) and a narrower
-  source for the VM tests (plan 14, IDEA-0056). The steps:
+  findings"), the diagnosis data (plan 11 §3), the backlog items S-430, S-442 and S-443 (plan 30) a narrower
+  source for the VM tests (plan 14, IDEA-0056) and the identity of the caller for a service (plan 64). The steps:
   - [ ] (a) Question 534 on Android: the app gives the connected networks of the underlay (`LinkProperties`) to the
     core; the core excludes each connected network that is more specific than a route of the VPN, and the app makes
     a new TUN when they change. An underlay DNS server in such a network goes on the underlay. Failing tests first
@@ -690,7 +690,9 @@ Not public yet, for friends and other early users, but set up as a public projec
     the host).
   - [ ] (e) IDEA-0056: `mobile/` out of the source of the binary of the VM tests, then the documentation out of the
     binary of the VM tests (plan 14).
-  - [ ] (f) The documentation, then a security round before the tag, then the full check and the status.
+  - [ ] (f) Plan 64 (ADR-0095, questions 537 to 541): the identity of the caller for the backend of a service. Its
+    steps are in plan 64 §13; first the security review of the design.
+  - [ ] (g) The documentation, then a security round before the tag, then the full check and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43

@@ -2081,4 +2081,22 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Decision (2026-12-22, the owner):** the recommendation: all five items, in release 0.52.
 536. ~~The content of release 0.52~~ (05): **Decision (2026-12-22, the owner):** questions 534 and 535; the backlog
      items S-430, S-442 and S-443 of plan 30; IDEA-0056 (a narrower source for the VM tests, promoted to plan 14);
-     a security round before the tag.
+     a security round before the tag. Added (2026-12-22, the owner, question 537): plan 64.
+
+#### The identity of the caller for a service (64; IDEA-0057; the owner, 2026-12-22)
+
+537. ~~The way of the SDK for services~~ (IDEA-0057, 64): E, the application embeds Nebula and an agent core; or H,
+     the host is connected and the proxy of plan 61 gives the identity. **Recommendation:** H; E stays an idea.
+     **Decision (2026-12-22, the owner):** H, in release 0.52 with a Go package that reads the identity
+     (`pkg/serviceid`) and a format page; E stays in IDEA-0057.
+538. ~~The non-goal "not an identity provider"~~ (01, 64 §2): **Recommendation:** "Magrathea gives the identity of its
+     users and devices to the applications in its overlay. It is not an identity provider for other services."
+     **Decision (2026-12-22, the owner):** the recommendation.
+539. ~~A backend on a unix socket~~ (64 §4): a loopback TCP backend can get a false header from each local process.
+     **Recommendation:** a backend `unix:<path>`; the identity goes only to such a backend, which checks the peer
+     credentials. **Decision (2026-12-22, the owner):** the recommendation.
+540. ~~Groups that change~~ (64 §6): **Recommendation:** the live identity of the generation; the proxy closes an open
+     connection whose identity changed. **Decision (2026-12-22, the owner):** the recommendation.
+541. ~~The source of the profile and of the live groups~~ (64 §6): **Recommendation:** a signed table in the
+     generation of the host of a service, no change of the certificates. **Decision (2026-12-22, the owner):** the
+     recommendation.

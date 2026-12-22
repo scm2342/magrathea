@@ -1,8 +1,9 @@
 # IDEA-0057: An SDK for applications (Go, then a C ABI)
 
-- Status: New
+- Status: Variant H promoted to plan 64 / ADR-0095 (release 0.52); variant E (the embedded SDK) stays here
 - Date: 2026-12-22
-- Related ADRs: ADR-0004 (makes the C ABI more difficult: it needs cgo; the Go SDK is not affected),
+- Related ADRs: ADR-0095 (variant H; makes variant E easier: the same identity format),
+  ADR-0004 (makes the C ABI more difficult: it needs cgo; the Go SDK is not affected),
   ADR-0040 (makes the Go SDK more difficult: Go ignores `replace` in a dependency, so a program that imports the SDK
   gets Nebula without the patch), ADR-0075 (makes it easier: a second Go module is a known pattern; the ADR is
   Proposed),
@@ -106,3 +107,17 @@ other services."
 - Related ideas: IDEA-0031 (the same Nebula in user space, for a program instead of the agent), IDEA-0053 (the
   identity of the client without a header), IDEA-0055 (the identity without X.509 for applications that embed the
   SDK).
+
+
+### Two variants (the owner, 2026-12-22, question 537)
+
+- **E, embedded:** the application contains Nebula in user space and an agent core (parts 1 to 5 above). The
+  application is its own host, with its own key, address and certificate; the host needs no agent. Useful where no
+  agent can be installed (a container without a sidecar, a PaaS, an application for other people). Costs: the key in
+  the memory of the application, a host for each instance, the feature gate for old SDK versions, the patch of
+  Nebula (the SDK must close the flows of a removed rule itself after each new configuration), a public API.
+- **H, the host is connected:** the agent and the proxy of plan 61 run on the host; a small library reads the
+  identity that the proxy gives. Promoted to plan 64 and ADR-0095 (release 0.52). ADR-0095 makes E easier: an
+  embedded SDK can give the same `Identity` of `pkg/serviceid`.
+- E stays here until a use case needs an application without an agent. It needs its own design and security review.
+
