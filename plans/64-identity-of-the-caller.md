@@ -218,10 +218,60 @@ Decided (the owner, 2026-12-22): 537 (variant H), 538 (the non-goal), 539 (only 
 ## 13. Steps (release 0.52)
 
 - [x] (a) The security review of the design (§11); ADR-0095 Accepted.
-- [ ] (b) The state and the compiler: the option `identity` of a service and of an offer, `identities.json`, the gate
-  `services/identity`; the frontends of the option.
-- [ ] (c) The backend `unix:` in the agent and the frontends of the host; the owner uid; the path checks.
-- [ ] (d) The supervisor connects and passes the descriptor; seccomp in the proxy; the TLV in the forwarder; the
-  confirmation by the certificate; the close after a change.
-- [ ] (e) `pkg/serviceid` and the format page.
-- [ ] (f) The VM test, the documentation, plan 39.
+- [x] (b) The state and the compiler: the option `identity` of a service and of an offer, `identities.json`, the gate
+  `services/identity`; the frontends of the option. Done: migration 83 (the columns `identity` of `services` and
+  `service_offers`), the gate in `otherFeatures`, the host capability `device/service-identity`, the rows in
+  `ServiceConfig.callers`, the flag `-identity` (CLI, and the TUI through its palette), the web GUI, MCP reads it, the
+  network document.
+- [x] (c) The backend `unix:` in the agent and the frontends of the host; the owner uid; the path checks. Done:
+  `internal/devservice/unix.go`, `unixdirs_unix.go`; the agent (`hostBackend`), `services backend`, `services list`
+  and the local web GUI.
+- [x] (d) The supervisor connects and passes the descriptor; seccomp in the proxy; the TLV in the forwarder; the
+  confirmation by the certificate; the close after a change. Done: `runner/backend_linux.go`,
+  `runner/seccomp_linux.go`, `devservice/identity.go`, the forwarder of `internal/overlayproxy`.
+- [x] (e) `pkg/serviceid` and the format page. Done: `pkg/serviceid` with the fuzz target `FuzzReadHeader`;
+  `doc/admin/service-identity.md`.
+- [ ] (f) The VM test, the documentation, plan 39. Done: `doc/admin/services.md`, the rows of §10 in plan 39. Open: the
+  extension of the VM test `device-services` (the device `bobpc` of bob, the backend `nix/tests/identity-backend.py`
+  on the host `other`). Its first checks pass (the kind `unknown`, no rows, the refused path); then the server nodes
+  put the new certificate of the service `ident` into the blocklist (`oldServiceCerts`: NotBefore plus
+  `ClockTolerance` is one second before `nebula_key_ms`), and the proxy loses its tunnels. The same symptom stopped
+  the unchanged subtest of the service `docs` once. The cause is not found yet.
+
+## 14. Technical defaults of the implementation
+
+Technical defaults, decided by the agent (steps b to f):
+
+- **The option of a service of a device** comes from its offer: the offer of the profile, or for a device of a user
+  the union of the offers of its groups (one offer with `identity` is sufficient, as `-approval none`). A service of
+  a device of a user without an offer with `identity` gets rows only for the devices of the same user (the audience
+  `own`, §7).
+- **The rows** go into the bundle only when the gate `services/identity` is recorded and the host reports the
+  capability `device/service-identity`. The audience groups are the groups of the rules of the service without a
+  CIDR, without `u:` and `mg:` groups. A source without a recorded Nebula public key gets no row. The rows are sorted
+  by the IPv4 address. A server node as a source has the kind `node` and the field `node`.
+- **`identities.json`** has a table for each running service (also without the option: the kind `unknown` needs the
+  network and the name). Without a table, the proxy ends the connection to a unix socket backend.
+- **`ServiceSpec.Identity`** is a pointer in `internal/admin`: a `put` without the flag keeps the value (MCP and the
+  older frontends do not reset it).
+- **The stored form** of a unix socket backend is `unix:<uid>:<path>` (the recorded owner); the frontends of the host
+  show `unix:<path>` and the owner. The owner is the user who joined the device when that uid is not 0, else the
+  caller of the agent.
+- **The path check** also refuses `/root` and `/var/tmp`. The agent accepts a socket that it can not see (a directory
+  that only the application and the supervisor open); the supervisor checks the path and the owner again at each
+  connect.
+- **The socket pair** between the supervisor and a proxy is `SOCK_SEQPACKET` on the descriptor 3; one request at a
+  time, a connect timeout of 5 seconds.
+- **seccomp** is only on amd64, arm64 and riscv64 (on 386, `socket` is a call of `socketcall`). On another
+  architecture the agent does not report the capability, refuses `unix:`, and the proxy runs without the filter. The
+  proxy refuses to start when the filter fails on these architectures. The filter returns `EACCES` for
+  `socket(AF_UNIX)` and `socketpair(AF_UNIX)`, also for the x32 calls.
+- **`pkg/serviceid`**: a server node has the field `node`; the writer uses `TCP4` or `TCP6` (an IPv4-mapped address
+  as IPv4), `0x00` when the addresses are not valid or of two families, and never `LOCAL`; the reader refuses an
+  IPv4-mapped address in `0x21`, a length after the first 16 bytes over 9435 bytes, an unknown field, data after
+  the JSON, a control character, a value that is not UTF-8, an empty or a double group. `Listen` reads the header at
+  the first `Read`, `RemoteAddr` or `From` (10 seconds), closes a connection of another uid in `Accept` without an
+  error, and is only on Linux.
+- **The VM test** uses a backend in Python (the format page for another language) on the host `other` (the rate
+  limit of the key and certificate requests of a host, 10 and one more each 6 minutes, delays a fourth service on
+  `web`); `pkg/serviceid` has its unit tests and the fuzz target.
