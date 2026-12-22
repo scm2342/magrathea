@@ -2,8 +2,10 @@ package serviceid
 
 import (
 	"errors"
+	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -81,5 +83,138 @@ func TestDeadlineKept(t *testing.T) {
 	start = time.Now()
 	if _, err := c2.Read(make([]byte, 1)); err == nil || time.Since(start) > 3*time.Second {
 		t.Fatalf("the read without a header after %v: %v", time.Since(start), err)
+	}
+}
+
+// listen makes a listener in a temporary folder (a short path: the limit of a unix socket path is 108 bytes).
+func listen(t *testing.T, uid int) (net.Listener, string) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "sid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s.sock")
+	l, err := Listen(path, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	return l, path
+}
+
+// TestListen: a peer with the uid of the proxy gets to the backend with its identity.
+func TestListen(t *testing.T) {
+	l, path := listen(t, os.Getuid())
+	go func() {
+		c, err := net.Dial("unix", path)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		h, _ := Header(src, dst, device())
+		_, _ = c.Write(append(h, "hello"...))
+		_, _ = io.Copy(io.Discard, c)
+	}()
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	id, err := From(c)
+	if err != nil || !id.Attributable() || id.Login != "anna" {
+		t.Fatalf("%+v, %v", id, err)
+	}
+	if a, ok := c.RemoteAddr().(*net.TCPAddr); !ok || a.AddrPort() != src {
+		t.Fatalf("the remote address %v", c.RemoteAddr())
+	}
+	buf := make([]byte, 5)
+	if _, err := io.ReadFull(c, buf); err != nil || string(buf) != "hello" {
+		t.Fatalf("%q, %v", buf, err)
+	}
+}
+
+// TestListenOtherUID: a peer with another uid is closed in Accept; it never gets to the backend.
+func TestListenOtherUID(t *testing.T) {
+	l, path := listen(t, os.Getuid()+1)
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, err := l.Accept()
+		if err == nil {
+			accepted <- c
+		}
+	}()
+	c, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h, _ := Header(src, dst, device())
+	_, _ = c.Write(h)
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if n, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the connection of another uid is open: %d, %v", n, err)
+	}
+	select {
+	case <-accepted:
+		t.Fatal("Accept returned the connection of another uid")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// TestListenBadHeader: a peer with a wrong header gets no data through; Read returns ErrHeader, and the connection
+// closes.
+func TestListenBadHeader(t *testing.T) {
+	l, path := listen(t, os.Getuid())
+	go func() {
+		c, err := net.Dial("unix", path)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		_, _ = c.Write(append(header(0x20, 0x00, nil), "GET / HTTP/1.0\r\n\r\n"...))
+		_, _ = io.Copy(io.Discard, c)
+	}()
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Read(make([]byte, 10)); !errors.Is(err, ErrHeader) {
+		t.Fatalf("read: %v", err)
+	}
+	if _, err := From(c); !errors.Is(err, ErrHeader) {
+		t.Fatalf("From: %v", err)
+	}
+	if _, ok := c.RemoteAddr().(*net.UnixAddr); !ok {
+		t.Fatalf("the remote address %v", c.RemoteAddr())
+	}
+}
+
+// TestListenNoHeader: a header that does not come in time is an error.
+func TestListenNoHeader(t *testing.T) {
+	old := headerTimeout
+	headerTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { headerTimeout = old })
+	l, path := listen(t, os.Getuid())
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		c, err := net.Dial("unix", path)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		<-done
+	}()
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := From(c); !errors.Is(err, ErrHeader) {
+		t.Fatalf("From: %v", err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatal("no deadline")
 	}
 }

@@ -18,6 +18,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -570,6 +571,9 @@ func TestServiceUserCalls(t *testing.T) {
 // list shows it with the owner. A publish with a unix socket backend needs the action service also inside the
 // pre-approval.
 func TestServiceUnixBackend(t *testing.T) {
+	if !devfeature.UnixBackends() {
+		t.Skip("a backend on a unix socket is only on Linux (plan 64 §4)")
+	}
 	dir := t.TempDir()
 	a := newAgent(dir, nil)
 	a.opt.Keys = FileKeys{Dir: filepath.Join(dir, "keys")}
