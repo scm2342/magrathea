@@ -52,7 +52,11 @@ changes it. The host of a bridge does not change.
   - `fails` and the reason: the bridge process stops again and again (for example the UDP port is in use, or the
     kernel has no module `wireguard`). The log of the unit `magrathea-wgbridge` on the host has the details;
   - `starts`: the unit did not start the bridge yet;
-  - `the state is unknown`: the host sent no report for two hours (for example it is off).
+  - `the state is unknown`: the host sent no report for two hours (for example it is off), or it sent a state that
+    is not one of these.
+
+  The state and the reason come from the host. The server gives only the states above, and at most 200 characters
+  of the reason, with each control character as a visible escape (for example `\x1b`).
 
   An agent older than release 0.52 does not report the state. A bridge on a server node has its state only in the
   metric `magrathea_wireguard_bridge_up` of that node. The metric and the alert `MagratheaWireGuardBridgeDown` are in

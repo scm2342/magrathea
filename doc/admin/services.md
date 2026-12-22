@@ -85,9 +85,10 @@ magrathea admin service remove gitlab                       # low
   overlay and its proxy runs. Else "in the overlay, but the proxy" and the state: `stopped` (the device is
   disconnected, or the unit `magrathea-services` does not run), `fails` (the proxy stops again and again, for example
   without Landlock; the log of the unit `magrathea-services` has the details), `starts`, or unknown (the host sent no
-  report for two hours). An agent older than release 0.52 does not report the state. The metric
-  `magrathea_service_proxy_up` and the alert `MagratheaServiceProxyDown` are in [Monitoring](monitoring.md); the steps
-  are in [Runbooks](runbooks.md#the-proxy-of-a-service-does-not-run).
+  report for two hours, or a state that is not one of these). The server gives at most 200 characters of the reason
+  of the host, with each control character as a visible escape. An agent older than release 0.52 does not report the
+  state. The metric `magrathea_service_proxy_up` and the alert `MagratheaServiceProxyDown` are in
+  [Monitoring](monitoring.md); the steps are in [Runbooks](runbooks.md#the-proxy-of-a-service-does-not-run).
 - The device lists (`magrathea admin device list`, the page Devices of the web GUI, the tab Devices of the TUI and
   the MCP tool `list_devices`) show each identity after the devices, with its host. The topology (`magrathea admin
   topology`, the page Topology and the MCP tool `get_topology`) lists them under "Services of devices".

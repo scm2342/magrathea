@@ -3193,10 +3193,14 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   certificate. One false node can make a caller another device, a device of a profile or a node (plan 64 §6 and plan
   39 say it can not). Fix: the device name comes from the certificate; a row without a login only for a certificate
   without `u:`; the kind `node` only for a certificate of a node. Tests: each case.
-- [ ] S-469 (medium, P-I, A3; A-01, C-02, B-05): the run state and its reason of S-430 are free text of the host (up
+- [x] S-469 (medium, P-I, A3; A-01, C-02, B-05): the run state and its reason of S-430 are free text of the host (up
   to 16 KiB) in `ListDeviceServices`, `ListWireGuard` and the device lists; only `admin wireguard list` cleans them
   (as S-383, S-318). Fix: the server keeps only the known states and a cleaned reason of at most 200 characters.
   Tests: server.
+  Done: `hostRuns.state` gives only the states of `internal/runstate` (another state: `unknown` with a text of the
+  server) and the reason through `textsafe.Clean`, at most 200 characters; all lists and the metrics read the
+  states through it. `doc/admin/services.md` and `doc/admin/wireguard.md` say it. The frontends keep their own
+  clean.
 - [x] S-470 (medium, P-PRIV, A4; A-02): the option `identity` of a service of a user comes from the union of the
   offers of the groups of the user. An offer without `identity` (for example with `-approval none`) gives the table
   of the callers when another offer of the user has it. Fix: a service has the identity only when each of its groups

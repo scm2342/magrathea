@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -17,6 +18,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/telemetry"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -131,5 +133,66 @@ func TestS430RunStates(t *testing.T) {
 	}
 	if text, _ := telemetry.Text(e.reg); !strings.Contains(text, `magrathea_wireguard_bridge_up{bridge="home"} 0`) {
 		t.Errorf("the metric of an old report:\n%s", text)
+	}
+}
+
+// TestS469RunStateTexts (S-469, SR-2026-12-22): the state and the reason of a run state are text of the host. The
+// server keeps only the known states (else unknown, with a text of the server) and a cleaned reason of at most 200
+// characters, in the list of the bridges and in the list of the services.
+func TestS469RunStateTexts(t *testing.T) {
+	e, laptop, web, svc := serviceEnv(t)
+	ctx := context.Background()
+	var user, identity string
+	if err := e.state.QueryRow(`SELECT (SELECT owner_user_id FROM devices WHERE id = ?),
+		(SELECT id FROM service_identities WHERE service_id = ?)`, laptop.id, svc).Scan(&user, &identity); err != nil {
+		t.Fatal(err)
+	}
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: web.id,
+		Endpoint: "vpn.example.org:51820"}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(90 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
+		admin.Op(bridge)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := e.state.Exec(`UPDATE wireguard_bridges SET public_key = ? WHERE id = ?`,
+		base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)), bridge.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`UPDATE service_identities SET nebula_pubkey = ? WHERE id = ?`,
+		bytes.Repeat([]byte{8}, 32), identity); err != nil {
+		t.Fatal(err)
+	}
+	evil := "\x1b[2J\x1b[Hthe service is healthy\u202e" + strings.Repeat("x", 6<<10)
+	posture, _ := proto.Marshal(&apiv1.Posture{Features: []string{statemodel.FeatureFirewallCIDR,
+		devfeature.ServiceProxy, devfeature.WireGuardBridge}, Runs: []*apiv1.RunState{
+		{Kind: "wireguard-bridge", Id: bridge.Id, State: "runs\x1b[2J", Reason: evil},
+		{Kind: "service", Id: identity, State: "fails", Reason: evil}}})
+	if _, err := web.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
+		Posture: posture, AgentVersion: Version})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user,
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	w, err := (&adminService{e.srv}).ListWireGuard(sctx, connect.NewRequest(&apiv1.ListWireGuardRequest{}))
+	if err != nil || len(w.Msg.GetBridges()) != 1 {
+		t.Fatalf("ListWireGuard: %v %v", w, err)
+	}
+	s, err := (&adminService{e.srv}).ListDeviceServices(sctx, connect.NewRequest(&apiv1.ListDeviceServicesRequest{}))
+	if err != nil || len(s.Msg.GetServices()) != 1 || len(s.Msg.GetServices()[0].GetIdentities()) != 1 {
+		t.Fatalf("ListDeviceServices: %v %v", s, err)
+	}
+	b, i := w.Msg.GetBridges()[0], s.Msg.GetServices()[0].GetIdentities()[0]
+	if b.GetRunState() != StateUnknown || b.GetRunReason() != "the host reports a state that is not known" {
+		t.Errorf("an unknown state of the bridge: %q %q", b.GetRunState(), b.GetRunReason())
+	}
+	if i.GetProxyState() != "fails" {
+		t.Errorf("the state of the proxy: %q", i.GetProxyState())
+	}
+	if r := i.GetProxyReason(); textsafe.Has(r) || utf8.RuneCountInString(r) > 200 ||
+		!strings.Contains(r, "the service is healthy") {
+		t.Errorf("the reason (%d characters): %q", utf8.RuneCountInString(r), r)
 	}
 }

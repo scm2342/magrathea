@@ -8,10 +8,12 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/runstate"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -54,7 +56,8 @@ func loadHostRuns(ctx context.Context, q *sql.DB, device string) (hostRuns, erro
 	return h, nil
 }
 
-// state returns the state of kind/id with the reason; empty: the host did not report it (an agent before 0.52).
+// state returns the state of kind/id with the reason; empty: the host did not report it (an agent before 0.52). Only
+// a known state and a cleaned reason leave the server (S-469).
 func (h hostRuns) state(kind, id string, now time.Time) (*apiv1.RunState, string, string) {
 	r := h.runs[kind+"/"+id]
 	switch {
@@ -63,7 +66,26 @@ func (h hostRuns) state(kind, id string, now time.Time) (*apiv1.RunState, string
 	case now.Sub(time.UnixMilli(h.reportedMs)) > runReportOld:
 		return r, StateUnknown, "no report of the host since " + time.UnixMilli(h.reportedMs).UTC().Format(time.RFC3339)
 	}
-	return r, r.GetState(), r.GetReason()
+	switch st := r.GetState(); st {
+	case runstate.Runs, runstate.Stopped, runstate.Fails, runstate.Starts:
+		return r, st, cleanRunReason(r.GetReason())
+	}
+	return r, StateUnknown, "the host reports a state that is not known" // S-469: the state is text of the host
+}
+
+// maxRunReason is the limit of the reason of a run state in the answers of the server (S-469), in characters.
+const maxRunReason = 200
+
+// cleanRunReason returns the reason of a run state of a host for the frontends (S-469): the reason is text of the
+// host, so the server escapes the control characters and keeps at most maxRunReason characters ("…" at the end of a
+// longer reason). Each frontend can clean it again.
+func cleanRunReason(s string) string {
+	s = textsafe.Clean(s)
+	if utf8.RuneCountInString(s) <= maxRunReason {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:maxRunReason-1]) + "…"
 }
 
 var (
