@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,8 @@ func TestTee(t *testing.T) {
 	if err := tee.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o640 {
+	// The mode 0640 on Unix; Windows has no such mode bits (the ACL of the folder protects the file).
+	if fi, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o640) {
 		t.Fatalf("the file: %v %v", fi, err)
 	}
 	all, _, err := Tail(path, slog.LevelDebug, 1<<20)
