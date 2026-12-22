@@ -2113,3 +2113,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 544. ~~When a host gets the identities~~ (64 §7, R-06): **Recommendation:** an option of a service of an admin or a
      field of an offer, off by default; on a device of a user on by default for the audience `own`; each proxy gets
      only the rows of its own service. **Decision (2026-12-22, the owner):** the recommendation.
+
+#### The security round SR-2026-12-22 (30, 64)
+
+545. ~~The releases of the findings of SR-2026-12-22~~ (30): S-466 to S-484. **Recommendation of the agent (§6 of the
+     classification):** all into 0.52: the code of all findings except S-472 is only in 0.52 (not tagged); S-472 is
+     medium (the next minor release). No patch release. **Decision by the agent (auto mode, SR-2026-12-22):** the
+     recommendation.

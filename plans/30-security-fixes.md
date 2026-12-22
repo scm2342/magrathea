@@ -3155,3 +3155,87 @@ service proxy lost its tunnels two seconds after a new certificate). Two more po
   `device-services` with the identity tests of plan 64). Fix: an own bucket `requests` with the same values; the state
   machine still limits the requests (plan 61 §4.3). Done: test `TestS465RequestNotStarvedByRenewals` (failed before
   the fix); `doc/admin/services.md`.
+
+## The security round of 2026-12-22 (SR-2026-12-22; question 545)
+
+The twenty-third round with the skill `security-round`, the round of release 0.52 before the tag (auto mode).
+Baseline: `2a05f158` (v0.51.0); HEAD `437bec94`. Five reviewers (areas A to E), with the most attention on plan 64,
+the diagnosis data (question 535), S-430, S-442, S-443, S-463, S-465 and IDEA-0056. Verdict: **home lab** (no change);
+the maturity table has no change. Found: no critical, 2 high, 7 medium, 10 low with an ID; info without an ID; none
+rejected (merged: the seccomp bypass E-01 and B-01; the debug consent C-01, E-02 and D-07; the free text of the run
+states A-01, C-02 and B-05; the socket recipe D-01, E-03 and B-06; the socket mode D-02 and E-04; the read deadline
+B-07 and E-05). The agent checked the code of S-466, S-467, S-468 and S-472 itself. All findings except S-472 are in
+code that only 0.52 has (not tagged); S-472 is in 0.51 and is medium. Thus all fixes go into 0.52 (§6); no patch
+release. Decision by the agent (auto mode, SR-2026-12-22), question 545. The report stays in
+`.cache/security-round/SR-2026-12-22/`. Info without an ID: a frontend of 0.51 can set the option `identity` of an
+offer to off (A-04; the safe direction); `nebula-log.txt` stays in the runtime folder after "Forget network" (C-06);
+the level A of the BSDs does not build `mobile/` (D-08; it has no code for the BSDs); no assertion stops a later
+change from shipping the build without the documentation (D-09); `update_tap` pushes the stored files without a check
+(D-10); plan 39 has no rows for questions 534 and 535 (E-06: added in the round).
+
+- [ ] S-466 (high, P-DOC and P-AUTHZ, A7b with a compromised proxy; E-01, B-01): the seccomp filter of a service proxy
+  refuses only `socket` and `socketpair` with `AF_UNIX`. `IORING_OP_SOCKET` makes a unix socket past it, and the
+  unit permits io_uring (`@system-service`). A compromised proxy of service B can connect to the backend of service
+  A and write any identity; `doc/admin/services.md` and plan 39 claim the opposite (high by the P-DOC rule). Fix: the
+  filter also refuses `io_uring_setup`, `io_uring_enter` and `io_uring_register`; the unit has
+  `SystemCallFilter=~@io_uring` (if the version of systemd knows the group). Tests: a test of the filter with
+  io_uring (fails today).
+- [ ] S-467 (high, P-PRIV, A5; C-01, E-02, D-07): a debug grant of generator version 1 says "the network data (the
+  tunnels, the DNS, the exit node)" and "the logs of the agent", but the scopes now give the local networks and the
+  DNS servers of the place (`host`) and the log lines of Nebula (the underlay addresses of the peers). A session under
+  a grant from 0.51 reads them without a new consent (a bypass of the debug consent). Also the session question of
+  the TUI, the scope labels of the Android app and the descriptions of the MCP tools. Fix: the new texts (generator
+  version 2); under a grant of version 1 a session gives the old content (no `host`, no lines of Nebula). Tests: a
+  session under a grant of version 1 and of version 2.
+- [ ] S-468 (medium, P-I, A6 with one node or without the agreement; B-02): `IdentityTable.Lookup` checks the
+  certificate name and the key, but gives the backend the name of the table (`c.Name`), and a row of a device without
+  a login passes for a certificate with `u:<login>`; a row of the kind `node` is not checked against the
+  certificate. One false node can make a caller another device, a device of a profile or a node (plan 64 §6 and plan
+  39 say it can not). Fix: the device name comes from the certificate; a row without a login only for a certificate
+  without `u:`; the kind `node` only for a certificate of a node. Tests: each case.
+- [ ] S-469 (medium, P-I, A3; A-01, C-02, B-05): the run state and its reason of S-430 are free text of the host (up
+  to 16 KiB) in `ListDeviceServices`, `ListWireGuard` and the device lists; only `admin wireguard list` cleans them
+  (as S-383, S-318). Fix: the server keeps only the known states and a cleaned reason of at most 200 characters.
+  Tests: server.
+- [ ] S-470 (medium, P-PRIV, A4; A-02): the option `identity` of a service of a user comes from the union of the
+  offers of the groups of the user. An offer without `identity` (for example with `-approval none`) gives the table
+  of the callers when another offer of the user has it. Fix: a service has the identity only when each of its groups
+  comes from an offer with `identity`. Tests: fsm, server.
+- [ ] S-471 (medium, P-DOC; C-03): the review text of the option `identity` says "the members of these groups", but
+  the table has the sources that the policy admits to the service. Fix: the text names the sources of the policy, and
+  `doc/admin/services.md` explains that a later policy change widens them. Tests: the golden texts.
+- [ ] S-472 (medium, P-A; B-04): `AgreementHash` and `MergeBlocklists` do not handle the local blocklist in
+  `services[].nebula_config` (S-409 did it only for the WireGuard bridges; in 0.51 too). After a local revocation on
+  one node, a host of a service gets no agreement and no new configuration. Fix: as S-409 for the services. Tests:
+  nebulacfg.
+- [ ] S-473 (medium, P-I, A2; B-03): the Android rule of question 534 ignores `routes.forced`: the operator of a Wi-Fi
+  can give a connected network inside a forced route (for example a DHCP `/9` inside `10.0.0.0/8`), and that part
+  leaves the tunnel. Linux keeps a forced route in the tunnel. The rule itself is the decision of question 534.
+  Fix: no exclusion inside a route of `routes.forced`. Tests: `mobile/vpn_test.go`.
+- [ ] S-474 (medium, P-DOC; D-01, E-03, B-06): the recipe "a backend without code for the check" in
+  `doc/admin/service-identity.md` uses the group `magrathea-services`, but the unit runs with `Group=magrathea` and
+  without that supplementary group: the supervisor can not open the socket, and an admin opens it for all. Fix:
+  `SupplementaryGroups=magrathea-services` in the unit and in `nix/module.nix` (or a recipe that works), and a test
+  of the recipe in the VM test. Tests: the VM test `device-services`.
+- [ ] S-475 (low, P-A, A7b; A-03): the bucket `requests` of S-465 is checked before the kind of the request, so it
+  also refuses a stop and a removal (S-434: the safe direction is never refused). Fix: a stop and a removal do not use
+  the bucket. Tests: server.
+- [ ] S-476 (low, P-A; D-02, E-04): `serviceid.Listen` sets no mode of the socket; with the umask 022 the supervisor
+  can not connect. Fix: `Listen` sets the mode 0666 (the peer check protects) or documents the mode. Tests: pkg.
+- [ ] S-477 (low, P-A; B-07, E-05): `serviceid.Conn` clears a read deadline that the application set before the first
+  read. Fix: keep the deadline of the application. Tests: pkg.
+- [ ] S-478 (low, P-DOC; B-08): when root sets a backend on a device of a user, the owner is the joined user, not
+  root. Fix: the documentation says it, or root can give the owner. Tests: agent.
+- [ ] S-479 (low, P-C; C-04): `PublishService` checks the path of a `unix:` backend before the consent: a caller with
+  only the action `use` learns whether a path exists. Fix: the consent first. Tests: agent.
+- [ ] S-480 (low, P-DOC; C-05): the local web GUI sets a `unix:` backend without the note on the check of the uid that
+  the CLI prints. Fix: the same note. Tests: gui.
+- [ ] S-481 (low, P-SUPPLY, A10; D-03): `release all` takes a remote tag with the same name as pushed without a
+  comparison of the tag object, and then publishes the signed files on it. Fix: compare the object of the remote tag
+  with the local one, stop on a difference. Tests: `release-tool-rules`.
+- [ ] S-482 (low, P-OPS; D-04): after a failed signature of the GPG repositories, a second `release all` can not
+  continue. Fix: the step can run again. Tests: `release-tool-rules`.
+- [ ] S-483 (low, P-C; D-05): `dotenv_if_exists .env` in `.envrc` loads each value of the file into the shell of the
+  devshell (also into each tool that runs there). Fix: `.env` has only paths and names, no passphrases; the release
+  tool reads it itself; `release/env.example` and `release/README.md` say it. Tests: `release-tool-rules`.
+- [ ] S-484 (low, P-DOC; D-06): the CHANGELOG of 0.52 does not name S-463, S-465 and `release all`. Fix: the entries.
