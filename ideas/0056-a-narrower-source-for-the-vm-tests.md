@@ -1,6 +1,6 @@
 # IDEA-0056: A narrower source for the VM tests
 
-- Status: New
+- Status: Promoted to plan 14 (release 0.52, question 536)
 - Date: 2026-12-19
 - Related ADRs: ADR-0020 (the MCP server gives the documentation from the binary: the reason for the embed),
   ADR-0032 (network tests in NixOS VM tests), ADR-0034 (the full check runs locally; its cost is the time of the

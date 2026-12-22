@@ -115,6 +115,18 @@ Earlier local runs took 65 to 95 minutes for approximately 1350 builds. The firs
 2026-12-17) stopped after 20 minutes and 58 builds at a limit of 32 vCPUs. A run of `check-remote` on nixbuild.net
 on the same commit is open: record it in this table (the duration, the builds, the CPU time and the cost).
 
+### The source of the VM tests (release 0.52, question 536; IDEA-0056)
+
+A VM test builds again only when a file changes that can change its result. The steps of IDEA-0056:
+
+1. `mobile/` goes out of the source of the binary of the VM tests. `go-test`, `golangci-lint` and the vendor
+   directory keep it.
+2. The binary of the VM tests has no embedded documentation (a build tag, for example `magrathea_nodocs`, with one
+   stub page). The release, the packages, `go-test` and one VM test that calls `magrathea docs` use the full build.
+
+The result: a change of `README.md`, `doc/` or `mobile/` builds no VM test again (except that one test). Record the
+duration of the next full check in the table above.
+
 ## Tests for each phase
 
 | Phase | Tests that start in this phase |

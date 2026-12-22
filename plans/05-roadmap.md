@@ -672,6 +672,26 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] A security round before the tag (SR-2026-12-19, S-431 to S-461; S-442 and S-443 in the backlog), then the
     full check and the status.
 
+- [ ] Release 0.52 (the owner, 2026-12-22, question 536): the field finding of 2026-12-21 (plan 28 "Field
+  findings"), the diagnosis data (plan 11 §3), the backlog items S-430, S-442 and S-443 (plan 30) and a narrower
+  source for the VM tests (plan 14, IDEA-0056). The steps:
+  - [ ] (a) Question 534 on Android: the app gives the connected networks of the underlay (`LinkProperties`) to the
+    core; the core excludes each connected network that is more specific than a route of the VPN, and the app makes
+    a new TUN when they change. An underlay DNS server in such a network goes on the underlay. Failing tests first
+    (`mobile/vpn_test.go`, `mobile/dns_test.go`) with the scenario of H1.
+  - [ ] (b) Question 535, the first part: the log of the decisions of the resolver of the core (no query names), and
+    the host configuration of Magrathea, the underlay DNS servers and the connected networks in the scope `network`
+    on all platforms.
+  - [ ] (c) Question 535, the second part: the overlap check on all platforms (the scope `network` and the status of
+    the device in the frontends); the log lines of Nebula in the scope `logs` on all platforms; "Share the logs" in
+    the Android app.
+  - [ ] (d) S-430 (the state of each bridge in the frontends, the monitoring and the runbooks), S-442 (the names of a
+    request that waits stay in the request until the approval), S-443 (a revocation ends the service identities of
+    the host).
+  - [ ] (e) IDEA-0056: `mobile/` out of the source of the binary of the VM tests, then the documentation out of the
+    binary of the VM tests (plan 14).
+  - [ ] (f) The documentation, then a security round before the tag, then the full check and the status.
+
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43
 and plan 47 into releases 0.35 and 0.40 (questions 344, 383, 424). Without a release:

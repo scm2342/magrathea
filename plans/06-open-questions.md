@@ -2058,20 +2058,27 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### The field test of 2026-12-21: no DNS on Android without the exit node (28 "Field findings", 11 §3)
 
-534. A route of Magrathea that overlaps a directly connected network of the underlay (28, H1; a conflict of security
+534. ~~A route of Magrathea that overlaps a directly connected network of the underlay~~ (28, H1; a conflict of security
      and ease of use, ADR-0002). Without an exit node, Android sends the whole unsafe route into the tunnel, also
      the work LAN and its DNS server inside it; Linux sends a longer connected prefix to the LAN. **Recommendation:**
      the rule of Linux on all platforms: the longer prefix wins, so a connected network that is longer than the
      unsafe route stays on the underlay (Android: the app reads the connected networks of the underlay and gives
-     them to the core, the core excludes them, `excludeRoute`, API 33 and later; older versions split the route).
+     them to the core, the core excludes them with `excludeRoute`; the app needs Android 13, so it has the API).
      An underlay DNS server in a connected network never goes into Nebula. A connected network that is equal to or
      shorter than the route stays in the tunnel (the admin wants the route). The device shows a warning for each
      overlap, and the scope `network` has it (question 535). With a full tunnel and `BlockLocalNetwork`, nothing
      changes (no leak past the exit node). The risk that stays: at that place, a host of the home LAN with the same
      address is not reachable, and a user can reach a work host when they expect the home host; the warning tells
-     it. First the facts of the owner (28): the decision waits for the confirmation of H1.
-535. The diagnosis data of the debug mode (11 §3, "Diagnosis data"): **Recommendation:** all five items of the table,
-     in this order: the logs of the resolver of the core and the host configuration in the scope `network` (first,
-     so that the next field failure can be examined), then the logs of Nebula in the scope `logs` on all platforms,
-     the overlap check, and the export of the logs on Android. No query names in a log. The consent of the debug mode
-     does not change: the scopes `network` and `logs` are the same scopes with more content.
+     it.
+     **Decision (2026-12-22, the owner):** the recommendation, in release 0.52. The work starts now, without the
+     confirmation of H1: the rule is correct also when H1 is not the cause, and the diagnosis data of 535 finds the
+     real cause.
+535. ~~The diagnosis data of the debug mode~~ (11 §3, "Diagnosis data"): **Recommendation:** all five items of the
+     table, in this order: the logs of the resolver of the core and the host configuration in the scope `network`
+     (first, so that the next field failure can be examined), then the logs of Nebula in the scope `logs` on all
+     platforms, the overlap check, and the export of the logs on Android. No query names in a log. The consent of the
+     debug mode does not change: the scopes `network` and `logs` are the same scopes with more content.
+     **Decision (2026-12-22, the owner):** the recommendation: all five items, in release 0.52.
+536. ~~The content of release 0.52~~ (05): **Decision (2026-12-22, the owner):** questions 534 and 535; the backlog
+     items S-430, S-442 and S-443 of plan 30; IDEA-0056 (a narrower source for the VM tests, promoted to plan 14);
+     a security round before the tag.
