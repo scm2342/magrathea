@@ -66,3 +66,5 @@ recorded exception. Other second modules need their own ADR.
   module.
 - IDEA-0039 (a join of a server node that the root authorized before): the module of plan 45 keeps the human step;
   the idea stays for a later time (question 335).
+- IDEA-0057 (an SDK for applications): easier; a Go SDK is a second Go module with a public package, as the
+  provider.

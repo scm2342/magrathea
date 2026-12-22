@@ -113,3 +113,4 @@ The certificates are only for client authentication. Server certificates (HTTPS)
 - Not in this idea: server certificates and ACME in Magrathea. The state knows who owns each name, so an ACME
   server in the overlay that checks the Nebula identity in place of a challenge is possible. It needs a root that
   the devices trust, and ADR-0091 and ADR-0092 decided against that way for now. If it comes back, it is a new idea.
+- IDEA-0057 (an SDK for applications): an SDK gives the identity without X.509 to the applications that embed it.

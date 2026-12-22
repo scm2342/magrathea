@@ -64,3 +64,5 @@ no longer allows (plans/spikes/pki-reload.md).
   decision.
 - IDEA-0050 (WireGuard clients through a bridge): no change; the spike wireguard-bridge showed that the idea needs
   no patch of Nebula.
+- IDEA-0057 (an SDK for applications): more difficult; Go ignores `replace` in a dependency, so a Go SDK gets
+  Nebula without the patches of this ADR.

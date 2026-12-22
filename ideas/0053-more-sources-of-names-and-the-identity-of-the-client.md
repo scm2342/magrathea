@@ -26,3 +26,6 @@
 - Part 2: check first that the package `service` of Nebula gives the certificate of the peer to the listener.
 - HTTP headers need a proxy that reads HTTP; with TLS at the gateway, the proxy can not add them. Thus TLVs are the
   probable way, and the gateway must read them (Envoy can copy TLVs into metadata).
+- IDEA-0057 (an SDK for applications): an SDK gives the identity of the client in the process, without a header. The
+  check of part 2 (2026-12-22): a connection of `Service.Listen` has no certificate of the peer;
+  `Control.GetCertByVpnIp` gives it by the remote overlay address.

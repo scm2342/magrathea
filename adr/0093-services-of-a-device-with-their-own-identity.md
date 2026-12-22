@@ -84,3 +84,5 @@ gives a group or a profile a right with a quota and an approval mode.
   client CA. This decision issues no X.509 certificate.
 - IDEA-0031 (a userspace mode without root): easier; the agent gets a unit with Nebula in user space.
 - IDEA-0016 (the agent on routers): no change.
+- IDEA-0057 (an SDK for applications): easier for the bind side (an identity for each service, offers); more
+  difficult for a client identity that the device key signs (a derived identity is never a source).

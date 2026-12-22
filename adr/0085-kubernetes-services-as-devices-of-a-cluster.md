@@ -86,3 +86,5 @@ change set of a proposer needs a human approval. A token of Magrathea in the clu
 - IDEA-0054 (services of a device without Kubernetes): easier; the publication, the proxy and the destination-only
   groups are the base, and the cluster object is the model of its scope.
 - IDEA-0055 (X.509 client certificates for services): easier; a publication is the object that gets a client CA.
+- IDEA-0057 (an SDK for applications): easier; the enrollment of a workload with a token of the cluster is the
+  model for an SDK workload class.

@@ -27,3 +27,5 @@ Use Go for the server, the agent, the TUI and the Go core of the mobile apps.
   not change this decision.
 - IDEA-0050 (WireGuard clients through a bridge): no change; the bridge controls WireGuard with a Go library
   without cgo.
+- IDEA-0057 (an SDK for applications): the Go SDK does not change this decision; a C ABI of the SDK needs cgo for
+  that library and thus a new decision.

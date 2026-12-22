@@ -25,3 +25,4 @@ for example, ssh to a server or a web page of the network can use this mode.
 - Open points: the proxy authentication on a host with other users (a token in a file of the user); how the frontends
   show the mode; the device features of the gate (plan 23).
 - gvisor is already a dependency (`go.mod`, indirect).
+- IDEA-0057 (an SDK for applications): related; the same Nebula in user space, in a program instead of the agent.
