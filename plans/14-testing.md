@@ -108,6 +108,8 @@ of `README.md`, `doc/` or `mobile/` changes the source of all VM tests, so each 
 | 2026-12-19 | `1f33dbb6` | 1517 | 84 min 21 s | 3 | `TestStopDuringLongPoll` (load), `android-emulator` (an ANR under load; passed alone), `device-services` (the bug S-462) |
 | 2026-12-19 | `d25a2603` | 1442 | 84 min 11 s | 3 | `consent` (a bug: the start of a CA certificate after the clock of the server), `routing` and `device-services` (load: the enrollment hung 13 s, a QEMU stopped; both passed alone) |
 | 2026-12-19 | `566f845a` | 1332 | 78 min 45 s | 3 | `node-routing` (the join before the first leader: load), `e2e-basic` (db wrote no generation for 33 s after its key rotation; alone 0.13 s: probably a stall of the disk, not proven), `android-emulator`; all three passed alone. Partly cached from the runs before: not comparable |
+| 2026-12-22 | `e3a65f05` | 2192 | 97 min | 9 | `TestParseConfig` of `internal/k8sproxy` (a test without the field `Unix` of plan 64, fixed), `TestLoginTimingUnknown` (load; passed alone), the chain of `vm-test-run-gui` (a dependency failed; it built alone) |
+| 2026-12-22 | `97ad757a` | 1619 | 82 min 57 s | 1 | `backup-targets`: the copy of the backup to the laptop in base64 parts over the shell lost 26 kB; the test now copies through the shared directory of the driver (0f26d323) and passed alone |
 
 Each of the three runs failed three other VM tests under load, and each of them passed alone: with 62 VM tests, 6
 builds at the same time are at the limit of the machine (the VMs needed up to 2 minutes 40 seconds to start).
@@ -413,6 +415,9 @@ this table there is no record of the phones, the OS versions and the IdPs.
 | 2026-12-20 | `main` before v0.51.0 (68e13d78, the code of fb171cf1) | `vm-test k8s-https` (plan 59 §11.1): the pinned images of cert-manager and Envoy Gateway, the recipe of `doc/admin/https.md` | k3s in a NixOS VM | Passed |
 | 2026-12-22 | `main` before 0.52 (the round SR-2026-12-22, b347f0c4) | `device-services` (plan 64: the identity of the caller on a unix socket backend, the recipe of a socket of systemd, S-474), `debug-mode` and `consent` (the debug grant of the version 2, S-467) | NixOS VM tests | Passed |
 | 2026-12-22 | `main` before 0.52 (b347f0c4) | OpenBSD and FreeBSD level A and level B (plan 57): a device and a server node | OpenBSD 8.0 and FreeBSD 15.2, amd64, VMs of `check-bsd` with NixOS server nodes | Passed (`bsd-level-b-server-openbsd` failed once in "the loss of n1": the BSD did not report the revision of n2 in 120 s; the second run passed) |
+| 2026-12-22 | `main` before 0.52 (1084a20f) | macOS level A (plan 51): the check `go-test` for `aarch64-darwin` | The Mac of the owner (Apple silicon), through its remote builder | Passed (88 packages; the first runs found 4 tests: b5d5e9ec, ee0622ba, 1084a20f) |
+| 2026-12-22 | `main` before 0.52 (97ad757a) | Windows level A (plan 52): the test binaries of the Go packages in the VM | Windows 11 Pro (build 26300), amd64, a VM of `check-windows` | Passed (the first run found 2 tests of Unix behavior: 97ad757a) |
+| 2026-12-22 | `main` before 0.52 (0f26d323) | Windows level B (plan 52): the join, the tunnel, the login, the NRPT rule, disconnect and connect, `uninstall -purge` | The same VM in a NixOS test (`windows-level-b`) | Passed |
 Open for release 0.35 (plan 46 §5.3; the owner, on a phone): the web GUI in the app: the open, the warning, the login
 with the password and the TOTP code, a change with a step-up and a change that becomes a proposal; the layout in
 portrait and landscape, the keyboard over the forms, the dark mode; a download of a join file and of a backup through
