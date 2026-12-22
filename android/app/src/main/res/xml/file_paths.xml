@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Question 535: "Share the logs" gives the share sheet only the folder of the exported log. -->
+<paths>
+    <cache-path name="logs" path="logs/" />
+</paths>

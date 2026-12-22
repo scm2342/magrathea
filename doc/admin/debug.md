@@ -41,7 +41,7 @@ a session on or off, install the full build for that time ([Installation](../ins
 |-------|------|
 | `state` | The versions, the platform, the configuration version and hash, the effective settings, the certificates (metadata), the DNS and the exit node. |
 | `network` | The Nebula tunnels with their underlay addresses, the DNS status, the exit node, and the host configuration (below). |
-| `logs` | The newest lines of the agent (the last 2000 lines in memory, at most 256 KiB); `-level` selects the lowest level. |
+| `logs` | The newest lines of the agent (the last 2000 lines in memory), then the newest lines of Nebula (below); at most 256 KiB; `-level` selects the lowest level. |
 | `metrics` | The Prometheus text of the agent. |
 
 The host configuration in the scope `network` (the object `host`) is the configuration that Magrathea intended, not
@@ -58,6 +58,17 @@ a read of the routing table of the system:
 - `overlaps`: each route of Magrathea that overlaps a connected network (refer to
   [Routing](routing.md#a-route-that-overlaps-a-local-network)).
 - `resolver` (Android): the counters of the queries and the failures of each path of the DNS of the app.
+
+The lines of Nebula in the scope `logs`:
+
+- On Linux, the BSDs, macOS and Windows, `magrathea nebula` keeps its newest 1000 lines (each at most 2048 bytes) and
+  writes them each 5 seconds after a change into the file `nebula-log.txt` of its runtime folder (for example
+  `/run/magrathea`, mode 0640, the group of the agent). The agent adds them after its own lines, after the line
+  `# The log of magrathea nebula (written at …)`. When both parts are there, each part has at most half of the
+  256 KiB. The level filter uses the field `level` of each line (the text and the JSON format of Nebula).
+- On Android, the lines of the core of the app and of Nebula (the level info and higher) go into the same ring as the
+  lines of the agent. The app can also export them as a file ("Share the logs", refer to
+  [Android](../user/android.md)).
 
 On Android, the core of the app answers the DNS queries of the phone (refer to [Android](../user/android.md)). It
 counts the queries of each path: `zone` (the names of the network), `underlay` (the DNS servers of the local network

@@ -250,3 +250,40 @@ recommendation of question 535:
 | The logs of Nebula | All | The log lines of Nebula (and on Android of the core) in the scope `logs`, in the same ring as the lines of the agent or in a second ring. Today a remote session sees no handshake error on any platform: on Android they go to logcat, on the other platforms Nebula is its own process and logs to the system log |
 | A local export of the logs | Android (and iOS later) | "Share the logs" in the app: the ring as a file, after a question to the user. The desktops have the system log and the files |
 
+
+**Implementation (release 0.52, steps b and c).** All five items. The technical defaults that the implementation
+decided (marked "TD"; they do not change the decision of question 535):
+
+- The resolver of the core (`mobile/dnsdiag.go`) counts the queries and the failures of the paths `zone`, `underlay`
+  and `tunnel`. A failure is SERVFAIL or REFUSED of a server, no DNS server outside the tunnel, a query through the
+  tunnel without an answer in 30 s (the NAT timeout), or a full NAT table. NXDOMAIN is an answer, not a failure (TD).
+  The same failure (path, server, error) within one minute is counted, and logged only once; the next line has the
+  number of the repeats (TD: the ring of 2000 lines would else have only these lines).
+- The host configuration (`internal/hostnet`; the object `host` in the scope `network`) is the configuration that
+  the agent intended, not a read of the routing table of the system (TD: no new calls of the system for the routes):
+  the files of the current generation (the certificate, `nebula.yml`, `routing.json`, `dns.json`), and on Android the
+  settings of the VpnService. The connected networks come from the interfaces of Go (`net.Interfaces`; Android: from
+  the app). The underlay DNS servers: Linux `/run/systemd/resolve/resolv.conf`, else `/etc/resolv.conf`; the BSDs and
+  macOS `/etc/resolv.conf`; Windows `GetAdaptersAddresses`; Android the app (TD). The OpenBSD sandbox test checks the
+  read of the interfaces under pledge.
+- The overlap check: the routes of the kinds overlay and unsafe (not the default route of an exit node). The path of
+  the addresses of the smaller of the two: `underlay`, `tunnel` or `unclear`. The rules (TD): the longer prefix wins;
+  an equal network on Linux and Windows wins over an unsafe route (the metric 30000 of question 169) unless
+  `routes.forced`; on the BSDs and macOS (no metric) and for an overlay network an equal network is `unclear`; on
+  Android only the excluded routes stay on the underlay.
+- The posture has the route and the path (`Posture.route_overlaps`, at most 16), not the local network: it tells the
+  place of the device (TD, as question 440). The server node keeps only a network in its canonical form and a known
+  path. No feature gate: information only, an older server node ignores the field (as `android_vpn`). The local
+  status and the scope `network` have the local network.
+- The logs of Nebula (TD): `magrathea nebula` keeps its newest 1000 lines (at most 2048 bytes each) and writes them
+  each 5 s after a change into `nebula-log.txt` of its runtime folder (mode 0640), as the status files of the firewall
+  and of the DNS (`internal/nebulalog`). The agent reads the file for the scope `logs` and adds the lines after its own
+  lines; each part has at most half of the 256 KiB when both are there. Reasons: Nebula is a separate unit (systemd,
+  launchd, the service of Windows, rc), not a child of the agent, so the agent can not read its pipe; the runtime folder
+  is the existing channel from Nebula to the agent, and the agent needs no new right. On Android one ring of the core
+  has the lines of the core, the agent and Nebula (Nebula from the level info: its debug lines can come for each
+  packet).
+- "Share the logs" (TD): the section "Logs" of the screen "Debug mode", a question with the content of the file, then
+  the file `magrathea-log.txt` in the cache of the app through a FileProvider (only that folder) and the share sheet,
+  without the app itself. The text is the ring at the level info and higher, at most 256 KiB, after a line with the
+  version and the time.

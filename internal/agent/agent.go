@@ -144,6 +144,9 @@ type Options struct {
 	// (question 535); nil: the agent reads the current generation and the interfaces of the host (hostnet.Collect).
 	// Android: the core gives the settings of the VpnService and the networks of the underlay from the app.
 	HostNetwork func() *hostnet.Report
+	// LogRing is the ring of the scope logs of the platform (Android: the lines of the core and of Nebula go there too;
+	// question 535); Log must write into it (LogRing.Handler). Nil: the agent has its own ring of its own lines.
+	LogRing *LogRing
 	// UnderlayOnly: the API calls go only to the underlay endpoints, and the dead-man check needs only the tunnel
 	// to a lighthouse. Android: the app is outside its own VPN (spike exit-node), so it can not reach the overlay.
 	UnderlayOnly bool
@@ -277,9 +280,14 @@ func New(opt Options) *Agent {
 	if opt.Nebula == nil {
 		opt.Nebula = ctlNebula{socket: opt.NebulaSocket}
 	}
-	ring := &logRing{}
+	ring, log := &logRing{}, opt.Log
+	if opt.LogRing != nil { // the log of the platform writes into its ring already (question 535)
+		ring = &opt.LogRing.r
+	} else {
+		log = slog.New(newRingHandler(opt.Log.Handler(), ring))
+	}
 	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir},
-		log: slog.New(newRingHandler(opt.Log.Handler(), ring)), stub: zone.NewStub(), dnsCh: make(chan struct{}, 1),
+		log: log, stub: zone.NewStub(), dnsCh: make(chan struct{}, 1),
 		own: ownUser(), logs: ring, debug: debugRun{known: map[string]bool{}}, keysErr: keysErr}
 	a.switchCh = make(chan struct{}, 1)
 	a.authz = authz{procStart: polkit.ProcStartTime, cache: map[string]time.Time{}, busy: map[string]int{}, now: opt.Now,

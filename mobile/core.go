@@ -38,6 +38,7 @@ type Core struct {
 	dir  string
 	p    Platform
 	log  *slog.Logger
+	ring *agent.LogRing // the lines of the scope logs of the debug mode (question 535)
 	keys *keystoreKeys
 	neb  *inproc
 	res  *resolver
@@ -68,13 +69,17 @@ type Core struct {
 
 // NewCore returns the core for the directory.
 func NewCore(dir string, p Platform) *Core {
-	log := slog.New(&logHandler{p: p, level: slog.LevelInfo})
+	// The ring of the scope logs (question 535): the lines of the core, of the agent and of Nebula; logcat from info.
+	ring := agent.NewLogRing()
+	h := ring.Handler(&logHandler{p: p, level: slog.LevelInfo})
+	log := slog.New(h)
 	keys := newKeystoreKeys(p, filepath.Join(dir, "keys"))
 	res := newResolver()
 	res.diag.setLog(log)
-	c := &Core{dir: dir, p: p, log: log, keys: keys, res: res,
+	c := &Core{dir: dir, p: p, log: log, ring: ring, keys: keys, res: res,
 		factory: func(fd int) overlay.DeviceFactory { return overlay.NewFdDeviceFromConfig(&fd) }}
-	c.neb = &inproc{dir: dir, keys: keys, log: log, version: Version}
+	// Nebula from the level info: its debug lines can come for each packet.
+	c.neb = &inproc{dir: dir, keys: keys, log: slog.New(levelFloor{Handler: h, min: slog.LevelInfo}), version: Version}
 	// The agent reports this version to the server nodes (release 0.19, plan 33); the CLI sets it in "agent".
 	agent.Version = Version
 	return c
@@ -82,7 +87,7 @@ func NewCore(dir string, p Platform) *Core {
 
 // options are the agent options of the app.
 func (c *Core) options() agent.Options {
-	return agent.Options{Dir: c.dir, Log: c.log, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true,
+	return agent.Options{Dir: c.dir, Log: c.log, LogRing: c.ring, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true,
 		Switcher: (*coreSwitch)(c), AndroidVpn: c.vpnSwitches.Load, HostNetwork: c.hostNetwork}
 }
 

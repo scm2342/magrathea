@@ -133,6 +133,9 @@ in
             logs = alice("admin -yes debug logs -level debug box")
             show("debug logs", logs)
             assert "debug session" in logs, logs
+            # Question 535: the lines of magrathea nebula after the lines of the agent (its file in /run/magrathea).
+            show("nebula-log.txt", box.succeed("ls -l /run/magrathea/ && tail -n 5 /run/magrathea/nebula-log.txt"))
+            assert "# The log of magrathea nebula" in logs, logs
             # Question 535: the host configuration in the scope network: the routes and the DNS of Magrathea, the
             # connected networks and the DNS servers of the underlay.
             network = alice("admin -yes debug network box")

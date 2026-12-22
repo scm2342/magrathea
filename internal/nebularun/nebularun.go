@@ -22,6 +22,7 @@ import (
 	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/nebulalog"
 	"github.com/scm2342/magrathea/internal/svcstop"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula"
@@ -84,7 +85,8 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 		return ctl(configPath, rest[1:])
 	}
 
-	l := newLogger(os.Stdout)
+	out, tee := logOutput(os.Stdout)
+	l := newLogger(out)
 	c := config.NewC(l)
 	if err := c.Load(configPath); err != nil {
 		fmt.Fprintf(os.Stderr, "magrathea nebula: load config: %v\n", err)
@@ -165,6 +167,9 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 			runtimePath(hostdns.StatusFile)).Run(ctrl.Context())
 	}
 	go g.Run(ctrl.Context())
+	if tee != nil {
+		go tee.Run(ctrl.Context()) // question 535: the lines for the scope logs of the debug mode
+	}
 	go ctrl.ShutdownBlock()
 	go func() { // Windows: the service stops its Nebula child through the standard input (svcstop)
 		select {
@@ -179,10 +184,30 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	local.Stop()
 	if err != nil {
 		l.Error("Nebula stopped due to fatal error", "error", err)
+		flushTee(tee)
 		return 2
 	}
 	l.Info("Goodbye")
+	flushTee(tee)
 	return 0
+}
+
+// logOutput returns the writer of the log of Nebula: the standard output (the system log), and with a runtime folder
+// also the tee of the lines for the agent (question 535: the scope logs of the debug mode; nebulalog). The tee is nil
+// without a runtime folder.
+func logOutput(stdout io.Writer) (io.Writer, *nebulalog.Tee) {
+	path := runtimePath(nebulalog.FileName)
+	if path == "" {
+		return stdout, nil
+	}
+	tee := nebulalog.NewTee(path)
+	return io.MultiWriter(stdout, tee), tee
+}
+
+func flushTee(tee *nebulalog.Tee) {
+	if tee != nil {
+		_ = tee.Flush()
+	}
 }
 
 // runtimePath is a file of the gateway keeper in the runtime directory of the unit (RUNTIME_DIRECTORY of systemd,

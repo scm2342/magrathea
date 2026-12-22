@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -25,6 +27,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/nebulalog"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -121,6 +124,35 @@ func (r *logRing) tail(level slog.Level, max int) []byte {
 		return nil
 	}
 	return []byte(strings.Join(out, "\n") + "\n")
+}
+
+// LogRing is the ring of the newest log lines for the scope logs. A platform can give its own ring (Options.LogRing):
+// then its other parts log into the same ring (Android: the core and Nebula; question 535).
+type LogRing struct{ r logRing }
+
+// NewLogRing returns an empty ring.
+func NewLogRing() *LogRing { return &LogRing{} }
+
+// Handler returns a handler that writes each record to next and into the ring.
+func (r *LogRing) Handler(next slog.Handler) slog.Handler { return newRingHandler(next, &r.r) }
+
+// Text returns the newest lines at level or higher, at most max bytes, the oldest first.
+func (r *LogRing) Text(level slog.Level, max int) string { return string(r.r.tail(level, max)) }
+
+// logsAnswer is the answer of the scope logs: the lines of the agent, then the lines of magrathea nebula from its
+// runtime folder (question 535; nebulalog), each part at most half of the answer when both are there.
+func (a *Agent) logsAnswer(level slog.Level) []byte {
+	path := filepath.Join(a.opt.NebulaRunDir, nebulalog.FileName)
+	if _, err := os.Stat(path); err != nil {
+		return a.logs.tail(level, debugAnswerMax)
+	}
+	own := a.logs.tail(level, debugAnswerMax/2)
+	neb, at, err := nebulalog.Tail(path, level, debugAnswerMax-len(own)-128)
+	if err != nil {
+		return own
+	}
+	head := fmt.Sprintf("# The log of magrathea nebula (written at %s)\n", at.UTC().Format(time.RFC3339))
+	return append(append(own, head...), neb...)
 }
 
 // ringHandler writes each record to the next handler and, as text, to the ring.
@@ -485,7 +517,7 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 		case "error":
 			level = slog.LevelError
 		}
-		return a.logs.tail(level, debugAnswerMax), nil
+		return a.logsAnswer(level), nil
 	case "metrics":
 		g, ok := a.opt.Registry.(prometheus.Gatherer)
 		if !ok {

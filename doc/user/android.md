@@ -104,6 +104,11 @@ fingerprint character by character.
   - When an admin starts a session under the grant, the phone shows a notification with "End now" (Android asks for
     the permission of the notifications at the acceptance), the tab "Home" shows a card, and "Debug mode" has "End now".
   - The functions are the same as `magrathea debug` ([The debug mode](../admin/debug.md)).
+  - "Share the logs" (the section "Logs"): the newest log lines of the app (the core, the agent and Nebula; the level
+    info and higher, at most 256 KiB) as the file `magrathea-log.txt`, through the share sheet of Android, after a
+    question. Only the app that you select can read the file. The lines have the addresses and the names of devices
+    of your network and the addresses of the local network, but no keys and no names that you looked up. It works also
+    without the connection (the lines since the start of the app).
 - **Routes and the local network**: when a route of your network overlaps the Wi-Fi or the mobile network of the
   phone, the tab "Home" shows a card with the route, the local network and which part stays local
   ([Routing](../admin/routing.md#a-route-that-overlaps-a-local-network)).

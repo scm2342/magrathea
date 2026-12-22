@@ -42,6 +42,17 @@
             android:name=".WebGuiActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden" />
+        <!-- Question 535: "Share the logs" gives the file of the log to the app that the user selects (a grant for that
+             file only; not exported). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <service
             android:name=".MagratheaVpnService"
             android:exported="false"
