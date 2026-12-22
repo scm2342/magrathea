@@ -36,8 +36,8 @@ usage:
       HEAD) with the message of .cache/tag-<tag>.txt, release sign, the push of main and the tag, release publish,
       and the Homebrew tap and the Scoop bucket. A step that is done already is skipped; the tag and each push need
       a yes in the terminal. The keys: RELEASE_MINISIGN_KEY, RELEASE_APK_KEYSTORE, RELEASE_GPG_HOME from the
-      environment or from .env in the project root (only RELEASE_* lines; refer to release/env.example);
-      RELEASE_GIT_REMOTE (default github).
+      environment or from .env in the project root (only these names, RELEASE_GIT_REMOTE and RELEASE_GITHUB_REPO:
+      paths and names, no passwords; refer to release/env.example); RELEASE_GIT_REMOTE (default github).
   release notes [tag, default v<VERSION>]
       write the section of the tag in CHANGELOG.md (of the tag) to stdout, without its heading
   release publish [-force-pages] [tag, default v<VERSION>]
@@ -679,9 +679,11 @@ end
 FORMULA
 }
 
-# load_env <file>: the variables RELEASE_* of a file in the format of .env (KEY=value, one in each line; quotes
-# around the value are removed). Only RELEASE_* names; the file is not run as shell code. A variable that is set
-# already (for example by direnv) stays. No file: nothing.
+# load_env <file>: the variables of the release configuration from a file in the format of .env (KEY=value, one in
+# each line; quotes around the value are removed). Only the names of env_names (paths and names; S-483: no passwords,
+# they stay prompts); each other line is an error. The file is not run as shell code. A variable that is set already
+# (for example by direnv) stays. No file: nothing. .envrc takes the same names.
+env_names=" RELEASE_MINISIGN_KEY RELEASE_APK_KEYSTORE RELEASE_GPG_HOME RELEASE_GIT_REMOTE RELEASE_GITHUB_REPO "
 load_env() {
   local f=$1 line key val
   [ -f "$f" ] || return 0
@@ -692,7 +694,10 @@ load_env() {
     key=${line%%=*}
     val=${line#*=}
     [ "$key" != "$line" ] || die "$f: not KEY=value: $line"
-    [[ "$key" =~ ^RELEASE_[A-Z0-9_]+$ ]] || die "$f: only RELEASE_* variables: $key"
+    case "$env_names" in
+    *" $key "*) ;;
+    *) die "$f: not a variable of the release configuration: $key (only paths and names; release/env.example)" ;;
+    esac
     case "$val" in \"*\") val=${val#\"} val=${val%\"} ;; \'*\') val=${val#\'} val=${val%\'} ;; esac
     if [ -z "${!key+x}" ]; then
       export "$key=$val"

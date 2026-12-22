@@ -1046,6 +1046,25 @@
             printf 'PATH=/evil\n' > bad.env
             if ${tool}/bin/release check-env bad.env 2>/dev/null; then echo "check-env took PATH"; exit 1; fi
             [ -z "$(${tool}/bin/release check-env does-not-exist.env)" ] || { echo "check-env without a file"; exit 1; }
+            # S-483 (SR-2026-12-22): .env has only the paths and names of the release configuration, no passwords: the
+            # reader takes only the known names. .envrc does not export each line of .env (no dotenv of direnv): it
+            # takes the same names, so that PATH, LD_PRELOAD or a password in .env do not reach the devshell.
+            printf 'RELEASE_GPG_PASSPHRASE=secret\n' > pass.env
+            if ${tool}/bin/release check-env pass.env 2>/dev/null; then echo "check-env took a password"; exit 1; fi
+            printf 'RELEASE_GITHUB_REPO=a/b\nRELEASE_GIT_REMOTE=origin\n' > names.env
+            ${tool}/bin/release check-env names.env > names.out || { echo "check-env refused the names"; exit 1; }
+            grep -qx RELEASE_GITHUB_REPO=a/b names.out && grep -qx RELEASE_GIT_REMOTE=origin names.out ||
+              { echo "check-env names: $(cat names.out)"; exit 1; }
+            mkdir rc && cp ${../.envrc} rc/.envrc
+            if grep -v '^ *#' rc/.envrc | grep -q dotenv; then echo ".envrc loads .env with dotenv"; exit 1; fi
+            printf '%s\n' 'PATH=/evil' 'LD_PRELOAD=/x.so' 'RELEASE_GPG_PASSPHRASE=secret' 'RELEASE_GPG_HOME="/k/gnupg"' \
+              'export RELEASE_GIT_REMOTE=origin' 'RELEASE_MINISIGN_KEY' > rc/.env
+            (cd rc && bash -c 'use() { :; }; watch_file() { :; }; source .envrc; env') > rc.out
+            grep -qx RELEASE_GPG_HOME=/k/gnupg rc.out && grep -qx RELEASE_GIT_REMOTE=origin rc.out ||
+              { echo ".envrc did not take the names: $(grep RELEASE_ rc.out)"; exit 1; }
+            if grep -qE '^(LD_PRELOAD=|PATH=/evil$|RELEASE_GPG_PASSPHRASE=|RELEASE_MINISIGN_KEY=)' rc.out; then
+              echo ".envrc took other lines: $(grep -E 'LD_PRELOAD|evil|RELEASE_' rc.out)"; exit 1
+            fi
             touch $out
           '';
         # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the

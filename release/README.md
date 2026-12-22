@@ -196,10 +196,12 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    and the push after a question.
 
 The configuration: `RELEASE_MINISIGN_KEY`, `RELEASE_APK_KEYSTORE` and `RELEASE_GPG_HOME` (the paths of the three
-keys), and `RELEASE_GIT_REMOTE` (default `github`). They come from the environment, or from the file `.env` in the
-project root: copy `release/env.example` to `.env` (git ignores it) and set the paths. The tool reads only the
-`RELEASE_*` lines of `.env` and runs no code of it; a variable that is set in the environment wins. direnv loads
-`.env` too (`dotenv_if_exists .env` in `.envrc`). The file has only paths: the passwords of the keys stay prompts.
+keys), `RELEASE_GIT_REMOTE` (default `github`) and `RELEASE_GITHUB_REPO` (default `scm2342/magrathea`). They come
+from the environment, or from the file `.env` in the project root: copy `release/env.example` to `.env` (git ignores
+it) and set the paths. The file has only paths and names, no passwords: the passwords of the keys stay prompts. The
+tool reads `.env` itself and runs no code of it; each line with another name is an error (S-483). A variable that
+is set in the environment wins. direnv exports the same names from `.env` into the devshell (`.envrc`), and no other
+line: the values reach each tool of the devshell, thus never put a secret into `.env`.
 After `release all`, the next version on `main` (step 4) is a commit of the agent.
 
 A reported vulnerability: the steps of `SECURITY.md` ("How a report is handled"); its fix follows the rules of the
