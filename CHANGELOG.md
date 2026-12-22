@@ -5,6 +5,34 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased (0.52.0)
+
+The field finding of 2026-12-21 (no DNS on Android without the exit node), more diagnosis data for the debug mode,
+the identity of the caller for the backend of a service (plan 64, ADR-0095), three items of the security backlog and
+a narrower source for the VM tests. The new state needs release 0.52 on all server nodes; each part has its gate.
+
+- Android (question 534): without an exit node, a local network that is more specific than a route of a subnet
+  gateway stays on the local network, as on Linux. Thus the DNS server and the hosts of a Wi-Fi in such a route stay
+  reachable. The overlay networks and a full tunnel do not change.
+- The debug mode (question 535): the resolver of the Android core logs each failed forward (the path, the server, the
+  error; never the name) and counts each path. The scope `network` has the routes, the excluded routes and the DNS of
+  Magrathea, the DNS servers and the local networks of the underlay, on all platforms. A route that overlaps a local
+  network is a warning in the device lists and the status of each frontend. The scope `logs` has the log lines of
+  Nebula on all platforms. The Android app can share its logs after a confirmation.
+- The identity of the caller (plan 64, ADR-0095): a service of an admin or an offer can have the option `identity`.
+  The proxy then gives the backend on a unix socket (`unix:<path>`, set only on the host) the kind, the device, the
+  login and the groups of the audience of each caller, in a TLV of the PROXY protocol version 2. The certificate of
+  the tunnel limits the table of the server nodes. The supervisor connects to the socket and checks its owner; a proxy
+  can not open a unix socket. After a change, the proxy closes the connection. The Go package `pkg/serviceid` reads
+  and checks the identity (API version 0). The non-goal "not an identity provider" of plan 01 now reads "not an
+  identity provider for other services". The gate `services/identity`.
+- S-430: the hosts report the state of each WireGuard bridge and each service proxy; the lists, the metrics, two new
+  alerts and the runbooks show it.
+- S-442: the names of a waiting service stay in the request until the approval. S-443: a revocation ends the services
+  of the host. The gate `check/fixes-0.52`.
+- The VM tests use a binary without the documentation and a source without `mobile/`: a change of the documentation
+  or of the Android core builds only the VM tests `mcp` and `android-emulator` again.
+
 ## 0.51.0
 
 More names for a Kubernetes Service and HTTPS for the web sites of the overlay (plan 59, ADR-0091), attachments of
