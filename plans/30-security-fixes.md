@@ -3245,10 +3245,15 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   Done: `AgreementHash` clears the blocklist of each `services[].nebula_config`; `MergeBlocklists` gives each service
   the union (paired by the ID of the identity). `TestNebulaConfigsOfTheBundle` walks the descriptor of the bundle and
   fails on a new field `nebula_config` that the two functions do not know.
-- [ ] S-473 (medium, P-I, A2; B-03): the Android rule of question 534 ignores `routes.forced`: the operator of a Wi-Fi
+- [x] S-473 (medium, P-I, A2; B-03): the Android rule of question 534 ignores `routes.forced`: the operator of a Wi-Fi
   can give a connected network inside a forced route (for example a DHCP `/9` inside `10.0.0.0/8`), and that part
   leaves the tunnel. Linux keeps a forced route in the tunnel. The rule itself is the decision of question 534.
   Fix: no exclusion inside a route of `routes.forced`. Tests: `mobile/vpn_test.go`.
+  Done: the Android core reads the forced routes from `nebula.yml` of the generation (an installed unsafe route without
+  the metric 30000 of `generation.Complete`, the same rule as `internal/hostnet`) and `excludeConnected` gives no
+  exclusion for a connected network that overlaps one. Docs: `doc/admin/routing.md` (the risk of the local network and
+  `routes.forced` as the secure option; the path `tunnel` on Android). Test: `TestS473ForcedRouteKeepsConnected`
+  (through `Core.vpnSettings`, the configuration of the VpnService).
 - [x] S-474 (medium, P-DOC; D-01, E-03, B-06): the recipe "a backend without code for the check" in
   `doc/admin/service-identity.md` uses the group `magrathea-services`, but the unit runs with `Group=magrathea` and
   without that supplementary group: the supervisor can not open the socket, and an admin opens it for all. Fix:

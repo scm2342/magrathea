@@ -30,6 +30,7 @@ type vpnSettings struct {
 	KillSwitch bool   `json:"kill_switch,omitempty"`
 
 	unsafe []netip.Prefix // the unsafe routes of nebula.yml (a part of Routes)
+	forced []netip.Prefix // the unsafe routes of the client setting routes.forced (a part of unsafe; S-473)
 }
 
 // defaultMTU is the MTU of Nebula without tun.mtu.
@@ -64,7 +65,9 @@ func vpnConfig(dir string) (*vpnSettings, error) {
 		Tun struct {
 			MTU          int `yaml:"mtu"`
 			UnsafeRoutes []struct {
-				Route string `yaml:"route"`
+				Route   string `yaml:"route"`
+				Metric  int    `yaml:"metric"`
+				Install *bool  `yaml:"install"`
 			} `yaml:"unsafe_routes"`
 		} `yaml:"tun"`
 		Lighthouse struct {
@@ -81,6 +84,11 @@ func vpnConfig(dir string) (*vpnSettings, error) {
 		if p, err := netip.ParsePrefix(r.Route); err == nil {
 			add(&v.Routes, p.Masked().String())
 			v.unsafe = append(v.unsafe, p.Masked())
+			// S-473: the agent writes the metric of the unsafe routes for each installed route that is not in the
+			// client setting routes.forced (generation.Complete; the same rule as hostnet).
+			if r.Metric == 0 && (r.Install == nil || *r.Install) {
+				v.forced = append(v.forced, p.Masked())
+			}
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(cur, gateway.FileName)); err == nil {
@@ -135,12 +143,16 @@ func dnsFile(dir string) *zone.File {
 // stays in the tunnel (the admin wants the route), and the overlay networks always stay in the tunnel (they are
 // the addresses of the network; a local network does not take them). A full tunnel does not change: its local
 // networks are the setting BlockLocalNetwork.
+//
+// S-473 (SR-2026-12-22): a network inside a route of the client setting routes.forced stays in the tunnel. The local
+// network (DHCP, router advertisements) selects the connected networks: without this, the operator of a Wi-Fi could
+// take any part of a forced route out of the tunnel.
 func (v *vpnSettings) excludeConnected(connected []netip.Prefix) {
 	if v.Exit != "" {
 		return
 	}
 	for _, c := range connected {
-		if v.overlay(c) {
+		if v.overlay(c) || slices.ContainsFunc(v.forced, func(f netip.Prefix) bool { return f.Overlaps(c) }) {
 			continue
 		}
 		for _, r := range v.unsafe {

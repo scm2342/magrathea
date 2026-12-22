@@ -47,6 +47,11 @@ magrathea admin route remove office
   other hosts of that Wi-Fi stay reachable. A local network that is equal to the route or larger goes through the
   overlay. The overlay networks always go through the overlay. With an exit node, the client setting
   `exit.local_network` decides. Tested with unit tests of the Android core, not on a phone.
+- The local network (DHCP, router advertisements) selects these local networks. Thus the operator of a Wi-Fi can
+  take a part of a route out of the tunnel: it gives the phone a network inside the route and answers as a host of
+  the site. For a route that must stay in the tunnel at each place, put it into `routes.forced`. On Android, no part
+  of a route in `routes.forced` stays on the local network, also when a local network is more specific. On the
+  other platforms, a more specific local network wins also over a forced route (the rule of the kernel).
 
 ### A route that overlaps a local network
 
@@ -57,7 +62,7 @@ warning with the path of the addresses of the smaller of the two:
 | Path | Meaning |
 |------|---------|
 | `underlay` | A part stays on the local network: the local network is more specific (on Linux and Windows also an equal network, unless `routes.forced` has the route). |
-| `tunnel` | A part of the local network goes into the tunnel: the route is more specific (on Android also an equal or larger local network). |
+| `tunnel` | A part of the local network goes into the tunnel: the route is more specific (on Android also an equal or larger local network, and each local network inside a route of `routes.forced`). |
 | `unclear` | The route and the local network are equal, and the system decides (the BSDs, macOS, and an overlay network). |
 
 - On the device: `magrathea status` (`Warning:`), the TUI and the web GUI ("This device") and the Android app (the

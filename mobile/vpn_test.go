@@ -1,12 +1,20 @@
 package mobile
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/hostnet"
 	"github.com/scm2342/magrathea/internal/zone"
+	"github.com/slackhq/nebula/cert"
 )
 
 // h1 is the VPN of the field finding of 2026-12-21 (plan 28, H1): the overlay and an unsafe route to the home LAN,
@@ -120,5 +128,64 @@ func TestHostReport(t *testing.T) {
 	r = hostReport(v, nil, connected, nil, nil)
 	if r.Magrathea.Routes[2].Kind != hostnet.KindExit || r.Magrathea.Exit != "exit1" || r.Magrathea.DNS != nil {
 		t.Fatalf("exit %+v", r.Magrathea)
+	}
+}
+
+// TestS473ForcedRouteKeepsConnected (S-473, SR-2026-12-22): a route in the client setting routes.forced (in nebula.yml
+// without the metric of the unsafe routes) gets no exclusion: the operator of a Wi-Fi can not take a part of it out
+// of the tunnel with a connected network inside it (for example a DHCP /9 inside 10.0.0.0/8). A route without the
+// setting keeps the rule of question 534.
+func TestS473ForcedRouteKeepsConnected(t *testing.T) {
+	dir := t.TempDir()
+	cur := filepath.Join(dir, "current")
+	if err := os.MkdirAll(cur, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	caPub, caKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	ca, err := (&cert.TBSCertificate{Version: cert.Version2, Name: "test CA", IsCA: true, Curve: cert.Curve_CURVE25519,
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), PublicKey: caPub}).Sign(nil, cert.Curve_CURVE25519, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := (&cert.TBSCertificate{Version: cert.Version2, Name: "phone", Curve: cert.Curve_CURVE25519,
+		Networks:  []netip.Prefix{netip.MustParsePrefix("10.87.0.16/16")},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Minute), PublicKey: make([]byte, 32)}).Sign(ca,
+		cert.Curve_CURVE25519, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes, err := c.MarshalPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	yml := fmt.Sprintf(`tun:
+  unsafe_routes:
+    - route: 10.0.0.0/8
+      via: 10.87.0.5
+    - route: 192.168.0.0/16
+      via: 10.87.0.6
+      metric: %d
+`, generation.RouteMetric)
+	for name, b := range map[string][]byte{"host.crt": pemBytes, "nebula.yml": []byte(yml)} {
+		if err := os.WriteFile(filepath.Join(cur, name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	core := &Core{dir: dir, connected: parseConnected("10.200.0.23/9,10.1.2.3/24,192.168.1.23/24")}
+	v, err := core.vpnSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(v.Excluded, []string{"192.168.1.0/24"}) {
+		t.Fatalf("excluded %v (want only the network inside the route that is not forced)", v.Excluded)
+	}
+	for addr, want := range map[string]bool{"10.200.3.4": true, "10.1.2.1": true, "192.168.1.1": false} {
+		if got := v.inTunnel(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("inTunnel(%s) = %v", addr, got)
+		}
 	}
 }
