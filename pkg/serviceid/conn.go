@@ -3,6 +3,7 @@ package serviceid
 import (
 	"errors"
 	"net"
+	"os"
 	"sync"
 	"time"
 )
@@ -94,12 +95,18 @@ func (l *listener) Accept() (net.Conn, error) {
 
 // Listen makes a listener on the unix socket path (the caller makes its directory; an old socket file is an error).
 // Accept returns only connections whose peer has the uid proxyUID (the user magrathea-services, a number), as a *Conn.
+// The socket gets the mode 0666, independent of the umask: the supervisor of the proxies has another uid, and a
+// connect needs the write permission. The check of the uid in Accept is the control (S-476).
 func Listen(path string, proxyUID int) (net.Listener, error) {
 	if err := supported(); err != nil {
 		return nil, err
 	}
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o666); err != nil {
+		_ = l.Close()
 		return nil, err
 	}
 	return &listener{UnixListener: l, uid: proxyUID}, nil

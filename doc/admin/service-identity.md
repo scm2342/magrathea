@@ -162,7 +162,10 @@ srv := &http.Server{
 log.Fatal(srv.Serve(l))
 ```
 
-- `serviceid.Listen` checks the peer credentials in `Accept` and closes each connection of another uid.
+- `serviceid.Listen` checks the peer credentials in `Accept` and closes each connection of another uid. It gives the
+  socket the mode `0666`, independent of the umask: the supervisor has another uid, and a connect needs the write
+  permission. The check of the uid is the control. The directory of the socket must let the user
+  `magrathea-services` through (for example the mode `0755`).
 - The server reads the request after the header: the first Read of the connection reads the header (with a time
   limit). After a header that is not valid, the connection is closed, and the handler does not run.
 - `serviceid.From` gives the identity of the connection.
