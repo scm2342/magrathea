@@ -58,17 +58,19 @@ func serviceOfferFlags(fs *flag.FlagSet) func(l admin.ServiceLookup) (*raftv1.Pu
 	zone := fs.String("zone", "", "the names directly in the zone that a service can get: names or patterns "+
 		"(web*), separated by commas (only a profile)")
 	own := fs.Bool("own", false, "the audience: the other devices of the same user (only a group)")
+	identity := fs.Bool("identity", false, "the backends of the services get the identity of the caller (only a "+
+		"backend on a unix socket); the host learns the logins and devices of the members of the groups")
 	clear := fs.Bool("clear", false, "remove the offer")
 	return func(l admin.ServiceLookup) (*raftv1.PutServiceOffer, error) {
 		// S-454: a change of an offer keeps the current values of the flags that the command line does not set.
 		given := map[string]bool{}
 		fs.Visit(func(f *flag.Flag) {
 			given[map[string]string{"to": admin.OfferGroups, "own": admin.OfferOwn, "max": admin.OfferMax,
-				"lifetime": admin.OfferLifetime, "approval": admin.OfferApproval, "zone": admin.OfferZone}[f.Name]] = true
+				"lifetime": admin.OfferLifetime, "approval": admin.OfferApproval, "zone": admin.OfferZone, "identity": admin.OfferIdentity}[f.Name]] = true
 		})
 		return admin.ServiceOfferOp(l, admin.ServiceOfferSpec{Profile: *profile, Group: *group,
 			Groups: splitList(*to), Own: *own, Max: uint32(min(*most, 1000)), Lifetime: time.Duration(*lifetime),
-			Approval: *approval, ZoneNames: splitList(*zone), Clear: *clear, Given: given})
+			Approval: *approval, ZoneNames: splitList(*zone), Identity: *identity, Clear: *clear, Given: given})
 	}
 }
 
@@ -76,7 +78,7 @@ func serviceOfferFlags(fs *flag.FlagSet) func(l admin.ServiceLookup) (*raftv1.Pu
 func serviceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		var name, hosts, ports, to, zone *string
-		var removed *bool
+		var removed, identity *bool
 		var offer func(admin.ServiceLookup) (*raftv1.PutServiceOffer, error)
 		switch verb {
 		case "list":
@@ -88,6 +90,8 @@ func serviceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 			ports = fs.String("port", "", "the TCP `ports`, separated by commas")
 			to = fs.String("to", "", "the destination-only `groups` of the service, separated by commas")
 			zone = fs.String("zone", "", "the `names` directly in the zone, separated by commas")
+			identity = fs.Bool("identity", false, "the backends get the identity of the caller (only a backend on a "+
+				"unix socket); the hosts learn the logins and devices of the callers; not given: a change keeps it")
 		case "offer":
 			offer = serviceOfferFlags(fs)
 		}
@@ -135,8 +139,14 @@ func serviceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 				if err != nil {
 					return err
 				}
-				op, err := admin.PutServiceOp(v, l, admin.ServiceSpec{Name: *name, Hosts: splitList(*hosts), Ports: p,
-					Groups: splitList(*to), ZoneNames: splitList(*zone)})
+				spec := admin.ServiceSpec{Name: *name, Hosts: splitList(*hosts), Ports: p, Groups: splitList(*to),
+					ZoneNames: splitList(*zone)}
+				fs.Visit(func(f *flag.Flag) {
+					if f.Name == "identity" {
+						spec.Identity = identity
+					}
+				})
+				op, err := admin.PutServiceOp(v, l, spec)
 				if err != nil {
 					return err
 				}

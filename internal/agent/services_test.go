@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -561,5 +562,83 @@ func TestServiceUserCalls(t *testing.T) {
 	other := context.WithValue(stranger(5000, 101, 77), grantedKey{}, actionService)
 	if err := setAllow(other, &localv1.ServiceAllow{Ports: ports(3000, 3999), Own: true, UntilMs: until}); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a pre-approval of another user: %v", err)
+	}
+}
+
+// TestServiceUnixBackend (plan 64 §4): a backend on a unix socket is unix:<absolute path>; the agent checks the
+// directories of the path and records the owner of the socket (the user who joined the host, else the caller). The
+// list shows it with the owner. A publish with a unix socket backend needs the action service also inside the
+// pre-approval.
+func TestServiceUnixBackend(t *testing.T) {
+	dir := t.TempDir()
+	a := newAgent(dir, nil)
+	a.opt.Keys = FileKeys{Dir: filepath.Join(dir, "keys")}
+	a.own = unixUser(uint32(os.Getuid() + 1))
+	a.state = &State{DeviceID: "dev_1", JoinedBy: "4242"}
+	var checked []string
+	var refuse error
+	a.unixCheck = func(path string, owner uint32) error {
+		checked = append(checked, fmt.Sprintf("%s %d", path, owner))
+		return refuse
+	}
+	const id = "dsi_01MA6VZFE0X4GD7MFFQVERK5EZ"
+	svc := &apiv1.ServiceConfig{IdentityId: id, Name: "gitlab", CertName: "gitlab.web1.home.internal",
+		Ports: []uint32{443}, NebulaConfig: []byte(bridgeYAML), Ip4: "10.87.0.41"}
+	bundle := &apiv1.ConfigBundle{ConfigVersion: 1, NebulaConfig: []byte(bridgeYAML),
+		Services: []*apiv1.ServiceConfig{svc}}
+	if _, err := a.writeGeneration(bundle, certs{}); err != nil {
+		t.Fatal(err)
+	}
+	l := &localService{a}
+	set := func(ctx context.Context, backend string) error {
+		_, err := l.SetServiceBackend(ctx, connect.NewRequest(&localv1.SetServiceBackendRequest{Name: "gitlab",
+			Port: 443, Backend: backend}))
+		return err
+	}
+	user := stranger(4242, 100, 77)
+	for _, bad := range []string{"unix:run/app.sock", "unix:4242:/run/app.sock", "unix:/tmp/app.sock",
+		"unix:/run/../etc/app.sock"} {
+		if err := set(user, bad); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	refuse = errors.New("the directory /run/app is not owned by root or by the owner 4242")
+	if err := set(user, "unix:/run/app/magrathea.sock"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a refused directory: %v", err)
+	}
+	refuse = nil
+	if err := set(user, "unix:/run/app/magrathea.sock"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := devservice.ReadBackends(filepath.Join(dir, devservice.BackendsFile))
+	if be, _ := b.Backend("gitlab", 443); err != nil || be != "unix:4242:/run/app/magrathea.sock" {
+		t.Errorf("the stored backend: %q, %v", be, err)
+	}
+	r, err := l.ListServices(user, connect.NewRequest(&localv1.ListServicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := r.Msg.GetServices()[0].GetPorts()[0]; p.GetBackend() != "unix:/run/app/magrathea.sock" || !p.GetUnix() ||
+		p.GetOwnerUid() != 4242 {
+		t.Errorf("the list: %v", p)
+	}
+	// Root on a device of a profile (no user joined it): the owner is root.
+	a.state.JoinedBy = ""
+	root := stranger(0, 101, 78)
+	if err := set(root, "unix:/run/app/magrathea.sock"); err != nil {
+		t.Fatal(err)
+	}
+	if got := checked[len(checked)-1]; got != "/run/app/magrathea.sock 0" {
+		t.Errorf("the owner of root: %s", got)
+	}
+	// The pre-approval does not cover a unix socket backend.
+	al := &localv1.ServiceAllow{Ports: []*localv1.PortRange{{From: 1, To: 65000}}, Own: true,
+		UntilMs: time.Now().Add(time.Hour).UnixMilli()}
+	if !backendsInside(al, map[uint32]string{3000: "127.0.0.1:3000"}, nil) {
+		t.Error("a loopback backend inside the pre-approval")
+	}
+	if backendsInside(al, map[uint32]string{3000: "unix:4242:/run/app/magrathea.sock"},
+		map[uint32]string{3000: "unix:4242:/run/app/magrathea.sock"}) {
+		t.Error("a unix socket backend inside the pre-approval")
 	}
 }

@@ -58,12 +58,15 @@ func serviceRows(l *lists, v *listView) {
 		if o.GetOwn() {
 			desc += ", own (the other devices of the same user)"
 		}
+		if o.GetIdentity() {
+			desc += ", identity of the caller"
+		}
 		v.Rows = append(v.Rows, listRow{ID: o.GetTargetKind() + "-" + o.GetTargetId(), Kind: "serviceoffer",
 			Cells: []string{o.GetTargetName(), "offer of the " + o.GetTargetKind(), desc, "-"}, Details: details(o),
 			Fields: map[string]string{"kind": o.GetTargetKind(), "target": o.GetTargetName(),
 				"groups": strings.Join(o.GetGroups(), ","), "max": strconv.FormatUint(uint64(o.GetMax()), 10),
 				"lifetime": lifetime, "approval": o.GetApproval(), "zone": strings.Join(o.GetZoneNames(), ",")},
-			Checks: map[string]bool{"own": o.GetOwn()}})
+			Checks: map[string]bool{"own": o.GetOwn(), "identity": o.GetIdentity()}})
 	}
 	for _, sv := range l.services.GetServices() {
 		var ports, hosts []string
@@ -80,6 +83,9 @@ func serviceRows(l *lists, v *listView) {
 		if sv.GetOwn() {
 			desc += "; own (the other devices of its user)"
 		}
+		if sv.GetIdentity() {
+			desc += "; identity of the caller"
+		}
 		if ms := sv.GetEndMs(); ms > 0 && sv.GetState() == "stopped" {
 			desc += "; stopped " + time.UnixMilli(ms).Local().Format(time.DateTime)
 		} else if ms > 0 {
@@ -92,7 +98,7 @@ func serviceRows(l *lists, v *listView) {
 			Fields: map[string]string{"name": sv.GetName(), "hosts": strings.Join(hosts, ","),
 				"ports": strings.Join(ports, ","), "groups": strings.Join(sv.GetGroups(), ","),
 				"zone": strings.Join(sv.GetZoneNames(), ",")},
-			Checks: map[string]bool{"admin": sv.GetSource() == "admin"}}
+			Checks: map[string]bool{"admin": sv.GetSource() == "admin", "identity": sv.GetIdentity()}}
 		if row.Waiting || strings.HasPrefix(state, "active,") {
 			row.Class = "warn"
 		}
@@ -172,8 +178,10 @@ func (s *Server) servicePut(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, servicesBack, "A service needs TCP ports from 1 to 65535: "+err.Error()+"; nothing changed.")
 		return
 	}
+	// The form has the current value of the option identity (plan 64 §7).
+	identity := r.PostFormValue("identity") != ""
 	spec := admin.ServiceSpec{Name: f("name"), Hosts: fields(f("hosts")), Ports: ports, Groups: fields(f("groups")),
-		ZoneNames: fields(f("zone"))}
+		ZoneNames: fields(f("zone")), Identity: &identity}
 	var op *raftv1.PutService
 	title := "Add the service " + spec.Name
 	err = s.do(r, func(ctx context.Context) error {
@@ -250,9 +258,10 @@ func (s *Server) serviceOffer(w http.ResponseWriter, r *http.Request) {
 	// The form has the current values of each field; an empty maximum keeps the current one, or gives the default of
 	// a new offer (S-454: 5 for a profile, 3 for a group).
 	spec := admin.ServiceOfferSpec{Clear: clear, Groups: fields(f("groups")), Own: r.PostFormValue("own") != "",
-		Approval: or(f("approval"), "admin"), ZoneNames: fields(f("zone")), Given: map[string]bool{
+		Approval: or(f("approval"), "admin"), ZoneNames: fields(f("zone")),
+		Identity: r.PostFormValue("identity") != "", Given: map[string]bool{
 			admin.OfferGroups: true, admin.OfferOwn: true, admin.OfferLifetime: true, admin.OfferApproval: true,
-			admin.OfferZone: true, admin.OfferMax: f("max") != ""}}
+			admin.OfferZone: true, admin.OfferMax: f("max") != "", admin.OfferIdentity: true}}
 	if kind == "profile" {
 		spec.Profile = target
 	} else {

@@ -1,0 +1,134 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// TestServiceCallers (plan 64 §6, §7, §9, ADR-0095): the bundle of the host of a service with the identity has the
+// table of its callers: each source that a rule of the identity admits, with its addresses, its kind, its names, the
+// login of its user, only the groups of the audience and its Nebula key. Without the option, without the capability
+// of the host, or for a source that no rule admits, there is no row.
+func TestServiceCallers(t *testing.T) {
+	e, laptop, web, svc := serviceEnv(t)
+	ctx := context.Background()
+	callers := func() []*apiv1.ServiceCaller {
+		t.Helper()
+		snap, err := e.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := snap.bundles[web.id].GetServices()
+		if len(s) != 1 {
+			t.Fatalf("services of the host: %v", s)
+		}
+		return s[0].GetCallers()
+	}
+	var share string
+	if err := e.state.QueryRow(`SELECT id FROM groups WHERE name = 'share-git'`).Scan(&share); err != nil {
+		t.Fatal(err)
+	}
+	put := func(identity bool) {
+		t.Helper()
+		if res := e.changeSet(laptop, op(&raftv1.PutService{Id: svc, Name: "gitlab", HostIds: []string{web.id},
+			Ports: []uint32{443}, Groups: []string{share}, ZoneNames: []string{"git"}, Identity: identity})); res.Rejected() {
+			t.Fatal(res.Reason)
+		}
+	}
+	setFeatures := func(f ...string) {
+		t.Helper()
+		if _, err := e.state.Exec(`UPDATE device_postures SET features = ? WHERE device_id = ?`, strings.Join(f, "\n"),
+			web.id); err != nil {
+			t.Fatal(err)
+		}
+		// A report changes the state without a change set here: no cache of the configuration.
+		e.srv.cacheMu.Lock()
+		e.srv.cache = nil
+		e.srv.cacheMu.Unlock()
+	}
+	setFeatures(devfeature.ServiceProxy, devfeature.ServiceIdentity)
+	if c := callers(); len(c) != 0 {
+		t.Errorf("a service without the identity: %v", c)
+	}
+	put(true)
+	c := callers()
+	if len(c) != 1 {
+		t.Fatalf("callers: %v", c)
+	}
+	var name, login, ip4, ip6 string
+	var key []byte
+	if err := e.state.QueryRow(`SELECT d.name, u.login, d.nebula_pubkey FROM devices d JOIN users u
+		ON u.id = d.owner_user_id WHERE d.id = ?`, laptop.id).Scan(&name, &login, &key); err != nil {
+		t.Fatal(err)
+	}
+	var cidr4, cidr6 string
+	var host uint32
+	if err := e.state.QueryRow(`SELECT n.cidr4, n.cidr6, d.host_number FROM devices d JOIN networks n
+		ON n.id = d.network_id WHERE d.id = ?`, laptop.id).Scan(&cidr4, &cidr6, &host); err != nil {
+		t.Fatal(err)
+	}
+	a4, a6, err := statemodel.LeaseAddrs(cidr4, cidr6, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip4, ip6 = a4.String(), a6.String()
+	got := c[0]
+	if got.GetKind() != "device" || got.GetName() != name || got.GetCertName() != name+"."+login+".home.internal" ||
+		got.GetLogin() != login || strings.Join(got.GetGroups(), ",") != "dev" || !bytes.Equal(got.GetNebulaPubkey(), key) ||
+		got.GetIp4() != ip4 || got.GetIp6() != ip6 {
+		t.Errorf("the caller laptop: %v (want %s %s %s %s)", got, name, login, ip4, ip6)
+	}
+	if !snapService(t, e, web.id).GetIdentity() {
+		t.Error("the service config has no identity")
+	}
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user,
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	if r, err := (&adminService{e.srv}).ListDeviceServices(sctx,
+		connect.NewRequest(&apiv1.ListDeviceServicesRequest{})); err != nil || !r.Msg.GetServices()[0].GetIdentity() {
+		t.Errorf("the admin list does not show the option: %v, %v", r, err)
+	}
+	// The host does not report the capability: no table.
+	setFeatures(devfeature.ServiceProxy)
+	if c := callers(); len(c) != 0 {
+		t.Errorf("a host without device/service-identity: %v", c)
+	}
+	setFeatures(devfeature.ServiceProxy, devfeature.ServiceIdentity)
+	// A source that no rule admits: the policy without dev.
+	if res := e.changeSet(laptop, op(&raftv1.SetPolicy{Text: "allow from any to any icmp\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if c := callers(); len(c) != 0 {
+		t.Errorf("no rule of the service: %v", c)
+	}
+	if res := e.changeSet(laptop, op(&raftv1.SetPolicy{Text: "allow from group:dev to group:share-git tcp/443\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	put(false)
+	if c := callers(); len(c) != 0 {
+		t.Errorf("the option off again: %v", c)
+	}
+}
+
+func snapService(t *testing.T, e *env, host string) *apiv1.ServiceConfig {
+	t.Helper()
+	snap, err := e.srv.config(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap.bundles[host].GetServices()[0]
+}

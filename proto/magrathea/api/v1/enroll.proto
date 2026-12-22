@@ -237,6 +237,23 @@ message ServiceConfig {
   string ip4 = 8; // the overlay addresses of the identity
   string ip6 = 9;
   int64 end_ms = 10; // the end of the service (0: none)
+  // The identity of the caller for the backend (plan 64 §6): the sources that a rule of the identity admits, only
+  // when the service has the identity and the host reports device/service-identity (the gate services/identity).
+  bool identity = 20;
+  repeated ServiceCaller callers = 21; // sorted by ip4
+}
+
+// ServiceCaller is one source of a service with the identity (plan 64 §6): the certificate of the tunnel must confirm
+// it (the name, the key, u:<login>); the groups that go to the backend are groups ∩ the groups of the certificate.
+message ServiceCaller {
+  string ip4 = 1; // the overlay addresses of the source
+  string ip6 = 2;
+  string kind = 3; // device or node
+  string cert_name = 4; // the name of its operational certificate (the full name)
+  string name = 5; // the device name or the node name (the label)
+  string login = 6; // the login of the owner of a device of a user (empty: a device of a profile, a node)
+  repeated string groups = 7; // the groups of the audience of the service that the source has, sorted
+  bytes nebula_pubkey = 8; // the Nebula public key of the source
 }
 
 // WireGuardBridgeConfig is one WireGuard bridge of a host (plan 58).

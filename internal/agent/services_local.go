@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -14,6 +16,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/sign"
 )
@@ -52,7 +55,11 @@ func (l *localService) ListServices(context.Context,
 		}
 		for _, p := range s.GetPorts() {
 			be, set := backends.Backend(s.GetName(), p)
-			ls.Ports = append(ls.Ports, &localv1.LocalServicePort{Port: p, Backend: be, NoBackend: !set})
+			lp := &localv1.LocalServicePort{Port: p, Backend: be, NoBackend: !set}
+			if u, err := devservice.ParseUnixBackend(be); err == nil { // plan 64 §4: the form of the host
+				lp.Backend, lp.Unix, lp.OwnerUid = devservice.UnixPrefix+u.Path, true, u.Owner
+			}
+			ls.Ports = append(ls.Ports, lp)
 		}
 		out.Services = append(out.Services, ls)
 	}
@@ -71,10 +78,9 @@ func (l *localService) SetServiceBackend(ctx context.Context,
 		return nil, connect.NewError(connect.CodePermissionDenied, err)
 	}
 	m := req.Msg
-	if m.GetBackend() != "" {
-		if err := devservice.CheckBackend(m.GetBackend()); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
+	backend, err := a.hostBackend(ctx, m.GetBackend())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	b := a.currentBundle()
 	var found bool
@@ -91,10 +97,10 @@ func (l *localService) SetServiceBackend(ctx context.Context,
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("this device has no service "+m.GetName()))
 	}
 	if err := a.updateBackends(m.GetName(), func(ports map[uint32]string) map[uint32]string {
-		if m.GetBackend() == "" {
+		if backend == "" {
 			delete(ports, m.GetPort())
 		} else {
-			ports[m.GetPort()] = m.GetBackend()
+			ports[m.GetPort()] = backend
 		}
 		return ports
 	}); err != nil {
@@ -102,11 +108,54 @@ func (l *localService) SetServiceBackend(ctx context.Context,
 	}
 	p, _ := peer(ctx)
 	a.log.Info("the backend of a service through the agent socket", "caller", p, "service", m.GetName(),
-		"port", m.GetPort(), "backend", m.GetBackend())
+		"port", m.GetPort(), "backend", backend)
 	if _, err := a.writeGeneration(b, a.currentCerts()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&localv1.SetServiceBackendResponse{}), nil
+}
+
+// hostBackend checks a backend that the host gives (empty: none) and returns its stored form. A backend on a unix
+// socket (plan 64 §4) is unix:<path>: the agent checks the path (CheckUnixDirs) and records the owner of the socket:
+// the user who joined the host when a user joined it (a device of a user), else the caller (root or a member of the
+// socket group). The call needed the action service; a pre-approval is not enough (backendsInside).
+func (a *Agent) hostBackend(ctx context.Context, backend string) (string, error) {
+	if backend == "" {
+		return "", nil
+	}
+	if !devservice.IsUnix(backend) {
+		return backend, devservice.CheckBackend(backend)
+	}
+	if !devfeature.UnixBackends() {
+		return "", errors.New("a backend on a unix socket is not possible on this host (its architecture or system)")
+	}
+	path, ok := devservice.HostUnixPath(backend)
+	if !ok {
+		return "", fmt.Errorf("backend %q: a unix socket is unix:<absolute path>", backend)
+	}
+	c, ok := ctx.Value(callerKey{}).(caller)
+	if !ok {
+		return "", errors.New("agent: unknown caller")
+	}
+	owner := c.uid
+	a.mu.RLock()
+	if a.state != nil {
+		if uid, err := strconv.ParseUint(a.state.JoinedBy, 10, 32); err == nil && uid != 0 {
+			owner = uint32(uid)
+		}
+	}
+	a.mu.RUnlock()
+	check := a.unixCheck
+	if check == nil {
+		check = devservice.CheckUnixDirs
+	}
+	if err := devservice.CheckUnixPath(path); err != nil {
+		return "", err
+	}
+	if err := check(path, owner); err != nil {
+		return "", err
+	}
+	return devservice.UnixBackend{Path: path, Owner: owner}.String(), nil
 }
 
 // updateBackends changes the local backends of the service name in the file of the backends; nil from f removes them.
@@ -140,26 +189,29 @@ func (l *localService) PublishService(ctx context.Context,
 	m := req.Msg
 	ports := slices.Sorted(slices.Values(m.GetPorts()))
 	ports = slices.Compact(ports)
+	stored := map[uint32]string{}
 	for p, be := range m.GetBackends() {
 		if !slices.Contains(ports, p) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("a backend for port %d, which is not "+
 				"a port of the service", p))
 		}
-		if err := devservice.CheckBackend(be); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		s, err := a.hostBackend(ctx, be)
+		if err != nil || s == "" {
+			return nil, connect.NewError(connect.CodeInvalidArgument, cmp.Or(err, fmt.Errorf("port %d: no backend", p)))
 		}
+		stored[p] = s
 	}
 	groups := slices.Compact(slices.Sorted(slices.Values(m.GetGroups())))
 	zone := slices.Compact(slices.Sorted(slices.Values(m.GetZoneNames())))
 	resp, err := a.publishService(ctx, req.Header().Get(InteractiveHeader) == "1", &signv1.DeviceServiceRequest{
 		Name: m.GetName(), Ports: ports, Groups: groups, ZoneNames: zone, Own: m.GetOwn(),
-		LifetimeMs: m.GetLifetimeMs()}, m.GetBackends())
+		LifetimeMs: m.GetLifetimeMs()}, stored)
 	if err != nil {
 		return nil, err
 	}
 	if err := a.updateBackends(m.GetName(), func(old map[uint32]string) map[uint32]string {
 		maps.DeleteFunc(old, func(p uint32, _ string) bool { return !slices.Contains(ports, p) })
-		maps.Copy(old, m.GetBackends())
+		maps.Copy(old, stored)
 		// S-432: the host publishes the service itself, so a new port without a given backend goes to the same port
 		// on 127.0.0.1 (written here: the proxy opens only a port with a local backend).
 		for _, p := range ports {

@@ -32,6 +32,7 @@ type serviceOffer struct {
 	approval  string
 	zoneNames []string
 	groups    []string // IDs
+	identity  bool     // the identity of the caller for the backends (plan 64 §7)
 }
 
 // hostServiceOffer returns the offer of a host, or nil: the offer of its profile, or for a device of a user the union
@@ -56,6 +57,7 @@ func hostServiceOffer(ctx context.Context, q querier, networkID string, profile,
 			return nil, err
 		}
 		out.own = out.own || o.own
+		out.identity = out.identity || o.identity // plan 64 §7: as approval none
 		out.max = max(out.max, o.max)
 		out.lifetime = max(out.lifetime, o.lifetime)
 		if o.approval == "none" {
@@ -72,9 +74,9 @@ func hostServiceOffer(ctx context.Context, q querier, networkID string, profile,
 func loadServiceOffer(ctx context.Context, q querier, networkID, kind, target string) (*serviceOffer, error) {
 	o := &serviceOffer{}
 	var names string
-	err := q.QueryRowContext(ctx, `SELECT own, max, lifetime_ms, approval, zone_names FROM service_offers
+	err := q.QueryRowContext(ctx, `SELECT own, max, lifetime_ms, approval, zone_names, identity FROM service_offers
 		WHERE network_id = ? AND target_kind = ? AND target_id = ?`, networkID, kind, target).Scan(&o.own, &o.max,
-		&o.lifetime, &o.approval, &names)
+		&o.lifetime, &o.approval, &names, &o.identity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {
@@ -476,6 +478,10 @@ func (c *changeSet) approveService(ctx context.Context, o *raftv1.ApproveService
 		if !slices.Contains(offer.groups, g) {
 			return reject("%s: the group %s is not a group of the offer any more", op, g)
 		}
+	}
+	if offer.identity && len(groups) > 0 {
+		c.extraWarnings = append(c.extraWarnings, "the offer of the host gives the identity of the caller to the "+
+			"backend: "+identityWarning)
 	}
 	// The end: the lifetime that the host requested, at most the lifetime of the offer now.
 	switch {

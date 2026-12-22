@@ -56,6 +56,7 @@ type ServiceOffer struct {
 	Lifetime  string   `json:"lifetime,omitempty"`
 	Approval  string   `json:"approval"`
 	ZoneNames []string `json:"zone_names,omitempty"`
+	Identity  bool     `json:"identity,omitempty"` // the backends get the identity of the caller (plan 64 §7)
 }
 
 // Service is a service of list_services.
@@ -73,6 +74,8 @@ type Service struct {
 	Identities []ServiceIdentity `json:"identities"`
 	Own        bool              `json:"own,omitempty"`         // the audience: the other devices of its user
 	LifetimeMs int64             `json:"lifetime_ms,omitempty"` // the requested lifetime (0: the lifetime of the offer)
+	// Identity: the backends get the identity of the caller (plan 64 §7); MCP reads it and does not set it.
+	Identity bool `json:"identity,omitempty"`
 }
 
 // ServiceIdentity is the identity of a service on one host.
@@ -106,7 +109,7 @@ func (t *tools) listServices(ctx context.Context, in ServiceListInput) (ServiceL
 	out := ServiceList{Gate: v.GetMode(), Offers: []ServiceOffer{}, Services: []Service{}}
 	for _, o := range v.GetOffers() {
 		x := ServiceOffer{Target: o.GetTargetKind() + " " + o.GetTargetName(), Groups: o.GetGroups(), Own: o.GetOwn(),
-			Max: o.GetMax(), Approval: o.GetApproval(), ZoneNames: o.GetZoneNames()}
+			Max: o.GetMax(), Approval: o.GetApproval(), ZoneNames: o.GetZoneNames(), Identity: o.GetIdentity()}
 		if o.GetLifetimeMs() > 0 {
 			x.Lifetime = (time.Duration(o.GetLifetimeMs()) * time.Millisecond).String()
 		}
@@ -116,7 +119,7 @@ func (t *tools) listServices(ctx context.Context, in ServiceListInput) (ServiceL
 		x := Service{ID: s.GetId(), Name: s.GetName(), Source: s.GetSource(), State: s.GetState(),
 			Summary: admin.ServiceState(s), Ports: s.GetPorts(), Groups: s.GetGroups(), ZoneNames: s.GetZoneNames(),
 			Created: ms(s.GetCreatedMs()), End: ms(s.GetEndMs()), Identities: []ServiceIdentity{}, Own: s.GetOwn(),
-			LifetimeMs: s.GetLifetimeMs()}
+			LifetimeMs: s.GetLifetimeMs(), Identity: s.GetIdentity()}
 		for _, i := range s.GetIdentities() {
 			x.Identities = append(x.Identities, ServiceIdentity{Name: i.GetName(), Host: i.GetHostName(),
 				HostState: i.GetHostState(), Address4: i.GetIp4(), Address6: i.GetIp6(), Key: i.GetKey(),

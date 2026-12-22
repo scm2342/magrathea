@@ -518,12 +518,15 @@ func (e *exporter) services(ctx context.Context) (*netdoc.Services, error) {
 	if out.Gate == netdoc.DefaultServicesGate {
 		out.Gate = ""
 	}
-	type svc struct{ id, name, ports string }
+	type svc struct {
+		id, name, ports string
+		identity        bool
+	}
 	var list []svc
-	if err := e.each(ctx, `SELECT id, name, ports FROM services WHERE network_id = ? AND source = 'admin'
+	if err := e.each(ctx, `SELECT id, name, ports, identity FROM services WHERE network_id = ? AND source = 'admin'
 		AND state <> 'removed' ORDER BY name`, func(rows *sql.Rows) error {
 		var s svc
-		if err := rows.Scan(&s.id, &s.name, &s.ports); err != nil {
+		if err := rows.Scan(&s.id, &s.name, &s.ports, &s.identity); err != nil {
 			return err
 		}
 		list = append(list, s)
@@ -532,7 +535,7 @@ func (e *exporter) services(ctx context.Context) (*netdoc.Services, error) {
 		return nil, err
 	}
 	for _, s := range list {
-		x := netdoc.Service{Hosts: []string{}}
+		x := netdoc.Service{Hosts: []string{}, Identity: s.identity}
 		for _, p := range splitLines(s.ports) {
 			n, err := strconv.ParseUint(p, 10, 16)
 			if err != nil {
@@ -564,13 +567,15 @@ func (e *exporter) services(ctx context.Context) (*netdoc.Services, error) {
 		o            netdoc.ServiceOffer
 	}
 	var offers []offer
-	if err := e.each(ctx, `SELECT target_kind, target_id, own, max, lifetime_ms, approval, zone_names FROM service_offers
+	if err := e.each(ctx, `SELECT target_kind, target_id, own, max, lifetime_ms, approval, zone_names, identity
+		FROM service_offers
 		WHERE network_id = ? AND NOT (target_kind = 'group'
 			AND target_id IN (SELECT id FROM groups WHERE deleted_ms IS NOT NULL))`, func(rows *sql.Rows) error {
 		var x offer
 		var lifetime int64
 		var zone string
-		if err := rows.Scan(&x.kind, &x.target, &x.o.Own, &x.o.Max, &lifetime, &x.o.Approval, &zone); err != nil {
+		if err := rows.Scan(&x.kind, &x.target, &x.o.Own, &x.o.Max, &lifetime, &x.o.Approval, &zone,
+			&x.o.Identity); err != nil {
 			return err
 		}
 		x.o.Lifetime, x.o.ZoneNames = netdoc.Duration(lifetime), splitLines(zone)

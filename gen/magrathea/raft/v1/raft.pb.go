@@ -3253,16 +3253,19 @@ func (x *SetDeviceServices) GetMode() string {
 // PutServiceOffer sets or clears the offer of a profile or a group (plan 61 §4.2): the devices of the profile, or the
 // devices of the users of the group, can publish services inside it.
 type PutServiceOffer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TargetKind    string                 `protobuf:"bytes,1,opt,name=target_kind,json=targetKind,proto3" json:"target_kind,omitempty"` // profile or group
-	TargetId      string                 `protobuf:"bytes,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
-	Groups        []string               `protobuf:"bytes,3,rep,name=groups,proto3" json:"groups,omitempty"`                            // the destination-only groups that a service can have; sorted, unique
-	Own           bool                   `protobuf:"varint,4,opt,name=own,proto3" json:"own,omitempty"`                                 // the audience "the other devices of the same user" (only a group)
-	Max           uint32                 `protobuf:"varint,5,opt,name=max,proto3" json:"max,omitempty"`                                 // the most services of one device (1 to 100)
-	LifetimeMs    int64                  `protobuf:"varint,6,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // the longest time until the end of a service; 0: no end (only a profile)
-	Approval      string                 `protobuf:"bytes,7,opt,name=approval,proto3" json:"approval,omitempty"`                        // admin (a new service waits for an approver) or none
-	ZoneNames     []string               `protobuf:"bytes,8,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"`     // names and patterns directly in the zone (only a profile); sorted, unique
-	Clear         bool                   `protobuf:"varint,9,opt,name=clear,proto3" json:"clear,omitempty"`                             // remove the offer (the other fields are empty)
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	TargetKind string                 `protobuf:"bytes,1,opt,name=target_kind,json=targetKind,proto3" json:"target_kind,omitempty"` // profile or group
+	TargetId   string                 `protobuf:"bytes,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	Groups     []string               `protobuf:"bytes,3,rep,name=groups,proto3" json:"groups,omitempty"`                            // the destination-only groups that a service can have; sorted, unique
+	Own        bool                   `protobuf:"varint,4,opt,name=own,proto3" json:"own,omitempty"`                                 // the audience "the other devices of the same user" (only a group)
+	Max        uint32                 `protobuf:"varint,5,opt,name=max,proto3" json:"max,omitempty"`                                 // the most services of one device (1 to 100)
+	LifetimeMs int64                  `protobuf:"varint,6,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // the longest time until the end of a service; 0: no end (only a profile)
+	Approval   string                 `protobuf:"bytes,7,opt,name=approval,proto3" json:"approval,omitempty"`                        // admin (a new service waits for an approver) or none
+	ZoneNames  []string               `protobuf:"bytes,8,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"`     // names and patterns directly in the zone (only a profile); sorted, unique
+	Clear      bool                   `protobuf:"varint,9,opt,name=clear,proto3" json:"clear,omitempty"`                             // remove the offer (the other fields are empty)
+	// The identity of the caller for the backends of the services of the offer (plan 64 §7, the gate services/identity):
+	// the host learns the logins and devices of the members of the groups of the audience.
+	Identity      bool `protobuf:"varint,10,opt,name=identity,proto3" json:"identity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3360,6 +3363,13 @@ func (x *PutServiceOffer) GetClear() bool {
 	return false
 }
 
+func (x *PutServiceOffer) GetIdentity() bool {
+	if x != nil {
+		return x.Identity
+	}
+	return false
+}
+
 // PutService adds or changes a service that an admin defines (plan 61 §4.1). Each host gets one identity with its own
 // address and the device name <name>.<host>; the backend of each host is only in its local configuration (§8).
 type PutService struct {
@@ -3370,6 +3380,7 @@ type PutService struct {
 	Ports         []uint32               `protobuf:"varint,4,rep,packed,name=ports,proto3" json:"ports,omitempty"`                  // TCP ports; sorted, unique, at least one
 	Groups        []string               `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`                        // destination-only groups (IDs); sorted, unique
 	ZoneNames     []string               `protobuf:"bytes,6,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // names directly in the zone, relative to the zone; sorted, unique
+	Identity      bool                   `protobuf:"varint,7,opt,name=identity,proto3" json:"identity,omitempty"`                   // the identity of the caller for the backend (plan 64 §7, the gate services/identity)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3444,6 +3455,13 @@ func (x *PutService) GetZoneNames() []string {
 		return x.ZoneNames
 	}
 	return nil
+}
+
+func (x *PutService) GetIdentity() bool {
+	if x != nil {
+		return x.Identity
+	}
+	return false
 }
 
 // RemoveService removes a service with its identities (plan 61 §4.1). The address of each identity is held until the
@@ -17733,7 +17751,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bapproval\x18\x05 \x01(\tR\bapproval\x12\x14\n" +
 	"\x05clear\x18\x06 \x01(\bR\x05clear\"'\n" +
 	"\x11SetDeviceServices\x12\x12\n" +
-	"\x04mode\x18\x01 \x01(\tR\x04mode\"\xfd\x01\n" +
+	"\x04mode\x18\x01 \x01(\tR\x04mode\"\x99\x02\n" +
 	"\x0fPutServiceOffer\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
@@ -17746,7 +17764,9 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bapproval\x18\a \x01(\tR\bapproval\x12\x1d\n" +
 	"\n" +
 	"zone_names\x18\b \x03(\tR\tzoneNames\x12\x14\n" +
-	"\x05clear\x18\t \x01(\bR\x05clear\"\x98\x01\n" +
+	"\x05clear\x18\t \x01(\bR\x05clear\x12\x1a\n" +
+	"\bidentity\x18\n" +
+	" \x01(\bR\bidentity\"\xb4\x01\n" +
 	"\n" +
 	"PutService\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -17755,7 +17775,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x05ports\x18\x04 \x03(\rR\x05ports\x12\x16\n" +
 	"\x06groups\x18\x05 \x03(\tR\x06groups\x12\x1d\n" +
 	"\n" +
-	"zone_names\x18\x06 \x03(\tR\tzoneNames\"\x1f\n" +
+	"zone_names\x18\x06 \x03(\tR\tzoneNames\x12\x1a\n" +
+	"\bidentity\x18\a \x01(\bR\bidentity\"\x1f\n" +
 	"\rRemoveService\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"m\n" +
 	"\x0eApproveService\x12\x0e\n" +

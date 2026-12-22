@@ -302,7 +302,8 @@ func canonicalServices(s *Services, sorted func([]string) []string) *Services {
 		}
 		ports := slices.Clone(x.Ports)
 		slices.Sort(ports)
-		out.Services[n] = Service{Hosts: hosts, Ports: ports, Groups: set(x.Groups), ZoneNames: set(x.ZoneNames)}
+		out.Services[n] = Service{Hosts: hosts, Ports: ports, Groups: set(x.Groups), ZoneNames: set(x.ZoneNames),
+			Identity: x.Identity}
 	}
 	for _, o := range s.Offers {
 		o.Groups, o.ZoneNames = set(o.Groups), set(o.ZoneNames)

@@ -251,9 +251,14 @@ func CheckCert(pemBytes []byte, name string, neb []byte) error {
 	return nil
 }
 
-// CheckBackend checks a local backend (plan 61 §8): an address in 127.0.0.0/8 or ::1, with a port. The agent refuses
-// each other address: a service of the device can not send the traffic of the overlay into the local network.
+// CheckBackend checks a local backend (plan 61 §8): an address in 127.0.0.0/8 or ::1, with a port, or a unix socket
+// in the stored form unix:<uid>:<path> (plan 64 §4). The agent refuses each other address: a service of the device
+// can not send the traffic of the overlay into the local network.
 func CheckBackend(s string) error {
+	if IsUnix(s) { // plan 64 §4: the stored form unix:<uid>:<path>
+		_, err := ParseUnixBackend(s)
+		return err
+	}
 	host, port, err := net.SplitHostPort(s)
 	if err != nil {
 		return fmt.Errorf("backend %q: %w", s, err)
@@ -350,6 +355,7 @@ type FileOptions struct {
 	Cert     func(id string) []byte // the current certificate of an identity
 	Backends Backends
 	Warn     func(id string, err error)
+	Network  string // the fingerprint of the network (hex): the identity of the caller (plan 64 §5)
 }
 
 // Files returns the files of the services for a generation: for each identity with its recorded key and a
@@ -399,6 +405,19 @@ func Files(b *apiv1.ConfigBundle, o FileOptions) map[string][]byte {
 			continue
 		}
 		out[id+RunExt], out[id+CertExt] = raw, crt
+	}
+	// Plan 64 §6: the table of the callers of each service in the generation (also without rows: the backend on a
+	// unix socket then gets the kind unknown).
+	running := map[string]bool{}
+	for name := range out {
+		if id, ok := strings.CutSuffix(name, RunExt); ok {
+			running[id] = true
+		}
+	}
+	if len(running) > 0 {
+		if raw, err := json.Marshal(identityTables(b, o.Network, running)); err == nil {
+			out[IdentitiesFile] = raw
+		}
 	}
 	return out
 }

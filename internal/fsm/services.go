@@ -35,6 +35,25 @@ const (
 	MaxServiceLifetime = 30 * 24 * time.Hour
 )
 
+// FeatureServiceIdentity is the gate of the identity of the caller (plan 64 §9, ADR-0095): the option identity of a
+// service and of an offer, and the table of the callers in the bundle of a host. A node of release 0.51 does not know
+// them.
+const FeatureServiceIdentity = "services/identity"
+
+// identityWarning is the text of the review of a service or an offer with the identity (plan 64 §7).
+const identityWarning = "the host learns the logins and devices of the members of these groups"
+
+// checkIdentityGate refuses the option identity while a server node does not know it.
+func (c *changeSet) checkIdentityGate(ctx context.Context, op string) error {
+	if open, err := gateOpen(ctx, c.apply, FeatureServiceIdentity); err != nil {
+		return err
+	} else if !open {
+		return reject("%s: the identity of the caller needs all server nodes with the feature %s", op,
+			FeatureServiceIdentity)
+	}
+	return nil
+}
+
 // The modes of the gate device_services (plan 61 §4.2).
 const (
 	ServicesOff      = "off"
@@ -93,7 +112,7 @@ func (c *changeSet) putServiceOffer(ctx context.Context, o *raftv1.PutServiceOff
 	}
 	if o.GetClear() {
 		if len(o.GetGroups()) > 0 || o.GetOwn() || o.GetMax() != 0 || o.GetLifetimeMs() != 0 || o.GetApproval() != "" ||
-			len(o.GetZoneNames()) > 0 {
+			len(o.GetZoneNames()) > 0 || o.GetIdentity() {
 			return reject("PutServiceOffer: a clear has no other fields")
 		}
 		return c.exec(ctx, `DELETE FROM service_offers WHERE network_id = ? AND target_kind = ? AND target_id = ?`,
@@ -136,11 +155,20 @@ func (c *changeSet) putServiceOffer(ctx context.Context, o *raftv1.PutServiceOff
 		c.extraWarnings = append(c.extraWarnings, "the service offer of the "+o.GetTargetKind()+" "+o.GetTargetId()+
 			" has no approval: its devices publish services without a person")
 	}
-	if err := c.exec(ctx, `INSERT INTO service_offers VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	if o.GetIdentity() {
+		if err := c.checkIdentityGate(ctx, "PutServiceOffer"); err != nil {
+			return err
+		}
+		c.extraWarnings = append(c.extraWarnings, "the service offer of the "+o.GetTargetKind()+" "+o.GetTargetId()+
+			" gives the identity of the caller to the backends: "+identityWarning)
+	}
+	if err := c.exec(ctx, `INSERT INTO service_offers (network_id, target_kind, target_id, own, max, lifetime_ms,
+			approval, zone_names, identity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (network_id, target_kind, target_id) DO UPDATE SET own = excluded.own, max = excluded.max,
-			lifetime_ms = excluded.lifetime_ms, approval = excluded.approval, zone_names = excluded.zone_names`,
+			lifetime_ms = excluded.lifetime_ms, approval = excluded.approval, zone_names = excluded.zone_names,
+			identity = excluded.identity`,
 		c.net.id, o.GetTargetKind(), o.GetTargetId(), o.GetOwn(), o.GetMax(), o.GetLifetimeMs(), o.GetApproval(),
-		strings.Join(o.GetZoneNames(), "\n")); err != nil {
+		strings.Join(o.GetZoneNames(), "\n"), o.GetIdentity()); err != nil {
 		return err
 	}
 	if err := c.exec(ctx, `DELETE FROM service_offer_groups WHERE network_id = ? AND target_kind = ? AND target_id = ?`,
@@ -160,9 +188,9 @@ func (c *changeSet) putServiceOffer(ctx context.Context, o *raftv1.PutServiceOff
 func serviceOfferBefore(ctx context.Context, q querier, networkID, kind, target string) (*raftv1.PutServiceOffer, error) {
 	o := &raftv1.PutServiceOffer{TargetKind: kind, TargetId: target}
 	var names string
-	err := q.QueryRowContext(ctx, `SELECT own, max, lifetime_ms, approval, zone_names FROM service_offers
+	err := q.QueryRowContext(ctx, `SELECT own, max, lifetime_ms, approval, zone_names, identity FROM service_offers
 		WHERE network_id = ? AND target_kind = ? AND target_id = ?`, networkID, kind, target).Scan(&o.Own, &o.Max,
-		&o.LifetimeMs, &o.Approval, &names)
+		&o.LifetimeMs, &o.Approval, &names, &o.Identity)
 	if errors.Is(err, sql.ErrNoRows) {
 		o.Clear = true
 		return o, nil
@@ -285,11 +313,20 @@ func (c *changeSet) putService(ctx context.Context, o *raftv1.PutService) error 
 			return err
 		}
 	}
+	if o.GetIdentity() {
+		if err := c.checkIdentityGate(ctx, op); err != nil {
+			return err
+		}
+		c.extraWarnings = append(c.extraWarnings, "the service "+o.GetName()+" gives the identity of the caller to "+
+			"its backends: "+identityWarning)
+	}
 	if existing {
-		err = c.exec(ctx, `UPDATE services SET ports = ? WHERE id = ?`, portsLines(o.GetPorts()), o.GetId())
+		err = c.exec(ctx, `UPDATE services SET ports = ?, identity = ? WHERE id = ?`, portsLines(o.GetPorts()),
+			o.GetIdentity(), o.GetId())
 	} else {
-		err = c.exec(ctx, `INSERT INTO services (id, network_id, name, source, ports, state, created_ms)
-			VALUES (?, ?, ?, 'admin', ?, 'active', ?)`, o.GetId(), c.net.id, o.GetName(), portsLines(o.GetPorts()), c.now)
+		err = c.exec(ctx, `INSERT INTO services (id, network_id, name, source, ports, state, created_ms, identity)
+			VALUES (?, ?, ?, 'admin', ?, 'active', ?, ?)`, o.GetId(), c.net.id, o.GetName(), portsLines(o.GetPorts()),
+			c.now, o.GetIdentity())
 	}
 	if err != nil {
 		return err
@@ -443,8 +480,8 @@ func (c *changeSet) removeService(ctx context.Context, o *raftv1.RemoveService) 
 func serviceBefore(ctx context.Context, q querier, id string) (*raftv1.PutService, error) {
 	o := &raftv1.PutService{Id: id}
 	var ports string
-	err := q.QueryRowContext(ctx, `SELECT name, ports FROM services WHERE id = ? AND source = 'admin'
-		AND state <> 'removed'`, id).Scan(&o.Name, &ports)
+	err := q.QueryRowContext(ctx, `SELECT name, ports, identity FROM services WHERE id = ? AND source = 'admin'
+		AND state <> 'removed'`, id).Scan(&o.Name, &ports, &o.Identity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {

@@ -42,8 +42,8 @@ func servicesCommand() *command {
 		"  stop       stop a service of this device (its name and its address stay reserved)\n" +
 		"  start      start a stopped service again, with a new end\n" +
 		"  remove     remove a service of this device\n" +
-		"  backend    set the local backend of a port of a service (127.0.0.0/8 or ::1 with a port); " +
-		"<port>= removes it (the port is closed)\n" +
+		"  backend    set the local backend of a port of a service (127.0.0.0/8 or ::1 with a port, or " +
+		"unix:<path>: a unix socket that gets the identity of the caller); <port>= removes it (the port is closed)\n" +
 		"  allow      the pre-approval: inside it, publish and start do not ask for the password\n" +
 		"  supervise  run the proxies of the services of this device: one process for each service (the unit " +
 		"magrathea-services)\n" +
@@ -120,6 +120,11 @@ const backendWarning = "warning: the backend sees each connection of the service
 	"that trusts local connections (for example a database with trust for 127.0.0.1, or an admin page for the local " +
 	"host) then trusts each client that the policy admits to the service.\n"
 
+// unixBackendNote is the note of plan 64 §4 for a backend on a unix socket.
+const unixBackendNote = "note: the backend on the unix socket gets the PROXY protocol header with the identity of the " +
+	"caller. It must admit only connections of the user magrathea-services (id -u magrathea-services), and the " +
+	"listener of the socket must be the recorded owner (magrathea services list).\n"
+
 // servicesSocket dials the agent socket for a local command of the services.
 func servicesSocket(ctx context.Context, flagValue string, x cmdIO, verb string) (*devclient.Socket, bool) {
 	path := frontendSocket(flagValue)
@@ -166,6 +171,8 @@ func servicesListMain(fs *flag.FlagSet, x cmdIO) func() int {
 				be := p.GetBackend()
 				if p.GetNoBackend() {
 					be = "(no backend: the port is closed)"
+				} else if p.GetUnix() {
+					be += fmt.Sprintf(" (owner uid %d)", p.GetOwnerUid())
 				}
 				ports = append(ports, fmt.Sprintf("%d→%s", p.GetPort(), be))
 			}
@@ -212,7 +219,11 @@ func servicesBackendMain(fs *flag.FlagSet, x cmdIO) func() int {
 		} else {
 			fmt.Fprintf(x.stdout, "Port %d of %s goes to %s.\n", p, fs.Arg(0), backend)
 		}
-		fmt.Fprint(x.stderr, backendWarning)
+		if strings.HasPrefix(backend, "unix:") {
+			fmt.Fprint(x.stderr, unixBackendNote)
+		} else {
+			fmt.Fprint(x.stderr, backendWarning)
+		}
 		return 0
 	}
 }

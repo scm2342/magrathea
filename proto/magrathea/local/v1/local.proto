@@ -133,6 +133,9 @@ message LocalServicePort {
   uint32 port = 1; // the TCP port in the overlay
   string backend = 2; // the local backend (host:port; empty: none)
   bool no_backend = 3; // no local backend: the proxy does not open the port (S-432)
+  // A backend on a unix socket (plan 64 §4): backend is unix:<path>, and the listener must be this uid.
+  bool unix = 10;
+  uint32 owner_uid = 11;
 }
 
 message SetServiceBackendRequest {

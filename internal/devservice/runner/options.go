@@ -24,6 +24,9 @@ type Input struct {
 	YAML        string            `json:"yaml"`
 	Lighthouses []string          `json:"lighthouses"`
 	Ports       []devservice.Port `json:"ports"`
+	// Identity is the table of the callers of this service (plan 64 §6: only its own rows); it comes with the
+	// firewall in one input, and a new table does not end the process.
+	Identity *devservice.IdentityTable `json:"identity,omitempty"`
 }
 
 // ReadDirs are the paths that a process of a service can read after Landlock: the name resolution, the time zone and
@@ -51,4 +54,14 @@ type SuperviseOptions struct {
 	RunArgs []string
 	Log     *slog.Logger
 	Poll    time.Duration // 0: 2 s
+	// UnixCheck checks the directories of a unix socket backend before each connect (nil:
+	// devservice.CheckUnixDirs; tests set it).
+	UnixCheck func(path string, owner uint32) error
+}
+
+func (o SuperviseOptions) unixCheck() func(path string, owner uint32) error {
+	if o.UnixCheck != nil {
+		return o.UnixCheck
+	}
+	return devservice.CheckUnixDirs
 }

@@ -116,6 +116,9 @@ message DeviceServiceInfo {
   repeated ServiceIdentityInfo identities = 11; // one for each host, sorted by the name of the host
   bool own = 12; // the audience "the other devices of the same user" (plan 61 §7.2)
   int64 lifetime_ms = 13; // the lifetime that the host requested (0: the lifetime of the offer); a stopped service: end_ms is the stop
+  // The identity of the caller for the backend (plan 64 §7): the option of a service of an admin; for a service of a
+  // device, the option of its offer, or the audience own on a device of a user.
+  bool identity = 20;
 }
 
 // ServiceIdentityInfo is the identity of a service on one host.
@@ -148,6 +151,7 @@ message ServiceOfferInfo {
   int64 lifetime_ms = 7; // 0: no end
   string approval = 8; // admin or none
   repeated string zone_names = 9; // names and patterns
+  bool identity = 20; // the identity of the caller for the backends of its services (plan 64 §7)
 }
 
 message ListWireGuardRequest {}

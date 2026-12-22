@@ -209,6 +209,8 @@ type Agent struct {
 	testTargets      func([]target) []target // tests: changes the targets
 	serviceReqMu     sync.Mutex              // one request of a service at a time (services_local.go)
 	serviceReqMs     int64                   // the time of the last request of a service (later than each earlier one)
+	// unixCheck checks the directories of a unix socket backend (nil: devservice.CheckUnixDirs; tests set it).
+	unixCheck func(path string, owner uint32) error
 	// requestService sends a signed request of a service to a server node (nil: a client of the agent; tests set it).
 	requestService func(ctx context.Context, signed *signv1.Signed) (*apiv1.RequestServiceResponse, error)
 	// rediscoveredAt: the last search for nodes with new keys (unix ms; rediscover).

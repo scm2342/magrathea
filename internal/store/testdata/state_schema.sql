@@ -1185,7 +1185,7 @@ CREATE TABLE service_offers (
 			max         INTEGER NOT NULL CHECK (max BETWEEN 1 AND 100),
 			lifetime_ms INTEGER NOT NULL CHECK (lifetime_ms >= 0),
 			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
-			zone_names  TEXT NOT NULL DEFAULT '',
+			zone_names  TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)),
 			PRIMARY KEY (network_id, target_kind, target_id),
 			CHECK (target_kind = 'group' OR own = 0),
 			CHECK (target_kind = 'profile' OR (zone_names = '' AND lifetime_ms > 0))
@@ -1210,7 +1210,7 @@ CREATE TABLE services (
 			state      TEXT NOT NULL CHECK (state IN ('pending', 'active', 'stopped', 'removed')),
 			created_ms INTEGER NOT NULL,
 			end_ms     INTEGER NOT NULL DEFAULT 0,
-			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0), pending_names TEXT NOT NULL DEFAULT '',
+			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0), pending_names TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)),
 			CHECK ((state = 'removed') = (removed_ms IS NOT NULL))
 		) STRICT;
 

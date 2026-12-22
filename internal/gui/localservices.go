@@ -31,6 +31,8 @@ type localPortRow struct {
 	Port      uint32
 	Backend   string
 	NoBackend bool
+	Unix      bool   // a unix socket: the backend gets the identity of the caller (plan 64 §4)
+	Owner     uint32 // the recorded owner of the socket
 	Name      string // the service of the port (the form)
 }
 
@@ -71,7 +73,7 @@ func (s *Server) localServicesGet(w http.ResponseWriter, r *http.Request) {
 			End: endWords(sv.GetEndMs())}
 		for _, pt := range sv.GetPorts() {
 			row.Ports = append(row.Ports, localPortRow{Port: pt.GetPort(), Backend: pt.GetBackend(),
-				NoBackend: pt.GetNoBackend(), Name: sv.GetName()})
+				NoBackend: pt.GetNoBackend(), Unix: pt.GetUnix(), Owner: pt.GetOwnerUid(), Name: sv.GetName()})
 		}
 		p.Active = append(p.Active, row)
 	}

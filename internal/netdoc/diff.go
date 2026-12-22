@@ -1055,7 +1055,7 @@ func (d *differ) services() (func() error, error) {
 			line = "+ service " + n
 		}
 		d.add(op(&raftv1.PutService{Id: id, Name: n, HostIds: hosts, Ports: x.Ports, Groups: groups,
-			ZoneNames: x.ZoneNames}), line)
+			ZoneNames: x.ZoneNames, Identity: x.Identity}), line)
 	}
 	curOffers := map[string]ServiceOffer{}
 	for _, o := range cur.Offers {
@@ -1081,7 +1081,8 @@ func (d *differ) services() (func() error, error) {
 		}
 		slices.Sort(groups)
 		d.add(op(&raftv1.PutServiceOffer{TargetKind: kind, TargetId: target, Groups: groups, Own: o.Own, Max: o.Max,
-			LifetimeMs: int64(o.Lifetime), Approval: or(o.Approval, DefaultServiceApproval), ZoneNames: o.ZoneNames}),
+			LifetimeMs: int64(o.Lifetime), Approval: or(o.Approval, DefaultServiceApproval), ZoneNames: o.ZoneNames,
+			Identity: o.Identity}),
 			"~ service offer of the "+k)
 	}
 	if gateChanged && gate == DefaultServicesGate {

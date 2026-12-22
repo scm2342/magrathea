@@ -24,12 +24,13 @@ import (
 
 // child is the process of one service.
 type child struct {
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	done    chan struct{}
-	sum     [32]byte // the files of the last Input that the process got
-	backoff time.Duration
-	next    time.Time // the time of the next start after an exit
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+	backends *backendServer // the supervisor end of the socket pair (plan 64 §4)
+	done     chan struct{}
+	sum      [32]byte // the files of the last Input that the process got
+	backoff  time.Duration
+	next     time.Time // the time of the next start after an exit
 }
 
 // Supervise runs one process (`magrathea services run`) for each service in the configuration directory, until ctx
@@ -88,6 +89,9 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 					code := c.cmd.ProcessState.ExitCode()
 					o.Log.Warn("the proxy of a service stopped", "identity", id, "code", code)
 					_ = c.stdin.Close()
+					if c.backends != nil {
+						_ = c.backends.conn.Close()
+					}
 					c.cmd = nil
 					c.backoff = min(max(2*c.backoff, time.Second), time.Minute)
 					if code == ExitRestart {
@@ -119,6 +123,7 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 				continue
 			}
 			if c.cmd != nil {
+				c.backends.ports.Store(&in.Ports)
 				if err := json.NewEncoder(c.stdin).Encode(in); err != nil {
 					o.Log.Warn("reload the proxy of a service", "identity", id, "error", err)
 					continue
@@ -184,7 +189,8 @@ func serviceIDs(dir string, now time.Time) map[string]bool {
 	return out
 }
 
-// filesSum is the hash of the files of a service in the generation (the run file, the certificate, the CA bundle).
+// filesSum is the hash of the files of a service in the generation (the run file, the certificate, the CA bundle) and
+// of its table of the callers (plan 64 §6).
 func filesSum(dir, id string) ([32]byte, error) {
 	h := sha256.New()
 	for _, f := range []string{id + devservice.RunExt, id + devservice.CertExt, "ca.crt"} {
@@ -195,7 +201,23 @@ func filesSum(dir, id string) ([32]byte, error) {
 		fmt.Fprintf(h, "%d:", len(b))
 		h.Write(b)
 	}
+	t, err := identityTable(dir, id)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	b, _ := json.Marshal(t)
+	fmt.Fprintf(h, "%d:", len(b))
+	h.Write(b)
 	return [32]byte(h.Sum(nil)), nil
+}
+
+// identityTable returns the table of the callers of a service in the generation (nil: none).
+func identityTable(dir, id string) (*devservice.IdentityTable, error) {
+	all, err := devservice.ReadIdentities(filepath.Join(dir, devservice.IdentitiesFile))
+	if err != nil {
+		return nil, err
+	}
+	return all[id], nil
 }
 
 // input makes the Input of a service: the run file, the certificate and the CA bundle of the generation, and the key.
@@ -224,6 +246,9 @@ func input(dir, id string, keys *devservice.Keys) (*Input, error) {
 		return nil, err
 	}
 	in := &Input{YAML: y, Ports: r.Ports}
+	if in.Identity, err = identityTable(dir, id); err != nil {
+		return nil, err
+	}
 	for _, l := range lighthouses {
 		in.Lighthouses = append(in.Lighthouses, l.String())
 	}
@@ -240,9 +265,21 @@ func startChild(o SuperviseOptions, id string, c *child, in *Input) error {
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	// Plan 64 §4: the socket pair for the backends on a unix socket (the descriptor backendFD of the child).
+	conn, childEnd, err := socketPair()
+	if err != nil {
 		return err
 	}
+	cmd.ExtraFiles = []*os.File{childEnd}
+	err = cmd.Start()
+	_ = childEnd.Close()
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	c.backends = &backendServer{conn: conn, check: o.unixCheck(), log: o.Log, id: id}
+	c.backends.ports.Store(&in.Ports)
+	go c.backends.serve()
 	c.cmd, c.stdin, c.done = cmd, stdin, make(chan struct{})
 	go func(cmd *exec.Cmd, done chan struct{}) { _ = cmd.Wait(); close(done) }(cmd, c.done)
 	if err := json.NewEncoder(stdin).Encode(in); err != nil {
@@ -259,6 +296,9 @@ func stopChild(l *slog.Logger, id string, c *child) {
 		return
 	}
 	_ = c.stdin.Close()
+	if c.backends != nil {
+		_ = c.backends.conn.Close()
+	}
 	_ = c.cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-c.done:

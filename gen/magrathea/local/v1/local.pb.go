@@ -450,10 +450,13 @@ func (x *LocalService) GetIp6() string {
 }
 
 type LocalServicePort struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Port          uint32                 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`                            // the TCP port in the overlay
-	Backend       string                 `protobuf:"bytes,2,opt,name=backend,proto3" json:"backend,omitempty"`                       // the local backend (host:port; empty: none)
-	NoBackend     bool                   `protobuf:"varint,3,opt,name=no_backend,json=noBackend,proto3" json:"no_backend,omitempty"` // no local backend: the proxy does not open the port (S-432)
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Port      uint32                 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`                            // the TCP port in the overlay
+	Backend   string                 `protobuf:"bytes,2,opt,name=backend,proto3" json:"backend,omitempty"`                       // the local backend (host:port; empty: none)
+	NoBackend bool                   `protobuf:"varint,3,opt,name=no_backend,json=noBackend,proto3" json:"no_backend,omitempty"` // no local backend: the proxy does not open the port (S-432)
+	// A backend on a unix socket (plan 64 §4): backend is unix:<path>, and the listener must be this uid.
+	Unix          bool   `protobuf:"varint,10,opt,name=unix,proto3" json:"unix,omitempty"`
+	OwnerUid      uint32 `protobuf:"varint,11,opt,name=owner_uid,json=ownerUid,proto3" json:"owner_uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -507,6 +510,20 @@ func (x *LocalServicePort) GetNoBackend() bool {
 		return x.NoBackend
 	}
 	return false
+}
+
+func (x *LocalServicePort) GetUnix() bool {
+	if x != nil {
+		return x.Unix
+	}
+	return false
+}
+
+func (x *LocalServicePort) GetOwnerUid() uint32 {
+	if x != nil {
+		return x.OwnerUid
+	}
+	return 0
 }
 
 type SetServiceBackendRequest struct {
@@ -5161,12 +5178,15 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x05state\x18\x05 \x01(\tR\x05state\x12\x15\n" +
 	"\x06end_ms\x18\x06 \x01(\x03R\x05endMs\x12\x10\n" +
 	"\x03ip4\x18\a \x01(\tR\x03ip4\x12\x10\n" +
-	"\x03ip6\x18\b \x01(\tR\x03ip6\"_\n" +
+	"\x03ip6\x18\b \x01(\tR\x03ip6\"\x90\x01\n" +
 	"\x10LocalServicePort\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12\x1d\n" +
 	"\n" +
-	"no_backend\x18\x03 \x01(\bR\tnoBackend\"\\\n" +
+	"no_backend\x18\x03 \x01(\bR\tnoBackend\x12\x12\n" +
+	"\x04unix\x18\n" +
+	" \x01(\bR\x04unix\x12\x1b\n" +
+	"\towner_uid\x18\v \x01(\rR\bownerUid\"\\\n" +
 	"\x18SetServiceBackendRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x18\n" +

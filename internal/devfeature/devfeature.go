@@ -42,16 +42,22 @@ const DNSWildcard = "device/dns-wildcard"
 // the services of its host (Linux). The state machine refuses a service on a host whose agent does not report it.
 const ServiceProxy = "device/service-proxy"
 
+// ServiceIdentity is a capability of the host, not a feature of the gate (plan 64 §9, ADR-0095): the agent and the
+// supervisor of the services give the identity of the caller to a backend on a unix socket. The server nodes give the
+// table of the callers only to a host that reports it.
+const ServiceIdentity = "device/service-identity"
+
 // ConsentAttachments is a capability of the agent, not a feature of the gate (plan 60 §7): it computes the hash of
 // a document version with its attachments and checks the statement of the voters. The server nodes give a version
 // with attachments only to a device that reports it; an older agent would refuse the hash.
 const ConsentAttachments = "device/consent-attachments"
 
 // IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard, ServiceProxy,
-// ConsentAttachments), not a feature of the gate. The ratchet of the gate never records it: one host without it must
-// not stop the server node on it.
+// ServiceIdentity, ConsentAttachments), not a feature of the gate. The ratchet of the gate never records it: one host
+// without it must not stop the server node on it.
 func IsHostCapability(f string) bool {
-	return f == WireGuardBridge || f == DNSWildcard || f == ServiceProxy || f == ConsentAttachments
+	return f == WireGuardBridge || f == DNSWildcard || f == ServiceProxy || f == ServiceIdentity ||
+		f == ConsentAttachments
 }
 
 // The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).

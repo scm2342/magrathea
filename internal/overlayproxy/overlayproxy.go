@@ -6,8 +6,10 @@
 package overlayproxy
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,7 +21,9 @@ import (
 
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
+	"github.com/scm2342/magrathea/pkg/serviceid"
 	"github.com/slackhq/nebula"
+	"github.com/slackhq/nebula/cert"
 	"github.com/slackhq/nebula/config"
 	"github.com/slackhq/nebula/overlay"
 	"github.com/slackhq/nebula/service"
@@ -83,6 +87,9 @@ type Port struct {
 	Port          uint16
 	Backend       string
 	ProxyProtocol bool
+	// Unix: the backend is on a unix socket (plan 64 §4): Forwarder.Unix gives the connection, and the backend gets
+	// the PROXY header with the identity of the caller (Forwarder.Caller).
+	Unix bool
 }
 
 // Nebula is Nebula with the user-space stack and the listeners of the ports.
@@ -154,6 +161,14 @@ func (n *Nebula) Close() {
 	n.wg.Wait()
 }
 
+// PeerCert returns the certificate of the tunnel of an overlay address (the primary tunnel; nil: none).
+func (n *Nebula) PeerCert(a netip.Addr) cert.Certificate {
+	if n == nil || n.ctrl == nil {
+		return nil
+	}
+	return n.ctrl.GetCertByVpnIp(a)
+}
+
 // Ports returns the number of the listeners.
 func (n *Nebula) Ports() int { return len(n.listeners) }
 
@@ -190,9 +205,48 @@ type Forwarder struct {
 	MaxConns int
 	Idle     time.Duration
 	Log      *slog.Logger
+	// Unix gives the connection to the backend of a port on a unix socket (plan 64 §4: the supervisor connects).
+	Unix func(ctx context.Context, port uint16) (net.Conn, error)
+	// Caller gives the identity of the caller of a remote overlay address (plan 64 §6); never nil for a port on a
+	// unix socket: at least the kind unknown.
+	Caller func(remote netip.Addr) *serviceid.Identity
 
-	mu    sync.Mutex
-	conns int
+	mu      sync.Mutex
+	conns   int
+	tracked map[*tracked]bool // the connections to a unix socket backend with the identity that they got
+}
+
+// tracked is an open connection to a backend on a unix socket: the identity that the backend got (§6).
+type tracked struct {
+	remote netip.Addr
+	sent   []byte // the JSON of the identity (without the addresses)
+	close  func()
+}
+
+// identityKey is the content of an identity that the backend got (the addresses are not part of it).
+func identityKey(id *serviceid.Identity) []byte {
+	b, _ := json.Marshal(id)
+	return b
+}
+
+// Recheck computes the identity of each open connection to a backend on a unix socket again (after a new table and
+// firewall, plan 64 §6) and closes each connection whose identity changed.
+func (f *Forwarder) Recheck() {
+	if f.Caller == nil {
+		return
+	}
+	f.mu.Lock()
+	var all []*tracked
+	for t := range f.tracked {
+		all = append(all, t)
+	}
+	f.mu.Unlock()
+	for _, t := range all {
+		if !bytes.Equal(identityKey(f.Caller(t.remote)), t.sent) {
+			f.Log.Info("a connection closed: the identity of the caller changed", "caller", t.remote)
+			t.close()
+		}
+	}
 }
 
 // Serve accepts the connections of a port and connects each one to the backend. Over the limit of open connections,
@@ -239,14 +293,61 @@ func (f *Forwarder) forward(c net.Conn, port Port) {
 		dial = netDialer{}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	b, err := dial.DialContext(ctx, "tcp", backend)
+	var b net.Conn
+	var err error
+	if port.Unix {
+		if f.Unix == nil || f.Caller == nil {
+			err = errors.New("no connector of unix sockets")
+		} else {
+			b, err = f.Unix(ctx, port.Port)
+		}
+	} else {
+		b, err = dial.DialContext(ctx, "tcp", backend)
+	}
 	cancel()
 	if err != nil {
-		f.Log.Info("the backend does not answer", "backend", backend, "error", err)
+		f.Log.Info("the backend does not answer", "backend", backend, "port", port.Port, "error", err)
 		return
 	}
 	defer b.Close()
-	if port.ProxyProtocol {
+	if port.Unix {
+		// Plan 64 §5: the header with the identity, always (also the kind unknown).
+		src, _ := netip.ParseAddrPort(c.RemoteAddr().String())
+		dst, _ := netip.ParseAddrPort(c.LocalAddr().String())
+		id := f.Caller(src.Addr().Unmap())
+		hdr, err := serviceid.Header(src, dst, id)
+		if err != nil { // over the limit, or a value that the format refuses: the kind unknown
+			f.Log.Warn("the identity of the caller is not valid; the backend gets the kind unknown", "error", err)
+			id = &serviceid.Identity{V: serviceid.Version, Network: id.Network, Service: id.Service,
+				Kind: serviceid.KindUnknown}
+			if hdr, err = serviceid.Header(src, dst, id); err != nil {
+				f.Log.Warn("no PROXY header for the backend; the connection ends", "error", err)
+				return
+			}
+		}
+		_ = b.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if _, err := b.Write(hdr); err != nil {
+			f.Log.Info("the PROXY header to the backend", "port", port.Port, "error", err)
+			return
+		}
+		_ = b.SetWriteDeadline(time.Time{})
+		t := &tracked{remote: src.Addr().Unmap(), sent: identityKey(id), close: func() { _ = c.Close(); _ = b.Close() }}
+		f.mu.Lock()
+		if f.tracked == nil {
+			f.tracked = map[*tracked]bool{}
+		}
+		f.tracked[t] = true
+		f.mu.Unlock()
+		defer func() {
+			f.mu.Lock()
+			delete(f.tracked, t)
+			f.mu.Unlock()
+		}()
+		// A new table between the header and the record: the same rule as Recheck.
+		if !bytes.Equal(identityKey(f.Caller(t.remote)), t.sent) {
+			return
+		}
+	} else if port.ProxyProtocol {
 		_ = b.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		if _, err := b.Write(proxyHeader(c.RemoteAddr(), c.LocalAddr())); err != nil {
 			f.Log.Info("the PROXY header to the backend", "backend", backend, "error", err)

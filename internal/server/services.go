@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,8 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -224,20 +227,29 @@ func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, ide
 }
 
 // serviceConfigs returns the service identities of each host (by host ID) that are in the model (plan 61 §5, R-07):
-// the Nebula configuration of the identity, the ports and the recorded key.
-func (s *Server) serviceConfigs(ctx context.Context, model *policy.Model,
+// the Nebula configuration of the identity, the ports and the recorded key; with the identity of the caller (plan 64
+// §6), the table of the callers.
+func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Model, out *policy.Output,
 	nebulaYAML func(policy.Host) ([]byte, error)) (map[string][]*apiv1.ServiceConfig, error) {
-	out := map[string][]*apiv1.ServiceConfig{}
+	var gate int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`,
+		fsm.FeatureServiceIdentity).Scan(&gate); err != nil {
+		return nil, err
+	}
+	res := map[string][]*apiv1.ServiceConfig{}
 	for _, h := range model.Hosts {
 		if h.Service == "" {
 			continue
 		}
 		c := &apiv1.ServiceConfig{IdentityId: h.ID, ServiceId: h.Service, CertName: h.CertName, Ip4: h.IP4.String(),
 			Ip6: h.IP6.String()}
-		var host, ports string
-		if err := s.cfg.State.QueryRowContext(ctx, `SELECT i.device_id, i.nebula_pubkey, s.name, s.ports, s.end_ms
+		var host, ports, features string
+		var identity bool
+		if err := q.QueryRowContext(ctx, `SELECT i.device_id, i.nebula_pubkey, s.name, s.ports, s.end_ms,
+				coalesce((SELECT p.features FROM device_postures p WHERE p.device_id = i.device_id), ''),
+				`+qServiceIdentityOn+`
 			FROM service_identities i JOIN services s ON s.id = i.service_id WHERE i.id = ?`, h.ID).
-			Scan(&host, &c.NebulaPubkey, &c.Name, &ports, &c.EndMs); err != nil {
+			Scan(&host, &c.NebulaPubkey, &c.Name, &ports, &c.EndMs, &features, &identity); err != nil {
 			return nil, err
 		}
 		for _, l := range strings.Split(ports, "\n") {
@@ -252,7 +264,86 @@ func (s *Server) serviceConfigs(ctx context.Context, model *policy.Model,
 			return nil, err
 		}
 		c.NebulaConfig = yml
-		out[host] = append(out[host], c) // model.Hosts has the identities sorted by ID
+		// Plan 64 §7, §9: the table only with the gate, the capability of the host, and the option (or the audience
+		// own of a device of a user: only the devices of the same user).
+		if gate > 0 && slices.Contains(strings.Split(features, "\n"), devfeature.ServiceIdentity) &&
+			(identity || h.OwnUser != "") {
+			c.Identity = true
+			only := ""
+			if !identity {
+				only = h.OwnUser
+			}
+			if c.Callers, err = serviceCallers(ctx, q, model, out.Hosts[h.ID], h.ID, only); err != nil {
+				return nil, err
+			}
+		}
+		res[host] = append(res[host], c) // model.Hosts has the identities sorted by ID
 	}
-	return out, nil
+	return res, nil
+}
+
+// qServiceIdentityOn is the option identity of the service s of the identity i (plan 64 §7): the option of a service
+// of an admin; for a service of a device, the option of the offer of its profile, or of an offer of a group of its
+// user (the union, as approval none).
+const qServiceIdentityOn = `CASE WHEN s.source = 'admin' THEN s.identity = 1 ELSE EXISTS (SELECT 1 FROM service_offers o
+		JOIN devices od ON od.owner_profile_id = o.target_id WHERE o.network_id = s.network_id
+			AND o.target_kind = 'profile' AND o.identity = 1 AND od.id = i.device_id)
+		OR EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id AND og.deleted_ms IS NULL
+			JOIN user_groups oug ON oug.group_id = o.target_id JOIN devices od ON od.owner_user_id = oug.user_id
+			WHERE o.network_id = s.network_id AND o.target_kind = 'group' AND o.identity = 1 AND od.id = i.device_id)
+	END`
+
+// serviceCallers returns the table of the callers of a service identity (plan 64 §6): each device and server node of
+// the model that an inbound rule of the identity admits (a rule with a group or a host; not a rule with a CIDR), with
+// its addresses, its names, the login of its user, the groups of the audience (the groups that a rule of the
+// identity names, without u: and mg:) that it has, and its Nebula key. only: the login of the user whose devices are
+// the only callers (the audience own without the option). A source without a recorded Nebula key is left out: it is
+// unknown to the backend.
+func serviceCallers(ctx context.Context, q querier, model *policy.Model, hc *policy.HostConfig, self, only string) (
+	[]*apiv1.ServiceCaller, error) {
+	if hc == nil {
+		return nil, nil
+	}
+	audience := map[string]bool{}
+	for _, r := range hc.Firewall.Inbound {
+		if r.CIDR == "" && r.LocalCIDR == "" && r.Group != "" && !strings.HasPrefix(r.Group, "u:") &&
+			!strings.HasPrefix(r.Group, "mg:") {
+			audience[r.Group] = true
+		}
+	}
+	var res []*apiv1.ServiceCaller
+	for _, p := range model.Hosts {
+		if p.ID == self || !p.Operational || p.Service != "" || p.Bridge != "" || (p.Device == "" && p.Node == "") ||
+			!hc.Admits(p) {
+			continue
+		}
+		c := &apiv1.ServiceCaller{Ip4: p.IP4.String(), Ip6: p.IP6.String(), CertName: p.CertName}
+		for _, g := range p.Groups {
+			if l, ok := strings.CutPrefix(g, "u:"); ok && p.Device != "" {
+				c.Login = l
+			} else if audience[g] {
+				c.Groups = append(c.Groups, g)
+			}
+		}
+		if only != "" && c.Login != only {
+			continue
+		}
+		var err error
+		if p.Device != "" {
+			c.Kind, c.Name = "device", p.Device
+			err = q.QueryRowContext(ctx, `SELECT nebula_pubkey FROM devices WHERE id = ?`, p.ID).Scan(&c.NebulaPubkey)
+		} else {
+			c.Kind, c.Name = "node", p.Node
+			err = q.QueryRowContext(ctx, `SELECT nebula_pubkey FROM nodes WHERE id = ?`, p.ID).Scan(&c.NebulaPubkey)
+		}
+		if errors.Is(err, sql.ErrNoRows) || len(c.NebulaPubkey) == 0 {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		slices.Sort(c.Groups)
+		res = append(res, c)
+	}
+	slices.SortFunc(res, func(a, b *apiv1.ServiceCaller) int { return strings.Compare(a.GetIp4(), b.GetIp4()) })
+	return res, nil
 }

@@ -74,6 +74,9 @@ type ServiceSpec struct {
 	Ports     []uint32
 	Groups    []string
 	ZoneNames []string
+	// Identity is the option identity of the caller (plan 64 §7); nil keeps the value of an existing service (a new
+	// service: off). MCP never sets it (question 515).
+	Identity *bool
 }
 
 // PutServiceOp is the operation of a service of an admin: a change when an admin service with the name exists, else
@@ -100,8 +103,11 @@ func PutServiceOp(v *apiv1.ListDeviceServicesResponse, l ServiceLookup, s Servic
 	}
 	for _, sv := range v.GetServices() {
 		if sv.GetSource() == "admin" && sv.GetName() == s.Name && sv.GetState() != "removed" {
-			op.Id = sv.GetId()
+			op.Id, op.Identity = sv.GetId(), sv.GetIdentity()
 		}
+	}
+	if s.Identity != nil {
+		op.Identity = *s.Identity
 	}
 	if op.Id == "" {
 		if op.Id, err = l.NewID(ids.DeviceService); err != nil {
@@ -120,9 +126,10 @@ type ServiceOfferSpec struct {
 	Lifetime       time.Duration // 0: no end (only a profile)
 	Approval       string        // admin or none
 	ZoneNames      []string      // names and patterns (only a profile)
+	Identity       bool          // the identity of the caller for the backends (plan 64 §7)
 	Clear          bool
 	// Given has the fields that the caller gives (OfferGroups, OfferOwn, OfferMax, OfferLifetime, OfferApproval,
-	// OfferZone); nil: all of them.
+	// OfferZone, OfferIdentity); nil: all of them.
 	Given map[string]bool
 }
 
@@ -134,6 +141,7 @@ const (
 	OfferLifetime = "lifetime"
 	OfferApproval = "approval"
 	OfferZone     = "zone"
+	OfferIdentity = "identity"
 )
 
 // ServiceOfferOp is the operation of an offer.
@@ -163,6 +171,7 @@ func ServiceOfferOp(l ServiceLookup, s ServiceOfferSpec) (*raftv1.PutServiceOffe
 		return op, nil
 	}
 	op.Own, op.Max, op.LifetimeMs, op.Approval = s.Own, s.Max, s.Lifetime.Milliseconds(), s.Approval
+	op.Identity = s.Identity
 	groups, zone := s.Groups, s.ZoneNames
 	given := func(f string) bool { return s.Given == nil || s.Given[f] }
 	i := slices.IndexFunc(l.Offers, func(o *apiv1.ServiceOfferInfo) bool {
@@ -187,6 +196,9 @@ func ServiceOfferOp(l ServiceLookup, s ServiceOfferSpec) (*raftv1.PutServiceOffe
 		}
 		if !given(OfferZone) {
 			zone = cur.GetZoneNames()
+		}
+		if !given(OfferIdentity) {
+			op.Identity = cur.GetIdentity()
 		}
 	} else { // a new offer: the defaults of question 518
 		if !given(OfferMax) {
@@ -290,6 +302,9 @@ func ServiceLines(v *apiv1.ListDeviceServicesResponse) []string {
 		if o.GetOwn() {
 			line += ", own"
 		}
+		if o.GetIdentity() {
+			line += ", identity of the caller"
+		}
 		out = append(out, line)
 	}
 	if len(v.GetServices()) == 0 {
@@ -314,6 +329,9 @@ func ServiceDetailLines(s *apiv1.DeviceServiceInfo) []string {
 	}
 	if s.GetOwn() {
 		line += ", own (the other devices of its user)"
+	}
+	if s.GetIdentity() {
+		line += ", identity of the caller"
 	}
 	switch {
 	case s.GetEndMs() > 0 && s.GetState() == "stopped":

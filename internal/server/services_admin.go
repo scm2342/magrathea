@@ -58,8 +58,11 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 	if removed {
 		filter = ""
 	}
-	rows, err := q.QueryContext(ctx, `SELECT id, name, source, ports, state, created_ms, end_ms, own, lifetime_ms FROM services
-		WHERE network_id = ?`+filter+` ORDER BY name, id`, n.id)
+	// Plan 64 §7: the identity of the caller; for a service of a device, the option of its offer, or own.
+	rows, err := q.QueryContext(ctx, `SELECT id, name, source, ports, state, created_ms, end_ms, own, lifetime_ms,
+			coalesce((SELECT `+qServiceIdentityOn+` OR (s.source = 'device' AND s.own = 1) FROM service_identities i
+				WHERE i.service_id = s.id ORDER BY i.removed_ms IS NULL DESC LIMIT 1), s.identity = 1)
+		FROM services s WHERE network_id = ?`+filter+` ORDER BY name, id`, n.id)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +70,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 		sv := &apiv1.DeviceServiceInfo{}
 		var ports string
 		if err := rows.Scan(&sv.Id, &sv.Name, &sv.Source, &ports, &sv.State, &sv.CreatedMs, &sv.EndMs, &sv.Own,
-			&sv.LifetimeMs); err != nil {
+			&sv.LifetimeMs, &sv.Identity); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -158,7 +161,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 	}
 
 	orows, err := q.QueryContext(ctx, `SELECT o.target_kind, o.target_id, coalesce(p.name, g.name, ''), o.own, o.max,
-			o.lifetime_ms, o.approval, o.zone_names
+			o.lifetime_ms, o.approval, o.zone_names, o.identity
 		FROM service_offers o LEFT JOIN profiles p ON o.target_kind = 'profile' AND p.id = o.target_id
 			LEFT JOIN groups g ON o.target_kind = 'group' AND g.id = o.target_id
 		WHERE o.network_id = ? ORDER BY o.target_kind, 3`, n.id)
@@ -169,7 +172,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 		o := &apiv1.ServiceOfferInfo{}
 		var zone string
 		if err := orows.Scan(&o.TargetKind, &o.TargetId, &o.TargetName, &o.Own, &o.Max, &o.LifetimeMs, &o.Approval,
-			&zone); err != nil {
+			&zone, &o.Identity); err != nil {
 			orows.Close()
 			return nil, err
 		}

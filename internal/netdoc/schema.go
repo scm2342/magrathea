@@ -346,6 +346,8 @@ type Service struct {
 	Ports     []uint32 `yaml:"ports"`
 	Groups    []string `yaml:"groups,omitempty"`
 	ZoneNames []string `yaml:"zoneNames,omitempty"`
+	// Identity: the backends get the identity of the caller (only a backend on a unix socket of the host).
+	Identity bool `yaml:"identity,omitempty"`
 }
 
 // ServiceOffer is the offer of a profile or a group (exactly one of them): the right of its devices to publish
@@ -359,6 +361,9 @@ type ServiceOffer struct {
 	Lifetime  Duration `yaml:"lifetime,omitempty"`
 	Approval  string   `yaml:"approval,omitempty"` // admin (default) or none
 	ZoneNames []string `yaml:"zoneNames,omitempty"`
+	// Identity: the backends of the services get the identity of the caller; the host learns the logins and devices
+	// of the members of the groups.
+	Identity bool `yaml:"identity,omitempty"`
 }
 
 // The defaults of the services type: the canonical form leaves them out.

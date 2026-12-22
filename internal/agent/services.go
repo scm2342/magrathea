@@ -179,6 +179,13 @@ func (a *Agent) serviceFiles(b *apiv1.ConfigBundle) map[string][]byte {
 		a.log.Warn("the local backends of the services", "error", err)
 		backends = devservice.Backends{}
 	}
+	a.mu.RLock()
+	var network string
+	if a.state != nil {
+		network = a.state.Fingerprint
+	}
+	a.mu.RUnlock()
 	return devservice.Files(b, devservice.FileOptions{Keys: k, Cert: a.serviceCert, Backends: backends,
-		Warn: func(id string, err error) { a.log.Warn("a service of this host", "identity", id, "error", err) }})
+		Network: network,
+		Warn:    func(id string, err error) { a.log.Warn("a service of this host", "identity", id, "error", err) }})
 }

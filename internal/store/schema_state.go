@@ -1675,6 +1675,12 @@ var stateMigrations = []Migration{
 	{Version: 83, Name: "device service pending names", Up: execAll(
 		`ALTER TABLE services ADD COLUMN pending_names TEXT NOT NULL DEFAULT ''`,
 	)},
+	// Release 0.52 (plan 64 §7, ADR-0095): the identity of the caller for the backend, an option of a service of an
+	// admin and of an offer (off by default).
+	{Version: 84, Name: "service identity", Up: execAll(
+		`ALTER TABLE services ADD COLUMN identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1))`,
+		`ALTER TABLE service_offers ADD COLUMN identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1))`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

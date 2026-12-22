@@ -131,20 +131,23 @@ func (x *ListDeviceServicesResponse) GetOffers() []*ServiceOfferInfo {
 
 // DeviceServiceInfo is a service of devices (plan 61 §4).
 type DeviceServiceInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Source        string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"` // admin (an admin defined it) or device (its host requested it)
-	Ports         []uint32               `protobuf:"varint,4,rep,packed,name=ports,proto3" json:"ports,omitempty"`
-	Groups        []string               `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`                        // the names of the groups, sorted
-	GroupIds      []string               `protobuf:"bytes,6,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`    // the IDs of the groups, sorted (as ApproveService needs them)
-	ZoneNames     []string               `protobuf:"bytes,7,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // the names directly in the zone, sorted
-	State         string                 `protobuf:"bytes,8,opt,name=state,proto3" json:"state,omitempty"`                          // pending, active, stopped or removed
-	CreatedMs     int64                  `protobuf:"varint,9,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
-	EndMs         int64                  `protobuf:"varint,10,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`                // 0: no end
-	Identities    []*ServiceIdentityInfo `protobuf:"bytes,11,rep,name=identities,proto3" json:"identities,omitempty"`                    // one for each host, sorted by the name of the host
-	Own           bool                   `protobuf:"varint,12,opt,name=own,proto3" json:"own,omitempty"`                                 // the audience "the other devices of the same user" (plan 61 §7.2)
-	LifetimeMs    int64                  `protobuf:"varint,13,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // the lifetime that the host requested (0: the lifetime of the offer); a stopped service: end_ms is the stop
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name       string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Source     string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"` // admin (an admin defined it) or device (its host requested it)
+	Ports      []uint32               `protobuf:"varint,4,rep,packed,name=ports,proto3" json:"ports,omitempty"`
+	Groups     []string               `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`                        // the names of the groups, sorted
+	GroupIds   []string               `protobuf:"bytes,6,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`    // the IDs of the groups, sorted (as ApproveService needs them)
+	ZoneNames  []string               `protobuf:"bytes,7,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // the names directly in the zone, sorted
+	State      string                 `protobuf:"bytes,8,opt,name=state,proto3" json:"state,omitempty"`                          // pending, active, stopped or removed
+	CreatedMs  int64                  `protobuf:"varint,9,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
+	EndMs      int64                  `protobuf:"varint,10,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`                // 0: no end
+	Identities []*ServiceIdentityInfo `protobuf:"bytes,11,rep,name=identities,proto3" json:"identities,omitempty"`                    // one for each host, sorted by the name of the host
+	Own        bool                   `protobuf:"varint,12,opt,name=own,proto3" json:"own,omitempty"`                                 // the audience "the other devices of the same user" (plan 61 §7.2)
+	LifetimeMs int64                  `protobuf:"varint,13,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // the lifetime that the host requested (0: the lifetime of the offer); a stopped service: end_ms is the stop
+	// The identity of the caller for the backend (plan 64 §7): the option of a service of an admin; for a service of a
+	// device, the option of its offer, or the audience own on a device of a user.
+	Identity      bool `protobuf:"varint,20,opt,name=identity,proto3" json:"identity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -268,6 +271,13 @@ func (x *DeviceServiceInfo) GetLifetimeMs() int64 {
 		return x.LifetimeMs
 	}
 	return 0
+}
+
+func (x *DeviceServiceInfo) GetIdentity() bool {
+	if x != nil {
+		return x.Identity
+	}
+	return false
 }
 
 // ServiceIdentityInfo is the identity of a service on one host.
@@ -425,6 +435,7 @@ type ServiceOfferInfo struct {
 	LifetimeMs    int64                  `protobuf:"varint,7,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // 0: no end
 	Approval      string                 `protobuf:"bytes,8,opt,name=approval,proto3" json:"approval,omitempty"`                        // admin or none
 	ZoneNames     []string               `protobuf:"bytes,9,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"`     // names and patterns
+	Identity      bool                   `protobuf:"varint,20,opt,name=identity,proto3" json:"identity,omitempty"`                      // the identity of the caller for the backends of its services (plan 64 §7)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -520,6 +531,13 @@ func (x *ServiceOfferInfo) GetZoneNames() []string {
 		return x.ZoneNames
 	}
 	return nil
+}
+
+func (x *ServiceOfferInfo) GetIdentity() bool {
+	if x != nil {
+		return x.Identity
+	}
+	return false
 }
 
 type ListWireGuardRequest struct {
@@ -9035,7 +9053,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aListDeviceServicesResponse\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12?\n" +
 	"\bservices\x18\x02 \x03(\v2#.magrathea.api.v1.DeviceServiceInfoR\bservices\x12:\n" +
-	"\x06offers\x18\x03 \x03(\v2\".magrathea.api.v1.ServiceOfferInfoR\x06offers\"\xff\x02\n" +
+	"\x06offers\x18\x03 \x03(\v2\".magrathea.api.v1.ServiceOfferInfoR\x06offers\"\x9b\x03\n" +
 	"\x11DeviceServiceInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -9055,7 +9073,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"identities\x12\x10\n" +
 	"\x03own\x18\f \x01(\bR\x03own\x12\x1f\n" +
 	"\vlifetime_ms\x18\r \x01(\x03R\n" +
-	"lifetimeMs\"\xe2\x02\n" +
+	"lifetimeMs\x12\x1a\n" +
+	"\bidentity\x18\x14 \x01(\bR\bidentity\"\xe2\x02\n" +
 	"\x13ServiceIdentityInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12\x1b\n" +
@@ -9072,7 +9091,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\vproxy_state\x18\v \x01(\tR\n" +
 	"proxyState\x12!\n" +
 	"\fproxy_reason\x18\f \x01(\tR\vproxyReason\x12*\n" +
-	"\x11proxy_reported_ms\x18\r \x01(\x03R\x0fproxyReportedMs\"\x89\x02\n" +
+	"\x11proxy_reported_ms\x18\r \x01(\x03R\x0fproxyReportedMs\"\xa5\x02\n" +
 	"\x10ServiceOfferInfo\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
@@ -9086,7 +9105,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"lifetimeMs\x12\x1a\n" +
 	"\bapproval\x18\b \x01(\tR\bapproval\x12\x1d\n" +
 	"\n" +
-	"zone_names\x18\t \x03(\tR\tzoneNames\"\x16\n" +
+	"zone_names\x18\t \x03(\tR\tzoneNames\x12\x1a\n" +
+	"\bidentity\x18\x14 \x01(\bR\bidentity\"\x16\n" +
 	"\x14ListWireGuardRequest\"\x8d\x03\n" +
 	"\x15ListWireGuardResponse\x12\x16\n" +
 	"\x06range4\x18\x01 \x01(\tR\x06range4\x12\x16\n" +

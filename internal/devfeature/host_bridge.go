@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/scm2342/magrathea/internal/syscmd"
 	"golang.org/x/sys/unix"
@@ -32,9 +33,23 @@ const servicesUnit = "magrathea-services.service"
 // capability also needs Landlock, or the choice of the admin -without-landlock in the unit (S-451, SR-2026-12-19).
 func serviceCapabilities() []string {
 	if unitExists(servicesUnit) && (landlockABI() >= 1 || unitHas(servicesUnit, []byte("-without-landlock"))) {
+		if UnixBackends() {
+			return []string{ServiceProxy, ServiceIdentity}
+		}
 		return []string{ServiceProxy}
 	}
 	return nil
+}
+
+// UnixBackends reports whether the services of this host can have a backend on a unix socket (plan 64 §4): only
+// where the seccomp filter of the proxies sees the family of each new socket (no socketcall; the architectures of
+// runner.SeccompSupported).
+func UnixBackends() bool {
+	switch runtime.GOARCH {
+	case "amd64", "arm64", "riscv64":
+		return true
+	}
+	return false
 }
 
 // landlockABI is the Landlock ABI of the kernel (0: none; tests change it).

@@ -368,6 +368,9 @@ message PutServiceOffer {
   string approval = 7; // admin (a new service waits for an approver) or none
   repeated string zone_names = 8; // names and patterns directly in the zone (only a profile); sorted, unique
   bool clear = 9; // remove the offer (the other fields are empty)
+  // The identity of the caller for the backends of the services of the offer (plan 64 §7, the gate services/identity):
+  // the host learns the logins and devices of the members of the groups of the audience.
+  bool identity = 10;
 }
 
 // PutService adds or changes a service that an admin defines (plan 61 §4.1). Each host gets one identity with its own
@@ -379,6 +382,7 @@ message PutService {
   repeated uint32 ports = 4; // TCP ports; sorted, unique, at least one
   repeated string groups = 5; // destination-only groups (IDs); sorted, unique
   repeated string zone_names = 6; // names directly in the zone, relative to the zone; sorted, unique
+  bool identity = 7; // the identity of the caller for the backend (plan 64 §7, the gate services/identity)
 }
 
 // RemoveService removes a service with its identities (plan 61 §4.1). The address of each identity is held until the

@@ -26,11 +26,14 @@ magrathea admin service remove gitlab                       # low
 - **A service of an admin** `service put`: the name (a DNS label), the hosts (devices of profiles, with the
   capability `device/service-proxy`), the TCP ports, the destination-only groups (`-to`), and the names directly in
   the zone (`-zone`). A `put` with the name of an existing service of an admin changes it; the name does not change.
+  `-identity` gives the [identity of the caller](#the-identity-of-the-caller) to the backends on a unix socket (off by
+  default; a `put` without the flag keeps the current value).
 - **An offer** `service offer -profile <name>`: the devices of the profile publish their own services (refer to
   [A service that a server publishes](#a-service-that-a-server-publishes)). `-to` lists the groups that a service can
   have, `-max` the most services of one device (default 5), `-lifetime` the longest time until the end of a service
   (default 0: no end), `-approval admin` (the default) or `none`, `-zone` the names and patterns directly in the
-  zone. The offer of a group (`-group <name>`, the devices of its users) has the defaults 3 services and 8 hours.
+  zone, `-identity` the [identity of the caller](#the-identity-of-the-caller) for the services of the offer. The
+  offer of a group (`-group <name>`, the devices of its users) has the defaults 3 services and 8 hours.
   The defaults apply to a new offer. A change of an offer changes only the flags that you give; the other fields
   keep their current values. An offer is critical: its devices put hosts into its groups.
   `service offer -clear -profile <name>` removes it (medium): its services stop.
@@ -230,10 +233,59 @@ sudo magrathea services backend gitlab 443=          # no backend: the port is c
   agent need no check. Refer to [Who can join a host](devices.md#who-can-join-a-host) for the polkit actions.
 - The proxy of the service gets the new backend at once (the agent writes a new generation).
 
-**The backend sees each connection from a loopback address.** A program that trusts local connections (a database
-with `trust` for `127.0.0.1`, an admin page for the local host) then trusts each client that the policy admits to the
-service. Use a backend that requires its own authentication, or a separate port that does not trust local
+A backend can also be a unix socket of the device: `unix:<path>`, with an absolute path (refer to [The identity of
+the caller](#the-identity-of-the-caller)).
+
+**A backend on a TCP port sees each connection from a loopback address.** A program that trusts local connections (a
+database with `trust` for `127.0.0.1`, an admin page for the local host) then trusts each client that the policy
+admits to the service. Use a backend that requires its own authentication, or a separate port that does not trust local
 connections.
+
+## The identity of the caller
+
+A backend on a unix socket gets the identity of the caller at the start of each connection: the device or the server
+node, the login of the user of the device, and the groups of the caller that the rules of the service name. The
+backend can then decide by user or by group without a login of its own. The format, the checks of a backend, a
+systemd socket unit as an example and the Go package are on the page [The identity of the caller: the format for a
+backend](service-identity.md).
+
+```sh
+magrathea admin service put -name wiki -hosts web1 -port 443 -to share-web -identity    # high
+magrathea admin service offer -profile web -to share-web -identity                     # critical
+sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock                 # on the host
+```
+
+- **The option `identity`.** A service of an admin and an offer have the option (off by default). The review of an
+  offer with the option says "the host learns the logins and devices of the members of these groups": the host gets a
+  table of the callers of its services (their overlay addresses, device names, logins, groups and Nebula public
+  keys). A service of a device of a user with the audience `own` has the identity also without the option: the table
+  then has only the devices of the same user. Without the option, the backend gets the kind `unknown`, and the host
+  gets no rows.
+- **The gate.** The option needs all server nodes with the feature `services/identity`. The host must report the
+  capability `device/service-identity` (a Linux device on amd64, arm64 or riscv64; the proxy refuses unix sockets with
+  a seccomp filter). An older agent refuses the backend `unix:`.
+- **Only the host sets a unix socket.** `magrathea services backend` and the local web GUI set it; the admin
+  frontends and the network document can not. Each `unix:` backend needs the polkit action
+  `org.magrathea.agent.service` (or `service-other`), also inside the pre-approval.
+- **The owner of the socket.** The host records the uid of the owner: the user who sets the backend (root: 0), or on
+  a device of a user, the user who joined the device. At each connect, the supervisor of the proxies compares the uid
+  of the process that listens on the socket with the recorded uid, and refuses a difference. `services list` shows the
+  recorded owner.
+- **The path.** No symbolic link in the path; each directory is owned by root or by the owner, and no group or other
+  user can write it. The agent refuses a path below `/home`, `/root`, `/run/user`, `/tmp` and `/var/tmp`: the unit
+  `magrathea-services` can not see them. Use `/run/<application>/magrathea.sock`.
+- **The check of the certificate.** The proxy gives the identity of the table only when the certificate of the tunnel
+  of the caller confirms it: the name, the Nebula public key, and `u:<login>` for a device of a user. The groups are
+  the groups of the table that the certificate also has. Else the kind is `unknown`.
+- **A change closes the connection.** With each new configuration of the host, the proxy computes the identity of
+  each open connection again. When it changed (a group, the login, the device), the proxy closes the connection. A new
+  certificate with the same values closes nothing.
+- **A backend on a TCP port gets no identity**: each local process can connect to a loopback port and write a false
+  header.
+- **The limits.** The identity is as strong as the host: root on the host can write each identity to its backends.
+  A source behind a subnet gateway or a WireGuard bridge, or on a routed address, is not a caller with an identity.
+  The close after a change is as late as the next configuration of the host. A change of a group that many callers
+  have closes all their connections at once.
 
 ## Security
 
@@ -246,6 +298,9 @@ connections.
   Linux 6.7 or later, its TCP connections go only to the ports of its backends and to port 53, on each address; UDP
   has no limit. A compromised proxy can read the traffic of its service and connect to these ports of the host and of
   other hosts, but it can not read a key or the state directory of the agent.
+- A proxy can not open a unix socket (a seccomp filter refuses it). The supervisor connects to the unix socket of a
+  backend of the own service of the proxy and gives the proxy the connection: a compromised proxy can not reach the
+  backend of another service.
 - The unit `magrathea-services` hides the directories of the sockets of the host (`/run/magrathea`,
   `/run/magrathea-agent` and the sockets of a server node): a proxy can not give commands to the Nebula of the host or
   call the agent.
