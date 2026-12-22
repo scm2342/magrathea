@@ -118,8 +118,12 @@ func applyDeviceExpiryStep(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
+	c := &changeSet{apply: a, net: net, now: now}
 	for _, id := range expired {
 		if err := revokeDeviceRows(ctx, a.tx, id, now); err != nil {
+			return err
+		}
+		if err := c.endHostServices(ctx, id); err != nil { // S-443
 			return err
 		}
 	}

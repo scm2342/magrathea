@@ -84,7 +84,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
 	featureBackupKey, featureK8sDevice, featureDocK8s, featureKeyProtection, featureExitPublicRanges,
 	featureDocWireGuard, featureK8sNames, featureLoginNames, featureDNSWildcard, featureDocServices,
-	featureAttachments}
+	featureAttachments, featureFixes052}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -268,6 +268,10 @@ const featureFixes045 = "check/fixes-0.45"
 // only the newest 10 proposals that the user withdrew and deletes the older ones (S-316). A node of an older release
 // would keep the rows.
 const featureFixes046 = "check/fixes-0.46"
+
+// featureFixes052: the fixes that change a result of the state machine (release 0.52): a revocation of a host ends the
+// identities of its services (S-443). A node of an older release would keep the identities.
+const featureFixes052 = "check/fixes-0.52"
 
 // featurePQBackup (release 0.46, question 457): a new setting of the backup recipients has only post-quantum age
 // recipients (age1pq1…). A node of an older release accepts only X25519 recipients; existing X25519 recipients still

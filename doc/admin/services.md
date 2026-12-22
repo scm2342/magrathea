@@ -63,8 +63,14 @@ magrathea admin service remove gitlab                       # low
   unit `magrathea-services` and a kernel with Landlock (Linux 5.13 or later, with `landlock` in the list of the LSMs).
   Each proxy refuses to run without Landlock, except when the admin of the device adds `-without-landlock` to
   `magrathea services supervise` in the unit (or in a drop-in of it). A server node can not be a host.
-- The identity follows its host: while the host is pending, suspended, lapsed, revoked or restricted, the service is
-  not in the overlay.
+- The identity follows its host: while the host is pending, suspended, lapsed or restricted, the service is not in
+  the overlay.
+- A revocation of the host (also the removal of its user, or the pending expiry) ends the identities of the host: a
+  service that the host published is removed, and the host leaves each service of an admin. The names are free at
+  once; the addresses are held until the end of the last certificates. A new device with the name of the old host
+  (for example a replacement) can publish the same services again. Each server node must have release 0.52 or later
+  (the gate `check/fixes-0.52`); before that, the identities of a revoked host stay until an admin removes the
+  service or changes its hosts.
 - "Not in the overlay" means: no name, no rule of the policy and no new certificate. When the service can come back
   (a stop, the gate, the offer, a suspended host), its last certificate is not in the blocklist: root on the host can
   answer at the address of the service until the end of that certificate (the certificate lifetime of the profile of

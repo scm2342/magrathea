@@ -329,7 +329,8 @@ server node (the feature gate). Tested in the VM test `forget`.
 
 A revoked device loses its tunnels when each host has the new blocklist. A host gets it with its next configuration:
 in some seconds when it is online; else when it is online again, and until then it still accepts the revoked device.
-A revocation can not be rolled back: enroll the device again with a new token. Without quorum, refer to
+A revocation can not be rolled back: enroll the device again with a new token. A revocation also ends the services of
+the device ([Services of a device](services.md)). Without quorum, refer to
 [Server nodes](server-nodes.md#without-quorum).
 
 ## A device that was offline for a long time

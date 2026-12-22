@@ -2998,8 +2998,14 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   auto mode).
 - [ ] S-442 (low, P-A, A3; backlog): a request that waits reserves its names directly in the zone. Fix: keep the names
   in the request until the approval. Not small: the backlog.
-- [ ] S-443 (low, P-RES; backlog): the services of a revoked or replaced host keep their names and addresses. Fix: a
-  revocation ends the identities of the host. Not small: the backlog.
+- [x] S-443 (low, P-RES; backlog): the services of a revoked or replaced host keep their names and addresses. Fix: a
+  revocation ends the identities of the host. Not small: the backlog. Done (release 0.52, the gate
+  `check/fixes-0.52`): `endHostServices` after each revocation (`SetDeviceState`, the self-revocation, the local
+  revocation, the removal of a user, the pending expiry) removes the services that the host published and ends the
+  identities of the host in the services of an admin (the addresses are held until the end of the last
+  certificates); `TestS443RevokedHost` (also a new device with the name of the old host publishes the same service,
+  and the result of an older node), `TestS443RemovedUser`; `doc/admin/services.md`, `doc/admin/devices.md`. The rows
+  of removed services stay (the recommendation to delete them after the hold is not part of the fix).
 - [x] S-444 (low, P-AUTHZ, A3): the supervisor does not read `end_ms`: the proxy does not stop itself at the end of the
   service (plan 61 §9). Fix: the supervisor stops a proxy at its end. Tests: runner. Done: `serviceIDs` of the
   supervisor leaves out a run file at its end, so the proxy stops at the end without a new generation;

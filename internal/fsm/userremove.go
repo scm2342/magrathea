@@ -64,6 +64,9 @@ func (c *changeSet) removeUser(ctx context.Context, o *raftv1.RemoveUser) error 
 		if err := revokeDeviceRows(ctx, c.tx, d, c.now); err != nil {
 			return err
 		}
+		if err := c.endHostServices(ctx, d); err != nil { // S-443
+			return err
+		}
 	}
 	if err := c.endWireGuardPeers(ctx, `owner_user_id = ?`, id); err != nil { // plan 58 §6
 		return err

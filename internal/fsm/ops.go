@@ -1061,6 +1061,9 @@ func (c *changeSet) changeDeviceState(ctx context.Context, o *raftv1.SetDeviceSt
 	if to != "revoked" {
 		return nil
 	}
+	if err := c.endHostServices(ctx, o.GetDeviceId()); err != nil { // S-443
+		return err
+	}
 	var lastNotAfter int64
 	if err := c.tx.QueryRowContext(ctx, `SELECT coalesce(max(not_after_ms), 0) FROM issued_certs WHERE device_id = ?`,
 		o.GetDeviceId()).Scan(&lastNotAfter); err != nil {
