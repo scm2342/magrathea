@@ -2103,3 +2103,13 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 541. ~~The source of the profile and of the live groups~~ (64 §6): **Recommendation:** a signed table in the
      generation of the host of a service, no change of the certificates. **Decision (2026-12-22, the owner):** the
      recommendation.
+542. ~~The isolation of the proxies from the backends of other services~~ (64 §4, R-04): all proxies run as one
+     user, and Landlock does not limit a connect to a unix socket with a path. **Recommendation:** the supervisor
+     connects to the backend and passes the descriptor; seccomp refuses `AF_UNIX` in the proxy.
+     **Decision (2026-12-22, the owner):** the recommendation.
+543. ~~A false backend on the socket path~~ (64 §4, R-05): **Recommendation:** the configuration records the uid of the
+     owner of the socket, and the supervisor checks it at each connect; the path check of S-245; no path that the
+     unit can not see. **Decision (2026-12-22, the owner):** the recommendation.
+544. ~~When a host gets the identities~~ (64 §7, R-06): **Recommendation:** an option of a service of an admin or a
+     field of an offer, off by default; on a device of a user on by default for the audience `own`; each proxy gets
+     only the rows of its own service. **Decision (2026-12-22, the owner):** the recommendation.
