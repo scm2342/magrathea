@@ -243,9 +243,9 @@ Decided (the owner, 2026-12-22): 537 (variant H), 538 (the non-goal), 539 (only 
 Technical defaults, decided by the agent (steps b to f):
 
 - **The option of a service of a device** comes from its offer: the offer of the profile, or for a device of a user
-  the union of the offers of its groups (one offer with `identity` is sufficient, as `-approval none`). A service of
-  a device of a user without an offer with `identity` gets rows only for the devices of the same user (the audience
-  `own`, §7).
+  the offers of its groups: the service has the option only when each of its groups comes from an offer with
+  `identity` (S-470, SR-2026-12-22; before: the union, one offer with `identity` was sufficient). A service of a
+  device of a user without the option gets rows only for the devices of the same user (the audience `own`, §7).
 - **The rows** go into the bundle only when the gate `services/identity` is recorded and the host reports the
   capability `device/service-identity`. The audience groups are the groups of the rules of the service without a
   CIDR, without `u:` and `mg:` groups. A source without a recorded Nebula public key gets no row. The rows are sorted

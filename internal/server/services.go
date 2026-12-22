@@ -312,14 +312,21 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 }
 
 // qServiceIdentityOn is the option identity of the service s of the identity i (plan 64 §7): the option of a service
-// of an admin; for a service of a device, the option of the offer of its profile, or of an offer of a group of its
-// user (the union, as approval none).
+// of an admin; for a service of a device, the option of the offer of its profile, or for a device of a user (S-470):
+// an offer of a group of its user has the option, and each group of the service is a group of such an offer (as
+// identityFor in the state machine). An offer without the option gives no identity to its groups.
 const qServiceIdentityOn = `CASE WHEN s.source = 'admin' THEN s.identity = 1 ELSE EXISTS (SELECT 1 FROM service_offers o
 		JOIN devices od ON od.owner_profile_id = o.target_id WHERE o.network_id = s.network_id
 			AND o.target_kind = 'profile' AND o.identity = 1 AND od.id = i.device_id)
-		OR EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id AND og.deleted_ms IS NULL
+		OR (EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id AND og.deleted_ms IS NULL
 			JOIN user_groups oug ON oug.group_id = o.target_id JOIN devices od ON od.owner_user_id = oug.user_id
 			WHERE o.network_id = s.network_id AND o.target_kind = 'group' AND o.identity = 1 AND od.id = i.device_id)
+		AND NOT EXISTS (SELECT 1 FROM service_groups sg WHERE sg.service_id = s.id AND NOT EXISTS (SELECT 1
+			FROM service_offers o JOIN groups og ON og.id = o.target_id AND og.deleted_ms IS NULL
+			JOIN user_groups oug ON oug.group_id = o.target_id JOIN devices od ON od.owner_user_id = oug.user_id
+			JOIN service_offer_groups osg ON osg.network_id = o.network_id AND osg.target_kind = o.target_kind
+				AND osg.target_id = o.target_id AND osg.group_id = sg.group_id
+			WHERE o.network_id = s.network_id AND o.target_kind = 'group' AND o.identity = 1 AND od.id = i.device_id)))
 	END`
 
 // serviceCallers returns the table of the callers of a service identity (plan 64 §6): each device and server node of

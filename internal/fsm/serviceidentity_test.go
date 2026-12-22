@@ -92,8 +92,8 @@ func TestServiceIdentityGate(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(svc, offer), nil)))
 }
 
-// TestServiceIdentityUnion (plan 64 §7): the union of the group offers of a user has the identity when one offer has
-// it (technical default, as approval none).
+// TestServiceIdentityUnion (plan 64 §7, S-470): the union of the group offers of a user knows the option when one offer
+// has it, but a service has the identity only when each of its groups comes from an offer with the option.
 func TestServiceIdentityUnion(t *testing.T) {
 	n := newAdminNet(t)
 	n.enableAll()
@@ -117,6 +117,24 @@ func TestServiceIdentityUnion(t *testing.T) {
 	if o, err = hostServiceOffer(context.Background(), n.db, n.netID(), sql.NullString{}, user); err != nil || o == nil ||
 		!o.identity {
 		t.Fatalf("the offers of a and b: %+v, %v", o, err)
+	}
+	// S-470: the identity follows the groups of the service: each group must come from an offer with the option.
+	sa, sb := n.group("share-a"), n.group("share-b")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(sa, sb,
+		&raftv1.PutServiceOffer{TargetKind: "group", TargetId: a.Id, Groups: []string{sa.Id}, Max: 2, LifetimeMs: life,
+			Approval: "none"},
+		&raftv1.PutServiceOffer{TargetKind: "group", TargetId: b.Id, Groups: []string{sb.Id}, Max: 2, LifetimeMs: life,
+			Approval: "admin", Identity: true}), nil)))
+	if o, err = hostServiceOffer(context.Background(), n.db, n.netID(), sql.NullString{}, user); err != nil || o == nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		groups []string
+		want   bool
+	}{{[]string{sb.Id}, true}, {[]string{sa.Id}, false}, {[]string{sa.Id, sb.Id}, false}, {nil, true}} {
+		if got := o.identityFor(c.groups); got != c.want {
+			t.Errorf("identityFor(%v) = %v, want %v", c.groups, got, c.want)
+		}
 	}
 }
 

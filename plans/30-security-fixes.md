@@ -3197,10 +3197,14 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   to 16 KiB) in `ListDeviceServices`, `ListWireGuard` and the device lists; only `admin wireguard list` cleans them
   (as S-383, S-318). Fix: the server keeps only the known states and a cleaned reason of at most 200 characters.
   Tests: server.
-- [ ] S-470 (medium, P-PRIV, A4; A-02): the option `identity` of a service of a user comes from the union of the
+- [x] S-470 (medium, P-PRIV, A4; A-02): the option `identity` of a service of a user comes from the union of the
   offers of the groups of the user. An offer without `identity` (for example with `-approval none`) gives the table
   of the callers when another offer of the user has it. Fix: a service has the identity only when each of its groups
   comes from an offer with `identity`. Tests: fsm, server.
+  Done: the compiler (`qServiceIdentityOn`, also the column of `ListDeviceServices`) and the warning of an approval
+  (`serviceOffer.identityFor`) give the identity to a service of a device of a user only when each group of the
+  service is a group of an offer of the user with `identity`; plan 64 §14 and `doc/admin/services.md` say it. No
+  gate: the state machine changes only a warning of the review, not the state.
 - [ ] S-471 (medium, P-DOC; C-03): the review text of the option `identity` says "the members of these groups", but
   the table has the sources that the policy admits to the service. Fix: the text names the sources of the policy, and
   `doc/admin/services.md` explains that a later policy change widens them. Tests: the golden texts.

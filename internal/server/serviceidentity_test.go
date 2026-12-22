@@ -13,6 +13,9 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -131,4 +134,64 @@ func snapService(t *testing.T, e *env, host string) *apiv1.ServiceConfig {
 		t.Fatal(err)
 	}
 	return snap.bundles[host].GetServices()[0]
+}
+
+// TestServiceIdentityFollowsTheGroups (S-470): a service of a device of a user has the identity of the caller only
+// when each of its groups comes from an offer with the option. An offer without the option (here with approval none)
+// gives no table of the callers when another offer of the same user has the option.
+func TestServiceIdentityFollowsTheGroups(t *testing.T) {
+	e, laptop, _, _ := serviceEnv(t)
+	ctx := context.Background()
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	gx, gy, sx, sy := mustID(ids.Group), mustID(ids.Group), mustID(ids.Group), mustID(ids.Group)
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: gx, Name: "eng"}),
+		op(&raftv1.CreateGroup{Id: gy, Name: "staff"}), op(&raftv1.CreateGroup{Id: sx, Name: "share-eng"}),
+		op(&raftv1.CreateGroup{Id: sy, Name: "share-misc"}),
+		op(&raftv1.SetGroupMembers{GroupId: gx, UserIds: []string{user}}),
+		op(&raftv1.SetGroupMembers{GroupId: gy, UserIds: []string{user}}),
+		op(&raftv1.SetDeviceServices{Mode: fsm.ServicesAll}),
+		op(&raftv1.PutServiceOffer{TargetKind: "group", TargetId: gx, Groups: []string{sx}, Max: 2, Approval: "none", LifetimeMs: time.Hour.Milliseconds(),
+			Identity: true}),
+		op(&raftv1.PutServiceOffer{TargetKind: "group", TargetId: gy, Groups: []string{sy}, Max: 2, Approval: "none",
+			LifetimeMs: time.Hour.Milliseconds()}),
+		op(&raftv1.SetPolicy{Text: "allow from group:dev to group:share-eng tcp/443\n" +
+			"allow from group:dev to group:share-misc tcp/443\nallow from any to any icmp\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := e.state.Exec(`INSERT INTO device_postures (device_id, network_id, node_id, reported_ms, custom_settings,
+		posture, features) SELECT ?, network_id, id, 1, 0, x'', ? FROM nodes LIMIT 1`, laptop.id,
+		devfeature.ServiceProxy+"\n"+devfeature.ServiceIdentity); err != nil {
+		t.Fatal(err)
+	}
+	var at int64
+	for _, s := range []struct{ name, group string }{{"x", "share-eng"}, {"y", "share-misc"}} {
+		at = max(at+1, time.Now().UnixMilli())
+		r := &signv1.DeviceServiceRequest{Version: 1, NetworkId: e.net.NetworkID, TimeMs: at, DeviceId: laptop.id,
+			Name: s.name, Ports: []uint32{443}, Groups: []string{s.group}}
+		signed, err := sign.SignMessage(sign.PurposeServiceRequest, r, laptop.signer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := laptop.client.RequestService(ctx, connect.NewRequest(&apiv1.RequestServiceRequest{
+			Request: signed})); err != nil {
+			t.Fatalf("the service %s: %v", s.name, err)
+		}
+	}
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]*apiv1.ServiceConfig{}
+	for _, c := range snap.bundles[laptop.id].GetServices() {
+		got[c.GetName()] = c
+	}
+	if x := got["x"]; x == nil || !x.GetIdentity() {
+		t.Errorf("the service of the offer with the identity: %v", x)
+	}
+	if y := got["y"]; y == nil || y.GetIdentity() || len(y.GetCallers()) != 0 {
+		t.Errorf("the service of the offer without the identity: %v", y)
+	}
 }

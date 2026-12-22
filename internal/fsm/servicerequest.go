@@ -32,13 +32,31 @@ type serviceOffer struct {
 	approval  string
 	zoneNames []string
 	groups    []string // IDs
-	identity  bool     // the identity of the caller for the backends (plan 64 §7)
+	identity  bool     // the identity of the caller for the backends (plan 64 §7): one offer has it
+	// identityGroups are the groups (IDs) of the offers with the identity (S-470): a service has the identity only
+	// when each of its groups is one of them.
+	identityGroups []string
+}
+
+// identityFor reports whether a service with the groups (IDs) has the identity of the caller (S-470): the offer has
+// the option, and each group of the service comes from an offer with the option.
+func (o *serviceOffer) identityFor(groups []string) bool {
+	if o == nil || !o.identity {
+		return false
+	}
+	for _, g := range groups {
+		if !slices.Contains(o.identityGroups, g) {
+			return false
+		}
+	}
+	return true
 }
 
 // hostServiceOffer returns the offer of a host, or nil: the offer of its profile, or for a device of a user the union
 // of the offers of the groups of the user (as the WireGuard offers, plan 58 §2): all their groups, own when one
 // offer has it, the largest max, the longest lifetime, no approval when one offer does not need it. An offer of a
-// group has no names directly in the zone.
+// group has no names directly in the zone. The identity of the caller is not a union of the options: it follows the
+// groups of the service (identityFor, S-470).
 func hostServiceOffer(ctx context.Context, q querier, networkID string, profile, user sql.NullString) (*serviceOffer,
 	error) {
 	if profile.Valid {
@@ -57,7 +75,8 @@ func hostServiceOffer(ctx context.Context, q querier, networkID string, profile,
 			return nil, err
 		}
 		out.own = out.own || o.own
-		out.identity = out.identity || o.identity // plan 64 §7: as approval none
+		out.identity = out.identity || o.identity // plan 64 §7; identityFor checks the groups (S-470)
+		out.identityGroups = append(out.identityGroups, o.identityGroups...)
 		out.max = max(out.max, o.max)
 		out.lifetime = max(out.lifetime, o.lifetime)
 		if o.approval == "none" {
@@ -67,6 +86,8 @@ func hostServiceOffer(ctx context.Context, q querier, networkID string, profile,
 	}
 	slices.Sort(out.groups)
 	out.groups = slices.Compact(out.groups)
+	slices.Sort(out.identityGroups)
+	out.identityGroups = slices.Compact(out.identityGroups)
 	return out, nil
 }
 
@@ -85,6 +106,9 @@ func loadServiceOffer(ctx context.Context, q querier, networkID, kind, target st
 	o.zoneNames = splitLines(names)
 	o.groups, err = column(ctx, q, `SELECT group_id FROM service_offer_groups WHERE network_id = ? AND target_kind = ?
 		AND target_id = ? ORDER BY group_id`, networkID, kind, target)
+	if o.identity {
+		o.identityGroups = o.groups
+	}
 	return o, err
 }
 
@@ -479,7 +503,7 @@ func (c *changeSet) approveService(ctx context.Context, o *raftv1.ApproveService
 			return reject("%s: the group %s is not a group of the offer any more", op, g)
 		}
 	}
-	if offer.identity && len(groups) > 0 {
+	if offer.identityFor(groups) && len(groups) > 0 {
 		c.extraWarnings = append(c.extraWarnings, "the offer of the host gives the identity of the caller to the "+
 			"backend: "+identityWarning)
 	}

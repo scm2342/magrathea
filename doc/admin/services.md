@@ -207,7 +207,9 @@ magrathea admin service offer -group devs -own -to share-dev -max 2 -lifetime 8h
   audience `own`: the other devices of the same user. The policy then admits the devices of the user to the ports of
   the service; no rule is necessary.
 - A user in more groups gets the union of their offers: each group and `own` of an offer, the largest `-max`, the
-  longest `-lifetime`, and no approval when one offer has `-approval none`.
+  longest `-lifetime`, and no approval when one offer has `-approval none`. The option `-identity` is not part of
+  the union: a service of the user has the identity of the caller only when each of its groups comes from an offer
+  with `-identity`.
 - The name of a service of a device of a user is `<service>.<device>.<login>` in the zone, for example
   `preview.laptop.alice.home.internal`. It has no other name.
 - A service of a user stops at its end, and when the device disconnects or leaves the network. While the user is
