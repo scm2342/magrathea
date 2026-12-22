@@ -168,6 +168,8 @@ log.Fatal(srv.Serve(l))
   `magrathea-services` through (for example the mode `0755`).
 - The server reads the request after the header: the first Read of the connection reads the header (with a time
   limit). After a header that is not valid, the connection is closed, and the handler does not run.
+- A read deadline that the server sets (`SetDeadline`, `SetReadDeadline`) also applies to the read of the header,
+  and it stays after the header.
 - `serviceid.From` gives the identity of the connection.
 - `Attributable` is false for the kind `unknown`.
 - `RemoteAddr` of the connection is the overlay address of the caller.

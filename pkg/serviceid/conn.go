@@ -21,19 +21,50 @@ type Conn struct {
 	once sync.Once
 	id   *Identity
 	err  error
+	mu   sync.Mutex
+	rd   time.Time // the read deadline of the application (S-477)
+}
+
+// readDeadline returns the read deadline that the application set.
+func (c *Conn) readDeadline() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.rd
 }
 
 func (c *Conn) header() (*Identity, error) {
 	c.once.Do(func() {
-		_ = c.Conn.SetReadDeadline(time.Now().Add(headerTimeout))
+		// The earlier one of the time limit of the header and the deadline of the application.
+		d := time.Now().Add(headerTimeout)
+		if app := c.readDeadline(); !app.IsZero() && app.Before(d) {
+			d = app
+		}
+		_ = c.Conn.SetReadDeadline(d)
 		c.id, c.err = ReadHeader(c.Conn)
 		if c.err != nil {
 			_ = c.Conn.Close()
 			return
 		}
-		_ = c.Conn.SetReadDeadline(time.Time{})
+		// The deadline of the application again (S-477, SR-2026-12-22): none clears it.
+		_ = c.Conn.SetReadDeadline(c.readDeadline())
 	})
 	return c.id, c.err
+}
+
+// SetDeadline sets the read and write deadlines; the read of the header keeps the read deadline.
+func (c *Conn) SetDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.rd = t
+	c.mu.Unlock()
+	return c.Conn.SetDeadline(t)
+}
+
+// SetReadDeadline sets the read deadline; the read of the header keeps it.
+func (c *Conn) SetReadDeadline(t time.Time) error {
+	c.mu.Lock()
+	c.rd = t
+	c.mu.Unlock()
+	return c.Conn.SetReadDeadline(t)
 }
 
 // Read reads the data after the header.
