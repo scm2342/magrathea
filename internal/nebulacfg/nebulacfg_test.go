@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/reflect/protoreflect"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
@@ -254,5 +256,77 @@ func TestAgreementOfBridges(t *testing.T) {
 	}
 	if _, err := MergeBlocklists(a, &apiv1.ConfigBundle{NebulaConfig: []byte(base)}); err != nil {
 		t.Errorf("a merge with a bundle without the bridge: %v", err)
+	}
+}
+
+// TestAgreementOfServices (S-472): the blocklist in the Nebula configuration of a service identity is local to each
+// node, as the blocklist of a bridge (S-409): two nodes agree, and the merge gives the service the union.
+func TestAgreementOfServices(t *testing.T) {
+	const fp2 = "1111111111111111111111111111111111111111111111111111111111111111"
+	other := strings.Replace(base, "    - 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0\n", "    - "+fp2+"\n", 1)
+	bundle := func(svc string) *apiv1.ConfigBundle {
+		return &apiv1.ConfigBundle{NebulaConfig: []byte(base), Services: []*apiv1.ServiceConfig{
+			{IdentityId: "id1", Name: "web", NebulaConfig: []byte(svc)}}}
+	}
+	a, b := bundle(base), bundle(other)
+	ha, err := AgreementHash(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hb, err := AgreementHash(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(ha) != string(hb) {
+		t.Error("no agreement for services that differ only in the blocklist")
+	}
+	c := bundle(strings.Replace(base, "group: u:alice", "group: u:mallory", 1))
+	if hc, _ := AgreementHash(c); string(hc) == string(ha) {
+		t.Error("agreement for another firewall rule of a service")
+	}
+	m, err := MergeBlocklists(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse(m.GetServices()[0].GetNebulaConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.PKI.Blocklist) != 2 {
+		t.Errorf("the blocklist of the service after the merge: %v", cfg.PKI.Blocklist)
+	}
+	if hm, _ := AgreementHash(m); string(hm) != string(ha) {
+		t.Error("the merge changed more than the blocklist")
+	}
+	if _, err := MergeBlocklists(a, &apiv1.ConfigBundle{NebulaConfig: []byte(base)}); err != nil {
+		t.Errorf("a merge with a bundle without the service: %v", err)
+	}
+}
+
+// TestNebulaConfigsOfTheBundle (S-472): AgreementHash and MergeBlocklists know each Nebula configuration in the
+// bundle. A new field nebula_config (a new kind of identity) makes this test fail until both handle it.
+func TestNebulaConfigsOfTheBundle(t *testing.T) {
+	var found []string
+	var walk func(md protoreflect.MessageDescriptor, prefix string, depth int)
+	walk = func(md protoreflect.MessageDescriptor, prefix string, depth int) {
+		if depth > 4 {
+			return
+		}
+		fs := md.Fields()
+		for i := range fs.Len() {
+			f := fs.Get(i)
+			if f.Name() == "nebula_config" {
+				found = append(found, prefix+string(f.Name()))
+			}
+			if f.Message() != nil {
+				walk(f.Message(), prefix+string(f.Name())+".", depth+1)
+			}
+		}
+	}
+	walk((&apiv1.ConfigBundle{}).ProtoReflect().Descriptor(), "", 0)
+	slices.Sort(found)
+	if want := []string{"nebula_config", "services.nebula_config", "wireguard_bridges.nebula_config"}; !slices.Equal(
+		found, want) {
+		t.Errorf("the Nebula configurations of the bundle: %v, handled: %v", found, want)
 	}
 }

@@ -223,6 +223,11 @@ func AgreementHash(b *apiv1.ConfigBundle) ([]byte, error) {
 			return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)
 		}
 	}
+	for _, v := range c.Services { // S-472: the blocklist of a service identity is local too
+		if v.NebulaConfig, err = withBlocklist(v.GetNebulaConfig(), nil); err != nil {
+			return nil, fmt.Errorf("service %s: %w", v.GetName(), err)
+		}
+	}
 	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(c)
 	if err != nil {
 		return nil, err
@@ -231,8 +236,8 @@ func AgreementHash(b *apiv1.ConfigBundle) ([]byte, error) {
 	return sum[:], nil
 }
 
-// MergeBlocklists returns b with the union of the blocklists of b and other (sorted), in the bundle and in its
-// Nebula configuration.
+// MergeBlocklists returns b with the union of the blocklists of b and other (sorted), in the bundle and in each
+// Nebula configuration of the bundle (the host, the bridge identities, the service identities).
 func MergeBlocklists(b, other *apiv1.ConfigBundle) (*apiv1.ConfigBundle, error) {
 	cfg, err := Parse(b.GetNebulaConfig())
 	if err != nil {
@@ -296,7 +301,42 @@ func MergeBlocklists(b, other *apiv1.ConfigBundle) (*apiv1.ConfigBundle, error) 
 			return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)
 		}
 	}
+	// S-472: each service identity gets the union too, paired by the ID of the identity.
+	for _, v := range out.Services {
+		var others [][]byte
+		for _, o := range other.GetServices() {
+			if o.GetIdentityId() == v.GetIdentityId() {
+				others = append(others, o.GetNebulaConfig())
+			}
+		}
+		if v.NebulaConfig, err = unionBlocklist(v.GetNebulaConfig(), others); err != nil {
+			return nil, fmt.Errorf("service %s: %w", v.GetName(), err)
+		}
+	}
 	return out, nil
+}
+
+// unionBlocklist returns the Nebula configuration own with the union of its blocklist and the blocklists of the
+// configurations others (sorted).
+func unionBlocklist(own []byte, others [][]byte) ([]byte, error) {
+	cfg, err := Parse(own)
+	if err != nil {
+		return nil, err
+	}
+	set := map[string]bool{}
+	for _, fp := range cfg.PKI.Blocklist {
+		set[fp] = true
+	}
+	for _, o := range others {
+		ocfg, err := Parse(o)
+		if err != nil {
+			return nil, err
+		}
+		for _, fp := range ocfg.PKI.Blocklist {
+			set[fp] = true
+		}
+	}
+	return withBlocklist(own, slices.Sorted(maps.Keys(set)))
 }
 
 // withBlocklist returns the Nebula configuration yml with the blocklist list.

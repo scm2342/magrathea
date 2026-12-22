@@ -3204,10 +3204,13 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
 - [ ] S-471 (medium, P-DOC; C-03): the review text of the option `identity` says "the members of these groups", but
   the table has the sources that the policy admits to the service. Fix: the text names the sources of the policy, and
   `doc/admin/services.md` explains that a later policy change widens them. Tests: the golden texts.
-- [ ] S-472 (medium, P-A; B-04): `AgreementHash` and `MergeBlocklists` do not handle the local blocklist in
+- [x] S-472 (medium, P-A; B-04): `AgreementHash` and `MergeBlocklists` do not handle the local blocklist in
   `services[].nebula_config` (S-409 did it only for the WireGuard bridges; in 0.51 too). After a local revocation on
   one node, a host of a service gets no agreement and no new configuration. Fix: as S-409 for the services. Tests:
   nebulacfg.
+  Done: `AgreementHash` clears the blocklist of each `services[].nebula_config`; `MergeBlocklists` gives each service
+  the union (paired by the ID of the identity). `TestNebulaConfigsOfTheBundle` walks the descriptor of the bundle and
+  fails on a new field `nebula_config` that the two functions do not know.
 - [ ] S-473 (medium, P-I, A2; B-03): the Android rule of question 534 ignores `routes.forced`: the operator of a Wi-Fi
   can give a connected network inside a forced route (for example a DHCP `/9` inside `10.0.0.0/8`), and that part
   leaves the tunnel. Linux keeps a forced route in the tunnel. The rule itself is the decision of question 534.
