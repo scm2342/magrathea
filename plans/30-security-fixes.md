@@ -3228,9 +3228,12 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   without that supplementary group: the supervisor can not open the socket, and an admin opens it for all. Fix:
   `SupplementaryGroups=magrathea-services` in the unit and in `nix/module.nix` (or a recipe that works), and a test
   of the recipe in the VM test. Tests: the VM test `device-services`.
-- [ ] S-475 (low, P-A, A7b; A-03): the bucket `requests` of S-465 is checked before the kind of the request, so it
+- [x] S-475 (low, P-A, A7b; A-03): the bucket `requests` of S-465 is checked before the kind of the request, so it
   also refuses a stop and a removal (S-434: the safe direction is never refused). Fix: a stop and a removal do not use
   the bucket. Tests: server.
+  Done: a stop and a removal use their own bucket `requestsSafe` (the same values, the limit `request_stop` of
+  `magrathea_rate_limited_total`): each request is an entry of the log, so they keep a limit, but other requests do
+  not use it. `doc/admin/services.md` says it.
 - [ ] S-476 (low, P-A; D-02, E-04): `serviceid.Listen` sets no mode of the socket; with the umask 022 the supervisor
   can not connect. Fix: `Listen` sets the mode 0666 (the peer check protects) or documents the mode. Tests: pkg.
 - [ ] S-477 (low, P-A; B-07, E-05): `serviceid.Conn` clears a read deadline that the application set before the first

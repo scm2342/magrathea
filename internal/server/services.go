@@ -61,8 +61,12 @@ func (a *agentService) RequestService(ctx context.Context,
 	if err := proto.Unmarshal(req.Msg.GetRequest().GetBody(), r); err != nil || r.GetDeviceId() != id {
 		return nil, invalid("the request is not of this device")
 	}
-	if wait := s.limits.requests.Allow(id, s.cfg.Now()); wait > 0 {
-		s.metrics.limited.WithLabelValues("request").Inc()
+	bucket, label := s.limits.requests, "request"
+	if r.GetStop() || r.GetRemove() { // S-475: the safe direction has its own budget
+		bucket, label = s.limits.requestsSafe, "request_stop"
+	}
+	if wait := bucket.Allow(id, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues(label).Inc()
 		return nil, tooMany(wait)
 	}
 	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_SERVICE_REQUEST,
