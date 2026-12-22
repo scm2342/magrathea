@@ -117,8 +117,8 @@ func (l *localService) SetServiceBackend(ctx context.Context,
 
 // hostBackend checks a backend that the host gives (empty: none) and returns its stored form. A backend on a unix
 // socket (plan 64 §4) is unix:<path>: the agent checks the path (CheckUnixDirs) and records the owner of the socket:
-// the user who joined the host when a user joined it (a device of a user), else the caller (root or a member of the
-// socket group). The call needed the action service; a pre-approval is not enough (backendsInside).
+// the user who joined the host when a user other than root joined it through the socket (also on a device of a
+// profile, and also when root calls: S-478), else the caller (root or a member of the socket group). The call needed the action service; a pre-approval is not enough (backendsInside).
 func (a *Agent) hostBackend(ctx context.Context, backend string) (string, error) {
 	if backend == "" {
 		return "", nil

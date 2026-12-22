@@ -622,6 +622,14 @@ func TestServiceUnixBackend(t *testing.T) {
 		p.GetOwnerUid() != 4242 {
 		t.Errorf("the list: %v", p)
 	}
+	// S-478 (SR-2026-12-22): the rule is the user who joined the host, not the kind of the device: root sets the
+	// backend on a host that the user 4242 joined, and the owner is 4242.
+	if err := set(stranger(0, 101, 78), "unix:/run/app/magrathea.sock"); err != nil {
+		t.Fatal(err)
+	}
+	if got := checked[len(checked)-1]; got != "/run/app/magrathea.sock 4242" {
+		t.Errorf("the owner of root on a host that a user joined: %s", got)
+	}
 	// Root on a device of a profile (no user joined it): the owner is root.
 	a.state.JoinedBy = ""
 	root := stranger(0, 101, 78)

@@ -93,8 +93,10 @@ A backend must check that the peer of each connection is the user `magrathea-ser
 - Get the number with `id -u magrathea-services`. Give it to the backend in its configuration.
 
 The supervisor of the proxies does a check too: the owner of the socket (the uid of the process that listens) must be
-the owner that the host recorded for the backend. With a systemd socket unit, systemd makes the socket: the owner is
-root. Set such a backend as root.
+the owner that the host recorded for the backend. The recorded owner is the user who joined the host through the
+agent socket, when that user is not root (also on a device of a profile, and also when root sets the backend). Else
+it is the user who sets the backend (root: 0). With a systemd socket unit, systemd makes the socket: the owner is
+root. Such a backend works only on a host that root joined (for example with `sudo magrathea-join`), set as root.
 
 ### A backend without code for the check
 
@@ -130,9 +132,9 @@ WantedBy=sockets.target
   owner and group first. The supervisor refuses a directory that a user other than root or the recorded owner owns.
 - systemd listens on the socket and gives it to `myapp`: the owner of the listener is root. The application must use
   the socket as it is: a new `listen(2)` on it makes the application the listener, and the supervisor then refuses
-  the socket ("not the recorded owner"). Set the backend as root on a device of a profile:
-  `sudo magrathea services backend <service> <port>=unix:/run/myapp/magrathea.sock`. On a device of a user, the
-  recorded owner is always the user who joined the device: a socket of systemd does not agree.
+  the socket ("not the recorded owner"). On a host that root joined, set the backend as root:
+  `sudo magrathea services backend <service> <port>=unix:/run/myapp/magrathea.sock`. On a host that another user
+  joined through the agent socket, the recorded owner is always that user: a socket of systemd does not agree.
 - The backend must still read the header and refuse each connection without a valid header.
 
 ## Go
