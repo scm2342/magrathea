@@ -455,6 +455,9 @@ message GetStatusResponse {
   // this device published (StopAllServices stops them).
   uint32 services_offered = 28;
   uint32 services_published = 29;
+  // Release 0.52 (questions 534, 535): the routes of Magrathea that overlap a connected network of the underlay of
+  // this device, with that network.
+  repeated magrathea.api.v1.RouteOverlap route_overlaps = 30;
 }
 
 message SetConnectedRequest {

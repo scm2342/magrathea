@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/scm2342/magrathea/internal/gateway"
+	"github.com/scm2342/magrathea/internal/hostnet"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
 	"go.yaml.in/yaml/v3"
@@ -205,4 +206,46 @@ func (v *vpnSettings) inTunnel(a netip.Addr) bool {
 		}
 	}
 	return in
+}
+
+// hostReport is the host configuration of the phone for the scope network of the debug mode (question 535): the
+// settings of the VpnService, the connected networks and the DNS servers of the underlay (from the app), the overlaps
+// and the counters of the resolver of the core.
+func hostReport(v *vpnSettings, f *zone.File, connected []netip.Prefix, upstream []string, counters any) *hostnet.Report {
+	c := &hostnet.Config{Addresses: slices.Clone(v.Addresses), Excluded: slices.Clone(v.Excluded), Exit: v.Exit}
+	for _, s := range v.Routes {
+		r := hostnet.Route{Network: s, Kind: hostnet.KindOverlay, Installed: true}
+		if p, err := netip.ParsePrefix(s); err == nil && slices.Contains(v.unsafe, p) {
+			r.Kind = hostnet.KindUnsafe
+			if p.Bits() == 0 {
+				r.Kind = hostnet.KindExit
+			}
+		}
+		c.Routes = append(c.Routes, r)
+	}
+	if f.Active() {
+		c.DNS = &hostnet.DNS{Mode: f.Mode, Zone: f.Zone, Servers: slices.Clone(v.DNS), Search: slices.Clone(v.Search)}
+		if f.Mode == zone.ModeFull {
+			c.DNS.Forward = slices.Clone(f.Servers)
+		}
+	}
+	t := hostnet.Table{Config: c, Connected: connected, Rules: hostnet.RulesAndroid}
+	r := &hostnet.Report{Magrathea: c, Overlaps: t.Overlaps(), Underlay: hostnet.Underlay{Networks: []string{},
+		DNS: t.UnderlayDNS(upstream)}, Resolver: counters}
+	for _, p := range connected {
+		r.Underlay.Networks = append(r.Underlay.Networks, p.String())
+	}
+	return r
+}
+
+// hostNetwork is the agent option HostNetwork of the core.
+func (c *Core) hostNetwork() *hostnet.Report {
+	v, err := c.vpnSettings()
+	if err != nil {
+		return &hostnet.Report{Error: err.Error()}
+	}
+	c.vpnMu.Lock()
+	connected := slices.Clone(c.connected)
+	c.vpnMu.Unlock()
+	return hostReport(v, dnsFile(c.dir), connected, c.res.upstreamServers(), c.res.diag.snapshot())
 }

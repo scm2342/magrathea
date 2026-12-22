@@ -40,9 +40,24 @@ a session on or off, install the full build for that time ([Installation](../ins
 | Scope | Data |
 |-------|------|
 | `state` | The versions, the platform, the configuration version and hash, the effective settings, the certificates (metadata), the DNS and the exit node. |
-| `network` | The Nebula tunnels with their underlay addresses, the DNS status, the exit node. |
+| `network` | The Nebula tunnels with their underlay addresses, the DNS status, the exit node, and the host configuration (below). |
 | `logs` | The newest lines of the agent (the last 2000 lines in memory, at most 256 KiB); `-level` selects the lowest level. |
 | `metrics` | The Prometheus text of the agent. |
+
+The host configuration in the scope `network` (the object `host`) is the configuration that Magrathea intended, not
+a read of the routing table of the system:
+
+- `magrathea`: the Nebula interface, the overlay addresses, the routes of Magrathea (`overlay`, `unsafe`, `exit`; with
+  `installed` and `forced`), the excluded networks of the full tunnel, the exit node, and the DNS that Magrathea set
+  (the mode, the zone, the DNS servers of the zone, the DNS servers of the mode full, the search domains). On
+  Android, these are the settings of the VPN of the app.
+- `underlay`: the connected networks of the interfaces (without the Nebula interface), and the DNS servers of the
+  local network, each with `tunnel` (true: the routes of Magrathea send the queries to that server through Nebula).
+  On Linux the DNS servers come from `/run/systemd/resolve/resolv.conf` (else `/etc/resolv.conf`); on the BSDs and
+  macOS from `/etc/resolv.conf`; on Windows from the network adapters; on Android from the app.
+- `overlaps`: each route of Magrathea that overlaps a connected network (refer to
+  [Routing](routing.md#a-route-that-overlaps-a-local-network)).
+- `resolver` (Android): the counters of the queries and the failures of each path of the DNS of the app.
 
 On Android, the core of the app answers the DNS queries of the phone (refer to [Android](../user/android.md)). It
 counts the queries of each path: `zone` (the names of the network), `underlay` (the DNS servers of the local network

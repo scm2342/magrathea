@@ -417,7 +417,8 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 	}
 	p := &devicePage{Status: st, Updates: append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
 		append(append(admin.IdleNotices(st, s.o.Now()), devclient.DocumentNotices(st, s.o.Now())...),
-			append(devclient.DebugNotices(st, s.o.Now()), devclient.ServiceNotices(st)...)...)...)} // plan 47, plan 61
+			append(devclient.DebugNotices(st, s.o.Now()), append(devclient.ServiceNotices(st),
+				devclient.OverlapNotices(st)...)...)...)...)} // plan 47, plan 61; questions 534, 535
 	now := s.o.Now()
 	for _, c := range st.GetCertificates() {
 		until := time.UnixMilli(c.GetNotAfterMs())

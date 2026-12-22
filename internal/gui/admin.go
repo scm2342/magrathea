@@ -326,6 +326,9 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if f := admin.HostFirewallText(d); f != "" { // release 0.41 (plan 54): a gateway or an exit node
 				state += ", firewall: " + f
 			}
+			if o := admin.RouteOverlapText(d.GetRouteOverlaps()); o != "" { // questions 534, 535
+				state += ", " + o
+			}
 			idle := admin.IdleText(d, now) // release 0.28 (plan 35)
 			if idle != "" {
 				state += ", " + strings.SplitN(idle, ";", 2)[0]

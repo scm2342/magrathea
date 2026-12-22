@@ -12,6 +12,7 @@ import (
 
 	"github.com/miekg/dns"
 
+	"github.com/scm2342/magrathea/internal/hostnet"
 	"github.com/scm2342/magrathea/internal/zone"
 )
 
@@ -132,6 +133,14 @@ func sandboxChild() {
 		}
 	}
 	stub.Close()
+	// The scope network of the debug mode (question 535): the interfaces (sysctl NET_RT_IFLIST) and the resolver of the
+	// underlay in the sandbox.
+	if _, err := hostnet.Connected(nil); err != nil {
+		fail("the interfaces", err)
+	}
+	if r := hostnet.Collect(filepath.Join(base, "state", "current")); len(r.Underlay.Errors) > 0 {
+		fail("the underlay: "+strings.Join(r.Underlay.Errors, "; "), nil)
+	}
 	os.Stdout.WriteString("sandbox: all checks passed\n")
 	os.Exit(0)
 }

@@ -105,3 +105,36 @@ func ServiceNotices(st *localv1.GetStatusResponse) []string {
 	}
 	return []string{"this device offers " + svc + " in the network (magrathea services list)"}
 }
+
+// overlapPaths are the texts of the paths of an overlap (internal/hostnet).
+var overlapPaths = map[string]string{
+	"underlay": "a part stays on the local network",
+	"tunnel":   "a part of the local network goes into the tunnel",
+	"unclear":  "the system decides",
+}
+
+// OverlapLine is the text of a route of Magrathea that overlaps a local network of the device (questions 534, 535);
+// network is the local network (empty: not known, the view of an admin). Empty: an unknown path.
+func OverlapLine(route, path, network string) string {
+	p, ok := overlapPaths[path]
+	if !ok {
+		return ""
+	}
+	local := "a local network"
+	if network != "" {
+		local = "the local network " + network
+	}
+	return "the route " + route + " overlaps " + local + ": " + p
+}
+
+// OverlapNotices are the lines about the routes of Magrathea that overlap a local network of this device (questions
+// 534, 535), for the status of this device.
+func OverlapNotices(st *localv1.GetStatusResponse) []string {
+	var out []string
+	for _, o := range st.GetRouteOverlaps() {
+		if l := OverlapLine(o.GetRoute(), o.GetPath(), o.GetNetwork()); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}

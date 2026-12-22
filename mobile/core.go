@@ -83,7 +83,7 @@ func NewCore(dir string, p Platform) *Core {
 // options are the agent options of the app.
 func (c *Core) options() agent.Options {
 	return agent.Options{Dir: c.dir, Log: c.log, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true,
-		Switcher: (*coreSwitch)(c), AndroidVpn: c.vpnSwitches.Load}
+		Switcher: (*coreSwitch)(c), AndroidVpn: c.vpnSwitches.Load, HostNetwork: c.hostNetwork}
 }
 
 // Enrolled reports whether the directory has an enrollment.

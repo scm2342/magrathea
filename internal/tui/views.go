@@ -143,7 +143,7 @@ func (m *model) deviceView() []string {
 	)
 	for _, l := range append(append(append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...),
 		devclient.DocumentNotices(st, m.o.Now())...), append(devclient.DebugNotices(st, m.o.Now()),
-		devclient.ServiceNotices(st)...)...) { // plan 47, plan 61 §8
+		append(devclient.ServiceNotices(st), devclient.OverlapNotices(st)...)...)...) { // plan 47, plan 61 §8; q534, q535
 		out = append(out, stWarn.Render("  "+l))
 	}
 	out = append(out, "", section("CERTIFICATES"))
@@ -623,6 +623,9 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 		}
 		if f := admin.HostFirewallText(d); f != "" { // release 0.41 (plan 54): a gateway or an exit node
 			out = append(out, field("Firewall", f+" (reported by the device)"))
+		}
+		if o := admin.RouteOverlapText(d.GetRouteOverlaps()); o != "" { // questions 534, 535
+			out = append(out, field("Routes", o+" (reported by the device)"))
 		}
 		seen := admin.PresenceText(d, now)
 		if seen == "" {

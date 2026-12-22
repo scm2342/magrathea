@@ -34,6 +34,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	}
 	out.DisconnectPermitted = a.opt.Switcher != nil && a.disconnectPermitted()
 	out.ServicesOffered, out.ServicesPublished = a.serviceCounts(a.opt.Now()) // plan 61 §8
+	out.RouteOverlaps = localOverlaps(a.hostNetwork())                        // questions 534, 535
 	// Release 0.35 (plan 47 §4.3): the documents of the bundle.
 	consent.SetDocuments(out, a.currentBundle().GetDocuments())
 	// Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant (no name: the lock screen).

@@ -473,6 +473,7 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 			Exit: status.GetExit()}); err == nil {
 			m["network"] = json.RawMessage(raw)
 		}
+		m["host"] = a.hostNetwork() // question 535
 		return limitJSON(m)
 	case "logs":
 		level := slog.LevelInfo

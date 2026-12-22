@@ -31,6 +31,11 @@ its certificates and the notices below on the page "This device".
   30 days), or at the latest every 180 days (the confirmation limit). Log in on the device (`magrathea login`, or the
   login of the TUI, the web GUI or the app). The device continues at once, without a new join. Before the login, the
   device gets no new certificate, and its tunnels end when its certificate expires.
+- `Warning:` (the TUI and the web GUI: the same text; the Android app: the card "Routes and the local network")
+  names a route of your network that overlaps a local network of the device, for example the route `192.168.0.0/16`
+  and the Wi-Fi `192.168.1.0/24`. It tells which part stays on the local network and which part goes into the tunnel
+  ([Routing](../admin/routing.md#a-route-that-overlaps-a-local-network)). Your admin sees the route in the device
+  list, without your local network.
 
 The device continues to operate when no server node is reachable. The agent renews the certificates when a node is
 reachable again. After a long time offline, the device uses its bootstrap certificate to get a new one.

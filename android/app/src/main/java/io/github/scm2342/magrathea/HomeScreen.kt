@@ -118,6 +118,13 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         s?.let { Mobile.updateNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Update necessary") { notices.lines().forEach { Text(it) } }
         }
+        // Questions 534 and 535: a route of the network that overlaps the local network of the phone.
+        s?.let { Mobile.overlapNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+            WarningCard("Routes and the local network") {
+                notices.lines().forEach { Text(it) }
+                Text("An address can not be on the local network and in the route at the same time. Tell your admin when a host is not reachable.")
+            }
+        }
         // Release 0.35 (plan 47): the documents that wait (the tab Settings, Documents).
         s?.let { Mobile.documentNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Documents") {

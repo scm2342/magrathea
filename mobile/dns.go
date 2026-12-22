@@ -92,6 +92,13 @@ func (r *resolver) setUpstream(servers []string) {
 	r.mu.Unlock()
 }
 
+// upstreamServers returns the DNS servers of the underlay network (from the app).
+func (r *resolver) upstreamServers() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Clone(r.upstream)
+}
+
 func (r *resolver) intercepts(a netip.Addr) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

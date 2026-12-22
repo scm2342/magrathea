@@ -32,10 +32,20 @@ func hostFirewallKey(f *apiv1.HostFirewall) string {
 	return f.GetMode() + ":" + strings.Join(f.GetWarnings(), ",")
 }
 
-// checkHostFirewall makes the next step send the posture when the firewall status changed since the last report.
+// checkHostFirewall makes the next step send the posture when the firewall status or the overlaps of the routes
+// (question 535) changed since the last report.
 func (a *Agent) checkHostFirewall() {
-	k := hostFirewallKey(a.hostFirewall())
+	k := postureKey(a.hostFirewall(), a.routeOverlaps())
 	if last, _ := a.reportedFirewall.Load().(string); k != last {
 		a.ReportSoon()
 	}
+}
+
+// postureKey is the part of the posture that the agent checks at each step: the firewall and the overlaps.
+func postureKey(f *apiv1.HostFirewall, overlaps []*apiv1.RouteOverlap) string {
+	k := hostFirewallKey(f)
+	for _, o := range overlaps {
+		k += "|" + o.GetRoute() + ":" + o.GetPath()
+	}
+	return k
 }

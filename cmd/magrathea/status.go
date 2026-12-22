@@ -321,6 +321,9 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	for _, l := range devclient.ServiceNotices(st) { // plan 61 §8
 		fmt.Fprintf(stdout, "Services:    %s\n", l)
 	}
+	for _, l := range devclient.OverlapNotices(st) { // questions 534, 535
+		fmt.Fprintf(stdout, "Warning:     %s\n", l)
+	}
 	for _, c := range st.GetCertificates() {
 		label := strings.ToUpper(c.GetKind()[:1]) + c.GetKind()[1:] + ":"
 		until := time.UnixMilli(c.GetNotAfterMs())

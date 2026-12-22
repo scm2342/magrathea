@@ -318,8 +318,9 @@ func (a *Agent) posture(version uint64) *apiv1.Posture {
 	if a.opt.AndroidVpn != nil { // release 0.35 (plan 28)
 		p.AndroidVpn = a.opt.AndroidVpn()
 	}
-	p.HostFirewall = a.hostFirewall() // release 0.41 (plan 54)
-	a.reportedFirewall.Store(hostFirewallKey(p.HostFirewall))
+	p.HostFirewall = a.hostFirewall()   // release 0.41 (plan 54)
+	p.RouteOverlaps = a.routeOverlaps() // release 0.52 (questions 534, 535)
+	a.reportedFirewall.Store(postureKey(p.HostFirewall, p.RouteOverlaps))
 	eff := a.effective(b, o)
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]

@@ -133,6 +133,16 @@ func DebugNotices(statusJSON string) string {
 	return appLines(devclient.DebugNotices(st, time.Now()), " (magrathea debug off ends it)")
 }
 
+// OverlapNotices are the routes of the network that overlap a local network of this phone (questions 534 and 535),
+// for a status (the JSON of Status): one line for each; empty: none. The app shows them on the tab Home.
+func OverlapNotices(statusJSON string) string {
+	st := &localv1.GetStatusResponse{}
+	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
+		return ""
+	}
+	return appLines(devclient.OverlapNotices(st))
+}
+
 // appLines are the notices of the CLI for a card of the app: without the commands of the CLI (the card tells the
 // place in the app), each line a sentence with an upper-case letter first and a full stop.
 func appLines(lines []string, commands ...string) string {

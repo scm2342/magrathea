@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/scm2342/magrathea/internal/hostnet"
 	"github.com/scm2342/magrathea/internal/zone"
 )
 
@@ -80,5 +81,44 @@ func TestQ534ParseConnected(t *testing.T) {
 	want := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24"), netip.MustParsePrefix("fd00::/64")}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// TestHostReport (question 535): the scope network of the phone has the settings of the VpnService (the routes, the
+// excluded routes, the DNS servers), the connected networks and the DNS servers of the underlay with their path,
+// the overlaps and the counters of the resolver.
+func TestHostReport(t *testing.T) {
+	v := h1()
+	v.Addresses, v.DNS, v.Search = []string{"10.87.0.16/16"}, []string{"10.87.0.1"}, []string{"home.internal"}
+	connected := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}
+	v.excludeConnected(connected)
+	f := &zone.File{Mode: zone.ModeSplit, Zone: "home.internal"}
+	counts := map[string]dnsPathCount{"underlay": {Queries: 3, Failures: 1}}
+	r := hostReport(v, f, connected, []string{"192.168.1.1", "192.168.7.1"}, counts)
+	c := r.Magrathea
+	if c == nil || !slices.Equal(c.Excluded, []string{"192.168.1.0/24"}) || len(c.Routes) != 2 ||
+		c.Routes[0].Kind != hostnet.KindOverlay || c.Routes[1].Kind != hostnet.KindUnsafe ||
+		c.DNS == nil || !slices.Equal(c.DNS.Servers, []string{"10.87.0.1"}) || c.DNS.Zone != "home.internal" {
+		t.Fatalf("magrathea %+v", c)
+	}
+	if !slices.Equal(r.Underlay.Networks, []string{"192.168.1.0/24"}) ||
+		!slices.Equal(r.Underlay.DNS, []hostnet.UnderlayDNS{{Server: "192.168.1.1"}, {Server: "192.168.7.1", Tunnel: true}}) {
+		t.Fatalf("underlay %+v", r.Underlay)
+	}
+	if !slices.Equal(r.Overlaps, []hostnet.Overlap{{Route: "192.168.0.0/16", Network: "192.168.1.0/24",
+		Path: hostnet.PathUnderlay}}) {
+		t.Fatalf("overlaps %v", r.Overlaps)
+	}
+	if got, ok := r.Resolver.(map[string]dnsPathCount); !ok || got["underlay"].Failures != 1 {
+		t.Fatalf("resolver %v", r.Resolver)
+	}
+	// The exit node: the default routes are of the kind exit, and the local networks of the full tunnel are excluded.
+	v = h1()
+	v.Routes = append(v.Routes, "0.0.0.0/0")
+	v.unsafe = append(v.unsafe, netip.MustParsePrefix("0.0.0.0/0"))
+	v.Exit = "exit1"
+	r = hostReport(v, nil, connected, nil, nil)
+	if r.Magrathea.Routes[2].Kind != hostnet.KindExit || r.Magrathea.Exit != "exit1" || r.Magrathea.DNS != nil {
+		t.Fatalf("exit %+v", r.Magrathea)
 	}
 }

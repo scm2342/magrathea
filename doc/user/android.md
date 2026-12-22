@@ -104,6 +104,9 @@ fingerprint character by character.
   - When an admin starts a session under the grant, the phone shows a notification with "End now" (Android asks for
     the permission of the notifications at the acceptance), the tab "Home" shows a card, and "Debug mode" has "End now".
   - The functions are the same as `magrathea debug` ([The debug mode](../admin/debug.md)).
+- **Routes and the local network**: when a route of your network overlaps the Wi-Fi or the mobile network of the
+  phone, the tab "Home" shows a card with the route, the local network and which part stays local
+  ([Routing](../admin/routing.md#a-route-that-overlaps-a-local-network)).
 - **Update necessary**: when the app is too old for the network, the tab "Home" shows a card with the date. Install the
   new release of the app before that date, else the phone gets no new certificate after it
   ([Daily use](daily-use.md#the-status-of-your-device)).

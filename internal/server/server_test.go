@@ -1810,7 +1810,10 @@ func TestPostureReport(t *testing.T) {
 	posture, _ := proto.Marshal(&apiv1.Posture{Overrides: []*apiv1.Setting{{Key: "tun.mtu", Value: "1400", Source: "user"}},
 		AndroidVpn: &apiv1.AndroidVpn{AlwaysOn: true},
 		// Release 0.41 (plan 54): only the known mode and codes reach the view (the device can report anything).
-		HostFirewall: &apiv1.HostFirewall{Mode: "protect", Warnings: []string{"forwarding-off", "<script>", "other-drop-forward"}}})
+		HostFirewall: &apiv1.HostFirewall{Mode: "protect", Warnings: []string{"forwarding-off", "<script>", "other-drop-forward"}},
+		// Release 0.52 (questions 534, 535): only valid routes and known paths, without a local network.
+		RouteOverlaps: []*apiv1.RouteOverlap{{Route: "192.168.0.0/16", Path: "underlay", Network: "192.168.1.0/24"},
+			{Route: "<b>", Path: "tunnel"}}})
 	if _, err := laptop.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
 		Posture: posture, AgentVersion: "0.18.0"})); err != nil {
 		t.Fatal(err)
@@ -1830,6 +1833,10 @@ func TestPostureReport(t *testing.T) {
 	if hf := resp.Msg.GetDevices()[0].GetHostFirewall(); hf.GetMode() != "protect" ||
 		!slices.Equal(hf.GetWarnings(), []string{"forwarding-off", "other-drop-forward"}) {
 		t.Errorf("the host firewall: %v", hf)
+	}
+	if o := resp.Msg.GetDevices()[0].GetRouteOverlaps(); len(o) != 1 || o[0].GetRoute() != "192.168.0.0/16" ||
+		o[0].GetPath() != "underlay" || o[0].GetNetwork() != "" {
+		t.Errorf("the route overlaps: %v", o)
 	}
 	f, err := (&adminService{e.srv}).ListFeatures(sctx, connect.NewRequest(&apiv1.ListFeaturesRequest{}))
 	if err != nil {

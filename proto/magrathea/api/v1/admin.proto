@@ -542,6 +542,9 @@ message Device {
   // <namespace>/<service>; empty: not a proxy.
   string k8s_cluster = 33;
   string k8s_service = 34;
+  // Release 0.52 (questions 534, 535): the routes of Magrathea that overlap a local network of the device (the last
+  // posture report; only the route and the path).
+  repeated RouteOverlap route_overlaps = 35;
 }
 
 message ListDevicesRequest {

@@ -2,6 +2,7 @@ package gui
 
 import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"net/url"
 	"strings"
 	"testing"
@@ -87,6 +88,29 @@ func TestHostFirewallNote(t *testing.T) {
 	e.f.phoneFirewall = &apiv1.HostFirewall{Mode: "off"}
 	if b := e.req("GET", "/devices", nil, nil).Body.String(); !strings.Contains(b, "firewall: off (no rules of Magrathea") {
 		t.Fatalf("the state cell: %s", b)
+	}
+}
+
+// TestRouteOverlapNote (questions 534, 535): the devices page and the page "This device" name a route of Magrathea that
+// overlaps a local network of the device.
+func TestRouteOverlapNote(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if b := e.req("GET", "/devices", nil, nil).Body.String(); strings.Contains(b, "overlaps") {
+		t.Fatalf("no report: %s", b)
+	}
+	e.f.phoneOverlaps = []*apiv1.RouteOverlap{{Route: "192.168.0.0/16", Path: "underlay"}}
+	if b := e.req("GET", "/devices", nil, nil).Body.String(); !strings.Contains(b,
+		"the route 192.168.0.0/16 overlaps a local network: a part stays on the local network") {
+		t.Fatalf("the state cell: %s", b)
+	}
+	e.f.status = func(st *localv1.GetStatusResponse) {
+		st.RouteOverlaps = []*apiv1.RouteOverlap{{Route: "192.168.0.0/16", Path: "underlay", Network: "192.168.1.0/24"}}
+	}
+	if b := e.req("GET", "/device", nil, nil).Body.String(); !strings.Contains(b,
+		"the route 192.168.0.0/16 overlaps the local network 192.168.1.0/24") {
+		t.Fatalf("this device: %s", b)
 	}
 }
 

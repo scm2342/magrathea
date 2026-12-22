@@ -329,6 +329,8 @@ type DeviceStatus struct {
 	// Plan 61 §8: the services of this device in the overlay, and the active services that it published (read only).
 	ServicesOffered   uint32 `json:"services_offered,omitempty"`
 	ServicesPublished uint32 `json:"services_published,omitempty"`
+	// The routes of Magrathea that overlap a local network of this device (questions 534, 535).
+	RouteOverlaps []RouteOverlap `json:"route_overlaps,omitempty"`
 }
 
 type LocalExit struct {
@@ -410,6 +412,7 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.DocumentsRestricted = st.GetDocumentsRestricted()
 	out.DebugAdminUntil = timeText(st.GetDebugAdminUntilMs())
 	out.ServicesOffered, out.ServicesPublished = st.GetServicesOffered(), st.GetServicesPublished()
+	out.RouteOverlaps = routeOverlaps(st.GetRouteOverlaps()) // questions 534, 535
 	switch {
 	case d == nil || d.GetMode() != "split":
 		out.DNS = "off: " + d.GetReason()
@@ -532,6 +535,27 @@ type Device struct {
 	AndroidVpn      *AndroidKillSwitch `json:"android_kill_switch,omitempty"`
 	// The firewall of a gateway or an exit node (release 0.41): the mode (managed, protect, off) and the warnings (codes).
 	HostFirewall *HostFirewall `json:"host_firewall,omitempty"`
+	// The routes of Magrathea that overlap a local network of the device (release 0.52, questions 534, 535).
+	RouteOverlaps []RouteOverlap `json:"route_overlaps,omitempty"`
+}
+
+// RouteOverlap is a route of Magrathea that overlaps a local network of a device: the path of the addresses of the
+// smaller of the two (underlay, tunnel, unclear), and the local network (only in the status of the own device).
+type RouteOverlap struct {
+	Route   string `json:"route"`
+	Path    string `json:"path"`
+	Network string `json:"network,omitempty"`
+	Text    string `json:"text"`
+}
+
+// routeOverlaps converts the overlaps of a device or of the local status.
+func routeOverlaps(list []*apiv1.RouteOverlap) []RouteOverlap {
+	var out []RouteOverlap
+	for _, o := range list {
+		out = append(out, RouteOverlap{Route: o.GetRoute(), Path: o.GetPath(), Network: o.GetNetwork(),
+			Text: admin.RouteOverlapText([]*apiv1.RouteOverlap{o})})
+	}
+	return out
 }
 
 // HostFirewall is the firewall of a gateway or an exit node that the device reports (release 0.41, plan 54).
@@ -591,6 +615,7 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 			out.Devices[len(out.Devices)-1].HostFirewall = &HostFirewall{Mode: f.GetMode(), Warnings: f.GetWarnings(),
 				Text: admin.HostFirewallText(d)}
 		}
+		out.Devices[len(out.Devices)-1].RouteOverlaps = routeOverlaps(d.GetRouteOverlaps())
 	}
 	v, err := t.b.DeviceServices(ctx, false)
 	if out.ServiceIdentities, err = admin.ServiceIdentitiesOf(v, err, "current"); err != nil {

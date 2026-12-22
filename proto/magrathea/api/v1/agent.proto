@@ -231,6 +231,9 @@ message Posture {
   // Release 0.41 (plan 54): the firewall of a gateway or an exit node (Linux); absent: no routes and no exit node, or
   // an agent before 0.41.
   HostFirewall host_firewall = 11;
+  // Release 0.52 (questions 534, 535): the routes of Magrathea that overlap a connected network of the underlay, without
+  // the network; absent: none, or an agent before 0.52.
+  repeated RouteOverlap route_overlaps = 12;
 }
 
 message ReportStatusResponse {}

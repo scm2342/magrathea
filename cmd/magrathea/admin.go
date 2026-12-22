@@ -1170,6 +1170,9 @@ func deviceNotes(d *apiv1.Device, now time.Time) string {
 	if f := admin.HostFirewallText(d); f != "" { // release 0.41 (plan 54): a gateway or an exit node
 		custom += "  (firewall: " + f + ")"
 	}
+	if o := admin.RouteOverlapText(d.GetRouteOverlaps()); o != "" { // questions 534, 535
+		custom += "  (" + o + ")"
+	}
 	if d.GetOidcUnconfirmed() { // S-16 (release 0.24)
 		custom += "  (OIDC device: the roles wait for device confirm-oidc)"
 	}

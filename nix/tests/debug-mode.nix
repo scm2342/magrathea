@@ -120,19 +120,24 @@ in
             assert "no open debug session" in out, out
             assert "Debug session: off" in box.succeed("magrathea debug status")
 
-        with subtest("the user of the box turns on a session: state and logs, not metrics"):
-            out = box.succeed("magrathea debug on -for 1h -scope state,logs")
+        with subtest("the user of the box turns on a session: state, network and logs, not metrics"):
+            out = box.succeed("magrathea debug on -for 1h -scope state,network,logs")
             show("debug on", out)
-            assert "Debug session: on until" in out and "logs, state" in out, out
+            assert "Debug session: on until" in out and "logs, network, state" in out, out
             listing = alice("admin -yes debug list")
             show("debug list", listing)
-            assert listing.startswith("box ") and "logs,state" in listing, listing
+            assert listing.startswith("box ") and "logs,network,state" in listing, listing
             state = alice("admin -yes debug state box")
             show("debug state", state)
             assert '"config_version"' in state and '"device_name": "box"' in state, state
             logs = alice("admin -yes debug logs -level debug box")
             show("debug logs", logs)
             assert "debug session" in logs, logs
+            # Question 535: the host configuration in the scope network: the routes and the DNS of Magrathea, the
+            # connected networks and the DNS servers of the underlay.
+            network = alice("admin -yes debug network box")
+            show("debug network", network)
+            assert '"host"' in network and '"underlay"' in network and '"kind": "overlay"' in network, network
             out = alice_fails("admin -yes debug metrics box")
             assert "scope metrics" in out, out
             status = box.succeed("magrathea debug status")

@@ -375,3 +375,14 @@ message HostFirewall {
   string mode = 1;
   repeated string warnings = 2;
 }
+
+// A route of Magrathea that overlaps a directly connected network of the underlay of the device (questions 534 and
+// 535): the network of the route, and the path of the addresses of the smaller of the two (underlay: the local network
+// keeps them; tunnel: the route takes them; unclear: the system decides). The posture has no network: the local
+// network tells the place of the device; only the local status and the scope network of the debug mode have it. The
+// device reports it itself (ADR-0014).
+message RouteOverlap {
+  string route = 1;
+  string path = 2;
+  string network = 3; // the local network (only in the local status)
+}

@@ -22,6 +22,8 @@ func TestNoticesForTheApp(t *testing.T) {
 		{"restricted", DocumentNotices(`{"documentsWaiting":1,"documentsRestricted":true}`), "This device is restricted"},
 		{"deadline", DocumentNotices(`{"documentsWaiting":1,"documentsDeadlineMs":"1"}`), "1 document to accept now: the deadline passed."},
 		{"debug", DebugNotices(`{"debugAdminUntilMs":"` + soon + `"}`), "An admin started a debug session"},
+		{"overlap", OverlapNotices(`{"routeOverlaps":[{"route":"192.168.0.0/16","path":"underlay","network":"192.168.1.0/24"}]}`),
+			"The route 192.168.0.0/16 overlaps the local network 192.168.1.0/24: a part stays on the local network."},
 	} {
 		if !strings.Contains(tc.got, tc.want) || strings.Contains(tc.got, "magrathea") {
 			t.Errorf("%s: %q, want %q and no command", tc.name, tc.got, tc.want)

@@ -37,6 +37,7 @@ import (
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/hostnet"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/polkit"
 	"github.com/scm2342/magrathea/internal/settings"
@@ -139,6 +140,10 @@ type Options struct {
 	// NoStub: the agent does not run the stub resolver; the platform answers the queries of the zone from dns.json
 	// (Android: the core in the TUN, because an app can not bind port 53).
 	NoStub bool
+	// HostNetwork gives the host configuration for the scope network of the debug mode and the overlap check
+	// (question 535); nil: the agent reads the current generation and the interfaces of the host (hostnet.Collect).
+	// Android: the core gives the settings of the VpnService and the networks of the underlay from the app.
+	HostNetwork func() *hostnet.Report
 	// UnderlayOnly: the API calls go only to the underlay endpoints, and the dead-man check needs only the tunnel
 	// to a lighthouse. Android: the app is outside its own VPN (spike exit-node), so it can not reach the overlay.
 	UnderlayOnly bool

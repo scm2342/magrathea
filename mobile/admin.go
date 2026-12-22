@@ -69,6 +69,7 @@ type adminDevice struct {
 	ConfirmIdle bool   `json:"confirm_idle,omitempty"`
 	KillSwitch  string `json:"kill_switch,omitempty"` // release 0.35 (plan 28): "off", "always-on, not blocking"; empty: ok or unknown
 	Firewall    string `json:"firewall,omitempty"`    // release 0.41 (plan 54): a gateway or an exit node; empty: managed, no warning
+	Overlaps    string `json:"overlaps,omitempty"`    // questions 534, 535: the routes that overlap a local network of the device
 }
 
 // proposalJSON is a proposed change set in the list of the app.
@@ -117,6 +118,7 @@ func (c *Core) Devices() (string, error) {
 			out.Devices = append(out.Devices, adminDevice{ID: d.GetId(), Name: d.GetName(), Owner: d.GetOwner(),
 				State: stateName(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0,
 				Presence: admin.PresenceText(d, time.Now()), Idle: admin.IdleText(d, time.Now()), KillSwitch: admin.KillSwitchText(d), Firewall: admin.HostFirewallText(d),
+				Overlaps:    admin.RouteOverlapText(d.GetRouteOverlaps()),
 				ConfirmIdle: admin.IdleText(d, time.Now()) != "" && strings.HasPrefix(d.GetOwner(), "profile:")})
 		}
 		return nil

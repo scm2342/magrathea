@@ -48,6 +48,28 @@ magrathea admin route remove office
   overlay. The overlay networks always go through the overlay. With an exit node, the client setting
   `exit.local_network` decides. Tested with unit tests of the Android core, not on a phone.
 
+### A route that overlaps a local network
+
+The agent compares the routes of Magrathea (the overlay networks and the routes of the device, not the default route
+of an exit node) with the connected networks of the interfaces of the device. For each overlap, the device shows a
+warning with the path of the addresses of the smaller of the two:
+
+| Path | Meaning |
+|------|---------|
+| `underlay` | A part stays on the local network: the local network is more specific (on Linux and Windows also an equal network, unless `routes.forced` has the route). |
+| `tunnel` | A part of the local network goes into the tunnel: the route is more specific (on Android also an equal or larger local network). |
+| `unclear` | The route and the local network are equal, and the system decides (the BSDs, macOS, and an overlay network). |
+
+- On the device: `magrathea status` (`Warning:`), the TUI and the web GUI ("This device") and the Android app (the
+  tab Home) show the route and the local network.
+- The device reports the route and the path in its posture, without the local network (an address of the place of
+  the device). `magrathea admin device list`, the TUI (the details, "Routes"), the web GUI (the page "Devices"), MCP
+  (`route_overlaps`) and the Android app (the tab Admin) show it. The device reports it itself: information only.
+- The debug scope `network` has each overlap with the local network (refer to [The debug mode](debug.md)).
+- At such a place, a host of the other network with the same address is not reachable. An admin can give the route a
+  smaller network, or the user can turn the route off on the device (the client setting `routes.unused`, refer to
+  [Client settings](client-settings.md)).
+
 ## Exit nodes
 
 An **exit node** sends the internet traffic of other devices (a full tunnel). The admin offers exit nodes to a

@@ -17,6 +17,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/gateway"
+	"github.com/scm2342/magrathea/internal/hostnet"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/tlspin"
@@ -170,6 +171,7 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 					dev.HostFirewall = &apiv1.HostFirewall{Mode: mode, Warnings: warnings}
 				}
 			}
+			dev.RouteOverlaps = hostnet.KnownOverlaps(ps.GetRouteOverlaps()) // release 0.52 (questions 534, 535)
 		}
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT lifetime_ms FROM unmanaged_devices WHERE device_id = ?`, id).
 			Scan(&dev.UnmanagedLifetimeMs); err != nil && !errors.Is(err, sql.ErrNoRows) {
