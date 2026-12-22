@@ -3149,3 +3149,9 @@ service proxy lost its tunnels two seconds after a new certificate). Two more po
 - [ ] S-464 (low, P-OPS; backlog): each new service identity gets two keys on the agent: `devservice.Files` (from
   `writeGeneration`) makes a key through `Keys.Public`, and `devservice.Step` replaces it ("a new key of a service
   (the state has no key)"). Fix: one key for each identity. No security effect; the backlog.
+- [x] S-465 (low, P-OPS): `RequestService` used the rate bucket of the renewals of the device. The automatic
+  renewals after a change (the certificate of the host, the keys and the certificates of its service identities) used
+  the budget, and `magrathea services start` failed for minutes ("too many attempts"; found by the VM test
+  `device-services` with the identity tests of plan 64). Fix: an own bucket `requests` with the same values; the state
+  machine still limits the requests (plan 61 §4.3). Done: test `TestS465RequestNotStarvedByRenewals` (failed before
+  the fix); `doc/admin/services.md`.

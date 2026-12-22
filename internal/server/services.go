@@ -61,8 +61,8 @@ func (a *agentService) RequestService(ctx context.Context,
 	if err := proto.Unmarshal(req.Msg.GetRequest().GetBody(), r); err != nil || r.GetDeviceId() != id {
 		return nil, invalid("the request is not of this device")
 	}
-	if wait := s.limits.renew.Allow(id, s.cfg.Now()); wait > 0 {
-		s.metrics.limited.WithLabelValues("renew").Inc()
+	if wait := s.limits.requests.Allow(id, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("request").Inc()
 		return nil, tooMany(wait)
 	}
 	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_SERVICE_REQUEST,

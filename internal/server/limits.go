@@ -60,6 +60,7 @@ type limiters struct {
 	cfg                                  Limits
 	loginUser, loginSource, enrollSource *ratelimit.Backoff
 	enroll, token, renew, report         *ratelimit.Bucket
+	requests                             *ratelimit.Bucket // the service requests of a host (S-465)
 	debugSession, debugQuery             *ratelimit.Bucket // release 0.17: for each device, for each debugger
 	manifests                            *ratelimit.Bucket // the open GetNetworkManifests, for each source (S-04)
 	changes                              *ratelimit.Bucket // change sets and approvals, for each user (S-316)
@@ -81,6 +82,9 @@ func newLimiters(l Limits) *limiters {
 		token:        &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
 		renew:        &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		report:       &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
+		// S-465: the requests of the user on a host (publish, start, stop) have their own budget: the automatic
+		// renewals do not use it. The state machine also limits the rate of the requests (plan 61 §4.3).
+		requests: &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		// The debug sessions of a device: the values of the renewal; the queries of a debugger: those of a token.
 		debugSession: &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		debugQuery:   &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},

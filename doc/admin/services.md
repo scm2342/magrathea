@@ -133,7 +133,9 @@ sudo magrathea services remove wiki
   the profile of the device). At most 10
   requests of a device that publish or start a service are applied in one hour; a stop and a removal do not count,
   and this limit does not refuse them. The time of each request must be later than the time of the last
-  applied request of the device, and inside the permitted clock difference.
+  applied request of the device, and inside the permitted clock difference. The API of the server nodes also limits
+  the requests of a device to 10 at once, then one each 6 minutes (the limit `request` of
+  `magrathea_rate_limited_total`); the automatic renewals of the host have their own limit and do not use it.
 - A device whose name is the login of a user (also of a removed user) can not have a service: the name
   `<service>.<host>` would be the name of a device of that user. Rename the device first. A new login can not be the
   name of a device with a service.
