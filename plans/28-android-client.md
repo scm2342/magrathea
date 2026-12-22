@@ -130,3 +130,5 @@ The owner's phone, the app of release 0.51. Not reproduced, the cause is not con
 - Next: the facts of the owner (the DNS servers of the work Wi-Fi, the unsafe routes of the network, `exit.dns` and
   `dns.servers` of the phone, a logcat during a failure if possible). If H1 is confirmed: a failing test first
   (`mobile/vpn_test.go`, `mobile/dns_test.go`), then the fix of question 534.
+- Done (2026-12-22): question 534 in `mobile/vpn.go` (`excludeConnected`) and the app; the overlay networks always stay
+  in the tunnel (a default of the agent: a local network does not take the addresses of the network).

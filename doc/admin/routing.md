@@ -41,7 +41,12 @@ magrathea admin route remove office
   Away from that link, the overlay route applies. `magrathea status` shows "on the local network of eth0".
 - The client setting `routes.forced` (route names, rule `advanced`) sends a route through the overlay also on that
   link; Nebula replaces the local route. A local network that is more specific than the route always stays local.
-  Tested on Linux (VM test `local-route`); the Android app does not have this yet.
+  Tested on Linux (VM test `local-route`).
+- On Android without an exit node, a local network of the phone that is more specific than the route stays on the
+  local network (for example the Wi-Fi `192.168.1.0/24` and the route `192.168.0.0/16`): the DNS server and the
+  other hosts of that Wi-Fi stay reachable. A local network that is equal to the route or larger goes through the
+  overlay. The overlay networks always go through the overlay. With an exit node, the client setting
+  `exit.local_network` decides. Tested with unit tests of the Android core, not on a phone.
 
 ## Exit nodes
 

@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,9 +49,11 @@ type Core struct {
 	// onboard is the guided onboarding (plan 40 step d); nil: none.
 	onboard *onboard.Session
 
-	vpnMu    sync.Mutex // refresh runs also under mu (Start, Restart)
-	lastVPN  string
-	totpSeed []byte // NewTOTP, until SetCredentials
+	vpnMu   sync.Mutex // refresh runs also under mu (Start, Restart)
+	lastVPN string
+	// connected are the connected networks of the underlay (SetUnderlayNetworks; question 534). Under vpnMu.
+	connected []netip.Prefix
+	totpSeed  []byte // NewTOTP, until SetCredentials
 	// idpCancel stops a running login with an IdP (release 0.36); nil: none runs.
 	idpCancel context.CancelFunc
 	// factory makes the device of a TUN file descriptor (tests: a device without a kernel TUN).
@@ -134,11 +137,24 @@ func (c *Core) Join(text, name, fingerprint string) (string, error) {
 
 // VPNConfig returns the configuration of the VpnService for the current generation (JSON, vpnSettings).
 func (c *Core) VPNConfig() (string, error) {
-	v, err := vpnConfig(c.dir)
+	v, err := c.vpnSettings()
 	if err != nil {
 		return "", err
 	}
 	return v.json(), nil
+}
+
+// vpnSettings is the VPN configuration of the current generation with the connected networks of the underlay.
+func (c *Core) vpnSettings() (*vpnSettings, error) {
+	v, err := vpnConfig(c.dir)
+	if err != nil {
+		return nil, err
+	}
+	c.vpnMu.Lock()
+	connected := c.connected
+	c.vpnMu.Unlock()
+	v.excludeConnected(connected)
+	return v, nil
 }
 
 // prepareTimeout limits the renewal before the start of Nebula (the app waits for Start).
@@ -517,10 +533,25 @@ func (c *Core) SetUnderlayDNS(servers string) {
 	c.res.setUpstream(list)
 }
 
+// SetUnderlayNetworks gives the connected networks of the underlay network (comma-separated prefixes; from the
+// LinkProperties of the network that is not the VPN). A connected network that is more specific than an unsafe route
+// stays on the underlay (question 534). When the VPN configuration changes, the core calls Changed, and the app
+// makes a new TUN.
+func (c *Core) SetUnderlayNetworks(prefixes string) {
+	list := parseConnected(prefixes)
+	c.vpnMu.Lock()
+	same := slices.Equal(c.connected, list)
+	c.connected = list
+	c.vpnMu.Unlock()
+	if !same && c.Enrolled() {
+		c.refresh(true)
+	}
+}
+
 // refresh reads the zone view and the VPN configuration of the current generation; changed tells the app about a
 // new VPN configuration.
 func (c *Core) refresh(notify bool) {
-	v, err := vpnConfig(c.dir)
+	v, err := c.vpnSettings()
 	if err != nil {
 		c.log.Warn("vpn configuration", "error", err)
 		return

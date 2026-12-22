@@ -145,12 +145,19 @@ class MagratheaVpnService : VpnService() {
         return pfd.detachFd()
     }
 
-    /** The DNS servers of the underlay network: the core forwards the names outside the zone to them. */
+    /**
+     * The DNS servers of the underlay network: the core forwards the names outside the zone to them. The connected
+     * networks of the underlay: a network that is more specific than an unsafe route stays outside the VPN (question
+     * 534); when the VPN configuration changes, the core calls changed() and the app makes a new TUN.
+     */
     private fun watchUnderlay() {
         val cm = getSystemService(ConnectivityManager::class.java)
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
                 app.core.setUnderlayDNS(lp.dnsServers.joinToString(",") { it.hostAddress ?: "" })
+                val connected = lp.linkAddresses.map { "${it.address.hostAddress}/${it.prefixLength}" } +
+                    lp.routes.filter { !it.hasGateway() && !it.isDefaultRoute }.map { it.destination.toString() }
+                app.core.setUnderlayNetworks(connected.joinToString(","))
             }
         }
         cm.registerDefaultNetworkCallback(cb) // the app is outside the VPN: its default network is the underlay

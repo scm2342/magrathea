@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -26,6 +27,8 @@ type vpnSettings struct {
 	// connections without VPN" of Android (the app can not turn it on itself).
 	Exit       string `json:"exit,omitempty"`
 	KillSwitch bool   `json:"kill_switch,omitempty"`
+
+	unsafe []netip.Prefix // the unsafe routes of nebula.yml (a part of Routes)
 }
 
 // defaultMTU is the MTU of Nebula without tun.mtu.
@@ -76,6 +79,7 @@ func vpnConfig(dir string) (*vpnSettings, error) {
 	for _, r := range cfg.Tun.UnsafeRoutes {
 		if p, err := netip.ParsePrefix(r.Route); err == nil {
 			add(&v.Routes, p.Masked().String())
+			v.unsafe = append(v.unsafe, p.Masked())
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(cur, gateway.FileName)); err == nil {
@@ -122,6 +126,58 @@ func dnsFile(dir string) *zone.File {
 		return nil
 	}
 	return f
+}
+
+// excludeConnected applies question 534: without a full tunnel, a connected network of the underlay that is more
+// specific than an unsafe route stays on the underlay (the rule of Linux: the longer prefix wins). Thus the DNS
+// server and the other hosts of the local network stay reachable. A network that is equal to the route or shorter
+// stays in the tunnel (the admin wants the route), and the overlay networks always stay in the tunnel (they are
+// the addresses of the network; a local network does not take them). A full tunnel does not change: its local
+// networks are the setting BlockLocalNetwork.
+func (v *vpnSettings) excludeConnected(connected []netip.Prefix) {
+	if v.Exit != "" {
+		return
+	}
+	for _, c := range connected {
+		if v.overlay(c) {
+			continue
+		}
+		for _, r := range v.unsafe {
+			if r.Bits() < c.Bits() && r.Contains(c.Addr()) {
+				if s := c.String(); !slices.Contains(v.Excluded, s) {
+					v.Excluded = append(v.Excluded, s)
+				}
+				break
+			}
+		}
+	}
+}
+
+// overlay reports whether the network overlaps a route that is not an unsafe route (the overlay networks).
+func (v *vpnSettings) overlay(c netip.Prefix) bool {
+	for _, s := range v.Routes {
+		r, err := netip.ParsePrefix(s)
+		if err == nil && !slices.Contains(v.unsafe, r) && r.Overlaps(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseConnected reads the connected networks that the app gives (comma-separated prefixes from the LinkProperties
+// of the underlay). It masks them and ignores what it can not parse.
+func parseConnected(list string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range strings.Split(list, ",") {
+		p, err := netip.ParsePrefix(strings.TrimSpace(s))
+		if err != nil {
+			continue
+		}
+		if p = p.Masked(); !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (v *vpnSettings) json() string {
