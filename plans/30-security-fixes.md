@@ -3425,8 +3425,9 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [x] S-502 (low; C-07): strings of a server node in the answers of the reports are not cleaned. Fix: clean them.
   Done: the admin client keeps only the known classes and the valid node IDs of an answer, and cleans the ticket and the
   document ID; the CLI, the web GUI and MCP use it (TestReportAnswerClean).
-- [ ] S-503 (low; A-06): a read of identified values does not apply the retention until the next deletion step.
+- [x] S-503 (low; A-06): a read of identified values does not apply the retention until the next deletion step.
   Fix: the query skips the expired values.
+  Done: GetDeviceReports skips a value after its retention (TestReportReaders).
 - [ ] S-504 (low; A-07, C-09, E-06): `ListReportWindows` has no rate limit, and the origin of the client makes a new
   audit event for each value. Fix: the key is the user and a flag "MCP"; the bucket `reportRead`.
 - [ ] S-505 (low, P-DOC; D-03): the alert `alert.reports_missing` needs the view of the connected devices; the docs

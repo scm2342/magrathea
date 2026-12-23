@@ -304,8 +304,10 @@ func (a *adminService) GetDeviceReports(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
+	// S-503 (SR-2026-12-23): not a value after its retention, also before the next deletion step.
 	rows, err := s.cfg.Local.QueryContext(ctx, `SELECT device_id, class, received_ms, version_hash, payload
-		FROM local_reports WHERE received_ms >= ? AND received_ms <= ? ORDER BY received_ms DESC`, from, to)
+		FROM local_reports WHERE received_ms >= ? AND received_ms <= ? AND received_ms + retention_ms > ?
+		ORDER BY received_ms DESC`, from, to, s.cfg.Now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}

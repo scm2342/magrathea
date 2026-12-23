@@ -64,6 +64,13 @@ func TestReportReaders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// S-503 (SR-2026-12-23): a value after its retention is not read, also before the next deletion step.
+	old, _ := proto.Marshal(&signv1.DeviceReport{VersionHash: hash, Seq: 1, Level: consent.LevelIdentified,
+		Health: &signv1.ReportHealth{Version: "0.52.0", Access: reports.AccessOK, Certificate: reports.CertValid}})
+	if _, err := local.Exec(`INSERT INTO local_reports VALUES (?, 'usr_x', ?, ?, ?, ?, 1000, ?)`, laptop, doc, hash,
+		consent.ClassHealth, alice.Now().UnixMilli()-5000, old); err != nil {
+		t.Fatal(err)
+	}
 	// The owner: health (not peer-kinds: only the role debugger).
 	res, err := alice.DeviceReports(ctx, &apiv1.StartReportReadRequest{All: true})
 	if err != nil {
