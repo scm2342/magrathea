@@ -463,6 +463,11 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
+	// Plan 65 §3.6: the deletion of the identified values of the reports before the node answers (a restart, a
+	// restore).
+	if err := rt.srv.PruneReports(ctx); err != nil {
+		return nil, fmt.Errorf("servernode: the deletion of the reports: %w", err)
+	}
 	// Only for the VM tests: a short refresh interval of the OIDC refresher (MAGRATHEA_OIDC_REFRESH_INTERVAL).
 	if d, err := time.ParseDuration(os.Getenv("MAGRATHEA_OIDC_REFRESH_INTERVAL")); err == nil && d >= time.Second {
 		rt.srv.SetRefreshInterval(d)
@@ -844,6 +849,11 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 		mux.ServeAdminSession(bctx, func(body []byte) []byte { return adminStmt.AnswerRaw(bctx, body) })
 	})
 	wg.Go(func() { adminStmt.Run(bctx) })
+	// The anonymous reports of the devices (plan 65 §3.6): the other nodes send them to the leader, outside the log.
+	rt.srv.SetForwardReport(dialer.ForwardReport)
+	wg.Go(func() {
+		mux.ServeReport(bctx, func(body []byte) bool { return rt.srv.TakeForwardedReport(bctx, body) })
+	})
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
 	wg.Go(func() {
 		mux.ServeForward(bctx, func(ctx context.Context, entry []byte) cluster.Result {
@@ -1016,6 +1026,12 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			log.Warn("webhook", "error", err)
 		}
 		wcancel()
+		// The reports of the devices (plan 65 §3.6): the window of the day on the leader, the deletion on each node.
+		rpctx, rpcancel := context.WithTimeout(ctx, 50*time.Second)
+		if err := rt.srv.ReportStep(rpctx, rt.raft.IsLeader()); err != nil && ctx.Err() == nil {
+			log.Warn("reports", "error", err)
+		}
+		rpcancel()
 		// The automatic backups (release 0.37, plan 44 §3.5): the leader uploads in the background; each node checks.
 		bctx, bcancel := context.WithTimeout(ctx, 50*time.Second)
 		if err := rt.srv.BackupAutoStep(bctx, rt.raft.IsLeader()); err != nil && ctx.Err() == nil {

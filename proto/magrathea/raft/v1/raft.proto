@@ -90,6 +90,7 @@ enum CommandType {
   COMMAND_TYPE_REPORT_PEER_CONTACT = 64; // release 0.50 (plan 58 §6): the last contacts of WireGuard peers
   COMMAND_TYPE_RECORD_SERVICE_KEYS = 65; // release 0.51 (plan 61 §5): the key of a service identity, signed by its host
   COMMAND_TYPE_SERVICE_REQUEST = 66; // release 0.51 (plan 61 §4.3): a host publishes, changes or removes a service
+  COMMAND_TYPE_REPORT_WINDOW = 67; // release 0.53 (plan 65 §3.6): the shown cells of a closed window of anonymous reports
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -1395,6 +1396,35 @@ message ReportPresence {
 // ReportPaths (node-signed, plan 34, ADR-0056): the live paths of the tunnels. source node: the hostmap of the node
 // that submits (its own tunnels, and the pairs that it relays); source device: the report of the device from_id
 // (not verified, ADR-0014; only when the reports are on).
+// ReportWindow is a closed window of the anonymous reports (plan 65 §3.6), a node command of the leader: only the cells
+// that the minimum group size permits, without devices and users. The apply also deletes the windows after the
+// retention of their classes.
+message ReportWindow {
+  int64 day_ms = 1; // the start of the day (UTC)
+  string document_id = 2;
+  bytes version_hash = 3;
+  repeated ReportWindowClass classes = 4;
+}
+
+message ReportWindowClass {
+  string name = 1; // health, services or peer-kinds
+  repeated ReportWindowCell cells = 2; // sorted by the target; the target other: the small cells together
+  uint32 hidden = 3; // the cells below the minimum group size (also not in other)
+}
+
+message ReportWindowCell {
+  string target = 1;
+  uint32 users = 2; // the different users of the cell
+  magrathea.sign.v1.ReportHistogram times = 3;
+}
+
+// ForwardReport is an anonymous report that a node sends to the leader (plan 65 §3.6; ALPN magrathea-report/1, not in
+// the Raft log). The leader keeps it only in the open window.
+message ForwardReport {
+  string user_id = 1;
+  magrathea.sign.v1.DeviceReport report = 2;
+}
+
 message ReportPaths {
   repeated HostPath paths = 1;
 }

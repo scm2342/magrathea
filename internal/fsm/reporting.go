@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"google.golang.org/protobuf/proto"
 
@@ -185,4 +186,96 @@ func (c *changeSet) reportingWider(o *raftv1.PutDocument) bool {
 	}
 	n, err := consent.NormalizeReporting(in)
 	return err == nil && !consent.ReportingNarrower(old, n)
+}
+
+// ReportingAcceptance is the version of the reporting grant that a device accepted (plan 65 §3.4, §3.6): until the
+// device accepts a new version, the old one applies (§6 item 6); its settings apply to the values of its reports
+// (R-04).
+type ReportingAcceptance struct {
+	NetworkID, DocumentID, UserID string
+	Version                       uint32
+	Hash                          []byte
+	Limits                        *signv1.ReportingGrant // of the accepted version
+	Current                       *signv1.ReportingGrant // of the current version of the document
+}
+
+// DeviceReporting returns the accepted version of the reporting grant of an active device of a user that is not
+// restricted (nil: none, the grant ended, or the device or its user can not report). now is the clock of the node;
+// the caller checks ReportingOn.
+func DeviceReporting(ctx context.Context, q querier, deviceID string, now int64) (*ReportingAcceptance, error) {
+	return deviceReporting(ctx, q, deviceID, now, `SELECT network_id, owner_user_id FROM devices WHERE id = ?
+		AND state = 'active' AND restricted_until_ms IS NULL AND consent_restricted_ms IS NULL`)
+}
+
+// ReportingKept returns the accepted version of the reporting grant of a device that is not removed (nil: its
+// identified values go, plan 65 §4.1: the removal of the device or of its user, the withdrawal, the retirement, the
+// end of the grant). A restricted or suspended device keeps its values.
+func ReportingKept(ctx context.Context, q querier, deviceID string, now int64) (*ReportingAcceptance, error) {
+	return deviceReporting(ctx, q, deviceID, now, `SELECT d.network_id, d.owner_user_id FROM devices d
+		JOIN users u ON u.id = d.owner_user_id WHERE d.id = ? AND d.state <> 'revoked'`)
+}
+
+func deviceReporting(ctx context.Context, q querier, deviceID string, now int64, query string) (*ReportingAcceptance, error) {
+	out := &ReportingAcceptance{}
+	var user sql.NullString
+	err := q.QueryRowContext(ctx, query, deviceID).Scan(&out.NetworkID, &user)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !user.Valid) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out.UserID = user.String
+	g, err := liveGrantType(ctx, q, out.NetworkID, consent.TypeReporting, out.UserID, deviceID)
+	if err != nil || g == nil {
+		return nil, err
+	}
+	out.DocumentID, out.Current = g.id, g.reporting
+	var action string
+	var end int64
+	err = q.QueryRowContext(ctx, `SELECT action, version, end_ms FROM consent_records WHERE device_id = ?
+		AND document_id = ? AND accepter = 'device' ORDER BY time_ms DESC, id DESC LIMIT 1`, deviceID, g.id).
+		Scan(&action, &out.Version, &end)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if action != "accept" || (end > 0 && end <= now) {
+		return nil, nil
+	}
+	var raw []byte
+	if err := q.QueryRowContext(ctx, `SELECT hash, limits FROM document_versions WHERE document_id = ? AND version = ?`,
+		g.id, out.Version).Scan(&out.Hash, &raw); err != nil {
+		return nil, err
+	}
+	if out.Limits, err = unmarshalReporting(raw); err != nil || out.Limits == nil {
+		return nil, fmt.Errorf("the limits of version %d of reporting grant %s: %v", out.Version, g.id, err)
+	}
+	if e := out.Limits.GetEndMs(); e > 0 && e <= now { // the end of the accepted version
+		return nil, nil
+	}
+	return out, nil
+}
+
+// ReportingOn reports whether the nodes take reports: the gate check/reporting and the node command of the windows.
+func ReportingOn(ctx context.Context, db *sql.DB) (bool, error) {
+	for _, f := range []string{featureReporting, featureReportWindow} {
+		if on, err := FeatureOn(ctx, db, f); err != nil || !on {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// featureReportWindow is the gate of the node command REPORT_WINDOW (plan 23).
+const featureReportWindow = "cmd/67/1"
+
+// HasReportingGrant reports whether the network has a reporting grant (not retired).
+func HasReportingGrant(ctx context.Context, q querier, networkID string) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM documents WHERE network_id = ? AND type = ? AND kind = 'grant'
+		AND retired_ms IS NULL`, networkID, consent.TypeReporting).Scan(&n)
+	return n > 0, err
 }

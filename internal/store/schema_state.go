@@ -1681,6 +1681,20 @@ var stateMigrations = []Migration{
 		`ALTER TABLE services ADD COLUMN identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1))`,
 		`ALTER TABLE service_offers ADD COLUMN identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1))`,
 	)},
+	// Release 0.53 (plan 65 §3.6): the closed windows of the anonymous reports, one row for each class (the cells that
+	// the minimum group size permits, without devices and users). In the state and in the backups (S2-10).
+	{Version: 85, Name: "report windows", Up: execAll(
+		`CREATE TABLE report_windows (
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			day_ms       INTEGER NOT NULL,
+			document_id  TEXT NOT NULL,
+			version_hash BLOB NOT NULL,
+			class        TEXT NOT NULL,
+			payload      BLOB NOT NULL, -- raft.v1.ReportWindowClass
+			retention_ms INTEGER NOT NULL CHECK (retention_ms > 0),
+			PRIMARY KEY (network_id, day_ms, version_hash, class)
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

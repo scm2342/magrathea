@@ -46,6 +46,30 @@ CREATE TABLE local_queue (
 			committed_ms INTEGER
 		, error TEXT) STRICT;
 
+-- table local_report_seq
+CREATE TABLE local_report_seq (
+			device_id TEXT PRIMARY KEY,
+			seq       INTEGER NOT NULL
+		) STRICT;
+
+-- table local_reports
+CREATE TABLE local_reports (
+			device_id    TEXT NOT NULL,
+			user_id      TEXT NOT NULL,
+			document_id  TEXT NOT NULL,
+			version_hash BLOB NOT NULL,
+			class        TEXT NOT NULL,
+			received_ms  INTEGER NOT NULL,
+			retention_ms INTEGER NOT NULL,
+			payload      BLOB NOT NULL -- sign.v1.DeviceReport with only this class
+		) STRICT;
+
+-- index local_reports_device
+CREATE INDEX local_reports_device ON local_reports (device_id, received_ms);
+
+-- index local_reports_time
+CREATE INDEX local_reports_time ON local_reports (received_ms);
+
 -- table local_revocations
 CREATE TABLE local_revocations (
 			device_id    TEXT PRIMARY KEY,

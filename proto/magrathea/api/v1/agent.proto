@@ -117,6 +117,9 @@ message WatchConfigRequest {
   repeated string known_debug_queries = 4;
   // The paths of the tunnels of the device (release 0.25, plan 34, ADR-0056): only when the bundle asks for them.
   repeated LocalPath paths = 5;
+  // Release 0.53 (plan 65 §3.4): the reports of the device under its copy of the reporting grant; only after the
+  // node set reports in its response.
+  repeated magrathea.sign.v1.DeviceReport reports = 6;
 }
 
 message LocalPath {
@@ -144,6 +147,8 @@ message WatchConfigResponse {
   // Release 0.53 (plan 65 §5, question 561): the statement of the voters about the session of the admin
   // (sign.v1.AdminSessionStatement, purpose admin-session); needed under a debug grant of the generator version 3.
   magrathea.sign.v1.Signed debug_admin_statement = 11;
+  // Release 0.53 (plan 65 §3.4): this node takes reports (the gate check/reporting).
+  bool reports = 12;
 }
 
 message DebugQueryInfo {

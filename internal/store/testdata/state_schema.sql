@@ -980,6 +980,18 @@ CREATE TABLE refresher_lease (
 			until_ms   INTEGER NOT NULL
 		) STRICT, WITHOUT ROWID;
 
+-- table report_windows
+CREATE TABLE report_windows (
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			day_ms       INTEGER NOT NULL,
+			document_id  TEXT NOT NULL,
+			version_hash BLOB NOT NULL,
+			class        TEXT NOT NULL,
+			payload      BLOB NOT NULL, -- raft.v1.ReportWindowClass
+			retention_ms INTEGER NOT NULL CHECK (retention_ms > 0),
+			PRIMARY KEY (network_id, day_ms, version_hash, class)
+		) STRICT;
+
 -- table revisions
 CREATE TABLE revisions (
 			network_id    TEXT NOT NULL REFERENCES networks (id),

@@ -165,8 +165,9 @@ type Server struct {
 	previews      chan struct{} // the places of the parallel previews (F01)
 
 	limits  *limiters
-	polls   polls      // the WatchConfig long-polls of each device (S-04)
-	paths   pathBuffer // the live paths (release 0.25, plan 34)
+	polls   polls       // the WatchConfig long-polls of each device (S-04)
+	paths   pathBuffer  // the live paths (release 0.25, plan 34)
+	reports reportState // the reports of the devices (release 0.53, plan 65 §3.6)
 	metrics *metrics
 	logKick chan struct{} // a new entry in a local log (issue log, audit log)
 

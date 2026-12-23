@@ -220,6 +220,7 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 	if b := a.currentBundle(); b != nil && b.GetPathReports() && a.pathReports.Load() {
 		req.Paths = a.localPaths()
 	}
+	req.Reports = a.dueReports(ctx, a.currentBundle()) // plan 65 §3.4
 	var resp *connect.Response[apiv1.WatchConfigResponse]
 	a.watchCalls.Add(1)
 	err := c.agentCall(wctx, func(wctx context.Context, s apiv1connect.AgentServiceClient) error {
@@ -250,6 +251,8 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 	}
 	a.checkClock(resp.Msg.GetServerTimeMs())
 	a.pathReports.Store(resp.Msg.GetPathReports())
+	a.reports.Store(resp.Msg.GetReports())
+	a.sentReports(req.GetReports())
 	a.answerDebug(ctx, c, resp.Msg)
 	if resp.Msg.GetLatestManifestVersion() > a.state.ManifestVersion {
 		var mr *connect.Response[apiv1.GetManifestsResponse]

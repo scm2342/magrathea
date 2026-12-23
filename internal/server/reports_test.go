@@ -1,0 +1,222 @@
+package server
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/connstat"
+	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/reports"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// reportingEnv is a network with a reporting grant that the laptop accepted.
+type reportingEnv struct {
+	*env
+	laptop *agent
+	doc    string
+	hash   []byte
+	limits *signv1.ReportingGrant
+}
+
+func newReportingEnv(t *testing.T, g *signv1.ReportingGrant) *reportingEnv {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	doc := mustID(ids.Document)
+	if res := e.changeSet(laptop, op(&raftv1.PutDocument{DocumentId: doc, Type: consent.TypeReporting, Title: "Diagnosis",
+		Target: "network", Reporting: g})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	r := &reportingEnv{env: e, laptop: laptop, doc: doc}
+	var raw []byte
+	if err := e.state.QueryRow(`SELECT hash, limits FROM document_versions WHERE document_id = ?`, doc).
+		Scan(&r.hash, &raw); err != nil {
+		t.Fatal(err)
+	}
+	r.limits = &signv1.ReportingGrant{}
+	if err := proto.Unmarshal(raw, r.limits); err != nil {
+		t.Fatal(err)
+	}
+	r.grant(laptop, "accept")
+	return r
+}
+
+// grant records an acceptance or a withdrawal of the device, signed with its key (RecordGrant).
+func (r *reportingEnv) grant(a *agent, action string) {
+	r.t.Helper()
+	var user string
+	if err := r.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, a.id).Scan(&user); err != nil {
+		r.t.Fatal(err)
+	}
+	acc := &signv1.Acceptance{Version: 1, NetworkId: r.net.NetworkID, DocumentId: r.doc, Hash: r.hash, UserId: user,
+		DeviceId: a.id, TimeMs: r.srv.cfg.Now().UnixMilli(), Action: action, Accepter: consent.AccepterDevice}
+	signed, err := sign.SignMessage(sign.PurposeConsent, acc, a.signer)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if _, err := a.client.RecordGrant(context.Background(), connect.NewRequest(&apiv1.RecordGrantRequest{Acceptance: signed})); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *reportingEnv) build(seq uint64, connects []connstat.Connect) []*signv1.DeviceReport {
+	return reports.Build(reports.Input{Grant: r.limits, VersionHash: r.hash, Seq: seq, Connects: connects,
+		Hosts: []*apiv1.ReportHost{{Ip4: "10.0.0.1", Kind: reports.KindServerNode, Id: r.net.NodeID}},
+		Health: reports.Health{Version: "0.53.0", Platform: "linux/amd64", Access: reports.AccessOK,
+			Certificate: reports.CertValid}})
+}
+
+var someConnects = []connstat.Connect{{Peer: "10.0.0.1", DurationMs: 70, Path: connstat.PathDirect},
+	{Peer: "10.0.0.9", DurationMs: 900, Path: connstat.PathRelay}}
+
+// TestDeviceReports (plan 65 §3.6, §10; R-10, R-11, S2-14): the node takes the reports of the long-poll only for the
+// accepted version, its classes and levels, once each half interval and with a newer sequence number; the identified
+// values go into the local database, the anonymous ones only into the window of the leader; the withdrawal deletes
+// the values.
+func TestDeviceReports(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassHealth, Level: consent.LevelIdentified},
+		{Name: consent.ClassServices, Level: consent.LevelAnonymous},
+		{Name: consent.ClassPeerKinds, Level: consent.LevelAnonymous}}})
+	ctx := context.Background()
+	if !r.srv.reportsOn(ctx) {
+		t.Fatal("the node takes no reports")
+	}
+	// The bundle has the hosts that are not devices of users (S2-09): the server node, not the laptop.
+	snap, err := r.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts := r.srv.bundleFor(snap, r.laptop.id).GetReportHosts()
+	if len(hosts) != 1 || hosts[0].GetKind() != reports.KindServerNode || hosts[0].GetId() != r.net.NodeID {
+		t.Errorf("the report hosts: %v", hosts)
+	}
+	// The long-poll: the node says that it takes reports, and takes them.
+	var resp *connect.Response[apiv1.WatchConfigResponse]
+	resp, err = r.laptop.client.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{
+		Reports: r.build(1, someConnects)}))
+	if err != nil || !resp.Msg.GetReports() {
+		t.Fatalf("WatchConfig: %v %v", resp, err)
+	}
+	var rows int
+	var class string
+	if err := r.local.QueryRow(`SELECT count(*), coalesce(max(class), '') FROM local_reports WHERE device_id = ?`,
+		r.laptop.id).Scan(&rows, &class); err != nil || rows != 1 || class != consent.ClassHealth {
+		t.Fatalf("the identified values: %d rows, %s, %v", rows, class, err)
+	}
+	// R-11: the anonymous classes are not in the local database, the state or the log of the node with the device.
+	r.srv.reports.mu.Lock()
+	w := r.srv.reports.window
+	r.srv.reports.mu.Unlock()
+	if w == nil || w.Empty() {
+		t.Fatal("the anonymous report is not in the window of the leader")
+	}
+	// The rate: a second report in the same interval is refused.
+	if n := r.srv.takeReports(ctx, r.laptop.id, r.build(5, someConnects)); n != 0 {
+		t.Errorf("%d reports in the same interval", n)
+	}
+	r.srv.reports.mu.Lock()
+	r.srv.reports.last = nil
+	r.srv.reports.mu.Unlock()
+	// An old sequence number, another version, a class outside the version.
+	if n := r.srv.takeReports(ctx, r.laptop.id, r.build(1, someConnects)); n != 0 {
+		t.Errorf("an old sequence number: %d taken", n)
+	}
+	other := r.build(10, someConnects)
+	other[0].VersionHash = []byte("other")
+	if n := r.srv.takeReports(ctx, r.laptop.id, other[:1]); n != 0 {
+		t.Errorf("another version: %d taken", n)
+	}
+	peers := &signv1.DeviceReport{VersionHash: r.hash, Seq: 11, Level: consent.LevelIdentified,
+		Peers: []*signv1.ReportCell{{Target: "10.0.0.9", Times: reports.NewHistogram()}}}
+	if n := r.srv.takeReports(ctx, r.laptop.id, []*signv1.DeviceReport{peers}); n != 0 {
+		t.Errorf("the class peers outside the version: %d taken", n)
+	}
+	if n := r.srv.takeReports(ctx, r.laptop.id, r.build(12, someConnects)); n != 2 {
+		t.Errorf("a valid report: %d taken", n)
+	}
+	// The window of the day: the leader submits it; one user is below the minimum group size.
+	r.srv.reports.mu.Lock()
+	r.srv.reports.window.DayMs -= reports.Day.Milliseconds()
+	r.srv.reports.mu.Unlock()
+	if err := r.srv.ReportStep(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0)
+	if err != nil || len(wins) != 2 {
+		t.Fatalf("the windows: %v %v", wins, err)
+	}
+	for _, c := range wins {
+		if len(c.Class.GetCells()) != 0 || c.Class.GetHidden() == 0 {
+			t.Errorf("a cell of one user is shown: %v", c.Class)
+		}
+	}
+	b, _ := proto.Marshal(wins[0].Class)
+	if strings.Contains(string(b), r.laptop.id) {
+		t.Error("the device is in the window")
+	}
+	// The withdrawal deletes the identified values (§4.1).
+	r.grant(r.laptop, "withdraw")
+	if n := r.srv.takeReports(ctx, r.laptop.id, r.build(20, someConnects)); n != 0 {
+		t.Errorf("after the withdrawal: %d taken", n)
+	}
+	if err := r.srv.PruneReports(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.local.QueryRow(`SELECT count(*) FROM local_reports`).Scan(&rows); err != nil || rows != 0 {
+		t.Errorf("after the withdrawal: %d rows %v", rows, err)
+	}
+}
+
+// TestReportWindowRules (plan 65 §3.2, R-02): the state machine refuses a window with a cell below the minimum group
+// size, a class at the level identified, and a second window of the same day.
+func TestReportWindowRules(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{MinGroup: 2, Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassHealth, Level: consent.LevelIdentified},
+		{Name: consent.ClassPeerKinds, Level: consent.LevelAnonymous}}})
+	ctx := context.Background()
+	day := reports.DayOf(time.Now()) - reports.Day.Milliseconds()
+	cell := func(users uint32) *raftv1.ReportWindowCell {
+		return &raftv1.ReportWindowCell{Target: reports.TargetUserDevice, Users: users, Times: reports.NewHistogram()}
+	}
+	win := func(class string, users uint32) *raftv1.ReportWindow {
+		return &raftv1.ReportWindow{DayMs: day, DocumentId: r.doc, VersionHash: r.hash, Classes: []*raftv1.ReportWindowClass{
+			{Name: class, Cells: []*raftv1.ReportWindowCell{cell(users)}}}}
+	}
+	if err := r.srv.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW, win(consent.ClassPeerKinds, 1)); err == nil {
+		t.Error("a cell of one user")
+	}
+	if err := r.srv.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW, win(consent.ClassHealth, 3)); err == nil {
+		t.Error("an identified class in a window")
+	}
+	if err := r.srv.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW, win(consent.ClassPeerKinds, 2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.srv.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW, win(consent.ClassPeerKinds, 2)); err == nil {
+		t.Error("a second window of the same day")
+	}
+	// The deletion after the retention (30 days for peer-kinds), with the day of a newer window.
+	later := win(consent.ClassPeerKinds, 2)
+	later.DayMs = day + 31*reports.Day.Milliseconds()
+	if err := r.srv.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW, later); err == nil {
+		t.Error("a window of a day in the future")
+	}
+	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0)
+	if err != nil || len(wins) != 1 || wins[0].Class.GetCells()[0].GetUsers() != 2 {
+		t.Fatalf("the windows: %v %v", wins, err)
+	}
+}

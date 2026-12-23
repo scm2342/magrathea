@@ -3318,6 +3318,316 @@ func (x *LockedSetting) GetValue() string {
 	return ""
 }
 
+// The report of a device under a reporting grant (plan 65 §3.4). A report has no free text: only numbers, enumerations
+// and IDs. The device sends the identified classes and the anonymous classes in separate reports.
+type DeviceReport struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	VersionHash   []byte                 `protobuf:"bytes,1,opt,name=version_hash,json=versionHash,proto3" json:"version_hash,omitempty"` // the hash of the version of the grant that the device accepted
+	Seq           uint64                 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`                                   // grows with each report of the device
+	Level         string                 `protobuf:"bytes,3,opt,name=level,proto3" json:"level,omitempty"`                                // identified or anonymous: the level of all classes of this report
+	Health        *ReportHealth          `protobuf:"bytes,4,opt,name=health,proto3" json:"health,omitempty"`
+	Services      []*ReportCell          `protobuf:"bytes,5,rep,name=services,proto3" json:"services,omitempty"`                    // the target: <kind>:<ID> of the host (reporting.HostKinds)
+	PeerKinds     *ReportHistogram       `protobuf:"bytes,6,opt,name=peer_kinds,json=peerKinds,proto3" json:"peer_kinds,omitempty"` // the tunnels to user devices, without a device
+	Peers         []*ReportCell          `protobuf:"bytes,7,rep,name=peers,proto3" json:"peers,omitempty"`                          // the target: the overlay address of the peer (the server node sets the ID)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceReport) Reset() {
+	*x = DeviceReport{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceReport) ProtoMessage() {}
+
+func (x *DeviceReport) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceReport.ProtoReflect.Descriptor instead.
+func (*DeviceReport) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *DeviceReport) GetVersionHash() []byte {
+	if x != nil {
+		return x.VersionHash
+	}
+	return nil
+}
+
+func (x *DeviceReport) GetSeq() uint64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *DeviceReport) GetLevel() string {
+	if x != nil {
+		return x.Level
+	}
+	return ""
+}
+
+func (x *DeviceReport) GetHealth() *ReportHealth {
+	if x != nil {
+		return x.Health
+	}
+	return nil
+}
+
+func (x *DeviceReport) GetServices() []*ReportCell {
+	if x != nil {
+		return x.Services
+	}
+	return nil
+}
+
+func (x *DeviceReport) GetPeerKinds() *ReportHistogram {
+	if x != nil {
+		return x.PeerKinds
+	}
+	return nil
+}
+
+func (x *DeviceReport) GetPeers() []*ReportCell {
+	if x != nil {
+		return x.Peers
+	}
+	return nil
+}
+
+// ReportHealth is the class health.
+type ReportHealth struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`         // the version of Magrathea
+	Platform      string                 `protobuf:"bytes,2,opt,name=platform,proto3" json:"platform,omitempty"`       // for example linux/amd64
+	Tunnels       uint32                 `protobuf:"varint,3,opt,name=tunnels,proto3" json:"tunnels,omitempty"`        // the new tunnels in the report
+	Times         *ReportHistogram       `protobuf:"bytes,4,opt,name=times,proto3" json:"times,omitempty"`             // only in the first report of each hour (the times of the hour before)
+	Access        string                 `protobuf:"bytes,5,opt,name=access,proto3" json:"access,omitempty"`           // ok or restricted
+	Certificate   string                 `protobuf:"bytes,6,opt,name=certificate,proto3" json:"certificate,omitempty"` // valid, expiring (less than 1 day) or expired
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportHealth) Reset() {
+	*x = ReportHealth{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportHealth) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportHealth) ProtoMessage() {}
+
+func (x *ReportHealth) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportHealth.ProtoReflect.Descriptor instead.
+func (*ReportHealth) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *ReportHealth) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ReportHealth) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *ReportHealth) GetTunnels() uint32 {
+	if x != nil {
+		return x.Tunnels
+	}
+	return 0
+}
+
+func (x *ReportHealth) GetTimes() *ReportHistogram {
+	if x != nil {
+		return x.Times
+	}
+	return nil
+}
+
+func (x *ReportHealth) GetAccess() string {
+	if x != nil {
+		return x.Access
+	}
+	return ""
+}
+
+func (x *ReportHealth) GetCertificate() string {
+	if x != nil {
+		return x.Certificate
+	}
+	return ""
+}
+
+// ReportCell is the histogram of the new tunnels to one target.
+type ReportCell struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        string                 `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	Times         *ReportHistogram       `protobuf:"bytes,2,opt,name=times,proto3" json:"times,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportCell) Reset() {
+	*x = ReportCell{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportCell) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportCell) ProtoMessage() {}
+
+func (x *ReportCell) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportCell.ProtoReflect.Descriptor instead.
+func (*ReportCell) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *ReportCell) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *ReportCell) GetTimes() *ReportHistogram {
+	if x != nil {
+		return x.Times
+	}
+	return nil
+}
+
+// ReportHistogram counts the new tunnels: the time until the tunnel carried traffic, in the buckets of
+// reporting.Bounds, split by the path.
+type ReportHistogram struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Direct        []uint32               `protobuf:"varint,1,rep,packed,name=direct,proto3" json:"direct,omitempty"`
+	Relay         []uint32               `protobuf:"varint,2,rep,packed,name=relay,proto3" json:"relay,omitempty"`
+	Timeouts      uint32                 `protobuf:"varint,3,opt,name=timeouts,proto3" json:"timeouts,omitempty"`                       // no answer
+	Tries         uint32                 `protobuf:"varint,4,opt,name=tries,proto3" json:"tries,omitempty"`                             // the sum of the handshake tries
+	OldAddress    uint32                 `protobuf:"varint,5,opt,name=old_address,json=oldAddress,proto3" json:"old_address,omitempty"` // direct, but not from the first addresses
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportHistogram) Reset() {
+	*x = ReportHistogram{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportHistogram) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportHistogram) ProtoMessage() {}
+
+func (x *ReportHistogram) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportHistogram.ProtoReflect.Descriptor instead.
+func (*ReportHistogram) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *ReportHistogram) GetDirect() []uint32 {
+	if x != nil {
+		return x.Direct
+	}
+	return nil
+}
+
+func (x *ReportHistogram) GetRelay() []uint32 {
+	if x != nil {
+		return x.Relay
+	}
+	return nil
+}
+
+func (x *ReportHistogram) GetTimeouts() uint32 {
+	if x != nil {
+		return x.Timeouts
+	}
+	return 0
+}
+
+func (x *ReportHistogram) GetTries() uint32 {
+	if x != nil {
+		return x.Tries
+	}
+	return 0
+}
+
+func (x *ReportHistogram) GetOldAddress() uint32 {
+	if x != nil {
+		return x.OldAddress
+	}
+	return 0
+}
+
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").
 type RotateDeviceKeys struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -3333,7 +3643,7 @@ type RotateDeviceKeys struct {
 
 func (x *RotateDeviceKeys) Reset() {
 	*x = RotateDeviceKeys{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[35]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3345,7 +3655,7 @@ func (x *RotateDeviceKeys) String() string {
 func (*RotateDeviceKeys) ProtoMessage() {}
 
 func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[35]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3358,7 +3668,7 @@ func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceKeys.ProtoReflect.Descriptor instead.
 func (*RotateDeviceKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{35}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RotateDeviceKeys) GetVersion() uint32 {
@@ -3748,7 +4058,34 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\bsettings\x18\x01 \x03(\v2 .magrathea.sign.v1.LockedSettingR\bsettings\"7\n" +
 	"\rLockedSetting\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xd9\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xc5\x02\n" +
+	"\fDeviceReport\x12!\n" +
+	"\fversion_hash\x18\x01 \x01(\fR\vversionHash\x12\x10\n" +
+	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x14\n" +
+	"\x05level\x18\x03 \x01(\tR\x05level\x127\n" +
+	"\x06health\x18\x04 \x01(\v2\x1f.magrathea.sign.v1.ReportHealthR\x06health\x129\n" +
+	"\bservices\x18\x05 \x03(\v2\x1d.magrathea.sign.v1.ReportCellR\bservices\x12A\n" +
+	"\n" +
+	"peer_kinds\x18\x06 \x01(\v2\".magrathea.sign.v1.ReportHistogramR\tpeerKinds\x123\n" +
+	"\x05peers\x18\a \x03(\v2\x1d.magrathea.sign.v1.ReportCellR\x05peers\"\xd2\x01\n" +
+	"\fReportHealth\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12\x1a\n" +
+	"\bplatform\x18\x02 \x01(\tR\bplatform\x12\x18\n" +
+	"\atunnels\x18\x03 \x01(\rR\atunnels\x128\n" +
+	"\x05times\x18\x04 \x01(\v2\".magrathea.sign.v1.ReportHistogramR\x05times\x12\x16\n" +
+	"\x06access\x18\x05 \x01(\tR\x06access\x12 \n" +
+	"\vcertificate\x18\x06 \x01(\tR\vcertificate\"^\n" +
+	"\n" +
+	"ReportCell\x12\x16\n" +
+	"\x06target\x18\x01 \x01(\tR\x06target\x128\n" +
+	"\x05times\x18\x02 \x01(\v2\".magrathea.sign.v1.ReportHistogramR\x05times\"\x92\x01\n" +
+	"\x0fReportHistogram\x12\x16\n" +
+	"\x06direct\x18\x01 \x03(\rR\x06direct\x12\x14\n" +
+	"\x05relay\x18\x02 \x03(\rR\x05relay\x12\x1a\n" +
+	"\btimeouts\x18\x03 \x01(\rR\btimeouts\x12\x14\n" +
+	"\x05tries\x18\x04 \x01(\rR\x05tries\x12\x1f\n" +
+	"\vold_address\x18\x05 \x01(\rR\n" +
+	"oldAddress\"\xd9\x01\n" +
 	"\x10RotateDeviceKeys\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1b\n" +
@@ -3774,7 +4111,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),                 // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),         // 1: magrathea.sign.v1.ManifestNode.Role
@@ -3813,8 +4150,12 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*Carrier)(nil),                // 34: magrathea.sign.v1.Carrier
 	(*LockedSettings)(nil),         // 35: magrathea.sign.v1.LockedSettings
 	(*LockedSetting)(nil),          // 36: magrathea.sign.v1.LockedSetting
-	(*RotateDeviceKeys)(nil),       // 37: magrathea.sign.v1.RotateDeviceKeys
-	nil,                            // 38: magrathea.sign.v1.Carrier.NetworksEntry
+	(*DeviceReport)(nil),           // 37: magrathea.sign.v1.DeviceReport
+	(*ReportHealth)(nil),           // 38: magrathea.sign.v1.ReportHealth
+	(*ReportCell)(nil),             // 39: magrathea.sign.v1.ReportCell
+	(*ReportHistogram)(nil),        // 40: magrathea.sign.v1.ReportHistogram
+	(*RotateDeviceKeys)(nil),       // 41: magrathea.sign.v1.RotateDeviceKeys
+	nil,                            // 42: magrathea.sign.v1.Carrier.NetworksEntry
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0,  // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -3826,13 +4167,19 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	19, // 6: magrathea.sign.v1.RootRequest.items:type_name -> magrathea.sign.v1.RootItem
 	2,  // 7: magrathea.sign.v1.RootSignature.signatures:type_name -> magrathea.sign.v1.Signature
 	32, // 8: magrathea.sign.v1.ReportingGrant.classes:type_name -> magrathea.sign.v1.ReportingClass
-	38, // 9: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
+	42, // 9: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
 	36, // 10: magrathea.sign.v1.LockedSettings.settings:type_name -> magrathea.sign.v1.LockedSetting
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	38, // 11: magrathea.sign.v1.DeviceReport.health:type_name -> magrathea.sign.v1.ReportHealth
+	39, // 12: magrathea.sign.v1.DeviceReport.services:type_name -> magrathea.sign.v1.ReportCell
+	40, // 13: magrathea.sign.v1.DeviceReport.peer_kinds:type_name -> magrathea.sign.v1.ReportHistogram
+	39, // 14: magrathea.sign.v1.DeviceReport.peers:type_name -> magrathea.sign.v1.ReportCell
+	40, // 15: magrathea.sign.v1.ReportHealth.times:type_name -> magrathea.sign.v1.ReportHistogram
+	40, // 16: magrathea.sign.v1.ReportCell.times:type_name -> magrathea.sign.v1.ReportHistogram
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_sign_v1_sign_proto_init() }
@@ -3846,7 +4193,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   37,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

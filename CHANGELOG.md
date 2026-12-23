@@ -49,6 +49,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `device/reporting`). `magrathea reports grant show|accept|withdraw`, the page "Grants of this device" of the web GUI
   and the TUI accept it for the device; the agent accepts a narrower version itself. Needs release 0.53 on all server
   nodes (the gate `check/reporting`).
+- The reports (plan 65 step d): the agent sends the classes of its accepted version with its long-poll; the server
+  node checks the version, the classes, the size, the sequence number and the rate, keeps the identified values in its
+  `local.db` (not in the state or the backups), and sends the anonymous ones to the leader, which publishes each day
+  only the cells with the minimum group size of users (the node command `REPORT_WINDOW`, the gate `cmd/67/1`). The
+  server nodes delete the values after the retention, at a withdrawal, the removal of the device or its user, and the
+  end or the retirement of the grant. The metric `magrathea_device_reports_total`.
 - Android: the texts of the Go core (for example the end of a debug session, the deadline of a document) show the
   local time of the phone, not UTC.
 

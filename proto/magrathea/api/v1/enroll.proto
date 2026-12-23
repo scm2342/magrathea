@@ -223,6 +223,17 @@ message ConfigBundle {
   // Release 0.51 (plan 61 §5): the service identities of this host, sorted by ID. The agent makes the key of each one,
   // and writes the files for the unit magrathea-services.
   repeated ServiceConfig services = 22;
+  // Release 0.53 (plan 65 §3.1): the hosts that are not devices of users, while the network has a reporting grant:
+  // the agent reports a tunnel to one of them in the class services, and a tunnel to another host in peer-kinds. In
+  // the bundle, so that the configuration agreement of a second node covers it. Sorted by ip4.
+  repeated ReportHost report_hosts = 23;
+}
+
+// ReportHost is a host that is not a device of a user (plan 65 §3.1).
+message ReportHost {
+  string ip4 = 1;
+  string kind = 2; // server-node, gateway, exit-node, service-device, service, unmanaged
+  string id = 3; // the ID of the node, the device, the service or the unmanaged host
 }
 
 // ServiceConfig is one service identity of a host (plan 61).

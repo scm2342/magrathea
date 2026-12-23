@@ -2,12 +2,15 @@ package agent
 
 import (
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/reports"
 )
 
 // reportingDoc is a reporting grant of the network net_1 with the limits g and a valid hash.
@@ -77,4 +80,74 @@ func setCopy(a *Agent, cp *ReportingCopy) {
 	a.mu.Lock()
 	a.state.Reporting = &c
 	a.mu.Unlock()
+}
+
+// TestDueReports (plan 65 §3.4, §10): the agent sends the classes of its copy once each interval, only when the node
+// takes reports; the sequence number grows; the reports of the last 24 hours stay for the view of the device.
+func TestDueReports(t *testing.T) {
+	a := newAgent(t.TempDir(), nil)
+	now := time.UnixMilli(1_800_000_000_000)
+	a.opt.Now = func() time.Time { return now }
+	connects := []connstat.Connect{{TimeMs: now.Add(-time.Minute).UnixMilli(), Peer: "10.0.0.1", DurationMs: 90,
+		Path: connstat.PathDirect}, {TimeMs: now.Add(-2 * time.Minute).UnixMilli(), Peer: "10.0.0.5",
+		DurationMs: 900, Path: connstat.PathRelay}}
+	a.opt.Connects = func() []connstat.Connect { return connects }
+	a.state = &State{DeviceID: "dev_1", UserDevice: true}
+	d := reportingDoc(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassHealth},
+		{Name: consent.ClassServices, Level: consent.LevelAnonymous}}})
+	raw, _ := proto.Marshal(d.GetReporting())
+	setCopy(a, &ReportingCopy{DocumentID: d.GetId(), Hash: d.GetHash(), Content: raw, AcceptedMs: 5, UserID: "usr_1",
+		Seq: 3})
+	due := func(b *apiv1.ConfigBundle) []*signv1.DeviceReport {
+		a.sending.syncedMs = now.UnixMilli() // no list of the grants in this test
+		return a.dueReports(t.Context(), b)
+	}
+	b := &apiv1.ConfigBundle{ReportHosts: []*apiv1.ReportHost{{Ip4: "10.0.0.1", Kind: "server-node", Id: "nod_1"}}}
+	if rs := due(b); rs != nil {
+		t.Fatalf("reports before the node takes them: %v", rs)
+	}
+	a.reports.Store(true)
+	rs := due(b)
+	if len(rs) != 2 || rs[0].GetSeq() != 3 || rs[1].GetSeq() != 4 || rs[0].GetHealth().GetTunnels() != 2 ||
+		len(rs[1].GetServices()) != 1 || rs[1].GetServices()[0].GetTarget() != "server-node:nod_1" {
+		t.Fatalf("reports: %v", rs)
+	}
+	for _, r := range rs {
+		if err := reports.Check(r, d.GetReporting()); err != nil {
+			t.Errorf("a report that a node refuses: %v", err)
+		}
+	}
+	a.sentReports(rs)
+	if a.reportingCopyState().Seq != 5 || len(a.SentReports()) != 2 {
+		t.Errorf("after the report: seq %d, %d sent", a.reportingCopyState().Seq, len(a.SentReports()))
+	}
+	if rs := due(b); rs != nil {
+		t.Errorf("a report before the interval: %v", rs)
+	}
+	now = now.Add(15 * time.Minute)
+	if rs := due(b); len(rs) != 2 || rs[0].GetHealth().GetTunnels() != 0 || rs[0].GetSeq() != 5 {
+		t.Errorf("the next report: %v", rs)
+	}
+	now = now.Add(time.Hour)
+	if rs := due(b); len(rs) != 2 || rs[0].GetHealth().GetTimes() == nil {
+		t.Errorf("no histogram of health after one hour: %v", rs)
+	}
+	// The end of the grant: no report.
+	setCopy(a, &ReportingCopy{DocumentID: d.GetId(), Hash: d.GetHash(), Content: raw})
+	now = now.Add(time.Hour)
+	if rs := due(b); len(rs) != 2 {
+		t.Fatalf("reports: %v", rs)
+	}
+	a.mu.Lock()
+	a.state.Reporting = nil
+	a.mu.Unlock()
+	if rs := due(b); rs != nil {
+		t.Errorf("reports without a copy: %v", rs)
+	}
+}
+
+func (a *Agent) reportingCopyState() ReportingCopy {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return *a.state.Reporting
 }

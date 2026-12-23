@@ -164,13 +164,13 @@ func ReportingNarrower(o, n *signv1.ReportingGrant) bool {
 // of a version: the agents check the text of a grant against them.
 var reportingFields = map[uint32]map[string]string{
 	1: {
-		ClassHealth: "the health of the device: the version and the platform of Magrathea, the number of tunnels, the " +
-			"error counters of the agent and of Nebula (without a device or an address), a histogram of the times until " +
-			"new tunnels carried traffic (at least 1 hour), the state of the access and of the certificate",
-		ClassServices: "the new tunnels to the server nodes, the gateways, the exit nodes and the services of the " +
-			"network: for each one the service or the kind of the host, the time until the tunnel carried traffic, the " +
-			"path (direct, a relay, no answer) and the handshake tries. These values show when this device used a " +
-			"service",
+		ClassHealth: "the health of the device: the version and the platform of Magrathea, the number of new tunnels, " +
+			"once each hour a histogram of the times until the new tunnels of the hour carried traffic (without a " +
+			"device or an address), the state of the access and of the certificate",
+		ClassServices: "the new tunnels to the hosts that are not devices of users (the server nodes, the gateways, " +
+			"the exit nodes, the service devices, the services and the WireGuard bridges): for each host its kind and " +
+			"its ID, the time until the tunnel carried traffic, the path (direct, a relay, no answer) and the " +
+			"handshake tries. These values show when this device used a service",
 		ClassPeerKinds: "the new tunnels to the devices of users: for each one only the kind \"user device\" (not the " +
 			"device), the time until the tunnel carried traffic, the path and the handshake tries",
 		ClassPeers: "the new tunnels to each device: for each one the device, the time until the tunnel carried " +

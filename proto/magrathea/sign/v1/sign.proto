@@ -439,6 +439,44 @@ message LockedSetting {
   string value = 2; // JSON
 }
 
+// The report of a device under a reporting grant (plan 65 §3.4). A report has no free text: only numbers, enumerations
+// and IDs. The device sends the identified classes and the anonymous classes in separate reports.
+message DeviceReport {
+  bytes version_hash = 1; // the hash of the version of the grant that the device accepted
+  uint64 seq = 2; // grows with each report of the device
+  string level = 3; // identified or anonymous: the level of all classes of this report
+  ReportHealth health = 4;
+  repeated ReportCell services = 5; // the target: <kind>:<ID> of the host (reporting.HostKinds)
+  ReportHistogram peer_kinds = 6; // the tunnels to user devices, without a device
+  repeated ReportCell peers = 7; // the target: the overlay address of the peer (the server node sets the ID)
+}
+
+// ReportHealth is the class health.
+message ReportHealth {
+  string version = 1; // the version of Magrathea
+  string platform = 2; // for example linux/amd64
+  uint32 tunnels = 3; // the new tunnels in the report
+  ReportHistogram times = 4; // only in the first report of each hour (the times of the hour before)
+  string access = 5; // ok or restricted
+  string certificate = 6; // valid, expiring (less than 1 day) or expired
+}
+
+// ReportCell is the histogram of the new tunnels to one target.
+message ReportCell {
+  string target = 1;
+  ReportHistogram times = 2;
+}
+
+// ReportHistogram counts the new tunnels: the time until the tunnel carried traffic, in the buckets of
+// reporting.Bounds, split by the path.
+message ReportHistogram {
+  repeated uint32 direct = 1;
+  repeated uint32 relay = 2;
+  uint32 timeouts = 3; // no answer
+  uint32 tries = 4; // the sum of the handshake tries
+  uint32 old_address = 5; // direct, but not from the first addresses
+}
+
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").
 message RotateDeviceKeys {
   uint32 version = 1;

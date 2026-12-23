@@ -61,4 +61,25 @@ var localMigrations = []Migration{
 			seq  INTEGER NOT NULL
 		) STRICT`,
 	)},
+	// Release 0.53 (plan 65 §3.6): the identified values of the reports of the devices that this node took, one row
+	// for each class of a report (not in the Raft log, the snapshots or the backups), and the last sequence number of
+	// each device.
+	{Version: 5, Name: "reports", Up: execAll(
+		`CREATE TABLE local_reports (
+			device_id    TEXT NOT NULL,
+			user_id      TEXT NOT NULL,
+			document_id  TEXT NOT NULL,
+			version_hash BLOB NOT NULL,
+			class        TEXT NOT NULL,
+			received_ms  INTEGER NOT NULL,
+			retention_ms INTEGER NOT NULL,
+			payload      BLOB NOT NULL -- sign.v1.DeviceReport with only this class
+		) STRICT`,
+		`CREATE INDEX local_reports_device ON local_reports (device_id, received_ms)`,
+		`CREATE INDEX local_reports_time ON local_reports (received_ms)`,
+		`CREATE TABLE local_report_seq (
+			device_id TEXT PRIMARY KEY,
+			seq       INTEGER NOT NULL
+		) STRICT`,
+	)},
 }

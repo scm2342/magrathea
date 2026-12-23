@@ -14,8 +14,8 @@ the monitoring of employees). This guide gives no legal advice.
 
 | Class | The data | The longest retention |
 |-------|----------|-----------------------|
-| `health` | the version and the platform of Magrathea, the number of tunnels, the error counters of the agent and of Nebula (without a device or an address), a histogram of the times until new tunnels carried traffic, the state of the access and of the certificate | 90 days |
-| `services` | for each new tunnel to a server node, a gateway, an exit node or a service of the network: the service or the kind of the host, the time until the tunnel carried traffic, the path (direct, a relay, no answer), the handshake tries | 30 days |
+| `health` | the version and the platform of Magrathea, the number of new tunnels, once each hour a histogram of the times until the new tunnels of the hour carried traffic, the state of the access (`ok`, `restricted`) and of the certificate (`valid`, `expiring`, `expired`) | 90 days |
+| `services` | for each new tunnel to a host that is not a device of a user (a server node, a gateway, an exit node, a service device, a service, a WireGuard bridge): the kind and the ID of the host, the time until the tunnel carried traffic, the path (direct, a relay, no answer), the handshake tries | 30 days |
 | `peer-kinds` | the same for the tunnels to the devices of users, with only the kind "user device" (not the device) | 30 days |
 | `peers` | the same for each tunnel, with the peer device: which devices a device talks to, and when | 7 days |
 
@@ -79,3 +79,41 @@ page "Grants of this device" of the web GUI, or the command palette of the TUI (
 can not make it larger. A withdrawal of a required grant restricts the device at once.
 
 Service devices, server nodes and unmanaged devices do not get the grant.
+
+## The reports
+
+The agent of a device sends the reports with its long-poll to the server node that it uses, only when the node takes
+reports (all server nodes have the release with the reporting grant) and only for the version of its own copy. It
+sends the classes at the level `identified` and the classes at the level `anonymous` in two separate reports, each at
+most the largest report of the version. The histogram of `health` is in the first report of each hour. The new tunnels
+of the device come from the log of Nebula (refer to `magrathea status -peers`); the device keeps the last 200, and a
+restart deletes them.
+
+The server node checks each report against the version that the state has as accepted for the device: the hash of
+the version, the classes and their levels, the size and the format of each field, a newer sequence number, and at
+most one report of each level in half the interval. A report of a device that is restricted, suspended or removed,
+and a report of another version, is dropped. The metric `magrathea_device_reports_total` counts the reports by the
+result (`taken`, `refused`, `store-full`); it has no label of a device or a user.
+
+- **Identified values** stay in the local database of the server node that took them (`local.db`): not in the state,
+  the Raft log, the snapshots or the backups. A device can store at most 4 MiB in 24 hours; a node at most 512 MiB.
+  When a node is full, it deletes the oldest values and writes a warning in its log. The node names each peer of
+  `peers` with the ID of the device or of the server node, and drops an address that it does not know.
+- **Anonymous values** go from the server node to the leader at once. The leader keeps the open window of the day
+  (UTC) in memory: for each class and each target (a version, a platform, a state, a host of `services`, the kind
+  "user device") a histogram and the set of the users. At the end of the day, or when a device reports under a new
+  version, the leader closes the window. Only a cell with at least the minimum group size of users is shown. The cells
+  with fewer users go together into the cell `other`, which is shown only with the minimum group size too; else they
+  count as hidden cells. The closed window, without devices and users, goes into the state (and into the backups). A
+  new leader or a restart loses the open window: that day has no statistics.
+
+The server nodes delete:
+
+- each identified value after the retention of its class in the version under which the device sent it;
+- all identified values of a device when the device or its user is removed, the device has no accepted version (a
+  withdrawal, "Forget network", the retirement of the grant, the end of the grant);
+- the identified values of a class that the current version does not have at the level `identified`;
+- a closed window after the retention of its class, counted from its day.
+
+Each server node runs the deletion every 10 minutes, and once at its start before it answers. A compromised server
+node can keep the values of its store and read them without an audit event.

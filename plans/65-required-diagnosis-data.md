@@ -70,7 +70,7 @@ string must have the format of a version (S2-15). The names in an answer to MCP 
 
 | Class | Fields | The peers in it |
 |-------|--------|-----------------|
-| `health` | the version and the platform, the number of tunnels, the error counters of the agent and of Nebula (no label of a peer or of an address), a histogram of the times of §2 over at least 1 hour, the state of the gate and of the certificate (enumerations) | none |
+| `health` | the version and the platform, the number of new tunnels, a histogram of the times of §2 over at least 1 hour, the state of the gate and of the certificate (enumerations); the error counters of the agent and of Nebula are not in release 0.53 (§3.6a) | none |
 | `services` | the values of §2 for the tunnels to the server nodes, the gateways, the exit nodes and the services of the network (plan 61, plan 56) | the ID of the service or the kind of the host |
 | `peer-kinds` | the values of §2 for the tunnels to user devices | only the kind `user device`, no ID |
 | `peers` | the values of §2 for each tunnel | the ID of each peer (who talks to whom) |
@@ -199,6 +199,33 @@ page names this.
   accepted, ends the copy; a narrower new version the agent accepts itself (`narrowed_ms` in the local list); a wider
   one keeps the old copy. `magrathea reports grant show|accept|withdraw` (and `magrathea consent … <doc>`) go through
   the agent socket, with the rights of the debug grant (S-193).
+
+### 3.5b The defaults of the implementation (step d)
+
+- The report: `sign.v1.DeviceReport` (the hash of the version, the sequence number, the level, the classes) in
+  `WatchConfigRequest.reports`; the node sets `WatchConfigResponse.reports` when it takes reports (the gates
+  `check/reporting` and `cmd/67/1`). A histogram has fixed buckets (100, 250, 500, 1000, 2500, 5000, 10000 ms and
+  more), split by direct and relay, with the timeouts, the tries and the old addresses (package `internal/reports`).
+- `health` has the version (only in the format of a version), the platform, the number of new tunnels, the access
+  (`ok`, `restricted`) and the certificate (`valid`, `expiring` below 1 day, `expired`); the histogram only in the
+  first report of each hour. The error counters of the agent and of Nebula are not in release 0.53 (the generated text
+  does not name them).
+- The kinds of the hosts (S2-09): the bundle has `report_hosts` (the server nodes, the service devices as gateway, exit
+  node or service device, the service identities, the WireGuard bridges) while the network has a reporting grant, so
+  that the configuration agreement of a second node covers it. A tunnel to another host is in `peer-kinds`. The
+  unmanaged hosts are not in release 0.53 (they are in `peer-kinds`).
+- The server node: one report of each level in half the interval; a newer sequence number (`local_report_seq`); the
+  version that the state has as accepted (the old version applies until the device accepts a new one, §6 item 6); a
+  budget of 4 MiB for each device in 24 hours and 512 MiB for each node (then the oldest tenth goes, with a warning).
+  The identified values are in `local_reports`, one row for each class with the retention of its version (R-04).
+- The anonymous reports go to the leader through the ALPN `magrathea-report/1`. The leader closes the open window at
+  the end of the day (UTC), or when a report of another version arrives, and submits `REPORT_WINDOW`. The state machine
+  checks the classes (only `anonymous`), the minimum group size of each cell and one window for each day and version,
+  and deletes the windows after the retention of their class, counted with the day of the new window.
+- Each node runs the deletion of §4.1 every 10 minutes and before it answers after a start. A restricted or suspended
+  device keeps its values; a removed device or user, a withdrawal, the retirement and the end of the grant delete them.
+- Not in step d: the battery saver of Android (§3.4), the summary of the missing reports and "last report" (step e),
+  the local consent of a service device (`magrathea reports service on`, step e).
 
 ### 3.6 The storage (R-10, R-11, A2-01, S2-04, S2-06, S2-10)
 

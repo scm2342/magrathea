@@ -167,6 +167,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_BACKUP_KEY_CHALLENGE:         {1: applyBackupKeyChallenge},        // release 0.40 (plan 47 §7.4)
 	raftv1.CommandType_COMMAND_TYPE_K8S_REQUEST:                  {1: applyK8sRequest},                // release 0.47 (plan 56 §6)
 	raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY:             {1: applyEnrollK8sProxy},            // release 0.47 (plan 56 §5.4)
+	raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW:                {1: applyReportWindow},              // release 0.53 (plan 65 §3.6)
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

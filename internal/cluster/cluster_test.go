@@ -137,3 +137,28 @@ func TestRaftOnlyFromVoters(t *testing.T) {
 		conn.Close()
 	}
 }
+
+// TestForwardReport (plan 65 §3.6): a node of the manifest sends an anonymous report to the leader; the leader answers
+// whether it took it; a node outside the manifest can not send one.
+func TestForwardReport(t *testing.T) {
+	p := staticPeers{}
+	m1, _ := node(t, p, "nod_1")
+	_, cert2 := node(t, p, "nod_2")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m1.ServeReport(ctx, func(body []byte) bool { return string(body) == "report" })
+	d := &Dialer{Cert: cert2, Peers: p}
+	if err := d.ForwardReport(ctx, "nod_1", []byte("report")); err != nil {
+		t.Fatalf("a report: %v", err)
+	}
+	if err := d.ForwardReport(ctx, "nod_1", []byte("other")); err == nil {
+		t.Error("a report that the leader did not take")
+	}
+	if err := d.ForwardReport(ctx, "nod_1", make([]byte, maxReportFrame+1)); err == nil {
+		t.Error("a report over the size")
+	}
+	_, sc := node(t, nil, "evil")
+	if err := (&Dialer{Cert: sc, Peers: staticPeers{"nod_1": p["nod_1"]}}).ForwardReport(ctx, "nod_1", []byte("report")); err == nil {
+		t.Error("a report of a key that is not in the manifest")
+	}
+}

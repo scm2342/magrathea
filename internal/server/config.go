@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/reports"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/proto"
@@ -266,6 +267,10 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		}
 		return yaml.Marshal(c)
 	}
+	reportHosts, err := s.reportHosts(ctx, q, n.id, model, gateways, exitHosts)
+	if err != nil {
+		return nil, err
+	}
 	bridges, err := s.bridgeConfigs(ctx, model, out, zone, nebulaYAML)
 	if err != nil {
 		return nil, err
@@ -322,6 +327,9 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		}
 		for _, node := range nodes {
 			b.ServerNodes = append(b.ServerNodes, &apiv1.ServerNodeAddress{NodeId: node.id, Ip4: node.ip4})
+		}
+		if h.Device != "" {
+			b.ReportHosts = reportHosts // plan 65 §3.1: only while the network has a reporting grant
 		}
 		b.WireguardBridges = bridges[h.ID]
 		b.Services = services[h.ID]
@@ -827,4 +835,45 @@ func (s *Server) overlayConfig(ctx context.Context, view *sql.DB) (*snapshot, er
 	}
 	s.overCache = snap
 	return snap, nil
+}
+
+// reportHosts returns the hosts that are not devices of users, while the network has a reporting grant (plan 65 §3.1,
+// S2-09): the agent reports a tunnel to one of them in the class services, and a tunnel to another host in
+// peer-kinds. Sorted by the address.
+func (s *Server) reportHosts(ctx context.Context, q querier, networkID string, model *policy.Model,
+	gateways map[string][]*apiv1.GatewayRoute, exitHosts map[string]bool) ([]*apiv1.ReportHost, error) {
+	if on, err := fsm.HasReportingGrant(ctx, q, networkID); err != nil || !on {
+		return nil, err
+	}
+	service, err := column(ctx, q, `SELECT id FROM devices WHERE network_id = ? AND owner_profile_id IS NOT NULL
+		AND state <> 'revoked'`, networkID)
+	if err != nil {
+		return nil, err
+	}
+	var out []*apiv1.ReportHost
+	for _, h := range model.Hosts {
+		if !h.Operational || !h.IP4.IsValid() {
+			continue
+		}
+		r := &apiv1.ReportHost{Ip4: h.IP4.String(), Id: h.ID}
+		switch {
+		case h.Server:
+			r.Kind = reports.KindServerNode
+		case h.Service != "":
+			r.Kind, r.Id = reports.KindService, h.Service
+		case h.Bridge != "":
+			r.Kind = reports.KindWireGuardBridge
+		case !slices.Contains(service, h.ID):
+			continue // a device of a user: peer-kinds
+		case len(gateways[h.ID]) > 0:
+			r.Kind = reports.KindGateway
+		case exitHosts[h.ID]:
+			r.Kind = reports.KindExitNode
+		default:
+			r.Kind = reports.KindServiceDevice
+		}
+		out = append(out, r)
+	}
+	slices.SortFunc(out, func(a, b *apiv1.ReportHost) int { return strings.Compare(a.GetIp4(), b.GetIp4()) })
+	return out, nil
 }

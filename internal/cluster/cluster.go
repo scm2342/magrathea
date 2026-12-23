@@ -34,6 +34,8 @@ const (
 	ALPNAttach  = "magrathea-attach/1"  // the signature of a statement of the attachments (plan 60 §3.4)
 	// ALPNAdminSession: the signature of a statement of a session of an admin (plan 65 §5, question 561).
 	ALPNAdminSession = "magrathea-adminsess/1"
+	// ALPNReport: an anonymous report that a node sends to the leader (plan 65 §3.6), not in the Raft log.
+	ALPNReport = "magrathea-report/1"
 )
 
 // Peers are the server nodes of the current cluster manifest.
@@ -73,6 +75,7 @@ type Mux struct {
 	credKey chan net.Conn
 	attach  chan net.Conn
 	admin   chan net.Conn
+	report  chan net.Conn
 	http    *chanListener
 	limits  *sourceLimits // S-04: connections and handshakes of each source address
 }
@@ -81,8 +84,8 @@ type Mux struct {
 // client certificate (the API does not need one; Raft and forwarding do).
 func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux {
 	cfg = cfg.Clone()
-	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, ALPNFresh, ALPNCredKey, ALPNAttach, ALPNAdminSession, "h2",
-		"http/1.1"}
+	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, ALPNFresh, ALPNCredKey, ALPNAttach, ALPNAdminSession, ALPNReport,
+		"h2", "http/1.1"}
 	cfg.ClientAuth = tls.RequestClientCert
 	lim := newSourceLimits()
 	m := &Mux{ln: tls.NewListener(&limitedListener{Listener: l, s: lim}, cfg), limits: lim, peers: peers, log: log,
@@ -91,6 +94,7 @@ func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux
 		credKey: make(chan net.Conn, 16),
 		attach:  make(chan net.Conn, 16),
 		admin:   make(chan net.Conn, 16),
+		report:  make(chan net.Conn, 16),
 		http:    &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
 	go m.serve()
 	return m
@@ -143,7 +147,7 @@ func (m *Mux) route(c *tls.Conn) {
 	_ = c.SetDeadline(time.Time{})
 	proto := c.ConnectionState().NegotiatedProtocol
 	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest && proto != ALPNFresh && proto != ALPNCredKey &&
-		proto != ALPNAttach && proto != ALPNAdminSession {
+		proto != ALPNAttach && proto != ALPNAdminSession && proto != ALPNReport {
 		select {
 		case m.http.ch <- c:
 		case <-m.http.closed:
@@ -186,6 +190,8 @@ func (m *Mux) route(c *tls.Conn) {
 		ch = m.attach
 	case ALPNAdminSession:
 		ch = m.admin
+	case ALPNReport:
+		ch = m.report
 	}
 	select {
 	case ch <- c:
@@ -431,6 +437,61 @@ func (m *Mux) ServeAttachments(ctx context.Context, answer func(body []byte) []b
 // ServeFresh.
 func (m *Mux) ServeAdminSession(ctx context.Context, answer func(body []byte) []byte) {
 	m.serveSign(ctx, m.admin, answer)
+}
+
+// maxReportFrame is the largest forwarded report (plan 65 §3.3: a report has at most 64 KiB, and the user ID).
+const maxReportFrame = 72 << 10
+
+// ServeReport takes the anonymous reports of other nodes (plan 65 §3.6) with take until ctx ends; the answer is one
+// byte: 1 taken, 0 not.
+func (m *Mux) ServeReport(ctx context.Context, take func(body []byte) bool) {
+	for {
+		var c net.Conn
+		select {
+		case c = <-m.report:
+		case <-ctx.Done():
+			return
+		case <-m.http.closed:
+			return
+		}
+		go func() {
+			defer c.Close()
+			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			req, err := readFrame(c)
+			if err != nil || len(req) == 0 || len(req) > maxReportFrame {
+				return
+			}
+			answer := []byte{0}
+			if take(req) {
+				answer[0] = 1
+			}
+			_ = writeFrame(c, answer)
+		}()
+	}
+}
+
+// ForwardReport sends an anonymous report to the leader (plan 65 §3.6).
+func (d *Dialer) ForwardReport(ctx context.Context, leader string, body []byte) error {
+	if len(body) > maxReportFrame {
+		return fmt.Errorf("cluster: a report of %d bytes", len(body))
+	}
+	c, err := d.Dial(ctx, leader, ALPNReport)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if err := writeFrame(c, body); err != nil {
+		return err
+	}
+	b, err := readFrame(c)
+	if err != nil {
+		return err
+	}
+	if len(b) != 1 || b[0] != 1 {
+		return errors.New("cluster: the leader did not take the report")
+	}
+	return nil
 }
 
 // serveSign answers the requests on ch: the request is a body, the answer the signed body of this node, or an empty

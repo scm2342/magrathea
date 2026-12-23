@@ -241,6 +241,9 @@ type Agent struct {
 	debug debugRun
 	// pathReports: the node asked for the paths of the tunnels (release 0.25, plan 34, ADR-0056; the network setting).
 	pathReports atomic.Bool
+	// reports: the node takes reports (plan 65 §3.4); sending: the reports of the loop (only the loop uses it).
+	reports atomic.Bool
+	sending reportRun
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.
