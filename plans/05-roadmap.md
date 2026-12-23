@@ -701,7 +701,9 @@ Not public yet, for friends and other early users, but set up as a public projec
 - [ ] Release 0.53 (the owner, 2026-12-23, question 560): plan 65 (ADR-0096), the required diagnosis data: the
   measurement of the first connect (IDEA-0058), the grant `reporting`, the required debug grant. The steps of plan 65
   §9, in this order:
-  - [ ] (a) The measurement of plan 65 §2 on all platforms; `status -peers` and the views of the own device.
+  - [x] (a) The measurement of plan 65 §2 on all platforms; `status -peers` and the views of the own device. Done:
+    88314531 (the Nebula patch for the tries, `internal/connstat`), c6791f2d (the agent), 04b50986 (the CLI),
+    70d9d812 (Android), 4b2f69b4 (a stop deletes the values), eaf39000 (the web GUI and the tray, the TUI, MCP).
   - [ ] (b) The measurement in the debug scopes `network` and `metrics`, with the new generator version of the debug
     grant.
   - [ ] (f) The required debug grant: the new limits, the voter statement `admin-session`, the indicator, the
