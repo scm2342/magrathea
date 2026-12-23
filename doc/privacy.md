@@ -46,7 +46,8 @@ The admins of a network can require consent documents, and two of them send more
 
 When the network requires a grant, a device that does not accept it is restricted after the grace period. The data
 goes only to the server nodes of the network, not to the project. A reader can read the data through an AI tool (an
-MCP session) when the version of the grant permits it: the data then goes to the provider of that tool.
+MCP session) when the version of the grant permits it: the data then goes to the provider of that tool. This controls
+only the MCP server of Magrathea: a reader can copy the data into other programs.
 
 ## Other services, only when an admin sets them
 

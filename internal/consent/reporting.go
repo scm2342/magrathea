@@ -242,7 +242,7 @@ func ReportingTextVersion(g *signv1.ReportingGrant, generator uint32) string {
 		b.WriteString("A reader can also read the data through an AI tool (an MCP session); the data then goes to the " +
 			"provider of the tool.\n")
 	} else {
-		b.WriteString("No AI tool (MCP session) can read the data.\n")
+		b.WriteString(noMCPText + "\n")
 	}
 	b.WriteString("Each read of identified data is in the audit log, and you can see who read the data of your " +
 		"devices. You can withdraw this grant at each time; when an admin requires this grant, this device then loses " +

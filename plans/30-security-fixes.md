@@ -3343,11 +3343,15 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   Done: the leader keeps one open window for each version hash (`openWindows`); a window closes only at the end of its
   UTC day; `doc/admin/reports.md` and plan 65 §3.2, §3.3 corrected. Tests: `TestWindowsOfTwoVersions` (failed before the
   fix), `TestDeviceReports`.
-- [ ] S-487 (high, P-DOC, A5; E-03): the text of the grant says "No AI tool (MCP session) can read the data". The
+- [x] S-487 (high, P-DOC, A5; E-03): the text of the grant says "No AI tool (MCP session) can read the data". The
   control is the origin that the client of the reader sets: a reader whose AI tool runs the CLI gets the values. The
   text claims a protection that does not exist. Fix: the text names the control (the MCP server of Magrathea gives
   the data to no AI tool; a reader can copy the data into each tool); plan 39 names the remaining risk. Tests: the
   text of a grant without `-mcp`.
+  Done: the text of a reporting grant and of a debug grant of the generator version 3 without MCP says "The MCP server
+  of Magrathea does not give the data to an AI tool. A reader can still copy the data into other programs." (the texts
+  of the versions 1 and 2 of the debug grant stay); `doc/admin/reports.md`, `doc/privacy.md` and plan 39 name the
+  remaining risk. Tests: `TestDebugGrantGenerator3`, `TestReportingText` (failed before the fix).
 - [ ] S-488 (medium, P-PRIV, A5; A-02): the class `health` adds the histogram of a report to the cell of its version
   and to the cell of its platform. The difference of two shown cells is the histogram of the users of a hidden cell
   (a complement, against plan 65 §3.2). Fix: only the cells `version:` have the histogram; the other dimensions have

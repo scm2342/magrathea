@@ -146,9 +146,10 @@ node can keep the values of its store and read them without an audit event.
 | the identified values of `peers` | owners, admins and the role `viewer` (the readers of the live paths) |
 | all data of the own devices | the user |
 
-The role `monitor` reads no reports. An MCP session (an AI tool) reads only when the version of the grant permits MCP
-(`-mcp`): the statistics with the current version, the identified values of a device only with the version that the
-device accepted.
+The role `monitor` reads no reports. An MCP session (an AI tool, `magrathea mcp`) reads only when the version of the
+grant permits MCP (`-mcp`). This controls only the MCP server of Magrathea: a reader can copy the data into other
+programs, also into an AI tool that runs the CLI. The text of the grant says this. An MCP session reads the statistics
+with the current version, the identified values of a device only with the version that the device accepted.
 
 ```sh
 magrathea admin reports show [-days 7]                               # the statistics of each UTC day

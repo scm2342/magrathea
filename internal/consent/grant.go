@@ -128,6 +128,11 @@ var scopeWords = map[uint32]map[string]string{
 	},
 }
 
+// noMCPText is the sentence of a grant without MCP (S-487, SR-2026-12-23): it names the control, the MCP server of
+// Magrathea; a reader can still copy the data that the reader reads into another tool.
+const noMCPText = "The MCP server of Magrathea does not give the data to an AI tool. A reader can still copy the data " +
+	"into other programs."
+
 // ScopeWords is the scope in the words of the current generator: the frontends show it in the question before a
 // debug session.
 func ScopeWords(scope string) string { return scopeWords[DebugGrantGenerator][scope] }
@@ -153,9 +158,12 @@ func DebugGrantTextVersion(g *signv1.DebugGrant, generator uint32) string {
 			fmt.Fprintf(&b, "- %s\n", words[s])
 		}
 	}
-	if g.GetMcp() {
+	switch {
+	case g.GetMcp():
 		b.WriteString("The debugger can also read through an AI tool (an MCP session).\n")
-	} else {
+	case generator >= 3:
+		b.WriteString(noMCPText + "\n")
+	default:
 		b.WriteString("No AI tool (MCP session) can read the data.\n")
 	}
 	b.WriteString("A debugger never gets keys, tokens or the content of your traffic, and can not run commands on this " +

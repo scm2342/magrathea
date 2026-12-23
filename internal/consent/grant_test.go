@@ -152,8 +152,14 @@ func TestDebugGrantGenerator3(t *testing.T) {
 	if DebugGrantGenerator != 3 || DebugGrantText(g) != v3 {
 		t.Errorf("the current generator is %d", DebugGrantGenerator)
 	}
+	// S-487 (SR-2026-12-23): the text names the control (the MCP server of Magrathea), not a protection against
+	// each AI tool; the text of the version 2 stays.
+	if !strings.Contains(v3, noMCPText) || strings.Contains(v3, "No AI tool") {
+		t.Errorf("the text of the version 3 without MCP:\n%s", v3)
+	}
 	v2 := DebugGrantTextVersion(g, 2)
-	if strings.Contains(v2, "new tunnels") || !strings.Contains(v2, "- the metrics of the agent\n") {
+	if strings.Contains(v2, "new tunnels") || !strings.Contains(v2, "- the metrics of the agent\n") ||
+		!strings.Contains(v2, "No AI tool (MCP session) can read the data.") {
 		t.Errorf("the text of the version 2 changed:\n%s", v2)
 	}
 	for _, c := range []struct {

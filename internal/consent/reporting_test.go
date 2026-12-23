@@ -68,7 +68,7 @@ func TestReportingText(t *testing.T) {
 		t.Errorf("the summary:\n%s", summary)
 	}
 	for _, s := range []string{"each 15 minutes", "health (identified), services (anonymous)", "at most 90 days",
-		"all devices of the network", "has no end", "at least 5 users", "No AI tool", "statistical protection"} {
+		"all devices of the network", "has no end", "at least 5 users", noMCPText, "statistical protection"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("the text has no %q:\n%s", s, text)
 		}
