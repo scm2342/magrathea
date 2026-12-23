@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"net/netip"
 	"strings"
 	"testing"
@@ -245,8 +247,9 @@ func TestMissingReports(t *testing.T) {
 	if err != nil || len(resp.Msg.GetDevices()) != 1 || resp.Msg.GetDevices()[0].GetLastReportMs() == 0 {
 		t.Fatalf("the last report in the device list: %v %v", resp, err)
 	}
-	// The device stays connected for 2 days, without a report.
-	start := r.srv.cfg.Now()
+	// The device stays connected for 2 days, without a report: from 01:00 UTC of a day (one end of a day in the
+	// first 26 hours).
+	start := time.UnixMilli(reports.DayOf(r.srv.cfg.Now())).Add(25 * time.Hour)
 	at := func(d time.Duration) {
 		t.Helper()
 		r.srv.cfg.Now = func() time.Time { return start.Add(d) }
@@ -300,5 +303,70 @@ func TestMissingReports(t *testing.T) {
 	r.srv.reports.mu.Unlock()
 	if n := alerts(); n != 2 || missing != 0 {
 		t.Fatalf("%d summaries after the third day, %d missing devices", n, missing)
+	}
+}
+
+// TestServiceDeviceReports (plan 65 §3.5, question 566): the node takes the reports of a service device only while an
+// owner requests them, for the current version; its anonymous values count as one member of the group.
+func TestServiceDeviceReports(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{MinGroup: 2, Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassHealth, Level: consent.LevelIdentified},
+		{Name: consent.ClassPeerKinds, Level: consent.LevelAnonymous}}})
+	ctx := context.Background()
+	prf := mustID(ids.Profile)
+	value, _ := NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(value))
+	if res := r.changeSet(r.laptop, op(&raftv1.PutProfile{Id: prf, Name: "kiosk", OutageBudgetMs: 24 * 3600_000,
+		BootstrapLifetimeMs: 90 * 24 * 3600_000, ApprovalMode: "auto"}),
+		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: r.proofKey(value)})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	kiosk := r.enroll(value, "kiosk-1")
+	if n := r.srv.takeReports(ctx, kiosk.id, r.build(1, someConnects)); n != 0 {
+		t.Fatalf("without a request: %d taken", n)
+	}
+	if res := r.changeSet(r.laptop, op(&raftv1.SetServiceReporting{DeviceId: kiosk.id, On: true})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if n := r.srv.takeReports(ctx, kiosk.id, r.build(2, someConnects)); n != 2 {
+		t.Fatalf("with the request: %d taken", n)
+	}
+	var user string
+	if err := r.local.QueryRow(`SELECT user_id FROM local_reports WHERE device_id = ?`, kiosk.id).Scan(&user); err != nil ||
+		user != "" {
+		t.Errorf("the identified value of the service device: %q %v", user, err)
+	}
+	// The laptop and the kiosk are two members of the group: the cell is shown.
+	if n := r.srv.takeReports(ctx, r.laptop.id, r.build(3, someConnects)); n != 2 {
+		t.Fatalf("the laptop: %d taken", n)
+	}
+	r.srv.reports.mu.Lock()
+	r.srv.reports.window.DayMs -= reports.Day.Milliseconds()
+	r.srv.reports.mu.Unlock()
+	if err := r.srv.ReportStep(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0)
+	if err != nil || len(wins) != 1 || len(wins[0].Class.GetCells()) != 1 || wins[0].Class.GetCells()[0].GetUsers() != 2 {
+		t.Fatalf("the window: %v %v", wins, err)
+	}
+	// Off: no more reports, and the deletion of the values.
+	if res := r.changeSet(r.laptop, op(&raftv1.SetServiceReporting{DeviceId: kiosk.id})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	r.srv.reports.mu.Lock()
+	r.srv.reports.last = nil
+	r.srv.reports.mu.Unlock()
+	if n := r.srv.takeReports(ctx, kiosk.id, r.build(4, someConnects)); n != 0 {
+		t.Errorf("after off: %d taken", n)
+	}
+	if err := r.srv.PruneReports(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := r.local.QueryRow(`SELECT count(*) FROM local_reports WHERE device_id = ?`, kiosk.id).Scan(&rows); err != nil ||
+		rows != 0 {
+		t.Errorf("after off: %d values %v", rows, err)
 	}
 }

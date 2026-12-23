@@ -304,6 +304,8 @@ message Operation {
     PutService put_service = 114; // high: a host gets a second identity in the groups of the service
     RemoveService remove_service = 115; // low, as the revocation of a device
     ApproveService approve_service = 116; // high: a host gets an identity in the groups of the service
+    // Release 0.53 (plan 65 §3.5, question 566): high, only owners; off: low.
+    SetServiceReporting set_service_reporting = 117;
   }
 }
 
@@ -531,6 +533,14 @@ message RemoveLocalCredentials {
 message SetPathReports {
   bool on = 1;
   int64 history_ms = 2;
+}
+
+// SetServiceReporting requests the reports of the reporting grant from a service device (plan 65 §3.5, question 566):
+// the agent sends them only after the local consent of the admin of the host (`magrathea reports service on` as
+// root). Off ends the request; the server nodes delete the identified values of the device.
+message SetServiceReporting {
+  string device_id = 1;
+  bool on = 2;
 }
 
 // ConfirmOidcDevice confirms an OIDC device (S-16): the roles of its user count on it.

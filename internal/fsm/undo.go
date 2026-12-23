@@ -415,6 +415,13 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutService{PutService: old}})
 	case *raftv1.Operation_RemoveService:
 		return nil, false, nil // the identities ended; a new service gets new identities
+	case *raftv1.Operation_SetServiceReporting:
+		// The undo of a request ends it; the undo of an end does not request again (the local consent stays).
+		if !o.SetServiceReporting.GetOn() {
+			return nil, false, nil
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetServiceReporting{
+			SetServiceReporting: &raftv1.SetServiceReporting{DeviceId: o.SetServiceReporting.GetDeviceId()}}})
 	case *raftv1.Operation_ApproveService:
 		// The undo removes the service: the host can request it again.
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RemoveService{

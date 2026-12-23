@@ -78,7 +78,24 @@ page "Grants of this device" of the web GUI, or the command palette of the TUI (
 [Documents](../user/documents.md#the-reporting-grant)). The agent keeps a copy of the accepted version: a server node
 can not make it larger. A withdrawal of a required grant restricts the device at once.
 
-Service devices, server nodes and unmanaged devices do not get the grant.
+Server nodes and unmanaged devices do not get the grant. A service device (a device of a profile, without a user)
+sends reports only when an owner requests them and the admin of the host consents:
+
+```sh
+magrathea admin reports service kiosk-1 on       # high, only owners; off: low
+sudo magrathea reports service on [-class health,services]   # on the host: the text, then the question
+sudo magrathea reports service off               # on the host: the device sends no report
+```
+
+- The request needs a reporting grant whose target applies to the device. The device sends the current version, with
+  only the classes of the local consent (default: all classes of the version). The local consent stays on the host;
+  the state has only the request.
+- A narrower version the agent takes itself (with the classes of the consent that stay). A wider version stops the
+  reports until root runs `magrathea reports service on` again.
+- The end of the request (`... off`, or the MCP tool `propose_reports_service_off`) stops the reports, and the server
+  nodes delete the identified values of the device. In the statistics, a service device counts as one member of a
+  group.
+- The web GUI has the form "The reports of a service device" on the page "Reports" (only owners).
 
 ## The reports
 

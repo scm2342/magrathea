@@ -297,7 +297,7 @@ CREATE TABLE devices (
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
-			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0,
+			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0, service_reporting_ms INTEGER,
 			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 

@@ -75,6 +75,41 @@ func TestReportingSync(t *testing.T) {
 	}
 }
 
+// TestServiceReportingCopy (plan 65 §3.5): the local consent of a service device sends only its classes; the copy
+// stays while the list has the request of an owner (AcceptedMs: the time of the request), a wider version keeps it,
+// and the end of the request ends it.
+func TestServiceReportingCopy(t *testing.T) {
+	a := newAgent(t.TempDir(), nil)
+	a.state = &State{DeviceID: "dev_k"}
+	d := reportingDoc(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassHealth},
+		{Name: consent.ClassServices}}})
+	raw, _ := proto.Marshal(d.GetReporting())
+	cp := &ReportingCopy{DocumentID: d.GetId(), Hash: d.GetHash(), Content: raw, AcceptedMs: 5, Service: true,
+		Classes: []string{consent.ClassServices}}
+	setCopy(a, cp)
+	g := a.state.Reporting.sendLimits()
+	if len(g.GetClasses()) != 1 || g.GetClasses()[0].GetName() != consent.ClassServices {
+		t.Fatalf("the classes of the local consent: %v", g)
+	}
+	if len(a.state.Reporting.limits().GetClasses()) != 2 {
+		t.Fatal("the copy lost the classes of the version")
+	}
+	a.syncReporting(t.Context(), []*apiv1.DeviceGrant{{Document: d, AcceptedMs: 1}}, "")
+	if a.reportingCopy() == nil {
+		t.Fatal("the copy ends while an owner requests the reports")
+	}
+	wider := reportingDoc(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassHealth},
+		{Name: consent.ClassServices}}, Mcp: true})
+	a.syncReporting(t.Context(), []*apiv1.DeviceGrant{{Document: wider, AcceptedMs: 1}}, "")
+	if c := a.reportingCopy(); c == nil || c.GetMcp() {
+		t.Fatalf("a wider version replaced the local consent: %v", c)
+	}
+	a.syncReporting(t.Context(), nil, "")
+	if a.reportingCopy() != nil {
+		t.Fatal("the copy stays after the end of the request")
+	}
+}
+
 func setCopy(a *Agent, cp *ReportingCopy) {
 	c := *cp
 	a.mu.Lock()

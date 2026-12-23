@@ -429,6 +429,11 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskHigh // a host gets an identity in the groups of the service (plan 61 §4.1, §4.2)
 		case *raftv1.Operation_RemoveService:
 			r = RiskLow // as the revocation of a device
+		case *raftv1.Operation_SetServiceReporting:
+			r = RiskLow // the end of a request: the safe direction
+			if v.SetServiceReporting.GetOn() {
+				r = RiskHigh // plan 65 §3.5: a service device sends the classes of the grant
+			}
 		case *raftv1.Operation_SetWireGuardRanges:
 			r = RiskCritical // the source addresses of the peers in the rules of each host (plan 58 §2)
 		case *raftv1.Operation_SetWireGuardGate:

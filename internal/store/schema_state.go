@@ -1720,6 +1720,11 @@ var stateMigrations = []Migration{
 	{Version: 87, Name: "report presence", Up: execAll(
 		`ALTER TABLE device_presence ADD COLUMN report_ms INTEGER NOT NULL DEFAULT 0`,
 	)},
+	// Release 0.53 (plan 65 §3.5, question 566): an owner requested the reports of a service device (the time; NULL:
+	// no request).
+	{Version: 88, Name: "service reporting", Up: execAll(
+		`ALTER TABLE devices ADD COLUMN service_reporting_ms INTEGER`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

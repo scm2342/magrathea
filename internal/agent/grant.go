@@ -307,6 +307,9 @@ func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 		}
 		if rep != nil && rep.DocumentID == d.GetId() && bytes.Equal(rep.Hash, d.GetHash()) {
 			lg.AcceptedMs, lg.NarrowedMs = rep.AcceptedMs, rep.NarrowedMs
+			if rep.Service {
+				lg.ConsentClasses = rep.Classes
+			}
 			if e := d.GetReporting().GetEndMs(); e != 0 {
 				lg.EndMs = e
 			}
@@ -333,15 +336,25 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 	if err != nil {
 		return err
 	}
-	// The node names the user of the device (state.UserDevice comes only with a renewal); the state machine checks it.
-	if userID == "" {
-		return errors.New("a debug grant is for a device of a user; a service device uses magrathea debug service on")
-	}
 	var doc *apiv1.Document
 	for _, g := range gs {
 		if g.GetDocument().GetId() == m.GetDocumentId() {
 			doc = g.GetDocument()
 		}
+	}
+	// The node names the user of the device (state.UserDevice comes only with a renewal); the state machine checks it.
+	if userID == "" {
+		if doc != nil && doc.GetType() == consent.TypeReporting { // plan 65 §3.5: the local consent of the host
+			if c, ok := ctx.Value(callerKey{}).(caller); !ok || !a.privileged(c.localUser) {
+				return errors.New("the reports of a service device need the local consent of root " +
+					"(sudo magrathea reports service on)")
+			}
+			return a.acceptServiceReporting(doc, m.GetHash(), m.GetClasses(), false)
+		}
+		return errors.New("a debug grant is for a device of a user; a service device uses magrathea debug service on")
+	}
+	if len(m.GetClasses()) > 0 {
+		return errors.New("the classes are for the local consent of a service device")
 	}
 	if doc == nil {
 		return fmt.Errorf("no debug grant %s for this device", m.GetDocumentId())

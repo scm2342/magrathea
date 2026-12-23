@@ -289,6 +289,9 @@ message LocalGrant {
   // itself at this time (the notice to the user).
   magrathea.sign.v1.ReportingGrant reporting = 12;
   int64 narrowed_ms = 13;
+  // The local consent of a service device (plan 65 §3.5): the classes that it sends (empty: none or a device of a
+  // user).
+  repeated string consent_classes = 14;
 }
 
 message ListSentReportsRequest {}
@@ -314,6 +317,9 @@ message SetGrantRequest {
   string document_id = 1;
   bytes hash = 2; // accept: the full hash of the version
   bool accept = 3; // false: withdraw
+  // The local consent of a service device to the reporting grant (plan 65 §3.5; only root): the classes (empty: all
+  // classes of the version).
+  repeated string classes = 4;
 }
 
 message SetGrantResponse {

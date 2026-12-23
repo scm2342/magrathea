@@ -13,6 +13,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,10 @@ type ReportingCopy struct {
 	NarrowedMs int64  `json:"narrowed_ms,omitempty"`
 	// Seq is the sequence number of the next report (plan 65 §3.6: a server node refuses an older one).
 	Seq uint64 `json:"seq,omitempty"`
+	// Service: the local consent of the admin of a service device (plan 65 §3.5) with its classes; the state has no
+	// acceptance (an owner requested the reports).
+	Service bool     `json:"service,omitempty"`
+	Classes []string `json:"classes,omitempty"`
 }
 
 // reportRun is the state of the reports in memory (plan 65 §3.4, §7): a restart starts again.
@@ -66,7 +71,7 @@ func (a *Agent) dueReports(ctx context.Context, b *apiv1.ConfigBundle) []*signv1
 	a.mu.RLock()
 	cp := a.state.Reporting
 	a.mu.RUnlock()
-	g := cp.limits()
+	g := cp.sendLimits()
 	if g == nil || !a.reports.Load() || b == nil {
 		return nil
 	}
@@ -85,7 +90,7 @@ func (a *Agent) dueReports(ctx context.Context, b *apiv1.ConfigBundle) []*signv1
 		a.mu.RLock()
 		cp = a.state.Reporting
 		a.mu.RUnlock()
-		if g = cp.limits(); g == nil {
+		if g = cp.sendLimits(); g == nil {
 			return nil
 		}
 	}
@@ -190,6 +195,21 @@ func (c *ReportingCopy) limits() *signv1.ReportingGrant {
 	return g
 }
 
+// sendLimits are the limits of the copy with only the classes of the local consent of a service device.
+func (c *ReportingCopy) sendLimits() *signv1.ReportingGrant {
+	g := c.limits()
+	if g == nil || !c.Service {
+		return g
+	}
+	g.Classes = slices.DeleteFunc(g.Classes, func(rc *signv1.ReportingClass) bool {
+		return !slices.Contains(c.Classes, rc.GetName())
+	})
+	if len(g.Classes) == 0 {
+		return nil
+	}
+	return g
+}
+
 // reportingCopy returns the accepted limits (nil: none) and the end of the grant (0: none).
 func (a *Agent) reportingCopy() *signv1.ReportingGrant {
 	a.mu.RLock()
@@ -256,6 +276,9 @@ func (a *Agent) withdrawReporting(ctx context.Context, id string) (bool, error) 
 		return true, err
 	}
 	a.log.Info("reporting: the grant is withdrawn on this device", "document", cp.DocumentID)
+	if cp.Service { // the local consent of a service device: nothing in the state
+		return true, nil
+	}
 	if _, err := a.recordGrant(ctx, cp.DocumentID, cp.Hash, cp.UserID, "withdraw", 0); err != nil {
 		return true, fmt.Errorf("the grant is withdrawn on this device (it sends no report); the report to the node "+
 			"failed: %w", err)
@@ -279,6 +302,33 @@ func (a *Agent) syncReporting(ctx context.Context, list []*apiv1.DeviceGrant, us
 		if g.GetDocument().GetType() == consent.TypeReporting && g.GetDocument().GetId() == cp.DocumentID {
 			cur = g
 		}
+	}
+	if cp.Service { // plan 65 §3.5: the list has the grant while an owner requests the reports
+		switch {
+		case cur == nil || cur.GetAcceptedMs() == 0:
+			a.mu.Lock()
+			a.state.Reporting = nil
+			a.mu.Unlock()
+			a.log.Info("reporting: the request of the reports of this service device ended", "document", cp.DocumentID)
+			if err := a.saveState(); err != nil {
+				a.log.Warn("reporting: save the end of the grant", "error", err)
+			}
+		case !bytes.Equal(cur.GetDocument().GetHash(), cp.Hash) &&
+			consent.ReportingNarrower(cp.limits(), cur.GetDocument().GetReporting()):
+			var keep []string
+			for _, c := range cur.GetDocument().GetReporting().GetClasses() {
+				if slices.Contains(cp.Classes, c.GetName()) {
+					keep = append(keep, c.GetName())
+				}
+			}
+			if len(keep) == 0 {
+				return
+			}
+			if err := a.acceptServiceReporting(cur.GetDocument(), cur.GetDocument().GetHash(), keep, true); err != nil {
+				a.log.Warn("reporting: accept the narrower version", "document", cp.DocumentID, "error", err)
+			}
+		}
+		return
 	}
 	switch {
 	case cur == nil, bytes.Equal(cur.GetDocument().GetHash(), cp.Hash) && cur.GetAcceptedMs() == 0:
@@ -310,4 +360,53 @@ func (l *localService) ListSentReports(ctx context.Context, _ *connect.Request[l
 		out.Reports = append(out.Reports, &localv1.SentReport{TimeMs: s.TimeMs, Report: s.Report})
 	}
 	return connect.NewResponse(out), nil
+}
+
+// acceptServiceReporting is the local consent of the admin of a service device (plan 65 §3.5): the classes of the
+// version that the device sends (empty: all). The state has the request of an owner; the agent records nothing there.
+func (a *Agent) acceptServiceReporting(doc *apiv1.Document, hash []byte, classes []string, narrowed bool) error {
+	a.mu.RLock()
+	networkID := a.chain.Current().GetNetworkId()
+	a.mu.RUnlock()
+	if err := checkReportingDocument(networkID, doc); err != nil {
+		return err
+	}
+	if !bytes.Equal(doc.GetHash(), hash) {
+		return errors.New("the reporting grant has a new version: read it again (magrathea reports grant show)")
+	}
+	var names []string
+	for _, c := range doc.GetReporting().GetClasses() {
+		names = append(names, c.GetName())
+	}
+	if len(classes) == 0 {
+		classes = names
+	}
+	for _, c := range classes {
+		if !slices.Contains(names, c) {
+			return fmt.Errorf("the class %q is not in version %d of the grant (%s)", c, doc.GetVersion(),
+				strings.Join(names, ", "))
+		}
+	}
+	classes = slices.Clone(classes)
+	slices.Sort(classes)
+	classes = slices.Compact(classes)
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(doc.GetReporting())
+	if err != nil {
+		return err
+	}
+	now := a.opt.Now().UnixMilli()
+	cp := &ReportingCopy{DocumentID: doc.GetId(), Version: doc.GetVersion(), Hash: doc.GetHash(), Title: doc.GetTitle(),
+		Content: raw, AcceptedMs: now, Service: true, Classes: classes}
+	a.mu.Lock()
+	if old := a.state.Reporting; old != nil && old.DocumentID == cp.DocumentID {
+		cp.Seq = old.Seq
+	}
+	if narrowed {
+		cp.NarrowedMs = now
+	}
+	a.state.Reporting = cp
+	a.mu.Unlock()
+	a.log.Info("reporting: the local consent of this service device", "document", doc.GetId(), "version",
+		doc.GetVersion(), "classes", classes, "by_the_agent", narrowed)
+	return a.saveState()
 }

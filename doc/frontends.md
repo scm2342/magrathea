@@ -588,6 +588,9 @@ The CLI, the web GUI, the TUI and MCP have the same functions. The TUI runs each
 - **The private key of an unmanaged device**: the web GUI does not make it or read it. `admin unmanaged add
   -make-key` and the flag `-key` of `admin unmanaged renew|issue` are only in the CLI (and in the TUI, which runs the
   CLI). The web GUI adds an unmanaged device with its public key.
+- **The local consent of a service device** to its reports is a command of the host for root: `reports service on`
+  and `reports service off`. The request of an owner (`admin reports service`) is in each frontend; MCP has only its
+  end.
 - **A passkey** needs a browser: the TUI and the CLI use the password and the TOTP code; the web GUI can also use a
   passkey.
 - **MCP** proposes changes and does not apply them. The changes that it does not propose are in

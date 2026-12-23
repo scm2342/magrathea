@@ -61,6 +61,10 @@ func guardRail(op *raftv1.Operation) string {
 		if o.SetDebugSession.GetUntilMs() > 0 {
 			return "a debug session on"
 		}
+	case *raftv1.Operation_SetServiceReporting:
+		if o.SetServiceReporting.GetOn() {
+			return "the request of the reports of a service device (plan 65 §3.5)"
+		}
 	case *raftv1.Operation_SetDebugAllowed:
 		if o.SetDebugAllowed.GetAllowed() {
 			return "the debug mode on"

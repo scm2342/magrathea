@@ -62,6 +62,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   (`magrathea reports reads`), the reports that the device sent (`magrathea reports sent`) and exports the own data
   (`magrathea reports export`). The device lists show the last report of each device; the leader writes the devices
   without reports of each day into the audit log and the webhook event `alert.reports_missing`.
+- The reports of a service device (plan 65 §3.5, question 566): an owner requests them (`magrathea admin reports
+  service <device> on`, high; the operation `SetServiceReporting`), and the device sends them after the local consent
+  of root on the host (`sudo magrathea reports service on [-class …]`).
 - Android: the texts of the Go core (for example the end of a debug session, the deadline of a document) show the
   local time of the phone, not UTC.
 

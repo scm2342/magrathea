@@ -45,5 +45,16 @@ values of a device is in the audit log, and the user of the device sees it here.
 {{if .Missing}}<p class="error">Incomplete: no answer from the server nodes {{.Missing}}.</p>{{end}}
 {{end}}
 {{end}}
+{{if .Owner}}
+<details class="create"><summary>The reports of a service device</summary>
+<form method="post" action="{{base}}/reports/service" class="panel">
+  <p class="dim">Request the reports of the reporting grant from a service device (high, only owners). The device sends
+  them only after the local consent of its root: <code>sudo magrathea reports service on</code>.</p>
+  <label>Device <input name="device" required></label>
+  <label>On or off <select name="on"><option>on</option><option>off</option></select></label>
+  <button type="submit">Review</button>
+</form>
+</details>
+{{end}}
 {{end}}
 {{end}}

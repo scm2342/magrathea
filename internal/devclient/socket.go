@@ -349,6 +349,14 @@ func (s *Socket) Debug(ctx context.Context) (*localv1.GetDebugResponse, error) {
 	return resp.Msg, nil
 }
 
+// SetServiceReporting is the local consent of a service device to the reporting grant (release 0.53, plan 65 §3.5):
+// the version with the hash and the classes (empty: all); only root.
+func (s *Socket) SetServiceReporting(ctx context.Context, id string, hash []byte, classes []string) error {
+	_, err := s.local.SetGrant(ctx, connect.NewRequest(&localv1.SetGrantRequest{DocumentId: id, Hash: hash, Accept: true,
+		Classes: classes}))
+	return err
+}
+
 // SentReports returns the reports that this device sent in the last 24 hours (release 0.53, plan 65 §7).
 func (s *Socket) SentReports(ctx context.Context) ([]*localv1.SentReport, error) {
 	resp, err := s.local.ListSentReports(ctx, connect.NewRequest(&localv1.ListSentReportsRequest{}))

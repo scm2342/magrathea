@@ -1841,10 +1841,13 @@ type LocalGrant struct {
 	LockedSettings *v11.LockedSettings `protobuf:"bytes,11,opt,name=locked_settings,json=lockedSettings,proto3" json:"locked_settings,omitempty"`
 	// Release 0.53 (plan 65 §3): the limits of the type reporting; narrowed_ms: the agent accepted a narrower version
 	// itself at this time (the notice to the user).
-	Reporting     *v11.ReportingGrant `protobuf:"bytes,12,opt,name=reporting,proto3" json:"reporting,omitempty"`
-	NarrowedMs    int64               `protobuf:"varint,13,opt,name=narrowed_ms,json=narrowedMs,proto3" json:"narrowed_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Reporting  *v11.ReportingGrant `protobuf:"bytes,12,opt,name=reporting,proto3" json:"reporting,omitempty"`
+	NarrowedMs int64               `protobuf:"varint,13,opt,name=narrowed_ms,json=narrowedMs,proto3" json:"narrowed_ms,omitempty"`
+	// The local consent of a service device (plan 65 §3.5): the classes that it sends (empty: none or a device of a
+	// user).
+	ConsentClasses []string `protobuf:"bytes,14,rep,name=consent_classes,json=consentClasses,proto3" json:"consent_classes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *LocalGrant) Reset() {
@@ -1966,6 +1969,13 @@ func (x *LocalGrant) GetNarrowedMs() int64 {
 		return x.NarrowedMs
 	}
 	return 0
+}
+
+func (x *LocalGrant) GetConsentClasses() []string {
+	if x != nil {
+		return x.ConsentClasses
+	}
+	return nil
 }
 
 type ListSentReportsRequest struct {
@@ -2183,10 +2193,13 @@ func (x *ListGrantsResponse) GetGrants() []*LocalGrant {
 
 // SetGrantRequest accepts the version with the hash (the version that the user read) or withdraws the grant.
 type SetGrantRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DocumentId    string                 `protobuf:"bytes,1,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
-	Hash          []byte                 `protobuf:"bytes,2,opt,name=hash,proto3" json:"hash,omitempty"`      // accept: the full hash of the version
-	Accept        bool                   `protobuf:"varint,3,opt,name=accept,proto3" json:"accept,omitempty"` // false: withdraw
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	DocumentId string                 `protobuf:"bytes,1,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
+	Hash       []byte                 `protobuf:"bytes,2,opt,name=hash,proto3" json:"hash,omitempty"`      // accept: the full hash of the version
+	Accept     bool                   `protobuf:"varint,3,opt,name=accept,proto3" json:"accept,omitempty"` // false: withdraw
+	// The local consent of a service device to the reporting grant (plan 65 §3.5; only root): the classes (empty: all
+	// classes of the version).
+	Classes       []string `protobuf:"bytes,4,rep,name=classes,proto3" json:"classes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2240,6 +2253,13 @@ func (x *SetGrantRequest) GetAccept() bool {
 		return x.Accept
 	}
 	return false
+}
+
+func (x *SetGrantRequest) GetClasses() []string {
+	if x != nil {
+		return x.Classes
+	}
+	return nil
 }
 
 type SetGrantResponse struct {
@@ -5583,7 +5603,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	" \x01(\v2\x1e.magrathea.local.v1.LocalGrantR\x05grant\x12$\n" +
 	"\x0eadmin_until_ms\x18\v \x01(\x03R\fadminUntilMs\x12\x14\n" +
 	"\x05admin\x18\f \x01(\tR\x05admin\x12$\n" +
-	"\x0epause_until_ms\x18\r \x01(\x03R\fpauseUntilMs\"\xec\x03\n" +
+	"\x0epause_until_ms\x18\r \x01(\x03R\fpauseUntilMs\"\x95\x04\n" +
 	"\n" +
 	"LocalGrant\x12\x1f\n" +
 	"\vdocument_id\x18\x01 \x01(\tR\n" +
@@ -5602,7 +5622,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x0flocked_settings\x18\v \x01(\v2!.magrathea.sign.v1.LockedSettingsR\x0elockedSettings\x12?\n" +
 	"\treporting\x18\f \x01(\v2!.magrathea.sign.v1.ReportingGrantR\treporting\x12\x1f\n" +
 	"\vnarrowed_ms\x18\r \x01(\x03R\n" +
-	"narrowedMs\"\x18\n" +
+	"narrowedMs\x12'\n" +
+	"\x0fconsent_classes\x18\x0e \x03(\tR\x0econsentClasses\"\x18\n" +
 	"\x16ListSentReportsRequest\"S\n" +
 	"\x17ListSentReportsResponse\x128\n" +
 	"\areports\x18\x01 \x03(\v2\x1e.magrathea.local.v1.SentReportR\areports\"^\n" +
@@ -5612,12 +5633,13 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06report\x18\x02 \x01(\v2\x1f.magrathea.sign.v1.DeviceReportR\x06report\"\x13\n" +
 	"\x11ListGrantsRequest\"L\n" +
 	"\x12ListGrantsResponse\x126\n" +
-	"\x06grants\x18\x01 \x03(\v2\x1e.magrathea.local.v1.LocalGrantR\x06grants\"^\n" +
+	"\x06grants\x18\x01 \x03(\v2\x1e.magrathea.local.v1.LocalGrantR\x06grants\"x\n" +
 	"\x0fSetGrantRequest\x12\x1f\n" +
 	"\vdocument_id\x18\x01 \x01(\tR\n" +
 	"documentId\x12\x12\n" +
 	"\x04hash\x18\x02 \x01(\fR\x04hash\x12\x16\n" +
-	"\x06accept\x18\x03 \x01(\bR\x06accept\"N\n" +
+	"\x06accept\x18\x03 \x01(\bR\x06accept\x12\x18\n" +
+	"\aclasses\x18\x04 \x03(\tR\aclasses\"N\n" +
 	"\x10SetGrantResponse\x12:\n" +
 	"\x05debug\x18\x01 \x01(\v2$.magrathea.local.v1.GetDebugResponseR\x05debug\"\x11\n" +
 	"\x0fEndDebugRequest\"N\n" +

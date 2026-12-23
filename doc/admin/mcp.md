@@ -104,6 +104,7 @@ key, and the changes with a secret. Do these changes yourself, in the CLI, the T
   each operation of each proposal.
 - a debug session on and the debug mode on (`admin debug session on`, `admin debug allowed on`; MCP can turn them
   off);
+- the request of the reports of a service device (`admin reports service <device> on`; MCP can end it);
 - the secrets: the value of a join token, a client secret of `admin idp put`, a new SCIM token, `admin webhook set`,
   `admin proposer create`, `admin unmanaged add -make-key`, the key of `admin unmanaged renew -key`, a WireGuard key
   pair of the frontend (`wireguard add` and `wireguard rekey` without `-public-key`);

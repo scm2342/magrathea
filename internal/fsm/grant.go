@@ -599,12 +599,30 @@ func gateDevice(ctx context.Context, a *apply, deviceID string, now int64) error
 func DeviceGrants(ctx context.Context, q querier, deviceID string, now int64) ([]*apiv1.DeviceGrant, error) {
 	var networkID string
 	var user sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT network_id, owner_user_id FROM devices WHERE id = ?`, deviceID).Scan(&networkID, &user)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !user.Valid) {
+	var service sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT network_id, owner_user_id, service_reporting_ms FROM devices WHERE id = ?`,
+		deviceID).Scan(&networkID, &user, &service)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !user.Valid { // a service device: only the reporting grant that an owner requested (plan 65 §3.5)
+		if knows, err := deviceReportsFeature(ctx, q, deviceID, DeviceFeatureReporting); err != nil || !knows ||
+			!service.Valid {
+			return nil, err
+		}
+		g, err := liveGrantType(ctx, q, networkID, consent.TypeReporting, "", deviceID)
+		if err != nil || g == nil {
+			return nil, err
+		}
+		d, err := DocumentByHash(ctx, q, g.id, nil)
+		if err != nil {
+			return nil, err
+		}
+		// AcceptedMs: the time of the request; the consent is on the host.
+		return []*apiv1.DeviceGrant{{Document: d, AcceptedMs: service.Int64, EndMs: g.reporting.GetEndMs()}}, nil
 	}
 	devGrants, err := deviceGrantsOf(ctx, q, networkID, deviceID) // plan 47 §6.2, §6.3
 	if err != nil {

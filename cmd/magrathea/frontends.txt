@@ -67,6 +67,8 @@ reports grant show	Device grant page	Commands (:)	list_own_documents, consent_st
 reports grant withdraw	Device grant page: Withdraw	Commands (:)	no: local function of a device (plan 65 §3.4)
 reports sent	Reports: What this device sent	Commands (:)	no: the memory of the agent of a device (plan 65 §7)
 reports reads	Reports: Who read the values of your devices	Commands (:)	list_own_report_reads
+reports service on	no: the local consent of root on the host (plan 65 §3.5)	no: the local consent of root on the host (plan 65 §3.5)	no: the local consent of root on the host (plan 65 §3.5)
+reports service off	no: the local consent of root on the host (plan 65 §3.5)	no: the local consent of root on the host (plan 65 §3.5)	no: the local consent of root on the host (plan 65 §3.5)
 reports export	Reports: Export	Commands (:)	no: an export of the own data for the user, not for an AI tool (plan 65 §4.1)
 debug mcp-always off	Device page: Debug mode	Commands (:)	no: local function of a device (plan 11)
 debug mcp-always on	Device page: Debug mode	Commands (:)	no: the debug mode on (plan 11)
@@ -296,6 +298,7 @@ admin paths reports off	Topology: Reports	Commands (:)	propose_path_reports
 admin paths reports on	Topology: Reports	Commands (:)	propose_path_reports
 admin reports show	Reports: Statistics	Commands (:)	reports_aggregates
 admin reports device	Reports: Read the identified values of devices	Commands (:)	reports_device
+admin reports service	Reports: The reports of a service device	Commands (:)	propose_reports_service_off (only off: the request is not a tool, as a debug session, plan 11)
 admin topology	Topology	Commands (:)	get_topology
 
 # Admin: policy and rollout

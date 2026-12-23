@@ -11,6 +11,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 )
 
@@ -81,5 +82,21 @@ func printStoredReports(x cmdIO, r *admin.ReportsResult) {
 	}
 	if len(r.Missing) > 0 {
 		fmt.Fprintf(x.stderr, "Incomplete: no answer from the server nodes %s.\n", strings.Join(r.Missing, ", "))
+	}
+}
+
+// adminReportsService is admin reports service <device> on|off (plan 65 §3.5): an owner requests the reports of a
+// service device; the device sends them after the local consent of its root.
+func adminReportsService(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func() error {
+		if fs.NArg() != 2 || (fs.Arg(1) != "on" && fs.Arg(1) != "off") {
+			return errUsage
+		}
+		dev, err := st.c.Device(st.ctx, fs.Arg(0))
+		if err != nil {
+			return err
+		}
+		return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetServiceReporting{DeviceId: dev.GetId(),
+			On: fs.Arg(1) == "on"})))
 	}
 }

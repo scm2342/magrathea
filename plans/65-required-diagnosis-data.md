@@ -290,6 +290,14 @@ page names this.
   "Reports" (also in the app), the command palette of the TUI, the MCP tools `reports_aggregates`, `reports_device`
   and `list_own_report_reads`. The agent keeps the sent reports of 24 hours in memory (`ListSentReports` of the agent
   socket).
+- Service devices (question 566): the operation `SetServiceReporting` (117; high, only owners; off low) records the
+  request in `devices.service_reporting_ms`, only while a reporting grant applies to the device. The list of the grants
+  of the device has the grant with the time of the request as `accepted_ms`. The local consent of root (`magrathea
+  reports service on [-class …]`, the classes in `SetGrantRequest.classes`) stays in the copy of the agent; the state
+  has no acceptance (`consent_records` needs a user). The node takes the reports of the current version; a narrower
+  version the agent takes itself, a wider one stops the reports until root consents again. A service device counts as
+  one member of a group. The retention of the local consent is the retention of the version. MCP has only the end of a
+  request (`propose_reports_service_off`), as for a debug session.
 - "Last report" (A2-20): each node sends the time of the last report that it took from a device with the presence of
   the device (`Presence.report_ms`, only with the gate `cmd/68/1`, so that all nodes store it); the state keeps the
   newest one for each node. It needs the view of the connected devices. The leader checks every 10 minutes: a device

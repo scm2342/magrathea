@@ -113,6 +113,8 @@ var mcpProposable = []string{
 	// release 0.51 (plan 61 §10, question 515): the admin operations of the services, as proposals that a person
 	// approves; the publication on a device has no tool of MCP
 	"set_device_services", "put_service_offer", "put_service", "remove_service", "approve_service",
+	// release 0.53 (plan 65 §3.5): only the end of the request of the reports of a service device (the guard rail)
+	"set_service_reporting",
 }
 
 // TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the

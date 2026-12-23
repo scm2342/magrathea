@@ -346,6 +346,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_RemoveService{RemoveService: v}}
 		case *raftv1.ApproveService:
 			op = &raftv1.Operation{Op: &raftv1.Operation_ApproveService{ApproveService: v}}
+		case *raftv1.SetServiceReporting:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetServiceReporting{SetServiceReporting: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

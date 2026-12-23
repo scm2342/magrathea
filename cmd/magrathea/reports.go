@@ -29,6 +29,9 @@ const reportsUsage = `usage: magrathea reports [-dir <dir>] [-socket <path>] [gr
   reports reads                       who read the identified values of your devices (the reader, the origin, the
                                       classes, the time range), for the retention of the audit log
   reports export                      the reads and the stored values of your devices as JSON
+  reports service on [-class c,…] [-hash <h>]
+                                      a service device (root): the local consent to the reports that an owner
+                                      requested (default: all classes of the version); reports service off ends it
   reports grant show                  the text of the reporting grant: what this device sends, who reads it
   reports grant accept [-hash <h>]    accept the version that you read (the user who joined, root, or the
                                       password of an admin); a version that is narrower in each setting the
@@ -52,6 +55,8 @@ func reportsMain(fs *flag.FlagSet, x cmdIO) func() int {
 		switch {
 		case args[0] == "grant":
 			return reportsGrant(x, *socket, args[1:])
+		case args[0] == "service":
+			return reportsService(x, *socket, args[1:])
 		case len(args) == 1 && (args[0] == "sent" || args[0] == "reads" || args[0] == "export"):
 			return reportsOwn(x, *dir, *socket, args[0])
 		}
@@ -222,9 +227,13 @@ func reportingState(out io.Writer, g *localv1.LocalGrant) {
 	}
 	fmt.Fprintf(out, "  sends each %s: %s\n", consent.Words(time.Duration(g.GetReporting().GetIntervalMs())*time.Millisecond),
 		strings.Join(classes, ", "))
+	if c := g.GetConsentClasses(); len(c) > 0 {
+		fmt.Fprintf(out, "  the local consent of this service device: %s\n", strings.Join(c, ", "))
+	}
 	switch {
 	case g.GetAcceptedMs() == 0:
-		fmt.Fprintln(out, "  this device did not accept this version (magrathea reports grant accept)")
+		fmt.Fprintln(out, "  this device did not accept this version (magrathea reports grant accept; a service "+
+			"device: sudo magrathea reports service on)")
 	default:
 		fmt.Fprintf(out, "  accepted on this device at %s\n", localTime(time.UnixMilli(g.GetAcceptedMs())))
 	}
@@ -240,6 +249,74 @@ func reportingState(out io.Writer, g *localv1.LocalGrant) {
 func reportsCommand() *command {
 	return &command{name: "reports", setup: reportsMain, usage: reportsUsage, subs: []*command{
 		group("grant", group("show"), group("accept"), group("withdraw")),
-		group("sent"), group("reads"), group("export"),
+		group("sent"), group("reads"), group("export"), group("service", group("on"), group("off")),
 	}}
+}
+
+// reportsService is magrathea reports service on|off (plan 65 §3.5): the local consent of the admin of a service
+// device to the reports that an owner requested.
+func reportsService(x cmdIO, socket string, args []string) int {
+	fs := flag.NewFlagSet("reports service", flag.ContinueOnError)
+	fs.SetOutput(x.stderr)
+	classes := fs.String("class", "", "on: the classes, separated by commas (default: all classes of the version)")
+	hash := fs.String("hash", "", "on: the full hash of the version (hex), without a question")
+	if len(args) == 0 || (args[0] != "on" && args[0] != "off") || fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
+		fmt.Fprint(x.stderr, reportsUsage)
+		return 2
+	}
+	fail := func(err error) int {
+		fmt.Fprintf(x.stderr, "magrathea reports service: %v\n", err)
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	s, err := admin.DialSocket(ctx, frontendSocket(socket))
+	if err != nil {
+		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
+	}
+	if args[0] == "off" {
+		if _, err := s.SetGrant(ctx, consent.TypeReporting, nil, false); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(x.stdout, "Off: this device sends no report.")
+		return 0
+	}
+	all, err := s.ListGrants(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	var g *localv1.LocalGrant
+	for _, lg := range all {
+		if lg.GetType() == consent.TypeReporting {
+			g = lg
+		}
+	}
+	if g == nil {
+		return fail(errors.New("no owner requested the reports of this device (magrathea admin reports service)"))
+	}
+	if *hash != "" {
+		if !strings.EqualFold(*hash, hex.EncodeToString(g.GetHash())) {
+			return fail(fmt.Errorf("the hash is not the hash of the current version %d: %x", g.GetVersion(), g.GetHash()))
+		}
+	} else {
+		doc := &apiv1.Document{Id: g.GetDocumentId(), Title: g.GetTitle(), Text: g.GetText(), Version: g.GetVersion(),
+			Hash: g.GetHash()}
+		if err := showDocument(x, doc, true); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(x.stderr, "\nThis device sends the reports of version %d of %q (hash %x)? Type yes: ", g.GetVersion(),
+			cleanLines(g.GetTitle()), g.GetHash()[:8])
+		if !readYes(x) {
+			return fail(errors.New("not on (-hash <h> turns it on without a question)"))
+		}
+	}
+	var list []string
+	if *classes != "" {
+		list = strings.Split(*classes, ",")
+	}
+	if err := s.SetServiceReporting(ctx, g.GetDocumentId(), g.GetHash(), list); err != nil {
+		return fail(err)
+	}
+	fmt.Fprintln(x.stdout, "On: this device sends the reports of this version.")
+	return 0
 }

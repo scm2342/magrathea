@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 )
 
@@ -27,6 +29,7 @@ type reportsView struct {
 	SentErr    string
 	Missing    string // the server nodes that did not answer
 	Statistics bool   // the roles can read the statistics (the server nodes check the version too)
+	Owner      bool   // the request of the reports of a service device
 	Reader     bool   // the roles can read identified values of some class
 	Document   string
 	Windows    []reportBlock
@@ -62,6 +65,28 @@ func (s *Server) reportsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /reports", s.reportsPage)
 	mux.HandleFunc("POST /reports", s.reportsPage)
 	mux.HandleFunc("GET /reports/export", s.reportsExport)
+	mux.HandleFunc("POST /reports/service", s.reportsService)
+}
+
+// reportsService is the request of the reports of a service device (plan 65 §3.5; high, only owners): a change with
+// the review.
+func (s *Server) reportsService(w http.ResponseWriter, r *http.Request) {
+	const back = "/reports"
+	name, on := strings.TrimSpace(r.PostFormValue("device")), r.PostFormValue("on") == "on"
+	var hosts []*apiv1.Device
+	if err := s.do(r, func(ctx context.Context) (err error) { hosts, err = s.b.Hosts(ctx); return err }); err != nil {
+		fail(w, r, back, "The reports of a service device: "+errText(err))
+		return
+	}
+	i := slices.IndexFunc(hosts, func(h *apiv1.Device) bool { return h.GetName() == name && !h.GetServerNode() })
+	if i < 0 {
+		fail(w, r, back, "The reports of a service device: no device "+name)
+		return
+	}
+	s.change(w, r, back, "The reports of the service device "+name+": "+onOff(on),
+		"The device sends the reports only after the local consent of its root (magrathea reports service on). "+
+			"Off: it sends none, and the server nodes delete its identified values.",
+		admin.Op(&raftv1.SetServiceReporting{DeviceId: hosts[i].GetId(), On: on}))
 }
 
 // reportsPage shows the page; a POST reads identified values.
@@ -72,7 +97,7 @@ func (s *Server) reportsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roles := d.Who.GetRoles()
-	v := &reportsView{Statistics: hasAny(roles, "owner", "admin", "viewer"),
+	v := &reportsView{Statistics: hasAny(roles, "owner", "admin", "viewer"), Owner: hasAny(roles, "owner"),
 		Reader: hasAny(roles, "owner", "admin", "viewer", "debugger"), Days: 7, FormSince: "24h"}
 	if r.Method == http.MethodPost && v.Reader {
 		v.Read, v.ReadErr = s.reportsRead(r, v)

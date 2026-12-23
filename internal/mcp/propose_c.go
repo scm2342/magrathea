@@ -79,6 +79,9 @@ func addAreaC(s *mcp.Server, t *tools) {
 		proposeNote, true, t.proposeProposerRevoke)
 	addPropose(s, t, "propose_debug_session_off", "Propose the end of the debug session of a device. (A debug session"+
 		" on is not a tool.)"+proposeNote, false, t.proposeDebugSessionOff)
+	addPropose(s, t, "propose_reports_service_off", "Propose the end of the request of the reports of a service device"+
+		" (plan 65): the device sends no report, and the server nodes delete its identified values. (The request is"+
+		" not a tool.)"+proposeNote, false, t.proposeReportsServiceOff)
 	addPropose(s, t, "propose_debug_allowed_off", "Propose no debug sessions in the network: all sessions end. (On is"+
 		" not a tool.)"+proposeNote, false, t.proposeDebugAllowedOff)
 	addPropose(s, t, "propose_document_put", "Propose a new document (terms, announcement, guest, role, …) or the next"+
@@ -494,6 +497,14 @@ func (t *tools) proposeDebugSessionOff(ctx context.Context, in DeviceInput) ([]*
 		return nil, err
 	}
 	return []*raftv1.Operation{admin.Op(&raftv1.SetDebugSession{DeviceId: d.GetId()})}, nil
+}
+
+func (t *tools) proposeReportsServiceOff(ctx context.Context, in DeviceInput) ([]*raftv1.Operation, error) {
+	d, err := t.b.Device(ctx, in.Device)
+	if err != nil {
+		return nil, err
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.SetServiceReporting{DeviceId: d.GetId()})}, nil
 }
 
 func (t *tools) proposeDebugAllowedOff(context.Context, none) ([]*raftv1.Operation, error) {

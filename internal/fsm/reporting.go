@@ -213,18 +213,22 @@ func DeviceReporting(ctx context.Context, q querier, deviceID string, now int64)
 // end of the grant). A restricted or suspended device keeps its values.
 func ReportingKept(ctx context.Context, q querier, deviceID string, now int64) (*ReportingAcceptance, error) {
 	return deviceReporting(ctx, q, deviceID, now, `SELECT d.network_id, d.owner_user_id FROM devices d
-		JOIN users u ON u.id = d.owner_user_id WHERE d.id = ? AND d.state <> 'revoked'`)
+		LEFT JOIN users u ON u.id = d.owner_user_id WHERE d.id = ? AND d.state <> 'revoked'
+		AND (d.owner_user_id IS NULL OR u.id IS NOT NULL)`)
 }
 
 func deviceReporting(ctx context.Context, q querier, deviceID string, now int64, query string) (*ReportingAcceptance, error) {
 	out := &ReportingAcceptance{}
 	var user sql.NullString
 	err := q.QueryRowContext(ctx, query, deviceID).Scan(&out.NetworkID, &user)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !user.Valid) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !user.Valid {
+		return serviceReporting(ctx, q, out, deviceID, now)
 	}
 	out.UserID = user.String
 	g, err := liveGrantType(ctx, q, out.NetworkID, consent.TypeReporting, out.UserID, deviceID)

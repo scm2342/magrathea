@@ -306,6 +306,8 @@ applies at once or waits for approvals: magrathea admin approvals show):
   reports device [-class c,…] [-since 24h] <device>… | -all
                                       the identified values of the devices (each read is an audit event, and the
                                       users of the devices see it); the classes that the roles permit
+  reports service <device> on|off     request the reports of a service device (high, only owners): it sends them
+                                      after the local consent of its root (magrathea reports service on)
   paths reports [-history 24h] on|off the devices report their paths (high when on; off deletes the reports); the
                                       history: 0 (only the current paths) to 168h
   route list                          the routes to site networks and their gateways
@@ -619,6 +621,7 @@ func adminLeaves() []adminLeaf {
 		{path: "setting clear", setup: settingAdmin},
 		{path: "reports show", setup: noVerb(adminReportsShow)}, // release 0.53 (plan 65 §4)
 		{path: "reports device", setup: noVerb(adminReportsDevice)},
+		{path: "reports service", setup: noVerb(adminReportsService)}, // <device> on|off
 		{path: "debug list", setup: noVerb(debugList)},
 		{path: "debug state", setup: debugQuery},
 		{path: "debug network", setup: debugQuery},

@@ -12,7 +12,8 @@ import (
 var (
 	guiFunctions = map[string]string{
 		"reports show": "Reports: Statistics", "reports device": "Reports: Read the identified values of devices",
-		"debug list": "Debug", "debug state": "Debug: Query", "debug network": "Debug: Query", "debug logs": "Debug: Query",
+		"reports service": "Reports: The reports of a service device",
+		"debug list":      "Debug", "debug state": "Debug: Query", "debug network": "Debug: Query", "debug logs": "Debug: Query",
 		"debug metrics": "Debug: Query", "debug session": "Debug: The debug session of a service device",
 		"debug allowed": "Debug: Settings", "device presence": "Advanced: Cluster",
 		"token create": "Profiles and tokens: Make a join token", "token show": "Changes: the join text after the approval",

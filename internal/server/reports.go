@@ -153,7 +153,11 @@ func (s *Server) takeReport(ctx context.Context, deviceID string, acc *fsm.Repor
 	}
 	taken = true // the sequence number is used: also a failure below counts for the rate
 	if r.GetLevel() == consent.LevelAnonymous {
-		return s.forwardReport(ctx, acc.UserID, r)
+		member := acc.UserID
+		if member == "" { // a service device counts as one member of the group (plan 65 §3.5)
+			member = "device:" + deviceID
+		}
+		return s.forwardReport(ctx, member, r)
 	}
 	return s.storeReport(ctx, deviceID, acc, r, now)
 }
