@@ -461,6 +461,23 @@ message GetStatusResponse {
   // Release 0.52 (questions 534, 535): the routes of Magrathea that overlap a connected network of the underlay of
   // this device, with that network.
   repeated magrathea.api.v1.RouteOverlap route_overlaps = 30;
+  // Release 0.53 (plan 65 §2): the newest tunnels that this device started (the newest first). Only for root, the
+  // user of the agent and the user who joined the host (R-15: a list of whom the user talked to); empty for the other
+  // users of the socket.
+  repeated LocalConnect connects = 31;
+}
+
+// A tunnel that this device started (plan 65 §2, internal/connstat).
+message LocalConnect {
+  int64 time_ms = 1; // the end of the handshake (or the timeout)
+  string peer = 2; // the overlay address of the peer
+  string name = 3; // the name of the peer (a server node: its name)
+  int64 duration_ms = 4; // from the start of the handshake until the tunnel carried traffic
+  string path = 5; // direct, relay or timeout
+  string remote = 6; // the underlay address that answered (of the relay for relay)
+  uint32 tries = 7; // the handshake messages that this device sent
+  bool old_address = 8; // direct, but not from the first addresses that Nebula tried
+  string cause = 9; // packet (an application waited), nebula, or network (after a change of the network)
 }
 
 message SetConnectedRequest {

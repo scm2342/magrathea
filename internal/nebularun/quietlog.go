@@ -8,15 +8,25 @@ import (
 	"syscall"
 
 	"github.com/slackhq/nebula/logging"
+
+	"github.com/scm2342/magrathea/internal/connstat"
 )
 
 // newLogger is the logger of Nebula with one change (the field test of 2026-12-08, question 421): a handshake that
 // fails at once with "network is unreachable" (an IPv6 address of a peer on a network without IPv6) is logged at the
 // level debug, not as an error. It is normal there, and the errors hid the real errors in the log. The level and the
 // format of the configuration (logging.ApplyConfig) still apply.
-func newLogger(w io.Writer) *slog.Logger {
+func newLogger(w io.Writer) *slog.Logger { return newRecordedLogger(w, nil) }
+
+// newRecordedLogger is newLogger with the recorder of the new tunnels (plan 65 §2) before the handler of Nebula; nil:
+// none. The settings of logging.ApplyConfig still go to the root handler.
+func newRecordedLogger(w io.Writer, rec *connstat.Recorder) *slog.Logger {
 	root := logging.NewHandler(w)
-	return slog.New(quietHandler{Handler: root, root: root})
+	var h slog.Handler = root
+	if rec != nil {
+		h = rec.Handler(root)
+	}
+	return slog.New(quietHandler{Handler: h, root: root})
 }
 
 // quietHandler wraps the handler of Nebula (with its attributes) and keeps the root for the settings.

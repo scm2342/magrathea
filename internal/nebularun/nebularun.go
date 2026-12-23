@@ -13,10 +13,12 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/dpapi"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/hostdns"
@@ -86,7 +88,13 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	}
 
 	out, tee := logOutput(os.Stdout)
-	l := newLogger(out)
+	// Plan 65 §2: the new tunnels of this host, in a file of the runtime folder for the agent (none without one).
+	connects := runtimePath(connstat.FileName)
+	var rec *connstat.Recorder
+	if connects != "" {
+		rec = connstat.New(connstat.Options{LocalAddrs: localAddrs})
+	}
+	l := newRecordedLogger(out, rec)
 	c := config.NewC(l)
 	if err := c.Load(configPath); err != nil {
 		fmt.Fprintf(os.Stderr, "magrathea nebula: load config: %v\n", err)
@@ -170,6 +178,9 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	if tee != nil {
 		go tee.Run(ctrl.Context()) // question 535: the lines for the scope logs of the debug mode
 	}
+	if rec != nil {
+		go rec.Run(ctrl.Context(), connects)
+	}
 	go ctrl.ShutdownBlock()
 	go func() { // Windows: the service stops its Nebula child through the standard input (svcstop)
 		select {
@@ -202,6 +213,21 @@ func logOutput(stdout io.Writer) (io.Writer, *nebulalog.Tee) {
 	}
 	tee := nebulalog.NewTee(path)
 	return io.MultiWriter(stdout, tee), tee
+}
+
+// localAddrs are the addresses of the interfaces of the host: a change between two handshakes is a change of the
+// network (connstat.CauseNetwork).
+func localAddrs() []string {
+	as, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(as))
+	for _, a := range as {
+		out = append(out, a.String())
+	}
+	slices.Sort(out)
+	return out
 }
 
 func flushTee(tee *nebulalog.Tee) {

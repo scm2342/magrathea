@@ -6,12 +6,14 @@ import (
 	"errors"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/gateway"
@@ -113,7 +115,41 @@ func (l *localService) GetStatus(ctx context.Context, _ *connect.Request[localv1
 	if _, err := peer(ctx); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(l.a.withSwitchRight(ctx, l.a.Status())), nil
+	st := l.a.withSwitchRight(ctx, l.a.Status())
+	if c, ok := ctx.Value(callerKey{}).(caller); ok && (l.a.privileged(c.localUser) || l.a.joinedBy(c.localUser)) {
+		st.Connects = l.a.connects()
+	}
+	return connect.NewResponse(st), nil
+}
+
+// connects are the new tunnels of this host from the file of magrathea nebula (plan 65 §2; none without the file).
+// A server node is shown with its name, not its ID.
+func (a *Agent) connects() []*localv1.LocalConnect {
+	if a.opt.NebulaRunDir == "" {
+		return nil
+	}
+	cs, _, err := connstat.ReadFile(filepath.Join(a.opt.NebulaRunDir, connstat.FileName))
+	if err != nil {
+		return nil
+	}
+	nodes := map[string]string{}
+	a.mu.RLock()
+	if a.chain != nil {
+		for _, n := range a.chain.Current().GetNodes() {
+			nodes[n.GetId()] = n.GetName()
+		}
+	}
+	a.mu.RUnlock()
+	out := make([]*localv1.LocalConnect, 0, len(cs))
+	for _, c := range cs {
+		name := c.Name
+		if nodes[name] != "" {
+			name = nodes[name]
+		}
+		out = append(out, &localv1.LocalConnect{TimeMs: c.TimeMs, Peer: c.Peer, Name: name, DurationMs: c.DurationMs,
+			Path: c.Path, Remote: c.Remote, Tries: uint32(max(c.Tries, 0)), OldAddress: c.OldAddress, Cause: c.Cause})
+	}
+	return out
 }
 
 // noteUpdate records whether the server nodes refused a renewal because this agent lacks an enabled device feature
