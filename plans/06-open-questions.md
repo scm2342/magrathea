@@ -2133,3 +2133,32 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      `network` and `metrics` of the debug mode, ADR-0022) first, in one release; level 3 (the time of the handshake in
      the live path report of ADR-0056) only when the data shows the need, with a new ADR. A third consent model makes
      the privacy page and the threat model longer for little gain.
+
+548. ~~Required diagnosis data of user devices: push, pull or both~~ (IDEA-0058, 47, ADR-0077): **Decision (2026-12-23,
+     the owner):** both. A new grant `reporting` for the classes that the device sends on a schedule (push), and the
+     `debug-grant` for the debug sessions (pull). An admin can make each of them required: a missing acceptance starts
+     the gate of 47 §4.4 (notice, grace period, restricted). The requirement can be temporary (an end) or permanent.
+     This changes ADR-0077 (a debug grant does not gate): a new ADR.
+549. ~~The data classes that an admin can require~~ (IDEA-0058): `health` (no peers), `services` (the time and the path
+     to the services of the network and to the server nodes), `peers-anonymous` (the time to user devices, only their
+     kind), `peers` (each peer with its name). **Decision (2026-12-23, the owner):** all classes; the admin selects
+     them. The generated text of the document names each class; `peers` has a higher risk class (only owners approve)
+     and a shorter maximum retention.
+550. ~~The transparency of the reads of pushed data~~ (IDEA-0058, ADR-0014): **Decision (2026-12-23, the owner):** each
+     user always sees the reads of the data of the own devices (the audit events) in the frontends; a setting of the
+     user adds a notification on the device. The text tells that the server sends the notification (ADR-0014): it is
+     not a guarantee. In a debug session (pull) the device sees each query itself.
+551. ~~Who reads the required data~~ (IDEA-0058): **Decision (2026-12-23, the owner):** the reader depends on the class
+     and on the attribution of the data:
+     - each class has two levels of attribution: `anonymous` (only aggregates over the network, no names of devices or
+       users, at least the minimum group size) and `identified` (the values of one device and its user, also a group
+       of 1). The document names the class and the level of each item; its generated text tells the user which data
+       an admin can see for the own device;
+     - aggregates: owners and admins; viewers only when a setting of the network permits it (default off, ADR-0002;
+       a technical default of the agent). Aggregates of `peers` only for owners and admins;
+     - `identified` data: the role `debugger`; also admins for `health` and `services`;
+     - the user always sees all data of the own devices;
+     - MCP: the rules of the role of the user of the session, and a flag in the grant (default no), as `debug-grant`;
+     - the minimum group size of an aggregate: default 5; an admin can make it larger, not smaller (a technical
+       default of the agent). A smaller group shows no aggregate;
+     - the retention: each class has a maximum, the admin sets the value (the values are open).
