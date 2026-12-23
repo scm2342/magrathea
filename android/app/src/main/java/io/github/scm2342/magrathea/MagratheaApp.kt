@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.scm2342.magrathea.mobile.Core
+import io.github.scm2342.magrathea.mobile.Mobile
 import java.io.File
 
 /** The process of the app: one Go core (plan 08: the VpnService and the UI share it). */
@@ -42,6 +43,8 @@ class MagratheaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Go on Android has no local time zone: without the zone of the phone, the texts of the core show UTC.
+        runCatching { Mobile.setTimeZone(java.util.TimeZone.getDefault().id) }
         core = Core(File(filesDir, "magrathea").path, KeystorePlatform(this) { vpn?.rebuild() })
         val (known, alwaysOn, block) = killSwitch
         if (known) core.setKillSwitch(alwaysOn, block) // release 0.35: the last read, until the VPN runs

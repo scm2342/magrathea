@@ -42,6 +42,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - `release all` checks the section `## <version>` of `CHANGELOG.md` before the tag. `release publish` takes the notes
   from the file of the variable `RELEASE_NOTES` when it is set (the tag v0.52.0 has the heading
   "Unreleased (0.52.0)"). The notes of a large `CHANGELOG.md` no longer stop `release publish` with exit 141.
+- Android: the texts of the Go core (for example the end of a debug session, the deadline of a document) show the
+  local time of the phone, not UTC.
 
 ## 0.52.1
 
