@@ -254,6 +254,9 @@ func (a *Agent) acceptReporting(ctx context.Context, doc *apiv1.Document, hash [
 		cp.NarrowedMs = now
 	}
 	a.mu.Lock()
+	if old := a.state.Reporting; old != nil && old.DocumentID == cp.DocumentID {
+		cp.Seq = old.Seq // S-490: the server nodes refuse a sequence number that is not newer
+	}
 	a.state.Reporting = cp
 	a.mu.Unlock()
 	a.log.Info("reporting: the grant is accepted on this device", "document", doc.GetId(), "version", doc.GetVersion(),

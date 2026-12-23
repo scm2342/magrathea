@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -16,6 +17,12 @@ import (
 // reportingDoc is a reporting grant of the network net_1 with the limits g and a valid hash.
 func reportingDoc(t *testing.T, g *signv1.ReportingGrant) *apiv1.Document {
 	t.Helper()
+	return reportingDocOf(t, "net_1", g)
+}
+
+// reportingDocOf is reportingDoc in the network networkID.
+func reportingDocOf(t *testing.T, networkID string, g *signv1.ReportingGrant) *apiv1.Document {
+	t.Helper()
 	n, err := consent.NormalizeReporting(g)
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +30,7 @@ func reportingDoc(t *testing.T, g *signv1.ReportingGrant) *apiv1.Document {
 	d := &apiv1.Document{Id: "doc_r", Type: consent.TypeReporting, Kind: consent.KindGrant, Title: "Diagnosis",
 		Target: n.GetTarget(), Version: 1, Generator: consent.ReportingGenerator, Reporting: n,
 		Text: consent.ReportingGrantText("", n)}
-	d.Hash = consent.DocumentHash("net_1", d)
+	d.Hash = consent.DocumentHash(networkID, d)
 	return d
 }
 
@@ -210,5 +217,35 @@ func TestReportReadsStatus(t *testing.T) {
 	now = now.Add(2 * time.Hour)
 	if r := a.currentReportReads(); len(r) != 1 || r[0].GetClasses()[0] != "health" {
 		t.Errorf("after 25 hours: %v", r)
+	}
+}
+
+// TestAcceptReportingKeepsSeq (S-490, SR-2026-12-23): when the user accepts a new version of the reporting grant, the
+// sequence number of the copy stays: the server nodes refuse a report with a sequence number that is not newer.
+func TestAcceptReportingKeepsSeq(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a := newAgent(dir, nil)
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	a.grantSend = func(context.Context, *signv1.Signed) error { return nil }
+	net := a.chain.Current().GetNetworkId()
+	d := reportingDocOf(t, net, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassHealth}}})
+	setCopy(a, &ReportingCopy{DocumentID: d.GetId(), Hash: d.GetHash(), AcceptedMs: 5, UserID: "usr_1", Seq: 7})
+	wider := reportingDocOf(t, net, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassHealth}},
+		Mcp: true})
+	if err := a.acceptReporting(ctx, wider, wider.GetHash(), "usr_1", false); err != nil {
+		t.Fatal(err)
+	}
+	a.mu.RLock()
+	cp := a.state.Reporting
+	a.mu.RUnlock()
+	if cp == nil || cp.Hash == nil || string(cp.Hash) != string(wider.GetHash()) || cp.Seq != 7 {
+		t.Fatalf("the new copy: %+v, want the new version with the sequence number 7", cp)
 	}
 }

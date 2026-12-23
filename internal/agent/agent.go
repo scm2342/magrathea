@@ -219,6 +219,7 @@ type Agent struct {
 	keysErr          error                   // ADR-0062: the credentials of the unit can not be read
 	oldVoters        sync.Map                // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
 	testTargets      func([]target) []target // tests: changes the targets
+	grantSend        func(context.Context, *signv1.Signed) error // tests: sends a grant record; nil: a node
 	serviceReqMu     sync.Mutex              // one request of a service at a time (services_local.go)
 	serviceReqMs     int64                   // the time of the last request of a service (later than each earlier one)
 	// unixCheck checks the directories of a unix socket backend (nil: devservice.CheckUnixDirs; tests set it).

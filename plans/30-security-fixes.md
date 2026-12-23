@@ -3365,9 +3365,10 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   Done: `ownerOperation` covers `SetDocumentRequired` on of the reporting grant and `EnforceDocument` of the debug grant
   and the reporting grant (`ownersGrantDocument`); `PutDocument` with `required` of a debug grant that is not required
   is critical. Tests: `TestReportingGrant`, `TestDebugGrant` (failed before the fix).
-- [ ] S-490 (medium, P-A; B-01): a new accepted version starts the sequence number of the reports at 0; the nodes
+- [x] S-490 (medium, P-A; B-01): a new accepted version starts the sequence number of the reports at 0; the nodes
   refuse the reports until the number passes the old one (and alert "missing"). Fix: the new copy keeps the number.
   Tests: `acceptReporting` after a copy.
+  Done: the new copy keeps the sequence number of the old copy of the same document (TestAcceptReportingKeepsSeq).
 - [ ] S-491 (medium, P-AUTHZ, A4 with the device; B-02): under a grant without the end by the user, `magrathea debug
   on` replaces the session of the admin. Fix: the agent refuses `debug on` as `debug off` while such a session is
   open. Tests: the agent test of `debug off`, with `on`.

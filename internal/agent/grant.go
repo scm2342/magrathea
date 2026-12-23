@@ -466,6 +466,9 @@ func (a *Agent) recordGrant(ctx context.Context, docID string, hash []byte, user
 
 // sendGrantRecord sends a signed acceptance or withdrawal to a node (RECORD_GRANT).
 func (a *Agent) sendGrantRecord(ctx context.Context, signed *signv1.Signed) error {
+	if a.grantSend != nil {
+		return a.grantSend(ctx, signed)
+	}
 	c := a.newClient()
 	return c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		_, err := s.RecordGrant(ctx, connect.NewRequest(&apiv1.RecordGrantRequest{Acceptance: signed}))
