@@ -2182,3 +2182,18 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 557. ~~Service devices~~ (47 §6.1, S-37): **Decision (2026-12-23, the owner):** the admin turns the reports on without a
      consent, as `debug service on`. The device feature gates a required `reporting` document, as in 47 (old
      agents). `doc/privacy.md` and the threat model (39) get a section on the data that an admin can require.
+558. ~~The findings R-01, R-02, R-06 and R-09 of the security review of plan 65~~ (65 §11): **Decision (2026-12-23, the
+     owner):** the recommendations: R-01, a session under a required grant, or a grant without an end or without the
+     end by the user, needs a session record signed by the voters (ADR-0052), and its start is critical; R-06, the
+     withdrawal of a required grant ends the session locally and restricts the device at once, without a grace period;
+     R-09, `peers` aligns with the live paths of ADR-0056 (the same readers, only the level `identified`, a notice to
+     each user of the network); R-02, the minimum group size counts users, applies to each cell, fixed populations and
+     fixed windows, no filters, each read of an aggregate in the audit log. The other findings: technical defaults of
+     the agent in plan 65 (the storage outside Raft, no reports in the backups, all settings in the hash, the version
+     of the data, the deletion rules, a maximum report size of 64 KiB, default 16 KiB).
+559. The limits of a permanent debug session (65 §5, §8; R-05, R-18): a session without an end, or without the end by
+     the user, is a permanent view into the device. **Recommendation:** (a) only on devices with a permanent indicator
+     (Android: the VPN notification; the desktops: the tray or the banner of the frontends; a device feature); (b) the
+     publication of such a grant is critical and gives a notice to each user of the target at once, not only at the
+     acceptance; (c) the scope `logs` only in sessions with an end; a session without an end has at most `state`,
+     `network` and `metrics`.
