@@ -571,6 +571,7 @@ type waitingDoc struct {
 	required       bool
 	deadline       int64 // the end of the grace period (required documents)
 	overdue        bool  // the deadline passed at now
+	withdrawn      bool  // the user or the device withdrew the required version (question 564: overdue at once)
 	acceptedMs     int64 // all: the time of the acceptance of the current version (0: not accepted)
 }
 
@@ -578,6 +579,16 @@ type waitingDoc struct {
 func anyOverdue(ws []waitingDoc) bool {
 	for _, w := range ws {
 		if w.required && w.overdue {
+			return true
+		}
+	}
+	return false
+}
+
+// anyWithdrawn reports whether the required version of a document is withdrawn.
+func anyWithdrawn(ws []waitingDoc) bool {
+	for _, w := range ws {
+		if w.required && w.withdrawn {
 			return true
 		}
 	}
@@ -690,7 +701,7 @@ func userDocuments(ctx context.Context, q querier, networkID, userID, deviceID s
 			w.deadline = max(d.published, created) + d.grace
 			switch {
 			case err == nil && action == "withdraw": // the user withdrew: no grace period (plan 47 §4.5)
-				w.deadline = min(w.deadline, at)
+				w.deadline, w.withdrawn = min(w.deadline, at), true
 			case expired: // an acceptance that ended (its end was known)
 				w.deadline = min(w.deadline, at+d.valid)
 			}
@@ -741,12 +752,18 @@ func consentGate(ctx context.Context, a *apply, networkID string, now int64) err
 	if err != nil {
 		return err
 	}
+	// Question 564 (the gate check/grant-required): a withdrawal is overdue at once, also at a step with an earlier
+	// time (the hour of its statement, S-123).
+	atOnce, err := gateOpen(ctx, a, featureGrantRequired)
+	if err != nil {
+		return err
+	}
 	for _, d := range devs {
 		w, err := waiting(ctx, tx, d, now)
 		if err != nil {
 			return err
 		}
-		if anyOverdue(w) {
+		if anyOverdue(w) || (atOnce && anyWithdrawn(w)) {
 			var res sql.Result
 			res, err = tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = ? WHERE id = ? AND consent_restricted_ms IS NULL`,
 				now, d)

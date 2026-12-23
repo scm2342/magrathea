@@ -511,8 +511,10 @@ func debugWaiting(ctx context.Context, q querier, networkID, userID, deviceID st
 	if required {
 		// S-218: the grace period counts from the requirement, the publication of the version, or the new device.
 		w.deadline = max(published, requiredMs, created) + grace
-		if err == nil && action == "withdraw" { // question 564: no grace period after a withdrawal
-			w.deadline = min(w.deadline, at)
+		// Question 564: no grace period after a withdrawal of the required version; a withdrawal before the
+		// requirement or of an older version keeps it.
+		if err == nil && action == "withdraw" && version == g.version && at >= requiredMs {
+			w.deadline, w.withdrawn = min(w.deadline, at), true
 		}
 		if enforced.Valid { // "enforce now"
 			w.deadline = min(w.deadline, enforced.Int64)
@@ -530,12 +532,18 @@ func gateDevice(ctx context.Context, a *apply, deviceID string, now int64) error
 	if err != nil {
 		return err
 	}
-	if !anyOverdue(w) {
+	open, err := gateOpen(ctx, a, featureGrantRequired)
+	if err != nil {
+		return err
+	}
+	// A withdrawal is overdue at once, also when the clock of the device is ahead of the clock of the server (its
+	// time is the deadline); before the gate, as the older releases: at the deadline.
+	if !anyOverdue(w) && (!open || !anyWithdrawn(w)) {
 		_, err := a.tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = NULL WHERE id = ?`, deviceID)
 		return err
 	}
-	if open, err := gateOpen(ctx, a, featureGrantRequired); err != nil || !open {
-		return err
+	if !open {
+		return nil
 	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = ? WHERE id = ? AND state = 'active'
 		AND consent_restricted_ms IS NULL`, now, deviceID)

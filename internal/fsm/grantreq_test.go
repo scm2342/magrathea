@@ -35,6 +35,30 @@ func TestRequiredDebugGrant(t *testing.T) {
 			"release 0.53")
 	})
 
+	// In the grace period, also when the clock of the device is ahead of the clock of the server (the VM test
+	// debug-mode found it): the withdrawal restricts at once.
+	t.Run("withdrawal in the grace period", func(t *testing.T) {
+		n := newAdminNet(t)
+		n.enableAll()
+		bob := n.addUser("bob")
+		mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnableDeviceFeature{Feature: DeviceFeatureDebugGrant}), nil)))
+		id := newID(t, ids.Document, n.f.now)
+		mustApply(t, n.apply(n.changeSet(n.owner, put(id, limits(), true), nil)))
+		d, _ := DocumentByHash(ctx, n.db, id, nil)
+		n.now += 1000
+		mustApply(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, 0)))
+		n.now += 1000
+		mustApply(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "withdraw", n.now+60_000, 0)))
+		if !n.restricted(bob.device) {
+			t.Fatal("not restricted at once after the withdrawal")
+		}
+		// A step has the time of the hour of its statement (S-123), before the withdrawal: it keeps the restriction.
+		mustApply(t, n.apply(n.consentStep(n.now-n.now%hour)))
+		if !n.restricted(bob.device) {
+			t.Fatal("a step before the time of the withdrawal ended the restriction")
+		}
+	})
+
 	n := newAdminNet(t)
 	n.enableAll()
 	bob := n.addUser("bob")
@@ -59,6 +83,11 @@ func TestRequiredDebugGrant(t *testing.T) {
 	}
 	_ = tx.Rollback()
 
+	// A withdrawal before the requirement does not end the grace period (the VM test debug-mode found it).
+	d0, _ := DocumentByHash(ctx, n.db, id, nil)
+	mustApply(t, n.apply(n.grant(bob, bob.key, id, d0.GetHash(), "accept", n.now, 0)))
+	n.now += 1000
+	mustApply(t, n.apply(n.grant(bob, bob.key, id, d0.GetHash(), "withdraw", n.now, 0)))
 	// The requirement: the grace period counts from now (S-218), for each device.
 	n.now += 48 * hour
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDocumentRequired{DocumentId: id, Required: true,
@@ -67,6 +96,10 @@ func TestRequiredDebugGrant(t *testing.T) {
 	if err != nil || len(ws) != 1 || ws[0].typ != consent.TypeDebugGrant || !ws[0].required || ws[0].overdue ||
 		ws[0].deadline != n.now+24*hour {
 		t.Fatalf("waiting: %+v %v", ws, err)
+	}
+	// The bundle of the device (the time of the last step of the gate) has it.
+	if wd, err := WaitingDocuments(ctx, n.db, bob.device); err != nil || len(wd) != 1 || wd[0].GetDeadlineMs() == 0 {
+		t.Fatalf("the waiting documents of the bundle: %v %v", wd, err)
 	}
 	step := n.now - n.now%hour + hour
 	mustApply(t, n.apply(n.consentStep(step)))
@@ -154,12 +187,13 @@ func TestWithdrawalRestrictsAtOnce(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnableDeviceFeature{Feature: DeviceFeatureConsent}), nil)))
 	id := newID(t, ids.Document, n.f.now)
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: DocumentTypeTerms,
-		Title: "Terms", Text: "Be nice.", Target: "network", Required: true}), nil)))
+		Title: "Terms", Text: "Be nice.", Target: "network", Required: true, GraceMs: 86400_000}), nil)))
 	d, _ := DocumentByHash(ctx, n.db, id, nil)
 	n.now += 1000
 	mustApply(t, n.apply(n.consent(bob, id, d.GetHash(), "accept", n.now, nil)))
 	n.now += 1000
-	mustApply(t, n.apply(n.consent(bob, id, d.GetHash(), "withdraw", n.now, nil)))
+	// In the grace period, with the clock of the device ahead of the clock of the server.
+	mustApply(t, n.apply(n.consent(bob, id, d.GetHash(), "withdraw", n.now+60_000, nil)))
 	if !n.restricted(bob.device) {
 		t.Fatal("not restricted at once after the withdrawal")
 	}
