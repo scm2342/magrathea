@@ -82,5 +82,9 @@ no round-trip time: a later step can measure them (§3).
 - Visibility: as presence: `owner`, `admin` and `viewer` see all paths; each user sees the own devices.
 - History: configurable; the default is the current state only; an owner or an admin can set up to 7 days (risk
   high).
+- The reporting grant (plan 65, release 0.53) uses the path reports: its class `peers` needs them on, with a history
+  of at least the retention of `peers` (7 days at most). While a version of the grant has `peers`, the path reports
+  can not go off and the history can not be shorter. `peers` has the readers of this plan (`owner`, `admin`,
+  `viewer`); each user sees the own reads (plan 65 §4).
 - Order: all three levels in one release (web GUI, TUI for the text parts, CLI, MCP): 0.25, after the security fixes
   (question 227). The Android app and the desktop app (IDEA-0017) later. Phase 8 comes after release 0.25.

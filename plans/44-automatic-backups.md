@@ -19,6 +19,9 @@ Status of the plan: the design. The owner decided its questions (plan 06, questi
 - An admin can check a backup file without the age key (the key stays offline).
 - No change of ADR-0050: the backup has no credential key and no keys of the nodes. The backup of the root key stays
   manual and offline.
+- The reports of the devices (plan 65, release 0.53): the backup has the replicated state, thus the closed windows of
+  the statistics (`report_windows`) and the read tickets, but not the identified values: they are in the local store
+  of each node. A restore thus gives no identified values back (their retention is at most 90 days).
 
 ## 2. What exists (release 0.34)
 

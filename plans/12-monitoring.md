@@ -20,6 +20,10 @@ Admins can start one command on their workstation. This command shows the teleme
 - **Clients are not monitored centrally by default.** The telemetry of user devices is available only through the
   debug mode (ADR-0022). Service devices can export telemetry if their profile permits it: OTLP to the
   endpoints of the network, and optionally `/metrics` on the Nebula IP for the group `mg:monitoring`.
+- **The reports of the devices** (plan 65, ADR-0096) are not telemetry of the monitoring: they go to the state and
+  the stores of the server nodes, not to the metrics. The role `monitor` reads no reports and no statistics of them
+  (R-15). No metric has a label of a device or of a user from a report; the metric of the reports is the
+  counter `magrathea_device_reports_total` (without a device label).
 
 ## Signals
 

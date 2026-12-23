@@ -240,6 +240,24 @@ SignedSession { body, signature [ node key, "session" ] }
 - **Logout** (`SessionRevocation`, purpose `logout`, signed by the device): the leader adds the time
   (`RevokeSession`).
 
+## Reports and sessions of an admin (65, ADR-0096)
+
+```
+DeviceReport { version_hash, seq, level (identified | anonymous), health, services[], peer_kinds, peers[] }
+AdminSessionStatement { version, network_fingerprint, manifest_version, device_id, start_ms, until_ms, scopes[],
+                        mcp, grant_hash, time_ms }   signed by the voters, purpose "admin-session"
+```
+
+- The agent sends its reports in the long-poll (`WatchConfigRequest.reports`), only after the node set `reports` in
+  its response. The request signature of the device covers them. A report has no free text: only numbers,
+  enumerations and IDs. The node checks each report against the version that the device accepted (`version_hash`).
+- The node commands `REPORT_WINDOW` (67) and `REPORT_READ` (68) carry the closed windows of the statistics and the
+  read tickets. The identified values stay in the local store of each node; the client asks each node with the
+  ticket (`GetDeviceReports`).
+- `AdminSessionStatement`: more than half of the voters sign it (cluster ALPN `magrathea-adminsess/1`), each hour
+  again; `until_ms` is the largest int64 for a session without an end. The agent answers in a session of an admin
+  under a debug grant of the generator version 3 only with a statement of at most 3 hours.
+
 ## Key rotation (02)
 
 `RotateDeviceKeys { device_id, key_epoch, new_nebula_pubkey, new_signing_pubkey, time }`, signed by the **old**

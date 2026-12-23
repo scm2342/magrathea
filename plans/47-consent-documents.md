@@ -56,6 +56,7 @@ Not goals:
 | grant | `debug-grant` | device | the admin (the limits); Magrathea (the text of the limits) | no debug session without the user (as today) | 6.1 |
 | grant | `carrier` | device | Magrathea | the device is not a gateway or an exit node | 6.2 |
 | grant | `locked-settings` | device | Magrathea | the gate; the locks of a new version wait | 6.3 |
+| grant | `reporting` | device | the admin (the classes and the settings); Magrathea (the text) | the gate when required; else the device sends no report | 6.4, plan 65 §3 |
 | attestation | `role` | role holder | the admin | the role lapses (§7.1) | 7.1 |
 | attestation | `access-review` | an owner | Magrathea (the list of the role holders) | the roles that nobody confirmed lapse | 7.2 |
 | attestation | `break-glass` | an owner | the admin; the reason from the owner | no break-glass approval without the reason | 7.3 |
@@ -117,6 +118,8 @@ Not goals:
 | `SetDocumentRequired` on, or a shorter grace period | high |
 | `SetDocumentRequired` off, `RetireDocument` of a required document | high |
 | a document of the kind `grant` of the type `debug-grant` (each operation) | high, only owners approve (§6.1) |
+| a debug grant of the generator version 3 with a session without an end or without the end by the user | critical, only owners approve (plan 65 §5) |
+| a document of the type `reporting` (each operation); a version that is wider in one setting | high, only owners; critical (plan 65 §3.3) |
 | an attestation of the types `role`, `access-review`, `break-glass` and `device-approval`: on | high |
 | the same: off, or a longer period | critical, only owners approve |
 | "enforce now" (§4.4) | critical |
@@ -208,7 +211,10 @@ Not goals:
   and the frontend shows it before the withdrawal. The results:
   - a required acknowledgement: the device is restricted at once (no grace period: the user selected it; plan 65 §6,
     question 564, with the gate `check/grant-required`; before it, at the next step);
+  - a required grant (`debug-grant`, `reporting`; plan 65 §6): the same, the device is restricted at once;
   - a debug grant: the agent ends the session and refuses the queries at once, locally (§6.1);
+  - a reporting grant: the device sends no report from then on, and the server nodes delete its stored values (plan
+    65 §4.1);
   - a carrier grant: the agent stops the gateway or the exit node at once (§6.2);
   - a role attestation: the role lapses at once (§7.1). The last active owner can not withdraw.
 - An admin can not withdraw an acceptance for a user. An admin can retire the document.
@@ -313,6 +319,12 @@ password of the user, as `forget`; ADR-0069); on Android the lock of the phone, 
 - **The debuggers.** The queries stay as in release 0.17: the role `debugger`, the audit event of each query, the
   answer of at most 256 KiB, the data read-only, never keys, tokens, traffic or remote commands (ADR-0022).
 - **Who approves the grant document.** Only owners (§3.5): else one admin writes the limits and then uses them.
+- **The new limits (plan 65 §5, ADR-0096; the generator version 3).** The network can require the grant. The end by
+  the user is a setting (default yes); the longest session can be "no end"; the end of the grant is a date or none;
+  the pause applies only when the user can end a session. Each session of an admin under the version 3 needs a
+  statement of the voters (the purpose `admin-session`); the agent answers only while it has a statement of at most 3
+  hours. The agent takes the end of the grant only from the hashed limits. The notice of a long session repeats each
+  day, and 14 days before the end of the grant the device shows the end.
 - **Service devices** keep `debug service on [-scope] [-for]` (S-37). A later change can make it a local grant; not
   in this plan.
 
@@ -343,6 +355,9 @@ password of the user, as `forget`; ADR-0069); on Android the lock of the phone, 
 - The withdrawal: the locks do not apply, and the device is restricted at the next step.
 
 ### 6.4 Later grants
+
+The reporting grant (`reporting`, plan 65 §3, ADR-0096) is the first later grant: the devices send the classes of the
+grant to the server nodes on a schedule. The design is in plan 65.
 
 The posture data (if Magrathea collects more of it), a remote "Forget network" and the automatic update of the
 agent can use the same mechanism. Each is a new type with its own design; not in this plan.
@@ -502,11 +517,12 @@ different result during a rolling update:
 | `check/carrier-grant`, `check/locked-grant` | the grants of §6.2 and §6.3 |
 | `check/role-attestation`, `check/access-review` | §7.1 and §7.2 (the pending and lapsed roles in `require` and in the four-eyes count) |
 | `check/break-glass-reason`, `check/approval-attestation`, `check/backup-key` | §7.3 to §7.5 |
+| `check/grant-required`, `check/reporting`, `check/admin-session` | plan 65 (release 0.53): a required grant and the withdrawal at once, the reporting grant, the statement of the voters for a session of an admin |
 
 - **Device features** (plan 23): `device/consent` (the agent shows documents and records acceptances),
-  `device/debug-grant`, `device/carrier-grant` and `device/locked-grant`. A document can be required only when the
-  device feature that shows it is `enabled` (else an old agent is restricted without a notice). A user document needs
-  `device/consent`; the user can accept on each device of the user that has it.
+  `device/debug-grant`, `device/carrier-grant`, `device/locked-grant` and `device/reporting` (plan 65). A document can
+  be required only when the device feature that shows it is `enabled` (else an old agent is restricted without a
+  notice). A user document needs `device/consent`; the user can accept on each device of the user that has it.
 - A migration adds the tables of the documents, the versions and the records, the field of the restriction of a
   device, and the state of a role.
 - A network without required documents does not change: the gate counts nothing.

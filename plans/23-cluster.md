@@ -147,6 +147,12 @@ device features do this, with a quota, a notice and a grace period. Technical de
   for its newest manifest and the current hour; else it signs the statement and asks the other voters for their
   signatures (ALPN `magrathea-fresh/1`, 16). A new manifest thus gets its statement within some minutes. A
   non-voter collects them too; its own signature does not count.
+- **Sessions of an admin** (release 0.53, plan 65 §5, ADR-0096): each hour, the node that has the long-poll of a
+  device in a session of an admin under a debug grant of the generator version 3 asks the voters for an
+  `AdminSessionStatement` (ALPN `magrathea-adminsess/1`, 16). A voter signs it only for the session in its own state.
+  The agent answers only while it has a statement of more than half of the voters, at most 3 hours old. The gates:
+  `check/admin-session`, `check/grant-required`, `check/reporting`, the node commands `REPORT_WINDOW` (`cmd/67/1`) and
+  `REPORT_READ` (`cmd/68/1`), the device features `device/reporting` and `device/debug-grant` (the new generator).
 - The steps of the release are below; each step has its plan details in this document when it starts.
 
 ## Steps of 0.6

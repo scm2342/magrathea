@@ -32,6 +32,22 @@ the network. A device sends data only to its network:
 
 What the admins of a network can see and can not see: refer to [Security and privacy for users](user/security.md).
 
+## The data that an admin can require
+
+The admins of a network can require consent documents, and two of them send more data:
+
+- The **reporting grant**: the devices send the health of the device and the times until new tunnels carried traffic
+  to the server nodes of the network on a schedule. The text names each class, each field, the level (`identified`
+  or `anonymous`), the retention, the readers and the minimum group size. A device sends nothing before it accepted
+  the grant. You see what your device sent (`magrathea reports sent`), who read the identified values
+  (`magrathea reports reads`) and who can read them now ([Documents](user/documents.md#the-reporting-grant)).
+- The **debug grant**: an admin can start a debug session on the device in the limits of the grant. The device shows
+  each session ([Documents](user/documents.md#the-debug-grant)).
+
+When the network requires a grant, a device that does not accept it is restricted after the grace period. The data
+goes only to the server nodes of the network, not to the project. A reader can read the data through an AI tool (an
+MCP session) when the version of the grant permits it: the data then goes to the provider of that tool.
+
 ## Other services, only when an admin sets them
 
 The admins of a network can connect it to other services. Each service then gets the data of its function:
@@ -39,7 +55,9 @@ The admins of a network can connect it to other services. Each service then gets
 - an identity provider (OIDC, SCIM): the logins and the accounts of the users;
 - a certificate authority (ACME, for example Let's Encrypt, in the TLS mode `acme` of the edge): the names of the
   edge;
-- the targets of the automatic backups, webhooks, a log or metrics collector (OpenTelemetry, syslog).
+- the targets of the automatic backups, webhooks, a log or metrics collector (OpenTelemetry, syslog);
+- the provider of an AI tool (an MCP session, `magrathea mcp`): the data that the tools of the session read, for
+  example the devices, the audit log or the reports that a version of the reporting grant permits for MCP.
 
 ## The Android app
 

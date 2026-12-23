@@ -235,7 +235,13 @@ of the client.
 - MCP tools: `debug_list_clients`, `debug_get_state`, `debug_get_network`, `debug_get_logs`,
   `debug_get_metrics`, `debug_compare_with_expected` (compares the client state with the compiled
   configuration).
-- Without debug mode, Magrathea knows only the posture report of the client (refer to 10).
+- Without debug mode, Magrathea knows only the posture report of the client (refer to 10), and the reports of the
+  reporting grant when the device accepted it (plan 65 §3).
+- **The debug grant** (plan 47 §6.1) lets an admin start a session in the limits that the device accepted. Plan 65
+  §5 (ADR-0096) adds: the network can require the grant; a session can have no end and can have no end by the user
+  (critical, only owners); each session of an admin under the generator version 3 needs a statement of the voters
+  (the purpose `admin-session`, at most 3 hours old), so that one server node can not open a session alone. The
+  remaining risk: the queries in an open session have no proof (plan 39).
 
 ### Diagnosis data (question 535; the field finding of 28, 2026-12-21)
 
