@@ -282,6 +282,16 @@ func reportsService(x cmdIO, socket string, args []string) int {
 		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
 	}
 	if args[0] == "off" {
+		// S-508 (SR-2026-12-23): on a device of a user the same call withdraws the reporting grant of the user; that
+		// needs the question of magrathea reports grant withdraw.
+		st, err := s.Status(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		if st.GetUserDevice() {
+			return fail(errors.New("this is a device of a user, not a service device: magrathea reports grant " +
+				"withdraw withdraws the reporting grant"))
+		}
 		if _, err := s.SetGrant(ctx, consent.TypeReporting, nil, false); err != nil {
 			return fail(err)
 		}

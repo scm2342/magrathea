@@ -95,6 +95,8 @@ sudo magrathea reports service off               # on the host: the device sends
 - The end of the request (`... off`, or the MCP tool `propose_reports_service_off`) stops the reports, and the server
   nodes delete the identified values of the device. In the statistics, a service device counts as one member of a
   group.
+- `magrathea reports service on|off` works only on a service device. On a device of a user, `off` is refused: there,
+  `magrathea reports grant withdraw` withdraws the grant, with a question.
 - The web GUI has the form "The reports of a service device" on the page "Reports" (only owners).
 
 ## The reports
