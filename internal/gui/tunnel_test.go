@@ -116,3 +116,28 @@ func TestForgetNetwork(t *testing.T) {
 		t.Errorf("device left again: %q", loc)
 	}
 }
+
+// TestNewTunnels (plan 65 step a): This device shows the new tunnels of the device (the same texts as status -peers);
+// no card without them.
+func TestNewTunnels(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	if body := e.req("GET", "/device", nil, nil).Body.String(); strings.Contains(body, "h-connects") {
+		t.Fatalf("a card without new tunnels: %s", body)
+	}
+	e.f.status = func(st *localv1.GetStatusResponse) {
+		st.Connects = []*localv1.LocalConnect{
+			{TimeMs: 1_700_000_000_000, Peer: "10.87.0.9", Name: "nas", DurationMs: 2300, Path: "relay", Tries: 4,
+				OldAddress: true},
+			{TimeMs: 1_700_000_000_000, Peer: "10.87.0.7", DurationMs: 80, Path: "direct", Tries: 1, Cause: "network"},
+		}
+	}
+	body := e.req("GET", "/device", nil, nil).Body.String()
+	for _, want := range []string{`id="h-connects">New tunnels</h2>`, "<td>nas</td><td>2.3 s</td><td>through a relay</td>",
+		"<td>4 tries, an old address</td>", "<td>10.87.0.7</td><td>0.08 s</td><td>direct</td>",
+		"<td>1 try, after a network change</td>"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("no %q: %s", want, body)
+		}
+	}
+}

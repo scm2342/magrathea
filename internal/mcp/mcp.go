@@ -123,7 +123,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addDocs(s)
 	addRead(s, "device_status", "The state of this device (all of the status of the tray): its certificates, the"+
 		" Nebula tunnels, the overlay DNS, the exit node, the updates that the agent needs, a refused renewal, a"+
-		" disconnect, and the documents that wait."+
+		" disconnect, the documents that wait, and the new tunnels (the time until each one carried traffic)."+
 		untrusted, t.deviceStatus)
 	if o.Local {
 		return s
@@ -331,6 +331,22 @@ type DeviceStatus struct {
 	ServicesPublished uint32 `json:"services_published,omitempty"`
 	// The routes of Magrathea that overlap a local network of this device (questions 534, 535).
 	RouteOverlaps []RouteOverlap `json:"route_overlaps,omitempty"`
+	// Plan 65 step a: the tunnels that this device started, the newest first (only for the user of the device).
+	Connects []LocalConnect `json:"connects,omitempty"`
+}
+
+// LocalConnect is a new tunnel of this device: the time until it carried traffic, the path (direct, relay or timeout),
+// the handshake messages, an old address of the peer, and the cause of the start (packet, network or nebula).
+type LocalConnect struct {
+	Time       string `json:"time"`
+	Peer       string `json:"peer,omitempty"`
+	Overlay    string `json:"overlay"`
+	DurationMs int64  `json:"duration_ms"`
+	Path       string `json:"path"`
+	Remote     string `json:"remote,omitempty"` // the underlay address that answered
+	Tries      uint32 `json:"tries"`
+	OldAddress bool   `json:"old_address,omitempty"`
+	Cause      string `json:"cause"`
 }
 
 type LocalExit struct {
@@ -389,6 +405,11 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 		out.Tunnels = append(out.Tunnels, LocalTunnel{Peer: tn.GetName(), Overlay: tn.GetOverlayAddresses(),
 			Underlay: tn.GetUnderlayAddress(), Path: tn.GetPath(), Relays: tn.GetRelays(),
 			RelayedPeers: tn.GetRelayedPeers(), ServerNode: tn.GetServerNode()})
+	}
+	for _, c := range st.GetConnects() {
+		out.Connects = append(out.Connects, LocalConnect{Time: timeText(c.GetTimeMs()), Peer: c.GetName(),
+			Overlay: c.GetPeer(), DurationMs: c.GetDurationMs(), Path: c.GetPath(), Remote: c.GetRemote(),
+			Tries: c.GetTries(), OldAddress: c.GetOldAddress(), Cause: c.GetCause()})
 	}
 	d := st.GetDns()
 	out.DNSNames, out.DNSListen, out.DNSError, out.DNSResolved = d.GetNames(), d.GetListen(), d.GetError(), d.GetResolved()

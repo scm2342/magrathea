@@ -36,6 +36,15 @@ var funcs = template.FuncMap{
 	"int":        func(v uint32) int { return int(v) },
 	"time":       func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
 	"stateClass": stateClass,
+	// The new tunnels of this device (plan 65 step a): the newest 20, the texts of status -peers.
+	"connects": func(cs []*localv1.LocalConnect) []*localv1.LocalConnect { return cs[:min(len(cs), 20)] },
+	"connectTime": func(c *localv1.LocalConnect) string {
+		return time.UnixMilli(c.GetTimeMs()).Local().Format(time.TimeOnly)
+	},
+	"connectPeer":     devclient.ConnectPeer,
+	"connectPath":     devclient.ConnectPath,
+	"connectNotes":    devclient.ConnectNotes,
+	"connectDuration": devclient.ConnectDuration,
 	// stateWord and stateRest split a state cell: the badge is the word before the first comma (finding 5).
 	"stateWord": func(s string) string { w, _, _ := strings.Cut(s, ","); return w },
 	"stateRest": func(s string) string { _, r, _ := strings.Cut(s, ","); return strings.TrimSpace(r) },

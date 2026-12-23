@@ -73,6 +73,16 @@ agent does not contact the network.</p>
 {{end}}{{end}}
 {{end}}
 </section>
+{{with .Status.Connects}}
+<section class="card" aria-labelledby="h-connects">
+<h2 id="h-connects">New tunnels</h2>
+<p class="dim">The tunnels that this device started, the newest first: the time until each tunnel carried traffic. A stop of Nebula deletes them.</p>
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Time</th><th scope="col">Peer</th><th scope="col">Until traffic</th><th scope="col">Path</th><th scope="col">Notes</th></tr></thead>
+<tbody>{{range (connects .)}}<tr><td>{{connectTime .}}</td><td>{{connectPeer .}}</td><td>{{connectDuration .DurationMs}}</td><td>{{connectPath .}}</td><td>{{connectNotes .}}</td></tr>{{end}}</tbody>
+</table></div>
+</section>
+{{end}}
 {{with .Debug}}
 <section class="card" aria-labelledby="h-debug">
 <h2 id="h-debug">Debug mode</h2>

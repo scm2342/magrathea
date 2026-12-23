@@ -32,8 +32,9 @@ var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 // fake is a Backend with fixed data. A call without a session returns Unauthenticated, as the server does.
 type fake struct {
-	dns       *localv1.LocalDNS // the DNS of LocalStatus; nil: the mode split
-	stepUpFor []byte            // the change set of the last step-up (F31)
+	dns       *localv1.LocalDNS       // the DNS of LocalStatus; nil: the mode split
+	connects  []*localv1.LocalConnect // the new tunnels of LocalStatus (plan 65 step a)
+	stepUpFor []byte                  // the change set of the last step-up (F31)
 	who       *apiv1.WhoAmIResponse
 	session   *signv1.Session // after a valid login
 	password  string
@@ -223,7 +224,7 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 		Tunnels: []*localv1.LocalTunnel{{Name: "lighthouse", OverlayAddresses: []string{"10.87.0.1"},
 			UnderlayAddress: "192.0.2.1:4242"}},
 		Dns: f.dnsOrSplit(), Exit: f.exit, DisconnectPermitted: f.permitted, DisconnectedMs: f.offSince,
-		DisconnectedBy: "alice", NebulaError: "connection refused"}, nil
+		DisconnectedBy: "alice", NebulaError: "connection refused", Connects: f.connects}, nil
 }
 
 func (f *fake) dnsOrSplit() *localv1.LocalDNS {

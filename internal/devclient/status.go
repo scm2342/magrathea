@@ -150,11 +150,26 @@ func ConnectLine(c *localv1.LocalConnect) string {
 // ConnectText is a new tunnel without its time: the peer, the time until the tunnel carried traffic, the path, the
 // tries and the notes (an old address of the peer, the cause).
 func ConnectText(c *localv1.LocalConnect) string {
-	name := c.GetName()
-	if name == "" {
-		name = c.GetPeer()
+	return strings.Join([]string{ConnectPeer(c), ConnectDuration(c.GetDurationMs()), ConnectPath(c), ConnectNotes(c)},
+		"  ")
+}
+
+// ConnectPeer is the name of the peer of a new tunnel, else its overlay address.
+func ConnectPeer(c *localv1.LocalConnect) string {
+	if c.GetName() != "" {
+		return c.GetName()
 	}
-	path := map[string]string{"direct": "direct", "relay": "through a relay", "timeout": "no answer"}[c.GetPath()]
+	return c.GetPeer()
+}
+
+// ConnectPath is the path of a new tunnel: "direct", "through a relay" or "no answer".
+func ConnectPath(c *localv1.LocalConnect) string {
+	return map[string]string{"direct": "direct", "relay": "through a relay", "timeout": "no answer"}[c.GetPath()]
+}
+
+// ConnectNotes are the tries and the notes of a new tunnel: an old address of the peer, and the cause when the start
+// was not a packet of this device.
+func ConnectNotes(c *localv1.LocalConnect) string {
 	notes := []string{fmt.Sprintf("%d tries", c.GetTries())}
 	if c.GetTries() == 1 {
 		notes[0] = "1 try"
@@ -168,7 +183,7 @@ func ConnectText(c *localv1.LocalConnect) string {
 	case "nebula":
 		notes = append(notes, "started by Nebula")
 	}
-	return strings.Join([]string{name, ConnectDuration(c.GetDurationMs()), path, strings.Join(notes, ", ")}, "  ")
+	return strings.Join(notes, ", ")
 }
 
 // ConnectDuration is a time of a connect in seconds, with two significant digits below 10 s.

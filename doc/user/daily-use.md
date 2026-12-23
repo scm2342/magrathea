@@ -34,8 +34,8 @@ without a note, a program on this device sent a packet to the peer. Use it when 
 slow: a relay, many tries or an old address show the cause. The values stay on this device, in memory: a stop or a
 restart of Nebula deletes them (also "Forget network").
 
-The TUI, the web GUI ("This device") and MCP (`device_status`) show the path too. The TUI and the GUI show the device,
-its certificates and the notices below on the page "This device".
+The TUI, the web GUI ("This device", also through the tray) and MCP (`device_status`) show the path and the new
+tunnels too. The TUI and the GUI show the device, its certificates and the notices below on the page "This device".
 
 - `Manifest:` shows when the voters last confirmed the list of server nodes of your device. After 7 days, a warning
   shows: tell your admin.

@@ -118,7 +118,8 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) {
 	return &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home", DeviceState: "active",
 		NebulaRunning: true, Tunnels: []*localv1.LocalTunnel{{Name: "n1", OverlayAddresses: []string{"10.87.0.1"}}},
-		Dns: &localv1.LocalDNS{Mode: "split", Zone: "home.internal", ResolvedDetail: "systemd-resolved sends home.internal to the stub resolver"}}, nil
+		Dns:      &localv1.LocalDNS{Mode: "split", Zone: "home.internal", ResolvedDetail: "systemd-resolved sends home.internal to the stub resolver"},
+		Connects: []*localv1.LocalConnect{{TimeMs: 1_700_000_000_000, Peer: "10.87.0.1", Name: "n1", DurationMs: 80, Path: "direct", Tries: 1, Cause: "network"}}}, nil
 }
 func (f *fake) Devices(context.Context) ([]*apiv1.Device, error) {
 	return []*apiv1.Device{
@@ -318,7 +319,8 @@ func TestLocal(t *testing.T) {
 	}
 	out, isErr := call(t, cs, "device_status", map[string]any{})
 	if isErr || !strings.Contains(out, `"device":"laptop"`) || !strings.Contains(out, `"peer":"n1"`) ||
-		!strings.Contains(out, "systemd-resolved sends home.internal") {
+		!strings.Contains(out, "systemd-resolved sends home.internal") ||
+		!strings.Contains(out, `"connects":[{"cause":"network","duration_ms":80,"overlay":"10.87.0.1","path":"direct","peer":"n1","time":"2023-11-14T22:13:20Z","tries":1}]`) {
 		t.Errorf("device_status: %s", out)
 	}
 }

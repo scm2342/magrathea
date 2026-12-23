@@ -265,6 +265,13 @@ func (m *model) deviceView() []string {
 			out = append(out, "", stDim.Render("  ━━ direct   ╌╌ through a relay   ·· no path yet"))
 		}
 	}
+	// Plan 65 step a: the tunnels that this device started, the newest first (the lines of status -peers).
+	if cs := st.GetConnects(); len(cs) > 0 {
+		out = append(out, "", section("NEW TUNNELS", "the time until each tunnel carried traffic"))
+		for _, c := range cs[:min(len(cs), 20)] {
+			out = append(out, "  "+devclient.ConnectLine(c))
+		}
+	}
 	// The recommendations are in one box at the end, not between the sections.
 	var recs []string
 	if w := m.data.who; w.GetRecommendPasskeyStepUp() && isAdmin(w.GetRoles()) {
