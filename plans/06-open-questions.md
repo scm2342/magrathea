@@ -2162,3 +2162,21 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      - the minimum group size of an aggregate: default 5; an admin can make it larger, not smaller (a technical
        default of the agent). A smaller group shows no aggregate;
      - the retention: each class has a maximum, the admin sets the value (the values are open).
+552. ~~The minimum group size of an aggregate~~ (IDEA-0058, 551): **Decision (2026-12-23, the owner):** a setting of the
+     network (default 5), larger or smaller. The value is part of the generated text of the `reporting` document:
+     a change makes a new version, and the user sees it (also when it becomes smaller). The smallest value is 2; a
+     group of 1 is the attribution `identified` (a technical default of the agent).
+553. ~~The retention of each class~~ (551): **Decision (2026-12-23, the owner):** a setting of the document, with the
+     maxima of the agent as the defaults: `health` 90 days, `services` 30 days, `peers-anonymous` 30 days, `peers`
+     7 days.
+554. ~~The interval and the size of a report~~: **Decision (2026-12-23, the owner):** a setting of the document;
+     defaults: each 15 minutes, a maximum size, no report in the background on Android when the battery is low.
+555. ~~A device that sends no reports~~ (ADR-0014): **Decision (2026-12-23, the owner):** an alert to the admins, no
+     restriction (the device can be offline; the data of a client is not trusted).
+556. ~~The limits of a required debug grant~~ (47 §6.1, ADR-0077): **Decision (2026-12-23, the owner):** the admin sets
+     in the grant whether the user can end a session, and the time: a period or no end (the session and the grant;
+     the reading of the agent, to confirm). Read-only, never keys, tokens, traffic or remote commands, the audit of
+     each query and the notification on the device stay.
+557. ~~Service devices~~ (47 §6.1, S-37): **Decision (2026-12-23, the owner):** the admin turns the reports on without a
+     consent, as `debug service on`. The device feature gates a required `reporting` document, as in 47 (old
+     agents). `doc/privacy.md` and the threat model (39) get a section on the data that an admin can require.
