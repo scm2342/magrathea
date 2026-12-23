@@ -10,8 +10,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - The new tunnels of each device (plan 65 step a): `magrathea status -peers`, the web GUI and the tray ("This
   device"), the TUI, MCP (`device_status`) and the tab Network of the Android app show the newest tunnels that the
   device started: the time until each tunnel carried traffic, the path (direct, through a relay, no answer), the
-  handshake tries, an old address of the peer and the cause. The values stay on the device, in memory; a stop of
-  Nebula deletes them. A Nebula patch adds the tries to the handshake lines.
+  handshake tries, an old address of the peer and the cause. The values stay on the device (in memory and in the
+  file `connects.json` of the runtime folder of Nebula); a clean stop of Nebula deletes them. A Nebula patch adds the tries to the handshake lines.
 - The debug mode (plan 65 step b): the scope `network` has the new tunnels (`connects`), the scope `metrics` the
   histogram `magrathea_connect_seconds`; the agent of the Android app now answers the scope `metrics` too. The text of
   the debug grant has the generator version 3 (it names them; with the gate `check/admin-session`, release 0.53 on

@@ -3438,8 +3438,9 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [x] S-506 (low, P-DOC; D-04): the error message of the class `peers` names `magrathea admin paths on -history`.
   Fix: `magrathea admin paths reports -history <duration> on`.
   Done: the refusal names magrathea admin paths reports -history <duration> on (TestReportingGrant).
-- [ ] S-507 (low, P-DOC; D-05, B-09): "the values stay on the device, in memory": the new tunnels are also in a file
+- [x] S-507 (low, P-DOC; D-05, B-09): "the values stay on the device, in memory": the new tunnels are also in a file
   of the runtime folder of Nebula. Fix: the docs.
+  Done: doc/user/daily-use.md names connects.json of the runtime folder for each platform; CHANGELOG.md too.
 - [ ] S-508 (low, P-OPS; D-06): `magrathea reports service off` on a device of a user withdraws the reporting grant
   without a question. Fix: the command refuses on a device of a user.
 - [ ] S-509 (low, P-DOC; D-07, B-11): "a session stops at most 3 hours after its end" is about 3 hours and 10

@@ -30,9 +30,12 @@ New tunnels (the newest first; the time until the tunnel carried traffic):
 Each line has the time, the peer, the time from the first packet until the tunnel carried traffic, the path (`direct`,
 `through a relay`, or `no answer`), and the number of handshake messages. `an old address` means that the first
 addresses of the peer did not answer. `after a network change` and `started by Nebula` tell why the tunnel started;
-without a note, a program on this device sent a packet to the peer. Use it when the first connect to a machine is
-slow: a relay, many tries or an old address show the cause. The values stay on this device, in memory: a stop or a
-restart of Nebula deletes them (also "Forget network").
+without a note, a program on this device sent a packet to the peer. Use it when the first connect to a machine is slow:
+a relay, many tries or an old address show the cause. The values stay on this device: `magrathea nebula` keeps the last
+200 in memory and in the file `connects.json` of its runtime folder (readable by root and the group of the agent). On
+Linux this folder is `/run/magrathea` (in memory); on macOS, OpenBSD and FreeBSD it is `/var/run/magrathea`, on Windows
+`%ProgramData%\Magrathea\run`, on the disk. A clean stop of Nebula deletes the file (also "Forget network"); after a
+crash or a power loss the file stays until the next start of Nebula, which empties it.
 
 The TUI, the web GUI ("This device", also through the tray) and MCP (`device_status`) show the path and the new
 tunnels too. The TUI and the GUI show the device, its certificates and the notices below on the page "This device".
