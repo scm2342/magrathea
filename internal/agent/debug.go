@@ -27,6 +27,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/nebulalog"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -502,7 +503,8 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 	if err := debugConsent(st, admin, now, q); err != nil {
 		return nil, err
 	}
-	full := !oldGrantSession(st, admin, now)
+	gen := sessionGenerator(st, admin, now)
+	full, history := gen >= 2, gen >= 3 // S-467; plan 65 step b
 	pj := protojson.MarshalOptions{UseProtoNames: true}
 	switch q.GetScope() {
 	case "state":
@@ -535,6 +537,11 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 		if full { // question 535; S-467: not under a grant of the version 1
 			m["host"] = a.hostNetwork()
 		}
+		if history { // plan 65 step b: the new tunnels; not under a grant of the version 1 or 2
+			if raw, err := pj.Marshal(&localv1.GetStatusResponse{Connects: a.connects()}); err == nil {
+				m["connects"] = json.RawMessage(raw)
+			}
+		}
 		return limitJSON(m)
 	case "logs":
 		level := slog.LevelInfo
@@ -559,6 +566,9 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 		var buf bytes.Buffer
 		enc := expfmt.NewEncoder(&buf, expfmt.NewFormat(expfmt.TypeTextPlain))
 		for _, mf := range mfs {
+			if mf.GetName() == connectSecondsName && !history { // plan 65 step b
+				continue
+			}
 			if err := enc.Encode(mf); err != nil {
 				return nil, err
 			}
@@ -608,12 +618,16 @@ func debugConsent(st DebugState, admin adminSession, now int64, q *apiv1.DebugQu
 	return errors.New("no debug session on this device (the user did not turn it on; for a service device: magrathea debug service on)")
 }
 
-// oldGrantSession reports whether the agent answers a query in the session of an admin under a debug grant whose text
-// has the generator version 1 (S-467, SR-2026-12-22). That text does not name the local networks, the DNS servers of
-// the local network and the lines of Nebula: the answer leaves them out. A session that the user turned on is not
-// one: the user read the current question.
-func oldGrantSession(st DebugState, admin adminSession, now int64) bool {
-	return st.UntilMs <= now && st.Grant != nil && st.Grant.Generator < 2 && adminUntil(st, admin, now) > 0
+// sessionGenerator is the generator version of the text that the user read for the session of a query: the current
+// version in a session that the user turned on (the user read the current question), else the version of the debug
+// grant of the session of an admin. The answer gives only the data that this text names: version 1 (S-467,
+// SR-2026-12-22) not the local networks, the DNS servers of the local network and the lines of Nebula; versions 1 and
+// 2 (plan 65 step b) not the new tunnels and their histogram.
+func sessionGenerator(st DebugState, admin adminSession, now int64) uint32 {
+	if st.UntilMs <= now && st.Grant != nil && adminUntil(st, admin, now) > 0 {
+		return st.Grant.Generator
+	}
+	return consent.DebugGrantGenerator
 }
 
 func limitJSON(m map[string]any) ([]byte, error) {

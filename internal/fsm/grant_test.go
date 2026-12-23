@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -168,4 +169,35 @@ func TestDebugGrant(t *testing.T) {
 		t.Fatalf("the session after the retirement: %d %v", until, err)
 	}
 	wantReject(t, n.apply(start(nil)), "did not accept")
+}
+
+// TestDebugGrantGenerator3Gate (plan 65 step b): a node writes the text of the generator version 3 only with the gate
+// check/admin-session (an agent without it refuses the version); before the gate the version 2.
+func TestDebugGrantGenerator3Gate(t *testing.T) {
+	for _, gate := range []bool{false, true} {
+		t.Run(map[bool]string{false: "older node", true: "gate"}[gate], func(t *testing.T) {
+			n := newAdminNet(t)
+			if gate {
+				n.enableAll()
+			} else {
+				node := n.f.manifest.GetNodes()[0].GetId()
+				older := slices.DeleteFunc(Features(), func(f string) bool { return f == featureAdminSession })
+				mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node,
+					BinaryVersion: "0.52.1", Features: older})))
+			}
+			id := newID(t, ids.Document, n.f.now)
+			mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id,
+				Type: consent.TypeDebugGrant, Title: "Debug", Target: "network",
+				DebugGrant: &signv1.DebugGrant{Scopes: []string{"network"}}}), nil)))
+			d, err := DocumentByHash(ctx, n.db, id, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[bool]uint32{false: 2, true: 3}[gate]
+			if d.GetGenerator() != want || consent.CheckGrantText(d) != nil ||
+				strings.Contains(d.GetText(), "new tunnels") != gate {
+				t.Fatalf("generator %d, want %d: %q", d.GetGenerator(), want, d.GetText())
+			}
+		})
+	}
 }

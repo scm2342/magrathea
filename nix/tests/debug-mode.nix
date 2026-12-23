@@ -141,6 +141,8 @@ in
             network = alice("admin -yes debug network box")
             show("debug network", network)
             assert '"host"' in network and '"underlay"' in network and '"kind": "overlay"' in network, network
+            # Plan 65 step b: the new tunnels of the box (the recorder of magrathea nebula, /run/magrathea).
+            assert '"connects"' in network and '"duration_ms"' in network, network
             out = alice_fails("admin -yes debug metrics box")
             assert "scope metrics" in out, out
             status = box.succeed("magrathea debug status")
@@ -172,14 +174,18 @@ in
             text = box.succeed("magrathea debug grant show -no-pager")
             show("the grant on the box", text)
             assert "at most 1 hour" in text and "did not accept" in text, text
+            # Plan 65 step b: the text of the generator version 3 names the new tunnels.
+            assert "the new tunnels of this device" in text, text
             out = box.succeed("echo yes | magrathea debug grant accept")
             show("accept", out)
             assert "Debug grant: \"Help desk\" version 1 accepted" in out, out
             out = alice_fails("admin -yes debug session -for 2h -scope state box on")
             assert "at most 1 hour" in out, out
-            alice("admin -yes debug session -for 30m -scope state box on")
+            alice("admin -yes debug session -for 30m -scope state,network box on")
             state = alice("admin -yes debug state box")
             assert '"device_name": "box"' in state, state
+            network = alice("admin -yes debug network box")
+            assert '"connects"' in network, network
             out = alice_fails("admin -yes debug logs box")
             assert "scope logs" in out, out
             status = box.succeed("magrathea debug status")

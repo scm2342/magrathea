@@ -7,6 +7,15 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased (0.53.0)
 
+- The new tunnels of each device (plan 65 step a): `magrathea status -peers`, the web GUI and the tray ("This
+  device"), the TUI, MCP (`device_status`) and the tab Network of the Android app show the newest tunnels that the
+  device started: the time until each tunnel carried traffic, the path (direct, through a relay, no answer), the
+  handshake tries, an old address of the peer and the cause. The values stay on the device, in memory; a stop of
+  Nebula deletes them. A Nebula patch adds the tries to the handshake lines.
+- The debug mode (plan 65 step b): the scope `network` has the new tunnels (`connects`), the scope `metrics` the
+  histogram `magrathea_connect_seconds`; the agent of the Android app now answers the scope `metrics` too. The text of
+  the debug grant has the generator version 3 (it names them; with the gate `check/admin-session`, release 0.53 on
+  all server nodes). Under a grant with an older text the agent leaves them out.
 - `release all` checks the section `## <version>` of `CHANGELOG.md` before the tag. `release publish` takes the notes
   from the file of the variable `RELEASE_NOTES` when it is set (the tag v0.52.0 has the heading
   "Unreleased (0.52.0)"). The notes of a large `CHANGELOG.md` no longer stop `release publish` with exit 141.

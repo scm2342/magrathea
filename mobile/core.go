@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -97,7 +98,18 @@ func NewCore(dir string, p Platform) *Core {
 // options are the agent options of the app.
 func (c *Core) options() agent.Options {
 	return agent.Options{Dir: c.dir, Log: c.log, LogRing: c.ring, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true,
-		Switcher: (*coreSwitch)(c), AndroidVpn: c.vpnSwitches.Load, HostNetwork: c.hostNetwork}
+		Switcher: (*coreSwitch)(c), AndroidVpn: c.vpnSwitches.Load, HostNetwork: c.hostNetwork,
+		// Plan 65 step b: the new tunnels from the recorder of the core, and a registry of the metrics only for the
+		// scope metrics of the debug mode (not exported).
+		Connects: c.connects, Registry: prometheus.NewRegistry()}
+}
+
+// connects are the new tunnels of the recorder of the core (none in a test without NewCore).
+func (c *Core) connects() []connstat.Connect {
+	if c.conns == nil {
+		return nil
+	}
+	return c.conns.Snapshot()
 }
 
 // Enrolled reports whether the directory has an enrollment.

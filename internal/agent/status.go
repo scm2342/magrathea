@@ -124,7 +124,13 @@ func (l *localService) GetStatus(ctx context.Context, _ *connect.Request[localv1
 
 // connects are the new tunnels of this host from the file of magrathea nebula (plan 65 §2; none without the file).
 // A server node is shown with its name, not its ID.
-func (a *Agent) connects() []*localv1.LocalConnect {
+func (a *Agent) connects() []*localv1.LocalConnect { return a.LocalConnectsOf(a.rawConnects()) }
+
+// rawConnects are the new tunnels of the recorder (Options.Connects, else the file of magrathea nebula).
+func (a *Agent) rawConnects() []connstat.Connect {
+	if a.opt.Connects != nil {
+		return a.opt.Connects()
+	}
 	if a.opt.NebulaRunDir == "" {
 		return nil
 	}
@@ -132,7 +138,7 @@ func (a *Agent) connects() []*localv1.LocalConnect {
 	if err != nil {
 		return nil
 	}
-	return a.LocalConnectsOf(cs)
+	return cs
 }
 
 // LocalConnectsOf are the new tunnels for the frontends, with the names of the server nodes of the manifest (the

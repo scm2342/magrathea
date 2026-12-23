@@ -43,9 +43,9 @@ a session on or off, install the full build for that time ([Installation](../ins
 | Scope | Data |
 |-------|------|
 | `state` | The versions, the platform, the configuration version and hash, the effective settings, the certificates (metadata), the DNS, the exit node, and the routes that overlap a local network, with that local network (`route_overlaps`). |
-| `network` | The Nebula tunnels with their underlay addresses, the DNS status, the exit node, and the host configuration with the local networks and the DNS servers of the local network (below). |
+| `network` | The Nebula tunnels with their underlay addresses, the DNS status, the exit node, the host configuration with the local networks and the DNS servers of the local network (below), and the new tunnels of this device (`connects`: at most 200, the newest first; for each one the peer, the time, the time until the tunnel carried traffic, the path, the handshake tries, an old address of the peer and the cause; refer to [Daily use](../user/daily-use.md#the-status-of-your-device)). |
 | `logs` | The newest lines of the agent (the last 2000 lines in memory), then the newest lines of Nebula with the names and the underlay addresses of the peers (below); at most 256 KiB; `-level` selects the lowest level. |
-| `metrics` | The Prometheus text of the agent. |
+| `metrics` | The Prometheus text of the agent, with the histogram `magrathea_connect_seconds` (the times until the new tunnels carried traffic, by `path`: `direct`, `relay`, `timeout`; without the peers). On Android, the metrics of the agent of the app. |
 
 The host configuration in the scope `network` (the object `host`) is the configuration that Magrathea intended, not
 a read of the routing table of the system:
@@ -203,9 +203,10 @@ magrathea admin debug session laptop off
   does not name the local networks, the DNS servers of the local network and the lines of Nebula. In a session of an
   admin under a grant that the device accepted with that text, the agent leaves out the object `host` of the scope
   `network`, the local network of each entry of `route_overlaps` of the scope `state`, and the lines of Nebula of the
-  scope `logs`. To get them, publish a new version of the grant (for example with the same limits): it has the
-  current text, and each device must accept it again. A session that the user turns on gives all data of its
-  scopes.
+  scope `logs`. The text of the version 2 (release 0.52) does not name the new tunnels: under a grant with that text,
+  the agent leaves out `connects` of the scope `network` and the histogram `magrathea_connect_seconds` of the scope
+  `metrics`. To get them, publish a new version of the grant (for example with the same limits): it has the current
+  text, and each device must accept it again. A session that the user turns on gives all data of its scopes.
 
 On Linux, the acceptance and the withdrawal need the polkit action `org.magrathea.agent.grant` (the own password of
 the user; refer to [Devices](devices.md)). The end of a session needs only `org.magrathea.agent.use`. On Android,
@@ -216,6 +217,7 @@ The feature gate (refer to [Server nodes](server-nodes.md)):
 - The debug mode needs release 0.17 or later on all server nodes.
 - The debug grant needs release 0.40 or later on all server nodes. The device needs an agent of release 0.40 or
   later to accept it.
-- The current text of the limits (the generator version 2) needs release 0.52 or later on all server nodes; before,
-  the server nodes write the text of the version 1. An agent of release 0.51 or earlier refuses a grant with the
-  current text (it can not check the text): update the agents before you publish a new version.
+- The current text of the limits (the generator version 3) needs release 0.53 or later on all server nodes; before,
+  the server nodes write the text of the version 2 (release 0.52) or 1 (release 0.51 or earlier). An agent of an older
+  release refuses a grant with a newer text (it can not check the text): update the agents before you publish a new
+  version.

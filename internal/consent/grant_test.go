@@ -111,9 +111,6 @@ func TestDebugGrantGenerator2(t *testing.T) {
 			t.Errorf("the text of the version 2 has no %q:\n%s", want, v2)
 		}
 	}
-	if DebugGrantGenerator != 2 || DebugGrantText(g) != v2 {
-		t.Errorf("the current generator is %d", DebugGrantGenerator)
-	}
 	v1 := DebugGrantTextVersion(g, 1)
 	for _, want := range []string{"- the network data (the tunnels, the DNS, the exit node)\n", "- the logs of the agent\n"} {
 		if !strings.Contains(v1, want) {
@@ -135,8 +132,39 @@ func TestDebugGrantGenerator2(t *testing.T) {
 		}
 	}
 	for _, s := range GrantScopes {
-		if ScopeWords(s) == "" || ScopeWords(s) != scopeWords[2][s] {
+		if ScopeWords(s) == "" || ScopeWords(s) != scopeWords[DebugGrantGenerator][s] {
 			t.Errorf("the words of the scope %s", s)
+		}
+	}
+}
+
+// TestDebugGrantGenerator3 (plan 65 step b): the text of the generator version 3 names the history of the new tunnels
+// (scope network) and the histogram of the connect times (scope metrics); the text of the version 2 stays the same.
+func TestDebugGrantGenerator3(t *testing.T) {
+	g := &signv1.DebugGrant{MaxSessionMs: 3600_000, Scopes: []string{"metrics", "network"}, PauseMs: 86400_000}
+	v3 := DebugGrantTextVersion(g, 3)
+	for _, want := range []string{"the new tunnels of this device", "the time until each one carried traffic",
+		"a histogram of the times until new tunnels carried traffic"} {
+		if !strings.Contains(v3, want) {
+			t.Errorf("the text of the version 3 has no %q:\n%s", want, v3)
+		}
+	}
+	if DebugGrantGenerator != 3 || DebugGrantText(g) != v3 {
+		t.Errorf("the current generator is %d", DebugGrantGenerator)
+	}
+	v2 := DebugGrantTextVersion(g, 2)
+	if strings.Contains(v2, "new tunnels") || !strings.Contains(v2, "- the metrics of the agent\n") {
+		t.Errorf("the text of the version 2 changed:\n%s", v2)
+	}
+	for _, c := range []struct {
+		gen  uint32
+		text string
+		ok   bool
+	}{{3, v3, true}, {2, v2, true}, {3, v2, false}, {2, v3, false}, {4, v3, false}} {
+		d := &apiv1.Document{Id: "doc_1", Kind: KindGrant, Type: TypeDebugGrant, Text: c.text, Generator: c.gen,
+			DebugGrant: g}
+		if err := CheckGrantText(d); (err == nil) != c.ok {
+			t.Errorf("generator %d: %v", c.gen, err)
 		}
 	}
 }

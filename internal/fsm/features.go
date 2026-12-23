@@ -84,7 +84,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
 	featureBackupKey, featureK8sDevice, featureDocK8s, featureKeyProtection, featureExitPublicRanges,
 	featureDocWireGuard, featureK8sNames, featureLoginNames, featureDNSWildcard, featureDocServices,
-	featureAttachments, featureFixes052, FeatureServiceIdentity}
+	featureAttachments, featureFixes052, FeatureServiceIdentity, featureAdminSession}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -274,6 +274,11 @@ const featureFixes046 = "check/fixes-0.46"
 // in the request until the approval (S-442). A node of an older release would keep the identities and reserve the
 // names.
 const featureFixes052 = "check/fixes-0.52"
+
+// featureAdminSession (release 0.53, plan 65 §5, §6): the text of the debug grant of the generator version 3 (it names
+// the history of the new tunnels and the histogram of the connect times). An agent of an older release refuses the
+// version 3; a node of an older release writes the version 2.
+const featureAdminSession = "check/admin-session"
 
 // featurePQBackup (release 0.46, question 457): a new setting of the backup recipients has only post-quantum age
 // recipients (age1pq1…). A node of an older release accepts only X25519 recipients; existing X25519 recipients still

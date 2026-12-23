@@ -35,6 +35,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/hostnet"
@@ -147,6 +148,9 @@ type Options struct {
 	// (question 535); nil: the agent reads the current generation and the interfaces of the host (hostnet.Collect).
 	// Android: the core gives the settings of the VpnService and the networks of the underlay from the app.
 	HostNetwork func() *hostnet.Report
+	// Connects gives the new tunnels of this device (plan 65 §2; the Android core: its recorder). Nil: the file of
+	// magrathea nebula in NebulaRunDir.
+	Connects func() []connstat.Connect
 	// LogRing is the ring of the scope logs of the platform (Android: the lines of the core and of Nebula go there too;
 	// question 535); Log must write into it (LogRing.Handler). Nil: the agent has its own ring of its own lines.
 	LogRing *LogRing

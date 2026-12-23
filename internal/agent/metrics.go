@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"sync/atomic"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/slackhq/nebula/cert"
+
+	"github.com/scm2342/magrathea/internal/connstat"
 )
 
 // metrics are the agent metrics of plans/12 (Phase 1 basics). The agent serves them on 127.0.0.1 only.
@@ -55,6 +59,47 @@ var (
 		"Time of the last successful pass of the control loop.", nil, nil)
 )
 
+// connectSecondsName is the histogram of the times until new tunnels carried traffic (plan 65 step b), by the path
+// (direct, relay, timeout), from the newest connects of the recorder; without the peers.
+const connectSecondsName = "magrathea_connect_seconds"
+
+var (
+	connectSecondsDesc = prometheus.NewDesc(connectSecondsName,
+		"Times until new tunnels of this device carried traffic (the newest connects), by path.", []string{"path"}, nil)
+	connectBuckets = []float64{0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30}
+)
+
+// connectHistograms are the histograms of the connects for each path.
+func connectHistograms(cs []connstat.Connect) []prometheus.Metric {
+	type hist struct {
+		count   uint64
+		sum     float64
+		buckets map[float64]uint64
+	}
+	by := map[string]*hist{}
+	for _, c := range cs {
+		h := by[c.Path]
+		if h == nil {
+			h = &hist{buckets: map[float64]uint64{}}
+			by[c.Path] = h
+		}
+		v := float64(c.DurationMs) / 1000
+		h.count++
+		h.sum += v
+		for _, b := range connectBuckets {
+			if v <= b {
+				h.buckets[b]++
+			}
+		}
+	}
+	out := make([]prometheus.Metric, 0, len(by))
+	for _, path := range slices.Sorted(maps.Keys(by)) {
+		h := by[path]
+		out = append(out, prometheus.MustNewConstHistogram(connectSecondsDesc, h.count, h.sum, h.buckets, path))
+	}
+	return out
+}
+
 // agentCollector reads the current generation at each scrape.
 type agentCollector struct {
 	a *Agent
@@ -66,6 +111,7 @@ func (c *agentCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- hostOpDesc
 	ch <- configVersionDesc
 	ch <- lastSuccessDesc
+	ch <- connectSecondsDesc
 }
 
 func (c *agentCollector) Collect(ch chan<- prometheus.Metric) {
@@ -88,6 +134,9 @@ func (c *agentCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 	if t := c.m.lastSuccess.Load(); t > 0 {
 		ch <- prometheus.MustNewConstMetric(lastSuccessDesc, prometheus.GaugeValue, float64(t))
+	}
+	for _, m := range connectHistograms(c.a.rawConnects()) {
+		ch <- m
 	}
 }
 

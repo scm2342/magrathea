@@ -193,12 +193,17 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 			}
 		}
 		// S-467 (SR-2026-12-22): the text of the generator version 2 only with the gate of release 0.52 (a node of
-		// an older release writes the version 1).
+		// an older release writes the version 1); the version 3 (plan 65) only with the gate check/admin-session.
 		gen := uint32(1)
-		if open, err := gateOpen(ctx, c.apply, featureFixes052); err != nil {
-			return err
-		} else if open {
-			gen = consent.DebugGrantGenerator
+		for _, g := range []struct {
+			feature string
+			gen     uint32
+		}{{featureFixes052, 2}, {featureAdminSession, 3}} {
+			if open, err := gateOpen(ctx, c.apply, g.feature); err != nil {
+				return err
+			} else if open {
+				gen = g.gen
+			}
 		}
 		kind, generator, text = consent.KindGrant, gen, consent.GrantTextVersion(text, limits, gen)
 	} else if o.GetDebugGrant() != nil {

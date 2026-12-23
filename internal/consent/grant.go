@@ -26,8 +26,9 @@ const (
 	TypeDebugGrant = "debug-grant"
 	// DebugGrantGenerator is the version of the text of the limits (DebugGrantText). A new text is a new version.
 	// Version 2 (S-467, SR-2026-12-22) names the local networks, the DNS servers of the local network and the lines of
-	// Nebula; an agent gives them in a session of an admin only under a grant of the version 2.
-	DebugGrantGenerator = 2
+	// Nebula; an agent gives them in a session of an admin only under a grant of the version 2. Version 3 (plan 65
+	// step b) names the history of the new tunnels and the histogram of the connect times.
+	DebugGrantGenerator = 3
 	// AccepterDevice is the accepter of a device grant (Acceptance.accepter).
 	AccepterDevice = "device"
 )
@@ -97,6 +98,18 @@ var scopeWords = map[uint32]map[string]string{
 		"logs": "the logs of the agent and of Nebula, with the names and the addresses in the internet of the devices " +
 			"that this device talks to (at the log level debug, also the addresses and the ports of dropped packets)",
 		"metrics": "the metrics of the agent",
+	},
+	3: {
+		"state": "the state of the device (the status, the settings, the configuration version), with the local " +
+			"networks that overlap a route of the network",
+		"network": "the network data (the tunnels with the addresses in the internet of the devices that this device " +
+			"talks to, the DNS, the exit node), the routes, the local networks and the DNS servers of the local network " +
+			"of this device (they tell where the device is), and the new tunnels of this device (at most 200: the peer, " +
+			"the time and the path of each one, the time until each one carried traffic, and the handshake tries)",
+		"logs": "the logs of the agent and of Nebula, with the names and the addresses in the internet of the devices " +
+			"that this device talks to (at the log level debug, also the addresses and the ports of dropped packets)",
+		"metrics": "the metrics of the agent, with a histogram of the times until new tunnels carried traffic (without " +
+			"the peers)",
 	},
 }
 
