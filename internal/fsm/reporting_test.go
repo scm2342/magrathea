@@ -192,3 +192,30 @@ func TestReportWindowRetention(t *testing.T) {
 		t.Fatalf("a step after the retention: %d windows", c)
 	}
 }
+
+// TestReportReadersActing (S-510, SR-2026-12-23): the persons who can read identified values now are the persons with
+// a role that acts; a lapsed role (plan 47 §7) does not read, so it is not in the list.
+func TestReportReadersActing(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	dora := n.addUser("dora", "debugger")
+	n.addUser("eve", "debugger")
+	// As after the first login (the harness leaves the users invited), and dora's role lapsed.
+	for _, q := range []string{`UPDATE users SET state = 'active'`,
+		`INSERT INTO role_states VALUES ('` + dora.user + `', 'debugger', 'lapsed', 1)`} {
+		if _, err := n.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rs, err := ReportReadersNow(ctx, n.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logins []string
+	for _, r := range rs {
+		logins = append(logins, r.Login)
+	}
+	if slices.Contains(logins, "dora") || !slices.Contains(logins, "eve") {
+		t.Fatalf("the readers now: %v", logins)
+	}
+}

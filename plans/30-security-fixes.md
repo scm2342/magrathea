@@ -3448,8 +3448,9 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [x] S-509 (low, P-DOC; D-07, B-11): "a session stops at most 3 hours after its end" is about 3 hours and 10
   minutes. Fix: the docs.
   Done: doc/admin/debug.md and CHANGELOG.md say about 3 hours (at most 3 hours and 10 minutes).
-- [ ] S-510 (low, P-DOC; D-08): "the persons who can read now" names persons whose role does not act. Fix: the roles
+- [x] S-510 (low, P-DOC; D-08): "the persons who can read now" names persons whose role does not act. Fix: the roles
   that act.
+  Done: ReportReadersNow reads acting_roles, as the check of a read (TestReportReadersActing).
 - [ ] S-511 (low, P-DOC; C-10): `doc/admin/mcp.md` does not name the tools of the reports. Fix: the docs.
 - [ ] S-512 (low; E-07): a read of identified values is cut at 5000 values for each node without a mark. Fix: a field
   `truncated`, shown as "incomplete".

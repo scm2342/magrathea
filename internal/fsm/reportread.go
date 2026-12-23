@@ -226,7 +226,8 @@ type ReportReaderNow struct {
 
 // ReportReadersNow returns the active users whose roles read identified values now, by login.
 func ReportReadersNow(ctx context.Context, q querier) ([]ReportReaderNow, error) {
-	rows, err := q.QueryContext(ctx, `SELECT u.login, r.role FROM users u JOIN user_roles r ON r.user_id = u.id
+	// S-510 (SR-2026-12-23): the roles that act, as the check of a read (a pending or lapsed role reads nothing).
+	rows, err := q.QueryContext(ctx, `SELECT u.login, r.role FROM users u JOIN acting_roles r ON r.user_id = u.id
 		WHERE u.deleted_ms IS NULL AND u.state = 'active' ORDER BY u.login, r.role`)
 	if err != nil {
 		return nil, err
