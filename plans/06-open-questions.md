@@ -2191,9 +2191,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      fixed windows, no filters, each read of an aggregate in the audit log. The other findings: technical defaults of
      the agent in plan 65 (the storage outside Raft, no reports in the backups, all settings in the hash, the version
      of the data, the deletion rules, a maximum report size of 64 KiB, default 16 KiB).
-559. The limits of a permanent debug session (65 §5, §8; R-05, R-18): a session without an end, or without the end by
-     the user, is a permanent view into the device. **Recommendation:** (a) only on devices with a permanent indicator
-     (Android: the VPN notification; the desktops: the tray or the banner of the frontends; a device feature); (b) the
-     publication of such a grant is critical and gives a notice to each user of the target at once, not only at the
-     acceptance; (c) the scope `logs` only in sessions with an end; a session without an end has at most `state`,
-     `network` and `metrics`.
+559. ~~The limits of a permanent debug session~~ (65 §5, §8; R-05, R-18): a session without an end, or without the end
+     by the user, is a permanent view into the device. **Recommendation:** (a) only on devices with a permanent
+     indicator (Android: the VPN notification; the desktops: the tray or the banner of the frontends; a device feature);
+     (b) the publication of such a grant is critical and gives a notice to each user of the target at once, not only at
+     the acceptance; (c) the scope `logs` only in sessions with an end; a session without an end has at most `state`,
+     `network` and `metrics`. **Decision (2026-12-23, the owner):** all three (a), (b) and (c).

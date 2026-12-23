@@ -61,7 +61,8 @@ user.
 - A debug grant without an end and without the end by the user is a permanent view into the device (read-only). Only
   owners approve it, and the voters sign each session. This is a conflict of ease of use for the admin against the
   privacy of the user (ADR-0002): ADR-0022 said "good diagnosis without a permanent remote access to clients". The
-  owner accepted it because it is transparent (question 556). Question 559 has more limits.
+  owner accepted it because it is transparent (question 556), with limits (question 559): only on devices with a
+  permanent indicator, a notice to each user at the publication, and no scope `logs` in a session without an end.
 - The attackers of plan 39: A5 gets more data, in the limits of the signed grant and with the audit; A6 can read the
   reports of its own store, and can lie about the reads and about the anonymity of `anonymous` data, but can not open
   a session that needs the voters; A3 can send false or no reports; A4 is restricted by the gate. Plan 39 gets a row

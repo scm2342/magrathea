@@ -1,6 +1,6 @@
 # 65 – Required diagnosis data: reports of the devices and required debug grants
 
-Status: draft (2026-12-23), for release 0.53. Questions 547 to 558 decided by the owner. The security review of the
+Status: draft (2026-12-23), for release 0.53. Questions 547 to 559 decided by the owner. The security review of the
 design (R-01 to R-18, §11) is in the text. ADR-0096 (Proposed). This plan changes plan 47 §6.1 (the debug grant can
 be required) and adds to plan 11 §3 (the debug mode) and plan 34 (the live paths). Related: IDEA-0058 (the promotion
 of its levels 1 to 3), IDEA-0059 (uses the data).
@@ -227,12 +227,19 @@ The `debug-grant` of plan 47 §6.1 can be required (question 548). Its limits ge
   - A session longer than 24 hours gives a new notification each day.
   - A device without the tray, or with the notifications off, shows the session only in `magrathea status` and the
     frontends.
-  - Question 559 (open): "no end" and "no end by the user" only on devices with a permanent indicator?
+- **The limits of a permanent session** (question 559): a grant with a session without an end, or without the end by
+  the user,
+  - applies only on devices with a permanent indicator (the new device feature `device/debug-indicator`: Android with
+    the indicator in the VPN notification, the desktops with the tray or the banner of the frontends); the agent of
+    another device refuses the version;
+  - is critical to publish, and each user of the target gets a notice at once, not only at the acceptance;
+  - has at most the scopes `state`, `network` and `metrics` in a session without an end: the scope `logs` only in
+    sessions with an end (logs over months can show where a private device is).
 - These stay: the list of the queries for the user, read-only, never keys, tokens, traffic or remote commands, the
   audit event of each query, only owners approve the document.
 - The generated text tells the user each setting, for example: "An admin can open debug sessions on this device
   without an end. You can end a session only when you withdraw this grant; then this device loses the access to the
-  network at once. A debugger can read: the state, the network, the logs."
+  network at once. A debugger can read: the state, the network."
 
 ## 6. The gate
 
@@ -287,7 +294,8 @@ restriction) applies to a required `reporting` or `debug-grant` document, with t
 - The conflict (ADR-0002): ease of use for the admin against the privacy of the user. ADR-0022 said "good diagnosis
   without a permanent remote access to clients"; question 556 permits a permanent view, because it is transparent.
 - A debug grant without an end and without the end by the user is a permanent read-only view into the device. Only
-  owners approve it; a session needs the voters (§5). Question 559 (open): more limits.
+  owners approve it; a session needs the voters, only devices with a permanent indicator, a notice at the
+  publication, no `logs` without an end (§5, question 559).
 - The operators can have legal duties for this data (for example, the monitoring of employees): the admin guide says
   this, without legal advice.
 
@@ -344,7 +352,7 @@ agent checked the claims against the code (`internal/fsm/consent.go`, `internal/
 | R-02 | high | differencing of anonymous aggregates | §3.2 (question 558) |
 | R-03 | medium | settings outside the hash; the end of the grant from the node | §3.3, §5 |
 | R-04 | medium | a new version and the stored data | §3.3 |
-| R-05 | medium | "the notification can not be hidden" was wrong | §5 (question 559) |
+| R-05 | medium | "the notification can not be hidden" was wrong | §5 (question 559: a permanent indicator) |
 | R-06 | medium | the end by the user is a client control; the withdrawal | §5 (question 558) |
 | R-07 | medium | the gate needs changes for grants | §6 |
 | R-08 | medium | reports of a service device | §3.5 |
