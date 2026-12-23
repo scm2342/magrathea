@@ -3445,8 +3445,9 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   without a question. Fix: the command refuses on a device of a user.
   Done: the command refuses on a device of a user and names magrathea reports grant withdraw
   (TestReportsServiceOffUserDevice; doc/admin/reports.md).
-- [ ] S-509 (low, P-DOC; D-07, B-11): "a session stops at most 3 hours after its end" is about 3 hours and 10
+- [x] S-509 (low, P-DOC; D-07, B-11): "a session stops at most 3 hours after its end" is about 3 hours and 10
   minutes. Fix: the docs.
+  Done: doc/admin/debug.md and CHANGELOG.md say about 3 hours (at most 3 hours and 10 minutes).
 - [ ] S-510 (low, P-DOC; D-08): "the persons who can read now" names persons whose role does not act. Fix: the roles
   that act.
 - [ ] S-511 (low, P-DOC; C-10): `doc/admin/mcp.md` does not name the tools of the reports. Fix: the docs.

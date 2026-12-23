@@ -228,11 +228,11 @@ magrathea admin debug session laptop off
   is refused too, because an own session of the user would replace the session of the admin.
 - The agent answers only in the limits of its own copy of the grant, also when the state has a larger session. The
   time counts from the first time that the agent sees the session.
-- With the current text of the limits, the voters sign each session of an admin: the agent answers only with a
-  statement of more than half of the voters about the session (its start, its end, its scopes, MCP and the version
-  of the grant), at most 3 hours old. The voters sign it again each hour while the session is open. Thus one server
-  node can not open a session, and a session stops at most 3 hours after its end in the state. Without a quorum of
-  the voters, no session of an admin starts.
+- With the current text of the limits, the voters sign each session of an admin: the agent answers only with a statement
+  of more than half of the voters about the session (its start, its end, its scopes, MCP and the version of the grant),
+  at most 3 hours old. The voters sign it again each hour while the session is open. Thus one server node can not open a
+  session, and a session stops about 3 hours after its end in the state (at most 3 hours and 10 minutes: a voter signs
+  the next hour up to 10 minutes early). Without a quorum of the voters, no session of an admin starts.
 - The queries in an open session have no such proof: the server node of the long-poll of the device can send its own
   queries in the scopes of the session, without an audit event. Give the smallest scopes and the shortest session
   that your support needs.

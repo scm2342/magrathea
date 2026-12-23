@@ -23,8 +23,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   end. They need release 0.53 on all server nodes.
 - The session of an admin under the debug grant (plan 65 §5, question 561): with the current text of the grant, the
   voters sign each session (a statement of more than half of the voters, renewed each hour). The agent answers only
-  with a statement of at most 3 hours: one server node can not open a session, and a session stops at most 3 hours
-  after its end in the state. Without a quorum, no session of an admin starts.
+  with a statement of at most 3 hours: one server node can not open a session, and a session stops about 3 hours
+  after its end in the state (at most 3 hours and 10 minutes). Without a quorum, no session of an admin starts.
 - A required debug grant (plan 65 §6, question 548): an owner can require the debug grant (critical) with the
   current text and the device feature `device/debug-grant`. The gate is for each device. A grant without the end of
   a session or without the end by the user shows in the documents of each device at once. The server nodes also
