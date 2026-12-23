@@ -3383,8 +3383,10 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [ ] S-496 (medium, P-PRIV; D-01): the state deletes a closed window after its retention only when a new window
   comes; after the end of the grant, the windows stay (also in the backups), against the text "Kept for …". Fix: a
   time-based deletion, and the reads skip an expired window. Tests: a window after its retention without a new one.
-- [ ] S-497 (medium, P-DOC; D-02, A-10): `doc/admin/reports.md` says that MCP reads the statistics "with the current
+- [x] S-497 (medium, P-DOC; D-02, A-10): `doc/admin/reports.md` says that MCP reads the statistics "with the current
   version"; the code uses the version of each window. Fix: the text (the users accepted MCP for these windows).
+  Done: `doc/admin/reports.md` says that MCP (and the role `viewer`) reads the statistics of a day under the version of
+  that day: the users accepted these settings for these windows; the code stays.
 - [ ] S-498 (medium, P-A, A3, plausible; A-04): the targets of `services` are not checked against the state: a device
   grows the memory of the leader with invented IDs. Fix: the node drops a cell whose host is not in the state.
   Tests: a report with an unknown target.
