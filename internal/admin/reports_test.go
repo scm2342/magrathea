@@ -119,6 +119,24 @@ func TestReportReaders(t *testing.T) {
 	if len(own.GetReads()) != 3 || !slices.Contains(readers, "bob/laptop") || len(vals.Reports) != 2 {
 		t.Errorf("the own reads %v, the own values %d", readers, len(vals.Reports))
 	}
+	// The persons who can read now: the role monitor reads nothing; a viewer reads only the path reports.
+	var now []string
+	for _, r := range own.GetReaders() {
+		now = append(now, ReaderLine(r))
+	}
+	if want := []string{"alice: health, services, peers", "bob: health, services, peer-kinds", "vic: peers"}; !slices.Equal(now,
+		want) {
+		t.Errorf("the readers now %q, want %q", now, want)
+	}
+	// The notification of the laptop: one entry for each reader in the last 24 hours, no names (ListGrants, the
+	// status of the agent).
+	ag := alice.dev.(*Direct).Agent
+	if _, err := ag.ListGrants(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rr := ag.Status().GetReportReads(); len(rr) != 2 {
+		t.Errorf("the reads in the status of the laptop: %v", rr)
+	}
 	// The reads of all devices before the devices of vic and bob existed do not name them.
 	for _, c := range []*Client{vic, bob} {
 		if own, _, err := c.OwnReports(ctx); err != nil || len(own.GetReads()) != 0 {

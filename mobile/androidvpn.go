@@ -6,8 +6,8 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
-// SetPowerSave gives the battery saver of the phone to the core (release 0.53, plan 65 §3.4): while it is on, the
-// agent sends no report of the reporting grant; the next report has the values since the last one.
+// SetPowerSave gives the battery saver of the phone to the core (release 0.53, plan 65 section 3.4): while it is on,
+// the agent sends no report of the reporting grant; the next report has the values since the last one.
 func (c *Core) SetPowerSave(on bool) { c.powerSave.Store(on) }
 
 // SetKillSwitch gives the switches of Android for the VPN of the app to the core (release 0.35, plan 28, question

@@ -15,6 +15,7 @@ import android.net.VpnService
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
+import io.github.scm2342.magrathea.mobile.Mobile
 import org.json.JSONObject
 import java.net.InetAddress
 
@@ -91,13 +92,41 @@ class MagratheaVpnService : VpnService() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(DEBUG_CHANNEL, "Debug sessions of an admin",
             NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(REPORTS_CHANNEL, "Reads of the reports of this phone",
+            NotificationManager.IMPORTANCE_DEFAULT))
         Thread {
             var shown = ""
+            var shownReads = ""
             while (running) {
+                val raw = try {
+                    app.core.status()
+                } catch (e: Exception) {
+                    "{}"
+                }
                 val st = try {
-                    JSONObject(app.core.status())
+                    JSONObject(raw)
                 } catch (e: Exception) {
                     JSONObject()
+                }
+                // Plan 65 §4: a person read the identified values of this phone (no names; the page Reports of the
+                // web GUI has them).
+                // A new reader changes the line: a new notification.
+                val reads = Mobile.reportReadNotices(raw)
+                if (reads.isNotEmpty() && reads != shownReads) {
+                    val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+                        PendingIntent.FLAG_IMMUTABLE)
+                    nm.notify(REPORTS_NOTIFICATION, Notification.Builder(this, REPORTS_CHANNEL)
+                        .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                        .setContentTitle("Magrathea: a person read the reports")
+                        .setContentText(reads)
+                        .setStyle(Notification.BigTextStyle().bigText(reads))
+                        .setContentIntent(open)
+                        .setAutoCancel(true)
+                        .build())
+                    shownReads = reads
+                } else if (reads.isEmpty() && shownReads != "") {
+                    nm.cancel(REPORTS_NOTIFICATION)
+                    shownReads = ""
                 }
                 val until = st.optString("debugAdminUntilMs").toLongOrNull() ?: 0L
                 val now = System.currentTimeMillis()
@@ -220,6 +249,8 @@ class MagratheaVpnService : VpnService() {
         const val ACTION_END_DEBUG = "io.github.scm2342.magrathea.END_DEBUG"
         private const val DEBUG_CHANNEL = "debug"
         private const val DEBUG_NOTIFICATION = 40
+        private const val REPORTS_CHANNEL = "reports"
+        private const val REPORTS_NOTIFICATION = 41
 
         /** The error of the last start, for the UI. */
         @Volatile

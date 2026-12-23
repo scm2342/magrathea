@@ -162,7 +162,9 @@ magrathea admin reports device -all -class peers                    # each devic
   ticket: a ticket is valid for 5 minutes and only for its creator. When a node does not answer, the answer says
   "incomplete" and names the node.
 - The users of the devices see each read with your login (`magrathea reports reads`, the page "Reports"). A read of all
-  devices names each device that existed at the time of the read.
+  devices names each device that existed at the time of the read. The device gives a notification without your login
+  (one for each reader in 24 hours). The users also see the logins of all persons whose roles can read identified
+  values now, with the classes.
 - The first read of the statistics of each reader on a day is an audit event (`reports.statistics`).
 - The reads of identified values of one reader have a rate limit (50 at once, then one each 10 seconds).
 - The web GUI has the page "Reports"; the TUI has `admin reports show` and `admin reports device` in the command

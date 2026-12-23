@@ -90,7 +90,14 @@ type ReportReadOut struct {
 
 // OwnReportReads is the result of list_own_report_reads.
 type OwnReportReads struct {
-	Reads []ReportReadOut `json:"reads"`
+	Reads   []ReportReadOut `json:"reads"`
+	Readers []ReaderOut     `json:"readers_now"`
+}
+
+// ReaderOut is a person who can read identified values now.
+type ReaderOut struct {
+	Login   string   `json:"login"`
+	Classes []string `json:"classes"`
 }
 
 func addReports(s *mcp.Server, t *tools) {
@@ -152,7 +159,7 @@ func addReports(s *mcp.Server, t *tools) {
 		})
 	addRead(s, "list_own_report_reads", "Who read the identified values of the devices of the user of this session"+
 		" (the same as `magrathea reports reads`): the reader, the origin (an AI tool), the devices, the classes and"+
-		" the time range."+untrusted, t.listOwnReportReads)
+		" the time range; and who can read identified values now (the login and the classes)."+untrusted, t.listOwnReportReads)
 }
 
 func (t *tools) listOwnReportReads(ctx context.Context, _ none) (OwnReportReads, error) {
@@ -160,7 +167,10 @@ func (t *tools) listOwnReportReads(ctx context.Context, _ none) (OwnReportReads,
 	if err != nil {
 		return OwnReportReads{}, err
 	}
-	out := OwnReportReads{Reads: []ReportReadOut{}}
+	out := OwnReportReads{Reads: []ReportReadOut{}, Readers: []ReaderOut{}}
+	for _, rd := range r.GetReaders() {
+		out.Readers = append(out.Readers, ReaderOut{Login: textsafe.Clean(rd.GetLogin()), Classes: rd.GetClasses()})
+	}
 	for _, rd := range r.GetReads() {
 		devs := make([]string, 0, len(rd.GetDevices()))
 		for _, d := range rd.GetDevices() {

@@ -143,8 +143,9 @@ func (m *model) deviceView() []string {
 			false: "as the admin set them"}[st.GetCustomSettings()],
 	)
 	for _, l := range append(append(append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...),
-		devclient.DocumentNotices(st, m.o.Now())...), append(devclient.DebugNotices(st, m.o.Now()),
-		append(devclient.ServiceNotices(st), devclient.OverlapNotices(st)...)...)...) { // plan 47, plan 61 §8; q534, q535
+		devclient.DocumentNotices(st, m.o.Now())...), append(append(devclient.DebugNotices(st, m.o.Now()),
+		devclient.ReportReadNotices(st, m.o.Now())...), append(devclient.ServiceNotices(st),
+		devclient.OverlapNotices(st)...)...)...) { // plan 47, plan 61 §8, plan 65 §4; q534, q535
 		out = append(out, stWarn.Render("  "+l))
 	}
 	out = append(out, "", section("CERTIFICATES"))

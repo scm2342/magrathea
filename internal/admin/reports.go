@@ -218,6 +218,11 @@ func ReadLine(r *apiv1.ReportReadView) string {
 		time.UnixMilli(r.GetFromMs()).Format(time.DateTime), time.UnixMilli(r.GetToMs()).Format(time.DateTime))
 }
 
+// ReaderLine is a person who can read identified values now (the login and the classes).
+func ReaderLine(r *apiv1.ReportReaderView) string {
+	return r.GetLogin() + ": " + strings.Join(r.GetClasses(), ", ")
+}
+
 func orDash(s string) string {
 	if s == "" {
 		return "-"

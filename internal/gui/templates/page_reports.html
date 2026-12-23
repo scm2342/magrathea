@@ -8,6 +8,11 @@ values of a device is in the audit log, and the user of the device sees it here.
 <h2>Who read the values of your devices</h2>
 {{if .Reads}}<ul class="plain">{{range .Reads}}<li>{{.}}</li>{{end}}</ul>
 {{else}}<p class="dim">Nobody read the identified values of your devices (in the retention of the audit log).</p>{{end}}
+<h2>Who can read the identified values now</h2>
+<p class="dim">The persons whose roles can read the identified values of your devices now, and the classes. They read only
+the classes that you accepted, and each read is in the list above.</p>
+{{if .Readers}}<ul class="plain">{{range .Readers}}<li>{{.}}</li>{{end}}</ul>
+{{else}}<p class="dim">Nobody.</p>{{end}}
 <h2>The stored values of your devices</h2>
 {{if .Values}}{{range .Values}}<p>{{.Head}}</p><pre class="debug">{{range .Lines}}{{.}}
 {{end}}</pre>{{end}}

@@ -210,6 +210,7 @@ func (a *Agent) fetchGrants(ctx context.Context) ([]*apiv1.DeviceGrant, string, 
 	}); err != nil {
 		return nil, "", err
 	}
+	a.setReportReads(resp.GetReportReads())
 	netID := a.chain.Current().GetNetworkId()
 	defer func() { a.syncGrant(resp.GetGrants()) }()
 	for _, g := range resp.GetGrants() {

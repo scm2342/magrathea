@@ -2,6 +2,8 @@ package devclient
 
 import (
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,4 +84,36 @@ func GrantLimitWords(l *signv1.DebugGrant) string {
 		parts = append(parts, "a pause of "+consent.Words(time.Duration(l.GetPauseMs())*time.Millisecond)+" after your end")
 	}
 	return strings.Join(parts, ", ")
+}
+
+// ReportReadsHint is the suffix of the notice of the reads: the command that names the readers.
+const ReportReadsHint = " (magrathea reports reads)"
+
+// ReportReadNotices are the reads of the identified values of this device in the last 24 hours (plan 65 §4), one
+// line, without the names of the readers (the lock screen; magrathea reports reads has them).
+func ReportReadNotices(st *localv1.GetStatusResponse, now time.Time) []string {
+	var last int64
+	var classes []string
+	n := 0
+	for _, r := range st.GetReportReads() {
+		if r.GetTimeMs() < now.Add(-24*time.Hour).UnixMilli() {
+			continue
+		}
+		n++
+		last = max(last, r.GetTimeMs())
+		for _, c := range r.GetClasses() {
+			if !slices.Contains(classes, c) {
+				classes = append(classes, c)
+			}
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	who := "a person read"
+	if n > 1 {
+		who = strconv.Itoa(n) + " persons read"
+	}
+	return []string{who + " the identified values of this device in the last 24 hours, the last at " +
+		time.UnixMilli(last).Local().Format("15:04") + ": " + strings.Join(classes, ", ") + ReportReadsHint}
 }

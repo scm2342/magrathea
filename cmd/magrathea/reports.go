@@ -127,6 +127,13 @@ func reportsOwn(x cmdIO, dir, socket, sub string) int {
 	for _, r := range own.GetReads() {
 		fmt.Fprintln(x.stdout, cleanLines(admin.ReadLine(r)))
 	}
+	fmt.Fprintln(x.stdout, "\nWho can read the identified values now (the login and the classes):")
+	if len(own.GetReaders()) == 0 {
+		fmt.Fprintln(x.stdout, "  nobody")
+	}
+	for _, r := range own.GetReaders() {
+		fmt.Fprintln(x.stdout, "  "+cleanLines(admin.ReaderLine(r)))
+	}
 	return 0
 }
 

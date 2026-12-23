@@ -132,8 +132,16 @@ magrathea reports export    # the reads and the stored identified values of your
 - Each read of identified values is an audit event. You see the reads that name one of your devices, and the reads of
   all devices that were made while your device existed, for the retention of the audit log of your network. The
   origin "mcp: …" is an AI tool: the data then went to the provider of that tool.
+- `magrathea reports reads` also names the persons who can read identified values now (the login and the classes,
+  from their roles). They read only the classes that your device accepted.
 - The web GUI has the page "Reports" with the same data, and a link for the export. The Android app shows this page
-  in its web GUI. The MCP tool `list_own_report_reads` gives the reads.
+  in its web GUI. The MCP tool `list_own_report_reads` gives the reads and the persons.
+- The device tells you about a read of its identified values in the last 24 hours: `magrathea status` ("Reports:
+  …"), the page "This device" of the web GUI, the TUI, a notification of the tray (the event "A person read the
+  identified values of this device" on the page "Desktop") and a notification of the Android app (the channel "Reads
+  of the reports of this phone"). A new reader gives a new notification; more reads of the same reader do not. The
+  notifications do not name the readers; `magrathea reports reads` does. The device learns of a read when it reads
+  its grants from a server node: when it sends reports, at most one hour after the read.
 - The reads come from the server nodes, and the values come from the devices: both are not verified. A compromised
   server node can read the values in its store without an audit event.
 

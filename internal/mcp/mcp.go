@@ -339,6 +339,9 @@ type DeviceStatus struct {
 	// Plan 65 §5: only the withdrawal of the debug grant ends the session of the admin; the end of the debug grant.
 	DebugAdminNoUserEnd bool   `json:"debug_admin_no_user_end,omitempty"`
 	DebugGrantEnd       string `json:"debug_grant_end,omitempty"`
+	// Plan 65 §4: the reads of the identified values of this device in the last 24 hours, one for each reader, without
+	// the names (list_own_report_reads has them).
+	ReportReads []ReportReadSeen `json:"report_reads,omitempty"`
 	// Plan 61 §8: the services of this device in the overlay, and the active services that it published (read only).
 	ServicesOffered   uint32 `json:"services_offered,omitempty"`
 	ServicesPublished uint32 `json:"services_published,omitempty"`
@@ -446,6 +449,9 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.DocumentsRestricted = st.GetDocumentsRestricted()
 	out.DebugAdminUntil = untilText(st.GetDebugAdminUntilMs())
 	out.DebugAdminNoUserEnd, out.DebugGrantEnd = st.GetDebugAdminNoUserEnd(), timeText(st.GetDebugGrantEndMs())
+	for _, r := range st.GetReportReads() {
+		out.ReportReads = append(out.ReportReads, ReportReadSeen{Time: timeText(r.GetTimeMs()), Classes: r.GetClasses()})
+	}
 	out.ServicesOffered, out.ServicesPublished = st.GetServicesOffered(), st.GetServicesPublished()
 	out.RouteOverlaps = routeOverlaps(st.GetRouteOverlaps()) // questions 534, 535
 	switch {
@@ -2031,4 +2037,10 @@ func cleanAll(l []string) []string {
 		out[i] = textsafe.Clean(x)
 	}
 	return out
+}
+
+// ReportReadSeen is the newest read of one reader of the identified values of this device (no name).
+type ReportReadSeen struct {
+	Time    string   `json:"time"`
+	Classes []string `json:"classes"`
 }

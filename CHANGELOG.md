@@ -66,6 +66,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   service <device> on`, high; the operation `SetServiceReporting`), and the device sends them after the local consent
   of root on the host (`sudo magrathea reports service on [-class …]`).
 - Android: no report of the reporting grant while the battery saver of the phone is on (plan 65 §3.4).
+- The transparency of the reads (plan 65 §7): `magrathea reports reads`, the page "Reports" and the MCP tool
+  `list_own_report_reads` name the persons who can read identified values now. A device tells its user about the reads
+  of its identified values in the last 24 hours, without the names of the readers: `magrathea status`, the web GUI, the
+  TUI, a notification of the tray (the event `reports`) and of the Android app (one for each reader).
 - Android: the texts of the Go core (for example the end of a debug session, the deadline of a document) show the
   local time of the phone, not UTC.
 

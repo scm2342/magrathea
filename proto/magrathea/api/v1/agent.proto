@@ -90,6 +90,16 @@ message ListGrantsRequest {}
 message ListGrantsResponse {
   repeated DeviceGrant grants = 1;
   string user_id = 2; // the user of the device (the accepter of the signed acceptance; the state machine checks it)
+  // Plan 65 §4: the reads of the identified values of this device in the last 24 hours, one for each reader (the
+  // newest), without the name of the reader (the notification of the device; the user reads the names in the list of
+  // the reads).
+  repeated DeviceReportRead report_reads = 3;
+}
+
+// DeviceReportRead is the newest read of one reader.
+message DeviceReportRead {
+  int64 time_ms = 1;
+  repeated string classes = 2; // all classes of the reads of this reader in the time
 }
 
 // DeviceGrant is a grant document that applies to the device, in its current version.

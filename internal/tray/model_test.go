@@ -302,3 +302,37 @@ func TestNotificationReplace(t *testing.T) {
 		t.Errorf("no change: %+v", ns)
 	}
 }
+
+// TestReportReadsEvent (plan 65 §4): a read of the identified values of this device gives a notification without the
+// name of the reader; the same reads give no new one; a new reader gives one; the end of the 24 hours closes it.
+func TestReportReadsEvent(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	st := connected()
+	st.ReportReads = []*localv1.LocalReportRead{{TimeMs: now.Add(-time.Minute).UnixMilli(), Classes: []string{"health"}}}
+	v, n := tr.Step(Snapshot{Status: st}, Prefs{}, now)
+	if len(v.Info) != 1 || v.Info[0].Key != "reports" || v.Info[0].Page != "reports" ||
+		!strings.HasPrefix(v.Info[0].Text, "A person read the identified values of this device") ||
+		!strings.HasSuffix(v.Info[0].Text, ": health") {
+		t.Fatalf("the view: %+v", v)
+	}
+	if len(n) != 1 || n[0].Key != "reports" || n[0].Title != "Magrathea: a person read the reports" {
+		t.Fatalf("the notification: %v", n)
+	}
+	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Minute)); len(n) != 0 {
+		t.Fatalf("the same reads again: %v", n)
+	}
+	st.ReportReads = append(st.ReportReads, &localv1.LocalReportRead{TimeMs: now.UnixMilli(),
+		Classes: []string{"peer-kinds"}})
+	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(2*time.Minute)); len(n) != 1 ||
+		!strings.HasPrefix(n[0].Body, "2 persons read") || !strings.HasSuffix(n[0].Body, "health, peer-kinds") {
+		t.Fatalf("a new reader: %v", n)
+	}
+	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(25*time.Hour)); len(n) != 1 || !n[0].Close {
+		t.Fatalf("after 24 hours: %v", n)
+	}
+	st.ReportReads = st.ReportReads[:1]
+	if _, n = tr.Step(Snapshot{Status: st}, Prefs{Notify: map[string]bool{"reports": false}}, now); len(n) != 0 {
+		t.Errorf("the event is off: %v", n)
+	}
+}

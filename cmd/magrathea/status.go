@@ -322,6 +322,9 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	for _, l := range devclient.DebugNotices(st, now) { // release 0.40 (plan 47 §6.1)
 		fmt.Fprintf(stdout, "Debug:       %s\n", l)
 	}
+	for _, l := range devclient.ReportReadNotices(st, now) { // plan 65 §4
+		fmt.Fprintf(stdout, "Reports:     %s\n", l)
+	}
 	for _, l := range devclient.ServiceNotices(st) { // plan 61 §8
 		fmt.Fprintf(stdout, "Services:    %s\n", l)
 	}

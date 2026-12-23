@@ -192,3 +192,23 @@ func (a *Agent) reportingCopyState() ReportingCopy {
 	defer a.mu.RUnlock()
 	return *a.state.Reporting
 }
+
+// TestReportReadsStatus (plan 65 §4): the status has the reads of the last list of the grants, and a read drops out
+// after 24 hours on the local clock (before the next list).
+func TestReportReadsStatus(t *testing.T) {
+	a := newAgent(t.TempDir(), nil)
+	now := time.UnixMilli(1_800_000_000_000)
+	a.opt.Now = func() time.Time { return now }
+	if r := a.currentReportReads(); r != nil {
+		t.Fatalf("reads before a list: %v", r)
+	}
+	a.setReportReads([]*apiv1.DeviceReportRead{{TimeMs: now.Add(-time.Hour).UnixMilli(), Classes: []string{"health"}},
+		{TimeMs: now.Add(-23 * time.Hour).UnixMilli(), Classes: []string{"peers"}}})
+	if r := a.currentReportReads(); len(r) != 2 || r[0].GetClasses()[0] != "health" {
+		t.Fatalf("the reads: %v", r)
+	}
+	now = now.Add(2 * time.Hour)
+	if r := a.currentReportReads(); len(r) != 1 || r[0].GetClasses()[0] != "health" {
+		t.Errorf("after 25 hours: %v", r)
+	}
+}

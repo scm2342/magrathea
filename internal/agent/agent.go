@@ -33,6 +33,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/connstat"
@@ -247,6 +248,9 @@ type Agent struct {
 	// reports: the node takes reports (plan 65 §3.4); sending: the reports of the loop (only the loop uses it).
 	reports atomic.Bool
 	sending reportRun
+	// reportReads are the reads of the identified values of this device in the last 24 hours (plan 65 §4), from the
+	// last list of the grants: the notification of the tray and the app.
+	reportReads atomic.Pointer[[]*localv1.LocalReportRead]
 }
 
 // New returns the agent of the directory. Load reads an existing enrollment.

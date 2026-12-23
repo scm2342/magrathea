@@ -410,3 +410,29 @@ func (a *Agent) acceptServiceReporting(doc *apiv1.Document, hash []byte, classes
 		doc.GetVersion(), "classes", classes, "by_the_agent", narrowed)
 	return a.saveState()
 }
+
+// setReportReads keeps the reads of the identified values of this device from the list of a node (plan 65 §4).
+func (a *Agent) setReportReads(reads []*apiv1.DeviceReportRead) {
+	out := make([]*localv1.LocalReportRead, 0, len(reads))
+	for _, r := range reads {
+		out = append(out, &localv1.LocalReportRead{TimeMs: r.GetTimeMs(), Classes: r.GetClasses()})
+	}
+	a.reportReads.Store(&out)
+}
+
+// currentReportReads are the reads of the last 24 hours (the local clock: an older read drops out before the next
+// list of the grants).
+func (a *Agent) currentReportReads() []*localv1.LocalReportRead {
+	p := a.reportReads.Load()
+	if p == nil {
+		return nil
+	}
+	since := a.opt.Now().Add(-24 * time.Hour).UnixMilli()
+	var out []*localv1.LocalReportRead
+	for _, r := range *p {
+		if r.GetTimeMs() >= since {
+			out = append(out, r)
+		}
+	}
+	return out
+}

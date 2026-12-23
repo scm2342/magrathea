@@ -348,6 +348,13 @@ func (a *adminService) ListOwnReports(ctx context.Context, _ *connect.Request[ap
 		resp.Reads = append(resp.Reads, &apiv1.ReportReadView{Ticket: r.ID, Reader: r.Reader, Origin: r.Origin,
 			Devices: r.Devices, Classes: r.Classes, FromMs: r.FromMs, ToMs: r.ToMs, TimeMs: r.TimeMs})
 	}
+	readers, err := fsm.ReportReadersNow(ctx, s.cfg.State)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range readers {
+		resp.Readers = append(resp.Readers, &apiv1.ReportReaderView{Login: r.Login, Classes: r.Classes})
+	}
 	if resp.Nodes, err = s.activeNodes(ctx); err != nil {
 		return nil, err
 	}

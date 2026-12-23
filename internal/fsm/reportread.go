@@ -217,3 +217,84 @@ type ReportReadOfUser struct {
 	TimeMs             int64
 	all                bool
 }
+
+// ReportReaderNow is a person who can read identified values now, with the classes (plan 65 §7, "The persons").
+type ReportReaderNow struct {
+	Login   string
+	Classes []string
+}
+
+// ReportReadersNow returns the active users whose roles read identified values now, by login.
+func ReportReadersNow(ctx context.Context, q querier) ([]ReportReaderNow, error) {
+	rows, err := q.QueryContext(ctx, `SELECT u.login, r.role FROM users u JOIN user_roles r ON r.user_id = u.id
+		WHERE u.deleted_ms IS NULL AND u.state = 'active' ORDER BY u.login, r.role`)
+	if err != nil {
+		return nil, err
+	}
+	roles := map[string][]string{}
+	var logins []string
+	for rows.Next() {
+		var login, role string
+		if err := rows.Scan(&login, &role); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if _, ok := roles[login]; !ok {
+			logins = append(logins, login)
+		}
+		roles[login] = append(roles[login], role)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []ReportReaderNow
+	for _, l := range logins {
+		if c := ReportClassesOf(roles[l]); len(c) > 0 {
+			out = append(out, ReportReaderNow{Login: l, Classes: c})
+		}
+	}
+	return out, nil
+}
+
+// DeviceReportRead is the newest read of one reader that names a device, with all classes of the reader since the
+// time (plan 65 §4: the notification of the device, one for each reader).
+type DeviceReportRead struct {
+	TimeMs  int64
+	Classes []string
+}
+
+// DeviceReportReads returns the reads since sinceMs that name the device (or all devices, when the device existed),
+// one for each reader, the newest first.
+func DeviceReportReads(ctx context.Context, q querier, deviceID string, sinceMs int64) ([]DeviceReportRead, error) {
+	rows, err := q.QueryContext(ctx, `SELECT r.user_id, r.classes, r.created_ms FROM report_reads r
+		WHERE r.created_ms >= ?2 AND ((r.all_devices = 1 AND EXISTS (SELECT 1 FROM devices d WHERE d.id = ?1
+			AND d.created_ms <= r.created_ms))
+		OR EXISTS (SELECT 1 FROM report_read_devices rd WHERE rd.read_id = r.id AND rd.device_id = ?1))
+		ORDER BY r.created_ms DESC, r.id`, deviceID, sinceMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	at := map[string]int{}
+	var out []DeviceReportRead
+	for rows.Next() {
+		var user, classes string
+		var ms int64
+		if err := rows.Scan(&user, &classes, &ms); err != nil {
+			return nil, err
+		}
+		i, ok := at[user]
+		if !ok {
+			i = len(out)
+			at[user] = i
+			out = append(out, DeviceReportRead{TimeMs: ms})
+		}
+		for _, c := range strings.Split(classes, ",") {
+			if c != "" && !slices.Contains(out[i].Classes, c) {
+				out[i].Classes = append(out[i].Classes, c)
+			}
+		}
+	}
+	return out, rows.Err()
+}

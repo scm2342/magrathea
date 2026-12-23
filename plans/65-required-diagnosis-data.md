@@ -307,6 +307,13 @@ page names this.
   intervals is missing; after the end of the UTC day, one audit event `reports.missing` (the count, at most 100 IDs)
   and the alert `alert.reports_missing` for each of these devices (the webhook sends one post with the count).
 
+- The persons (§7): `ListOwnReportsResponse.readers` has each active user whose roles read identified values now, with
+  the classes of §4. The notification of the device: the list of the grants (`ListGrants`) has the reads of the last 24
+  hours that name the device, one for each reader (the newest, with all classes of the reader), without the name. The
+  agent keeps the last list and shows it in its status (`report_reads`); the agent reads the list with the sync of the
+  reports (each hour) and at the start of a session of an admin. The tray (the event `reports`) and the app (an own
+  channel) give a notification when a new reader comes.
+
 ### 4.1 The end of the data (R-15)
 
 - The server nodes delete the `identified` values of a device at: the removal of the device or of its user, the

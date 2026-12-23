@@ -495,6 +495,14 @@ message GetStatusResponse {
   bool debug_admin_no_user_end = 32;
   int64 debug_admin_start_ms = 33;
   int64 debug_grant_end_ms = 34;
+  // Plan 65 §4: the reads of the identified values of this device in the last 24 hours, one for each reader (no
+  // names), as the server nodes told it at the last read of the grants.
+  repeated LocalReportRead report_reads = 35;
+}
+
+message LocalReportRead {
+  int64 time_ms = 1;
+  repeated string classes = 2;
 }
 
 // A tunnel that this device started (plan 65 §2, internal/connstat).

@@ -24,6 +24,7 @@ import (
 // reportsView is the page.
 type reportsView struct {
 	Reads      []string // the reads of the own devices
+	Readers    []string // the persons who can read identified values now
 	Values     []reportBlock
 	Sent       []reportBlock
 	SentErr    string
@@ -109,6 +110,9 @@ func (s *Server) reportsPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		for _, rd := range own.GetReads() {
 			v.Reads = append(v.Reads, admin.ReadLine(rd))
+		}
+		for _, rd := range own.GetReaders() {
+			v.Readers = append(v.Readers, admin.ReaderLine(rd))
 		}
 		for _, x := range vals.Reports {
 			v.Values = append(v.Values, blocks(admin.StoredReportLines(x)))

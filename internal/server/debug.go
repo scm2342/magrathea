@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
@@ -144,7 +145,16 @@ func (a *agentService) ListGrants(ctx context.Context, _ *connect.Request[apiv1.
 	if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT owner_user_id FROM devices WHERE id = ?`, id).Scan(&user); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.ListGrantsResponse{Grants: gs, UserId: user.String}), nil
+	resp := &apiv1.ListGrantsResponse{Grants: gs, UserId: user.String}
+	// Plan 65 §4: the reads of the last 24 hours for the notification of the device (no names of the readers).
+	reads, err := fsm.DeviceReportReads(ctx, a.s.cfg.State, id, a.s.cfg.Now().Add(-24*time.Hour).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range reads {
+		resp.ReportReads = append(resp.ReportReads, &apiv1.DeviceReportRead{TimeMs: r.TimeMs, Classes: r.Classes})
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // RecordGrant submits the acceptance or the withdrawal of a device grant (RECORD_GRANT) that the device of the request

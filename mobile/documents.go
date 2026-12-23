@@ -169,3 +169,14 @@ func appLines(lines []string, commands ...string) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+// ReportReadNotices are the reads of the identified values of this phone in the last 24 hours (plan 65 section 4),
+// for a status (the JSON of Status): one line without the names of the readers; empty: none. The app gives a
+// notification when the line changes (a new reader).
+func ReportReadNotices(statusJSON string) string {
+	st := &localv1.GetStatusResponse{}
+	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
+		return ""
+	}
+	return appLines(devclient.ReportReadNotices(st, time.Now()), devclient.ReportReadsHint)
+}

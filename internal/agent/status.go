@@ -53,6 +53,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	if dst.Grant != nil {
 		out.DebugGrantEndMs = dst.Grant.EndMs
 	}
+	out.ReportReads = a.currentReportReads()
 	out.Dns = &localv1.LocalDNS{Mode: zone.ModeOff, Reason: "no dns.json in the current generation"}
 	if f := a.dnsCurrent(); f != nil {
 		out.Dns.Mode, out.Dns.Reason = f.Mode, f.Reason

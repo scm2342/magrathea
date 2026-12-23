@@ -154,6 +154,13 @@ message ListOwnReportsRequest {}
 message ListOwnReportsResponse {
   repeated ReportReadView reads = 1; // the newest first
   repeated string nodes = 2; // the active server nodes: the client asks each one for the reports (GetDeviceReports)
+  repeated ReportReaderView readers = 3; // the persons who can read identified values now
+}
+
+// ReportReaderView is a person who can read identified values now, with the classes.
+message ReportReaderView {
+  string login = 1;
+  repeated string classes = 2;
 }
 
 message ReportReadView {

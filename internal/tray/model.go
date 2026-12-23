@@ -30,6 +30,7 @@ var Events = []Event{
 	{"documents", "A document waits for your acceptance", true},
 	{"debug", "An admin started a debug session on this device", true},
 	{"debug-grant", "The debug grant of this device ends in 14 days or less", true},
+	{"reports", "A person read the identified values of this device", true},
 	{"update", "An update of Magrathea is necessary", true},
 	{"config", "A new configuration was rolled back", true},
 	{"manifest", "The list of the server nodes is old (more than 7 days)", true},
@@ -151,6 +152,12 @@ func conditions(s Snapshot, now time.Time) []Condition {
 		l = strings.TrimSuffix(l, devclient.EndByDebugOff)
 		out = append(out, Condition{key, strings.ToUpper(l[:1]) + l[1:], "device", key == "debug"})
 	}
+	// Plan 65 §4: the reads of the last 24 hours, without the names of the readers (the lock screen). A new reader
+	// changes the text: a new notification (one for each reader and day).
+	for _, l := range devclient.ReportReadNotices(st, now) {
+		l = strings.TrimSuffix(l, devclient.ReportReadsHint)
+		out = append(out, Condition{"reports", strings.ToUpper(l[:1]) + l[1:], "reports", false})
+	}
 	// Plan 61 §8: "this device offers N services" (a line, not a warning).
 	if lines := devclient.ServiceNotices(st); len(lines) > 0 {
 		t := strings.TrimSuffix(lines[0], " (magrathea services list)")
@@ -215,6 +222,7 @@ var titles = map[string]string{
 	"documents":   "Magrathea: a document waits",
 	"debug":       "Magrathea: debug session of an admin",
 	"debug-grant": "Magrathea: the debug grant ends soon",
+	"reports":     "Magrathea: a person read the reports",
 	"update":      "Magrathea: update necessary",
 	"config":      "Magrathea: configuration rolled back",
 	"manifest":    "Magrathea: old list of server nodes",
