@@ -1,0 +1,18 @@
+--- a/handshake_manager.go
++++ b/handshake_manager.go
+@@ -304,6 +304,7 @@
+ 			"udpAddrs", hh.hostinfo.remotes.CopyAddrs(hm.mainHostMap.GetPreferredRanges()),
+ 			"initiatorIndex", hh.hostinfo.localIndexId,
+ 			"durationNs", time.Since(hh.startTime).Nanoseconds(),
++			"tries", hh.counter, // Magrathea patch: the measurement of plan 65 §2
+ 		}
+ 		// hh.machine can be nil here if buildStage0Packet never succeeded
+ 		// (e.g., no certificate available). In that case there's no useful
+@@ -1067,6 +1068,7 @@
+ 		"handshake", m{"stage": uint64(machine.MessageIndex()), "style": header.SubTypeName(header.Handshake, machine.Subtype())},
+ 		"durationNs", duration,
+ 		"sentCachedPackets", len(hh.packetStore),
++		"tries", hh.counter, // Magrathea patch: the measurement of plan 65 §2
+ 	)
+ 
+ 	hostinfo.vpnAddrs = vpnAddrs
