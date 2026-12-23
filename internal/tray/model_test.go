@@ -322,6 +322,11 @@ func TestReportReadsEvent(t *testing.T) {
 	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Minute)); len(n) != 0 {
 		t.Fatalf("the same reads again: %v", n)
 	}
+	// S-499 (SR-2026-12-23): a later read of the same reader (a new time) gives no new notification.
+	st.ReportReads[0].TimeMs = now.Add(30 * time.Second).UnixMilli()
+	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Minute+30*time.Second)); len(n) != 0 {
+		t.Fatalf("a later read of the same reader: %v", n)
+	}
 	st.ReportReads = append(st.ReportReads, &localv1.LocalReportRead{TimeMs: now.UnixMilli(),
 		Classes: []string{"peer-kinds"}})
 	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(2*time.Minute)); len(n) != 1 ||

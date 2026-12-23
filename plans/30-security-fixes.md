@@ -3411,8 +3411,10 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   Tests: a report with an unknown target.
   Done: the receiving node drops each services cell whose host is not in the state, before it stores or forwards the
   report (TestReportUnknownServices; doc/admin/reports.md).
-- [ ] S-499 (low, P-DOC; C-04, B-08): each later read of the same reader gives a new notification (the text has the
+- [x] S-499 (low, P-DOC; C-04, B-08): each later read of the same reader gives a new notification (the text has the
   time); the docs say it does not. Fix: the key of the notification is the number of readers and the classes.
+  Done: the line of the reads has no time, so the key of the notification is the number of readers and the classes
+  (TestReportReadsEvent).
 - [ ] S-500 (low, P-DOC; C-05): the command palette of the TUI shows the reports as one line with `\x0a`. Fix: keep
   the new lines (`textsafe.CleanLines`).
 - [ ] S-501 (low; C-06): an MCP read without the permission of the version makes a ticket, an audit event and a

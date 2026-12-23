@@ -92,7 +92,6 @@ const ReportReadsHint = " (magrathea reports reads)"
 // ReportReadNotices are the reads of the identified values of this device in the last 24 hours (plan 65 §4), one
 // line, without the names of the readers (the lock screen; magrathea reports reads has them).
 func ReportReadNotices(st *localv1.GetStatusResponse, now time.Time) []string {
-	var last int64
 	var classes []string
 	n := 0
 	for _, r := range st.GetReportReads() {
@@ -100,7 +99,6 @@ func ReportReadNotices(st *localv1.GetStatusResponse, now time.Time) []string {
 			continue
 		}
 		n++
-		last = max(last, r.GetTimeMs())
 		for _, c := range r.GetClasses() {
 			if !slices.Contains(classes, c) {
 				classes = append(classes, c)
@@ -114,6 +112,8 @@ func ReportReadNotices(st *localv1.GetStatusResponse, now time.Time) []string {
 	if n > 1 {
 		who = strconv.Itoa(n) + " persons read"
 	}
-	return []string{who + " the identified values of this device in the last 24 hours, the last at " +
-		time.UnixMilli(last).Local().Format("15:04") + ": " + strings.Join(classes, ", ") + ReportReadsHint}
+	// S-499 (SR-2026-12-23): no time in the line; the tray and the app notify when the line changes, so a later read
+	// of the same reader gives no new notification (magrathea reports reads has the times).
+	return []string{who + " the identified values of this device in the last 24 hours: " + strings.Join(classes, ", ") +
+		ReportReadsHint}
 }
