@@ -374,7 +374,8 @@ func execInTerminal(argv []string, done func(error) tea.Msg) tea.Cmd {
 }
 
 func (m *model) readDone(msg readDoneMsg) (tea.Model, tea.Cmd) {
-	text := textsafe.Clean(strings.TrimRight(msg.out, "\n")) // the output has text of other parties (F33)
+	// The output has text of other parties (F33); S-500 (SR-2026-12-23): the lines stay.
+	text := textsafe.CleanLines(strings.TrimRight(msg.out, "\n"))
 	lines := strings.Split(text, "\n")
 	if msg.code != 0 {
 		lines = append(lines, "", fmt.Sprintf("(exit code %d)", msg.code))

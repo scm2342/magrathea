@@ -3415,8 +3415,9 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   time); the docs say it does not. Fix: the key of the notification is the number of readers and the classes.
   Done: the line of the reads has no time, so the key of the notification is the number of readers and the classes
   (TestReportReadsEvent).
-- [ ] S-500 (low, P-DOC; C-05): the command palette of the TUI shows the reports as one line with `\x0a`. Fix: keep
+- [x] S-500 (low, P-DOC; C-05): the command palette of the TUI shows the reports as one line with `\x0a`. Fix: keep
   the new lines (`textsafe.CleanLines`).
+  Done: the palette keeps the lines of the output with textsafe.CleanLines (TestReadDoneLines).
 - [ ] S-501 (low; C-06): an MCP read without the permission of the version makes a ticket, an audit event and a
   notification. Fix: `StartReportRead` with an origin refuses when no device permits MCP.
 - [ ] S-502 (low; C-07): strings of a server node in the answers of the reports are not cleaned. Fix: clean them.
