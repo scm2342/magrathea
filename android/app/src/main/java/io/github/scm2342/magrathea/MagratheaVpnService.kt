@@ -9,7 +9,11 @@ import android.net.ConnectivityManager
 import android.net.IpPrefix
 import android.net.LinkProperties
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
+import android.os.Handler
+import android.os.HandlerThread
 import android.util.Log
 import org.json.JSONObject
 import java.net.InetAddress
@@ -23,6 +27,7 @@ class MagratheaVpnService : VpnService() {
     @Volatile
     private var running = false
     private var callback: ConnectivityManager.NetworkCallback? = null
+    private var underlayThread: HandlerThread? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_END_DEBUG) { // S-199: "End now" of the notification of a debug session
@@ -149,19 +154,31 @@ class MagratheaVpnService : VpnService() {
      * The DNS servers of the underlay network: the core forwards the names outside the zone to them. The connected
      * networks of the underlay: a network that is more specific than an unsafe route stays outside the VPN (question
      * 534); when the VPN configuration changes, the core calls changed() and the app makes a new TUN.
+     *
+     * The underlay is the best network with internet that is not a VPN. The default network callback gave the own
+     * VPN (the field finding of 2026-12-23): addDisallowedApplication does not hide a VPN from the app that owns it.
+     * A NetworkRequest has NOT_VPN by default. The callbacks run on an own thread: setUnderlayNetworks can make a new
+     * TUN, and the main thread must stay free (bug report of 2026-12-01).
      */
     private fun watchUnderlay() {
         val cm = getSystemService(ConnectivityManager::class.java)
+        val thread = HandlerThread("magrathea-underlay").apply { start() }
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
+                // The name of the interface and the transport only: no addresses and no DNS servers in the log.
+                val vpn = cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                Log.i(KeystorePlatform.TAG, "the underlay: ${lp.interfaceName} (vpn: $vpn)")
+                if (vpn) return
                 app.core.setUnderlayDNS(lp.dnsServers.joinToString(",") { it.hostAddress ?: "" })
                 val connected = lp.linkAddresses.map { "${it.address.hostAddress}/${it.prefixLength}" } +
                     lp.routes.filter { !it.hasGateway() && !it.isDefaultRoute }.map { it.destination.toString() }
                 app.core.setUnderlayNetworks(connected.joinToString(","))
             }
         }
-        cm.registerDefaultNetworkCallback(cb) // the app is outside the VPN: its default network is the underlay
+        val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        cm.registerBestMatchingNetworkCallback(request, cb, Handler(thread.looper))
         callback = cb
+        underlayThread = thread
     }
 
     @Synchronized
@@ -169,6 +186,8 @@ class MagratheaVpnService : VpnService() {
         if (!running) return
         callback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
         callback = null
+        underlayThread?.quitSafely()
+        underlayThread = null
         app.core.stop()
         running = false
         app.vpn = null

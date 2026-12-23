@@ -11,6 +11,14 @@ state of the server nodes automatically; an older binary refuses a newer state.
   from the file of the variable `RELEASE_NOTES` when it is set (the tag v0.52.0 has the heading
   "Unreleased (0.52.0)").
 
+## 0.52.1
+
+- Android: the app took its own VPN as the underlay network (S-485). The tab Home showed false overlap warnings (the
+  overlay networks against themselves and against the local networks of the exit node), also in the device lists of
+  the admins. The names outside the zone went to the DNS servers of the VPN, not to those of the Wi-Fi. Without an
+  exit node, an unsafe route inside another unsafe route left the tunnel. The app now takes the best network that is
+  not a VPN, and the core ignores the networks and the DNS servers of its own VPN.
+
 ## 0.52.0
 
 The field finding of 2026-12-21 (no DNS on Android without the exit node), more diagnosis data for the debug mode,

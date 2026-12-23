@@ -2120,3 +2120,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      classification):** all into 0.52: the code of all findings except S-472 is only in 0.52 (not tagged); S-472 is
      medium (the next minor release). No patch release. **Decision by the agent (auto mode, SR-2026-12-22):** the
      recommendation.
+
+546. ~~A patch release for S-485~~ (30, 28): the Android app took its own VPN as the underlay (false overlap warnings,
+     the DNS servers of the VPN as upstream servers, a nested unsafe route out of the tunnel). **Decision of the
+     owner (2026-12-23):** a patch release 0.52.1 on the branch `release-0.52`. The decision of question 534 does not
+     change; only its implementation had the defect.

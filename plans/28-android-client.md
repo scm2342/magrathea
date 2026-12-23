@@ -132,3 +132,25 @@ The owner's phone, the app of release 0.51. Not reproduced, the cause is not con
   (`mobile/vpn_test.go`, `mobile/dns_test.go`), then the fix of question 534.
 - Done (2026-12-22): question 534 in `mobile/vpn.go` (`excludeConnected`) and the app; the overlay networks always stay
   in the tunnel (a default of the agent: a local network does not take the addresses of the network).
+
+### The own VPN as the underlay (2026-12-23; S-485, question 546)
+
+The owner's phone (GrapheneOS, release 0.52, Wi-Fi, the exit node) showed four overlap warnings on the tab Home: the
+overlay networks `10.23.42.0/24` and `fdf5:b9a9:1ccc::/64` overlap themselves and the local networks `10.0.0.0/8` and
+`fc00::/7`. These are the addresses, the routes and the excluded routes of the own VPN.
+
+- The cause: `watchUnderlay()` used `registerDefaultNetworkCallback`. For the app that owns a VPN, Android gives the
+  VPN as the default network (`addDisallowedApplication` controls the traffic of the app; it does not hide the VPN).
+  `mobile/underlay_test.go` gives exactly the four warnings from the networks of the VPN.
+- The effects: false warnings (also in the posture report and the device lists of the admins); the DNS servers of the
+  VPN (the overlay addresses of the lighthouses) were the upstream servers of the resolver; without an exit node, a
+  nested unsafe route went out of the tunnel (S-485); the fix of question 534 had no effect (the core never got the
+  networks of the Wi-Fi); the scope `network` showed the VPN as the underlay.
+- The fix (0.52.1): the app requests the best network with internet that is not a VPN
+  (`registerBestMatchingNetworkCallback` on an own thread) and logs only its interface and transport; the core ignores
+  a list with an own overlay address or a DNS server of the VPN. The VM test `android-emulator` checks that the
+  underlay is not the VPN.
+- The field finding of 2026-12-21: with the DNS servers of the VPN as upstream servers, `resolver.route()` sends each
+  name outside the zone through Nebula to a server node; in the mode split its stub refuses it. This is a new
+  hypothesis H4 for "No DNS" without the exit node. H1 to H3 stay open until the owner tests 0.52.1 on the Wi-Fi at
+  work.

@@ -193,6 +193,23 @@ func parseConnected(list string) []netip.Prefix {
 	return out
 }
 
+// ownAddress reports whether the list of the app (comma-separated prefixes, not masked) has an address of the own
+// overlay addresses (the addresses of the VPN, with the prefix length).
+func ownAddress(addresses []string, list string) bool {
+	var own []netip.Addr
+	for _, s := range addresses {
+		if p, err := netip.ParsePrefix(s); err == nil {
+			own = append(own, p.Addr())
+		}
+	}
+	for _, s := range strings.Split(list, ",") {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(s)); err == nil && slices.Contains(own, p.Addr()) {
+			return true
+		}
+	}
+	return false
+}
+
 func (v *vpnSettings) json() string {
 	b, _ := json.Marshal(v)
 	return string(b)
