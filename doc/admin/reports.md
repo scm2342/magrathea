@@ -187,9 +187,10 @@ A device that does not send reports is not restricted: the reports are a hint, n
 connected devices on (`magrathea admin device presence on`), the device lists show the last report of each device
 ("online via n1, last report 5m ago"). The server nodes send this time with the presence of the devices.
 
-The leader checks the connected devices every 10 minutes. A device that accepted the grant, was connected without a
-break for more than 3 intervals of its version, and sent no report in 3 intervals, is missing. After the end of each
-UTC day, the leader writes one audit event `reports.missing` with the count and the IDs of the missing devices of the
-day (at most 100), and the webhook event `alert.reports_missing` for each of these devices: the webhook sends them in
-one post with the count ([Webhooks](webhooks.md)). A new leader starts the check again. One compromised server node
-can make the alert false.
+The leader checks the connected devices every 10 minutes. This check also needs the view of the connected devices:
+without it, no device is missing, and there is no audit event and no webhook event. A device that accepted the grant,
+was connected without a break for more than 3 intervals of its version, and sent no report in 3 intervals, is missing.
+After the end of each UTC day, the leader writes one audit event `reports.missing` with the count and the IDs of the
+missing devices of the day (at most 100), and the webhook event `alert.reports_missing` for each of these devices: the
+webhook sends them in one post with the count ([Webhooks](webhooks.md)). A new leader starts the check again. One
+compromised server node can make the alert false.

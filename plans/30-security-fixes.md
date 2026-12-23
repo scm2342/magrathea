@@ -3432,8 +3432,9 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   audit event for each value. Fix: the key is the user and a flag "MCP"; the bucket `reportRead`.
   Done: ListReportWindows has its own bucket (reportStats) for each reader; the key of the first read of a day is the
   reader and "MCP or not" (TestStatisticsReadLimit; doc/admin/reports.md).
-- [ ] S-505 (low, P-DOC; D-03): the alert `alert.reports_missing` needs the view of the connected devices; the docs
+- [x] S-505 (low, P-DOC; D-03): the alert `alert.reports_missing` needs the view of the connected devices; the docs
   do not say it. Fix: the docs.
+  Done: doc/admin/reports.md and doc/admin/webhooks.md say that the check needs the view of the connected devices.
 - [ ] S-506 (low, P-DOC; D-04): the error message of the class `peers` names `magrathea admin paths on -history`.
   Fix: `magrathea admin paths reports -history <duration> on`.
 - [ ] S-507 (low, P-DOC; D-05, B-09): "the values stay on the device, in memory": the new tunnels are also in a file
