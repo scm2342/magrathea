@@ -3435,8 +3435,9 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [x] S-505 (low, P-DOC; D-03): the alert `alert.reports_missing` needs the view of the connected devices; the docs
   do not say it. Fix: the docs.
   Done: doc/admin/reports.md and doc/admin/webhooks.md say that the check needs the view of the connected devices.
-- [ ] S-506 (low, P-DOC; D-04): the error message of the class `peers` names `magrathea admin paths on -history`.
+- [x] S-506 (low, P-DOC; D-04): the error message of the class `peers` names `magrathea admin paths on -history`.
   Fix: `magrathea admin paths reports -history <duration> on`.
+  Done: the refusal names magrathea admin paths reports -history <duration> on (TestReportingGrant).
 - [ ] S-507 (low, P-DOC; D-05, B-09): "the values stay on the device, in memory": the new tunnels are also in a file
   of the runtime folder of Nebula. Fix: the docs.
 - [ ] S-508 (low, P-OPS; D-06): `magrathea reports service off` on a device of a user withdraws the reporting grant

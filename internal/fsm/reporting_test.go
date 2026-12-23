@@ -46,7 +46,9 @@ func TestReportingGrant(t *testing.T) {
 	wantReject(t, n.apply(n.changeSet(n.owner, put(id, limits(), true), nil)), DeviceFeatureReporting)
 	peers := limits()
 	peers.Classes = append(peers.Classes, &signv1.ReportingClass{Name: consent.ClassPeers, RetentionMs: day})
-	wantReject(t, n.apply(n.changeSet(n.owner, put(id, peers, false), nil)), "path reports")
+	// S-506 (SR-2026-12-23): the command of the message is the real command.
+	wantReject(t, n.apply(n.changeSet(n.owner, put(id, peers, false), nil)),
+		"magrathea admin paths reports -history <duration> on")
 	mustApply(t, n.apply(n.changeSet(n.owner, put(id, limits(), false), nil)))
 	d, err := DocumentByHash(ctx, n.db, id, nil)
 	if err != nil {

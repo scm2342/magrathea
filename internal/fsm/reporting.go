@@ -77,7 +77,7 @@ func (c *changeSet) reportingLimits(ctx context.Context, o *raftv1.PutDocument) 
 		}
 		if !on || history.Milliseconds() < peers.GetRetentionMs() {
 			return nil, reject("PutDocument: the class peers needs the path reports on, with a history of at least its "+
-				"retention (%s): magrathea admin paths on -history <duration>",
+				"retention (%s): magrathea admin paths reports -history <duration> on",
 				consent.Words(msDuration(peers.GetRetentionMs())))
 		}
 	}
