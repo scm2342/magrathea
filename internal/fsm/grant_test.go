@@ -92,7 +92,7 @@ func TestDebugGrant(t *testing.T) {
 		DeviceFeatureDebugGrant)
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnforceDocument{DocumentId: id}), nil)), "not required")
 	// The grant is not a document of the user: the acknowledgement path refuses it.
-	wantReject(t, n.apply(n.consent(bob, id, d.GetHash(), "accept", n.now, nil)), "does not apply")
+	wantReject(t, n.apply(n.consent(bob, id, d.GetHash(), "accept", n.now, nil)), "is a grant")
 
 	start := func(edit func(*raftv1.SetDebugSession)) []byte {
 		o := &raftv1.SetDebugSession{DeviceId: bob.device, UntilMs: n.now + 1800_000, Scopes: []string{"state"}}

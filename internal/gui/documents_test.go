@@ -541,3 +541,36 @@ func TestDocumentWithdrawText(t *testing.T) {
 		t.Fatalf("the withdrawal text: %s", page)
 	}
 }
+
+// TestGrantNotOnUserPath (S-495, SR-2026-12-23): the page of a grant has no form of the user path; it sends the user to
+// the grants of this device (in the app: to the tab Settings). The handler refuses the acceptance of a grant. In the
+// app, the list of the own documents does not link a grant to the page of the grants (the app does not have it).
+func TestGrantNotOnUserPath(t *testing.T) {
+	saved := fakeDoc
+	defer func() { fakeDoc = saved }()
+	fakeDoc = &apiv1.Document{Id: "doc_1", Type: consent.TypeReporting, Kind: consent.KindGrant, Title: "Reports",
+		Text: "Reports.", Target: "network", Hash: []byte{0xab, 0xcd}}
+	for _, inApp := range []bool{false, true} {
+		e := newEnvWith(t, func(o *Options) { o.InApp = inApp })
+		e.login()
+		e.f.session = true
+		page := e.req("GET", "/documents/doc_1", nil, nil).Body.String()
+		want := `href="/device/grant"`
+		if inApp {
+			want = "the tab Settings, Debug mode"
+		}
+		if strings.Contains(page, "I accept this version") || !strings.Contains(page, want) {
+			t.Errorf("in the app %v: the page of a grant: %s", inApp, page)
+		}
+		e.req("POST", "/documents/doc_1/accept", url.Values{"hash": {"abcd"}}, nil)
+		if e.f.called("consent accept") {
+			t.Errorf("in the app %v: the user path accepted a grant", inApp)
+		}
+		fakeOwnExtra = []*apiv1.WaitingDocument{{DocumentId: "doc_g", Type: consent.TypeReporting, Title: "Reports"}}
+		list := e.req("GET", "/documents", nil, nil).Body.String()
+		fakeOwnExtra = nil
+		if inApp && (strings.Contains(list, `href="/device/grant"`) || !strings.Contains(list, `href="/documents/doc_g"`)) {
+			t.Errorf("in the app: the link of a grant: %s", list)
+		}
+	}
+}

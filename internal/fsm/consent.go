@@ -891,9 +891,16 @@ func applyRecordConsent(ctx context.Context, a *apply) error {
 		return reject("acceptance: %v", err)
 	}
 	now := max(a.env.GetSubmittedMs(), a.hwm) // the seal of the entry
-	var docType string
-	_ = a.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ? AND network_id = ?`, acc.GetDocumentId(), net.id).
-		Scan(&docType)
+	var docType, docKind string
+	_ = a.tx.QueryRowContext(ctx, `SELECT type, kind FROM documents WHERE id = ? AND network_id = ?`, acc.GetDocumentId(),
+		net.id).Scan(&docType, &docKind)
+	// S-495 (SR-2026-12-23): a grant is accepted by the device (RECORD_GRANT), not by the user path; a record here
+	// would not change the device, and the device would be restricted at the deadline. A grant is in the list of the
+	// user only with the gates of release 0.53, so no gate is necessary.
+	if docKind == consent.KindGrant {
+		return reject("acceptance: document %s is a grant; accept or withdraw it in the grants of the device "+
+			"(magrathea debug grant, magrathea reports grant)", acc.GetDocumentId())
+	}
 	// Plan 47 §7.1: the attestation of a role needs a step-up (the holder, not a process with the session file).
 	if err := verifySession(ctx, a, p.GetSession(), acc.GetUserId(), acc.GetDeviceId(), now, docType == consent.TypeRole); err != nil {
 		return err

@@ -120,7 +120,9 @@ magrathea reports grant withdraw       # this device sends no report from then o
   more waits for you; until then the device uses the old version.
 - Your network can require the grant. Then each of your devices must accept it before the deadline, else the device is
   restricted. When you withdraw a required grant, the device is restricted at once.
-- The web GUI (the page "Grants of this device") and the command palette of the TUI have the same functions.
+- The web GUI (the page "Grants of this device"), the command palette of the TUI and the Android app (the tab
+  Settings, "Debug mode", "Grants of this phone"; the lock of the phone) have the same functions. The page of the
+  document and the Android screen "Documents" do not accept a grant: they send you to the grants of the device.
 
 You can see what your devices sent and who read it:
 

@@ -22,7 +22,8 @@ Hash <code>{{.Hash}}</code></p>
 {{else}}<p class="warn">{{.Check.SaveRefusal}}</p>{{end}}
 {{else}}<h3>Attachment {{.N}}</h3><p class="error">Not shown: {{.Error}}</p>{{end}}{{end}}
 </section>{{else if .OlderAttachments}}<p class="dim">This version has {{.OlderAttachments}} attachments. Only the current version shows its attachments.</p>{{end}}
-{{if .Older}}{{else if .Accepted}}<p>You accepted this version.</p>
+{{if eq .Doc.Kind "grant"}}<p>This is a grant: each device accepts it, not you as a user. {{if inapp}}Accept it for this phone on the tab Settings, Debug mode.{{else}}Accept it on the page <a href="{{base}}/device/grant">Grants of this device</a>.{{end}}</p>
+{{else if .Older}}{{else if .Accepted}}<p>You accepted this version.</p>
 <form method="post" action="{{base}}/documents/{{.Doc.Id}}/withdraw" class="form"><button type="submit" class="secondary">Withdraw my acceptance</button>
 <p class="small dim">A required document then restricts your devices at once.</p></form>
 {{else if not .Doc.RetiredMs}}<form method="post" action="{{base}}/documents/{{.Doc.Id}}/accept" class="form">
@@ -60,7 +61,7 @@ Hash <code>{{.Hash}}</code></p>
 <p class="dim">The terms of use and the announcements of your network. A required document that you do not accept
 restricts your devices after its deadline: they reach only the server nodes.</p>
 <section class="panel" aria-labelledby="h-own"><h2 id="h-own">Your documents</h2>
-{{if .Own}}<ul>{{range .Own}}<li><a href="{{base}}{{if .Grant}}/device/grant{{else}}/documents/{{.ID}}{{end}}">{{.Title}}</a> ({{.Type}}): {{if .Waiting}}<strong>{{.State}}</strong>{{else}}{{.State}}{{end}}</li>{{end}}</ul>
+{{if .Own}}<ul>{{range .Own}}<li><a href="{{base}}{{if and .Grant (not inapp)}}/device/grant{{else}}/documents/{{.ID}}{{end}}">{{.Title}}</a> ({{.Type}}): {{if .Waiting}}<strong>{{.State}}</strong>{{else}}{{.State}}{{end}}</li>{{end}}</ul>
 {{else}}<p>No documents.</p>{{end}}
 </section>
 {{if .Admin}}<section class="panel" aria-labelledby="h-net"><h2 id="h-net">The documents of the network</h2>

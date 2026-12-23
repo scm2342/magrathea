@@ -192,8 +192,8 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
             error = x.message
         }
     }
-    fun set(id: String, hash: String, accept: Boolean) = unlock(context, "Debug grant",
-        if (accept) "Unlock to accept the debug grant" else "Unlock to withdraw the debug grant", {
+    fun set(id: String, hash: String, accept: Boolean) = unlock(context, "Grant",
+        if (accept) "Unlock to accept the grant" else "Unlock to withdraw the grant", {
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) { app.core.setGrant(id, hash, accept) }
@@ -212,8 +212,8 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
         val list = grants
         if (list == null) {
             Text("The grants of your network: the debug grant (an admin can start a debug session on this phone " +
-                "without you, in its limits; this phone shows each session, and you can end it), the carrier grant " +
-                "and the locked settings.", style = MaterialTheme.typography.bodySmall)
+                "without you, in its limits; this phone shows each session, and you can end it), the reporting " +
+                "grant, the carrier grant and the locked settings.", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled = running, onClick = { load() }) { Text("Show the grants of this phone") }
         } else if (list.length() == 0) {
             Text("The network has no grant for this phone: only you turn on a debug session.")
@@ -228,9 +228,10 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
                 Text(when (type) {
                     "carrier" -> "Carrier grant: this phone carries the traffic of others (a gateway or an exit node)."
                     "locked-settings" -> "Locked settings: the admin fixes some settings of this phone."
+                    "reporting" -> "Reporting grant: this phone sends reports (health, services, peers) in its limits."
                     else -> "Debug grant: an admin can start a debug session on this phone in its limits."
                 }, style = MaterialTheme.typography.bodySmall)
-                Text((if (type == "debug-grant") "Version ${g.optInt("version")}: " else "") +
+                Text((if (type == "debug-grant" || type == "reporting") "Version ${g.optInt("version")}: " else "") +
                     if (accepted) "accepted on this phone" else "not accepted",
                     style = MaterialTheme.typography.bodySmall)
                 Text(g.optString("text"))

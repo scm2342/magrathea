@@ -3388,11 +3388,15 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   page of a document say that the withdrawal of a required document restricts "at the next step"; it restricts at
   once. Fix: the texts. Tests: the text of the question.
   Done: the usage, the question and the web GUI page say "at once" (TestConsentWithdrawText, TestDocumentWithdrawText).
-- [ ] S-495 (medium, P-OPS; C-02): the user path (`RECORD_CONSENT`: the web GUI page of a document, the Android
+- [x] S-495 (medium, P-OPS; C-02): the user path (`RECORD_CONSENT`: the web GUI page of a document, the Android
   screen "Documents") "accepts" a reporting grant or a debug grant, but the device did not accept it; the device is
   restricted at the deadline. Also the link `/device/grant` gives 404, and the Android list calls a reporting grant a
   debug grant. Fix: the state machine refuses `RECORD_CONSENT` of a grant; the frontends send the user to the grants
   of the device. Tests: the state machine refuses it.
+  Done: the state machine refuses RECORD_CONSENT of a grant (TestRecordConsentOfGrant); the web GUI page of a grant
+  sends the user to the grants of the device (in the app to the tab Settings) and its handler refuses
+  (TestGrantNotOnUserPath); the in-app list links a grant to its page, not to /device/grant; Android: the screen
+  Documents for each grant, the label of the reporting grant; doc/user/android.md, doc/user/documents.md.
 - [ ] S-496 (medium, P-PRIV; D-01): the state deletes a closed window after its retention only when a new window
   comes; after the end of the grant, the windows stay (also in the backups), against the text "Kept for …". Fix: a
   time-based deletion, and the reads skip an expired window. Tests: a window after its retention without a new one.

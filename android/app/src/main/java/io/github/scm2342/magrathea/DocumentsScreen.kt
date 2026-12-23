@@ -126,9 +126,10 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
                         dismissButton = { TextButton(onClick = { confirmWithdraw = false }) { Text("Cancel") } },
                     )
                 }
-            } else if (doc.optString("type") == "debug-grant") {
-                // Plan 65 §6: the phone accepts the debug grant, with the lock of the phone.
-                Text("Accept it for this phone: the tab Settings, Debug mode, Debug grant.")
+            } else if (doc.optString("kind") == "grant" || doc.optString("type") == "debug-grant") {
+                // Plan 65 §6, S-495: the phone accepts a grant (the debug grant, the reporting grant), with the lock of
+                // the phone; the user path does not.
+                Text("Accept it for this phone: the tab Settings, Debug mode, Grants of this phone.")
             } else {
                 Button(enabled = !busy, onClick = {
                     run {

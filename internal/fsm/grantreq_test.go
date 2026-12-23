@@ -198,3 +198,21 @@ func TestWithdrawalRestrictsAtOnce(t *testing.T) {
 		t.Fatal("not restricted at once after the withdrawal")
 	}
 }
+
+// TestRecordConsentOfGrant (S-495, SR-2026-12-23): the user path (RECORD_CONSENT) does not accept or withdraw a
+// required grant (the list of the user has it); the device accepts it (RECORD_GRANT). A grant is in the list of the
+// user only with the gates of release 0.53, so no older node takes it either.
+func TestRecordConsentOfGrant(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	bob := n.addUser("bob")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnableDeviceFeature{Feature: DeviceFeatureDebugGrant}), nil)))
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeDebugGrant,
+		Title: "Help desk", Target: "network", Required: true, GraceMs: 24 * 3600_000, DebugGrant: &signv1.DebugGrant{
+			MaxSessionMs: 3600_000, PauseMs: 3600_000, Scopes: []string{"state"}}}), nil)))
+	d, _ := DocumentByHash(ctx, n.db, id, nil)
+	n.now += 1000
+	wantReject(t, n.apply(n.consent(bob, id, d.GetHash(), "accept", n.now, nil)), "grants of the device")
+	wantReject(t, n.apply(n.consent(bob, id, d.GetHash(), "withdraw", n.now, nil)), "grants of the device")
+}

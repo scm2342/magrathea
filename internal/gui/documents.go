@@ -340,6 +340,9 @@ func (s *Server) documentConsent(withdraw bool) http.HandlerFunc {
 			if err != nil {
 				return err
 			}
+			if doc.GetKind() == consent.KindGrant { // S-495: each device accepts a grant, not the user path
+				return errorString("this is a grant: accept or withdraw it in the grants of this device")
+			}
 			if !withdraw && r.PostFormValue("hash") != hex.EncodeToString(doc.GetHash()) {
 				return errorString("the document changed since you read it: read the new version")
 			}
