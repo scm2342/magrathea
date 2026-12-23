@@ -2233,3 +2233,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 567. ~~The class `peers` and the path reports~~ (S2-08): **Decision (2026-12-23, the owner):** a document with `peers`
      can be published only while the path reports of ADR-0056 are on; the same readers and the same maximum history as
      ADR-0056. When the path reports go off, the documents get a narrower version without `peers`.
+568. ~~The releases of the findings of SR-2026-12-23~~ (plan 30): **Decision by the agent (auto mode, SR-2026-12-23):**
+     all findings are in code of 0.53 (not tagged), except S-500 (low). The high, the medium and the small low
+     findings (S-486 to S-512) go into 0.53; S-513 to S-519 go into the backlog of plan 30. No patch release.

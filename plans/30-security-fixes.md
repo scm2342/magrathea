@@ -3316,6 +3316,114 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
 - [x] S-484 (low, P-DOC; D-06): the CHANGELOG of 0.52 does not name S-463, S-465 and `release all`. Fix: the entries.
   Done: `CHANGELOG.md`.
 
+
+## The security round of 2026-12-23 (SR-2026-12-23; question 568)
+
+The twenty-fourth round with the skill `security-round`, the round of release 0.53 before the tag (auto mode).
+Baseline: `c1b555b3` (v0.52.0); HEAD `81f72270`. Five reviewers (areas A to E), with the most attention on plan 65
+(ADR-0096): the reporting grant, the read tickets, the transparency for the users and the required debug grant.
+Verdict: **home lab** (no change); the maturity table has no change. Found: no critical, 2 high, 11 medium, 21 low
+with an ID; info without an ID; none rejected (merged: the statistics of two versions A-01, E-01 and D-09; the sent
+reports on the socket B-04, C-01 and E-02; the texts of the withdrawal B-05 and C-03; MCP and the statistics D-02 and
+A-10; the notification of a read C-04 and B-08; "in memory" D-05 and B-09; the audit event of the statistics A-07,
+C-09 and E-06; the store of a removed node A-05 and E-04; "3 hours" D-07 and B-11). The agent checked the code of
+each high and medium finding itself. All findings except S-500 are in code that only 0.53 has (not tagged); S-500 is
+low. Thus all fixes go into 0.53 (§6); no patch release. The larger low findings go into the backlog. Decision by the
+agent (auto mode, SR-2026-12-23), question 568. The report stays in `.cache/security-round/SR-2026-12-23/`. Info
+without an ID: plan 65 §5 says critical for a session without an end, the code has medium (A-11: plan corrected); the
+name of the admin of a session comes from the node (B-10, inside the accepted risk of A6); the VM tests do not test
+some claims of their headers (D-10, E-08); one metric and no alert rule for the new paths (E-09); a class without a
+level is `identified` (E-10); small differences of the pages (D-11, C-11).
+
+- [ ] S-486 (high, P-A, A3 or A4; A-01, E-01, D-09): the leader keeps one open window of the statistics. Each report
+  under another version of the reporting grant closes it, and the state keeps only the first window of each day and
+  version. One device that stays on an older version (or each new version until all devices accepted it) loses the
+  statistics of the day for all ("one device can stop a function for all"). Fix: one open window for each version
+  hash, closed at the end of the UTC day. Tests: reports of two versions on one day give the full window of each.
+- [ ] S-487 (high, P-DOC, A5; E-03): the text of the grant says "No AI tool (MCP session) can read the data". The
+  control is the origin that the client of the reader sets: a reader whose AI tool runs the CLI gets the values. The
+  text claims a protection that does not exist. Fix: the text names the control (the MCP server of Magrathea gives
+  the data to no AI tool; a reader can copy the data into each tool); plan 39 names the remaining risk. Tests: the
+  text of a grant without `-mcp`.
+- [ ] S-488 (medium, P-PRIV, A5; A-02): the class `health` adds the histogram of a report to the cell of its version
+  and to the cell of its platform. The difference of two shown cells is the histogram of the users of a hidden cell
+  (a complement, against plan 65 §3.2). Fix: only the cells `version:` have the histogram; the other dimensions have
+  only the count of users. Tests: `TestWindow` with 6 users, one platform hidden.
+- [ ] S-489 (medium, P-AUTHZ, A5; A-03): the owner rule does not cover `SetDocumentRequired` on of a reporting grant
+  and `EnforceDocument` of a debug or reporting grant; `PutDocument` with `required` of a debug grant is high, not
+  critical. Fix: the three cases in `ownerOperation` and the risk class. Tests: two owners and an admin; the approval
+  of the admin is not enough.
+- [ ] S-490 (medium, P-A; B-01): a new accepted version starts the sequence number of the reports at 0; the nodes
+  refuse the reports until the number passes the old one (and alert "missing"). Fix: the new copy keeps the number.
+  Tests: `acceptReporting` after a copy.
+- [ ] S-491 (medium, P-AUTHZ, A4 with the device; B-02): under a grant without the end by the user, `magrathea debug
+  on` replaces the session of the admin. Fix: the agent refuses `debug on` as `debug off` while such a session is
+  open. Tests: the agent test of `debug off`, with `on`.
+- [ ] S-492 (medium, P-AUTHZ; B-03): a withdrawal of a document that the device did not accept ends the session of an
+  admin locally (also without the end by the user). Fix: the check of the document first. Tests: a withdrawal of an
+  unknown document keeps the session.
+- [ ] S-493 (medium, P-PRIV, A7a; B-04, C-01, E-02): `ListSentReports` of the agent socket gives the sent reports
+  (the peers and the services of 24 hours) to each user of the socket; `GetStatus` gives the same history only to
+  root, the user of the agent and the user who joined. Fix: the same rule. Tests: another user gets an empty list.
+- [ ] S-494 (medium, P-DOC; B-05, C-03): the usage and the question of `magrathea consent withdraw` and the web GUI
+  page of a document say that the withdrawal of a required document restricts "at the next step"; it restricts at
+  once. Fix: the texts. Tests: the text of the question.
+- [ ] S-495 (medium, P-OPS; C-02): the user path (`RECORD_CONSENT`: the web GUI page of a document, the Android
+  screen "Documents") "accepts" a reporting grant or a debug grant, but the device did not accept it; the device is
+  restricted at the deadline. Also the link `/device/grant` gives 404, and the Android list calls a reporting grant a
+  debug grant. Fix: the state machine refuses `RECORD_CONSENT` of a grant; the frontends send the user to the grants
+  of the device. Tests: the state machine refuses it.
+- [ ] S-496 (medium, P-PRIV; D-01): the state deletes a closed window after its retention only when a new window
+  comes; after the end of the grant, the windows stay (also in the backups), against the text "Kept for …". Fix: a
+  time-based deletion, and the reads skip an expired window. Tests: a window after its retention without a new one.
+- [ ] S-497 (medium, P-DOC; D-02, A-10): `doc/admin/reports.md` says that MCP reads the statistics "with the current
+  version"; the code uses the version of each window. Fix: the text (the users accepted MCP for these windows).
+- [ ] S-498 (medium, P-A, A3, plausible; A-04): the targets of `services` are not checked against the state: a device
+  grows the memory of the leader with invented IDs. Fix: the node drops a cell whose host is not in the state.
+  Tests: a report with an unknown target.
+- [ ] S-499 (low, P-DOC; C-04, B-08): each later read of the same reader gives a new notification (the text has the
+  time); the docs say it does not. Fix: the key of the notification is the number of readers and the classes.
+- [ ] S-500 (low, P-DOC; C-05): the command palette of the TUI shows the reports as one line with `\x0a`. Fix: keep
+  the new lines (`textsafe.CleanLines`).
+- [ ] S-501 (low; C-06): an MCP read without the permission of the version makes a ticket, an audit event and a
+  notification. Fix: `StartReportRead` with an origin refuses when no device permits MCP.
+- [ ] S-502 (low; C-07): strings of a server node in the answers of the reports are not cleaned. Fix: clean them.
+- [ ] S-503 (low; A-06): a read of identified values does not apply the retention until the next deletion step.
+  Fix: the query skips the expired values.
+- [ ] S-504 (low; A-07, C-09, E-06): `ListReportWindows` has no rate limit, and the origin of the client makes a new
+  audit event for each value. Fix: the key is the user and a flag "MCP"; the bucket `reportRead`.
+- [ ] S-505 (low, P-DOC; D-03): the alert `alert.reports_missing` needs the view of the connected devices; the docs
+  do not say it. Fix: the docs.
+- [ ] S-506 (low, P-DOC; D-04): the error message of the class `peers` names `magrathea admin paths on -history`.
+  Fix: `magrathea admin paths reports -history <duration> on`.
+- [ ] S-507 (low, P-DOC; D-05, B-09): "the values stay on the device, in memory": the new tunnels are also in a file
+  of the runtime folder of Nebula. Fix: the docs.
+- [ ] S-508 (low, P-OPS; D-06): `magrathea reports service off` on a device of a user withdraws the reporting grant
+  without a question. Fix: the command refuses on a device of a user.
+- [ ] S-509 (low, P-DOC; D-07, B-11): "a session stops at most 3 hours after its end" is about 3 hours and 10
+  minutes. Fix: the docs.
+- [ ] S-510 (low, P-DOC; D-08): "the persons who can read now" names persons whose role does not act. Fix: the roles
+  that act.
+- [ ] S-511 (low, P-DOC; C-10): `doc/admin/mcp.md` does not name the tools of the reports. Fix: the docs.
+- [ ] S-512 (low; E-07): a read of identified values is cut at 5000 values for each node without a mark. Fix: a field
+  `truncated`, shown as "incomplete".
+
+The backlog of SR-2026-12-23 (low; not in 0.53):
+
+- [ ] S-513 (low; A-05, E-04): a removed server node keeps its store of identified values; the runbook does not name
+  it. Fix: the node deletes `local_reports` when it sees its removal; the runbook.
+- [ ] S-514 (low, plausible; A-08): the keeper of the statements of the sessions of an admin asks the voters in
+  sequence; one voter that does not answer can delay all statements. Fix: parallel requests.
+- [ ] S-515 (low; A-09): `lastReport` scans all devices for each device of a presence report. Fix: a map.
+- [ ] S-516 (low; B-06): each device gets all hosts that are not user devices (`report_hosts`). Fix: only the hosts
+  that its policy permits.
+- [ ] S-517 (low; B-07): a copy of the agent and the state that differ can leave the reporting grant stuck. Fix: the
+  agent takes a narrower accepted version of the list.
+- [ ] S-518 (low; C-08): `ListOwnReports` gives each user the logins of the role holders, also without a reporting
+  grant. Fix: only with a grant that applies to a device of the user.
+- [ ] S-519 (low; E-05): a node names each peer of `peers` without the policy check of plan 65 §3.1. Fix: drop a
+  peer that the policy does not give.
+
 ## A field finding of 2026-12-23 (the patch release 0.52.1; question 546)
 
 The owner's phone (GrapheneOS, release 0.52) showed four false overlap warnings (plan 28, "Field findings"). The

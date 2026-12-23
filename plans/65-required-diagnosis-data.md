@@ -350,8 +350,8 @@ The `debug-grant` of plan 47 §6.1 can be required (question 548). Its limits ge
   scopes, the MCP flag and the hash of the grant version. The voters sign it again with each freshness statement; the
   agent answers only while it has a statement of at most 3 hours, with a start that is not older than the start of
   the last session (no replay). The end of a session is a new statement; without a renewal the session stops after
-  3 hours. A session without an end or without the end by the user is critical; the others keep the risk class of
-  today. The rule of S-192 stays for the grants of the older generator.
+  3 hours. A grant with a session without an end or without the end by the user is critical to publish; each
+  session keeps the risk class of today (medium; SR-2026-12-23, A-11). The rule of S-192 stays for the grants of the older generator.
 - The implementation of the statement (step f): the package `internal/adminsess` (the form of ADR-0078), the purpose
   `admin-session`, the ALPN `magrathea-adminsess/1` between the nodes, and the field `debug_admin_statement` of the
   long-poll. The end of a session needs no statement of its own: an honest node shows no session after the end (the
