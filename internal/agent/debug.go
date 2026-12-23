@@ -308,11 +308,17 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 	default:
 		return fmt.Errorf("mcp-always %q (on or off)", m.GetMcpAlways())
 	}
-	if !m.GetOn() && st.UntilMs == 0 && st.Grant != nil && st.Grant.NoUserEnd {
+	// Plan 65 §5: only the withdrawal ends the session of an admin under a grant without the end by the user. S-491
+	// (SR-2026-12-23): debug on is refused too, because an own session of the user replaces the session of the admin.
+	if (m.GetOn() || st.UntilMs == 0) && st.Grant != nil && st.Grant.NoUserEnd {
 		a.debug.mu.Lock()
 		admin := a.debug.admin
 		a.debug.mu.Unlock()
-		if adminUntil(st, admin, a.opt.Now().UnixMilli()) != 0 { // plan 65 §5: only the withdrawal ends it
+		if adminUntil(st, admin, a.opt.Now().UnixMilli()) != 0 {
+			if m.GetOn() {
+				return errors.New("a session of an admin is open under the debug grant of this device, and the grant " +
+					"does not permit you to replace it; the withdrawal of the grant ends it (magrathea debug grant withdraw)")
+			}
 			return errors.New("the debug grant of this device does not permit you to end a session of an admin; " +
 				"the withdrawal of the grant ends it (magrathea debug grant withdraw)")
 		}

@@ -75,10 +75,11 @@ magrathea debug off                    # end the session now
 
 - This device shows each session of an admin: `magrathea status` ("Debug: …"), the tray (a notification and the menu
   item "End the debug session now"), the web GUI ("This device", "End now"), and the Android app (a notification with
-  "End now", a card on the tab Home; the tab Settings, "Debug mode", "End now"). A session longer than one day gives
-  a new notification each day. Under a grant without your end of a session, there is no "End now": only the
-  withdrawal of the grant ends it. You can turn the notifications off; `magrathea status` and the app always show the
-  session. The notifications do not name the admin; `magrathea debug status` does.
+  "End now", a card on the tab Home; the tab Settings, "Debug mode", "End now"). A session longer than one day gives a
+  new notification each day. Under a grant without your end of a session, there is no "End now": only the withdrawal of
+  the grant ends it, and you cannot start your own session (`magrathea debug on`) while it is open. You can turn the
+  notifications off; `magrathea status` and the app always show the session. The notifications do not name the admin;
+  `magrathea debug status` does.
 - 14 days before the end of the grant, the device shows the end ("the debug grant of this device ends on …").
 - When you end a session, no admin can start a new one for the pause of the grant (for example 24 hours).
 - The agent of the device checks each query against its own copy of the grant. A server node can not make the grant

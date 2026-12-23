@@ -3369,9 +3369,11 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   refuse the reports until the number passes the old one (and alert "missing"). Fix: the new copy keeps the number.
   Tests: `acceptReporting` after a copy.
   Done: the new copy keeps the sequence number of the old copy of the same document (TestAcceptReportingKeepsSeq).
-- [ ] S-491 (medium, P-AUTHZ, A4 with the device; B-02): under a grant without the end by the user, `magrathea debug
+- [x] S-491 (medium, P-AUTHZ, A4 with the device; B-02): under a grant without the end by the user, `magrathea debug
   on` replaces the session of the admin. Fix: the agent refuses `debug on` as `debug off` while such a session is
   open. Tests: the agent test of `debug off`, with `on`.
+  Done: the agent refuses debug on as debug off while such a session is open (TestDebugOffNoUserEnd; doc/admin/debug.md,
+  doc/user/documents.md).
 - [ ] S-492 (medium, P-AUTHZ; B-03): a withdrawal of a document that the device did not accept ends the session of an
   admin locally (also without the end by the user). Fix: the check of the document first. Tests: a withdrawal of an
   unknown document keeps the session.

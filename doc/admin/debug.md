@@ -224,7 +224,8 @@ magrathea admin debug session laptop off
   can turn the notifications off; `magrathea status` and the app always show the session. 14 days before the end of
   the grant, the device shows its end.
 - Under a grant with `-no-user-end`, `magrathea debug off` and the other frontends do not end the session of the
-  admin: they say that only the withdrawal of the grant ends it.
+  admin: they say that only the withdrawal of the grant ends it. While that session is open, `magrathea debug on`
+  is refused too, because an own session of the user would replace the session of the admin.
 - The agent answers only in the limits of its own copy of the grant, also when the state has a larger session. The
   time counts from the first time that the agent sees the session.
 - With the current text of the limits, the voters sign each session of an admin: the agent answers only with a

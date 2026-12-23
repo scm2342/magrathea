@@ -66,6 +66,14 @@ func TestDebugOffNoUserEnd(t *testing.T) {
 		!strings.Contains(err.Error(), "magrathea debug grant withdraw") {
 		t.Fatalf("debug off under a grant without the end by the user: %v", err)
 	}
+	// S-491 (SR-2026-12-23): debug on is refused too; an own session of the user would replace the session of the admin.
+	if err := a.SetDebug(t.Context(), &localv1.SetDebugRequest{On: true, Scopes: []string{"state"}}); err == nil ||
+		!strings.Contains(err.Error(), "magrathea debug grant withdraw") {
+		t.Fatalf("debug on under a grant without the end by the user: %v", err)
+	}
+	if a.state.Debug.UntilMs != 0 {
+		t.Fatalf("debug on started a session of the user: %+v", a.state.Debug)
+	}
 	// The withdrawal ends it (endAdminLocally), also without the end by the user.
 	a.endAdminLocally()
 	if st := a.state.Debug; st.AdminEndedMs != ms || adminUntil(st, a.debug.admin, ms) != 0 {
