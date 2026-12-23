@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -174,6 +175,39 @@ func TestDebugEvent(t *testing.T) {
 	v, _ = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Minute))
 	if d, ok := Menu(v, false).Find(43); !ok || d.Enabled || d.Label != "No debug session" || len(v.Attention) != 0 {
 		t.Errorf("after the end: %+v", v)
+	}
+}
+
+// TestDebugEventNoUserEnd (plan 65 §5, question 562): a session of an admin without an end under a grant without the
+// end by the user: the text says so, the menu has no "End now", a new notification comes each day, and the end of the
+// grant gives a notice 14 days before it.
+func TestDebugEventNoUserEnd(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	st := connected()
+	st.DebugAdminUntilMs, st.DebugAdminNoUserEnd, st.DebugAdminStartMs = math.MaxInt64, true, now.UnixMilli()
+	v, n := tr.Step(Snapshot{Status: st}, Prefs{}, now)
+	if len(v.Attention) != 1 || !strings.Contains(v.Attention[0].Text, "without an end") ||
+		!strings.Contains(v.Attention[0].Text, "Only the withdrawal of the debug grant ends it") {
+		t.Fatalf("the view: %+v", v)
+	}
+	if len(n) != 1 || n[0].Key != "debug" {
+		t.Fatalf("the notification: %v", n)
+	}
+	if item, ok := Menu(v, false).Find(43); !ok || item.Enabled || item.Action == (Action{"end-debug", ""}) {
+		t.Errorf("the menu: %+v", item)
+	}
+	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Hour)); len(n) != 0 {
+		t.Fatalf("a notification after an hour: %v", n)
+	}
+	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(25*time.Hour)); len(n) != 1 || n[0].Key != "debug" {
+		t.Fatalf("no notification on the next day: %v", n)
+	}
+	st = connected()
+	st.DebugGrantEndMs = now.Add(10 * 24 * time.Hour).UnixMilli()
+	v, _ = tr.Step(Snapshot{Status: st}, Prefs{}, now)
+	if len(v.Info) != 1 || v.Info[0].Key != "debug-grant" || !strings.Contains(v.Info[0].Text, "The debug grant of this device ends") {
+		t.Fatalf("the end of the grant: %+v", v)
 	}
 }
 

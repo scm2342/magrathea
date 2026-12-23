@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -16,7 +17,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
-	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devclient"
 )
 
 // debugScopes are the scopes of the debug mode, in the order of the page.
@@ -31,8 +32,10 @@ type debugLocal struct {
 	// Release 0.40 (plan 47 §6.1): the session of an admin under the debug grant (its end and the admin), the grant
 	// of this device in words, and the end of the pause.
 	AdminUntil, Admin string
-	Grant, Pause      string
-	GrantID           string // S-190: withdraw the grant of this device without the list of a node
+	// AdminNoUserEnd (plan 65 §5): only the withdrawal of the grant ends the session of the admin (no "End now").
+	AdminNoUserEnd bool
+	Grant, Pause   string
+	GrantID        string // S-190: withdraw the grant of this device without the list of a node
 	// The local consent for the sessions of an admin on a service device (debug service on|off; plan 55 §6):
 	// "" off, else the scopes and the end.
 	ServiceConsent string
@@ -52,7 +55,11 @@ func (s *Server) localDebug(r *http.Request) (*debugLocal, error) {
 	now := s.o.Now()
 	switch {
 	case st.GetAdminUntilMs() > now.UnixMilli():
-		v.AdminUntil, v.Admin = time.UnixMilli(st.GetAdminUntilMs()).Local().Format(time.DateTime), st.GetAdmin()
+		v.AdminUntil, v.Admin = "until "+devclient.DebugEnd(st.GetAdminUntilMs()), st.GetAdmin()
+		if st.GetAdminUntilMs() == math.MaxInt64 {
+			v.AdminUntil = "without an end"
+		}
+		v.AdminNoUserEnd = st.GetGrant().GetLimits().GetNoUserEnd()
 	case st.GetUntilMs() > 0:
 		v.On, v.Until = true, time.UnixMilli(st.GetUntilMs()).Local().Format(time.DateTime)
 	case st.GetServerUntilMs() > now.UnixMilli() && st.GetGrant() == nil:
@@ -99,9 +106,8 @@ func grantWords(g *localv1.LocalGrant) string {
 	if l.GetMcp() {
 		mcp = "MCP permitted"
 	}
-	out := fmt.Sprintf("%q version %d: sessions of an admin of at most %s, scopes %s, %s, a pause of %s after your end",
-		g.GetTitle(), g.GetVersion(), consent.Words(time.Duration(l.GetMaxSessionMs())*time.Millisecond),
-		strings.Join(l.GetScopes(), ", "), mcp, consent.Words(time.Duration(l.GetPauseMs())*time.Millisecond))
+	out := fmt.Sprintf("%q version %d: %s, scopes %s, %s", g.GetTitle(), g.GetVersion(), devclient.GrantLimitWords(l),
+		strings.Join(l.GetScopes(), ", "), mcp)
 	if g.GetEndMs() > 0 {
 		out += ", until " + time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime)
 	}
@@ -284,7 +290,7 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, x := range rows {
 		v.Sessions = append(v.Sessions, debugSessionRow{Device: x.GetDevice(), ScopeList: x.GetScopes(), MCP: x.GetMcp(),
-			Until: time.UnixMilli(x.GetUntilMs()).Local().Format(time.DateTime), Scopes: strings.Join(x.GetScopes(), ", ")})
+			Until: devclient.DebugEnd(x.GetUntilMs()), Scopes: strings.Join(x.GetScopes(), ", ")})
 	}
 	d.Page = v
 	s.withBadge(r, d)
@@ -357,12 +363,16 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		o := &raftv1.SetDebugSession{DeviceId: hosts[i].GetId()}
 		if on {
-			d, err := time.ParseDuration(r.PostFormValue("for"))
-			if err != nil {
-				fail(w, r, back, "Debug session: the duration "+r.PostFormValue("for"))
-				return
+			o.UntilMs = math.MaxInt64 // plan 65 §5: "no end", under a debug grant that permits it
+			if f := r.PostFormValue("for"); f != "no-end" {
+				d, err := time.ParseDuration(f)
+				if err != nil {
+					fail(w, r, back, "Debug session: the duration "+f)
+					return
+				}
+				o.UntilMs = s.o.Now().Add(d).UnixMilli()
 			}
-			o.UntilMs, o.Mcp = s.o.Now().Add(d).UnixMilli(), r.PostFormValue("mcp") == "on"
+			o.Mcp = r.PostFormValue("mcp") == "on"
 			for _, sc := range debugScopes {
 				if r.PostFormValue("scope-"+sc) == "on" {
 					o.Scopes = append(o.Scopes, sc)

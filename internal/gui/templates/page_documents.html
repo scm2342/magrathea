@@ -60,7 +60,7 @@ Hash <code>{{.Hash}}</code></p>
 <p class="dim">The terms of use and the announcements of your network. A required document that you do not accept
 restricts your devices after its deadline: they reach only the server nodes.</p>
 <section class="panel" aria-labelledby="h-own"><h2 id="h-own">Your documents</h2>
-{{if .Own}}<ul>{{range .Own}}<li><a href="{{base}}/documents/{{.ID}}">{{.Title}}</a> ({{.Type}}): {{if .Waiting}}<strong>{{.State}}</strong>{{else}}{{.State}}{{end}}</li>{{end}}</ul>
+{{if .Own}}<ul>{{range .Own}}<li><a href="{{base}}{{if .Grant}}/device/grant{{else}}/documents/{{.ID}}{{end}}">{{.Title}}</a> ({{.Type}}): {{if .Waiting}}<strong>{{.State}}</strong>{{else}}{{.State}}{{end}}</li>{{end}}</ul>
 {{else}}<p>No documents.</p>{{end}}
 </section>
 {{if .Admin}}<section class="panel" aria-labelledby="h-net"><h2 id="h-net">The documents of the network</h2>
@@ -102,6 +102,9 @@ restricts your devices after its deadline: they reach only the server nodes.</p>
 <label class="inline"><input type="checkbox" name="scope" value="metrics"> metrics</label></p>
 <label>The queries of MCP sessions <select name="mcp"><option value="">no (the next version: as now)</option><option value="no">no</option><option value="yes">yes</option></select></label>
 <label>The pause after the user ended a session (for example 24h; 1h to 30 days) <input name="pause" placeholder="24h"></label>
+<label>A session of an admin without an end (critical; not the scope logs) <select name="no_session_end"><option value="">no (the next version: as now)</option><option value="no">no</option><option value="yes">yes</option></select></label>
+<label>The user can end a session of an admin <select name="no_user_end"><option value="">yes (the next version: as now)</option><option value="no">yes</option><option value="yes">no: only the withdrawal ends it (critical)</option></select></label>
+<label>The end of the grant (a date such as 2027-12-31, or a time from now such as 90d; empty: no end, or as now) <input name="end" placeholder="2027-12-31"></label>
 </fieldset>
 <div class="buttons"><button type="submit">Review</button></div>
 </form>

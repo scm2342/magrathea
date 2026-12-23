@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -204,6 +205,17 @@ func (m *model) deviceView() []string {
 	if dbg := m.data.debug; dbg != nil {
 		out = append(out, "", section("DEBUG MODE"))
 		switch {
+		case dbg.GetAdminUntilMs() > now.UnixMilli() && dbg.GetUntilMs() == 0: // plan 47 §6.1, plan 65 §5
+			until := "until " + devclient.DebugEnd(dbg.GetAdminUntilMs())
+			if dbg.GetAdminUntilMs() == math.MaxInt64 {
+				until = "without an end"
+			}
+			end := "  D or magrathea debug off ends it"
+			if dbg.GetGrant().GetLimits().GetNoUserEnd() {
+				end = "  only the withdrawal ends it: magrathea debug grant withdraw"
+			}
+			out = append(out, stWarn.Render("  on "+until+": the admin "+textsafe.Clean(dbg.GetAdmin())+
+				" started it under the debug grant"), end)
 		case dbg.GetUntilMs() > 0:
 			until := time.UnixMilli(dbg.GetUntilMs())
 			line := fmt.Sprintf("  on until %s (%s), scopes %s", until.Local().Format(time.DateTime), short(until.Sub(now)),

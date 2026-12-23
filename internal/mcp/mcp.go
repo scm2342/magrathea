@@ -274,6 +274,14 @@ func state(s apiv1.DeviceState) string {
 	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
 }
 
+// untilText is the end of a debug session: "no end" for a session without an end (plan 65 §5), else timeText.
+func untilText(ms int64) string {
+	if ms == math.MaxInt64 {
+		return "no end"
+	}
+	return timeText(ms)
+}
+
 func timeText(ms int64) string {
 	if ms <= 0 {
 		return ""
@@ -326,6 +334,9 @@ type DeviceStatus struct {
 	DocumentsRestricted bool   `json:"documents_restricted,omitempty"`
 	// Release 0.40 (plan 47 §6.1): an admin started a debug session under the debug grant, until this time.
 	DebugAdminUntil string `json:"debug_admin_until,omitempty"`
+	// Plan 65 §5: only the withdrawal of the debug grant ends the session of the admin; the end of the debug grant.
+	DebugAdminNoUserEnd bool   `json:"debug_admin_no_user_end,omitempty"`
+	DebugGrantEnd       string `json:"debug_grant_end,omitempty"`
 	// Plan 61 §8: the services of this device in the overlay, and the active services that it published (read only).
 	ServicesOffered   uint32 `json:"services_offered,omitempty"`
 	ServicesPublished uint32 `json:"services_published,omitempty"`
@@ -431,7 +442,8 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.SwitchRight = st.GetSwitchRight()
 	out.DocumentsWaiting, out.DocumentsDeadline = st.GetDocumentsWaiting(), timeText(st.GetDocumentsDeadlineMs())
 	out.DocumentsRestricted = st.GetDocumentsRestricted()
-	out.DebugAdminUntil = timeText(st.GetDebugAdminUntilMs())
+	out.DebugAdminUntil = untilText(st.GetDebugAdminUntilMs())
+	out.DebugAdminNoUserEnd, out.DebugGrantEnd = st.GetDebugAdminNoUserEnd(), timeText(st.GetDebugGrantEndMs())
 	out.ServicesOffered, out.ServicesPublished = st.GetServicesOffered(), st.GetServicesPublished()
 	out.RouteOverlaps = routeOverlaps(st.GetRouteOverlaps()) // questions 534, 535
 	switch {

@@ -92,32 +92,44 @@ class MagratheaVpnService : VpnService() {
         nm.createNotificationChannel(NotificationChannel(DEBUG_CHANNEL, "Debug sessions of an admin",
             NotificationManager.IMPORTANCE_HIGH))
         Thread {
-            var shown = 0L
+            var shown = ""
             while (running) {
-                val until = try {
-                    JSONObject(app.core.status()).optString("debugAdminUntilMs").toLongOrNull() ?: 0L
+                val st = try {
+                    JSONObject(app.core.status())
                 } catch (e: Exception) {
-                    0L
+                    JSONObject()
                 }
-                if (until > System.currentTimeMillis() && until != shown) {
+                val until = st.optString("debugAdminUntilMs").toLongOrNull() ?: 0L
+                val now = System.currentTimeMillis()
+                // Plan 65 §5 (question 562): a new notification each day of a long session.
+                val start = st.optString("debugAdminStartMs").toLongOrNull() ?: 0L
+                val day = if (start in 1..now) (now - start) / 86_400_000L else 0L
+                val noUserEnd = st.optBoolean("debugAdminNoUserEnd")
+                val key = "$until/$day/$noUserEnd"
+                if (until > now && key != shown) {
                     val end = PendingIntent.getService(this, 0,
                         Intent(this, MagratheaVpnService::class.java).setAction(ACTION_END_DEBUG),
                         PendingIntent.FLAG_IMMUTABLE)
                     val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
                         PendingIntent.FLAG_IMMUTABLE)
-                    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(until))
-                    nm.notify(DEBUG_NOTIFICATION, Notification.Builder(this, DEBUG_CHANNEL)
+                    val time = if (until == Long.MAX_VALUE) "without an end" else "until " +
+                        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                            .format(java.util.Date(until))
+                    val text = "An admin started a debug session on this phone $time" +
+                        if (noUserEnd) ". Only the withdrawal of the debug grant ends it." else ""
+                    val b = Notification.Builder(this, DEBUG_CHANNEL)
                         .setSmallIcon(R.drawable.ic_launcher_monochrome) // one color: the status bar uses only the alpha
-                        .setContentTitle("Magrathea: debug session")
-                        .setContentText("An admin started a debug session on this phone until $time")
+                        .setContentTitle("Magrathea: debug session of an admin")
+                        .setContentText(text)
+                        .setStyle(Notification.BigTextStyle().bigText(text))
                         .setContentIntent(open)
-                        .addAction(Notification.Action.Builder(null, "End now", end).build())
                         .setOngoing(true)
-                        .build())
-                    shown = until
-                } else if (until <= System.currentTimeMillis() && shown != 0L) {
+                    if (!noUserEnd) b.addAction(Notification.Action.Builder(null, "End now", end).build())
+                    nm.notify(DEBUG_NOTIFICATION, b.build())
+                    shown = key
+                } else if (until <= now && shown != "") {
                     nm.cancel(DEBUG_NOTIFICATION)
-                    shown = 0L
+                    shown = ""
                 }
                 Thread.sleep(15_000)
             }

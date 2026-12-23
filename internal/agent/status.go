@@ -45,7 +45,14 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	a.mu.RUnlock()
 	a.debug.mu.Lock()
 	out.DebugAdminUntilMs = adminUntil(dst, a.debug.admin, a.opt.Now().UnixMilli())
+	if out.DebugAdminUntilMs != 0 { // plan 65 §5: the end by the user, and the start (a notice each day)
+		out.DebugAdminNoUserEnd = dst.Grant != nil && dst.Grant.NoUserEnd
+		out.DebugAdminStartMs = dst.AdminSeenMs // the local clock: the first sight of the session
+	}
 	a.debug.mu.Unlock()
+	if dst.Grant != nil {
+		out.DebugGrantEndMs = dst.Grant.EndMs
+	}
 	out.Dns = &localv1.LocalDNS{Mode: zone.ModeOff, Reason: "no dns.json in the current generation"}
 	if f := a.dnsCurrent(); f != nil {
 		out.Dns.Mode, out.Dns.Reason = f.Mode, f.Reason

@@ -465,6 +465,12 @@ message GetStatusResponse {
   // user of the agent and the user who joined the host (R-15: a list of whom the user talked to); empty for the other
   // users of the socket.
   repeated LocalConnect connects = 31;
+  // Release 0.53 (plan 65 §5): the session of an admin (debug_admin_until_ms; the largest int64: no end) under a grant
+  // without the end by the user (only the withdrawal of the grant ends it), its start (a notice each day of a long
+  // session), and the end of the debug grant that this device accepted (0: none; a notice 14 days before it).
+  bool debug_admin_no_user_end = 32;
+  int64 debug_admin_start_ms = 33;
+  int64 debug_grant_end_ms = 34;
 }
 
 // A tunnel that this device started (plan 65 §2, internal/connstat).

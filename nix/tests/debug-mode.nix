@@ -208,6 +208,48 @@ in
             listing = alice("admin -yes consent list")
             show("the documents", listing)
             assert "Help desk" in listing, listing
+
+        # Plan 65 §5, §6: a required grant without the end of a session and without the end by the user; the voters
+        # sign the session; debug off is refused; the withdrawal ends the session and restricts the box at once.
+        with subtest("a required debug grant without the end by the user"):
+            found_doc = re.search(r"(doc_\w+).*Help desk", listing)
+            assert found_doc is not None, listing
+            doc = found_doc.group(1)
+            alice("admin -yes features enable device/debug-grant")
+            out = alice("admin -yes document put -id " + doc + " -no-session-end -no-user-end -scope state,network "
+                        "-end 30d")
+            show("the next version without an end", out)
+            alice("admin -yes document require -grace 1d " + doc + " on")
+            show("the grant after the requirement", alice("admin -yes consent show " + doc))
+            # A withdrawal before the requirement keeps the grace period.
+            # grep reads all the output: with pipefail, grep -q can stop the CLI with SIGPIPE on a long status.
+            box.wait_until_succeeds("magrathea status 2>&1 | grep 'to accept before'", timeout=60)
+            out = box.succeed("echo yes | magrathea debug grant accept")
+            show("accept the required grant", out)
+            assert "sessions of an admin without an end" in out, out
+            alice("admin -yes debug session -no-end -scope state,network box on")
+            # The first query wakes the long-poll of the box; the server gives the statement of the new session (not
+            # the one of the session before). An old pause (the user ended a session above) does not block a grant
+            # without the end by the user.
+            state = alice("admin -yes debug state box")
+            assert '"device_name": "box"' in state, state
+            out = box.succeed("magrathea debug status")
+            show("debug status with a session without an end", out)
+            # A session without an end ends with the grant (-end 30d).
+            assert "Debug session: on until" in out and "only the withdrawal" in out and "Pause:" not in out, out
+            show("the sessions of the admins", alice("admin -yes debug list"))
+            out = box.fail("magrathea debug off 2>&1")
+            show("debug off under the grant without the end by the user", out)
+            assert "magrathea debug grant withdraw" in out, out
+            status = box.succeed("magrathea status 2>&1")
+            show("status with a session without an end", status)
+            assert "only the withdrawal" in status, status
+            box.succeed("echo yes | magrathea debug grant withdraw")
+            out = alice_fails("admin -yes debug state box")
+            assert "no open debug session" in out or "refused" in out, out
+            show("the grant on the server after the withdrawal", alice("admin -yes consent show " + doc))
+            box.wait_until_succeeds("magrathea status 2>&1 | grep 'this device is restricted'", timeout=120)
+            show("status after the withdrawal", box.succeed("magrathea status 2>&1"))
     except Exception:
         diagnose()
         raise

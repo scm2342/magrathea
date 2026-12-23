@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1256,6 +1257,28 @@ func TestDebugKeyEndsAdminSession(t *testing.T) {
 	keys(t, m, "D")
 	if f.debug.GetUntilMs() != 0 || f.debug.GetAdminUntilMs() != 0 {
 		t.Errorf("D during a session of an admin: %v", f.debug)
+	}
+}
+
+// TestDebugKeyNoUserEnd (plan 65 §5): under a grant without the end by the user, D does not end the session of the
+// admin; the screen names the withdrawal, and a session without an end shows no time.
+func TestDebugKeyNoUserEnd(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
+	f.debug = &localv1.GetDebugResponse{AdminUntilMs: math.MaxInt64, Admin: "alice", Grant: &localv1.LocalGrant{
+		Title: "Kiosk", Limits: &signv1.DebugGrant{NoSessionEnd: true, NoUserEnd: true, Scopes: []string{"state"}}}}
+	m := start(t, f)
+	keys(t, m, "D")
+	if f.debug.GetAdminUntilMs() != math.MaxInt64 {
+		t.Errorf("D ended the session of the admin: %v", f.debug)
+	}
+	text := screen(m)
+	for _, want := range []string{"magrathea debug grant withdraw", "without an end"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the screen has no %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "292277026") {
+		t.Errorf("the end as a time:\n%s", text)
 	}
 }
 

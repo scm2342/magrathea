@@ -33,7 +33,7 @@ it for diagnosis only. Each query is in the audit log.</p>
   <p class="dim">Only for a device of a profile with "debug permitted" (risk medium). A device of a user: only its user.</p>
   <label>Device <input name="device" required></label>
   <label>On or off <select name="on"><option>on</option><option>off</option></select></label>
-  <label>For <select name="for"><option>1h</option><option selected>4h</option><option>24h</option><option>168h</option></select></label>
+  <label>For <select name="for"><option>1h</option><option selected>4h</option><option>24h</option><option>168h</option><option value="no-end">no end (a debug grant that permits it)</option></select></label>
   <fieldset><legend>Scopes</legend>{{range $sc := debugScopes}}<label><input type="checkbox" name="scope-{{$sc}}" value="on" checked> {{$sc}}</label>{{end}}</fieldset>
   <label><input type="checkbox" name="mcp" value="on"> Also the queries of MCP sessions</label>
   <button type="submit">Review</button>

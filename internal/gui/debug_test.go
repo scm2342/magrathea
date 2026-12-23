@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -91,6 +92,12 @@ func TestDebugMode(t *testing.T) {
 	if o.GetDeviceId() != "dev_laptop" || o.GetUntilMs() != e.now.Add(2*time.Hour).UnixMilli() || strings.Join(o.GetScopes(), ",") != "metrics" {
 		t.Errorf("session: %v", o)
 	}
+	// Plan 65 §5: a session without an end (under a debug grant that permits it).
+	e.apply(e.req("POST", "/debug/settings/session", url.Values{"device": {"laptop"}, "on": {"on"}, "for": {"no-end"},
+		"scope-state": {"on"}}, nil))
+	if o := e.f.lastOp().GetSetDebugSession(); o.GetUntilMs() != math.MaxInt64 {
+		t.Errorf("a session without an end: %v", o)
+	}
 }
 
 func (f *fake) LocalGrants(context.Context) ([]*localv1.LocalGrant, error) {
@@ -155,10 +162,24 @@ func TestDebugGrantPage(t *testing.T) {
 		Grant: &localv1.LocalGrant{Title: "Help desk", Version: 2, Limits: &signv1.DebugGrant{MaxSessionMs: 3600_000,
 			Scopes: []string{"state"}, PauseMs: 86400_000}}}
 	body = e.req("GET", "/device", nil, nil).Body.String()
-	for _, want := range []string{"An admin (alice) started a debug session", "End now", "at most 1 hour, scopes state"} {
+	for _, want := range []string{"An admin (alice) started a debug session", "End now",
+		"at most 1 hour, a pause of 1 day after your end, scopes state"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("This device has no %q", want)
 		}
+	}
+	// Plan 65 §5: a session without an end under a grant without the end by the user: no "End now", the withdrawal.
+	e.f.debug = &localv1.GetDebugResponse{AdminUntilMs: math.MaxInt64, Admin: "alice",
+		Grant: &localv1.LocalGrant{Title: "Kiosk", Version: 1, DocumentId: "doc_1", Limits: &signv1.DebugGrant{
+			NoSessionEnd: true, NoUserEnd: true, Scopes: []string{"state"}}}}
+	body = e.req("GET", "/device", nil, nil).Body.String()
+	for _, want := range []string{"without an end", "only the withdrawal of the grant ends", "Withdraw the grant"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("This device has no %q", want)
+		}
+	}
+	if strings.Contains(body, "End now") || strings.Contains(body, "292277026") {
+		t.Error("End now, or the end as a time, under a grant without the end by the user")
 	}
 }
 

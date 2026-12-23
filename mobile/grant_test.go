@@ -18,6 +18,12 @@ func TestDebugNotices(t *testing.T) {
 	if DebugNotices(`{}`) != "" || DebugNotices("not json") != "" {
 		t.Error("a notice without a session")
 	}
+	// Plan 65 §5: without an end, and only the withdrawal ends it (the app has no command lines).
+	got = DebugNotices(`{"debugAdminUntilMs":"9223372036854775807","debugAdminNoUserEnd":true}`)
+	if !strings.Contains(got, "without an end") || !strings.Contains(got, "Only the withdrawal of the debug grant ends it") ||
+		strings.Contains(got, "magrathea") {
+		t.Errorf("the notice of a session without an end: %q", got)
+	}
 	c := &Core{}
 	if err := c.SetGrant("doc_1", "zz", true); err == nil || !strings.Contains(err.Error(), "hash") {
 		t.Errorf("a bad hash: %v", err)

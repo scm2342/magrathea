@@ -43,7 +43,25 @@ func (f *fake) OwnDocuments(context.Context) ([]*apiv1.WaitingDocument, error) {
 	if f.called("consent accept") {
 		d.AcceptedMs, d.DeadlineMs = f.now().UnixMilli(), 0
 	}
-	return []*apiv1.WaitingDocument{d}, nil
+	return append([]*apiv1.WaitingDocument{d}, fakeOwnExtra...), nil
+}
+
+// fakeOwnExtra are more documents of the user (a test sets them).
+var fakeOwnExtra []*apiv1.WaitingDocument
+
+// TestOwnGrantLinks (plan 65 §6): a waiting debug grant (and a grant of the device) in the documents of the user leads
+// to the page of the grants of this device: the device accepts it, not the user.
+func TestOwnGrantLinks(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	fakeOwnExtra = []*apiv1.WaitingDocument{{DocumentId: "doc_g", Type: consent.TypeDebugGrant, Title: "Kiosk",
+		DeadlineMs: e.now.Add(48 * time.Hour).UnixMilli()}}
+	defer func() { fakeOwnExtra = nil }()
+	body := e.req("GET", "/documents", nil, nil).Body.String()
+	if !strings.Contains(body, `href="/device/grant">Kiosk</a>`) || strings.Contains(body, `href="/documents/doc_g"`) {
+		t.Fatalf("the link of the grant: %s", body)
+	}
 }
 
 func (f *fake) Document(_ context.Context, id string, _ []byte) (*apiv1.Document, error) {
@@ -176,6 +194,33 @@ func TestPublishAllTypes(t *testing.T) {
 	if g.GetMaxSessionMs() != 3600_000 || strings.Join(g.GetScopes(), ",") != "state,network" || !g.GetMcp() ||
 		g.GetPauseMs() != 86400_000 {
 		t.Fatalf("the next version of a grant: %v", e.f.lastOp())
+	}
+	// Plan 65 §5: the new limits in the form; the next version keeps them when the form does not set them.
+	for _, field := range []string{`name="no_session_end"`, `name="no_user_end"`, `name="end"`} {
+		if !strings.Contains(page, field) {
+			t.Errorf("the form has no %s", field)
+		}
+	}
+	e.apply(e.req("POST", "/documents", url.Values{"title": {"Kiosk"}, "type": {"debug-grant"}, "grace": {"7"},
+		"scope": {"state"}, "no_session_end": {"yes"}, "no_user_end": {"yes"}, "end": {"2027-12-31"}}, nil))
+	g = e.f.lastOp().GetPutDocument().GetDebugGrant()
+	end, _ := time.ParseInLocation(time.DateOnly, "2027-12-31", time.Local)
+	if !g.GetNoSessionEnd() || !g.GetNoUserEnd() || g.GetEndMs() != end.UnixMilli() {
+		t.Fatalf("the new limits of a new grant: %v", e.f.lastOp())
+	}
+	l3 := &signv1.DebugGrant{NoSessionEnd: true, NoUserEnd: true, EndMs: end.UnixMilli(), Scopes: []string{"state"}}
+	fakeDoc = &apiv1.Document{Id: "doc_1", Type: consent.TypeDebugGrant, Kind: consent.KindGrant, Title: "Kiosk",
+		Text: consent.GrantTextVersion("Own.", l3, 3), DebugGrant: l3, Generator: 3, Target: "network"}
+	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Kiosk 2"}, "grace": {"7"}}, nil))
+	if g = e.f.lastOp().GetPutDocument().GetDebugGrant(); !g.GetNoSessionEnd() || !g.GetNoUserEnd() ||
+		g.GetEndMs() != end.UnixMilli() {
+		t.Fatalf("the next version lost the new limits: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Kiosk 3"}, "grace": {"7"},
+		"no_user_end": {"no"}, "max_session": {"2h"}, "no_session_end": {"no"}}, nil))
+	if g = e.f.lastOp().GetPutDocument().GetDebugGrant(); g.GetNoSessionEnd() || g.GetNoUserEnd() ||
+		g.GetMaxSessionMs() != 2*3600_000 {
+		t.Fatalf("the form did not turn the new limits off: %v", e.f.lastOp())
 	}
 	// Required with a grace period.
 	opt := fakeDoc // a document that is not required: the form Required has the grace period

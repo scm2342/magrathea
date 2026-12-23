@@ -176,6 +176,15 @@ func TestAreaCTools(t *testing.T) {
 		f.proposed[0].GetPutDocument().GetText() != "Rules." || f.proposed[0].GetPutDocument().GetTitle() != "Terms 2" {
 		t.Errorf("the next version: %s %v", out, f.proposed)
 	}
+	// Plan 65 §5: the new limits of a debug grant (an MCP proposal is reviewed by a person).
+	f.proposed = nil
+	if out, isErr := call(t, cs, "propose_document_put", map[string]any{"type": "debug-grant", "title": "Kiosk",
+		"scopes": []string{"state"}, "no_session_end": true, "no_user_end": true, "end": "2027-12-31"}); isErr ||
+		!f.proposed[0].GetPutDocument().GetDebugGrant().GetNoSessionEnd() ||
+		!f.proposed[0].GetPutDocument().GetDebugGrant().GetNoUserEnd() ||
+		f.proposed[0].GetPutDocument().GetDebugGrant().GetEndMs() == 0 {
+		t.Errorf("the new limits: %s %v", out, f.proposed)
+	}
 	// Plan 60 §4: an announcement with a CA certificate; a file that is not a certificate is refused before the
 	// proposal.
 	f.proposed = nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -641,5 +642,12 @@ func TestProposalsProposer(t *testing.T) {
 	out, err := (&tools{b: f}).proposals(context.Background(), none{})
 	if err != nil || len(out.Proposals) != 1 || out.Proposals[0].Proposer != "prp_1" {
 		t.Fatalf("the proposals: %+v %v", out, err)
+	}
+}
+
+// TestUntilText (plan 65 §5): a session without an end is "no end", not a time in the year 292277026.
+func TestUntilText(t *testing.T) {
+	if untilText(math.MaxInt64) != "no end" || untilText(0) != "" || untilText(1_800_000_000_000) != "2027-01-15T08:00:00Z" {
+		t.Fatalf("untilText: %q %q %q", untilText(math.MaxInt64), untilText(0), untilText(1_800_000_000_000))
 	}
 }

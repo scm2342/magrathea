@@ -79,7 +79,7 @@ func adminUntil(st DebugState, s adminSession, now int64) int64 {
 	switch {
 	case g == nil, s.startMs == 0, s.startMs != st.AdminMs, st.AdminMs == st.AdminEndedMs:
 		return 0
-	case g.EndMs > 0 && now >= g.EndMs, now < st.PauseUntilMs:
+	case g.EndMs > 0 && now >= g.EndMs, !g.NoUserEnd && now < st.PauseUntilMs: // plan 65 §5: the pause only with the end by the user
 		return 0
 	}
 	until := int64(consent.SessionNoEnd) // plan 65 §5: until the end of the grant

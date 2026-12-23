@@ -23,6 +23,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
@@ -146,7 +147,7 @@ func (m *model) screenRows() []row {
 			if x.GetMcp() {
 				mcp = "permitted"
 			}
-			until := time.UnixMilli(x.GetUntilMs()).Local().Format(time.DateTime)
+			until := devclient.DebugEnd(x.GetUntilMs()) // plan 65 §5: "no end"
 			r := row{item: x, cells: []string{x.GetDevice(), until, strings.Join(x.GetScopes(), ","), mcp}}
 			r.details = func() []string {
 				return []string{field("Device", x.GetDevice()), field("Until", until),

@@ -20,6 +20,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -514,6 +515,10 @@ type DocumentPutInput struct {
 	MaxSessionHours *int     `json:"max_session_hours,omitempty" jsonschema:"debug-grant: the longest session of an admin (0: 2 hours; at most 24)"`
 	Scopes          []string `json:"scopes,omitempty" jsonschema:"debug-grant: the scopes (empty: state, network)"`
 	PauseHours      *int     `json:"pause_hours,omitempty" jsonschema:"debug-grant: no session of an admin after the end by the user (0: 24 hours)"`
+	// Plan 65 §5: the new limits of a debug grant.
+	NoSessionEnd *bool  `json:"no_session_end,omitempty" jsonschema:"debug-grant: a session of an admin without an end, until the end of the grant (critical; not the scope logs)"`
+	NoUserEnd    *bool  `json:"no_user_end,omitempty" jsonschema:"debug-grant: the user can not end a session of an admin; only the withdrawal of the grant ends it (critical)"`
+	End          string `json:"end,omitempty" jsonschema:"debug-grant: the end of the grant: a date (2027-12-31) or a time from now (90d)"`
 	// Plan 60 §4: the attachments of an announcement (a person approves; only owners).
 	Attachments   []AttachmentInput `json:"attachments,omitempty" jsonschema:"announcement: at most 4 attachments; a next version without this field keeps the current ones"`
 	NoAttachments bool              `json:"no_attachments,omitempty" jsonschema:"the next version has no attachments"`
@@ -538,6 +543,7 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 		"required": in.Required != nil, "grace": in.GraceDays != nil, "valid": in.ValidDays != nil,
 		"display-for": in.DisplayForHours != nil, "text-file": in.Text != "", "max-session": in.MaxSessionHours != nil,
 		"scope": in.Scopes != nil, "pause": in.PauseHours != nil, "attach": in.Attachments != nil,
+		"no-session-end": in.NoSessionEnd != nil, "no-user-end": in.NoUserEnd != nil, "end": in.End != "",
 		"no-attachments": in.NoAttachments,
 		"mcp":            true} // S-285: a grant of MCP never permits MCP sessions (plan 11), also not a next version
 	var cur *apiv1.Document
@@ -579,7 +585,15 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 	}
 	if grant {
 		op.DebugGrant = &signv1.DebugGrant{MaxSessionMs: hours(in.MaxSessionHours, time.Hour), Scopes: in.Scopes,
-			PauseMs: hours(in.PauseHours, time.Hour)}
+			PauseMs: hours(in.PauseHours, time.Hour), NoSessionEnd: in.NoSessionEnd != nil && *in.NoSessionEnd,
+			NoUserEnd: in.NoUserEnd != nil && *in.NoUserEnd}
+		if in.End != "" {
+			end, err := devservice.ParseUntil(in.End, t.o.Now())
+			if err != nil {
+				return nil, errors.New("end: a date (2027-12-31) or a time from now (90d)")
+			}
+			op.DebugGrant.EndMs = end.UnixMilli()
+		}
 	}
 	if in.NoAttachments && len(in.Attachments) > 0 {
 		return nil, errors.New("no_attachments and attachments")

@@ -99,10 +99,17 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
         val grant = d.optJSONObject("grant")
         val fmt = DateFormat.getDateTimeInstance()
         // Release 0.40 (plan 47 §6.1): the session of an admin under the debug grant, the grant, and the pause.
+        // Plan 65 §5: a session without an end (the largest Long), and a grant without the end by the user.
+        val noUserEnd = grant?.optJSONObject("limits")?.optBoolean("noUserEnd") ?: false
         if (adminUntil > System.currentTimeMillis()) {
             WarningCard("Debug session of an admin") {
-                Text("${d.optString("admin")} started a debug session on this phone until ${fmt.format(Date(adminUntil))}.")
-                Button(enabled = running, onClick = { run { app.core.setDebug(false, 0, "", false) } }) { Text("End now") }
+                val end = if (adminUntil == Long.MAX_VALUE) "without an end" else "until ${fmt.format(Date(adminUntil))}"
+                Text("${d.optString("admin")} started a debug session on this phone $end.")
+                if (noUserEnd) {
+                    Text("The debug grant does not permit you to end it: only the withdrawal of the grant ends it.")
+                } else {
+                    Button(enabled = running, onClick = { run { app.core.setDebug(false, 0, "", false) } }) { Text("End now") }
+                }
             }
         }
         grant?.let {

@@ -755,6 +755,11 @@ func (m *model) askView() []string {
 func (m *model) toggleDebug() tea.Cmd {
 	// S-200 (SR-2026-12-09): during a session of an admin under the debug grant, D ends it (the safe direction).
 	on := m.data.debug.GetUntilMs() == 0 && m.data.debug.GetAdminUntilMs() <= m.o.Now().UnixMilli()
+	if !on && m.data.debug.GetUntilMs() == 0 && m.data.debug.GetGrant().GetLimits().GetNoUserEnd() {
+		// Plan 65 §5: only the withdrawal of the grant ends this session (the agent refuses debug off).
+		m.errLine = "Only the withdrawal of the debug grant ends this session: magrathea debug grant withdraw"
+		return nil
+	}
 	if !on {
 		return m.setDebug(false)
 	}

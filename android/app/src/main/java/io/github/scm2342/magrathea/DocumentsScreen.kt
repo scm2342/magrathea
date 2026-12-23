@@ -116,8 +116,8 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
                                 confirmWithdraw = false
                                 run {
                                     app.core.withdrawDocument(doc.optString("id"))
-                                    notice = if (required) "Withdrawn. Your devices are restricted at the next step, " +
-                                        "until you accept it again." else "Withdrawn."
+                                    notice = if (required) "Withdrawn. Your devices are restricted until you accept " +
+                                        "it again." else "Withdrawn."
                                     open = null
                                     reload++
                                 }
@@ -126,6 +126,9 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
                         dismissButton = { TextButton(onClick = { confirmWithdraw = false }) { Text("Cancel") } },
                     )
                 }
+            } else if (doc.optString("type") == "debug-grant") {
+                // Plan 65 §6: the phone accepts the debug grant, with the lock of the phone.
+                Text("Accept it for this phone: the tab Settings, Debug mode, Debug grant.")
             } else {
                 Button(enabled = !busy, onClick = {
                     run {

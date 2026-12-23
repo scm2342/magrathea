@@ -211,6 +211,7 @@ or an admin starts a session (medium):
 
 ```sh
 magrathea admin debug session -for 1h -scope state laptop on
+magrathea admin debug session -no-end -scope state,network kiosk on   # a grant with -no-session-end
 magrathea admin debug session laptop off
 ```
 
@@ -218,7 +219,12 @@ magrathea admin debug session laptop off
   than the limit, when it has a scope or MCP that the grant does not give, during the pause, or when the user has an
   own open session. The review of the change set names the grant.
 - The device shows the session: `magrathea status` (`Debug:`), the tray (a notification without the name of the
-  admin, and "End the debug session now"), the web GUI and the Android app. `magrathea debug status` names the admin.
+  admin, and "End the debug session now"), the web GUI, the TUI and the Android app. `magrathea debug status` names
+  the admin. A session longer than one day gives a new notification each day (the tray and the Android app). A user
+  can turn the notifications off; `magrathea status` and the app always show the session. 14 days before the end of
+  the grant, the device shows its end.
+- Under a grant with `-no-user-end`, `magrathea debug off` and the other frontends do not end the session of the
+  admin: they say that only the withdrawal of the grant ends it.
 - The agent answers only in the limits of its own copy of the grant, also when the state has a larger session. The
   time counts from the first time that the agent sees the session.
 - With the current text of the limits, the voters sign each session of an admin: the agent answers only with a
@@ -236,7 +242,7 @@ magrathea admin debug session laptop off
 - The device shows each session, and the user can end it (not with `-no-user-end`).
 - `magrathea debug off` on the device ends the session at once on the device, then in the state, and starts the
   pause. With `-no-user-end`, it ends only the own session of the user; the withdrawal of the grant ends the session
-  of the admin.
+  of the admin. A grant with `-no-user-end` has no pause: the pause of an earlier grant does not apply to it.
 - The withdrawal of the grant ends the session at once. A new version needs a new acceptance.
 - The text of the limits has a generator version. The text of the version 1 (server nodes of release 0.51 or older)
   does not name the local networks, the DNS servers of the local network and the lines of Nebula. In a session of an

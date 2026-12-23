@@ -3245,9 +3245,15 @@ type GetStatusResponse struct {
 	// Release 0.53 (plan 65 §2): the newest tunnels that this device started (the newest first). Only for root, the
 	// user of the agent and the user who joined the host (R-15: a list of whom the user talked to); empty for the other
 	// users of the socket.
-	Connects      []*LocalConnect `protobuf:"bytes,31,rep,name=connects,proto3" json:"connects,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Connects []*LocalConnect `protobuf:"bytes,31,rep,name=connects,proto3" json:"connects,omitempty"`
+	// Release 0.53 (plan 65 §5): the session of an admin (debug_admin_until_ms; the largest int64: no end) under a grant
+	// without the end by the user (only the withdrawal of the grant ends it), its start (a notice each day of a long
+	// session), and the end of the debug grant that this device accepted (0: none; a notice 14 days before it).
+	DebugAdminNoUserEnd bool  `protobuf:"varint,32,opt,name=debug_admin_no_user_end,json=debugAdminNoUserEnd,proto3" json:"debug_admin_no_user_end,omitempty"`
+	DebugAdminStartMs   int64 `protobuf:"varint,33,opt,name=debug_admin_start_ms,json=debugAdminStartMs,proto3" json:"debug_admin_start_ms,omitempty"`
+	DebugGrantEndMs     int64 `protobuf:"varint,34,opt,name=debug_grant_end_ms,json=debugGrantEndMs,proto3" json:"debug_grant_end_ms,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetStatusResponse) Reset() {
@@ -3495,6 +3501,27 @@ func (x *GetStatusResponse) GetConnects() []*LocalConnect {
 		return x.Connects
 	}
 	return nil
+}
+
+func (x *GetStatusResponse) GetDebugAdminNoUserEnd() bool {
+	if x != nil {
+		return x.DebugAdminNoUserEnd
+	}
+	return false
+}
+
+func (x *GetStatusResponse) GetDebugAdminStartMs() int64 {
+	if x != nil {
+		return x.DebugAdminStartMs
+	}
+	return 0
+}
+
+func (x *GetStatusResponse) GetDebugGrantEndMs() int64 {
+	if x != nil {
+		return x.DebugGrantEndMs
+	}
+	return 0
 }
 
 // A tunnel that this device started (plan 65 §2, internal/connstat).
@@ -5504,7 +5531,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
 	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\x12\x1f\n" +
 	"\vserver_node\x18\a \x01(\bR\n" +
-	"serverNode\"\x88\v\n" +
+	"serverNode\"\x9c\f\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -5540,7 +5567,10 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x10services_offered\x18\x1c \x01(\rR\x0fservicesOffered\x12-\n" +
 	"\x12services_published\x18\x1d \x01(\rR\x11servicesPublished\x12E\n" +
 	"\x0eroute_overlaps\x18\x1e \x03(\v2\x1e.magrathea.api.v1.RouteOverlapR\rrouteOverlaps\x12<\n" +
-	"\bconnects\x18\x1f \x03(\v2 .magrathea.local.v1.LocalConnectR\bconnects\"\xe9\x01\n" +
+	"\bconnects\x18\x1f \x03(\v2 .magrathea.local.v1.LocalConnectR\bconnects\x124\n" +
+	"\x17debug_admin_no_user_end\x18  \x01(\bR\x13debugAdminNoUserEnd\x12/\n" +
+	"\x14debug_admin_start_ms\x18! \x01(\x03R\x11debugAdminStartMs\x12+\n" +
+	"\x12debug_grant_end_ms\x18\" \x01(\x03R\x0fdebugGrantEndMs\"\xe9\x01\n" +
 	"\fLocalConnect\x12\x17\n" +
 	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x12\x12\n" +
 	"\x04peer\x18\x02 \x01(\tR\x04peer\x12\x12\n" +

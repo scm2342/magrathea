@@ -251,7 +251,8 @@ It updates every 5 seconds. It has no actions.
     disconnected);
   - the certificates, DNS, and the exit node with the selection;
   - the debug mode: on (with the duration, the scopes and MCP), off, and the queries. A session of an admin under the
-    debug grant has "End now". The page "The debug grant of the network" lets you read, accept or withdraw the grant;
+    debug grant has "End now", except under a grant without the end by the user: then the page says that only the
+    withdrawal ends it. The page "The debug grant of the network" lets you read, accept or withdraw the grant;
   - the Nebula tunnels with their path (direct or through a relay), "Reconnect" for each tunnel, and "Reconnect all";
   - the card "Forget network".
 
@@ -476,7 +477,8 @@ computer" and "Quit the tray".
        has no choice "No exit node".
      - "Reconnect all tunnels", as `magrathea tunnel close -all`.
      - "End the debug session now" while an admin has a debug session on this device, else the disabled
-       "No debug session".
+       "No debug session". Under a debug grant without the end by the user, the disabled item says that only the
+       withdrawal of the grant ends the session.
      - "Stop all services": stops each active service that this device published, as `magrathea services stop`
        for each one. It is disabled when the device published no active service. The line "This device offers N
        services in the network" is in the first group while a service of the device is in the overlay.

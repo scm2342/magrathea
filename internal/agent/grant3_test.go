@@ -2,9 +2,11 @@ package agent
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
@@ -16,22 +18,27 @@ func TestAdminUntil3(t *testing.T) {
 	hour := time.Hour.Milliseconds()
 	s := adminSession{untilMs: now + hour, scopes: []string{"state"}, admin: "alice", startMs: now - hour,
 		stmt: &signv1.AdminSessionStatement{StartMs: now - hour, UntilMs: math.MaxInt64, TimeMs: now - hour}}
-	st := func(g *DebugGrant) DebugState {
-		return DebugState{AdminMs: now - hour, AdminSeenMs: now - hour, Grant: g}
+	st := func(g *DebugGrant, pause int64) DebugState {
+		return DebugState{AdminMs: now - hour, AdminSeenMs: now - hour, Grant: g, PauseUntilMs: pause}
 	}
 	for _, c := range []struct {
-		name string
-		g    *DebugGrant
-		want int64
+		name  string
+		g     *DebugGrant
+		pause int64
+		want  int64
 	}{
-		{"version 2: the longest session", &DebugGrant{MaxSessionMs: 2 * hour, Generator: 2}, now + hour},
-		{"version 3: the longest session", &DebugGrant{MaxSessionMs: 2 * hour, Generator: 3}, now + hour},
+		{"version 2: the longest session", &DebugGrant{MaxSessionMs: 2 * hour, Generator: 2}, 0, now + hour},
+		{"version 3: the longest session", &DebugGrant{MaxSessionMs: 2 * hour, Generator: 3}, 0, now + hour},
 		{"version 3: no session end, the end of the grant", &DebugGrant{NoSessionEnd: true, EndMs: now + 5*hour,
-			Generator: 3}, now + 5*hour},
-		{"version 3: no session end, no end of the grant", &DebugGrant{NoSessionEnd: true, Generator: 3}, math.MaxInt64},
-		{"version 3: the grant ended", &DebugGrant{NoSessionEnd: true, EndMs: now, Generator: 3}, 0},
+			Generator: 3}, 0, now + 5*hour},
+		{"version 3: no session end, no end of the grant", &DebugGrant{NoSessionEnd: true, Generator: 3}, 0, math.MaxInt64},
+		{"version 3: the grant ended", &DebugGrant{NoSessionEnd: true, EndMs: now, Generator: 3}, 0, 0},
+		{"version 3: in the pause", &DebugGrant{MaxSessionMs: 2 * hour, Generator: 3}, now + hour, 0},
+		// Plan 65 §5: the pause applies only when the user can end a session (an old pause of an earlier grant).
+		{"version 3: no end by the user, an old pause", &DebugGrant{NoSessionEnd: true, NoUserEnd: true,
+			Generator: 3}, now + hour, math.MaxInt64},
 	} {
-		if got := adminUntil(st(c.g), s, now); got != c.want {
+		if got := adminUntil(st(c.g, c.pause), s, now); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}
@@ -53,6 +60,11 @@ func TestDebugOffNoUserEnd(t *testing.T) {
 	}
 	if st := a.state.Debug; st.AdminEndedMs != 0 || st.PauseUntilMs != 0 || adminUntil(st, a.debug.admin, ms) == 0 {
 		t.Fatalf("the session of the admin ended: %+v", st)
+	}
+	// Plan 65 §5: debug off without an own session of the user is refused, with the way to end it.
+	if err := a.SetDebug(t.Context(), &localv1.SetDebugRequest{}); err == nil ||
+		!strings.Contains(err.Error(), "magrathea debug grant withdraw") {
+		t.Fatalf("debug off under a grant without the end by the user: %v", err)
 	}
 	// The withdrawal ends it (endAdminLocally), also without the end by the user.
 	a.endAdminLocally()

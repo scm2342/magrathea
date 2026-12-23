@@ -58,8 +58,10 @@ var parityExceptions = map[string]string{
 	"GetChangeSetResponse.change_set": "admin.Decode (the operations, the author, the expiry)",
 	"GetChangeSetResponse.approvals":  "admin.Decode (the approvals)",
 	"GetDebugAnswerResponse.done":     "the client library waits until the answer is done",
-	"PlanResponse.document":           "the canonical form of the document of the caller (its hash is shown)",
-	"PlanResponse.operations":         "the lines of the changes and the review show them",
+	// Plan 65 §5: for the notification each day of the tray and the app; debug_admin_until has the session.
+	"GetStatusResponse.debug_admin_start_ms": "the local clock of the first sight: for the daily notification",
+	"PlanResponse.document":                  "the canonical form of the document of the caller (its hash is shown)",
+	"PlanResponse.operations":                "the lines of the changes and the review show them",
 }
 
 // TestParity (question 348): MCP reads each field of the read responses, or the field is an exception with a

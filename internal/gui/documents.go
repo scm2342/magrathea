@@ -25,6 +25,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/ids"
 )
 
@@ -41,6 +42,7 @@ type documentsPage struct {
 type ownDocument struct {
 	ID, Type, Title, State string
 	Waiting                bool
+	Grant                  bool // plan 65 §6: a grant of this device (the debug grant, a device grant): the page of the grants
 }
 
 type documentView struct {
@@ -146,7 +148,8 @@ func (s *Server) documentsList(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, o := range own {
 			p.Own = append(p.Own, ownDocument{ID: o.GetDocumentId(), Type: o.GetType(), Title: o.GetTitle(),
-				State: ownState(o, s.o.Now()), Waiting: o.GetAcceptedMs() == 0})
+				State: ownState(o, s.o.Now()), Waiting: o.GetAcceptedMs() == 0,
+				Grant: o.GetType() == consent.TypeDebugGrant || slices.Contains(consent.DeviceGrantTypes, o.GetType())})
 		}
 		if p.Admin {
 			p.Admins, err = s.b.Documents(ctx, true)
@@ -466,6 +469,9 @@ type debugLimits struct {
 	maxSession, pause int64
 	scopes            []string
 	mcp               string // "", "no" or "yes"
+	// Plan 65 §5: "", "no" or "yes"; the end of the grant (0: not set).
+	noSessionEnd, noUserEnd string
+	endMs                   int64
 }
 
 func grantLimits(r *http.Request) (debugLimits, error) {
@@ -485,6 +491,14 @@ func grantLimits(r *http.Request) (debugLimits, error) {
 	_ = r.ParseForm()
 	l.scopes = r.PostForm["scope"]
 	l.mcp = r.PostFormValue("mcp")
+	l.noSessionEnd, l.noUserEnd = r.PostFormValue("no_session_end"), r.PostFormValue("no_user_end")
+	if v := strings.TrimSpace(r.PostFormValue("end")); v != "" {
+		t, err := devservice.ParseUntil(v, time.Now())
+		if err != nil {
+			return l, errors.New("the end of the grant: a date (2027-12-31) or a time from now (90d)")
+		}
+		l.endMs = t.UnixMilli()
+	}
 	return l, nil
 }
 
@@ -494,7 +508,23 @@ func (l debugLimits) grant(cur *signv1.DebugGrant) *signv1.DebugGrant {
 	g := &signv1.DebugGrant{}
 	if cur != nil {
 		g = &signv1.DebugGrant{MaxSessionMs: cur.GetMaxSessionMs(), Scopes: cur.GetScopes(), Mcp: cur.GetMcp(),
-			PauseMs: cur.GetPauseMs()}
+			PauseMs: cur.GetPauseMs(), NoSessionEnd: cur.GetNoSessionEnd(), NoUserEnd: cur.GetNoUserEnd(),
+			EndMs: cur.GetEndMs()}
+	}
+	switch l.noSessionEnd { // plan 65 §5
+	case "yes":
+		g.NoSessionEnd, g.MaxSessionMs = true, 0
+	case "no":
+		g.NoSessionEnd = false
+	}
+	switch l.noUserEnd {
+	case "yes":
+		g.NoUserEnd, g.PauseMs = true, 0
+	case "no":
+		g.NoUserEnd = false
+	}
+	if l.endMs > 0 {
+		g.EndMs = l.endMs
 	}
 	if l.maxSession > 0 {
 		g.MaxSessionMs = l.maxSession

@@ -29,6 +29,7 @@ var Events = []Event{
 	{"confirm", "The confirmation of this device is due soon", true},
 	{"documents", "A document waits for your acceptance", true},
 	{"debug", "An admin started a debug session on this device", true},
+	{"debug-grant", "The debug grant of this device ends in 14 days or less", true},
 	{"update", "An update of Magrathea is necessary", true},
 	{"config", "A new configuration was rolled back", true},
 	{"manifest", "The list of the server nodes is old (more than 7 days)", true},
@@ -137,9 +138,18 @@ func conditions(s Snapshot, now time.Time) []Condition {
 			st.GetDocumentsDeadlineMs() > 0})
 	}
 	// Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant; no name of the admin (the lock screen).
-	if until := st.GetDebugAdminUntilMs(); until > now.UnixMilli() {
-		out = append(out, Condition{"debug", "An admin started a debug session on this device until " +
-			time.UnixMilli(until).Local().Format("15:04"), "device", true})
+	// Plan 65 §5, §6: a session without an end, the end only by the withdrawal, and the end of the grant.
+	for _, l := range devclient.DebugNotices(st, now) {
+		key := "debug"
+		if strings.HasPrefix(l, "the debug grant of this device ends") {
+			key = "debug-grant"
+			l = strings.TrimSuffix(l, " (magrathea debug grant)")
+		}
+		if t, ok := strings.CutSuffix(l, devclient.EndByWithdrawal); ok {
+			l = t + ". Only the withdrawal of the debug grant ends it"
+		}
+		l = strings.TrimSuffix(l, devclient.EndByDebugOff)
+		out = append(out, Condition{key, strings.ToUpper(l[:1]) + l[1:], "device", key == "debug"})
 	}
 	// Plan 61 §8: "this device offers N services" (a line, not a warning).
 	if lines := devclient.ServiceNotices(st); len(lines) > 0 {
@@ -198,19 +208,20 @@ type Notification struct {
 
 // titles are the titles of the notifications of the conditions (U05): the title says the event.
 var titles = map[string]string{
-	"connection": "Magrathea: connection lost",
-	"bootstrap":  "Magrathea: only the bootstrap certificate",
-	"renewal":    "Magrathea: log in on this device",
-	"confirm":    "Magrathea: log in on this device",
-	"documents":  "Magrathea: a document waits",
-	"debug":      "Magrathea: debug session started",
-	"update":     "Magrathea: update necessary",
-	"config":     "Magrathea: configuration rolled back",
-	"manifest":   "Magrathea: old list of server nodes",
-	"exit":       "Magrathea: exit node not reachable",
-	"relay":      "Magrathea: a tunnel through a relay",
-	"proposals":  "Magrathea: approvals wait for you",
-	"session":    "Magrathea: the session ends",
+	"connection":  "Magrathea: connection lost",
+	"bootstrap":   "Magrathea: only the bootstrap certificate",
+	"renewal":     "Magrathea: log in on this device",
+	"confirm":     "Magrathea: log in on this device",
+	"documents":   "Magrathea: a document waits",
+	"debug":       "Magrathea: debug session of an admin",
+	"debug-grant": "Magrathea: the debug grant ends soon",
+	"update":      "Magrathea: update necessary",
+	"config":      "Magrathea: configuration rolled back",
+	"manifest":    "Magrathea: old list of server nodes",
+	"exit":        "Magrathea: exit node not reachable",
+	"relay":       "Magrathea: a tunnel through a relay",
+	"proposals":   "Magrathea: approvals wait for you",
+	"session":     "Magrathea: the session ends",
 }
 
 func notifyTitle(key string) string {
@@ -244,6 +255,7 @@ type View struct {
 	ExitChoice       string // the selection of the user ("" default, off, a name)
 	ExitMode         string // the exit mode of the network: with "required" the menu has no "No exit node"
 	DebugAdmin       bool   // release 0.40: a session of an admin under the debug grant: the menu has "End now"
+	DebugNoUserEnd   bool   // plan 65 §5: only the withdrawal of the grant ends it: no "End now"
 	ServicesActive   bool   // plan 61 §8: this device published an active service: "Stop all services" is enabled
 }
 
@@ -293,6 +305,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 		v.ExitActive, v.ExitNodes, v.ExitChoice, v.ExitMode = e.GetActive(), e.GetExitNodes(), e.GetSelection(), e.GetMode()
 	}
 	v.DebugAdmin = s.Status.GetDebugAdminUntilMs() > now.UnixMilli()
+	v.DebugNoUserEnd = v.DebugAdmin && s.Status.GetDebugAdminNoUserEnd()
 	v.ServicesActive = s.Status.GetServicesPublished() > 0
 	cur := map[string]Condition{}
 	for _, c := range conds {
@@ -340,7 +353,8 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	}
 	for key, c := range cur {
 		old, was := t.active[key]
-		again := (key == "confirm" || key == "documents") && now.Sub(t.notified[key]) >= 24*time.Hour
+		// Plan 65 §5 (question 562): a session of an admin longer than a day gives a notification each day.
+		again := (key == "confirm" || key == "documents" || key == "debug") && now.Sub(t.notified[key]) >= 24*time.Hour
 		if (!was || old.Text != c.Text || again) && prefs.On(key) {
 			out = append(out, Notification{Key: key, Title: notifyTitle(key), Body: c.Text, Page: c.Page,
 				Urgency: urgency(key)})

@@ -359,7 +359,7 @@ applies at once or waits for approvals: magrathea admin approvals show):
   debug state|network|logs|metrics [-level info] [-wait 60s] <device>
                                       a query of the open debug session of the device (the role debugger); the
                                       data comes from the device: untrusted, for diagnosis only
-  debug session [-for 4h] [-scope state,network,logs,metrics] [-mcp] <device> on|off
+  debug session [-for 4h|-no-end] [-scope state,network,logs,metrics] [-mcp] <device> on|off
                                       the debug session of a device of a profile with -debug-permitted, or of a
                                       device of a user in the limits of the debug grant that it accepted
                                       (medium); off: each device

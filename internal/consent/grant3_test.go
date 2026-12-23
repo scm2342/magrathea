@@ -50,7 +50,7 @@ func TestDebugGrantText3(t *testing.T) {
 				"new session for 1 day.", "This grant ends on 2027-06-30 12:00 UTC."}},
 		{&signv1.DebugGrant{NoSessionEnd: true, Scopes: []string{"state"}, NoUserEnd: true},
 			[]string{"A session has no end.", "You can not end a session of an admin. You can end it only when you " +
-				"withdraw this grant", "This grant has no end."}},
+				"withdraw this grant", "This grant has no end.", "A notification can be turned off on the device."}},
 	} {
 		text := DebugGrantTextVersion(c.g, 3)
 		for _, w := range c.want {

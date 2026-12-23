@@ -94,7 +94,9 @@ func Menu(v View, admin bool) MenuItem {
 		add(exit)
 	}
 	add(MenuItem{ID: 40, Label: "Reconnect all tunnels", Enabled: true, Action: Action{"reconnect", ""}})
-	if v.DebugAdmin { // release 0.40 (plan 47 §6.1)
+	if v.DebugNoUserEnd { // plan 65 §5: only the withdrawal of the grant ends it
+		add(MenuItem{ID: 43, Label: "Debug session of an admin (only the withdrawal of the grant ends it)", Enabled: false})
+	} else if v.DebugAdmin { // release 0.40 (plan 47 §6.1)
 		add(MenuItem{ID: 43, Label: "End the debug session now", Enabled: true, Action: Action{"end-debug", ""}})
 	} else {
 		add(MenuItem{ID: 43, Label: "No debug session", Enabled: false})

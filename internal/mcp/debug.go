@@ -75,7 +75,7 @@ func addDebug(s *mcp.Server, t *tools) {
 			out := DebugClients{Clients: []DebugClient{}}
 			for _, r := range rows {
 				out.Clients = append(out.Clients, DebugClient{Device: textsafe.Clean(r.GetDevice()),
-					Until: time.UnixMilli(r.GetUntilMs()).UTC().Format(time.RFC3339), Scopes: r.GetScopes(), MCP: r.GetMcp()})
+					Until: untilText(r.GetUntilMs()), Scopes: r.GetScopes(), MCP: r.GetMcp()})
 			}
 			return nil, out, nil
 		})

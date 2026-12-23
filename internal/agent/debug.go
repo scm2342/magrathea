@@ -308,6 +308,15 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 	default:
 		return fmt.Errorf("mcp-always %q (on or off)", m.GetMcpAlways())
 	}
+	if !m.GetOn() && st.UntilMs == 0 && st.Grant != nil && st.Grant.NoUserEnd {
+		a.debug.mu.Lock()
+		admin := a.debug.admin
+		a.debug.mu.Unlock()
+		if adminUntil(st, admin, a.opt.Now().UnixMilli()) != 0 { // plan 65 §5: only the withdrawal ends it
+			return errors.New("the debug grant of this device does not permit you to end a session of an admin; " +
+				"the withdrawal of the grant ends it (magrathea debug grant withdraw)")
+		}
+	}
 	next := st
 	next.UntilMs, next.Scopes, next.MCP = 0, nil, false
 	var d time.Duration
@@ -389,7 +398,7 @@ func (a *Agent) DebugStatus() *localv1.GetDebugResponse {
 			Limits: g.limits(), AcceptedMs: g.AcceptedMs, EndMs: g.EndMs}
 	}
 	now := a.opt.Now().UnixMilli()
-	if st.PauseUntilMs > now {
+	if st.PauseUntilMs > now && (st.Grant == nil || !st.Grant.NoUserEnd) { // the pause applies only then
 		out.PauseUntilMs = st.PauseUntilMs
 	}
 	a.debug.mu.Lock()

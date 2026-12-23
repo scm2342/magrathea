@@ -130,7 +130,13 @@ func DebugNotices(statusJSON string) string {
 	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
 		return ""
 	}
-	return appLines(devclient.DebugNotices(st, time.Now()), " (magrathea debug off ends it)")
+	lines := devclient.DebugNotices(st, time.Now())
+	for i, l := range lines { // plan 65 §5: the app names the withdrawal without the command
+		if t, ok := strings.CutSuffix(l, devclient.EndByWithdrawal); ok {
+			lines[i] = t + ". Only the withdrawal of the debug grant ends it"
+		}
+	}
+	return appLines(lines, devclient.EndByDebugOff, " (magrathea debug grant)")
 }
 
 // OverlapNotices are the routes of the network that overlap a local network of this phone (questions 534 and 535),

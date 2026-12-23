@@ -105,6 +105,9 @@ fingerprint character by character.
     grant, the carrier grant and the locked settings), and accept or withdraw each (with the lock of the phone).
   - When an admin starts a session under the grant, the phone shows a notification with "End now" (Android asks for
     the permission of the notifications at the acceptance), the tab "Home" shows a card, and "Debug mode" has "End now".
+    Under a grant without your end of a session, the notification and "Debug mode" have no "End now": only the
+    withdrawal of the grant ends the session. A session longer than one day gives a new notification each day.
+  - A debug grant in the documents (for example a required one): accept it in "Debug mode", "Debug grant".
   - The functions are the same as `magrathea debug` ([The debug mode](../admin/debug.md)).
   - "Share the logs" (the section "Logs"): the newest log lines of the app (the core, the agent and Nebula; the level
     info and higher, at most 256 KiB) as the file `magrathea-log.txt`, through the share sheet of Android, after a

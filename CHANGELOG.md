@@ -30,6 +30,13 @@ state of the server nodes automatically; an older binary refuses a newer state.
   a session or without the end by the user shows in the documents of each device at once. The server nodes also
   take the end of the grant from the hashed limits. `magrathea consent accept <debug grant>` accepts it for the
   device.
+- The indicator of a session of an admin (plan 65 §5, question 562): `magrathea status`, the tray, the web GUI, the
+  TUI, MCP and the Android app show a session without an end as "without an end" (not as a time), and under a grant
+  without the end by the user they name the withdrawal instead of "End now"; `magrathea debug off` then refuses with
+  this text. A session longer than one day gives a new notification each day (the tray, the Android app). 14 days
+  before the end of the debug grant, the device shows the end. The web GUI and MCP have the new limits of the debug
+  grant (the next version of the web GUI no longer loses them); a waiting debug grant in the documents of the user
+  leads to the grants of the device.
 - The withdrawal of a required document restricts the device at once, not at the next step (question 564). Both need
   release 0.53 on all server nodes (the gate `check/grant-required`).
 - `release all` checks the section `## <version>` of `CHANGELOG.md` before the tag. `release publish` takes the notes

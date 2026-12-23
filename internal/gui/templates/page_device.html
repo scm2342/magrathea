@@ -88,8 +88,8 @@ agent does not contact the network.</p>
 <h2 id="h-debug">Debug mode</h2>
 <p class="dim">A user with the role debugger reads the data of the scopes until the end: never keys, tokens or traffic;
 no commands. Each query is in the audit log.</p>
-{{if .AdminUntil}}<p class="warn">An admin ({{.Admin}}) started a debug session on this device under the debug grant, until {{.AdminUntil}}.</p>
-<form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="off"><button type="submit">End now</button></form>
+{{if .AdminUntil}}<p class="warn">An admin ({{.Admin}}) started a debug session on this device under the debug grant, {{.AdminUntil}}.</p>
+{{if .AdminNoUserEnd}}<p>The debug grant does not permit you to end it: only the withdrawal of the grant ends it.</p>{{else}}<form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="off"><button type="submit">End now</button></form>{{end}}
 {{end}}{{if .Grant}}<p>Debug grant: {{.Grant}}.</p>
 <form method="post" action="{{base}}/device/grant" class="inline local"><input type="hidden" name="id" value="{{.GrantID}}"><input type="hidden" name="hash" value=""><input type="hidden" name="action" value="withdraw"><button type="submit" class="secondary">Withdraw the grant</button></form>{{end}}{{if .Pause}}<p>No session of an admin until {{.Pause}} (you ended a session).</p>{{end}}
 <p><a href="{{base}}/device/grant">The grants of this device …</a></p>

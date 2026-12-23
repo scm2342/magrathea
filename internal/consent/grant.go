@@ -169,6 +169,9 @@ func DebugGrantTextVersion(g *signv1.DebugGrant, generator uint32) string {
 			"new session for %s. You can withdraw this grant at each time.\n", Words(time.Duration(g.GetPauseMs())*time.Millisecond))
 	}
 	if generator >= 3 {
+		// Plan 65 §5 (question 562): the indicator is best effort.
+		b.WriteString("A notification can be turned off on the device. magrathea status and the app always show the " +
+			"session.\n")
 		b.WriteString(grantEndText(g.GetEndMs()) + "\n")
 	}
 	return b.String()

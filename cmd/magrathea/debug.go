@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/hint"
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
@@ -250,8 +252,16 @@ func grantState(g *localv1.LocalGrant, now time.Time) string {
 func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 	switch {
 	case st.GetAdminUntilMs() > now.UnixMilli():
-		fmt.Fprintf(out, "Debug session: on until %s, started by the admin %s under the debug grant (magrathea debug off "+
-			"ends it)\n", localTime(time.UnixMilli(st.GetAdminUntilMs())), textsafe.Clean(st.GetAdmin()))
+		end := devclient.EndByDebugOff
+		if st.GetGrant().GetLimits().GetNoUserEnd() { // plan 65 §5
+			end = devclient.EndByWithdrawal
+		}
+		until := "until " + devclient.DebugEnd(st.GetAdminUntilMs())
+		if st.GetAdminUntilMs() == math.MaxInt64 {
+			until = "without an end"
+		}
+		fmt.Fprintf(out, "Debug session: on %s, started by the admin %s under the debug grant%s\n", until,
+			textsafe.Clean(st.GetAdmin()), end)
 	case st.GetUntilMs() > 0:
 		until := time.UnixMilli(st.GetUntilMs())
 		mcp := "no"
@@ -272,10 +282,8 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 		if l.GetMcp() {
 			mcp = "MCP permitted"
 		}
-		fmt.Fprintf(out, "Debug grant: %q version %d accepted; sessions of an admin of at most %s, scopes %s, %s, a pause "+
-			"of %s after your end\n", cleanLines(g.GetTitle()), g.GetVersion(),
-			consent.Words(time.Duration(l.GetMaxSessionMs())*time.Millisecond), strings.Join(l.GetScopes(), ", "), mcp,
-			consent.Words(time.Duration(l.GetPauseMs())*time.Millisecond))
+		fmt.Fprintf(out, "Debug grant: %q version %d accepted; %s, scopes %s, %s\n", cleanLines(g.GetTitle()),
+			g.GetVersion(), devclient.GrantLimitWords(l), strings.Join(l.GetScopes(), ", "), mcp)
 		if g.GetEndMs() > 0 {
 			fmt.Fprintf(out, "  the grant ends at %s\n", localTime(time.UnixMilli(g.GetEndMs())))
 		}
@@ -359,7 +367,7 @@ func debugList(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 				mcp = ", MCP sessions permitted"
 			}
 			fmt.Fprintf(x.stdout, "%-24s until %s, scopes %s%s\n", r.GetDevice(),
-				localTime(time.UnixMilli(r.GetUntilMs())), strings.Join(r.GetScopes(), ","), mcp)
+				debugUntilText(r.GetUntilMs()), strings.Join(r.GetScopes(), ","), mcp)
 		}
 		return nil
 	}
@@ -398,6 +406,8 @@ func debugSession(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	d := durationFlag(fs, "for", 4*time.Hour, "the duration (at most 7 days)")
 	scope := fs.String("scope", "state,network,logs,metrics", "the scopes, separated by commas")
 	mcp := fs.Bool("mcp", false, "the queries of MCP sessions too")
+	noEnd := fs.Bool("no-end", false, "a session without an end, until the end of the debug grant (only under a grant "+
+		"with -no-session-end; not the scope logs)")
 	return func() error {
 		if fs.NArg() != 2 || (fs.Arg(1) != "on" && fs.Arg(1) != "off") {
 			return errUsage
@@ -410,6 +420,9 @@ func debugSession(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		var scopes []string
 		if fs.Arg(1) == "on" {
 			until, scopes = time.Now().Add(*d), splitList(*scope)
+			if *noEnd { // plan 65 §5
+				until = time.UnixMilli(math.MaxInt64)
+			}
 		}
 		return appliedTo(x.stdout)(st.c.SetDebugSession(st.ctx, dev.GetId(), until, scopes, *mcp && fs.Arg(1) == "on"))
 	}
@@ -448,4 +461,12 @@ func writeDebugData(w io.Writer, data []byte, tty bool) error {
 	}
 	_, err := w.Write(data)
 	return err
+}
+
+// debugUntilText is the end of a debug session: "no end" for a session without an end (plan 65 §5), else the local time.
+func debugUntilText(ms int64) string {
+	if ms == math.MaxInt64 {
+		return "no end"
+	}
+	return localTime(time.UnixMilli(ms))
 }

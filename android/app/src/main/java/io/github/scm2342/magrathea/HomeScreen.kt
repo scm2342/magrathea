@@ -136,7 +136,7 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         s?.let { Mobile.debugNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Debug session") {
                 notices.lines().forEach { Text(it) }
-                Text("End it: the tab Settings, Debug mode, End now.")
+                Text("The tab Settings, Debug mode, has the session and the grant.")
             }
         }
         // Release 0.28: the idle limit and the confirmation limit (a login of the owner on this device).
