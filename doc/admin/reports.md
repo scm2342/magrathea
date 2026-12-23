@@ -117,13 +117,13 @@ result (`taken`, `refused`, `store-full`); it has no label of a device or a user
   the Raft log, the snapshots or the backups. A device can store at most 4 MiB in 24 hours; a node at most 512 MiB.
   When a node is full, it deletes the oldest values and writes a warning in its log. The node names each peer of
   `peers` with the ID of the device or of the server node, and drops an address that it does not know.
-- **Anonymous values** go from the server node to the leader at once. The leader keeps the open window of the day
-  (UTC) in memory: for each class and each target (a version, a platform, a state, a host of `services`, the kind
-  "user device") a histogram and the set of the users. At the end of the day, or when a device reports under a new
-  version, the leader closes the window. Only a cell with at least the minimum group size of users is shown. The cells
+- **Anonymous values** go from the server node to the leader at once. The leader keeps an open window of the day (UTC)
+  in memory for each version of the grant that the devices report under: for each class and each target (a version, a
+  platform, a state, a host of `services`, the kind "user device") a histogram and the set of the users. At the end of
+  the day, the leader closes the windows. Only a cell with at least the minimum group size of users is shown. The cells
   with fewer users go together into the cell `other`, which is shown only with the minimum group size too; else they
-  count as hidden cells. The closed window, without devices and users, goes into the state (and into the backups). A
-  new leader or a restart loses the open window: that day has no statistics.
+  count as hidden cells. The closed window, without devices and users, goes into the state (and into the backups). A new
+  leader or a restart loses the open window: that day has no statistics.
 
 The server nodes delete:
 

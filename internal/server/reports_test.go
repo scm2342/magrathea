@@ -123,9 +123,9 @@ func TestDeviceReports(t *testing.T) {
 	}
 	// R-11: the anonymous classes are not in the local database, the state or the log of the node with the device.
 	r.srv.reports.mu.Lock()
-	w := r.srv.reports.window
+	o := r.srv.reports.windows[string(r.hash)]
 	r.srv.reports.mu.Unlock()
-	if w == nil || w.Empty() {
+	if o == nil || o.w.Empty() {
 		t.Fatal("the anonymous report is not in the window of the leader")
 	}
 	// The rate: a second report in the same interval is refused.
@@ -154,7 +154,9 @@ func TestDeviceReports(t *testing.T) {
 	}
 	// The window of the day: the leader submits it; one user is below the minimum group size.
 	r.srv.reports.mu.Lock()
-	r.srv.reports.window.DayMs -= reports.Day.Milliseconds()
+	for _, o := range r.srv.reports.windows {
+		o.w.DayMs -= reports.Day.Milliseconds()
+	}
 	r.srv.reports.mu.Unlock()
 	if err := r.srv.ReportStep(ctx, true); err != nil {
 		t.Fatal(err)
@@ -342,7 +344,9 @@ func TestServiceDeviceReports(t *testing.T) {
 		t.Fatalf("the laptop: %d taken", n)
 	}
 	r.srv.reports.mu.Lock()
-	r.srv.reports.window.DayMs -= reports.Day.Milliseconds()
+	for _, o := range r.srv.reports.windows {
+		o.w.DayMs -= reports.Day.Milliseconds()
+	}
 	r.srv.reports.mu.Unlock()
 	if err := r.srv.ReportStep(ctx, true); err != nil {
 		t.Fatal(err)

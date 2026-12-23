@@ -41,8 +41,7 @@ const (
 type reportState struct {
 	mu       sync.Mutex
 	last     map[string]time.Time // device|level -> the last report that this node took (the rate)
-	window   *reports.Window      // the open window (only on the leader)
-	minGroup uint32               // of the version of the open window
+	windows  openWindows          // the open windows, one for each version (only on the leader; S-486)
 	prunedAt time.Time
 	forward  func(ctx context.Context, leader string, body []byte) error
 	// statReads: the readers of the statistics on statDay (the first read is an audit event).
@@ -286,8 +285,8 @@ func (s *Server) TakeForwardedReport(ctx context.Context, body []byte) bool {
 	return s.addToWindow(ctx, f.GetUserId(), f.GetReport()) == nil
 }
 
-// addToWindow adds an anonymous report to the open window of the leader. A report of another version or of a new day
-// closes the open window first (A2-03).
+// addToWindow adds an anonymous report to the open window of its version on the leader. A report of a new day closes
+// the window of the day before (S-486: another version does not close it).
 func (s *Server) addToWindow(ctx context.Context, userID string, r *signv1.DeviceReport) error {
 	if r.GetLevel() != consent.LevelAnonymous {
 		return errReport
@@ -301,20 +300,10 @@ func (s *Server) addToWindow(ctx context.Context, userID string, r *signv1.Devic
 	}
 	day := reports.DayOf(s.cfg.Now())
 	s.reports.mu.Lock()
-	w := s.reports.window
-	var closed *reports.Window
-	var closedMin uint32
-	if w != nil && (w.DayMs != day || !slices.Equal(w.VersionHash, r.GetVersionHash())) {
-		closed, closedMin, w = w, s.reports.minGroup, nil
-	}
-	if w == nil {
-		w = reports.NewWindow(day, docID, r.GetVersionHash())
-		s.reports.window, s.reports.minGroup = w, limits.GetMinGroup()
-	}
-	w.Add(userID, r)
+	closed := s.reports.windows.add(day, docID, limits.GetMinGroup(), userID, r)
 	s.reports.mu.Unlock()
-	if closed != nil {
-		go s.submitWindow(context.WithoutCancel(ctx), closed, closedMin)
+	for _, o := range closed {
+		go s.submitWindow(context.WithoutCancel(ctx), o.w, o.minGroup)
 	}
 	return nil
 }
@@ -362,18 +351,20 @@ func (s *Server) submitWindow(ctx context.Context, w *reports.Window, minGroup u
 func (s *Server) ReportStep(ctx context.Context, leader bool) error {
 	now := s.cfg.Now()
 	s.reports.mu.Lock()
-	var closed *reports.Window
-	var minGroup uint32
-	if w := s.reports.window; w != nil && (!leader || w.DayMs != reports.DayOf(now)) {
-		closed, minGroup, s.reports.window = w, s.reports.minGroup, nil
+	before := reports.DayOf(now)
+	if !leader {
+		before = 0 // all
 	}
+	closed := s.reports.windows.closeBefore(before)
 	prune := now.Sub(s.reports.prunedAt) >= reportPruneEvery
 	if prune {
 		s.reports.prunedAt = now
 	}
 	s.reports.mu.Unlock()
-	if closed != nil && leader { // a node that is not the leader any more drops its window
-		s.submitWindow(ctx, closed, minGroup)
+	if leader { // a node that is not the leader any more drops its windows
+		for _, o := range closed {
+			s.submitWindow(ctx, o.w, o.minGroup)
+		}
 	}
 	if !prune {
 		return nil

@@ -3335,11 +3335,14 @@ name of the admin of a session comes from the node (B-10, inside the accepted ri
 some claims of their headers (D-10, E-08); one metric and no alert rule for the new paths (E-09); a class without a
 level is `identified` (E-10); small differences of the pages (D-11, C-11).
 
-- [ ] S-486 (high, P-A, A3 or A4; A-01, E-01, D-09): the leader keeps one open window of the statistics. Each report
+- [x] S-486 (high, P-A, A3 or A4; A-01, E-01, D-09): the leader keeps one open window of the statistics. Each report
   under another version of the reporting grant closes it, and the state keeps only the first window of each day and
   version. One device that stays on an older version (or each new version until all devices accepted it) loses the
   statistics of the day for all ("one device can stop a function for all"). Fix: one open window for each version
   hash, closed at the end of the UTC day. Tests: reports of two versions on one day give the full window of each.
+  Done: the leader keeps one open window for each version hash (`openWindows`); a window closes only at the end of its
+  UTC day; `doc/admin/reports.md` and plan 65 §3.2, §3.3 corrected. Tests: `TestWindowsOfTwoVersions` (failed before the
+  fix), `TestDeviceReports`.
 - [ ] S-487 (high, P-DOC, A5; E-03): the text of the grant says "No AI tool (MCP session) can read the data". The
   control is the origin that the client of the reader sets: a reader whose AI tool runs the CLI gets the values. The
   text claims a protection that does not exist. Fix: the text names the control (the MCP server of Magrathea gives

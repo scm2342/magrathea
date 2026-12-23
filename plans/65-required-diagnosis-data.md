@@ -106,8 +106,9 @@ Each class in the document has one of two levels (question 551). `peers` has onl
   - An aggregate is only for the population of the document: the devices that have an acceptance of the version at
     the end of the window. No filter by profile, group, state or device. A change of the memberships does not start
     new windows (A2-11, S2-05).
-  - **One window size: 1 day** (UTC), fixed by the binary (A2-02). A window is published only after it is closed,
-    and only once. A new version of the document closes the open window (A2-03).
+  - **One window size: 1 day** (UTC), fixed by the binary (A2-02). A window is published only after it is closed, and
+    only once. Each version of the document has its own window of the day (A2-03; S-486: a new version does not close
+    the window of the old one, which the devices that did not accept the new one still use).
   - The counts of a shown cell are not rounded (A2-27).
   - The generated text says: "Anonymous data is a statistical protection, not a guarantee: a person with other
     knowledge can sometimes relate a value to a device."
@@ -138,7 +139,7 @@ All settings are configurable (questions 553, 554, 563).
   period, `required`, the retention of the audit log, the state of the path reports.
 - **The version of the data** (R-04). The server nodes keep with each `identified` value the version under which the
   device sent it, and apply the retention, the readers and the MCP flag of this version. An aggregate window has one
-  version, because a new version closes the window (A2-03). A new version never makes stored data more visible or
+  version: each version has its own window (A2-03, S-486). A new version never makes stored data more visible or
   longer-lived.
 - **A narrower version** (question 565). A version that is narrower in each setting (fewer classes, `identified` to
   `anonymous`, a shorter retention, a larger group size, fewer readers, MCP off, an earlier end) is accepted by the
