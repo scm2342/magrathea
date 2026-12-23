@@ -159,8 +159,13 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stdout, "Documents:   %s\n", l)
 		}
 		// Release 0.40 (plan 47 §6.1): the session of an admin is in the memory of the running agent: its socket.
-		for _, l := range debugFromSocket(frontendSocket(""), now) {
+		// Plan 65 §4: the reads of the reports of this device are in its memory too.
+		debug, reads := noticesFromSocket(frontendSocket(""), now)
+		for _, l := range debug {
 			fmt.Fprintf(stdout, "Debug:       %s\n", l)
+		}
+		for _, l := range reads {
+			fmt.Fprintf(stdout, "Reports:     %s\n", l)
 		}
 		for _, l := range devclient.ServiceNotices(&localv1.GetStatusResponse{ // plan 61 §8
 			ServicesOffered: devservice.OfferedServices(bundle, now)}) {
@@ -265,19 +270,20 @@ func connectionLine(dir string) string {
 
 // statusFromSocket prints the status that the agent socket gives (a user who can not read the files of the agent;
 // release 0.33). ok is false when the socket does not answer.
-// debugFromSocket is the line of a session of an admin from the running agent (none without an answer in 2 s).
-func debugFromSocket(path string, now time.Time) []string {
+// noticesFromSocket are the lines of a session of an admin and of the reads of the reports from the memory of the
+// running agent (none without an answer in 2 s).
+func noticesFromSocket(path string, now time.Time) (debug, reads []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	s, err := devclient.DialSocket(ctx, path)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	st, err := s.Status(ctx)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return devclient.DebugNotices(st, now)
+	return devclient.DebugNotices(st, now), devclient.ReportReadNotices(st, now)
 }
 
 // notJoinedLine is the status of an agent in the mode "not joined".

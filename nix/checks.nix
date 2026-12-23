@@ -1492,6 +1492,13 @@
             magrathea = config.packages.magrathea-nodocs;
           }
         );
+        # Release 0.53 (plan 65, ADR-0096): the required reporting grant, the reports, a read and its notification.
+        reports = pkgs.testers.runNixOSTest (
+          import ./tests/reports.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea-nodocs;
+          }
+        );
         # Release 0.17 (plans/29): the mode auto-restricted and the promotion.
         auto-restricted = pkgs.testers.runNixOSTest (
           import ./tests/auto-restricted.nix {

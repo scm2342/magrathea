@@ -141,7 +141,8 @@ magrathea reports export    # the reads and the stored identified values of your
   identified values of this device" on the page "Desktop") and a notification of the Android app (the channel "Reads
   of the reports of this phone"). A new reader gives a new notification; more reads of the same reader do not. The
   notifications do not name the readers; `magrathea reports reads` does. The device learns of a read when it reads
-  its grants from a server node: when it sends reports, at most one hour after the read.
+  its grants from a server node: while it sends reports, at most one hour after the read, and at each `magrathea
+  reports` (or the page "Grants of this device").
 - The reads come from the server nodes, and the values come from the devices: both are not verified. A compromised
   server node can read the values in its store without an audit event.
 
