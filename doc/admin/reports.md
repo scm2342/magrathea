@@ -173,7 +173,8 @@ magrathea admin reports device -all -class peers                    # each devic
   devices names each device that existed at the time of the read. The device gives a notification without your login
   (one for each reader in 24 hours). The users also see the logins of all persons whose roles can read identified
   values now, with the classes.
-- The first read of the statistics of each reader on a day is an audit event (`reports.statistics`).
+- The first read of the statistics of each reader on a day is an audit event (`reports.statistics`), and the first
+  read through MCP on that day is one more. The reads of the statistics have a rate limit for each reader.
 - The reads of identified values of one reader have a rate limit (50 at once, then one each 10 seconds).
 - The web GUI has the page "Reports"; the TUI has `admin reports show` and `admin reports device` in the command
   palette; MCP has the tools `reports_aggregates` and `reports_device`. The values come from the devices: each frontend

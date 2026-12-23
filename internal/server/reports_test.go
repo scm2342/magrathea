@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -245,7 +246,8 @@ func TestMissingReports(t *testing.T) {
 	if n, err := r.srv.ReportPresence(ctx, tunnels); err != nil || n != 1 {
 		t.Fatalf("the presence: %d %v", n, err)
 	}
-	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user,
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
 	resp, err := (&adminService{r.srv}).ListDevices(sctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
 	if err != nil || len(resp.Msg.GetDevices()) != 1 || resp.Msg.GetDevices()[0].GetLastReportMs() == 0 {
 		t.Fatalf("the last report in the device list: %v %v", resp, err)
@@ -401,5 +403,39 @@ func TestReportUnknownServices(t *testing.T) {
 	}
 	if len(got.GetServices()) != 1 || got.GetServices()[0].GetTarget() != known {
 		t.Fatalf("the stored services: %v", got.GetServices())
+	}
+}
+
+// TestStatisticsReadLimit (S-504, SR-2026-12-23): ListReportWindows has a rate limit for each reader, and the first
+// read of a day is one audit event for each reader and "MCP or not", not for each origin of the request.
+func TestStatisticsReadLimit(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassPeerKinds, Level: consent.LevelAnonymous}}})
+	l := DefaultLimits()
+	l.TokenBurst, l.TokenEvery = 5, time.Hour
+	r.srv.limits = newLimiters(l)
+	ctx := context.Background()
+	var user string
+	if err := r.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, r.laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	limited := 0
+	for i := range 20 {
+		_, err := (&adminService{r.srv}).ListReportWindows(sctx, connect.NewRequest(&apiv1.ListReportWindowsRequest{
+			Origin: fmt.Sprintf("tool-%d", i)}))
+		if connect.CodeOf(err) == connect.CodeResourceExhausted {
+			limited++
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var audits int
+	if err := r.local.QueryRow(`SELECT count(*) FROM local_audit_events WHERE instr(payload, ?) > 0`,
+		[]byte(auditReportStatistics)).Scan(&audits); err != nil {
+		t.Fatal(err)
+	}
+	if limited != 15 || audits != 1 {
+		t.Fatalf("%d calls limited (want 15), %d audit events (want 1)", limited, audits)
 	}
 }

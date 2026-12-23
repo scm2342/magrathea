@@ -64,6 +64,7 @@ type limiters struct {
 	requestsSafe                         *ratelimit.Bucket // the stops and removals of a host (S-475)
 	debugSession, debugQuery             *ratelimit.Bucket // release 0.17: for each device, for each debugger
 	reportRead                           *ratelimit.Bucket // release 0.53 (plan 65 §4): the reads of each reader
+	reportStats                          *ratelimit.Bucket // the reads of the statistics of each reader (S-504)
 	manifests                            *ratelimit.Bucket // the open GetNetworkManifests, for each source (S-04)
 	changes                              *ratelimit.Bucket // change sets and approvals, for each user (S-316)
 	// Kubernetes (plan 56 §5.2): the refused calls of each source address (S-340: only the refused ones); the calls of
@@ -94,6 +95,7 @@ func newLimiters(l Limits) *limiters {
 		debugSession: &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		debugQuery:   &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
 		reportRead:   &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
+		reportStats:  &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
 		// The open manifest chain (S-04 of the review of 2026-11-29): more than the enrollment, because the devices
 		// behind one NAT ask for it after a restore (the rediscovery of the agents).
 		manifests: &ratelimit.Bucket{Burst: 60, Every: time.Second},

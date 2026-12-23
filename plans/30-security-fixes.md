@@ -3428,8 +3428,10 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [x] S-503 (low; A-06): a read of identified values does not apply the retention until the next deletion step.
   Fix: the query skips the expired values.
   Done: GetDeviceReports skips a value after its retention (TestReportReaders).
-- [ ] S-504 (low; A-07, C-09, E-06): `ListReportWindows` has no rate limit, and the origin of the client makes a new
+- [x] S-504 (low; A-07, C-09, E-06): `ListReportWindows` has no rate limit, and the origin of the client makes a new
   audit event for each value. Fix: the key is the user and a flag "MCP"; the bucket `reportRead`.
+  Done: ListReportWindows has its own bucket (reportStats) for each reader; the key of the first read of a day is the
+  reader and "MCP or not" (TestStatisticsReadLimit; doc/admin/reports.md).
 - [ ] S-505 (low, P-DOC; D-03): the alert `alert.reports_missing` needs the view of the connected devices; the docs
   do not say it. Fix: the docs.
 - [ ] S-506 (low, P-DOC; D-04): the error message of the class `peers` names `magrathea admin paths on -history`.

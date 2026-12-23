@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -103,6 +104,11 @@ func (a *adminService) ListReportWindows(ctx context.Context, req *connect.Reque
 	}
 	full := slices.Contains(roles, "owner") || slices.Contains(roles, "admin")
 	origin := cleanOrigin(req.Msg.GetOrigin())
+	// S-504 (SR-2026-12-23): a rate limit for each reader, before the audit event.
+	if wait := s.limits.reportStats.Allow(user, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("reports").Inc()
+		return nil, tooMany(wait)
+	}
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err
@@ -130,8 +136,11 @@ func (a *adminService) ListReportWindows(ctx context.Context, req *connect.Reque
 	if s.reports.statReads == nil || s.reports.statDay != day {
 		s.reports.statReads, s.reports.statDay = map[string]bool{}, day
 	}
-	first := !s.reports.statReads[user+"|"+origin]
-	s.reports.statReads[user+"|"+origin] = true
+	// S-504: the key is the reader and "MCP or not", not the origin (a field of the request); the origin of the first
+	// read is in the details.
+	key := user + "|" + strconv.FormatBool(origin != "")
+	first := !s.reports.statReads[key]
+	s.reports.statReads[key] = true
 	s.reports.mu.Unlock()
 	if first {
 		details := map[string]any{"day": day}
