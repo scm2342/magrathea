@@ -67,6 +67,10 @@ func TestDebugGrant(t *testing.T) {
 	if on, err := ownerOperation(ctx, nil, "", put(nil)[0]); err != nil || !on {
 		t.Errorf("the approver role owner: %v %v", on, err)
 	}
+	// S-489 (SR-2026-12-23): required in PutDocument is critical, as SetDocumentRequired on a debug grant.
+	if r := c.operationsRisk(put(func(p *raftv1.PutDocument) { p.Required = true })); r != RiskCritical {
+		t.Errorf("the risk of a required debug grant: %v", r)
+	}
 	mustApply(t, n.apply(n.changeSet(n.owner, put(nil), nil)))
 	d, err := DocumentByHash(ctx, n.db, id, nil)
 	if err != nil {

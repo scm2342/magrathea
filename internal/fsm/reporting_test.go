@@ -83,6 +83,13 @@ func TestReportingGrant(t *testing.T) {
 	if r := c.operationsRisk(put(id, wide, false)); r != RiskCritical {
 		t.Errorf("the risk of a wider version: %v", r)
 	}
+	// S-489 (SR-2026-12-23): required and "enforce now" of a reporting grant need the owner rule too.
+	for _, op := range ops(&raftv1.SetDocumentRequired{DocumentId: id, Required: true, GraceMs: day},
+		&raftv1.EnforceDocument{DocumentId: id}) {
+		if on, err := ownerOperation(ctx, &apply{tx: tx}, n.netID(), op); err != nil || !on {
+			t.Errorf("the owner rule of %T: %v %v", op.GetOp(), on, err)
+		}
+	}
 	_ = tx.Rollback()
 
 	// The list of the grants of the device: only for an agent that knows the type.

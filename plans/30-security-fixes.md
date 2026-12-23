@@ -3358,10 +3358,13 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   only the count of users. Tests: `TestWindow` with 6 users, one platform hidden.
   Done: in `health` only the cell of the version has the histogram; the platform has only the count of users
   (`Window.Add`); `doc/admin/reports.md` corrected. Tests: `TestWindowNoComplement` (failed before the fix).
-- [ ] S-489 (medium, P-AUTHZ, A5; A-03): the owner rule does not cover `SetDocumentRequired` on of a reporting grant
+- [x] S-489 (medium, P-AUTHZ, A5; A-03): the owner rule does not cover `SetDocumentRequired` on of a reporting grant
   and `EnforceDocument` of a debug or reporting grant; `PutDocument` with `required` of a debug grant is high, not
   critical. Fix: the three cases in `ownerOperation` and the risk class. Tests: two owners and an admin; the approval
   of the admin is not enough.
+  Done: `ownerOperation` covers `SetDocumentRequired` on of the reporting grant and `EnforceDocument` of the debug grant
+  and the reporting grant (`ownersGrantDocument`); `PutDocument` with `required` of a debug grant that is not required
+  is critical. Tests: `TestReportingGrant`, `TestDebugGrant` (failed before the fix).
 - [ ] S-490 (medium, P-A; B-01): a new accepted version starts the sequence number of the reports at 0; the nodes
   refuse the reports until the number passes the old one (and alert "missing"). Fix: the new copy keeps the number.
   Tests: `acceptReporting` after a copy.

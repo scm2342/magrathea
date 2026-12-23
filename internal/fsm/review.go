@@ -101,11 +101,13 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 	case *raftv1.Operation_SetDocumentRequired:
 		if v.SetDocumentRequired.GetRequired() {
 			c := &changeSet{apply: a}
-			// Plan 65 §6: a required debug grant, only owners (as the grant itself).
-			return c.documentWeaker(op) || c.debugGrantDocument(v.SetDocumentRequired.GetDocumentId()), nil // S-244
+			// Plan 65 §3.3, §6 (S-489): a required debug grant or reporting grant, only owners (as the grant itself).
+			return c.documentWeaker(op) || c.ownersGrantDocument(v.SetDocumentRequired.GetDocumentId()), nil // S-244
 		}
 		kind, err := documentKind(ctx, a.tx, v.SetDocumentRequired.GetDocumentId())
 		return kind == consent.KindAttestation, err
+	case *raftv1.Operation_EnforceDocument: // S-489: "enforce now" of the debug grant or the reporting grant
+		return (&changeSet{apply: a}).ownersGrantDocument(v.EnforceDocument.GetDocumentId()), nil
 	// S-148: an owner and an admin must not make (or remove) an owner under four-eyes and then use the owner rule.
 	// S-216 (SR-2026-12-09b): the roles that the user holds, also a pending or lapsed one (not only the roles that act).
 	case *raftv1.Operation_CreateUser:
@@ -511,6 +513,10 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 			if c.attestationOff(op.GetPutDocument()) || c.documentWeaker(op) {
 				r = RiskCritical // S-215: PutDocument without required on a required attestation is "off"; S-244: weaker
+			}
+			if p := op.GetPutDocument(); p.GetType() == consent.TypeDebugGrant && p.GetRequired() &&
+				(c.apply == nil || c.tx == nil || !c.documentRequired(p)) {
+				r = RiskCritical // S-489: required in PutDocument, as SetDocumentRequired on of a debug grant
 			}
 			if g := op.GetPutDocument().GetDebugGrant(); g.GetNoSessionEnd() || g.GetNoUserEnd() {
 				r = RiskCritical // plan 65 §5 (question 559): a session without an end, or without the end by the user

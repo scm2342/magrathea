@@ -1130,12 +1130,24 @@ func (c *changeSet) documentGrant(op *raftv1.Operation) bool {
 
 // debugGrantDocument reports whether the document is the debug grant (false without a transaction).
 func (c *changeSet) debugGrantDocument(id string) bool {
+	return c.documentType(id) == consent.TypeDebugGrant
+}
+
+// ownersGrantDocument reports whether the document is a grant that only owners require or enforce: the debug grant
+// and the reporting grant (plan 65 §3.3, §6; S-489).
+func (c *changeSet) ownersGrantDocument(id string) bool {
+	t := c.documentType(id)
+	return t == consent.TypeDebugGrant || t == consent.TypeReporting
+}
+
+// documentType is the type of the document ("" without a transaction).
+func (c *changeSet) documentType(id string) string {
 	if c.apply == nil || c.tx == nil {
-		return false
+		return ""
 	}
 	var typ string
 	_ = c.tx.QueryRowContext(context.Background(), `SELECT type FROM documents WHERE id = ?`, id).Scan(&typ)
-	return typ == consent.TypeDebugGrant
+	return typ
 }
 
 // OwnDocuments returns the documents of the device and its user at now, also the accepted ones (the frontends of
