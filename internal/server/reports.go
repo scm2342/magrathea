@@ -44,6 +44,9 @@ type reportState struct {
 	minGroup uint32               // of the version of the open window
 	prunedAt time.Time
 	forward  func(ctx context.Context, leader string, body []byte) error
+	// statReads: the readers of the statistics on statDay (the first read is an audit event).
+	statReads map[string]bool
+	statDay   string
 }
 
 // SetForwardReport sets the call that sends an anonymous report to the leader (cluster.Dialer.ForwardReport).

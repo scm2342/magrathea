@@ -980,6 +980,29 @@ CREATE TABLE refresher_lease (
 			until_ms   INTEGER NOT NULL
 		) STRICT, WITHOUT ROWID;
 
+-- table report_read_devices
+CREATE TABLE report_read_devices (
+			read_id   TEXT NOT NULL REFERENCES report_reads (id) ON DELETE CASCADE,
+			device_id TEXT NOT NULL,
+			PRIMARY KEY (read_id, device_id)
+		) STRICT;
+
+-- index report_read_devices_device
+CREATE INDEX report_read_devices_device ON report_read_devices (device_id);
+
+-- table report_reads
+CREATE TABLE report_reads (
+			id          TEXT PRIMARY KEY,
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			user_id     TEXT NOT NULL,
+			origin      TEXT NOT NULL,
+			all_devices INTEGER NOT NULL CHECK (all_devices IN (0, 1)),
+			classes     TEXT NOT NULL, -- separated by commas
+			from_ms     INTEGER NOT NULL,
+			to_ms       INTEGER NOT NULL,
+			created_ms  INTEGER NOT NULL
+		) STRICT;
+
 -- table report_windows
 CREATE TABLE report_windows (
 			network_id   TEXT NOT NULL REFERENCES networks (id),

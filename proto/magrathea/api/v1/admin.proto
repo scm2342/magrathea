@@ -89,6 +89,82 @@ service AdminService {
   // Release 0.51 (plan 61): the gate of the services of devices, the services with their identities, and the offers
   // (a read role).
   rpc ListDeviceServices(ListDeviceServicesRequest) returns (ListDeviceServicesResponse);
+  // Release 0.53 (plan 65 §4): the statistics of the reports (the closed windows of the state); a read of the
+  // identified values (a ticket in the state, then each node answers from its store); the reports of the own devices
+  // and the reads of them (each user).
+  rpc ListReportWindows(ListReportWindowsRequest) returns (ListReportWindowsResponse);
+  rpc StartReportRead(StartReportReadRequest) returns (StartReportReadResponse);
+  rpc GetDeviceReports(GetDeviceReportsRequest) returns (GetDeviceReportsResponse);
+  rpc ListOwnReports(ListOwnReportsRequest) returns (ListOwnReportsResponse);
+}
+
+message ListReportWindowsRequest {
+  int64 from_day_ms = 1; // 0: all
+  string origin = 2; // the client (an MCP server sets its name)
+}
+
+message ListReportWindowsResponse {
+  repeated ReportWindowView windows = 1; // the newest day first
+  string document_id = 2; // the reporting grant (empty: none)
+}
+
+message ReportWindowView {
+  int64 day_ms = 1;
+  uint32 version = 2; // the version of the grant
+  magrathea.raft.v1.ReportWindowClass class = 3;
+}
+
+message StartReportReadRequest {
+  repeated string devices = 1; // the names (at most 50); empty with all
+  bool all = 2;
+  repeated string classes = 3; // empty: each class that the reader can read
+  int64 from_ms = 4;
+  int64 to_ms = 5; // 0: now
+  string origin = 6;
+}
+
+message StartReportReadResponse {
+  string ticket = 1;
+  repeated string classes = 2; // the classes of the ticket
+  repeated string nodes = 3; // the active server nodes: the client asks each one (GetDeviceReports)
+}
+
+message GetDeviceReportsRequest {
+  string ticket = 1; // a ticket of the caller (StartReportRead); empty: the own devices of the caller (ListOwnReports)
+}
+
+message GetDeviceReportsResponse {
+  string node_id = 1;
+  repeated StoredReport reports = 2;
+}
+
+// StoredReport is a class of a report that a server node took (not verified: the data of a client, ADR-0014).
+message StoredReport {
+  string device_id = 1;
+  string device = 2; // the name
+  string class = 3;
+  int64 received_ms = 4;
+  uint32 version = 5; // the version of the grant under which the device sent it
+  magrathea.sign.v1.DeviceReport report = 6;
+}
+
+message ListOwnReportsRequest {}
+
+// ListOwnReportsResponse: the reads of the identified values of the own devices (plan 65 §7), from the state.
+message ListOwnReportsResponse {
+  repeated ReportReadView reads = 1; // the newest first
+  repeated string nodes = 2; // the active server nodes: the client asks each one for the reports (GetDeviceReports)
+}
+
+message ReportReadView {
+  string ticket = 1;
+  string reader = 2; // the login
+  string origin = 3;
+  repeated string devices = 4; // the own devices in the read (the names)
+  repeated string classes = 5;
+  int64 from_ms = 6;
+  int64 to_ms = 7;
+  int64 time_ms = 8;
 }
 
 message ListDeviceServicesRequest {

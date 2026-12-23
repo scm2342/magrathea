@@ -1695,6 +1695,27 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (network_id, day_ms, version_hash, class)
 		) STRICT`,
 	)},
+	// Release 0.53 (plan 65 §4, R-12): the tickets of the reads of identified values, for the retention of the audit
+	// log; the users see the tickets that name their devices.
+	{Version: 86, Name: "report reads", Up: execAll(
+		`CREATE TABLE report_reads (
+			id          TEXT PRIMARY KEY,
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			user_id     TEXT NOT NULL,
+			origin      TEXT NOT NULL,
+			all_devices INTEGER NOT NULL CHECK (all_devices IN (0, 1)),
+			classes     TEXT NOT NULL, -- separated by commas
+			from_ms     INTEGER NOT NULL,
+			to_ms       INTEGER NOT NULL,
+			created_ms  INTEGER NOT NULL
+		) STRICT`,
+		`CREATE TABLE report_read_devices (
+			read_id   TEXT NOT NULL REFERENCES report_reads (id) ON DELETE CASCADE,
+			device_id TEXT NOT NULL,
+			PRIMARY KEY (read_id, device_id)
+		) STRICT`,
+		`CREATE INDEX report_read_devices_device ON report_read_devices (device_id)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

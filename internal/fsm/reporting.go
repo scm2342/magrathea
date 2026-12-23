@@ -261,7 +261,7 @@ func deviceReporting(ctx context.Context, q querier, deviceID string, now int64,
 
 // ReportingOn reports whether the nodes take reports: the gate check/reporting and the node command of the windows.
 func ReportingOn(ctx context.Context, db *sql.DB) (bool, error) {
-	for _, f := range []string{featureReporting, featureReportWindow} {
+	for _, f := range []string{featureReporting, featureReportWindow, featureReportRead} {
 		if on, err := FeatureOn(ctx, db, f); err != nil || !on {
 			return false, err
 		}
@@ -269,8 +269,12 @@ func ReportingOn(ctx context.Context, db *sql.DB) (bool, error) {
 	return true, nil
 }
 
-// featureReportWindow is the gate of the node command REPORT_WINDOW (plan 23).
-const featureReportWindow = "cmd/67/1"
+// featureReportWindow and featureReportRead are the gates of the node commands REPORT_WINDOW and REPORT_READ (plan
+// 23).
+const (
+	featureReportWindow = "cmd/67/1"
+	featureReportRead   = "cmd/68/1"
+)
 
 // HasReportingGrant reports whether the network has a reporting grant (not retired).
 func HasReportingGrant(ctx context.Context, q querier, networkID string) (bool, error) {

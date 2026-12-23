@@ -91,6 +91,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_SERVICE_KEYS = 65; // release 0.51 (plan 61 §5): the key of a service identity, signed by its host
   COMMAND_TYPE_SERVICE_REQUEST = 66; // release 0.51 (plan 61 §4.3): a host publishes, changes or removes a service
   COMMAND_TYPE_REPORT_WINDOW = 67; // release 0.53 (plan 65 §3.6): the shown cells of a closed window of anonymous reports
+  COMMAND_TYPE_REPORT_READ = 68; // release 0.53 (plan 65 §4): the ticket of a read of identified values (the audit)
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -1416,6 +1417,21 @@ message ReportWindowCell {
   string target = 1;
   uint32 users = 2; // the different users of the cell
   magrathea.sign.v1.ReportHistogram times = 3;
+}
+
+// ReportRead is the ticket of a read of the identified values of the reports (plan 65 §4, R-12): the state keeps it,
+// so there is no read without quorum; each server node answers only to a ticket of the state, for its devices and
+// classes. The users see the tickets that name their devices.
+message ReportRead {
+  string id = 1;
+  magrathea.sign.v1.Signed session = 2; // the session of the reader
+  repeated string device_ids = 3; // at most 50, sorted; empty with all
+  bool all = 4; // all devices of the network
+  repeated string classes = 5;
+  int64 from_ms = 6;
+  int64 to_ms = 7;
+  string origin = 8; // the client of the reader (an MCP server sets its name)
+  int64 time_ms = 9;
 }
 
 // ForwardReport is an anonymous report that a node sends to the leader (plan 65 §3.6; ALPN magrathea-report/1, not in

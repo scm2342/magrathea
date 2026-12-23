@@ -1,0 +1,208 @@
+package admin
+
+// The reports of the devices (release 0.53, plan 65 §4, §7): the statistics, a read of identified values (a ticket,
+// then each server node), and the values and the reads of the own devices. The frontends use the same texts. The
+// values are data of a client: not verified (ADR-0014).
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/reports"
+)
+
+// ReportWindows returns the statistics of the reports from the day on (0: all).
+func (c *Client) ReportWindows(ctx context.Context, fromDayMs int64, origin string) (*apiv1.ListReportWindowsResponse, error) {
+	var out *apiv1.ListReportWindowsResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListReportWindows(ctx, connect.NewRequest(&apiv1.ListReportWindowsRequest{FromDayMs: fromDayMs,
+			Origin: origin}))
+		if err == nil {
+			out = resp.Msg
+		}
+		return err
+	})
+	return out, err
+}
+
+// ReportsResult is the answer of the server nodes to a read.
+type ReportsResult struct {
+	Ticket  string
+	Classes []string
+	Reports []*apiv1.StoredReport // the newest first
+	// Missing are the server nodes that did not answer: the answer is incomplete.
+	Missing []string
+}
+
+// DeviceReports reads identified values: first the ticket (the audit), then each server node.
+func (c *Client) DeviceReports(ctx context.Context, req *apiv1.StartReportReadRequest) (*ReportsResult, error) {
+	var start *apiv1.StartReportReadResponse
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.StartReportRead(ctx, connect.NewRequest(req))
+		if err == nil {
+			start = resp.Msg
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	out := &ReportsResult{Ticket: start.GetTicket(), Classes: start.GetClasses()}
+	out.Reports, out.Missing = c.reportsOfNodes(ctx, start.GetNodes(), start.GetTicket())
+	return out, nil
+}
+
+// OwnReports returns the reads of the identified values of the own devices, and the values (each server node).
+func (c *Client) OwnReports(ctx context.Context) (*apiv1.ListOwnReportsResponse, *ReportsResult, error) {
+	var own *apiv1.ListOwnReportsResponse
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.ListOwnReports(ctx, connect.NewRequest(&apiv1.ListOwnReportsRequest{}))
+		if err == nil {
+			own = resp.Msg
+		}
+		return err
+	}); err != nil {
+		return nil, nil, err
+	}
+	out := &ReportsResult{}
+	out.Reports, out.Missing = c.reportsOfNodes(ctx, own.GetNodes(), "")
+	return own, out, nil
+}
+
+// reportsOfNodes asks each node (the fan-out of plan 65 §3.6), the newest values first.
+func (c *Client) reportsOfNodes(ctx context.Context, nodes []string, ticket string) ([]*apiv1.StoredReport, []string) {
+	var all []*apiv1.StoredReport
+	var missing []string
+	for _, id := range nodes {
+		err := c.call(agent.WithNode(ctx, id), func(h *http.Client, base string) error {
+			s := apiv1connect.NewAdminServiceClient(h, base, serverOpts)
+			resp, err := s.GetDeviceReports(ctx, connect.NewRequest(&apiv1.GetDeviceReportsRequest{Ticket: ticket}))
+			if err == nil {
+				all = append(all, resp.Msg.GetReports()...)
+			}
+			return err
+		})
+		if err != nil {
+			missing = append(missing, id)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b *apiv1.StoredReport) int {
+		switch {
+		case a.GetReceivedMs() > b.GetReceivedMs():
+			return -1
+		case a.GetReceivedMs() < b.GetReceivedMs():
+			return 1
+		}
+		return strings.Compare(a.GetDevice(), b.GetDevice())
+	})
+	return all, missing
+}
+
+// HistogramText is a histogram for the frontends: "direct 3 (≤100ms 2, ≤1s 1); relay 1 (≤5s 1); no answer 2; tries 9".
+func HistogramText(h *signv1.ReportHistogram) string {
+	if h == nil {
+		return "-"
+	}
+	part := func(name string, v []uint32) string {
+		var sum uint32
+		var b []string
+		for i, n := range v {
+			if n == 0 {
+				continue
+			}
+			sum += n
+			if i < len(reports.Bounds) {
+				b = append(b, fmt.Sprintf("≤%s %d", time.Duration(reports.Bounds[i])*time.Millisecond, n))
+			} else {
+				b = append(b, fmt.Sprintf(">%s %d", time.Duration(reports.Bounds[len(reports.Bounds)-1])*time.Millisecond, n))
+			}
+		}
+		if sum == 0 {
+			return ""
+		}
+		return fmt.Sprintf("%s %d (%s)", name, sum, strings.Join(b, ", "))
+	}
+	var out []string
+	for _, p := range []string{part("direct", h.GetDirect()), part("relay", h.GetRelay())} {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	if h.GetTimeouts() > 0 {
+		out = append(out, fmt.Sprintf("no answer %d", h.GetTimeouts()))
+	}
+	if h.GetOldAddress() > 0 {
+		out = append(out, fmt.Sprintf("old address %d", h.GetOldAddress()))
+	}
+	if len(out) == 0 {
+		return "no new tunnels"
+	}
+	return strings.Join(out, "; ") + fmt.Sprintf("; tries %d", h.GetTries())
+}
+
+// StoredReportLines are the lines of a stored value: the time, the device, the class, then the data.
+func StoredReportLines(r *apiv1.StoredReport) []string {
+	head := fmt.Sprintf("%s %s %s (version %d, not verified):", time.UnixMilli(r.GetReceivedMs()).Format(time.DateTime),
+		r.GetDevice(), r.GetClass(), r.GetVersion())
+	lines := []string{head}
+	rep := r.GetReport()
+	if h := rep.GetHealth(); h != nil {
+		lines = append(lines, fmt.Sprintf("  version %s, %s, %d new tunnels, access %s, certificate %s",
+			orDash(h.GetVersion()), orDash(h.GetPlatform()), h.GetTunnels(), h.GetAccess(), h.GetCertificate()))
+		if h.GetTimes() != nil {
+			lines = append(lines, "  the hour before: "+HistogramText(h.GetTimes()))
+		}
+	}
+	for _, c := range rep.GetServices() {
+		lines = append(lines, "  "+c.GetTarget()+": "+HistogramText(c.GetTimes()))
+	}
+	if h := rep.GetPeerKinds(); h != nil {
+		lines = append(lines, "  user devices: "+HistogramText(h))
+	}
+	for _, c := range rep.GetPeers() {
+		lines = append(lines, "  "+c.GetTarget()+": "+HistogramText(c.GetTimes()))
+	}
+	return lines
+}
+
+// WindowLines are the lines of a closed window: the day, the class, then each cell.
+func WindowLines(w *apiv1.ReportWindowView) []string {
+	c := w.GetClass()
+	lines := []string{fmt.Sprintf("%s %s (version %d, not verified):", time.UnixMilli(w.GetDayMs()).UTC().Format(time.DateOnly),
+		c.GetName(), w.GetVersion())}
+	for _, cell := range c.GetCells() {
+		lines = append(lines, fmt.Sprintf("  %s, %d users: %s", cell.GetTarget(), cell.GetUsers(),
+			HistogramText(cell.GetTimes())))
+	}
+	if c.GetHidden() > 0 {
+		lines = append(lines, fmt.Sprintf("  %d hidden values (fewer users than the minimum group size)", c.GetHidden()))
+	}
+	return lines
+}
+
+// ReadLine is a read of the values of the own devices.
+func ReadLine(r *apiv1.ReportReadView) string {
+	by := r.GetReader()
+	if r.GetOrigin() != "" {
+		by += " through " + r.GetOrigin()
+	}
+	return fmt.Sprintf("%s %s read %s of %s (%s to %s)", time.UnixMilli(r.GetTimeMs()).Format(time.DateTime), by,
+		strings.Join(r.GetClasses(), ", "), strings.Join(r.GetDevices(), ", "),
+		time.UnixMilli(r.GetFromMs()).Format(time.DateTime), time.UnixMilli(r.GetToMs()).Format(time.DateTime))
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
