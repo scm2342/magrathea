@@ -2177,8 +2177,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      restriction (the device can be offline; the data of a client is not trusted).
 556. ~~The limits of a required debug grant~~ (47 §6.1, ADR-0077): **Decision (2026-12-23, the owner):** the admin sets
      in the grant whether the user can end a session, the time of a session (a period or no end), and the end of the
-     grant (a date or no end): two separate settings (confirmed by the owner). Read-only, never keys, tokens, traffic or remote commands, the audit of
-     each query and the notification on the device stay.
+     grant (a date or no end): two separate settings (confirmed by the owner). Read-only, never keys, tokens, traffic or
+     remote commands, the audit of each query and the notification on the device stay.
 557. ~~Service devices~~ (47 §6.1, S-37): **Decision (2026-12-23, the owner):** the admin turns the reports on without a
      consent, as `debug service on`. The device feature gates a required `reporting` document, as in 47 (old
      agents). `doc/privacy.md` and the threat model (39) get a section on the data that an admin can require.
