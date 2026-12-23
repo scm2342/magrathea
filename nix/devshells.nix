@@ -17,6 +17,16 @@
         echo "exit code: $rc" >> "$d/status.txt"
         exit "$rc"
       '';
+      # Indirect GC roots for the Windows ISO and the test image in .cache/windows/ (plan 52 §5.1): the GC of the
+      # host deletes store paths without a root, and the owner must add the ISO again by hand.
+      windowsRoots = pkgs.writeShellScript "windows-roots" ''
+        d="$PRJ_ROOT/.cache/windows"
+        mkdir -p "$d"
+        nix build --out-link "$d/iso.gcroot" ".#legacyPackages.x86_64-linux.windowsTests.iso" || exit 1
+        if [ "''${1-}" = image ]; then
+          nix build -L --out-link "$d/image.gcroot" ".#legacyPackages.x86_64-linux.windowsTests.image" || exit 1
+        fi
+      '';
     in
     {
       devshells.default = {
@@ -304,6 +314,7 @@
             name = "check-windows";
             help = "level A of Windows: the Go tests of all packages in the Windows VM (plan 52 §5.2, KVM; the image first: about 11 minutes); not in check";
             command = ''
+              ${windowsRoots} image || exit 1
               nix build -L --no-link ".#legacyPackages.x86_64-linux.windowsTests.runs.level-a"
             '';
           }
@@ -311,6 +322,7 @@
             name = "windows-level-b";
             help = "level B of Windows: a server node, the laptop of the owner and the Windows VM in a NixOS test (plan 52 §5.2, KVM, about 8 GB of memory); not in check";
             command = ''
+              ${windowsRoots} image || exit 1
               nix build -L --no-link ".#legacyPackages.x86_64-linux.windowsTests.levelB"
             '';
           }
@@ -318,6 +330,7 @@
             name = "windows-level-c";
             help = "level C of Windows: the guided test on the desktop of the Windows VM in a window (plan 52 §5.2, KVM, a person; the VM joins your network); the report in .cache/windows-test/ (not in check)";
             command = ''
+              ${windowsRoots} image || exit 1
               img=$(nix build --no-link --print-out-paths ".#legacyPackages.x86_64-linux.windowsTests.image") || exit 1
               WINDOWS_IMAGE=$img WIN_DISPLAY=gtk WIN_QEMU_EXTRA="-device usb-tablet,bus=xhci.0" \
                 nix run ".#legacyPackages.x86_64-linux.windowsTests.runner" -- level-c
@@ -327,6 +340,7 @@
             name = "windows-image";
             help = "the fallback of windowsTests.image outside the Nix sandbox (plan 52 §5.1, KVM, about 15 minutes; WINDOWS_SHOTS=1: screenshots): .cache/windows/image (not in check)";
             command = ''
+              ${windowsRoots} || exit 1
               nix run ".#legacyPackages.x86_64-linux.windowsTests.installer" -- "$@"
             '';
           }

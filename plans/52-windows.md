@@ -190,7 +190,9 @@ network, as an administrator), C (the desktop session, guided, by the owner).
 
 - **The inputs** (all fixed by a hash):
   - the Windows 11 ISO of the owner: `requireFile`; the owner adds it once with
-    `nix-store --add-fixed sha256 <file>.iso`;
+    `nix-store --add-fixed sha256 <file>.iso`. The commands `check-windows`, `windows-level-b` and `windows-level-c`
+    make indirect GC roots for the ISO and the image in `.cache/windows/` (`iso.gcroot`, `image.gcroot`), and
+    `windows-image` for the ISO. Thus the GC of the host does not delete them (it deleted the ISO on 2026-12-22);
   - the Win32-OpenSSH MSI of Microsoft (the ISO has no OpenSSH payload, and the installation has no network) and the
     wintun zip: `fetchurl`. The disk is AHCI, the CDs are on USB and the network is e1000e: Windows has the drivers,
     so the virtio drivers are not necessary. QEMU 10.2.4 crashed at random with AHCI (QEMU 11.1 of nixos-26.11 has
