@@ -177,7 +177,9 @@ github_repo() {
 # stops the tool.
 notes_rule() {
   local v=${1#v} body
-  body=$(awk -v h="## $v" '$0 == h { f = 1; next } f && /^## / { exit } f')
+  # awk reads the input to the end: an exit after the section closes the pipe of git show of a large CHANGELOG.md, and
+  # pipefail then stops the tool with exit 141 (SIGPIPE; the publish of v0.52.1).
+  body=$(awk -v h="## $v" '$0 == h && !d { f = 1; next } f && /^## / { f = 0; d = 1 } f')
   body=$(printf '%s\n' "$body" | sed -e '/./,$!d')
   [ -n "$(printf '%s' "$body" | tr -d '[:space:]')" ] || die "$2 has no section \"## $v\" with text"
   printf '%s\n' "$body"

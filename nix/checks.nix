@@ -905,6 +905,15 @@
             if ${tool}/bin/release check-notes c.md v1.2.5 2>/dev/null; then echo "notes of a missing version"; exit 1; fi
             printf '## 1.2.3\n\n## 1.2.2\n\n- x\n' > e.md
             if ${tool}/bin/release check-notes e.md 1.2.3 2>/dev/null; then echo "accepted empty notes"; exit 1; fi
+            # v0.52.1: release publish stopped with exit 141 (SIGPIPE): the rule closed the pipe of git show of a large
+            # CHANGELOG.md after the section. The rule reads its input to the end.
+            git init -q big
+            { cat c.md; for i in $(seq 4000); do printf '## 0.0.%d\n\n- an old line of a large changelog\n\n' $i; done; } \
+              > big/CHANGELOG.md
+            git -C big -c user.name=t -c user.email=t@t add CHANGELOG.md
+            git -C big -c user.name=t -c user.email=t@t commit -q -m c
+            (set -o pipefail; git -C big show HEAD:CHANGELOG.md | ${tool}/bin/release check-notes /dev/stdin v1.2.3 > /dev/null) ||
+              { echo "the notes of a large changelog through a pipe: exit $?"; exit 1; }
             # v0.52.0: the tag had the heading "## Unreleased (0.52.0)", and release publish stopped after the push.
             # release all checks the notes of the commit before the tag ...
             awk '/^cmd_all\(\)/ { p = 1 } p && /notes_rule / && !n { n = NR } p && /git tag -s/ { t = NR }
