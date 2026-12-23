@@ -183,8 +183,28 @@ In the web GUI: the page "Documents", "Publish a document" with the type "debug 
 - The end of the grant is in the limits that the device accepted: the agent ends the sessions of the admins at that
   time. `-valid` is the time from the publication to the end; a next version with a new `-valid` gets a new end.
 - Each change of the title, the text or the limits makes a new version: each device must accept it again.
-- The grant is never required: `document require` and `document enforce` refuse it. Without the grant, only the user
-  turns on a session.
+- Without the grant, only the user turns on a session.
+
+An owner can require the grant (critical; only owners approve it). Each device of a user in the target must then
+accept it before the end of the grace period, else the device is restricted: it reaches only the server nodes.
+
+```sh
+magrathea admin features enable device/debug-grant   # first: all agents show a required grant
+magrathea admin document require -grace 14d <doc> on  # the grace period counts from now
+magrathea admin document enforce <doc>                # critical: the devices that wait are restricted at once
+```
+
+- The grant can be required only with the current text of the limits (publish a new version first) and when the
+  device feature `device/debug-grant` is enabled. The device feature waits until the network has a grant with the
+  current text.
+- The gate is for each device: a user with a phone that accepted and a laptop that did not: only the laptop is
+  restricted.
+- When the user withdraws a required grant on a device, the device is restricted at once.
+- The requirement ends with the end of the grant. Publish a new version with a later end to keep it.
+- A grant with `-no-session-end` or `-no-user-end` waits on each device also when it is not required: the user sees
+  it in the documents at once.
+- The user accepts a required grant as each debug grant: `magrathea debug grant accept`, or `magrathea consent accept
+  <doc>`.
 
 The user accepts the grant on the device (refer to [Documents](../user/documents.md#the-debug-grant)). Then an owner
 or an admin starts a session (medium):

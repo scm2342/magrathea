@@ -112,6 +112,9 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if len(args) == 2 && args[0] != "list" {
 			if d, err := c.Document(ctx, args[1], nil); err == nil && slices.Contains(consent.DeviceGrantTypes, d.GetType()) {
 				return deviceGrantCommand(x, *socket, args[0], d.GetType(), *hash, *noPager)
+			} else if err == nil && d.GetType() == consent.TypeDebugGrant && args[0] != "save" {
+				// Plan 65 §6: the debug grant is accepted for the device (magrathea debug grant).
+				return debugGrant(x, *socket, debugGrantArgs(args[0], *hash, *noPager))
 			}
 		}
 		switch args[0] {
@@ -627,4 +630,16 @@ func saveAttachment(out string, a *localv1.CheckAttachmentResponse) (string, err
 		path = a.GetFileName()
 	}
 	return path, admin.SaveAttachment(path, a)
+}
+
+// debugGrantArgs are the arguments of `magrathea debug grant` for `magrathea consent <sub> <debug grant>`.
+func debugGrantArgs(sub, hash string, noPager bool) []string {
+	args := []string{sub}
+	if hash != "" {
+		args = append(args, "-hash", hash)
+	}
+	if noPager {
+		args = append(args, "-no-pager")
+	}
+	return args
 }

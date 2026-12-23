@@ -51,7 +51,9 @@ func (c *changeSet) grantLimits(ctx context.Context, o *raftv1.PutDocument) (*si
 		return nil, err
 	}
 	if o.GetRequired() {
-		return nil, reject("PutDocument: a debug grant can not be required (without it, only the user starts a session)")
+		if err := c.debugGrantRequirable(ctx, "PutDocument"); err != nil {
+			return nil, err
+		}
 	}
 	if o.GetAcceptValidMs() > consent.MaxGrantValid.Milliseconds() {
 		return nil, reject("PutDocument: the end of a debug grant is at most %s after the acceptance", consent.MaxGrantValid)
@@ -88,6 +90,29 @@ func (c *changeSet) grantLimits(ctx context.Context, o *raftv1.PutDocument) (*si
 		return nil, reject("PutDocument: the network has a debug grant (change it, or retire it first)")
 	}
 	return limits, nil
+}
+
+// debugGrantRequirable refuses a required debug grant (plan 65 §6, question 548) without the gate
+// check/grant-required, without the text of the generator version 3 (the gate check/admin-session: the end of the
+// grant is in the hashed limits), or without the device feature device/debug-grant in the phase enabled (an agent of
+// an older release can not accept it). The callers check that only owners change it.
+func (c *changeSet) debugGrantRequirable(ctx context.Context, what string) error {
+	for _, f := range []string{featureGrantRequired, featureAdminSession} {
+		if open, err := gateOpen(ctx, c.apply, f); err != nil {
+			return err
+		} else if !open {
+			return reject("%s: a required debug grant needs release 0.53 on all server nodes", what)
+		}
+	}
+	st, err := loadDeviceFeature(ctx, c.tx, c.net.id, DeviceFeatureDebugGrant)
+	if err != nil {
+		return err
+	}
+	if st.phase != "enabled" {
+		return reject("%s: a required debug grant needs the device feature %s in the phase enabled (now %s): "+
+			"magrathea admin features enable %s", what, DeviceFeatureDebugGrant, st.phase, DeviceFeatureDebugGrant)
+	}
+	return nil
 }
 
 // documentKind returns the kind of a document ("" when it does not exist).
@@ -197,6 +222,12 @@ func deviceGrant(ctx context.Context, q querier, networkID, deviceID string, now
 	}
 	if action != "accept" || version != g.version || (end > 0 && end <= now) {
 		return nil, nil
+	}
+	if e := g.limits.GetEndMs(); e != 0 { // plan 65 §5 (R-03): the end of the grant in the hashed limits
+		if e <= now {
+			return nil, nil
+		}
+		end = e
 	}
 	return &grantInfo{docID: g.id, version: g.version, hash: g.hash, limits: g.limits, acceptedMs: at, endMs: end}, nil
 }
@@ -397,6 +428,9 @@ func applyRecordGrant(ctx context.Context, a *apply) error {
 		if version != g.version || !bytes.Equal(acc.GetHash(), g.hash) {
 			return reject("grant: version %d of document %s is not the current version %d", version, g.id, g.version)
 		}
+		if e := g.limits.GetEndMs(); e != 0 && e <= now {
+			return reject("grant: document %s ended", g.id)
+		}
 		want := int64(0)
 		if g.validMs > 0 {
 			want = acc.GetTimeMs() + g.validMs
@@ -429,9 +463,82 @@ func applyRecordGrant(ctx context.Context, a *apply) error {
 		return err
 	}
 	if acc.GetAction() == "withdraw" {
-		_, err = a.tx.ExecContext(ctx, `UPDATE devices SET debug_until_ms = 0, debug_mcp = 0, debug_admin_user_id = NULL
-			WHERE id = ? AND debug_admin_user_id IS NOT NULL`, acc.GetDeviceId())
+		if _, err := a.tx.ExecContext(ctx, `UPDATE devices SET debug_until_ms = 0, debug_mcp = 0, debug_admin_user_id = NULL
+			WHERE id = ? AND debug_admin_user_id IS NOT NULL`, acc.GetDeviceId()); err != nil {
+			return err
+		}
 	}
+	return gateDevice(ctx, a, acc.GetDeviceId(), now) // plan 65 §6: a required debug grant
+}
+
+// debugWaiting is the debug grant of the device when it waits (plan 65 §5, §6): a required one, or one without the
+// end of a session or without the end by the user (the notice at the publication, question 559 (b)), of the generator
+// version 3, that the device did not accept in its current version, before the end of the grant. nil: none.
+func debugWaiting(ctx context.Context, q querier, networkID, userID, deviceID string, created, now int64) (*waitingDoc, error) {
+	g, err := liveGrant(ctx, q, networkID, userID, deviceID)
+	if err != nil || g == nil {
+		return nil, err
+	}
+	l := g.limits
+	if e := l.GetEndMs(); e != 0 && e <= now {
+		return nil, nil
+	}
+	var required bool
+	var grace, requiredMs, published int64
+	var gen uint32
+	var title string
+	var enforced sql.NullInt64
+	if err := q.QueryRowContext(ctx, `SELECT d.required, d.grace_ms, d.required_ms, v.published_ms, v.generator, v.title,
+		v.enforced_ms FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
+		WHERE d.id = ?`, g.id).Scan(&required, &grace, &requiredMs, &published, &gen, &title, &enforced); err != nil {
+		return nil, err
+	}
+	if gen < 3 || (!required && !l.GetNoSessionEnd() && !l.GetNoUserEnd()) {
+		return nil, nil
+	}
+	var action string
+	var version uint32
+	var at int64
+	err = q.QueryRowContext(ctx, `SELECT action, version, time_ms FROM consent_records WHERE device_id = ? AND document_id = ?
+		AND accepter = 'device' ORDER BY time_ms DESC, id DESC LIMIT 1`, deviceID, g.id).Scan(&action, &version, &at)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil && action == "accept" && version == g.version {
+		return nil, nil
+	}
+	w := &waitingDoc{id: g.id, typ: consent.TypeDebugGrant, title: title, hash: g.hash, required: required}
+	if required {
+		// S-218: the grace period counts from the requirement, the publication of the version, or the new device.
+		w.deadline = max(published, requiredMs, created) + grace
+		if err == nil && action == "withdraw" { // question 564: no grace period after a withdrawal
+			w.deadline = min(w.deadline, at)
+		}
+		if enforced.Valid { // "enforce now"
+			w.deadline = min(w.deadline, enforced.Int64)
+		}
+		w.overdue = w.deadline <= now || enforced.Valid
+	}
+	return w, nil
+}
+
+// gateDevice applies the gate to one device at now after a record of the device or its user (question 564, the gate
+// check/grant-required): restricted at once when a required document is overdue (a withdrawal), else not restricted.
+// Before the gate: only the end of the restriction (the withdrawal restricts at the next step).
+func gateDevice(ctx context.Context, a *apply, deviceID string, now int64) error {
+	w, err := waiting(ctx, a.tx, deviceID, now)
+	if err != nil {
+		return err
+	}
+	if !anyOverdue(w) {
+		_, err := a.tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = NULL WHERE id = ?`, deviceID)
+		return err
+	}
+	if open, err := gateOpen(ctx, a, featureGrantRequired); err != nil || !open {
+		return err
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = ? WHERE id = ? AND state = 'active'
+		AND consent_restricted_ms IS NULL`, now, deviceID)
 	return err
 }
 

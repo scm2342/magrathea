@@ -24,6 +24,9 @@ var Features = []string{
 	// release 0.40 (plan 47 §6.2, §6.3): the agent shows the carrier grant and the locked settings and checks its own
 	// copy; held until the first document of the type (question 384)
 	"device/carrier-grant",
+	// release 0.53 (plan 65 §5, §6): the agent shows a required debug grant and accepts it for the device; held until
+	// the first debug grant of the generator version 3
+	"device/debug-grant",
 	"device/firewall-cidr", // release 0.50 (plan 58 §3): firewall rules with cidr, unsafe routes with an MTU
 	"device/locked-grant",
 }

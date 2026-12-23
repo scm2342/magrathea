@@ -177,7 +177,7 @@ magrathea admin document require <doc> off               # the network does not 
 - **The locked settings, required:** a lock applies only when the device accepted a version with the key and the
   value. Until then, the user can change the setting. A device that does not accept the version of its locks is
   restricted after the grace period. The grace period starts at the first step of the gate that sees the version. A
-  withdrawal ends the locks, and the device is restricted at the next step. The locks are not a security control:
+  withdrawal ends the locks, and the device is restricted at once. The locks are not a security control:
   the user controls the device.
 - The agent of the device applies only the roles and the locks of its own copy of the acceptance: a server node can
   not make a grant larger.

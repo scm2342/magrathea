@@ -47,11 +47,12 @@ func TestDebugGrant(t *testing.T) {
 	bob := n.addUser("bob")
 	wantReject(t, n.apply(n.changeSet(admin, put(nil), nil)), "role")
 	for want, edit := range map[string]func(*raftv1.PutDocument){
-		"can not be required": func(p *raftv1.PutDocument) { p.Required = true },
-		"at most 8760h":       func(p *raftv1.PutDocument) { p.AcceptValidMs = 400 * 86400_000 },
-		"longest session":     func(p *raftv1.PutDocument) { p.DebugGrant.MaxSessionMs = 25 * 3600_000 },
-		"the pause":           func(p *raftv1.PutDocument) { p.DebugGrant.PauseMs = 60_000 },
-		"scope \"files\"":     func(p *raftv1.PutDocument) { p.DebugGrant.Scopes = []string{"files"} },
+		// Plan 65 §6 (question 548): required only with the device feature device/debug-grant (TestRequiredDebugGrant).
+		DeviceFeatureDebugGrant: func(p *raftv1.PutDocument) { p.Required = true },
+		"at most 8760h":         func(p *raftv1.PutDocument) { p.AcceptValidMs = 400 * 86400_000 },
+		"longest session":       func(p *raftv1.PutDocument) { p.DebugGrant.MaxSessionMs = 25 * 3600_000 },
+		"the pause":             func(p *raftv1.PutDocument) { p.DebugGrant.PauseMs = 60_000 },
+		"scope \"files\"":       func(p *raftv1.PutDocument) { p.DebugGrant.Scopes = []string{"files"} },
 	} {
 		wantReject(t, n.apply(n.changeSet(n.owner, put(edit), nil)), want)
 	}
@@ -79,12 +80,13 @@ func TestDebugGrant(t *testing.T) {
 	if string(consent.DocumentHash(n.f.payload.GetNetworkId(), d)) != string(d.GetHash()) {
 		t.Fatal("the hash does not cover the version with the limits")
 	}
-	// One debug grant in the network; a grant is never required.
+	// One debug grant in the network; required only with the device feature (plan 65 §6), "enforce now" only when
+	// required.
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: newID(t, ids.Document, n.f.now),
 		Type: consent.TypeDebugGrant, Title: "Second", Target: "network"}), nil)), "has a debug grant")
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDocumentRequired{DocumentId: id, Required: true}), nil)),
-		"never required")
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnforceDocument{DocumentId: id}), nil)), "never required")
+		DeviceFeatureDebugGrant)
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnforceDocument{DocumentId: id}), nil)), "not required")
 	// The grant is not a document of the user: the acknowledgement path refuses it.
 	wantReject(t, n.apply(n.consent(bob, id, d.GetHash(), "accept", n.now, nil)), "does not apply")
 

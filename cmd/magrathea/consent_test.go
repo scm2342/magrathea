@@ -103,3 +103,14 @@ func TestNextVersionKeepsGrantLimits3(t *testing.T) {
 		t.Fatalf("a new -valid and -no-user-end=false: %v", l)
 	}
 }
+
+// TestConsentDebugGrantArgs (plan 65 §6): `magrathea consent accept <debug grant> -hash <h>` is `magrathea debug grant
+// accept -hash <h>` (the device accepts the grant, not the user).
+func TestConsentDebugGrantArgs(t *testing.T) {
+	if got := strings.Join(debugGrantArgs("accept", "ab12", true), " "); got != "accept -hash ab12 -no-pager" {
+		t.Fatalf("the arguments: %q", got)
+	}
+	if got := strings.Join(debugGrantArgs("show", "", false), " "); got != "show" {
+		t.Fatalf("the arguments: %q", got)
+	}
+}

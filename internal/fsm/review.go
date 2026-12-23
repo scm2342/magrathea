@@ -99,7 +99,9 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 	// Plan 47 §3.5: an attestation off is a decision of the owners (else an admin turns off a control of the governance).
 	case *raftv1.Operation_SetDocumentRequired:
 		if v.SetDocumentRequired.GetRequired() {
-			return (&changeSet{apply: a}).documentWeaker(op), nil // S-244
+			c := &changeSet{apply: a}
+			// Plan 65 §6: a required debug grant, only owners (as the grant itself).
+			return c.documentWeaker(op) || c.debugGrantDocument(v.SetDocumentRequired.GetDocumentId()), nil // S-244
 		}
 		kind, err := documentKind(ctx, a.tx, v.SetDocumentRequired.GetDocumentId())
 		return kind == consent.KindAttestation, err
@@ -518,6 +520,9 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if !v.SetDocumentRequired.GetRequired() && c.documentAttestation(v.SetDocumentRequired.GetDocumentId()) ||
 				c.documentWeaker(op) {
 				r = RiskCritical // plan 47 §3.5: an attestation off: critical, only owners; S-244: weaker
+			}
+			if v.SetDocumentRequired.GetRequired() && c.debugGrantDocument(v.SetDocumentRequired.GetDocumentId()) {
+				r = RiskCritical // plan 65 §6: the devices that do not accept the debug grant become restricted
 			}
 		case *raftv1.Operation_EnforceDocument:
 			r = RiskCritical // the devices that wait become restricted at once (plan 47 §4.4)

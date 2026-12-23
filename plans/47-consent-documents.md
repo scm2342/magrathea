@@ -206,7 +206,8 @@ Not goals:
 - **The withdrawal.** The accepter can withdraw an acceptance at each time, in each frontend (`magrathea consent
   withdraw <document>`). The withdrawal is signed and recorded as the acceptance. The document states the result,
   and the frontend shows it before the withdrawal. The results:
-  - a required acknowledgement: the device is restricted at the next step (no grace period: the user selected it);
+  - a required acknowledgement: the device is restricted at once (no grace period: the user selected it; plan 65 §6,
+    question 564, with the gate `check/grant-required`; before it, at the next step);
   - a debug grant: the agent ends the session and refuses the queries at once, locally (§6.1);
   - a carrier grant: the agent stops the gateway or the exit node at once (§6.2);
   - a role attestation: the role lapses at once (§7.1). The last active owner can not withdraw.

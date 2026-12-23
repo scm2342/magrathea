@@ -235,7 +235,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if err != nil {
 		return err
 	}
-	if o.GetRequired() && !deviceGrant && !role && !review && !breakGlass { // these have no gate of devices
+	if o.GetRequired() && !grant && !deviceGrant && !role && !review && !breakGlass { // these have no gate of devices
 		if err := c.requireConsentFeature(ctx, "PutDocument", o.GetType()); err != nil {
 			return err
 		}
@@ -369,7 +369,8 @@ func versionAttachments(ctx context.Context, q querier, documentID string, versi
 	return out, rows.Err()
 }
 
-// grantOperation refuses an operation of the gate on a grant: a grant is never required (plan 47 §6.1).
+// grantOperation refuses an operation of the gate on a grant: a grant is never required (plan 47 §6.1), except a
+// device grant and (plan 65 §6) the debug grant: only owners, with its gates.
 func (c *changeSet) grantOperation(ctx context.Context, what, id string) error {
 	kind, err := documentKind(ctx, c.tx, id)
 	if err != nil {
@@ -379,6 +380,16 @@ func (c *changeSet) grantOperation(ctx context.Context, what, id string) error {
 	_ = c.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ?`, id).Scan(&typ)
 	if what == "SetDocumentRequired" && isDeviceGrant(typ) {
 		return nil // plan 47 §6.2, §6.3: "the network requires the grant"
+	}
+	if typ == consent.TypeDebugGrant && kind == consent.KindGrant {
+		if err := c.require(rolesRBAC, what+" of a debug grant"); err != nil {
+			return err
+		}
+		if open, err := gateOpen(ctx, c.apply, featureGrantRequired); err != nil {
+			return err
+		} else if open {
+			return nil // the setDocumentRequired checks the rest (debugGrantRequirable)
+		}
 	}
 	if kind == consent.KindGrant {
 		return reject("%s: document %s is a grant: a grant is never required", what, id)
@@ -432,6 +443,19 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 			return err
 		} else if kind == consent.KindAttestation {
 			// An attestation has no gate of devices (as PutDocument, S-218).
+		} else if typ == consent.TypeDebugGrant {
+			if err := c.debugGrantRequirable(ctx, "SetDocumentRequired"); err != nil {
+				return err
+			}
+			var gen uint32
+			if err := c.tx.QueryRowContext(ctx, `SELECT v.generator FROM documents d JOIN document_versions v
+				ON v.document_id = d.id AND v.version = d.version WHERE d.id = ?`, o.GetDocumentId()).Scan(&gen); err != nil {
+				return err
+			}
+			if gen < 3 {
+				return reject("SetDocumentRequired: debug grant %s has the text of an older release; publish a new version "+
+					"first", o.GetDocumentId())
+			}
 		} else if _, device := deviceGrantFeature(typ); device != "" {
 			st, err := loadDeviceFeature(ctx, c.tx, c.net.id, device)
 			if err != nil {
@@ -585,6 +609,12 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 	out, err := userDocuments(ctx, q, networkID, user.String, deviceID, created, now, all)
 	if err != nil {
 		return nil, err
+	}
+	// Plan 65 §5, §6: the debug grant, when the network requires it or it has no end of a session or by the user.
+	if w, err := debugWaiting(ctx, q, networkID, user.String, deviceID, created, now); err != nil {
+		return nil, err
+	} else if w != nil {
+		out = append(out, *w)
 	}
 	// Plan 47 §6.3: the locked settings of the device, when the network requires them.
 	if w, err := lockedWaiting(ctx, q, networkID, deviceID, created, now); err != nil {
@@ -873,21 +903,15 @@ func applyRecordConsent(ctx context.Context, a *apply) error {
 		}
 	}
 	// The devices of the user: an acceptance ends the restriction at once; a withdrawal of a required document
-	// restricts at the next step (the user selected it, plan 47 §4.5).
-	devs, err := column(ctx, a.tx, `SELECT id FROM devices WHERE owner_user_id = ? AND consent_restricted_ms IS NOT NULL`,
-		acc.GetUserId())
+	// restricts at once (question 564, the gate check/grant-required; before it at the next step, plan 47 §4.5).
+	devs, err := column(ctx, a.tx, `SELECT id FROM devices WHERE owner_user_id = ? AND network_id = ?`, acc.GetUserId(),
+		net.id)
 	if err != nil {
 		return err
 	}
 	for _, d := range devs {
-		w, err := waiting(ctx, a.tx, d, now)
-		if err != nil {
+		if err := gateDevice(ctx, a, d, now); err != nil {
 			return err
-		}
-		if !anyOverdue(w) {
-			if _, err := a.tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = NULL WHERE id = ?`, d); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
@@ -1049,6 +1073,16 @@ func (c *changeSet) documentGrant(op *raftv1.Operation) bool {
 	}
 	kind, _ := documentKind(context.Background(), c.tx, op.GetRetireDocument().GetDocumentId())
 	return kind == consent.KindGrant
+}
+
+// debugGrantDocument reports whether the document is the debug grant (false without a transaction).
+func (c *changeSet) debugGrantDocument(id string) bool {
+	if c.apply == nil || c.tx == nil {
+		return false
+	}
+	var typ string
+	_ = c.tx.QueryRowContext(context.Background(), `SELECT type FROM documents WHERE id = ?`, id).Scan(&typ)
+	return typ == consent.TypeDebugGrant
 }
 
 // OwnDocuments returns the documents of the device and its user at now, also the accepted ones (the frontends of

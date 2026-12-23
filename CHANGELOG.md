@@ -25,6 +25,13 @@ state of the server nodes automatically; an older binary refuses a newer state.
   voters sign each session (a statement of more than half of the voters, renewed each hour). The agent answers only
   with a statement of at most 3 hours: one server node can not open a session, and a session stops at most 3 hours
   after its end in the state. Without a quorum, no session of an admin starts.
+- A required debug grant (plan 65 §6, question 548): an owner can require the debug grant (critical) with the
+  current text and the device feature `device/debug-grant`. The gate is for each device. A grant without the end of
+  a session or without the end by the user shows in the documents of each device at once. The server nodes also
+  take the end of the grant from the hashed limits. `magrathea consent accept <debug grant>` accepts it for the
+  device.
+- The withdrawal of a required document restricts the device at once, not at the next step (question 564). Both need
+  release 0.53 on all server nodes (the gate `check/grant-required`).
 - `release all` checks the section `## <version>` of `CHANGELOG.md` before the tag. `release publish` takes the notes
   from the file of the variable `RELEASE_NOTES` when it is set (the tag v0.52.0 has the heading
   "Unreleased (0.52.0)"). The notes of a large `CHANGELOG.md` no longer stop `release publish` with exit 141.

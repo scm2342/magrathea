@@ -84,7 +84,8 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
 	featureBackupKey, featureK8sDevice, featureDocK8s, featureKeyProtection, featureExitPublicRanges,
 	featureDocWireGuard, featureK8sNames, featureLoginNames, featureDNSWildcard, featureDocServices,
-	featureAttachments, featureFixes052, FeatureServiceIdentity, featureAdminSession}
+	featureAttachments, featureFixes052, FeatureServiceIdentity, featureAdminSession,
+	featureGrantRequired}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -279,6 +280,10 @@ const featureFixes052 = "check/fixes-0.52"
 // the history of the new tunnels and the histogram of the connect times). An agent of an older release refuses the
 // version 3; a node of an older release writes the version 2.
 const featureAdminSession = "check/admin-session"
+
+// featureGrantRequired (release 0.53, plan 65 §6, questions 548 and 564): a required debug grant (with the device
+// feature device/debug-grant, only owners), and the withdrawal of a required document restricts the devices at once.
+const featureGrantRequired = "check/grant-required"
 
 // featurePQBackup (release 0.46, question 457): a new setting of the backup recipients has only post-quantum age
 // recipients (age1pq1…). A node of an older release accepts only X25519 recipients; existing X25519 recipients still

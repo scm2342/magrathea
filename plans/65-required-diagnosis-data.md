@@ -324,6 +324,20 @@ restriction) applies to a required `reporting` or `debug-grant` document, with t
 9. A document can be required only when the device feature that shows it is `enabled` (plan 47 §11): the new device
    features `device/reporting` and `device/debug-grant`.
 
+The defaults of the implementation (step f):
+
+- `check/grant-required` permits the required debug grant and the withdrawal rule of item 4 (one rule for all
+  required documents: the acknowledgements, the locked settings and the debug grant). Only owners require the debug
+  grant or enforce it (critical), and only a version of the generator 3.
+- `device/debug-grant` stays held until the network has a debug grant of the generator version 3 (as question 384).
+- The waiting debug grant is for each device: its grace period counts from the latest of the requirement, the
+  publication of the version and the device. A grant of the version 3 without the end of a session or without the end
+  by the user waits also when it is not required (the notice of question 559 (b)): the frontends show it in the
+  documents of the device.
+- The server nodes take the end of the grant from the hashed limits too: after it, the device has no grant (no session
+  of an admin, no acceptance), and the requirement ends.
+- `magrathea consent show|accept|withdraw <debug grant>` is `magrathea debug grant …` (the device accepts it).
+
 The feature gates (A2-14, S2-13): the state machine `check/grant-required`, `check/reporting`,
 `check/admin-session`, and the new operations and node commands with their `op/<n>` and `cmd/<n>/1` gates (plan 23);
 the devices `device/reporting` and `device/debug-grant`.

@@ -16,8 +16,8 @@ magrathea consent withdraw <document>
 - A **required** document has a deadline. After it, your devices are restricted until you accept: they reach only the
   server nodes of the network, not the other hosts. After the acceptance, they get their access back in some minutes.
 - When the admin changes the text, accept the new version. The admin can also set an end of an acceptance.
-- You can withdraw your acceptance. For a required document, your devices are then restricted at the next step (about
-  one hour). The command asks first.
+- You can withdraw your acceptance. For a required document, your devices are then restricted at once. The command
+  asks first.
 - Magrathea writes some documents from the settings of the network: the privacy notice (what the network records
   about you; each part names its setting) and the notice before the full tunnel (when all the internet traffic of
   your device goes through an exit node). When a setting changes, the text changes, and you accept the new version.
@@ -86,6 +86,12 @@ magrathea debug off                    # end the session now
   of the devices that it talks to.
 - A change of the grant by the admin makes a new version. The old acceptance does not apply: an admin can not start a
   session until you accept the new version.
+- Your network can require the grant. Then each of your devices must accept it before the deadline, else the device
+  is restricted: it reaches only the server nodes of the network. When you withdraw a required grant, the device is
+  restricted at once. `magrathea consent list` shows the grant and its deadline; `magrathea consent accept <doc>`
+  accepts it for this device.
+- A grant without an end of a session, or without your end of a session, shows in the documents at once, also when
+  it is not required. The text of the grant names these limits.
 - The web GUI ("This device", "The debug grant of the network") and the Android app (the tab Settings, "Debug mode",
   "Debug grant"; the lock of the phone) have the same functions.
 

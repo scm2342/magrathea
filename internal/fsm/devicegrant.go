@@ -32,6 +32,9 @@ const (
 	// They stay held until the first document of their type (question 384); a required document needs them enabled.
 	DeviceFeatureCarrier = "device/carrier-grant"
 	DeviceFeatureLocked  = "device/locked-grant"
+	// DeviceFeatureDebugGrant (plan 65 §6): the agent shows a required debug grant and accepts it for the device. It
+	// stays held until the first debug grant of the generator version 3; a required debug grant needs it enabled.
+	DeviceFeatureDebugGrant = "device/debug-grant"
 )
 
 // deviceGrantFeature is the gate and the device feature of a type ("": not a type with a version for each device).
@@ -234,16 +237,11 @@ func recordDeviceGrant(ctx context.Context, a *apply, networkID, typ string, p *
 		return err
 	}
 	// An acceptance of the locked settings ends the restriction of the device at once when nothing else waits (as
-	// RECORD_CONSENT); a withdrawal restricts it at the next step.
-	if typ != consent.TypeLockedSettings || acc.GetAction() != "accept" {
+	// RECORD_CONSENT); a withdrawal restricts it at once (question 564, the gate check/grant-required).
+	if typ != consent.TypeLockedSettings {
 		return nil
 	}
-	w, err := waiting(ctx, a.tx, acc.GetDeviceId(), now)
-	if err != nil || anyOverdue(w) {
-		return err
-	}
-	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = NULL WHERE id = ?`, acc.GetDeviceId())
-	return err
+	return gateDevice(ctx, a, acc.GetDeviceId(), now)
 }
 
 // deviceGrantsOf returns the device grants of the device in their current versions, with the content of its last

@@ -125,10 +125,14 @@ func applyDeviceFeatureStep(ctx context.Context, a *apply) error {
 		}
 		// Question 384: the device features of the grants stay where they are until the first document of their type,
 		// so that a network without the grant does not lock out the agents of an earlier release.
-		if typ := map[string]string{DeviceFeatureCarrier: consent.TypeCarrier, DeviceFeatureLocked: consent.TypeLockedSettings}[f]; typ != "" {
+		// Plan 65 §6: device/debug-grant until the first debug grant of the generator version 3 (an older version can
+		// not be required).
+		if typ := map[string]string{DeviceFeatureCarrier: consent.TypeCarrier, DeviceFeatureLocked: consent.TypeLockedSettings,
+			DeviceFeatureDebugGrant: consent.TypeDebugGrant}[f]; typ != "" {
 			var n int
-			if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM documents WHERE network_id = ? AND type = ?`, net.id,
-				typ).Scan(&n); err != nil {
+			if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM documents d WHERE d.network_id = ? AND d.type = ?
+				AND (d.type <> ? OR EXISTS (SELECT 1 FROM document_versions v WHERE v.document_id = d.id AND v.generator >= 3))`,
+				net.id, typ, consent.TypeDebugGrant).Scan(&n); err != nil {
 				return err
 			}
 			if n == 0 {
