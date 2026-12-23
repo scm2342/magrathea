@@ -23,6 +23,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/hookevent"
 	"github.com/scm2342/magrathea/internal/reports"
 )
 
@@ -47,6 +48,11 @@ type reportState struct {
 	// statReads: the readers of the statistics on statDay (the first read is an audit event).
 	statReads map[string]bool
 	statDay   string
+	// The missing reports (A2-20, on the leader): the connected devices and the start of the connection, the devices
+	// without a report on missingDay.
+	online     map[string]int64
+	missing    map[string]bool
+	missingDay int64
 }
 
 // SetForwardReport sets the call that sends an anonymous report to the leader (cluster.Dialer.ForwardReport).
@@ -368,7 +374,102 @@ func (s *Server) ReportStep(ctx context.Context, leader bool) error {
 	if !prune {
 		return nil
 	}
+	if leader {
+		if err := s.missingStep(ctx, now); err != nil {
+			s.log.Warn("reports: the missing reports", "error", err)
+		}
+	} else {
+		s.reports.mu.Lock()
+		s.reports.online, s.reports.missing, s.reports.missingDay = nil, nil, 0
+		s.reports.mu.Unlock()
+	}
 	return s.PruneReports(ctx)
+}
+
+// maxMissingAlerts is the most devices in the alerts of one day.
+const maxMissingAlerts = 100
+
+// missingStep (plan 65 §3.4, A2-20; the leader, every 10 minutes): a device that is connected without a break for more
+// than 3 intervals of its accepted version, and whose last report is older than 3 intervals, is missing. After the
+// end of the UTC day the leader records an alert for each missing device of the day (the webhook sends them in one
+// post with the count) and one audit event with the IDs. No restriction: a hint, not a proof (S2-17). It needs the
+// view of the connected devices.
+func (s *Server) missingStep(ctx context.Context, now time.Time) error {
+	if on, err := fsm.ReportingOn(ctx, s.cfg.State); err != nil || !on {
+		return err
+	}
+	type row struct {
+		id     string
+		report int64
+	}
+	var rows []row
+	q, err := s.cfg.State.QueryContext(ctx, `SELECT device_id, max(report_ms) FROM device_presence GROUP BY device_id
+		HAVING max(seen_ms) > ?`, now.Add(-fsm.PresenceOnline).UnixMilli())
+	if err != nil {
+		return err
+	}
+	for q.Next() {
+		var r row
+		if err := q.Scan(&r.id, &r.report); err != nil {
+			q.Close()
+			return err
+		}
+		rows = append(rows, r)
+	}
+	q.Close()
+	if err := q.Err(); err != nil {
+		return err
+	}
+	ms := now.UnixMilli()
+	online := map[string]int64{}
+	var missing []string
+	s.reports.mu.Lock()
+	prev := s.reports.online
+	s.reports.mu.Unlock()
+	for _, r := range rows {
+		since, ok := prev[r.id]
+		if !ok {
+			since = ms
+		}
+		online[r.id] = since
+		acc, err := fsm.DeviceReporting(ctx, s.cfg.State, r.id, ms)
+		if err != nil {
+			return err
+		}
+		if acc == nil {
+			continue
+		}
+		three := 3 * acc.Limits.GetIntervalMs()
+		if ms-since > three && ms-acc.AcceptedMs > three && ms-r.report > three {
+			missing = append(missing, r.id)
+		}
+	}
+	day := reports.DayOf(now)
+	s.reports.mu.Lock()
+	s.reports.online = online
+	var report []string
+	if s.reports.missingDay != day {
+		if s.reports.missingDay != 0 {
+			for id := range s.reports.missing {
+				report = append(report, id)
+			}
+		}
+		s.reports.missing, s.reports.missingDay = map[string]bool{}, day
+	}
+	for _, id := range missing {
+		s.reports.missing[id] = true
+	}
+	s.reports.mu.Unlock()
+	if len(report) == 0 {
+		return nil
+	}
+	slices.Sort(report)
+	s.audit(ctx, s.cfg.NodeID, auditReportsMissing, "", map[string]any{"count": len(report),
+		"devices": report[:min(len(report), maxMissingAlerts)]})
+	for _, id := range report[:min(len(report), maxMissingAlerts)] {
+		s.RecordAlert(ctx, hookevent.ReportsMissing, id)
+	}
+	return nil
 }
 
 // PruneReports deletes the identified values (plan 65 §3.6, §4.1): after the retention of the class in the version of

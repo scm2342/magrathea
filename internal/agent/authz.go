@@ -55,6 +55,7 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/SetAdvanced":       actionSettings,
 	"/magrathea.local.v1.LocalAgentService/SetDebug":          actionSettings,
 	"/magrathea.local.v1.LocalAgentService/ListGrants":        actionUse,
+	"/magrathea.local.v1.LocalAgentService/ListSentReports":   actionUse,
 	"/magrathea.local.v1.LocalAgentService/SetGrant":          actionGrant,
 	"/magrathea.local.v1.LocalAgentService/EndDebug":          actionUse,
 	"/magrathea.local.v1.LocalAgentService/SetConnected":      actionSwitch, // the handler asks switch-other

@@ -1461,6 +1461,9 @@ message Presence {
   string device_id = 1;
   int64 seen_ms = 2;
   string via = 3; // "tunnel" or "api"
+  // Release 0.53 (plan 65 §3.4, A2-20): the time of the last report that this node took from the device (0: none);
+  // only with the gate cmd/68/1.
+  int64 report_ms = 4;
 }
 
 // Checkpoint: the state after this entry is a checkpoint of ADR-0042 on each node (ADR-0046: a backup needs a

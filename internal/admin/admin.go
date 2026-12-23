@@ -194,6 +194,20 @@ func (c *Client) SetLocalAdvanced(ctx context.Context, on bool) (*localv1.GetSet
 	return d.SetAdvanced(ctx, on, on)
 }
 
+// sentDevice is the agent socket with the reports that the device sent (release 0.53).
+type sentDevice interface {
+	SentReports(ctx context.Context) ([]*localv1.SentReport, error)
+}
+
+// LocalSentReports returns the reports that this device sent in the last 24 hours (plan 65 §7).
+func (c *Client) LocalSentReports(ctx context.Context) ([]*localv1.SentReport, error) {
+	d, ok := c.dev.(sentDevice)
+	if !ok {
+		return nil, errors.New("admin: the reports of this device need the agent socket (magrathea reports sent)")
+	}
+	return d.SentReports(ctx)
+}
+
 // errNoGrant: the debug grant needs the agent socket.
 var errNoGrant = errors.New("admin: the debug grant needs the agent socket (magrathea debug grant)")
 

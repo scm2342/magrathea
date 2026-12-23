@@ -88,6 +88,7 @@ type Backend interface {
 	backendK8s       // release 0.47, plan 56: the Kubernetes clusters
 	backendWireGuard // release 0.50, plan 58: the WireGuard bridges
 	backendServices  // release 0.51, plan 61: the services of devices
+	backendReports   // release 0.53, plan 65 §4: the reports of the devices
 	backendB         // plan 55 step d: the IdPs, the edge and the access requests, the nodes, the features
 }
 
@@ -235,6 +236,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addPropose(s, t, "propose_exit_offer", "Propose the exit node offer of a profile or a group (mode off, optional,"+
 		" default-on or required; the offered exit nodes). Risk high."+proposeNote, false, t.proposeExitOffer)
 	addDebug(s, t)
+	addReports(s, t)
 	addAreaA(s, t)
 	addAreaB(s, t)
 	addK8s(s, t)
@@ -539,6 +541,8 @@ type Device struct {
 	// that saw the device in the last 10 minutes (online). Empty: never seen, the view is off, or no right.
 	LastSeen  string   `json:"last_seen,omitempty"`
 	OnlineVia []string `json:"online_via,omitempty"`
+	// The newest report of the device to a server node (release 0.53, plan 65 §3.4): reported by a node, not verified.
+	LastReport string `json:"last_report,omitempty"`
 	// An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
 	OidcUnconfirmed bool `json:"oidc_unconfirmed,omitempty"`
 	// Release 0.28 (plan 35): the limits of the device: the effective values (0 or empty: off), the refusal of the
@@ -633,7 +637,7 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
 			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0, ServerNode: d.GetServerNode(),
 			K8sCluster: d.GetK8SCluster(), K8sService: d.GetK8SService(),
-			LastSeen: timeText(d.GetLastSeenMs()), OnlineVia: d.GetSeenVia(), OidcUnconfirmed: d.GetOidcUnconfirmed(),
+			LastSeen: timeText(d.GetLastSeenMs()), LastReport: timeText(d.GetLastReportMs()), OnlineVia: d.GetSeenVia(), OidcUnconfirmed: d.GetOidcUnconfirmed(),
 			IdleLimit: limitText(d.GetIdleLimitMs()), ConfirmLimit: limitText(d.GetConfirmLimitMs()),
 			IdleReason: d.GetIdleReason(), ConfirmDue: timeText(d.GetConfirmDueMs()), IdleLayer: d.GetIdleLayer(),
 			ConfirmLayer: d.GetConfirmLayer(), OwnIdle: ownLimit(d.GetOwnIdleMs()), OwnConfirm: ownLimit(d.GetOwnConfirmMs()),

@@ -53,3 +53,31 @@ func TestPresence(t *testing.T) {
 		t.Errorf("on again: %d", got)
 	}
 }
+
+// TestPresenceReportTime (plan 65 §3.4, A2-20): the time of the last report needs the gate cmd/68/1 (a node of an
+// older release would drop it: the states would differ), is not after the observation, and the newest one stays.
+func TestPresenceReportTime(t *testing.T) {
+	n := newAdminNet(t)
+	dev := n.owner.device
+	var old []string
+	for _, f := range Features() {
+		if f != FeatureReportRead {
+			old = append(old, f)
+		}
+	}
+	mustApply(t, n.apply(n.report(n.f.node, n.nodeID(), &raftv1.ReportNodeVersion{NodeId: n.nodeID(), BinaryVersion: "0.52.0",
+		Features: old})))
+	wantReject(t, n.apply(n.presence(&raftv1.Presence{DeviceId: dev, SeenMs: n.now, Via: "api", ReportMs: n.now - 5})),
+		"needs cmd/68/1")
+	mustApply(t, n.apply(n.report(n.f.node, n.nodeID(), &raftv1.ReportNodeVersion{NodeId: n.nodeID(), BinaryVersion: "0.53.0",
+		Features: Features()})))
+	wantReject(t, n.apply(n.presence(&raftv1.Presence{DeviceId: dev, SeenMs: n.now, Via: "api", ReportMs: n.now + 5})),
+		"the time of the report")
+	mustApply(t, n.apply(n.presence(&raftv1.Presence{DeviceId: dev, SeenMs: n.now, Via: "api", ReportMs: n.now - 5})))
+	mustApply(t, n.apply(n.presence(&raftv1.Presence{DeviceId: dev, SeenMs: n.now + 10, Via: "api"})))
+	var ms int64
+	if err := n.db.QueryRow(`SELECT report_ms FROM device_presence WHERE device_id = ?`, dev).Scan(&ms); err != nil ||
+		ms != n.now-5 {
+		t.Errorf("the last report: %d %v", ms, err)
+	}
+}

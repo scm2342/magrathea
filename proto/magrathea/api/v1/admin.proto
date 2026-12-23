@@ -611,6 +611,9 @@ message Device {
   // or the view is off), and the names of the nodes that saw it in the last 10 minutes (online).
   int64 last_seen_ms = 16;
   repeated string seen_via = 17;
+  // The newest report of the device to a server node (release 0.53, plan 65 §3.4; 0: none, or the view of the
+  // connected devices is off). Not verified: a node reports it.
+  int64 last_report_ms = 36;
   string agent_version = 18; // the version of the agent in the last posture report (release 0.19); empty: no report
   // An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
   bool oidc_unconfirmed = 19;

@@ -349,6 +349,15 @@ func (s *Socket) Debug(ctx context.Context) (*localv1.GetDebugResponse, error) {
 	return resp.Msg, nil
 }
 
+// SentReports returns the reports that this device sent in the last 24 hours (release 0.53, plan 65 §7).
+func (s *Socket) SentReports(ctx context.Context) ([]*localv1.SentReport, error) {
+	resp, err := s.local.ListSentReports(ctx, connect.NewRequest(&localv1.ListSentReportsRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetReports(), nil
+}
+
 // ListGrants returns the debug grants of this device with their texts, checked by the agent (release 0.40).
 func (s *Socket) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 	resp, err := s.local.ListGrants(ctx, connect.NewRequest(&localv1.ListGrantsRequest{}))

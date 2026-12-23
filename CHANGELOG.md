@@ -55,6 +55,13 @@ state of the server nodes automatically; an older binary refuses a newer state.
   only the cells with the minimum group size of users (the node command `REPORT_WINDOW`, the gate `cmd/67/1`). The
   server nodes delete the values after the retention, at a withdrawal, the removal of the device or its user, and the
   end or the retirement of the grant. The metric `magrathea_device_reports_total`.
+- The readers of the reports (plan 65 step e): `magrathea admin reports show` (the statistics) and `magrathea admin
+  reports device` (the identified values, a read ticket in the state with an audit event: the node command
+  `REPORT_READ`, the gate `cmd/68/1`), the web GUI page "Reports", the command palette of the TUI, and the MCP tools
+  `reports_aggregates`, `reports_device` and `list_own_report_reads`. Each user sees the reads of the own devices
+  (`magrathea reports reads`), the reports that the device sent (`magrathea reports sent`) and exports the own data
+  (`magrathea reports export`). The device lists show the last report of each device; the leader writes the devices
+  without reports of each day into the audit log and the webhook event `alert.reports_missing`.
 - Android: the texts of the Go core (for example the end of a debug session, the deadline of a document) show the
   local time of the phone, not UTC.
 

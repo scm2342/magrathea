@@ -181,6 +181,10 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			if dev.LastSeenMs, dev.SeenVia, err = s.presenceOf(ctx, id); err != nil {
 				return nil, err
 			}
+			if err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(max(report_ms), 0) FROM device_presence
+				WHERE device_id = ?`, id).Scan(&dev.LastReportMs); err != nil {
+				return nil, err
+			}
 		}
 		resp.Devices = append(resp.Devices, dev)
 	}

@@ -22,7 +22,7 @@ var tuiHostCommands = []string{"install", "uninstall", "up", "down", "service", 
 	"help", "join", "backup", "k8s"}
 
 // tuiReadWords are the last words of the commands that only read: they run in the TUI.
-var tuiReadWords = []string{"list", "show", "status", "plan", "test", "descriptor", "export"}
+var tuiReadWords = []string{"list", "show", "status", "plan", "test", "descriptor", "export", "sent", "reads", "device"}
 
 // tuiCatalog returns the commands of the palette. socket and dir are the flags of `magrathea tui`: the commands of
 // a group with the same flags get them.

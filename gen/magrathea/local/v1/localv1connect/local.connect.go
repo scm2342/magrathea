@@ -81,6 +81,9 @@ const (
 	// LocalAgentServiceEndDebugProcedure is the fully-qualified name of the LocalAgentService's
 	// EndDebug RPC.
 	LocalAgentServiceEndDebugProcedure = "/magrathea.local.v1.LocalAgentService/EndDebug"
+	// LocalAgentServiceListSentReportsProcedure is the fully-qualified name of the LocalAgentService's
+	// ListSentReports RPC.
+	LocalAgentServiceListSentReportsProcedure = "/magrathea.local.v1.LocalAgentService/ListSentReports"
 	// LocalAgentServiceSetConnectedProcedure is the fully-qualified name of the LocalAgentService's
 	// SetConnected RPC.
 	LocalAgentServiceSetConnectedProcedure = "/magrathea.local.v1.LocalAgentService/SetConnected"
@@ -166,6 +169,8 @@ type LocalAgentServiceClient interface {
 	ListGrants(context.Context, *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error)
 	SetGrant(context.Context, *connect.Request[v1.SetGrantRequest]) (*connect.Response[v1.SetGrantResponse], error)
 	EndDebug(context.Context, *connect.Request[v1.EndDebugRequest]) (*connect.Response[v1.EndDebugResponse], error)
+	// Release 0.53 (plan 65 §7): the reports that this device sent in the last 24 hours (in the memory of the agent).
+	ListSentReports(context.Context, *connect.Request[v1.ListSentReportsRequest]) (*connect.Response[v1.ListSentReportsResponse], error)
 	// Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
 	// Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
 	SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error)
@@ -304,6 +309,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("EndDebug")),
 			connect.WithClientOptions(opts...),
 		),
+		listSentReports: connect.NewClient[v1.ListSentReportsRequest, v1.ListSentReportsResponse](
+			httpClient,
+			baseURL+LocalAgentServiceListSentReportsProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("ListSentReports")),
+			connect.WithClientOptions(opts...),
+		),
 		setConnected: connect.NewClient[v1.SetConnectedRequest, v1.SetConnectedResponse](
 			httpClient,
 			baseURL+LocalAgentServiceSetConnectedProcedure,
@@ -420,6 +431,7 @@ type localAgentServiceClient struct {
 	listGrants        *connect.Client[v1.ListGrantsRequest, v1.ListGrantsResponse]
 	setGrant          *connect.Client[v1.SetGrantRequest, v1.SetGrantResponse]
 	endDebug          *connect.Client[v1.EndDebugRequest, v1.EndDebugResponse]
+	listSentReports   *connect.Client[v1.ListSentReportsRequest, v1.ListSentReportsResponse]
 	setConnected      *connect.Client[v1.SetConnectedRequest, v1.SetConnectedResponse]
 	forget            *connect.Client[v1.ForgetRequest, v1.ForgetResponse]
 	startOnboard      *connect.Client[v1.StartOnboardRequest, v1.StartOnboardResponse]
@@ -511,6 +523,11 @@ func (c *localAgentServiceClient) SetGrant(ctx context.Context, req *connect.Req
 // EndDebug calls magrathea.local.v1.LocalAgentService.EndDebug.
 func (c *localAgentServiceClient) EndDebug(ctx context.Context, req *connect.Request[v1.EndDebugRequest]) (*connect.Response[v1.EndDebugResponse], error) {
 	return c.endDebug.CallUnary(ctx, req)
+}
+
+// ListSentReports calls magrathea.local.v1.LocalAgentService.ListSentReports.
+func (c *localAgentServiceClient) ListSentReports(ctx context.Context, req *connect.Request[v1.ListSentReportsRequest]) (*connect.Response[v1.ListSentReportsResponse], error) {
+	return c.listSentReports.CallUnary(ctx, req)
 }
 
 // SetConnected calls magrathea.local.v1.LocalAgentService.SetConnected.
@@ -629,6 +646,8 @@ type LocalAgentServiceHandler interface {
 	ListGrants(context.Context, *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error)
 	SetGrant(context.Context, *connect.Request[v1.SetGrantRequest]) (*connect.Response[v1.SetGrantResponse], error)
 	EndDebug(context.Context, *connect.Request[v1.EndDebugRequest]) (*connect.Response[v1.EndDebugResponse], error)
+	// Release 0.53 (plan 65 §7): the reports that this device sent in the last 24 hours (in the memory of the agent).
+	ListSentReports(context.Context, *connect.Request[v1.ListSentReportsRequest]) (*connect.Response[v1.ListSentReportsResponse], error)
 	// Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
 	// Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
 	SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error)
@@ -763,6 +782,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("EndDebug")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceListSentReportsHandler := connect.NewUnaryHandler(
+		LocalAgentServiceListSentReportsProcedure,
+		svc.ListSentReports,
+		connect.WithSchema(localAgentServiceMethods.ByName("ListSentReports")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localAgentServiceSetConnectedHandler := connect.NewUnaryHandler(
 		LocalAgentServiceSetConnectedProcedure,
 		svc.SetConnected,
@@ -891,6 +916,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceSetGrantHandler.ServeHTTP(w, r)
 		case LocalAgentServiceEndDebugProcedure:
 			localAgentServiceEndDebugHandler.ServeHTTP(w, r)
+		case LocalAgentServiceListSentReportsProcedure:
+			localAgentServiceListSentReportsHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetConnectedProcedure:
 			localAgentServiceSetConnectedHandler.ServeHTTP(w, r)
 		case LocalAgentServiceForgetProcedure:
@@ -990,6 +1017,10 @@ func (UnimplementedLocalAgentServiceHandler) SetGrant(context.Context, *connect.
 
 func (UnimplementedLocalAgentServiceHandler) EndDebug(context.Context, *connect.Request[v1.EndDebugRequest]) (*connect.Response[v1.EndDebugResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.EndDebug is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) ListSentReports(context.Context, *connect.Request[v1.ListSentReportsRequest]) (*connect.Response[v1.ListSentReportsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.ListSentReports is not implemented"))
 }
 
 func (UnimplementedLocalAgentServiceHandler) SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error) {

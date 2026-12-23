@@ -16,9 +16,11 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/consent"
@@ -297,4 +299,15 @@ func (a *Agent) syncReporting(ctx context.Context, list []*apiv1.DeviceGrant, us
 			a.log.Warn("reporting: accept the narrower version", "document", cp.DocumentID, "error", err)
 		}
 	}
+}
+
+func (l *localService) ListSentReports(ctx context.Context, _ *connect.Request[localv1.ListSentReportsRequest]) (*connect.Response[localv1.ListSentReportsResponse], error) {
+	if _, err := peer(ctx); err != nil {
+		return nil, err
+	}
+	out := &localv1.ListSentReportsResponse{}
+	for _, s := range l.a.SentReports() {
+		out.Reports = append(out.Reports, &localv1.SentReport{TimeMs: s.TimeMs, Report: s.Report})
+	}
+	return connect.NewResponse(out), nil
 }

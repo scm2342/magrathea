@@ -1,0 +1,49 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Reports</h1>
+<p class="dim">Under a reporting grant that a device accepted, the device sends the data classes of the grant to the
+server nodes of the network. The values come from the devices: they are not verified. Each read of the identified
+values of a device is in the audit log, and the user of the device sees it here.</p>
+<h2>Who read the values of your devices</h2>
+{{if .Reads}}<ul class="plain">{{range .Reads}}<li>{{.}}</li>{{end}}</ul>
+{{else}}<p class="dim">Nobody read the identified values of your devices (in the retention of the audit log).</p>{{end}}
+<h2>The stored values of your devices</h2>
+{{if .Values}}{{range .Values}}<p>{{.Head}}</p><pre class="debug">{{range .Lines}}{{.}}
+{{end}}</pre>{{end}}
+{{else}}<p class="dim">The server nodes have no identified values of your devices.</p>{{end}}
+{{if .Missing}}<p class="error">Incomplete: no answer from the server nodes {{.Missing}}.</p>{{end}}
+<p><a href="{{base}}/reports/export">Export the reads and the values (JSON)</a></p>
+{{if or .Sent .SentErr}}<h2>What this device sent (the last 24 hours)</h2>{{end}}
+{{if .Sent}}{{range .Sent}}<p>{{.Head}}</p><pre class="debug">{{range .Lines}}{{.}}
+{{end}}</pre>{{end}}
+{{else if .SentErr}}<p class="dim">The agent of this device: {{.SentErr}}</p>{{end}}
+{{if .Statistics}}
+<h2>Statistics (the last {{.Days}} days)</h2>
+{{if .WindowsErr}}<p class="error">{{.WindowsErr}}</p>
+{{else if not .Document}}<p class="dim">The network has no reporting grant (Documents: Publish a document, the type reporting).</p>
+{{else if .Windows}}{{range .Windows}}<p>{{.Head}}</p><pre class="debug">{{range .Lines}}{{.}}
+{{end}}</pre>{{end}}
+{{else}}<p class="dim">No closed statistics in this time (a window closes at the end of each UTC day).</p>{{end}}
+{{end}}
+{{if .Reader}}
+<h2>Read the identified values of devices</h2>
+<form method="post" action="{{base}}/reports" class="panel">
+  <p class="dim">Each read is an audit event, and the users of the devices see it with your login. You get only the
+  classes that your roles can read.</p>
+  <label>Devices (names) <input name="devices" value="{{.FormDevices}}"></label>
+  <label><input type="checkbox" name="all" value="on"{{if .FormAll}} checked{{end}}> All devices</label>
+  <label>Classes (empty: each class that you can read) <input name="classes" value="{{.FormClasses}}" placeholder="health, services, peer-kinds, peers"></label>
+  <label>Time back <input name="since" value="{{.FormSince}}" size="6"></label>
+  <button type="submit">Read</button>
+</form>
+{{if .ReadErr}}<p class="error">{{.ReadErr}}</p>{{end}}
+{{with .Read}}
+<h3>{{.Classes}} <span class="dim">(from the devices: not verified)</span></h3>
+{{if .Values}}{{range .Values}}<p>{{.Head}}</p><pre class="debug">{{range .Lines}}{{.}}
+{{end}}</pre>{{end}}{{else}}<p class="dim">No values in this time.</p>{{end}}
+{{if .Missing}}<p class="error">Incomplete: no answer from the server nodes {{.Missing}}.</p>{{end}}
+{{end}}
+{{end}}
+{{end}}
+{{end}}

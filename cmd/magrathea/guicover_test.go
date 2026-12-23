@@ -11,6 +11,7 @@ import (
 // 0.16.0: some were missing). cliOnly are the commands that stay in the CLI on purpose, with the reason.
 var (
 	guiFunctions = map[string]string{
+		"reports show": "Reports: Statistics", "reports device": "Reports: Read the identified values of devices",
 		"debug list": "Debug", "debug state": "Debug: Query", "debug network": "Debug: Query", "debug logs": "Debug: Query",
 		"debug metrics": "Debug: Query", "debug session": "Debug: The debug session of a service device",
 		"debug allowed": "Debug: Settings", "device presence": "Advanced: Cluster",

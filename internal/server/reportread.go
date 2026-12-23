@@ -31,6 +31,7 @@ import (
 const (
 	auditReportRead       = "reports.read"       // a read of identified values (the ticket)
 	auditReportStatistics = "reports.statistics" // the first read of the statistics of a reader on a day
+	auditReportsMissing   = "reports.missing"    // the devices without reports of a day (A2-20)
 	// maxStoredReports is the most values of one node in an answer (the newest).
 	maxStoredReports = 5000
 )

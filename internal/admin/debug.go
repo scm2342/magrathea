@@ -88,18 +88,22 @@ func (c *Client) SetDebugSession(ctx context.Context, deviceID string, until tim
 }
 
 // PresenceText describes whether the device is connected (release 0.19, plan 33): "online via n1, n2", "seen 3h
-// ago", or "" (never seen, or the view is off, or no right to see it).
+// ago", or "" (never seen, or the view is off, or no right to see it); then the last report (release 0.53, plan 65
+// §3.4): "…, last report 5m ago".
 func PresenceText(d *apiv1.Device, now time.Time) string {
-	if ms := d.GetDisconnectedMs(); ms > 0 { // ADR-0066: the user disconnected it; the agent is silent
-		return "disconnected by the user " + agoText(now.Sub(time.UnixMilli(ms))) + " ago"
+	var out string
+	switch {
+	case d.GetDisconnectedMs() > 0: // ADR-0066: the user disconnected it; the agent is silent
+		out = "disconnected by the user " + agoText(now.Sub(time.UnixMilli(d.GetDisconnectedMs()))) + " ago"
+	case len(d.GetSeenVia()) > 0:
+		out = "online via " + strings.Join(d.GetSeenVia(), ", ")
+	case d.GetLastSeenMs() > 0:
+		out = "seen " + agoText(now.Sub(time.UnixMilli(d.GetLastSeenMs()))) + " ago"
 	}
-	if v := d.GetSeenVia(); len(v) > 0 {
-		return "online via " + strings.Join(v, ", ")
+	if ms := d.GetLastReportMs(); ms > 0 && out != "" {
+		out += ", last report " + agoText(now.Sub(time.UnixMilli(ms))) + " ago"
 	}
-	if ms := d.GetLastSeenMs(); ms > 0 {
-		return "seen " + agoText(now.Sub(time.UnixMilli(ms))) + " ago"
-	}
-	return ""
+	return out
 }
 
 // agoText is a short rounded duration: 5m, 3h, 2d.

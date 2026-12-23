@@ -11773,10 +11773,13 @@ func (x *HostPath) GetSameLan() bool {
 }
 
 type Presence struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	SeenMs        int64                  `protobuf:"varint,2,opt,name=seen_ms,json=seenMs,proto3" json:"seen_ms,omitempty"`
-	Via           string                 `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"` // "tunnel" or "api"
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	SeenMs   int64                  `protobuf:"varint,2,opt,name=seen_ms,json=seenMs,proto3" json:"seen_ms,omitempty"`
+	Via      string                 `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"` // "tunnel" or "api"
+	// Release 0.53 (plan 65 §3.4, A2-20): the time of the last report that this node took from the device (0: none);
+	// only with the gate cmd/68/1.
+	ReportMs      int64 `protobuf:"varint,4,opt,name=report_ms,json=reportMs,proto3" json:"report_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11830,6 +11833,13 @@ func (x *Presence) GetVia() string {
 		return x.Via
 	}
 	return ""
+}
+
+func (x *Presence) GetReportMs() int64 {
+	if x != nil {
+		return x.ReportMs
+	}
+	return 0
 }
 
 // Checkpoint: the state after this entry is a checkpoint of ADR-0042 on each node (ADR-0046: a backup needs a
@@ -18799,11 +18809,12 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\brelay_id\x18\x04 \x01(\tR\arelayId\x12\x17\n" +
 	"\aseen_ms\x18\x05 \x01(\x03R\x06seenMs\x12\x16\n" +
 	"\x06source\x18\x06 \x01(\tR\x06source\x12\x19\n" +
-	"\bsame_lan\x18\a \x01(\bR\asameLan\"R\n" +
+	"\bsame_lan\x18\a \x01(\bR\asameLan\"o\n" +
 	"\bPresence\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x17\n" +
 	"\aseen_ms\x18\x02 \x01(\x03R\x06seenMs\x12\x10\n" +
-	"\x03via\x18\x03 \x01(\tR\x03via\"\f\n" +
+	"\x03via\x18\x03 \x01(\tR\x03via\x12\x1b\n" +
+	"\treport_ms\x18\x04 \x01(\x03R\breportMs\"\f\n" +
 	"\n" +
 	"Checkpoint\"*\n" +
 	"\x0eSetNodeRouting\x12\x18\n" +

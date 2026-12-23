@@ -93,6 +93,12 @@ type Backend interface {
 	LocalGrants(ctx context.Context) ([]*localv1.LocalGrant, error)
 	SetLocalGrant(ctx context.Context, id string, hash []byte, accept bool) (*localv1.GetDebugResponse, error)
 	DebugSessions(ctx context.Context) ([]*apiv1.DebugSessionInfo, error)
+	// The reports of the devices (release 0.53, plan 65 §4, §7): the statistics, a read of identified values (an
+	// audit event), the reads and the values of the own devices, and the reports that this device sent.
+	ReportWindows(ctx context.Context, fromDayMs int64, origin string) (*apiv1.ListReportWindowsResponse, error)
+	DeviceReports(ctx context.Context, req *apiv1.StartReportReadRequest) (*admin.ReportsResult, error)
+	OwnReports(ctx context.Context) (*apiv1.ListOwnReportsResponse, *admin.ReportsResult, error)
+	LocalSentReports(ctx context.Context) ([]*localv1.SentReport, error)
 	DebugQuery(ctx context.Context, device, scope, level, origin string, wait time.Duration) (*apiv1.GetDebugAnswerResponse, error)
 	// PrepareAddDevice prepares a single-use token for the own user (plans/20): the review, the approval mode, and
 	// the function that creates the token and returns its join text.

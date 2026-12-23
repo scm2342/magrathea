@@ -34,6 +34,7 @@ const (
 	EventLogDiverged     = hookevent.LogDiverged
 	EventOldVoter        = hookevent.OldVoter
 	EventSignerRefused   = hookevent.SignerRefused
+	EventReportsMissing  = hookevent.ReportsMissing
 	EventConfigRollback  = hookevent.ConfigRollback
 	// EventConsentRestricted: the gate of the documents restricted devices (S-116).
 	EventConsentRestricted = hookevent.ConsentRestricted
@@ -62,10 +63,12 @@ var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035,
 	EventBackupTargetCancelled: featureBackupEvents, EventBackupDisabled: featureBackupEvents,
 	EventBackupFailed: featureBackupEvents, EventBackupStale: featureBackupEvents, EventBackupMissing: featureBackupEvents,
 	EventApprovalsLoweringPending: featureApprovals, EventApprovalsLoweringActive: featureApprovals,
-	EventApprovalsLoweringCancelled: featureApprovals, EventRoleLapsed: featureRoleAttestation}
+	EventApprovalsLoweringCancelled: featureApprovals, EventRoleLapsed: featureRoleAttestation,
+	EventReportsMissing: FeatureReportRead}
 
 // alertKinds are the kinds of RecordAlert.
-var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused, EventBackupStale}
+var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused, EventBackupStale,
+	EventReportsMissing}
 
 // WebhookObject is an object of an event: its type, ID and name. A name that a person chose without a check (the
 // claimed name of an access request) has Verified false (P-05).

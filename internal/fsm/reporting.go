@@ -194,6 +194,7 @@ func (c *changeSet) reportingWider(o *raftv1.PutDocument) bool {
 type ReportingAcceptance struct {
 	NetworkID, DocumentID, UserID string
 	Version                       uint32
+	AcceptedMs                    int64 // the time of the acceptance by the device
 	Hash                          []byte
 	Limits                        *signv1.ReportingGrant // of the accepted version
 	Current                       *signv1.ReportingGrant // of the current version of the document
@@ -233,9 +234,9 @@ func deviceReporting(ctx context.Context, q querier, deviceID string, now int64,
 	out.DocumentID, out.Current = g.id, g.reporting
 	var action string
 	var end int64
-	err = q.QueryRowContext(ctx, `SELECT action, version, end_ms FROM consent_records WHERE device_id = ?
+	err = q.QueryRowContext(ctx, `SELECT action, version, end_ms, time_ms FROM consent_records WHERE device_id = ?
 		AND document_id = ? AND accepter = 'device' ORDER BY time_ms DESC, id DESC LIMIT 1`, deviceID, g.id).
-		Scan(&action, &out.Version, &end)
+		Scan(&action, &out.Version, &end, &out.AcceptedMs)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -261,7 +262,7 @@ func deviceReporting(ctx context.Context, q querier, deviceID string, now int64,
 
 // ReportingOn reports whether the nodes take reports: the gate check/reporting and the node command of the windows.
 func ReportingOn(ctx context.Context, db *sql.DB) (bool, error) {
-	for _, f := range []string{featureReporting, featureReportWindow, featureReportRead} {
+	for _, f := range []string{featureReporting, featureReportWindow, FeatureReportRead} {
 		if on, err := FeatureOn(ctx, db, f); err != nil || !on {
 			return false, err
 		}
@@ -269,11 +270,11 @@ func ReportingOn(ctx context.Context, db *sql.DB) (bool, error) {
 	return true, nil
 }
 
-// featureReportWindow and featureReportRead are the gates of the node commands REPORT_WINDOW and REPORT_READ (plan
+// featureReportWindow and FeatureReportRead are the gates of the node commands REPORT_WINDOW and REPORT_READ (plan
 // 23).
 const (
 	featureReportWindow = "cmd/67/1"
-	featureReportRead   = "cmd/68/1"
+	FeatureReportRead   = "cmd/68/1"
 )
 
 // HasReportingGrant reports whether the network has a reporting grant (not retired).

@@ -61,16 +61,23 @@ func (c *Client) DeviceReports(ctx context.Context, req *apiv1.StartReportReadRe
 	return out, nil
 }
 
-// OwnReports returns the reads of the identified values of the own devices, and the values (each server node).
-func (c *Client) OwnReports(ctx context.Context) (*apiv1.ListOwnReportsResponse, *ReportsResult, error) {
+// OwnReportReads returns the reads of the identified values of the own devices (no values).
+func (c *Client) OwnReportReads(ctx context.Context) (*apiv1.ListOwnReportsResponse, error) {
 	var own *apiv1.ListOwnReportsResponse
-	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
 		resp, err := s.ListOwnReports(ctx, connect.NewRequest(&apiv1.ListOwnReportsRequest{}))
 		if err == nil {
 			own = resp.Msg
 		}
 		return err
-	}); err != nil {
+	})
+	return own, err
+}
+
+// OwnReports returns the reads of the identified values of the own devices, and the values (each server node).
+func (c *Client) OwnReports(ctx context.Context) (*apiv1.ListOwnReportsResponse, *ReportsResult, error) {
+	own, err := c.OwnReportReads(ctx)
+	if err != nil {
 		return nil, nil, err
 	}
 	out := &ReportsResult{}
@@ -153,8 +160,12 @@ func HistogramText(h *signv1.ReportHistogram) string {
 func StoredReportLines(r *apiv1.StoredReport) []string {
 	head := fmt.Sprintf("%s %s %s (version %d, not verified):", time.UnixMilli(r.GetReceivedMs()).Format(time.DateTime),
 		r.GetDevice(), r.GetClass(), r.GetVersion())
-	lines := []string{head}
-	rep := r.GetReport()
+	return append([]string{head}, reportBody(r.GetReport())...)
+}
+
+// reportBody are the lines of the data of a report.
+func reportBody(rep *signv1.DeviceReport) []string {
+	var lines []string
 	if h := rep.GetHealth(); h != nil {
 		lines = append(lines, fmt.Sprintf("  version %s, %s, %d new tunnels, access %s, certificate %s",
 			orDash(h.GetVersion()), orDash(h.GetPlatform()), h.GetTunnels(), h.GetAccess(), h.GetCertificate()))
@@ -172,6 +183,13 @@ func StoredReportLines(r *apiv1.StoredReport) []string {
 		lines = append(lines, "  "+c.GetTarget()+": "+HistogramText(c.GetTimes()))
 	}
 	return lines
+}
+
+// SentReportLines are the lines of a report that this device sent: each class with its data.
+func SentReportLines(timeMs int64, rep *signv1.DeviceReport) []string {
+	head := fmt.Sprintf("%s %s (%s, number %d):", time.UnixMilli(timeMs).Format(time.DateTime),
+		strings.Join(reports.Classes(rep), ", "), rep.GetLevel(), rep.GetSeq())
+	return append([]string{head}, reportBody(rep)...)
 }
 
 // WindowLines are the lines of a closed window: the day, the class, then each cell.

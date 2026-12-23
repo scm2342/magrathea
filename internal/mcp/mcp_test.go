@@ -338,7 +338,7 @@ func TestReadTools(t *testing.T) {
 		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "read_documentation", "search_documentation", "tail_logs", "whoami"}
 	// Release 0.36 (question 348): the read tools of the parity with the other frontends.
 	want = append(want, "get_revision", "get_rollout", "get_scim_state", "get_webhook", "list_access_requests", "list_edges",
-		"list_idp_groups", "list_idps", "list_own_credentials", "list_own_documents", "list_profiles")
+		"list_idp_groups", "list_idps", "list_own_credentials", "list_own_documents", "list_own_report_reads", "list_profiles", "reports_aggregates", "reports_device")
 	want = append(want, areaATools...) // plan 55 step d
 	want = append(want, areaBTools...) // plan 55 step d, area B
 	want = append(want, areaCTools...) // plan 55 step d, area C

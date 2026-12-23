@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -56,6 +57,10 @@ func (s *Server) ReportPresence(ctx context.Context, tunnels []netip.Addr) (int,
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
+	reportOn, err := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureReportRead) // plan 65 §3.4: the last report
+	if err != nil {
+		return 0, err
+	}
 	batch := &raftv1.ReportPresence{}
 	sent := 0
 	flush := func() error {
@@ -70,13 +75,18 @@ func (s *Server) ReportPresence(ctx context.Context, tunnels []netip.Addr) (int,
 		return nil
 	}
 	for _, id := range ids {
-		var last int64
-		_ = s.cfg.State.QueryRowContext(ctx, `SELECT seen_ms FROM device_presence WHERE device_id = ? AND node_id = ?`,
-			id, s.cfg.NodeID).Scan(&last)
-		if now.UnixMilli()-last < presenceFresh.Milliseconds() {
+		var last, lastReport int64
+		_ = s.cfg.State.QueryRowContext(ctx, `SELECT seen_ms, report_ms FROM device_presence WHERE device_id = ?
+			AND node_id = ?`, id, s.cfg.NodeID).Scan(&last, &lastReport)
+		var report int64
+		if reportOn {
+			report = s.lastReport(id)
+		}
+		if now.UnixMilli()-last < presenceFresh.Milliseconds() && report <= lastReport {
 			continue
 		}
-		batch.Seen = append(batch.Seen, &raftv1.Presence{DeviceId: id, SeenMs: now.UnixMilli(), Via: seen[id]})
+		batch.Seen = append(batch.Seen, &raftv1.Presence{DeviceId: id, SeenMs: now.UnixMilli(), Via: seen[id],
+			ReportMs: report})
 		if len(batch.GetSeen()) == fsm.MaxPresenceBatch {
 			if err := flush(); err != nil {
 				return sent, err
@@ -89,6 +99,19 @@ func (s *Server) ReportPresence(ctx context.Context, tunnels []netip.Addr) (int,
 		return sent, nil
 	}
 	return sent, err
+}
+
+// lastReport returns the time of the last report that this node took from the device (0: none since the start).
+func (s *Server) lastReport(device string) int64 {
+	s.reports.mu.Lock()
+	defer s.reports.mu.Unlock()
+	var out int64
+	for k, t := range s.reports.last {
+		if d, _, _ := strings.Cut(k, "|"); d == device && t.UnixMilli() > out {
+			out = t.UnixMilli()
+		}
+	}
+	return out
 }
 
 // presenceOf returns the newest observation of the device by a node, and the names of the nodes that saw it in the

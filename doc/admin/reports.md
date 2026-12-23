@@ -32,8 +32,8 @@ Each class has a level:
 
 The class `peers` has only the level `identified`, and needs the path reports of the devices
 ([The live paths](policy.md#the-live-paths)) on, with a history of at least its retention
-(`magrathea admin paths reports -history 168h on`). While the grant has `peers`, the path reports can not go off and their history can
-not be shorter than the retention of `peers`: publish a version without `peers` first.
+(`magrathea admin paths reports -history 168h on`). While the grant has `peers`, the path reports can not go off and
+their history can not be shorter than the retention of `peers`: publish a version without `peers` first.
 
 ## Publish the grant
 
@@ -44,7 +44,7 @@ critical). It needs release 0.53 on all server nodes.
 magrathea admin document put -type reporting -title "Diagnosis data" \
   -class health,services:anonymous,peer-kinds:anonymous:14d [-report-interval 15m] [-report-size 16] \
   [-min-group 5] [-viewers] [-mcp] [-end 365d] [-text-file intro.txt] [-target group:staff]
-magrathea admin features enable device/reporting      # before -required: the agents of an earlier release can not accept it
+magrathea admin features enable device/reporting      # before -required: older agents can not accept it
 magrathea admin document require -grace 7d <doc> on   # high, only owners
 ```
 
@@ -117,3 +117,50 @@ The server nodes delete:
 
 Each server node runs the deletion every 10 minutes, and once at its start before it answers. A compromised server
 node can keep the values of its store and read them without an audit event.
+
+## Read the reports
+
+| Data | Readers |
+|------|---------|
+| the statistics (the classes at the level `anonymous`) | owners and admins; the role `viewer` when the version permits it (`-viewers`) |
+| the identified values of `health` and `services` | owners, admins and the role `debugger` |
+| the identified values of `peer-kinds` | the role `debugger` |
+| the identified values of `peers` | owners, admins and the role `viewer` (the readers of the live paths) |
+| all data of the own devices | the user |
+
+The role `monitor` reads no reports. An MCP session (an AI tool) reads only when the version of the grant permits MCP
+(`-mcp`): the statistics with the current version, the identified values of a device only with the version that the
+device accepted.
+
+```sh
+magrathea admin reports show [-days 7]                               # the statistics of each UTC day
+magrathea admin reports device [-class health,services] [-since 24h] laptop phone
+magrathea admin reports device -all -class peers                    # each device (up to the rate limit)
+```
+
+- A read of identified values first makes a read ticket in the state: one audit event (`reports.read`) with you, the
+  origin (a frontend or the name of the AI tool), the classes, the time range and the devices (at most 50 names, else
+  "all devices"). Without quorum, there is no read. Then the client asks each server node for its values with the
+  ticket: a ticket is valid for 5 minutes and only for its creator. When a node does not answer, the answer says
+  "incomplete" and names the node.
+- The users of the devices see each read with your login (`magrathea reports reads`, the page "Reports"). A read of all
+  devices names each device that existed at the time of the read.
+- The first read of the statistics of each reader on a day is an audit event (`reports.statistics`).
+- The reads of identified values of one reader have a rate limit (50 at once, then one each 10 seconds).
+- The web GUI has the page "Reports"; the TUI has `admin reports show` and `admin reports device` in the command
+  palette; MCP has the tools `reports_aggregates` and `reports_device`. The values come from the devices: each frontend
+  marks them as not verified.
+- No export for admins. A user exports the data of the own devices (`magrathea reports export`).
+
+## Missing reports
+
+A device that does not send reports is not restricted: the reports are a hint, not a proof. With the view of the
+connected devices on (`magrathea admin device presence on`), the device lists show the last report of each device
+("online via n1, last report 5m ago"). The server nodes send this time with the presence of the devices.
+
+The leader checks the connected devices every 10 minutes. A device that accepted the grant, was connected without a
+break for more than 3 intervals of its version, and sent no report in 3 intervals, is missing. After the end of each
+UTC day, the leader writes one audit event `reports.missing` with the count and the IDs of the missing devices of the
+day (at most 100), and the webhook event `alert.reports_missing` for each of these devices: the webhook sends them in
+one post with the count ([Webhooks](webhooks.md)). A new leader starts the check again. One compromised server node
+can make the alert false.

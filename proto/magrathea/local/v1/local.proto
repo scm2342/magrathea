@@ -44,6 +44,8 @@ service LocalAgentService {
   rpc ListGrants(ListGrantsRequest) returns (ListGrantsResponse);
   rpc SetGrant(SetGrantRequest) returns (SetGrantResponse);
   rpc EndDebug(EndDebugRequest) returns (EndDebugResponse);
+  // Release 0.53 (plan 65 §7): the reports that this device sent in the last 24 hours (in the memory of the agent).
+  rpc ListSentReports(ListSentReportsRequest) returns (ListSentReportsResponse);
   // Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
   // Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
   rpc SetConnected(SetConnectedRequest) returns (SetConnectedResponse);
@@ -287,6 +289,18 @@ message LocalGrant {
   // itself at this time (the notice to the user).
   magrathea.sign.v1.ReportingGrant reporting = 12;
   int64 narrowed_ms = 13;
+}
+
+message ListSentReportsRequest {}
+
+message ListSentReportsResponse {
+  repeated SentReport reports = 1; // the oldest first
+}
+
+// SentReport is a report that the node took from this device.
+message SentReport {
+  int64 time_ms = 1;
+  magrathea.sign.v1.DeviceReport report = 2;
 }
 
 message ListGrantsRequest {}

@@ -277,6 +277,26 @@ page names this.
   `magrathea admin reports device <device>` (the `identified` values), the web GUI page "Reports", the TUI view, the MCP
   tools `reports_aggregates` and `reports_device` (A2-14, S2-13).
 
+### 4.0 The defaults of the implementation (step e)
+
+- The node command `REPORT_READ` (68, the gate `cmd/68/1`) is the read ticket: the ID, the signed session of the
+  reader, the devices (at most 50 names, sorted) or all, the classes that the roles permit, the time range, the origin.
+  The state keeps it in `report_reads` and `report_read_devices` for the retention of the audit log. The client asks
+  each active server node with the ticket (`GetDeviceReports`); a ticket is valid for 5 minutes and only for its
+  creator. MCP gets only the values of a version that permits MCP.
+- A user sees the reads that name an own device, and the reads of all devices made while the device existed
+  (`ListOwnReports`). The rate limit of the reads: the bucket of the tokens (50, then one each 10 seconds).
+- The frontends: `magrathea admin reports show|device`, `magrathea reports sent|reads|export`, the web GUI page
+  "Reports" (also in the app), the command palette of the TUI, the MCP tools `reports_aggregates`, `reports_device`
+  and `list_own_report_reads`. The agent keeps the sent reports of 24 hours in memory (`ListSentReports` of the agent
+  socket).
+- "Last report" (A2-20): each node sends the time of the last report that it took from a device with the presence of
+  the device (`Presence.report_ms`, only with the gate `cmd/68/1`, so that all nodes store it); the state keeps the
+  newest one for each node. It needs the view of the connected devices. The leader checks every 10 minutes: a device
+  with an accepted version that is connected without a break for more than 3 intervals and has no report in 3
+  intervals is missing; after the end of the UTC day, one audit event `reports.missing` (the count, at most 100 IDs)
+  and the alert `alert.reports_missing` for each of these devices (the webhook sends one post with the count).
+
 ### 4.1 The end of the data (R-15)
 
 - The server nodes delete the `identified` values of a device at: the removal of the device or of its user, the

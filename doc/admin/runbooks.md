@@ -379,4 +379,5 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaWireGuardBridgeDown` | [A WireGuard bridge does not run](#a-wireguard-bridge-does-not-run) |
 | `MagratheaServiceProxyDown` | [The proxy of a service does not run](#the-proxy-of-a-service-does-not-run) |
 | the webhook events `alert.log_diverged`, `alert.signer_refused`, `alert.config_rollback` | [A log that differs, a signer that refuses, a rollback](#a-log-that-differs-a-signer-that-refuses-a-rollback) |
+| the webhook event `alert.reports_missing` | [Missing reports](reports.md#missing-reports) |
 | the webhook events `alert.old_voter`, `alert.unlogged_certificate` | [An old voter](#an-old-voter), [A compromised server node](#a-compromised-server-node) |

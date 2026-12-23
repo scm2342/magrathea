@@ -38,6 +38,7 @@ func TestFrontendsTablePages(t *testing.T) {
 		"This device": "/device", "Device page": "/device", "Desktop": "/desktop", "Account": "/account",
 		"Documents": "/documents", "Debug": "/debug", "Monitor": "/monitor", "Device grant page": "/device/grant",
 		"Credentials page": "/credentials", "Log in": "/login", "Header": "/device", "WireGuard": "/wireguard",
+		"Reports": "/reports",
 		// The GUI of a device that did not join has only this page (Options.Onboard; join_test.go).
 		"Join page": "",
 	}

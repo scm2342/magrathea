@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -218,5 +219,86 @@ func TestReportWindowRules(t *testing.T) {
 	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0)
 	if err != nil || len(wins) != 1 || wins[0].Class.GetCells()[0].GetUsers() != 2 {
 		t.Fatalf("the windows: %v %v", wins, err)
+	}
+}
+
+// TestMissingReports (plan 65 §3.4, A2-20): the presence carries the last report of a device to the node, the device
+// list shows it, and after the end of a UTC day the leader records an alert for each device that was connected for
+// more than 3 intervals without a report (and one audit event with the IDs).
+func TestMissingReports(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassHealth, Level: consent.LevelIdentified}}})
+	ctx := context.Background()
+	var ip, user string
+	if err := r.state.QueryRow(`SELECT ip4, owner_user_id FROM devices WHERE id = ?`, r.laptop.id).Scan(&ip, &user); err != nil {
+		t.Fatal(err)
+	}
+	if n := r.srv.takeReports(ctx, r.laptop.id, r.build(1, someConnects)); n != 1 {
+		t.Fatalf("%d reports taken", n)
+	}
+	tunnels := []netip.Addr{netip.MustParseAddr(ip)}
+	if n, err := r.srv.ReportPresence(ctx, tunnels); err != nil || n != 1 {
+		t.Fatalf("the presence: %d %v", n, err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{r.srv}).ListDevices(sctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+	if err != nil || len(resp.Msg.GetDevices()) != 1 || resp.Msg.GetDevices()[0].GetLastReportMs() == 0 {
+		t.Fatalf("the last report in the device list: %v %v", resp, err)
+	}
+	// The device stays connected for 2 days, without a report.
+	start := r.srv.cfg.Now()
+	at := func(d time.Duration) {
+		t.Helper()
+		r.srv.cfg.Now = func() time.Time { return start.Add(d) }
+		if _, err := r.srv.ReportPresence(ctx, tunnels); err != nil {
+			t.Fatal(err)
+		}
+		r.srv.reports.mu.Lock()
+		r.srv.reports.prunedAt = time.Time{}
+		r.srv.reports.mu.Unlock()
+		if err := r.srv.ReportStep(ctx, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alerts := func() int {
+		t.Helper()
+		var n int
+		// The node writes its audit events into its local database first.
+		if err := r.local.QueryRow(`SELECT count(*) FROM local_audit_events
+			WHERE instr(CAST(payload AS TEXT), 'reports.missing') > 0`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for d := time.Duration(0); d <= 26*time.Hour; d += 30 * time.Minute {
+		at(d)
+	}
+	if n := alerts(); n != 1 {
+		t.Fatalf("%d summaries after the end of the day", n)
+	}
+	var details string
+	if err := r.local.QueryRow(`SELECT CAST(payload AS TEXT) FROM local_audit_events
+		WHERE instr(CAST(payload AS TEXT), 'reports.missing') > 0`).Scan(&details); err != nil ||
+		!strings.Contains(details, r.laptop.id) {
+		t.Errorf("the summary: %s %v", details, err)
+	}
+	// A device that reports is not missing: a report each 10 minutes from then on. The summary of the second day
+	// (the laptop until its first report) comes; the third day has none.
+	for d := 26 * time.Hour; d <= 52*time.Hour; d += 10 * time.Minute {
+		r.srv.cfg.Now = func() time.Time { return start.Add(d) }
+		r.srv.reports.mu.Lock()
+		r.srv.reports.last = nil
+		r.srv.reports.mu.Unlock()
+		seq := uint64(10 + d/time.Minute)
+		if n := r.srv.takeReports(ctx, r.laptop.id, r.build(seq, someConnects)); n != 1 {
+			t.Fatalf("at %v: %d reports taken", d, n)
+		}
+		at(d)
+	}
+	r.srv.reports.mu.Lock()
+	missing := len(r.srv.reports.missing)
+	r.srv.reports.mu.Unlock()
+	if n := alerts(); n != 2 || missing != 0 {
+		t.Fatalf("%d summaries after the third day, %d missing devices", n, missing)
 	}
 }

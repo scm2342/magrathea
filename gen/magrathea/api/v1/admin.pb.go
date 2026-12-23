@@ -4638,9 +4638,12 @@ type Device struct {
 	DeviceGroups      []string `protobuf:"bytes,15,rep,name=device_groups,json=deviceGroups,proto3" json:"device_groups,omitempty"`                   // the groups of the device itself (not of its owner or profile), sorted
 	// Which devices are connected (release 0.19, plan 33): the newest time that a server node saw the device (0: never,
 	// or the view is off), and the names of the nodes that saw it in the last 10 minutes (online).
-	LastSeenMs   int64    `protobuf:"varint,16,opt,name=last_seen_ms,json=lastSeenMs,proto3" json:"last_seen_ms,omitempty"`
-	SeenVia      []string `protobuf:"bytes,17,rep,name=seen_via,json=seenVia,proto3" json:"seen_via,omitempty"`
-	AgentVersion string   `protobuf:"bytes,18,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"` // the version of the agent in the last posture report (release 0.19); empty: no report
+	LastSeenMs int64    `protobuf:"varint,16,opt,name=last_seen_ms,json=lastSeenMs,proto3" json:"last_seen_ms,omitempty"`
+	SeenVia    []string `protobuf:"bytes,17,rep,name=seen_via,json=seenVia,proto3" json:"seen_via,omitempty"`
+	// The newest report of the device to a server node (release 0.53, plan 65 §3.4; 0: none, or the view of the
+	// connected devices is off). Not verified: a node reports it.
+	LastReportMs int64  `protobuf:"varint,36,opt,name=last_report_ms,json=lastReportMs,proto3" json:"last_report_ms,omitempty"`
+	AgentVersion string `protobuf:"bytes,18,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"` // the version of the agent in the last posture report (release 0.19); empty: no report
 	// An OIDC device that no approver confirmed (S-16, release 0.24): the roles of its user have no effect on it.
 	OidcUnconfirmed bool `protobuf:"varint,19,opt,name=oidc_unconfirmed,json=oidcUnconfirmed,proto3" json:"oidc_unconfirmed,omitempty"`
 	// The limits of release 0.28 (plan 35, ADR-0059): the effective values (0: off) and their layers (network, user,
@@ -4817,6 +4820,13 @@ func (x *Device) GetSeenVia() []string {
 		return x.SeenVia
 	}
 	return nil
+}
+
+func (x *Device) GetLastReportMs() int64 {
+	if x != nil {
+		return x.LastReportMs
+	}
+	return 0
 }
 
 func (x *Device) GetAgentVersion() string {
@@ -10131,7 +10141,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xc3\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xe9\n" +
 	"\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -10153,7 +10163,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rdevice_groups\x18\x0f \x03(\tR\fdeviceGroups\x12 \n" +
 	"\flast_seen_ms\x18\x10 \x01(\x03R\n" +
 	"lastSeenMs\x12\x19\n" +
-	"\bseen_via\x18\x11 \x03(\tR\aseenVia\x12#\n" +
+	"\bseen_via\x18\x11 \x03(\tR\aseenVia\x12$\n" +
+	"\x0elast_report_ms\x18$ \x01(\x03R\flastReportMs\x12#\n" +
 	"\ragent_version\x18\x12 \x01(\tR\fagentVersion\x12)\n" +
 	"\x10oidc_unconfirmed\x18\x13 \x01(\bR\x0foidcUnconfirmed\x12\"\n" +
 	"\ridle_limit_ms\x18\x14 \x01(\x03R\vidleLimitMs\x12\x1d\n" +

@@ -1968,6 +1968,139 @@ func (x *LocalGrant) GetNarrowedMs() int64 {
 	return 0
 }
 
+type ListSentReportsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSentReportsRequest) Reset() {
+	*x = ListSentReportsRequest{}
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSentReportsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSentReportsRequest) ProtoMessage() {}
+
+func (x *ListSentReportsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSentReportsRequest.ProtoReflect.Descriptor instead.
+func (*ListSentReportsRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{30}
+}
+
+type ListSentReportsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Reports       []*SentReport          `protobuf:"bytes,1,rep,name=reports,proto3" json:"reports,omitempty"` // the oldest first
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSentReportsResponse) Reset() {
+	*x = ListSentReportsResponse{}
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSentReportsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSentReportsResponse) ProtoMessage() {}
+
+func (x *ListSentReportsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSentReportsResponse.ProtoReflect.Descriptor instead.
+func (*ListSentReportsResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ListSentReportsResponse) GetReports() []*SentReport {
+	if x != nil {
+		return x.Reports
+	}
+	return nil
+}
+
+// SentReport is a report that the node took from this device.
+type SentReport struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TimeMs        int64                  `protobuf:"varint,1,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	Report        *v11.DeviceReport      `protobuf:"bytes,2,opt,name=report,proto3" json:"report,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SentReport) Reset() {
+	*x = SentReport{}
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SentReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SentReport) ProtoMessage() {}
+
+func (x *SentReport) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SentReport.ProtoReflect.Descriptor instead.
+func (*SentReport) Descriptor() ([]byte, []int) {
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *SentReport) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
+func (x *SentReport) GetReport() *v11.DeviceReport {
+	if x != nil {
+		return x.Report
+	}
+	return nil
+}
+
 type ListGrantsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1976,7 +2109,7 @@ type ListGrantsRequest struct {
 
 func (x *ListGrantsRequest) Reset() {
 	*x = ListGrantsRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[30]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1988,7 +2121,7 @@ func (x *ListGrantsRequest) String() string {
 func (*ListGrantsRequest) ProtoMessage() {}
 
 func (x *ListGrantsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[30]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2001,7 +2134,7 @@ func (x *ListGrantsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGrantsRequest.ProtoReflect.Descriptor instead.
 func (*ListGrantsRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{30}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{33}
 }
 
 type ListGrantsResponse struct {
@@ -2013,7 +2146,7 @@ type ListGrantsResponse struct {
 
 func (x *ListGrantsResponse) Reset() {
 	*x = ListGrantsResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[31]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2025,7 +2158,7 @@ func (x *ListGrantsResponse) String() string {
 func (*ListGrantsResponse) ProtoMessage() {}
 
 func (x *ListGrantsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[31]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2038,7 +2171,7 @@ func (x *ListGrantsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGrantsResponse.ProtoReflect.Descriptor instead.
 func (*ListGrantsResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{31}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListGrantsResponse) GetGrants() []*LocalGrant {
@@ -2060,7 +2193,7 @@ type SetGrantRequest struct {
 
 func (x *SetGrantRequest) Reset() {
 	*x = SetGrantRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[32]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2072,7 +2205,7 @@ func (x *SetGrantRequest) String() string {
 func (*SetGrantRequest) ProtoMessage() {}
 
 func (x *SetGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[32]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2085,7 +2218,7 @@ func (x *SetGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGrantRequest.ProtoReflect.Descriptor instead.
 func (*SetGrantRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{32}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SetGrantRequest) GetDocumentId() string {
@@ -2118,7 +2251,7 @@ type SetGrantResponse struct {
 
 func (x *SetGrantResponse) Reset() {
 	*x = SetGrantResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[33]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2130,7 +2263,7 @@ func (x *SetGrantResponse) String() string {
 func (*SetGrantResponse) ProtoMessage() {}
 
 func (x *SetGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[33]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2143,7 +2276,7 @@ func (x *SetGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGrantResponse.ProtoReflect.Descriptor instead.
 func (*SetGrantResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{33}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SetGrantResponse) GetDebug() *GetDebugResponse {
@@ -2161,7 +2294,7 @@ type EndDebugRequest struct {
 
 func (x *EndDebugRequest) Reset() {
 	*x = EndDebugRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[34]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2173,7 +2306,7 @@ func (x *EndDebugRequest) String() string {
 func (*EndDebugRequest) ProtoMessage() {}
 
 func (x *EndDebugRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[34]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2186,7 +2319,7 @@ func (x *EndDebugRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndDebugRequest.ProtoReflect.Descriptor instead.
 func (*EndDebugRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{34}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{37}
 }
 
 type EndDebugResponse struct {
@@ -2198,7 +2331,7 @@ type EndDebugResponse struct {
 
 func (x *EndDebugResponse) Reset() {
 	*x = EndDebugResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[35]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2210,7 +2343,7 @@ func (x *EndDebugResponse) String() string {
 func (*EndDebugResponse) ProtoMessage() {}
 
 func (x *EndDebugResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[35]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2223,7 +2356,7 @@ func (x *EndDebugResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndDebugResponse.ProtoReflect.Descriptor instead.
 func (*EndDebugResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{35}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *EndDebugResponse) GetDebug() *GetDebugResponse {
@@ -2249,7 +2382,7 @@ type LocalDebugQuery struct {
 
 func (x *LocalDebugQuery) Reset() {
 	*x = LocalDebugQuery{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[36]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2261,7 +2394,7 @@ func (x *LocalDebugQuery) String() string {
 func (*LocalDebugQuery) ProtoMessage() {}
 
 func (x *LocalDebugQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[36]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2274,7 +2407,7 @@ func (x *LocalDebugQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalDebugQuery.ProtoReflect.Descriptor instead.
 func (*LocalDebugQuery) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{36}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *LocalDebugQuery) GetId() string {
@@ -2341,7 +2474,7 @@ type GetSettingsRequest struct {
 
 func (x *GetSettingsRequest) Reset() {
 	*x = GetSettingsRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[37]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2353,7 +2486,7 @@ func (x *GetSettingsRequest) String() string {
 func (*GetSettingsRequest) ProtoMessage() {}
 
 func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[37]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2366,7 +2499,7 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{37}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{40}
 }
 
 type LocalSetting struct {
@@ -2386,7 +2519,7 @@ type LocalSetting struct {
 
 func (x *LocalSetting) Reset() {
 	*x = LocalSetting{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[38]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2398,7 +2531,7 @@ func (x *LocalSetting) String() string {
 func (*LocalSetting) ProtoMessage() {}
 
 func (x *LocalSetting) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[38]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2411,7 +2544,7 @@ func (x *LocalSetting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalSetting.ProtoReflect.Descriptor instead.
 func (*LocalSetting) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{38}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *LocalSetting) GetKey() string {
@@ -2480,7 +2613,7 @@ type GetSettingsResponse struct {
 
 func (x *GetSettingsResponse) Reset() {
 	*x = GetSettingsResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[39]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2492,7 +2625,7 @@ func (x *GetSettingsResponse) String() string {
 func (*GetSettingsResponse) ProtoMessage() {}
 
 func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[39]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2505,7 +2638,7 @@ func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{39}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetSettingsResponse) GetAdvanced() bool {
@@ -2533,7 +2666,7 @@ type SetOverrideRequest struct {
 
 func (x *SetOverrideRequest) Reset() {
 	*x = SetOverrideRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[40]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2545,7 +2678,7 @@ func (x *SetOverrideRequest) String() string {
 func (*SetOverrideRequest) ProtoMessage() {}
 
 func (x *SetOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[40]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2558,7 +2691,7 @@ func (x *SetOverrideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOverrideRequest.ProtoReflect.Descriptor instead.
 func (*SetOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{40}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SetOverrideRequest) GetKey() string {
@@ -2591,7 +2724,7 @@ type SetOverrideResponse struct {
 
 func (x *SetOverrideResponse) Reset() {
 	*x = SetOverrideResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[41]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2603,7 +2736,7 @@ func (x *SetOverrideResponse) String() string {
 func (*SetOverrideResponse) ProtoMessage() {}
 
 func (x *SetOverrideResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[41]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2616,7 +2749,7 @@ func (x *SetOverrideResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOverrideResponse.ProtoReflect.Descriptor instead.
 func (*SetOverrideResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{41}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SetOverrideResponse) GetSettings() *GetSettingsResponse {
@@ -2635,7 +2768,7 @@ type SetAdvancedResponse struct {
 
 func (x *SetAdvancedResponse) Reset() {
 	*x = SetAdvancedResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[42]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2647,7 +2780,7 @@ func (x *SetAdvancedResponse) String() string {
 func (*SetAdvancedResponse) ProtoMessage() {}
 
 func (x *SetAdvancedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[42]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2660,7 +2793,7 @@ func (x *SetAdvancedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAdvancedResponse.ProtoReflect.Descriptor instead.
 func (*SetAdvancedResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{42}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SetAdvancedResponse) GetSettings() *GetSettingsResponse {
@@ -2680,7 +2813,7 @@ type SetAdvancedRequest struct {
 
 func (x *SetAdvancedRequest) Reset() {
 	*x = SetAdvancedRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[43]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2692,7 +2825,7 @@ func (x *SetAdvancedRequest) String() string {
 func (*SetAdvancedRequest) ProtoMessage() {}
 
 func (x *SetAdvancedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[43]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2705,7 +2838,7 @@ func (x *SetAdvancedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAdvancedRequest.ProtoReflect.Descriptor instead.
 func (*SetAdvancedRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{43}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *SetAdvancedRequest) GetOn() bool {
@@ -2731,7 +2864,7 @@ type SetExitRequest struct {
 
 func (x *SetExitRequest) Reset() {
 	*x = SetExitRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[44]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2743,7 +2876,7 @@ func (x *SetExitRequest) String() string {
 func (*SetExitRequest) ProtoMessage() {}
 
 func (x *SetExitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[44]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2756,7 +2889,7 @@ func (x *SetExitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetExitRequest.ProtoReflect.Descriptor instead.
 func (*SetExitRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{44}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SetExitRequest) GetSelection() string {
@@ -2775,7 +2908,7 @@ type SetExitResponse struct {
 
 func (x *SetExitResponse) Reset() {
 	*x = SetExitResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[45]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2787,7 +2920,7 @@ func (x *SetExitResponse) String() string {
 func (*SetExitResponse) ProtoMessage() {}
 
 func (x *SetExitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[45]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2800,7 +2933,7 @@ func (x *SetExitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetExitResponse.ProtoReflect.Descriptor instead.
 func (*SetExitResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{45}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SetExitResponse) GetExit() *LocalExit {
@@ -2820,7 +2953,7 @@ type CloseTunnelRequest struct {
 
 func (x *CloseTunnelRequest) Reset() {
 	*x = CloseTunnelRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[46]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2832,7 +2965,7 @@ func (x *CloseTunnelRequest) String() string {
 func (*CloseTunnelRequest) ProtoMessage() {}
 
 func (x *CloseTunnelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[46]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2845,7 +2978,7 @@ func (x *CloseTunnelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseTunnelRequest.ProtoReflect.Descriptor instead.
 func (*CloseTunnelRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{46}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CloseTunnelRequest) GetPeer() string {
@@ -2871,7 +3004,7 @@ type CloseTunnelResponse struct {
 
 func (x *CloseTunnelResponse) Reset() {
 	*x = CloseTunnelResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[47]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2883,7 +3016,7 @@ func (x *CloseTunnelResponse) String() string {
 func (*CloseTunnelResponse) ProtoMessage() {}
 
 func (x *CloseTunnelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[47]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2896,7 +3029,7 @@ func (x *CloseTunnelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseTunnelResponse.ProtoReflect.Descriptor instead.
 func (*CloseTunnelResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{47}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *CloseTunnelResponse) GetClosed() []string {
@@ -2925,7 +3058,7 @@ type LocalExit struct {
 
 func (x *LocalExit) Reset() {
 	*x = LocalExit{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[48]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2937,7 +3070,7 @@ func (x *LocalExit) String() string {
 func (*LocalExit) ProtoMessage() {}
 
 func (x *LocalExit) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[48]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2950,7 +3083,7 @@ func (x *LocalExit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalExit.ProtoReflect.Descriptor instead.
 func (*LocalExit) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{48}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *LocalExit) GetMode() string {
@@ -3017,7 +3150,7 @@ type GetStatusRequest struct {
 
 func (x *GetStatusRequest) Reset() {
 	*x = GetStatusRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[49]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3029,7 +3162,7 @@ func (x *GetStatusRequest) String() string {
 func (*GetStatusRequest) ProtoMessage() {}
 
 func (x *GetStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[49]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3042,7 +3175,7 @@ func (x *GetStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetStatusRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{49}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{52}
 }
 
 type LocalCertificate struct {
@@ -3057,7 +3190,7 @@ type LocalCertificate struct {
 
 func (x *LocalCertificate) Reset() {
 	*x = LocalCertificate{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[50]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3069,7 +3202,7 @@ func (x *LocalCertificate) String() string {
 func (*LocalCertificate) ProtoMessage() {}
 
 func (x *LocalCertificate) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[50]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3082,7 +3215,7 @@ func (x *LocalCertificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalCertificate.ProtoReflect.Descriptor instead.
 func (*LocalCertificate) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{50}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *LocalCertificate) GetKind() string {
@@ -3129,7 +3262,7 @@ type LocalTunnel struct {
 
 func (x *LocalTunnel) Reset() {
 	*x = LocalTunnel{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[51]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3141,7 +3274,7 @@ func (x *LocalTunnel) String() string {
 func (*LocalTunnel) ProtoMessage() {}
 
 func (x *LocalTunnel) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[51]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3154,7 +3287,7 @@ func (x *LocalTunnel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalTunnel.ProtoReflect.Descriptor instead.
 func (*LocalTunnel) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{51}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *LocalTunnel) GetName() string {
@@ -3276,7 +3409,7 @@ type GetStatusResponse struct {
 
 func (x *GetStatusResponse) Reset() {
 	*x = GetStatusResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[52]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3288,7 +3421,7 @@ func (x *GetStatusResponse) String() string {
 func (*GetStatusResponse) ProtoMessage() {}
 
 func (x *GetStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[52]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3301,7 +3434,7 @@ func (x *GetStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetStatusResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{52}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetStatusResponse) GetDeviceId() string {
@@ -3560,7 +3693,7 @@ type LocalConnect struct {
 
 func (x *LocalConnect) Reset() {
 	*x = LocalConnect{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[53]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3572,7 +3705,7 @@ func (x *LocalConnect) String() string {
 func (*LocalConnect) ProtoMessage() {}
 
 func (x *LocalConnect) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[53]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3585,7 +3718,7 @@ func (x *LocalConnect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalConnect.ProtoReflect.Descriptor instead.
 func (*LocalConnect) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{53}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *LocalConnect) GetTimeMs() int64 {
@@ -3663,7 +3796,7 @@ type SetConnectedRequest struct {
 
 func (x *SetConnectedRequest) Reset() {
 	*x = SetConnectedRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[54]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3675,7 +3808,7 @@ func (x *SetConnectedRequest) String() string {
 func (*SetConnectedRequest) ProtoMessage() {}
 
 func (x *SetConnectedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[54]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3688,7 +3821,7 @@ func (x *SetConnectedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetConnectedRequest.ProtoReflect.Descriptor instead.
 func (*SetConnectedRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{54}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *SetConnectedRequest) GetConnected() bool {
@@ -3713,7 +3846,7 @@ type SetConnectedResponse struct {
 
 func (x *SetConnectedResponse) Reset() {
 	*x = SetConnectedResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[55]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3725,7 +3858,7 @@ func (x *SetConnectedResponse) String() string {
 func (*SetConnectedResponse) ProtoMessage() {}
 
 func (x *SetConnectedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[55]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3738,7 +3871,7 @@ func (x *SetConnectedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetConnectedResponse.ProtoReflect.Descriptor instead.
 func (*SetConnectedResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{55}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{58}
 }
 
 type ForgetRequest struct {
@@ -3751,7 +3884,7 @@ type ForgetRequest struct {
 
 func (x *ForgetRequest) Reset() {
 	*x = ForgetRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[56]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3763,7 +3896,7 @@ func (x *ForgetRequest) String() string {
 func (*ForgetRequest) ProtoMessage() {}
 
 func (x *ForgetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[56]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3776,7 +3909,7 @@ func (x *ForgetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetRequest.ProtoReflect.Descriptor instead.
 func (*ForgetRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{56}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ForgetRequest) GetNetworkName() string {
@@ -3809,7 +3942,7 @@ type ForgetResponse struct {
 
 func (x *ForgetResponse) Reset() {
 	*x = ForgetResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[57]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3821,7 +3954,7 @@ func (x *ForgetResponse) String() string {
 func (*ForgetResponse) ProtoMessage() {}
 
 func (x *ForgetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[57]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3834,7 +3967,7 @@ func (x *ForgetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetResponse.ProtoReflect.Descriptor instead.
 func (*ForgetResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{57}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ForgetResponse) GetRevoked() bool {
@@ -3889,7 +4022,7 @@ type WatchStatusRequest struct {
 
 func (x *WatchStatusRequest) Reset() {
 	*x = WatchStatusRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[58]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3901,7 +4034,7 @@ func (x *WatchStatusRequest) String() string {
 func (*WatchStatusRequest) ProtoMessage() {}
 
 func (x *WatchStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[58]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3914,7 +4047,7 @@ func (x *WatchStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchStatusRequest.ProtoReflect.Descriptor instead.
 func (*WatchStatusRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{58}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *WatchStatusRequest) GetKnownHash() string {
@@ -3941,7 +4074,7 @@ type WatchStatusResponse struct {
 
 func (x *WatchStatusResponse) Reset() {
 	*x = WatchStatusResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[59]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3953,7 +4086,7 @@ func (x *WatchStatusResponse) String() string {
 func (*WatchStatusResponse) ProtoMessage() {}
 
 func (x *WatchStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[59]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3966,7 +4099,7 @@ func (x *WatchStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchStatusResponse.ProtoReflect.Descriptor instead.
 func (*WatchStatusResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{59}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *WatchStatusResponse) GetStatus() *GetStatusResponse {
@@ -3994,7 +4127,7 @@ type LocalUpdate struct {
 
 func (x *LocalUpdate) Reset() {
 	*x = LocalUpdate{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[60]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4006,7 +4139,7 @@ func (x *LocalUpdate) String() string {
 func (*LocalUpdate) ProtoMessage() {}
 
 func (x *LocalUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[60]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4019,7 +4152,7 @@ func (x *LocalUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalUpdate.ProtoReflect.Descriptor instead.
 func (*LocalUpdate) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{60}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *LocalUpdate) GetFeature() string {
@@ -4060,7 +4193,7 @@ type LocalDNS struct {
 
 func (x *LocalDNS) Reset() {
 	*x = LocalDNS{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[61]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4072,7 +4205,7 @@ func (x *LocalDNS) String() string {
 func (*LocalDNS) ProtoMessage() {}
 
 func (x *LocalDNS) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[61]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4085,7 +4218,7 @@ func (x *LocalDNS) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalDNS.ProtoReflect.Descriptor instead.
 func (*LocalDNS) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{61}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *LocalDNS) GetMode() string {
@@ -4152,7 +4285,7 @@ type GetIdentityRequest struct {
 
 func (x *GetIdentityRequest) Reset() {
 	*x = GetIdentityRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[62]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4164,7 +4297,7 @@ func (x *GetIdentityRequest) String() string {
 func (*GetIdentityRequest) ProtoMessage() {}
 
 func (x *GetIdentityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[62]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4177,7 +4310,7 @@ func (x *GetIdentityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIdentityRequest.ProtoReflect.Descriptor instead.
 func (*GetIdentityRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{62}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{65}
 }
 
 type GetIdentityResponse struct {
@@ -4199,7 +4332,7 @@ type GetIdentityResponse struct {
 
 func (x *GetIdentityResponse) Reset() {
 	*x = GetIdentityResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[63]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4211,7 +4344,7 @@ func (x *GetIdentityResponse) String() string {
 func (*GetIdentityResponse) ProtoMessage() {}
 
 func (x *GetIdentityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[63]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4224,7 +4357,7 @@ func (x *GetIdentityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIdentityResponse.ProtoReflect.Descriptor instead.
 func (*GetIdentityResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{63}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *GetIdentityResponse) GetDeviceId() string {
@@ -4304,7 +4437,7 @@ type Target struct {
 
 func (x *Target) Reset() {
 	*x = Target{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[64]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4316,7 +4449,7 @@ func (x *Target) String() string {
 func (*Target) ProtoMessage() {}
 
 func (x *Target) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[64]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4329,7 +4462,7 @@ func (x *Target) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Target.ProtoReflect.Descriptor instead.
 func (*Target) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{64}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *Target) GetBase() string {
@@ -4372,7 +4505,7 @@ type SignRequestHeaderRequest struct {
 
 func (x *SignRequestHeaderRequest) Reset() {
 	*x = SignRequestHeaderRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[65]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4384,7 +4517,7 @@ func (x *SignRequestHeaderRequest) String() string {
 func (*SignRequestHeaderRequest) ProtoMessage() {}
 
 func (x *SignRequestHeaderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[65]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4397,7 +4530,7 @@ func (x *SignRequestHeaderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRequestHeaderRequest.ProtoReflect.Descriptor instead.
 func (*SignRequestHeaderRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{65}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *SignRequestHeaderRequest) GetMethod() string {
@@ -4437,7 +4570,7 @@ type SignRequestHeaderResponse struct {
 
 func (x *SignRequestHeaderResponse) Reset() {
 	*x = SignRequestHeaderResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[66]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4449,7 +4582,7 @@ func (x *SignRequestHeaderResponse) String() string {
 func (*SignRequestHeaderResponse) ProtoMessage() {}
 
 func (x *SignRequestHeaderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[66]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4462,7 +4595,7 @@ func (x *SignRequestHeaderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRequestHeaderResponse.ProtoReflect.Descriptor instead.
 func (*SignRequestHeaderResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{66}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *SignRequestHeaderResponse) GetHeader() string {
@@ -4483,7 +4616,7 @@ type SignRequest struct {
 
 func (x *SignRequest) Reset() {
 	*x = SignRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[67]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4495,7 +4628,7 @@ func (x *SignRequest) String() string {
 func (*SignRequest) ProtoMessage() {}
 
 func (x *SignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[67]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4508,7 +4641,7 @@ func (x *SignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRequest.ProtoReflect.Descriptor instead.
 func (*SignRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{67}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *SignRequest) GetPurpose() string {
@@ -4541,7 +4674,7 @@ type SignResponse struct {
 
 func (x *SignResponse) Reset() {
 	*x = SignResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[68]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4553,7 +4686,7 @@ func (x *SignResponse) String() string {
 func (*SignResponse) ProtoMessage() {}
 
 func (x *SignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[68]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4566,7 +4699,7 @@ func (x *SignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignResponse.ProtoReflect.Descriptor instead.
 func (*SignResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{68}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *SignResponse) GetSigned() *v11.Signed {
@@ -4599,7 +4732,7 @@ type StartOnboardRequest struct {
 
 func (x *StartOnboardRequest) Reset() {
 	*x = StartOnboardRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[69]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4611,7 +4744,7 @@ func (x *StartOnboardRequest) String() string {
 func (*StartOnboardRequest) ProtoMessage() {}
 
 func (x *StartOnboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[69]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4624,7 +4757,7 @@ func (x *StartOnboardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOnboardRequest.ProtoReflect.Descriptor instead.
 func (*StartOnboardRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{69}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *StartOnboardRequest) GetInput() string {
@@ -4713,7 +4846,7 @@ type StartOnboardResponse struct {
 
 func (x *StartOnboardResponse) Reset() {
 	*x = StartOnboardResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[70]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4725,7 +4858,7 @@ func (x *StartOnboardResponse) String() string {
 func (*StartOnboardResponse) ProtoMessage() {}
 
 func (x *StartOnboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[70]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4738,7 +4871,7 @@ func (x *StartOnboardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOnboardResponse.ProtoReflect.Descriptor instead.
 func (*StartOnboardResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{70}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *StartOnboardResponse) GetSession() string {
@@ -4758,7 +4891,7 @@ type OnboardChoice struct {
 
 func (x *OnboardChoice) Reset() {
 	*x = OnboardChoice{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[71]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4770,7 +4903,7 @@ func (x *OnboardChoice) String() string {
 func (*OnboardChoice) ProtoMessage() {}
 
 func (x *OnboardChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[71]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4783,7 +4916,7 @@ func (x *OnboardChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OnboardChoice.ProtoReflect.Descriptor instead.
 func (*OnboardChoice) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{71}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *OnboardChoice) GetValue() string {
@@ -4816,7 +4949,7 @@ type OnboardQuestion struct {
 
 func (x *OnboardQuestion) Reset() {
 	*x = OnboardQuestion{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[72]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4828,7 +4961,7 @@ func (x *OnboardQuestion) String() string {
 func (*OnboardQuestion) ProtoMessage() {}
 
 func (x *OnboardQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[72]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4841,7 +4974,7 @@ func (x *OnboardQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OnboardQuestion.ProtoReflect.Descriptor instead.
 func (*OnboardQuestion) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{72}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *OnboardQuestion) GetId() uint64 {
@@ -4906,7 +5039,7 @@ type OnboardNotice struct {
 
 func (x *OnboardNotice) Reset() {
 	*x = OnboardNotice{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[73]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4918,7 +5051,7 @@ func (x *OnboardNotice) String() string {
 func (*OnboardNotice) ProtoMessage() {}
 
 func (x *OnboardNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[73]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4931,7 +5064,7 @@ func (x *OnboardNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OnboardNotice.ProtoReflect.Descriptor instead.
 func (*OnboardNotice) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{73}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *OnboardNotice) GetSeq() uint64 {
@@ -4979,7 +5112,7 @@ type WatchOnboardRequest struct {
 
 func (x *WatchOnboardRequest) Reset() {
 	*x = WatchOnboardRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[74]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4991,7 +5124,7 @@ func (x *WatchOnboardRequest) String() string {
 func (*WatchOnboardRequest) ProtoMessage() {}
 
 func (x *WatchOnboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[74]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5004,7 +5137,7 @@ func (x *WatchOnboardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchOnboardRequest.ProtoReflect.Descriptor instead.
 func (*WatchOnboardRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{74}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *WatchOnboardRequest) GetSession() string {
@@ -5038,7 +5171,7 @@ type WatchOnboardResponse struct {
 
 func (x *WatchOnboardResponse) Reset() {
 	*x = WatchOnboardResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[75]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5050,7 +5183,7 @@ func (x *WatchOnboardResponse) String() string {
 func (*WatchOnboardResponse) ProtoMessage() {}
 
 func (x *WatchOnboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[75]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5063,7 +5196,7 @@ func (x *WatchOnboardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchOnboardResponse.ProtoReflect.Descriptor instead.
 func (*WatchOnboardResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{75}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *WatchOnboardResponse) GetSeq() uint64 {
@@ -5140,7 +5273,7 @@ type AnswerOnboardRequest struct {
 
 func (x *AnswerOnboardRequest) Reset() {
 	*x = AnswerOnboardRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[76]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5152,7 +5285,7 @@ func (x *AnswerOnboardRequest) String() string {
 func (*AnswerOnboardRequest) ProtoMessage() {}
 
 func (x *AnswerOnboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[76]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5165,7 +5298,7 @@ func (x *AnswerOnboardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerOnboardRequest.ProtoReflect.Descriptor instead.
 func (*AnswerOnboardRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{76}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *AnswerOnboardRequest) GetSession() string {
@@ -5197,7 +5330,7 @@ type AnswerOnboardResponse struct {
 
 func (x *AnswerOnboardResponse) Reset() {
 	*x = AnswerOnboardResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[77]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5209,7 +5342,7 @@ func (x *AnswerOnboardResponse) String() string {
 func (*AnswerOnboardResponse) ProtoMessage() {}
 
 func (x *AnswerOnboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[77]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5222,7 +5355,7 @@ func (x *AnswerOnboardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerOnboardResponse.ProtoReflect.Descriptor instead.
 func (*AnswerOnboardResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{77}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{80}
 }
 
 type CancelOnboardRequest struct {
@@ -5234,7 +5367,7 @@ type CancelOnboardRequest struct {
 
 func (x *CancelOnboardRequest) Reset() {
 	*x = CancelOnboardRequest{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[78]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5246,7 +5379,7 @@ func (x *CancelOnboardRequest) String() string {
 func (*CancelOnboardRequest) ProtoMessage() {}
 
 func (x *CancelOnboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[78]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5259,7 +5392,7 @@ func (x *CancelOnboardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelOnboardRequest.ProtoReflect.Descriptor instead.
 func (*CancelOnboardRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{78}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *CancelOnboardRequest) GetSession() string {
@@ -5277,7 +5410,7 @@ type CancelOnboardResponse struct {
 
 func (x *CancelOnboardResponse) Reset() {
 	*x = CancelOnboardResponse{}
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[79]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5289,7 +5422,7 @@ func (x *CancelOnboardResponse) String() string {
 func (*CancelOnboardResponse) ProtoMessage() {}
 
 func (x *CancelOnboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_local_v1_local_proto_msgTypes[79]
+	mi := &file_magrathea_local_v1_local_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5302,7 +5435,7 @@ func (x *CancelOnboardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelOnboardResponse.ProtoReflect.Descriptor instead.
 func (*CancelOnboardResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{79}
+	return file_magrathea_local_v1_local_proto_rawDescGZIP(), []int{82}
 }
 
 var File_magrathea_local_v1_local_proto protoreflect.FileDescriptor
@@ -5469,7 +5602,14 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x0flocked_settings\x18\v \x01(\v2!.magrathea.sign.v1.LockedSettingsR\x0elockedSettings\x12?\n" +
 	"\treporting\x18\f \x01(\v2!.magrathea.sign.v1.ReportingGrantR\treporting\x12\x1f\n" +
 	"\vnarrowed_ms\x18\r \x01(\x03R\n" +
-	"narrowedMs\"\x13\n" +
+	"narrowedMs\"\x18\n" +
+	"\x16ListSentReportsRequest\"S\n" +
+	"\x17ListSentReportsResponse\x128\n" +
+	"\areports\x18\x01 \x03(\v2\x1e.magrathea.local.v1.SentReportR\areports\"^\n" +
+	"\n" +
+	"SentReport\x12\x17\n" +
+	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x127\n" +
+	"\x06report\x18\x02 \x01(\v2\x1f.magrathea.sign.v1.DeviceReportR\x06report\"\x13\n" +
 	"\x11ListGrantsRequest\"L\n" +
 	"\x12ListGrantsResponse\x126\n" +
 	"\x06grants\x18\x01 \x03(\v2\x1e.magrathea.local.v1.LocalGrantR\x06grants\"^\n" +
@@ -5727,7 +5867,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x15AnswerOnboardResponse\"0\n" +
 	"\x14CancelOnboardRequest\x12\x18\n" +
 	"\asession\x18\x01 \x01(\tR\asession\"\x17\n" +
-	"\x15CancelOnboardResponse2\xd7\x17\n" +
+	"\x15CancelOnboardResponse2\xc3\x18\n" +
 	"\x11LocalAgentService\x12^\n" +
 	"\vGetIdentity\x12&.magrathea.local.v1.GetIdentityRequest\x1a'.magrathea.local.v1.GetIdentityResponse\x12p\n" +
 	"\x11SignRequestHeader\x12,.magrathea.local.v1.SignRequestHeaderRequest\x1a-.magrathea.local.v1.SignRequestHeaderResponse\x12I\n" +
@@ -5744,7 +5884,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\n" +
 	"ListGrants\x12%.magrathea.local.v1.ListGrantsRequest\x1a&.magrathea.local.v1.ListGrantsResponse\x12U\n" +
 	"\bSetGrant\x12#.magrathea.local.v1.SetGrantRequest\x1a$.magrathea.local.v1.SetGrantResponse\x12U\n" +
-	"\bEndDebug\x12#.magrathea.local.v1.EndDebugRequest\x1a$.magrathea.local.v1.EndDebugResponse\x12a\n" +
+	"\bEndDebug\x12#.magrathea.local.v1.EndDebugRequest\x1a$.magrathea.local.v1.EndDebugResponse\x12j\n" +
+	"\x0fListSentReports\x12*.magrathea.local.v1.ListSentReportsRequest\x1a+.magrathea.local.v1.ListSentReportsResponse\x12a\n" +
 	"\fSetConnected\x12'.magrathea.local.v1.SetConnectedRequest\x1a(.magrathea.local.v1.SetConnectedResponse\x12O\n" +
 	"\x06Forget\x12!.magrathea.local.v1.ForgetRequest\x1a\".magrathea.local.v1.ForgetResponse\x12a\n" +
 	"\fStartOnboard\x12'.magrathea.local.v1.StartOnboardRequest\x1a(.magrathea.local.v1.StartOnboardResponse\x12a\n" +
@@ -5774,7 +5915,7 @@ func file_magrathea_local_v1_local_proto_rawDescGZIP() []byte {
 	return file_magrathea_local_v1_local_proto_rawDescData
 }
 
-var file_magrathea_local_v1_local_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
+var file_magrathea_local_v1_local_proto_msgTypes = make([]protoimpl.MessageInfo, 84)
 var file_magrathea_local_v1_local_proto_goTypes = []any{
 	(*ListServicesRequest)(nil),       // 0: magrathea.local.v1.ListServicesRequest
 	(*ListServicesResponse)(nil),      // 1: magrathea.local.v1.ListServicesResponse
@@ -5806,64 +5947,68 @@ var file_magrathea_local_v1_local_proto_goTypes = []any{
 	(*GetDebugRequest)(nil),           // 27: magrathea.local.v1.GetDebugRequest
 	(*GetDebugResponse)(nil),          // 28: magrathea.local.v1.GetDebugResponse
 	(*LocalGrant)(nil),                // 29: magrathea.local.v1.LocalGrant
-	(*ListGrantsRequest)(nil),         // 30: magrathea.local.v1.ListGrantsRequest
-	(*ListGrantsResponse)(nil),        // 31: magrathea.local.v1.ListGrantsResponse
-	(*SetGrantRequest)(nil),           // 32: magrathea.local.v1.SetGrantRequest
-	(*SetGrantResponse)(nil),          // 33: magrathea.local.v1.SetGrantResponse
-	(*EndDebugRequest)(nil),           // 34: magrathea.local.v1.EndDebugRequest
-	(*EndDebugResponse)(nil),          // 35: magrathea.local.v1.EndDebugResponse
-	(*LocalDebugQuery)(nil),           // 36: magrathea.local.v1.LocalDebugQuery
-	(*GetSettingsRequest)(nil),        // 37: magrathea.local.v1.GetSettingsRequest
-	(*LocalSetting)(nil),              // 38: magrathea.local.v1.LocalSetting
-	(*GetSettingsResponse)(nil),       // 39: magrathea.local.v1.GetSettingsResponse
-	(*SetOverrideRequest)(nil),        // 40: magrathea.local.v1.SetOverrideRequest
-	(*SetOverrideResponse)(nil),       // 41: magrathea.local.v1.SetOverrideResponse
-	(*SetAdvancedResponse)(nil),       // 42: magrathea.local.v1.SetAdvancedResponse
-	(*SetAdvancedRequest)(nil),        // 43: magrathea.local.v1.SetAdvancedRequest
-	(*SetExitRequest)(nil),            // 44: magrathea.local.v1.SetExitRequest
-	(*SetExitResponse)(nil),           // 45: magrathea.local.v1.SetExitResponse
-	(*CloseTunnelRequest)(nil),        // 46: magrathea.local.v1.CloseTunnelRequest
-	(*CloseTunnelResponse)(nil),       // 47: magrathea.local.v1.CloseTunnelResponse
-	(*LocalExit)(nil),                 // 48: magrathea.local.v1.LocalExit
-	(*GetStatusRequest)(nil),          // 49: magrathea.local.v1.GetStatusRequest
-	(*LocalCertificate)(nil),          // 50: magrathea.local.v1.LocalCertificate
-	(*LocalTunnel)(nil),               // 51: magrathea.local.v1.LocalTunnel
-	(*GetStatusResponse)(nil),         // 52: magrathea.local.v1.GetStatusResponse
-	(*LocalConnect)(nil),              // 53: magrathea.local.v1.LocalConnect
-	(*SetConnectedRequest)(nil),       // 54: magrathea.local.v1.SetConnectedRequest
-	(*SetConnectedResponse)(nil),      // 55: magrathea.local.v1.SetConnectedResponse
-	(*ForgetRequest)(nil),             // 56: magrathea.local.v1.ForgetRequest
-	(*ForgetResponse)(nil),            // 57: magrathea.local.v1.ForgetResponse
-	(*WatchStatusRequest)(nil),        // 58: magrathea.local.v1.WatchStatusRequest
-	(*WatchStatusResponse)(nil),       // 59: magrathea.local.v1.WatchStatusResponse
-	(*LocalUpdate)(nil),               // 60: magrathea.local.v1.LocalUpdate
-	(*LocalDNS)(nil),                  // 61: magrathea.local.v1.LocalDNS
-	(*GetIdentityRequest)(nil),        // 62: magrathea.local.v1.GetIdentityRequest
-	(*GetIdentityResponse)(nil),       // 63: magrathea.local.v1.GetIdentityResponse
-	(*Target)(nil),                    // 64: magrathea.local.v1.Target
-	(*SignRequestHeaderRequest)(nil),  // 65: magrathea.local.v1.SignRequestHeaderRequest
-	(*SignRequestHeaderResponse)(nil), // 66: magrathea.local.v1.SignRequestHeaderResponse
-	(*SignRequest)(nil),               // 67: magrathea.local.v1.SignRequest
-	(*SignResponse)(nil),              // 68: magrathea.local.v1.SignResponse
-	(*StartOnboardRequest)(nil),       // 69: magrathea.local.v1.StartOnboardRequest
-	(*StartOnboardResponse)(nil),      // 70: magrathea.local.v1.StartOnboardResponse
-	(*OnboardChoice)(nil),             // 71: magrathea.local.v1.OnboardChoice
-	(*OnboardQuestion)(nil),           // 72: magrathea.local.v1.OnboardQuestion
-	(*OnboardNotice)(nil),             // 73: magrathea.local.v1.OnboardNotice
-	(*WatchOnboardRequest)(nil),       // 74: magrathea.local.v1.WatchOnboardRequest
-	(*WatchOnboardResponse)(nil),      // 75: magrathea.local.v1.WatchOnboardResponse
-	(*AnswerOnboardRequest)(nil),      // 76: magrathea.local.v1.AnswerOnboardRequest
-	(*AnswerOnboardResponse)(nil),     // 77: magrathea.local.v1.AnswerOnboardResponse
-	(*CancelOnboardRequest)(nil),      // 78: magrathea.local.v1.CancelOnboardRequest
-	(*CancelOnboardResponse)(nil),     // 79: magrathea.local.v1.CancelOnboardResponse
-	nil,                               // 80: magrathea.local.v1.PublishServiceRequest.BackendsEntry
-	(*v1.Document)(nil),               // 81: magrathea.api.v1.Document
-	(*v11.DebugGrant)(nil),            // 82: magrathea.sign.v1.DebugGrant
-	(*v11.Carrier)(nil),               // 83: magrathea.sign.v1.Carrier
-	(*v11.LockedSettings)(nil),        // 84: magrathea.sign.v1.LockedSettings
-	(*v11.ReportingGrant)(nil),        // 85: magrathea.sign.v1.ReportingGrant
-	(*v1.RouteOverlap)(nil),           // 86: magrathea.api.v1.RouteOverlap
-	(*v11.Signed)(nil),                // 87: magrathea.sign.v1.Signed
+	(*ListSentReportsRequest)(nil),    // 30: magrathea.local.v1.ListSentReportsRequest
+	(*ListSentReportsResponse)(nil),   // 31: magrathea.local.v1.ListSentReportsResponse
+	(*SentReport)(nil),                // 32: magrathea.local.v1.SentReport
+	(*ListGrantsRequest)(nil),         // 33: magrathea.local.v1.ListGrantsRequest
+	(*ListGrantsResponse)(nil),        // 34: magrathea.local.v1.ListGrantsResponse
+	(*SetGrantRequest)(nil),           // 35: magrathea.local.v1.SetGrantRequest
+	(*SetGrantResponse)(nil),          // 36: magrathea.local.v1.SetGrantResponse
+	(*EndDebugRequest)(nil),           // 37: magrathea.local.v1.EndDebugRequest
+	(*EndDebugResponse)(nil),          // 38: magrathea.local.v1.EndDebugResponse
+	(*LocalDebugQuery)(nil),           // 39: magrathea.local.v1.LocalDebugQuery
+	(*GetSettingsRequest)(nil),        // 40: magrathea.local.v1.GetSettingsRequest
+	(*LocalSetting)(nil),              // 41: magrathea.local.v1.LocalSetting
+	(*GetSettingsResponse)(nil),       // 42: magrathea.local.v1.GetSettingsResponse
+	(*SetOverrideRequest)(nil),        // 43: magrathea.local.v1.SetOverrideRequest
+	(*SetOverrideResponse)(nil),       // 44: magrathea.local.v1.SetOverrideResponse
+	(*SetAdvancedResponse)(nil),       // 45: magrathea.local.v1.SetAdvancedResponse
+	(*SetAdvancedRequest)(nil),        // 46: magrathea.local.v1.SetAdvancedRequest
+	(*SetExitRequest)(nil),            // 47: magrathea.local.v1.SetExitRequest
+	(*SetExitResponse)(nil),           // 48: magrathea.local.v1.SetExitResponse
+	(*CloseTunnelRequest)(nil),        // 49: magrathea.local.v1.CloseTunnelRequest
+	(*CloseTunnelResponse)(nil),       // 50: magrathea.local.v1.CloseTunnelResponse
+	(*LocalExit)(nil),                 // 51: magrathea.local.v1.LocalExit
+	(*GetStatusRequest)(nil),          // 52: magrathea.local.v1.GetStatusRequest
+	(*LocalCertificate)(nil),          // 53: magrathea.local.v1.LocalCertificate
+	(*LocalTunnel)(nil),               // 54: magrathea.local.v1.LocalTunnel
+	(*GetStatusResponse)(nil),         // 55: magrathea.local.v1.GetStatusResponse
+	(*LocalConnect)(nil),              // 56: magrathea.local.v1.LocalConnect
+	(*SetConnectedRequest)(nil),       // 57: magrathea.local.v1.SetConnectedRequest
+	(*SetConnectedResponse)(nil),      // 58: magrathea.local.v1.SetConnectedResponse
+	(*ForgetRequest)(nil),             // 59: magrathea.local.v1.ForgetRequest
+	(*ForgetResponse)(nil),            // 60: magrathea.local.v1.ForgetResponse
+	(*WatchStatusRequest)(nil),        // 61: magrathea.local.v1.WatchStatusRequest
+	(*WatchStatusResponse)(nil),       // 62: magrathea.local.v1.WatchStatusResponse
+	(*LocalUpdate)(nil),               // 63: magrathea.local.v1.LocalUpdate
+	(*LocalDNS)(nil),                  // 64: magrathea.local.v1.LocalDNS
+	(*GetIdentityRequest)(nil),        // 65: magrathea.local.v1.GetIdentityRequest
+	(*GetIdentityResponse)(nil),       // 66: magrathea.local.v1.GetIdentityResponse
+	(*Target)(nil),                    // 67: magrathea.local.v1.Target
+	(*SignRequestHeaderRequest)(nil),  // 68: magrathea.local.v1.SignRequestHeaderRequest
+	(*SignRequestHeaderResponse)(nil), // 69: magrathea.local.v1.SignRequestHeaderResponse
+	(*SignRequest)(nil),               // 70: magrathea.local.v1.SignRequest
+	(*SignResponse)(nil),              // 71: magrathea.local.v1.SignResponse
+	(*StartOnboardRequest)(nil),       // 72: magrathea.local.v1.StartOnboardRequest
+	(*StartOnboardResponse)(nil),      // 73: magrathea.local.v1.StartOnboardResponse
+	(*OnboardChoice)(nil),             // 74: magrathea.local.v1.OnboardChoice
+	(*OnboardQuestion)(nil),           // 75: magrathea.local.v1.OnboardQuestion
+	(*OnboardNotice)(nil),             // 76: magrathea.local.v1.OnboardNotice
+	(*WatchOnboardRequest)(nil),       // 77: magrathea.local.v1.WatchOnboardRequest
+	(*WatchOnboardResponse)(nil),      // 78: magrathea.local.v1.WatchOnboardResponse
+	(*AnswerOnboardRequest)(nil),      // 79: magrathea.local.v1.AnswerOnboardRequest
+	(*AnswerOnboardResponse)(nil),     // 80: magrathea.local.v1.AnswerOnboardResponse
+	(*CancelOnboardRequest)(nil),      // 81: magrathea.local.v1.CancelOnboardRequest
+	(*CancelOnboardResponse)(nil),     // 82: magrathea.local.v1.CancelOnboardResponse
+	nil,                               // 83: magrathea.local.v1.PublishServiceRequest.BackendsEntry
+	(*v1.Document)(nil),               // 84: magrathea.api.v1.Document
+	(*v11.DebugGrant)(nil),            // 85: magrathea.sign.v1.DebugGrant
+	(*v11.Carrier)(nil),               // 86: magrathea.sign.v1.Carrier
+	(*v11.LockedSettings)(nil),        // 87: magrathea.sign.v1.LockedSettings
+	(*v11.ReportingGrant)(nil),        // 88: magrathea.sign.v1.ReportingGrant
+	(*v11.DeviceReport)(nil),          // 89: magrathea.sign.v1.DeviceReport
+	(*v1.RouteOverlap)(nil),           // 90: magrathea.api.v1.RouteOverlap
+	(*v11.Signed)(nil),                // 91: magrathea.sign.v1.Signed
 }
 var file_magrathea_local_v1_local_proto_depIdxs = []int32{
 	5,  // 0: magrathea.local.v1.ListServicesResponse.services:type_name -> magrathea.local.v1.LocalService
@@ -5871,104 +6016,108 @@ var file_magrathea_local_v1_local_proto_depIdxs = []int32{
 	2,  // 2: magrathea.local.v1.ListServicesResponse.published:type_name -> magrathea.local.v1.PublishedService
 	4,  // 3: magrathea.local.v1.ServiceAllow.ports:type_name -> magrathea.local.v1.PortRange
 	6,  // 4: magrathea.local.v1.LocalService.ports:type_name -> magrathea.local.v1.LocalServicePort
-	80, // 5: magrathea.local.v1.PublishServiceRequest.backends:type_name -> magrathea.local.v1.PublishServiceRequest.BackendsEntry
+	83, // 5: magrathea.local.v1.PublishServiceRequest.backends:type_name -> magrathea.local.v1.PublishServiceRequest.BackendsEntry
 	3,  // 6: magrathea.local.v1.SetServiceAllowRequest.allow:type_name -> magrathea.local.v1.ServiceAllow
-	81, // 7: magrathea.local.v1.CheckAttachmentRequest.document:type_name -> magrathea.api.v1.Document
+	84, // 7: magrathea.local.v1.CheckAttachmentRequest.document:type_name -> magrathea.api.v1.Document
 	28, // 8: magrathea.local.v1.SetDebugResponse.debug:type_name -> magrathea.local.v1.GetDebugResponse
-	36, // 9: magrathea.local.v1.GetDebugResponse.queries:type_name -> magrathea.local.v1.LocalDebugQuery
+	39, // 9: magrathea.local.v1.GetDebugResponse.queries:type_name -> magrathea.local.v1.LocalDebugQuery
 	29, // 10: magrathea.local.v1.GetDebugResponse.grant:type_name -> magrathea.local.v1.LocalGrant
-	82, // 11: magrathea.local.v1.LocalGrant.limits:type_name -> magrathea.sign.v1.DebugGrant
-	83, // 12: magrathea.local.v1.LocalGrant.carrier:type_name -> magrathea.sign.v1.Carrier
-	84, // 13: magrathea.local.v1.LocalGrant.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
-	85, // 14: magrathea.local.v1.LocalGrant.reporting:type_name -> magrathea.sign.v1.ReportingGrant
-	29, // 15: magrathea.local.v1.ListGrantsResponse.grants:type_name -> magrathea.local.v1.LocalGrant
-	28, // 16: magrathea.local.v1.SetGrantResponse.debug:type_name -> magrathea.local.v1.GetDebugResponse
-	28, // 17: magrathea.local.v1.EndDebugResponse.debug:type_name -> magrathea.local.v1.GetDebugResponse
-	38, // 18: magrathea.local.v1.GetSettingsResponse.settings:type_name -> magrathea.local.v1.LocalSetting
-	39, // 19: magrathea.local.v1.SetOverrideResponse.settings:type_name -> magrathea.local.v1.GetSettingsResponse
-	39, // 20: magrathea.local.v1.SetAdvancedResponse.settings:type_name -> magrathea.local.v1.GetSettingsResponse
-	48, // 21: magrathea.local.v1.SetExitResponse.exit:type_name -> magrathea.local.v1.LocalExit
-	50, // 22: magrathea.local.v1.GetStatusResponse.certificates:type_name -> magrathea.local.v1.LocalCertificate
-	51, // 23: magrathea.local.v1.GetStatusResponse.tunnels:type_name -> magrathea.local.v1.LocalTunnel
-	61, // 24: magrathea.local.v1.GetStatusResponse.dns:type_name -> magrathea.local.v1.LocalDNS
-	48, // 25: magrathea.local.v1.GetStatusResponse.exit:type_name -> magrathea.local.v1.LocalExit
-	60, // 26: magrathea.local.v1.GetStatusResponse.updates:type_name -> magrathea.local.v1.LocalUpdate
-	86, // 27: magrathea.local.v1.GetStatusResponse.route_overlaps:type_name -> magrathea.api.v1.RouteOverlap
-	53, // 28: magrathea.local.v1.GetStatusResponse.connects:type_name -> magrathea.local.v1.LocalConnect
-	52, // 29: magrathea.local.v1.WatchStatusResponse.status:type_name -> magrathea.local.v1.GetStatusResponse
-	64, // 30: magrathea.local.v1.GetIdentityResponse.targets:type_name -> magrathea.local.v1.Target
-	87, // 31: magrathea.local.v1.SignRequest.session:type_name -> magrathea.sign.v1.Signed
-	87, // 32: magrathea.local.v1.SignResponse.signed:type_name -> magrathea.sign.v1.Signed
-	71, // 33: magrathea.local.v1.OnboardQuestion.choices:type_name -> magrathea.local.v1.OnboardChoice
-	72, // 34: magrathea.local.v1.WatchOnboardResponse.question:type_name -> magrathea.local.v1.OnboardQuestion
-	73, // 35: magrathea.local.v1.WatchOnboardResponse.notices:type_name -> magrathea.local.v1.OnboardNotice
-	62, // 36: magrathea.local.v1.LocalAgentService.GetIdentity:input_type -> magrathea.local.v1.GetIdentityRequest
-	65, // 37: magrathea.local.v1.LocalAgentService.SignRequestHeader:input_type -> magrathea.local.v1.SignRequestHeaderRequest
-	67, // 38: magrathea.local.v1.LocalAgentService.Sign:input_type -> magrathea.local.v1.SignRequest
-	49, // 39: magrathea.local.v1.LocalAgentService.GetStatus:input_type -> magrathea.local.v1.GetStatusRequest
-	58, // 40: magrathea.local.v1.LocalAgentService.WatchStatus:input_type -> magrathea.local.v1.WatchStatusRequest
-	44, // 41: magrathea.local.v1.LocalAgentService.SetExit:input_type -> magrathea.local.v1.SetExitRequest
-	46, // 42: magrathea.local.v1.LocalAgentService.CloseTunnel:input_type -> magrathea.local.v1.CloseTunnelRequest
-	37, // 43: magrathea.local.v1.LocalAgentService.GetSettings:input_type -> magrathea.local.v1.GetSettingsRequest
-	40, // 44: magrathea.local.v1.LocalAgentService.SetOverride:input_type -> magrathea.local.v1.SetOverrideRequest
-	43, // 45: magrathea.local.v1.LocalAgentService.SetAdvanced:input_type -> magrathea.local.v1.SetAdvancedRequest
-	25, // 46: magrathea.local.v1.LocalAgentService.SetDebug:input_type -> magrathea.local.v1.SetDebugRequest
-	27, // 47: magrathea.local.v1.LocalAgentService.GetDebug:input_type -> magrathea.local.v1.GetDebugRequest
-	30, // 48: magrathea.local.v1.LocalAgentService.ListGrants:input_type -> magrathea.local.v1.ListGrantsRequest
-	32, // 49: magrathea.local.v1.LocalAgentService.SetGrant:input_type -> magrathea.local.v1.SetGrantRequest
-	34, // 50: magrathea.local.v1.LocalAgentService.EndDebug:input_type -> magrathea.local.v1.EndDebugRequest
-	54, // 51: magrathea.local.v1.LocalAgentService.SetConnected:input_type -> magrathea.local.v1.SetConnectedRequest
-	56, // 52: magrathea.local.v1.LocalAgentService.Forget:input_type -> magrathea.local.v1.ForgetRequest
-	69, // 53: magrathea.local.v1.LocalAgentService.StartOnboard:input_type -> magrathea.local.v1.StartOnboardRequest
-	74, // 54: magrathea.local.v1.LocalAgentService.WatchOnboard:input_type -> magrathea.local.v1.WatchOnboardRequest
-	76, // 55: magrathea.local.v1.LocalAgentService.AnswerOnboard:input_type -> magrathea.local.v1.AnswerOnboardRequest
-	78, // 56: magrathea.local.v1.LocalAgentService.CancelOnboard:input_type -> magrathea.local.v1.CancelOnboardRequest
-	23, // 57: magrathea.local.v1.LocalAgentService.GetCredentialKey:input_type -> magrathea.local.v1.GetCredentialKeyRequest
-	0,  // 58: magrathea.local.v1.LocalAgentService.ListServices:input_type -> magrathea.local.v1.ListServicesRequest
-	7,  // 59: magrathea.local.v1.LocalAgentService.SetServiceBackend:input_type -> magrathea.local.v1.SetServiceBackendRequest
-	9,  // 60: magrathea.local.v1.LocalAgentService.PublishService:input_type -> magrathea.local.v1.PublishServiceRequest
-	19, // 61: magrathea.local.v1.LocalAgentService.RemoveService:input_type -> magrathea.local.v1.RemoveServiceRequest
-	11, // 62: magrathea.local.v1.LocalAgentService.StopService:input_type -> magrathea.local.v1.StopServiceRequest
-	13, // 63: magrathea.local.v1.LocalAgentService.StopAllServices:input_type -> magrathea.local.v1.StopAllServicesRequest
-	15, // 64: magrathea.local.v1.LocalAgentService.StartService:input_type -> magrathea.local.v1.StartServiceRequest
-	17, // 65: magrathea.local.v1.LocalAgentService.SetServiceAllow:input_type -> magrathea.local.v1.SetServiceAllowRequest
-	21, // 66: magrathea.local.v1.LocalAgentService.CheckAttachment:input_type -> magrathea.local.v1.CheckAttachmentRequest
-	63, // 67: magrathea.local.v1.LocalAgentService.GetIdentity:output_type -> magrathea.local.v1.GetIdentityResponse
-	66, // 68: magrathea.local.v1.LocalAgentService.SignRequestHeader:output_type -> magrathea.local.v1.SignRequestHeaderResponse
-	68, // 69: magrathea.local.v1.LocalAgentService.Sign:output_type -> magrathea.local.v1.SignResponse
-	52, // 70: magrathea.local.v1.LocalAgentService.GetStatus:output_type -> magrathea.local.v1.GetStatusResponse
-	59, // 71: magrathea.local.v1.LocalAgentService.WatchStatus:output_type -> magrathea.local.v1.WatchStatusResponse
-	45, // 72: magrathea.local.v1.LocalAgentService.SetExit:output_type -> magrathea.local.v1.SetExitResponse
-	47, // 73: magrathea.local.v1.LocalAgentService.CloseTunnel:output_type -> magrathea.local.v1.CloseTunnelResponse
-	39, // 74: magrathea.local.v1.LocalAgentService.GetSettings:output_type -> magrathea.local.v1.GetSettingsResponse
-	41, // 75: magrathea.local.v1.LocalAgentService.SetOverride:output_type -> magrathea.local.v1.SetOverrideResponse
-	42, // 76: magrathea.local.v1.LocalAgentService.SetAdvanced:output_type -> magrathea.local.v1.SetAdvancedResponse
-	26, // 77: magrathea.local.v1.LocalAgentService.SetDebug:output_type -> magrathea.local.v1.SetDebugResponse
-	28, // 78: magrathea.local.v1.LocalAgentService.GetDebug:output_type -> magrathea.local.v1.GetDebugResponse
-	31, // 79: magrathea.local.v1.LocalAgentService.ListGrants:output_type -> magrathea.local.v1.ListGrantsResponse
-	33, // 80: magrathea.local.v1.LocalAgentService.SetGrant:output_type -> magrathea.local.v1.SetGrantResponse
-	35, // 81: magrathea.local.v1.LocalAgentService.EndDebug:output_type -> magrathea.local.v1.EndDebugResponse
-	55, // 82: magrathea.local.v1.LocalAgentService.SetConnected:output_type -> magrathea.local.v1.SetConnectedResponse
-	57, // 83: magrathea.local.v1.LocalAgentService.Forget:output_type -> magrathea.local.v1.ForgetResponse
-	70, // 84: magrathea.local.v1.LocalAgentService.StartOnboard:output_type -> magrathea.local.v1.StartOnboardResponse
-	75, // 85: magrathea.local.v1.LocalAgentService.WatchOnboard:output_type -> magrathea.local.v1.WatchOnboardResponse
-	77, // 86: magrathea.local.v1.LocalAgentService.AnswerOnboard:output_type -> magrathea.local.v1.AnswerOnboardResponse
-	79, // 87: magrathea.local.v1.LocalAgentService.CancelOnboard:output_type -> magrathea.local.v1.CancelOnboardResponse
-	24, // 88: magrathea.local.v1.LocalAgentService.GetCredentialKey:output_type -> magrathea.local.v1.GetCredentialKeyResponse
-	1,  // 89: magrathea.local.v1.LocalAgentService.ListServices:output_type -> magrathea.local.v1.ListServicesResponse
-	8,  // 90: magrathea.local.v1.LocalAgentService.SetServiceBackend:output_type -> magrathea.local.v1.SetServiceBackendResponse
-	10, // 91: magrathea.local.v1.LocalAgentService.PublishService:output_type -> magrathea.local.v1.PublishServiceResponse
-	20, // 92: magrathea.local.v1.LocalAgentService.RemoveService:output_type -> magrathea.local.v1.RemoveServiceResponse
-	12, // 93: magrathea.local.v1.LocalAgentService.StopService:output_type -> magrathea.local.v1.StopServiceResponse
-	14, // 94: magrathea.local.v1.LocalAgentService.StopAllServices:output_type -> magrathea.local.v1.StopAllServicesResponse
-	16, // 95: magrathea.local.v1.LocalAgentService.StartService:output_type -> magrathea.local.v1.StartServiceResponse
-	18, // 96: magrathea.local.v1.LocalAgentService.SetServiceAllow:output_type -> magrathea.local.v1.SetServiceAllowResponse
-	22, // 97: magrathea.local.v1.LocalAgentService.CheckAttachment:output_type -> magrathea.local.v1.CheckAttachmentResponse
-	67, // [67:98] is the sub-list for method output_type
-	36, // [36:67] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	85, // 11: magrathea.local.v1.LocalGrant.limits:type_name -> magrathea.sign.v1.DebugGrant
+	86, // 12: magrathea.local.v1.LocalGrant.carrier:type_name -> magrathea.sign.v1.Carrier
+	87, // 13: magrathea.local.v1.LocalGrant.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
+	88, // 14: magrathea.local.v1.LocalGrant.reporting:type_name -> magrathea.sign.v1.ReportingGrant
+	32, // 15: magrathea.local.v1.ListSentReportsResponse.reports:type_name -> magrathea.local.v1.SentReport
+	89, // 16: magrathea.local.v1.SentReport.report:type_name -> magrathea.sign.v1.DeviceReport
+	29, // 17: magrathea.local.v1.ListGrantsResponse.grants:type_name -> magrathea.local.v1.LocalGrant
+	28, // 18: magrathea.local.v1.SetGrantResponse.debug:type_name -> magrathea.local.v1.GetDebugResponse
+	28, // 19: magrathea.local.v1.EndDebugResponse.debug:type_name -> magrathea.local.v1.GetDebugResponse
+	41, // 20: magrathea.local.v1.GetSettingsResponse.settings:type_name -> magrathea.local.v1.LocalSetting
+	42, // 21: magrathea.local.v1.SetOverrideResponse.settings:type_name -> magrathea.local.v1.GetSettingsResponse
+	42, // 22: magrathea.local.v1.SetAdvancedResponse.settings:type_name -> magrathea.local.v1.GetSettingsResponse
+	51, // 23: magrathea.local.v1.SetExitResponse.exit:type_name -> magrathea.local.v1.LocalExit
+	53, // 24: magrathea.local.v1.GetStatusResponse.certificates:type_name -> magrathea.local.v1.LocalCertificate
+	54, // 25: magrathea.local.v1.GetStatusResponse.tunnels:type_name -> magrathea.local.v1.LocalTunnel
+	64, // 26: magrathea.local.v1.GetStatusResponse.dns:type_name -> magrathea.local.v1.LocalDNS
+	51, // 27: magrathea.local.v1.GetStatusResponse.exit:type_name -> magrathea.local.v1.LocalExit
+	63, // 28: magrathea.local.v1.GetStatusResponse.updates:type_name -> magrathea.local.v1.LocalUpdate
+	90, // 29: magrathea.local.v1.GetStatusResponse.route_overlaps:type_name -> magrathea.api.v1.RouteOverlap
+	56, // 30: magrathea.local.v1.GetStatusResponse.connects:type_name -> magrathea.local.v1.LocalConnect
+	55, // 31: magrathea.local.v1.WatchStatusResponse.status:type_name -> magrathea.local.v1.GetStatusResponse
+	67, // 32: magrathea.local.v1.GetIdentityResponse.targets:type_name -> magrathea.local.v1.Target
+	91, // 33: magrathea.local.v1.SignRequest.session:type_name -> magrathea.sign.v1.Signed
+	91, // 34: magrathea.local.v1.SignResponse.signed:type_name -> magrathea.sign.v1.Signed
+	74, // 35: magrathea.local.v1.OnboardQuestion.choices:type_name -> magrathea.local.v1.OnboardChoice
+	75, // 36: magrathea.local.v1.WatchOnboardResponse.question:type_name -> magrathea.local.v1.OnboardQuestion
+	76, // 37: magrathea.local.v1.WatchOnboardResponse.notices:type_name -> magrathea.local.v1.OnboardNotice
+	65, // 38: magrathea.local.v1.LocalAgentService.GetIdentity:input_type -> magrathea.local.v1.GetIdentityRequest
+	68, // 39: magrathea.local.v1.LocalAgentService.SignRequestHeader:input_type -> magrathea.local.v1.SignRequestHeaderRequest
+	70, // 40: magrathea.local.v1.LocalAgentService.Sign:input_type -> magrathea.local.v1.SignRequest
+	52, // 41: magrathea.local.v1.LocalAgentService.GetStatus:input_type -> magrathea.local.v1.GetStatusRequest
+	61, // 42: magrathea.local.v1.LocalAgentService.WatchStatus:input_type -> magrathea.local.v1.WatchStatusRequest
+	47, // 43: magrathea.local.v1.LocalAgentService.SetExit:input_type -> magrathea.local.v1.SetExitRequest
+	49, // 44: magrathea.local.v1.LocalAgentService.CloseTunnel:input_type -> magrathea.local.v1.CloseTunnelRequest
+	40, // 45: magrathea.local.v1.LocalAgentService.GetSettings:input_type -> magrathea.local.v1.GetSettingsRequest
+	43, // 46: magrathea.local.v1.LocalAgentService.SetOverride:input_type -> magrathea.local.v1.SetOverrideRequest
+	46, // 47: magrathea.local.v1.LocalAgentService.SetAdvanced:input_type -> magrathea.local.v1.SetAdvancedRequest
+	25, // 48: magrathea.local.v1.LocalAgentService.SetDebug:input_type -> magrathea.local.v1.SetDebugRequest
+	27, // 49: magrathea.local.v1.LocalAgentService.GetDebug:input_type -> magrathea.local.v1.GetDebugRequest
+	33, // 50: magrathea.local.v1.LocalAgentService.ListGrants:input_type -> magrathea.local.v1.ListGrantsRequest
+	35, // 51: magrathea.local.v1.LocalAgentService.SetGrant:input_type -> magrathea.local.v1.SetGrantRequest
+	37, // 52: magrathea.local.v1.LocalAgentService.EndDebug:input_type -> magrathea.local.v1.EndDebugRequest
+	30, // 53: magrathea.local.v1.LocalAgentService.ListSentReports:input_type -> magrathea.local.v1.ListSentReportsRequest
+	57, // 54: magrathea.local.v1.LocalAgentService.SetConnected:input_type -> magrathea.local.v1.SetConnectedRequest
+	59, // 55: magrathea.local.v1.LocalAgentService.Forget:input_type -> magrathea.local.v1.ForgetRequest
+	72, // 56: magrathea.local.v1.LocalAgentService.StartOnboard:input_type -> magrathea.local.v1.StartOnboardRequest
+	77, // 57: magrathea.local.v1.LocalAgentService.WatchOnboard:input_type -> magrathea.local.v1.WatchOnboardRequest
+	79, // 58: magrathea.local.v1.LocalAgentService.AnswerOnboard:input_type -> magrathea.local.v1.AnswerOnboardRequest
+	81, // 59: magrathea.local.v1.LocalAgentService.CancelOnboard:input_type -> magrathea.local.v1.CancelOnboardRequest
+	23, // 60: magrathea.local.v1.LocalAgentService.GetCredentialKey:input_type -> magrathea.local.v1.GetCredentialKeyRequest
+	0,  // 61: magrathea.local.v1.LocalAgentService.ListServices:input_type -> magrathea.local.v1.ListServicesRequest
+	7,  // 62: magrathea.local.v1.LocalAgentService.SetServiceBackend:input_type -> magrathea.local.v1.SetServiceBackendRequest
+	9,  // 63: magrathea.local.v1.LocalAgentService.PublishService:input_type -> magrathea.local.v1.PublishServiceRequest
+	19, // 64: magrathea.local.v1.LocalAgentService.RemoveService:input_type -> magrathea.local.v1.RemoveServiceRequest
+	11, // 65: magrathea.local.v1.LocalAgentService.StopService:input_type -> magrathea.local.v1.StopServiceRequest
+	13, // 66: magrathea.local.v1.LocalAgentService.StopAllServices:input_type -> magrathea.local.v1.StopAllServicesRequest
+	15, // 67: magrathea.local.v1.LocalAgentService.StartService:input_type -> magrathea.local.v1.StartServiceRequest
+	17, // 68: magrathea.local.v1.LocalAgentService.SetServiceAllow:input_type -> magrathea.local.v1.SetServiceAllowRequest
+	21, // 69: magrathea.local.v1.LocalAgentService.CheckAttachment:input_type -> magrathea.local.v1.CheckAttachmentRequest
+	66, // 70: magrathea.local.v1.LocalAgentService.GetIdentity:output_type -> magrathea.local.v1.GetIdentityResponse
+	69, // 71: magrathea.local.v1.LocalAgentService.SignRequestHeader:output_type -> magrathea.local.v1.SignRequestHeaderResponse
+	71, // 72: magrathea.local.v1.LocalAgentService.Sign:output_type -> magrathea.local.v1.SignResponse
+	55, // 73: magrathea.local.v1.LocalAgentService.GetStatus:output_type -> magrathea.local.v1.GetStatusResponse
+	62, // 74: magrathea.local.v1.LocalAgentService.WatchStatus:output_type -> magrathea.local.v1.WatchStatusResponse
+	48, // 75: magrathea.local.v1.LocalAgentService.SetExit:output_type -> magrathea.local.v1.SetExitResponse
+	50, // 76: magrathea.local.v1.LocalAgentService.CloseTunnel:output_type -> magrathea.local.v1.CloseTunnelResponse
+	42, // 77: magrathea.local.v1.LocalAgentService.GetSettings:output_type -> magrathea.local.v1.GetSettingsResponse
+	44, // 78: magrathea.local.v1.LocalAgentService.SetOverride:output_type -> magrathea.local.v1.SetOverrideResponse
+	45, // 79: magrathea.local.v1.LocalAgentService.SetAdvanced:output_type -> magrathea.local.v1.SetAdvancedResponse
+	26, // 80: magrathea.local.v1.LocalAgentService.SetDebug:output_type -> magrathea.local.v1.SetDebugResponse
+	28, // 81: magrathea.local.v1.LocalAgentService.GetDebug:output_type -> magrathea.local.v1.GetDebugResponse
+	34, // 82: magrathea.local.v1.LocalAgentService.ListGrants:output_type -> magrathea.local.v1.ListGrantsResponse
+	36, // 83: magrathea.local.v1.LocalAgentService.SetGrant:output_type -> magrathea.local.v1.SetGrantResponse
+	38, // 84: magrathea.local.v1.LocalAgentService.EndDebug:output_type -> magrathea.local.v1.EndDebugResponse
+	31, // 85: magrathea.local.v1.LocalAgentService.ListSentReports:output_type -> magrathea.local.v1.ListSentReportsResponse
+	58, // 86: magrathea.local.v1.LocalAgentService.SetConnected:output_type -> magrathea.local.v1.SetConnectedResponse
+	60, // 87: magrathea.local.v1.LocalAgentService.Forget:output_type -> magrathea.local.v1.ForgetResponse
+	73, // 88: magrathea.local.v1.LocalAgentService.StartOnboard:output_type -> magrathea.local.v1.StartOnboardResponse
+	78, // 89: magrathea.local.v1.LocalAgentService.WatchOnboard:output_type -> magrathea.local.v1.WatchOnboardResponse
+	80, // 90: magrathea.local.v1.LocalAgentService.AnswerOnboard:output_type -> magrathea.local.v1.AnswerOnboardResponse
+	82, // 91: magrathea.local.v1.LocalAgentService.CancelOnboard:output_type -> magrathea.local.v1.CancelOnboardResponse
+	24, // 92: magrathea.local.v1.LocalAgentService.GetCredentialKey:output_type -> magrathea.local.v1.GetCredentialKeyResponse
+	1,  // 93: magrathea.local.v1.LocalAgentService.ListServices:output_type -> magrathea.local.v1.ListServicesResponse
+	8,  // 94: magrathea.local.v1.LocalAgentService.SetServiceBackend:output_type -> magrathea.local.v1.SetServiceBackendResponse
+	10, // 95: magrathea.local.v1.LocalAgentService.PublishService:output_type -> magrathea.local.v1.PublishServiceResponse
+	20, // 96: magrathea.local.v1.LocalAgentService.RemoveService:output_type -> magrathea.local.v1.RemoveServiceResponse
+	12, // 97: magrathea.local.v1.LocalAgentService.StopService:output_type -> magrathea.local.v1.StopServiceResponse
+	14, // 98: magrathea.local.v1.LocalAgentService.StopAllServices:output_type -> magrathea.local.v1.StopAllServicesResponse
+	16, // 99: magrathea.local.v1.LocalAgentService.StartService:output_type -> magrathea.local.v1.StartServiceResponse
+	18, // 100: magrathea.local.v1.LocalAgentService.SetServiceAllow:output_type -> magrathea.local.v1.SetServiceAllowResponse
+	22, // 101: magrathea.local.v1.LocalAgentService.CheckAttachment:output_type -> magrathea.local.v1.CheckAttachmentResponse
+	70, // [70:102] is the sub-list for method output_type
+	38, // [38:70] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_local_v1_local_proto_init() }
@@ -5976,14 +6125,14 @@ func file_magrathea_local_v1_local_proto_init() {
 	if File_magrathea_local_v1_local_proto != nil {
 		return
 	}
-	file_magrathea_local_v1_local_proto_msgTypes[69].OneofWrappers = []any{}
+	file_magrathea_local_v1_local_proto_msgTypes[72].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_local_v1_local_proto_rawDesc), len(file_magrathea_local_v1_local_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   81,
+			NumMessages:   84,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

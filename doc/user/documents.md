@@ -121,6 +121,22 @@ magrathea reports grant withdraw       # this device sends no report from then o
   restricted. When you withdraw a required grant, the device is restricted at once.
 - The web GUI (the page "Grants of this device") and the command palette of the TUI have the same functions.
 
+You can see what your devices sent and who read it:
+
+```sh
+magrathea reports sent      # the reports that this device sent in the last 24 hours (the agent keeps them in memory)
+magrathea reports reads     # who read the identified values of your devices: login, origin, classes, time
+magrathea reports export    # the reads and the stored identified values of your devices, as JSON
+```
+
+- Each read of identified values is an audit event. You see the reads that name one of your devices, and the reads of
+  all devices that were made while your device existed, for the retention of the audit log of your network. The
+  origin "mcp: …" is an AI tool: the data then went to the provider of that tool.
+- The web GUI has the page "Reports" with the same data, and a link for the export. The Android app shows this page
+  in its web GUI. The MCP tool `list_own_report_reads` gives the reads.
+- The reads come from the server nodes, and the values come from the devices: both are not verified. A compromised
+  server node can read the values in its store without an audit event.
+
 ## The grants of this device
 
 Two more grants name the roles or the settings of this device:

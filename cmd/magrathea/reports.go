@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,14 +14,21 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
 )
 
-const reportsUsage = `usage: magrathea reports [-socket <path>] [grant [show|accept|withdraw] [-hash <h>] [-no-pager]]
+const reportsUsage = `usage: magrathea reports [-dir <dir>] [-socket <path>] [grant [show|accept|withdraw] [-hash <h>]
+                         [-no-pager] | sent | reads | export]
   reports                             the reporting grant of this device and its state
+  reports sent                        the reports that this device sent in the last 24 hours
+  reports reads                       who read the identified values of your devices (the reader, the origin, the
+                                      classes, the time range), for the retention of the audit log
+  reports export                      the reads and the stored values of your devices as JSON
   reports grant show                  the text of the reporting grant: what this device sends, who reads it
   reports grant accept [-hash <h>]    accept the version that you read (the user who joined, root, or the
                                       password of an admin); a version that is narrower in each setting the
@@ -32,6 +40,7 @@ const reportsUsage = `usage: magrathea reports [-socket <path>] [grant [show|acc
 // reportsMain runs `magrathea reports` through the agent socket.
 func reportsMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", socketHelpUp)
+	dir := fs.String("dir", clientDefaultDir(), dirHelp)
 	return func() int {
 		args := fs.Args()
 		if helpRequested(args) {
@@ -40,12 +49,80 @@ func reportsMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if len(args) == 0 {
 			args = []string{"grant", "status"}
 		}
-		if args[0] != "grant" {
-			fmt.Fprint(x.stderr, reportsUsage)
-			return 2
+		switch {
+		case args[0] == "grant":
+			return reportsGrant(x, *socket, args[1:])
+		case len(args) == 1 && (args[0] == "sent" || args[0] == "reads" || args[0] == "export"):
+			return reportsOwn(x, *dir, *socket, args[0])
 		}
-		return reportsGrant(x, *socket, args[1:])
+		fmt.Fprint(x.stderr, reportsUsage)
+		return 2
 	}
+}
+
+// reportsOwn is magrathea reports sent|reads|export: the reports of this device and the reads of the own devices
+// (plan 65 §7).
+func reportsOwn(x cmdIO, dir, socket, sub string) int {
+	fail := func(err error) int {
+		fmt.Fprintf(x.stderr, "magrathea reports: %v\n", err)
+		return 1
+	}
+	c, err := openClient(dir, socket)
+	if err != nil {
+		return fail(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if sub == "sent" {
+		sent, err := c.LocalSentReports(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		if len(sent) == 0 {
+			fmt.Fprintln(x.stdout, "This device sent no report in the last 24 hours (the agent keeps them in its memory).")
+		}
+		for _, s := range sent {
+			for _, l := range admin.SentReportLines(s.GetTimeMs(), s.GetReport()) {
+				fmt.Fprintln(x.stdout, cleanLines(l))
+			}
+		}
+		return 0
+	}
+	own, vals, err := c.OwnReports(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	if sub == "export" {
+		b, err := protojson.MarshalOptions{Multiline: true}.Marshal(&apiv1.ListOwnReportsResponse{Reads: own.GetReads()})
+		if err != nil {
+			return fail(err)
+		}
+		var values []json.RawMessage
+		for _, r := range vals.Reports {
+			v, err := protojson.Marshal(r)
+			if err != nil {
+				return fail(err)
+			}
+			values = append(values, v)
+		}
+		out, err := json.MarshalIndent(map[string]any{"reads": json.RawMessage(b), "values": values,
+			"missing_nodes": vals.Missing}, "", "  ")
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(x.stdout, string(out))
+		if len(vals.Missing) > 0 {
+			fmt.Fprintf(x.stderr, "Incomplete: no answer from the server nodes %s.\n", strings.Join(vals.Missing, ", "))
+		}
+		return 0
+	}
+	if len(own.GetReads()) == 0 {
+		fmt.Fprintln(x.stdout, "Nobody read the identified values of your devices (in the retention of the audit log).")
+	}
+	for _, r := range own.GetReads() {
+		fmt.Fprintln(x.stdout, cleanLines(admin.ReadLine(r)))
+	}
+	return 0
 }
 
 // reportsGrant is magrathea reports grant [show|accept|withdraw].
@@ -163,5 +240,6 @@ func reportingState(out io.Writer, g *localv1.LocalGrant) {
 func reportsCommand() *command {
 	return &command{name: "reports", setup: reportsMain, usage: reportsUsage, subs: []*command{
 		group("grant", group("show"), group("accept"), group("withdraw")),
+		group("sent"), group("reads"), group("export"),
 	}}
 }

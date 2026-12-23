@@ -232,6 +232,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /review/{id}/file/{name}", s.resultFileDownload)
 	s.adminRoutes(mux)
 	s.debugRoutes(mux)
+	s.reportsRoutes(mux)
 	s.monitorRoutes(mux) // plan 55 §6
 	s.topologyRoutes(mux)
 	s.idleRoutes(mux)      // release 0.28 (plan 35)
@@ -291,7 +292,8 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	if d.LoggedIn {
 		d.Tabs = append(d.Tabs, tabLink{Name: "Account", Path: "/account", Group: "My device"},
 			tabLink{Name: "Documents", Path: "/documents", Group: "My device"}, // release 0.35 (plan 47)
-			tabLink{Name: "WireGuard", Path: "/wireguard", Group: "My device"}) // release 0.50 (plan 58)
+			tabLink{Name: "WireGuard", Path: "/wireguard", Group: "My device"}, // release 0.50 (plan 58)
+			tabLink{Name: "Reports", Path: "/reports", Group: "My device"})     // release 0.53 (plan 65 §7)
 	}
 	if d.LoggedIn && canRead(who.GetRoles()) {
 		d.Tabs = append(d.Tabs, adminTabs...)

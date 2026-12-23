@@ -276,7 +276,7 @@ CREATE TABLE device_presence (
 			device_id TEXT NOT NULL REFERENCES devices (id),
 			node_id   TEXT NOT NULL REFERENCES nodes (id),
 			seen_ms   INTEGER NOT NULL,
-			via       TEXT NOT NULL CHECK (via IN ('tunnel', 'api')),
+			via       TEXT NOT NULL CHECK (via IN ('tunnel', 'api')), report_ms INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (device_id, node_id)
 		) STRICT, WITHOUT ROWID;
 

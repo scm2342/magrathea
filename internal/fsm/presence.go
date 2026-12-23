@@ -51,6 +51,16 @@ func applyReportPresence(ctx context.Context, a *apply) error {
 		if s.GetSeenMs() <= 0 {
 			return reject("observation %d: the time %d", i, s.GetSeenMs())
 		}
+		if r := s.GetReportMs(); r != 0 { // plan 65 §3.4: only when all nodes store it
+			if on, err := gateOpen(ctx, a, FeatureReportRead); err != nil {
+				return err
+			} else if !on {
+				return reject("observation %d: the time of a report needs %s on all server nodes", i, FeatureReportRead)
+			}
+			if r < 0 || r > s.GetSeenMs() {
+				return reject("observation %d: the time of the report %d", i, r)
+			}
+		}
 		if sub := a.env.GetSubmittedMs(); sub > 0 && s.GetSeenMs() > sub+timeToleranceMs {
 			return reject("observation %d: the time %d is after the time of the entry", i, s.GetSeenMs())
 		}
@@ -63,9 +73,12 @@ func applyReportPresence(ctx context.Context, a *apply) error {
 		if err != nil {
 			return err
 		}
-		if _, err := a.tx.ExecContext(ctx, `INSERT INTO device_presence VALUES (?, ?, ?, ?)
-			ON CONFLICT (device_id, node_id) DO UPDATE SET seen_ms = excluded.seen_ms, via = excluded.via
-			WHERE excluded.seen_ms > seen_ms`, s.GetDeviceId(), a.env.GetSigner(), s.GetSeenMs(), s.GetVia()); err != nil {
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO device_presence (device_id, node_id, seen_ms, via, report_ms)
+			VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (device_id, node_id) DO UPDATE SET seen_ms = excluded.seen_ms, via = excluded.via,
+			report_ms = max(report_ms, excluded.report_ms)
+			WHERE excluded.seen_ms > seen_ms`, s.GetDeviceId(), a.env.GetSigner(), s.GetSeenMs(), s.GetVia(),
+			s.GetReportMs()); err != nil {
 			return err
 		}
 	}

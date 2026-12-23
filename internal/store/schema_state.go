@@ -1716,6 +1716,10 @@ var stateMigrations = []Migration{
 		) STRICT`,
 		`CREATE INDEX report_read_devices_device ON report_read_devices (device_id)`,
 	)},
+	// Release 0.53 (plan 65 §3.4, A2-20): the last report of a device to a node, with the presence of the device.
+	{Version: 87, Name: "report presence", Up: execAll(
+		`ALTER TABLE device_presence ADD COLUMN report_ms INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).
