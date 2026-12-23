@@ -87,7 +87,7 @@ func NewCore(dir string, p Platform) *Core {
 	nh := ring.NebulaHandler(&logHandler{p: p, level: slog.LevelInfo})
 	// Plan 65 §2: the recorder of the new tunnels reads the lines of the handshakes first.
 	c.conns = connstat.New(connstat.Options{})
-	c.neb = &inproc{dir: dir, keys: keys, log: slog.New(c.conns.Handler(levelFloor{Handler: nh, min: slog.LevelInfo})),
+	c.neb = &inproc{dir: dir, keys: keys, conns: c.conns, log: slog.New(c.conns.Handler(levelFloor{Handler: nh, min: slog.LevelInfo})),
 		version: Version}
 	// The agent reports this version to the server nodes (release 0.19, plan 33); the CLI sets it in "agent".
 	agent.Version = Version

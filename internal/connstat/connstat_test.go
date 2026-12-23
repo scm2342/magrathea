@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -225,10 +226,73 @@ func TestRunStartsEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	cancel() // Run writes at once, then stops
-	New(Options{}).Run(ctx, path)
-	got, _, err := ReadFile(path)
-	if err != nil || len(got) != 0 {
-		t.Fatalf("after the restart: %+v, %v", got, err)
+	defer cancel()
+	go New(Options{}).Run(ctx, path) // Run writes at once
+	var got []Connect
+	var err error
+	for range 100 {
+		if got, _, err = ReadFile(path); err == nil && len(got) == 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("after the restart: %+v, %v", got, err)
+}
+
+// TestReset (R-16): Reset deletes the connects and the waiting handshakes, and the next flush writes the empty list.
+func TestReset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	r, l, _ := newTest(t)
+	sent(l, 1, "192.0.2.10:4242")
+	received(l, 1, via{addr: "192.0.2.10:4242"}, time.Millisecond, 1, 1)
+	sent(l, 2, "192.0.2.11:4242")
+	if err := r.Flush(path); err != nil {
+		t.Fatal(err)
+	}
+	r.Reset()
+	if got := r.Snapshot(); len(got) != 0 || r.pendingLen() != 0 {
+		t.Fatalf("after Reset: %+v, %d waiting", got, r.pendingLen())
+	}
+	if err := r.Flush(path); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := ReadFile(path); err != nil || len(got) != 0 {
+		t.Fatalf("the file after Reset: %+v, %v", got, err)
+	}
+}
+
+// TestClose (R-16): the stop of Nebula deletes the file, and no later write makes it again.
+func TestClose(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	r, l, _ := newTest(t)
+	sent(l, 1, "192.0.2.10:4242")
+	received(l, 1, via{addr: "192.0.2.10:4242"}, time.Millisecond, 1, 1)
+	if err := r.Flush(path); err != nil {
+		t.Fatal(err)
+	}
+	r.Close(path)
+	sent(l, 2, "192.0.2.10:4242")
+	received(l, 2, via{addr: "192.0.2.10:4242"}, time.Millisecond, 1, 1)
+	if err := r.Flush(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the file after Close: %v", err)
+	}
+	// Run ends with Close too.
+	r2 := New(Options{})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { r2.Run(ctx, path); close(done) }()
+	for range 100 {
+		if _, err := os.Stat(path); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the file after the end of Run: %v", err)
 	}
 }

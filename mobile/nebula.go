@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/slackhq/nebula"
 	"github.com/slackhq/nebula/config"
@@ -27,6 +28,7 @@ type inproc struct {
 	dir     string // the agent directory (current/nebula.yml)
 	keys    agent.Keys
 	log     *slog.Logger
+	conns   *connstat.Recorder // the new tunnels (plan 65 §2); nil in tests without NewCore
 	version string
 	mu      sync.Mutex
 	c       *config.C
@@ -101,6 +103,9 @@ func (n *inproc) stop() {
 	if n.ctrl != nil {
 		n.ctrl.Stop()
 		n.c, n.ctrl = nil, nil
+	}
+	if n.conns != nil {
+		n.conns.Reset() // R-16: the VPN off, "Forget network" and the user switch delete the new tunnels
 	}
 }
 

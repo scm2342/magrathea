@@ -193,6 +193,9 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 
 	err = ctrl.Wait()
 	local.Stop()
+	if rec != nil {
+		rec.Close(connects) // R-16: no new tunnels stay in the runtime folder after the stop
+	}
 	if err != nil {
 		l.Error("Nebula stopped due to fatal error", "error", err)
 		flushTee(tee)

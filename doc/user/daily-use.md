@@ -31,8 +31,8 @@ Each line has the time, the peer, the time from the first packet until the tunne
 `through a relay`, or `no answer`), and the number of handshake messages. `an old address` means that the first
 addresses of the peer did not answer. `after a network change` and `started by Nebula` tell why the tunnel started;
 without a note, a program on this device sent a packet to the peer. Use it when the first connect to a machine is
-slow: a relay, many tries or an old address show the cause. The values stay on this device, in memory: a restart of
-Nebula deletes them.
+slow: a relay, many tries or an old address show the cause. The values stay on this device, in memory: a stop or a
+restart of Nebula deletes them (also "Forget network").
 
 The TUI, the web GUI ("This device") and MCP (`device_status`) show the path too. The TUI and the GUI show the device,
 its certificates and the notices below on the page "This device".

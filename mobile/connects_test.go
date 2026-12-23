@@ -35,6 +35,11 @@ func TestCoreConnects(t *testing.T) {
 	if got := c.conns.Snapshot(); got[0].Cause != connstat.CauseNetwork {
 		t.Fatalf("after a new underlay: %+v", got[0])
 	}
+	// R-16: a stop of Nebula (the VPN off, "Forget network", the user switch) deletes the values.
+	c.neb.stop()
+	if got := c.conns.Snapshot(); len(got) != 0 {
+		t.Fatalf("after the stop: %+v", got)
+	}
 }
 
 // TestConnectLines: the lines of the Network tab of the app come from the status JSON.

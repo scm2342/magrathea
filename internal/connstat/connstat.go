@@ -80,6 +80,9 @@ type Recorder struct {
 	pending   map[uint32]pendingHandshake
 	changedAt time.Time
 	addrs     string
+
+	fileMu sync.Mutex // the writes of the file and Close
+	closed bool       // under fileMu: no more writes
 }
 
 type pendingHandshake struct {
@@ -100,6 +103,14 @@ func New(opt Options) *Recorder {
 func (r *Recorder) MarkNetworkChange() {
 	r.mu.Lock()
 	r.changedAt = r.opt.Now()
+	r.mu.Unlock()
+}
+
+// Reset deletes the connects and the handshakes that wait for an answer (R-16: a stop of Nebula deletes the values).
+func (r *Recorder) Reset() {
+	r.mu.Lock()
+	r.ring, r.next, r.dirty = nil, 0, true
+	clear(r.pending)
 	r.mu.Unlock()
 }
 
@@ -324,14 +335,27 @@ func (r *Recorder) Flush(path string) error {
 	if err != nil {
 		return err
 	}
+	r.fileMu.Lock()
+	defer r.fileMu.Unlock()
+	if r.closed {
+		return nil
+	}
 	return writeAtomic(path, b)
+}
+
+// Close deletes the file at path and stops the writes (R-16: the stop of Nebula deletes the values).
+func (r *Recorder) Close(path string) {
+	r.fileMu.Lock()
+	defer r.fileMu.Unlock()
+	r.closed = true
+	_ = os.Remove(path)
 }
 
 // Every is the time between two writes of the file (only after a new connect).
 const Every = 5 * time.Second
 
 // Run writes the file at path at once (an empty list after a restart: no old values stay), then each Every until ctx
-// ends, and once at the end.
+// ends; then it deletes the file (Close).
 func (r *Recorder) Run(ctx context.Context, path string) {
 	r.mu.Lock()
 	r.dirty = true
@@ -342,7 +366,7 @@ func (r *Recorder) Run(ctx context.Context, path string) {
 	for {
 		select {
 		case <-ctx.Done():
-			_ = r.Flush(path)
+			r.Close(path)
 			return
 		case <-tick.C:
 			_ = r.Flush(path)
