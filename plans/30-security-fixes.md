@@ -3451,7 +3451,9 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [x] S-510 (low, P-DOC; D-08): "the persons who can read now" names persons whose role does not act. Fix: the roles
   that act.
   Done: ReportReadersNow reads acting_roles, as the check of a read (TestReportReadersActing).
-- [ ] S-511 (low, P-DOC; C-10): `doc/admin/mcp.md` does not name the tools of the reports. Fix: the docs.
+- [x] S-511 (low, P-DOC; C-10): `doc/admin/mcp.md` does not name the tools of the reports. Fix: the docs.
+  Done: doc/admin/mcp.md names the four tools and the privacy of reports_device; TestToolsInDocs checks each tool name
+  against the page.
 - [ ] S-512 (low; E-07): a read of identified values is cut at 5000 values for each node without a mark. Fix: a field
   `truncated`, shown as "incomplete".
 

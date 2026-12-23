@@ -35,6 +35,9 @@ An example configuration of an MCP client:
   IdP: no token), `get_idp_descriptor`, `list_own_documents` and `list_own_credentials`. `tail_logs` has the filter
   `component`; `consent_list_documents` shows the retired documents with `retired`; `consent_status` shows an older
   version with `version`.
+- The tools of the reports ([Reports](reports.md)): `reports_aggregates` (the statistics), `reports_device` (the
+  identified values; first a read ticket and an audit event) and `list_own_report_reads` (who read the values of your
+  devices, and who can read them now).
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not), `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes), `plan_config` (what a network document changes, with the review; nothing changes) and
@@ -71,6 +74,7 @@ An example configuration of an MCP client:
     `propose_service_offer` (a change keeps the current values of the fields that the input does not have) and
     `propose_service_approve`. No tool publishes a service on a device;
   - the debug mode (only off): `propose_debug_session_off`, `propose_debug_allowed_off`;
+  - the reports of a service device (only off): `propose_reports_service_off`;
   - documents: `propose_document_put` (a debug grant never permits MCP sessions: a next version of a grant through
     MCP turns them off), `propose_document_require`,
     `propose_document_retire`, `propose_document_enforce`.
@@ -158,6 +162,10 @@ approve <ID>`, or Changes in the TUI and the GUI. The AI can not approve it. The
   show sealed values, secrets, hashes or URLs.
 - Secrets never go through MCP: keys, the values of join tokens, the client secrets of IdPs, the SCIM tokens, and the
   URL and the secret of the webhook (`get_webhook` only tells whether one is set: a URL can contain a token).
+- The reports: `reports_aggregates` and `reports_device` give data only when the version of the reporting grant
+  permits MCP sessions (`-mcp`). Then `reports_device` gives the identified values of the devices of other users to
+  the AI tool and to its provider; each read is an audit event with the name of the AI tool, and the users see it
+  ([Reports](reports.md)).
 
 The VM test `mcp` covers some read, analyze and propose tools, the join token and `-local`. The other tools have
 unit tests. The work with a real AI tool is not tested.
