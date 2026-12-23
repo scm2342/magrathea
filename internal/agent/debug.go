@@ -339,9 +339,10 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 		return err
 	}
 	// S-27: the end of a session is local first: a node that does not take the report can not keep the consent. The
-	// end of the session of an admin starts the pause of the debug grant (release 0.40).
+	// end of the session of an admin starts the pause of the debug grant (release 0.40). Plan 65 §5: not under a grant
+	// without the end by the user (only the withdrawal ends that session).
 	if !m.GetOn() {
-		a.endAdminLocally()
+		a.endAdminByUser()
 		a.mu.Lock()
 		a.state.Debug.UntilMs, a.state.Debug.Scopes, a.state.Debug.MCP = 0, nil, false
 		a.mu.Unlock()

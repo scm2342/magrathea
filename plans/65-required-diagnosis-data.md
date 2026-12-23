@@ -245,6 +245,11 @@ The `debug-grant` of plan 47 §6.1 can be required (question 548). Its limits ge
 | the pause after the user ended a session | default 24 hours, at least 1 hour | applies only when the user can end a session |
 
 - The time of a session and the end of the grant are two separate settings (question 556).
+- The defaults of the implementation (step f): `DebugGrant` gets `no_user_end`, `no_session_end` and `end_ms` (0: no
+  end). Without the end of a session, `max_session_ms` is 0; without the end by the user, `pause_ms` is 0. A session
+  without an end has `until_ms` = the largest int64. From the version 3, a validity (`-valid`, the frontends, the next
+  version of an older grant) becomes `end_ms` = the publication plus the validity, and the document stores no
+  validity of the acceptance; an acceptance then has no end of its own.
 - All settings are fields of the hashed limits (`DebugGrant` gets the end by the user, "no end" as a new field, and
   the end of the grant). The agent takes the end of the grant only from the hashed fields, not from the node (R-03;
   today S-191 takes it from the node). A new generator version; an agent without it refuses the version (an unknown

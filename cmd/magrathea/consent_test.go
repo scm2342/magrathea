@@ -12,6 +12,8 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 )
 
 // TestNextVersionKeepsSettings (S-115, SR-2026-12-04b): the next version of a document (admin document put -id) keeps
@@ -80,5 +82,24 @@ func TestConsentSaveWithoutPEM(t *testing.T) {
 	}
 	if b, err := os.ReadFile(path); err != nil || !bytes.Equal(b, a.Pem) {
 		t.Errorf("the file: %q %v", b, err)
+	}
+}
+
+// TestNextVersionKeepsGrantLimits3 (plan 65 §5): the next version of a debug grant keeps the new limits and the end
+// of the grant that the command line does not set; a new -valid gives a new end (from the publication).
+func TestNextVersionKeepsGrantLimits3(t *testing.T) {
+	g := &signv1.DebugGrant{NoSessionEnd: true, NoUserEnd: true, Scopes: []string{"state"}, EndMs: 1_900_000_000_000}
+	cur := &apiv1.Document{Id: "doc_1", Type: "debug-grant", Title: "Help desk", Target: "network", Generator: 3,
+		DebugGrant: g, Text: consent.DebugGrantTextVersion(g, 3)}
+	op := &raftv1.PutDocument{DocumentId: "doc_1", Type: "debug-grant", DebugGrant: &signv1.DebugGrant{}}
+	mergeDocument(op, cur, map[string]bool{"id": true, "scope": true})
+	if l := op.GetDebugGrant(); !l.GetNoSessionEnd() || !l.GetNoUserEnd() || l.GetEndMs() != 1_900_000_000_000 {
+		t.Fatalf("the next version: %v", l)
+	}
+	op = &raftv1.PutDocument{DocumentId: "doc_1", Type: "debug-grant", DebugGrant: &signv1.DebugGrant{},
+		AcceptValidMs: 30 * 86400_000}
+	mergeDocument(op, cur, map[string]bool{"id": true, "valid": true, "no-user-end": true})
+	if l := op.GetDebugGrant(); l.GetEndMs() != 0 || l.GetNoUserEnd() || !l.GetNoSessionEnd() {
+		t.Fatalf("a new -valid and -no-user-end=false: %v", l)
 	}
 }

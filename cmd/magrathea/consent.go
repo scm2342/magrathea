@@ -27,6 +27,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
@@ -312,6 +313,13 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 		scope := fs.String("scope", "", "debug-grant: the scopes, separated by commas (empty: state,network)")
 		mcp := fs.Bool("mcp", false, "debug-grant: the queries of MCP sessions too")
 		pause := durationFlag(fs, "pause", 0, "debug-grant: no session of an admin after the end by the user (0: 24h)")
+		// Plan 65 §5 (question 556): release 0.53 on all server nodes.
+		noSessionEnd := fs.Bool("no-session-end", false, "debug-grant: a session of an admin can have no end (until the "+
+			"end of the grant; not the scope logs; critical)")
+		noUserEnd := fs.Bool("no-user-end", false, "debug-grant: the user can not end a session of an admin, only "+
+			"withdraw the grant (critical)")
+		end := fs.String("end", "", "debug-grant: the `end` of the grant: a time from now (90d), a date (2027-12-31) or a "+
+			"time in RFC 3339 (empty: -valid from the publication, else no end)")
 		displayFor := durationFlag(fs, "display-for", 0, "announcement: show it for this time from now (0: no end of display)")
 		var attach, attachLabel listFlag
 		fs.Var(&attach, "attach", "announcement: an attachment `type=file`, ca-certificate=<file.pem> (one PEM certificate); "+
@@ -382,7 +390,14 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 			}
 			if grant {
 				op.DebugGrant = &signv1.DebugGrant{MaxSessionMs: maxSession.Milliseconds(), Scopes: splitList(*scope),
-					Mcp: *mcp, PauseMs: pause.Milliseconds()}
+					Mcp: *mcp, PauseMs: pause.Milliseconds(), NoSessionEnd: *noSessionEnd, NoUserEnd: *noUserEnd}
+				if *end != "" {
+					t, err := devservice.ParseUntil(*end, time.Now())
+					if err != nil {
+						return fmt.Errorf("-end %q: a time from now (90d), a date (2027-12-31) or a time in RFC 3339", *end)
+					}
+					op.DebugGrant.EndMs = t.UnixMilli()
+				}
 			}
 			if cur != nil {
 				mergeDocument(op, cur, set)

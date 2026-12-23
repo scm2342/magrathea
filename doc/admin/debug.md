@@ -156,7 +156,9 @@ from another owner). The network has at most one debug grant.
 
 ```sh
 magrathea admin document put -type debug-grant -title "Debug sessions of the help desk" \
-  -max-session 2h -scope state,network -pause 24h -valid 90d [-mcp] [-text-file intro.txt] [-target group:staff]
+  -max-session 2h -scope state,network -pause 24h -end 90d [-mcp] [-text-file intro.txt] [-target group:staff]
+magrathea admin document put -type debug-grant -title "Monitoring of the kiosk devices" \
+  -no-session-end -no-user-end -scope state,network,metrics -end 2027-12-31
 magrathea admin consent list                       # the grant: the number of devices that accepted it
 magrathea admin document retire <doc>              # only owners; ends the sessions of the admins at once
 ```
@@ -166,13 +168,20 @@ In the web GUI: the page "Documents", "Publish a document" with the type "debug 
 | Limit | Flag | Default | Range |
 |-------|------|---------|-------|
 | The longest session of an admin | `-max-session` | 2 hours | 1 minute to 24 hours |
+| A session of an admin without an end | `-no-session-end` | no | until the end of the grant; not the scope `logs` |
 | The scopes | `-scope` | `state,network` | a subset of `state`, `network`, `logs`, `metrics` |
 | The queries of MCP sessions | `-mcp` | no | |
-| The pause after the user ended a session of an admin | `-pause` | 24 hours | 1 hour to 30 days |
-| The end of an acceptance | `-valid` | no end | at most 365 days |
+| The user can end a session of an admin | `-no-user-end` turns it off | yes | without it, only the withdrawal of the grant ends a session |
+| The pause after the user ended a session of an admin | `-pause` | 24 hours | 1 hour to 30 days; not with `-no-user-end` |
+| The end of the grant | `-end` (a date, or a time from now) or `-valid` (a time from the publication) | no end | |
 
 - Magrathea writes the text of the limits. The text file of the admin is optional and comes before it. The text names
-  the data of each scope, as the table of the scopes above.
+  the data of each scope, as the table of the scopes above, and each limit: the session without an end, the end by
+  the user, the pause and the end of the grant (a time in UTC).
+- A grant with `-no-session-end` or `-no-user-end` is critical. Use them only for devices that need a permanent
+  diagnosis, for example kiosk devices.
+- The end of the grant is in the limits that the device accepted: the agent ends the sessions of the admins at that
+  time. `-valid` is the time from the publication to the end; a next version with a new `-valid` gets a new end.
 - Each change of the title, the text or the limits makes a new version: each device must accept it again.
 - The grant is never required: `document require` and `document enforce` refuse it. Without the grant, only the user
   turns on a session.
@@ -217,6 +226,8 @@ The feature gate (refer to [Server nodes](server-nodes.md)):
 - The debug mode needs release 0.17 or later on all server nodes.
 - The debug grant needs release 0.40 or later on all server nodes. The device needs an agent of release 0.40 or
   later to accept it.
+- `-no-session-end`, `-no-user-end` and `-end` need release 0.53 or later on all server nodes. Before, `-valid` is the
+  end of each acceptance (at most 365 days after it).
 - The current text of the limits (the generator version 3) needs release 0.53 or later on all server nodes; before,
   the server nodes write the text of the version 2 (release 0.52) or 1 (release 0.51 or earlier). An agent of an older
   release refuses a grant with a newer text (it can not check the text): update the agents before you publish a new

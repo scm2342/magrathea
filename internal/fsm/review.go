@@ -504,6 +504,9 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if c.attestationOff(op.GetPutDocument()) || c.documentWeaker(op) {
 				r = RiskCritical // S-215: PutDocument without required on a required attestation is "off"; S-244: weaker
 			}
+			if g := op.GetPutDocument().GetDebugGrant(); g.GetNoSessionEnd() || g.GetNoUserEnd() {
+				r = RiskCritical // plan 65 §5 (question 559): a session without an end, or without the end by the user
+			}
 		case *raftv1.Operation_ConfirmAccessEntry:
 			r = RiskHigh // plan 47 §7.2: high, only owners
 		case *raftv1.Operation_SetBackupKeyHolder:

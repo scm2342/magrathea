@@ -97,11 +97,17 @@ func TestDebugGrant(t *testing.T) {
 	}
 	wantReject(t, n.apply(start(nil)), "did not accept the debug grant")
 
-	// The acceptance: the device key, the end of the document, the current version.
-	end := n.now + 30*86400_000
+	// Plan 65 §5 (R-03): the validity of 30 days is the end date of the hashed limits (the publication plus 30 days),
+	// and the acceptance has no end of its own.
+	if d.GetDebugGrant().GetEndMs() != n.now+30*86400_000 || d.GetAcceptValidMs() != 0 {
+		t.Fatalf("the end of the grant: %d, the validity %d", d.GetDebugGrant().GetEndMs(), d.GetAcceptValidMs())
+	}
+	// The acceptance: the device key, the end of the document (none), the current version.
+	end := int64(0)
 	other, _, _ := sign.GenerateEd25519()
 	wantReject(t, n.apply(n.grant(bob, other, id, d.GetHash(), "accept", n.now, end)), "signature")
-	wantReject(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, 0)), "not the end of the document")
+	wantReject(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, n.now+30*86400_000)),
+		"not the end of the document")
 	wantReject(t, n.apply(n.grant(bob, bob.key, id, []byte("x"), "accept", n.now, end)), "no version")
 	mustApply(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, end)))
 	wantReject(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, end)), "not newer")
@@ -141,7 +147,7 @@ func TestDebugGrant(t *testing.T) {
 
 	// The withdrawal ends the session at once and refuses new ones.
 	n.now += 1000
-	wantReject(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "withdraw", n.now, end)), "no end")
+	wantReject(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "withdraw", n.now, n.now+1000)), "no end")
 	mustApply(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "withdraw", n.now, 0)))
 	if err := n.db.QueryRow(`SELECT debug_until_ms FROM devices WHERE id = ?`, bob.device).Scan(&until); err != nil || until != 0 {
 		t.Fatalf("the session after the withdrawal: %d %v", until, err)
@@ -150,13 +156,13 @@ func TestDebugGrant(t *testing.T) {
 
 	// A new version (larger limits): the device accepts again; an acceptance of the old version is refused.
 	n.now += 1000
-	mustApply(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, n.now+30*86400_000)))
+	mustApply(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, 0)))
 	mustApply(t, n.apply(n.changeSet(n.owner, put(func(p *raftv1.PutDocument) { p.DebugGrant.Scopes = []string{"state", "logs"} }), nil)))
 	wantReject(t, n.apply(start(nil)), "did not accept")
 	n.now += 1000
-	wantReject(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, n.now+30*86400_000)), "not the current version")
+	wantReject(t, n.apply(n.grant(bob, bob.key, id, d.GetHash(), "accept", n.now, 0)), "not the current version")
 	d2, _ := DocumentByHash(ctx, n.db, id, nil)
-	mustApply(t, n.apply(n.grant(bob, bob.key, id, d2.GetHash(), "accept", n.now, n.now+30*86400_000)))
+	mustApply(t, n.apply(n.grant(bob, bob.key, id, d2.GetHash(), "accept", n.now, 0)))
 	mustApply(t, n.apply(start(func(o *raftv1.SetDebugSession) { o.Scopes = []string{"logs"} })))
 	if sums, err := DocumentSummaries(ctx, n.db, false, n.now); err != nil || len(sums) != 1 || sums[0].GetAccepted() != 1 {
 		t.Fatalf("the view of the admins: %v %v", sums, err)

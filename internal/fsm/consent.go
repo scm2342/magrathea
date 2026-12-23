@@ -227,6 +227,10 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if v := o.GetAcceptValidMs(); v < 0 || v > MaxAcceptValid.Milliseconds() || (v > 0 && v < MinDocumentGrace.Milliseconds()) {
 		return reject("PutDocument: the validity of an acceptance must be 1 day to 3 years, or 0 (no end)")
 	}
+	valid := o.GetAcceptValidMs()
+	if grant && generator >= 3 { // plan 65 §5 (R-03): the end of the grant is the date in the hashed limits
+		valid = 0
+	}
 	attachments, err := c.checkAttachments(ctx, o)
 	if err != nil {
 		return err
@@ -255,7 +259,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		}
 		if err := c.exec(ctx, `INSERT INTO documents (id, network_id, kind, type, target, required, grace_ms, accept_valid_ms,
 			version, created_ms, display_until_ms, own_text, required_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-			o.GetDocumentId(), c.net.id, kind, o.GetType(), o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(),
+			o.GetDocumentId(), c.net.id, kind, o.GetType(), o.GetTarget(), o.GetRequired(), grace, valid,
 			c.now, o.GetDisplayUntilMs(), own, c.now); err != nil {
 			return err
 		}
@@ -289,7 +293,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		}
 	}
 	if err := c.exec(ctx, `UPDATE documents SET target = ?, required = ?, grace_ms = ?, accept_valid_ms = ?, display_until_ms = ?,
-		own_text = ? WHERE id = ?`, o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), o.GetDisplayUntilMs(), own,
+		own_text = ? WHERE id = ?`, o.GetTarget(), o.GetRequired(), grace, valid, o.GetDisplayUntilMs(), own,
 		o.GetDocumentId()); err != nil {
 		return err
 	}

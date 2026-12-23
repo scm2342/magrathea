@@ -6,6 +6,7 @@ package consent
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -54,17 +55,27 @@ var (
 // NormalizeDebugGrant returns the limits with the defaults for the zero values and the scopes sorted, or an error
 // for a limit outside its range. The state machine stores and hashes the normalized limits.
 func NormalizeDebugGrant(g *signv1.DebugGrant) (*signv1.DebugGrant, error) {
-	out := &signv1.DebugGrant{MaxSessionMs: g.GetMaxSessionMs(), Mcp: g.GetMcp(), PauseMs: g.GetPauseMs()}
-	if out.MaxSessionMs == 0 {
+	out := &signv1.DebugGrant{MaxSessionMs: g.GetMaxSessionMs(), Mcp: g.GetMcp(), PauseMs: g.GetPauseMs(),
+		NoSessionEnd: g.GetNoSessionEnd(), NoUserEnd: g.GetNoUserEnd(), EndMs: g.GetEndMs()}
+	if out.EndMs < 0 {
+		return nil, errors.New("the end of the grant must be a time, or 0 (no end)")
+	}
+	switch {
+	case out.NoSessionEnd: // plan 65 §5: no longest session
+		out.MaxSessionMs = 0
+	case out.MaxSessionMs == 0:
 		out.MaxSessionMs = DefaultGrantSession.Milliseconds()
 	}
-	if out.MaxSessionMs < MinGrantSession.Milliseconds() || out.MaxSessionMs > MaxGrantSession.Milliseconds() {
+	if !out.NoSessionEnd && (out.MaxSessionMs < MinGrantSession.Milliseconds() || out.MaxSessionMs > MaxGrantSession.Milliseconds()) {
 		return nil, fmt.Errorf("the longest session must be %s to %s", MinGrantSession, MaxGrantSession)
 	}
-	if out.PauseMs == 0 {
+	switch {
+	case out.NoUserEnd: // plan 65 §5: the pause applies only when the user can end a session
+		out.PauseMs = 0
+	case out.PauseMs == 0:
 		out.PauseMs = DefaultGrantPause.Milliseconds()
 	}
-	if out.PauseMs < MinGrantPause.Milliseconds() || out.PauseMs > MaxGrantPause.Milliseconds() {
+	if !out.NoUserEnd && (out.PauseMs < MinGrantPause.Milliseconds() || out.PauseMs > MaxGrantPause.Milliseconds()) {
 		return nil, fmt.Errorf("the pause must be %s to %s", MinGrantPause, MaxGrantPause)
 	}
 	scopes := g.GetScopes()
@@ -77,6 +88,10 @@ func NormalizeDebugGrant(g *signv1.DebugGrant) (*signv1.DebugGrant, error) {
 		}
 	}
 	out.Scopes = slices.Compact(slices.Sorted(slices.Values(scopes)))
+	if out.NoSessionEnd && slices.Contains(out.Scopes, "logs") { // question 559 (c)
+		return nil, errors.New("a session without an end gets no scope logs (logs over months can show where a " +
+			"device is)")
+	}
 	return out, nil
 }
 
@@ -126,8 +141,12 @@ func DebugGrantText(g *signv1.DebugGrant) string {
 func DebugGrantTextVersion(g *signv1.DebugGrant, generator uint32) string {
 	words := scopeWords[generator]
 	var b strings.Builder
+	session := "A session is at most " + Words(time.Duration(g.GetMaxSessionMs())*time.Millisecond) + " long."
+	if generator >= 3 && g.GetNoSessionEnd() {
+		session = "A session has no end."
+	}
 	fmt.Fprintf(&b, "With this grant, an owner or an admin of the network can start a debug session on this device "+
-		"without your confirmation. A session is at most %s long.\n", Words(time.Duration(g.GetMaxSessionMs())*time.Millisecond))
+		"without your confirmation. %s\n", session)
 	b.WriteString("In a session, a user with the role debugger can read:\n")
 	for _, s := range GrantScopes {
 		if slices.Contains(g.GetScopes(), s) {
@@ -141,8 +160,17 @@ func DebugGrantTextVersion(g *signv1.DebugGrant, generator uint32) string {
 	}
 	b.WriteString("A debugger never gets keys, tokens or the content of your traffic, and can not run commands on this " +
 		"device. Each query is in the audit log.\n")
-	fmt.Fprintf(&b, "This device shows each session. You can end a session at each time; then no admin can start a new "+
-		"session for %s. You can withdraw this grant at each time.\n", Words(time.Duration(g.GetPauseMs())*time.Millisecond))
+	if generator >= 3 && g.GetNoUserEnd() {
+		b.WriteString("This device shows each session. You can not end a session of an admin. You can end it only when " +
+			"you withdraw this grant; when an admin requires this grant, this device then loses the access to the network " +
+			"at once. You can withdraw this grant at each time.\n")
+	} else {
+		fmt.Fprintf(&b, "This device shows each session. You can end a session at each time; then no admin can start a "+
+			"new session for %s. You can withdraw this grant at each time.\n", Words(time.Duration(g.GetPauseMs())*time.Millisecond))
+	}
+	if generator >= 3 {
+		b.WriteString(grantEndText(g.GetEndMs()) + "\n")
+	}
 	return b.String()
 }
 
@@ -202,6 +230,9 @@ func DocumentHash(networkID string, d *apiv1.Document) []byte {
 // CheckGrantText checks that the text of a debug grant ends with the text of its limits: the user reads the limits
 // that the agent enforces.
 func CheckGrantText(d *apiv1.Document) error {
+	if d.GetGenerator() < 3 && NewGrantLimits(d.GetDebugGrant()) {
+		return fmt.Errorf("the debug grant %s: its limits need the generator version 3", d.GetId())
+	}
 	if _, ok := scopeWords[d.GetGenerator()]; !ok || d.GetDebugGrant() == nil {
 		return fmt.Errorf("the debug grant %s: generator %d (this release knows 1 to %d)", d.GetId(), d.GetGenerator(),
 			DebugGrantGenerator)

@@ -2782,11 +2782,15 @@ func (x *Attachment) GetContent() []byte {
 // The limits of a debug grant (release 0.40, plan 47 §6.1, ADR-0077): in the hash of the document version
 // (DocumentVersion), so that an acceptance names them. The state machine and the agent have the same maxima.
 type DebugGrant struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MaxSessionMs  int64                  `protobuf:"varint,1,opt,name=max_session_ms,json=maxSessionMs,proto3" json:"max_session_ms,omitempty"` // the longest session of an admin: 1 minute to 24 hours (default 2 hours)
-	Scopes        []string               `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`                                    // a subset of state, network, logs, metrics, sorted (default state, network)
-	Mcp           bool                   `protobuf:"varint,3,opt,name=mcp,proto3" json:"mcp,omitempty"`                                         // the queries of MCP sessions
-	PauseMs       int64                  `protobuf:"varint,4,opt,name=pause_ms,json=pauseMs,proto3" json:"pause_ms,omitempty"`                  // after the user ended a session: no session of an admin; 1 hour to 30 days (default 24 hours)
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	MaxSessionMs int64                  `protobuf:"varint,1,opt,name=max_session_ms,json=maxSessionMs,proto3" json:"max_session_ms,omitempty"` // the longest session of an admin: 1 minute to 24 hours (default 2 hours)
+	Scopes       []string               `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`                                    // a subset of state, network, logs, metrics, sorted (default state, network)
+	Mcp          bool                   `protobuf:"varint,3,opt,name=mcp,proto3" json:"mcp,omitempty"`                                         // the queries of MCP sessions
+	PauseMs      int64                  `protobuf:"varint,4,opt,name=pause_ms,json=pauseMs,proto3" json:"pause_ms,omitempty"`                  // after the user ended a session: no session of an admin; 1 hour to 30 days (default 24 hours)
+	// Release 0.53 (plan 65 §5, question 556), only in the text of the generator version 3:
+	NoUserEnd     bool  `protobuf:"varint,5,opt,name=no_user_end,json=noUserEnd,proto3" json:"no_user_end,omitempty"`          // the user can not end a session of an admin (only withdraw the grant); pause_ms is 0
+	NoSessionEnd  bool  `protobuf:"varint,6,opt,name=no_session_end,json=noSessionEnd,proto3" json:"no_session_end,omitempty"` // a session of an admin has no end (max_session_ms is 0; not the scope logs)
+	EndMs         int64 `protobuf:"varint,7,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`                        // the end of the grant (the time in ms); 0: no end
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2845,6 +2849,27 @@ func (x *DebugGrant) GetMcp() bool {
 func (x *DebugGrant) GetPauseMs() int64 {
 	if x != nil {
 		return x.PauseMs
+	}
+	return 0
+}
+
+func (x *DebugGrant) GetNoUserEnd() bool {
+	if x != nil {
+		return x.NoUserEnd
+	}
+	return false
+}
+
+func (x *DebugGrant) GetNoSessionEnd() bool {
+	if x != nil {
+		return x.NoSessionEnd
+	}
+	return false
+}
+
+func (x *DebugGrant) GetEndMs() int64 {
+	if x != nil {
+		return x.EndMs
 	}
 	return 0
 }
@@ -3392,13 +3417,16 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"Attachment\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x18\n" +
-	"\acontent\x18\x03 \x01(\fR\acontent\"w\n" +
+	"\acontent\x18\x03 \x01(\fR\acontent\"\xd4\x01\n" +
 	"\n" +
 	"DebugGrant\x12$\n" +
 	"\x0emax_session_ms\x18\x01 \x01(\x03R\fmaxSessionMs\x12\x16\n" +
 	"\x06scopes\x18\x02 \x03(\tR\x06scopes\x12\x10\n" +
 	"\x03mcp\x18\x03 \x01(\bR\x03mcp\x12\x19\n" +
-	"\bpause_ms\x18\x04 \x01(\x03R\apauseMs\"\xc3\x01\n" +
+	"\bpause_ms\x18\x04 \x01(\x03R\apauseMs\x12\x1e\n" +
+	"\vno_user_end\x18\x05 \x01(\bR\tnoUserEnd\x12$\n" +
+	"\x0eno_session_end\x18\x06 \x01(\bR\fnoSessionEnd\x12\x15\n" +
+	"\x06end_ms\x18\a \x01(\x03R\x05endMs\"\xc3\x01\n" +
 	"\aCarrier\x12\x16\n" +
 	"\x06routes\x18\x01 \x03(\tR\x06routes\x12\x1d\n" +
 	"\n" +

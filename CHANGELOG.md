@@ -16,6 +16,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   histogram `magrathea_connect_seconds`; the agent of the Android app now answers the scope `metrics` too. The text of
   the debug grant has the generator version 3 (it names them; with the gate `check/admin-session`, release 0.53 on
   all server nodes). Under a grant with an older text the agent leaves them out.
+- The debug grant (plan 65 §5): the new limits `-no-session-end` (a session of an admin until the end of the grant;
+  not the scope `logs`), `-no-user-end` (only the withdrawal ends a session of an admin) and `-end` (the end of the
+  grant as a date). They are in the hashed limits and in the text; a grant with one of the first two is critical. The
+  agent takes the end of the grant only from the hashed limits; `-valid` is now the time from the publication to the
+  end. They need release 0.53 on all server nodes.
 - `release all` checks the section `## <version>` of `CHANGELOG.md` before the tag. `release publish` takes the notes
   from the file of the variable `RELEASE_NOTES` when it is set (the tag v0.52.0 has the heading
   "Unreleased (0.52.0)"). The notes of a large `CHANGELOG.md` no longer stop `release publish` with exit 141.

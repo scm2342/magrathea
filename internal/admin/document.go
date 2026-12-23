@@ -91,6 +91,15 @@ func MergeDocument(op *raftv1.PutDocument, cur *apiv1.Document, set map[string]b
 		if !set["pause"] {
 			g.PauseMs = l.GetPauseMs()
 		}
+		if !set["no-session-end"] { // plan 65 §5
+			g.NoSessionEnd = l.GetNoSessionEnd()
+		}
+		if !set["no-user-end"] {
+			g.NoUserEnd = l.GetNoUserEnd()
+		}
+		if !set["end"] && !set["valid"] { // a new -valid gives a new end
+			g.EndMs = l.GetEndMs()
+		}
 		if !set["text-file"] {
 			own := strings.TrimSuffix(cur.GetText(), consent.LimitsText(cur)) // S-467: the generator of the version
 			op.Text = strings.TrimSuffix(own, "\n\n")

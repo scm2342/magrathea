@@ -376,6 +376,10 @@ message DebugGrant {
   repeated string scopes = 2; // a subset of state, network, logs, metrics, sorted (default state, network)
   bool mcp = 3; // the queries of MCP sessions
   int64 pause_ms = 4; // after the user ended a session: no session of an admin; 1 hour to 30 days (default 24 hours)
+  // Release 0.53 (plan 65 §5, question 556), only in the text of the generator version 3:
+  bool no_user_end = 5; // the user can not end a session of an admin (only withdraw the grant); pause_ms is 0
+  bool no_session_end = 6; // a session of an admin has no end (max_session_ms is 0; not the scope logs)
+  int64 end_ms = 7; // the end of the grant (the time in ms); 0: no end
 }
 
 // The roles of a device of a user that carries the traffic of others (release 0.40, plan 47 §6.2): in the hash of the

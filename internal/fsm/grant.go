@@ -60,6 +60,25 @@ func (c *changeSet) grantLimits(ctx context.Context, o *raftv1.PutDocument) (*si
 	if err != nil {
 		return nil, reject("PutDocument: the debug grant: %v", err)
 	}
+	// Plan 65 §5 (question 556): the new limits are in the text of the generator version 3 only. With it, the end of
+	// the grant is a date in the hashed limits, not the validity of the acceptance (R-03).
+	if open, err := gateOpen(ctx, c.apply, featureAdminSession); err != nil {
+		return nil, err
+	} else if !open && consent.NewGrantLimits(limits) {
+		return nil, reject("PutDocument: a session without an end, without the end by the user, or the end of the grant " +
+			"as a date need release 0.53 on all server nodes")
+	} else if open {
+		// A validity (the frontends, an edit of an older grant) becomes the date: the publication plus the validity.
+		if v := o.GetAcceptValidMs(); v != 0 {
+			if limits.GetEndMs() != 0 {
+				return nil, reject("PutDocument: a debug grant has the end as a date or as a validity, not both")
+			}
+			limits.EndMs = c.now + v // PutDocument stores no validity for the version 3 (documentValid)
+		}
+		if limits.GetEndMs() != 0 && limits.GetEndMs() <= c.now {
+			return nil, reject("PutDocument: the end of the debug grant is in the past")
+		}
+	}
 	var n int
 	if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM documents WHERE network_id = ? AND type = ? AND retired_ms IS NULL
 		AND id <> ?`, c.net.id, consent.TypeDebugGrant, o.GetDocumentId()).Scan(&n); err != nil {
@@ -205,11 +224,20 @@ func (c *changeSet) grantDebugSession(ctx context.Context, o *raftv1.SetDebugSes
 	} else if !on {
 		return reject("SetDebugSession: the network does not permit debug sessions")
 	}
-	if err := checkDebugSession(o.GetUntilMs(), c.now, o.GetScopes()); err != nil {
-		return err
-	}
 	l := g.limits
-	if o.GetUntilMs()-c.now > l.GetMaxSessionMs() {
+	if o.GetUntilMs() == consent.SessionNoEnd { // plan 65 §5: a session without an end
+		if !l.GetNoSessionEnd() {
+			return reject("SetDebugSession: the debug grant of device %s permits no session without an end", o.GetDeviceId())
+		}
+		if err := checkDebugSession(c.now+1, c.now, o.GetScopes()); err != nil {
+			return err
+		}
+		if slices.Contains(o.GetScopes(), "logs") {
+			return reject("SetDebugSession: a session without an end gets no scope logs")
+		}
+	} else if err := checkDebugSession(o.GetUntilMs(), c.now, o.GetScopes()); err != nil {
+		return err
+	} else if !l.GetNoSessionEnd() && o.GetUntilMs()-c.now > l.GetMaxSessionMs() {
 		return reject("SetDebugSession: the debug grant of device %s permits sessions of at most %s", o.GetDeviceId(),
 			consent.Words(msDuration(l.GetMaxSessionMs())))
 	}

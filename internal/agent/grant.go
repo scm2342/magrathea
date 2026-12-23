@@ -41,6 +41,10 @@ type DebugGrant struct {
 	// Generator is the generator version of the text of the limits that the user accepted (S-467, SR-2026-12-22).
 	// 0: a grant accepted on release 0.51 or earlier, the text of the version 1.
 	Generator uint32 `json:"generator,omitempty"`
+	// The limits of the version 3 (plan 65 §5): a session of an admin without an end (until the end of the grant),
+	// no end of such a session by the user (only the withdrawal). EndMs is then the end of the hashed limits.
+	NoSessionEnd bool `json:"no_session_end,omitempty"`
+	NoUserEnd    bool `json:"no_user_end,omitempty"`
 }
 
 // adminSession is the session of an admin in the state, from the last long-poll.
@@ -54,7 +58,12 @@ type adminSession struct {
 
 // limits returns the limits of the grant as a message.
 func (g *DebugGrant) limits() *signv1.DebugGrant {
-	return &signv1.DebugGrant{MaxSessionMs: g.MaxSessionMs, Scopes: g.Scopes, Mcp: g.MCP, PauseMs: g.PauseMs}
+	l := &signv1.DebugGrant{MaxSessionMs: g.MaxSessionMs, Scopes: g.Scopes, Mcp: g.MCP, PauseMs: g.PauseMs,
+		NoSessionEnd: g.NoSessionEnd, NoUserEnd: g.NoUserEnd}
+	if g.Generator >= 3 {
+		l.EndMs = g.EndMs
+	}
+	return l
 }
 
 // adminUntil is the local end of the session of an admin that the agent answers at now (0: none): the session must be
@@ -68,7 +77,10 @@ func adminUntil(st DebugState, s adminSession, now int64) int64 {
 	case g.EndMs > 0 && now >= g.EndMs, now < st.PauseUntilMs:
 		return 0
 	}
-	until := st.AdminSeenMs + g.MaxSessionMs
+	until := int64(consent.SessionNoEnd) // plan 65 §5: until the end of the grant
+	if !g.NoSessionEnd {
+		until = st.AdminSeenMs + g.MaxSessionMs
+	}
 	if g.EndMs > 0 {
 		until = min(until, g.EndMs)
 	}
@@ -118,8 +130,25 @@ func (a *Agent) noteAdminSession(s adminSession) bool {
 	return true
 }
 
-// endAdminLocally ends the session of an admin on this device (the user ended it): the agent answers no more query
-// in it, and no new session for the pause of the grant. Before the report to the node (S-27).
+// endAdminByUser ends the session of an admin for debug off of the user, unless the grant has no end by the user
+// (plan 65 §5: then only the withdrawal ends it). It reports whether a session of an admin ended.
+func (a *Agent) endAdminByUser() bool {
+	now := a.opt.Now().UnixMilli()
+	a.debug.mu.Lock()
+	s := a.debug.admin
+	a.debug.mu.Unlock()
+	a.mu.RLock()
+	st := a.state.Debug
+	a.mu.RUnlock()
+	if adminUntil(st, s, now) == 0 || st.Grant.NoUserEnd {
+		return false
+	}
+	a.endAdminLocally()
+	return true
+}
+
+// endAdminLocally ends the session of an admin on this device (the user ended it, or the grant ended): the agent
+// answers no more query in it, and no new session for the pause of the grant. Before the report to the node (S-27).
 func (a *Agent) endAdminLocally() {
 	now := a.opt.Now().UnixMilli()
 	a.debug.mu.Lock()
@@ -279,19 +308,27 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 		return errors.New("the debug grant has a new version: read it again (magrathea debug grant show)")
 	}
 	now := a.opt.Now().UnixMilli()
-	// S-191: the end comes from the node (not in the hash): at most the longest end of a grant.
-	valid := doc.GetAcceptValidMs()
-	if valid <= 0 || valid > consent.MaxGrantValid.Milliseconds() {
-		valid = consent.MaxGrantValid.Milliseconds()
+	l := doc.GetDebugGrant()
+	// S-191: before the version 3, the end comes from the node (not in the hash): at most the longest end of a grant.
+	// R-03 (plan 65 §5): from the version 3, only the hashed end (0: no end); the acceptance has no end of its own.
+	valid, end := doc.GetAcceptValidMs(), l.GetEndMs()
+	if doc.GetGenerator() >= 3 {
+		valid = 0
+	} else {
+		if valid <= 0 || valid > consent.MaxGrantValid.Milliseconds() {
+			valid = consent.MaxGrantValid.Milliseconds()
+		}
+		end = now + valid
+		valid = doc.GetAcceptValidMs()
 	}
-	if _, err := a.recordGrant(ctx, doc.GetId(), doc.GetHash(), userID, "accept", doc.GetAcceptValidMs()); err != nil {
+	if _, err := a.recordGrant(ctx, doc.GetId(), doc.GetHash(), userID, "accept", valid); err != nil {
 		return err
 	}
-	l := doc.GetDebugGrant()
 	a.mu.Lock()
 	a.state.Debug.Grant = &DebugGrant{DocumentID: doc.GetId(), Version: doc.GetVersion(), Hash: doc.GetHash(),
 		Title: doc.GetTitle(), MaxSessionMs: l.GetMaxSessionMs(), Scopes: l.GetScopes(), MCP: l.GetMcp(),
-		PauseMs: l.GetPauseMs(), AcceptedMs: now, EndMs: now + valid, UserID: userID, Generator: doc.GetGenerator()}
+		PauseMs: l.GetPauseMs(), AcceptedMs: now, EndMs: end, UserID: userID, Generator: doc.GetGenerator(),
+		NoSessionEnd: l.GetNoSessionEnd(), NoUserEnd: l.GetNoUserEnd()}
 	a.mu.Unlock()
 	a.log.Info("debug: the grant is accepted on this device", "document", doc.GetId(), "version", doc.GetVersion())
 	return a.saveState()
