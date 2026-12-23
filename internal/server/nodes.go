@@ -488,7 +488,7 @@ func (s *Server) SetCredentialStatement(get func() *signv1.Signed) { s.credState
 
 // SetAdminSessionStatement sets the source of the statement of the voters about the session of an admin on a device
 // (plan 65 §5, question 561): the long-poll of the device gives it.
-func (s *Server) SetAdminSessionStatement(get func(ctx context.Context, deviceID string) *signv1.Signed) {
+func (s *Server) SetAdminSessionStatement(get func(ctx context.Context, deviceID string, startMs int64) *signv1.Signed) {
 	s.adminStatement.Store(&get)
 }
 

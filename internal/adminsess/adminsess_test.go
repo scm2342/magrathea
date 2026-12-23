@@ -131,7 +131,7 @@ func TestKeeper(t *testing.T) {
 		}
 	}
 	k := keepers[0]
-	st := k.Ensure(t.Context(), "dev_1") // the first query of the admin: a round at once
+	st := k.Ensure(t.Context(), "dev_1", session().GetStartMs()) // the first query of the admin: a round at once
 	if st == nil || k.Get("dev_1") != st {
 		t.Fatal("Ensure made no statement")
 	}
@@ -150,6 +150,14 @@ func TestKeeper(t *testing.T) {
 	k.Round(t.Context())
 	if got, err := Verify(k.Get("dev_1"), fp, v.m, "dev_1", now); err != nil || got.GetUntilMs() != 1_800_000_100_000 {
 		t.Fatalf("after a change of the session: %v %v", got, err)
+	}
+	// A new session in the same hour (the old one ended before the round): Ensure makes a new statement at once.
+	for i := range states {
+		states[i][0].StartMs += 1000
+	}
+	got, err := Verify(k.Ensure(t.Context(), "dev_1", states[0][0].GetStartMs()), fp, v.m, "dev_1", now)
+	if err != nil || got.GetStartMs() != states[0][0].GetStartMs() {
+		t.Fatalf("Ensure for a new session: %v %v", got, err)
 	}
 	// Only this node has the session (the others: it ended): no statement.
 	states[1], states[2] = nil, nil

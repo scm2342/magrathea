@@ -254,11 +254,15 @@ func (k *Keeper) Get(deviceID string) *signv1.Signed {
 	return k.newest[deviceID].signed
 }
 
-// Ensure returns the statement of the session of the device, with a round first when the keeper has none (a session
-// that started some seconds before: the first query of the admin follows at once).
-func (k *Keeper) Ensure(ctx context.Context, deviceID string) *signv1.Signed {
-	if st := k.Get(deviceID); st != nil {
-		return st
+// Ensure returns the statement of the session of the device with the start startMs, with a round first when the
+// keeper has none for this session (a session that started some seconds before: the first query of the admin follows
+// at once; the keeper can still have the statement of an earlier session of the device).
+func (k *Keeper) Ensure(ctx context.Context, deviceID string, startMs int64) *signv1.Signed {
+	k.mu.Lock()
+	c := k.newest[deviceID]
+	k.mu.Unlock()
+	if c.signed != nil && c.session.GetStartMs() == startMs {
+		return c.signed
 	}
 	k.Round(ctx)
 	return k.Get(deviceID)

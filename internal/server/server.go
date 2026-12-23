@@ -125,7 +125,7 @@ type Server struct {
 	credStatement atomic.Pointer[func() *signv1.Signed]
 	// adminStatement is the source of the statements of the voters about the sessions of the admins (plan 65 §5,
 	// question 561; SetAdminSessionStatement).
-	adminStatement atomic.Pointer[func(ctx context.Context, deviceID string) *signv1.Signed]
+	adminStatement atomic.Pointer[func(ctx context.Context, deviceID string, startMs int64) *signv1.Signed]
 	// attStatement is the source of the newest statement of the attachments (SetAttachmentStatement, plan 60 §3.4).
 	attStatement atomic.Pointer[func() (*signv1.Signed, [][]byte)]
 	// backup: the source of the backups (SetBackup, ADR-0046; nil: none).
