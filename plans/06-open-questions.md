@@ -2145,7 +2145,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      to the services of the network and to the server nodes), `peers-anonymous` (the time to user devices, only their
      kind), `peers` (each peer with its name). **Decision (2026-12-23, the owner):** all classes; the admin selects
      them. The generated text of the document names each class; `peers` has a higher risk class (only owners approve)
-     and a shorter maximum retention.
+     and a shorter maximum retention. Changed: the risk classes of all `reporting` operations (65 §3.3); `peers`
+     needs the path reports (567); the class `peers-anonymous` is now named `peer-kinds` (65 §3.1).
 550. ~~The transparency of the reads of pushed data~~ (IDEA-0058, ADR-0014): **Decision (2026-12-23, the owner):** each
      user always sees the reads of the data of the own devices (the audit events) in the frontends; a setting of the
      user adds a notification on the device. The text tells that the server sends the notification (ADR-0014): it is
@@ -2164,36 +2165,71 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      - the minimum group size of an aggregate: default 5; an admin can make it larger, not smaller (a technical
        default of the agent). A smaller group shows no aggregate;
      - the retention: each class has a maximum, the admin sets the value (the values are open).
+     Changed: the minimum group size and the readers of the aggregates are settings of each document (65 §3.3).
 552. ~~The minimum group size of an aggregate~~ (IDEA-0058, 551): **Decision (2026-12-23, the owner):** a setting of the
-     network (default 5), larger or smaller. The value is part of the generated text of the `reporting` document:
-     a change makes a new version, and the user sees it (also when it becomes smaller). The smallest value is 2; a
-     group of 1 is the attribution `identified` (a technical default of the agent).
+     network (default 5), larger or smaller. The value is part of the generated text of the `reporting` document: a
+     change makes a new version, and the user sees it (also when it becomes smaller). The smallest value is 2; a group
+     of 1 is the attribution `identified` (a technical default of the agent). Changed: a setting of each document, not
+     of the network (65 §3.3).
 553. ~~The retention of each class~~ (551): **Decision (2026-12-23, the owner):** a setting of the document, with the
      maxima of the agent as the defaults: `health` 90 days, `services` 30 days, `peers-anonymous` 30 days, `peers`
      7 days.
 554. ~~The interval and the size of a report~~: **Decision (2026-12-23, the owner):** a setting of the document;
-     defaults: each 15 minutes, a maximum size, no report in the background on Android when the battery is low.
+     defaults: each 15 minutes, a maximum size, no report in the background on Android when the battery is low. Note:
+     "the battery is low" is the battery saver of Android (65 §3.4).
 555. ~~A device that sends no reports~~ (ADR-0014): **Decision (2026-12-23, the owner):** an alert to the admins, no
      restriction (the device can be offline; the data of a client is not trusted).
 556. ~~The limits of a required debug grant~~ (47 §6.1, ADR-0077): **Decision (2026-12-23, the owner):** the admin sets
      in the grant whether the user can end a session, the time of a session (a period or no end), and the end of the
      grant (a date or no end): two separate settings (confirmed by the owner). Read-only, never keys, tokens, traffic or
-     remote commands, the audit of each query and the notification on the device stay.
+     remote commands, the audit of each query and the notification on the device stay. Changed: the notification is best
+     effort (562).
 557. ~~Service devices~~ (47 §6.1, S-37): **Decision (2026-12-23, the owner):** the admin turns the reports on without a
-     consent, as `debug service on`. The device feature gates a required `reporting` document, as in 47 (old
-     agents). `doc/privacy.md` and the threat model (39) get a section on the data that an admin can require.
+     consent, as `debug service on`. The device feature gates a required `reporting` document, as in 47 (old agents).
+     `doc/privacy.md` and the threat model (39) get a section on the data that an admin can require. Corrected by 566: a
+     local consent of the admin of the host.
 558. ~~The findings R-01, R-02, R-06 and R-09 of the security review of plan 65~~ (65 §11): **Decision (2026-12-23, the
-     owner):** the recommendations: R-01, a session under a required grant, or a grant without an end or without the
-     end by the user, needs a session record signed by the voters (ADR-0052), and its start is critical; R-06, the
+     owner):** the recommendations: R-01, a session under a required grant, or a grant without an end or without the end
+     by the user, needs a session record signed by the voters (ADR-0052), and its start is critical; R-06, the
      withdrawal of a required grant ends the session locally and restricts the device at once, without a grace period;
      R-09, `peers` aligns with the live paths of ADR-0056 (the same readers, only the level `identified`, a notice to
      each user of the network); R-02, the minimum group size counts users, applies to each cell, fixed populations and
      fixed windows, no filters, each read of an aggregate in the audit log. The other findings: technical defaults of
-     the agent in plan 65 (the storage outside Raft, no reports in the backups, all settings in the hash, the version
-     of the data, the deletion rules, a maximum report size of 64 KiB, default 16 KiB).
+     the agent in plan 65 (the storage outside Raft, no reports in the backups, all settings in the hash, the version of
+     the data, the deletion rules, a maximum report size of 64 KiB, default 16 KiB). Changed: the voter statement
+     applies to each session of an admin (561), not only under a requirement.
 559. ~~The limits of a permanent debug session~~ (65 §5, §8; R-05, R-18): a session without an end, or without the end
      by the user, is a permanent view into the device. **Recommendation:** (a) only on devices with a permanent
      indicator (Android: the VPN notification; the desktops: the tray or the banner of the frontends; a device feature);
      (b) the publication of such a grant is critical and gives a notice to each user of the target at once, not only at
      the acceptance; (c) the scope `logs` only in sessions with an end; a session without an end has at most `state`,
-     `network` and `metrics`. **Decision (2026-12-23, the owner):** all three (a), (b) and (c).
+     `network` and `metrics`. **Decision (2026-12-23, the owner):** all three (a), (b) and (c). Changed: item (a) is
+     replaced by 562.
+
+#### The second review of plan 65 (2026-12-23; S2-01 to S2-18, A2-01 to A2-31)
+
+560. ~~The release of plan 65~~ (65 §9): the review recommended 0.53 with steps a and b, then the rest in later
+     releases. **Decision (2026-12-23, the owner):** all steps in release 0.53.
+561. ~~The protection of a debug session of an admin~~ (65 §5; S2-01, S2-02, A2-08): **Decision (2026-12-23, the
+     owner):** each session of an admin under the new version of the debug grant needs a statement of the voters (its
+     own purpose), renewed with each freshness statement, at most 3 hours old; without a renewal the session stops.
+     The queries in a session stay without a proof: the remaining risk "one node can query in the scopes of an open
+     session" goes into plan 39. Critical only for a session without an end or without the end by the user. This
+     replaces the condition "required" of question 558 (R-01).
+562. ~~The indicator of a permanent session~~ (65 §5; S2-03): no platform has an indicator that the user can not turn
+     off. **Decision (2026-12-23, the owner):** best effort and honest: the banner in each frontend, a notification
+     each day, and the text says that a notification can be turned off on the device. This replaces item (a) of
+     question 559.
+563. ~~Fewer settings of a `reporting` document~~ (A2-13, A2-17): the review recommended fixed values and presets.
+     **Decision (2026-12-23, the owner):** all settings stay configurable (questions 553 and 554).
+564. ~~The withdrawal of a required document~~ (A2-09): **Decision (2026-12-23, the owner):** one rule for all required
+     documents: a withdrawal restricts the device at once (this changes plan 47 §4.5 for the acknowledgements).
+565. ~~A narrower version of a grant~~ (A2-10): **Decision (2026-12-23, the owner):** the agent accepts a version
+     that is narrower in each setting by itself, records it, and shows the user a notice. A version that is wider in one
+     setting needs the user.
+566. ~~The reports of a service device~~ (S2-09, R-08): **Decision (2026-12-23, the owner):** the change set requests
+     them, and the agent sends only after a local consent of the admin of the host (`magrathea reports service on` as
+     root, as S-37). This corrects question 557.
+567. ~~The class `peers` and the path reports~~ (S2-08): **Decision (2026-12-23, the owner):** a document with `peers`
+     can be published only while the path reports of ADR-0056 are on; the same readers and the same maximum history as
+     ADR-0056. When the path reports go off, the documents get a narrower version without `peers`.

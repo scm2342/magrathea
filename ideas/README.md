@@ -63,6 +63,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0057](0057-an-sdk-for-applications.md) | An SDK for applications (Go, then a C ABI): Dial and Listen in the overlay without TUN and root, the verified identity of the caller | Variant H promoted to plan 64 / ADR-0095 (release 0.52); variant E stays | ADR-0004, ADR-0007, ADR-0014, ADR-0026, ADR-0040, ADR-0052, ADR-0075, ADR-0085, ADR-0093, ADR-0095 |
 | [IDEA-0058](0058-the-time-of-the-first-connect.md) | Measure the time of the first connect to a peer: local, in the debug mode, later in the live path report | Promoted to plan 65 / ADR-0096 (Proposed, release 0.53) | ADR-0022, ADR-0056, ADR-0060, ADR-0096 |
 | [IDEA-0059](0059-a-faster-first-connect.md) | A faster first connect: the handshake with the DNS answer, the path of each peer, new tunnels after a network change, keepalive, Nebula times | New | ADR-0022, ADR-0040, ADR-0056, ADR-0060, ADR-0096 |
+| [IDEA-0060](0060-an-aggregation-without-a-promise-of-the-server-nodes.md) | An aggregation of the reports without a promise of the server nodes (secret sharing between two nodes) | New | ADR-0096, ADR-0014 |
+| [IDEA-0061](0061-an-export-of-the-reports.md) | An export of the reports of the devices to an outside system (OTLP, Prometheus) | New | ADR-0096, ADR-0023 |
 
 ## Rules (ADR-0031)
 
