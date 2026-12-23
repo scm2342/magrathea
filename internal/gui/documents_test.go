@@ -527,3 +527,17 @@ func TestDocumentPutAttachments(t *testing.T) {
 		t.Fatalf("no attachments: %v", op)
 	}
 }
+
+// TestDocumentWithdrawText (S-494, SR-2026-12-23): the page of an accepted document says that the withdrawal of a
+// required document restricts the devices at once (the state machine does it at once).
+func TestDocumentWithdrawText(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.req("POST", "/documents/doc_1/accept", url.Values{"hash": {"abcd"}}, nil)
+	page := e.req("GET", "/documents/doc_1", nil, nil).Body.String()
+	if !strings.Contains(page, "Withdraw my acceptance") || !strings.Contains(page, "restricts your devices at once") ||
+		strings.Contains(page, "next step") {
+		t.Fatalf("the withdrawal text: %s", page)
+	}
+}

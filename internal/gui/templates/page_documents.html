@@ -24,7 +24,7 @@ Hash <code>{{.Hash}}</code></p>
 </section>{{else if .OlderAttachments}}<p class="dim">This version has {{.OlderAttachments}} attachments. Only the current version shows its attachments.</p>{{end}}
 {{if .Older}}{{else if .Accepted}}<p>You accepted this version.</p>
 <form method="post" action="{{base}}/documents/{{.Doc.Id}}/withdraw" class="form"><button type="submit" class="secondary">Withdraw my acceptance</button>
-<p class="small dim">A required document then restricts your devices at the next step (about one hour).</p></form>
+<p class="small dim">A required document then restricts your devices at once.</p></form>
 {{else if not .Doc.RetiredMs}}<form method="post" action="{{base}}/documents/{{.Doc.Id}}/accept" class="form">
 <input type="hidden" name="hash" value="{{.Hash}}">
 <button type="submit">I accept this version</button>

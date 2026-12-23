@@ -32,6 +32,10 @@ import (
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
+// withdrawQuestion is the question of consent withdraw (S-494: the state machine restricts at once).
+const withdrawQuestion = "Withdraw your acceptance of %q? A required document restricts your devices at once: they " +
+	"reach only the server nodes until you accept again. Type yes: "
+
 const consentUsage = `usage: magrathea consent [-dir <dir>] [-socket <agent socket>] <command>
 
 The documents of your network: terms of use and announcements that you accept. A required document
@@ -40,7 +44,7 @@ that you do not accept restricts your devices after its deadline: they reach onl
   show <document>               the text (in a pager; -no-pager prints it)
   accept <document> [-hash <h>] accept the current version: the text first, then the question (-hash: the full hash
                                 of the version that you read, without a question)
-  withdraw <document>           withdraw your acceptance (a required document restricts your devices at the next step)
+  withdraw <document>           withdraw your acceptance (a required document restricts your devices at once)
   save <document> [-n <number>] [-o <file>]
                                 save an attachment (a CA certificate) after the check of the agent; -n: the attachment
                                 (default 1); -o: the file (default <network>-ca-<fingerprint>.crt); it does not replace
@@ -177,8 +181,7 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			withdraw := args[0] == "withdraw"
 			switch {
 			case withdraw:
-				fmt.Fprintf(x.stderr, "Withdraw your acceptance of %q? A required document restricts your devices at the "+
-					"next step: they reach only the server nodes until you accept again. Type yes: ", cleanLines(d.GetTitle()))
+				fmt.Fprintf(x.stderr, withdrawQuestion, cleanLines(d.GetTitle()))
 				if !readYes(x) {
 					return fail(errors.New("not withdrawn"))
 				}

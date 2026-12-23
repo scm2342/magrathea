@@ -3384,9 +3384,10 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   root, the user of the agent and the user who joined. Fix: the same rule. Tests: another user gets an empty list.
   Done: ListSentReports gives the list only to root, the user of the agent and the user who joined
   (TestListSentReportsCaller; doc/user/documents.md).
-- [ ] S-494 (medium, P-DOC; B-05, C-03): the usage and the question of `magrathea consent withdraw` and the web GUI
+- [x] S-494 (medium, P-DOC; B-05, C-03): the usage and the question of `magrathea consent withdraw` and the web GUI
   page of a document say that the withdrawal of a required document restricts "at the next step"; it restricts at
   once. Fix: the texts. Tests: the text of the question.
+  Done: the usage, the question and the web GUI page say "at once" (TestConsentWithdrawText, TestDocumentWithdrawText).
 - [ ] S-495 (medium, P-OPS; C-02): the user path (`RECORD_CONSENT`: the web GUI page of a document, the Android
   screen "Documents") "accepts" a reporting grant or a debug grant, but the device did not accept it; the device is
   restricted at the deadline. Also the link `/device/grant` gives 404, and the Android list calls a reporting grant a

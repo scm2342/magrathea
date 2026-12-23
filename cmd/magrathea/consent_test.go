@@ -147,3 +147,13 @@ func TestConsentDebugGrantArgs(t *testing.T) {
 		t.Fatalf("the arguments: %q", got)
 	}
 }
+
+// TestConsentWithdrawText (S-494, SR-2026-12-23): the usage and the question of the withdrawal say that a required
+// document restricts the devices at once.
+func TestConsentWithdrawText(t *testing.T) {
+	for _, s := range []string{consentUsage, withdrawQuestion} {
+		if !strings.Contains(s, "restricts your devices at once") || strings.Contains(s, "next step") {
+			t.Errorf("the withdrawal text: %s", s)
+		}
+	}
+}
