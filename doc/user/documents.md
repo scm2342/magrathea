@@ -136,7 +136,7 @@ magrathea reports export    # the reads and the stored identified values of your
   For another user of the host, the list is empty.
 - Each read of identified values is an audit event. You see the reads that name one of your devices, and the reads of
   all devices that were made while your device existed, for the retention of the audit log of your network. The
-  origin "mcp: …" is an AI tool: the data then went to the provider of that tool.
+  origin "mcp: …" is an AI tool: the data can have gone to the provider of that tool.
 - `magrathea reports reads` also names the persons who can read identified values now (the login and the classes,
   from their roles). They read only the classes that your device accepted.
 - The web GUI has the page "Reports" with the same data, and a link for the export. The Android app shows this page

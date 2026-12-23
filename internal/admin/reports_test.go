@@ -73,9 +73,10 @@ func TestReportReaders(t *testing.T) {
 		len(res.Missing) != 0 || slices.Contains(res.Classes, consent.ClassPeerKinds) {
 		t.Fatalf("the owner: %v", res)
 	}
-	// R-13: an MCP session, and the version does not permit MCP.
-	if res, err := alice.DeviceReports(ctx, &apiv1.StartReportReadRequest{All: true, Origin: "mcp-test"}); err != nil ||
-		len(res.Reports) != 0 {
+	// R-13: an MCP session, and no version permits MCP: S-501 (SR-2026-12-23), refused before the ticket (no read, no
+	// notification of the devices).
+	if res, err := alice.DeviceReports(ctx, &apiv1.StartReportReadRequest{All: true, Origin: "mcp-test"}); connect.CodeOf(
+		err) != connect.CodeFailedPrecondition {
 		t.Errorf("an MCP session: %v %v", res, err)
 	}
 	// The role debugger reads peer-kinds; a viewer can not read health; the role monitor reads no statistics.
@@ -116,7 +117,7 @@ func TestReportReaders(t *testing.T) {
 	for _, r := range own.GetReads() {
 		readers = append(readers, r.GetReader()+"/"+strings.Join(r.GetDevices(), ","))
 	}
-	if len(own.GetReads()) != 3 || !slices.Contains(readers, "bob/laptop") || len(vals.Reports) != 2 {
+	if len(own.GetReads()) != 2 || !slices.Contains(readers, "bob/laptop") || len(vals.Reports) != 2 {
 		t.Errorf("the own reads %v, the own values %d", readers, len(vals.Reports))
 	}
 	// The persons who can read now: the role monitor reads nothing; a viewer reads only the path reports.

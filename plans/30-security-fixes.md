@@ -3418,8 +3418,10 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [x] S-500 (low, P-DOC; C-05): the command palette of the TUI shows the reports as one line with `\x0a`. Fix: keep
   the new lines (`textsafe.CleanLines`).
   Done: the palette keeps the lines of the output with textsafe.CleanLines (TestReadDoneLines).
-- [ ] S-501 (low; C-06): an MCP read without the permission of the version makes a ticket, an audit event and a
+- [x] S-501 (low; C-06): an MCP read without the permission of the version makes a ticket, an audit event and a
   notification. Fix: `StartReportRead` with an origin refuses when no device permits MCP.
+  Done: StartReportRead with an origin refuses (FailedPrecondition, an audit event with refused) when no version permits
+  MCP (TestReportReaders; doc/admin/reports.md, doc/user/documents.md).
 - [ ] S-502 (low; C-07): strings of a server node in the answers of the reports are not cleaned. Fix: clean them.
 - [ ] S-503 (low; A-06): a read of identified values does not apply the retention until the next deletion step.
   Fix: the query skips the expired values.

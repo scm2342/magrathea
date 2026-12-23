@@ -14,8 +14,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 	"strings"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"

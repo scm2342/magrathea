@@ -155,7 +155,8 @@ grant permits MCP (`-mcp`). This controls only the MCP server of Magrathea: a re
 programs, also into an AI tool that runs the CLI. The text of the grant says this. An MCP session reads the statistics
 of a day only when the version of that day permits MCP (a later version without `-mcp` does not hide the days of an
 earlier version with `-mcp`), and the identified values of a device only with the version under which the device sent
-them.
+them. When no version permits MCP, the server nodes refuse a read of an MCP session at once: no read is recorded, and
+the devices give no notification.
 
 ```sh
 magrathea admin reports show [-days 7]                               # the statistics of each UTC day

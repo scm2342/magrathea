@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -227,6 +228,20 @@ func (a *adminService) StartReportRead(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 	origin := cleanOrigin(m.GetOrigin())
+	if origin != "" { // S-501 (SR-2026-12-23): an MCP session only when a version permits MCP (R-13), before the ticket
+		versions, err := s.reportVersions(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(slices.Collect(maps.Values(versions)), func(v reportVersion) bool {
+			return v.limits.GetMcp()
+		}) {
+			err := connect.NewError(connect.CodeFailedPrecondition, errors.New("no version of the reporting grant "+
+				"permits the reads of an MCP session (the setting mcp of the grant)"))
+			s.audit(ctx, user, auditReportRead, "MCP", map[string]any{"origin": origin, "refused": err.Error()})
+			return nil, err
+		}
+	}
 	t := &raftv1.ReportRead{Id: id, Session: signed, DeviceIds: devices, All: m.GetAll(), Classes: classes,
 		FromMs: m.GetFromMs(), ToMs: to, Origin: origin, TimeMs: now.UnixMilli()}
 	details := map[string]any{"ticket": id, "classes": classes, "from_ms": m.GetFromMs(), "to_ms": to}
