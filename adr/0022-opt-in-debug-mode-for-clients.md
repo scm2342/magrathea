@@ -1,6 +1,6 @@
 # ADR-0022: Opt-in debug mode for clients
 
-- Status: Accepted
+- Status: Accepted; in part superseded by ADR-0077 (a session under a grant) and ADR-0096 (a required debug grant)
 - Date: 2026-11-22
 
 ## Context

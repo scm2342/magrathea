@@ -2,7 +2,7 @@
 
 Status: draft (2026-12-23), for release 0.53 (question 560: all steps). Questions 547 to 567 decided by the owner.
 Two reviews of the design are in the text (§11: R-01 to R-18; S2-01 to S2-18 and A2-01 to A2-31). ADR-0096
-(Proposed). This plan changes plan 47 (§4.5 the withdrawal, §6.1 the debug grant can be required) and adds to plan 11
+(Accepted). This plan changes plan 47 (§4.5 the withdrawal, §6.1 the debug grant can be required) and adds to plan 11
 §3 (the debug mode) and plan 34 (the live paths). Related: IDEA-0058 (the promotion of its levels 1 to 3), IDEA-0059
 (uses the data), IDEA-0060 and IDEA-0061 (the parts for later).
 

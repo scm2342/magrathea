@@ -698,6 +698,21 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] (g) The documentation, then a security round before the tag (SR-2026-12-22, S-466 to S-484, all fixed in
     0.52, question 545), then the full check and the status.
 
+- [ ] Release 0.53 (the owner, 2026-12-23, question 560): plan 65 (ADR-0096), the required diagnosis data: the
+  measurement of the first connect (IDEA-0058), the grant `reporting`, the required debug grant. The steps of plan 65
+  §9, in this order:
+  - [ ] (a) The measurement of plan 65 §2 on all platforms; `status -peers` and the views of the own device.
+  - [ ] (b) The measurement in the debug scopes `network` and `metrics`, with the new generator version of the debug
+    grant.
+  - [ ] (f) The required debug grant: the new limits, the voter statement `admin-session`, the indicator, the
+    withdrawal at once for each required document (question 564), the feature gates.
+  - [ ] (c) The document type `reporting`: the classes, the levels, the settings in the hash, the generated text, the
+    narrower version.
+  - [ ] (d) The reports: the agent sends, the node stores, `ForwardReport` and the aggregation on the leader, the
+    deletion.
+  - [ ] (e) The readers, the read tickets and the audit, the frontends, the read events for the user.
+  - [ ] (g) The documents of plan 65 §12, then a security round before the tag, then the full check and the status.
+
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43
 and plan 47 into releases 0.35 and 0.40 (questions 344, 383, 424). Without a release:

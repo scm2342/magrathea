@@ -1,6 +1,6 @@
 # ADR-0096: Required reports of the devices and required debug grants
 
-- Status: Proposed
+- Status: Accepted (2026-12-23, the owner; questions 547 to 567)
 - Date: 2026-12-23
 
 ## Context

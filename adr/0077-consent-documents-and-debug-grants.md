@@ -1,6 +1,7 @@
 # ADR-0077: Consent documents, the gate, and debug sessions under a grant
 
-- Status: Accepted (2026-12-13, the owner; question 452)
+- Status: Accepted (2026-12-13, the owner; question 452); in part superseded by ADR-0096 (a required debug grant, the
+  limits of a session, the withdrawal at once)
 - Date: 2026-12-04
 
 ## Context

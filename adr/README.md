@@ -25,7 +25,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0019](0019-one-join-url-for-installation-and-onboarding.md) | One join URL for installation and onboarding | Accepted |
 | [ADR-0020](0020-embedded-mcp-server.md) | Embedded MCP server | Accepted |
 | [ADR-0021](0021-change-proposals-and-a-versioned-audited-configuration.md) | Change proposals and a versioned, audited configuration | Accepted |
-| [ADR-0022](0022-opt-in-debug-mode-for-clients.md) | Opt-in debug mode for clients | Accepted |
+| [ADR-0022](0022-opt-in-debug-mode-for-clients.md) | Opt-in debug mode for clients | Accepted; in part superseded by ADR-0077 and ADR-0096 |
 | [ADR-0023](0023-monitoring-with-prometheus-logs-and-opentelemetry.md) | Monitoring with Prometheus, logs and OpenTelemetry | Accepted |
 | [ADR-0024](0024-public-web-presence-is-optional.md) | Public web presence is optional | Accepted |
 | [ADR-0025](0025-frontends-in-the-magrathea-binary.md) | Frontends in the Magrathea binary | Accepted (in part superseded by ADR-0041) |
@@ -80,7 +80,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0074](0074-automatic-backups-to-targets.md) | Automatic encrypted backups to targets, approved by the owners | Accepted |
 | [ADR-0075](0075-opentofu-provider-as-a-second-go-module.md) | The OpenTofu provider as a second Go module in this repository | Proposed |
 | [ADR-0076](0076-the-web-gui-in-the-android-app.md) | The web GUI in the Android app: a loopback server only for the WebView of the app | Proposed |
-| [ADR-0077](0077-consent-documents-and-debug-grants.md) | Consent documents, the gate, and debug sessions under a grant | Proposed |
+| [ADR-0077](0077-consent-documents-and-debug-grants.md) | Consent documents, the gate, and debug sessions under a grant | Accepted; in part superseded by ADR-0096 |
 | [ADR-0078](0078-the-credential-key-in-a-statement-of-the-voters.md) | The credential key in a statement of the voters (S-157) | Accepted |
 | [ADR-0079](0079-approval-requirements-as-a-ratchet.md) | Approval requirements for each risk class, as a ratchet | Accepted |
 | [ADR-0080](0080-macos-frameworks-through-purego.md) | The frameworks of macOS through purego: the tray and the keychain | Accepted; the keys: superseded by ADR-0081 |
@@ -99,4 +99,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0093](0093-services-of-a-device-with-their-own-identity.md) | Services of a device with their own identity, published inside an offer | Accepted |
 | [ADR-0094](0094-hybrid-post-quantum-cryptography.md) | Hybrid post-quantum cryptography in the formats of Magrathea; Nebula waits for upstream | Proposed |
 | [ADR-0095](0095-the-identity-of-the-caller-for-a-service-backend.md) | The identity of the caller for the backend of a service | Accepted |
-| [ADR-0096](0096-required-reports-and-debug-grants.md) | Required reports of the devices and required debug grants | Proposed |
+| [ADR-0096](0096-required-reports-and-debug-grants.md) | Required reports of the devices and required debug grants | Accepted |
