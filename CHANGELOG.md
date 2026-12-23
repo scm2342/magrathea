@@ -5,7 +5,15 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased (0.52.0)
+## 0.52.1
+
+- Android: the app took its own VPN as the underlay network (S-485). The tab Home showed false overlap warnings (the
+  overlay networks against themselves and against the local networks of the exit node), also in the device lists of
+  the admins. The names outside the zone went to the DNS servers of the VPN, not to those of the Wi-Fi. Without an
+  exit node, an unsafe route inside another unsafe route left the tunnel. The app now takes the best network that is
+  not a VPN, and the core ignores the networks and the DNS servers of its own VPN.
+
+## 0.52.0
 
 The field finding of 2026-12-21 (no DNS on Android without the exit node), more diagnosis data for the debug mode,
 the identity of the caller for the backend of a service (plan 64, ADR-0095), three items of the security backlog and

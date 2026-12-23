@@ -532,10 +532,21 @@ func (c *Core) SetAdvanced(on, confirmed bool) (string, error) {
 
 // SetUnderlayDNS gives the DNS servers of the underlay network (comma-separated; from the LinkProperties of the
 // network that is not the VPN): the core forwards the names outside the zone to them.
+//
+// A list with a DNS server of the VPN is the own VPN (the field finding of 2026-12-23): the core ignores it and keeps
+// the servers of the underlay.
 func (c *Core) SetUnderlayDNS(servers string) {
+	var own []string
+	if v, err := vpnConfig(c.dir); err == nil {
+		own = v.DNS
+	}
 	var list []string
 	for _, s := range strings.Split(servers, ",") {
 		if a, err := netip.ParseAddr(strings.TrimSpace(s)); err == nil {
+			if slices.Contains(own, a.String()) {
+				c.log.Warn("the DNS servers of the underlay are those of the own VPN: ignored")
+				return
+			}
 			list = append(list, a.String())
 		}
 	}
@@ -546,7 +557,15 @@ func (c *Core) SetUnderlayDNS(servers string) {
 // LinkProperties of the network that is not the VPN). A connected network that is more specific than an unsafe route
 // stays on the underlay (question 534). When the VPN configuration changes, the core calls Changed, and the app
 // makes a new TUN.
+//
+// A list with an own overlay address is the own VPN (the field finding of 2026-12-23): the core ignores it and keeps
+// the networks of the underlay. Only the address decides, not the network: a real Wi-Fi can have the prefix of the
+// overlay, and its overlap stays a warning.
 func (c *Core) SetUnderlayNetworks(prefixes string) {
+	if v, err := vpnConfig(c.dir); err == nil && ownAddress(v.Addresses, prefixes) {
+		c.log.Warn("the networks of the underlay are those of the own VPN: ignored")
+		return
+	}
 	list := parseConnected(prefixes)
 	c.vpnMu.Lock()
 	same := slices.Equal(c.connected, list)

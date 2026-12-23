@@ -3315,3 +3315,20 @@ change from shipping the build without the documentation (D-09); `update_tap` pu
   release/env.example and release/README.md say that the values reach each tool of the devshell.
 - [x] S-484 (low, P-DOC; D-06): the CHANGELOG of 0.52 does not name S-463, S-465 and `release all`. Fix: the entries.
   Done: `CHANGELOG.md`.
+
+## A field finding of 2026-12-23 (the patch release 0.52.1; question 546)
+
+The owner's phone (GrapheneOS, release 0.52) showed four false overlap warnings (plan 28, "Field findings"). The
+cause is in the code of question 534 and of 0.51 (the underlay DNS servers). Decision of the owner: a patch release
+0.52.1 on the branch `release-0.52` (question 546).
+
+- [x] S-485 (medium, P-I, A2): the Android app took its own VPN as the underlay. The default network callback gives
+  the owner of a VPN its own VPN (`addDisallowedApplication` does not hide it), so the core got the overlay addresses,
+  the routes, the excluded routes and the DNS servers of the VPN as those of the Wi-Fi. Effects: false overlap
+  warnings (also in the posture report and the device lists of the admins); the DNS servers of the VPN as the upstream
+  servers; without an exit node, an unsafe route inside another unsafe route left the tunnel (question 534 took the
+  route as a connected network), so the operator of the local network could get its traffic. Fix: the app requests
+  the best network with internet that is not a VPN (`registerBestMatchingNetworkCallback` on an own thread); the core
+  ignores a list with an own overlay address or a DNS server of the VPN. The exclusion of question 534 and S-473 does
+  not change. Tests: `mobile/underlay_test.go` (failed first), the VM test `android-emulator` (the underlay is not the
+  VPN). Done: `mobile/core.go`, `mobile/vpn.go`, `MagratheaVpnService.kt`.

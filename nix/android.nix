@@ -244,6 +244,13 @@
               echo "$dns"
               echo "$dns" | grep -q "n1.home.internal (10.87.0.1)" || fail "the zone name from the core"
               echo "the zone name from the core"
+              # The field finding of 2026-12-23: the underlay is a network that is not the VPN (the app logs only the
+              # interface and the transport). The default network callback gave the own VPN (tun0).
+              u=$(adb logcat -d -s Magrathea | grep "the underlay: " || true)
+              echo "$u"
+              [ -n "$u" ] || fail "no underlay network"
+              if echo "$u" | grep -q "vpn: true\|underlay: tun"; then fail "the underlay is the own VPN"; fi
+              echo "the underlay is not the VPN"
               test --es mode vpn
               sleep 1
               adb logcat -d -s Magrathea | grep "test: vpn" | tail -n 1
