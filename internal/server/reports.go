@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -107,6 +108,7 @@ func (s *Server) takeReport(ctx context.Context, deviceID string, acc *fsm.Repor
 	if err := reports.Check(r, acc.Limits); err != nil {
 		return errReport
 	}
+	r = s.knownServices(ctx, r)
 	// The rate (R-10): one report of each level in half the interval of the version.
 	key := deviceID + "|" + r.GetLevel()
 	half := time.Duration(acc.Limits.GetIntervalMs()) * time.Millisecond / 2
@@ -159,6 +161,36 @@ func (s *Server) takeReport(ctx context.Context, deviceID string, acc *fsm.Repor
 		return s.forwardReport(ctx, member, r)
 	}
 	return s.storeReport(ctx, deviceID, acc, r, now)
+}
+
+// knownServices drops each cell of the class services whose host is not in the state (S-498, SR-2026-12-23; plan 65
+// §3.1: the node drops an ID that the state does not have): invented IDs do not grow the store of the node or the
+// window of the leader. A server node: active; a service: in the state; the other kinds: a device that is not revoked.
+func (s *Server) knownServices(ctx context.Context, r *signv1.DeviceReport) *signv1.DeviceReport {
+	if len(r.GetServices()) == 0 {
+		return r
+	}
+	var out []*signv1.ReportCell
+	for _, c := range r.GetServices() {
+		kind, id, _ := strings.Cut(c.GetTarget(), ":")
+		query := `SELECT 1 FROM devices WHERE id = ? AND state <> 'revoked'`
+		switch kind {
+		case reports.KindServerNode:
+			query = `SELECT 1 FROM nodes WHERE id = ? AND state = 'active'`
+		case reports.KindService:
+			query = `SELECT 1 FROM services WHERE id = ?`
+		}
+		var one int
+		if s.cfg.State.QueryRowContext(ctx, query, id).Scan(&one) == nil {
+			out = append(out, c)
+		}
+	}
+	if len(out) == len(r.GetServices()) {
+		return r
+	}
+	r = proto.CloneOf(r)
+	r.Services = out
+	return r
 }
 
 // storeReport keeps the identified values, one row for each class, within the budgets.

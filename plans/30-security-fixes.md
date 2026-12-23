@@ -3406,9 +3406,11 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   version"; the code uses the version of each window. Fix: the text (the users accepted MCP for these windows).
   Done: `doc/admin/reports.md` says that MCP (and the role `viewer`) reads the statistics of a day under the version of
   that day: the users accepted these settings for these windows; the code stays.
-- [ ] S-498 (medium, P-A, A3, plausible; A-04): the targets of `services` are not checked against the state: a device
+- [x] S-498 (medium, P-A, A3, plausible; A-04): the targets of `services` are not checked against the state: a device
   grows the memory of the leader with invented IDs. Fix: the node drops a cell whose host is not in the state.
   Tests: a report with an unknown target.
+  Done: the receiving node drops each services cell whose host is not in the state, before it stores or forwards the
+  report (TestReportUnknownServices; doc/admin/reports.md).
 - [ ] S-499 (low, P-DOC; C-04, B-08): each later read of the same reader gives a new notification (the text has the
   time); the docs say it does not. Fix: the key of the notification is the number of readers and the classes.
 - [ ] S-500 (low, P-DOC; C-05): the command palette of the TUI shows the reports as one line with `\x0a`. Fix: keep

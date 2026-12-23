@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -372,5 +373,33 @@ func TestServiceDeviceReports(t *testing.T) {
 	if err := r.local.QueryRow(`SELECT count(*) FROM local_reports WHERE device_id = ?`, kiosk.id).Scan(&rows); err != nil ||
 		rows != 0 {
 		t.Errorf("after off: %d values %v", rows, err)
+	}
+}
+
+// TestReportUnknownServices (S-498, SR-2026-12-23): the node drops each cell of services whose host is not in the
+// state, before it stores or forwards the report (invented IDs do not grow the store or the window of the leader).
+func TestReportUnknownServices(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassServices, Level: consent.LevelIdentified}}})
+	ctx := context.Background()
+	known := reports.KindServerNode + ":" + r.net.NodeID
+	cells := []*signv1.ReportCell{{Target: known, Times: reports.NewHistogram()},
+		{Target: reports.KindService + ":svc_unknown", Times: reports.NewHistogram()}}
+	slices.SortFunc(cells, func(a, b *signv1.ReportCell) int { return strings.Compare(a.GetTarget(), b.GetTarget()) })
+	rep := &signv1.DeviceReport{VersionHash: r.hash, Seq: 1, Level: consent.LevelIdentified, Services: cells}
+	if n := r.srv.takeReports(ctx, r.laptop.id, []*signv1.DeviceReport{rep}); n != 1 {
+		t.Fatalf("%d taken", n)
+	}
+	var payload []byte
+	if err := r.local.QueryRow(`SELECT payload FROM local_reports WHERE device_id = ? AND class = ?`, r.laptop.id,
+		consent.ClassServices).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	got := &signv1.DeviceReport{}
+	if err := proto.Unmarshal(payload, got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.GetServices()) != 1 || got.GetServices()[0].GetTarget() != known {
+		t.Fatalf("the stored services: %v", got.GetServices())
 	}
 }

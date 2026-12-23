@@ -113,10 +113,11 @@ most one report of each level in half the interval. A report of a device that is
 and a report of another version, is dropped. The metric `magrathea_device_reports_total` counts the reports by the
 result (`taken`, `refused`, `store-full`); it has no label of a device or a user.
 
-- **Identified values** stay in the local database of the server node that took them (`local.db`): not in the state,
-  the Raft log, the snapshots or the backups. A device can store at most 4 MiB in 24 hours; a node at most 512 MiB.
-  When a node is full, it deletes the oldest values and writes a warning in its log. The node names each peer of
-  `peers` with the ID of the device or of the server node, and drops an address that it does not know.
+- **Identified values** stay in the local database of the server node that took them (`local.db`): not in the state, the
+  Raft log, the snapshots or the backups. A device can store at most 4 MiB in 24 hours; a node at most 512 MiB. When a
+  node is full, it deletes the oldest values and writes a warning in its log. The node names each peer of `peers` with
+  the ID of the device or of the server node, and drops an address that it does not know. The node drops each host of
+  `services` that the state does not have (also before it sends anonymous values to the leader).
 - **Anonymous values** go from the server node to the leader at once. The leader keeps an open window of the day (UTC)
   in memory for each version of the grant that the devices report under: for each class and each target (a version, a
   platform, a state, a host of `services`, the kind "user device") the set of the users, and a histogram (in `health`
