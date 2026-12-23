@@ -1,9 +1,10 @@
 # IDEA-0058: Measure the time of the first connect to a peer
 
-- Status: New
+- Status: Promoted to plan 65 / ADR-0096 (Proposed; release 0.53, questions 547 to 557)
 - Date: 2026-12-23
 - Related ADRs: ADR-0022 (the debug mode: the consent for the data of one device), ADR-0056 (the live paths: a
-  network report, off by default; its list of reported data is part of the decision), ADR-0060 (direct paths first)
+  network report, off by default; its list of reported data is part of the decision), ADR-0060 (direct paths first),
+  ADR-0096 (the required reports and debug grants: the consent of levels 2 and 3)
 
 ## Idea
 

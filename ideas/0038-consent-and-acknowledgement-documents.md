@@ -5,7 +5,8 @@
 - Date: 2026-12-04
 - Related ADRs: ADR-0022 (the opt-in debug mode: the user turns it on; a debug grant changes this, a new ADR is
   necessary), ADR-0014 (security does not depend on the client), ADR-0002 (the secure option is the default),
-  ADR-0035 (break-glass), ADR-0059 (the idle limit and the confirmation limit of devices)
+  ADR-0035 (break-glass), ADR-0059 (the idle limit and the confirmation limit of devices), ADR-0096 (a grant
+  `reporting`; the debug grant can be required)
 
 ## Idea
 

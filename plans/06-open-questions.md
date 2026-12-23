@@ -2128,11 +2128,13 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### The first connect to a peer (IDEA-0058, IDEA-0059)
 
-547. Where the measurement of the first connect is visible (IDEA-0058): in the debug mode, or with a separate
-     telemetry setting? **Recommendation:** no separate setting. Level 1 (local, always) and level 2 (the scopes
+547. ~~Where the measurement of the first connect is visible (IDEA-0058): in the debug mode, or with a separate
+     telemetry setting?~~ **Recommendation:** no separate setting. Level 1 (local, always) and level 2 (the scopes
      `network` and `metrics` of the debug mode, ADR-0022) first, in one release; level 3 (the time of the handshake in
      the live path report of ADR-0056) only when the data shows the need, with a new ADR. A third consent model makes
-     the privacy page and the threat model longer for little gain.
+     the privacy page and the threat model longer for little gain. **Decision (2026-12-23, the owner):** level 1 and
+     the debug mode, and a requirable grant `reporting` instead of a separate setting (questions 548 to 557; plan 65,
+     ADR-0096). The measurement is in release 0.53.
 
 548. ~~Required diagnosis data of user devices: push, pull or both~~ (IDEA-0058, 47, ADR-0077): **Decision (2026-12-23,
      the owner):** both. A new grant `reporting` for the classes that the device sends on a schedule (push), and the

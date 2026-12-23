@@ -3,7 +3,7 @@
 - Status: New
 - Date: 2026-12-23
 - Related ADRs: ADR-0060 (direct paths first: hole punching with delay 0), ADR-0040 (the patches of Nebula),
-  ADR-0022 (the debug mode), ADR-0056 (the live paths)
+  ADR-0022 (the debug mode), ADR-0056 (the live paths), ADR-0096 (the reports give the data)
 
 ## Idea
 
