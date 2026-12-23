@@ -225,7 +225,9 @@ page names this.
 - Each node runs the deletion of §4.1 every 10 minutes and before it answers after a start. A restricted or suspended
   device keeps its values; a removed device or user, a withdrawal, the retirement and the end of the grant delete them.
 - Not in step d: the battery saver of Android (§3.4), the summary of the missing reports and "last report" (step e),
-  the local consent of a service device (`magrathea reports service on`, step e).
+  the local consent of a service device (`magrathea reports service on`, step e). The battery saver: the app gives
+  the mode of the phone to the core (`Core.SetPowerSave`, the broadcast `ACTION_POWER_SAVE_MODE_CHANGED`); the agent
+  sends no report while it is on, also in the foreground (simpler, and the user sees no difference).
 
 ### 3.6 The storage (R-10, R-11, A2-01, S2-04, S2-06, S2-10)
 

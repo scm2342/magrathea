@@ -48,5 +48,20 @@ class MagratheaApp : Application() {
         core = Core(File(filesDir, "magrathea").path, KeystorePlatform(this) { vpn?.rebuild() })
         val (known, alwaysOn, block) = killSwitch
         if (known) core.setKillSwitch(alwaysOn, block) // release 0.35: the last read, until the VPN runs
+        watchPowerSave()
+    }
+
+    /** Release 0.53 (plan 65 §3.4): no report of the reporting grant while the battery saver is on. */
+    private fun watchPowerSave() {
+        val pm = getSystemService(android.os.PowerManager::class.java) ?: return
+        core.setPowerSave(pm.isPowerSaveMode)
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
+                core.setPowerSave(pm.isPowerSaveMode)
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(this, receiver,
+            android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 }

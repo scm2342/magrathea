@@ -65,6 +65,8 @@ type Core struct {
 	change  pendingChange // the change of the last review of the admin functions (release 0.17)
 	// vpnSwitches is the kill switch of Android at the last read of the app (release 0.35); nil: not read yet.
 	vpnSwitches atomic.Pointer[apiv1.AndroidVpn]
+	// powerSave is the battery saver of the phone (release 0.53, plan 65 §3.4): no report while it is on.
+	powerSave atomic.Bool
 	// The web GUI of the app (plan 46); nil: none runs.
 	guiMu sync.Mutex
 	gui   *webGUI
@@ -101,7 +103,7 @@ func (c *Core) options() agent.Options {
 		Switcher: (*coreSwitch)(c), AndroidVpn: c.vpnSwitches.Load, HostNetwork: c.hostNetwork,
 		// Plan 65 step b: the new tunnels from the recorder of the core, and a registry of the metrics only for the
 		// scope metrics of the debug mode (not exported).
-		Connects: c.connects, Registry: prometheus.NewRegistry()}
+		Connects: c.connects, PowerSave: c.powerSave.Load, Registry: prometheus.NewRegistry()}
 }
 
 // connects are the new tunnels of the recorder of the core (none in a test without NewCore).

@@ -155,6 +155,9 @@ type Options struct {
 	// Connects gives the new tunnels of this device (plan 65 §2; the Android core: its recorder). Nil: the file of
 	// magrathea nebula in NebulaRunDir.
 	Connects func() []connstat.Connect
+	// PowerSave reports whether the battery saver of the phone is on (Android, plan 65 §3.4): no report then; the next
+	// report has the values since the last one. nil: never.
+	PowerSave func() bool
 	// LogRing is the ring of the scope logs of the platform (Android: the lines of the core and of Nebula go there too;
 	// question 535); Log must write into it (LogRing.Handler). Nil: the agent has its own ring of its own lines.
 	LogRing *LogRing

@@ -65,6 +65,7 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - The reports of a service device (plan 65 §3.5, question 566): an owner requests them (`magrathea admin reports
   service <device> on`, high; the operation `SetServiceReporting`), and the device sends them after the local consent
   of root on the host (`sudo magrathea reports service on [-class …]`).
+- Android: no report of the reporting grant while the battery saver of the phone is on (plan 65 §3.4).
 - Android: the texts of the Go core (for example the end of a debug session, the deadline of a document) show the
   local time of the phone, not UTC.
 

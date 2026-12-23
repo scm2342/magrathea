@@ -104,7 +104,8 @@ reports (all server nodes have the release with the reporting grant) and only fo
 sends the classes at the level `identified` and the classes at the level `anonymous` in two separate reports, each at
 most the largest report of the version. The histogram of `health` is in the first report of each hour. The new tunnels
 of the device come from the log of Nebula (refer to `magrathea status -peers`); the device keeps the last 200, and a
-restart deletes them.
+restart deletes them. The Android app sends no report while the battery saver of the phone is on; the next report
+has the values since the last one, up to the largest report.
 
 The server node checks each report against the version that the state has as accepted for the device: the hash of
 the version, the classes and their levels, the size and the format of each field, a newer sequence number, and at

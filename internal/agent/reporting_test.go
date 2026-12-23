@@ -142,6 +142,12 @@ func TestDueReports(t *testing.T) {
 		t.Fatalf("reports before the node takes them: %v", rs)
 	}
 	a.reports.Store(true)
+	saver := true // Android: the battery saver (plan 65 §3.4)
+	a.opt.PowerSave = func() bool { return saver }
+	if rs := due(b); rs != nil {
+		t.Fatalf("reports with the battery saver on: %v", rs)
+	}
+	saver = false
 	rs := due(b)
 	if len(rs) != 2 || rs[0].GetSeq() != 3 || rs[1].GetSeq() != 4 || rs[0].GetHealth().GetTunnels() != 2 ||
 		len(rs[1].GetServices()) != 1 || rs[1].GetServices()[0].GetTarget() != "server-node:nod_1" {

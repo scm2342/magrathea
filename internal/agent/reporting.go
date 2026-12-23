@@ -72,7 +72,7 @@ func (a *Agent) dueReports(ctx context.Context, b *apiv1.ConfigBundle) []*signv1
 	cp := a.state.Reporting
 	a.mu.RUnlock()
 	g := cp.sendLimits()
-	if g == nil || !a.reports.Load() || b == nil {
+	if g == nil || !a.reports.Load() || b == nil || (a.opt.PowerSave != nil && a.opt.PowerSave()) {
 		return nil
 	}
 	now := a.opt.Now()
