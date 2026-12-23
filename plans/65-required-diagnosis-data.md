@@ -264,6 +264,12 @@ The `debug-grant` of plan 47 §6.1 can be required (question 548). Its limits ge
   the last session (no replay). The end of a session is a new statement; without a renewal the session stops after
   3 hours. A session without an end or without the end by the user is critical; the others keep the risk class of
   today. The rule of S-192 stays for the grants of the older generator.
+- The implementation of the statement (step f): the package `internal/adminsess` (the form of ADR-0078), the purpose
+  `admin-session`, the ALPN `magrathea-adminsess/1` between the nodes, and the field `debug_admin_statement` of the
+  long-poll. The end of a session needs no statement of its own: an honest node shows no session after the end (the
+  agent ends it at once), and a node that is not honest would not give an end statement; the bound is the 3 hours
+  without a renewal. When the long-poll has a session without a statement (the first query follows the start at
+  once), the node makes it at once (`Keeper.Ensure`).
 - **The remaining risk** (question 561, S2-01): the queries in an open session have no proof. The node that has the
   long-poll can send its own queries in the scopes of the session, without an audit event. Plan 39 names it.
 - **The end by the user is a compliance setting, not a security control** (R-06, ADR-0014), as `locked` in plan 47

@@ -200,13 +200,23 @@ magrathea admin debug session laptop off
 - The device shows the session: `magrathea status` (`Debug:`), the tray (a notification without the name of the
   admin, and "End the debug session now"), the web GUI and the Android app. `magrathea debug status` names the admin.
 - The agent answers only in the limits of its own copy of the grant, also when the state has a larger session. The
-  time counts from the first time that the agent sees the session. After a session of an admin, the agent answers a
-  new one only after the longest session plus the pause (from the first time that it saw the last one).
-- The device has no proof that an admin started the session: one server node that is not honest can open a session
-  in the limits of the grant, without a change set. Give the smallest scopes and the shortest session that your
-  support needs. The device shows each session, and the user can end it.
+  time counts from the first time that the agent sees the session.
+- With the current text of the limits, the voters sign each session of an admin: the agent answers only with a
+  statement of more than half of the voters about the session (its start, its end, its scopes, MCP and the version
+  of the grant), at most 3 hours old. The voters sign it again each hour while the session is open. Thus one server
+  node can not open a session, and a session stops at most 3 hours after its end in the state. Without a quorum of
+  the voters, no session of an admin starts.
+- The queries in an open session have no such proof: the server node of the long-poll of the device can send its own
+  queries in the scopes of the session, without an audit event. Give the smallest scopes and the shortest session
+  that your support needs.
+- Under a grant with an older text (accepted before the current text), the device has no proof that an admin started
+  the session: one server node that is not honest can open a session in the limits of the grant, without a change
+  set. After a session of an admin, the agent answers a new one only after the longest session plus the pause (from
+  the first time that it saw the last one). Publish a new version to get the current text.
+- The device shows each session, and the user can end it (not with `-no-user-end`).
 - `magrathea debug off` on the device ends the session at once on the device, then in the state, and starts the
-  pause.
+  pause. With `-no-user-end`, it ends only the own session of the user; the withdrawal of the grant ends the session
+  of the admin.
 - The withdrawal of the grant ends the session at once. A new version needs a new acceptance.
 - The text of the limits has a generator version. The text of the version 1 (server nodes of release 0.51 or older)
   does not name the local networks, the DNS servers of the local network and the lines of Nebula. In a session of an

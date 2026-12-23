@@ -1,8 +1,10 @@
 package fsm
 
 import (
+	"bytes"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -86,4 +88,16 @@ func TestDebugGrantLimits3(t *testing.T) {
 		Scopes: []string{"logs"}}), nil)), "scope logs")
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDebugSession{DeviceId: dev, UntilMs: math.MaxInt64,
 		Scopes: []string{"network"}}), nil)))
+
+	// Question 561: the open sessions of the admins under a grant of the version 3, for the statements of the voters.
+	got, err := AdminSessions(ctx, n.db, n.now+1)
+	if err != nil || len(got) != 1 || got[0].GetDeviceId() != dev || got[0].GetUntilMs() != math.MaxInt64 ||
+		got[0].GetStartMs() == 0 || strings.Join(got[0].GetScopes(), ",") != "network" ||
+		!bytes.Equal(got[0].GetGrantHash(), d.GetHash()) {
+		t.Fatalf("the sessions of the admins: %v %v", got, err)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDebugSession{DeviceId: dev}), nil)))
+	if got, err := AdminSessions(ctx, n.db, n.now+1); err != nil || len(got) != 0 {
+		t.Fatalf("after the end: %v %v", got, err)
+	}
 }

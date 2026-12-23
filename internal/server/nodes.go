@@ -486,6 +486,18 @@ func (s *Server) credentialPriv() *[32]byte { _, p := s.credentialKey(); return 
 // GetCredentialKey gives it to the agents.
 func (s *Server) SetCredentialStatement(get func() *signv1.Signed) { s.credStatement.Store(&get) }
 
+// SetAdminSessionStatement sets the source of the statement of the voters about the session of an admin on a device
+// (plan 65 §5, question 561): the long-poll of the device gives it.
+func (s *Server) SetAdminSessionStatement(get func(ctx context.Context, deviceID string) *signv1.Signed) {
+	s.adminStatement.Store(&get)
+}
+
+// StateAdminSessions returns the open sessions of the admins under a debug grant of the generator version 3 in the
+// state of this node (the keeper of the statements; a voter signs only these).
+func (s *Server) StateAdminSessions(ctx context.Context) ([]*signv1.AdminSessionStatement, error) {
+	return fsm.AdminSessions(ctx, s.cfg.State, s.cfg.Now().UnixMilli())
+}
+
 // SetAttachmentStatement sets the source of the newest statement of the voters about the document versions with
 // attachments (plan 60 §3.4): GetAttachmentStatement gives it to the agents.
 func (s *Server) SetAttachmentStatement(get func() (*signv1.Signed, [][]byte)) {

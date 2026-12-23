@@ -141,6 +141,9 @@ message WatchConfigResponse {
   bool debug_mcp = 8;
   string debug_admin = 9;
   int64 debug_admin_ms = 10;
+  // Release 0.53 (plan 65 §5, question 561): the statement of the voters about the session of the admin
+  // (sign.v1.AdminSessionStatement, purpose admin-session); needed under a debug grant of the generator version 3.
+  magrathea.sign.v1.Signed debug_admin_statement = 11;
 }
 
 message DebugQueryInfo {

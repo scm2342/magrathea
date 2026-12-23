@@ -2874,6 +2874,125 @@ func (x *DebugGrant) GetEndMs() int64 {
 	return 0
 }
 
+// The statement of the voters about an open session of an admin under a debug grant of the generator version 3
+// (release 0.53, plan 65 §5, question 561), signed with the purpose admin-session: the agent of the device answers in
+// such a session only with a statement of more than half of the voters, at most 3 hours old.
+type AdminSessionStatement struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Version            uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
+	NetworkFingerprint []byte                 `protobuf:"bytes,2,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"`
+	ManifestVersion    uint64                 `protobuf:"varint,3,opt,name=manifest_version,json=manifestVersion,proto3" json:"manifest_version,omitempty"`
+	DeviceId           string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	StartMs            int64                  `protobuf:"varint,5,opt,name=start_ms,json=startMs,proto3" json:"start_ms,omitempty"` // the start of the session in the state: its identity
+	UntilMs            int64                  `protobuf:"varint,6,opt,name=until_ms,json=untilMs,proto3" json:"until_ms,omitempty"` // its end in the state; the largest int64: no end
+	Scopes             []string               `protobuf:"bytes,7,rep,name=scopes,proto3" json:"scopes,omitempty"`                   // sorted
+	Mcp                bool                   `protobuf:"varint,8,opt,name=mcp,proto3" json:"mcp,omitempty"`
+	GrantHash          []byte                 `protobuf:"bytes,9,opt,name=grant_hash,json=grantHash,proto3" json:"grant_hash,omitempty"` // the hash of the version of the debug grant that the device accepted
+	TimeMs             int64                  `protobuf:"varint,10,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`        // the start of the hour of the statement
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AdminSessionStatement) Reset() {
+	*x = AdminSessionStatement{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSessionStatement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSessionStatement) ProtoMessage() {}
+
+func (x *AdminSessionStatement) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSessionStatement.ProtoReflect.Descriptor instead.
+func (*AdminSessionStatement) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *AdminSessionStatement) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *AdminSessionStatement) GetNetworkFingerprint() []byte {
+	if x != nil {
+		return x.NetworkFingerprint
+	}
+	return nil
+}
+
+func (x *AdminSessionStatement) GetManifestVersion() uint64 {
+	if x != nil {
+		return x.ManifestVersion
+	}
+	return 0
+}
+
+func (x *AdminSessionStatement) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *AdminSessionStatement) GetStartMs() int64 {
+	if x != nil {
+		return x.StartMs
+	}
+	return 0
+}
+
+func (x *AdminSessionStatement) GetUntilMs() int64 {
+	if x != nil {
+		return x.UntilMs
+	}
+	return 0
+}
+
+func (x *AdminSessionStatement) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+func (x *AdminSessionStatement) GetMcp() bool {
+	if x != nil {
+		return x.Mcp
+	}
+	return false
+}
+
+func (x *AdminSessionStatement) GetGrantHash() []byte {
+	if x != nil {
+		return x.GrantHash
+	}
+	return nil
+}
+
+func (x *AdminSessionStatement) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
 // The roles of a device of a user that carries the traffic of others (release 0.40, plan 47 §6.2): in the hash of the
 // version of the device, so that an acceptance names them.
 type Carrier struct {
@@ -2889,7 +3008,7 @@ type Carrier struct {
 
 func (x *Carrier) Reset() {
 	*x = Carrier{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[29]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2901,7 +3020,7 @@ func (x *Carrier) String() string {
 func (*Carrier) ProtoMessage() {}
 
 func (x *Carrier) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[29]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2914,7 +3033,7 @@ func (x *Carrier) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Carrier.ProtoReflect.Descriptor instead.
 func (*Carrier) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{29}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Carrier) GetRoutes() []string {
@@ -2949,7 +3068,7 @@ type LockedSettings struct {
 
 func (x *LockedSettings) Reset() {
 	*x = LockedSettings{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[30]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2961,7 +3080,7 @@ func (x *LockedSettings) String() string {
 func (*LockedSettings) ProtoMessage() {}
 
 func (x *LockedSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[30]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2974,7 +3093,7 @@ func (x *LockedSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LockedSettings.ProtoReflect.Descriptor instead.
 func (*LockedSettings) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{30}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *LockedSettings) GetSettings() []*LockedSetting {
@@ -2994,7 +3113,7 @@ type LockedSetting struct {
 
 func (x *LockedSetting) Reset() {
 	*x = LockedSetting{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[31]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3006,7 +3125,7 @@ func (x *LockedSetting) String() string {
 func (*LockedSetting) ProtoMessage() {}
 
 func (x *LockedSetting) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[31]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3019,7 +3138,7 @@ func (x *LockedSetting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LockedSetting.ProtoReflect.Descriptor instead.
 func (*LockedSetting) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{31}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *LockedSetting) GetKey() string {
@@ -3051,7 +3170,7 @@ type RotateDeviceKeys struct {
 
 func (x *RotateDeviceKeys) Reset() {
 	*x = RotateDeviceKeys{}
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[32]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3063,7 +3182,7 @@ func (x *RotateDeviceKeys) String() string {
 func (*RotateDeviceKeys) ProtoMessage() {}
 
 func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[32]
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3076,7 +3195,7 @@ func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceKeys.ProtoReflect.Descriptor instead.
 func (*RotateDeviceKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{32}
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RotateDeviceKeys) GetVersion() uint32 {
@@ -3426,7 +3545,20 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\bpause_ms\x18\x04 \x01(\x03R\apauseMs\x12\x1e\n" +
 	"\vno_user_end\x18\x05 \x01(\bR\tnoUserEnd\x12$\n" +
 	"\x0eno_session_end\x18\x06 \x01(\bR\fnoSessionEnd\x12\x15\n" +
-	"\x06end_ms\x18\a \x01(\x03R\x05endMs\"\xc3\x01\n" +
+	"\x06end_ms\x18\a \x01(\x03R\x05endMs\"\xc2\x02\n" +
+	"\x15AdminSessionStatement\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12/\n" +
+	"\x13network_fingerprint\x18\x02 \x01(\fR\x12networkFingerprint\x12)\n" +
+	"\x10manifest_version\x18\x03 \x01(\x04R\x0fmanifestVersion\x12\x1b\n" +
+	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x19\n" +
+	"\bstart_ms\x18\x05 \x01(\x03R\astartMs\x12\x19\n" +
+	"\buntil_ms\x18\x06 \x01(\x03R\auntilMs\x12\x16\n" +
+	"\x06scopes\x18\a \x03(\tR\x06scopes\x12\x10\n" +
+	"\x03mcp\x18\b \x01(\bR\x03mcp\x12\x1d\n" +
+	"\n" +
+	"grant_hash\x18\t \x01(\fR\tgrantHash\x12\x17\n" +
+	"\atime_ms\x18\n" +
+	" \x01(\x03R\x06timeMs\"\xc3\x01\n" +
 	"\aCarrier\x12\x16\n" +
 	"\x06routes\x18\x01 \x03(\tR\x06routes\x12\x1d\n" +
 	"\n" +
@@ -3465,7 +3597,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),                 // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),         // 1: magrathea.sign.v1.ManifestNode.Role
@@ -3498,11 +3630,12 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*Acceptance)(nil),             // 28: magrathea.sign.v1.Acceptance
 	(*Attachment)(nil),             // 29: magrathea.sign.v1.Attachment
 	(*DebugGrant)(nil),             // 30: magrathea.sign.v1.DebugGrant
-	(*Carrier)(nil),                // 31: magrathea.sign.v1.Carrier
-	(*LockedSettings)(nil),         // 32: magrathea.sign.v1.LockedSettings
-	(*LockedSetting)(nil),          // 33: magrathea.sign.v1.LockedSetting
-	(*RotateDeviceKeys)(nil),       // 34: magrathea.sign.v1.RotateDeviceKeys
-	nil,                            // 35: magrathea.sign.v1.Carrier.NetworksEntry
+	(*AdminSessionStatement)(nil),  // 31: magrathea.sign.v1.AdminSessionStatement
+	(*Carrier)(nil),                // 32: magrathea.sign.v1.Carrier
+	(*LockedSettings)(nil),         // 33: magrathea.sign.v1.LockedSettings
+	(*LockedSetting)(nil),          // 34: magrathea.sign.v1.LockedSetting
+	(*RotateDeviceKeys)(nil),       // 35: magrathea.sign.v1.RotateDeviceKeys
+	nil,                            // 36: magrathea.sign.v1.Carrier.NetworksEntry
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0,  // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -3513,8 +3646,8 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	1,  // 5: magrathea.sign.v1.ManifestNode.role:type_name -> magrathea.sign.v1.ManifestNode.Role
 	19, // 6: magrathea.sign.v1.RootRequest.items:type_name -> magrathea.sign.v1.RootItem
 	2,  // 7: magrathea.sign.v1.RootSignature.signatures:type_name -> magrathea.sign.v1.Signature
-	35, // 8: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
-	33, // 9: magrathea.sign.v1.LockedSettings.settings:type_name -> magrathea.sign.v1.LockedSetting
+	36, // 8: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
+	34, // 9: magrathea.sign.v1.LockedSettings.settings:type_name -> magrathea.sign.v1.LockedSetting
 	10, // [10:10] is the sub-list for method output_type
 	10, // [10:10] is the sub-list for method input_type
 	10, // [10:10] is the sub-list for extension type_name
@@ -3533,7 +3666,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   34,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -201,6 +201,58 @@ func deviceGrant(ctx context.Context, q querier, networkID, deviceID string, now
 	return &grantInfo{docID: g.id, version: g.version, hash: g.hash, limits: g.limits, acceptedMs: at, endMs: end}, nil
 }
 
+// AdminSessions returns the open sessions of the admins under a debug grant of the generator version 3 at now (plan
+// 65 §5, question 561): the voters sign a statement only for these.
+func AdminSessions(ctx context.Context, q querier, now int64) ([]*signv1.AdminSessionStatement, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, network_id, debug_admin_ms, debug_until_ms, debug_scopes, debug_mcp
+		FROM devices WHERE debug_admin_user_id IS NOT NULL AND debug_until_ms > ?`, now)
+	if err != nil {
+		return nil, err
+	}
+	type open struct {
+		s       *signv1.AdminSessionStatement
+		network string
+		scopes  string
+	}
+	var list []open
+	for rows.Next() {
+		o := open{s: &signv1.AdminSessionStatement{}}
+		if err := rows.Scan(&o.s.DeviceId, &o.network, &o.s.StartMs, &o.s.UntilMs, &o.scopes, &o.s.Mcp); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		list = append(list, o)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []*signv1.AdminSessionStatement
+	for _, o := range list {
+		g, err := deviceGrant(ctx, q, o.network, o.s.GetDeviceId(), now)
+		if err != nil {
+			return nil, err
+		}
+		if g == nil {
+			continue
+		}
+		var gen uint32
+		if err := q.QueryRowContext(ctx, `SELECT generator FROM document_versions WHERE document_id = ? AND version = ?`,
+			g.docID, g.version).Scan(&gen); err != nil {
+			return nil, err
+		}
+		if gen < 3 {
+			continue
+		}
+		if o.scopes != "" {
+			o.s.Scopes = slices.Sorted(slices.Values(strings.Split(o.scopes, ",")))
+		}
+		o.s.GrantHash = g.hash
+		out = append(out, o.s)
+	}
+	return out, nil
+}
+
 // grantDebugSession is operation 54 for a device of a user (plan 47 §6.1): on only in the limits of the debug grant
 // that the device accepted; off at each time (the safe direction).
 func (c *changeSet) grantDebugSession(ctx context.Context, o *raftv1.SetDebugSession, state string) error {

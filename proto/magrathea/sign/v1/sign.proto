@@ -382,6 +382,22 @@ message DebugGrant {
   int64 end_ms = 7; // the end of the grant (the time in ms); 0: no end
 }
 
+// The statement of the voters about an open session of an admin under a debug grant of the generator version 3
+// (release 0.53, plan 65 §5, question 561), signed with the purpose admin-session: the agent of the device answers in
+// such a session only with a statement of more than half of the voters, at most 3 hours old.
+message AdminSessionStatement {
+  uint32 version = 1; // 1
+  bytes network_fingerprint = 2;
+  uint64 manifest_version = 3;
+  string device_id = 4;
+  int64 start_ms = 5; // the start of the session in the state: its identity
+  int64 until_ms = 6; // its end in the state; the largest int64: no end
+  repeated string scopes = 7; // sorted
+  bool mcp = 8;
+  bytes grant_hash = 9; // the hash of the version of the debug grant that the device accepted
+  int64 time_ms = 10; // the start of the hour of the statement
+}
+
 // The roles of a device of a user that carries the traffic of others (release 0.40, plan 47 §6.2): in the hash of the
 // version of the device, so that an acceptance names them.
 message Carrier {

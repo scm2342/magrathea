@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
 // TestAdminUntil3 (plan 65 §5, R-03): under a grant of the generator version 3 the end of the grant comes from the
@@ -12,7 +14,8 @@ import (
 func TestAdminUntil3(t *testing.T) {
 	now := int64(1_800_000_000_000)
 	hour := time.Hour.Milliseconds()
-	s := adminSession{untilMs: now + hour, scopes: []string{"state"}, admin: "alice", startMs: now - hour}
+	s := adminSession{untilMs: now + hour, scopes: []string{"state"}, admin: "alice", startMs: now - hour,
+		stmt: &signv1.AdminSessionStatement{StartMs: now - hour, UntilMs: math.MaxInt64, TimeMs: now - hour}}
 	st := func(g *DebugGrant) DebugState {
 		return DebugState{AdminMs: now - hour, AdminSeenMs: now - hour, Grant: g}
 	}
@@ -43,7 +46,8 @@ func TestDebugOffNoUserEnd(t *testing.T) {
 	a.state = &State{DeviceID: "dev_1", Debug: DebugState{AdminMs: ms, AdminSeenMs: ms,
 		Grant: &DebugGrant{DocumentID: "doc_1", NoSessionEnd: true, NoUserEnd: true, Scopes: []string{"state"},
 			AcceptedMs: ms, Generator: 3}}}
-	a.debug.admin = adminSession{untilMs: math.MaxInt64, scopes: []string{"state"}, admin: "alice", startMs: ms}
+	a.debug.admin = adminSession{untilMs: math.MaxInt64, scopes: []string{"state"}, admin: "alice", startMs: ms,
+		stmt: &signv1.AdminSessionStatement{StartMs: ms, UntilMs: math.MaxInt64, TimeMs: ms}}
 	if a.endAdminByUser() {
 		t.Error("debug off reports the end of the session of the admin")
 	}

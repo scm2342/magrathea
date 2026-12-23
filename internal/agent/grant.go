@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -21,6 +22,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/adminsess"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/sign"
 )
@@ -54,6 +56,9 @@ type adminSession struct {
 	mcp     bool
 	admin   string // the login of the admin
 	startMs int64  // the start in the state: the identity of the session
+	// stmt is the checked statement of the voters about the session (plan 65 §5, question 561; nil: none). A grant of
+	// the generator version 3 needs it.
+	stmt *signv1.AdminSessionStatement
 }
 
 // limits returns the limits of the grant as a message.
@@ -83,6 +88,12 @@ func adminUntil(st DebugState, s adminSession, now int64) int64 {
 	}
 	if g.EndMs > 0 {
 		until = min(until, g.EndMs)
+	}
+	if g.Generator >= 3 { // question 561: a statement of the voters of at most adminsess.MaxAge, for this session
+		if s.stmt == nil || s.stmt.GetStartMs() != s.startMs || now-s.stmt.GetTimeMs() > adminsess.MaxAge.Milliseconds() {
+			return 0
+		}
+		until = min(until, s.stmt.GetUntilMs())
 	}
 	if now >= until {
 		return 0
@@ -114,11 +125,17 @@ func (a *Agent) noteAdminSession(s adminSession) bool {
 		a.mu.Unlock()
 		return false
 	}
-	// S-192: the agent has no proof of a session of an admin (one node can give new start values). A new session
-	// counts only after the longest session plus the pause from the first sight of the last one; else the longest
-	// session of the grant would be no bound.
 	now := a.opt.Now().UnixMilli()
-	if st.AdminSeenMs > 0 && now < st.AdminSeenMs+st.Grant.MaxSessionMs+st.Grant.PauseMs {
+	if st.Grant.Generator >= 3 {
+		// Question 561: the voters signed the session; never an older start than the last session (no replay).
+		if s.stmt == nil || s.stmt.GetStartMs() != s.startMs || s.startMs < st.AdminMs {
+			a.mu.Unlock()
+			return false
+		}
+	} else if st.AdminSeenMs > 0 && now < st.AdminSeenMs+st.Grant.MaxSessionMs+st.Grant.PauseMs {
+		// S-192: the agent has no proof of a session of an admin under an older grant (one node can give new start
+		// values). A new session counts only after the longest session plus the pause from the first sight of the
+		// last one; else the longest session of the grant would be no bound.
 		a.mu.Unlock()
 		return false
 	}
@@ -128,6 +145,21 @@ func (a *Agent) noteAdminSession(s adminSession) bool {
 		a.log.Warn("debug: save the start of the session of an admin", "error", err)
 	}
 	return true
+}
+
+// checkAdminStatement checks the statement of the voters about the session of an admin (question 561): valid for the
+// manifest m and the device at now (local clock, as S-168), for the session with the start startMs and the version of
+// the grant g that the device accepted.
+func checkAdminStatement(signed *signv1.Signed, fp []byte, m *signv1.Manifest, deviceID string, g *DebugGrant,
+	startMs int64, now time.Time) (*signv1.AdminSessionStatement, error) {
+	st, err := adminsess.Verify(signed, fp, m, deviceID, now)
+	if err != nil {
+		return nil, err
+	}
+	if st.GetStartMs() != startMs || g == nil || !bytes.Equal(st.GetGrantHash(), g.Hash) {
+		return nil, errors.New("the statement of the voters is for another session or another version of the grant")
+	}
+	return st, nil
 }
 
 // endAdminByUser ends the session of an admin for debug off of the user, unless the grant has no end by the user

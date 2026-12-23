@@ -76,6 +76,9 @@ const (
 	// PurposeAttachments: "the document versions with attachments of network N at manifest version V are the set S,
 	// at hour T" of the voters (plan 60 §3.4).
 	PurposeAttachments Purpose = "attachments"
+	// PurposeAdminSession: "the session of an admin on device D that started at S, with the end, the scopes and the
+	// MCP flag, under the version H of the debug grant, is open at hour T" of the voters (plan 65 §5, question 561).
+	PurposeAdminSession Purpose = "admin-session"
 )
 
 // Limits against resource exhaustion by large or malformed objects.

@@ -125,6 +125,9 @@ func (s *Server) debugSession(ctx context.Context, device string, resp *apiv1.Wa
 	}
 	if admin != "" {
 		resp.DebugAdmin, resp.DebugAdminMs = admin, adminMs
+		if get := s.adminStatement.Load(); get != nil { // plan 65 §5: the agent needs it under a grant of the version 3
+			resp.DebugAdminStatement = (*get)(ctx, device)
+		}
 	}
 	return nil
 }

@@ -32,6 +32,8 @@ const (
 	ALPNFresh   = "magrathea-fresh/1"   // the signature of a freshness statement of the manifest (ADR-0043)
 	ALPNCredKey = "magrathea-credkey/1" // the signature of a statement of the credential key (ADR-0078)
 	ALPNAttach  = "magrathea-attach/1"  // the signature of a statement of the attachments (plan 60 §3.4)
+	// ALPNAdminSession: the signature of a statement of a session of an admin (plan 65 §5, question 561).
+	ALPNAdminSession = "magrathea-adminsess/1"
 )
 
 // Peers are the server nodes of the current cluster manifest.
@@ -70,6 +72,7 @@ type Mux struct {
 	fresh   chan net.Conn
 	credKey chan net.Conn
 	attach  chan net.Conn
+	admin   chan net.Conn
 	http    *chanListener
 	limits  *sourceLimits // S-04: connections and handshakes of each source address
 }
@@ -78,7 +81,8 @@ type Mux struct {
 // client certificate (the API does not need one; Raft and forwarding do).
 func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux {
 	cfg = cfg.Clone()
-	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, ALPNFresh, ALPNCredKey, ALPNAttach, "h2", "http/1.1"}
+	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, ALPNFresh, ALPNCredKey, ALPNAttach, ALPNAdminSession, "h2",
+		"http/1.1"}
 	cfg.ClientAuth = tls.RequestClientCert
 	lim := newSourceLimits()
 	m := &Mux{ln: tls.NewListener(&limitedListener{Listener: l, s: lim}, cfg), limits: lim, peers: peers, log: log,
@@ -86,6 +90,7 @@ func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux
 		forward: make(chan net.Conn, 16), attest: make(chan net.Conn, 16), fresh: make(chan net.Conn, 16),
 		credKey: make(chan net.Conn, 16),
 		attach:  make(chan net.Conn, 16),
+		admin:   make(chan net.Conn, 16),
 		http:    &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
 	go m.serve()
 	return m
@@ -138,7 +143,7 @@ func (m *Mux) route(c *tls.Conn) {
 	_ = c.SetDeadline(time.Time{})
 	proto := c.ConnectionState().NegotiatedProtocol
 	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest && proto != ALPNFresh && proto != ALPNCredKey &&
-		proto != ALPNAttach {
+		proto != ALPNAttach && proto != ALPNAdminSession {
 		select {
 		case m.http.ch <- c:
 		case <-m.http.closed:
@@ -179,6 +184,8 @@ func (m *Mux) route(c *tls.Conn) {
 		ch = m.credKey
 	case ALPNAttach:
 		ch = m.attach
+	case ALPNAdminSession:
+		ch = m.admin
 	}
 	select {
 	case ch <- c:
@@ -420,6 +427,12 @@ func (m *Mux) ServeAttachments(ctx context.Context, answer func(body []byte) []b
 	m.serveSign(ctx, m.attach, answer)
 }
 
+// ServeAdminSession answers the requests for a signature of a statement of a session of an admin (plan 65 §5) as
+// ServeFresh.
+func (m *Mux) ServeAdminSession(ctx context.Context, answer func(body []byte) []byte) {
+	m.serveSign(ctx, m.admin, answer)
+}
+
 // serveSign answers the requests on ch: the request is a body, the answer the signed body of this node, or an empty
 // frame.
 func (m *Mux) serveSign(ctx context.Context, ch chan net.Conn, answer func(body []byte) []byte) {
@@ -457,6 +470,11 @@ func (d *Dialer) CredentialKey(ctx context.Context, nodeID string, body []byte) 
 // Attachments asks the node to sign the body of a statement of the attachments (nil: it does not sign).
 func (d *Dialer) Attachments(ctx context.Context, nodeID string, body []byte) ([]byte, error) {
 	return d.askSign(ctx, nodeID, ALPNAttach, body)
+}
+
+// AdminSession asks the node to sign the body of a statement of a session of an admin (nil: it does not sign).
+func (d *Dialer) AdminSession(ctx context.Context, nodeID string, body []byte) ([]byte, error) {
+	return d.askSign(ctx, nodeID, ALPNAdminSession, body)
 }
 
 func (d *Dialer) askSign(ctx context.Context, nodeID, alpn string, body []byte) ([]byte, error) {

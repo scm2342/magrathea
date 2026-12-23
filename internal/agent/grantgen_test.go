@@ -11,6 +11,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/hostnet"
 	"github.com/scm2342/magrathea/internal/nebulalog"
@@ -122,6 +123,10 @@ func TestDebugGrantHistory(t *testing.T) {
 			Grant: &DebugGrant{DocumentID: "doc_1", MaxSessionMs: time.Hour.Milliseconds(), Scopes: scopes,
 				PauseMs: time.Hour.Milliseconds(), AcceptedMs: ms, Generator: generator}}}
 		a.debug.admin = adminSession{untilMs: ms + time.Hour.Milliseconds(), scopes: scopes, admin: "alice", startMs: ms}
+		if generator >= 3 { // question 561: the statement of the voters
+			a.debug.admin.stmt = &signv1.AdminSessionStatement{StartMs: ms, UntilMs: ms + time.Hour.Milliseconds(),
+				Scopes: scopes, TimeMs: ms}
+		}
 	}
 	check := func(name string, want bool) {
 		t.Helper()

@@ -58,12 +58,13 @@ func TestHandshake(t *testing.T) {
 	}
 }
 
-// TestNodeKeySignsStatements: the node key signs the statements of the voters (plan 60 §3.4, ADR-0078); without
-// the purpose, a server node makes no statement of the attachments.
+// TestNodeKeySignsStatements: the node key signs the statements of the voters (plan 60 §3.4, ADR-0078, plan 65
+// §5); without the purpose, a server node makes no statement of the attachments or of the sessions of the admins.
 func TestNodeKeySignsStatements(t *testing.T) {
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
 	node := NewLimited(key, NodePurposes)
-	for _, p := range []sign.Purpose{sign.PurposeCredentialKey, sign.PurposeAttachments} {
+	for _, p := range []sign.Purpose{sign.PurposeCredentialKey, sign.PurposeAttachments,
+		sign.PurposeAdminSession} {
 		if _, err := sign.Sign(p, []byte("statement"), node); err != nil {
 			t.Errorf("the node key does not sign %s: %v", p, err)
 		}

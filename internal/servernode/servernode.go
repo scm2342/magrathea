@@ -44,6 +44,7 @@ import (
 	backupv1 "github.com/scm2342/magrathea/gen/magrathea/backup/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/adminsess"
 	"github.com/scm2342/magrathea/internal/attest"
 	"github.com/scm2342/magrathea/internal/attstmt"
 	"github.com/scm2342/magrathea/internal/auditexport"
@@ -834,6 +835,15 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 		mux.ServeAttachments(bctx, func(body []byte) []byte { return attStmt.AnswerRaw(bctx, body) })
 	})
 	wg.Go(func() { attStmt.Run(bctx) })
+	// The statements of the sessions of the admins (plan 65 §5, question 561): the voters sign the open sessions of
+	// their state; the agent answers in a session under a grant of the generator version 3 only with one.
+	adminStmt := &adminsess.Keeper{Signer: rt.keys.Node(), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
+		Manifest: fresh.Manifest, Sessions: rt.srv.StateAdminSessions, Ask: dialer.AdminSession, Now: time.Now, Log: log}
+	rt.srv.SetAdminSessionStatement(adminStmt.Ensure)
+	wg.Go(func() {
+		mux.ServeAdminSession(bctx, func(body []byte) []byte { return adminStmt.AnswerRaw(bctx, body) })
+	})
+	wg.Go(func() { adminStmt.Run(bctx) })
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
 	wg.Go(func() {
 		mux.ServeForward(bctx, func(ctx context.Context, entry []byte) cluster.Result {

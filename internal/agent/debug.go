@@ -7,6 +7,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +28,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/nebulalog"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -402,6 +404,29 @@ func (a *Agent) DebugStatus() *localv1.GetDebugResponse {
 	return out
 }
 
+// adminStatement takes the statement of the voters about the session of an admin under a debug grant of the version
+// 3 (plan 65 §5, question 561): with a valid one, its scopes, MCP flag and end are the session; without one, the
+// session has no statement and the agent does not answer in it.
+func (a *Agent) adminStatement(admin *adminSession, signed *signv1.Signed) {
+	a.mu.RLock()
+	g, chain, deviceID, fpHex := a.state.Debug.Grant, a.chain, a.state.DeviceID, a.state.Fingerprint
+	a.mu.RUnlock()
+	if admin.startMs == 0 || g == nil || g.Generator < 3 || chain == nil {
+		return
+	}
+	fp, err := hex.DecodeString(fpHex)
+	if err != nil {
+		return
+	}
+	st, err := checkAdminStatement(signed, fp, chain.Current(), deviceID, g, admin.startMs, a.opt.Now())
+	if err != nil {
+		a.log.Info("debug: the session of an admin has no valid statement of the voters", "admin", admin.admin,
+			"error", err)
+		return
+	}
+	admin.stmt, admin.scopes, admin.mcp, admin.untilMs = st, st.GetScopes(), st.GetMcp(), st.GetUntilMs()
+}
+
 // knownDebugQueries are the open queries that the agent has: the long-poll returns only for another one.
 func (a *Agent) knownDebugQueries() []string {
 	a.debug.mu.Lock()
@@ -416,6 +441,7 @@ func (a *Agent) answerDebug(ctx context.Context, c *client, resp *apiv1.WatchCon
 	if admin.admin == "" {
 		admin.startMs = 0
 	}
+	a.adminStatement(&admin, resp.GetDebugAdminStatement())
 	if a.noteAdminSession(admin) {
 		a.log.Info("debug: an admin started a debug session on this device", "admin", admin.admin, "scopes", admin.scopes)
 		go func() { // S-191: the grant of a new version or a retired one ends here too

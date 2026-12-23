@@ -21,6 +21,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   grant as a date). They are in the hashed limits and in the text; a grant with one of the first two is critical. The
   agent takes the end of the grant only from the hashed limits; `-valid` is now the time from the publication to the
   end. They need release 0.53 on all server nodes.
+- The session of an admin under the debug grant (plan 65 §5, question 561): with the current text of the grant, the
+  voters sign each session (a statement of more than half of the voters, renewed each hour). The agent answers only
+  with a statement of at most 3 hours: one server node can not open a session, and a session stops at most 3 hours
+  after its end in the state. Without a quorum, no session of an admin starts.
 - `release all` checks the section `## <version>` of `CHANGELOG.md` before the tag. `release publish` takes the notes
   from the file of the variable `RELEASE_NOTES` when it is set (the tag v0.52.0 has the heading
   "Unreleased (0.52.0)"). The notes of a large `CHANGELOG.md` no longer stop `release publish` with exit 141.
