@@ -38,3 +38,6 @@ trusted.
 
 - IDEA-0008 (the network topology view): promoted to plan 34; the editor in the graph stays the idea.
 - IDEA-0017 (a desktop app with a tray icon): its first content is the view of the own device (plan 34, level 1).
+- IDEA-0058 (the time of the first connect): the report with the time of the handshake changes the list of reported
+  data of this ADR; that needs a new ADR.
+- IDEA-0059 (a faster first connect): uses the data of IDEA-0058.

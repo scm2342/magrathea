@@ -28,3 +28,5 @@ when they are possible, and the relays only as the fallback. Questions 244 to 25
 ## Related ideas
 
 - IDEA-0028 (the Nebula patches for direct paths): this ADR makes the first step; the idea is the second.
+- IDEA-0058 (the time of the first connect): measures the effect of hole punching.
+- IDEA-0059 (a faster first connect): the next steps after hole punching; item 2 goes with IDEA-0028.

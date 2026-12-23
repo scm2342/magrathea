@@ -28,3 +28,5 @@ must stay protected.
 
 - IDEA-0038 (consent documents): a debug grant that the user accepts at the join would change "the user enables
   debug mode; an admin can only request it" for user devices. That needs a new ADR.
+- IDEA-0058 (the time of the first connect): the values of each peer in the scope `network` of a debug session.
+- IDEA-0059 (a faster first connect): the debug mode shows the data of its measurement.

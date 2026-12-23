@@ -66,3 +66,4 @@ no longer allows (plans/spikes/pki-reload.md).
   no patch of Nebula.
 - IDEA-0057 (an SDK for applications): more difficult; Go ignores `replace` in a dependency, so a Go SDK gets
   Nebula without the patches of this ADR.
+- IDEA-0059 (a faster first connect): item 2 can need a patch of Nebula.

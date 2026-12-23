@@ -2125,3 +2125,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the DNS servers of the VPN as upstream servers, a nested unsafe route out of the tunnel). **Decision of the
      owner (2026-12-23):** a patch release 0.52.1 on the branch `release-0.52`. The decision of question 534 does not
      change; only its implementation had the defect.
+
+#### The first connect to a peer (IDEA-0058, IDEA-0059)
+
+547. Where the measurement of the first connect is visible (IDEA-0058): in the debug mode, or with a separate
+     telemetry setting? **Recommendation:** no separate setting. Level 1 (local, always) and level 2 (the scopes
+     `network` and `metrics` of the debug mode, ADR-0022) first, in one release; level 3 (the time of the handshake in
+     the live path report of ADR-0056) only when the data shows the need, with a new ADR. A third consent model makes
+     the privacy page and the threat model longer for little gain.
