@@ -905,6 +905,19 @@
             if ${tool}/bin/release check-notes c.md v1.2.5 2>/dev/null; then echo "notes of a missing version"; exit 1; fi
             printf '## 1.2.3\n\n## 1.2.2\n\n- x\n' > e.md
             if ${tool}/bin/release check-notes e.md 1.2.3 2>/dev/null; then echo "accepted empty notes"; exit 1; fi
+            # v0.52.0: the tag had the heading "## Unreleased (0.52.0)", and release publish stopped after the push.
+            # release all checks the notes of the commit before the tag ...
+            awk '/^cmd_all\(\)/ { p = 1 } p && /notes_rule / && !n { n = NR } p && /git tag -s/ { t = NR }
+              p && /^}/ { exit } END { if (!n || !t || n > t) { print "no notes_rule before git tag -s"; exit 1 } }' \
+              ${./release-tool.sh}
+            # ... and release publish takes the notes from the file RELEASE_NOTES when it is set, else from the tag.
+            git init -q r && cp c.md r/CHANGELOG.md
+            sed -i 's/^## 1.2.3$/## Unreleased (1.2.3)/' r/CHANGELOG.md
+            git -C r -c user.name=t -c user.email=t@t add CHANGELOG.md
+            git -C r -c user.name=t -c user.email=t@t commit -q -m c && git -C r tag v1.2.3
+            if (cd r && ${tool}/bin/release check-publish-notes v1.2.3 2>/dev/null); then echo "notes from the tag without a section"; exit 1; fi
+            (cd r && RELEASE_NOTES=../c.md ${tool}/bin/release check-publish-notes v1.2.3) > p.md
+            grep -qx -- '- old line' p.md || { echo "notes of RELEASE_NOTES: $(cat p.md)"; exit 1; }
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             rm d/magrathea-agent-*-darwin-arm64.tar.gz
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no macOS tarball"; exit 1; fi

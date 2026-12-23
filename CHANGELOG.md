@@ -5,7 +5,13 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased (0.52.0)
+## Unreleased (0.53.0)
+
+- `release all` checks the section `## <version>` of `CHANGELOG.md` before the tag. `release publish` takes the notes
+  from the file of the variable `RELEASE_NOTES` when it is set (the tag v0.52.0 has the heading
+  "Unreleased (0.52.0)").
+
+## 0.52.0
 
 The field finding of 2026-12-21 (no DNS on Android without the exit node), more diagnosis data for the debug mode,
 the identity of the caller for the backend of a service (plan 64, ADR-0095), three items of the security backlog and

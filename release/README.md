@@ -135,7 +135,9 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    It verifies all files of `dist/<tag>/` again with `minisign.pub` of the tag and `SHA256SUMS` (a file without a
    valid signature stops it), and that the trusted comment of the signature of `SHA256SUMS` names the tag and its
    commit (a release of another commit or another tag stops it: run `release sign` again; S-260). It takes the
-   section of the tag from `CHANGELOG.md` of the tag as the notes (`release notes [tag]` shows them), and runs `gh
+   section of the tag from `CHANGELOG.md` of the tag as the notes (`release notes [tag]` shows them; when the
+   variable `RELEASE_NOTES` names a file, the section of the tag in this file: for a tag whose `CHANGELOG.md` has no
+   section `## <version>`, without a new tag), and runs `gh
    release create` with `--verify-tag` and the title "Magrathea <VERSION>". Before it, the tool compares the tag on
    GitHub with the local signed tag (the object of the tag, `git ls-remote`): when GitHub has no tag, or another tag
    of the same name (another commit, or another tag object of the same commit), the tool stops (S-481).
@@ -182,7 +184,8 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
 
 1. The signed tag (`git tag -s <tag> <commit> -F .cache/tag-<tag>.txt`; the default commit is `HEAD`). The message
    is the summary of the release; the agent of the release writes it into `.cache/tag-<tag>.txt`. The tool shows the
-   commit and the message and asks first. `VERSION` of the commit must be the version of the tag.
+   commit and the message and asks first. `VERSION` of the commit must be the version of the tag, and `CHANGELOG.md`
+   of the commit must have the section `## <version>` with text (step 5 uses it).
 2. `release sign` with the keys of the configuration. Not when `dist/<tag>/SHA256SUMS.minisig` and the GPG
    signatures of `dist/repo-<tag>/` (`InRelease`, `Release.gpg`, `repomd.xml.asc`) exist: remove `dist/<tag>/` and
    `dist/repo-<tag>/` to sign again. `release sign` signs the repositories in a temporary directory and renames it

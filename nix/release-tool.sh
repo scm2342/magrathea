@@ -444,6 +444,16 @@ signed_rule() {
   done
 }
 
+# publish_notes: the notes of the GitHub release of the tag $1: the section of the version in the file RELEASE_NOTES
+# when it is set (for a tag with a wrong section, without a new tag), else in CHANGELOG.md of the tag.
+publish_notes() {
+  if [ -n "${RELEASE_NOTES:-}" ]; then
+    notes_rule "$1" "the file $RELEASE_NOTES" <"$RELEASE_NOTES"
+  else
+    git show "$1:CHANGELOG.md" | notes_rule "$1" "CHANGELOG.md in $1"
+  fi
+}
+
 cmd_notes() {
   [ $# -le 1 ] || usage
   cd "$PRJ_ROOT"
@@ -477,7 +487,7 @@ cmd_publish() {
   done
   (cd "$out" && sha256sum -c --quiet SHA256SUMS)
   publish_rule "$out" "$pubdir/minisign.pub" "$tag" "$(git rev-parse "$tag^{commit}")"
-  git show "$tag:CHANGELOG.md" | notes_rule "$tag" "CHANGELOG.md in $tag" >"$pubdir/notes.md"
+  publish_notes "$tag" >"$pubdir/notes.md"
   rdir="dist/repo-$tag"
   [ -f "$rdir/apt/dists/stable/InRelease" ] || die "$rdir has no signed repositories (release sign … $tag)"
   git show "$tag:release/repo-key.asc" >"$pubdir/repo-key.asc" || die "$tag has no release/repo-key.asc"
@@ -760,6 +770,8 @@ cmd_all() {
     test -s "$msg" || die "no tag $tag and no message $msg (the summary of the release)"
     [ "$(git cat-file -t "$commit" 2>/dev/null)" = commit ] || die "no commit $commit"
     [ "$(git show "$commit:VERSION")" = "${tag#v}" ] || die "VERSION of $commit is not ${tag#v}"
+    # release publish needs the section "## <version>" of the tag: check it before the tag.
+    git show "$commit:CHANGELOG.md" | notes_rule "$tag" "CHANGELOG.md in $commit" >/dev/null
     git log -1 --format='release: the commit %h %s' "$commit"
     sed 's/^/  | /' "$msg"
     confirm "release: tag $tag on $(git rev-parse --short "$commit") with this message?" || die "no tag"
@@ -831,6 +843,11 @@ check-dist)
 check-notes)
   [ $# -eq 2 ] || usage
   notes_rule "$2" "the file $1" <"$1"
+  ;;
+# The notes of release publish (the check release-tool-rules): check-publish-notes <tag>.
+check-publish-notes)
+  [ $# -eq 1 ] || usage
+  publish_notes "$1"
   ;;
 # The rule of S-260 (the check release-tool-rules): check-publish <dir> <public key> <tag> <commit>.
 check-publish)
