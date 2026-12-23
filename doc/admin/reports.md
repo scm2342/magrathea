@@ -119,11 +119,13 @@ result (`taken`, `refused`, `store-full`); it has no label of a device or a user
   `peers` with the ID of the device or of the server node, and drops an address that it does not know.
 - **Anonymous values** go from the server node to the leader at once. The leader keeps an open window of the day (UTC)
   in memory for each version of the grant that the devices report under: for each class and each target (a version, a
-  platform, a state, a host of `services`, the kind "user device") a histogram and the set of the users. At the end of
-  the day, the leader closes the windows. Only a cell with at least the minimum group size of users is shown. The cells
-  with fewer users go together into the cell `other`, which is shown only with the minimum group size too; else they
-  count as hidden cells. The closed window, without devices and users, goes into the state (and into the backups). A new
-  leader or a restart loses the open window: that day has no statistics.
+  platform, a state, a host of `services`, the kind "user device") the set of the users, and a histogram (in `health`
+  only for the version: the cells of the platform and of the states have only the count, so that two cells of the same
+  users do not give the values of a hidden cell). At the end of the day, the leader closes the windows. Only a cell with
+  at least the minimum group size of users is shown. The cells with fewer users go together into the cell `other`, which
+  is shown only with the minimum group size too; else they count as hidden cells. The closed window, without devices and
+  users, goes into the state (and into the backups). A new leader or a restart loses the open window: that day has no
+  statistics.
 
 The server nodes delete:
 
@@ -148,8 +150,8 @@ node can keep the values of its store and read them without an audit event.
 
 The role `monitor` reads no reports. An MCP session (an AI tool, `magrathea mcp`) reads only when the version of the
 grant permits MCP (`-mcp`). This controls only the MCP server of Magrathea: a reader can copy the data into other
-programs, also into an AI tool that runs the CLI. The text of the grant says this. An MCP session reads the statistics of
-a day only when the version of that day permits MCP (a later version without `-mcp` does not hide the days of an
+programs, also into an AI tool that runs the CLI. The text of the grant says this. An MCP session reads the statistics
+of a day only when the version of that day permits MCP (a later version without `-mcp` does not hide the days of an
 earlier version with `-mcp`), and the identified values of a device only with the version under which the device sent
 them.
 

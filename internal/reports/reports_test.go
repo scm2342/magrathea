@@ -2,6 +2,7 @@ package reports
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -199,6 +200,37 @@ func TestWindow(t *testing.T) {
 		default:
 			if len(c.GetCells()) != 0 || c.GetHidden() == 0 {
 				t.Errorf("%s with a size of 4: %v", c.GetName(), c)
+			}
+		}
+	}
+}
+
+// TestWindowNoComplement (S-488, SR-2026-12-23): the histogram of a report of health is only in the cell of its
+// version; the cells of the platform have only the count of users. Else the difference of two shown cells is the
+// histogram of the users of a hidden cell (5 users of linux shown, 1 user of android hidden, all of one version).
+func TestWindowNoComplement(t *testing.T) {
+	w := NewWindow(DayOf(time.Date(2026, 12, 23, 15, 0, 0, 0, time.UTC)), "doc_1", []byte{1})
+	times := NewHistogram()
+	add(times, connstat.Connect{DurationMs: 70, Path: connstat.PathDirect})
+	for u := range 6 {
+		platform := "linux/amd64"
+		if u == 5 {
+			platform = "android/arm64"
+		}
+		w.Add(fmt.Sprintf("usr_%d", u), &signv1.DeviceReport{Level: consent.LevelAnonymous, Health: &signv1.ReportHealth{
+			Version: "0.53.0", Platform: platform, Access: AccessOK, Certificate: CertValid, Times: times}})
+	}
+	sum := func(h *signv1.ReportHistogram) (n uint32) {
+		for _, v := range append(h.GetDirect(), h.GetRelay()...) {
+			n += v
+		}
+		return n + h.GetTimeouts()
+	}
+	for _, c := range w.Close(5).GetClasses() {
+		for _, cell := range c.GetCells() {
+			has := sum(cell.GetTimes()) > 0
+			if strings.HasPrefix(cell.GetTarget(), "version:") != has {
+				t.Errorf("%s: a histogram %v", cell.GetTarget(), has)
 			}
 		}
 	}

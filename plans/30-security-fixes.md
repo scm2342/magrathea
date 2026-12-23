@@ -3352,10 +3352,12 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   of Magrathea does not give the data to an AI tool. A reader can still copy the data into other programs." (the texts
   of the versions 1 and 2 of the debug grant stay); `doc/admin/reports.md`, `doc/privacy.md` and plan 39 name the
   remaining risk. Tests: `TestDebugGrantGenerator3`, `TestReportingText` (failed before the fix).
-- [ ] S-488 (medium, P-PRIV, A5; A-02): the class `health` adds the histogram of a report to the cell of its version
+- [x] S-488 (medium, P-PRIV, A5; A-02): the class `health` adds the histogram of a report to the cell of its version
   and to the cell of its platform. The difference of two shown cells is the histogram of the users of a hidden cell
   (a complement, against plan 65 §3.2). Fix: only the cells `version:` have the histogram; the other dimensions have
   only the count of users. Tests: `TestWindow` with 6 users, one platform hidden.
+  Done: in `health` only the cell of the version has the histogram; the platform has only the count of users
+  (`Window.Add`); `doc/admin/reports.md` corrected. Tests: `TestWindowNoComplement` (failed before the fix).
 - [ ] S-489 (medium, P-AUTHZ, A5; A-03): the owner rule does not cover `SetDocumentRequired` on of a reporting grant
   and `EnforceDocument` of a debug or reporting grant; `PutDocument` with `required` of a debug grant is high, not
   critical. Fix: the three cases in `ownerOperation` and the risk class. Tests: two owners and an admin; the approval

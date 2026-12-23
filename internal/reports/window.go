@@ -56,10 +56,14 @@ func (w *Window) Add(user string, r *signv1.DeviceReport) {
 		return
 	}
 	if h := r.GetHealth(); h != nil {
-		for _, t := range []string{"version:" + h.GetVersion(), "platform:" + h.GetPlatform()} {
-			if !strings.HasSuffix(t, ":") {
-				w.add(consent.ClassHealth, t, user, h.GetTimes())
-			}
+		// S-488 (SR-2026-12-23): the histogram goes only into the cell of the version. The platform, the access and
+		// the certificate have only the count of users: else the difference of two shown cells of the same users is the
+		// histogram of a hidden cell (no complement, plan 65 §3.2).
+		if h.GetVersion() != "" {
+			w.add(consent.ClassHealth, "version:"+h.GetVersion(), user, h.GetTimes())
+		}
+		if h.GetPlatform() != "" {
+			w.add(consent.ClassHealth, "platform:"+h.GetPlatform(), user, nil)
 		}
 		w.add(consent.ClassHealth, "access:"+h.GetAccess(), user, nil)
 		w.add(consent.ClassHealth, "certificate:"+h.GetCertificate(), user, nil)
