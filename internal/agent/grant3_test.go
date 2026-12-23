@@ -89,3 +89,22 @@ func TestDebugOffNoUserEnd(t *testing.T) {
 		t.Fatalf("the session of the admin did not end: %+v", st)
 	}
 }
+
+// TestWithdrawOtherDocumentKeepsAdmin (S-492, SR-2026-12-23): the withdrawal of a document that this device did not
+// accept as its debug grant does not end the session of an admin.
+func TestWithdrawOtherDocumentKeepsAdmin(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	a := New(Options{Dir: t.TempDir(), Log: quiet, DeadMan: -1, Now: func() time.Time { return now }})
+	ms := now.UnixMilli()
+	a.state = &State{DeviceID: "dev_1", Debug: DebugState{AdminMs: ms, AdminSeenMs: ms,
+		Grant: &DebugGrant{DocumentID: "doc_1", NoSessionEnd: true, NoUserEnd: true, Scopes: []string{"state"},
+			AcceptedMs: ms, Generator: 3}}}
+	a.debug.admin = adminSession{untilMs: math.MaxInt64, scopes: []string{"state"}, admin: "alice", startMs: ms,
+		stmt: &signv1.AdminSessionStatement{StartMs: ms, UntilMs: math.MaxInt64, TimeMs: ms}}
+	if err := a.withdrawGrant(t.Context(), "doc_other"); err == nil {
+		t.Fatal("the withdrawal of another document is not an error")
+	}
+	if st := a.state.Debug; st.AdminEndedMs != 0 || st.Grant == nil || adminUntil(st, a.debug.admin, ms) == 0 {
+		t.Fatalf("the withdrawal of another document ended the session of the admin: %+v", st)
+	}
+}

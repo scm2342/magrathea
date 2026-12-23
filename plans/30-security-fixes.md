@@ -3374,9 +3374,11 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   open. Tests: the agent test of `debug off`, with `on`.
   Done: the agent refuses debug on as debug off while such a session is open (TestDebugOffNoUserEnd; doc/admin/debug.md,
   doc/user/documents.md).
-- [ ] S-492 (medium, P-AUTHZ; B-03): a withdrawal of a document that the device did not accept ends the session of an
+- [x] S-492 (medium, P-AUTHZ; B-03): a withdrawal of a document that the device did not accept ends the session of an
   admin locally (also without the end by the user). Fix: the check of the document first. Tests: a withdrawal of an
   unknown document keeps the session.
+  Done: withdrawGrant checks the document first, then ends the session of the admin under the same lock
+  (TestWithdrawOtherDocumentKeepsAdmin).
 - [ ] S-493 (medium, P-PRIV, A7a; B-04, C-01, E-02): `ListSentReports` of the agent socket gives the sent reports
   (the peers and the services of 24 hours) to each user of the socket; `GetStatus` gives the same history only to
   root, the user of the agent and the user who joined. Fix: the same rule. Tests: another user gets an empty list.

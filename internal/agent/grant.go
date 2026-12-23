@@ -187,12 +187,16 @@ func (a *Agent) endAdminLocally() {
 	s := a.debug.admin
 	a.debug.mu.Unlock()
 	a.mu.Lock()
-	st := &a.state.Debug
+	endAdminLocked(&a.state.Debug, s, now)
+	a.mu.Unlock()
+}
+
+// endAdminLocked is endAdminLocally with a.mu held.
+func endAdminLocked(st *DebugState, s adminSession, now int64) {
 	if adminUntil(*st, s, now) > 0 {
 		st.AdminEndedMs = st.AdminMs
 		st.PauseUntilMs = now + st.Grant.PauseMs
 	}
-	a.mu.Unlock()
 }
 
 // fetchGrants gets the debug grants of this device from a node and checks each one: the hash of the version over
@@ -402,13 +406,17 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 // withdrawGrant withdraws the grant of this device: first locally (one lock: two withdrawals at the same time drop it
 // once, S-198), then the report to a node.
 func (a *Agent) withdrawGrant(ctx context.Context, id string) error {
-	a.endAdminLocally()
+	now := a.opt.Now().UnixMilli()
+	a.debug.mu.Lock()
+	admin := a.debug.admin
+	a.debug.mu.Unlock()
 	a.mu.Lock()
 	g := a.state.Debug.Grant
 	if g == nil || (id != "" && g.DocumentID != id) {
 		a.mu.Unlock()
 		return fmt.Errorf("this device did not accept the debug grant %s", id)
 	}
+	endAdminLocked(&a.state.Debug, admin, now) // S-492: only after the check of the document
 	a.state.Debug.Grant = nil
 	a.mu.Unlock()
 	if err := a.saveState(); err != nil {
