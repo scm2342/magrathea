@@ -21,6 +21,8 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/connstat"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/nebulactl"
@@ -65,6 +67,8 @@ type Core struct {
 	// The web GUI of the app (plan 46); nil: none runs.
 	guiMu sync.Mutex
 	gui   *webGUI
+	// conns are the new tunnels of this device (plan 65 §2), from the log of the Nebula of the core.
+	conns *connstat.Recorder
 }
 
 // NewCore returns the core for the directory.
@@ -81,7 +85,10 @@ func NewCore(dir string, p Platform) *Core {
 	// Nebula from the level info: its debug lines can come for each packet.
 	// The ring marks its lines: a debug grant of an earlier text does not give them (S-467).
 	nh := ring.NebulaHandler(&logHandler{p: p, level: slog.LevelInfo})
-	c.neb = &inproc{dir: dir, keys: keys, log: slog.New(levelFloor{Handler: nh, min: slog.LevelInfo}), version: Version}
+	// Plan 65 §2: the recorder of the new tunnels reads the lines of the handshakes first.
+	c.conns = connstat.New(connstat.Options{})
+	c.neb = &inproc{dir: dir, keys: keys, log: slog.New(c.conns.Handler(levelFloor{Handler: nh, min: slog.LevelInfo})),
+		version: Version}
 	// The agent reports this version to the server nodes (release 0.19, plan 33); the CLI sets it in "agent".
 	agent.Version = Version
 	return c
@@ -333,7 +340,11 @@ func (c *Core) Status() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return statusJSON(a.Status())
+	st := a.Status()
+	if c.conns != nil {
+		st.Connects = a.LocalConnectsOf(c.conns.Snapshot()) // the app is the user of the device
+	}
+	return statusJSON(st)
 }
 
 func statusJSON(st *localv1.GetStatusResponse) (string, error) {
@@ -360,6 +371,22 @@ func IdleNotices(statusJSON string) string {
 	}
 	return appLines(admin.IdleNotices(st, time.Now()), " (magrathea login, the TUI, the web GUI or the app)",
 		" (magrathea admin device confirm-idle)")
+}
+
+// ConnectLines returns the newest tunnels that this device started (plan 65 section 2) for a status (the JSON of
+// Status), one line for each, the newest first, at most 20; empty: none. The lines have no time: Go has no local time
+// zone on Android, so the app shows the time (the field timeMs of the same entry of connects).
+func ConnectLines(statusJSON string) string {
+	st := &localv1.GetStatusResponse{}
+	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
+		return ""
+	}
+	cs := st.GetConnects()
+	lines := make([]string, 0, min(len(cs), 20))
+	for _, c := range cs[:min(len(cs), 20)] {
+		lines = append(lines, devclient.ConnectText(c))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // errOff is the error of a function that needs the running core.
@@ -571,6 +598,9 @@ func (c *Core) SetUnderlayNetworks(prefixes string) {
 	same := slices.Equal(c.connected, list)
 	c.connected = list
 	c.vpnMu.Unlock()
+	if !same && c.conns != nil {
+		c.conns.MarkNetworkChange() // plan 65 §2: the next tunnels have the cause "network"
+	}
 	if !same && c.Enrolled() {
 		c.refresh(true)
 	}

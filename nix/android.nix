@@ -283,8 +283,16 @@
               ui
               tr '>' '\n' < ui.xml | grep -o 'content-desc="[^"]*"' | sed -n 1,20p || true
               grep -q 'content-desc="n1, [^"]*direct"' ui.xml || fail "the Network tab: no peer n1 with the path direct"
+              # Plan 65 step a: the new tunnel to n1 under "New tunnels", with the time of the app and the text of the core.
+              for i in $(seq 10); do
+                has 'n1  [0-9.]* s  direct' && break
+                sleep 2
+              done
+              tr '>' '\n' < ui.xml | grep -o 'text="[^"]*  n1  [^"]*"' || true
+              grep -q 'text="New tunnels"' ui.xml || fail "the Network tab: no section \"New tunnels\""
+              grep -q 'text="[0-9][^"]*  n1  [0-9.]* s  direct  [0-9]* tr' ui.xml || fail "the Network tab: no new tunnel to n1"
               shot network
-              echo "the Network tab: n1, direct"
+              echo "the Network tab: n1, direct; a new tunnel to n1"
               # The owner has the Admin tab (whoAmI through the underlay API of the node).
               for i in $(seq 30); do
                 has 'text="Admin"' && break

@@ -60,8 +60,10 @@ The app has a bar with tabs at the bottom:
   - A stop by Android (for example, by another VPN app) is not a disconnect of the user.
 - **Network**: the peers of this device (the tunnels), each with its path: "direct", "via n1" (through the relay `n1`)
   or "no path yet". The filters "All", "Direct" and "Relay". A tap on a peer shows its path card (for example `pixel →
-  n1 → nas`) and "Reconnect". Below: the addresses of this device, the DNS and the certificates (an expired
-  certificate shows "expired on <date>").
+  n1 → nas`) and "Reconnect". "New tunnels": the tunnels that this device started, the newest first, each with the
+  time until it carried traffic (the same lines as `magrathea status -peers`, refer to
+  [Daily use](daily-use.md#the-status-of-your-device)). A restart of the VPN deletes them. Below: the addresses of this
+  device, the DNS and the certificates (an expired certificate shows "expired on <date>").
 - **Admin**: only for a user with the role `owner`, `admin` or `approver`. The server nodes check the roles of each
   change; the tab is not a control. Refer to "Admin" below.
 - **Settings**: the account, the debug mode, "Add a device" (for a user without the Admin tab), the client settings,

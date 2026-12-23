@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import io.github.scm2342.magrathea.mobile.Mobile
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
@@ -85,6 +86,24 @@ fun NetworkTab(model: AppModel) {
             if (shown.isNotEmpty()) {
                 Text("Tap a peer for its path.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        // Plan 65 step a: the new tunnels of this device and the time until each one carried traffic. The core gives
+        // the text; the app shows the time in the time zone of the phone (Go has no local time zone on Android).
+        s?.let { st ->
+            val lines = Mobile.connectLines(st.toString()).lines().filter { it.isNotEmpty() }
+            val connects = st.optJSONArray("connects")
+            if (lines.isNotEmpty() && connects != null) {
+                SectionCard("New tunnels") {
+                    val time = DateFormat.getTimeInstance(DateFormat.MEDIUM)
+                    lines.forEachIndexed { i, line ->
+                        val at = connects.optJSONObject(i)?.optString("timeMs")?.toLongOrNull()
+                        Text(listOfNotNull(at?.let { time.format(Date(it)) }, line).joinToString("  "),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("The newest first; the time until the tunnel carried traffic. A restart of the VPN deletes them.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         model.vpn?.let { v ->
