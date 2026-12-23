@@ -6,7 +6,10 @@ import (
 )
 import "github.com/scm2342/magrathea/internal/statemodel"
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 import "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 
@@ -137,4 +140,45 @@ func OverlapNotices(st *localv1.GetStatusResponse) []string {
 		}
 	}
 	return out
+}
+
+// ConnectLine is one new tunnel of this device for the frontends (plan 65 §2): the local time and ConnectText.
+func ConnectLine(c *localv1.LocalConnect) string {
+	return time.UnixMilli(c.GetTimeMs()).Local().Format("15:04:05") + "  " + ConnectText(c)
+}
+
+// ConnectText is a new tunnel without its time: the peer, the time until the tunnel carried traffic, the path, the
+// tries and the notes (an old address of the peer, the cause).
+func ConnectText(c *localv1.LocalConnect) string {
+	name := c.GetName()
+	if name == "" {
+		name = c.GetPeer()
+	}
+	path := map[string]string{"direct": "direct", "relay": "through a relay", "timeout": "no answer"}[c.GetPath()]
+	notes := []string{fmt.Sprintf("%d tries", c.GetTries())}
+	if c.GetTries() == 1 {
+		notes[0] = "1 try"
+	}
+	if c.GetOldAddress() {
+		notes = append(notes, "an old address")
+	}
+	switch c.GetCause() {
+	case "network":
+		notes = append(notes, "after a network change")
+	case "nebula":
+		notes = append(notes, "started by Nebula")
+	}
+	return strings.Join([]string{name, ConnectDuration(c.GetDurationMs()), path, strings.Join(notes, ", ")}, "  ")
+}
+
+// ConnectDuration is a time of a connect in seconds, with two significant digits below 10 s.
+func ConnectDuration(ms int64) string {
+	s := float64(ms) / 1000
+	switch {
+	case s < 1:
+		return strconv.FormatFloat(s, 'f', 2, 64) + " s"
+	case s < 10:
+		return strconv.FormatFloat(s, 'f', 1, 64) + " s"
+	}
+	return strconv.FormatInt(int64(s+0.5), 10) + " s"
 }

@@ -132,6 +132,12 @@ func (a *Agent) connects() []*localv1.LocalConnect {
 	if err != nil {
 		return nil
 	}
+	return a.LocalConnectsOf(cs)
+}
+
+// LocalConnectsOf are the new tunnels for the frontends, with the names of the server nodes of the manifest (the
+// Android core: from its own recorder).
+func (a *Agent) LocalConnectsOf(cs []connstat.Connect) []*localv1.LocalConnect {
 	nodes := map[string]string{}
 	a.mu.RLock()
 	if a.chain != nil {
@@ -140,6 +146,11 @@ func (a *Agent) connects() []*localv1.LocalConnect {
 		}
 	}
 	a.mu.RUnlock()
+	return LocalConnects(cs, nodes)
+}
+
+// LocalConnects are the new tunnels for the frontends; nodes maps the ID of a server node to its name.
+func LocalConnects(cs []connstat.Connect, nodes map[string]string) []*localv1.LocalConnect {
 	out := make([]*localv1.LocalConnect, 0, len(cs))
 	for _, c := range cs {
 		name := c.Name

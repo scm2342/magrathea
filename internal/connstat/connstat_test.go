@@ -214,3 +214,21 @@ func TestFile(t *testing.T) {
 		t.Fatalf("file: %+v at %v", got, at)
 	}
 }
+
+// TestRunStartsEmpty: a new recorder (after a restart of Nebula) replaces the file of the old one at once.
+func TestRunStartsEmpty(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	old, l, _ := newTest(t)
+	sent(l, 1, "192.0.2.10:4242")
+	received(l, 1, via{addr: "192.0.2.10:4242"}, time.Millisecond, 1, 1)
+	if err := old.Flush(path); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // Run writes at once, then stops
+	New(Options{}).Run(ctx, path)
+	got, _, err := ReadFile(path)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after the restart: %+v, %v", got, err)
+	}
+}

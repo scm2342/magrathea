@@ -330,8 +330,13 @@ func (r *Recorder) Flush(path string) error {
 // Every is the time between two writes of the file (only after a new connect).
 const Every = 5 * time.Second
 
-// Run writes the file at path each Every until ctx ends, and once at the end.
+// Run writes the file at path at once (an empty list after a restart: no old values stay), then each Every until ctx
+// ends, and once at the end.
 func (r *Recorder) Run(ctx context.Context, path string) {
+	r.mu.Lock()
+	r.dirty = true
+	r.mu.Unlock()
+	_ = r.Flush(path)
 	tick := time.NewTicker(Every)
 	defer tick.Stop()
 	for {

@@ -18,6 +18,7 @@ import (
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/hint"
@@ -88,7 +89,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout := x.stdout
 	stderr := x.stderr
 	dir := fs.String("dir", clientDefaultDir(), dirHelp)
-	peers := fs.Bool("peers", false, "a table of the tunnels: each peer, direct or through a relay")
+	peers := fs.Bool("peers", false, "a table of the tunnels: each peer, direct or through a relay; and the newest tunnels that this device started (the time, the tries)")
 	return func() int {
 		b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
 		if errors.Is(err, os.ErrPermission) {
@@ -199,6 +200,9 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 					len(tunnels), direct, relay, none)
 				if *peers {
 					peerTable(stdout, local)
+					// Plan 65 §2: the file of magrathea nebula (root reads it).
+					cs, _, _ := connstat.ReadFile(filepath.Join(filepath.Dir(defaultNebulaSocket), connstat.FileName))
+					connectTable(stdout, agent.LocalConnects(cs, nodeNames(*dir, st.ManifestVersion)))
 				}
 			}
 		}
@@ -336,6 +340,7 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 			len(st.GetTunnels()), direct, relay, none)
 		if peers {
 			peerTable(stdout, st.GetTunnels())
+			connectTable(stdout, st.GetConnects())
 		}
 	} else {
 		fmt.Fprintf(stdout, "Nebula:      not running (%s)\n", st.GetNebulaError())
@@ -525,6 +530,21 @@ func peerTable(out io.Writer, ts []*localv1.LocalTunnel) {
 			name = "-"
 		}
 		fmt.Fprintf(out, "  %-32s %-28s %s\n", name, strings.Join(t.GetOverlayAddresses(), " "), path)
+	}
+}
+
+// connectsShown is the number of the new tunnels that status -peers shows.
+const connectsShown = 20
+
+// connectTable prints the newest tunnels that this device started (plan 65 §2): the time until the tunnel carried
+// traffic, the path, the tries. Nothing when there are none (or the caller may not read them, R-15).
+func connectTable(out io.Writer, cs []*localv1.LocalConnect) {
+	if len(cs) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "New tunnels (the newest first; the time until the tunnel carried traffic):\n")
+	for _, c := range cs[:min(len(cs), connectsShown)] {
+		fmt.Fprintf(out, "  %s\n", devclient.ConnectLine(c))
 	}
 }
 

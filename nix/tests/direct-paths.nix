@@ -132,8 +132,10 @@ in
             clienta.wait_until_succeeds(f"ping -c 1 -W 2 {b_ip}", timeout=180)
             out = clienta.succeed("magrathea status -peers")
             show("status -peers", out)
-            line = next((l for l in out.splitlines() if "clientb" in l), "")
+            line = next((l for l in out.split("New tunnels")[0].splitlines() if "clientb" in l), "")
             assert "direct" in line and "via n1" not in line, out
+            # Plan 65 §2: the new tunnels of this device (the measurement from the log of Nebula).
+            assert "New tunnels" in out, out
 
         with subtest("magrathea tunnel close: a relayed tunnel becomes direct when the direct path opens"):
             def ip_of(m):
@@ -141,9 +143,17 @@ in
                 assert found is not None
                 return found.group(1)
 
+            # The table of the tunnels only (status -peers also lists the new tunnels, plan 65 §2).
+            table = "magrathea status -peers | sed '/^New tunnels/,$d'"
+
             def peer_line():
                 out = clienta.succeed("magrathea status -peers")
-                return next((l for l in out.splitlines() if "clientb" in l), "")
+                return next((l for l in out.split("New tunnels")[0].splitlines() if "clientb" in l), "")
+
+            def newest_connect():
+                out = clienta.succeed("magrathea status -peers")
+                part = out.split("New tunnels", 1)[1] if "New tunnels" in out else ""
+                return next((l for l in part.splitlines() if "clientb" in l), "")
 
             def ip6_of(m):
                 found = re.search(r"inet6 (\S+)/", m.succeed("ip -6 -o addr show dev eth1 scope global"))
@@ -162,15 +172,25 @@ in
             show("tunnel close (blocked)", out)
             assert "Closed: clientb.home.internal" in out and "built again at the next packet" in out, out
             clienta.wait_until_succeeds(f"ping -c 1 -W 2 {b_ip}", timeout=120)
-            clienta.wait_until_succeeds("magrathea status -peers | grep clientb | grep -q 'via n1'", timeout=60)
+            clienta.wait_until_succeeds(f"{table} | grep clientb | grep -q 'via n1'", timeout=60)
             show("relayed", peer_line())
+            # The new tunnel through the relay, with its time and tries (plan 65 §2); the file of magrathea nebula is
+            # written each 5 seconds.
+            clienta.wait_until_succeeds("magrathea status -peers | sed -n '/^New tunnels/,$p' | grep clientb | "
+                                        "head -n 1 | grep -q 'through a relay'", timeout=30)
+            line = newest_connect()
+            show("new tunnel (relay)", line)
+            assert re.search(r"\d+(\.\d+)? s  through a relay  \d+ tr(y|ies)", line), line
             # Open the direct path again: the relayed tunnel stays relayed until it is closed.
             block(clienta, b_ip_under, b_ip6, "-D")
             block(clientb, a_ip, a_ip6, "-D")
             clienta.succeed("magrathea tunnel close clientb")
             clienta.wait_until_succeeds(f"ping -c 1 -W 2 {b_ip}", timeout=120)
-            clienta.wait_until_succeeds("magrathea status -peers | grep clientb | grep -q direct", timeout=60)
+            clienta.wait_until_succeeds(f"{table} | grep clientb | grep -q direct", timeout=60)
             show("direct again", peer_line())
+            clienta.wait_until_succeeds("magrathea status -peers | sed -n '/^New tunnels/,$p' | grep clientb | "
+                                        "head -n 1 | grep -q '  direct  '", timeout=30)
+            show("new tunnel (direct)", newest_connect())
             # -all keeps the tunnel to the server node n1.
             out = clienta.succeed("magrathea tunnel close -all")
             show("tunnel close -all", out)

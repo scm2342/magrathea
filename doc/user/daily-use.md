@@ -19,6 +19,21 @@ each tunnel: the peer, its overlay addresses, and the path:
 - `via n1`: through the relay of the server node n1, for example when both devices are behind NAT;
 - `no path yet`.
 
+Below the tunnels, `status -peers` lists the newest tunnels that this device started (at most 20, the newest first),
+when you run it as root, as the user of the agent, or as the user who joined the device:
+
+```
+New tunnels (the newest first; the time until the tunnel carried traffic):
+  09:02:03  nas  2.3 s  through a relay  4 tries, an old address
+```
+
+Each line has the time, the peer, the time from the first packet until the tunnel carried traffic, the path (`direct`,
+`through a relay`, or `no answer`), and the number of handshake messages. `an old address` means that the first
+addresses of the peer did not answer. `after a network change` and `started by Nebula` tell why the tunnel started;
+without a note, a program on this device sent a packet to the peer. Use it when the first connect to a machine is
+slow: a relay, many tries or an old address show the cause. The values stay on this device, in memory: a restart of
+Nebula deletes them.
+
 The TUI, the web GUI ("This device") and MCP (`device_status`) show the path too. The TUI and the GUI show the device,
 its certificates and the notices below on the page "This device".
 
