@@ -704,8 +704,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] (a) The measurement of plan 65 §2 on all platforms; `status -peers` and the views of the own device. Done:
     88314531 (the Nebula patch for the tries, `internal/connstat`), c6791f2d (the agent), 04b50986 (the CLI),
     70d9d812 (Android), 4b2f69b4 (a stop deletes the values), eaf39000 (the web GUI and the tray, the TUI, MCP).
-  - [ ] (b) The measurement in the debug scopes `network` and `metrics`, with the new generator version of the debug
-    grant.
+  - [x] (b) The measurement in the debug scopes `network` and `metrics`, with the new generator version of the debug
+    grant. Done: 24c0e10c (the generator version 3 with the gate `check/admin-session`, the scopes), 8bba9f77.
   - [ ] (f) The required debug grant: the new limits, the voter statement `admin-session`, the indicator, the
     withdrawal at once for each required document (question 564), the feature gates.
   - [ ] (c) The document type `reporting`: the classes, the levels, the settings in the hash, the generated text, the
