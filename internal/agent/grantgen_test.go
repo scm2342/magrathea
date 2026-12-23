@@ -125,7 +125,7 @@ func TestDebugGrantHistory(t *testing.T) {
 	}
 	check := func(name string, want bool) {
 		t.Helper()
-		for scope, mark := range map[string]string{"network": `"duration_ms": "2300"`,
+		for scope, mark := range map[string]string{"network": "\"connects\": [\n    {\n      \"time_ms\"",
 			"metrics": `magrathea_connect_seconds_bucket{path="relay",le="5"} 1`} {
 			b, err := a.debugData(t.Context(), &apiv1.DebugQueryInfo{Id: "dq_1", Scope: scope})
 			if err != nil {

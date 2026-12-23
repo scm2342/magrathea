@@ -538,9 +538,13 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 			m["host"] = a.hostNetwork()
 		}
 		if history { // plan 65 step b: the new tunnels; not under a grant of the version 1 or 2
-			if raw, err := pj.Marshal(&localv1.GetStatusResponse{Connects: a.connects()}); err == nil {
-				m["connects"] = json.RawMessage(raw)
+			list := []json.RawMessage{}
+			for _, c := range a.connects() {
+				if raw, err := pj.Marshal(c); err == nil {
+					list = append(list, raw)
+				}
 			}
+			m["connects"] = list
 		}
 		return limitJSON(m)
 	case "logs":
