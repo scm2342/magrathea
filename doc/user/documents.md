@@ -130,6 +130,8 @@ magrathea reports reads     # who read the identified values of your devices: lo
 magrathea reports export    # the reads and the stored identified values of your devices, as JSON
 ```
 
+- `magrathea reports sent` shows the reports only to root, the user of the agent and the user who joined the device.
+  For another user of the host, the list is empty.
 - Each read of identified values is an audit event. You see the reads that name one of your devices, and the reads of
   all devices that were made while your device existed, for the retention of the audit log of your network. The
   origin "mcp: …" is an AI tool: the data then went to the provider of that tool.

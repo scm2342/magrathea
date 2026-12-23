@@ -359,6 +359,11 @@ func (l *localService) ListSentReports(ctx context.Context, _ *connect.Request[l
 		return nil, err
 	}
 	out := &localv1.ListSentReportsResponse{}
+	// S-493 (SR-2026-12-23): the peers and the services of 24 hours only for root, the user of the agent and the user
+	// who joined, as the new tunnels of the status; another user of the socket gets an empty list.
+	if c, ok := ctx.Value(callerKey{}).(caller); !ok || (!l.a.privileged(c.localUser) && !l.a.joinedBy(c.localUser)) {
+		return connect.NewResponse(out), nil
+	}
 	for _, s := range l.a.SentReports() {
 		out.Reports = append(out.Reports, &localv1.SentReport{TimeMs: s.TimeMs, Report: s.Report})
 	}

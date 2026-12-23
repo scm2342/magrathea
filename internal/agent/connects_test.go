@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/connstat"
 )
 
@@ -60,5 +61,36 @@ func TestStatusConnects(t *testing.T) {
 	}
 	if got := get(root); len(got) != 0 {
 		t.Errorf("without the file: %d connects", len(got))
+	}
+}
+
+// TestListSentReportsCaller (S-493, SR-2026-12-23): the sent reports (the peers and the services of 24 hours) go only
+// to root, the user of the agent and the user who joined, as the new tunnels of the status; another user of the
+// socket gets an empty list.
+func TestListSentReportsCaller(t *testing.T) {
+	unixOnly(t)
+	a := switchAgent(t, &fakeSwitcher{})
+	a.own = unixUser(uint32(os.Getuid() + 1))
+	a.sending.sent = []SentReport{{TimeMs: 1, Report: &signv1.DeviceReport{Seq: 1}}}
+	l := &localService{a}
+	get := func(ctx context.Context) int {
+		t.Helper()
+		r, err := l.ListSentReports(ctx, connect.NewRequest(&localv1.ListSentReportsRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(r.Msg.GetReports())
+	}
+	if n := get(stranger(4242, 100, 77)); n != 0 {
+		t.Errorf("another user of the socket: %d reports", n)
+	}
+	root := context.WithValue(withPeer(context.Background(), "root", unixUser(0)), callerKey{},
+		caller{localUser: unixUser(0), pid: 1, start: 1})
+	if n := get(root); n != 1 {
+		t.Errorf("root: %d reports", n)
+	}
+	a.state.JoinedBy = unixUser(4242).id
+	if n := get(stranger(4242, 100, 77)); n != 1 {
+		t.Errorf("the user who joined: %d reports", n)
 	}
 }

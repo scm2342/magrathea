@@ -3379,9 +3379,11 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   unknown document keeps the session.
   Done: withdrawGrant checks the document first, then ends the session of the admin under the same lock
   (TestWithdrawOtherDocumentKeepsAdmin).
-- [ ] S-493 (medium, P-PRIV, A7a; B-04, C-01, E-02): `ListSentReports` of the agent socket gives the sent reports
+- [x] S-493 (medium, P-PRIV, A7a; B-04, C-01, E-02): `ListSentReports` of the agent socket gives the sent reports
   (the peers and the services of 24 hours) to each user of the socket; `GetStatus` gives the same history only to
   root, the user of the agent and the user who joined. Fix: the same rule. Tests: another user gets an empty list.
+  Done: ListSentReports gives the list only to root, the user of the agent and the user who joined
+  (TestListSentReportsCaller; doc/user/documents.md).
 - [ ] S-494 (medium, P-DOC; B-05, C-03): the usage and the question of `magrathea consent withdraw` and the web GUI
   page of a document say that the withdrawal of a required document restricts "at the next step"; it restricts at
   once. Fix: the texts. Tests: the text of the question.
