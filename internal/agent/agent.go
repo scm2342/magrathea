@@ -203,25 +203,25 @@ type Agent struct {
 	stub       *zone.Stub // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending    atomic.Bool
-	lastReport       atomic.Int64            // the last status report with the posture (unix ms; plans/24)
-	reportedFirewall atomic.Value            // the firewall status of the last posture report (plan 54; a string)
-	reportedRuns     atomic.Value            // the states of the bridges and proxies of the last posture report (S-430)
-	genMu            sync.Mutex              // one writeGeneration at a time (the loop, and SetExit from the socket)
-	bridgeCerts      sync.Map                // bridge ID → the new certificate of its identity (plan 58; wgbridge.go)
-	serviceCerts     sync.Map                // service identity ID → its new certificate (plan 61; services.go)
-	serviceKeysSent  sync.Map                // service identity ID → the key that this run recorded (plan 61; services.go)
-	backendsMu       sync.Mutex              // the file of the local backends of the services (services_local.go)
-	bridgeSent       sync.Map                // peer ID → the last reported handshake in ms (plan 58 §6; wgbridge.go)
-	unsafeTry        time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
-	dnsCh            chan struct{}           // a new dns.json
-	lastNode         atomic.Value            // string: the server node of the last successful API call (plans/23)
-	lastBase         atomic.Value            // answeredBase: the address of the last successful API call and its time
-	keysErr          error                   // ADR-0062: the credentials of the unit can not be read
-	oldVoters        sync.Map                // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
-	testTargets      func([]target) []target // tests: changes the targets
+	lastReport       atomic.Int64                                // the last status report with the posture (unix ms; plans/24)
+	reportedFirewall atomic.Value                                // the firewall status of the last posture report (plan 54; a string)
+	reportedRuns     atomic.Value                                // the states of the bridges and proxies of the last posture report (S-430)
+	genMu            sync.Mutex                                  // one writeGeneration at a time (the loop, and SetExit from the socket)
+	bridgeCerts      sync.Map                                    // bridge ID → the new certificate of its identity (plan 58; wgbridge.go)
+	serviceCerts     sync.Map                                    // service identity ID → its new certificate (plan 61; services.go)
+	serviceKeysSent  sync.Map                                    // service identity ID → the key that this run recorded (plan 61; services.go)
+	backendsMu       sync.Mutex                                  // the file of the local backends of the services (services_local.go)
+	bridgeSent       sync.Map                                    // peer ID → the last reported handshake in ms (plan 58 §6; wgbridge.go)
+	unsafeTry        time.Time                                   // the last renewal for the unsafe networks of a gateway (plans/24)
+	dnsCh            chan struct{}                               // a new dns.json
+	lastNode         atomic.Value                                // string: the server node of the last successful API call (plans/23)
+	lastBase         atomic.Value                                // answeredBase: the address of the last successful API call and its time
+	keysErr          error                                       // ADR-0062: the credentials of the unit can not be read
+	oldVoters        sync.Map                                    // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
+	testTargets      func([]target) []target                     // tests: changes the targets
 	grantSend        func(context.Context, *signv1.Signed) error // tests: sends a grant record; nil: a node
-	serviceReqMu     sync.Mutex              // one request of a service at a time (services_local.go)
-	serviceReqMs     int64                   // the time of the last request of a service (later than each earlier one)
+	serviceReqMu     sync.Mutex                                  // one request of a service at a time (services_local.go)
+	serviceReqMs     int64                                       // the time of the last request of a service (later than each earlier one)
 	// unixCheck checks the directories of a unix socket backend (nil: devservice.CheckUnixDirs; tests set it).
 	unixCheck func(path string, owner uint32) error
 	// requestService sends a signed request of a service to a server node (nil: a client of the agent; tests set it).
