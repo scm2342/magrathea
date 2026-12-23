@@ -133,10 +133,11 @@ The server nodes delete:
 - all identified values of a device when the device or its user is removed, the device has no accepted version (a
   withdrawal, "Forget network", the retirement of the grant, the end of the grant);
 - the identified values of a class that the current version does not have at the level `identified`;
-- a closed window after the retention of its class, counted from its day.
+- a closed window after the retention of its class, counted from the end of its day. The state deletes it at the
+  hourly step of the leader (also after the end of the grant), and a read does not show it after its retention.
 
-Each server node runs the deletion every 10 minutes, and once at its start before it answers. A compromised server
-node can keep the values of its store and read them without an audit event.
+Each server node runs the deletion of the identified values every 10 minutes, and once at its start before it answers. A
+compromised server node can keep the values of its store and read them without an audit event.
 
 ## Read the reports
 

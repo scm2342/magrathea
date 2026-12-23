@@ -145,3 +145,48 @@ func TestReportingGrant(t *testing.T) {
 func isReporting(g *apiv1.DeviceGrant) bool {
 	return g.GetDocument().GetType() == consent.TypeReporting
 }
+
+// TestReportWindowRetention (S-496, SR-2026-12-23): the state deletes a closed window after the retention of its class
+// at the next consent step, also when no new window comes; a read skips a window after its retention.
+func TestReportWindowRetention(t *testing.T) {
+	day := int64(86400_000)
+	n := newAdminNet(t)
+	n.enableAll()
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeReporting,
+		Title: "Diagnosis data", Target: "network", Reporting: &signv1.ReportingGrant{MinGroup: 2,
+			Classes: []*signv1.ReportingClass{{Name: consent.ClassServices, Level: consent.LevelAnonymous,
+				RetentionMs: 2 * day}}}}), nil)))
+	d, err := DocumentByHash(ctx, n.db, id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wday := n.now - n.now%day - day
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW,
+		&raftv1.ReportWindow{DayMs: wday, DocumentId: id, VersionHash: d.GetHash(), Classes: []*raftv1.ReportWindowClass{
+			{Name: consent.ClassServices, Cells: []*raftv1.ReportWindowCell{{Target: "user-device", Users: 2,
+				Times: &signv1.ReportHistogram{}}}}}})))
+	count := func() int {
+		t.Helper()
+		var c int
+		if err := n.db.QueryRow(`SELECT count(*) FROM report_windows`).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	end := wday + day + 2*day // the end of the day of the window, then the retention
+	if w, err := ReportWindows(ctx, n.db, n.f.payload.GetNetworkId(), 0, end-1); err != nil || len(w) != 1 {
+		t.Fatalf("in the retention: %v %v", w, err)
+	}
+	if w, err := ReportWindows(ctx, n.db, n.f.payload.GetNetworkId(), 0, end); err != nil || len(w) != 0 {
+		t.Fatalf("a read after the retention: %v %v", w, err)
+	}
+	mustApply(t, n.apply(n.consentStep(end-3600_000)))
+	if c := count(); c != 1 {
+		t.Fatalf("a step in the retention deleted the window: %d", c)
+	}
+	mustApply(t, n.apply(n.consentStep(end)))
+	if c := count(); c != 0 {
+		t.Fatalf("a step after the retention: %d windows", c)
+	}
+}

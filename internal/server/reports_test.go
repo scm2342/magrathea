@@ -161,7 +161,7 @@ func TestDeviceReports(t *testing.T) {
 	if err := r.srv.ReportStep(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0)
+	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0, 0)
 	if err != nil || len(wins) != 2 {
 		t.Fatalf("the windows: %v %v", wins, err)
 	}
@@ -220,7 +220,7 @@ func TestReportWindowRules(t *testing.T) {
 	if err := r.srv.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_WINDOW, later); err == nil {
 		t.Error("a window of a day in the future")
 	}
-	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0)
+	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0, 0)
 	if err != nil || len(wins) != 1 || wins[0].Class.GetCells()[0].GetUsers() != 2 {
 		t.Fatalf("the windows: %v %v", wins, err)
 	}
@@ -351,7 +351,7 @@ func TestServiceDeviceReports(t *testing.T) {
 	if err := r.srv.ReportStep(ctx, true); err != nil {
 		t.Fatal(err)
 	}
-	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0)
+	wins, err := fsm.ReportWindows(ctx, r.state, r.net.NetworkID, 0, 0)
 	if err != nil || len(wins) != 1 || len(wins[0].Class.GetCells()) != 1 || wins[0].Class.GetCells()[0].GetUsers() != 2 {
 		t.Fatalf("the window: %v %v", wins, err)
 	}

@@ -3397,9 +3397,11 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
   sends the user to the grants of the device (in the app to the tab Settings) and its handler refuses
   (TestGrantNotOnUserPath); the in-app list links a grant to its page, not to /device/grant; Android: the screen
   Documents for each grant, the label of the reporting grant; doc/user/android.md, doc/user/documents.md.
-- [ ] S-496 (medium, P-PRIV; D-01): the state deletes a closed window after its retention only when a new window
+- [x] S-496 (medium, P-PRIV; D-01): the state deletes a closed window after its retention only when a new window
   comes; after the end of the grant, the windows stay (also in the backups), against the text "Kept for …". Fix: a
   time-based deletion, and the reads skip an expired window. Tests: a window after its retention without a new one.
+  Done: the consent step deletes the windows after their retention, and ReportWindows skips them at the time of the read
+  (TestReportWindowRetention; doc/admin/reports.md).
 - [x] S-497 (medium, P-DOC; D-02, A-10): `doc/admin/reports.md` says that MCP reads the statistics "with the current
   version"; the code uses the version of each window. Fix: the text (the users accepted MCP for these windows).
   Done: `doc/admin/reports.md` says that MCP (and the role `viewer`) reads the statistics of a day under the version of

@@ -110,7 +110,7 @@ func (a *adminService) ListReportWindows(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, err
 	}
-	wins, err := fsm.ReportWindows(ctx, s.cfg.State, n.id, req.Msg.GetFromDayMs())
+	wins, err := fsm.ReportWindows(ctx, s.cfg.State, n.id, req.Msg.GetFromDayMs(), s.cfg.Now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}

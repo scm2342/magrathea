@@ -861,6 +861,11 @@ func applyConsentStep(ctx context.Context, a *apply) error {
 	if _, err := a.tx.ExecContext(ctx, `UPDATE networks SET consent_step_ms = ? WHERE id = ?`, now, net.id); err != nil {
 		return err
 	}
+	// S-496 (SR-2026-12-23): the windows of the reports after their retention. The table has rows only with the gate
+	// check/reporting (release 0.53 on all nodes), so no other gate is necessary.
+	if err := deleteReportWindows(ctx, a, net.id, now); err != nil {
+		return err
+	}
 	return consentGate(ctx, a, net.id, now)
 }
 

@@ -100,8 +100,14 @@ func applyReportWindow(ctx context.Context, a *apply) error {
 		}
 	}
 	// The deletion after the retention (plan 65 §3.6): with the day of the new window, the time of the leader.
-	_, err = a.tx.ExecContext(ctx, `DELETE FROM report_windows WHERE network_id = ? AND day_ms + ? + retention_ms <= ?`,
-		net.id, day, w.GetDayMs())
+	return deleteReportWindows(ctx, a, net.id, w.GetDayMs())
+}
+
+// deleteReportWindows deletes the windows after the retention of their class at nowMs: at a new window and at each
+// consent step (S-496: also when no new window comes, for example after the end of the grant).
+func deleteReportWindows(ctx context.Context, a *apply, networkID string, nowMs int64) error {
+	_, err := a.tx.ExecContext(ctx, `DELETE FROM report_windows WHERE network_id = ? AND day_ms + ? + retention_ms <= ?`,
+		networkID, reportDay.Milliseconds(), nowMs)
 	return err
 }
 
@@ -113,10 +119,12 @@ type ReportWindowClass struct {
 	Class       *raftv1.ReportWindowClass
 }
 
-// ReportWindows returns the closed windows of the network from the day on (0: all), the newest first.
-func ReportWindows(ctx context.Context, q querier, networkID string, fromMs int64) ([]ReportWindowClass, error) {
+// ReportWindows returns the closed windows of the network from the day on (0: all), the newest first, without the
+// windows after the retention of their class at nowMs (S-496; 0: all; the state deletes them at the next step).
+func ReportWindows(ctx context.Context, q querier, networkID string, fromMs, nowMs int64) ([]ReportWindowClass, error) {
 	rows, err := q.QueryContext(ctx, `SELECT day_ms, document_id, version_hash, payload FROM report_windows
-		WHERE network_id = ? AND day_ms >= ? ORDER BY day_ms DESC, class`, networkID, fromMs)
+		WHERE network_id = ? AND day_ms >= ? AND (? = 0 OR day_ms + ? + retention_ms > ?) ORDER BY day_ms DESC, class`,
+		networkID, fromMs, nowMs, reportDay.Milliseconds(), nowMs)
 	if err != nil {
 		return nil, err
 	}
