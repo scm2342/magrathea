@@ -110,6 +110,7 @@ of `README.md`, `doc/` or `mobile/` changes the source of all VM tests, so each 
 | 2026-12-19 | `566f845a` | 1332 | 78 min 45 s | 3 | `node-routing` (the join before the first leader: load), `e2e-basic` (db wrote no generation for 33 s after its key rotation; alone 0.13 s: probably a stall of the disk, not proven), `android-emulator`; all three passed alone. Partly cached from the runs before: not comparable |
 | 2026-12-22 | `e3a65f05` | 2192 | 97 min | 9 | `TestParseConfig` of `internal/k8sproxy` (a test without the field `Unix` of plan 64, fixed), `TestLoginTimingUnknown` (load; passed alone), the chain of `vm-test-run-gui` (a dependency failed; it built alone) |
 | 2026-12-22 | `97ad757a` | 1619 | 82 min 57 s | 1 | `backup-targets`: the copy of the backup to the laptop in base64 parts over the shell lost 26 kB; the test now copies through the shared directory of the driver (0f26d323) and passed alone |
+| 2026-12-23 | `7327b849` (the branch `release-0.52`, 0.52.1) | 1624 | 95 min 39 s | 0 | |
 
 Each of the three runs failed three other VM tests under load, and each of them passed alone: with 62 VM tests, 6
 builds at the same time are at the limit of the machine (the VMs needed up to 2 minutes 40 seconds to start).
@@ -418,6 +419,7 @@ this table there is no record of the phones, the OS versions and the IdPs.
 | 2026-12-22 | `main` before 0.52 (1084a20f) | macOS level A (plan 51): the check `go-test` for `aarch64-darwin` | The Mac of the owner (Apple silicon), through its remote builder | Passed (88 packages; the first runs found 4 tests: b5d5e9ec, ee0622ba, 1084a20f) |
 | 2026-12-22 | `main` before 0.52 (97ad757a) | Windows level A (plan 52): the test binaries of the Go packages in the VM | Windows 11 Pro (build 26300), amd64, a VM of `check-windows` | Passed (the first run found 2 tests of Unix behavior: 97ad757a) |
 | 2026-12-22 | `main` before 0.52 (0f26d323) | Windows level B (plan 52): the join, the tunnel, the login, the NRPT rule, disconnect and connect, `uninstall -purge` | The same VM in a NixOS test (`windows-level-b`) | Passed |
+| 2026-12-23 | `main` (ced419c7) and `release-0.52` | `android-emulator` (S-485): the underlay of the app is not the own VPN | The Android emulator in a NixOS VM | Failed with the old callback (tun0, vpn: true: the cause confirmed); passed with the fix (wlan0) |
 Open for release 0.35 (plan 46 §5.3; the owner, on a phone): the web GUI in the app: the open, the warning, the login
 with the password and the TOTP code, a change with a step-up and a change that becomes a proposal; the layout in
 portrait and landscape, the keyboard over the forms, the dark mode; a download of a join file and of a backup through
