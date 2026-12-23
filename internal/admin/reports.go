@@ -18,7 +18,10 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/reports"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 // ReportWindows returns the statistics of the reports from the day on (0: all).
@@ -29,10 +32,42 @@ func (c *Client) ReportWindows(ctx context.Context, fromDayMs int64, origin stri
 			Origin: origin}))
 		if err == nil {
 			out = resp.Msg
+			cleanWindows(out)
 		}
 		return err
 	})
 	return out, err
+}
+
+// S-502 (SR-2026-12-23; plan 65 §3.1): the client keeps only the known classes and the valid node IDs of an answer of
+// a server node, and cleans the document ID; a compromised node can not put an escape sequence or a text for an AI
+// tool into the CLI, the web GUI or MCP.
+
+// knownClasses returns the classes of the list that Magrathea knows.
+func knownClasses(classes []string) []string {
+	return slices.DeleteFunc(slices.Clone(classes), func(c string) bool {
+		return !slices.Contains(consent.ReportingClasses, c)
+	})
+}
+
+// validNodes returns the valid IDs of server nodes of the list.
+func validNodes(nodes []string) []string {
+	return slices.DeleteFunc(slices.Clone(nodes), func(n string) bool { return !ids.Valid(ids.Node, n) })
+}
+
+// cleanWindows drops the classes of the statistics that Magrathea does not know, and cleans the document ID.
+func cleanWindows(w *apiv1.ListReportWindowsResponse) {
+	w.DocumentId = textsafe.Clean(w.GetDocumentId())
+	w.Windows = slices.DeleteFunc(w.Windows, func(v *apiv1.ReportWindowView) bool {
+		return !slices.Contains(consent.ReportingClasses, v.GetClass().GetName())
+	})
+}
+
+// cleanStored drops the values of a class that Magrathea does not know.
+func cleanStored(rs []*apiv1.StoredReport) []*apiv1.StoredReport {
+	return slices.DeleteFunc(rs, func(r *apiv1.StoredReport) bool {
+		return !slices.Contains(consent.ReportingClasses, r.GetClass())
+	})
 }
 
 // ReportsResult is the answer of the server nodes to a read.
@@ -56,8 +91,8 @@ func (c *Client) DeviceReports(ctx context.Context, req *apiv1.StartReportReadRe
 	}); err != nil {
 		return nil, err
 	}
-	out := &ReportsResult{Ticket: start.GetTicket(), Classes: start.GetClasses()}
-	out.Reports, out.Missing = c.reportsOfNodes(ctx, start.GetNodes(), start.GetTicket())
+	out := &ReportsResult{Ticket: textsafe.Clean(start.GetTicket()), Classes: knownClasses(start.GetClasses())}
+	out.Reports, out.Missing = c.reportsOfNodes(ctx, validNodes(start.GetNodes()), start.GetTicket())
 	return out, nil
 }
 
@@ -81,7 +116,7 @@ func (c *Client) OwnReports(ctx context.Context) (*apiv1.ListOwnReportsResponse,
 		return nil, nil, err
 	}
 	out := &ReportsResult{}
-	out.Reports, out.Missing = c.reportsOfNodes(ctx, own.GetNodes(), "")
+	out.Reports, out.Missing = c.reportsOfNodes(ctx, validNodes(own.GetNodes()), "")
 	return own, out, nil
 }
 
@@ -94,7 +129,7 @@ func (c *Client) reportsOfNodes(ctx context.Context, nodes []string, ticket stri
 			s := apiv1connect.NewAdminServiceClient(h, base, serverOpts)
 			resp, err := s.GetDeviceReports(ctx, connect.NewRequest(&apiv1.GetDeviceReportsRequest{Ticket: ticket}))
 			if err == nil {
-				all = append(all, resp.Msg.GetReports()...)
+				all = append(all, cleanStored(resp.Msg.GetReports())...)
 			}
 			return err
 		})
