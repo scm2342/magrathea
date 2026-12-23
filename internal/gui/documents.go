@@ -149,7 +149,8 @@ func (s *Server) documentsList(w http.ResponseWriter, r *http.Request) {
 		for _, o := range own {
 			p.Own = append(p.Own, ownDocument{ID: o.GetDocumentId(), Type: o.GetType(), Title: o.GetTitle(),
 				State: ownState(o, s.o.Now()), Waiting: o.GetAcceptedMs() == 0,
-				Grant: o.GetType() == consent.TypeDebugGrant || slices.Contains(consent.DeviceGrantTypes, o.GetType())})
+				Grant: o.GetType() == consent.TypeDebugGrant || o.GetType() == consent.TypeReporting ||
+					slices.Contains(consent.DeviceGrantTypes, o.GetType())})
 		}
 		if p.Admin {
 			p.Admins, err = s.b.Documents(ctx, true)
@@ -431,6 +432,14 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	if op.GetType() == consent.TypeDebugGrant {
 		op.DebugGrant = limits.grant(nil)
 	}
+	reporting, set, err := reportingForm(r, limits)
+	if err != nil {
+		fail(w, r, back, "The settings of the reporting grant: "+errText(err))
+		return
+	}
+	if op.GetType() == consent.TypeReporting {
+		op.Reporting = reporting
+	}
 	if strings.TrimSpace(r.PostFormValue("id")) != "" { // S-115: the next version keeps the settings of the document
 		var cur *apiv1.Document
 		if err := s.do(r, func(ctx context.Context) (err error) { cur, err = s.b.Document(ctx, id, nil); return err }); err != nil {
@@ -444,6 +453,14 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 		if cur.GetDebugGrant() != nil { // plan 55 §6: the limits of the form change only the fields that are set
 			op.DebugGrant = limits.grant(cur.GetDebugGrant())
 		}
+		if cur.GetReporting() != nil { // plan 65 §3.3: as the CLI, the fields that are not set stay
+			op.Reporting = reporting
+			set["text-file"] = text != ""
+			for _, k := range []string{"type", "title", "target", "required", "grace", "display-for", "attach"} {
+				set[k] = true // the code above sets them
+			}
+			admin.MergeDocument(op, cur, set)
+		}
 		if display == 0 {
 			op.DisplayUntilMs = cur.GetDisplayUntilMs()
 		}
@@ -452,6 +469,7 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 		}
 		if text == "" {
 			switch {
+			case cur.GetReporting() != nil: // MergeDocument above
 			case cur.GetGenerator() > 0 && cur.GetDebugGrant() == nil:
 				op.Text = cur.GetOwnText()
 			case cur.GetDebugGrant() != nil:
@@ -461,6 +479,54 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, back, "Publish a document", "A new title or text is a new version: each user accepts it again.",
 		admin.Op(op))
+}
+
+// reportingForm reads the settings of a reporting grant (plan 65 §3.3) from the form "Publish a document"; set has
+// the names of the flags of the CLI for the fields that the form sets (admin.MergeDocument). The fields mcp and end
+// are the fields of the debug grant.
+func reportingForm(r *http.Request, l debugLimits) (*signv1.ReportingGrant, map[string]bool, error) {
+	g, set := &signv1.ReportingGrant{}, map[string]bool{}
+	if v := strings.TrimSpace(r.PostFormValue("classes")); v != "" {
+		cs, err := admin.ParseReportingClasses(v)
+		if err != nil {
+			return nil, nil, fmt.Errorf("the classes: %w", err)
+		}
+		g.Classes, set["class"] = cs, true
+	}
+	for _, f := range []struct {
+		name, flag string
+		limit      uint64
+		to         func(uint64)
+	}{
+		{"report_interval", "report-interval", uint64(consent.MaxReportInterval / time.Minute), func(v uint64) { g.IntervalMs = int64(v) * 60000 }}, // #nosec G115 -- bounded
+		{"report_size", "report-size", consent.MaxReportBytes >> 10, func(v uint64) { g.MaxReportBytes = uint32(v) << 10 }},                         // #nosec G115 -- bounded
+		{"min_group", "min-group", consent.MaxMinGroup, func(v uint64) { g.MinGroup = uint32(v) }},                                                  // #nosec G115 -- bounded
+	} {
+		if v := strings.TrimSpace(r.PostFormValue(f.name)); v != "" {
+			n, err := strconv.ParseUint(v, 10, 32)
+			if err != nil || n > f.limit {
+				return nil, nil, fmt.Errorf("%s: a number from 0 to %d", strings.ReplaceAll(f.name, "_", " "), f.limit)
+			}
+			f.to(n)
+			set[f.flag] = true
+		}
+	}
+	switch r.PostFormValue("viewers") {
+	case "yes":
+		g.Viewers, set["viewers"] = true, true
+	case "no":
+		set["viewers"] = true
+	}
+	switch l.mcp {
+	case "yes":
+		g.Mcp, set["mcp"] = true, true
+	case "no":
+		set["mcp"] = true
+	}
+	if l.endMs > 0 {
+		g.EndMs, set["end"] = l.endMs, true
+	}
+	return g, set, nil
 }
 
 // debugLimits are the limits of a debug grant in the form "Publish a document" (plan 55 §6); a zero value or an

@@ -131,13 +131,15 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return reject("PutDocument: document ID %q", o.GetDocumentId())
 	}
 	grant := o.GetType() == consent.TypeDebugGrant
+	reporting := o.GetType() == consent.TypeReporting // plan 65 §3
 	deviceGrant := isDeviceGrant(o.GetType())         // plan 47 §6.2, §6.3: a version for each device
 	role := o.GetType() == consent.TypeRole           // plan 47 §7.1
 	review := o.GetType() == consent.TypeAccessReview // plan 47 §7.2
 	_, breakGlass := networkAttestations[o.GetType()] // plan 47 §7.3, §7.4, §7.5
-	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !role && !review && !breakGlass && !isNewType(o.GetType()) {
-		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice, debug-grant, carrier, "+
-			"locked-settings, role, access-review, break-glass, device-approval or backup-key)", o.GetType())
+	if !documentTypes[o.GetType()] && !grant && !reporting && !deviceGrant && !role && !review && !breakGlass &&
+		!isNewType(o.GetType()) {
+		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice, debug-grant, reporting, "+
+			"carrier, locked-settings, role, access-review, break-glass, device-approval or backup-key)", o.GetType())
 	}
 	if err := c.checkNewTypes(ctx, o); err != nil {
 		return err
@@ -146,6 +148,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	var generator uint32
 	var own sql.NullString
 	var limits *signv1.DebugGrant
+	var reportingLimits *signv1.ReportingGrant
 	if _, ok := generatedTypes[o.GetType()]; ok { // plan 47 §5.2, §5.3: the own text, then the text of Magrathea
 		if text != "" {
 			if err := CheckDocumentText("PutDocument: the text", text, consent.MaxOwnText, true); err != nil {
@@ -206,8 +209,24 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 			}
 		}
 		kind, generator, text = consent.KindGrant, gen, consent.GrantTextVersion(text, limits, gen)
-	} else if o.GetDebugGrant() != nil {
+	} else if reporting {
+		var err error
+		if reportingLimits, err = c.reportingLimits(ctx, o); err != nil {
+			return err
+		}
+		if text != "" {
+			if err := CheckDocumentText("PutDocument: the text", text, MaxDocumentText, true); err != nil {
+				return err
+			}
+		}
+		kind, generator = consent.KindGrant, consent.ReportingGenerator
+		text = consent.ReportingGrantText(text, reportingLimits)
+	}
+	if o.GetDebugGrant() != nil && !grant {
 		return reject("PutDocument: limits of a debug grant in a document of the type %s", o.GetType())
+	}
+	if o.GetReporting() != nil && !reporting {
+		return reject("PutDocument: limits of a reporting grant in a document of the type %s", o.GetType())
 	}
 	if err := CheckDocumentText("PutDocument: the title", o.GetTitle(), MaxDocumentTitle, false); err != nil {
 		return err
@@ -228,20 +247,21 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return reject("PutDocument: the validity of an acceptance must be 1 day to 3 years, or 0 (no end)")
 	}
 	valid := o.GetAcceptValidMs()
-	if grant && generator >= 3 { // plan 65 §5 (R-03): the end of the grant is the date in the hashed limits
+	if (grant && generator >= 3) || reporting { // plan 65 §3.3, §5 (R-03): the end of the grant is in the hashed limits
 		valid = 0
 	}
 	attachments, err := c.checkAttachments(ctx, o)
 	if err != nil {
 		return err
 	}
-	if o.GetRequired() && !grant && !deviceGrant && !role && !review && !breakGlass { // these have no gate of devices
+	if o.GetRequired() && !grant && !reporting && !deviceGrant && !role && !review && !breakGlass { // no gate of devices
 		if err := c.requireConsentFeature(ctx, "PutDocument", o.GetType()); err != nil {
 			return err
 		}
 	}
 	v := &raftv1.DocumentVersion{NetworkId: c.net.id, DocumentId: o.GetDocumentId(), Kind: kind, Type: o.GetType(),
-		Title: o.GetTitle(), Text: text, Generator: generator, DebugGrant: limits, Attachments: attachments}
+		Title: o.GetTitle(), Text: text, Generator: generator, DebugGrant: limits, Attachments: attachments,
+		Reporting: reportingLimits}
 	var typ, target string
 	var version uint32
 	var retired sql.NullInt64
@@ -303,7 +323,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		o.GetDocumentId(), version).Scan(&title, &oldText, &raw); err != nil {
 		return err
 	}
-	oldLimits, err := unmarshalLimits(raw)
+	oldLimits, oldReporting, err := versionLimits(typ, raw)
 	if err != nil {
 		return err
 	}
@@ -312,6 +332,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return err
 	}
 	if title == o.GetTitle() && oldText == text && proto.Equal(oldLimits, limits) &&
+		proto.Equal(oldReporting, reportingLimits) &&
 		slices.EqualFunc(oldAttachments, attachments, func(a, b *signv1.Attachment) bool { return proto.Equal(a, b) }) {
 		return nil // no new version: the users do not accept again
 	}
@@ -328,6 +349,11 @@ func (c *changeSet) addVersion(ctx context.Context, v *raftv1.DocumentVersion) e
 	limits, err := marshalLimits(v.GetDebugGrant())
 	if err != nil {
 		return err
+	}
+	if v.GetReporting() != nil { // plan 65 §3: the same column
+		if limits, err = (proto.MarshalOptions{Deterministic: true}).Marshal(v.GetReporting()); err != nil {
+			return err
+		}
 	}
 	if limits == nil {
 		err = c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, generator)
@@ -381,14 +407,14 @@ func (c *changeSet) grantOperation(ctx context.Context, what, id string) error {
 	if what == "SetDocumentRequired" && isDeviceGrant(typ) {
 		return nil // plan 47 §6.2, §6.3: "the network requires the grant"
 	}
-	if typ == consent.TypeDebugGrant && kind == consent.KindGrant {
-		if err := c.require(rolesRBAC, what+" of a debug grant"); err != nil {
+	if (typ == consent.TypeDebugGrant || typ == consent.TypeReporting) && kind == consent.KindGrant {
+		if err := c.require(rolesRBAC, what+" of a "+typ+" document"); err != nil {
 			return err
 		}
 		if open, err := gateOpen(ctx, c.apply, featureGrantRequired); err != nil {
 			return err
 		} else if open {
-			return nil // the setDocumentRequired checks the rest (debugGrantRequirable)
+			return nil // the setDocumentRequired checks the rest (debugGrantRequirable, reportingRequirable)
 		}
 	}
 	if kind == consent.KindGrant {
@@ -455,6 +481,10 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 			if gen < 3 {
 				return reject("SetDocumentRequired: debug grant %s has the text of an older release; publish a new version "+
 					"first", o.GetDocumentId())
+			}
+		} else if typ == consent.TypeReporting {
+			if err := c.reportingRequirable(ctx, "SetDocumentRequired"); err != nil {
+				return err
 			}
 		} else if _, device := deviceGrantFeature(typ); device != "" {
 			st, err := loadDeviceFeature(ctx, c.tx, c.net.id, device)
@@ -623,6 +653,12 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 	}
 	// Plan 65 §5, §6: the debug grant, when the network requires it or it has no end of a session or by the user.
 	if w, err := debugWaiting(ctx, q, networkID, user.String, deviceID, created, now); err != nil {
+		return nil, err
+	} else if w != nil {
+		out = append(out, *w)
+	}
+	// Plan 65 §3, §6: the reporting grant, when the network requires it.
+	if w, err := grantWaiting(ctx, q, networkID, consent.TypeReporting, user.String, deviceID, created, now); err != nil {
 		return nil, err
 	} else if w != nil {
 		out = append(out, *w)
@@ -987,7 +1023,7 @@ func DocumentByHash(ctx context.Context, q querier, id string, hash []byte) (*ap
 		return nil, err
 	}
 	d.RetiredMs = retired.Int64
-	if d.DebugGrant, err = unmarshalLimits(limits); err != nil {
+	if d.DebugGrant, d.Reporting, err = versionLimits(d.GetType(), limits); err != nil {
 		return nil, err
 	}
 	d.Attachments, err = versionAttachments(ctx, q, id, d.GetVersion())
@@ -1086,7 +1122,7 @@ func (c *changeSet) documentAttestation(id string) bool {
 // documentGrant reports whether the operation (PutDocument or RetireDocument) is on a grant (the risk class).
 func (c *changeSet) documentGrant(op *raftv1.Operation) bool {
 	if p := op.GetPutDocument(); p != nil {
-		return p.GetType() == consent.TypeDebugGrant
+		return p.GetType() == consent.TypeDebugGrant || p.GetType() == consent.TypeReporting
 	}
 	kind, _ := documentKind(context.Background(), c.tx, op.GetRetireDocument().GetDocumentId())
 	return kind == consent.KindGrant

@@ -115,6 +115,9 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			} else if err == nil && d.GetType() == consent.TypeDebugGrant && args[0] != "save" {
 				// Plan 65 §6: the debug grant is accepted for the device (magrathea debug grant).
 				return debugGrant(x, *socket, debugGrantArgs(args[0], *hash, *noPager))
+			} else if err == nil && d.GetType() == consent.TypeReporting && args[0] != "save" {
+				// Plan 65 §3.4: the reporting grant is accepted for the device (magrathea reports grant).
+				return reportsGrant(x, *socket, debugGrantArgs(args[0], *hash, *noPager))
 			}
 		}
 		switch args[0] {
@@ -303,8 +306,8 @@ var (
 func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		id := fs.String("id", "", "the document (doc_…); empty: a new document")
-		typ := fs.String("type", consent.TypeTerms, "terms, announcement, guest, privacy, exit-notice, debug-grant, carrier, "+
-			"locked-settings, role, access-review, break-glass, device-approval or backup-key")
+		typ := fs.String("type", consent.TypeTerms, "terms, announcement, guest, privacy, exit-notice, debug-grant, reporting, "+
+			"carrier, locked-settings, role, access-review, break-glass, device-approval or backup-key")
 		title := fs.String("title", "", "the title (one line, at most 120 bytes)")
 		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
 		target := fs.String("target", "network", "network, group:<name>, or role:<role> (the attestation of a role)")
@@ -314,15 +317,22 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 			"access-review and backup-key: the period (30 to 365 days)")
 		maxSession := durationFlag(fs, "max-session", 0, "debug-grant: the longest session of an admin (0: 2h; at most 24h)")
 		scope := fs.String("scope", "", "debug-grant: the scopes, separated by commas (empty: state,network)")
-		mcp := fs.Bool("mcp", false, "debug-grant: the queries of MCP sessions too")
+		mcp := fs.Bool("mcp", false, "debug-grant and reporting: the queries of MCP sessions too")
 		pause := durationFlag(fs, "pause", 0, "debug-grant: no session of an admin after the end by the user (0: 24h)")
 		// Plan 65 §5 (question 556): release 0.53 on all server nodes.
 		noSessionEnd := fs.Bool("no-session-end", false, "debug-grant: a session of an admin can have no end (until the "+
 			"end of the grant; not the scope logs; critical)")
 		noUserEnd := fs.Bool("no-user-end", false, "debug-grant: the user can not end a session of an admin, only "+
 			"withdraw the grant (critical)")
-		end := fs.String("end", "", "debug-grant: the `end` of the grant: a time from now (90d), a date (2027-12-31) or a "+
-			"time in RFC 3339 (empty: -valid from the publication, else no end)")
+		end := fs.String("end", "", "debug-grant and reporting: the `end` of the grant: a time from now (90d), a date "+
+			"(2027-12-31) or a time in RFC 3339 (empty: -valid from the publication, else no end)")
+		// Plan 65 §3.3: the reporting grant (release 0.53 on all server nodes).
+		class := fs.String("class", "", "reporting: the `classes`, separated by commas: name[:identified|anonymous]"+
+			"[:retention], for example health,services:anonymous:30d (health, services, peer-kinds, peers)")
+		reportInterval := durationFlag(fs, "report-interval", 0, "reporting: the interval of the reports (0: 15m; 5m to 24h)")
+		reportSize := fs.Uint("report-size", 0, "reporting: the largest report in `KiB` (0: 16; 4 to 64)")
+		minGroup := fs.Uint("min-group", 0, "reporting: the minimum group size of the statistics, in users (0: 5; 2 to 1000)")
+		viewers := fs.Bool("viewers", false, "reporting: the role viewer reads the statistics too")
 		displayFor := durationFlag(fs, "display-for", 0, "announcement: show it for this time from now (0: no end of display)")
 		var attach, attachLabel listFlag
 		fs.Var(&attach, "attach", "announcement: an attachment `type=file`, ca-certificate=<file.pem> (one PEM certificate); "+
@@ -340,6 +350,7 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				}
 			}
 			grant := *typ == consent.TypeDebugGrant || (!set["type"] && cur.GetType() == consent.TypeDebugGrant)
+			reporting := *typ == consent.TypeReporting || (!set["type"] && cur.GetType() == consent.TypeReporting)
 			if fs.NArg() != 0 || (*title == "" && *id == "") {
 				return errUsage
 			}
@@ -400,6 +411,25 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 						return fmt.Errorf("-end %q: a time from now (90d), a date (2027-12-31) or a time in RFC 3339", *end)
 					}
 					op.DebugGrant.EndMs = t.UnixMilli()
+				}
+			}
+			if reporting {
+				if *reportSize > consent.MaxReportBytes>>10 || *minGroup > consent.MaxMinGroup {
+					return fmt.Errorf("-report-size is at most %d KiB, -min-group at most %d", consent.MaxReportBytes>>10,
+						consent.MaxMinGroup)
+				}
+				classes, err := admin.ParseReportingClasses(*class)
+				if err != nil {
+					return fmt.Errorf("-class: %w", err)
+				}
+				op.Reporting = &signv1.ReportingGrant{Classes: classes, IntervalMs: reportInterval.Milliseconds(),
+					MaxReportBytes: uint32(*reportSize) << 10, MinGroup: uint32(*minGroup), Viewers: *viewers, Mcp: *mcp}
+				if *end != "" {
+					t, err := devservice.ParseUntil(*end, time.Now())
+					if err != nil {
+						return fmt.Errorf("-end %q: a time from now (90d), a date (2027-12-31) or a time in RFC 3339", *end)
+					}
+					op.Reporting.EndMs = t.UnixMilli()
 				}
 			}
 			if cur != nil {

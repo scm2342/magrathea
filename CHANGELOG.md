@@ -42,6 +42,13 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - `release all` checks the section `## <version>` of `CHANGELOG.md` before the tag. `release publish` takes the notes
   from the file of the variable `RELEASE_NOTES` when it is set (the tag v0.52.0 has the heading
   "Unreleased (0.52.0)"). The notes of a large `CHANGELOG.md` no longer stop `release publish` with exit 141.
+- The reporting grant (plan 65 step c): `magrathea admin document put -type reporting -class …` publishes the
+  document that names the data that the devices send (the classes `health`, `services`, `peer-kinds`, `peers`, each
+  `identified` or `anonymous`, with the retention, the interval, the size, the minimum group size, the readers, MCP and
+  the end in the hash of the version). Only owners; one in a network; it can be required (the device feature
+  `device/reporting`). `magrathea reports grant show|accept|withdraw`, the page "Grants of this device" of the web GUI
+  and the TUI accept it for the device; the agent accepts a narrower version itself. Needs release 0.53 on all server
+  nodes (the gate `check/reporting`).
 - Android: the texts of the Go core (for example the end of a debug session, the deadline of a document) show the
   local time of the phone, not UTC.
 

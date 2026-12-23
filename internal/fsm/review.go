@@ -84,7 +84,8 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 	// Plan 47 §3.5, §6.1: only owners approve a debug grant (else one admin writes the limits and then uses them).
 	case *raftv1.Operation_PutDocument:
 		// Plan 60 §4 (question 506): a CA certificate for the trust stores of the users.
-		if v.PutDocument.GetType() == consent.TypeDebugGrant || len(v.PutDocument.GetAttachments()) > 0 {
+		if v.PutDocument.GetType() == consent.TypeDebugGrant || v.PutDocument.GetType() == consent.TypeReporting ||
+			len(v.PutDocument.GetAttachments()) > 0 {
 			return true, nil
 		}
 		// S-215 (SR-2026-12-09b): a required attestation without required is the attestation off; S-244
@@ -508,6 +509,9 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 			if g := op.GetPutDocument().GetDebugGrant(); g.GetNoSessionEnd() || g.GetNoUserEnd() {
 				r = RiskCritical // plan 65 §5 (question 559): a session without an end, or without the end by the user
+			}
+			if c.reportingWider(op.GetPutDocument()) {
+				r = RiskCritical // plan 65 §3.3: a version of the reporting grant that is wider in one setting
 			}
 		case *raftv1.Operation_ConfirmAccessEntry:
 			r = RiskHigh // plan 47 §7.2: high, only owners

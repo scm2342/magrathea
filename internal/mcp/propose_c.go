@@ -504,7 +504,7 @@ func (t *tools) proposeDebugAllowedOff(context.Context, none) ([]*raftv1.Operati
 // MCP sessions (the guard rails of MCP, plan 11, plan 55 §3); a next version keeps the current value.
 type DocumentPutInput struct {
 	ID              string   `json:"id,omitempty" jsonschema:"the document (doc_...) of the next version; empty: a new document"`
-	Type            string   `json:"type,omitempty" jsonschema:"terms (default for a new one), announcement, guest, privacy, exit-notice, debug-grant, carrier, locked-settings, role, access-review, break-glass, device-approval or backup-key"`
+	Type            string   `json:"type,omitempty" jsonschema:"terms (default for a new one), announcement, guest, privacy, exit-notice, debug-grant, reporting, carrier, locked-settings, role, access-review, break-glass, device-approval or backup-key"`
 	Title           string   `json:"title,omitempty" jsonschema:"the title (one line, at most 120 bytes)"`
 	Text            string   `json:"text,omitempty" jsonschema:"the text (plain text, at most 32 KiB)"`
 	Target          string   `json:"target,omitempty" jsonschema:"network (default for a new one), group:<name> or role:<role>"`
@@ -518,7 +518,13 @@ type DocumentPutInput struct {
 	// Plan 65 §5: the new limits of a debug grant.
 	NoSessionEnd *bool  `json:"no_session_end,omitempty" jsonschema:"debug-grant: a session of an admin without an end, until the end of the grant (critical; not the scope logs)"`
 	NoUserEnd    *bool  `json:"no_user_end,omitempty" jsonschema:"debug-grant: the user can not end a session of an admin; only the withdrawal of the grant ends it (critical)"`
-	End          string `json:"end,omitempty" jsonschema:"debug-grant: the end of the grant: a date (2027-12-31) or a time from now (90d)"`
+	End          string `json:"end,omitempty" jsonschema:"debug-grant and reporting: the end of the grant: a date (2027-12-31) or a time from now (90d)"`
+	// Plan 65 §3.3: the settings of a reporting grant (no field mcp: the guard rails of MCP).
+	Classes       string `json:"classes,omitempty" jsonschema:"reporting: the classes, separated by commas: name[:identified|anonymous][:retention], for example health,services:anonymous:30d (health, services, peer-kinds, peers)"`
+	ReportMinutes *int   `json:"report_interval_minutes,omitempty" jsonschema:"reporting: the interval of the reports in minutes (0: 15; 5 to 1440)"`
+	ReportKiB     *int   `json:"report_size_kib,omitempty" jsonschema:"reporting: the largest report in KiB (0: 16; 4 to 64)"`
+	MinGroup      *int   `json:"min_group,omitempty" jsonschema:"reporting: the minimum group size of the statistics, in users (0: 5; 2 to 1000)"`
+	Viewers       *bool  `json:"viewers,omitempty" jsonschema:"reporting: the role viewer reads the statistics too"`
 	// Plan 60 §4: the attachments of an announcement (a person approves; only owners).
 	Attachments   []AttachmentInput `json:"attachments,omitempty" jsonschema:"announcement: at most 4 attachments; a next version without this field keeps the current ones"`
 	NoAttachments bool              `json:"no_attachments,omitempty" jsonschema:"the next version has no attachments"`
@@ -544,8 +550,9 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 		"display-for": in.DisplayForHours != nil, "text-file": in.Text != "", "max-session": in.MaxSessionHours != nil,
 		"scope": in.Scopes != nil, "pause": in.PauseHours != nil, "attach": in.Attachments != nil,
 		"no-session-end": in.NoSessionEnd != nil, "no-user-end": in.NoUserEnd != nil, "end": in.End != "",
-		"no-attachments": in.NoAttachments,
-		"mcp":            true} // S-285: a grant of MCP never permits MCP sessions (plan 11), also not a next version
+		"no-attachments": in.NoAttachments, "class": in.Classes != "", "report-interval": in.ReportMinutes != nil,
+		"report-size": in.ReportKiB != nil, "min-group": in.MinGroup != nil, "viewers": in.Viewers != nil,
+		"mcp": true} // S-285: a grant of MCP never permits MCP sessions (plan 11), also not a next version
 	var cur *apiv1.Document
 	if in.ID != "" {
 		st, err := t.b.DocumentStatus(ctx, in.ID, 0)
@@ -571,6 +578,7 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 		return nil, fmt.Errorf("a document of the type %s needs its text", typ)
 	}
 	grant := typ == consent.TypeDebugGrant || (in.Type == "" && cur.GetType() == consent.TypeDebugGrant)
+	reporting := typ == consent.TypeReporting || (in.Type == "" && cur.GetType() == consent.TypeReporting)
 	id := in.ID
 	if id == "" {
 		var err error
@@ -593,6 +601,38 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 				return nil, errors.New("end: a date (2027-12-31) or a time from now (90d)")
 			}
 			op.DebugGrant.EndMs = end.UnixMilli()
+		}
+	}
+	if reporting {
+		classes, err := admin.ParseReportingClasses(in.Classes)
+		if err != nil {
+			return nil, fmt.Errorf("classes: %w", err)
+		}
+		bounded := func(p *int, limit int) (uint32, error) {
+			if p == nil {
+				return 0, nil
+			}
+			if *p < 0 || *p > limit {
+				return 0, fmt.Errorf("a value from 0 to %d", limit)
+			}
+			return uint32(*p), nil // #nosec G115 -- bounded above
+		}
+		size, err := bounded(in.ReportKiB, consent.MaxReportBytes>>10)
+		if err != nil {
+			return nil, fmt.Errorf("report_size_kib: %w", err)
+		}
+		group, err := bounded(in.MinGroup, consent.MaxMinGroup)
+		if err != nil {
+			return nil, fmt.Errorf("min_group: %w", err)
+		}
+		op.Reporting = &signv1.ReportingGrant{Classes: classes, IntervalMs: hours(in.ReportMinutes, time.Minute),
+			MaxReportBytes: size << 10, MinGroup: group, Viewers: in.Viewers != nil && *in.Viewers}
+		if in.End != "" {
+			end, err := devservice.ParseUntil(in.End, t.o.Now())
+			if err != nil {
+				return nil, errors.New("end: a date (2027-12-31) or a time from now (90d)")
+			}
+			op.Reporting.EndMs = end.UnixMilli()
 		}
 	}
 	if in.NoAttachments && len(in.Attachments) > 0 {

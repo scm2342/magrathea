@@ -154,6 +154,9 @@ func (c *changeSet) setPathReports(ctx context.Context, o *raftv1.SetPathReports
 	if o.GetHistoryMs() < 0 || o.GetHistoryMs() > MaxPathHistory.Milliseconds() {
 		return reject("SetPathReports: the history %d ms (0 to %s)", o.GetHistoryMs(), MaxPathHistory)
 	}
+	if err := c.pathReportsGuard(ctx, o.GetOn(), o.GetHistoryMs()); err != nil { // question 567
+		return err
+	}
 	if err := c.exec(ctx, `UPDATE networks SET path_reports = ?, path_history_ms = ? WHERE id = ?`, o.GetOn(),
 		o.GetHistoryMs(), c.net.id); err != nil {
 		return err

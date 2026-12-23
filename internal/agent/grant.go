@@ -229,6 +229,12 @@ func (a *Agent) fetchGrants(ctx context.Context) ([]*apiv1.DeviceGrant, string, 
 			}
 			continue
 		}
+		if d.GetType() == consent.TypeReporting { // plan 65 §3.4
+			if err := checkReportingDocument(netID, d); err != nil {
+				return nil, "", err
+			}
+			continue
+		}
 		if d.GetType() != consent.TypeDebugGrant || d.GetKind() != consent.KindGrant ||
 			!bytes.Equal(consent.DocumentHash(netID, d), d.GetHash()) {
 			return nil, "", fmt.Errorf("the server node gave a grant %s that does not match its hash", d.GetId())
@@ -240,6 +246,7 @@ func (a *Agent) fetchGrants(ctx context.Context) ([]*apiv1.DeviceGrant, string, 
 			return nil, "", fmt.Errorf("the grant %s: %v", d.GetId(), err)
 		}
 	}
+	a.syncReporting(ctx, resp.GetGrants(), resp.GetUserId())
 	return resp.GetGrants(), resp.GetUserId(), nil
 }
 
@@ -273,7 +280,7 @@ func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 		return nil, err
 	}
 	a.mu.RLock()
-	own := a.state.Debug.Grant
+	own, rep := a.state.Debug.Grant, a.state.Reporting
 	a.mu.RUnlock()
 	var out []*localv1.LocalGrant
 	a.mu.RLock()
@@ -288,7 +295,7 @@ func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 		d := g.GetDocument()
 		lg := &localv1.LocalGrant{DocumentId: d.GetId(), Version: d.GetVersion(), Hash: d.GetHash(), Title: d.GetTitle(),
 			Text: d.GetText(), Limits: d.GetDebugGrant(), Type: d.GetType(), Carrier: d.GetCarrier(),
-			LockedSettings: d.GetLockedSettings()}
+			LockedSettings: d.GetLockedSettings(), Reporting: d.GetReporting()}
 		if lg.Type == "" {
 			lg.Type = consent.TypeDebugGrant
 		}
@@ -297,6 +304,12 @@ func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 		}
 		if c := copies[d.GetId()]; c != nil && bytes.Equal(c.Hash, d.GetHash()) {
 			lg.AcceptedMs = c.AcceptedMs
+		}
+		if rep != nil && rep.DocumentID == d.GetId() && bytes.Equal(rep.Hash, d.GetHash()) {
+			lg.AcceptedMs, lg.NarrowedMs = rep.AcceptedMs, rep.NarrowedMs
+			if e := d.GetReporting().GetEndMs(); e != 0 {
+				lg.EndMs = e
+			}
 		}
 		out = append(out, lg)
 	}
@@ -309,6 +322,9 @@ func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error {
 	if !m.GetAccept() {
 		if done, err := a.withdrawDeviceGrant(ctx, m.GetDocumentId()); done || err != nil { // plan 47 §6.2, §6.3
+			return err
+		}
+		if done, err := a.withdrawReporting(ctx, m.GetDocumentId()); done || err != nil { // plan 65 §3.4
 			return err
 		}
 		return a.withdrawGrant(ctx, m.GetDocumentId())
@@ -335,6 +351,9 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 			return fmt.Errorf("this device has no version of the grant %s (no roles or locks)", doc.GetId())
 		}
 		return a.acceptDeviceGrant(ctx, doc, m.GetHash(), userID)
+	}
+	if doc.GetType() == consent.TypeReporting { // plan 65 §3.4
+		return a.acceptReporting(ctx, doc, m.GetHash(), userID, false)
 	}
 	if !bytes.Equal(doc.GetHash(), m.GetHash()) {
 		return errors.New("the debug grant has a new version: read it again (magrathea debug grant show)")

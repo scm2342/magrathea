@@ -32,6 +32,7 @@ func fullCommands() []*command {
 		nmPluginCommand(), // release 0.36 (ADR-0072)
 		debugCommand(),
 		consentCommand(),   // release 0.35 (plan 47)
+		reportsCommand(),   // release 0.53 (plan 65 §3)
 		wireguardCommand(), // release 0.50 (plan 58)
 		backupCommand(),    // release 0.37 (plan 44 §3.7)
 		authCommand("login"),

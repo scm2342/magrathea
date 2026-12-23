@@ -98,6 +98,29 @@ magrathea debug off                    # end the session now
 - The web GUI ("This device", "The debug grant of the network") and the Android app (the tab Settings, "Debug mode",
   "Debug grant"; the lock of the phone) have the same functions.
 
+## The reporting grant
+
+Your network can have a reporting grant. It names the data that this device sends to the server nodes of your
+network on a schedule: for example the health of the device and the times until new tunnels carried traffic. The text
+has a summary first, then each field, the level of each class (`identified`: with the name of the device and your
+name; `anonymous`: only in statistics of several users), how long the server nodes keep it, and who can read it. The
+grant is for one device: accept it on each device.
+
+```sh
+magrathea reports                      # the grant of this device and whether it accepted it
+magrathea reports grant show           # the text
+magrathea reports grant accept         # the text, then the question; type yes (your own password)
+magrathea reports grant withdraw       # this device sends no report from then on
+```
+
+- The agent of the device keeps a copy of the accepted version. A server node can not make it larger.
+- A change of the grant makes a new version. A version that sends less (narrower in each setting) the agent accepts
+  itself, and `magrathea reports` says "the admin reduced the data that this device reports". A version that sends
+  more waits for you; until then the device uses the old version.
+- Your network can require the grant. Then each of your devices must accept it before the deadline, else the device is
+  restricted. When you withdraw a required grant, the device is restricted at once.
+- The web GUI (the page "Grants of this device") and the command palette of the TUI have the same functions.
+
 ## The grants of this device
 
 Two more grants name the roles or the settings of this device:

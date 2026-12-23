@@ -137,6 +137,9 @@ var grantKinds = map[string]string{
 		"the grant, it does not; the withdrawal stops the roles at once.",
 	"locked-settings": "Locked settings: the admin fixes some settings of this device. Without the grant, you can change " +
 		"them; a required grant restricts the device after the grace period.",
+	"reporting": "Reporting grant: this device sends the data classes of the text to the server nodes of the network on " +
+		"a schedule. Without the grant, it sends nothing; a required grant restricts the device after the grace period, " +
+		"and at once after a withdrawal.",
 }
 
 func (s *Server) grantRoutes(mux *http.ServeMux) {
@@ -159,7 +162,7 @@ func (s *Server) grantPageGet(w http.ResponseWriter, r *http.Request) {
 		}
 		row := grantRow{ID: g.GetDocumentId(), Title: g.GetTitle(), Text: g.GetText(), Hash: hex.EncodeToString(g.GetHash()),
 			Version: g.GetVersion(), Accepted: g.GetAcceptedMs() > 0, State: "not accepted on this device",
-			Kind: grantKinds[typ], Device: typ != "debug-grant"}
+			Kind: grantKinds[typ], Device: typ != "debug-grant" && typ != "reporting"}
 		if row.Device && len(g.GetHash()) == 0 {
 			row.State = "this device has no roles or locks of it now"
 		}

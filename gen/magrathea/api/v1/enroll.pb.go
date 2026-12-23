@@ -2142,7 +2142,8 @@ type Document struct {
 	LockedSettings *v1.LockedSettings `protobuf:"bytes,20,opt,name=locked_settings,json=lockedSettings,proto3" json:"locked_settings,omitempty"`
 	// Release 0.51 (plan 60 §3.1): the attachments of the version. A frontend uses an attachment only from the agent,
 	// which checks the statement of the voters (plan 60 §3.4).
-	Attachments   []*v1.Attachment `protobuf:"bytes,21,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	Attachments   []*v1.Attachment   `protobuf:"bytes,21,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	Reporting     *v1.ReportingGrant `protobuf:"bytes,22,opt,name=reporting,proto3" json:"reporting,omitempty"` // the type reporting (release 0.53, plan 65 §3)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2320,6 +2321,13 @@ func (x *Document) GetLockedSettings() *v1.LockedSettings {
 func (x *Document) GetAttachments() []*v1.Attachment {
 	if x != nil {
 		return x.Attachments
+	}
+	return nil
+}
+
+func (x *Document) GetReporting() *v1.ReportingGrant {
+	if x != nil {
+		return x.Reporting
 	}
 	return nil
 }
@@ -3194,7 +3202,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"restricted\x18\x06 \x01(\bR\n" +
 	"restricted\x12\x1f\n" +
 	"\vaccepted_ms\x18\a \x01(\x03R\n" +
-	"acceptedMs\"\xd6\x05\n" +
+	"acceptedMs\"\x97\x06\n" +
 	"\bDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n" +
@@ -3219,7 +3227,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\tdevice_id\x18\x12 \x01(\tR\bdeviceId\x124\n" +
 	"\acarrier\x18\x13 \x01(\v2\x1a.magrathea.sign.v1.CarrierR\acarrier\x12J\n" +
 	"\x0flocked_settings\x18\x14 \x01(\v2!.magrathea.sign.v1.LockedSettingsR\x0elockedSettings\x12?\n" +
-	"\vattachments\x18\x15 \x03(\v2\x1d.magrathea.sign.v1.AttachmentR\vattachments\"Z\n" +
+	"\vattachments\x18\x15 \x03(\v2\x1d.magrathea.sign.v1.AttachmentR\vattachments\x12?\n" +
+	"\treporting\x18\x16 \x01(\v2!.magrathea.sign.v1.ReportingGrantR\treporting\"Z\n" +
 	"\rDeviceFeature\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x1f\n" +
@@ -3352,6 +3361,7 @@ var file_magrathea_api_v1_enroll_proto_goTypes = []any{
 	(*v1.Carrier)(nil),                  // 44: magrathea.sign.v1.Carrier
 	(*v1.LockedSettings)(nil),           // 45: magrathea.sign.v1.LockedSettings
 	(*v1.Attachment)(nil),               // 46: magrathea.sign.v1.Attachment
+	(*v1.ReportingGrant)(nil),           // 47: magrathea.sign.v1.ReportingGrant
 }
 var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
 	40, // 0: magrathea.api.v1.LeaveNetworkRequest.revocation:type_name -> magrathea.sign.v1.Signed
@@ -3390,31 +3400,32 @@ var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
 	44, // 33: magrathea.api.v1.Document.carrier:type_name -> magrathea.sign.v1.Carrier
 	45, // 34: magrathea.api.v1.Document.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
 	46, // 35: magrathea.api.v1.Document.attachments:type_name -> magrathea.sign.v1.Attachment
-	32, // 36: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
-	36, // 37: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
-	14, // 38: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
-	19, // 39: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
-	12, // 40: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
-	8,  // 41: magrathea.api.v1.EnrollService.BeginOidcEnroll:input_type -> magrathea.api.v1.BeginOidcEnrollRequest
-	10, // 42: magrathea.api.v1.EnrollService.CompleteOidcEnroll:input_type -> magrathea.api.v1.CompleteOidcEnrollRequest
-	3,  // 43: magrathea.api.v1.EnrollService.RequestAccess:input_type -> magrathea.api.v1.RequestAccessRequest
-	6,  // 44: magrathea.api.v1.EnrollService.GetAccessRequest:input_type -> magrathea.api.v1.GetAccessRequestRequest
-	16, // 45: magrathea.api.v1.EnrollService.ListJoinDocuments:input_type -> magrathea.api.v1.ListJoinDocumentsRequest
-	1,  // 46: magrathea.api.v1.EnrollService.LeaveNetwork:input_type -> magrathea.api.v1.LeaveNetworkRequest
-	18, // 47: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
-	20, // 48: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
-	13, // 49: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
-	9,  // 50: magrathea.api.v1.EnrollService.BeginOidcEnroll:output_type -> magrathea.api.v1.BeginOidcEnrollResponse
-	11, // 51: magrathea.api.v1.EnrollService.CompleteOidcEnroll:output_type -> magrathea.api.v1.CompleteOidcEnrollResponse
-	4,  // 52: magrathea.api.v1.EnrollService.RequestAccess:output_type -> magrathea.api.v1.RequestAccessResponse
-	7,  // 53: magrathea.api.v1.EnrollService.GetAccessRequest:output_type -> magrathea.api.v1.GetAccessRequestResponse
-	17, // 54: magrathea.api.v1.EnrollService.ListJoinDocuments:output_type -> magrathea.api.v1.ListJoinDocumentsResponse
-	2,  // 55: magrathea.api.v1.EnrollService.LeaveNetwork:output_type -> magrathea.api.v1.LeaveNetworkResponse
-	47, // [47:56] is the sub-list for method output_type
-	38, // [38:47] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	47, // 36: magrathea.api.v1.Document.reporting:type_name -> magrathea.sign.v1.ReportingGrant
+	32, // 37: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
+	36, // 38: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
+	14, // 39: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
+	19, // 40: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
+	12, // 41: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
+	8,  // 42: magrathea.api.v1.EnrollService.BeginOidcEnroll:input_type -> magrathea.api.v1.BeginOidcEnrollRequest
+	10, // 43: magrathea.api.v1.EnrollService.CompleteOidcEnroll:input_type -> magrathea.api.v1.CompleteOidcEnrollRequest
+	3,  // 44: magrathea.api.v1.EnrollService.RequestAccess:input_type -> magrathea.api.v1.RequestAccessRequest
+	6,  // 45: magrathea.api.v1.EnrollService.GetAccessRequest:input_type -> magrathea.api.v1.GetAccessRequestRequest
+	16, // 46: magrathea.api.v1.EnrollService.ListJoinDocuments:input_type -> magrathea.api.v1.ListJoinDocumentsRequest
+	1,  // 47: magrathea.api.v1.EnrollService.LeaveNetwork:input_type -> magrathea.api.v1.LeaveNetworkRequest
+	18, // 48: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
+	20, // 49: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
+	13, // 50: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
+	9,  // 51: magrathea.api.v1.EnrollService.BeginOidcEnroll:output_type -> magrathea.api.v1.BeginOidcEnrollResponse
+	11, // 52: magrathea.api.v1.EnrollService.CompleteOidcEnroll:output_type -> magrathea.api.v1.CompleteOidcEnrollResponse
+	4,  // 53: magrathea.api.v1.EnrollService.RequestAccess:output_type -> magrathea.api.v1.RequestAccessResponse
+	7,  // 54: magrathea.api.v1.EnrollService.GetAccessRequest:output_type -> magrathea.api.v1.GetAccessRequestResponse
+	17, // 55: magrathea.api.v1.EnrollService.ListJoinDocuments:output_type -> magrathea.api.v1.ListJoinDocumentsResponse
+	2,  // 56: magrathea.api.v1.EnrollService.LeaveNetwork:output_type -> magrathea.api.v1.LeaveNetworkResponse
+	48, // [48:57] is the sub-list for method output_type
+	39, // [39:48] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_enroll_proto_init() }

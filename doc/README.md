@@ -48,6 +48,7 @@ Refer to [the admin guide](admin/README.md).
 | [AI tools (MCP)](admin/mcp.md) | `magrathea mcp`: an AI tool reads the network and proposes changes. |
 | [Documents](admin/consent.md) | Terms of use and announcements that the users accept; the gate of a required document. |
 | [The debug mode](admin/debug.md) | A debugger reads the state and the logs of a device, with the consent of its user. |
+| [Reports of the devices](admin/reports.md) | The reporting grant: the data that the devices send, its levels and settings. |
 | [From a plain Nebula network](admin/migration.md) | Move a network that you made by hand with Nebula to Magrathea. |
 | [The edge](admin/edge.md) | The public component of an organization: discovery, access requests, OIDC through the edge, SCIM. |
 | [Services of a device](admin/services.md) | TCP ports of a Linux device in the overlay under an own name, address and groups: the identity, the proxy, the local backends. |

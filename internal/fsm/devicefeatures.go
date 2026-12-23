@@ -128,7 +128,7 @@ func applyDeviceFeatureStep(ctx context.Context, a *apply) error {
 		// Plan 65 §6: device/debug-grant until the first debug grant of the generator version 3 (an older version can
 		// not be required).
 		if typ := map[string]string{DeviceFeatureCarrier: consent.TypeCarrier, DeviceFeatureLocked: consent.TypeLockedSettings,
-			DeviceFeatureDebugGrant: consent.TypeDebugGrant}[f]; typ != "" {
+			DeviceFeatureDebugGrant: consent.TypeDebugGrant, DeviceFeatureReporting: consent.TypeReporting}[f]; typ != "" {
 			var n int
 			if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM documents d WHERE d.network_id = ? AND d.type = ?
 				AND (d.type <> ? OR EXISTS (SELECT 1 FROM document_versions v WHERE v.document_id = d.id AND v.generator >= 3))`,
@@ -161,6 +161,16 @@ func applyDeviceFeatureStep(ctx context.Context, a *apply) error {
 		}
 	}
 	return nil
+}
+
+// deviceReportsFeature reports whether the last posture report of the device has the device feature f.
+func deviceReportsFeature(ctx context.Context, q querier, deviceID, f string) (bool, error) {
+	var fs string
+	err := q.QueryRowContext(ctx, `SELECT features FROM device_postures WHERE device_id = ?`, deviceID).Scan(&fs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return slices.Contains(strings.Split(fs, "\n"), f), err
 }
 
 // deviceFeatureReports counts the active devices with a posture report since now minus DeviceFeatureWindow, and,

@@ -35,7 +35,8 @@ func TestGuardRails(t *testing.T) {
 		admin.Op(&raftv1.SetBackupTarget{}), admin.Op(&raftv1.RemoveBackupTarget{}), admin.Op(&raftv1.CancelBackupTarget{}),
 		admin.Op(&raftv1.SetBackupPolicy{}), admin.Op(&raftv1.SetBackupRecipients{}), admin.Op(&raftv1.SetBackupKeyHolder{}),
 		admin.Op(&raftv1.AttestBackupKey{}), admin.Op(&raftv1.ConfirmAccessEntry{}),
-		admin.Op(&raftv1.PutDocument{Type: "debug-grant", DebugGrant: &signv1.DebugGrant{Mcp: true}}), // S-285
+		admin.Op(&raftv1.PutDocument{Type: "debug-grant", DebugGrant: &signv1.DebugGrant{Mcp: true}}),  // S-285
+		admin.Op(&raftv1.PutDocument{Type: "reporting", Reporting: &signv1.ReportingGrant{Mcp: true}}), // plan 65 §4
 	}
 	for _, op := range refused {
 		if guardRail(op) == "" {

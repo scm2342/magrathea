@@ -283,6 +283,10 @@ message LocalGrant {
   string type = 9;
   magrathea.sign.v1.Carrier carrier = 10;
   magrathea.sign.v1.LockedSettings locked_settings = 11;
+  // Release 0.53 (plan 65 §3): the limits of the type reporting; narrowed_ms: the agent accepted a narrower version
+  // itself at this time (the notice to the user).
+  magrathea.sign.v1.ReportingGrant reporting = 12;
+  int64 narrowed_ms = 13;
 }
 
 message ListGrantsRequest {}

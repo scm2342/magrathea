@@ -176,6 +176,30 @@ local consent has the classes and the retention; the agent keeps them as its cop
 are `health` and `services` (risk medium) and `peer-kinds` (risk high, only owners). `peers` follows §3.1. The privacy
 page names this.
 
+### 3.5a The defaults of the implementation (step c)
+
+- `sign.v1.ReportingGrant` has the classes (`ReportingClass`: the name, the level, the retention), the interval, the
+  largest report, the minimum group size, `viewers`, `mcp`, the end of the grant and the target. The state machine
+  normalizes it (the defaults of §3.3; the classes in the order `health`, `services`, `peer-kinds`, `peers`) and
+  stores it in the column of the limits of the version. `PutDocument.reporting` (12), `DocumentVersion.reporting`
+  (14, in the hash) and `Document.reporting` (22) carry it.
+- The generator version 1 writes the text: a summary of 3 lines, then the fields of each class, the levels, the
+  readers, MCP, the audit and the withdrawal. `required` and the grace period are not in the text (they are not in the
+  version, §3.3); the frontends show them.
+- The gate `check/reporting` permits the type and its acceptance (RECORD_GRANT); a required one needs
+  `check/grant-required` too, and the device feature `device/reporting` enabled (held until the first reporting
+  grant). Only owners publish it, require it or retire it; each operation is high, a wider version critical
+  (`consent.ReportingNarrower`).
+- Question 567: the class `peers` needs the path reports on, with a history of at least its retention. While the grant
+  has `peers`, `SetPathReports` refuses off or a shorter history: the admin publishes a narrower version first (the
+  state machine does not write a version itself).
+- The list of the grants of a device (`ListGrants`) has the reporting grant only for an agent that reports
+  `device/reporting` (an agent of an older release refuses a list with a type that it does not know).
+- The agent keeps `ReportingCopy` in `agent.json`. A node list without the grant, or with the version of the copy not
+  accepted, ends the copy; a narrower new version the agent accepts itself (`narrowed_ms` in the local list); a wider
+  one keeps the old copy. `magrathea reports grant show|accept|withdraw` (and `magrathea consent … <doc>`) go through
+  the agent socket, with the rights of the debug grant (S-193).
+
 ### 3.6 The storage (R-10, R-11, A2-01, S2-04, S2-06, S2-10)
 
 - **`identified` values** are **not** in the Raft log, the snapshots or the backups. The node that has the long-poll of

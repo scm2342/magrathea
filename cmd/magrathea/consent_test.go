@@ -13,6 +13,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
 )
 
@@ -101,6 +102,38 @@ func TestNextVersionKeepsGrantLimits3(t *testing.T) {
 	mergeDocument(op, cur, map[string]bool{"id": true, "valid": true, "no-user-end": true})
 	if l := op.GetDebugGrant(); l.GetEndMs() != 0 || l.GetNoUserEnd() || !l.GetNoSessionEnd() {
 		t.Fatalf("a new -valid and -no-user-end=false: %v", l)
+	}
+}
+
+// TestReportingFlags (plan 65 §3.3): the classes of -class, and the next version of a reporting grant keeps the
+// settings and the own text that the command line does not set.
+func TestReportingFlags(t *testing.T) {
+	cs, err := admin.ParseReportingClasses("health, services:anonymous:30d,peers:7d")
+	if err != nil || len(cs) != 3 || cs[1].GetLevel() != "anonymous" || cs[1].GetRetentionMs() != 30*86400_000 ||
+		cs[2].GetRetentionMs() != 7*86400_000 || cs[0].GetName() != "health" {
+		t.Fatalf("the classes: %v %v", cs, err)
+	}
+	if got := admin.ReportingClassesText(cs); got != "health,services:anonymous:30d,peers:7d" {
+		t.Errorf("the text of the classes: %q", got)
+	}
+	for _, bad := range []string{"health:secret", "health:anonymous:30d:x"} {
+		if _, err := admin.ParseReportingClasses(bad); err == nil {
+			t.Errorf("%q is accepted", bad)
+		}
+	}
+	g, err := consent.NormalizeReporting(&signv1.ReportingGrant{Classes: cs[:2], Mcp: true, MinGroup: 10,
+		EndMs: 1_900_000_000_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur := &apiv1.Document{Id: "doc_1", Type: consent.TypeReporting, Title: "Diagnosis", Target: "network",
+		Generator: consent.ReportingGenerator, Reporting: g, Text: consent.ReportingGrantText("Our help desk.", g)}
+	op := &raftv1.PutDocument{DocumentId: "doc_1", Type: consent.TypeReporting, Reporting: &signv1.ReportingGrant{
+		Viewers: true}}
+	mergeDocument(op, cur, map[string]bool{"id": true, "viewers": true})
+	if l := op.GetReporting(); len(l.GetClasses()) != 2 || !l.GetMcp() || l.GetMinGroup() != 10 || !l.GetViewers() ||
+		l.GetEndMs() != 1_900_000_000_000 || op.GetText() != "Our help desk." {
+		t.Fatalf("the next version: %v %q", l, op.GetText())
 	}
 }
 

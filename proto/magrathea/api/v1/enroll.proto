@@ -325,6 +325,7 @@ message Document {
   // Release 0.51 (plan 60 §3.1): the attachments of the version. A frontend uses an attachment only from the agent,
   // which checks the statement of the voters (plan 60 §3.4).
   repeated magrathea.sign.v1.Attachment attachments = 21;
+  magrathea.sign.v1.ReportingGrant reporting = 22; // the type reporting (release 0.53, plan 65 §3)
 }
 
 message DeviceFeature {

@@ -62,6 +62,9 @@ consent	Documents: read, accept, withdraw, the attachments and Save the certific
 debug grant accept	Device grant page: Accept	Commands (:)	no: the acceptance of a document (plan 47)
 debug grant show	Device grant page	Commands (:)	list_own_documents, consent_status (debug_grant)
 debug grant withdraw	Device grant page: Withdraw	Commands (:)	no: local function of a device (plan 11)
+reports grant accept	Device grant page: Accept	Commands (:)	no: the acceptance of a document (plan 47)
+reports grant show	Device grant page	Commands (:)	list_own_documents, consent_status
+reports grant withdraw	Device grant page: Withdraw	Commands (:)	no: local function of a device (plan 65 §3.4)
 debug mcp-always off	Device page: Debug mode	Commands (:)	no: local function of a device (plan 11)
 debug mcp-always on	Device page: Debug mode	Commands (:)	no: the debug mode on (plan 11)
 debug off	Device page: Debug mode	This device: D	no: local function of a device (plan 11)
@@ -166,7 +169,7 @@ admin consent export	Documents: a document, Export the signed records (JSON), Ex
 admin consent list	Documents	Commands (:)	consent_list_documents
 admin consent show	Documents: a document, Version	Commands (:)	consent_status
 admin document enforce	Documents: Enforce	Commands (:)	propose_document_enforce
-admin document put	Documents: Publish a document (all types, the limits of a debug grant, the attachments)	Commands (:)	propose_document_put (a debug grant without -mcp: the guard rails of MCP, plan 11)
+admin document put	Documents: Publish a document (all types, the limits of a debug grant or of a reporting grant, the attachments)	Commands (:)	propose_document_put (a debug grant or a reporting grant without -mcp: the guard rails of MCP, plan 11)
 admin document require	Documents: Required (with the grace period)	Commands (:)	propose_document_require
 admin document retire	Documents: Retire	Commands (:)	propose_document_retire
 admin review confirm	Documents: the access review, Confirm	Commands (:)	no: the confirmation of an access review (plan 47)

@@ -1844,6 +1844,8 @@ type Document struct {
 	OwnText      string       `json:"own_text,omitempty"`
 	DisplayUntil string       `json:"display_until,omitempty"`
 	DebugGrant   *GrantLimits `json:"debug_grant,omitempty"`
+	// Release 0.53 (plan 65 §3.3): the settings of a reporting grant (all in the hash of the version).
+	Reporting *ReportingLimits `json:"reporting,omitempty"`
 	// Release 0.51 (plan 60 §5): the attachments, read-only: the fields of a CA certificate after the check of the
 	// agent (S-438).
 	Attachments []Attachment `json:"attachments,omitempty"`
@@ -1890,6 +1892,25 @@ type GrantLimits struct {
 	Pause      string   `json:"pause"`
 }
 
+// ReportingLimits are the settings of a reporting grant.
+type ReportingLimits struct {
+	Classes        []ReportingClass `json:"classes"`
+	Interval       string           `json:"interval"`
+	MaxReportKiB   uint32           `json:"max_report_kib"`
+	MinGroup       uint32           `json:"min_group"`
+	ViewersRead    bool             `json:"viewers_read_statistics"`
+	MCP            bool             `json:"mcp"`
+	End            string           `json:"end,omitempty"`
+	TargetOfLimits string           `json:"target"`
+}
+
+// ReportingClass is a class of a reporting grant.
+type ReportingClass struct {
+	Name      string `json:"name"`
+	Level     string `json:"level"`
+	Retention string `json:"retention"`
+}
+
 // document is the Document of the API without the counts.
 func (t *tools) document(ctx context.Context, d *apiv1.Document) Document {
 	out := Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(), Version: d.GetVersion(),
@@ -1900,6 +1921,15 @@ func (t *tools) document(ctx context.Context, d *apiv1.Document) Document {
 	if l := d.GetDebugGrant(); l != nil {
 		out.DebugGrant = &GrantLimits{MaxSession: limitText(l.GetMaxSessionMs()), Scopes: l.GetScopes(), MCP: l.GetMcp(),
 			Pause: limitText(l.GetPauseMs())}
+	}
+	if l := d.GetReporting(); l != nil {
+		out.Reporting = &ReportingLimits{Interval: limitText(l.GetIntervalMs()), MaxReportKiB: l.GetMaxReportBytes() >> 10,
+			MinGroup: l.GetMinGroup(), ViewersRead: l.GetViewers(), MCP: l.GetMcp(), End: timeText(l.GetEndMs()),
+			TargetOfLimits: l.GetTarget()}
+		for _, c := range l.GetClasses() {
+			out.Reporting.Classes = append(out.Reporting.Classes, ReportingClass{Name: c.GetName(), Level: c.GetLevel(),
+				Retention: limitText(c.GetRetentionMs())})
+		}
 	}
 	for i := range d.GetAttachments() {
 		out.Attachments = append(out.Attachments, t.attachment(ctx, d, i))

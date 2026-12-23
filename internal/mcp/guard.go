@@ -75,6 +75,9 @@ func guardRail(op *raftv1.Operation) string {
 		if o.PutDocument.GetDebugGrant().GetMcp() { // S-285: plan 11, a grant of MCP never permits MCP sessions
 			return "a debug grant that permits MCP sessions"
 		}
+		if o.PutDocument.GetReporting().GetMcp() { // plan 65 §4 (R-13): as the debug grant
+			return "a reporting grant that permits MCP sessions"
+		}
 	}
 	return ""
 }

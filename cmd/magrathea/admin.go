@@ -218,10 +218,11 @@ applies at once or waits for approvals: magrathea admin approvals show):
   proposer list | proposer revoke <name or ID>
                                       revoke: low; its open proposals end
   document put -title <t> -text-file <file> [-id <doc>]
-               [-type terms|announcement|guest|privacy|exit-notice|debug-grant|carrier|locked-settings|role|access-review|
-                      break-glass|device-approval|backup-key]
+               [-type terms|announcement|guest|privacy|exit-notice|debug-grant|reporting|carrier|locked-settings|role|
+                      access-review|break-glass|device-approval|backup-key]
                [-target network|group:<g>|role:<role>] [-required] [-grace <d>] [-valid <d>] [-display-for <d>]
                [-max-session <d>] [-scope <s,…>] [-mcp] [-pause <d>]
+               [-class <c,…>] [-report-interval <d>] [-report-size <KiB>] [-min-group <n>] [-viewers]
                                       publish a document, or with -id its next version (the flags that you do
                                       not give keep their values) (medium, required: high).
                                       -type guest (required, with -valid: the access ends with it);
@@ -240,7 +241,13 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       Magrathea writes the list of the users with a role (no text file);
                                       -type break-glass|device-approval: the attestation of a break-glass
                                       reason or of the code of a device approval; -type backup-key -valid
-                                      <period> (30 to 365 days, default 180 days): the proof of the backup keys
+                                      <period> (30 to 365 days, default 180 days): the proof of the backup keys;
+                                      -type reporting (high, a wider version critical, only owners; one in a
+                                      network): the devices that accept it send reports: -class name[:identified|
+                                      anonymous][:retention],… (health 90 days, services and peer-kinds 30 days,
+                                      peers 7 days and only with the path reports), -report-interval (default
+                                      15m), -report-size (default 16 KiB), -min-group (default 5 users), -viewers,
+                                      -mcp, -end; the text file is optional (Magrathea adds the text of the limits)
   review show | review confirm <login>
                                       the access review: the list; an owner confirms the entry of a user for the
                                       current period (high, only owners); an entry without it lapses after the

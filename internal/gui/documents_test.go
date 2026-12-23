@@ -236,6 +236,48 @@ func TestPublishAllTypes(t *testing.T) {
 	}
 }
 
+// TestPublishReporting: plan 65 §3.3, the settings of a reporting grant in the form "Publish a document"; the next
+// version keeps the settings that the form does not set (as the CLI).
+func TestPublishReporting(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	page := e.req("GET", "/documents", nil, nil).Body.String()
+	for _, field := range []string{`<option value="reporting">`, `name="classes"`, `name="report_interval"`,
+		`name="report_size"`, `name="min_group"`, `name="viewers"`} {
+		if !strings.Contains(page, field) {
+			t.Errorf("the form has no %s", field)
+		}
+	}
+	e.apply(e.req("POST", "/documents", url.Values{"title": {"Reports"}, "type": {"reporting"}, "grace": {"7"},
+		"classes": {"health,services:anonymous:30d"}, "report_interval": {"30"}, "report_size": {"8"},
+		"min_group": {"3"}, "viewers": {"yes"}}, nil))
+	g := e.f.lastOp().GetPutDocument().GetReporting()
+	if len(g.GetClasses()) != 2 || g.GetIntervalMs() != 30*60_000 || g.GetMaxReportBytes() != 8<<10 ||
+		g.GetMinGroup() != 3 || !g.GetViewers() || g.GetMcp() {
+		t.Fatalf("the settings of a new grant: %v", e.f.lastOp())
+	}
+	e.req("POST", "/documents", url.Values{"title": {"Reports"}, "type": {"reporting"}, "report_size": {"65"}}, nil)
+	if e.f.lastOp().GetPutDocument().GetReporting().GetMaxReportBytes() != 8<<10 {
+		t.Fatalf("a report size over the limit changed something: %v", e.f.lastOp())
+	}
+	saved := fakeDoc
+	defer func() { fakeDoc = saved }()
+	l := &signv1.ReportingGrant{Classes: g.GetClasses(), IntervalMs: 30 * 60_000, MaxReportBytes: 8 << 10,
+		MinGroup: 3, Viewers: true, Target: "network"}
+	fakeDoc = &apiv1.Document{Id: "doc_1", Type: consent.TypeReporting, Kind: consent.KindGrant, Title: "Reports",
+		Text: consent.ReportingGrantText("Own.", l), Reporting: l, Generator: consent.ReportingGenerator,
+		Target: "network"}
+	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Reports 2"}, "grace": {"7"},
+		"min_group": {"10"}}, nil))
+	op := e.f.lastOp().GetPutDocument()
+	g = op.GetReporting()
+	if len(g.GetClasses()) != 2 || g.GetIntervalMs() != 30*60_000 || g.GetMaxReportBytes() != 8<<10 ||
+		g.GetMinGroup() != 10 || !g.GetViewers() || op.GetText() != "Own." {
+		t.Fatalf("the next version of a reporting grant: %v", e.f.lastOp())
+	}
+}
+
 func TestReviewConfirm(t *testing.T) {
 	e := newEnv(t)
 	e.login()

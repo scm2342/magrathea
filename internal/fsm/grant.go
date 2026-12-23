@@ -29,12 +29,13 @@ import (
 // a device of a user with an accepted debug grant. A node of an older release refuses all three.
 const featureDebugGrant = "check/debug-grant"
 
-// grantInfo is the debug grant that a device accepted.
+// grantInfo is the debug grant or the reporting grant that a device accepted.
 type grantInfo struct {
 	docID      string
 	version    uint32
 	hash       []byte
 	limits     *signv1.DebugGrant
+	reporting  *signv1.ReportingGrant // the type reporting (plan 65 §3)
 	acceptedMs int64
 	endMs      int64
 }
@@ -159,30 +160,48 @@ func targetApplies(ctx context.Context, q querier, networkID, target, userID, de
 	return n > 0, err
 }
 
-// grantDocument is the debug grant of the network that applies to the device of the user, in its current version
-// (nil: none).
+// grantDocument is the debug grant (or the reporting grant) of the network that applies to the device of the user,
+// in its current version (nil: none).
 type grantDocument struct {
-	id, target string
-	version    uint32
-	hash       []byte
-	limits     *signv1.DebugGrant
-	validMs    int64
+	id, target, typ string
+	version         uint32
+	hash            []byte
+	limits          *signv1.DebugGrant
+	reporting       *signv1.ReportingGrant
+	validMs         int64
+}
+
+// endMs is the end of the grant in its hashed limits (0: none).
+func (g *grantDocument) endMs() int64 {
+	if g.reporting != nil {
+		return g.reporting.GetEndMs()
+	}
+	return g.limits.GetEndMs()
 }
 
 func liveGrant(ctx context.Context, q querier, networkID, userID, deviceID string) (*grantDocument, error) {
-	g := &grantDocument{}
+	return liveGrantType(ctx, q, networkID, consent.TypeDebugGrant, userID, deviceID)
+}
+
+// liveGrantType is liveGrant for the type debug-grant or reporting (one document of each type in a network).
+func liveGrantType(ctx context.Context, q querier, networkID, typ, userID, deviceID string) (*grantDocument, error) {
+	g := &grantDocument{typ: typ}
 	var raw []byte
 	err := q.QueryRowContext(ctx, `SELECT d.id, d.target, d.version, d.accept_valid_ms, v.hash, v.limits FROM documents d
 		JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
 		WHERE d.network_id = ? AND d.kind = 'grant' AND d.type = ? AND d.retired_ms IS NULL ORDER BY d.id LIMIT 1`,
-		networkID, consent.TypeDebugGrant).Scan(&g.id, &g.target, &g.version, &g.validMs, &g.hash, &raw)
+		networkID, typ).Scan(&g.id, &g.target, &g.version, &g.validMs, &g.hash, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if g.limits, err = unmarshalLimits(raw); err != nil || g.limits == nil {
+	if typ == consent.TypeReporting {
+		if g.reporting, err = unmarshalReporting(raw); err != nil || g.reporting == nil {
+			return nil, fmt.Errorf("the limits of reporting grant %s: %v", g.id, err)
+		}
+	} else if g.limits, err = unmarshalLimits(raw); err != nil || g.limits == nil {
 		return nil, fmt.Errorf("the limits of debug grant %s: %v", g.id, err)
 	}
 	ok, err := targetApplies(ctx, q, networkID, g.target, userID, deviceID)
@@ -195,6 +214,11 @@ func liveGrant(ctx context.Context, q querier, networkID, userID, deviceID strin
 // deviceGrant returns the debug grant that the device accepted in the current version, and that did not end at now
 // (nil: none). Only a device of a user has one.
 func deviceGrant(ctx context.Context, q querier, networkID, deviceID string, now int64) (*grantInfo, error) {
+	return deviceGrantType(ctx, q, networkID, consent.TypeDebugGrant, deviceID, now)
+}
+
+// deviceGrantType is deviceGrant for the type debug-grant or reporting.
+func deviceGrantType(ctx context.Context, q querier, networkID, typ, deviceID string, now int64) (*grantInfo, error) {
 	var user sql.NullString
 	err := q.QueryRowContext(ctx, `SELECT owner_user_id FROM devices WHERE id = ? AND network_id = ?`, deviceID, networkID).
 		Scan(&user)
@@ -204,7 +228,7 @@ func deviceGrant(ctx context.Context, q querier, networkID, deviceID string, now
 	if err != nil {
 		return nil, err
 	}
-	g, err := liveGrant(ctx, q, networkID, user.String, deviceID)
+	g, err := liveGrantType(ctx, q, networkID, typ, user.String, deviceID)
 	if err != nil || g == nil {
 		return nil, err
 	}
@@ -223,13 +247,14 @@ func deviceGrant(ctx context.Context, q querier, networkID, deviceID string, now
 	if action != "accept" || version != g.version || (end > 0 && end <= now) {
 		return nil, nil
 	}
-	if e := g.limits.GetEndMs(); e != 0 { // plan 65 §5 (R-03): the end of the grant in the hashed limits
+	if e := g.endMs(); e != 0 { // plan 65 §5 (R-03): the end of the grant in the hashed limits
 		if e <= now {
 			return nil, nil
 		}
 		end = e
 	}
-	return &grantInfo{docID: g.id, version: g.version, hash: g.hash, limits: g.limits, acceptedMs: at, endMs: end}, nil
+	return &grantInfo{docID: g.id, version: g.version, hash: g.hash, limits: g.limits, reporting: g.reporting,
+		acceptedMs: at, endMs: end}, nil
 }
 
 // AdminSessions returns the open sessions of the admins under a debug grant of the generator version 3 at now (plan
@@ -408,12 +433,21 @@ func applyRecordGrant(ctx context.Context, a *apply) error {
 	if isDeviceGrant(typ) { // plan 47 §6.2, §6.3: a version for each device
 		return recordDeviceGrant(ctx, a, net.id, typ, p, acc, now)
 	}
-	g, err := liveGrant(ctx, a.tx, net.id, acc.GetUserId(), acc.GetDeviceId())
+	if typ == consent.TypeReporting { // plan 65 §3
+		if open, err := gateOpen(ctx, a, featureReporting); err != nil {
+			return err
+		} else if !open {
+			return reject("grant: a reporting grant needs release 0.53 on all server nodes")
+		}
+	} else {
+		typ = consent.TypeDebugGrant
+	}
+	g, err := liveGrantType(ctx, a.tx, net.id, typ, acc.GetUserId(), acc.GetDeviceId())
 	if err != nil {
 		return err
 	}
 	if g == nil || g.id != acc.GetDocumentId() {
-		return reject("grant: document %s is not a debug grant of this device", acc.GetDocumentId())
+		return reject("grant: document %s is not a %s of this device", acc.GetDocumentId(), typ)
 	}
 	var version uint32
 	err = a.tx.QueryRowContext(ctx, `SELECT version FROM document_versions WHERE document_id = ? AND hash = ?`, g.id,
@@ -428,7 +462,7 @@ func applyRecordGrant(ctx context.Context, a *apply) error {
 		if version != g.version || !bytes.Equal(acc.GetHash(), g.hash) {
 			return reject("grant: version %d of document %s is not the current version %d", version, g.id, g.version)
 		}
-		if e := g.limits.GetEndMs(); e != 0 && e <= now {
+		if e := g.endMs(); e != 0 && e <= now {
 			return reject("grant: document %s ended", g.id)
 		}
 		want := int64(0)
@@ -462,25 +496,31 @@ func applyRecordGrant(ctx context.Context, a *apply) error {
 		acc.GetDeviceId(), acc.GetAction(), acc.GetTimeMs(), now, raw, consent.AccepterDevice, acc.GetEndMs()); err != nil {
 		return err
 	}
-	if acc.GetAction() == "withdraw" {
+	if acc.GetAction() == "withdraw" && typ == consent.TypeDebugGrant {
 		if _, err := a.tx.ExecContext(ctx, `UPDATE devices SET debug_until_ms = 0, debug_mcp = 0, debug_admin_user_id = NULL
 			WHERE id = ? AND debug_admin_user_id IS NOT NULL`, acc.GetDeviceId()); err != nil {
 			return err
 		}
 	}
-	return gateDevice(ctx, a, acc.GetDeviceId(), now) // plan 65 §6: a required debug grant
+	return gateDevice(ctx, a, acc.GetDeviceId(), now) // plan 65 §6: a required debug grant or reporting grant
 }
 
 // debugWaiting is the debug grant of the device when it waits (plan 65 §5, §6): a required one, or one without the
 // end of a session or without the end by the user (the notice at the publication, question 559 (b)), of the generator
 // version 3, that the device did not accept in its current version, before the end of the grant. nil: none.
 func debugWaiting(ctx context.Context, q querier, networkID, userID, deviceID string, created, now int64) (*waitingDoc, error) {
-	g, err := liveGrant(ctx, q, networkID, userID, deviceID)
+	return grantWaiting(ctx, q, networkID, consent.TypeDebugGrant, userID, deviceID, created, now)
+}
+
+// grantWaiting is debugWaiting for the type debug-grant or reporting (plan 65 §3, §6: a required reporting grant
+// that the device did not accept in its current version, before the end of the grant).
+func grantWaiting(ctx context.Context, q querier, networkID, typ, userID, deviceID string, created, now int64) (*waitingDoc, error) {
+	g, err := liveGrantType(ctx, q, networkID, typ, userID, deviceID)
 	if err != nil || g == nil {
 		return nil, err
 	}
 	l := g.limits
-	if e := l.GetEndMs(); e != 0 && e <= now {
+	if e := g.endMs(); e != 0 && e <= now {
 		return nil, nil
 	}
 	var required bool
@@ -493,7 +533,11 @@ func debugWaiting(ctx context.Context, q querier, networkID, userID, deviceID st
 		WHERE d.id = ?`, g.id).Scan(&required, &grace, &requiredMs, &published, &gen, &title, &enforced); err != nil {
 		return nil, err
 	}
-	if gen < 3 || (!required && !l.GetNoSessionEnd() && !l.GetNoUserEnd()) {
+	if typ == consent.TypeReporting {
+		if !required {
+			return nil, nil
+		}
+	} else if gen < 3 || (!required && !l.GetNoSessionEnd() && !l.GetNoUserEnd()) {
 		return nil, nil
 	}
 	var action string
@@ -507,7 +551,7 @@ func debugWaiting(ctx context.Context, q querier, networkID, userID, deviceID st
 	if err == nil && action == "accept" && version == g.version {
 		return nil, nil
 	}
-	w := &waitingDoc{id: g.id, typ: consent.TypeDebugGrant, title: title, hash: g.hash, required: required}
+	w := &waitingDoc{id: g.id, typ: typ, title: title, hash: g.hash, required: required}
 	if required {
 		// S-218: the grace period counts from the requirement, the publication of the version, or the new device.
 		w.deadline = max(published, requiredMs, created) + grace
@@ -566,6 +610,17 @@ func DeviceGrants(ctx context.Context, q querier, deviceID string, now int64) ([
 	if err != nil {
 		return nil, err
 	}
+	// Plan 65 §3: the reporting grant only for an agent that knows it (an agent of an older release refuses the list
+	// with a type that it does not know).
+	if knows, err := deviceReportsFeature(ctx, q, deviceID, DeviceFeatureReporting); err != nil {
+		return nil, err
+	} else if knows {
+		if r, err := reportingDeviceGrant(ctx, q, networkID, user.String, deviceID, now); err != nil {
+			return nil, err
+		} else if r != nil {
+			devGrants = append(devGrants, r)
+		}
+	}
 	g, err := liveGrant(ctx, q, networkID, user.String, deviceID)
 	if err != nil || g == nil {
 		return devGrants, err
@@ -583,6 +638,26 @@ func DeviceGrants(ctx context.Context, q querier, deviceID string, now int64) ([
 	return append([]*apiv1.DeviceGrant{out}, devGrants...), nil
 }
 
+// reportingDeviceGrant is the reporting grant of the network that applies to the device, with its acceptance (plan
+// 65 §3.4; nil: none).
+func reportingDeviceGrant(ctx context.Context, q querier, networkID, userID, deviceID string, now int64) (*apiv1.DeviceGrant, error) {
+	g, err := liveGrantType(ctx, q, networkID, consent.TypeReporting, userID, deviceID)
+	if err != nil || g == nil {
+		return nil, err
+	}
+	d, err := DocumentByHash(ctx, q, g.id, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := &apiv1.DeviceGrant{Document: d}
+	if info, err := deviceGrantType(ctx, q, networkID, consent.TypeReporting, deviceID, now); err != nil {
+		return nil, err
+	} else if info != nil {
+		out.AcceptedMs, out.EndMs = info.acceptedMs, info.endMs
+	}
+	return out, nil
+}
+
 // grantAccepted counts the devices with an acceptance of the current version of a grant at now (the view of the
 // admins).
 func grantAccepted(ctx context.Context, q querier, docID string, now int64) (uint32, error) {
@@ -597,7 +672,11 @@ func grantAccepted(ctx context.Context, q querier, docID string, now int64) (uin
 		if err := q.QueryRowContext(ctx, `SELECT network_id FROM devices WHERE id = ?`, dev).Scan(&networkID); err != nil {
 			return 0, err
 		}
-		g, err := deviceGrant(ctx, q, networkID, dev, now)
+		var typ string
+		if err := q.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ?`, docID).Scan(&typ); err != nil {
+			return 0, err
+		}
+		g, err := deviceGrantType(ctx, q, networkID, typ, dev, now)
 		if err != nil {
 			return 0, err
 		}

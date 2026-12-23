@@ -29,6 +29,9 @@ var Features = []string{
 	"device/debug-grant",
 	"device/firewall-cidr", // release 0.50 (plan 58 §3): firewall rules with cidr, unsafe routes with an MTU
 	"device/locked-grant",
+	// release 0.53 (plan 65 §3, §6): the agent shows the reporting grant, accepts it for the device and sends the
+	// reports; held until the first reporting grant
+	"device/reporting",
 }
 
 // WireGuardBridge is a capability of the host, not a feature of the gate (plan 58 §3, ADR-0090): the agent can run
