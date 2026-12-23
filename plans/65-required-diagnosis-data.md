@@ -133,8 +133,10 @@ The `debug-grant` of plan 47 §6.1 can be required (question 548). Its limits ge
   commands, the audit event of each query, only owners approve the document.
 - The generated text tells the user each setting, for example: "An admin can open debug sessions on this device
   without an end. You can not end a session. A debugger can read: the state, the network, the logs."
-- The reading of the agent of question 556 ("no end" is for the session and for the grant) needs a confirmation of
-  the owner.
+- The time of a session and the end of the grant are two separate settings (question 556): for example sessions of
+  at most 2 hours under a grant without an end, or sessions without an end under a grant until a date.
+- This is acceptable only because it is transparent (question 556, the owner): the generated text, the notification
+  during each session, and the list of the queries.
 
 ## 6. The gate
 
