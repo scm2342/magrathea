@@ -1,0 +1,319 @@
+# 67. The second usability round: consistency and responsiveness
+
+Status: draft (2026-12-25). The owner decides the release later (0.54 next to plan 66, or after it). Questions 577 to
+587 open, each with a recommendation. No implementation before the decision of the owner.
+Related: plan 53 (the first usability round, its checklist and questions 426 to 433), plan 55 (the parity of the
+frontends), plan 29 (the frontends), ADR-0002 (ease of use is very close to security and resilience).
+
+## 1. The goal
+
+The frontends stay easy to use and consistent after 26 releases since plan 53, and they stay responsive with a large
+network and with an unreachable server node. The second goal is new in this round: plan 53 did not examine the
+responsiveness.
+
+## 2. The method
+
+1. A workflow of eight Fable agents (2026-12-25, commit 5bafab83). Seven reviewers, one for each area: the web GUI,
+   the TUI, the CLI, MCP, the Android app, the tray and the desktop (Linux, macOS, Windows, the NetworkManager plugin,
+   polkit), and the user journeys with the documentation. Each reviewer used the checklist of plan 53 §3, the rules
+   of AGENTS.md and plan 55, and four questions: usability, consistency with the other frontends, the rules, and the
+   responsiveness (a blocking call on a UI thread or an event loop, timeouts, progress, 2000 devices, an unreachable
+   server node). All reviews were static; a reviewer ran a short benchmark or measurement only where it was
+   necessary.
+2. An eighth agent compared the reviews: a table of the terms (§3), the merge of findings with one cause, the batches
+   (§5), the responsiveness targets (§4) and the decisions for the owner (§6).
+3. The agent of the session checked the high findings TUI-01, CLI-01 and MCP-01 in the code; they hold. The reports
+   are in `.cache/usability-round/` (not in git). The findings are in §8.
+4. The implementation follows plan 53 §2 steps 4 and 5: a failing test first, one commit for each batch.
+
+Result: 132 findings (5 high, the others medium, low and nit), 25 batches.
+
+## 3. The terms (checklist rule 1 and rule 2)
+
+Conflicts between the frontends (the full table is in the report):
+
+| Concept | Conflict | Proposal |
+|---------|----------|----------|
+| Refuse a new device | the GUI and the TUI "Reject", the CLI only `device revoke`; an access request "Deny" | question 579 |
+| The person who decides | "admin", "administrator", "your IT", "approver" | question 580: "your admin" for a user, "approver" only for the role |
+| Put a device into the network | "join", and "Enrolled as", "not enrolled" in the CLI | "join" everywhere (question 580) |
+| The sum of the devices that wait | "pending devices", but `pending` is also one state | "waiting devices" (question 580) |
+| Disconnected by a user | the tray always says "by you" | the tray names the user, as the CLI and the GUI (B10) |
+| An expired certificate | "0 min" in the CLI | "expired" (B10) |
+| `State:` | the state directory and the device state in the CLI | `Directory:` for the directory (B10) |
+| The network fingerprint | 64 hex digits, and groups of 4 | groups of 4 everywhere (B10) |
+| The place of an approval | MCP says "CLI or TUI"; the guard says "the CLI, the TUI or the web GUI" | one text (B10) |
+| Times | the dashboard of the GUI in UTC, the other pages local | local time (B10); MCP stays UTC |
+| The confirmation | "Apply this change?", "Review", the verb, "…" | the verb with "…" (B10, B23) |
+
+Consistent everywhere: Connect, Disconnect, Forget network, Add a device, Approve, Log in, the verification code,
+the risk classes and the approval modes.
+
+The terms go into one label table in the code (B10), with a test that each frontend uses it for the device states,
+the roles and the actions.
+
+## 4. Responsiveness
+
+The main risks:
+
+1. **An unreachable server node.** The web GUI and the TUI show the local state of the device only after the server
+   calls end (up to 20 seconds each). The web GUI repeats them every 5 seconds behind one lock, so "Disconnect" also
+   waits. The Android app polls every 2 seconds without a backoff.
+2. **A large network.** With 2000 devices the page Devices has 5.2 MB and loads again every 5 seconds (measured);
+   `tools/list` of MCP has 190 KB (measured); each open TUI loads 12 full lists in a minute.
+3. **A person in the loop.** A deadline of the CLI includes the time of the questions (CLI-01); a debug query holds
+   the lock of the GUI for up to 2 minutes 20 seconds; MCP has no deadline for a tool call.
+4. **No feedback.** The tray loop blocks for up to 35 seconds (60 with polkit); Android shows "Not connected" for up
+   to 15 seconds after "Connect"; the TUI accepts keys while an action runs.
+5. **Background cost.** The polls of the app, the tray and NetworkManager do not stop when nobody looks.
+
+The targets (question 585; the numbers are a proposal). Each target has a Go test in `check`; only the Android parts
+need the emulator.
+
+| # | Target | Test |
+|---|--------|------|
+| R1 | The local state of the device shows in 500 ms when no server node answers (the GUI "This device", the first screen of the TUI, the tray menu, Android Home, `status`) | a fake backend whose server calls block |
+| R2 | Each action that can take more than 1 second shows a progress text in 200 ms, and its control is disabled | model tests of the TUI and the tray; a test of `gui.js`; an emulator test |
+| R3 | Each server call has a timeout: 10 seconds for one page or one refresh, 20 seconds for a change; no deadline runs while a person answers | a test with a slow `Confirm`; a page with a blocked backend |
+| R4 | At most one update of a view runs at a time; after a failure the interval doubles up to 60 seconds | a test with a fake clock; a count of the requests of `gui.js` |
+| R5 | A list answer has at most 100 rows (a GUI page) or 200 KB (an MCP result) by default, and gives the total | a fake backend with 2000 devices |
+| R6 | An idle frontend makes at most 2 server calls in a minute, and none when it is hidden | a counting fake client; `repeatOnLifecycle` on Android |
+| R7 | `tools/list` of MCP stays below a fixed size | a size test of `NewServer` |
+| R8 | A render of the TUI takes less than 16 ms with 2000 devices | the benchmark of the reviewer (6.4 ms) as a test with a limit |
+
+## 5. The batches
+
+One commit for each batch, a failing test first ("T": the test is simple). The order of §7.
+
+| Batch | Content | Severity |
+|-------|---------|----------|
+| B1 | TUI: `merge` copies `approvals`, so Features shows the approval requirements. T | high |
+| B2 | CLI: the deadline starts after the last question; no deadline while `-root-detached` waits; a text for an ended deadline. T | high |
+| B3 | Web GUI: one update at a time in `gui.js` (abort, backoff); the local agent calls outside the lock; the local state before `WhoAmI`; one deadline for a page; the debug query outside the lock. T | high |
+| B4 | TUI: the local status as its own message; the remote calls in parallel; no second refresh while one runs; the age of the data from a good fetch. T | medium |
+| B5 | Web GUI lists: a page limit with a count, the action panels on request, no update without a change, an interval for each page, a size test with 2000 devices. T | high |
+| B6 | MCP lists: a state filter, an owner, a group, a limit, `truncated`; a limit and filters for the audit; the groups one time for each call (question 584) | high |
+| B7 | One count call (waiting devices, proposals) for the badge of the GUI, the TUI, the tray and the Android Admin tab; a slower rate; keep the last good value (question 586) | medium |
+| B8 | One shared error text package (from `internal/gui/errtext.go`) for all frontends: the message, then the next step of each frontend | medium |
+| B9 | A busy state and progress in each frontend; a review runs one time | medium |
+| B10 | One label table and the term fixes of §3 | medium |
+| B11 | The status of a waiting device: the verification code in `GetStatusResponse`, a notice with the next step for each state, the fingerprint for the admin in the GUI and the TUI; one renderer for `status` | medium |
+| B12 | Lost input: the filter in the back path and the form by its action (GUI); the user in the login form; the read-only fields after an idle stop; a policy edit stays (TUI); the selection by ID (TUI); the error of an action stays; long notices wrap; secrets in the AppModel (Android) | medium |
+| B13 | Web GUI: "Roll back …" for each row that shows it. T | medium |
+| B14 | TUI keys and scroll: the clamp of `G`, the keys of the details view, `q` in details, `l` in Monitor, `x` in Settings (question 583), the help with all keys and "service". T | medium |
+| B15 | TUI: the step-up for each change (question 582) | medium |
+| B16 | Windows tray: a queue of notifications; a close removes only the shown one. T | medium |
+| B17 | Tray: the state "no agent"; the network name from the status; `device/add`; the join page; a mark for the attention lines; the end of a session stays; NetworkManager without the poll of all profiles | medium |
+| B18 | Android: the polls follow the lifecycle with a backoff; work off the main thread; the result of a download; two password fields; a second invitation; live regions; FlowRow and the QR size; buttons on the Home cards; the debug section; the camera settings | medium |
+| B19 | Documentation: Reports and Monitor in the navigation; four or five frontends; the tray events (with a test against `tray.Events`); the NetworkManager entry; Android uploads and documents; `-show email`; long sentences; a page `doc/user/problems.md` | medium |
+| B20 | CLI help: the usage and a sentence for `join`, `up`, `status` and the others; hidden wrapper flags; `admin -h` by noun; one command on each line | medium |
+| B21 | MCP texts: no plan or release references (with a test); enums and one input type for each tool; errors that name the object and the list tool; a refusal of a value out of range; the order of logs | medium |
+| B22 | CLI output: `admin profile list` (parity); headers and tabwriter; the filters of `device list`; `-json` (question 587); completion values; `-out` aliases; the duration flag | medium |
+| B23 | The confirmation by risk, one rule for all frontends (question 581) | low |
+| B24 | Exit codes, the place of `-yes`, verbs and nouns of the CLI, MCP tool names and subsets (questions 577, 578) | low |
+| B25 | Accessibility: an ASCII mode and the colors of the TUI, the repeated alert of the GUI, a small terminal in the onboarding, the 48 dp test of Android | low |
+
+Rule violations (fixed in the batches): "may not" in the tray title (B10); "from release 0.14" in
+`cmd/magrathea/status.go` (B20; `doc/` and the texts have no history); plan references in MCP descriptions (B21);
+`doc/frontends.md` and the navigation behind the code (B19); the parity gaps `admin profile list` (B22) and the
+approval requirements in the TUI (B1); `x` against question 430 (B14).
+
+## 6. Questions for the owner
+
+Questions 577 to 587 in plan 06, each with a recommendation: the exit codes of the CLI (577), the verbs and the
+place of `-yes` (578), one verb to refuse (579), the terms (580), the confirmation of a critical change (581), the
+step-up in the TUI (582), the keys `x` and `l` of the TUI (583), the defaults of the MCP list tools (584), the
+responsiveness targets (585), a count call in the API (586), and `-json` in the CLI (587).
+
+## 7. Steps
+
+The release: the decision of the owner. Recommendation of the comparison: the first group in the next release; B7,
+B9, B15, B17, B18 and B22 in the release after it.
+
+- [x] (a) The review (§2), the batches and the questions (2026-12-25).
+- [ ] (b) The decisions of questions 577 to 587; the release of each batch.
+- [ ] (c) The small bugs with a failing test: B1, B13, B16.
+- [ ] (d) The unreachable server node: B2, B3, B4; the targets R1, R3 and R4.
+- [ ] (e) The consistency: B8 (the shared error text), B10 (the label table).
+- [ ] (f) B11, B12, B14, B19, B20, B21 (without the schema change).
+- [ ] (g) The lists: B5 and B6 with a page limit, the state filter and `truncated`; the targets R5 and R7.
+- [ ] (h) The later group: B7 (a feature gate, plan 23), B9, B15, B17, B18, B22, B23, B24, B25; the targets R2, R6
+  and R8.
+- [ ] (i) A second look with the gallery of the web GUI (the skill `gui-review`) and the VM tests of the frontends.
+
+Ideas, not in this plan: an update of the GUI only when the data changed (HTTP 304) and the action panels on request;
+a name lookup on the server; MCP tool subsets and progress notifications; an ASCII mode of the TUI; the Android file
+chooser; the signals of NetworkManager in place of the poll.
+
+## 8. The findings
+
+The ID, the severity, the kind (usability, consistency, rules, responsiveness, docs, parity, accessibility), the
+finding and its batch. "(plausible)": the code does not show it completely. The details are in the reports of the
+reviewers (`.cache/usability-round/<area>.md`).
+
+### The tray and the desktop
+
+| ID | Severity | Kind | Finding | Batch |
+|----|----------|------|---------|-------|
+| TRAY-01 | medium | responsiveness | Menu actions and "Open" block the loop of the tray, without a deadline or feedback | B9 |
+| TRAY-02 | medium | usability | Agent down: "Disconnect (the network does not permit it)" and a wrong next step | B17 |
+| TRAY-03 | medium | usability | Windows: one notification slot; a close removes another notification | B16 |
+| TRAY-04 | medium | consistency | "Disconnected (by you)" also when another user disconnected | B10 |
+| TRAY-05 | medium | responsiveness | The admin poll lists all devices and all proposals each minute | B7 |
+| TRAY-06 | low | responsiveness | The NetworkManager sync polls the agent and all profiles each 5 seconds | B17 |
+| TRAY-07 | low | responsiveness | After a login, "Changes (log in as an admin)" stays disabled for up to 60 seconds | B7 |
+| TRAY-08 | low | usability | "The session ended" disappears after at most one minute | B17 |
+| TRAY-09 | low | docs | The notification list of the docs lacks two events and one daily repeat | B19 |
+| TRAY-10 | low | consistency | The network name of the title comes from the server nodes, not from the status | B17 |
+| TRAY-11 | low | usability | "Add a device…" opens the top of "This device", not the section | B17 |
+| TRAY-12 | low | usability | After a join from the tray, the page promises a new window; the menu lags up to 10 s | B17 |
+| TRAY-13 | low | usability | Lines that need attention and info lines look the same in the menu | B17 |
+| TRAY-14 | low | usability | A failed connect in the network menu gives no reason, after up to 60 s (plausible) | B17 |
+| TRAY-15 | low | docs | The docs do not tell how to get the NetworkManager entry back | B19 |
+| TRAY-16 | nit | rules | trayUsage has a line longer than 120 characters and does not explain -browser | B20 |
+
+### MCP
+
+| ID | Severity | Kind | Finding | Batch |
+|----|----------|------|---------|-------|
+| MCP-01 | high | responsiveness | list_devices and the other list tools have no filter, limit or pagination | B6 |
+| MCP-02 | medium | responsiveness | list_audit_events returns all events of up to 720 hours | B6 |
+| MCP-03 | medium | responsiveness | 149 tools and 190 KB of tool list, with no option to select a subset | B24 |
+| MCP-04 | medium | consistency | The texts for the AI name only "the CLI or TUI" for the approval | B10 |
+| MCP-05 | medium | rules | Plan, release and finding references in tool descriptions and errors | B21 |
+| MCP-06 | medium | usability | Only the missing session gets an error with a next step (plausible) | B8 |
+| MCP-07 | medium | responsiveness | No deadline for a tool call; a debug query blocks 60 s without progress (plausible) | B9 |
+| MCP-08 | low | responsiveness | A name lookup loads the full list; one list call for each group | B6 |
+| MCP-09 | low | usability | No enums or ranges in the input schemas; shared inputs show fields without effect | B21 |
+| MCP-10 | low | consistency | Different names for the same value in inputs and results | B10 |
+| MCP-11 | low | usability | Terse errors without the object or the next step | B21 |
+| MCP-12 | low | usability | list_proposals shows only waiting proposals, without the origin, at most 100 (plausible) | B6 |
+| MCP-13 | low | usability | Inputs are clamped silently; a repeated propose call makes a second proposal | B21 |
+| MCP-14 | low | rules | reports_device has the read-only hint but has effects for other users | B23 |
+| MCP-15 | low | docs | The help of -show email says less than the doc and the code | B19 |
+| MCP-16 | nit | consistency | Tool names mix several patterns | B24 |
+| MCP-17 | nit | consistency | "Newest" logs and spans come oldest first; audit and revisions newest first (plausible) | B21 |
+
+### The Android app
+
+| ID | Severity | Kind | Finding | Batch |
+|----|----------|------|---------|-------|
+| ANDROID-01 | medium | usability | Secrets that show one time are lost at a rotation or another configuration change | B12 |
+| ANDROID-02 | medium | responsiveness | Polling of the core and of the server nodes does not stop in the background (battery, mobile data) | B18 |
+| ANDROID-03 | medium | responsiveness | "Connect" gives no feedback for up to 15 seconds: the card stays on "Not connected" | B9 |
+| ANDROID-04 | medium | responsiveness | Core calls and I/O on the main thread that can wait for seconds (ANR risk) (plausible) | B18 |
+| ANDROID-05 | medium | usability | A failed download in the web GUI of the app is silent | B18 |
+| ANDROID-06 | medium | usability | No progress indicator in the app; lists show their empty state while they load | B9 |
+| ANDROID-07 | medium | consistency | Errors are the raw text of the core without the next step; the web GUI maps the same errors | B8 |
+| ANDROID-08 | medium | consistency | The new password is one hidden field; the web GUI asks two times | B18 |
+| ANDROID-09 | low | usability | An invitation for a phone that has a network already is dropped without a message | B18 |
+| ANDROID-10 | low | parity | The web GUI in the app can not upload a file, and neither the page nor the doc says so | B19 |
+| ANDROID-11 | low | docs | The screen "Documents" and the Home card "Documents" are not in the Android guide | B19 |
+| ANDROID-12 | low | consistency | "admin" and "administrator" for the same concept in one app | B10 |
+| ANDROID-13 | low | usability | Client settings: "Remove all my changes" without a question, "Save" without feedback, fields without a label | B12 |
+| ANDROID-14 | low | responsiveness | Large networks: the Admin tab loads all devices; the peer list is not lazy and has no search | B7 |
+| ANDROID-15 | low | accessibility | Errors and changes of the state are not announced to TalkBack | B18 |
+| ANDROID-16 | low | accessibility | Large fonts and narrow screens: rows that do not wrap, a fixed QR code, a dialog without a scroll (plausible) | B18 |
+| ANDROID-17 | low | usability | The cards on Home name a place in the app but do not go there | B18 |
+| ANDROID-18 | low | usability | The section "Debug mode" disappears without a text when its read fails; two controls mislead | B18 |
+| ANDROID-19 | low | usability | After a refused camera permission the scanner has no way to the app settings | B18 |
+| ANDROID-20 | nit | consistency | Internal values appear in the texts | B10 |
+| ANDROID-21 | nit | usability | Small points of the forms (TOTP field, session time, old start error, QR close) | B18 |
+| ANDROID-22 | nit | docs | The 48dp statement of the guide holds, but no test keeps it true | B25 |
+
+### The web GUI
+
+| ID | Severity | Kind | Finding | Batch |
+|----|----------|------|---------|-------|
+| GUI-01 | high | responsiveness | The list pages have no page limit, and the full list comes again every 5 s | B5 |
+| GUI-02 | high | responsiveness | Updates pile up behind the one-call lock when a server node is slow or does not answer | B3 |
+| GUI-03 | medium | responsiveness | "This device" waits for a server node before it shows the local state | B3 |
+| GUI-04 | medium | responsiveness | Too many calls for each page, repeated calls, and a new TLS connection for each call | B5 |
+| GUI-05 | medium | responsiveness | Topology updates every 5 s, but its data changes at most each minute, and the update repeats the path explanation | B5 |
+| GUI-06 | medium | responsiveness | Audit gets all events of the span without a limit, every 5 s (plausible) | B5 |
+| GUI-07 | medium | usability | An action from a filtered list loses the filter, the open row and the input | B12 |
+| GUI-08 | medium | usability | "Roll back …" shows for up to 1000 revisions, but works only for the newest 20 | B13 |
+| GUI-09 | medium | usability | A double click on the button of the review page runs the change two times; the user sees an error after a success (plausible) | B9 |
+| GUI-10 | medium | usability | The idle stop of the tray and of the app discards a long edit, and the message names the wrong next step | B12 |
+| GUI-11 | medium | rules | The errors of a page load are raw and have no next step | B8 |
+| GUI-12 | medium | usability | The login form loses the user after a refused login | B12 |
+| GUI-13 | medium | usability | A paused update and a failed update are not visible; the header never updates | B9 |
+| GUI-14 | medium | docs | doc/frontends.md does not have the pages Reports and Monitor in the navigation, and no text for Reports | B19 |
+| GUI-15 | low | consistency | Two marks for "the review comes first": "<verb> …" and "Review" | B10 |
+| GUI-16 | low | rules | Local actions that delete act at once, without a confirmation | B23 |
+| GUI-17 | low | consistency | The header and Account show CLI commands where the GUI has a page | B8 |
+| GUI-18 | low | consistency | The dashboard shows UTC in RFC 3339; each other page shows the local time | B10 |
+| GUI-19 | low | usability | "Cancel" of a review shows as an error; an expired review goes to "This device" | B12 |
+| GUI-20 | low | responsiveness | A debug query holds the lock of all pages for up to 2 min 20 s, without a progress text | B3 |
+| GUI-21 | nit | accessibility | A persistent load error comes again with role="alert" at each update (plausible) | B25 |
+| GUI-22 | nit | responsiveness | The gallery and the tests have no large network | B5 |
+
+### The CLI
+
+| ID | Severity | Kind | Finding | Batch |
+|----|----------|------|---------|-------|
+| CLI-01 | high | responsiveness | The 2-minute deadline of admin/change/config includes the time of the questions; -root-detached can not finish at the speed of a person | B2 |
+| CLI-02 | medium | responsiveness | Device commands have the same defect: 60 s to read a document before `Type yes`, 2 minutes for the whole TOTP setup | B2 |
+| CLI-03 | medium | usability | -h of join, up, status, login, connect, forget and others shows only "usage: magrathea <command> [flags]" | B20 |
+| CLI-04 | medium | parity | The CLI can not list the profiles | B22 |
+| CLI-05 | medium | usability | Most tables have no header, fixed column widths and one filter; no machine-readable output | B22 |
+| CLI-06 | medium | consistency | The exit code 3 has two meanings, and a waiting proposal gives 3 or 0 | B24 |
+| CLI-07 | low | consistency | -yes is before the subcommand in some commands and after it in others | B24 |
+| CLI-08 | low | docs | The help of `admin user create -roles` does not have the role debugger | B10 |
+| CLI-09 | low | consistency | `consent save` uses -o and -n; all other commands use -out; one usage writes -socket <path> | B22 |
+| CLI-10 | low | usability | The completion does not give fixed values that the code has | B22 |
+| CLI-11 | low | usability | connect, disconnect and forget print the socket error without the hint; the hint has no next step | B8 |
+| CLI-12 | low | usability | `magrathea admin -h` has 359 lines and the commands of one noun are in up to three places | B20 |
+| CLI-13 | low | consistency | Four verbs make an object; the nouns are singular and plural | B24 |
+| CLI-14 | low | rules | The question is the same for each risk class (plausible) | B23 |
+| CLI-15 | nit | usability | The overview `magrathea -h`: four names are longer than the column; gateway is not complete | B20 |
+| CLI-16 | nit | usability | Some scoped help texts are cut or empty | B20 |
+| CLI-17 | nit | consistency | Two formats for the default of a duration | B22 |
+
+### The TUI
+
+| ID | Severity | Kind | Finding | Batch |
+|----|----------|------|---------|-------|
+| TUI-01 | high | rules | Features never shows the section APPROVALS (the merge drops the fetched approval requirements) | B1 |
+| TUI-02 | medium | usability | The error of an action disappears at the next automatic refresh | B12 |
+| TUI-03 | medium | usability | The status line and the notices of This device cut long texts together with their next step | B12 |
+| TUI-04 | medium | usability | After a failed refresh, the footer shows a wrong age of the data | B4 |
+| TUI-05 | medium | usability | G/end and j scroll a text view past its end; k then seems dead | B14 |
+| TUI-06 | medium | consistency | The details views and previews name keys that do nothing in the details view | B14 |
+| TUI-07 | medium | usability | A policy edit is lost when the review is cancelled or the submit fails | B12 |
+| TUI-08 | medium | rules | With the step-up for each change, each native action ends in an error after the review; the TUI recommends this setting and the doc does not tell the limit | B15 |
+| TUI-09 | medium | usability | The selection is a row index: an automatic refresh moves it to another object | B12 |
+| TUI-10 | medium | responsiveness | One sequential fetch: the local status waits for the server nodes, up to 20 s | B4 |
+| TUI-11 | medium | responsiveness | Each open TUI loads the full lists every 5 seconds in each view; no pause on idle, and refreshes can overlap (plausible) | B4 |
+| TUI-12 | medium | responsiveness | Long actions show no progress, have no cancel, and the keys stay active (type-ahead reaches the review) | B9 |
+| TUI-13 | low | consistency | l is "next view" everywhere but opens the logs in Monitor; h/l and other keys are not in the help or the doc | B14 |
+| TUI-14 | low | consistency | x is "reset" in Settings, against the rule that x is "reject" in each view (question 430) | B14 |
+| TUI-15 | low | docs | The help of s does not list the state filter "service" | B14 |
+| TUI-16 | low | consistency | q in a details view quits the program; in each other sub-screen it only closes that screen | B14 |
+| TUI-17 | low | consistency | The filter "waiting" shows devices for which the TUI gives no key and no next step | B11 |
+| TUI-18 | low | consistency | The exit node is a cycle that applies each step, and C disconnects without a question | B23 |
+| TUI-19 | low | usability | The guided onboarding and the command form do not fit a small terminal; esc ends the join without a question (plausible) | B25 |
+| TUI-20 | low | accessibility | No ASCII form of the signs, and dark-background colors on a light terminal that does not answer (plausible) | B25 |
+| TUI-21 | low | rules | The token screen has no warning that the text is a secret, and esc, q and enter all close it | B23 |
+| TUI-22 | nit | usability | Small points: empty state under a state filter, Certificates rows without an object, column order, the group input, repeated rows() | B14 |
+
+### The user journeys and the documentation
+
+| ID | Severity | Kind | Finding | Batch |
+|----|----------|------|---------|-------|
+| DOCS-FLOWS-01 | medium | usability | A waiting device cannot show its verification code again, and gives no next step | B11 |
+| DOCS-FLOWS-02 | medium | consistency | The network fingerprint shows only in the CLI of the admin, and in two formats | B11 |
+| DOCS-FLOWS-03 | medium | responsiveness | Each web GUI page waits for a server node (WhoAmI) behind one global lock | B3 |
+| DOCS-FLOWS-04 | medium | responsiveness | The TUI shows "loading ..." until all server calls of a refresh end | B4 |
+| DOCS-FLOWS-05 | medium | usability | "No server node is reachable" has no clear text outside the GUI and no page in the user guide | B8 |
+| DOCS-FLOWS-06 | medium | consistency | An expired certificate shows as "0 min" in `magrathea status`; the other frontends say "expired" | B10 |
+| DOCS-FLOWS-07 | medium | consistency | `magrathea status` has two different outputs (files or socket), and the label `State:` means two things | B10 |
+| DOCS-FLOWS-08 | low | consistency | Reject, revoke and deny are used for the same decision about a new device | B10 |
+| DOCS-FLOWS-09 | low | docs | The difference between pending and quarantined is not explained; the frontends call the sum "pending devices" | B10 |
+| DOCS-FLOWS-10 | low | consistency | Admin, administrator, "your IT" and approver name the same person in the join texts | B10 |
+| DOCS-FLOWS-11 | low | consistency | Join and enroll are mixed; the join with flags and the guided join report the same result differently | B10 |
+| DOCS-FLOWS-12 | low | docs | doc/frontends.md and doc/admin/README.md disagree with the code and with each other | B19 |
+| DOCS-FLOWS-13 | low | responsiveness | "Disconnect" waits up to 10 s for the last report; "Connected" prints before Nebula runs | B9 |
+| DOCS-FLOWS-14 | low | usability | The guided join in the web GUI shows only "..." while it waits (plausible) | B9 |
+| DOCS-FLOWS-15 | nit | rules | Frontend texts with history, a word outside STE, or a CLI command for all frontends | B8 |
+| DOCS-FLOWS-16 | nit | docs | Some doc sentences are longer than the 25-word limit | B19 |

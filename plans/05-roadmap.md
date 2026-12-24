@@ -722,6 +722,9 @@ Not public yet, for friends and other early users, but set up as a public projec
   (a signed TLV, a verifying sidecar, Envoy Gateway) and a C ABI library. The steps are in plan 66 §12; first the
   security review of the design (questions 573 to 575).
 
+- [ ] Plan 67 (2026-12-25): the second usability round, consistency and responsiveness; the owner decides the release
+  (0.54 or later) and questions 577 to 587.
+
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43
 and plan 47 into releases 0.35 and 0.40 (questions 344, 383, 424). Without a release:
