@@ -910,7 +910,7 @@
             if ${tool}/bin/release check-notes c.md v1.2.5 2>/dev/null; then echo "notes of a missing version"; exit 1; fi
             printf '## 1.2.3\n\n## 1.2.2\n\n- x\n' > e.md
             if ${tool}/bin/release check-notes e.md 1.2.3 2>/dev/null; then echo "accepted empty notes"; exit 1; fi
-            # v0.52.1: release publish stopped with exit 141 (SIGPIPE): the rule closed the pipe of git show of a large
+            # v0.53.0: release publish stopped with exit 141 (SIGPIPE): the rule closed the pipe of git show of a large
             # CHANGELOG.md after the section. The rule reads its input to the end.
             git init -q big
             { cat c.md; for i in $(seq 4000); do printf '## 0.0.%d\n\n- an old line of a large changelog\n\n' $i; done; } \
@@ -1472,13 +1472,13 @@
         getting-started = pkgs.testers.runNixOSTest (
           import ./tests/getting-started.nix { magrathea = config.packages.magrathea-nodocs; }
         );
-        # The upgrade of a v0.52.1 network (the binary and the module of the tag) to the current release (plans/14).
-        upgrade-v0_52_1 = pkgs.testers.runNixOSTest (
-          import ./tests/upgrade-v0.52.1.nix {
+        # The upgrade of a v0.53.0 network (the binary and the module of the tag) to the current release (plans/14).
+        upgrade-v0_53_0 = pkgs.testers.runNixOSTest (
+          import ./tests/upgrade-v0.53.0.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea-nodocs;
-            oldModule = "${inputs.magrathea-v0_52_1}/nix/module.nix";
-            oldMagrathea = inputs'.magrathea-v0_52_1.packages.magrathea;
+            oldModule = "${inputs.magrathea-v0_53_0}/nix/module.nix";
+            oldMagrathea = inputs'.magrathea-v0_53_0.packages.magrathea;
           }
         );
         # Release 0.17 (plans/29): the debug mode: a session of the device, the queries of a debugger.
