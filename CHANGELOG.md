@@ -5,13 +5,18 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased (0.53.0)
+## 0.53.0
+
+Plan 65 (ADR-0096): the measurement of the first connect of each new tunnel, the reporting grant (the data that the
+devices send, the readers with a read ticket and an audit event, the transparency for the users) and the required
+debug grant. The new state needs release 0.53 on all server nodes; each part has its gate.
 
 - The new tunnels of each device (plan 65 step a): `magrathea status -peers`, the web GUI and the tray ("This
   device"), the TUI, MCP (`device_status`) and the tab Network of the Android app show the newest tunnels that the
   device started: the time until each tunnel carried traffic, the path (direct, through a relay, no answer), the
   handshake tries, an old address of the peer and the cause. The values stay on the device (in memory and in the
-  file `connects.json` of the runtime folder of Nebula); a clean stop of Nebula deletes them. A Nebula patch adds the tries to the handshake lines.
+  file `connects.json` of the runtime folder of Nebula); a clean stop of Nebula deletes them. A Nebula patch adds the
+  tries to the handshake lines.
 - The debug mode (plan 65 step b): the scope `network` has the new tunnels (`connects`), the scope `metrics` the
   histogram `magrathea_connect_seconds`; the agent of the Android app now answers the scope `metrics` too. The text of
   the debug grant has the generator version 3 (it names them; with the gate `check/admin-session`, release 0.53 on
@@ -72,6 +77,22 @@ state of the server nodes automatically; an older binary refuses a newer state.
   TUI, a notification of the tray (the event `reports`) and of the Android app (one for each reader).
 - Android: the texts of the Go core (for example the end of a debug session, the deadline of a document) show the
   local time of the phone, not UTC.
+- The security round SR-2026-12-23 (S-486 to S-512): see plan 30. Changes that an admin sees:
+  - The leader keeps one window of the statistics for each version of the reporting grant (S-486): two versions in
+    use on one day no longer lose the statistics of the day. A shown cell has the histogram only in the class of the
+    version, not again by the platform (S-488).
+  - The text of the reporting grant and of the debug grant (version 3) says that the MCP server of Magrathea gives the
+    data to no AI tool, and that a reader can still copy the data into other programs (S-487). A read through MCP is
+    refused when no version of the grant permits MCP (S-501).
+  - Only owners can make the debug grant or the reporting grant required or "enforce now" (S-489).
+  - A grant is accepted by the device, not on the user path (S-495): the web GUI and the Android app send the user to
+    the grants of the device.
+  - Under a debug grant without the end by the user, `magrathea debug on` is refused while a session of an admin is
+    open (S-491).
+  - The windows of the statistics go after their retention also without a new window (S-496); a read skips values
+    after their retention (S-503); a read of more than 5000 values of a node says "incomplete" (S-512).
+  - `magrathea reports sent` only for root, the user of the agent and the user who joined (S-493); `magrathea reports
+    service off` refuses on a device of a user (S-508).
 
 ## 0.52.1
 

@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-22"
+DATE = "2026-12-24"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.52) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.53) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -2007,6 +2007,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!High',
     'S-466 the seccomp filter of the proxy and io_uring; S-467 the debug grant names the new data (version 2)',
     '!Next',
+    'Release 0.53: required diagnosis data, the reporting grant, the required debug grant (plan 65)',
+], size=13)
+
+s = new_slide('Release 0.53: required diagnosis data', 'plan 65, ADR-0096, questions 547 to 568')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.53'], [
+    ['New tunnels', 'each device measures its first connects: time, path, tries, cause (status -peers)'],
+    ['Reporting grant', 'a document of the data that devices send: classes, levels, retention, readers, MCP'],
+    ['Reports', 'identified values only on the node that took them; anonymous statistics of each day'],
+    ['Readers', 'a read ticket and an audit event; each user sees who read and who can read now'],
+    ['Debug grant', 'required by owners; no end of a session or by the user; the voters sign each session'],
+    ['Service device', 'an owner requests the reports; root on the host consents'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-23',
+    'No critical; 2 high, 11 medium, 21 low (S-486 to S-519); S-486 to S-512 fixed in 0.53, S-513 to S-519 in the backlog',
+    '!High',
+    'S-486 one window of the statistics for each version; S-487 the text names the control of MCP, not a protection',
+    '!Next',
     'Phase 9, hardening (plan 05); post-quantum (plans 62, 63) is parked',
 ], size=13)
 
@@ -2036,7 +2054,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22). Next: Phase 9.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23). Next: Phase 9.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2138,6 +2156,7 @@ rows = [
     ["0093", "Services of a device with their own identity", "Accepted"],
     ["0094", "Hybrid post-quantum in the formats", "Proposed"],
     ["0095", "The identity of the caller for a backend", "Accepted"],
+    ["0096", "Required diagnosis data", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2161,8 +2180,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "545 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0095.",
-    "The last one, 545: the findings of SR-2026-12-22 go into 0.52.",
+    "568 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0096.",
+    "The last one, 568: the findings of SR-2026-12-23 go into 0.53; S-513 to S-519 into the backlog.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
@@ -2171,7 +2190,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.52"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.53"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -2189,11 +2208,12 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.50: the WireGuard bridge (standard WireGuard clients as peers)",
     "0.51: more names for k8s Services, HTTPS, attachments of documents, services of a device",
     "0.52: the identity of the caller for a service, diagnosis data, the Android local networks",
+    "0.53: the measurement of new tunnels, the reporting grant, the required debug grant",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=9)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "0.45 was the soft release; 0.49: Windows; 0.51: services of a device; 0.52: the identity of the caller.",
+    "0.45 was the soft release; 0.49: Windows; 0.52: the identity of the caller; 0.53: required diagnosis data.",
     "Next: Phase 9, hardening (plan 05).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",

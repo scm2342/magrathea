@@ -45,7 +45,7 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
 
 ## Status
 
-- **Release 0.52.1**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
+- **Release 0.53.0**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes; an older binary refuses a newer state. The changes are in the
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md).
 - **Platforms.** Linux (all functions), Android, macOS (a device without an exit node; the binary has no signature
@@ -63,8 +63,9 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   the releases fixed them ([plan 30](plans/30-security-fixes.md)). An attacker with root on a server node has the key
   of its CA; with one voter, that node is the majority. Report a vulnerability by email, not in a public issue
   ([SECURITY.md](SECURITY.md)).
-- **Nebula.** Magrathea embeds Nebula 1.12 with one patch: a firewall reload must also stop the running flows of a
-  removed rule ([`third_party/`](third_party/README.md)). The patch stays until a release of Nebula fixes the flaw.
+- **Nebula.** Magrathea embeds Nebula 1.12 with two patches ([`third_party/`](third_party/README.md)): a firewall
+  reload must also stop the running flows of a removed rule (it stays until a release of Nebula fixes the flaw), and
+  the log lines of a handshake have the number of tries (for the measurement of new tunnels).
 - **Who makes it.** One maintainer with an AI coding agent. The agent writes most of the code, the tests and the
   documentation; the maintainer directs and decides (`Co-Authored-By` in the git history). There is no team, no
   company and no service level.

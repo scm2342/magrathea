@@ -698,7 +698,7 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] (g) The documentation, then a security round before the tag (SR-2026-12-22, S-466 to S-484, all fixed in
     0.52, question 545), then the full check and the status.
 
-- [ ] Release 0.53 (the owner, 2026-12-23, question 560): plan 65 (ADR-0096), the required diagnosis data: the
+- [x] Release 0.53 (the owner, 2026-12-23, question 560): plan 65 (ADR-0096), the required diagnosis data: the
   measurement of the first connect (IDEA-0058), the grant `reporting`, the required debug grant. The steps of plan 65
   §9, in this order:
   - [x] (a) The measurement of plan 65 §2 on all platforms; `status -peers` and the views of the own device. Done:
@@ -706,14 +706,17 @@ Not public yet, for friends and other early users, but set up as a public projec
     70d9d812 (Android), 4b2f69b4 (a stop deletes the values), eaf39000 (the web GUI and the tray, the TUI, MCP).
   - [x] (b) The measurement in the debug scopes `network` and `metrics`, with the new generator version of the debug
     grant. Done: 24c0e10c (the generator version 3 with the gate `check/admin-session`, the scopes), 8bba9f77.
-  - [ ] (f) The required debug grant: the new limits, the voter statement `admin-session`, the indicator, the
-    withdrawal at once for each required document (question 564), the feature gates.
-  - [ ] (c) The document type `reporting`: the classes, the levels, the settings in the hash, the generated text, the
-    narrower version.
-  - [ ] (d) The reports: the agent sends, the node stores, `ForwardReport` and the aggregation on the leader, the
-    deletion.
-  - [ ] (e) The readers, the read tickets and the audit, the frontends, the read events for the user.
-  - [ ] (g) The documents of plan 65 §12, then a security round before the tag, then the full check and the status.
+  - [x] (f) The required debug grant: the new limits, the voter statement `admin-session`, the indicator, the
+    withdrawal at once for each required document (question 564), the feature gates. Done: e0017371, bd7123fb,
+    94bc9924, 5b96c707, b3464dce, eb59e02d (the VM test debug-mode).
+  - [x] (c) The document type `reporting`: the classes, the levels, the settings in the hash, the generated text, the
+    narrower version. Done: cc63299f.
+  - [x] (d) The reports: the agent sends, the node stores, `ForwardReport` and the aggregation on the leader, the
+    deletion. Done: 1d5a6091, fe70b7d3 (the battery saver of Android).
+  - [x] (e) The readers, the read tickets and the audit, the frontends, the read events for the user. Done:
+    1b6fd852, 9d9aec48, fbf5bc17 (a service device), 4adb2eca (plan 65 §7), 81f72270 (the VM test reports).
+  - [x] (g) The documents of plan 65 §12 (c99e83cd), then a security round before the tag (SR-2026-12-23, S-486 to
+    S-512 fixed in 0.53, S-513 to S-519 in the backlog, question 568), then the full check and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43

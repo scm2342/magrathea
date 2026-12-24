@@ -76,7 +76,9 @@ Kubernetes Service, HTTPS; plan 60, ADR-0092: attachments of documents; plan 61,
 questions 499 to 520; the fixes of SR-2026-12-19, question 521); release 0.52 (plan 64, ADR-0095: the identity of
 the caller for the backend of a service; the Android local networks and the diagnosis data, questions 534 to 544;
 S-430, S-442, S-443; the fixes of SR-2026-12-22, question 545); the patch release 0.52.1 on the branch `release-0.52`
-(S-485: the Android app took its own VPN as the underlay; question 546)**
+(S-485: the Android app took its own VPN as the underlay; question 546); release 0.53 (plan 65, ADR-0096: the
+measurement of the first connect, the reporting grant, the required debug grant, questions 547 to 567; the fixes of
+SR-2026-12-23, question 568)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
