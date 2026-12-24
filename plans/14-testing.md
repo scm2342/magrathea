@@ -73,16 +73,20 @@ It writes the log into `.cache/check/<time>.log` (`latest.log` is a link to the 
 
 The devshell command `check-remote` runs the same checks on nixbuild.net, a remote Nix build service that the
 maintainer pays by CPU time, or on another remote store (`$MAGRATHEA_REMOTE_STORE`, for example the remote builder
-`ssh-ng://nixda`). The evaluation is local; `nix build --eval-store auto --store <store> --keep-going` of each check
-copies the derivations to the remote store (default `ssh-ng://eu.nixbuild.net`), and all builds run there, also the
-VM tests (the features `kvm` and `nixos-test`). It is not a CI server (ADR-0034): the developer starts it. The source
+`ssh-ng://nixda`). The evaluation is local; `nix copy --derivation` copies the derivations of all checks to the
+remote store (default `ssh-ng://eu.nixbuild.net`; `nix build --eval-store auto` alone copied only a part of them, and
+the other checks failed with "don't know how to build these paths"), then `nix build --eval-store auto --store <store>
+--keep-going` of each check runs all builds there, also the VM tests (the features `kvm` and `nixos-test`). A store
+that does not trust the user can ignore `--keep-going`: then the first failed build stops the run.
+It is not a CI server (ADR-0034): the developer starts it. The source
 of Magrathea goes to the store.
 
 The command passes only when each output of the checks is valid in the remote store after the build
 (`nix-store --check-validity`). Until 2026-12-17 the command used `nix flake check` with `--eval-store auto` and
 `--store`: that copies no derivation to the remote store, gets no missing output from it, builds nothing and passes.
 Thus, no earlier run of `check-remote` built anything on the service. The check `check-remote-rules` tests the
-command with a stub of `nix`: a failed remote build fails it, and outputs that are not in the store fail it. The log
+command with a stub of `nix`: a failed remote build fails it, outputs that are not in the store fail it, and the
+derivations must go to the remote store. The log
 and the status are the same as of `check` (`.cache/check/`, `check-status`).
 
 Nix connects as the user, not as the Nix daemon. Thus, the user needs only this in `~/.ssh/config` (a key that is
@@ -111,6 +115,7 @@ of `README.md`, `doc/` or `mobile/` changes the source of all VM tests, so each 
 | 2026-12-22 | `e3a65f05` | 2192 | 97 min | 9 | `TestParseConfig` of `internal/k8sproxy` (a test without the field `Unix` of plan 64, fixed), `TestLoginTimingUnknown` (load; passed alone), the chain of `vm-test-run-gui` (a dependency failed; it built alone) |
 | 2026-12-22 | `97ad757a` | 1619 | 82 min 57 s | 1 | `backup-targets`: the copy of the backup to the laptop in base64 parts over the shell lost 26 kB; the test now copies through the shared directory of the driver (0f26d323) and passed alone |
 | 2026-12-23 | `7327b849` (the branch `release-0.52`, 0.52.1) | 1624 | 95 min 39 s | 0 | |
+| 2026-12-24 | `b5886eb7` (`check-remote` on `ssh-ng://nixda`, hactar) | 2587 | 136 min 59 s | 0 | Not comparable: each of the 57 builds that nixda sent to the EC2 pool came back after 10 to 34 minutes without a result and was built on hactar (3 jobs); the bug report is in the nixda repository. The two runs before found the faults of a34e19cb, 5e228029 and b5886eb7 |
 
 Each of the three runs failed three other VM tests under load, and each of them passed alone: with 62 VM tests, 6
 builds at the same time are at the limit of the machine (the VMs needed up to 2 minutes 40 seconds to start).
