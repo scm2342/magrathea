@@ -45,7 +45,7 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
 
 ## Status
 
-- **Release 0.53.0**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
+- **Release 0.53.1**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes; an older binary refuses a newer state. The changes are in the
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md).
 - **Platforms.** Linux (all functions), Android, macOS (a device without an exit node; the binary has no signature

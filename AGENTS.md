@@ -78,7 +78,8 @@ the caller for the backend of a service; the Android local networks and the diag
 S-430, S-442, S-443; the fixes of SR-2026-12-22, question 545); the patch release 0.52.1 on the branch `release-0.52`
 (S-485: the Android app took its own VPN as the underlay; question 546); release 0.53 (plan 65, ADR-0096: the
 measurement of the first connect, the reporting grant, the required debug grant, questions 547 to 567; the fixes of
-SR-2026-12-23, question 568)**
+SR-2026-12-23, question 568); the patch release 0.53.1 on the branch `release-0.53` (the vendor directory with the
+Nebula patch 0002: the tries of the measurement)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
