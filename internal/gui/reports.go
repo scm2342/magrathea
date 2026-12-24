@@ -29,6 +29,7 @@ type reportsView struct {
 	Sent       []reportBlock
 	SentErr    string
 	Missing    string // the server nodes that did not answer
+	Truncated  string // the notice of the nodes with more values than one answer (S-512)
 	Statistics bool   // the roles can read the statistics (the server nodes check the version too)
 	Owner      bool   // the request of the reports of a service device
 	Reader     bool   // the roles can read identified values of some class
@@ -50,9 +51,10 @@ type reportBlock struct {
 }
 
 type reportRead struct {
-	Classes string
-	Values  []reportBlock
-	Missing string
+	Classes   string
+	Values    []reportBlock
+	Missing   string
+	Truncated string
 }
 
 func blocks(lines []string) reportBlock {
@@ -117,7 +119,7 @@ func (s *Server) reportsPage(w http.ResponseWriter, r *http.Request) {
 		for _, x := range vals.Reports {
 			v.Values = append(v.Values, blocks(admin.StoredReportLines(x)))
 		}
-		v.Missing = strings.Join(vals.Missing, ", ")
+		v.Missing, v.Truncated = strings.Join(vals.Missing, ", "), vals.TruncatedText()
 	}
 	if !s.o.InApp { // the agent socket of this device
 		var sent []*localv1.SentReport
@@ -167,7 +169,8 @@ func (s *Server) reportsRead(r *http.Request, v *reportsView) (*reportRead, stri
 	if err := s.do(r, func(ctx context.Context) (err error) { res, err = s.b.DeviceReports(ctx, req); return err }); err != nil {
 		return nil, errText(err)
 	}
-	out := &reportRead{Classes: strings.Join(res.Classes, ", "), Missing: strings.Join(res.Missing, ", ")}
+	out := &reportRead{Classes: strings.Join(res.Classes, ", "), Missing: strings.Join(res.Missing, ", "),
+		Truncated: res.TruncatedText()}
 	for _, x := range res.Reports {
 		out.Values = append(out.Values, blocks(admin.StoredReportLines(x)))
 	}

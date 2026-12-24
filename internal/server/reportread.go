@@ -35,7 +35,7 @@ const (
 	auditReportStatistics = "reports.statistics" // the first read of the statistics of a reader on a day
 	auditReportsMissing   = "reports.missing"    // the devices without reports of a day (A2-20)
 	// maxStoredReports is the most values of one node in an answer (the newest).
-	maxStoredReports = 5000
+	maxStoredReports = 5000 // admin.MaxStoredReports names it in the notice of the frontends
 )
 
 // statisticsRoles read the statistics: owners and admins; viewers when the version permits it.
@@ -322,7 +322,11 @@ func (a *adminService) GetDeviceReports(ctx context.Context, req *connect.Reques
 	}
 	defer rows.Close()
 	resp := &apiv1.GetDeviceReportsResponse{NodeId: s.cfg.NodeID}
-	for rows.Next() && len(resp.Reports) < maxStoredReports {
+	for rows.Next() {
+		if len(resp.Reports) == maxStoredReports { // S-512 (SR-2026-12-23): more values than one answer
+			resp.Truncated = true
+			break
+		}
 		r := &apiv1.StoredReport{}
 		var hash, payload []byte
 		if err := rows.Scan(&r.DeviceId, &r.Class, &r.ReceivedMs, &hash, &payload); err != nil {

@@ -83,6 +83,9 @@ func printStoredReports(x cmdIO, r *admin.ReportsResult) {
 	if len(r.Missing) > 0 {
 		fmt.Fprintf(x.stderr, "Incomplete: no answer from the server nodes %s.\n", strings.Join(r.Missing, ", "))
 	}
+	if t := r.TruncatedText(); t != "" {
+		fmt.Fprintln(x.stderr, t)
+	}
 }
 
 // adminReportsService is admin reports service <device> on|off (plan 65 §3.5): an owner requests the reports of a

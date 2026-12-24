@@ -74,7 +74,9 @@ type DeviceReportsOut struct {
 	Classes []string          `json:"classes"`
 	Reports []StoredReportOut `json:"reports"`
 	Missing []string          `json:"missing_nodes,omitempty"`
-	Note    string            `json:"note"`
+	// Truncated: the nodes with more values than one answer (S-512); the answer is incomplete.
+	Truncated []string `json:"truncated_nodes,omitempty"`
+	Note      string   `json:"note"`
 }
 
 // ReportReadOut is a read of the values of the own devices.
@@ -146,7 +148,8 @@ func addReports(s *mcp.Server, t *tools) {
 			if err != nil {
 				return nil, DeviceReportsOut{}, friendly(err)
 			}
-			out := DeviceReportsOut{Classes: r.Classes, Reports: []StoredReportOut{}, Missing: r.Missing, Note: reportsNote}
+			out := DeviceReportsOut{Classes: r.Classes, Reports: []StoredReportOut{}, Missing: r.Missing,
+				Truncated: r.Truncated, Note: reportsNote}
 			for _, s := range r.Reports {
 				lines := admin.StoredReportLines(s)[1:]
 				for i := range lines {

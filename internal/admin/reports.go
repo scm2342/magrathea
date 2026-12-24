@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,7 +78,22 @@ type ReportsResult struct {
 	Reports []*apiv1.StoredReport // the newest first
 	// Missing are the server nodes that did not answer: the answer is incomplete.
 	Missing []string
+	// Truncated are the server nodes that have more values than one answer (S-512): the answer is incomplete.
+	Truncated []string
 }
+
+// TruncatedText is the notice of an answer with more values than one answer of a node (S-512), "" when none.
+func (r *ReportsResult) TruncatedText() string {
+	if len(r.Truncated) == 0 {
+		return ""
+	}
+	return "Incomplete: the server nodes " + strings.Join(r.Truncated, ", ") + " have more values than one answer " +
+		"(only the newest " + strconv.Itoa(MaxStoredReports) + " of each node): read fewer devices or classes, or a " +
+		"shorter time."
+}
+
+// MaxStoredReports is the most values of one server node in an answer (the newest).
+const MaxStoredReports = 5000
 
 // DeviceReports reads identified values: first the ticket (the audit), then each server node.
 func (c *Client) DeviceReports(ctx context.Context, req *apiv1.StartReportReadRequest) (*ReportsResult, error) {
@@ -92,7 +108,7 @@ func (c *Client) DeviceReports(ctx context.Context, req *apiv1.StartReportReadRe
 		return nil, err
 	}
 	out := &ReportsResult{Ticket: textsafe.Clean(start.GetTicket()), Classes: knownClasses(start.GetClasses())}
-	out.Reports, out.Missing = c.reportsOfNodes(ctx, validNodes(start.GetNodes()), start.GetTicket())
+	out.Reports, out.Missing, out.Truncated = c.reportsOfNodes(ctx, validNodes(start.GetNodes()), start.GetTicket())
 	return out, nil
 }
 
@@ -116,20 +132,22 @@ func (c *Client) OwnReports(ctx context.Context) (*apiv1.ListOwnReportsResponse,
 		return nil, nil, err
 	}
 	out := &ReportsResult{}
-	out.Reports, out.Missing = c.reportsOfNodes(ctx, validNodes(own.GetNodes()), "")
+	out.Reports, out.Missing, out.Truncated = c.reportsOfNodes(ctx, validNodes(own.GetNodes()), "")
 	return own, out, nil
 }
 
 // reportsOfNodes asks each node (the fan-out of plan 65 §3.6), the newest values first.
-func (c *Client) reportsOfNodes(ctx context.Context, nodes []string, ticket string) ([]*apiv1.StoredReport, []string) {
-	var all []*apiv1.StoredReport
-	var missing []string
+func (c *Client) reportsOfNodes(ctx context.Context, nodes []string, ticket string) (all []*apiv1.StoredReport,
+	missing, truncated []string) {
 	for _, id := range nodes {
 		err := c.call(agent.WithNode(ctx, id), func(h *http.Client, base string) error {
 			s := apiv1connect.NewAdminServiceClient(h, base, serverOpts)
 			resp, err := s.GetDeviceReports(ctx, connect.NewRequest(&apiv1.GetDeviceReportsRequest{Ticket: ticket}))
 			if err == nil {
 				all = append(all, cleanStored(resp.Msg.GetReports())...)
+				if resp.Msg.GetTruncated() {
+					truncated = append(truncated, id)
+				}
 			}
 			return err
 		})
@@ -146,7 +164,7 @@ func (c *Client) reportsOfNodes(ctx context.Context, nodes []string, ticket stri
 		}
 		return strings.Compare(a.GetDevice(), b.GetDevice())
 	})
-	return all, missing
+	return all, missing, truncated
 }
 
 // HistogramText is a histogram for the frontends: "direct 3 (≤100ms 2, ≤1s 1); relay 1 (≤5s 1); no answer 2; tries 9".

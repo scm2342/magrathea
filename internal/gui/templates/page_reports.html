@@ -17,7 +17,7 @@ the classes that you accepted, and each read is in the list above.</p>
 {{if .Values}}{{range .Values}}<p>{{.Head}}</p><pre class="debug">{{range .Lines}}{{.}}
 {{end}}</pre>{{end}}
 {{else}}<p class="dim">The server nodes have no identified values of your devices.</p>{{end}}
-{{if .Missing}}<p class="error">Incomplete: no answer from the server nodes {{.Missing}}.</p>{{end}}
+{{if .Missing}}<p class="error">Incomplete: no answer from the server nodes {{.Missing}}.</p>{{end}}{{if .Truncated}}<p class="error">{{.Truncated}}</p>{{end}}
 <p><a href="{{base}}/reports/export">Export the reads and the values (JSON)</a></p>
 {{if or .Sent .SentErr}}<h2>What this device sent (the last 24 hours)</h2>{{end}}
 {{if .Sent}}{{range .Sent}}<p>{{.Head}}</p><pre class="debug">{{range .Lines}}{{.}}
@@ -47,7 +47,7 @@ the classes that you accepted, and each read is in the list above.</p>
 <h3>{{.Classes}} <span class="dim">(from the devices: not verified)</span></h3>
 {{if .Values}}{{range .Values}}<p>{{.Head}}</p><pre class="debug">{{range .Lines}}{{.}}
 {{end}}</pre>{{end}}{{else}}<p class="dim">No values in this time.</p>{{end}}
-{{if .Missing}}<p class="error">Incomplete: no answer from the server nodes {{.Missing}}.</p>{{end}}
+{{if .Missing}}<p class="error">Incomplete: no answer from the server nodes {{.Missing}}.</p>{{end}}{{if .Truncated}}<p class="error">{{.Truncated}}</p>{{end}}
 {{end}}
 {{end}}
 {{if .Owner}}

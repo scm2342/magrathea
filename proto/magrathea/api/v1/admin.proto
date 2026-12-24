@@ -136,6 +136,7 @@ message GetDeviceReportsRequest {
 message GetDeviceReportsResponse {
   string node_id = 1;
   repeated StoredReport reports = 2;
+  bool truncated = 3; // the node has more values than one answer (the newest only): the answer is incomplete
 }
 
 // StoredReport is a class of a report that a server node took (not verified: the data of a client, ADR-0014).

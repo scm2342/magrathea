@@ -381,6 +381,7 @@ type GetDeviceReportsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	Reports       []*StoredReport        `protobuf:"bytes,2,rep,name=reports,proto3" json:"reports,omitempty"`
+	Truncated     bool                   `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"` // the node has more values than one answer (the newest only): the answer is incomplete
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -427,6 +428,13 @@ func (x *GetDeviceReportsResponse) GetReports() []*StoredReport {
 		return x.Reports
 	}
 	return nil
+}
+
+func (x *GetDeviceReportsResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
 }
 
 // StoredReport is a class of a report that a server node took (not verified: the data of a client, ADR-0014).
@@ -9820,10 +9828,11 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\aclasses\x18\x02 \x03(\tR\aclasses\x12\x14\n" +
 	"\x05nodes\x18\x03 \x03(\tR\x05nodes\"1\n" +
 	"\x17GetDeviceReportsRequest\x12\x16\n" +
-	"\x06ticket\x18\x01 \x01(\tR\x06ticket\"m\n" +
+	"\x06ticket\x18\x01 \x01(\tR\x06ticket\"\x8b\x01\n" +
 	"\x18GetDeviceReportsResponse\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x128\n" +
-	"\areports\x18\x02 \x03(\v2\x1e.magrathea.api.v1.StoredReportR\areports\"\xcd\x01\n" +
+	"\areports\x18\x02 \x03(\v2\x1e.magrathea.api.v1.StoredReportR\areports\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\xcd\x01\n" +
 	"\fStoredReport\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x16\n" +
 	"\x06device\x18\x02 \x01(\tR\x06device\x12\x14\n" +

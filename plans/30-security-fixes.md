@@ -3454,8 +3454,10 @@ level is `identified` (E-10); small differences of the pages (D-11, C-11).
 - [x] S-511 (low, P-DOC; C-10): `doc/admin/mcp.md` does not name the tools of the reports. Fix: the docs.
   Done: doc/admin/mcp.md names the four tools and the privacy of reports_device; TestToolsInDocs checks each tool name
   against the page.
-- [ ] S-512 (low; E-07): a read of identified values is cut at 5000 values for each node without a mark. Fix: a field
+- [x] S-512 (low; E-07): a read of identified values is cut at 5000 values for each node without a mark. Fix: a field
   `truncated`, shown as "incomplete".
+  Done: GetDeviceReportsResponse.truncated; the client names the nodes (ReportsResult.Truncated), the CLI, the web GUI
+  and MCP show "incomplete" (TestReportReaders; doc/admin/reports.md).
 
 The backlog of SR-2026-12-23 (low; not in 0.53):
 

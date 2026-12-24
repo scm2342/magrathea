@@ -163,14 +163,15 @@ the devices give no notification.
 ```sh
 magrathea admin reports show [-days 7]                               # the statistics of each UTC day
 magrathea admin reports device [-class health,services] [-since 24h] laptop phone
-magrathea admin reports device -all -class peers                    # each device (up to the rate limit)
+magrathea admin reports device -all -class peers                    # each device (at most 5000 values of each node)
 ```
 
 - A read of identified values first makes a read ticket in the state: one audit event (`reports.read`) with you, the
   origin (a frontend or the name of the AI tool), the classes, the time range and the devices (at most 50 names, else
   "all devices"). Without quorum, there is no read. Then the client asks each server node for its values with the
   ticket: a ticket is valid for 5 minutes and only for its creator. When a node does not answer, the answer says
-  "incomplete" and names the node.
+  "incomplete" and names the node. A node gives at most its newest 5000 values in one answer; when it has more, the
+  answer also says "incomplete" and names the node: read fewer devices or classes, or a shorter time.
 - The users of the devices see each read with your login (`magrathea reports reads`, the page "Reports"). A read of all
   devices names each device that existed at the time of the read. The device gives a notification without your login
   (one for each reader in 24 hours). The users also see the logins of all persons whose roles can read identified

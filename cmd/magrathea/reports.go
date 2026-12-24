@@ -111,13 +111,16 @@ func reportsOwn(x cmdIO, dir, socket, sub string) int {
 			values = append(values, v)
 		}
 		out, err := json.MarshalIndent(map[string]any{"reads": json.RawMessage(b), "values": values,
-			"missing_nodes": vals.Missing}, "", "  ")
+			"missing_nodes": vals.Missing, "truncated_nodes": vals.Truncated}, "", "  ")
 		if err != nil {
 			return fail(err)
 		}
 		fmt.Fprintln(x.stdout, string(out))
 		if len(vals.Missing) > 0 {
 			fmt.Fprintf(x.stderr, "Incomplete: no answer from the server nodes %s.\n", strings.Join(vals.Missing, ", "))
+		}
+		if t := vals.TruncatedText(); t != "" {
+			fmt.Fprintln(x.stderr, t)
 		}
 		return 0
 	}

@@ -145,6 +145,25 @@ func TestReportReaders(t *testing.T) {
 	if rr := ag.Status().GetReportReads(); len(rr) != 2 {
 		t.Errorf("the reads in the status of the laptop: %v", rr)
 	}
+	// S-512 (SR-2026-12-23): a node with more values than one answer marks the answer as incomplete.
+	tx, err := local.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := proto.Marshal(&signv1.DeviceReport{VersionHash: hash, Seq: 1, Level: consent.LevelIdentified,
+		PeerKinds: reports.NewHistogram()})
+	for i := range 5000 {
+		if _, err := tx.Exec(`INSERT INTO local_reports VALUES (?, 'usr_x', ?, ?, ?, ?, 86400000, ?)`, laptop, doc, hash,
+			consent.ClassPeerKinds, alice.Now().UnixMilli()-2000-int64(i), payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if _, vals, err := alice.OwnReports(ctx); err != nil || len(vals.Truncated) != 1 || len(vals.Reports) != 5000 {
+		t.Errorf("more values than one answer: %v, %d values, %v", vals.Truncated, len(vals.Reports), err)
+	}
 	// The reads of all devices before the devices of vic and bob existed do not name them.
 	for _, c := range []*Client{vic, bob} {
 		if own, _, err := c.OwnReports(ctx); err != nil || len(own.GetReads()) != 0 {
