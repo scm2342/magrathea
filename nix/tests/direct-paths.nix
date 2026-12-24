@@ -180,7 +180,8 @@ in
                                         "head -n 1 | grep -q 'through a relay'", timeout=30)
             line = newest_connect()
             show("new tunnel (relay)", line)
-            assert re.search(r"\d+(\.\d+)? s  through a relay  \d+ tr(y|ies)", line), line
+            # At least 1 try: 0 tries means a Nebula without the patch 0002 (v0.53.0 had the old vendor directory).
+            assert re.search(r"\d+(\.\d+)? s  through a relay  [1-9]\d* tr(y|ies)", line), line
             # Open the direct path again: the relayed tunnel stays relayed until it is closed.
             block(clienta, b_ip_under, b_ip6, "-D")
             block(clientb, a_ip, a_ip6, "-D")

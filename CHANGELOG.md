@@ -5,6 +5,12 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.53.1
+
+- The measurement of the first connect had no tries: each new tunnel showed 0 tries. The binaries of 0.53.0 had the
+  vendor directory of the Go modules without the Nebula patch that writes the tries into the log of a handshake. The
+  new check `vendor-nebula-patched` compares the vendored Nebula with the patched source.
+
 ## 0.53.0
 
 Plan 65 (ADR-0096): the measurement of the first connect of each new tunnel, the reporting grant (the data that the
