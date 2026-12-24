@@ -718,6 +718,10 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] (g) The documents of plan 65 §12 (c99e83cd), then a security round before the tag (SR-2026-12-23, S-486 to
     S-512 fixed in 0.53, S-513 to S-519 in the backlog, question 568), then the full check and the status.
 
+- [ ] Release 0.54 (the owner, 2026-12-25): plan 66 (ADR-0097, ADR-0098), the identity of the caller in Kubernetes
+  (a signed TLV, a verifying sidecar, Envoy Gateway) and a C ABI library. The steps are in plan 66 §12; first the
+  security review of the design (questions 573 to 575).
+
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43
 and plan 47 into releases 0.35 and 0.40 (questions 344, 383, 424). Without a release:

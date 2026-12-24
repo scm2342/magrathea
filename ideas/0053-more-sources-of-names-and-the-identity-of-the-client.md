@@ -1,6 +1,6 @@
 # IDEA-0053: More sources of names for Kubernetes, and the identity of the client for the backend
 
-- Status: New
+- Status: Part 2 promoted to plan 66 / ADR-0097 (release 0.54); part 1 stays here
 - Date: 2026-12-18
 - Related ADRs: ADR-0091 (makes it easier: extra names with a source, and the PROXY protocol, are the base),
   ADR-0085 (no change), ADR-0014 (makes the second part more difficult: the backend must not trust a header that

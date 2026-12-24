@@ -100,3 +100,5 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0094](0094-hybrid-post-quantum-cryptography.md) | Hybrid post-quantum cryptography in the formats of Magrathea; Nebula waits for upstream | Proposed |
 | [ADR-0095](0095-the-identity-of-the-caller-for-a-service-backend.md) | The identity of the caller for the backend of a service | Accepted |
 | [ADR-0096](0096-required-reports-and-debug-grants.md) | Required reports of the devices and required debug grants | Accepted |
+| [ADR-0097](0097-the-identity-of-the-caller-in-kubernetes.md) | The identity of the caller in Kubernetes: a signed TLV and a verifying sidecar | Proposed |
+| [ADR-0098](0098-cgo-only-for-the-c-abi-library.md) | cgo only for the C ABI library | Accepted |

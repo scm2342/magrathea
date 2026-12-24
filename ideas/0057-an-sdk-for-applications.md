@@ -1,6 +1,7 @@
 # IDEA-0057: An SDK for applications (Go, then a C ABI)
 
-- Status: Variant H promoted to plan 64 / ADR-0095 (release 0.52); variant E (the embedded SDK) stays here
+- Status: Variant H promoted to plan 64 / ADR-0095 (release 0.52); a narrow C ABI (the reader and verifier of the
+  identity) in plan 66 / ADR-0098 (release 0.54); variant E (the embedded SDK) stays here
 - Date: 2026-12-22
 - Related ADRs: ADR-0095 (variant H; makes variant E easier: the same identity format),
   ADR-0004 (makes the C ABI more difficult: it needs cgo; the Go SDK is not affected),
