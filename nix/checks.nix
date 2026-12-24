@@ -729,6 +729,7 @@
           a=/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           case "$1" in
             eval) echo "{\"a\":\"$a-a\",\"b\":\"$a-b\"}" ;;
+            copy) echo "$*" > "$TMPDIR/copy" ;; # the derivations before the build
             *)
               echo "$*" > "$TMPDIR/args"
               case $(cat "$TMPDIR/scenario") in
@@ -771,6 +772,8 @@
           grep -q 'check-remote: 2 checks; each output is in the store ssh-ng://test' out || { echo "no success text"; exit 1; }
           grep -q '^builds: 0 running, 2 finished, 0 failed' .cache/check/status.txt || { echo "not 2 remote builds"; exit 1; }
           grep -q -- '--store ssh-ng://test' "$TMPDIR/args" || { echo "not the remote store"; exit 1; }
+          grep -q -- "--derivation --to ssh-ng://test $(printf '%s' /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)-a" "$TMPDIR/copy" ||
+            { echo "the derivations are not copied to the remote store"; exit 1; }
           grep -q '\.#checks\.${pkgs.stdenv.hostPlatform.system}\.a .*\.#checks\.${pkgs.stdenv.hostPlatform.system}\.b' "$TMPDIR/args" ||
             { echo "not each check as an attribute"; exit 1; }
           touch $out

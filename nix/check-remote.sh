@@ -18,6 +18,13 @@ outs=$(nix eval --json ".#checks.$CHECK_SYSTEM" --apply 'builtins.mapAttrs (_: c
 mapfile -t attrs < <(jq -r --arg s "$CHECK_SYSTEM" 'keys[] | ".#checks.\($s).\(.)"' <<< "$outs")
 mapfile -t paths < <(jq -r '.[]' <<< "$outs")
 
+# The derivations first: nix build --eval-store auto copies only a part of them (release 0.53: 73 checks failed with
+# "don't know how to build these paths" on ssh-ng://nixda, and built nothing).
+drvjson=$(nix eval --json ".#checks.$CHECK_SYSTEM" --apply 'builtins.mapAttrs (_: c: c.drvPath)') || exit 1
+mapfile -t drvs < <(jq -r '.[]' <<< "$drvjson")
+echo "check-remote: copying ${#drvs[@]} derivations to $store"
+nix copy --derivation --to "$store" "${drvs[@]}" || exit 1
+
 # --keep-going: one run shows all failures. (writeShellApplication sets errexit: the status of the build in rc.)
 rc=0
 nix build --eval-store auto --store "$store" -L --log-format internal-json --no-link --keep-going \
