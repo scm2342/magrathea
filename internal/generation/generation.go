@@ -25,6 +25,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/scm2342/magrathea/internal/privfile"
+	"github.com/scm2342/magrathea/internal/replacefile"
 )
 
 // Store is the generation directory of one Nebula instance.
@@ -407,3 +408,6 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	}
 	return yaml.Marshal(cfg)
 }
+
+// replace renames oldpath over newpath (replacefile: on Windows again while a reader has newpath open).
+func replace(oldpath, newpath string) error { return replacefile.Replace(oldpath, newpath) }

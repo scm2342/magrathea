@@ -84,3 +84,26 @@ func TestTeeBounds(t *testing.T) {
 		t.Error("a partial line")
 	}
 }
+
+// TestFlushFailedStaysDirty: a write that fails (on Windows: a reader has the file open during the rename) keeps the
+// lines for the next flush.
+func TestFlushFailedStaysDirty(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "missing")
+	path := filepath.Join(dir, "nebula.log")
+	tee := NewTee(path)
+	if _, err := tee.Write([]byte("a line\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tee.Flush(); err == nil {
+		t.Fatal("the flush into a missing folder succeeded")
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := tee.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "a line\n" {
+		t.Fatalf("the file after the second flush: %q, %v", b, err)
+	}
+}

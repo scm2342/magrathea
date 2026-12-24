@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/replacefile"
 )
 
 // FileName is the file of the lines in the runtime folder of magrathea nebula.
@@ -88,7 +90,13 @@ func (t *Tee) Flush() error {
 	}
 	t.dirty = false
 	t.mu.Unlock()
-	return writeAtomic(t.path, []byte(b.String()))
+	if err := writeAtomic(t.path, []byte(b.String())); err != nil {
+		t.mu.Lock()
+		t.dirty = true // the next flush tries again
+		t.mu.Unlock()
+		return err
+	}
+	return nil
 }
 
 // Run writes the file each Every until ctx ends, and once at the end.
@@ -124,7 +132,7 @@ func writeAtomic(path string, b []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	return replacefile.Replace(tmp, path)
 }
 
 // Tail returns the newest lines of the file at level or higher, at most max bytes, the oldest first, and the time of

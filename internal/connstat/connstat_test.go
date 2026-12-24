@@ -296,3 +296,25 @@ func TestClose(t *testing.T) {
 		t.Fatalf("the file after the end of Run: %v", err)
 	}
 }
+
+// TestFlushFailedStaysDirty: a write that fails (on Windows: a reader has the file open during the rename) keeps the
+// connects for the next flush; else the file keeps the old values until the next connect.
+func TestFlushFailedStaysDirty(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "missing")
+	path := filepath.Join(dir, FileName)
+	r, l, _ := newTest(t)
+	sent(l, 1, "192.0.2.10:4242")
+	received(l, 1, via{addr: "192.0.2.10:4242"}, time.Millisecond, 1, 1)
+	if err := r.Flush(path); err == nil {
+		t.Fatal("the flush into a missing folder succeeded")
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Flush(path); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := ReadFile(path); err != nil || len(got) != 1 {
+		t.Fatalf("the file after the second flush: %+v, %v", got, err)
+	}
+}

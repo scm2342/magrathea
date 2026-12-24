@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/replacefile"
 )
 
 // FileName is the file of the values in the runtime folder of magrathea nebula.
@@ -340,7 +342,13 @@ func (r *Recorder) Flush(path string) error {
 	if r.closed {
 		return nil
 	}
-	return writeAtomic(path, b)
+	if err := writeAtomic(path, b); err != nil {
+		r.mu.Lock()
+		r.dirty = true // the next flush tries again
+		r.mu.Unlock()
+		return err
+	}
+	return nil
 }
 
 // Close deletes the file at path and stops the writes (R-16: the stop of Nebula deletes the values).
@@ -408,5 +416,5 @@ func writeAtomic(path string, b []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	return replacefile.Replace(tmp, path)
 }

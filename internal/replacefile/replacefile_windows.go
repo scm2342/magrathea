@@ -1,4 +1,4 @@
-package generation
+package replacefile
 
 import (
 	"errors"
@@ -10,11 +10,10 @@ import (
 // errSharingViolation is ERROR_SHARING_VIOLATION (the package syscall has no name for it).
 const errSharingViolation syscall.Errno = 32
 
-// replace renames oldpath over newpath. Windows refuses the replacement while another handle has newpath open (a
+// Replace renames oldpath over newpath. Windows refuses the replacement while another handle has newpath open (a
 // reader, or a second writer in its own rename at the same time): ERROR_ACCESS_DENIED or ERROR_SHARING_VIOLATION. Then
-// replace tries again for at most one second (plan 52 step b; the loop of the agent and its socket both save
-// agent.json).
-func replace(oldpath, newpath string) error {
+// Replace tries again for at most one second.
+func Replace(oldpath, newpath string) error {
 	deadline := time.Now().Add(time.Second)
 	for {
 		err := os.Rename(oldpath, newpath)
