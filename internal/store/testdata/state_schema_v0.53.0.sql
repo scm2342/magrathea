@@ -276,7 +276,7 @@ CREATE TABLE device_presence (
 			device_id TEXT NOT NULL REFERENCES devices (id),
 			node_id   TEXT NOT NULL REFERENCES nodes (id),
 			seen_ms   INTEGER NOT NULL,
-			via       TEXT NOT NULL CHECK (via IN ('tunnel', 'api')),
+			via       TEXT NOT NULL CHECK (via IN ('tunnel', 'api')), report_ms INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (device_id, node_id)
 		) STRICT, WITHOUT ROWID;
 
@@ -297,7 +297,7 @@ CREATE TABLE devices (
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
-			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0,
+			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0, service_reporting_ms INTEGER,
 			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 
@@ -980,6 +980,41 @@ CREATE TABLE refresher_lease (
 			until_ms   INTEGER NOT NULL
 		) STRICT, WITHOUT ROWID;
 
+-- table report_read_devices
+CREATE TABLE report_read_devices (
+			read_id   TEXT NOT NULL REFERENCES report_reads (id) ON DELETE CASCADE,
+			device_id TEXT NOT NULL,
+			PRIMARY KEY (read_id, device_id)
+		) STRICT;
+
+-- index report_read_devices_device
+CREATE INDEX report_read_devices_device ON report_read_devices (device_id);
+
+-- table report_reads
+CREATE TABLE report_reads (
+			id          TEXT PRIMARY KEY,
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			user_id     TEXT NOT NULL,
+			origin      TEXT NOT NULL,
+			all_devices INTEGER NOT NULL CHECK (all_devices IN (0, 1)),
+			classes     TEXT NOT NULL, -- separated by commas
+			from_ms     INTEGER NOT NULL,
+			to_ms       INTEGER NOT NULL,
+			created_ms  INTEGER NOT NULL
+		) STRICT;
+
+-- table report_windows
+CREATE TABLE report_windows (
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			day_ms       INTEGER NOT NULL,
+			document_id  TEXT NOT NULL,
+			version_hash BLOB NOT NULL,
+			class        TEXT NOT NULL,
+			payload      BLOB NOT NULL, -- raft.v1.ReportWindowClass
+			retention_ms INTEGER NOT NULL CHECK (retention_ms > 0),
+			PRIMARY KEY (network_id, day_ms, version_hash, class)
+		) STRICT;
+
 -- table revisions
 CREATE TABLE revisions (
 			network_id    TEXT NOT NULL REFERENCES networks (id),
@@ -1185,7 +1220,7 @@ CREATE TABLE service_offers (
 			max         INTEGER NOT NULL CHECK (max BETWEEN 1 AND 100),
 			lifetime_ms INTEGER NOT NULL CHECK (lifetime_ms >= 0),
 			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
-			zone_names  TEXT NOT NULL DEFAULT '',
+			zone_names  TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)),
 			PRIMARY KEY (network_id, target_kind, target_id),
 			CHECK (target_kind = 'group' OR own = 0),
 			CHECK (target_kind = 'profile' OR (zone_names = '' AND lifetime_ms > 0))
@@ -1210,7 +1245,7 @@ CREATE TABLE services (
 			state      TEXT NOT NULL CHECK (state IN ('pending', 'active', 'stopped', 'removed')),
 			created_ms INTEGER NOT NULL,
 			end_ms     INTEGER NOT NULL DEFAULT 0,
-			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0),
+			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0), pending_names TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)),
 			CHECK ((state = 'removed') = (removed_ms IS NOT NULL))
 		) STRICT;
 
