@@ -429,6 +429,7 @@ this table there is no record of the phones, the OS versions and the IdPs.
 | 2026-12-24 | `main` before 0.53 (be8869b1) | Windows level A (plan 52): the test binaries of the Go packages in the VM | Windows 11 Pro (build 26300), amd64, a VM of `check-windows` | Passed (88 packages; the first run on 4789d4b1 found a lost write of `connects.json` while a reader had it open: be8869b1) |
 | 2026-12-24 | `main` before 0.53 (be8869b1) | Windows level B (plan 52): the join, the tunnel, the login, the NRPT rule, disconnect and connect, `uninstall -purge` | The same VM in a NixOS test (`windows-level-b`) | Passed |
 | 2026-12-24 | `main` before 0.53 (be8869b1) | `vm-test k8s-https` (plan 59 §11.1): the pinned images of cert-manager and Envoy Gateway, the recipe of `doc/admin/https.md` | k3s in a NixOS VM | Passed |
+| 2026-12-24 | `main` before 0.53 (ed723081) | macOS level A (plan 51): the check `go-test` for `aarch64-darwin` | The Mac of the owner (Apple silicon), through its remote builder (an SSH tunnel through a jump host: `--builders "ssh-ng://nixbuilder@localhost:2222 …"`) | Passed (all packages; the tests took 17 min 50 s) |
 Open for release 0.35 (plan 46 §5.3; the owner, on a phone): the web GUI in the app: the open, the warning, the login
 with the password and the TOTP code, a change with a step-up and a change that becomes a proposal; the layout in
 portrait and landscape, the keyboard over the forms, the dark mode; a download of a join file and of a backup through
