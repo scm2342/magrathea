@@ -16,3 +16,44 @@
  	)
  
  	hostinfo.vpnAddrs = vpnAddrs
+--- /dev/null
++++ b/handshake_tries_test.go
+@@ -0,0 +1,38 @@
++package nebula
++
++import (
++	"net/netip"
++	"testing"
++	"time"
++
++	"github.com/slackhq/nebula/cert"
++	"github.com/slackhq/nebula/udp"
++	"github.com/stretchr/testify/assert"
++)
++
++// TestHandshakeTimedOutTries (Magrathea patch): the line "Handshake timed out" has the number of tries.
++func TestHandshakeTimedOutTries(t *testing.T) {
++	l, handler := newCapturingPunchyLogger(t)
++	preferredRanges := []netip.Prefix{netip.MustParsePrefix("10.1.1.1/24")}
++	mainHM := newHostMap(l)
++	mainHM.preferredRanges.Store(&preferredRanges)
++	hm := NewHandshakeManager(l, mainHM, newTestLighthouse(), &udp.NoopConn{}, defaultHandshakeConfig)
++	hm.f = &Interface{handshakeManager: hm, pki: &PKI{}, l: l}
++	hm.f.pki.cs.Store(&CertState{
++		initiatingVersion: cert.Version1,
++		privateKey:        []byte{},
++		v1Cert:            &dummyCert{version: cert.Version1},
++	})
++
++	now := time.Now()
++	hm.NextOutboundHandshakeTimerTick(now)
++	hm.StartHandshake(netip.MustParseAddr("172.1.1.2"), nil)
++	for i := 1; i <= DefaultHandshakeRetries+1; i++ {
++		now = now.Add(time.Duration(i) * DefaultHandshakeTryInterval)
++		hm.NextOutboundHandshakeTimerTick(now)
++	}
++	hm.NextOutboundHandshakeTimerTick(now.Add(time.Minute))
++
++	entry := findEntry(t, handler.entries, "Handshake timed out")
++	assert.Equal(t, int64(DefaultHandshakeRetries), entry.Attrs["tries"])
++}
