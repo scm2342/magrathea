@@ -4,7 +4,8 @@
 - Date: 2026-12-13
 - Related ADRs: ADR-0011 (an account of Apple is a purchase; the signature and the notarization wait for it),
   ADR-0080 (a bundle with a signature can use `UNUserNotificationCenter` instead of `osascript`), ADR-0081 (with a
-  Developer ID, the device keys can go back to the system keychain)
+  Developer ID, the device keys can go back to the system keychain), ADR-0098 (a `.dylib` of the C ABI library
+  needs the signature of Apple: this idea makes it possible)
 
 ## Idea
 

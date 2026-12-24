@@ -2236,23 +2236,31 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 568. ~~The releases of the findings of SR-2026-12-23~~ (plan 30): **Decision by the agent (auto mode, SR-2026-12-23):**
      all findings are in code of 0.53 (not tagged), except S-500 (low). The high, the medium and the small low
      findings (S-486 to S-512) go into 0.53; S-513 to S-519 go into the backlog of plan 30. No patch release.
-569. ~~The proof of the identity for a Kubernetes backend~~ (66 §4, §5): the backend is a TCP endpoint; each pod can
+569. ~~The proof of the identity for a Kubernetes backend~~ (66 §5, §6): the backend is a TCP endpoint; each pod can
      write a header. **Decision (2026-12-25, the owner):** both: a signed TLV `0xE1` (the base), and a sidecar in the
      pod of the backend that verifies it and gives the format of plan 64 on a unix socket. Not selected: mTLS to the
      backend, a NetworkPolicy as the only control (ADR-0097).
-570. ~~The scope of the C ABI library~~ (66 §8): **Decision (2026-12-25, the owner):** a reader and a verifier from
+570. ~~The scope of the C ABI library~~ (66 §9): **Decision (2026-12-25, the owner):** a reader and a verifier from
      the Go code of `pkg/serviceid`, `-buildmode=c-shared`; cgo only for this library (ADR-0098). The embedded SDK
      (IDEA-0057 variant E) stays an idea.
-571. ~~The place of the option `identity` of a publication~~ (66 §3): **Decision (2026-12-25, the owner):** in the
-     state, set by an admin, with the gate `k8s/identity` and a proxy capability; not an annotation.
-572. ~~The identity behind Envoy Gateway~~ (66 §7): **Decision (2026-12-25, the owner):** a spike in 0.54; a recipe and
+571. ~~The place of the option `identity` of a publication~~ (66 §4): **Decision (2026-12-25, the owner):** in the
+     state, set by an admin, with the gate `k8s/identity` and a proxy capability; not an annotation. **Changed by
+     question 576:** the field is in the namespace entry, not in the publication.
+572. ~~The identity behind Envoy Gateway~~ (66 §8): **Decision (2026-12-25, the owner):** a spike in 0.54; a recipe and
      a VM test assertion when it works, else the documented limit.
-573. The anchor of the signature key of the proxy (66 §4): **Recommendation:** a statement of the signer (the CA key,
-     an own domain string) that binds the device signing key of the proxy to its certificate and its publication; the
-     backend pins the CA fingerprint. Alternatives: the operator publishes the key in a ConfigMap; a key that the admin
-     pins for each publication. The security review of the design (66 §12 step a) comes first.
-574. An address translation between the proxy and the backend (66 §4): **Recommendation:** the check of the source
-     address is the default; a backend turns it off only with a NetworkPolicy that permits only the proxy, and the
-     documentation names the risk. The sidecar has no NAT problem.
-575. The platforms of the C ABI library (66 §8): **Recommendation:** Linux amd64 and arm64, glibc and musl, in 0.54; no
-     `.dylib` (the signature of Apple, IDEA-0048) and no `.dll`.
+573. ~~The anchor of the signature key of the proxy~~ (66 §5): **Decision (2026-12-25, the owner, after the design
+     review):** a statement of the node key under the new purpose `serviceid-key`, issued with each certificate of the
+     proxy (the enrollment and each renewal) under the guard of the certificate; the backend pins the network
+     fingerprint and verifies the statement through the manifest chain (the operator gives the chain as a ConfigMap).
+     Not the CA key: each node has its own CA, and a CA key keeps one use (D-T02, D-T03).
+574. ~~An address translation between the proxy and the backend~~ (66 §5): **Decision (2026-12-25, the owner):** the
+     exact check of the source address and port by default; behind a NAT, a list of permitted source prefixes with a
+     required replay cache of 60 seconds; no switch that turns the check off.
+575. ~~The platforms of the C ABI library~~ (66 §9): **Decision (2026-12-25, the owner):** Linux amd64 and arm64 with
+     glibc in 0.54; musl only when a spike passes (`dlopen` from C and Python on Alpine), else the sidecar covers
+     Alpine; no `.dylib` and no `.dll`.
+576. ~~The place of the permission of the identity for a Kubernetes publication~~ (66 §4; changes 571): the design
+     review found that a publication is the request of the operator (D-I01, C-01). **Decision (2026-12-25, the
+     owner):** the field `identity` of the namespace entry of the cluster object (Service names or patterns), set
+     with `PutK8sCluster`; the annotation `magrathea.io/proxy-protocol: v2` requests it; both are necessary. The same
+     model as the offer of a device service.

@@ -1,227 +1,355 @@
 # 66 – The identity of the caller in Kubernetes, and a C ABI library
 
-Status: draft (2026-12-25), for release 0.54 (the owner, 2026-12-25). Questions 569 to 572 decided; questions 573
-to 575 open. ADR-0097 (Proposed) and ADR-0098 (Accepted). The first step is the security review of the design (§12).
-This plan adds to plan 64 (ADR-0095) and plan 59 §5; it does not change a decision of ADR-0095.
-Related: IDEA-0053 (part 2: the identity of the client for the backend in Kubernetes; this plan promotes it),
-IDEA-0057 (part 4: a C ABI; this plan builds a narrow part of it; the embedded SDK, variant E, stays in the idea),
-IDEA-0055 (part 2: a client certificate for a proxy; not selected, §4).
+Status: draft (2026-12-25), for release 0.54 (the owner, 2026-12-25). Questions 569 to 575 decided (571 changed by
+question 576). The design review of five Fable agents (§13: D-T, D-I, D-A, U and C findings) is in the text.
+ADR-0097 (Proposed) and ADR-0098 (Accepted). The owner plans more before the implementation starts (§14).
+This plan adds to plan 64 (ADR-0095) and plan 59 §5. Decision 2 of ADR-0095 ("only a backend on a unix socket") stays
+for the services of a device; ADR-0097 adds the signed proof for the TCP backend of a Kubernetes publication.
+Related: IDEA-0053 (part 2: this plan promotes it), IDEA-0057 (part 4: a narrow part of it; the embedded SDK, variant
+E, stays in the idea), IDEA-0055 (part 2: not selected, §4), IDEA-0062 (one model for both kinds of services, later).
 
 ## 1. Goal and scope
 
-Plan 64 gives the verified identity of the caller (the device, the login and the groups) to the backend of a
-service of a device. This plan gives the same identity to the backend of a Kubernetes Service that Magrathea
-publishes (plan 56), and gives a library with a C ABI, so that a backend in another language can read and verify
-the identity.
+Plan 64 gives the verified identity of the caller (the device, the login and the groups) to the backend of a service
+of a device. This plan gives the same identity to the backend of a Kubernetes Service that Magrathea publishes (plan
+56), and a library with a C ABI, so that a backend in another language can read and verify it.
+
+The rule of the owner for this plan: the services of a device and the publications of Kubernetes use the same
+concepts, with the same names, the same code and one documentation page, when the concept fits both (§2).
 
 | In this plan | Not in this plan |
 |--------------|------------------|
-| the identity of the caller for the backend of a published Kubernetes Service (§3 to §6) | the identity on a loopback TCP backend of a device (plan 64 §4 stays) |
-| a signed identity in a second TLV of the PROXY protocol version 2 (§4) | HTTP headers that the proxy writes (the proxy does not read HTTP; TLS can end at the gateway) |
-| a sidecar that verifies the signed identity and gives the format of plan 64 on a unix socket (§5) | a second proxy device in each backend pod |
-| the option `identity` of a publication in the state, a feature gate, a proxy capability (§3) | the option as an annotation only |
-| a spike for Envoy Gateway: the TLV into a request header, and a recipe when it works (§7) | other gateways and service meshes (a recipe each, later) |
-| a C ABI library for Linux: read, check and verify (§8; ADR-0098) | the embedded SDK with Nebula (IDEA-0057 variant E); `.dylib` and `.dll` |
-| examples in C and Python in `doc/` (§8) | published language packages (PyPI, crates.io) |
+| the identity of the caller for the backend of a published Kubernetes Service (§3 to §6) | the identity on a TCP backend of a device (decision 2 of ADR-0095 stays; IDEA-0062) |
+| a signed proof in a second TLV of the PROXY protocol version 2 (§5) | HTTP headers that the proxy writes |
+| the verifying sidecar: the supervisor of plan 64 in the pod of the backend (§6) | a second proxy device in each backend pod; an injection of the sidecar |
+| the permission in the namespace entry of the cluster object, the request by annotation (§4) | the option on one publication; the option by annotation only |
+| a spike for Envoy Gateway, and a recipe only with the conditions of §8 | other gateways and service meshes |
+| a C ABI library for Linux with glibc on amd64 and arm64; musl after a spike (§9) | the embedded SDK; `.dylib` and `.dll`; published language packages |
+| a test command `magrathea-serviceid probe`, examples in C and Python (§7, §9) | one object model and one command tree for both kinds (IDEA-0062) |
 
-## 2. Facts of the current code
+## 2. The concepts of both kinds (the consistency review)
+
+| Concept | Service of a device (61, 64) | Kubernetes publication (56, 59, 66) |
+|---------|------------------------------|-------------------------------------|
+| The scope of the publisher, set by an admin | the offer | the namespace entry of the cluster object (the same concept, ADR-0085) |
+| The permission of the identity | `identity` of the offer, or of an admin service | `identity` of the namespace entry (§4; the same field name) |
+| The request of the publisher | a `unix:` backend, set on the host | the annotation `magrathea.io/proxy-protocol: v2` (§4) |
+| The callers and the audience | the sources that the compiled inbound rules of the publishing identity admit; the groups of those rules (plan 64 §5) | the same definition, also rules to `any` (a proxy is reachable by `any`, ADR-0085) |
+| The table of the callers | `ServiceCaller` rows, `serviceCallers` | the same message and the same function (§4) |
+| The confirmation by the certificate, `unknown`, the close after a change | plan 64 §6 | the same code, in `internal/overlayproxy` (§4) |
+| The proof for the backend | the peer credentials of the supervisor | the signature `0xE1` (§5), or the sidecar, which is the supervisor in the pod (§6) |
+| The gate; the capability | `services/identity`; `device/service-identity` | `k8s/identity`; `device/service-identity-signed` (§4) |
+| The review text | one constant for both, with "the host" or "the cluster" (§4) | |
+| The documentation | `doc/admin/service-identity.md` has the concept, the format and the limits once; `doc/admin/services.md` and `doc/admin/kubernetes.md` have the commands and the differences (§12) | |
+
+Really different, and it stays: the identity of the publisher (a service identity without a signing key, ADR-0093; a
+proxy device with a signing key, ADR-0085), the meaning of `any`, and the backend (local; a TCP endpoint in the
+cluster). One object model for both is IDEA-0062: it needs a decision of the owner on ADR-0085 and ADR-0093.
+
+## 3. Facts of the current code
 
 - The Kubernetes proxy sends the header of the PROXY protocol version 2 with only the addresses
-  (`internal/k8sproxy/config.go`, `proxy_protocol: v2`; plan 59 §5). It makes a `Forwarder` without `Caller` and
-  without `Recheck` (`internal/k8sproxy/proxy.go`). Plan 59 §5 says: the address is for logs, it is not a control.
-  Each pod of the cluster, and each person on a node of the cluster, can connect to the backend and write a header.
-- The forwarder of `internal/overlayproxy` has the hooks `Caller` and `Recheck` (plan 64 §6) and gets the certificate
-  of a peer through `Control.GetCertByVpnIp`. The table and its confirmation by the certificate are in
-  `internal/devservice/identity.go` (`IdentityTable.Lookup`). The rows come from the compiler
-  (`internal/server/services.go`, `serviceCallers`) in `ServiceConfig.callers` (`proto/magrathea/api/v1/enroll.proto`).
-  Only the configuration of a device service has them.
-- The Kubernetes proxy has the config agreement with a second server node (plan 56 §5.4). Thus the rule of plan 64
-  §6 also holds here: the table only removes rights.
-- Each proxy has a Nebula key (X25519) and a device signing key (Ed25519, plan 56 §9.3). The Nebula certificate has
-  only the Nebula key. The signing key is in the state, not in a certificate: a backend can not connect it to the
-  proxy without a statement that it trusts (question 573).
-- The reader of `pkg/serviceid` refuses an unknown field in the JSON of the TLV `0xE0` and skips the TLVs of other
-  types. `serviceid.Listen` is only for a unix socket and only on Linux.
-- All builds set `CGO_ENABLED=0` (ADR-0005, plan 09). The Android core with gomobile is the only build with cgo.
-- The VM test `k8s-https` has Envoy Gateway (plan 59 §2).
+  (`internal/k8sproxy/config.go:38-40`). It makes a `Forwarder` without `Caller` and without `Recheck`
+  (`internal/k8sproxy/proxy.go:108`). The forwarder gives the identity and `Recheck` only to a `unix:` backend
+  (`internal/overlayproxy/overlayproxy.go:299-350`). Plan 59 §5: the address is for logs, it is not a control.
+- The table and its confirmation (`IdentityTable`, `Lookup`, `SameIdentity`) are in `internal/devservice/identity.go`.
+  They import only `apiv1`, `ids` and `pkg/serviceid`: no seccomp, no supervisor, no unix socket.
+- A publication is the request of the operator: each field of `PublishService` comes from the operator, the stored
+  `request` is compared with the next request, and the approval is the same request (`internal/fsm/k8spub.go`). An
+  admin field in a publication has no place (D-I01).
+- The namespace entry `K8sNamespace` (`proto/magrathea/raft/v1/raft.proto:1114`) has the groups, the short names, the
+  zone names and the wildcards; `PutK8sCluster` is critical, is in all frontends and in the network document.
+- The proxy does not send a status report of a device: only the agent calls `ReportStatus` (D-I03). With
+  `proxy_keys: secret` an updated proxy starts from `state.pb` without an enrollment (`proxy.go:344-361`), and
+  `persist` writes the whole answer of the enrollment with the configuration (`proxy.go:321-339`).
+- The proxy renews its certificate after 25 % of the lifetime through `AgentService.Renew`, not through an enrollment
+  (`proxy.go:248-275`).
+- Each server node has its own Nebula CA (ADR-0006), and each CA rotates. There is no single CA of the network.
+- The signer signs the statement `K8sEnrollment` (the publication, the Nebula key and the signing key of the proxy)
+  with the node key under the purpose `k8s-enrollment` (`internal/sign/sign.go:66`, `proto/magrathea/sign/v1`). The
+  CA keys sign only Nebula certificates, after the guard of ADR-0052.
+- The reader of `pkg/serviceid` refuses an unknown field and an unknown `v` in `0xE0`, skips other TLVs, and refuses a
+  header over `maxHeader` (1024 bytes after the first 16). It uses only the standard library.
+- All builds set `CGO_ENABLED=0`; only `gomobile bind` uses cgo. The OpenBSD binary has `PT_INTERP` and `DT_NEEDED`
+  without cgo (Go uses libc on OpenBSD). The devshell sets `CGO_ENABLED=0`.
+- The release tool signs only `*.tar.gz *.zip *.cdx.json *.deb *.rpm *.apk` and counts the packages exactly
+  (`nix/release-tool.sh:217-222`).
 
-## 3. The option, the gate and the rows (question 571)
+## 4. The permission, the request, the gate and the rows (questions 571, 576)
 
-- A publication (plan 56 §6) gets the option `identity` (off by default). An admin sets it in the state, as the option
-  of a service of plan 64 §7. An annotation does not turn it on: the identity tells the cluster the logins and the
-  devices of the callers, and a compromised cluster (A11) must not get them by itself.
-- The review of the change set says: "the cluster learns the logins and devices of the members of these groups".
-- The gate `k8s/identity`: the compiler writes the rows only when all server nodes know the option and the proxy
-  reports the capability `k8s/service-identity`. An older proxy gets no rows and sends no identity.
-- The rows are the rows of plan 64 §6 (the overlay addresses, the kind, the device name, the login, the groups of the
-  audience, the Nebula public key), in the configuration of the proxy. The confirmation by the certificate, the
-  `unknown` kind and the close after a change are the same code as plan 64 §6 (`internal/devservice/identity.go` moves
-  to a package that both proxies import).
-- The field `service` of the TLV is the name of the publication in the zone (plan 56 §7), with the character set of
-  plan 15.
+- **The permission (question 576).** The namespace entry of the cluster object gets the field `identity`: a list of
+  Service names or patterns (as `short_names`). An admin sets it with `PutK8sCluster`. The cluster can not set it.
+  An annotation alone does not turn it on.
+- **The request.** The Service has the annotation `magrathea.io/proxy-protocol: v2`. The identity needs both: the
+  permission in the state and the request in the cluster (the "two keys" of plan 64: the state permits, the side of
+  the publisher selects a backend that can prove the sender). With the permission and without the annotation, the
+  proxy sends no header, and the operator sets the condition `IdentityWaitsForProxyProtocol` on the Service.
+- **The order.** On: the annotation, then the backend or the sidecar that requires `0xE1`, then the permission. Off:
+  the opposite order. The documentation gives both (as plan 59 §5).
+- **The review text.** One constant for both kinds (`internal/fsm/services.go`, S-471), with "the cluster <name>": "the
+  cluster learns the logins and devices of each source that the policy admits to the groups of these Services, also
+  after a later change of the policy; the namespace can select these groups: <the groups of the entry>". The review
+  shows the count of the devices now.
+- **The callers.** The definition of plan 64 §5 for both kinds: the sources that the compiled inbound rules of the
+  proxy device admit, also rules to `any`; `groups` are the source groups of those rules. A CIDR source, a service
+  identity and another proxy are `unknown`.
+- **A change of the groups.** With `identity` on, the namespace can select only groups of its entry, and the review
+  named all of them: no new review for a change of the annotation `magrathea.io/groups` (D-I02).
+- **The gate and the capability.** The gate `k8s/identity`: all server nodes know the field. The capability
+  `device/service-identity-signed` (in `devfeature.IsHostCapability`): the proxy sends a status report of a device
+  (a new call of the proxy, also after a start from `state.pb`); it gives the `key_protection` of plan 56 §9.3 too.
+  The option does not go into the ConfigMap of the proxy: `ParseConfig` refuses an unknown key, and an old image
+  would stop.
+- **The rows.** The compiler uses `serviceCallers` and the message `ServiceCaller` for the proxy, in an own field of
+  the bundle of the proxy (the config agreement covers it). The proxy does not persist the rows in `state.pb`: after a
+  start, each connection is `unknown` until the first agreed configuration. This is a conflict of security and
+  resilience (ADR-0002): the default is the secure option, and it is written here. A limit of 2000 rows for each
+  publication; the review refuses more (no cut).
+- **The shared code.** `IdentityTable`, `Lookup`, `SameIdentity` and the glue `caller()` move to
+  `internal/overlayproxy`. The forwarder gets a third mode: TCP with the signed identity (§5). `Recheck` also runs
+  after a failed reload.
+- **The field `service`** is the device name of the proxy, `<service>.<namespace>.<cluster>` (plan 56 §7): one stable
+  value, checked with the character set of plan 15.
+- **The network document.** The field `identity` of the namespace entry is in the document (the gate, `keep`, S-345).
+  MCP reads it and can propose a change (question 515; plan 55).
+- **The effective state.** `admin k8s service show` and the web GUI, the TUI and MCP show `identity: on (active)`, `on
+  (waits: the gate | the proxy version without the capability | no annotation)` or `off`. The operator writes the
+  condition `Identity` with the same reasons.
 
-## 4. The signed identity (questions 569, 573, 574)
+## 5. The signed proof (questions 569, 573, 574)
 
-- **The problem.** A Kubernetes backend is a TCP endpoint. A TLV `0xE0` alone proves nothing: each pod can write it.
-  Plan 64 rejected a signature (R-09) because root of the host can forge it. In a cluster, the attacker is another
-  pod or a node, and the proxy is a separate pod: a signature that only the proxy can make is a control.
-- **The format.** The proxy writes the TLV `0xE0` of plan 64 §5 without a change (a reader of version 0 stays
-  correct), and a second TLV `0xE1`, the signature:
+- **The problem.** A Kubernetes backend is a TCP endpoint. A TLV `0xE0` alone proves nothing. In a cluster, the
+  attacker is another pod or a node, and the proxy is a separate pod: a signature that only the proxy can make is a
+  control (the reason of plan 64 R-09 against a signature does not hold here).
+- **The format.** The proxy writes the TLV `0xE0` of plan 64 §5 with `"v":2`, and a second TLV `0xE1`. A reader of
+  version 0 refuses `v` 2: an old backend fails closed and does not take an identity without a proof (D-T08). The
+  sidecar writes `"v":1` on its unix socket. `0xE1`:
 
   ```json
-  {"v":1,"alg":"ed25519","time":1798200000,"src":"10.42.0.17:41234","dst":"10.43.0.5:8080",
-   "nonce":"<16 bytes, base64>","endorsement":"<question 573>","sig":"<base64>"}
+  {"v":1,"signed":"<base64 of the signed bytes>","sig":"<base64>","statement":"<base64>"}
   ```
 
-- **The signed data.** The domain string `magrathea-serviceid-signature-v1`, the bytes of the value of `0xE0`, and the
-  fields `time`, `src`, `dst` and `nonce`. `src` is the local address of the TCP connection of the proxy to the
-  backend; `dst` is the address that the proxy dialed.
-- **The checks of the reader** (fail closed): the endorsement is valid at `time` (question 573); the signature is
-  correct; `time` is not older than 30 seconds and not more than 5 seconds in the future; `src` is the remote address
-  of the TCP connection, as the backend sees it (question 574); `network` of `0xE0` is the pinned network; `service`
-  of `0xE0` is the pinned publication. The reader does not use the value of `0xE0` before all checks pass.
-- **Replay.** Another pod can not use a header that it saw: the source address and port are those of the proxy, and
-  the time is short. A node of the cluster (root) can send packets with the address of the proxy pod: it is in A11
-  (plan 56 §11), as for the traffic of the pod.
-- **Not selected:** mTLS from the proxy to the backend (the backend must end TLS, which conflicts with TLS
-  passthrough to a gateway; IDEA-0055 part 2); a NetworkPolicy as the only control (plan 59 §5: the traffic of the
-  nodes and the node ports pass it).
+- **The signed bytes** are one JSON object that goes on the wire as it is: `time` (Unix seconds), `src` and `dst`
+  (the addresses of the TCP connection from the proxy to the backend), the SHA-256 of the value of `0xE0`, the SHA-256
+  of the address block of the PROXY header (the overlay addresses of the caller), and the SHA-256 of the statement.
+  The signature is Ed25519 over `sign.Message("serviceid", signed)` (`internal/sign`): a new purpose, no other domain
+  style. Only Ed25519: no `alg` field. The reader compares addresses as parsed values (an IPv4-mapped address as
+  IPv4), never as strings. Two `0xE1` TLVs are refused. `0xE1` has at most 2048 bytes; the reader of version 1 has a
+  larger limit for it.
+- **The statement (question 573).** With each certificate of a proxy (the enrollment and each renewal), the signer
+  issues a statement under a new purpose `serviceid-key` of the node key (not the CA key: a CA key keeps one use). It
+  binds the signing key and the Nebula key of the proxy, the field `service` of §4, and the `not_after` of that
+  certificate. The signer issues it only with the guard of the certificate: the entitlement of the kind `k8s-proxy`
+  that the voters signed, with the Nebula key and the signing key of that entitlement (ADR-0052; step (c2) adds the
+  signing key to the entitlement when it does not have it). The issue log has a line for it.
+- **The anchor.** The backend pins only the network fingerprint (the field `network` of `0xE0`). It verifies the
+  statement through the manifest chain from the pin (the code of `internal/manifest`). The operator gives the chain
+  as a ConfigMap next to the Service: only a transport, because the pin verifies it. A person who writes the
+  ConfigMap can only cause a refusal, or give an older chain.
+- **The checks of the reader** (fail closed; no use of `0xE0` before all pass): the chain from the pin; the statement
+  (a node key of the chain, valid at `time`, the `service` of the policy); the signature with the key of the
+  statement; the three hashes; `time` within 30 seconds in both directions; `src` (below). Each failure has a reason
+  code (§7).
+- **The source (question 574).** By default, `src` (the address and the port) must be the remote address of the TCP
+  connection, as the backend sees it. Behind a NAT, the policy has a list of permitted source prefixes: the port is
+  then not checked, and the reader keeps the hashes of the signed bytes of the last 60 seconds and refuses a repeat.
+  There is no switch that turns the check off. The sidecar in the pod has no NAT problem. `dst` is signed and not
+  checked (the backend sees its pod address, not the ClusterIP).
+- **What the signature proves.** It proves the header, not the stream: a pod on the path between the proxy and the
+  backend (ARP spoofing with `NET_RAW` on a bridge CNI, a node) can change the bytes after the header. The identity is
+  as strong as the pod network. The documentation requires a CNI with a source address check, `NET_RAW` dropped in
+  the namespace, and a NetworkPolicy as a second control.
+- **Revocation.** No online revocation (resilience). After an unpublish, a key rotation or `identity` off, a statement
+  stays valid until the end of its certificate (1 day by default, plan 56 §9.3). Plan 56 §11.2 and plan 39 say it.
+- **Not selected:** a CA statement (no single CA; one use of a CA key); a key in a ConfigMap of the operator (new
+  rights in each namespace; an outage after each restart with `memory`); a key that the admin pins; a second Nebula
+  certificate; an X.509 leaf of plan 60; mTLS to the backend; a NetworkPolicy as the only control.
 
-### Question 573: the anchor of the signature key (open)
+## 6. The verifying sidecar (question 569)
 
-The backend must know that the signature key belongs to the proxy of the publication. Options:
+- The sidecar is the supervisor of plan 64 §4 in the pod of the backend: it is the sender whose uid the backend
+  checks (`proxyUID`), and it gives `0xE0` with `"v":1` on a unix socket. The command `magrathea-serviceid sidecar`
+  in the proxy image (one signed digest; a smaller image is a later step).
+- It listens on the TCP port that the Service sends to, verifies `0xE0` and `0xE1` (§5), and connects to the backend
+  on a unix socket. It checks the peer credentials of the listener against the configured uid of the backend. It
+  refuses to start when its own uid is the uid of the backend.
+- The pod: a fixed uid for the sidecar that is not 65532 (the uid of distroless backends), `fsGroup`, an `emptyDir` in
+  memory that only the two containers mount, the socket in a subdirectory with mode 0750 that only the backend can
+  write, no capabilities, a read-only root, no ServiceAccount token, resource limits, a native sidecar
+  (`initContainers` with `restartPolicy: Always`) for the start order, a health port for the probes of the kubelet, a
+  header timeout of 10 seconds and a limit of pending connections. The backend listens on no TCP port.
+- The flags: `-listen`, `-backend unix:<path>`, `-backend-uid`, `-network`, `-service`, `-chain <file>`, `-health`.
+  `admin k8s service show` prints the block of the container with the values filled in; the operator writes the public
+  values (the network fingerprint, the field `service`, the chain) into the ConfigMap `magrathea-identity` next to the
+  Service, so that the pod template uses `configMapKeyRef`.
+- The owner check of question 543 is not necessary in the pod: only the two containers mount the volume.
+- A backend without a reader of the TLV (for example nginx) gets nothing useful. The documentation says it.
+- The operator does not inject the sidecar. The documentation has a complete Deployment, and the VM test applies it
+  as it is.
 
-- **A. A statement of the signer** (recommendation): at the enrollment of a proxy of a publication with `identity`, the
-  signer issues a short statement: the device signing key of the proxy, the fingerprint of its Nebula certificate,
-  the publication, the cluster and the lifetime of the certificate. The CA key of the network signs it, with its own
-  domain string (no confusion with a Nebula certificate). The backend pins only the CA fingerprint (it does not
-  change at a key rotation of the proxy). The C ABI verifies the statement with the code of Magrathea (ADR-0004: no
-  second implementation of a format). A revoked proxy stays valid for the backend until the statement ends: the
-  lifetime is the lifetime of the certificate of the proxy (1 day by default, plan 56 §9.3).
-- **B. The operator publishes the key.** The operator writes the current public key of each proxy into a ConfigMap
-  in the namespace of the backend, and the backend (or the sidecar) reads it. This is simple, and the CA key does not
-  sign a new format. But each person who can write ConfigMaps in that namespace can put in a false key, and a
-  backend must read the API of Kubernetes.
-- **C. A pinned key for each publication.** The admin makes an Ed25519 key, puts it into a Secret of the proxy, and
-  configures the public key in the backend. A rotation is a manual step in two places.
+## 7. Diagnosis and tests for the operator of a backend
 
-### Question 574: an address translation between the proxy and the backend (open)
+- **Reason codes**, the same in the library, the sidecar log and its counters: `no-signature`, `bad-signature`,
+  `bad-chain`, `statement-expired`, `wrong-network`, `wrong-service`, `clock` (with the skew: "check the NTP of the
+  node"), `src-mismatch` (with both addresses: "a NAT; use the sidecar or a prefix list"), `replay`, `old-reader`. The
+  log has the addresses and the skew, never the value of `0xE0`, with a rate limit.
+- **The probe.** `magrathea-serviceid probe <host:port> -network <fp> -service <name>` sends a header without `0xE1`,
+  a bad signature and an old `time`. It reports "refused (correct)" or "ACCEPTED: the backend does not verify".
+  Magrathea can not see this from outside; the documentation says it.
+- **A local test.** `magrathea-serviceid testheader` writes a valid header and each kind of invalid header with a
+  test key. The library accepts the test anchor only with an explicit test setting of the policy. The examples in C
+  and Python use it.
 
-- When a NAT (for example a service mesh, or a `Service` with a source NAT) changes the source address between the
-  proxy and the backend, the check of `src` fails.
-- Recommendation: the check of `src` is the default. A backend can turn it off only with a NetworkPolicy that permits
-  only the proxy (the documentation names the risk: without the check, a pod that saw a header can use it again for
-  30 seconds). The sidecar of §5 has no NAT problem: it is in the pod of the backend.
+## 8. Envoy Gateway (question 572)
 
-## 5. The verifying sidecar (question 569)
+- Step (f) is a spike against the pinned Envoy Gateway of the VM test `k8s-https`. A recipe ships only when all these
+  conditions hold:
+  - the HTTP backend authenticates the gateway (mTLS, or the sidecar after the gateway); a NetworkPolicy alone is not
+    sufficient (plan 59 §5);
+  - one verification for each connection, bound to it, not a check of `time` for each request (a keep-alive
+    connection is longer than 30 seconds);
+  - the verifier gets the direct remote address, not the address of the PROXY header;
+  - fail closed: no optional PROXY protocol, no `failure_mode_allow`, no header without verified metadata;
+  - Envoy removes each request header of the same name that the client sent.
+- When the spike does not meet them: the documentation names the limit (the identity ends at the gateway), and the
+  result goes into IDEA-0053. The decision table of the documentation says it too.
 
-- A container `magrathea-serviceid` (the image of the proxy, another command) in the pod of the backend. It listens on
-  the TCP port that the Service sends to, verifies `0xE0` and `0xE1` (§4), and connects to the backend on a unix
-  socket in a shared `emptyDir`.
-- It gives the backend the format of plan 64 §5: the header with `0xE0` only, and the backend checks the peer
-  credentials (the uid of the sidecar) as on a device. Thus a backend without the library (nginx, a Python server)
-  uses the second control of plan 64 §4, or `pkg/serviceid.Listen`.
-- The sidecar has no Nebula key, is not a device, and has no access to the API of Kubernetes (option A of question
-  573). The model of one device for each Service (plan 56 §3) stays.
-- The sidecar refuses each connection that fails a check, and logs the reason without the value of `0xE0`.
-- The operator does not inject the sidecar. The documentation gives the container and the volume for the pod
-  template (technical default, decided by the agent; an injection is a later step when someone needs it).
+## 9. The C ABI library (questions 570, 575; ADR-0098)
 
-## 6. Compatibility and the close after a change
+- `libmagrathea-serviceid.so.0`, `-buildmode=c-shared`, from a thin `package main` that imports only the standard
+  library, `pkg/serviceid` and the verifier of §5 (a check of `go list -deps`: no Nebula and no server code in a
+  backend). The verifier needs protobuf: it is a new package, not `pkg/serviceid` (which keeps only the standard
+  library).
+- **The API** (version 0; `magrathea_serviceid_abi_version()`):
+  - `int magrathea_serviceid_read(const uint8_t *buf, size_t len, const magrathea_serviceid_policy *p, size_t
+    *consumed, size_t *need, magrathea_serviceid_identity **out)`: the result is a status code. `*out` is NULL before
+    each check. `MAGRATHEA_SERVICEID_NEED_MORE` with `*need` (known after 16 bytes); a constant for the maximum
+    header; `len` over the maximum is refused before Go makes a slice.
+  - `magrathea_serviceid_accept(int fd, const magrathea_serviceid_policy *p, magrathea_serviceid_identity **out)`: reads
+    exactly the header from a blocking descriptor with a time limit (10 seconds), and gets the peer address itself.
+  - `magrathea_serviceid_check_peer(int fd, uid_t uid)`: the peer credential check of plan 64 §4.
+  - The policy is an opaque object with setters: the pinned network, the field `service`, the chain, the mode (`unix`
+    or `tcp`), the permitted prefixes, the peer descriptor (`_policy_set_peer_fd`: the library calls `getpeername`
+    and unmaps an IPv4-mapped address). No struct layout in the ABI.
+  - The identity is C memory (not a `cgo.Handle`), read-only, with accessors; strings end with NUL and live until
+    `magrathea_serviceid_identity_free`; the groups by count and index. Error texts are static.
+  - Each export has `recover`: a panic gives `MAGRATHEA_SERVICEID_ERR_INTERNAL`, not the end of the backend.
+  - Thread-safe. The replay cache of §5 is the only state, inside the policy object.
+- **The Go runtime in the process** (measured by the review): the load starts about 6 threads and installs handlers
+  for SIGSEGV, SIGBUS, SIGFPE, SIGPIPE and SIGURG. A child after `fork()` without `exec` hangs. `dlclose` does not
+  unload. A fatal error of Go ends the process. The rule: never load the library in a process that later forks
+  workers (gunicorn `--preload`, uwsgi, PHP-FPM); use the sidecar there. A small C part with `pthread_atfork` returns
+  `MAGRATHEA_SERVICEID_ERR_FORKED` before a call enters Go in a forked child (not a parser; ADR-0098 item 4 holds). A
+  later signal handler of the host needs `SA_ONSTACK` and must chain. The runtime reads `GODEBUG`, `GOGC` and
+  `GOMAXPROCS`.
+- **The ELF file:** `-Wl,-soname,libmagrathea-serviceid.so.0`, a version script (only `magrathea_serviceid_*`), no
+  RUNPATH, `-trimpath`, `-buildid=`, `--build-id=none`. Checks: no RUNPATH, no `/nix/store` string, the exports equal
+  the header, the highest `GLIBC_` version equals the stated baseline.
+- **The ABI rule:** an incompatible change changes the soname, also before 1.0. The policy object makes "add only"
+  cheap.
+- **Platforms (question 575):** Linux amd64 and arm64 with glibc in 0.54 (cross builds with `pkgsCross`). musl only
+  when a spike (`dlopen` from C and from Python in the VM test `pkg-alpine`) passes; else not in 0.54, and the sidecar
+  covers Alpine. armv7 and riscv64 have no library.
+- Examples in `doc/`: C and Python (`ctypes`; gunicorn with the sidecar, not `--preload`). The tests run both.
 
-- A reader of version 0 (0.52, 0.53) skips `0xE1` and reads `0xE0`: on a TCP backend it gets the identity without a
-  proof. The documentation says: a Kubernetes backend must verify `0xE1`, or must use the sidecar.
-- The proxy computes the identity of each open connection again after a new configuration, and closes a connection
-  whose identity changed (plan 64 §6, question 540). The sidecar closes its connection to the backend when the proxy
-  closes the connection to the sidecar.
-- Without the option `identity`, the proxy sends the header of plan 59 §5 without TLVs, as now.
+## 10. The build and the release (ADR-0098)
 
-## 7. Envoy Gateway (question 572)
+- A separate derivation with a pinned C toolchain of nixpkgs. A check builds it two times in two build directories
+  and compares the results.
+- The release: one tarball for each target, `libmagrathea-serviceid-<version>-linux-<arch>-gnu.tar.gz` (the library,
+  the header, the pkg-config file, the licenses), and its SBOM (the toolchain as a tool; crt and libgcc in the
+  notices). `dist_rule` requires them; `release-tool-rules` gets the new counts and a negative case.
+- The packages: Debian `libmagrathea-serviceid0` and `libmagrathea-serviceid-dev` (`/usr/lib/<triplet>`, `Multi-Arch:
+  same`, `shlibs`, the `ldconfig` trigger); rpm `libmagrathea-serviceid` and `-devel` (`/usr/lib64`, an explicit
+  `Provides: libmagrathea-serviceid.so.0()(64bit)`); Alpine only with musl. An own file of the package definitions.
+- The check `cgo-only-in-the-library` runs on the release build: it unpacks each archive, package and image; each Go
+  binary has `CGO_ENABLED=0` in `go version -m` (each OS); a Linux binary also has no `PT_INTERP` and no `DT_NEEDED`;
+  an allow list has the library and the Android AAR; a list of the expected files.
+- The cgo package has its own lint and test run (the devshell sets `CGO_ENABLED=0`).
 
-- Step (f) is a spike: can the pinned Envoy Gateway of the VM test `k8s-https` read the TLVs `0xE0` and `0xE1` of
-  a listener with the PROXY protocol, verify the signature (for example with an external authorization service that
-  uses the library of §8), and give the identity to an HTTP backend in a request header?
-- When the spike works: a recipe in `doc/admin/kubernetes.md` and an assertion in a VM test. When it does not work:
-  the documentation names the limit (the identity ends at the gateway), and the result goes into IDEA-0053.
-- Envoy must remove each request header of the same name that the client sent. The recipe and the test check it.
+## 11. Limits
 
-## 8. The C ABI library (questions 570, 575; ADR-0098)
+- The identity is as strong as the proxy, the cluster and the pod network (§5): a person who can make a pod with the
+  ServiceAccount of the proxy enrolls as the proxy (plan 56 §9.3) and signs each identity for its publication; a pod
+  on the path can change the stream after the header.
+- A revoked proxy stays valid for a backend until its certificate ends (§5).
+- The cluster learns the audience (the logins and devices of the callers that the rules admit), not only the callers.
+- The signed header proves to a third party that a login used a Service at a time.
+- The library puts the Go runtime into the process of the backend (§9).
+- After a restart of the proxy, the identity is `unknown` until the first agreed configuration (§4).
 
-- `libmagrathea-serviceid.so.0`, from the Go code of `pkg/serviceid` and of the statement of question 573, built with
-  `-buildmode=c-shared`. Only this library uses cgo (ADR-0098). `magrathea`, `magrathea-agent` and the other builds
-  stay without cgo.
-- The API (version 0, no promise before 1.0; `magrathea_serviceid_abi_version()` returns it):
-  - `magrathea_serviceid_read(const uint8_t *buf, size_t len, const magrathea_serviceid_policy *policy,
-    magrathea_serviceid_identity **out)`: reads a header from a buffer, checks `0xE0`, and for a TCP policy also
-    `0xE1` (§4). It returns the number of header bytes, or an error code.
-  - `magrathea_serviceid_check_peer(int fd, uid_t uid)`: the peer credential check of plan 64 §4 for a unix socket.
-  - `magrathea_serviceid_identity_free(magrathea_serviceid_identity *)`; accessors for the fields; an error text for
-    each code.
-  - The policy has the pinned network, the pinned publication or service, the mode (`unix` or `tcp`), and the
-    address of the remote end (for the check of `src`).
-- The library does not read from a socket, does not start threads and keeps no state between calls. The caller owns
-  the buffer; the library owns `*out` until `free`.
-- The names have the prefix `magrathea_serviceid_`. The embedded SDK (IDEA-0057 variant E) can later use the prefix
-  `magrathea_` with other names.
-- **The Go runtime in the process.** A `c-shared` library starts the Go runtime in the process of the backend: its
-  threads and signal handlers. It is not safe to use it in a child after `fork()` without `exec` (a prefork server).
-  `dlclose` does not unload it. The documentation says it, and gives the rule: load the library in each worker after
-  the fork, or use the sidecar (§5).
-- The header `magrathea-serviceid.h` and a pkg-config file. The packages deb, rpm and apk get a library package
-  `libmagrathea-serviceid0` and a package with the header (question 575).
-- Examples in `doc/`: a backend in C and one in Python (`ctypes`). The tests run both.
+## 12. Documentation and security (plan 39)
 
-### Question 575: the platforms of the library (open)
-
-- Recommendation: Linux amd64 and arm64 (glibc and musl) in 0.54. Services exist only on Linux (plan 61), and a
-  Kubernetes backend is a Linux container. A `.dylib` needs the signature of Apple (IDEA-0048); a `.dll` needs a C
-  toolchain for Windows in the build.
-
-## 9. The build and the release (ADR-0098)
-
-- A separate derivation `libmagrathea-serviceid` with a pinned C toolchain of nixpkgs (gcc for glibc, the musl
-  toolchain for musl), `-trimpath`, and the flags of a reproducible build. A check builds it two times and compares the
-  results.
-- The release has the libraries and the header in `dist/<tag>/`, in `SHA256SUMS` with the minisign signature, and in
-  the package repositories. The SBOM and the license notices include the C runtime of the toolchain.
-- The check `release-tool-rules` includes the new files. A check `cgo-only-in-the-library` fails when another output
-  of the flake links with libc (it reads the ELF header: no `PT_INTERP`, no `DT_NEEDED`).
-
-## 10. Limits
-
-- The identity is as strong as the proxy and the cluster: a person who can make a pod with the ServiceAccount of the
-  proxy enrolls as the proxy (plan 56 §9.3) and can sign each identity to the backends of its publication.
-- A revoked proxy stays valid for a backend until its statement ends (question 573).
-- The backend learns the device names and logins of its callers.
-- A reader of version 0 on a TCP backend gets the identity without a proof (§6).
-- The library puts the Go runtime into the process of the backend (§8).
-
-## 11. Security (plan 39)
+- `doc/admin/service-identity.md` has the concept, the format (`0xE0` with `v` 1 and 2, `0xE1`), the callers, the
+  confirmation, the close and the limits once. `doc/admin/kubernetes.md` has a decision table (the sidecar is the
+  default; `pkg/serviceid` for Go; the library for one process in C, Python or Rust; HTTP behind Envoy Gateway: the
+  recipe or the limit), the commands, the order and the pod example. `doc/admin/services.md` keeps the commands of a
+  device.
+- Statements that become wrong with step (c): `doc/admin/service-identity.md` ("the header has no signature"),
+  `doc/admin/kubernetes.md` (the address is not a control; the backend does not see the device or the user), plan 59
+  §5, plan 56 §11.2, the item of `doc/admin/services.md` "a backend on a TCP port gets no identity" (true for a
+  device only: say it).
+- The end user: `doc/privacy.md` and `doc/user/` get one sentence: a service can get the login and the device name;
+  the generated consent documents (`doc/admin/consent.md`) name the Kubernetes publications too.
 
 | Attacker | Result |
 |----------|--------|
 | A3 (a user with a device) | as plan 64 §10: the certificate of the tunnel confirms the entry |
-| A6 (one false server node) | as plan 64 §10: the table only removes rights |
-| A11 (a compromised cluster) | a pod without the ServiceAccount of the proxy can not sign; a pod that saw a header can not use it again (§4); a node can send with the address of the proxy pod, within 30 seconds of a header that it saw; a person who can make a pod of the proxy can sign each identity for its publication; the cluster can not turn the option on (§3) |
-| a pod next to the backend | can not write a valid identity: no signature key; it can not connect to the unix socket of the sidecar without the shared volume |
+| A6 (one false server node) | as plan 64 §10: the table only removes rights; it can issue a statement only with the voter-signed entitlement of the proxy (§5) |
+| A11 (a compromised cluster) | can not turn the identity on (§4); a pod without the key of the proxy can not sign; a pod that is not on the path can not use a header again (`src`, the time); a node or a pod on the path can change the stream after the header; a person who can make a pod of the proxy signs each identity for its publication |
+| a compromised container in the backend pod | can take the connections of the sidecar when it mounts the volume; the pod example has only two mounts |
+| a compromised backend replica | gets headers and can not use them at another backend (`src`) |
+| a person who writes the configuration of the verifier | can change the pin: the configuration of the backend is part of the backend |
 
-The rows go into plan 39 with step (g).
+The rows go into plan 39 with step (h).
 
-## 12. Steps (release 0.54)
+## 13. The design review (2026-12-25)
 
-- [ ] (a) The security review of the design (a Fable agent, as plan 64 §11); the decisions of questions 573 to 575;
-  ADR-0097 Accepted.
-- [ ] (b) The state and the compiler: the option `identity` of a publication, the gate `k8s/identity`, the rows in
-  the configuration of the proxy; the frontends of the option (CLI, web GUI, TUI; MCP reads it).
-- [ ] (c) The proxy: the shared package of the table, `Caller` and `Recheck` in the Kubernetes proxy, the TLVs
-  `0xE0` and `0xE1`, the statement of question 573 (the signer and the enrollment).
-- [ ] (d) `pkg/serviceid`: the reader of `0xE1` with the policy for TCP; the fuzz target covers `0xE1`; the format page.
-- [ ] (e) The sidecar `magrathea-serviceid` (§5).
-- [ ] (f) The spike for Envoy Gateway (§7), then the recipe or the limit.
-- [ ] (g) The C ABI library (§8), the build and the release (§9), the examples, a fuzz target and a C test with
-  AddressSanitizer across the boundary.
-- [ ] (h) The VM test: the test `k8s-services` (or a new test) gets a backend that verifies the signed identity with
-  the library, a backend behind the sidecar, a pod that writes a false header and is refused, a header that is used
-  again and is refused, a group change that closes the connection; the documentation (`doc/admin/kubernetes.md`,
-  `doc/admin/service-identity.md`, the statements of plan 59 §5 and of plan 56 §9 that change); plan 39.
+Five Fable agents reviewed commit e390935e: trust (D-T01 to D-T09), integration (D-I01 to D-I08), the C ABI and the
+build (D-A01 to D-A09), usability (U-01 to U-15) and consistency (C-01 to C-12). The agent checked the claims of
+D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `.cache/design-review-66/` (not in git).
+
+| Findings | Correction |
+|----------|------------|
+| D-I01, C-01, U-01 (high): the option had no home; a publication is the request of the operator | the permission in the namespace entry, the request by annotation (§4; question 576) |
+| D-I02, C-02, U-12 (high): the cluster widens the audience; the old review text | one definition of the callers, one review text with the groups of the entry (§4) |
+| D-T02, D-T03, D-I06, C-05 (medium): no single CA; the statement ends at the first renewal; the CA key in a second format | a statement of the node key with each certificate, under the guard; the network pin and the manifest chain (§5; question 573) |
+| D-T01 (medium): ambiguous signed bytes; the addresses of the caller not signed | signed JSON bytes on the wire with hashes; `sign.Message`; parsed addresses (§5) |
+| D-T08, U-04 (medium, low): a reader of version 0 takes `0xE0` without a proof | `v` 2 from the proxy; the probe (§5, §7) |
+| D-T04 (medium): the signature proves the header, not the stream | the limit and the requirements of the pod network (§5, §11) |
+| D-T05, D-T06 (medium, low): NAT; a nonce without a cache; the time window | a prefix list with a replay cache, no off switch; no nonce; 30 seconds both ways (§5; question 574) |
+| D-T07, D-A08, U-07, C-07 (medium): the sidecar uid and socket; under-specified | the supervisor of plan 64 in the pod; a fixed uid, the listener check, the pod rules (§6) |
+| D-I03, C-04 (low, medium): no capability report; the capability name | a status report of the proxy; `device/service-identity-signed` (§4) |
+| D-I04, U-02, C-06 (medium, high): the states without rows; the annotation | the two keys; `unknown` until the first configuration; a third mode of the forwarder (§4) |
+| D-I05 (medium): the rows in the Secret; large audiences | no persistence of the rows; a limit of 2000 (§4) |
+| D-I07, C-03 (low, medium): the field `service`; the shared code | the device name of the proxy; `internal/overlayproxy` (§4) |
+| D-A01 (medium): the Envoy recipe moves the identity one hop | the conditions of a recipe (§8) |
+| D-A02, U-08 (medium): wrong statements about the Go runtime; fork | the measured facts, the rule, `ERR_FORKED` (§9) |
+| D-A03, U-10 (medium): the API does not fail closed | status codes, `NEED_MORE`, an opaque policy, `accept`, `recover` (§9) |
+| D-A04 to D-A07 (medium, low): the release tool, the cgo check, the ELF file, the ABI rule | §9, §10 |
+| U-03, U-05, U-09, U-11 (high, medium): no effective state; no source of the pins; no reason codes; no local test | §4, §6, §7 |
+| C-08 (medium): one topic, one page | §12 |
+| C-09, C-10, C-11 (medium, low): the relation to ADR-0095, ADR-0004, ADR-0005; the idea flags | the status line; `adr/README.md`; IDEA-0048, IDEA-0055 |
+| D-I08, C-12, U-13 to U-15, D-A09 (info, low): the steps, the names, the tests | §14 |
+
+## 14. Steps (release 0.54; the owner plans more before step b)
+
+- [x] (a) The design review (§13); questions 573 to 576 decided. ADR-0097 is Accepted after the owner ends the
+  planning.
+- [ ] (b) The state and the compiler: the field `identity` of the namespace entry (a migration, the frozen schema), the
+  gate `k8s/identity`, the review text, the rows in the bundle of the proxy, the limit; the frontends (CLI, web GUI,
+  TUI; MCP reads and proposes), the network document, the audit event.
+- [ ] (c1) The table in `internal/overlayproxy`, the third mode of the forwarder, the status report and the capability
+  of the proxy, the operator conditions.
+- [ ] (c2) The statement `serviceid-key` (the signer, the guard, the issue log, the enrollment and the renewal), the
+  chain in the ConfigMap.
+- [ ] (d) The format and the reader first: `0xE0` with `v` 2, `0xE1`, the verifier package; the fuzz target covers
+  `0xE1`; the format page. (The order: (d) before the writer of (c1).)
+- [ ] (e) The sidecar, the probe and the test header (§6, §7).
+- [ ] (f) The spike for Envoy Gateway (§8), then the recipe or the limit.
+- [ ] (g) The C ABI library (§9), the build and the release (§10), the examples; the musl spike; a C test with
+  AddressSanitizer (a header cut at each length, NULL, `len` 0, 16 threads, the fork case, Python `ctypes`).
+- [ ] (h) The VM test: a backend with the library, a backend behind the sidecar, a pod that writes a false header, a
+  header used again, a group change that closes the connection, the address that the backend sees, the probe; the
+  upgrade test with a mixed version; the documentation of §12; plan 39; the follow-ups of plans 15, 23, 43 and 55.
 - [ ] (i) A security round before the tag, then the full check and the status.

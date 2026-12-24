@@ -7,8 +7,8 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [ADR-0002](0002-design-priorities.md) | Design priorities | Accepted |
 | [ADR-0003](0003-asd-ste100-for-documentation.md) | ASD-STE100 for documentation | Accepted |
-| [ADR-0004](0004-go-as-the-implementation-language.md) | Go as the implementation language | Accepted |
-| [ADR-0005](0005-nix-flakes-as-the-build-tool.md) | Nix flakes as the build tool | Accepted |
+| [ADR-0004](0004-go-as-the-implementation-language.md) | Go as the implementation language | Accepted (amended by ADR-0098) |
+| [ADR-0005](0005-nix-flakes-as-the-build-tool.md) | Nix flakes as the build tool | Accepted (amended by ADR-0098) |
 | [ADR-0006](0006-one-nebula-ca-for-each-magrathea-node.md) | One Nebula CA for each Magrathea node | Accepted |
 | [ADR-0007](0007-bootstrap-and-operational-certificates-with-an-outage-budget.md) | Bootstrap and operational certificates with an outage budget | Accepted |
 | [ADR-0008](0008-storage-hashicorp-raft-with-a-sqlite-state-machine.md) | Storage: hashicorp/raft with a SQLite state machine | Accepted |

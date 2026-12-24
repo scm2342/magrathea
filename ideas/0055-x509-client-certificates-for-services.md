@@ -7,7 +7,8 @@
   can write), ADR-0085 and ADR-0093 (make it easier: a publication is the
   object that gets a CA), ADR-0091 (no change: HTTPS,
   the server certificates, stay outside Magrathea), ADR-0092 (no change: a client CA is not a root that a device
-  trusts; the agent installs no root), ADR-0026 (makes it more difficult: "Magrathea is not an identity provider"
+  trusts; the agent installs no root), ADR-0097 (no change: plan 66 does not select part 2; the signed TLV is the
+  proof of the proxy), ADR-0026 (makes it more difficult: "Magrathea is not an identity provider"
   is a non-goal of plan 01; this idea needs a new decision about that sentence)
 
 ## Idea
