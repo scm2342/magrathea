@@ -502,6 +502,30 @@
               diff -r ${../gen} gen || { echo "gen/ is not up to date: run gen-proto"; exit 1; }
               touch $out
             '';
+        # The vendor directory of the build has the patched Nebula. It is a fixed-output derivation: when a patch
+        # changes and vendorHash stays, a store that has the old output uses it without a build, and the binaries do
+        # not have the patch (v0.53.0 did not have the patch 0002). Each file of the vendored Nebula must be equal to
+        # the file of the patched source; else run update-vendor-hash.
+        vendor-nebula-patched =
+          let
+            m = config.packages.magrathea;
+          in
+          pkgs.runCommand "magrathea-vendor-nebula-patched" { } ''
+            vendored=${m.goModules}/github.com/slackhq/nebula
+            test -d "$vendored"
+            n=0
+            while IFS= read -r f; do
+              n=$((n + 1))
+              if ! cmp -s "$vendored/$f" "${config.packages.nebula.src}/$f"; then
+                diff -u "${config.packages.nebula.src}/$f" "$vendored/$f" | head -n 20 || true
+                echo "the vendored Nebula differs from the patched source in $f: run update-vendor-hash"
+                exit 1
+              fi
+            done < <(cd "$vendored" && find . -type f -name '*.go')
+            test "$n" -gt 0
+            echo "vendored Nebula: $n files equal to the patched source"
+            touch $out
+          '';
         # The patches of Nebula (third_party/patches/nebula, ADR-0040) apply to the pinned release, and their tests and
         # the firewall tests of Nebula pass.
         nebula-patches = config.packages.nebula.overrideAttrs {

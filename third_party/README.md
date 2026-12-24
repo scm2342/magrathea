@@ -40,6 +40,11 @@ release. The tests must compile there, and for each patch at least one of its te
 a patch guard behavior that must not change, and pass on upstream too). When a new Nebula release fixes the bug,
 each test of the patch passes, and this check fails with the name of the patch: remove the patch.
 
+The check `vendor-nebula-patched` compares each Go file of the vendored Nebula (the vendor directory of the build)
+with the patched source. The vendor directory is a fixed-output derivation: when a patch changes and `vendorHash`
+stays, a store that has the old output uses it, and the binaries do not have the change. Then run
+`update-vendor-hash`.
+
 ## Change a patch, or upgrade Nebula
 
 1. Copy the upstream release into a writable directory: `cp -r $(nix build --print-out-paths .#nebula.upstream) x`
