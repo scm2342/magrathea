@@ -97,6 +97,8 @@ sudo magrathea reports service off               # on the host: the device sends
   group.
 - `magrathea reports service on|off` works only on a service device. On a device of a user, `off` is refused: there,
   `magrathea reports grant withdraw` withdraws the grant, with a question.
+- The minimal build `magrathea-agent` (Alpine) has no `magrathea reports`. A service device with this build gives no
+  local consent and sends no reports; install the full build `magrathea` on its host for the reports.
 - The web GUI has the form "The reports of a service device" on the page "Reports" (only owners).
 
 ## The reports

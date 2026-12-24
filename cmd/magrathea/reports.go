@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // magrathea reports (release 0.53, plan 65 §3, §7): the reporting grant of this device. The agent accepts it for the

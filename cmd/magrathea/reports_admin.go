@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 package main
 
 // magrathea admin reports (release 0.53, plan 65 §4): the statistics of the reports and the identified values of
