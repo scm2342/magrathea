@@ -126,7 +126,7 @@ in
             assert "Debug session: on until" in out and "logs, network, state" in out, out
             listing = alice("admin -yes debug list")
             show("debug list", listing)
-            assert listing.startswith("box ") and "logs,network,state" in listing, listing
+            assert listing.splitlines()[1].startswith("box ") and "logs,network,state" in listing, listing  # line 0: the header
             state = alice("admin -yes debug state box")
             show("debug state", state)
             assert '"config_version"' in state and '"device_name": "box"' in state, state
