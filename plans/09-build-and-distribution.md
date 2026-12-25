@@ -5,7 +5,9 @@
 - **Nix is the build tool.** One `nix build` command makes each artifact. CI uses the same commands as the
   developer.
 - **The artifacts are static.** Magrathea uses `CGO_ENABLED=0`. Thus, the binary does not use `/nix/store` at
-  runtime. Nix builds the binary one time. Then Nix puts the same binary into all package formats.
+  runtime. Nix builds the binary one time. Then Nix puts the same binary into all package formats. The exceptions
+  with cgo are the C ABI library `libmagrathea-serviceid` (ADR-0098, plan 66 §10; the check
+  `cgo-only-in-the-library`) and the Android core.
 - **One binary for each platform.** The binary contains `server`, `agent`, `nebula`, `tui`, `join` and `admin`.
   Refer to [04-language-decision.md](04-language-decision.md).
 - **Native tools only when necessary.** The Android build uses Gradle. The iOS build uses Xcode. Nix supplies
@@ -85,6 +87,8 @@ cross-sqlite):
   `modernc.org/sqlite` does not support them. These hosts can be agents, gateways and lighthouses, but not
   Magrathea nodes.
 - Android uses gomobile with cgo (Phase 5).
+- The C ABI library `libmagrathea-serviceid.so.0` uses cgo with the C toolchain of the pinned nixpkgs (ADR-0098): Linux
+  amd64 and arm64 with glibc, the arm64 build with the cross compiler of `pkgsCross` (plan 66 §10).
 
 ## Formats
 

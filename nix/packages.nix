@@ -86,6 +86,25 @@
               mainProgram = "magrathea-serviceid";
             };
           });
+      # Plan 66 §9, ADR-0098: the C ABI library with the C compiler cc for goarch (nix/serviceid-lib.nix). The Go of the
+      # library has no patches of nixpkgs that put paths of /nix/store into the standard library.
+      serviceidLibWith =
+        cc: goarch:
+        {
+          version ? "${pkgs.lib.fileContents ../VERSION}-dev",
+          workDir ? "source",
+        }:
+        pkgs.callPackage ./serviceid-lib.nix {
+          inherit (config.packages) magrathea;
+          buildGoModule = pkgs.buildGoModule.override {
+            go = pkgs.goMagrathea.overrideAttrs (old: {
+              patches = pkgs.lib.filter (
+                p: !pkgs.lib.any (n: pkgs.lib.hasInfix n (toString p)) [ "iana-etc" "mailcap" "tzdata" ]
+              ) old.patches;
+            });
+          };
+          inherit cc goarch version workDir;
+        };
       # The arguments of the images (refer to packages.edge-image).
       edgeImage = {
         name = "magrathea-edge";
@@ -145,25 +164,32 @@
             in
             (if native then pkgs else cross).stdenv.cc;
         in
-        pkgs.lib.genAttrs [ "amd64" "arm64" ] (
-          goarch:
-          {
-            version ? "${pkgs.lib.fileContents ../VERSION}-dev",
-            workDir ? "source",
-          }:
-          pkgs.callPackage ./serviceid-lib.nix {
-            inherit (config.packages) magrathea;
-            buildGoModule = pkgs.buildGoModule.override {
-              go = pkgs.goMagrathea.overrideAttrs (old: {
-                patches = pkgs.lib.filter (
-                  p: !pkgs.lib.any (n: pkgs.lib.hasInfix n (toString p)) [ "iana-etc" "mailcap" "tzdata" ]
-                ) old.patches;
-              });
-            };
-            cc = ccOf goarch;
-            inherit goarch version workDir;
-          }
-        );
+        pkgs.lib.genAttrs [ "amd64" "arm64" ] (goarch: serviceidLibWith (ccOf goarch) goarch);
+      # The deb and rpm packages of the library of this system (a development build: "~dev").
+      legacyPackages.serviceidPackages =
+        let
+          l = config.packages.libmagrathea-serviceid;
+          v = pkgs.lib.fileContents ../VERSION;
+        in
+        pkgs.symlinkJoin {
+          name = "libmagrathea-serviceid-packages-${v}";
+          paths =
+            pkgs.lib.concatMap
+              (
+                format:
+                map (
+                  kind:
+                  pkgs.callPackage ./serviceid-pkg.nix {
+                    inherit format kind;
+                    serviceidLib = l;
+                    version = "${v}~dev";
+                    libVersion = "${v}-dev";
+                    glibc = l.glibcBaseline;
+                  }
+                ) [ "lib" "dev" ]
+              )
+              [ "deb" "rpm" ];
+        };
       packages.libmagrathea-serviceid =
         config.legacyPackages.serviceidLib.${if pkgs.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}
           { };
@@ -171,6 +197,8 @@
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;
         linuxpkg = args: pkgs.callPackage ./linuxpkg.nix args;
+        inherit (config.legacyPackages) serviceidLib;
+        serviceidPkg = args: pkgs.callPackage ./serviceid-pkg.nix args;
         wintun = pkgs.callPackage ./windows/wintun.nix { };
         # The date of the commit (the tag in release sign): the release in the AppStream metadata.
         date =

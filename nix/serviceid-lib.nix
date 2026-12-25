@@ -56,6 +56,8 @@ in
       ln -s libmagrathea-serviceid.so.0 $out/lib/libmagrathea-serviceid.so
       install -D -m 0644 cmd/libmagrathea-serviceid/magrathea_serviceid.h $out/include/magrathea_serviceid.h
       install -D -m 0644 cmd/libmagrathea-serviceid/libmagrathea-serviceid.pc.in $out/share/libmagrathea-serviceid.pc.in
+      # The notices: the Go modules (internal/notices) and the C runtime of the toolchain.
+      cat internal/notices/notices.txt cmd/libmagrathea-serviceid/c-runtime-notices.txt > $out/share/THIRD_PARTY_NOTICES
       runHook postInstall
     '';
     # The fixup of Nix must not change the file (patchelf, strip of another binutils): the build gives it as it is.
@@ -64,6 +66,10 @@ in
     postInstall = "";
     passthru = (old.passthru or { }) // {
       inherit goarch;
+      # The highest GLIBC_ version of the library (the check serviceid-lib; the packages and the documentation).
+      glibcBaseline = "2.34";
+      # The C toolchain (the SBOM of the release).
+      gccVersion = cc.cc.version;
     };
     meta = removeAttrs old.meta [ "mainProgram" ] // {
       description = "The C ABI library of Magrathea: read and verify the identity of the caller";

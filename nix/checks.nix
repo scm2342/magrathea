@@ -982,6 +982,16 @@
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             rm d/magrathea-[0-9]*-windows-arm64.zip
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no Windows zip"; exit 1; fi
+            # Plan 66 §10: the tarballs, the SBOM and the packages of the C ABI library.
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/libmagrathea-serviceid-*-linux-arm64-gnu.tar.gz
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no tarball of the C library"; exit 1; fi
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/libmagrathea-serviceid-dev_*_amd64.deb
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no package of the C library"; exit 1; fi
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/libmagrathea-serviceid-*.cdx.json
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no SBOM of the C library"; exit 1; fi
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             sed -i '/windows-amd64[.]zip$/d' d/SHA256SUMS
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted a zip without checksum"; exit 1; fi

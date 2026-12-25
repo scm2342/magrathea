@@ -103,8 +103,15 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
      OpenBSD and FreeBSD (`openbsd` and `freebsd` instead of `darwin`; plan 57); the tool stops when one is missing.
      Windows (plan 52 step j): the zips `magrathea-<VERSION>-windows-amd64.zip` and `…-arm64.zip` (`magrathea.exe`,
      `wintun.dll` of its authors with its license, the documentation) and `magrathea-<VERSION>-windows.cdx.json`.
+   - The C ABI library (plan 66 §10, ADR-0098): the tarballs `libmagrathea-serviceid-<VERSION>-linux-<arch>-gnu.tar.gz`
+     (amd64 and arm64), the SBOM `libmagrathea-serviceid-<VERSION>.cdx.json`, and the packages
+     `libmagrathea-serviceid0` and `libmagrathea-serviceid-dev` (deb), `libmagrathea-serviceid` and
+     `libmagrathea-serviceid-devel` (rpm) for amd64 and arm64 (8 files; 32 packages in all). The tool stops when one is
+     missing. The check `cgo-only-in-the-library` unpacks each file of the release build and the images: only the
+     library has cgo.
    - The result is in `dist/<tag>/`: the tarballs, the zips, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
-     `magrathea-agent-<VERSION>.cdx.json`, the two of macOS, OpenBSD and FreeBSD each, and the one of Windows), the
+     `magrathea-agent-<VERSION>.cdx.json`, the two of macOS, OpenBSD and FreeBSD each, the one of Windows, and the one
+     of the C library), the
      images and the digests of their OCI layouts for ghcr.io (`magrathea-edge-image-<VERSION>.digest`, question 455;
      `magrathea-k8s-image-<VERSION>.digest`), `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for each
      file.

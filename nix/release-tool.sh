@@ -189,8 +189,8 @@ notes_rule() {
 # each tarball of the full build has its tarball of the minimal build magrathea-agent, and both builds have their
 # SBOM, and both have the tarballs and SBOMs of macOS (plan 51), OpenBSD and FreeBSD (plan 57) for amd64 and arm64.
 # Plan 42 step e: the packages (§2.1: deb and rpm of both builds, apk of the minimal build, for amd64, arm64,
-# armv7 and riscv64; release 0.37: deb and rpm of magrathea-server and magrathea-edge, for all architectures), and
-# SHA256SUMS lists each file.
+# armv7 and riscv64; release 0.37: deb and rpm of magrathea-server and magrathea-edge, for all architectures), the C
+# ABI library (plan 66 §10: two tarballs, an SBOM, four packages for amd64 and arm64), and SHA256SUMS lists each file.
 dist_rule() {
   local d=$1 v=$2 f a b ext want n
   for f in "$d"/magrathea-"$v"-linux-*.tar.gz; do
@@ -214,7 +214,18 @@ dist_rule() {
   for a in amd64 arm64; do
     [ -f "$d/magrathea-$v-windows-$a.zip" ] || die "the release has no zip magrathea-$v-windows-$a.zip"
   done
-  for want in deb:10 rpm:10 apk:4; do
+  # Plan 66 §10 (ADR-0098): the C ABI library for Linux with glibc, amd64 and arm64: its tarballs, its SBOM, and
+  # its packages (deb libmagrathea-serviceid0 and libmagrathea-serviceid-dev, rpm libmagrathea-serviceid and
+  # libmagrathea-serviceid-devel).
+  [ -f "$d/libmagrathea-serviceid-$v.cdx.json" ] || die "the release has no SBOM libmagrathea-serviceid-$v.cdx.json"
+  for a in amd64 arm64; do
+    [ -f "$d/libmagrathea-serviceid-$v-linux-$a-gnu.tar.gz" ] ||
+      die "the release has no tarball libmagrathea-serviceid-$v-linux-$a-gnu.tar.gz"
+    for f in "libmagrathea-serviceid0_${v}_$a.deb" "libmagrathea-serviceid-dev_${v}_$a.deb"; do
+      [ -f "$d/$f" ] || die "the release has no package $f"
+    done
+  done
+  for want in deb:14 rpm:14 apk:4; do
     ext=${want%%:*}
     n=$(find "$d" -maxdepth 1 -name "*.$ext" | wc -l)
     [ "$n" -eq "${want#*:}" ] || die "the release has $n packages *.$ext, not ${want#*:} (plan 42 §2.1)"

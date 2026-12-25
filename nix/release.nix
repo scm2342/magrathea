@@ -17,6 +17,10 @@
   # nix/linuxpkg.nix (callPackage) and the date of the release commit (YYYY-MM-DD, the AppStream metadata).
   linuxpkg,
   date,
+  # Plan 66 §10, ADR-0098: the C ABI library (legacyPackages.serviceidLib: an attribute for each architecture) and
+  # nix/serviceid-pkg.nix (callPackage) for its deb and rpm packages.
+  serviceidLib,
+  serviceidPkg,
 }:
 let
   # plans/09 stage 1. The mips family has no `magrathea server` (no SQLite, spike cross-sqlite).
@@ -157,6 +161,49 @@ let
       }
     ) [ "magrathea-server" "magrathea-edge" ]
   ) [ "deb" "rpm" ];
+  # Plan 66 §10 (ADR-0098): the C ABI library for Linux with glibc, amd64 and arm64: a tarball for each target (the
+  # library, the header, the pkg-config file for /usr/local, the documentation page, the licenses and the notices with
+  # the C runtime), one SBOM, and the deb and rpm packages (the library and its development package).
+  libTargets = [ "amd64" "arm64" ];
+  libOf = a: serviceidLib.${a} { inherit version; };
+  nameLib = a: "libmagrathea-serviceid-${version}-linux-${a}-gnu";
+  libTarball = a: let l = libOf a; n = nameLib a; in ''
+    d=work/${n}
+    mkdir -p $d/lib/pkgconfig $d/include
+    install -m 0755 ${l}/lib/libmagrathea-serviceid.so.0 $d/lib/libmagrathea-serviceid.so.0
+    ln -s libmagrathea-serviceid.so.0 $d/lib/libmagrathea-serviceid.so
+    install -m 0644 ${l}/include/magrathea_serviceid.h $d/include/magrathea_serviceid.h
+    sed -e 's|@PREFIX@|/usr/local|' -e 's|@LIBDIR@|''${prefix}/lib|' -e 's|@INCLUDEDIR@|''${prefix}/include|' \
+      -e 's|@VERSION@|${version}|' ${l}/share/libmagrathea-serviceid.pc.in > $d/lib/pkgconfig/libmagrathea-serviceid.pc
+    install -m 0644 ${../doc/admin/service-identity-library.md} $d/README.md
+    install -m 0644 ${../LICENSE-MIT} $d/LICENSE-MIT
+    install -m 0644 ${../LICENSE-APACHE} $d/LICENSE-APACHE
+    install -m 0644 ${l}/share/THIRD_PARTY_NOTICES $d/THIRD_PARTY_NOTICES
+    chmod 0644 $d/lib/pkgconfig/*.pc
+    tar -C work --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner -cf - ${n} | gzip -9n > $out/${n}.tar.gz
+  '';
+  libPackages = lib.concatMap (
+    a:
+    map
+      (
+        p:
+        serviceidPkg (
+          p
+          // {
+            serviceidLib = libOf a;
+            inherit version;
+            libVersion = version;
+            glibc = (libOf a).glibcBaseline;
+          }
+        )
+      )
+      [
+        { format = "deb"; kind = "lib"; }
+        { format = "deb"; kind = "dev"; }
+        { format = "rpm"; kind = "lib"; }
+        { format = "rpm"; kind = "dev"; }
+      ]
+  ) libTargets;
   name = t: "magrathea-${version}-linux-${t.name}";
   nameAgent = t: "magrathea-agent-${version}-linux-${t.name}";
   # The tarball of a build: the binary (always named magrathea: the units and magrathea install call it so), the
@@ -184,7 +231,9 @@ let
   tarball = tarballWith true;
   # sbomTo writes the SBOM of the binary bin to the file of the release.
   sbom = component: sbomTo component "${component}-${version}.cdx.json";
-  sbomTo = component: file: bin: ''
+  sbomTo = sbomWith 11;
+  # sbomWith checks that the SBOM has at least min modules (the library has only protobuf).
+  sbomWith = min: component: file: bin: ''
     go version -m ${bin} > buildinfo.txt
     goversion=$(head -n 1 buildinfo.txt | awk '{print $2}')
     # A line "=>" replaces the module of the line before it (the patched Nebula in third_party/, ADR-0040).
@@ -202,7 +251,7 @@ let
                + (if (.[3] // "") != "" then [{name: "go:replace", value: ("replaced by " + .[3])}] else [] end))}
              | if (.properties | length) == 0 then del(.properties) else . end ]}
       ' > $out/${file}
-    jq -e '.components | length > 10' $out/${file} > /dev/null
+    jq -e '.components | length >= ${toString min}' $out/${file} > /dev/null
   '';
 in
 runCommand "magrathea-release-${version}" {
@@ -243,12 +292,22 @@ runCommand "magrathea-release-${version}" {
       properties: [${lib.concatMapStringsSep ", " (t: ''{name: "sha256:dist/windows/wintun/bin/${t.name}/wintun.dll", value: ''$${t.name}}'') windowsTargets}]}]
   ' $f > sbom.tmp && mv sbom.tmp $f
   jq -e '.components | map(select(.name == "wintun")) | length == 1' $f > /dev/null
+  # Plan 66 §10: the tarballs of the C ABI library and its SBOM: the Go modules, and the C toolchain as a tool.
+  ${lib.concatMapStrings libTarball libTargets}
+  ${sbomWith 1 "libmagrathea-serviceid" "libmagrathea-serviceid-${version}.cdx.json"
+    "work/${nameLib (builtins.head libTargets)}/lib/libmagrathea-serviceid.so.0"}
+  f=$out/libmagrathea-serviceid-${version}.cdx.json
+  jq --arg gcc "${(libOf (builtins.head libTargets)).gccVersion}" '.metadata.component.type = "library"
+    | .metadata.tools.components += [{type: "application", name: "gcc", version: $gcc}]' $f > sbom.tmp && mv sbom.tmp $f
+  jq -e '.components | map(select(.name == "google.golang.org/protobuf")) | length == 1' $f > /dev/null
   ${lib.concatMapStrings (p: "cp ${p}/* $out/
-") linuxPackages}
+") (linuxPackages ++ libPackages)}
   chmod 0644 $out/*.deb $out/*.rpm $out/*.apk
   # Each target has its five packages (plan 42 §2.1; release sign checks the same).
   n=$(ls $out | grep -cE '[.](deb|rpm|apk)$')
-  # Five packages for each target, and the four packages of the roles (release 0.37: server and edge, deb and rpm).
-  [ "$n" -eq ${toString (5 * lib.length packageTargets + 4)} ] || { ls -l $out; echo "$n packages, not ${toString (5 * lib.length packageTargets + 4)}"; exit 1; }
+  # Five packages for each target, the four packages of the roles (release 0.37: server and edge, deb and rpm), and
+  # four packages of the C ABI library for each of its targets (plan 66 §10).
+  [ "$n" -eq ${toString (5 * lib.length packageTargets + 4 + 4 * lib.length libTargets)} ] ||
+    { ls -l $out; echo "$n packages, not ${toString (5 * lib.length packageTargets + 4 + 4 * lib.length libTargets)}"; exit 1; }
   (cd $out && sha256sum *.tar.gz *.zip *.cdx.json *.deb *.rpm *.apk > SHA256SUMS)
 ''

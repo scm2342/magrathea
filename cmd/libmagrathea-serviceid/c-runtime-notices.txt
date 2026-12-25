@@ -1,0 +1,14 @@
+
+====================================================================================================
+The C runtime in libmagrathea-serviceid.so.0
+
+The library contains the Go standard library and runtime and the Go modules above, and the small C part of the
+library (MIT OR Apache-2.0). The linker of the toolchain added these parts of the C runtime:
+
+- crtbeginS.o, crtendS.o and libgcc of GCC: the GNU General Public License version 3 with the GCC Runtime Library
+  Exception version 3.1 (https://www.gnu.org/licenses/gcc-exception-3.1.html). The exception permits the
+  distribution of the library under its own license.
+- crti.o, crtn.o and libc_nonshared.a of the GNU C Library: the GNU Lesser General Public License version 2.1 or
+  later, with the exception in these files that permits to link them into other programs without a limit.
+
+At run time, the library uses the GNU C Library of the system (libc.so.6). It does not contain it.
