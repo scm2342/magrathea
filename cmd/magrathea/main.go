@@ -79,15 +79,15 @@ func commands() *command {
 	root.usage = b.String()
 	root.subs = []*command{
 		leaf("nebula", func(fs *flag.FlagSet, _ cmdIO) func() int { return nebularun.Setup(fs, nebulaVersion) }),
-		{name: "join", setup: joinMain, args: argFile},
+		{name: "join", setup: joinMain, args: argFile, usage: joinUsage},
 		{name: "agent", setup: agentMain, values: logValues},
-		{name: "up", setup: upMain, args: argFile},
-		leaf("down", downMain),
+		{name: "up", setup: upMain, args: argFile, usage: upUsage},
+		{name: "down", setup: downMain, usage: downUsage},
 		leaf("service", serviceMain),
-		leaf("status", statusMain),
-		leaf("connect", switchMain(true)),
-		leaf("disconnect", switchMain(false)),
-		leaf("forget", forgetMain),
+		{name: "status", setup: statusMain, usage: statusUsage},
+		{name: "connect", setup: switchMain(true), usage: connectUsage},
+		{name: "disconnect", setup: switchMain(false), usage: disconnectUsage},
+		{name: "forget", setup: forgetMain, usage: forgetUsage},
 		{name: "hooks", setup: hooksMain, values: logValues},
 		gatewayCommand(),
 		wgbridgeCommand(),
@@ -95,8 +95,8 @@ func commands() *command {
 		exitCommand(),
 		tunnelCommand(),
 		settingsCommand(),
-		leaf("install", installMain),
-		leaf("uninstall", uninstallMain),
+		{name: "install", setup: installMain, usage: installUsage},
+		{name: "uninstall", setup: uninstallMain, usage: uninstallUsage},
 		leaf("version", func(_ *flag.FlagSet, x cmdIO) func() int {
 			return func() int { printVersion(x.stdout); return 0 }
 		}),
@@ -205,65 +205,67 @@ func fullUsage(w io.Writer) {
 magrathea <command> -h (or magrathea help <command>) shows the help of a command.
 
 This device (the commands that need the agent socket work in both modes: with systemd and with magrathea up):
-  status    the state of this device
-  connect   connect this device again after a disconnect (needs the agent socket)
+  status     the state of this device
+  connect    connect this device again after a disconnect (needs the agent socket)
   disconnect stop Nebula of this device until magrathea connect; the agent stays silent
-  exit      the exit node of this device: exit, exit use <name>|off|default (needs the agent socket)
-  settings  the client settings of this device: settings, settings set|reset|advanced (needs the agent socket)
-  tunnel    close a tunnel of this device: tunnel close <peer> | tunnel close -all (needs the agent socket)
-  debug     the debug mode of this device: debug on|off|status|grant (needs the agent socket)
-  consent   the documents of the network and the grants of this device: list, show, accept, withdraw
-  reports   the reporting grant of this device: what it sends, accept, withdraw (needs the agent socket); sent,
-            reads (who read the values of your devices), export
-  wireguard your WireGuard peers (a phone or a computer with the WireGuard app): list, add, config, renew, rekey, revoke
-  forget    leave the network: the device revokes itself, then the agent deletes its state
-  tray      the desktop app: a tray icon with a menu, notifications, the web GUI as its window
-  gui       the local web GUI in the browser (on localhost only): this device and all admin pages
-  tui       the terminal frontend: this device, and the daily administration (needs a terminal)
+  exit       the exit node of this device: exit, exit use <name>|off|default (needs the agent socket)
+  settings   the client settings of this device: settings, settings set|reset|advanced (needs the agent socket)
+  tunnel     close a tunnel of this device: tunnel close <peer> | tunnel close -all (needs the agent socket)
+  debug      the debug mode of this device: debug on|off|status|grant (needs the agent socket)
+  consent    the documents of the network and the grants of this device: list, show, accept, withdraw
+  reports    the reporting grant of this device: what it sends, accept, withdraw (needs the agent socket); sent,
+             reads (who read the values of your devices), export
+  wireguard  your WireGuard peers (a phone or a computer with the WireGuard app): list, add, config, renew, rekey,
+             revoke
+  forget     leave the network: the device revokes itself, then the agent deletes its state
+  tray       the desktop app: a tray icon with a menu, notifications, the web GUI as its window
+  gui        the local web GUI in the browser (on localhost only): this device and all admin pages
+  tui        the terminal frontend: this device, and the daily administration (needs a terminal)
 
 Join and run this device:
-  join      enroll this device with a join file, MGJ1 text or join link
-  up        sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
-  down      stop magrathea up
-  service   magrathea service: the agent and Nebula of a device without systemd (OpenRC on Alpine, launchd on macOS,
-            rc.d on OpenBSD and FreeBSD; root; on Windows the service Magrathea of LocalSystem)
-  install   sudo magrathea install [-server | -edge] [-without-polkit]: users, units and the commands magrathea-join,
-            magrathea-server-init, magrathea-server-join (systemd); on Windows: magrathea install in a terminal as
-            administrator, without flags (the two services)
-  uninstall sudo magrathea uninstall [-server | -edge] [-purge]: remove the installation (-purge: also the state, the users;
-            on Windows in a terminal as administrator)
-  agent     run the agent of this device
-  nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)
-  hooks     run the local hooks of the host admin (/etc/magrathea/hooks.d) at the events of the agent (root);
-            -print shows the event of the current state
-  gateway   the firewall of this host as a gateway or an exit node: gateway rules [-mode protect] | gateway check
-  wgbridge  run the WireGuard bridges of this host (the unit magrathea-wgbridge): wgbridge supervise
-  services  run the proxies of the services of this device (the unit magrathea-services): services supervise
+  join       enroll this device with a join file, MGJ1 text or join link
+  up         sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
+  down       stop magrathea up
+  service    magrathea service: the agent and Nebula of a device without systemd (OpenRC on Alpine, launchd on macOS,
+             rc.d on OpenBSD and FreeBSD; root; on Windows the service Magrathea of LocalSystem)
+  install    sudo magrathea install [-server | -edge] [-without-polkit]: users, units and the commands magrathea-join,
+             magrathea-server-init, magrathea-server-join (systemd); on Windows: magrathea install in a terminal as
+             administrator, without flags (the two services)
+  uninstall  sudo magrathea uninstall [-server | -edge] [-purge]: remove the installation (-purge: also the state, the
+             users; on Windows in a terminal as administrator)
+  agent      run the agent of this device
+  nebula     run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)
+  hooks      run the local hooks of the host admin (/etc/magrathea/hooks.d) at the events of the agent (root);
+             -print shows the event of the current state
+  gateway    the firewall of this host as a gateway or an exit node: gateway rules [-mode protect|managed] |
+             gateway check | gateway release
+  wgbridge   run the WireGuard bridges of this host (the unit magrathea-wgbridge): wgbridge supervise
+  services   run the proxies of the services of this device (the unit magrathea-services): services supervise
 
 Administration (with the key of this device and a login):
-  login     log in with password and TOTP (or -recovery, or -idp <name>)
-  logout    end the session of this user on this device
-  whoami    the user of the session, and its roles
+  login      log in with password and TOTP (or -recovery, or -idp <name>)
+  logout     end the session of this user on this device
+  whoami     the user of the session, and its roles
   credential setup|password|totp|recovery: set the own credentials
-  admin     the administration: tokens, users, devices, policy, routes, settings and more
-  change    list, show, approve and reject change sets; list and roll back revisions
-  config    the network configuration as a file: export, plan, propose, status, withdraw, manage
-  monitor   the telemetry of all server nodes: logs, traces, top, serve (Prometheus)
-  mcp       the MCP server for an AI tool through stdio (-local: only this device, without a login)
-  root      init|pub|sign: the offline root key on the machine of the admin (not on a server node)
+  admin      the administration: tokens, users, devices, policy, routes, settings and more
+  change     list, show, approve and reject change sets; list and roll back revisions
+  config     the network configuration as a file: export, plan, propose, status, withdraw, manage
+  monitor    the telemetry of all server nodes: logs, traces, top, serve (Prometheus)
+  mcp        the MCP server for an AI tool through stdio (-local: only this device, without a login)
+  root       init|pub|sign: the offline root key on the machine of the admin (not on a server node)
 
 Server nodes:
-  server    init|prepare-join|join|revoke-local|recover|rejoin|run: make a network, add a node, run the node
-  signer    the process with the keys of a server node: its socket for magrathea server run -signer-socket
-  edge      the public component of an organization (-config <file>): discovery, the relay to the nodes
-  k8s       operator|proxy -config <file>: the operator of a Kubernetes cluster, the proxy of a Service (in pods)
-  backup    backup verify -fingerprint <fingerprint> <file>: check a backup file of the network
+  server     init|prepare-join|join|revoke-local|recover|rejoin|run: make a network, add a node, run the node
+  signer     the process with the keys of a server node: its socket for magrathea server run -signer-socket
+  edge       the public component of an organization (-config <file>): discovery, the relay to the nodes
+  k8s        operator|proxy -config <file>: the operator of a Kubernetes cluster, the proxy of a Service (in pods)
+  backup     backup verify -fingerprint <fingerprint> <file>: check a backup file of the network
 
 Other:
-  docs      the user documentation: the pages, docs <page>, docs -out <dir> (Markdown files)
+  docs       the user documentation: the pages, docs <page>, docs -out <dir> (Markdown files)
   completion bash|zsh|fish: print the shell completion script (for example: source <(magrathea completion bash))
-  version   print the version (also magrathea -version)
-  licenses  print the licenses of the other software in this binary (the Go standard library and the Go modules)
-  help      help <command>: the help of a command
+  version    print the version (also magrathea -version)
+  licenses   print the licenses of the other software in this binary (the Go standard library and the Go modules)
+  help       help <command>: the help of a command
 `)
 }

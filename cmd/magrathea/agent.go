@@ -79,6 +79,9 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		"\"not joined\" (the agent makes the keys, encrypted with its credentials; magrathea-join uses it)")
 	agentOnly := fs.Bool("agent-only", false, "with -agent-socket: join only through the agent; fail when no agent "+
 		"answers in the mode \"not joined\" (the magrathea-join of the OpenRC service runs as root)")
+	// CLI-03 (plan 67 B20): the flags of the wrappers and the services are not in the help of a person.
+	hiddenFlags[fs] = map[string]bool{"join-fd": true, "agent-socket": true, "agent-only": true, "nebula-socket": true,
+		"nebula-socket-group": true}
 	return func() int {
 		if joinAgentDefault {
 			dirSet := false
@@ -90,9 +93,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return 2
 		}
 		if fs.NArg() > 1 || (*joinFD > 2 && fs.NArg() == 1) || (*request && (*idp != "" || *device || *web)) {
-			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] [-idp <name>] [-device] "+
-				"[-web] [-no-browser] [-request [-claim-name <text>] [-claim-email <text>]] "+
-				"[<join file | MGJ1 text | join link | domain[/network]> | -join-fd <n>] (no argument: read the join text from stdin)")
+			fmt.Fprint(stderr, joinUsageLine+"(no argument: read the join text from stdin)\n")
 			return 2
 		}
 		if *fingerprint != "" {

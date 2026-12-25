@@ -8,8 +8,10 @@ check each change again. On Android, the app is the frontend ([Android](user/and
 
 ## Command line
 
-- `magrathea` without arguments shows the commands. `magrathea admin` shows all admin commands and their flags.
-- `<command> -h` shows the flags of a command.
+- `magrathea` without arguments shows the commands. `magrathea admin` shows all admin commands and their flags,
+  ordered by noun. `magrathea admin <noun> -h` (for example `magrathea admin device -h`) shows only the commands of
+  one noun.
+- `<command> -h` shows the usage of a command, what it does, and its flags.
 - Flags have one dash (`-name laptop`). Put each flag before the arguments of its command.
 - For the shell completion, refer to [Installation](installation.md#shell-completion).
 

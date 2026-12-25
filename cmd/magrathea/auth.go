@@ -212,7 +212,8 @@ func fromFileOr(p *prompter, file, label string) (string, error) {
 // authMain runs login, logout, whoami and credential.
 // authCommand is login, logout, whoami or credential (with its words, for the completion and the check).
 func authCommand(cmd string, words ...string) *command {
-	c := &command{name: cmd, setup: func(fs *flag.FlagSet, x cmdIO) func() int { return authMain(cmd, fs, x) }}
+	c := &command{name: cmd, setup: func(fs *flag.FlagSet, x cmdIO) func() int { return authMain(cmd, fs, x) },
+		usage: map[string]string{"login": loginUsage, "logout": logoutUsage, "whoami": whoamiUsage}[cmd]}
 	for _, w := range words {
 		c.subs = append(c.subs, group(w))
 	}

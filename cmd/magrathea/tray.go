@@ -34,11 +34,16 @@ import (
 	"github.com/scm2342/magrathea/internal/tray"
 )
 
-const trayUsage = `usage: magrathea tray [-socket <agent socket>] [-dir <dir>] [-browser auto|app|default] [-install-autostart | -remove-autostart]
+const trayUsage = `usage: magrathea tray [-socket <agent socket>] [-dir <dir>] [-browser auto|app|default]
+                      [-install-autostart | -remove-autostart]
 
 The desktop app: a tray icon (grey: not connected; in color: connected; a warning sign: something needs your
 attention), its menu, notifications, and the web GUI as its window (in the browser). The menu item
-"Desktop settings…" selects the notifications and what a disconnect in the network menu does. GNOME shows the icon only with the AppIndicator extension.
+"Desktop settings…" selects the notifications and what a disconnect in the network menu does. GNOME shows the
+icon only with the AppIndicator extension.
+  -browser            the window of the web GUI: auto (an app window when a browser with an app mode is
+                      installed, else the default browser), app (only an app window) or default (the default
+                      browser)
   -install-autostart  start the tray with the desktop session (Linux: ~/.config/autostart/magrathea-tray.desktop;
                       macOS: ~/Library/LaunchAgents/org.magrathea.tray.user.plist; Windows: the value Magrathea
                       of HKCU\Software\Microsoft\Windows\CurrentVersion\Run), and stop

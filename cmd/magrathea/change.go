@@ -26,9 +26,17 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const changeUsage = "usage: magrathea change list [-n N] [-proposed] | show <revision | change set ID> | " +
-	"approve|reject <change set ID> | rebase <change set ID> | rollback <revision>\n" +
-	"  approve -root-key <file> [-reason <text>] <ID>: break-glass (the network can require the reason)\n"
+const changeUsage = `usage: magrathea change <command>
+  list [-n 20]          the newest revisions (hash chain checked)
+  list -proposed        the change sets that wait for an approval
+  show <revision>       the operations of a revision and its undo operations
+  show <change set ID>  a proposed change set: operations, review, approvals
+  approve|reject <ID>   approve (review, step-up) or reject a proposed change set
+  approve -root-key <file> [-reason <text>] <ID>
+                        break-glass: approve with the offline root key (the network can require the reason)
+  rebase <ID>           propose a change set in conflict again, at the current revision (then approve it)
+  rollback <revision>   revert a revision with a new change set
+`
 
 // changeCommand is `magrathea change` and its commands.
 func changeCommand() *command {

@@ -14,6 +14,13 @@ import (
 
 const docsUsage = "usage: magrathea docs [<page> | -out <dir> | search [-prefix <path>] [-regex] [-limit <n>] [--] <words>]"
 
+// docsHelp is the help of magrathea docs (CLI-03, plan 67 B20).
+const docsHelp = docsUsage + `
+
+Show the user documentation in this binary: without an argument the list of the pages, else a page. search finds
+words in the pages. -out writes all pages into a directory as Markdown files.
+`
+
 // docsSearch is magrathea docs search: the matches with the page, the line, the section and the lines around them.
 // The exit code is 1 without a match (as grep).
 func docsSearch(args []string, x cmdIO) int {

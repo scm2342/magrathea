@@ -40,6 +40,11 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <comm
 
 The human output can change between releases; for automation, use MCP or the API.
 
+The nouns (magrathea admin <noun> -h shows only the commands of one noun): token, invite, node, root, auth,
+features, profile, group, user, idp, k8s, edge, access, device, webhook, proposer, document, review, consent,
+policy, rollout, audit, backup, approvals, dns, topology, path, paths, reports, route, exit, wireguard, service,
+unmanaged, setting, debug.
+
 Commands (each change is a change set, signed with the key of this device; the approval requirements decide if it
 applies at once or waits for approvals: magrathea admin approvals show):
   token create (-profile <name> | -user <login>) [-mode auto|auto-restricted|holding|approval] [-uses N]
@@ -50,6 +55,7 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       address; an active <device> is revoked in the same change set (high)
                                       -qr: also the invitation as a QR code: the join link when
                                       the network has an edge, else the MGJ1 text (a secret)
+  token show [-qr] <token ID>         the join text of a token that an MCP session of this user proposed
   invite [-qr] [-idp <name> [-valid 8760h]]
                                       the invitation without a token: the invitation link of the
                                       edge, or the join descriptor of the IdP; not a secret
@@ -61,27 +67,11 @@ applies at once or waits for approvals: magrathea admin approvals show):
                [-root-key <file> | -root-detached] <node>
                                       new endpoints of the node (critical); the old ones stay for the overlap
   node routing on|off                 server nodes can be gateways and exit nodes (on: critical)
-  root set -new-root-pub <MGK1:…> [-new-root-key <file>] [-root-key <file> | -root-detached]
-                                      a new offline root (critical; magrathea root init makes it): the old root
-                                      and the new root sign (without -new-root-key: a request for the new one too)
   node config-agreement [-root-key <file> | -root-detached] on|off
                                       off: the devices apply a new configuration without a second node (critical)
   node entitlements [-root-key <file> | -root-detached] on|off
                                       on: the signers issue only with an entitlement that a majority of the voters
                                       signed (critical; on for new networks)
-  auth show                           the authentication methods and the step-up for critical changes
-  auth methods <method> …             the methods: password totp [recovery] [webauthn] (critical; a method that is
-                                      turned off loses the credentials of all users)
-  auth step-up-critical any|webauthn|webauthn-high
-                                      webauthn: a passkey in the approval of each critical change (webauthn-high:
-                                      also high; the web GUI makes it) (critical)
-  auth step-up-each-change on|off     on: each change set needs a step-up for it (the password and TOTP code, or a
-                                      passkey); for hosts with untrusted programs (critical)
-  features list                       the node gate and the device features: phase, share, deadline, lacking devices
-  features settings [-quota 90] [-grace 240h]
-                                      the quota of the active devices for the notice, the grace period (high)
-  features hold <feature> on|off      hold a device feature in its phase (high)
-  features enable <feature>           enable a device feature at once: the devices without it drop out (critical)
   node add [-voter | -nonvoter] [-root-key <file> | -root-detached] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file> | -root-detached] <name>
@@ -100,10 +90,27 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       the voter management, max_replica_staleness, the OTLP export (high)
   node recommendation [-root-key <file> | -root-detached] apply
                                       promote the non-voter of the recommendation (critical)
-  token show [-qr] <token ID>         the join text of a token that an MCP session of this user proposed
-  profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b] [-strict-outbound]
-              [-key-rotation 8760h] [-debug-permitted]
+  root set -new-root-pub <MGK1:…> [-new-root-key <file>] [-root-key <file> | -root-detached]
+                                      a new offline root (critical; magrathea root init makes it): the old root
+                                      and the new root sign (without -new-root-key: a request for the new one too)
+  auth show                           the authentication methods and the step-up for critical changes
+  auth methods <method> …             the methods: password totp [recovery] [webauthn] (critical; a method that is
+                                      turned off loses the credentials of all users)
+  auth step-up-critical any|webauthn|webauthn-high
+                                      webauthn: a passkey in the approval of each critical change (webauthn-high:
+                                      also high; the web GUI makes it) (critical)
+  auth step-up-each-change on|off     on: each change set needs a step-up for it (the password and TOTP code, or a
+                                      passkey); for hosts with untrusted programs (critical)
+  features list                       the node gate and the device features: phase, share, deadline, lacking devices
+  features settings [-quota 90] [-grace 240h]
+                                      the quota of the active devices for the notice, the grace period (high)
+  features hold <feature> on|off      hold a device feature in its phase (high)
+  features enable <feature>           enable a device feature at once: the devices without it drop out (critical)
+  profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b]
+              [-strict-outbound] [-key-rotation 8760h] [-debug-permitted]
                                       -debug-permitted: an admin can turn on the debug session of its devices
+  profile idle <name> [-idle 60d|off|inherit] [-confirm 365d|off|inherit]
+                                      the limits of the devices of a profile (as device idle)
   group create <name>
   group list                          the groups with their users and devices
   group members <group> [<login> …]   the users of the group (the complete list); their devices get the group
@@ -122,6 +129,8 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       sub); without <idp>: no account (critical)
   user remove-credentials <login>     remove the password, the TOTP secret and the recovery codes of a user of an
                                       IdP (medium); the passkeys stay; also the user itself
+  user idle <login> [-idle 60d|off|inherit] [-confirm 365d|off|inherit]
+                                      the limits of the devices of a user (as device idle)
   idp list                            the OIDC identity providers
   idp show <name>                     its settings and clients, and the redirect URI to register at the IdP
   idp put -name <name> [-issuer <https URL>] [-key-claim sub] [-login-claim preferred_username]
@@ -154,6 +163,10 @@ applies at once or waits for approvals: magrathea admin approvals show):
   idp memberships                     the proposals of the grant rules with approve, and the rejected ones
   idp membership approve|reject <login> <group>
                                       decide a proposal of approve (high)
+  idp rules show                      the identity rules
+  idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
+  idp rules test -idp <name> -claims <json file> [-login <login>] <file>
+                                      evaluate the rules of a file for the claims of an ID token, on this device
   k8s cluster list|show <name>        the Kubernetes clusters; show: the key report and the values of the Helm
                                       chart magrathea-k8s
   k8s cluster put -name <label> [-issuer <URL>] [-jwks-file <file>] [-profile <profile>] [-namespace
@@ -179,10 +192,6 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       make the device of the request (high; a new user with roles: critical);
                                       compare the verification code with the device first
   access deny <ID or device name>
-  idp rules show                      the identity rules
-  idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
-  idp rules test -idp <name> -claims <json file> [-login <login>] <file>
-                                      evaluate the rules of a file for the claims of an ID token, on this device
   device list [-state <state>]        pending and quarantined devices first; the server nodes last; "online via
                                       <node>" or "seen 3h ago" (a user without a role: the own devices); without
                                       the revoked devices (-state all, revoked, waiting, active, …)
@@ -198,10 +207,8 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       the network defaults of the idle limit and the confirmation limit (longer
                                       or off: critical; without flags: show them)
   device idle <name> [-idle 60d|off|inherit] [-confirm 365d|off|inherit]
-  user idle <login> [-idle …] [-confirm …]
-  profile idle <name> [-idle …] [-confirm …]
-                                      the limits of a device, a user or a profile (longer than the layer above:
-                                      high; without flags: show them)
+                                      the idle limit and the confirmation limit of a device (longer than the
+                                      layer above: high; without flags: show them)
   device confirm-idle <name>          an admin confirms an idle service device, or one with a confirmation due
   device settings [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
                                       auto-restricted and the expiry of pending devices (high; without flags:
@@ -210,6 +217,8 @@ applies at once or waits for approvals: magrathea admin approvals show):
   device reject <name>                a waiting device (pending or quarantined): revoke it (an approved device:
                                       device revoke)
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
+  device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
+                                      (the text of magrathea forget; no session necessary)
   webhook set -url <https://…> -secret-file <file> [-events <kind,…>]
                                       the webhook of the network (an owner; high): the events
                                       as JSON with an HMAC of the secret; -events: the kinds (default: all)
@@ -250,23 +259,21 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       peers 7 days and only with the path reports), -report-interval (default
                                       15m), -report-size (default 16 KiB), -min-group (default 5 users), -viewers,
                                       -mcp, -end; the text file is optional (Magrathea adds the text of the limits)
+  document require [-grace <d>] <doc> on|off
+  document retire <doc>
+  document enforce <doc>              end the grace period at once: the devices that wait are restricted (critical)
   review show | review confirm <login>
                                       the access review: the list; an owner confirms the entry of a user for the
                                       current period (high, only owners); an entry without it lapses after the
                                       period (not the owners)
-  document require [-grace <d>] <doc> on|off
-  document retire <doc>
-  document enforce <doc>              end the grace period at once: the devices that wait are restricted (critical)
   consent list [-retired]             the documents: the version, accepted, waiting, restricted
   consent show [-version <n>] [-missing] <doc>
                                       who accepted, withdrew and waits
   consent export -format csv|json <doc>
                                       the signed records for an auditor
-  device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
-                                      (the text of magrathea forget; no session necessary)
   policy set [-now] <file>            -now: without the canary phase (a change of more than 20 hosts)
-  rollout status|continue             the staged rollout; continue a halted one
   policy show
+  rollout status|continue             the staged rollout; continue a halted one
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
   audit retention <days>   keep the audit events for this time (at least 30, default 365; less than 365: high)
   backup -out <file>       an encrypted backup of the state (an owner with a step-up)
@@ -303,6 +310,8 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       can the host from reach to, and by which lines of the policy
   paths [-host <host>] [-group <group>] [-dot]
                                       the live paths between the hosts: direct or through a relay
+  paths reports [-history 24h] on|off the devices report their paths (high when on; off deletes the reports); the
+                                      history: 0 (only the current paths) to 168h
   reports show [-days 7]              the statistics of the reports of the devices (one UTC day each; not
                                       verified): the groups of users under the minimum size are hidden
   reports device [-class c,…] [-since 24h] <device>… | -all
@@ -310,8 +319,6 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       users of the devices see it); the classes that the roles permit
   reports service <device> on|off     request the reports of a service device (high, only owners): it sends them
                                       after the local consent of its root (magrathea reports service on)
-  paths reports [-history 24h] on|off the devices report their paths (high when on; off deletes the reports); the
-                                      history: 0 (only the current paths) to 168h
   route list                          the routes to site networks and their gateways
   route put -name <name> -cidr <cidr>[,…] [-gateway <device or node>[:<weight>],…] [-routed] [-site-connections]
                                       add or change a route (high; critical with a server node);

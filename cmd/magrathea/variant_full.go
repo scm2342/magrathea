@@ -22,9 +22,9 @@ func fullCommands() []*command {
 		{name: "edge", setup: edgeMain, values: logValues},
 		k8sCommand(), // release 0.47 (plan 56)
 		adminCommand(),
-		leaf("tui", tuiMain),
-		leaf("gui", guiMain),
-		{name: "mcp", setup: mcpMain, values: map[string][]string{"show": {"names", "email"}}},
+		{name: "tui", setup: tuiMain, usage: tuiUsage},
+		{name: "gui", setup: guiMain, usage: guiUsage},
+		{name: "mcp", setup: mcpMain, values: map[string][]string{"show": {"names", "email"}}, usage: mcpUsage},
 		monitorCommand(),
 		changeCommand(),
 		configCommand(), // release 0.40 (plan 43)
@@ -40,7 +40,7 @@ func fullCommands() []*command {
 		authCommand("whoami"),
 		authCommand("credential", "setup", "password", "totp", "recovery"),
 		rootCommand(),
-		leaf("docs", docsMain),
+		{name: "docs", setup: docsMain, usage: docsHelp},
 		completionCommand(),
 		{name: "__complete", hidden: true, raw: true, setup: completeMain},
 	}
