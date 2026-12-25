@@ -1,7 +1,6 @@
 # ADR-0097: The identity of the caller in Kubernetes: a signed TLV and a verifying sidecar
 
-- Status: Proposed (2026-12-25; the design review of plan 66 §13 is in the text; Accepted when the owner ends the
-  planning of release 0.54)
+- Status: Accepted (2026-12-25, the owner; the design review of plan 66 §13 is in the text)
 - Date: 2026-12-25
 
 ## Context

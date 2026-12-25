@@ -2270,7 +2270,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      change for scripts.
 578. ~~The verbs, the nouns and the place of `-yes` in the CLI~~ (67 §5 B24, CLI-07, CLI-13): **Decision (2026-12-25,
      the owner):** rename now, not only aliases. The verb and noun table is a proposal of the agent in plan 67 §5
-     (B24); the owner confirms it when batch B24 starts. `-yes` is accepted before and after the subcommand.
+     (B24); confirmed by the owner (2026-12-25). `-yes` is accepted before and after the subcommand.
 579. ~~One verb to refuse~~ (67 §3, DOCS-FLOWS-08): **Decision (2026-12-25, the owner):** the recommendation: "reject"
      for a device that waits (the CLI gets `admin device reject`), "deny" for an access request, "revoke" for an
      approved device, in all frontends and `doc/`.

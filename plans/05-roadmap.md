@@ -721,8 +721,8 @@ Not public yet, for friends and other early users, but set up as a public projec
 - [ ] Release 0.54 (the owner, 2026-12-25): plan 66 (ADR-0097, ADR-0098), the identity of the caller in Kubernetes
   (a signed TLV, a verifying sidecar, Envoy Gateway) and a C ABI library; the steps are in plan 66 §14, the design
   review is done (questions 569 to 576). Also plan 67 (question 588): the second usability round, consistency and
-  responsiveness (the targets R1 to R8, 25 batches, questions 577 to 587). The owner plans more before the
-  implementation starts.
+  responsiveness (the targets R1 to R8, 25 batches, questions 577 to 587). The implementation started on
+  2026-12-25.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43

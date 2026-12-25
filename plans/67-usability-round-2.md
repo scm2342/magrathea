@@ -1,7 +1,7 @@
 # 67. The second usability round: consistency and responsiveness
 
-Status: draft (2026-12-25), for release 0.54 together with plan 66 (question 588). Questions 577 to 588 decided.
-The owner plans more before the implementation starts.
+Status: in implementation (2026-12-25), for release 0.54 together with plan 66 (question 588). Questions 577 to 588
+decided.
 Related: plan 53 (the first usability round, its checklist and questions 426 to 433), plan 55 (the parity of the
 frontends), plan 29 (the frontends), ADR-0002 (ease of use is very close to security and resilience).
 
@@ -123,7 +123,7 @@ approval requirements in the TUI (B1); `x` against question 430 (B14).
 All recommendations, with three changes: the CLI renames its verbs now (578); `-json` for all commands (587); the
 whole plan in release 0.54 (588), also the later group.
 
-The verbs and the nouns of the CLI (question 578; a proposal of the agent, the owner confirms it when B24 starts):
+The verbs and the nouns of the CLI (question 578; a proposal of the agent, confirmed by the owner on 2026-12-25):
 
 | Verb | Meaning | Commands (today → then) |
 |------|---------|-------------------------|

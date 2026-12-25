@@ -1,8 +1,8 @@
 # 66 – The identity of the caller in Kubernetes, and a C ABI library
 
-Status: draft (2026-12-25), for release 0.54 (the owner, 2026-12-25). Questions 569 to 575 decided (571 changed by
+Status: in implementation (2026-12-25), for release 0.54 (the owner). Questions 569 to 576 decided (571 changed by
 question 576). The design review of five Fable agents (§13: D-T, D-I, D-A, U and C findings) is in the text.
-ADR-0097 (Proposed) and ADR-0098 (Accepted). The owner plans more before the implementation starts (§14).
+ADR-0097 and ADR-0098 (Accepted). The implementation started on 2026-12-25 (§14).
 This plan adds to plan 64 (ADR-0095) and plan 59 §5. Decision 2 of ADR-0095 ("only a backend on a unix socket") stays
 for the services of a device; ADR-0097 adds the signed proof for the TCP backend of a Kubernetes publication.
 Related: IDEA-0053 (part 2: this plan promotes it), IDEA-0057 (part 4: a narrow part of it; the embedded SDK, variant
@@ -332,10 +332,9 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
 | C-09, C-10, C-11 (medium, low): the relation to ADR-0095, ADR-0004, ADR-0005; the idea flags | the status line; `adr/README.md`; IDEA-0048, IDEA-0055 |
 | D-I08, C-12, U-13 to U-15, D-A09 (info, low): the steps, the names, the tests | §14 |
 
-## 14. Steps (release 0.54; the owner plans more before step b)
+## 14. Steps (release 0.54)
 
-- [x] (a) The design review (§13); questions 573 to 576 decided. ADR-0097 is Accepted after the owner ends the
-  planning.
+- [x] (a) The design review (§13); questions 573 to 576 decided; ADR-0097 Accepted (2026-12-25).
 - [ ] (b) The state and the compiler: the field `identity` of the namespace entry (a migration, the frozen schema), the
   gate `k8s/identity`, the review text, the rows in the bundle of the proxy, the limit; the frontends (CLI, web GUI,
   TUI; MCP reads and proposes), the network document, the audit event.
