@@ -31,7 +31,16 @@ import (
 // forwarder returns the forwarder of the proxy: the limits of S-339 (the defaults), the identity of the caller and
 // the writer of the signed header.
 func (p *Proxy) forwarder() *overlayproxy.Forwarder {
-	return &overlayproxy.Forwarder{Log: p.log, Caller: p.caller, Writer: p.writer, Now: p.now}
+	return &overlayproxy.Forwarder{Log: p.log, Caller: p.caller, Writer: p.writer, Now: p.now,
+		IdentityOn: p.identityOn}
+}
+
+// identityOn reports whether the bundle has the table of the callers (S-531: without it, the annotation alone gives
+// the header with the addresses, and the forwarder does not warn of a missing statement).
+func (p *Proxy) identityOn() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.bundle.GetK8SIdentity() != nil
 }
 
 // table returns the table of the callers of the bundle (nil: none, the identity is off or waits).

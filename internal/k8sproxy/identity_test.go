@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -357,3 +359,64 @@ func TestIdentityFollowEarly(t *testing.T) {
 		t.Error("the first statement after the identity turned on waits for statementRetry")
 	}
 }
+
+// TestIdentityOffNoWarning (S-531): a Service with only the annotation of the PROXY protocol (no table: the identity
+// is off) gets the header with the addresses; the forwarder of the proxy logs no warning of a statement.
+func TestIdentityOffNoWarning(t *testing.T) {
+	p := identityProxy(t, time.Now())
+	var log strings.Builder
+	var mu sync.Mutex
+	p.log = slog.New(slog.NewTextHandler(writerFunc(func(b []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return log.Write(b)
+	}), nil))
+	p.mu.Lock()
+	p.bundle = &apiv1.ConfigBundle{ConfigVersion: 2} // the identity is off
+	p.mu.Unlock()
+	p.fwd = p.forwarder()
+	backend, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	got := make(chan struct{}, 10)
+	go func() {
+		for {
+			c, err := backend.Accept()
+			if err != nil {
+				return
+			}
+			go func() { _, _ = io.Copy(io.Discard, c); c.Close(); got <- struct{}{} }()
+		}
+	}()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ports := (&Config{Backend: "127.0.0.1", ProxyProtocol: "v2", Ports: []Port{{Protocol: "tcp", Port: 443,
+		Target: uint16(backend.Addr().(*net.TCPAddr).Port)}}}).forwardPorts()
+	go p.fwd.Serve(l, ports[0])
+	for range 3 {
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c.Close()
+		select {
+		case <-got:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no connection to the backend")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Contains(log.String(), "statement") {
+		t.Errorf("a warning of the statement without the identity:\n%s", log.String())
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
