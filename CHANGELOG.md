@@ -131,6 +131,9 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   pod template; `doc/admin/kubernetes.md` has a Deployment (not tested in a cluster). `magrathea-serviceid probe`
   shows whether a backend refuses false headers; `magrathea-serviceid testheader` writes the headers of the test
   network into files. `pkg/serviceid.PeerUID` gives the uid of the listener of a unix socket.
+- The identity ends at a gateway: no recipe for Envoy Gateway (its API has no option for the TLVs of the PROXY
+  protocol, and checks only each request). An HTTP backend that needs the identity gets its own published Service with
+  the sidecar (`doc/admin/kubernetes.md`).
 
 ## 0.53.1
 

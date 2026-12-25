@@ -1,6 +1,7 @@
 # IDEA-0053: More sources of names for Kubernetes, and the identity of the client for the backend
 
-- Status: Part 2 promoted to plan 66 / ADR-0097 (release 0.54); part 1 stays here
+- Status: Part 2 promoted to plan 66 / ADR-0097 (release 0.54); part 1 and the identity behind a gateway (plan 66 §8)
+  stay here
 - Date: 2026-12-18
 - Related ADRs: ADR-0091 (makes it easier: extra names with a source, and the PROXY protocol, are the base),
   ADR-0085 (no change), ADR-0014 (makes the second part more difficult: the backend must not trust a header that
@@ -29,3 +30,10 @@
 - IDEA-0057 (an SDK for applications): an SDK gives the identity of the client in the process, without a header. The
   check of part 2 (2026-12-22): a connection of `Service.Listen` has no certificate of the peer;
   `Control.GetCertByVpnIp` gives it by the remote overlay address.
+- The spike of plan 66 step (f) (2026-12-25, `plans/spikes/envoy-gateway-identity.md`): no recipe for Envoy Gateway
+  1.10.1. Its API has no option for the TLVs of the PROXY protocol, and its extension points (`ext_authz`, `ext_proc`,
+  Lua, Wasm, dynamic modules) are HTTP filters: one check for each request, with the address of the header. A recipe
+  with `EnvoyPatchPolicy` (off by default) is outside the API, and the routes of other namespaces would get the
+  identity. The identity ends at the gateway. A later recipe needs: the TLVs in the filter state or the metadata
+  (`ClientTrafficPolicy`), a network filter with the direct remote address in `EnvoyExtensionPolicy`, and a decision
+  of the owner on the scope of the permission for a Gateway and its routes (the conditions of plan 66 §8 stay).

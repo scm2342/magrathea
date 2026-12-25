@@ -366,6 +366,20 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
   - Envoy removes each request header of the same name that the client sent.
 - When the spike does not meet them: the documentation names the limit (the identity ends at the gateway), and the
   result goes into IDEA-0053. The decision table of the documentation says it too.
+- **The result of step (f)** (2026-12-25, `plans/spikes/envoy-gateway-identity.md`; an analysis of the pinned
+  `install.yaml` and of the Envoy binary, no VM test): no recipe; the identity ends at the gateway.
+  - The API of Envoy Gateway 1.10.1 meets the conditions 1 (`BackendTLSPolicy` with the client certificate of
+    `EnvoyProxy`) and 5 (`earlyRequestHeaders.remove`), but not 2, 3 and 4: `ClientTrafficPolicy.proxyProtocol` has
+    no option for the TLVs (Envoy drops `0xE0` and `0xE1`), and each extension point (`ext_authz`, `ext_proc`, Lua,
+    Wasm, dynamic modules) is an HTTP filter that runs for each request and gets the address of the PROXY header.
+  - Envoy 1.40.2 itself has the parts (the TLV rules of the listener filter, network filters as dynamic modules with
+    the direct remote address), but only `EnvoyPatchPolicy` reaches them: raw patches of the generated xDS by name,
+    off by default, without compatibility between releases, and a new right over the whole Envoy for each writer of
+    the policy. Also, the routes of other namespaces attach to a Gateway: the permission of a namespace entry (§4)
+    would not limit the backends that get the identity. A VM test can not change these points; thus none ran.
+  - `doc/admin/kubernetes.md` says the limit (the table "How a backend gets the identity", the limits): an HTTP
+    backend that needs the identity gets its own Service with the sidecar. IDEA-0053 has the conditions of a later
+    recipe.
 
 ## 9. The C ABI library (questions 570, 575; ADR-0098)
 

@@ -507,6 +507,7 @@ connect to the backend and write a header.
 | Each backend that can read the header on a unix socket (Go, C, Python, Rust) | the sidecar `magrathea-serviceid` in the pod of the backend (the default) |
 | A Go backend on a TCP port | the package `pkg/serviceid/signed` ([Go](service-identity.md#go-1)) |
 | A backend without a reader of the TLV (for example nginx) | nothing: it gets no useful identity. Do not turn on the identity for it. |
+| An HTTP backend behind a gateway controller (for example Envoy Gateway) | nothing: the identity ends at the gateway. The Service of a gateway gets no identity, and the gateway can not give a verified identity to its backends. Publish the backend as its own Service with the sidecar, and do the TLS in the backend. |
 
 The order of the changes:
 
@@ -868,5 +869,8 @@ The web GUI has the same functions on the page Kubernetes, and the TUI in its co
 
 - One replica for each Service.
 - Only TCP.
-- The backend does not see the device or the user of a client. The PROXY protocol gives only the overlay address.
+- Without [the identity of the caller](#the-identity-of-the-caller), the backend does not see the device or the user
+  of a client: the PROXY protocol gives only the overlay address.
+- The identity ends at a gateway: a backend behind a gateway controller (for example Envoy Gateway) does not get it
+  (refer to [How a backend gets the identity](#how-a-backend-gets-the-identity)).
 - The cluster DNS (`*.svc.cluster.local`) is not in the overlay; only the published Services are.
