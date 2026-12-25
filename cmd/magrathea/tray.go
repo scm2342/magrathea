@@ -132,6 +132,13 @@ type trayApp struct {
 	guiJoined bool   // the state of the device when gui started
 	osUser    string // the user of the tray as the agent sees it (from the last dial)
 	wakeC     chan struct{}
+
+	// The last counts of the admin poll (plan 67 R6): the time of the lists and the user. adminMu, not mu: the poll
+	// can wait 20 s for the server nodes.
+	adminMu          sync.Mutex
+	waiting, pending int
+	listsAt          time.Time
+	listsUser        string
 }
 
 // wakeCh ends the wait of the status loop for a device that did not join (TRAY-12).
@@ -263,30 +270,62 @@ func (t *trayApp) Admin(ctx context.Context) (bool, int, int, int64, string) {
 	if err != nil {
 		return false, 0, 0, 0, ""
 	}
+	return t.adminData(ctx, trayAdminClient{c}, time.Now())
+}
+
+// trayAdmin is the part of the admin client that the admin poll of the tray uses.
+type trayAdmin interface {
+	HasSession() bool
+	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
+	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
+	Hosts(ctx context.Context) ([]*apiv1.Device, error)
+}
+
+type trayAdminClient struct{ *admin.Client }
+
+func (c trayAdminClient) HasSession() bool { return c.Session != nil }
+
+// trayListsEvery: the admin poll reads the lists (proposals, devices) at most at this interval; in between the last
+// counts stay (plan 67 R6: an idle tray makes at most 2 server calls in a minute).
+const trayListsEvery = 2 * time.Minute
+
+// adminData is one admin poll: no server call without a session; WhoAmI; the lists only after trayListsEvery.
+func (t *trayApp) adminData(ctx context.Context, c trayAdmin, now time.Time) (bool, int, int, int64, string) {
+	t.adminMu.Lock()
+	defer t.adminMu.Unlock()
+	if !c.HasSession() {
+		t.listsAt = time.Time{}
+		return false, 0, 0, 0, ""
+	}
 	who, err := c.WhoAmI(ctx)
 	if err != nil {
+		t.listsAt = time.Time{}
 		return false, 0, 0, 0, ""
 	}
 	sessionMs := who.GetSession().GetExpiresMs()
 	if who.GetSession() == nil || !readRoles(who.GetRoles()) {
+		t.listsAt = time.Time{}
 		return false, 0, 0, sessionMs, who.GetNetworkName()
 	}
-	waiting, pending := 0, 0
-	if cs, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED); err == nil {
-		for _, g := range cs {
-			if admin.Decode(g).WaitsFor(who.GetUserId()) {
-				waiting++
+	if t.listsAt.IsZero() || now.Sub(t.listsAt) >= trayListsEvery || t.listsUser != who.GetUserId() {
+		waiting, pending := 0, 0
+		if cs, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED); err == nil {
+			for _, g := range cs {
+				if admin.Decode(g).WaitsFor(who.GetUserId()) {
+					waiting++
+				}
 			}
 		}
-	}
-	if hs, err := c.Hosts(ctx); err == nil {
-		for _, h := range hs {
-			if h.GetState() == apiv1.DeviceState_DEVICE_STATE_PENDING {
-				pending++
+		if hs, err := c.Hosts(ctx); err == nil {
+			for _, h := range hs {
+				if h.GetState() == apiv1.DeviceState_DEVICE_STATE_PENDING {
+					pending++
+				}
 			}
 		}
+		t.waiting, t.pending, t.listsAt, t.listsUser = waiting, pending, now, who.GetUserId()
 	}
-	return true, waiting, pending, sessionMs, who.GetNetworkName()
+	return true, t.waiting, t.pending, sessionMs, who.GetNetworkName()
 }
 
 func readRoles(roles []string) bool {

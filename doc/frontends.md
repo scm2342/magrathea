@@ -613,7 +613,9 @@ computer" and "Quit the tray".
   `magrathea gui` in a terminal for the details. When the agent does not answer, the notification tells how to start
   it.
 - **The state** comes from the agent socket as a long-poll (`WatchStatus`), so the icon changes at once. With an
-  agent older than 0.29, the tray asks each 5 seconds.
+  agent older than 0.29, the tray asks each 5 seconds. With a session, the tray asks the server nodes each minute
+  for the session, and each 2 minutes for the proposals and the devices that wait. Without a session, it does not
+  ask the server nodes.
 - **Desktops**: KDE Plasma, Xfce, Cinnamon, sway with waybar, and others with StatusNotifierItem. GNOME shows the
   icon only with the AppIndicator extension; without it, the notifications still operate. On NixOS,
   `services.magrathea.tray.enable` starts the tray in the graphical session of each user in

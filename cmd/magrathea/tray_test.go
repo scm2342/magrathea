@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/gui"
 )
 
@@ -169,5 +171,52 @@ func TestTrayAfterJoin(t *testing.T) {
 	app.waitNotJoined(ctx, 10*time.Second)
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("the wait after the wake: %v", d)
+	}
+}
+
+// countAdmin is the admin client of the tray poll with the number of the server calls.
+type countAdmin struct {
+	session bool
+	calls   int
+}
+
+func (c *countAdmin) HasSession() bool { return c.session }
+
+func (c *countAdmin) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
+	c.calls++
+	return &apiv1.WhoAmIResponse{UserId: "u1", Roles: []string{"admin"}, NetworkName: "home",
+		Session: &signv1.Session{ExpiresMs: 1}}, nil
+}
+
+func (c *countAdmin) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+	c.calls++
+	return nil, nil
+}
+
+func (c *countAdmin) Hosts(context.Context) ([]*apiv1.Device, error) {
+	c.calls++
+	return []*apiv1.Device{{State: apiv1.DeviceState_DEVICE_STATE_PENDING}}, nil
+}
+
+// TestTrayAdminPollRate (plan 67 R6): an idle tray makes at most 2 server calls in a minute: the admin poll each
+// minute asks WhoAmI, and the lists only each second time (the last counts stay in between); without a session it
+// makes no server call.
+func TestTrayAdminPollRate(t *testing.T) {
+	app := &trayApp{}
+	c := &countAdmin{session: true}
+	now := time.Unix(1000, 0)
+	for i := 0; i < 10; i++ {
+		admin, _, pending, _, _ := app.adminData(context.Background(), c, now)
+		if !admin || pending != 1 {
+			t.Fatalf("poll %d: admin %v, pending %d", i, admin, pending)
+		}
+		now = now.Add(time.Minute)
+	}
+	if c.calls > 20 {
+		t.Errorf("%d server calls in 10 minutes", c.calls)
+	}
+	none := &countAdmin{}
+	if admin, _, _, _, _ := app.adminData(context.Background(), none, now); admin || none.calls != 0 {
+		t.Errorf("without a session: admin %v, %d server calls", admin, none.calls)
 	}
 }
