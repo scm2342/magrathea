@@ -55,7 +55,7 @@ func TestLiveGraph(t *testing.T) {
 	}
 	svg := g.SVG(func(h string) string { return "/topology?focus=" + h })
 	for _, want := range []string{`class="path relay"`, `class="path direct stale unverified"`, `evil&#34;&lt;x&gt;`,
-		`laptop – nas: via n1 (server node n1; 1m0s ago)`} {
+		`laptop – nas: via n1 (server node n1; 1m ago)`} {
 		if !strings.Contains(svg, want) {
 			t.Errorf("SVG without %q:\n%s", want, svg)
 		}

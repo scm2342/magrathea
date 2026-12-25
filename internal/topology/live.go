@@ -116,7 +116,7 @@ func (e LiveEdge) Text() string {
 	if !e.Verified {
 		src = "report of a device, not verified"
 	}
-	s := e.From + " – " + e.To + ": " + path + " (" + src + "; " + e.Age.Round(time.Second).String() + " ago"
+	s := e.From + " – " + e.To + ": " + path + " (" + src + "; " + ago(e.Age) + " ago"
 	if e.Stale {
 		s += ", stale"
 	}
@@ -417,4 +417,15 @@ func (g *LiveGraph) DOT() string {
 	}
 	b.WriteString("}\n")
 	return b.String()
+}
+
+// ago is the short age of a path, as admin.LivePathText: "1m", "3h", "2d" (at least 1m).
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", max(1, int(d.Minutes())))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
