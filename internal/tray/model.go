@@ -60,6 +60,7 @@ type Snapshot struct {
 	Pending   int                        // the devices that wait for an approval
 	SessionMs int64                      // the end of the session; 0: no session
 	Network   string                     // the name of the network
+	User      string                     // the user of the tray as the agent sees it ("": not known)
 }
 
 // Condition is an active item of an event: its text, whether it needs attention (the warning sign), and the page
@@ -327,6 +328,9 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	switch {
 	case v.UserDisconnected:
 		v.Title = "Disconnected (by you)"
+		if by := s.Status.GetDisconnectedBy(); by != "" && by != s.User && s.User != "" { // TRAY-04 (plan 67 B10)
+			v.Title = "Disconnected (by " + by + ")"
+		}
 	case v.Connected && s.Network != "":
 		v.Title = "Connected to " + s.Network
 	case v.Connected:

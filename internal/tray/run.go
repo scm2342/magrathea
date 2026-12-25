@@ -53,6 +53,9 @@ type Options struct {
 	// FirstShowWait is the longest wait for the first answer of the agent before the first icon (default 10 s): a tray
 	// host reads the menu when the icon registers, and some hosts keep that first menu.
 	FirstShowWait time.Duration
+	// User gives the user of the tray as the agent sees it (nil or "": not known): "Disconnected (by you)" only for
+	// this user (TRAY-04).
+	User func() string
 }
 
 // Run runs the tray until ctx ends or the user quits. actions are the actions of the menu, of the icon and of the
@@ -101,6 +104,9 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 				lastErr = err.Error()
 			}
 			mu.Lock()
+			if o.User != nil {
+				snap.User = o.User()
+			}
 			if err != nil {
 				snap.Status, snap.StatusErr = nil, err.Error()
 			} else {

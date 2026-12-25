@@ -480,8 +480,10 @@ notifications. The menu then has only "This user can not use Magrathea on this c
 computer" and "Quit the tray".
 
 - **The menu.** The tooltip and the first line of the menu give the state in words and the number of items that
-  need your attention (for example "Connected to home – 1 item needs attention"). The menu has these groups, with a
-  separator between them. The items are always in the menu; an item that is not possible now is disabled.
+  need your attention (for example "Connected to home – 1 item needs attention"). After a disconnect, the state is
+  "Disconnected (by you)", or "Disconnected (by <user>)" when another user of the computer disconnected. The menu
+  has these groups, with a separator between them. The items are always in the menu; an item that is not possible
+  now is disabled.
   1. The state, and the items that need attention. A click opens their page.
   2. The connection:
      - "Connect" or "Disconnect", as `magrathea connect` and `magrathea disconnect`. When the device is always on,

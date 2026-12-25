@@ -128,6 +128,13 @@ func TestMenuSwitch(t *testing.T) {
 	if c, ok := Menu(v, false).Find(24); !ok || c.Action.Kind != "connect" || v.Title != "Disconnected (by you)" {
 		t.Errorf("disconnected: %+v %q", c, v.Title)
 	}
+	// TRAY-04 (plan 67 B10): "by you" only for the user of the tray; another user has the name.
+	if v, _ := tr2.Step(Snapshot{Status: off, User: "alice"}, Prefs{}, now); v.Title != "Disconnected (by you)" {
+		t.Errorf("the own disconnect: %q", v.Title)
+	}
+	if v, _ := tr2.Step(Snapshot{Status: off, User: "bob"}, Prefs{}, now); v.Title != "Disconnected (by alice)" {
+		t.Errorf("the disconnect of another user: %q", v.Title)
+	}
 	for _, n := range append(notes, notes2...) {
 		if n.Key == "connection" {
 			t.Errorf("a notification of a lost connection after a disconnect of the user: %+v", n)

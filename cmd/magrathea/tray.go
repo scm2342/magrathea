@@ -124,7 +124,8 @@ type trayApp struct {
 	prefsPath string
 	gui       *gui.Server
 	guiStop   context.CancelFunc
-	guiJoined bool // the state of the device when gui started
+	guiJoined bool   // the state of the device when gui started
+	osUser    string // the user of the tray as the agent sees it (from the last dial)
 }
 
 func (t *trayApp) run() error {
@@ -141,7 +142,8 @@ func (t *trayApp) run() error {
 	defer cancel()
 	defer t.stopGUI()
 	return t.runUI(ctx, actions, tray.Options{Log: t.log, Open: t.open,
-		Prefs: func() tray.Prefs { t.mu.Lock(); defer t.mu.Unlock(); return t.prefs }})
+		Prefs: func() tray.Prefs { t.mu.Lock(); defer t.mu.Unlock(); return t.prefs },
+		User:  func() string { t.mu.Lock(); defer t.mu.Unlock(); return t.osUser }})
 }
 
 // stopGUI stops the web GUI of the tray, if it runs.
@@ -155,7 +157,15 @@ func (t *trayApp) stopGUI() {
 }
 
 func (t *trayApp) dial(ctx context.Context) (*admin.Socket, error) {
-	return admin.DialSocket(ctx, t.socket)
+	s, err := admin.DialSocket(ctx, t.socket)
+	if err == nil {
+		if _, _, u, err := s.Identity(ctx); err == nil {
+			t.mu.Lock()
+			t.osUser = u
+			t.mu.Unlock()
+		}
+	}
+	return s, err
 }
 
 // Watch is WatchStatus of the agent socket.
