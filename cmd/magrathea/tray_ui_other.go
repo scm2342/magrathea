@@ -58,7 +58,9 @@ func (t *trayApp) syncProfile(ctx context.Context, bus *tray.Bus, feed *tray.Sta
 		}}
 	go func() {
 		defer nm.Close()
-		tray.RunProfileSync(ctx, s, feed.C(), time.Minute)
+		// Plan 67 B17: a sync step also after 15 s without a new status (local calls only), so that a disconnect in
+		// the network menu that the agent refused comes back soon also when NetworkManager sends no state signal.
+		tray.RunProfileSync(ctx, s, feed.C(), 15*time.Second)
 	}()
 }
 
