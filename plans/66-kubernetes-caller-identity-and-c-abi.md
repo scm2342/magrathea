@@ -611,7 +611,9 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
   Done: a45bc774, 7cb80afd, 1e57b273, 8eda15bc and the commit of the plans (the decisions below). Open for (i): the
   generated privacy notice (plan 47 §5.2) does not name the identity of the caller: a new text is a new generator
   version behind its own feature of the gate, so it waits for a decision; the security round.
-- [ ] (i) A security round before the tag, then the full check and the status.
+- [x] (i) A security round before the tag, then the full check and the status. Done: SR-2026-12-25 (plan 30, S-520
+  to S-544, all fixed in 0.54, question 589; the open points of (h) are S-525 and S-521), the full check on a remote
+  store, the status (README, AGENTS.md, plan 05, the slides).
 
 The decisions of step (h):
 

@@ -79,7 +79,9 @@ S-430, S-442, S-443; the fixes of SR-2026-12-22, question 545); the patch releas
 (S-485: the Android app took its own VPN as the underlay; question 546); release 0.53 (plan 65, ADR-0096: the
 measurement of the first connect, the reporting grant, the required debug grant, questions 547 to 567; the fixes of
 SR-2026-12-23, question 568); the patch release 0.53.1 on the branch `release-0.53` (the vendor directory with the
-Nebula patch 0002: the tries of the measurement)**
+Nebula patch 0002: the tries of the measurement); release 0.54 (plan 66, ADR-0097, ADR-0098: the identity of the caller
+in Kubernetes, the C ABI library `libmagrathea-serviceid`; plan 67, the second usability round; questions 569 to 588;
+the fixes of SR-2026-12-25, question 589)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.

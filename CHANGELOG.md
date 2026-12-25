@@ -5,10 +5,12 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.54.0
 
-Plan 67, the second usability round: the same terms and errors in each frontend, and the frontends work when no
-server node answers.
+Plan 66 (ADR-0097, ADR-0098): the identity of the caller for the backend of a Kubernetes Service (a signed header of
+the proxy, the verifying sidecar `magrathea-serviceid`) and the C library `libmagrathea-serviceid`. Plan 67, the
+second usability round: the same terms and errors in each frontend, and the frontends work when no server node
+answers. The fixes of the security round SR-2026-12-25 are at the end.
 
 - **Changed MCP lists:** `list_devices` gives the devices in the state `current` by default, at most 200 (`limit`,
   up to 2000), with `total` and `truncated`, and the filters `state`, `owner`, `group` and `name`; `list_users` and
