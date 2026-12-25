@@ -134,6 +134,17 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
 - The identity ends at a gateway: no recipe for Envoy Gateway (its API has no option for the TLVs of the PROXY
   protocol, and checks only each request). An HTTP backend that needs the identity gets its own published Service with
   the sidecar (`doc/admin/kubernetes.md`).
+- The C library `libmagrathea-serviceid.so.0` (ABI version 0) for backends in C, Python or another language with a
+  C interface on Linux amd64 and arm64 with glibc 2.34 or later: it reads and verifies the signed header on a TCP
+  port (`magrathea_serviceid_read`, `_accept`) and the header of the sidecar on a unix socket (`_check_peer`), with
+  an opaque policy and the identity in C memory. A call in a child after `fork()` returns
+  `MAGRATHEA_SERVICEID_ERR_FORKED`. The release has the tarballs `libmagrathea-serviceid-<VERSION>-linux-<arch>-gnu`,
+  their SBOM, and the packages `libmagrathea-serviceid0` and `libmagrathea-serviceid-dev` (deb),
+  `libmagrathea-serviceid` and `libmagrathea-serviceid-devel` (rpm). No library for musl (Alpine): musl does not load
+  a shared library of Go; use the sidecar. The library is the only binary with cgo; the check
+  `cgo-only-in-the-library` checks each file of the release. The page `doc/admin/service-identity-library.md` has
+  the rules of the process (no fork after the load, signals), the API, and a C and a Python example that the
+  tests run.
 
 ## 0.53.1
 

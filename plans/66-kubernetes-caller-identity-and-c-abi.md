@@ -417,6 +417,13 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 - **Platforms (question 575):** Linux amd64 and arm64 with glibc in 0.54 (cross builds with `pkgsCross`). musl only
   when a spike (`dlopen` from C and from Python in the VM test `pkg-alpine`) passes; else not in 0.54, and the sidecar
   covers Alpine. armv7 and riscv64 have no library.
+  **The result of the spike (2026-12-25): no musl in 0.54.** The spike `legacyPackages.spikes.spike-musl` (the setup
+  of `pkg-alpine`, Alpine 3.23, Go 1.27) builds the library with the musl of nixpkgs (`pkgsCross.musl64`; patchelf
+  changes the name of the libc to `libc.musl-x86_64.so.1`, as nixpkgs names it `libc.so`). The C test that links the
+  library stops with SIGSEGV when the library loads (probably the start of the Go runtime: musl gives no `argc` and
+  `argv` to the init functions of a library). Python `ctypes.CDLL` (`dlopen`) refuses it: "initial-exec TLS resolves
+  to dynamic definition" (the library has `STATIC_TLS`). The sidecar covers Alpine; the documentation says so. The
+  spike expects this result: when a later Go or musl changes it, the spike fails, and this item gets a new decision.
 - Examples in `doc/`: C and Python (`ctypes`; gunicorn with the sidecar, not `--preload`). The tests run both.
 
 ## 10. The build and the release (ADR-0098)
@@ -433,6 +440,64 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
   binary has `CGO_ENABLED=0` in `go version -m` (each OS); a Linux binary also has no `PT_INTERP` and no `DT_NEEDED`;
   an allow list has the library and the Android AAR; a list of the expected files.
 - The cgo package has its own lint and test run (the devshell sets `CGO_ENABLED=0`).
+- **The decisions of step (g)** (technical defaults, decided by the agent; the user documentation is
+  `doc/admin/service-identity-library.md`):
+  - The package is `cmd/libmagrathea-serviceid` (`package main`, the build tags `cgo` and `linux`: the builds and the
+    checks with `CGO_ENABLED=0` leave it out). `serviceid.c` has the exported functions: each checks the fork, then
+    calls a Go function `magrathea_go_*` (not exported: the version script exports only `magrathea_serviceid_*`, in
+    the version node `MAGRATHEA_SERVICEID_0`). The accessors and the free of an identity, the texts and the read loop
+    of `accept` are C; they enter no Go. Go checks each byte of a header with `pkg/serviceid` and
+    `pkg/serviceid/signed` (ADR-0098 item 4).
+  - Functions in addition to §9: `policy_dup` (a copy with its own peer and the same configuration and replay cache:
+    one for each connection, so that `read` with `policy_set_peer_fd` is thread-safe), `policy_set_peer_address` (an
+    event loop that knows the address; the tests), `policy_check` (an error of the configuration before the first
+    connection), `reason` and `strerror`, `identity_version`, `identity_attributable`, `identity_source` and
+    `identity_destination`. The status codes: `OK` 0, `NEED_MORE` 1, -1 to -7 (`INVALID_ARGUMENT`, `INTERNAL`,
+    `FORKED`, `IO`, `TIMEOUT`, `PEER`, `POLICY`), -20 to -30 the reason codes of §7.
+  - The policy is fixed at its first use (`read`, `accept`, `policy_check`): after it, a setter returns `ERR_POLICY`,
+    except the chain (only a valid chain replaces the old one) and the peer. The mode TCP is the default. The network
+    and the service are necessary in both modes. The mode UNIX reads `"v":1` with `serviceid.ReadHeader` and compares
+    the network and the service (`wrong-network`, `wrong-service`); `"v":2` there is `bad-header`.
+  - `read`: a `len` over `MAGRATHEA_SERVICEID_MAX_HEADER` (11502) is `ERR_INVALID_ARGUMENT` in C, before Go. `*need`
+    is the length that the buffer must have (16, then the length of the header). Fewer than 16 bytes that are not the
+    start of the signature are `bad-header` at once. Go copies the buffer: it keeps no pointer of the caller. A
+    compile-time check: the constant of the header is `serviceid.MaxHeader`.
+  - `accept` reads 16 bytes, then exactly the length that Go gives, with `poll` and a deadline of 10 seconds (also on
+    a non-blocking descriptor): `ERR_IO`, `ERR_TIMEOUT`. Go gets the remote address with `getpeername` and unmaps it.
+  - `check_peer` accepts only an `AF_UNIX` socket (else `ERR_INVALID_ARGUMENT`; `SO_PEERCRED` of a TCP socket gives a
+    uid too). It reads `SO_PEERCRED` itself: `serviceid.PeerUID` needs a `net.UnixConn`, and `net.FileConn` sets
+    `O_NONBLOCK` on the file description that the caller shares.
+  - The fork: a handler of `pthread_atfork` for the child and the pid at the load (also a `clone` without the
+    handlers). In a child, `policy_free` does nothing (the memory stays).
+  - The build: the tags `netgo` and `osusergo` (no `libresolv`); `DT_NEEDED` only `libc.so.6` (and `libpthread.so.0`
+    on amd64); the baseline `GLIBC_2.34` (the pthread functions in libc), in the passthru of the derivation, the
+    check, the packages and the documentation. No RUNPATH: `NIX_DONT_SET_RPATH_<suffix>` of the cc wrapper and
+    `NIX_NO_SELF_RPATH` of stdenv. The Go of the library has no patches `iana-etc`, `mailcap` and `tzdata` of
+    nixpkgs: they put paths of `/nix/store` into the standard library. No fixup of Nix (patchelf, strip). `-z
+    relro,now`. The arm64 build: the cross compiler of `pkgsCross` (the setup hooks set `CC` to the native compiler:
+    the build sets it again). Two builds in two build directories give the same bytes (amd64 and arm64).
+  - The packages: deb with `dpkg-deb` (nfpm has no file `shlibs`): `Multi-Arch: same`, `shlibs`, the trigger
+    `activate-noawait ldconfig`, `Depends: libc6 (>= 2.34)`. rpm with nfpm: `Provides` of the soname and of its
+    version node, `Requires: libc.so.6(GLIBC_2.34)(64bit)`, `ldconfig` after the installation and the removal. The
+    file `nix/serviceid-pkg.nix`. The apt and dnf repositories have them (`nix/repo.nix` takes each package; not
+    tested).
+  - The tarball: `lib/` (the library and the link `.so`), `include/`, `lib/pkgconfig/` for the prefix `/usr/local`,
+    `README.md` (the documentation page), the licenses, `THIRD_PARTY_NOTICES` (`internal/notices/notices.txt` and
+    `cmd/libmagrathea-serviceid/c-runtime-notices.txt`: crtbeginS.o, crtendS.o and libgcc of GCC; crti.o, crtn.o
+    and libc_nonshared.a of glibc). One SBOM for both targets: the Go modules (protobuf) and `gcc` as a tool.
+  - `cgo-only-in-the-library` runs on `packages.release` and the images `edge-image` and `k8s-image`. The allow list:
+    `libmagrathea-serviceid.so.0` (cgo, c-shared) only in the artifacts of the library, `libgojni.so` (the Android
+    core; the app is not in the release build). The expected files: each artifact with a binary has at least one Go
+    binary; the development packages of the library and the packages of the roles have none; the library is in 6
+    files.
+  - The tests: Go (the cases, each cut, the replay cache, the policy, the mode UNIX, `go list -deps`); the C test with
+    AddressSanitizer, UBSan and LeakSanitizer; the Python test with `ctypes`; the C and the Python examples of the
+    documentation page as they are (the check `serviceid-lib-abi` cuts them out of the page).
+  - gunicorn (a change of §9): gunicorn reads the connection itself and gives no TLV to a WSGI application. Thus the
+    documentation gives the rule (no `--preload`, a worker can load the library after the fork) and says that a WSGI
+    application can not read the identity; the Python example is a server that reads the header first (in the mode
+    UNIX behind the sidecar, or in the mode TCP).
+  - Signals: in Python, `signal.signal` before `ctypes.CDLL` (the handlers of CPython have no `SA_ONSTACK`).
 
 ## 11. Limits
 
@@ -528,8 +593,13 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
 - [x] (f) The spike for Envoy Gateway (§8), then the recipe or the limit. Done: 3142e0b1 (no recipe, the limit; the
   result in §8). For (h): no Envoy part in the VM test; the item of the limits of `doc/admin/kubernetes.md` (§12) is
   correct.
-- [ ] (g) The C ABI library (§9), the build and the release (§10), the examples; the musl spike; a C test with
-  AddressSanitizer (a header cut at each length, NULL, `len` 0, 16 threads, the fork case, Python `ctypes`).
+- [x] (g) The C ABI library (§9), the build and the release (§10), the examples; the musl spike; a C test with
+  AddressSanitizer (a header cut at each length, NULL, `len` 0, 16 threads, the fork case, Python `ctypes`). Done:
+  03267309, 3cb60f0e, c27e1ad6, 7445b791, 65fe5074 (the decisions in §10; the musl result in §9: no musl in 0.54). For
+  (h): the VM test with a backend that uses the library (the C or the Python example of the page); the packages of
+  the library in the VM tests of the distributions (`pkg-*`) and in the repositories (not tested); the installation
+  from the tarball (not tested); `AGENTS.md` (Implementation) still says "no cgo": the owner changes it (the library
+  and the Android core are the exceptions, ADR-0098).
 - [ ] (h) The VM test: a backend with the library, a backend behind the sidecar, a pod that writes a false header, a
   header used again, a group change that closes the connection, the address that the backend sees, the probe; the
   upgrade test with a mixed version; the documentation of §12; plan 39; the follow-ups of plans 15, 23, 43 and 55.
