@@ -69,7 +69,7 @@ Magrathea.
 | `-issuer` | the `iss` of the ServiceAccount tokens | – |
 | `-jwks-file` | the public signing keys of the cluster | – |
 | `-profile` | the profile of the devices of the Services. It does not change. | – |
-| `-namespace` | the scope: `<namespace>[:<group>,…[:<short name>,…]][:kind=<kind>][:zone-names=<name>,…]`; `*` for each other namespace. Repeat it. Refer to [The entries of the namespaces](#the-entries-of-the-namespaces). | none: no Service |
+| `-namespace` | the scope: `<namespace>[:<group>,…[:<short name>,…]][:kind=<kind>][:zone-names=<name>,…][:wildcards=<parent>,…][:identity=<service>,…]`; `*` for each other namespace. Repeat it. Refer to [The entries of the namespaces](#the-entries-of-the-namespaces). | none: no Service |
 | `-zone-name` | a name or pattern in the zone, outside the cluster label, that each namespace of the cluster can use without an approval. Repeat it. | none |
 | `-free-label` | a label below the cluster label that the namespaces share (refer to [Names](#names)). Repeat it. | none |
 | `-gateway-api` | `on`: the cluster can publish names with the source `route` (the routes of the Gateway API); `off` | `off` |
@@ -86,7 +86,8 @@ Magrathea.
   `-no-free-labels`: an empty list). The other flags change only their value.
 - `-free-label`, `-gateway-api`, `-max-names`, the options `kind=` and `zone-names=` of a namespace, and patterns with
   more than one label need release 0.51 on all server nodes (the feature gate `k8s/names`). The option `wildcards=`
-  needs the feature gate `dns/wildcard` too.
+  needs the feature gate `dns/wildcard` too. The option `identity=` needs the feature gate `k8s/identity` (refer to
+  [The identity of the caller](#the-identity-of-the-caller)).
 - The change set of a change has only the given values. Its field `keep` names the fields that stay as they are in the
   replicated state.
 - The change set is critical, because a cluster makes devices without a person.
@@ -111,9 +112,10 @@ k8sClusters:
 
 The other fields are `operator`, `proxyNamespace`, `nameTemplate`, `maxServices`, `publish`, `proxyKeys`,
 `zoneNames`, `freeLabels`, `gatewayApi` and `maxNames` (the flags of the table above). The entry of a namespace can
-also have `kind`, `zoneNames` and `wildcards`. A document with `freeLabels`, `gatewayApi`, `maxNames`, or the `kind`,
-the `zoneNames` or the `wildcards` of a namespace needs the feature gate `k8s/names`. The published Services are not
-in the document: the operator publishes them.
+also have `kind`, `zoneNames`, `wildcards` and `identity`. A document with `freeLabels`, `gatewayApi`, `maxNames`, or
+the `kind`, the `zoneNames` or the `wildcards` of a namespace needs the feature gate `k8s/names`; the `identity` of a
+namespace needs the feature gate `k8s/identity`. The published Services are not in the document: the operator
+publishes them.
 
 ## Install the operator
 
@@ -293,12 +295,14 @@ controller or a gateway. Each name below the parent without a record of its own 
 ### The entries of the namespaces
 
 An entry of `-namespace` has these parts: the namespace (or `*`), the groups, the short names, and the options
-`kind=`, `zone-names=` and `wildcards=` at the end. Examples:
+`kind=`, `zone-names=`, `wildcards=` and `identity=` at the end. Examples:
 
 - `tools:db:gitlab*,*.apps`: the namespace `tools` with the group `db` and two patterns of short names.
 - `docs:::zone-names=docs,help`: the namespace `docs` can have `docs.<zone>` and `help.<zone>` without an approval.
 - `web::*.apps:kind=routes`: an entry of the kind `routes`.
 - `web::*.apps:wildcards=apps`: the namespace `web` can have the wildcard name `*.apps.<cluster>.<zone>`.
+- `tools:db:gitlab*:identity=gitlab`: the backend of the Service `tools/gitlab` can get the identity of the caller
+  (refer to [The identity of the caller](#the-identity-of-the-caller)).
 
 The kinds:
 
@@ -441,6 +445,33 @@ spec:
 ```
 
 A NetworkPolicy does not stop the traffic of a node itself with many network plugins: check your plugin.
+
+## The identity of the caller
+
+The option `identity=` of a namespace entry gives an admin permission: the backends of these Services (names or
+patterns with `*`, as the short names) can get the identity of the caller (the device, the login and the groups),
+as the services of a device (refer to [The identity of the caller](services.md#the-identity-of-the-caller)). Only an
+admin sets it, with `magrathea admin k8s cluster put` (critical). The cluster can not set it. An annotation alone does
+not turn it on.
+
+- Only an entry of the kind `services` can have it. A Service of a controller namespace gets no identity.
+- It needs all server nodes with the feature gate `k8s/identity`.
+- The review says: the cluster learns the logins and devices of each source that the policy admits to the groups of
+  these Services, also after a later change of the policy. It names the groups that the namespace can select, and the
+  number of the devices in the tables of the callers now.
+- The callers of a Service are the sources that the inbound rules of its device admit, also a rule to `any`. The
+  groups of a caller are the source groups of those rules. A CIDR source, the identity of a service of a device and
+  another proxy are not callers.
+- A Service has at most 2000 callers. The review refuses a change that gives a Service more callers. When the callers
+  increase without a change (for example, new devices), the Service gets no table, and its state shows `waits`.
+- Each change of the field writes the audit event `k8s.identity` with the cluster, the namespace, and the list before
+  and after the change.
+- `magrathea admin k8s service show` shows the state in the line `Identity:`: `on (active)`, `on (waits: <reason>)`
+  or `off`. The reasons: the feature gate `k8s/identity`; the proxy version without the capability
+  `device/service-identity-signed`; more callers than the limit. The web GUI (the page Kubernetes), the TUI (the
+  device tab) and MCP (`list_k8s_clusters`) show the same state.
+- The proxy of this release does not report the capability `device/service-identity-signed`: the state stays `on
+  (waits: the proxy version without the capability device/service-identity-signed)`, and the backend gets no identity.
 
 ## Groups and the policy
 

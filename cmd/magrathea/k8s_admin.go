@@ -44,8 +44,9 @@ func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			keys = fs.String("proxy-keys", "", "memory (default): the keys of a proxy only in its memory; secret: in a Secret of the cluster")
 			maxServices = fs.Uint("max-services", 0, "the maximum number of publications (default 100, at most 1000)")
 			fs.Var(&namespaces, "namespace", "one `entry` of the scope: "+admin.K8sNamespaceSyntax+"; a namespace or *, "+
-				"its groups, short names (patterns with *), the kind of the entry, its names directly in the zone and the "+
-				"parents of its wildcard names; "+
+				"its groups, short names (patterns with *), the kind of the entry, its names directly in the zone, the "+
+				"parents of its wildcard names, and the Services (patterns with *) whose backends get the identity of "+
+				"the caller (the cluster learns the logins and devices of the callers); "+
 				"repeat it; it replaces the list")
 			noNamespaces = fs.Bool("no-namespaces", false, "remove all namespaces of the scope")
 			fs.Var(&zoneNames, "zone-name", "a `name` or pattern directly in the zone that the cluster can use without an "+
@@ -184,6 +185,9 @@ func k8sClusterText(out io.Writer, k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClus
 		}
 		if len(n.GetWildcards()) > 0 {
 			extra += ", wildcards below " + strings.Join(n.GetWildcards(), ", ")
+		}
+		if len(n.GetIdentity()) > 0 {
+			extra += ", identity of the caller for " + strings.Join(n.GetIdentity(), ", ")
 		}
 		fmt.Fprintf(out, "  %-14s groups %s, short names %s%s\n", n.GetNamespace(), dashJoin(gs), dashJoin(n.GetShortNames()),
 			extra)
@@ -405,6 +409,9 @@ func k8sPublicationText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPubl
 	}
 	fmt.Fprintf(out, "Ports:            %s\n", dashJoin(ports))
 	fmt.Fprintf(out, "Groups:           %s\n", dashJoin(pub.GetGroups()))
+	if id := admin.K8sIdentityText(p.GetIdentity(), p.GetIdentityWaits()); id != "" { // plan 66 §4
+		fmt.Fprintf(out, "Identity:         %s\n", id)
+	}
 	seen := "never"
 	if p.GetLastSeenMs() != 0 {
 		seen = time.UnixMilli(p.GetLastSeenMs()).Format(time.RFC3339)

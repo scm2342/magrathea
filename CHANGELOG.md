@@ -91,6 +91,12 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   each refusal; its package `signedtest` writes a valid header and a header for each reason code with a test key.
   `pkg/serviceid` has the parts for it (`ReadRaw`, `ParseValue`, `HeaderLength`, `HeaderSigned`); a header can have
   11502 bytes, and two TLVs `0xE1` are refused.
+- The permission: the option `identity=<service>,…` of a namespace entry of a cluster (`admin k8s cluster put
+  -namespace`, the web GUI, MCP, the network document; the feature gate `k8s/identity`). Only an admin sets it; the
+  review says what the cluster learns, names the groups of the entry and counts the devices. The bundle of the proxy
+  gets the table of the callers (the same rows as a service of a device), at most 2000 rows. `admin k8s service
+  show`, the web GUI, the TUI and MCP show the state: `on (active)`, `on (waits: <reason>)` or `off`. A change of the
+  field writes the audit event `k8s.identity`. **Changed state:** migration 89.
 
 ## 0.53.1
 
