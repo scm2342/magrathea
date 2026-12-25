@@ -65,13 +65,17 @@ All commands use the same exit codes:
 | 1 | an error |
 | 2 | a wrong use of the command |
 | 3 | a proposal that waits for approvals |
-| 4 | refused: the guard, the policy or a missing right |
+| 4 | refused: a guard, the approvers, no login or a missing right |
 | 5 | no server node reachable |
 
 - 3: the change set waits for approvals ([Changes and audit](admin/changes.md#risk-classes-and-approvals)), also
   `config propose` without `-wait`, and `config propose -wait` when the time ends.
-- 4: the server nodes refuse the command (no role, no login, no step-up), a guard of the network (a managed scope:
-  only break-glass applies the change set), or the approvers rejected the change set (`config propose -wait`).
+- 4: the server nodes refuse the call before a change set (no role, no login, no step-up), a guard of the network (a
+  managed scope: only break-glass applies the change set), or the approvers rejected the change set (`config propose
+  -wait`).
+- 1, not 4: the server nodes refuse the change set itself (a role that the change needs, the step-up for its risk, an
+  approval requirement). The error gives the reason, for example `risk high needs a step-up (magrathea login
+  -step-up)`.
 - 5: no server node answers in time. The device continues to operate; try again later.
 - The exception: `config plan -detailed-exitcode` gives 2 when the plan has changes, and 1 for a wrong use of the
   command ([Configuration as a file](admin/config.md#the-plan-of-a-document)).
