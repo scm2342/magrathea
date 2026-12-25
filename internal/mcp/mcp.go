@@ -953,10 +953,12 @@ type AuditList struct {
 
 func (t *tools) auditEvents(ctx context.Context, in AuditInput) (AuditList, error) {
 	h := in.Hours
-	if h <= 0 {
+	if h == 0 {
 		h = 24
 	}
-	h = min(h, 720)
+	if err := inRange("hours", h, 1, 720); err != nil {
+		return AuditList{}, err
+	}
 	es, err := t.b.AuditEvents(ctx, t.o.Now().Add(-time.Duration(h)*time.Hour))
 	if err != nil {
 		return AuditList{}, err
@@ -995,10 +997,13 @@ type RevisionList struct {
 
 func (t *tools) revisions(ctx context.Context, in RevisionsInput) (RevisionList, error) {
 	n := in.Limit
-	if n <= 0 {
+	if n == 0 {
 		n = 20
 	}
-	rs, err := t.b.Revisions(ctx, uint32(min(n, 100)))
+	if err := inRange("limit", n, 1, 100); err != nil {
+		return RevisionList{}, err
+	}
+	rs, err := t.b.Revisions(ctx, uint32(n))
 	if err != nil {
 		return RevisionList{}, err
 	}
@@ -1270,7 +1275,7 @@ func addPropose[In any](s *mcp.Server, t *tools, name, desc string, destructive 
 		}
 		return nil, Proposed{ChangeSet: id, Risk: admin.RiskName(e), Review: admin.ReviewLines(e),
 			Status: "proposed; it waits for the approval of the user in " + labels.ApprovalPlace + " (the CLI: magrathea change approve " +
-				id + ")"}, nil
+				id + "; the user refuses it with magrathea change reject " + id + ")"}, nil
 	})
 }
 
@@ -1460,7 +1465,7 @@ type DNSAdd struct {
 	Name  string `json:"name" jsonschema:"the name relative to the zone, for example gitlab"`
 	Type  string `json:"type" jsonschema:"A, AAAA or CNAME"`
 	Value string `json:"value" jsonschema:"the address, or the target name of a CNAME"`
-	TTL   int    `json:"ttl,omitempty" jsonschema:"seconds, default 300"`
+	TTL   int    `json:"ttl,omitempty" jsonschema:"seconds, default 300, at most 86400"`
 }
 
 func (t *tools) proposeDNSAdd(_ context.Context, in DNSAdd) ([]*raftv1.Operation, error) {
@@ -1469,11 +1474,14 @@ func (t *tools) proposeDNSAdd(_ context.Context, in DNSAdd) ([]*raftv1.Operation
 		return nil, err
 	}
 	ttl := in.TTL
-	if ttl <= 0 {
+	if ttl == 0 {
 		ttl = 300
 	}
+	if err := inRange("ttl", ttl, 1, 86400); err != nil {
+		return nil, err
+	}
 	return []*raftv1.Operation{admin.Op(&raftv1.PutDNSRecord{Id: id, Name: in.Name, Type: strings.ToUpper(in.Type),
-		Value: in.Value, TtlS: uint32(min(ttl, 86400))})}, nil
+		Value: in.Value, TtlS: uint32(ttl)})}, nil
 }
 
 type DNSRemove struct {
@@ -1506,7 +1514,7 @@ type JoinTokenInput struct {
 	Mode       string `json:"mode,omitempty" jsonschema:"auto, auto-restricted, holding or approval; default auto for owners and admins, else approval"`
 	Uses       int    `json:"uses,omitempty" jsonschema:"the number of devices, default 1"`
 	Unlimited  bool   `json:"unlimited_uses,omitempty" jsonschema:"no limit of the number of devices (the CLI -uses 0)"`
-	ValidHours int    `json:"valid_hours,omitempty" jsonschema:"the validity in hours, default 24"`
+	ValidHours int    `json:"valid_hours,omitempty" jsonschema:"the validity in hours, default 24, at most 87600 (10 years)"`
 	IP4        string `json:"ip4,omitempty" jsonschema:"a fixed overlay IPv4 address for the device (only a single-use token)"`
 }
 
@@ -1552,8 +1560,11 @@ func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, 
 	switch {
 	case in.Unlimited:
 		tok.MaxUses = 0
-	case in.Uses > 0:
-		tok.MaxUses = uint32(min(uint64(in.Uses), math.MaxUint32))
+	case in.Uses != 0:
+		if err := inRange("uses", int64(in.Uses), 1, math.MaxUint32); err != nil {
+			return nil, JoinTokenProposed{}, err
+		}
+		tok.MaxUses = uint32(in.Uses)
 	}
 	if in.IP4 != "" {
 		a, err := netip.ParseAddr(in.IP4)
@@ -1566,16 +1577,19 @@ func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, 
 		tok.Ip4 = a.String()
 	}
 	hours := in.ValidHours
-	if hours <= 0 {
+	if hours == 0 {
 		hours = 24
 	}
-	tokID, chg, e, err := t.b.ProposeJoinToken(ctx, "mcp: "+clientName(req), tok, time.Duration(min(hours, 10*365*24))*time.Hour)
+	if err := inRange("valid_hours", hours, 1, 10*365*24); err != nil {
+		return nil, JoinTokenProposed{}, err
+	}
+	tokID, chg, e, err := t.b.ProposeJoinToken(ctx, "mcp: "+clientName(req), tok, time.Duration(hours)*time.Hour)
 	if err != nil {
 		return nil, JoinTokenProposed{}, friendly(err)
 	}
 	return nil, JoinTokenProposed{Token: tokID, Proposed: Proposed{ChangeSet: chg, Risk: admin.RiskName(e),
 		Review: admin.ReviewLines(e), Status: "proposed; after the approval in " + labels.ApprovalPlace + " (the CLI: magrathea change approve " +
-			chg + ") the user sees the join text there; it does not come to you"}}, nil
+			chg + "; the user refuses it with magrathea change reject " + chg + ") the user sees the join text there; it does not come to you"}}, nil
 }
 
 // NodeIn selects a server node of the telemetry tools (its name; empty: the first node).
@@ -1601,11 +1615,12 @@ func (t *tools) nodeID(ctx context.Context, name string) (string, string, error)
 	return "", "", notFound("server node", name, "list_server_nodes", "server nodes")
 }
 
-func limit(n int) int {
-	if n <= 0 {
-		return 50
+// limit is the number of records of tail_logs and get_traces: default 50, 1 to 500.
+func limit(n int) (int, error) {
+	if n == 0 {
+		return 50, nil
 	}
-	return min(n, 500)
+	return n, inRange("limit", n, 1, 500)
 }
 
 // Metrics is the result of get_metrics.
@@ -1653,6 +1668,10 @@ type Logs struct {
 }
 
 func (t *tools) tailLogs(ctx context.Context, in NodeIn) (Logs, error) {
+	n, err := limit(in.Limit)
+	if err != nil {
+		return Logs{}, err
+	}
 	id, name, err := t.nodeID(ctx, in.Node)
 	if err != nil {
 		return Logs{}, err
@@ -1670,7 +1689,7 @@ func (t *tools) tailLogs(ctx context.Context, in NodeIn) (Logs, error) {
 		out.Records = append(out.Records, LogLine{Time: time.UnixMilli(e.GetTimeMs()).UTC().Format(time.RFC3339),
 			Level: textsafe.Clean(e.GetLevel()), Message: textsafe.Clean(e.GetMessage()), Attrs: attrs})
 	})
-	if n := limit(in.Limit); len(out.Records) > n {
+	if len(out.Records) > n {
 		out.Records = out.Records[len(out.Records)-n:]
 	}
 	return out, err
@@ -1693,6 +1712,10 @@ type Traces struct {
 }
 
 func (t *tools) getTraces(ctx context.Context, in NodeIn) (Traces, error) {
+	n, err := limit(in.Limit)
+	if err != nil {
+		return Traces{}, err
+	}
 	id, name, err := t.nodeID(ctx, in.Node)
 	if err != nil {
 		return Traces{}, err
@@ -1702,7 +1725,7 @@ func (t *tools) getTraces(ctx context.Context, in NodeIn) (Traces, error) {
 		out.Spans = append(out.Spans, SpanLine{Name: e.GetName(), Start: time.UnixMilli(e.GetStartMs()).UTC().Format(time.RFC3339Nano),
 			Millis: float64(e.GetDurationUs()) / 1000, TraceID: e.GetTraceId(), ParentID: e.GetParentId(), Error: e.GetError()})
 	})
-	if n := limit(in.Limit); len(out.Spans) > n {
+	if len(out.Spans) > n {
 		out.Spans = out.Spans[len(out.Spans)-n:]
 	}
 	return out, err
@@ -2053,4 +2076,12 @@ type ReportReadSeen struct {
 // notFound is the error of an unknown object (MCP-11): the quoted name and the tool that lists the valid values.
 func notFound(what, name, list, plural string) error {
 	return fmt.Errorf("no %s %q (%s shows the %s)", what, name, list, plural)
+}
+
+// inRange refuses a value out of its range (MCP-13): the error names the input and the range.
+func inRange[T int | int64](name string, v, lo, hi T) error {
+	if v < lo || v > hi {
+		return fmt.Errorf("%s %d: the range is %d to %d", name, v, lo, hi)
+	}
+	return nil
 }

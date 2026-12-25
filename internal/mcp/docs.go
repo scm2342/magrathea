@@ -55,6 +55,11 @@ type searchOut struct {
 
 // searchDocumentation is the search in the documentation (question 434).
 func searchDocumentation(_ context.Context, in searchIn) (searchOut, error) {
+	if in.Limit != 0 {
+		if err := inRange("limit", in.Limit, 1, 50); err != nil {
+			return searchOut{Matches: []userdocs.Match{}}, err
+		}
+	}
 	m, err := userdocs.Search(in.Query, userdocs.SearchOptions{Regex: in.Regex, Prefix: in.Prefix, Limit: in.Limit})
 	if m == nil {
 		m = []userdocs.Match{}

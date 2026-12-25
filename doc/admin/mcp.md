@@ -137,8 +137,9 @@ first.
 ## Approve a proposal
 
 A proposal changes nothing until you review and approve it: `magrathea change show <ID>` and `magrathea change
-approve <ID>`, or Changes in the TUI and the GUI. The AI can not approve it. The proposal shows its origin
-(`mcp: <client name>`; the client sets the name). The rules of the risk classes stay (step-up, four-eyes).
+approve <ID>`, or Changes in the TUI and the GUI. The AI can not approve it. `magrathea change reject <ID>` refuses
+it. The result of the tool gives the two commands with the ID. The proposal shows its origin (`mcp: <client name>`;
+the client sets the name). The rules of the risk classes stay (step-up, four-eyes).
 
 - The approval of such a proposal needs your password and TOTP code (or a passkey in the GUI) for this change set,
   also for a low change. A program with your session file (for example an AI agent with a shell) does not have them.
