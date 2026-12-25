@@ -153,6 +153,13 @@ device features do this, with a quota, a notice and a grace period. Technical de
   The agent answers only while it has a statement of more than half of the voters, at most 3 hours old. The gates:
   `check/admin-session`, `check/grant-required`, `check/reporting`, the node commands `REPORT_WINDOW` (`cmd/67/1`) and
   `REPORT_READ` (`cmd/68/1`), the device features `device/reporting` and `device/debug-grant` (the new generator).
+- **The identity of the caller in Kubernetes** (release 0.54, plan 66 §4, §5): the gate `k8s/identity` (the field
+  `identity` of a namespace entry; the new fields of the entitlements of a proxy and a publication, which the voters
+  sign again after the gate). The capability `device/service-identity-signed` of a proxy comes in its status report;
+  a node records the report of a proxy only after the gate. The signer and the server process of one node have the
+  same release (the binding of the token of a proxy to its signing key). The upgrade test from v0.53.1 has a k3s
+  cluster with the chart and the image of v0.53.1: the old proxies renew with the new node after the gate, the
+  identity waits for the capability, and after `helm upgrade` the new proxy signs the header.
 - The steps of the release are below; each step has its plan details in this document when it starts.
 
 ## Steps of 0.6

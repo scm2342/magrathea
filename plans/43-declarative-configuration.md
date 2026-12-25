@@ -58,6 +58,7 @@ Each top-level key of the document is one **object type**. The object type is al
 | `nodes` | the participant settings of the existing server nodes | `SetNodeGroups`, `SetNodeStrictOutbound`, `SetNodeRelay` | the node name |
 | `idps` | the OIDC identity providers, their clients and liveness settings; secrets by reference (§3.4) | `PutIdp`, `RemoveIdp` | the name |
 | `identityRules` | the identity rules in CEL (plan 32 §7.4) | `SetIdentityRules` | – (one text) |
+| `k8sClusters` | the Kubernetes cluster objects (plans 56, 59): the issuer, the keys, the profile, the namespace entries (the groups, the short names, the kind, the zone names, the wildcards, and from release 0.54 `identity`, plan 66 §4: the gate `k8s/identity`, `keep`) and the other options | `PutK8sCluster`, `RemoveK8sCluster` | the name |
 | `options` | the network options: OTLP export, audit retention, debug sessions, presence, path reports, access requests, the gate of unmanaged clients, the idle defaults, auto-restricted, server nodes as gateways | `SetTelemetryExport`, `SetAuditRetention`, `SetDebugAllowed`, `SetPresence`, `SetPathReports`, `SetRequestAccess`, `SetUnmanagedClients`, `SetNetworkIdle`, `SetDeviceLifecycle`, `SetNodeRouting` | the option name |
 
 Technical defaults (decided by the agent, 2026-12-04):

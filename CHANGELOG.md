@@ -133,7 +133,7 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   backend on a unix socket (`"v":1`), after a check of the uid of its listener. A header timeout of 10 seconds, a
   limit of the connections that wait for their header, a log with the reason code and a rate limit, counters on
   `/metrics`, a new chain file without a restart. `admin k8s service show` prints the block of the sidecar for the
-  pod template; `doc/admin/kubernetes.md` has a Deployment (not tested in a cluster). `magrathea-serviceid probe`
+  pod template; `doc/admin/kubernetes.md` has a Deployment (tested on k3s). `magrathea-serviceid probe`
   shows whether a backend refuses false headers; `magrathea-serviceid testheader` writes the headers of the test
   network into files. `pkg/serviceid.PeerUID` gives the uid of the listener of a unix socket.
 - The identity ends at a gateway: no recipe for Envoy Gateway (its API has no option for the TLVs of the PROXY
@@ -153,6 +153,17 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
 - Fix: after a rotation of the node keys (`admin node rotate-keys`), a voter signs the entitlements again with its
   new vote key at once. Before, the signatures of the old key stayed for up to a quarter of the outage budget, and
   in that time the signer refused the certificates of the devices and proxies and the sessions of the operators.
+- The tests of the identity on k3s (the VM test `k8s-services`): the Deployment of the page with the sidecar, the
+  Python example with the library, a header used again, the probe, a group change, a new node key. The upgrade test
+  from v0.53.1 has a cluster with the chart and the image of v0.53.1. The VM tests of Debian, Ubuntu and Fedora
+  install the packages and the tarball of the library, and the apt and dnf repositories have its packages.
+- `doc/admin/kubernetes.md`: the update of the operator (`helm upgrade`, after the server nodes); the pods with the
+  sidecar start only after the field `identity=` (the ConfigMap); the operator sees a change of the namespace entry
+  at its next full comparison (each 5 minutes); the ServiceLB of k3s empties the address in the status for about
+  one second; the probe counts three of its headers as `bad-chain`. `doc/admin/service-identity-library.md`: the
+  tarball on Fedora needs `/usr/local/lib` in the path of the dynamic linker. `doc/privacy.md` and
+  `doc/user/security.md` say that a service with the identity of the caller gets the login, the device name and the
+  groups of each caller.
 
 ## 0.53.1
 

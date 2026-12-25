@@ -28,6 +28,7 @@ confirm. The keys never leave the device.
 | DNS names | with `dns.mode full`, the DNS servers of the network get all names that your device looks up; with `split` (the default), only the names of the network zone |
 | Internet traffic through an exit node | when you use an exit node, that host carries your internet traffic (as a VPN provider). Without an exit node, your internet traffic does not go through the network. |
 | Your paths | the server nodes see the tunnels that they carry as a relay (as in each Nebula network). Only when the admins turn the reports on, your device also reports the paths of its tunnels: which devices it talks to, directly or through a relay (no traffic, no addresses). |
+| Your identity at a service | a service of a device or a Kubernetes Service with the identity of the caller gets your login, the name of your device and your groups at each connection, when an admin turned it on. The operator of that service can record them. |
 | Traffic to a site through a gateway | the gateway host carries the traffic to the networks of its route |
 | The traffic of a [WireGuard peer](wireguard.md) | the host of the bridge decrypts the traffic of each of its peers before it goes into the network, also the traffic of a device of the network to a peer: root on that host can read it |
 | The last handshake of a WireGuard peer | the bridge reports it; the admins see it (only the day when they turned off the view of the connected devices) |

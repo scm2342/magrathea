@@ -56,6 +56,8 @@ The admins of a network can connect it to other services. Each service then gets
 - an identity provider (OIDC, SCIM): the logins and the accounts of the users;
 - a certificate authority (ACME, for example Let's Encrypt, in the TLS mode `acme` of the edge): the names of the
   edge;
+- the backend of a service with the identity of the caller (a service of a device, or a Kubernetes Service): the
+  login, the device name and the groups of each caller;
 - the targets of the automatic backups, webhooks, a log or metrics collector (OpenTelemetry, syslog);
 - the provider of an AI tool (an MCP session, `magrathea mcp`): the data that the tools of the session read, for
   example the devices, the audit log or the reports that a version of the reporting grant permits for MCP.

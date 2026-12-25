@@ -600,7 +600,50 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
   the library in the VM tests of the distributions (`pkg-*`) and in the repositories (not tested); the installation
   from the tarball (not tested); `AGENTS.md` (Implementation) still says "no cgo": the owner changes it (the library
   and the Android core are the exceptions, ADR-0098).
-- [ ] (h) The VM test: a backend with the library, a backend behind the sidecar, a pod that writes a false header, a
+- [x] (h) The VM test: a backend with the library, a backend behind the sidecar, a pod that writes a false header, a
   header used again, a group change that closes the connection, the address that the backend sees, the probe; the
   upgrade test with a mixed version; the documentation of §12; plan 39; the follow-ups of plans 15, 23, 43 and 55.
+  Done: a45bc774, 7cb80afd, 1e57b273, 8eda15bc and the commit of the plans (the decisions below). Open for (i): the
+  generated privacy notice (plan 47 §5.2) does not name the identity of the caller: a new text is a new generator
+  version behind its own feature of the gate, so it waits for a decision; the security round.
 - [ ] (i) A security round before the tag, then the full check and the status.
+
+The decisions of step (h):
+
+- **One cluster.** The VM test `k8s-services` gets the identity parts (no new VM test): the namespace `tools` with
+  the Deployment of `doc/admin/kubernetes.md` (the yaml block of the page; the test replaces only the two image
+  names), the Python example of `doc/admin/service-identity-library.md` (the library, the mode TCP) and a pod
+  `attacker`. The backend behind the sidecar is a small Python server (`nix/tests/k8s-identity-backend.py`) that
+  checks the uid of the sidecar and logs the identity and the source.
+- **The guard with one voter.** The network of the VM test has one voter: the guard runs (the statements need the
+  entitlements), but it gives no protection against the node. The Go tests of the signer cover the guard with more
+  voters.
+- **A header used again.** The test captures a header with tcpdump and sends it again from the node and from the pod
+  `attacker`: the sidecar refuses it with `src-mismatch` (the pod network has no NAT before the sidecar). The prefix
+  list and the replay cache stay in the unit tests.
+- **The probe** from a pod against both backends: each case refused. The probe has no key of the network, so the
+  sidecar counts three cases as `bad-chain` (the chain is checked first); the page says it.
+- **The order of the page was wrong**: the pods with the sidecar need the ConfigMap, which the operator writes only
+  after `identity=`. The page says it, and that the operator sees a change of the namespace entry at its next full
+  comparison (each 5 minutes; the VM test waits up to 10 minutes).
+- **The ServiceLB of k3s** writes the status of a Service of the class `magrathea.io/lb` when its pods change, and
+  the address goes from the status for about one second. The operator writes it again; the page has the item, and
+  the VM test waits for the address. No change of the operator.
+- **A bug of the entitlements** (since release 0.18): after a rotation of the node keys, the voter did not sign the
+  entitlements again with its new vote key, and the signer refused each certificate and session for up to a quarter
+  of the outage budget. Fixed in a45bc774 (a failing test first).
+- **After a rotation of the node keys** the VM test takes about 6 minutes: the operator writes the new chain at its
+  next comparison, and the proxy first logs "the statement of the signing key is not … of a node of the newest
+  manifest" and gets a valid statement after it follows the new manifest; then the backend gets the identity
+  again. The order (the statement before the manifest) costs some minutes; the security round (i) can look at it.
+- **The upgrade test** from v0.53.1 gets a k3s node: the chart and the image of v0.53.1 publish two Services (the
+  header without `0xE1`); after the switch of the server node, the identity waits for the capability and the old
+  proxies renew; after `helm upgrade` with the new chart and image, the header has `"v":2` and `0xE1`. The page has
+  the section "Update the operator".
+- **The packages of the library** in the VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora` (the install, `ldconfig`,
+  the `.pc` file, `ctypes`, the ABI test with the headers of `testheader`, the removal) and the tarball (`/usr/local`;
+  on Fedora `/usr/local/lib` is not in the path of the dynamic linker: the page has the line). The repository tests
+  install `libmagrathea-serviceid-dev` and `-devel`. `nix/release.nix` builds the tarball of the library as its own
+  derivation (`release.serviceidTarballs`, the same bytes) for the VM tests.
+- **No Envoy part** (step f). The documentation of §12: `doc/privacy.md` and `doc/user/security.md` name the identity
+  of the caller; the other items of §12 were done in the steps (c) to (g).

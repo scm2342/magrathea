@@ -197,6 +197,13 @@ hash, the origin), `proposers` (the ID, the name, the public key and its key ID,
 revocation) and `managed_scopes` (the type and the proposers of `-only`); `change_sets.author_user_id` can be empty
 (a proposer, migration 68).
 
+Release 0.54 (plan 66 §4, §5): the namespace entry `K8sNamespace` of `PutK8sCluster` has the field `identity` (field
+7, the column `identity` of `k8s_namespaces`, migration 89): Service names or patterns, as the short names. After the
+gate `k8s/identity`, the entitlement of a Kubernetes proxy has `signing_pubkey`, `k8s_service` and
+`k8s_publication_id`, and the entitlement of a publication has `k8s_service` (the content of an entitlement is part
+of the FSM: the comparison of the signatures). The field `service` is the device name of the proxy,
+`<service>.<namespace>.<cluster>`: three names of the rule above, joined with dots.
+
 ## Database
 
 - SQLite with one table for each entity and the membership tables. Migrations are Go code with a schema version.

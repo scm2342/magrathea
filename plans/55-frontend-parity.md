@@ -34,6 +34,11 @@ and its flags with the three other frontends: §5 to §7 have the result.
   command without an entry fails the test. The table is the source of the list in `doc/frontends.md`.
 - `TestParity` of MCP (question 348) stays: each field of a read response is shown in MCP or is in the list of the
   sensitive fields.
+- Release 0.54 (plan 66 §4): the option `identity=` of a namespace entry is in the CLI, the web GUI, the network
+  document and MCP (MCP reads it and proposes a change); the effective state is in each frontend (the TUI in the
+  device tab: it has no Kubernetes view). `Device.k8s_identity` is an exception of `TestParity` (`list_k8s_clusters`
+  has the state). The binary `magrathea-serviceid` (the sidecar, the probe, the test headers) and the C library are
+  not frontends: no parity.
 
 ## 3. MCP: the changes that MCP does not propose (question 447)
 
