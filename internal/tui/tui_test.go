@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -64,6 +65,12 @@ type fake struct {
 	approval  *apiv1.Document // the required attestation device-approval (plan 47 §7.5); nil: none
 	// The answers of the agent for the attachments of the document doc_own (plan 60 §3.4); nil: no attachments.
 	attach []*localv1.CheckAttachmentResponse
+	// Plan 67 B4: whoBlock blocks WhoAmI (no server node answers) until it is closed; whoCalls counts the calls;
+	// hostsErr is the error of Hosts.
+	whoBlock chan struct{}
+	whoCalls atomic.Int32
+	onWho    func(context.Context) // runs at each WhoAmI
+	hostsErr error
 }
 
 func (f *fake) ApprovalAttestation(context.Context) (*apiv1.Document, error) { return f.approval, nil }
@@ -200,7 +207,18 @@ func (f *fake) StepUpFor(_ context.Context, hash []byte, password, code string) 
 	return nil
 }
 
-func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
+func (f *fake) WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error) {
+	f.whoCalls.Add(1)
+	if f.onWho != nil {
+		f.onWho(ctx)
+	}
+	if f.whoBlock != nil {
+		select {
+		case <-f.whoBlock:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	w := proto.Clone(f.who).(*apiv1.WhoAmIResponse)
 	w.Session = f.session
 	return w, nil
@@ -262,7 +280,12 @@ func (f *fake) auth(what string) error {
 	return nil
 }
 
-func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) { return f.devices, f.auth("devices") }
+func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
+	if f.hostsErr != nil {
+		return nil, f.hostsErr
+	}
+	return f.devices, f.auth("devices")
+}
 
 func (f *fake) DeviceServices(context.Context, bool) (*apiv1.ListDeviceServicesResponse, error) {
 	return f.services, nil
@@ -343,7 +366,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 			}
 			return out
 		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
-			tunnelClosedMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg, screenOutMsg, attachMsg:
+			tunnelClosedMsg, localMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg, screenOutMsg, attachMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)

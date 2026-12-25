@@ -92,7 +92,10 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
 - `1` … `9`, `0` or `tab` select a view. `tab` and `shift+tab` also select the views without a number key. `j`/`k`
   move, `/` filters, and `q` quits.
 - `r` refreshes. Else the TUI refreshes at the interval of `-interval` (default 5 seconds). With `-interval 0`, only
-  `r` and the actions refresh.
+  `r` and the actions refresh. The state of this device comes from the agent and shows at once, also when no server
+  node answers. One refresh of the server data runs at a time, with a limit of 10 seconds. After a failed refresh,
+  the TUI waits two times longer for the next one, up to 60 seconds; the footer shows the time of the last good
+  data.
 - `?` shows the help, with the keys of the current view first. In the help, `j`/`k` scroll and `esc` closes it.
 - `:` opens [the command palette](#the-command-palette).
 - In Devices and Certificates, `s` changes the state filter: `current` (default: without the revoked devices),

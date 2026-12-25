@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -114,6 +115,7 @@ func canRead(roles []string) bool {
 // snapshot is the data of one refresh. A nil field was not fetched; the model keeps its old value.
 type snapshot struct {
 	at        time.Time
+	local     bool // the local part of a refresh (fetchLocal)
 	who       *apiv1.WhoAmIResponse
 	status    *localv1.GetStatusResponse
 	debug     *localv1.GetDebugResponse
@@ -147,9 +149,13 @@ const auditSpan = 24 * time.Hour
 
 // fetch gets the identity, the local status, the badge data (devices and proposals) and the data of the visible
 // tab. It asks the API only for data that the roles of the user can read.
-func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
-	s := &snapshot{at: now, fetched: map[string]bool{}}
-	note := func(what string, err error) {
+// noter returns the function note of a fetch: it records the fetched names and the error of each part. The parts
+// of a remote fetch run at the same time; errs keeps the first error of each part, so that the line shows the same
+// error as a sequential fetch.
+func noter(s *snapshot, mu *sync.Mutex, errs []error, i int) func(string, error) {
+	return func(what string, err error) {
+		mu.Lock()
+		defer mu.Unlock()
 		if err == nil {
 			s.fetched[what] = true
 			return
@@ -157,39 +163,80 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 		if c := connect.CodeOf(err); c == connect.CodeUnauthenticated {
 			s.noAuth = true
 		}
-		if s.err == nil {
-			s.err = fmt.Errorf("%s: %w", what, err)
+		if errs[i] == nil {
+			errs[i] = fmt.Errorf("%s: %w", what, err)
 		}
 	}
+}
+
+// fetchLocal reads the state of this device from the agent: no server node is necessary (plan 67 B4, R1).
+func fetchLocal(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
+	s := &snapshot{at: now, fetched: map[string]bool{}, local: true}
+	var mu sync.Mutex
+	errs := make([]error, 1)
+	note := noter(s, &mu, errs, 0)
 	var err error
 	s.status, err = b.LocalStatus(ctx)
 	note("status", err)
 	s.debug, err = b.LocalDebug(ctx)
 	note("debug mode", err)
-	s.who, err = b.WhoAmI(ctx)
-	note("identity", err)
 	if t == tabSettings { // the settings of this device: no session necessary
 		s.settings, err = b.LocalSettings(ctx)
 		note("local settings", err)
 	}
-	if s.who == nil || s.who.GetSession() == nil {
-		return s
+	s.err = errs[0]
+	return s
+}
+
+// fetchRemote reads the data of the server nodes: first the identity, then the lists of the tab at the same time
+// (plan 67 B4).
+func fetchRemote(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
+	s := &snapshot{at: now, fetched: map[string]bool{}}
+	var mu sync.Mutex
+	parts := []func(note func(string, error)){
+		func(note func(string, error)) { fetchScreen(ctx, b, t, s, note) }, // the key screens (plan 55 §4)
 	}
-	fetchScreen(ctx, b, t, s, note) // the key screens: also for the roles monitor and debugger (plan 55 §4)
-	if !canRead(s.who.GetRoles()) {
-		return s
+	var err error
+	s.who, err = b.WhoAmI(ctx)
+	if s.who != nil && s.who.GetSession() != nil && canRead(s.who.GetRoles()) {
+		parts = append(parts, func(note func(string, error)) {
+			var err error
+			s.devices, err = b.Hosts(ctx)
+			note("devices", err)
+			s.services, s.svcErr = b.DeviceServices(ctx, false) // with the devices: the tab Devices (plan 61 §10)
+		}, func(note func(string, error)) {
+			cs, err := b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
+			note("change sets", err)
+			for _, g := range cs {
+				s.changes = append(s.changes, admin.Decode(g))
+			}
+		}, func(note func(string, error)) {
+			var err error
+			s.nodes, err = b.Nodes(ctx)
+			note("nodes", err)
+		}, func(note func(string, error)) { fetchTab(ctx, b, t, s, now, note) })
 	}
-	s.devices, err = b.Hosts(ctx)
-	note("devices", err)
-	s.services, s.svcErr = b.DeviceServices(ctx, false) // with the devices: the tab Devices (plan 61 §10)
-	var cs []*apiv1.GetChangeSetResponse
-	cs, err = b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
-	note("change sets", err)
-	for _, g := range cs {
-		s.changes = append(s.changes, admin.Decode(g))
+	errs := make([]error, len(parts)+1)
+	noter(s, &mu, errs, 0)("identity", err)
+	if s.who != nil && s.who.GetSession() != nil {
+		var wg sync.WaitGroup
+		for i, p := range parts {
+			wg.Go(func() { p(noter(s, &mu, errs, i+1)) })
+		}
+		wg.Wait()
 	}
-	s.nodes, err = b.Nodes(ctx)
-	note("nodes", err)
+	for _, err := range errs {
+		if err != nil {
+			s.err = err
+			break
+		}
+	}
+	return s
+}
+
+// fetchTab reads the lists of the tab for the read roles.
+func fetchTab(ctx context.Context, b Backend, t tab, s *snapshot, now time.Time, note func(string, error)) {
+	var err error
 	switch t {
 	case tabUsers, tabChanges: // the changes show the logins of the authors
 		s.users, err = b.Users(ctx)
@@ -209,7 +256,8 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 		// The key a asks for the verification code (plan 55 §5). Quiet, as the backups: a role that can not read the
 		// documents, or an older server node, gets no error line; then the state machine refuses a required approval.
 		if a, err := b.ApprovalAttestation(ctx); err == nil {
-			s.approval, s.fetched["approval attestation"] = a, true
+			s.approval = a
+			note("approval attestation", nil)
 		}
 	case tabPolicy:
 		s.policy, err = b.Policy(ctx)
@@ -226,7 +274,6 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 		s.paths, err = b.Paths(ctx)
 		note("paths", err)
 	}
-	return s
 }
 
 func stateName(s apiv1.DeviceState) string {

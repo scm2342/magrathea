@@ -50,30 +50,47 @@ type model struct {
 	leaveText string
 	noAuth    bool // the server refused the session: the admin views need a login
 	loading   bool
-	active    tab
-	cursor    [numTabs]int
-	scroll    [numTabs]int
-	details   bool // the details of the selected row
-	help      bool
-	helpTop   int // the first line of the help on the screen (j/k)
-	filter    textinput.Model
-	filterOn  bool
-	state     int // the state filter of Devices and Certificates (release 0.27): an index of stateCycle
-	login     *loginForm
-	skipped   bool    // the user closed the login form: no automatic login form again
-	rev       *review // the review screen of a change
-	prm       *prompt // a question for one line (rename)
-	ask       *yesNo  // a question with y or n (the debug mode on)
-	notice    string  // the result of the last action
-	pol       *policyEdit
-	add       *added     // the join text of a new token
-	pal       *palette   // the command palette (plan 55 §4)
-	form      *cmdForm   // the form of a command of the palette
-	out       *cmdOutput // the output of a read of the palette
+	// Plan 67 B4: fetching is true while a server refresh runs; again asks for one more after it; errLocal and
+	// errRemote are the errors of the last local and server refresh; fails counts the failed server refreshes in a
+	// row, and nextRemote is the time of the next server refresh of a tick (R4).
+	fetching   bool
+	again      bool
+	errLocal   string
+	errRemote  string
+	fails      int
+	nextRemote time.Time
+	active     tab
+	cursor     [numTabs]int
+	scroll     [numTabs]int
+	details    bool // the details of the selected row
+	help       bool
+	helpTop    int // the first line of the help on the screen (j/k)
+	filter     textinput.Model
+	filterOn   bool
+	state      int // the state filter of Devices and Certificates (release 0.27): an index of stateCycle
+	login      *loginForm
+	skipped    bool    // the user closed the login form: no automatic login form again
+	rev        *review // the review screen of a change
+	prm        *prompt // a question for one line (rename)
+	ask        *yesNo  // a question with y or n (the debug mode on)
+	notice     string  // the result of the last action
+	pol        *policyEdit
+	add        *added     // the join text of a new token
+	pal        *palette   // the command palette (plan 55 §4)
+	form       *cmdForm   // the form of a command of the palette
+	out        *cmdOutput // the output of a read of the palette
 }
 
 type refreshMsg struct{ s *snapshot }
+type localMsg struct{ s *snapshot } // the local part of a refresh (plan 67 B4)
 type tickMsg struct{}
+
+// refreshTimeout is the deadline of one refresh (plan 67 R3); maxWait is the longest wait after failed refreshes
+// (R4).
+const (
+	refreshTimeout = 10 * time.Second
+	maxWait        = 60 * time.Second
+)
 
 func newModel(ctx context.Context, b Backend, o Options) *model {
 	if o.Now == nil {
@@ -99,15 +116,48 @@ func (m *model) tick() tea.Cmd {
 // loggedIn tells if the user has a session (the server can still refuse it: noAuth).
 func (m *model) loggedIn() bool { return m.data.who.GetSession() != nil && !m.noAuth }
 
+// refresh reads the local state and the data of the server nodes. The local state comes as its own message, so that
+// it does not wait for the server nodes (plan 67 B4). While a server refresh runs, a second one waits for its end.
 func (m *model) refresh() tea.Cmd {
-	m.loading = true
+	local := m.refreshLocal()
+	if m.fetching {
+		m.again = true
+		return local
+	}
+	m.loading, m.fetching = true, true
 	b, t, now := m.b, m.active, m.o.Now()
-	ctx, timeout := m.ctx, m.o.Timeout
+	ctx, timeout := m.ctx, min(m.o.Timeout, refreshTimeout)
+	return tea.Batch(local, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return refreshMsg{fetchRemote(ctx, b, t, now)}
+	})
+}
+
+// refreshLocal reads only the state of this device from the agent.
+func (m *model) refreshLocal() tea.Cmd {
+	b, t, now := m.b, m.active, m.o.Now()
+	ctx, timeout := m.ctx, min(m.o.Timeout, refreshTimeout)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		return refreshMsg{fetch(ctx, b, t, now)}
+		return localMsg{fetchLocal(ctx, b, t, now)}
 	}
+}
+
+// waited records the result of a server refresh for the next tick: after a failure the wait doubles, up to
+// maxWait (plan 67 R4).
+func (m *model) waited(failed bool) {
+	if !failed || m.o.Interval <= 0 {
+		m.fails, m.nextRemote = 0, time.Time{}
+		return
+	}
+	m.fails++
+	wait := maxWait
+	if m.fails < 8 {
+		wait = min(m.o.Interval<<m.fails, maxWait)
+	}
+	m.nextRemote = m.o.Now().Add(wait)
 }
 
 // tabs are the tabs that the roles of the user can read (plans/20). A user without a role sees only the client
@@ -138,7 +188,9 @@ func (m *model) tabs() []tab {
 
 func (m *model) merge(s *snapshot) {
 	d := &m.data
-	d.at = s.at
+	if !s.local && s.err == nil { // the age of the data: from a good server refresh (plan 67 B4, TUI-04)
+		d.at = s.at
+	}
 	if s.who != nil {
 		d.who = s.who
 	}
@@ -186,11 +238,19 @@ func (m *model) merge(s *snapshot) {
 			d.settings = s.settings
 		}
 	}
-	m.errLine = ""
+	e := ""
 	if s.err != nil {
-		m.errLine = s.err.Error()
+		e = s.err.Error()
 	}
-	m.noAuth = s.noAuth
+	if s.local {
+		m.errLocal = e
+	} else {
+		m.errRemote, m.noAuth = e, s.noAuth
+	}
+	m.errLine = m.errLocal // the agent first: without it, the server errors follow from it
+	if m.errLine == "" {
+		m.errLine = m.errRemote
+	}
 }
 
 // needLogin tells if the TUI should show the login form: the user has credentials and a read role, and no valid
@@ -222,21 +282,33 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 	case tickMsg:
-		if m.loading || m.login != nil {
+		switch {
+		case m.login != nil:
 			return m, m.tick()
+		case m.loading || m.fetching || m.o.Now().Before(m.nextRemote): // only the local state (plan 67 B4, R4)
+			return m, tea.Batch(m.refreshLocal(), m.tick())
 		}
 		return m, tea.Batch(m.refresh(), m.tick())
-	case refreshMsg:
-		m.loading = false
+	case localMsg:
 		m.merge(msg.s)
+		return m, nil
+	case refreshMsg:
+		m.loading, m.fetching = false, false
+		m.merge(msg.s)
+		m.waited(msg.s.err != nil)
+		var again tea.Cmd
+		if m.again {
+			m.again = false
+			again = m.refresh()
+		}
 		if m.needLogin() && m.login == nil && !m.skipped {
 			m.login = m.newLogin(false)
-			return m, textinput.Blink
+			return m, tea.Batch(again, textinput.Blink)
 		}
 		if !slices.Contains(m.tabs(), m.active) {
 			m.active = tabDevice
 		}
-		return m, nil
+		return m, again
 	case loginDoneMsg:
 		return m.loginDone(msg)
 	case oidcBegunMsg:
