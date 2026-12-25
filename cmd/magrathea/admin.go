@@ -207,6 +207,8 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       auto-restricted and the expiry of pending devices (high; without flags:
                                       the current values)
   device suspend|activate|revoke <name>
+  device reject <name>                a waiting device (pending or quarantined): revoke it (an approved device:
+                                      device revoke)
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
   webhook set -url <https://…> -secret-file <file> [-events <kind,…>]
                                       the webhook of the network (an owner; high): the events
@@ -509,6 +511,7 @@ func adminLeaves() []adminLeaf {
 		{path: "device confirm-oidc", setup: adminDeviceApprove},
 		{path: "device suspend", setup: adminDeviceApprove},
 		{path: "device activate", setup: adminDeviceApprove},
+		{path: "device reject", setup: adminDeviceApprove}, // plan 67 B10, question 579
 		{path: "device groups", setup: adminDeviceApprove},
 		{path: "device revoke", setup: adminDeviceRevoke},
 		{path: "device left", setup: adminDeviceLeft},
@@ -1197,7 +1200,7 @@ func deviceNotes(d *apiv1.Device, now time.Time) string {
 	return custom
 }
 
-// adminDeviceApprove is admin device approve, device suspend, device activate, device groups.
+// adminDeviceApprove is admin device approve, device suspend, device activate, device reject, device groups.
 func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		code := fs.String("code", "", "approve: the verification code that you compared with the person (the network can require it)")
@@ -1238,6 +1241,12 @@ func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 					op.AttestationHash, op.VerificationCode = att.GetHash(), statemodel.NormalCode(*code)
 				}
 				return applied(c.Submit(ctx, admin.Op(op)))
+			case "reject": // plan 67 B10 (question 579): the word of the TUI and the web GUI for a waiting device
+				if !labels.Waiting(d.GetState()) {
+					return fmt.Errorf("%s is %s: reject only a waiting device (pending or quarantined); an approved "+
+						"device: device revoke", d.GetName(), labels.State(d.GetState()))
+				}
+				return applied(c.Submit(ctx, admin.Op(&raftv1.SetDeviceState{DeviceId: d.GetId(), State: "revoked"})))
 			case "confirm-oidc": // S-16
 				return applied(c.Submit(ctx, admin.Op(&raftv1.ConfirmOidcDevice{DeviceId: d.GetId()})))
 			case "groups":

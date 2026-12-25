@@ -309,7 +309,12 @@ magrathea admin device rename db db1
 magrathea admin device suspend db1                    # the certificates go on the blocklist; activate undoes it
 magrathea admin device activate db1
 magrathea admin device revoke db1
+magrathea admin device reject laptop2                 # a waiting device (pending or quarantined)
 ```
+
+`device reject` refuses a waiting device: the device is revoked and must join again. It refuses a device that is
+not waiting; use `device revoke` for an approved device. The TUI and the web GUI use the same words: "Reject" for a
+waiting device, "Revoke" for an approved device, and "Deny" for an access request.
 
 **A device that leaves.** The user can remove a device from the network with `magrathea forget` or a frontend
 ([Daily use](../user/daily-use.md#forget-network)). The device signs a self-revocation with its key, and a server node

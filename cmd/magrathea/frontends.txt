@@ -202,6 +202,7 @@ admin device left	Devices: the left form	Commands (:)	no: the signed statement o
 admin device list	Devices (the state filter)	Devices tab (s: the state filter)	list_devices
 admin device presence off	Advanced: Cluster	Commands (:)	propose_device_presence
 admin device presence on	Advanced: Cluster	Commands (:)	propose_device_presence
+admin device reject	Devices: Reject	Devices: x	propose_device_revoke (the same operation for a waiting device)
 admin device rename	Devices: Rename	Devices: n	propose_device_rename
 admin device revoke	Devices: Actions, Revoke; Revoke on this node (without quorum)	Commands (:)	propose_device_revoke (-local: guard rail of MCP, plan 55 §3)
 admin device settings	Advanced: New devices	Commands (:)	propose_device_settings

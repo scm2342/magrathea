@@ -56,7 +56,11 @@ This page explains how Magrathea works and defines the terms of the other pages.
   - `holding`: the device is `quarantined` until an admin approves it.
   - `approval`: the device is `pending` until an admin approves it.
 
-  A quarantined or pending device can reach only the API of the server nodes.
+  A quarantined or pending device has only the bootstrap certificate: it can reach only the API of the server
+  nodes. Both wait for an admin: `pending` is the usual wait for an approval, `quarantined` is for a device that an
+  admin checks first (for example a service device of a profile). The frontends count both as **waiting devices**.
+- **Reject, revoke, deny**: an admin *rejects* a waiting device, *revokes* an approved device, and *denies* an access
+  request. A rejection and a revocation both end the device; it must join again.
 - **Verification code**: a code that the new device shows and the admin sees in the device list. Compare the two
   before you approve.
 

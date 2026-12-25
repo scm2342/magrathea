@@ -21,7 +21,7 @@ var (
 		"group members": "Groups: Set the users", "user create": "Users: Add a user", "user list": "Users",
 		"user roles": "Users: Set the roles", "user disable": "Users", "user enable": "Users", "user remove": "Users: Remove", "device list": "Devices",
 		"device approve": "Devices: Approve, Promote", "device suspend": "Devices: Suspend",
-		"device activate": "Devices: Activate", "device groups": "Devices: Set the groups",
+		"device activate": "Devices: Activate", "device reject": "Devices: Reject", "device groups": "Devices: Set the groups",
 		"device revoke": "Devices: Revoke (-local: the CLI)", "device rename": "Devices: Rename",
 		"device settings": "Advanced: New devices", "policy set": "Policy: Edit", "policy show": "Policy",
 		"rollout status": "Changes: Staged rollout", "rollout continue": "Changes: Continue to all hosts",

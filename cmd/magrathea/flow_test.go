@@ -145,6 +145,11 @@ func TestCLIFlow(t *testing.T) {
 	if errOut := cliFails(t, "admin", "-yes", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "permission_denied") {
 		t.Errorf("admin from a quarantined device: %s", errOut)
 	}
+	// Plan 67 B10 (question 579): reject is only for a waiting device; an approved device is revoked.
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "reject", "laptop"); !strings.Contains(errOut,
+		"laptop is active: reject only a waiting device (pending or quarantined); an approved device: device revoke") {
+		t.Errorf("reject of an active device: %s", errOut)
+	}
 	adm("device", "approve", "db")
 	// The session of the laptop (the same session file) does not work for another device (plans/13).
 	if errOut := cliFails(t, "admin", "-yes", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "unauthenticated") {
