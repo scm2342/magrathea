@@ -61,3 +61,11 @@ func TestScopedAlternatives(t *testing.T) {
 		t.Error("the usage of user idle and profile idle has … in place of the values")
 	}
 }
+
+// TestMCPShowHelp (MCP-15, plan 67 B19): the help of -show names all fields that email shows, as doc/admin/mcp.md.
+func TestMCPShowHelp(t *testing.T) {
+	if h := helpOf(t, "mcp"); !strings.Contains(h, "the email addresses of users") ||
+		!strings.Contains(h, "the key of the IdP account") {
+		t.Errorf("mcp -h:\n%s", h)
+	}
+}

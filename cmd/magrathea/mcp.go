@@ -22,7 +22,8 @@ func mcpMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", socketHelpClient)
 	local := fs.Bool("local", false, "only the state of this device, without a login")
 	show := fs.String("show", "", "show more fields to the AI: names (the display names of users, the claimed name of an "+
-		"access request), email (the claimed email address of an access request)")
+		"access request), email (the email addresses of users, the claimed email address of an access request, and the "+
+		"key of the IdP account of a user)")
 	return func() int {
 		if fs.NArg() != 0 {
 			return 2
