@@ -47,28 +47,59 @@ function refresh(main, flash) {
   let lastGood = new Date();
   let failedSince = null;
   state.say("Updated " + clock(lastGood));
+  // The target R6: a page that nobody used for a minute updates only after data-idle-refresh seconds (at most 2
+  // calls of the server nodes in a minute), and a hidden page does not update. A use of the page, or the page again
+  // in front, updates it at once when its data is older than its interval.
+  const idleSeconds = Math.max(Number(main.dataset.idleRefresh) || seconds, seconds);
+  let lastUse = Date.now();
+  let lastTry = Date.now();
+  let timer = null;
+  let running = false;
+  const idle = () => Date.now() - lastUse > 60000;
+  const interval = () => (idle() ? idleSeconds : seconds) * 1000;
+  const schedule = (ms) => {
+    clearTimeout(timer);
+    timer = stop || document.hidden ? null : setTimeout(tick, ms);
+  };
+  const soon = () => {
+    if (!running) schedule(Math.max(0, seconds * 1000 - (Date.now() - lastTry)));
+  };
+  for (const ev of ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "input"]) {
+    document.addEventListener(ev, () => {
+      const was = idle();
+      lastUse = Date.now();
+      if (was) soon();
+    }, {capture: true, passive: true});
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) schedule(0); // schedule stops the timer of a hidden page
+    else soon();
+  });
   const tick = async () => {
-    if (stop) return;
+    timer = null;
+    if (stop || document.hidden) return;
+    running = true;
+    lastTry = Date.now();
     let ok = true;
-    if (!document.hidden) {
-      const why = busy(main);
-      if (why) {
-        state.say(why === "panel" ? "Updates paused while a panel is open" : "Updates paused while you work on the page");
+    const why = busy(main);
+    if (why) {
+      state.say(why === "panel" ? "Updates paused while a panel is open" : "Updates paused while you work on the page");
+    } else {
+      ok = await update();
+      if (stop) return;
+      if (ok) {
+        lastGood = new Date();
+        failedSince = null;
+        state.say("Updated " + clock(lastGood));
       } else {
-        ok = await update();
-        if (stop) return;
-        if (ok) {
-          lastGood = new Date();
-          failedSince = null;
-          state.say("Updated " + clock(lastGood));
-        } else {
-          failedSince = failedSince || new Date();
-          state.say("No answer since " + clock(failedSince) + "; the page shows the data of " + clock(lastGood), true);
-        }
+        failedSince = failedSince || new Date();
+        state.say("No answer since " + clock(failedSince) + "; the page shows the data of " + clock(lastGood), true);
       }
     }
-    delay = ok ? seconds * 1000 : Math.min(delay * 2, 60000);
-    if (!stop) setTimeout(tick, delay);
+    running = false;
+    // After a failure the interval doubles up to 60 s (R4), but an idle page waits at least its idle interval.
+    delay = ok ? interval() : Math.max(interval(), Math.min(delay * 2, 60000));
+    schedule(delay);
   };
   const update = async () => {
     const abort = new AbortController();
@@ -119,7 +150,7 @@ function refresh(main, flash) {
     }
     return r.ok;
   };
-  setTimeout(tick, delay);
+  schedule(delay);
 }
 
 // clock is the local time of day (hh:mm:ss).

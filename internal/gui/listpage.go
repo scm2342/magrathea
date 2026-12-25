@@ -9,13 +9,33 @@ import (
 
 // The intervals of the updates of a page in seconds (plan 67 B5, GUI-05): the state of this device and the live
 // views often; the overviews of the network less often; the views whose data changes at most each minute each
-// minute. An idle page updates at most each idleRefresh seconds (gui.js; the target R6).
+// minute.
 const (
 	refreshLive     = 5
 	refreshOverview = 15
 	refreshSlow     = 60
-	idleRefresh     = 30
 )
+
+// The intervals of the updates of an idle page in seconds (the target R6: at most 2 calls of the server nodes in a
+// minute; TestIdlePageServerCalls counts them): This device makes about 3 calls in an update, a page of the network
+// up to 10, the guided join only calls of the local agent. gui.js takes them after a minute without a use of the
+// page, and it makes no update while the page is hidden.
+const (
+	idleDevice  = 90
+	idleNetwork = 300
+	idleLocal   = 30
+)
+
+// IdleRefresh is the interval of the updates of the page when nobody uses it (data-idle-refresh).
+func (d *pageData) IdleRefresh() int {
+	switch d.Tab {
+	case "device":
+		return idleDevice
+	case "join":
+		return idleLocal
+	}
+	return idleNetwork
+}
 
 // refreshIf is the interval when the page has updates, else 0.
 func refreshIf(on bool, seconds int) int {

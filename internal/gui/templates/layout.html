@@ -16,7 +16,7 @@
   {{end}}
 </nav>{{end}}
 {{template "head" .}}
-<main id="main" tabindex="-1"{{if and .LoggedIn .Who}}{{if .Who.ReadOnlyReason}} class="readonly"{{end}}{{end}}{{if .Refresh}} data-refresh="{{.Refresh}}"{{end}}>{{template "main" .}}</main>
+<main id="main" tabindex="-1"{{if and .LoggedIn .Who}}{{if .Who.ReadOnlyReason}} class="readonly"{{end}}{{end}}{{if .Refresh}} data-refresh="{{.Refresh}}" data-idle-refresh="{{.IdleRefresh}}"{{end}}>{{template "main" .}}</main>
 </div>
 </body>
 </html>

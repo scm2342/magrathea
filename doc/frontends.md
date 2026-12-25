@@ -289,7 +289,9 @@ use the same texts, with the next step in their frontend: [Messages and problems
 
 Some pages update by themselves: This device, the guided join and the live view of Monitor every 5 seconds; the
 dashboard and the lists every 15 seconds; Audit and Topology each minute. The page changes only when its data
-changed. The pages do not update while you work on the page:
+changed. A page that nobody used for a minute updates less often: This device every 90 seconds, the other pages every
+5 minutes. A hidden page (another tab, a minimized window) does not update. When you use or show the page again, it
+updates at once if its data is older than its normal interval. The pages do not update while you work on the page:
 
 - while a field has the focus;
 - while a panel that you opened ("Actions", "Details" or a form) is open;
