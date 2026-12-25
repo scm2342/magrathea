@@ -472,6 +472,243 @@ not turn it on.
   device tab) and MCP (`list_k8s_clusters`) show the same state.
 - The proxy of this release does not report the capability `device/service-identity-signed`: the state stays `on
   (waits: the proxy version without the capability device/service-identity-signed)`, and the backend gets no identity.
+- The operator of this release does not write the ConfigMap `magrathea-identity` (refer to
+  [The sidecar](#the-sidecar)): without it, the kubelet does not start the sidecar of a Deployment that uses it.
+
+### How a backend gets the identity
+
+The proxy writes the signed header of [the format page](service-identity.md#the-signed-header-on-a-tcp-port): the TLV
+`0xE0` with `"v":2` and the signature `0xE1`. A backend must verify it. Each pod and each node of the cluster can
+connect to the backend and write a header.
+
+| The backend | Use |
+|-------------|-----|
+| Each backend that can read the header on a unix socket (Go, C, Python, Rust) | the sidecar `magrathea-serviceid` in the pod of the backend (the default) |
+| A Go backend on a TCP port | the package `pkg/serviceid/signed` ([Go](service-identity.md#go-1)) |
+| A backend without a reader of the TLV (for example nginx) | nothing: it gets no useful identity. Do not turn on the identity for it. |
+
+The order of the changes:
+
+1. To turn it on: first the annotation `magrathea.io/proxy-protocol: v2`, then the sidecar (or the backend that
+   verifies the signature), then the field `identity=` of the namespace entry. Between the steps 2 and 3, the proxy
+   sends a header without the identity, and the sidecar refuses each connection (`bad-header`).
+2. To turn it off: the opposite order.
+
+### The sidecar
+
+The sidecar is the command `magrathea-serviceid sidecar` in the image `magrathea-k8s` (the image of the operator and
+the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
+
+- It listens on the TCP port that the Service sends to (the `targetPort`).
+- For each connection, it reads the signed header and verifies it. A header that is not valid closes the connection:
+  the backend does not get it.
+- After all checks pass, it connects to the backend on a unix socket. It checks that the uid of the listener (the
+  peer credentials) is `-backend-uid`, and writes the header of the version 1 (`"v":1`) with the identity. Then it
+  copies the data in both directions.
+- The backend reads the header as on a host (refer to
+  [The check of the sender](service-identity.md#the-check-of-the-sender)). It admits only the uid of the sidecar.
+- The sidecar does not start when its own uid is the uid of the backend: the backend could not tell the sidecar from
+  itself.
+
+| Flag | Content | Default |
+|------|---------|---------|
+| `-listen` | the TCP address that the Service sends to, for example `:8443` | necessary |
+| `-backend` | the unix socket of the backend: `unix:<absolute path>` | necessary |
+| `-backend-uid` | the uid of the backend: the sidecar writes only to a listener of this uid | necessary |
+| `-network` | the network fingerprint (64 hex digits): the key `network` of the ConfigMap `magrathea-identity` | necessary |
+| `-service` | the field `service`, `<service>.<namespace>.<cluster>`: the key `service.<service>` of the ConfigMap | necessary |
+| `-chain` | the chain file: the key `chain` of the ConfigMap, as a volume | necessary |
+| `-health` | the address of the health port: `/healthz` for the probes of the kubelet, `/metrics` for the counters | none |
+| `-max-pending` | the maximum number of connections that wait for their header; a connection over the limit is closed at once | `256` |
+
+- The header must come within 10 seconds after the connect, else the sidecar closes the connection (`bad-header`).
+- Each 10 seconds, the sidecar reads the chain file again. When the file changed, it verifies the new chain from the
+  pin. A chain that is not valid does not replace the old chain: the log has the error.
+- The sidecar has no setting for permitted source prefixes: in the pod, the source of the connection is the proxy
+  pod.
+- The log line of a refused connection has the reason code (refer to
+  [The checks of the reader](service-identity.md#the-checks-of-the-reader)), the remote address, and for `clock` the
+  skew, for `src-mismatch` the signed source. It never has a field of the TLV `0xE0`. The log has at most 5 lines of
+  one reason in a minute; the next line gives the number of the lines that were left out (`not_logged`).
+- `/metrics` has the counter `magrathea_serviceid_connections_total` with the label `result`: `accepted`, each reason
+  code, `limit` (more connections than `-max-pending`), `backend-unavailable` (no connect to the socket),
+  `backend-uid` (the listener has another uid) and `chain-refused` (a new chain file that is not valid).
+
+The ConfigMap `magrathea-identity` in the namespace of the Service has the public values for the sidecar: `network`
+(the network fingerprint), `chain` (the chain file), and `service.<service>` (the field `service` of each Service of
+the namespace with the identity). The sidecar trusts only the pin: a person who changes the ConfigMap can only cause
+a refusal, or give an older chain. The pin is a part of the configuration of the backend: keep the pod template under
+the same control as the backend.
+
+### A Deployment with the sidecar
+
+`magrathea admin k8s service show prod tools/gitlab` prints the block of the sidecar with the values of the Service,
+when its namespace entry permits the identity. This Deployment is an example. It is not tested in a cluster:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitlab
+  namespace: tools
+  annotations:
+    magrathea.io/proxy-protocol: v2
+spec:
+  type: LoadBalancer
+  loadBalancerClass: magrathea.io/lb
+  allocateLoadBalancerNodePorts: false
+  selector:
+    app: gitlab
+  ports:
+    - port: 443
+      targetPort: 8443        # the sidecar, not the backend
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitlab
+  namespace: tools
+spec:
+  selector:
+    matchLabels: { app: gitlab }
+  template:
+    metadata:
+      labels: { app: gitlab }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 10001
+      volumes:
+        - name: magrathea-socket
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+        - name: magrathea-identity
+          configMap:
+            name: magrathea-identity
+            items: [{ key: chain, path: chain }]
+      initContainers:
+        - name: magrathea-serviceid
+          # the digest: the content of magrathea-k8s-image-<version>.digest of the release
+          image: ghcr.io/scm2342/magrathea-k8s@sha256:<digest>
+          restartPolicy: Always
+          command: [/bin/magrathea-serviceid, sidecar]
+          args:
+            - -listen=:8443
+            - -backend=unix:/run/magrathea/app/magrathea.sock
+            - -backend-uid=10002
+            - -network=$(MAGRATHEA_NETWORK)
+            - -service=$(MAGRATHEA_SERVICE)
+            - -chain=/etc/magrathea-identity/chain
+            - -health=:8444
+          env:
+            - name: MAGRATHEA_NETWORK
+              valueFrom: { configMapKeyRef: { name: magrathea-identity, key: network } }
+            - name: MAGRATHEA_SERVICE
+              valueFrom: { configMapKeyRef: { name: magrathea-identity, key: service.gitlab } }
+          ports:
+            - { name: magrathea-id, containerPort: 8443 }
+          readinessProbe: { httpGet: { path: /healthz, port: 8444 } }
+          livenessProbe: { httpGet: { path: /healthz, port: 8444 } }
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 500m, memory: 64Mi }
+          volumeMounts:
+            - { name: magrathea-socket, mountPath: /run/magrathea }
+            - { name: magrathea-identity, mountPath: /etc/magrathea-identity, readOnly: true }
+      containers:
+        - name: gitlab
+          image: registry.example.com/gitlab-frontend:1.0   # a backend that reads the header (below)
+          securityContext:
+            runAsUser: 10002
+            runAsGroup: 10002
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }
+          resources:
+            limits: { cpu: "1", memory: 512Mi }
+          volumeMounts:
+            - { name: magrathea-socket, mountPath: /run/magrathea }
+```
+
+- The sidecar has a fixed uid that is not `65532`: many distroless images of backends use `65532`.
+- The sidecar is a native sidecar (`initContainers` with `restartPolicy: Always`, Kubernetes 1.29 or later): it
+  starts before the backend and stops after it.
+- Only the two containers mount the volume `magrathea-socket` (in memory). The backend makes the folder
+  `/run/magrathea/app` with the mode `0750` and the group `10001` (the `fsGroup`), and its socket in it. Thus only
+  the backend can write the folder, and the sidecar can get to the socket.
+- The backend listens on no TCP port. The sidecar has no capabilities, a read-only root, and no ServiceAccount token.
+- Use the image digest of the release: then the cluster pulls only the signed image.
+
+The backend in Go:
+
+```go
+dir := "/run/magrathea/app"
+if err := os.Mkdir(dir, 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
+	log.Fatal(err)
+}
+if err := os.Chown(dir, -1, 10001); err != nil { // the group of the sidecar (the fsGroup)
+	log.Fatal(err)
+}
+if err := os.Chmod(dir, 0o750); err != nil {
+	log.Fatal(err)
+}
+_ = os.Remove(dir + "/magrathea.sock") // a socket of an earlier start
+l, err := serviceid.Listen(dir+"/magrathea.sock", 10001) // the uid of the sidecar
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+Then the backend serves on `l` as in [Go](service-identity.md#go).
+
+### Test a backend
+
+`magrathea-serviceid probe` sends headers that a correct backend refuses. Run it from a pod that can connect to the
+backend, for example with the image `magrathea-k8s`:
+
+```sh
+kubectl -n tools run probe --rm -it --restart=Never --image=ghcr.io/scm2342/magrathea-k8s@sha256:<digest> \
+  --command -- /bin/magrathea-serviceid probe -network <fingerprint> -service gitlab.tools.prod <pod IP>:8443
+```
+
+```
+The probe of 10.244.2.9:8443 (the service gitlab.tools.prod):
+  a header without the TLV 0xE1: refused (correct)
+  a bad signature: refused (correct)
+  an old time (10 minutes): refused (correct)
+  a statement that no server node signed: refused (correct)
+The backend refused each false header.
+```
+
+- For each header, the probe reports `refused (correct)` when the backend closes the connection within the wait time
+  (`-wait`, default 3 seconds), else `ACCEPTED: the backend does not verify`. The exit code is 0 when the backend
+  refused each header, 1 when it accepted one, 2 for an error.
+- The caller in the headers of the probe is the device `magrathea-probe` of the login `magrathea-probe`. A backend
+  that accepts a header logs this identity.
+- Magrathea can not see from outside whether a backend verifies the header: only the probe in the cluster can show
+  it.
+
+`magrathea-serviceid testheader -out <folder>` writes headers for the tests of a backend or of a reader, with the
+keys of a test network:
+
+| File | Content |
+|------|---------|
+| `chain` | the chain file of the test network |
+| `NN-<name>` | one header for each case: a valid header, and a header for each reason code except `replay` |
+| `cases.json` | the network, the service, the time, and for each case its name, its file, the reason code that a reader gives (`""` for a valid header) and the remote address of the connection |
+
+- The keys of the test network are public. A reader accepts the test network only with an explicit test setting (in
+  Go: `TestAnchor` of `signed.Policy`). Do not use it for a real backend.
+- The headers are valid for 30 seconds: write them just before the test.
 
 ## Groups and the policy
 

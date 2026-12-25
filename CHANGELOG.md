@@ -106,6 +106,14 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   gets the table of the callers (the same rows as a service of a device), at most 2000 rows. `admin k8s service
   show`, the web GUI, the TUI and MCP show the state: `on (active)`, `on (waits: <reason>)` or `off`. A change of the
   field writes the audit event `k8s.identity`. **Changed state:** migration 89.
+- The verifying sidecar `magrathea-serviceid sidecar` in the image `magrathea-k8s` (a second binary,
+  `/bin/magrathea-serviceid`): it verifies the signed header in the pod of the backend and gives the identity to the
+  backend on a unix socket (`"v":1`), after a check of the uid of its listener. A header timeout of 10 seconds, a
+  limit of the connections that wait for their header, a log with the reason code and a rate limit, counters on
+  `/metrics`, a new chain file without a restart. `admin k8s service show` prints the block of the sidecar for the
+  pod template; `doc/admin/kubernetes.md` has a Deployment (not tested in a cluster). `magrathea-serviceid probe`
+  shows whether a backend refuses false headers; `magrathea-serviceid testheader` writes the headers of the test
+  network into files. `pkg/serviceid.PeerUID` gives the uid of the listener of a unix socket.
 
 ## 0.53.1
 

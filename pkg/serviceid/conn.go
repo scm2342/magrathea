@@ -124,6 +124,16 @@ func (l *listener) Accept() (net.Conn, error) {
 	}
 }
 
+// PeerUID returns the uid of the peer of a unix socket connection (SO_PEERCRED: the credentials at the connect or at
+// the listen). A sender that connects to a backend, for example the verifying sidecar in a Kubernetes pod, compares it
+// with the uid of the backend before it writes a header. It is an error on systems other than Linux.
+func PeerUID(c *net.UnixConn) (int, error) {
+	if err := supported(); err != nil {
+		return 0, err
+	}
+	return peerUID(c)
+}
+
 // Listen makes a listener on the unix socket path (the caller makes its directory; an old socket file is an error).
 // Accept returns only connections whose peer has the uid proxyUID (the user magrathea-services, a number), as a *Conn.
 // The socket gets the mode 0666, independent of the umask: the supervisor of the proxies has another uid, and a

@@ -218,3 +218,17 @@ func TestListenNoHeader(t *testing.T) {
 		t.Fatal("no deadline")
 	}
 }
+
+// TestPeerUID (plan 66 §6): the sender checks the uid of the listener of the backend (SO_PEERCRED of the connected
+// socket): the sidecar in a pod and the C library use it.
+func TestPeerUID(t *testing.T) {
+	_, path := listen(t, os.Getuid())
+	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if uid, err := PeerUID(c); err != nil || uid != os.Getuid() {
+		t.Fatalf("PeerUID: %d, %v (want %d)", uid, err, os.Getuid())
+	}
+}

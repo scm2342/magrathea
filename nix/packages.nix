@@ -33,6 +33,8 @@
           description,
           # The images of the VM tests have the build without the documentation (plan 14, IDEA-0056).
           docs ? true,
+          # Plan 66 §6: the binary magrathea-serviceid in the image (/bin/magrathea-serviceid).
+          withServiceid ? false,
         }:
         let
           bin = config.packages.magrathea.override { inherit version docs; };
@@ -40,7 +42,7 @@
         pkgs.dockerTools.buildLayeredImage {
           inherit name;
           tag = version;
-          contents = [ bin ];
+          contents = [ bin ] ++ pkgs.lib.optional withServiceid (serviceid version);
           config = {
             Entrypoint = [ "${bin}/bin/magrathea" ];
             Cmd = cmd;
@@ -66,6 +68,24 @@
             > $out/digest
           cat $out/digest
         '';
+      # Plan 66 §6: the binary magrathea-serviceid (the verifying sidecar of a backend, probe, testheader). It has only
+      # the standard library, protobuf and the packages of the signed header (its test TestDeps). The image
+      # magrathea-k8s has it next to magrathea (one signed digest).
+      serviceid =
+        v:
+        (config.packages.magrathea.override {
+          version = v;
+          docs = false;
+        }).overrideAttrs
+          (old: {
+            pname = "magrathea-serviceid";
+            subPackages = [ "cmd/magrathea-serviceid" ];
+            postInstall = "";
+            meta = old.meta // {
+              description = "The verifying sidecar of the identity of the caller (Magrathea)";
+              mainProgram = "magrathea-serviceid";
+            };
+          });
       # The arguments of the images (refer to packages.edge-image).
       edgeImage = {
         name = "magrathea-edge";
@@ -87,6 +107,7 @@
         ];
         ports = [ "8081/tcp" ];
         description = "The Kubernetes operator and proxy of Magrathea (doc/admin/kubernetes.md)";
+        withServiceid = true;
       };
     in
     {
@@ -109,6 +130,7 @@
       # The minimal build (release 0.33, plan 41 §2.5): the agent and the local commands of a device.
       packages.magrathea-agent = config.packages.magrathea.override { minimal = true; };
       packages.magrathea-agent-nodocs = config.packages.magrathea-nodocs.override { minimal = true; };
+      packages.magrathea-serviceid = serviceid "${pkgs.lib.fileContents ../VERSION}-dev";
       packages.release = pkgs.callPackage ./release.nix {
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;

@@ -412,6 +412,9 @@ func k8sPublicationText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPubl
 	if id := admin.K8sIdentityText(p.GetIdentity(), p.GetIdentityWaits()); id != "" { // plan 66 §4
 		fmt.Fprintf(out, "Identity:         %s\n", id)
 	}
+	if st := p.GetIdentity(); st == "active" || st == "waits" { // plan 66 §6
+		k8sSidecarBlock(out, Version, pub, k.GetCluster().GetName())
+	}
 	seen := "never"
 	if p.GetLastSeenMs() != 0 {
 		seen = time.UnixMilli(p.GetLastSeenMs()).Format(time.RFC3339)

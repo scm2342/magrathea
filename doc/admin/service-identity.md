@@ -289,6 +289,14 @@ _ = c.SetReadDeadline(time.Time{})
   `Verifier` accepts the test network only with the setting `TestAnchor`. Do not use the test network for a real
   backend.
 
+### The sidecar
+
+A backend that can not verify the signature can use the sidecar `magrathea-serviceid` in its pod. The sidecar
+verifies the signed header, and gives the header of the version 1 to the backend on a unix socket. The backend then
+checks the sender as on a host. The flags, the counters and a Deployment are in
+[Kubernetes Services](kubernetes.md#the-sidecar). `magrathea-serviceid testheader` writes the headers of the test
+network into files, and `magrathea-serviceid probe` shows whether a backend refuses false headers.
+
 ## Limits
 
 - The identity is as strong as the host. Root on the host can write each identity to the backends of the host. On a
