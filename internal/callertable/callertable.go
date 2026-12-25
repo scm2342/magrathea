@@ -1,4 +1,7 @@
-package overlayproxy
+// Package callertable is the table of the callers of a service with the identity of the caller (plan 64 §6,
+// ADR-0095; plan 66 §4, ADR-0097) and the rule that the certificate of the tunnel limits an entry. It has no
+// dependency on Nebula, so that the Android core can read the file of the generation without the proxy.
+package callertable
 
 import (
 	"bytes"
@@ -137,18 +140,4 @@ func (t *IdentityTable) Lookup(remote netip.Addr, cert *PeerCert) *serviceid.Ide
 func SameIdentity(a, b *serviceid.Identity) bool {
 	return a.Kind == b.Kind && a.Device == b.Device && a.Node == b.Node && a.Login == b.Login &&
 		slices.Equal(a.Groups, b.Groups) && a.Network == b.Network && a.Service == b.Service
-}
-
-// CallerOf is the identity of a caller from a remote overlay address (plan 64 §6): the entry of the table, confirmed
-// by the certificate of the tunnel of n; without a table, the kind unknown with an empty network (a header of a
-// unix socket backend then fails: the connection ends).
-func CallerOf(t *IdentityTable, n *Nebula, remote netip.Addr) *serviceid.Identity {
-	if t == nil {
-		return &serviceid.Identity{V: serviceid.Version, Kind: serviceid.KindUnknown}
-	}
-	var pc *PeerCert
-	if c := n.PeerCert(remote); c != nil {
-		pc = &PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
-	}
-	return t.Lookup(remote, pc)
 }

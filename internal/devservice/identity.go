@@ -6,7 +6,7 @@ import (
 	"os"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
-	"github.com/scm2342/magrathea/internal/overlayproxy"
+	"github.com/scm2342/magrathea/internal/callertable"
 )
 
 // The identity of the caller (plan 64 §6, ADR-0095): the table of the callers of each service in the generation
@@ -17,7 +17,7 @@ import (
 const IdentitiesFile = "identities.json"
 
 // Identities is IdentitiesFile: the table of each identity ID.
-type Identities map[string]*overlayproxy.IdentityTable
+type Identities map[string]*callertable.IdentityTable
 
 // identityTables returns the tables of the services of the bundle (network: the fingerprint of the network).
 func identityTables(b *apiv1.ConfigBundle, network string, ids map[string]bool) Identities {
@@ -26,7 +26,7 @@ func identityTables(b *apiv1.ConfigBundle, network string, ids map[string]bool) 
 		if !ids[s.GetIdentityId()] {
 			continue
 		}
-		t := overlayproxy.TableOf(network, s.GetName(), s.GetCallers())
+		t := callertable.TableOf(network, s.GetName(), s.GetCallers())
 		out[s.GetIdentityId()] = t
 	}
 	return out

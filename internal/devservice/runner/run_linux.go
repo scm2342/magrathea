@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync/atomic"
 
+	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/pkg/serviceid"
@@ -58,7 +59,7 @@ func Run(ctx context.Context, in io.Reader, o Options) error {
 	for i, p := range first.Ports {
 		ports[i] = overlayproxy.Port{Port: p.Port, Backend: p.Backend, Unix: devservice.IsUnix(p.Backend)}
 	}
-	var table atomic.Pointer[overlayproxy.IdentityTable]
+	var table atomic.Pointer[callertable.IdentityTable]
 	table.Store(first.Identity)
 	var neb atomic.Pointer[overlayproxy.Nebula]
 	fwd := &overlayproxy.Forwarder{MaxConns: overlayproxy.DefaultMaxConns, Idle: overlayproxy.DefaultIdle, Log: o.Log,

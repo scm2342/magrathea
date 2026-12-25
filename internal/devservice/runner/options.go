@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devservice"
-	"github.com/scm2342/magrathea/internal/overlayproxy"
 )
 
 // ErrRestart reports that the ports of the service changed: the process stops, and the supervisor starts it again.
@@ -27,7 +27,7 @@ type Input struct {
 	Ports       []devservice.Port `json:"ports"`
 	// Identity is the table of the callers of this service (plan 64 §6: only its own rows); it comes with the
 	// firewall in one input, and a new table does not end the process.
-	Identity *overlayproxy.IdentityTable `json:"identity,omitempty"`
+	Identity *callertable.IdentityTable `json:"identity,omitempty"`
 }
 
 // ReadDirs are the paths that a process of a service can read after Landlock: the name resolution, the time zone and

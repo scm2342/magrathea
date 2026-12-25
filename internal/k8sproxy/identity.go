@@ -20,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -44,18 +45,18 @@ func (p *Proxy) identityOn() bool {
 }
 
 // table returns the table of the callers of the bundle (nil: none, the identity is off or waits).
-func (p *Proxy) table() *overlayproxy.IdentityTable {
+func (p *Proxy) table() *callertable.IdentityTable {
 	p.mu.Lock()
 	id := p.bundle.GetK8SIdentity()
 	p.mu.Unlock()
 	if id == nil {
 		return nil
 	}
-	return overlayproxy.TableOf(hex.EncodeToString(p.fp), id.GetService(), id.GetCallers())
+	return callertable.TableOf(hex.EncodeToString(p.fp), id.GetService(), id.GetCallers())
 }
 
 // peer returns what the proxy knows of the certificate of the tunnel of a caller (nil: none).
-func (p *Proxy) peer(remote netip.Addr) *overlayproxy.PeerCert {
+func (p *Proxy) peer(remote netip.Addr) *callertable.PeerCert {
 	if p.peerCert != nil {
 		return p.peerCert(remote)
 	}
@@ -66,7 +67,7 @@ func (p *Proxy) peer(remote netip.Addr) *overlayproxy.PeerCert {
 	if c == nil {
 		return nil
 	}
-	return &overlayproxy.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
+	return &callertable.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
 }
 
 // caller is the identity of a caller (plan 64 §6): the entry of the table, confirmed by the certificate of the tunnel;

@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/callertable"
+
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/pkg/serviceid"
@@ -499,4 +501,18 @@ func (f *Forwarder) warnNoStatement(port uint16) {
 	f.mu.Unlock()
 	f.Log.Warn("no statement of the signing key yet: the backend gets the PROXY header without the identity",
 		"port", port, "not_logged", left)
+}
+
+// CallerOf is the identity of a caller from a remote overlay address (plan 64 §6): the entry of the table, confirmed
+// by the certificate of the tunnel of n; without a table, the kind unknown with an empty network (a header of a
+// unix socket backend then fails: the connection ends).
+func CallerOf(t *callertable.IdentityTable, n *Nebula, remote netip.Addr) *serviceid.Identity {
+	if t == nil {
+		return &serviceid.Identity{V: serviceid.Version, Kind: serviceid.KindUnknown}
+	}
+	var pc *callertable.PeerCert
+	if c := n.PeerCert(remote); c != nil {
+		pc = &callertable.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
+	}
+	return t.Lookup(remote, pc)
 }

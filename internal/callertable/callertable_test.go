@@ -1,4 +1,4 @@
-package overlayproxy
+package callertable
 
 import (
 	"net/netip"

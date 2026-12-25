@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
@@ -212,7 +213,7 @@ func filesSum(dir, id string) ([32]byte, error) {
 }
 
 // identityTable returns the table of the callers of a service in the generation (nil: none).
-func identityTable(dir, id string) (*overlayproxy.IdentityTable, error) {
+func identityTable(dir, id string) (*callertable.IdentityTable, error) {
 	all, err := devservice.ReadIdentities(filepath.Join(dir, devservice.IdentitiesFile))
 	if err != nil {
 		return nil, err

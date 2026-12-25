@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/pki"
@@ -107,7 +108,7 @@ type Proxy struct {
 	// refetch: a start from state.pb, whose table has no rows (plan 66 §4): ask for the configuration again.
 	refetch bool
 	// peerCert replaces the certificate of the tunnel of a caller (tests); nil: Nebula.
-	peerCert func(netip.Addr) *overlayproxy.PeerCert
+	peerCert func(netip.Addr) *callertable.PeerCert
 }
 
 // New returns a proxy. store is nil for keys: memory.

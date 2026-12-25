@@ -16,9 +16,9 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/manifest"
-	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/pkg/serviceid"
@@ -75,8 +75,8 @@ func TestIdentitySigned(t *testing.T) {
 	laptop := &apiv1.ServiceCaller{Ip4: "127.0.0.1", Kind: "device", CertName: "laptop.anna.home.internal",
 		Name: "laptop", Login: "anna", Groups: []string{"dev"}, NebulaPubkey: key}
 	p := identityProxy(t, time.Now(), laptop)
-	p.peerCert = func(netip.Addr) *overlayproxy.PeerCert {
-		return &overlayproxy.PeerCert{Name: "laptop.anna.home.internal", Key: key, Groups: []string{"u:anna", "dev"}}
+	p.peerCert = func(netip.Addr) *callertable.PeerCert {
+		return &callertable.PeerCert{Name: "laptop.anna.home.internal", Key: key, Groups: []string{"u:anna", "dev"}}
 	}
 	backend, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -136,8 +136,8 @@ func TestIdentityRows(t *testing.T) {
 	laptop := &apiv1.ServiceCaller{Ip4: "10.87.0.5", Kind: "device", CertName: "laptop.anna.home.internal",
 		Name: "laptop", Login: "anna", NebulaPubkey: key}
 	p := identityProxy(t, time.Now(), laptop)
-	p.peerCert = func(netip.Addr) *overlayproxy.PeerCert {
-		return &overlayproxy.PeerCert{Name: "laptop.anna.home.internal", Key: key, Groups: []string{"u:anna"}}
+	p.peerCert = func(netip.Addr) *callertable.PeerCert {
+		return &callertable.PeerCert{Name: "laptop.anna.home.internal", Key: key, Groups: []string{"u:anna"}}
 	}
 	caller := netip.MustParseAddr("10.87.0.5")
 	if id := p.caller(caller); id.Device != "laptop" {
