@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -29,7 +28,7 @@ const darwinCommandLink = "/usr/local/bin/magrathea"
 
 // darwinRun runs a command of the system (internal/syscmd: not from PATH).
 func darwinRun(name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := deadline(time.Minute)
 	defer cancel()
 	cmd, err := syscmd.Command(ctx, name, args...)
 	if err != nil {

@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,7 +20,7 @@ import (
 
 // bsdRun runs a command of the system (internal/syscmd: not from PATH).
 func bsdRun(args ...string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := deadline(2 * time.Minute)
 	defer cancel()
 	cmd, err := syscmd.Command(ctx, args[0], args[1:]...)
 	if err != nil {

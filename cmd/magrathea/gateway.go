@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -31,7 +30,7 @@ func rulesFormat() string {
 // natInterface is the default interface of the NAT of the pf rules (natInterfaceOf).
 func natInterface() (string, error) {
 	return natInterfaceOf(runtime.GOOS, func() ([]byte, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := deadline(5 * time.Second)
 		defer cancel()
 		cmd, err := syscmd.Command(ctx, "route", "-n", "get", "default")
 		if err != nil {
@@ -110,7 +109,7 @@ func gatewayReleaseMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stdout, "Nothing to release: Magrathea changes no pf rules and no forwarding on this system.")
 			return 0
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := deadline(30 * time.Second)
 		defer cancel()
 		if err := gateway.Release(ctx, gateway.Host{}, filepath.Join(*dir, gateway.MarkerFile),
 			filepath.Join(*dir, gateway.StatusFile)); err != nil {
@@ -189,7 +188,7 @@ func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprint(x.stdout, s)
 			return 0
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := deadline(10 * time.Second)
 		defer cancel()
 		s, err := gateway.Rules(ctx, f, *mode)
 		if err != nil {
@@ -226,7 +225,7 @@ func gatewayCheckMain(fs *flag.FlagSet, x cmdIO) func() int {
 				"rules -format pf.")
 			return 0
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := deadline(10 * time.Second)
 		defer cancel()
 		drops, err := gateway.Check(ctx)
 		if err != nil {

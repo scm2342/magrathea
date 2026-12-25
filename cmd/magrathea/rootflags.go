@@ -44,7 +44,7 @@ func (r rootFlags) signer(ctx context.Context, c *admin.Client, x cmdIO) (sign.S
 		if pub == nil {
 			return nil, errors.New("the network has no offline root")
 		}
-		return &rootsign.Detached{Pub: pub, Dir: *r.dir, In: x.stdin, Out: x.stdout}, nil
+		return &rootsign.Detached{Pub: pub, Dir: *r.dir, In: askingReader{x.stdin}, Out: x.stdout}, nil
 	case *r.file != "":
 		key, err := loadRootKey(*r.file, *r.pass, x.stderr)
 		if err != nil {

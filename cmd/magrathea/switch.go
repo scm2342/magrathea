@@ -4,11 +4,11 @@ package main
 // socket. Disconnect stops Nebula; the agent then does not contact the server nodes until the connect.
 
 import (
-	"context"
 	"flag"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/devclient"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/devclient"
 )
 
 // switchMain is magrathea connect (on true) or magrathea disconnect.
@@ -21,7 +21,7 @@ func switchMain(on bool) func(fs *flag.FlagSet, x cmdIO) func() int {
 				fmt.Fprintf(x.stderr, "usage: magrathea %s [-socket <agent socket>]\n", name)
 				return 2
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+			ctx, cancel := deadline(90 * time.Second)
 			defer cancel()
 			*socket = frontendSocket(*socket)
 			s, err := devclient.DialSocket(ctx, *socket)

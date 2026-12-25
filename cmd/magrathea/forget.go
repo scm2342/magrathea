@@ -7,7 +7,6 @@ package main
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -43,7 +42,7 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if *network == "" && !interactive {
 			return fail(errors.New("-network <name> is necessary without a terminal"))
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		ctx, cancel := deadline(3 * time.Minute)
 		defer cancel()
 		s, err := devclient.DialSocket(ctx, frontendSocket(*socket))
 		if err != nil {
@@ -60,7 +59,7 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 				"configuration. If this host is a subnet gateway or an exit node, the routes of the other devices through "+
 				"it stop. A new join is necessary to use a network again.")
 			fmt.Fprint(x.stderr, "Type the name of the network to confirm (-network <name> in scripts): ")
-			line, _ := in.ReadString('\n')
+			line, _ := askString(in)
 			name = strings.TrimSpace(line)
 		}
 		res, err := s.Forget(ctx, name, false)
@@ -76,7 +75,7 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 				}
 				fmt.Fprint(x.stderr, "Delete the network on this host only? The device stays in the network until an "+
 					"admin revokes it. [y/N] ")
-				line, _ := in.ReadString('\n')
+				line, _ := askString(in)
 				if !isYes(line) {
 					printStatement(x, res.GetStatement())
 					fmt.Fprintln(x.stdout, "Nothing deleted.")

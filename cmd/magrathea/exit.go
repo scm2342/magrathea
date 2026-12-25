@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"strings"
@@ -36,7 +35,7 @@ func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprint(stderr, exitUsage)
 			return 2
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := deadline(30 * time.Second)
 		defer cancel()
 		*socket = frontendSocket(*socket)
 		s, err := devclient.DialSocket(ctx, *socket)

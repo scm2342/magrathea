@@ -6,7 +6,6 @@ package main
 // makes the key, prints its public key, and signs the requests of the detached flow (internal/rootsign).
 
 import (
-	"bufio"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
@@ -108,7 +107,7 @@ func rootSign(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if !*yes {
 			fmt.Fprint(x.stderr, "Sign it? [y/N] ")
-			line, _ := bufio.NewReader(x.stdin).ReadString('\n')
+			line, _ := askLine(x.stdin)
 			if !isYes(line) {
 				fmt.Fprintln(x.stderr, "Not signed (-yes signs without a question).")
 				return 1
@@ -173,13 +172,13 @@ func readPassphrase(file string, stdin io.Reader, stderr io.Writer) (string, err
 	prompt := fmt.Sprintf("Passphrase for the offline root key (at least %d characters): ", rootkey.MinPassphraseLength)
 	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		fmt.Fprint(stderr, prompt)
-		first, err := term.ReadPassword(int(f.Fd()))
+		first, err := askPassword(int(f.Fd()))
 		fmt.Fprintln(stderr)
 		if err != nil {
 			return "", err
 		}
 		fmt.Fprint(stderr, "The same passphrase again: ")
-		second, err := term.ReadPassword(int(f.Fd()))
+		second, err := askPassword(int(f.Fd()))
 		fmt.Fprintln(stderr)
 		if err != nil {
 			return "", err
@@ -190,7 +189,7 @@ func readPassphrase(file string, stdin io.Reader, stderr io.Writer) (string, err
 		return string(first), nil
 	}
 	fmt.Fprint(stderr, prompt)
-	line, err := bufio.NewReader(stdin).ReadString('\n')
+	line, err := askLine(stdin)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
 	}

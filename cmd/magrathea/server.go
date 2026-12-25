@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -113,7 +112,7 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 			if err != nil {
 				return fail("-root-pub: %v", err)
 			}
-			params.Root = &rootsign.Detached{Pub: pub, Dir: *requestDir, In: stdin, Out: stdout}
+			params.Root = &rootsign.Detached{Pub: pub, Dir: *requestDir, In: askingReader{stdin}, Out: stdout}
 		case *rootFile != "":
 			if !*onNode {
 				return fail("-root-key makes the offline root on this server node: make it on your machine with " +
@@ -288,7 +287,7 @@ func serverJoin(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(stderr, "usage: magrathea server join -fingerprint <hex> https://<a node>:<api port>")
 			return 2
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ctx, cancel := deadline(time.Minute)
 		defer cancel()
 		cfg, err := servernode.Join(ctx, *dir, fs.Arg(0), *fingerprint)
 		if err != nil {
@@ -380,7 +379,7 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 				fmt.Fprintf(stderr, "magrathea server recover: the network has no offline root (%v)\n", err)
 				return 1
 			}
-			root = &rootsign.Detached{Pub: pub, Dir: *requestDir, In: stdin, Out: stdout}
+			root = &rootsign.Detached{Pub: pub, Dir: *requestDir, In: askingReader{stdin}, Out: stdout}
 		case *rootFile != "":
 			if !*onNode {
 				fmt.Fprintln(stderr, "magrathea server recover: -root-key reads the root key on this server node: "+
@@ -396,7 +395,7 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if !*yes {
 			fmt.Fprint(stderr, "Type yes to continue: ")
-			line, _ := bufio.NewReader(stdin).ReadString('\n')
+			line, _ := askLine(stdin)
 			if strings.TrimSpace(line) != "yes" {
 				fmt.Fprintln(stderr, "magrathea server recover: canceled (-yes continues without a question)")
 				return 1
@@ -468,7 +467,7 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 		if err != nil {
 			return fail(err)
 		}
-		root = &rootsign.Detached{Pub: pub, Dir: a.requestDir, In: x.stdin, Out: stdout}
+		root = &rootsign.Detached{Pub: pub, Dir: a.requestDir, In: askingReader{x.stdin}, Out: stdout}
 	case a.rootFile != "" && a.onNode:
 		key, err := loadRootKey(a.rootFile, a.passFile, stderr)
 		if err != nil {
@@ -488,7 +487,7 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 		"all users go: each user sets them again; the owner gets a new invitation.\n", a.file, a.name, a.dir, summary)
 	if !a.yes {
 		fmt.Fprint(stderr, "Type yes to continue: ")
-		line, _ := bufio.NewReader(x.stdin).ReadString('\n')
+		line, _ := askLine(x.stdin)
 		if strings.TrimSpace(line) != "yes" {
 			fmt.Fprintln(stderr, "magrathea server recover: canceled (-yes continues without a question)")
 			return 1
@@ -521,7 +520,7 @@ func serverRejoin(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(stderr, "usage: magrathea server rejoin [-dir <dir>] https://<recovered node>:<api port>")
 			return 2
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ctx, cancel := deadline(time.Minute)
 		defer cancel()
 		if err := servernode.Rejoin(ctx, *dir, fs.Arg(0)); err != nil {
 			fmt.Fprintf(stderr, "magrathea server rejoin: %v\n", err)

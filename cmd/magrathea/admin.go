@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -410,7 +409,7 @@ func adminCommand() *command {
 				c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
-				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
+				st.ctx, st.cancel = deadline(2 * time.Minute)
 				return next
 			}
 		}}
@@ -868,7 +867,7 @@ func adminRootSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 			if err != nil {
 				return err
 			}
-			var nw sign.Signer = &rootsign.Detached{Pub: pub, Dir: *rf.dir, In: x.stdin, Out: x.stdout}
+			var nw sign.Signer = &rootsign.Detached{Pub: pub, Dir: *rf.dir, In: askingReader{x.stdin}, Out: x.stdout}
 			if *newFile != "" {
 				key, err := loadRootKey(*newFile, *newPass, x.stderr)
 				if err != nil {
@@ -2132,7 +2131,7 @@ func reviewer(stdout, stderr io.Writer, yes, yesFlag bool) func(*apiv1.Effects) 
 			return errors.New("no terminal: nothing changed; run it in a terminal to confirm the change")
 		}
 		fmt.Fprint(stderr, "Apply this change? [y/N] ")
-		line, _ := bufio.NewReader(f).ReadString('\n')
+		line, _ := askLine(f)
 		if !isYes(line) {
 			return errors.New("not confirmed; nothing changed (-yes applies without a question)")
 		}

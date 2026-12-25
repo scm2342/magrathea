@@ -316,7 +316,7 @@ func monitorServe(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		srv := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 		go func() {
 			<-ctx.Done()
-			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			sctx, cancel := deadline(5 * time.Second)
 			defer cancel()
 			_ = srv.Shutdown(sctx)
 		}()

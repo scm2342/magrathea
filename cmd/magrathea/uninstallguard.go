@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,7 +31,7 @@ func confirmNetworkRemoval(stateDir string, stdin io.Reader, stderr io.Writer) e
 		fmt.Fprintf(stderr, "This removes the server node %q with its keys and its copy of the network. On the last node,\n"+
 			"it removes the network. Type the ID of the node to continue: ", want)
 	}
-	line, _ := bufio.NewReader(stdin).ReadString('\n')
+	line, _ := askLine(stdin)
 	if strings.TrimSpace(line) != want {
 		return errors.New("not confirmed; nothing changed (-yes removes it without a question)")
 	}

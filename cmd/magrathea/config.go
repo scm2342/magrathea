@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"io"
 	"maps"
 	"os"
@@ -16,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -41,7 +42,7 @@ func configCommand() *command {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
 			socket := fs.String("socket", "", socketHelpClient)
 			return func() int {
-				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
+				st.ctx, st.cancel = deadline(2 * time.Minute)
 				// Plan 43 §6: a proposer token in the environment: the client of the proposer, no agent.
 				if tok, ok, err := admin.ProposerTokenFromEnv(); ok {
 					if err != nil {
@@ -258,7 +259,7 @@ func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.Fl
 			}
 			if *wait > 0 {
 				var cancel context.CancelFunc
-				ctx, cancel = context.WithTimeout(context.Background(), *wait+2*time.Minute)
+				ctx, cancel = deadline(*wait + 2*time.Minute)
 				defer cancel()
 			}
 			doc, err := os.ReadFile(fs.Arg(0))

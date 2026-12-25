@@ -2,23 +2,18 @@
 
 package main
 
-import "os"
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
 
-import "strings"
-
-import "io"
-
-import "fmt"
-
-import "errors"
-
-import "flag"
-
-import "context"
-
-import "time"
-
-import "github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/admin"
+)
 
 // The client of the admin commands (the full build only; plan 41 §2.5).
 
@@ -56,6 +51,10 @@ func clientLeaf(name, prefix, usage string, st *clientCtx,
 			}
 			proposed := takeProposed(x.stdout)
 			if err != nil {
+				if errors.Is(err, context.DeadlineExceeded) {
+					fmt.Fprintf(x.stderr, "%s: %s\n", prefix, deadlineText(err)) // plan 67 B2: the next step
+					return 1
+				}
 				fmt.Fprintf(x.stderr, "%s: %v\n", prefix, err)
 				return 1
 			}

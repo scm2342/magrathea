@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/devclient"
 	"io"
 	"log/slog"
 	"os"
@@ -18,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/devclient"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/agent"
@@ -187,7 +188,7 @@ func socketJoin(ctx context.Context, path string, in *bufio.Reader, stdout, stde
 	}
 	ui := &termUI{in: in, out: stdout, browser: o.Browser}
 	fail := func(err error) (int, bool) {
-		cctx, ccancel := context.WithTimeout(context.Background(), 5*time.Second)
+		cctx, ccancel := deadline(5 * time.Second)
 		defer ccancel()
 		_ = s.Cancel(cctx, session)
 		fmt.Fprintf(stderr, "magrathea join: %v\n", err)

@@ -34,7 +34,7 @@ import (
 )
 
 func openClient(dir, socket string) (*admin.Client, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := deadline(30 * time.Second)
 	defer cancel()
 	// With `magrathea up`: its agent (the device key in dir would give an agent object with the paths of the
 	// systemd installation: the TUI showed the wrong Nebula).
@@ -156,7 +156,7 @@ type prompter struct {
 func newPrompter(stdin io.Reader, out io.Writer) *prompter {
 	p := &prompter{in: bufio.NewReader(stdin), out: out}
 	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		p.password = func() ([]byte, error) { return term.ReadPassword(int(f.Fd())) }
+		p.password = func() ([]byte, error) { return askPassword(int(f.Fd())) }
 	}
 	return p
 }
@@ -164,7 +164,7 @@ func newPrompter(stdin io.Reader, out io.Writer) *prompter {
 // code reads a TOTP code: also in a terminal with echo (it is valid only once and for 30 s).
 func (p *prompter) code(label string) (string, error) {
 	fmt.Fprint(p.out, label+": ")
-	line, err := p.in.ReadString('\n')
+	line, err := askString(p.in)
 	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
 		return "", fmt.Errorf("%s: %w", strings.ToLower(label), err)
 	}
@@ -178,7 +178,7 @@ func (p *prompter) secret(label string) (string, error) {
 		fmt.Fprintln(p.out)
 		return string(b), err
 	}
-	line, err := p.in.ReadString('\n')
+	line, err := askString(p.in)
 	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
 		return "", fmt.Errorf("%s: %w", strings.ToLower(label), err)
 	}
@@ -255,7 +255,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return fail(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := deadline(2 * time.Minute)
 		defer cancel()
 		p := newPrompter(stdin, stdout)
 

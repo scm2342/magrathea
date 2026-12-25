@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -52,7 +51,7 @@ func changeCommand() *command {
 				c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
-				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
+				st.ctx, st.cancel = deadline(2 * time.Minute)
 				return next
 			}
 		},
@@ -343,14 +342,14 @@ func loadRootKey(file, passFile string, stderr io.Writer) (ed25519.PrivateKey, e
 		fmt.Fprint(stderr, "Passphrase of the offline root key: ")
 		f, ok := stdin.(*os.File)
 		if ok && term.IsTerminal(int(f.Fd())) {
-			b, err := term.ReadPassword(int(f.Fd()))
+			b, err := askPassword(int(f.Fd()))
 			fmt.Fprintln(stderr)
 			if err != nil {
 				return nil, err
 			}
 			pass = string(b)
 		} else {
-			line, _ := bufio.NewReader(stdin).ReadString('\n')
+			line, _ := askLine(stdin)
 			pass = strings.TrimRight(line, "\r\n")
 		}
 	}

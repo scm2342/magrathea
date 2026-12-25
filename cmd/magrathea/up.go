@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -544,7 +543,7 @@ func downMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if *purge && !*yes {
 			fmt.Fprintf(x.stderr, "This deletes %s: the keys and the certificates of this device. The device stays in the\n"+
 				"network until an admin revokes it. Delete it? [y/N] ", p.dir)
-			line, _ := bufio.NewReader(x.stdin).ReadString('\n')
+			line, _ := askLine(x.stdin)
 			if !isYes(line) {
 				fmt.Fprintln(x.stderr, "Not confirmed; nothing changed (-yes deletes without a question).")
 				return 1

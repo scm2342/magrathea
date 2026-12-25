@@ -139,7 +139,7 @@ func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
 		fmt.Fprintf(x.stderr, "magrathea consent backup-key: %v\n", err)
 		return 1
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()
 	fs := flag.NewFlagSet("consent backup-key", flag.ContinueOnError)
 	fs.SetOutput(x.stderr)

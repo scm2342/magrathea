@@ -6,7 +6,6 @@ package main
 // device; it sends only the data that the accepted version permits.
 
 import (
-	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -78,7 +77,7 @@ func reportsOwn(x cmdIO, dir, socket, sub string) int {
 	if err != nil {
 		return fail(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()
 	if sub == "sent" {
 		sent, err := c.LocalSentReports(ctx)
@@ -161,7 +160,7 @@ func reportsGrant(x cmdIO, socket string, args []string) int {
 		fmt.Fprintf(x.stderr, "magrathea reports: %v\n", err)
 		return 1
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {
@@ -280,7 +279,7 @@ func reportsService(x cmdIO, socket string, args []string) int {
 		fmt.Fprintf(x.stderr, "magrathea reports service: %v\n", err)
 		return 1
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {

@@ -17,6 +17,9 @@ import (
 	"syscall"
 	"time"
 
+	"os/user"
+	"strconv"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/devservice"
@@ -27,8 +30,6 @@ import (
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
-	"os/user"
-	"strconv"
 )
 
 // logFlags are the log options of the long-running commands (plans/12).
@@ -230,7 +231,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				return true
 			}
 			fmt.Fprint(stderr, "Join this network? [y/N] ")
-			line, _ := in.ReadString('\n')
+			line, _ := askString(in)
 			if !isYes(line) {
 				fmt.Fprintln(stderr, "Not confirmed (-yes or -fingerprint <hex> joins without a question).")
 				return false
@@ -276,7 +277,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 						return false
 					}
 					fmt.Fprint(stderr, "\nAccept these documents? Type yes: ")
-					line, _ := bufio.NewReader(stdin).ReadString('\n')
+					line, _ := askLine(stdin)
 					return strings.TrimSpace(line) == "yes"
 				}}
 		}

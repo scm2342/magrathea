@@ -1,13 +1,12 @@
 package main
 
 import (
-	"bufio"
-	"context"
 	"flag"
 	"fmt"
+	"time"
+
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/hint"
-	"time"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/settings"
@@ -39,7 +38,7 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return showHelp(fs, stdout)
 		}
 		usage := func() int { fmt.Fprint(stderr, settingsUsage); return 2 }
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := deadline(30 * time.Second)
 		defer cancel()
 		*socket = frontendSocket(*socket)
 		s, err := devclient.DialSocket(ctx, *socket)
@@ -69,7 +68,7 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if on && !*yes {
 				fmt.Fprintln(stdout, advancedWarning)
 				fmt.Fprint(stderr, "Turn on the advanced mode? [y/N] ")
-				line, _ := bufio.NewReader(stdin).ReadString('\n')
+				line, _ := askLine(stdin)
 				if !isYes(line) {
 					fmt.Fprintln(stderr, "Not confirmed; nothing changed (-yes confirms the warning without a question).")
 					return 1

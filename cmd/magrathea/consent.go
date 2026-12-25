@@ -7,7 +7,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -111,7 +110,7 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return fail(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := deadline(60 * time.Second)
 		defer cancel()
 		if len(args) == 2 && args[0] != "list" {
 			if d, err := c.Document(ctx, args[1], nil); err == nil && slices.Contains(consent.DeviceGrantTypes, d.GetType()) {
@@ -237,6 +236,7 @@ func readYes(x cmdIO) bool {
 
 // readLine reads one line of at most 1 KiB.
 func readLine(r io.Reader) (string, error) {
+	defer asking()() // a question to a person (plan 67 B2)
 	var b bytes.Buffer
 	one := make([]byte, 1)
 	for b.Len() < 1024 {
@@ -583,7 +583,7 @@ func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) in
 		fmt.Fprint(x.stderr, consentUsage)
 		return 2
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {

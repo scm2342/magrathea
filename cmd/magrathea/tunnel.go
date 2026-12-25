@@ -4,13 +4,13 @@ package main
 // again (for example to leave a relay when a direct path is possible now).
 
 import (
-	"context"
 	"flag"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/devclient"
-	"github.com/scm2342/magrathea/internal/hint"
 	"strings"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/hint"
 )
 
 const tunnelUsage = `usage: magrathea tunnel close [-socket <agent socket>] <peer> | -all
@@ -49,7 +49,7 @@ func tunnelMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if (peer != "") == *all {
 			return usage()
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := deadline(30 * time.Second)
 		defer cancel()
 		*socket = frontendSocket(*socket)
 		s, err := devclient.DialSocket(ctx, *socket)

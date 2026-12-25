@@ -144,7 +144,7 @@ func servicesListMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stderr, "usage: magrathea services list [-socket <agent socket>]")
 			return 2
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := deadline(30 * time.Second)
 		defer cancel()
 		s, ok := servicesSocket(ctx, *socket, x, "list")
 		if !ok {
@@ -203,7 +203,7 @@ func servicesBackendMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if !ok || err != nil || p == 0 {
 			return usage()
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
+		ctx, cancel := deadline(2 * time.Minute) // a password dialog of polkit
 		defer cancel()
 		s, ok := servicesSocket(ctx, *socket, x, "backend")
 		if !ok {
@@ -274,7 +274,7 @@ func servicesPublishMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return usage(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
+		ctx, cancel := deadline(2 * time.Minute) // a password dialog of polkit
 		defer cancel()
 		s, ok := servicesSocket(ctx, *socket, x, "publish")
 		if !ok {
@@ -306,7 +306,7 @@ func servicesRemoveMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stderr, "usage: magrathea services remove [-socket <agent socket>] <service>")
 			return 2
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := deadline(2 * time.Minute)
 		defer cancel()
 		s, ok := servicesSocket(ctx, *socket, x, "remove")
 		if !ok {
@@ -379,7 +379,7 @@ func servicesStopMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stderr, "usage: magrathea services stop [-socket <agent socket>] <service>")
 			return 2
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		ctx, cancel := deadline(2 * time.Minute)
 		defer cancel()
 		s, ok := servicesSocket(ctx, *socket, x, "stop")
 		if !ok {
@@ -414,7 +414,7 @@ func servicesStartMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return usage(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
+		ctx, cancel := deadline(2 * time.Minute) // a password dialog of polkit
 		defer cancel()
 		s, ok := servicesSocket(ctx, *socket, x, "start")
 		if !ok {
@@ -459,7 +459,7 @@ func servicesAllowMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return usage(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
+		ctx, cancel := deadline(2 * time.Minute) // a password dialog of polkit
 		defer cancel()
 		s, ok := servicesSocket(ctx, *socket, x, "allow")
 		if !ok {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -273,7 +272,7 @@ func connectionLine(dir string) string {
 // noticesFromSocket are the lines of a session of an admin and of the reads of the reports from the memory of the
 // running agent (none without an answer in 2 s).
 func noticesFromSocket(path string, now time.Time) (debug, reads []string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := deadline(2 * time.Second)
 	defer cancel()
 	s, err := devclient.DialSocket(ctx, path)
 	if err != nil {
@@ -291,14 +290,14 @@ const notJoinedLine = "Device:      not joined yet (magrathea join, or the page 
 
 // notJoinedFromSocket tells whether the agent at path answers in the mode "not joined" (2 s; no identity of a device).
 func notJoinedFromSocket(path string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := deadline(2 * time.Second)
 	defer cancel()
 	nj, err := devclient.DialOnboard(path).NotJoined(ctx)
 	return err == nil && nj
 }
 
 func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := deadline(10 * time.Second)
 	defer cancel()
 	s, err := devclient.DialSocket(ctx, path)
 	if err != nil {
@@ -373,7 +372,7 @@ func dnsLine(path string) string {
 	if !f.Active() {
 		return "off (" + f.Reason + ")"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := deadline(3 * time.Second)
 	defer cancel()
 	_, detail := hostdns.Check(ctx, f)
 	mode := f.Mode
