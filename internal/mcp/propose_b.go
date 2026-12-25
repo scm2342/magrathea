@@ -120,7 +120,7 @@ func (t *tools) idpOf(ctx context.Context, name string) (*apiv1.Idp, error) {
 }
 
 type IdpClientInput struct {
-	Kind     string `json:"kind" jsonschema:"browser, device or web"`
+	Kind     string `json:"kind" jsonschema:"browser, device or web" enum:"browser,device,web"`
 	ClientID string `json:"client_id" jsonschema:"the client ID at the IdP"`
 }
 
@@ -204,7 +204,7 @@ func (t *tools) proposeScimTokenRemove(ctx context.Context, in IdpRef) ([]*raftv
 
 type ScimHoldInput struct {
 	Idp      string `json:"idp" jsonschema:"the name of the IdP"`
-	Decision string `json:"decision" jsonschema:"approve or reject"`
+	Decision string `json:"decision" jsonschema:"approve or reject" enum:"approve,reject"`
 }
 
 func (t *tools) proposeScimHold(ctx context.Context, in ScimHoldInput) ([]*raftv1.Operation, error) {
@@ -220,7 +220,7 @@ func (t *tools) proposeScimHold(ctx context.Context, in ScimHoldInput) ([]*raftv
 }
 
 type LocalCredentialsInput struct {
-	Mode string `json:"mode" jsonschema:"refused or permitted"`
+	Mode string `json:"mode" jsonschema:"refused or permitted" enum:"refused,permitted"`
 }
 
 func (t *tools) proposeLocalCredentials(_ context.Context, in LocalCredentialsInput) ([]*raftv1.Operation, error) {
@@ -233,7 +233,7 @@ func (t *tools) proposeLocalCredentials(_ context.Context, in LocalCredentialsIn
 type IdpMembershipInput struct {
 	Login    string `json:"user" jsonschema:"the login of the user"`
 	Group    string `json:"group" jsonschema:"the name of the group"`
-	Decision string `json:"decision" jsonschema:"approve or reject"`
+	Decision string `json:"decision" jsonschema:"approve or reject" enum:"approve,reject"`
 }
 
 func (t *tools) proposeIdpMembership(ctx context.Context, in IdpMembershipInput) ([]*raftv1.Operation, error) {
@@ -342,7 +342,7 @@ type AccessApproveInput struct {
 	NewUser     string `json:"new_user,omitempty" jsonschema:"the device belongs to a new local user with this login, without a role"`
 	DisplayName string `json:"display_name,omitempty" jsonschema:"the display name of the new user (default: the login)"`
 	Profile     string `json:"profile,omitempty" jsonschema:"the device belongs to this profile"`
-	Mode        string `json:"mode,omitempty" jsonschema:"the approval mode: auto (default), auto-restricted, holding or approval"`
+	Mode        string `json:"mode,omitempty" jsonschema:"the approval mode: auto (default), auto-restricted, holding or approval" enum:"auto,auto-restricted,holding,approval"`
 }
 
 func (t *tools) proposeAccessApprove(ctx context.Context, in AccessApproveInput) ([]*raftv1.Operation, error) {

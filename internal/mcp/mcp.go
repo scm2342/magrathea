@@ -223,7 +223,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" confirmation due (a user device needs a login of its owner on it instead)."+proposeNote, false,
 		t.proposeConfirm)
 	f := false
-	mcp.AddTool(s, &mcp.Tool{Name: "propose_join_token", Description: "Propose a join token for a new device (of a user," +
+	addTool(s, &mcp.Tool{Name: "propose_join_token", Description: "Propose a join token for a new device (of a user," +
 		" default the own user, or of a profile). The value of the token never comes to you: after the approval, the" +
 		" user sees the join text and the QR code in " + labels.ApprovalPlace + "." + proposeNote,
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &f}}, t.proposeJoinToken)
@@ -256,7 +256,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 // addRead adds a read tool: read only, idempotent, a closed world.
 func addRead[In, Out any](s *mcp.Server, name, desc string, h func(context.Context, In) (Out, error)) {
 	f := false
-	mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true,
+	addTool(s, &mcp.Tool{Name: name, Description: desc, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true,
 		IdempotentHint: true, OpenWorldHint: &f}},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 			out, err := h(ctx, in)
@@ -648,7 +648,7 @@ type DeviceList struct {
 
 // DeviceListIn are the filters of list_devices (plan 67 B6, question 584).
 type DeviceListIn struct {
-	State string `json:"state,omitempty" jsonschema:"the state filter: current (the default: all but the revoked devices), waiting (the devices that wait for a person), active, pending, quarantined, suspended, requested, lapsed, revoked, service or all"`
+	State string `json:"state,omitempty" jsonschema:"the state filter: current (the default: all but the revoked devices), waiting (the devices that wait for a person), active, pending, quarantined, suspended, requested, lapsed, revoked, service or all" enum:"=deviceStates"`
 	Owner string `json:"owner,omitempty" jsonschema:"only the devices of this owner (a login, or profile:<name>)"`
 	Group string `json:"group,omitempty" jsonschema:"only the devices in this group"`
 	Name  string `json:"name,omitempty" jsonschema:"only the devices whose name starts with this text"`
@@ -1159,7 +1159,7 @@ type ProposalList struct {
 
 // ProposalsIn selects the state of list_proposals (plan 67 B6, MCP-12).
 type ProposalsIn struct {
-	State string `json:"state,omitempty" jsonschema:"proposed (the default: they wait for an approval), conflict, applied, rejected or expired"`
+	State string `json:"state,omitempty" jsonschema:"proposed (the default: they wait for an approval), conflict, applied, rejected or expired" enum:"proposed,conflict,applied,rejected,expired"`
 }
 
 // proposalStates are the values of ProposalsIn.State.
@@ -1402,7 +1402,7 @@ func addPropose[In any](s *mcp.Server, t *tools, name, desc string, destructive 
 	f := false
 	tool := &mcp.Tool{Name: name, Description: desc, Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive,
 		OpenWorldHint: &f}}
-	mcp.AddTool(s, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Proposed, error) {
+	addTool(s, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Proposed, error) {
 		ops, err := h(ctx, in)
 		if err == nil {
 			err = checkGuardRails(ops)
@@ -1596,7 +1596,7 @@ func (t *tools) proposeRename(ctx context.Context, in Rename) ([]*raftv1.Operati
 
 type DNSAdd struct {
 	Name  string `json:"name" jsonschema:"the name relative to the zone, for example gitlab"`
-	Type  string `json:"type" jsonschema:"A, AAAA or CNAME"`
+	Type  string `json:"type" jsonschema:"A, AAAA or CNAME" enum:"A,AAAA,CNAME"`
 	Value string `json:"value" jsonschema:"the address, or the target name of a CNAME"`
 	TTL   int    `json:"ttl,omitempty" jsonschema:"seconds, default 300, at most 86400"`
 }
@@ -1619,7 +1619,7 @@ func (t *tools) proposeDNSAdd(_ context.Context, in DNSAdd) ([]*raftv1.Operation
 
 type DNSRemove struct {
 	Name  string `json:"name" jsonschema:"the name relative to the zone"`
-	Type  string `json:"type,omitempty" jsonschema:"only records of this type"`
+	Type  string `json:"type,omitempty" jsonschema:"only records of this type" enum:"A,AAAA,CNAME"`
 	Value string `json:"value,omitempty" jsonschema:"only the record with this value"`
 }
 
@@ -1644,7 +1644,7 @@ func (t *tools) proposeDNSRemove(ctx context.Context, in DNSRemove) ([]*raftv1.O
 type JoinTokenInput struct {
 	User       string `json:"user,omitempty" jsonschema:"the login of the owner of the new device; default: the own user"`
 	Profile    string `json:"profile,omitempty" jsonschema:"a profile instead of a user (for servers)"`
-	Mode       string `json:"mode,omitempty" jsonschema:"auto, auto-restricted, holding or approval; default auto for owners and admins, else approval"`
+	Mode       string `json:"mode,omitempty" jsonschema:"auto, auto-restricted, holding or approval; default auto for owners and admins, else approval" enum:"auto,auto-restricted,holding,approval"`
 	Uses       int    `json:"uses,omitempty" jsonschema:"the number of devices, default 1"`
 	Unlimited  bool   `json:"unlimited_uses,omitempty" jsonschema:"no limit of the number of devices (the CLI -uses 0)"`
 	ValidHours int    `json:"valid_hours,omitempty" jsonschema:"the validity in hours, default 24, at most 87600 (10 years)"`
@@ -1725,14 +1725,25 @@ func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, 
 			chg + "; the user refuses it with magrathea change reject " + chg + ") the user sees the join text there; it does not come to you"}}, nil
 }
 
-// NodeIn selects a server node of the telemetry tools (its name; empty: the first node).
-type NodeIn struct {
+// MetricsIn, LogsIn and TracesIn are the inputs of the telemetry tools: one type for each tool with only its fields
+// (MCP-09, plan 67 B24). The node is its name; empty: the first node.
+type MetricsIn struct {
 	Node   string `json:"node,omitempty" jsonschema:"the name of a server node (default: the first)"`
-	Prefix string `json:"prefix,omitempty" jsonschema:"only metrics or spans whose name starts with it"`
-	Level  string `json:"level,omitempty" jsonschema:"the lowest log level: debug, info, warn, error (default warn)"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"at most this many records (default 50, at most 500)"`
+	Prefix string `json:"prefix,omitempty" jsonschema:"only the metrics whose name starts with it"`
+}
+
+type LogsIn struct {
+	Node  string `json:"node,omitempty" jsonschema:"the name of a server node (default: the first)"`
+	Level string `json:"level,omitempty" jsonschema:"the lowest log level: debug, info, warn, error (default warn)" enum:"debug,info,warn,error"`
+	Limit int    `json:"limit,omitempty" jsonschema:"at most this many records (default 50, at most 500)"`
 	// Component: monitor logs -component (plan 55 §7).
-	Component string `json:"component,omitempty" jsonschema:"logs: only this component (for example raft)"`
+	Component string `json:"component,omitempty" jsonschema:"only this component (for example raft)"`
+}
+
+type TracesIn struct {
+	Node   string `json:"node,omitempty" jsonschema:"the name of a server node (default: the first)"`
+	Prefix string `json:"prefix,omitempty" jsonschema:"only the spans whose name starts with it"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"at most this many spans (default 50, at most 500)"`
 }
 
 func (t *tools) nodeID(ctx context.Context, name string) (string, string, error) {
@@ -1762,7 +1773,7 @@ type Metrics struct {
 	Text string `json:"text"`
 }
 
-func (t *tools) getMetrics(ctx context.Context, in NodeIn) (Metrics, error) {
+func (t *tools) getMetrics(ctx context.Context, in MetricsIn) (Metrics, error) {
 	id, name, err := t.nodeID(ctx, in.Node)
 	if err != nil {
 		return Metrics{}, err
@@ -1800,7 +1811,7 @@ type Logs struct {
 	Records []LogLine `json:"records"`
 }
 
-func (t *tools) tailLogs(ctx context.Context, in NodeIn) (Logs, error) {
+func (t *tools) tailLogs(ctx context.Context, in LogsIn) (Logs, error) {
 	n, err := limit(in.Limit)
 	if err != nil {
 		return Logs{}, err
@@ -1844,7 +1855,7 @@ type Traces struct {
 	Spans []SpanLine `json:"spans"`
 }
 
-func (t *tools) getTraces(ctx context.Context, in NodeIn) (Traces, error) {
+func (t *tools) getTraces(ctx context.Context, in TracesIn) (Traces, error) {
 	n, err := limit(in.Limit)
 	if err != nil {
 		return Traces{}, err

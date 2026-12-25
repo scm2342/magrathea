@@ -155,6 +155,13 @@ The check of the table against the code (B24, 2026-12-25). The exceptions:
 `-yes` is a flag of `admin`, `change`, `config`, `settings` and `consent`; the subcommands also accept it (the help of
 the subcommand does not show it).
 
+The names of the MCP tools (MCP-16, decided by the agent): the names stay. A client permission names the tools, and
+an MCP client gets no message with a new name (the CLI gives one for an old form). The rule for new tools: a read is
+`list_<things>` or `get_<thing>`; a proposal is `propose_` and the words of its CLI command without `admin` (for
+example `propose_dns_record_add`). The tests `TestToolNames` (internal/mcp) and `TestProposeToolNames`
+(cmd/magrathea) check the rule; their lists of older names only become shorter. The tool subsets of MCP-03 are
+IDEA-0063 (question 584).
+
 ## 7. Steps
 
 The release: 0.54, together with plan 66 (question 588).

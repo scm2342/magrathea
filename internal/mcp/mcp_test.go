@@ -512,7 +512,7 @@ func TestProposeTools(t *testing.T) {
 		"propose_device_approve": {map[string]any{"device": "db"}, func() bool { return f.proposed[0].GetApproveDevice().GetDeviceId() == "dev_2" }},
 		"propose_device_revoke":  {map[string]any{"device": "db"}, func() bool { return f.proposed[0].GetSetDeviceState().GetState() == "revoked" }},
 		"propose_device_rename":  {map[string]any{"device": "db", "new_name": "db2"}, func() bool { return f.proposed[0].GetRenameDevice().GetName() == "db2" }},
-		"propose_dns_record_add": {map[string]any{"name": "ci", "type": "a", "value": "10.87.0.50"}, func() bool {
+		"propose_dns_record_add": {map[string]any{"name": "ci", "type": "A", "value": "10.87.0.50"}, func() bool {
 			r := f.proposed[0].GetPutDnsRecord()
 			return r.GetType() == "A" && r.GetTtlS() == 300 && r.GetId() == "dns_1"
 		}},

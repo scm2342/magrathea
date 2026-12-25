@@ -39,6 +39,10 @@ server node answers.
   unmanaged add` is `admin unmanaged create`, `wireguard add` is `wireguard create`. An old name gives an error with
   the new name in this release. `user create`, `group create` and `dns record add` keep their names (plan 67 §6).
   `-yes` can also follow the subcommand (`magrathea admin user remove -yes alice`).
+- **Changed MCP inputs:** the input schemas have enums for the closed sets of values; the server refuses another
+  value (a DNS record type is `A`, `AAAA` or `CNAME`, no longer in lower case). `propose_device_idle`,
+  `propose_user_idle` and `propose_profile_idle` each have only their subject (required); `get_metrics`, `tail_logs`
+  and `get_traces` have only their own fields. The new idea IDEA-0063: subsets of the MCP tools.
 
 ## 0.53.1
 

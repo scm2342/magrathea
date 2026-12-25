@@ -32,6 +32,8 @@ server gives AI tools access to Magrathea.
 - IDEA-0018 (MCP and the AI and API catalogs on the public web presence): a public way to the Streamable HTTP
   endpoint for hosted AI tools; it must keep the rules of this ADR (read and propose only) and must not end the
   TLS connection outside the server nodes.
+- IDEA-0063 (subsets of the MCP tools and progress notifications): a subset only removes tools; the rules of this
+  ADR stay.
 - IDEA-0024 (MCP over Streamable HTTP with OAuth 2.1 on the server nodes; out of Phase 7, question 221).
 - IDEA-0054 (services of a device without Kubernetes): one part is impossible without a new decision: MCP would
   apply a change (a service inside a pre-approval of the user) without a person.

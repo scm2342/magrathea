@@ -40,11 +40,11 @@ func addAreaA(s *mcp.Server, t *tools) {
 	addPropose(s, t, "propose_device_confirm_oidc", "Propose the confirmation of a device of an OIDC user: then the"+
 		" device gets the roles of its user."+proposeNote, false, t.proposeConfirmOidc)
 	addPropose(s, t, "propose_device_idle", "Propose the own idle limit and confirmation limit of a device: a"+
-		" duration (for example 60d), off, or inherit."+proposeNote, false, t.idleLimit("device"))
+		" duration (for example 60d), off, or inherit."+proposeNote, false, t.deviceIdle)
 	addPropose(s, t, "propose_user_idle", "Propose the idle limit and the confirmation limit of the devices of a user:"+
-		" a duration (for example 60d), off, or inherit."+proposeNote, false, t.idleLimit("user"))
+		" a duration (for example 60d), off, or inherit."+proposeNote, false, t.userIdle)
 	addPropose(s, t, "propose_profile_idle", "Propose the idle limit and the confirmation limit of the devices of a"+
-		" profile: a duration (for example 60d), off, or inherit."+proposeNote, false, t.idleLimit("profile"))
+		" profile: a duration (for example 60d), off, or inherit."+proposeNote, false, t.profileIdle)
 	addPropose(s, t, "propose_idle_defaults", "Propose the network defaults of the idle limit and the confirmation"+
 		" limit of user devices and service devices (a duration, or off). A value that is not given stays."+
 		proposeNote, false, t.proposeIdleDefaults)
@@ -147,64 +147,89 @@ func (t *tools) proposeConfirmOidc(ctx context.Context, in DeviceIn) ([]*raftv1.
 	return []*raftv1.Operation{admin.Op(&raftv1.ConfirmOidcDevice{DeviceId: d.GetId()})}, nil
 }
 
-type IdleIn struct {
-	Device  string `json:"device,omitempty" jsonschema:"the name of the device (propose_device_idle)"`
-	User    string `json:"user,omitempty" jsonschema:"the login of the user (propose_user_idle)"`
-	Profile string `json:"profile,omitempty" jsonschema:"the name of the profile (propose_profile_idle)"`
+// DeviceIdleIn, UserIdleIn and ProfileIdleIn are the inputs of the idle limits: one type for each tool, with its
+// subject required (MCP-09, plan 67 B24).
+type DeviceIdleIn struct {
+	Device  string `json:"device" jsonschema:"the name of the device"`
 	Idle    string `json:"idle,omitempty" jsonschema:"the idle limit: a duration (for example 60d), off, or inherit; empty: it stays"`
 	Confirm string `json:"confirm,omitempty" jsonschema:"the confirmation limit: a duration (for example 365d), off, or inherit; empty: it stays"`
 }
 
+type UserIdleIn struct {
+	User    string `json:"user" jsonschema:"the login of the user"`
+	Idle    string `json:"idle,omitempty" jsonschema:"the idle limit: a duration (for example 60d), off, or inherit; empty: it stays"`
+	Confirm string `json:"confirm,omitempty" jsonschema:"the confirmation limit: a duration (for example 365d), off, or inherit; empty: it stays"`
+}
+
+type ProfileIdleIn struct {
+	Profile string `json:"profile" jsonschema:"the name of the profile"`
+	Idle    string `json:"idle,omitempty" jsonschema:"the idle limit: a duration (for example 60d), off, or inherit; empty: it stays"`
+	Confirm string `json:"confirm,omitempty" jsonschema:"the confirmation limit: a duration (for example 365d), off, or inherit; empty: it stays"`
+}
+
+// idleIn are the values of the three inputs of the idle limits.
+type idleIn struct{ subject, idle, confirm string }
+
+func (t *tools) deviceIdle(ctx context.Context, in DeviceIdleIn) ([]*raftv1.Operation, error) {
+	return t.idleLimit(ctx, "device", idleIn{in.Device, in.Idle, in.Confirm})
+}
+
+func (t *tools) userIdle(ctx context.Context, in UserIdleIn) ([]*raftv1.Operation, error) {
+	return t.idleLimit(ctx, "user", idleIn{in.User, in.Idle, in.Confirm})
+}
+
+func (t *tools) profileIdle(ctx context.Context, in ProfileIdleIn) ([]*raftv1.Operation, error) {
+	return t.idleLimit(ctx, "profile", idleIn{in.Profile, in.Idle, in.Confirm})
+}
+
 // idleLimit is admin user|profile|device idle -idle -confirm: the limits of one layer.
-func (t *tools) idleLimit(kind string) func(context.Context, IdleIn) ([]*raftv1.Operation, error) {
-	return func(ctx context.Context, in IdleIn) ([]*raftv1.Operation, error) {
-		if in.Idle == "" && in.Confirm == "" {
-			return nil, errors.New("give idle, confirm or both (a duration, off or inherit)")
-		}
-		op := &raftv1.SetIdleLimit{}
-		switch kind {
-		case "user":
-			users, err := t.b.Users(ctx)
-			if err != nil {
-				return nil, err
-			}
-			for _, u := range users {
-				if u.GetLogin() == in.User {
-					op.SubjectId, op.IdleMs, op.ConfirmMs = u.GetId(), u.GetIdleMs(), u.GetConfirmMs()
-				}
-			}
-			if op.SubjectId == "" {
-				return nil, notFound("user", in.User, "list_users", "users")
-			}
-		case "profile":
-			p, err := t.b.Profile(ctx, in.Profile)
-			if err != nil {
-				return nil, err
-			}
-			if p == nil {
-				return nil, notFound("profile", in.Profile, "list_profiles", "profiles")
-			}
-			op.SubjectId, op.IdleMs, op.ConfirmMs = p.GetId(), p.GetIdleMs(), p.GetConfirmMs()
-		default:
-			d, err := t.b.Device(ctx, in.Device)
-			if err != nil {
-				return nil, err
-			}
-			op.SubjectId, op.IdleMs, op.ConfirmMs = d.GetId(), d.GetOwnIdleMs(), d.GetOwnConfirmMs()
-		}
-		var err error
-		if in.Idle != "" {
-			if op.IdleMs, err = admin.ParseLimit(in.Idle, true); err != nil {
-				return nil, err
-			}
-		}
-		if in.Confirm != "" {
-			if op.ConfirmMs, err = admin.ParseLimit(in.Confirm, true); err != nil {
-				return nil, err
-			}
-		}
-		return []*raftv1.Operation{admin.Op(op)}, nil
+func (t *tools) idleLimit(ctx context.Context, kind string, in idleIn) ([]*raftv1.Operation, error) {
+	if in.idle == "" && in.confirm == "" {
+		return nil, errors.New("give idle, confirm or both (a duration, off or inherit)")
 	}
+	op := &raftv1.SetIdleLimit{}
+	switch kind {
+	case "user":
+		users, err := t.b.Users(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			if u.GetLogin() == in.subject {
+				op.SubjectId, op.IdleMs, op.ConfirmMs = u.GetId(), u.GetIdleMs(), u.GetConfirmMs()
+			}
+		}
+		if op.SubjectId == "" {
+			return nil, notFound("user", in.subject, "list_users", "users")
+		}
+	case "profile":
+		p, err := t.b.Profile(ctx, in.subject)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			return nil, notFound("profile", in.subject, "list_profiles", "profiles")
+		}
+		op.SubjectId, op.IdleMs, op.ConfirmMs = p.GetId(), p.GetIdleMs(), p.GetConfirmMs()
+	default:
+		d, err := t.b.Device(ctx, in.subject)
+		if err != nil {
+			return nil, err
+		}
+		op.SubjectId, op.IdleMs, op.ConfirmMs = d.GetId(), d.GetOwnIdleMs(), d.GetOwnConfirmMs()
+	}
+	var err error
+	if in.idle != "" {
+		if op.IdleMs, err = admin.ParseLimit(in.idle, true); err != nil {
+			return nil, err
+		}
+	}
+	if in.confirm != "" {
+		if op.ConfirmMs, err = admin.ParseLimit(in.confirm, true); err != nil {
+			return nil, err
+		}
+	}
+	return []*raftv1.Operation{admin.Op(op)}, nil
 }
 
 type IdleDefaultsIn struct {
@@ -250,7 +275,7 @@ func (t *tools) proposePresence(_ context.Context, in OnIn) ([]*raftv1.Operation
 type DeviceSettingsIn struct {
 	Restricted         string `json:"restricted,omitempty" jsonschema:"the period of auto-restricted (for example 7d; 1h to 90d)"`
 	PendingExpiry      string `json:"pending_expiry,omitempty" jsonschema:"a pending or quarantined device is revoked after this time (for example 30d)"`
-	RestrictedForUsers string `json:"restricted_for_users,omitempty" jsonschema:"on: a new device of a user without a role is auto-restricted; on or off"`
+	RestrictedForUsers string `json:"restricted_for_users,omitempty" jsonschema:"on: a new device of a user without a role is auto-restricted; on or off" enum:"on,off"`
 }
 
 // proposeDeviceSettings is admin device setting: the values that are not given stay.
@@ -390,7 +415,7 @@ type ProfileIn struct {
 	Name              string   `json:"name" jsonschema:"the name of the profile"`
 	OutageBudget      string   `json:"outage_budget,omitempty" jsonschema:"the outage budget (default 24h; the certificate lifetime is 4/3 of it plus 2 min)"`
 	BootstrapLifetime string   `json:"bootstrap_lifetime,omitempty" jsonschema:"the lifetime of the bootstrap certificate (default 90d)"`
-	Mode              string   `json:"mode,omitempty" jsonschema:"the approval mode of the profile (default auto)"`
+	Mode              string   `json:"mode,omitempty" jsonschema:"the approval mode of the profile (default auto)" enum:"auto,auto-restricted,holding,approval"`
 	Groups            []string `json:"groups,omitempty" jsonschema:"the groups of the devices of the profile"`
 	StrictOutbound    bool     `json:"strict_outbound,omitempty" jsonschema:"outbound rules only from the inbound rules of the peers"`
 	KeyRotation       string   `json:"key_rotation,omitempty" jsonschema:"the devices rotate their keys after this time (default: 12 months)"`

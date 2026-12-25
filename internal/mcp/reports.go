@@ -105,7 +105,7 @@ type ReaderOut struct {
 func addReports(s *mcp.Server, t *tools) {
 	f := false
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &f}
-	mcp.AddTool(s, &mcp.Tool{Name: "reports_aggregates", Description: "The statistics of the reports of the devices" +
+	addTool(s, &mcp.Tool{Name: "reports_aggregates", Description: "The statistics of the reports of the devices" +
 		" (the same as `magrathea admin report show`): for each UTC day and class the connect times for each target" +
 		" with the number of users; the values of fewer users than the minimum group size are hidden. Needs the role" +
 		" owner or admin (viewer only when the grant permits it) and a reporting grant that permits MCP sessions." +
@@ -133,7 +133,7 @@ func addReports(s *mcp.Server, t *tools) {
 			}
 			return nil, out, nil
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "reports_device", Description: "The identified values of devices (the same as" +
+	addTool(s, &mcp.Tool{Name: "reports_device", Description: "The identified values of devices (the same as" +
 		" `magrathea admin report device`). Each call is an audit event, and the users of the devices see it with the" +
 		" name of this AI tool. Needs a role that can read the class and a version of the reporting grant that permits" +
 		" MCP sessions; the values go to the provider of this tool." + reportsNote,

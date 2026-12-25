@@ -185,7 +185,7 @@ func (t *tools) listProposers(ctx context.Context, _ none) (ProposerList, error)
 
 type ConsentExportInput struct {
 	Document string `json:"document" jsonschema:"the ID of the document (doc_...)"`
-	Format   string `json:"format,omitempty" jsonschema:"json (default) or csv"`
+	Format   string `json:"format,omitempty" jsonschema:"json (default) or csv" enum:"json,csv"`
 }
 
 type ConsentExport struct {
@@ -516,7 +516,7 @@ func (t *tools) proposeDebugAllowedOff(context.Context, none) ([]*raftv1.Operati
 // MCP sessions (the guard rails of MCP, plan 11, plan 55 §3); a next version keeps the current value.
 type DocumentPutInput struct {
 	ID              string   `json:"id,omitempty" jsonschema:"the document (doc_...) of the next version; empty: a new document"`
-	Type            string   `json:"type,omitempty" jsonschema:"terms (default for a new one), announcement, guest, privacy, exit-notice, debug-grant, reporting, carrier, locked-settings, role, access-review, break-glass, device-approval or backup-key"`
+	Type            string   `json:"type,omitempty" jsonschema:"terms (default for a new one), announcement, guest, privacy, exit-notice, debug-grant, reporting, carrier, locked-settings, role, access-review, break-glass, device-approval or backup-key" enum:"terms,announcement,guest,privacy,exit-notice,debug-grant,reporting,carrier,locked-settings,role,access-review,break-glass,device-approval,backup-key"`
 	Title           string   `json:"title,omitempty" jsonschema:"the title (one line, at most 120 bytes)"`
 	Text            string   `json:"text,omitempty" jsonschema:"the text (plain text, at most 32 KiB)"`
 	Target          string   `json:"target,omitempty" jsonschema:"network (default for a new one), group:<name> or role:<role>"`
@@ -544,7 +544,7 @@ type DocumentPutInput struct {
 
 // AttachmentInput is one attachment of a document (plan 60 §3.1).
 type AttachmentInput struct {
-	Type  string `json:"type" jsonschema:"ca-certificate"`
+	Type  string `json:"type" jsonschema:"ca-certificate" enum:"ca-certificate"`
 	Label string `json:"label,omitempty" jsonschema:"the label (at most 60 characters; default: CA certificate)"`
 	PEM   string `json:"pem" jsonschema:"the PEM text of one CA certificate"`
 }

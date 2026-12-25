@@ -301,7 +301,7 @@ type WireGuardOfferInput struct {
 	Group    string   `json:"group,omitempty" jsonschema:"the group of the offer (or profile)"`
 	Bridges  []string `json:"bridges,omitempty" jsonschema:"the offered bridges (empty with clear)"`
 	Groups   string   `json:"groups,omitempty" jsonschema:"none (default): the peers are only wireguard:<bridge>; inherit: also the groups of the owner"`
-	Approval string   `json:"approval,omitempty" jsonschema:"admin (default): a new peer waits for an approver; none: active at once"`
+	Approval string   `json:"approval,omitempty" jsonschema:"admin (default): a new peer waits for an approver; none: active at once" enum:"admin,none"`
 	Clear    bool     `json:"clear,omitempty" jsonschema:"remove the offer"`
 }
 
@@ -369,7 +369,7 @@ func (t *tools) proposeWireGuardPeerAdd(ctx context.Context, in WireGuardPeerInp
 // WireGuardPeerActionInput is the input of propose_wireguard_peer.
 type WireGuardPeerActionInput struct {
 	Peer      string `json:"peer" jsonschema:"the name of the peer"`
-	Action    string `json:"action" jsonschema:"renew, rekey, revoke or approve"`
+	Action    string `json:"action" jsonschema:"renew, rekey, revoke or approve" enum:"renew,rekey,revoke,approve"`
 	PublicKey string `json:"public_key,omitempty" jsonschema:"rekey: the new public key of the client (wg pubkey)"`
 }
 

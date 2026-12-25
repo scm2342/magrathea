@@ -40,7 +40,7 @@ type DebugClients struct {
 // DebugIn is the input of the debug queries.
 type DebugIn struct {
 	Device string `json:"device" jsonschema:"the name of the device"`
-	Level  string `json:"level,omitempty" jsonschema:"logs only: the lowest level (debug, info, warn, error; default info)"`
+	Level  string `json:"level,omitempty" jsonschema:"logs only: the lowest level (debug, info, warn, error; default info)" enum:"debug,info,warn,error"`
 }
 
 // DebugData is the answer of the device.
@@ -67,7 +67,7 @@ func addDebug(s *mcp.Server, t *tools) {
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &f}
 	// A query leaves a trace on the device (the user sees it): not read-only, so that a client asks (MCP-14, plan 67).
 	trace := &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &f}
-	mcp.AddTool(s, &mcp.Tool{Name: "debug_list_clients", Description: "The devices with an open debug session: the end," +
+	addTool(s, &mcp.Tool{Name: "debug_list_clients", Description: "The devices with an open debug session: the end," +
 		" the scopes and whether MCP sessions may query them." + untrusted, Annotations: ro},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ none) (*mcp.CallToolResult, DebugClients, error) {
 			rows, err := t.b.DebugSessions(ctx)
@@ -92,7 +92,7 @@ func addDebug(s *mcp.Server, t *tools) {
 			" underlay addresses of its peers (text, at most 256 KiB)."},
 		{"debug_get_metrics", "metrics", "The Prometheus metrics of the agent of a device (text)."},
 	} {
-		mcp.AddTool(s, &mcp.Tool{Name: q.name, Description: q.desc + debugNote, Annotations: trace},
+		addTool(s, &mcp.Tool{Name: q.name, Description: q.desc + debugNote, Annotations: trace},
 			func(ctx context.Context, req *mcp.CallToolRequest, in DebugIn) (*mcp.CallToolResult, DebugData, error) {
 				level := ""
 				if q.scope == "logs" {
@@ -109,7 +109,7 @@ func addDebug(s *mcp.Server, t *tools) {
 					Time: time.UnixMilli(ans.GetTimeMs()).UTC().Format(time.RFC3339)}, nil
 			})
 	}
-	mcp.AddTool(s, &mcp.Tool{Name: "debug_compare_with_expected", Description: "Compare the configuration that a device" +
+	addTool(s, &mcp.Tool{Name: "debug_compare_with_expected", Description: "Compare the configuration that a device" +
 		" reports (its version and hash) with the configuration that the server node compiled for it now. Not equal:" +
 		" the device did not get or apply the newest configuration (for example offline, or a failed check)." + debugNote,
 		Annotations: ro},

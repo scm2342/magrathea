@@ -204,9 +204,9 @@ func (t *tools) proposeExitNode(ctx context.Context, in ExitNodeInput) ([]*raftv
 type ExitOfferInput struct {
 	Profile           string   `json:"profile,omitempty" jsonschema:"the offer of the devices of this profile"`
 	Group             string   `json:"group,omitempty" jsonschema:"the offer of the devices with this group"`
-	Mode              string   `json:"mode" jsonschema:"off, optional, default-on or required; clear removes the offer"`
+	Mode              string   `json:"mode" jsonschema:"off, optional, default-on or required; clear removes the offer" enum:"off,optional,default-on,required,clear"`
 	ExitNodes         []string `json:"exit_nodes,omitempty" jsonschema:"the offered exit nodes"`
-	KillSwitch        string   `json:"kill_switch,omitempty" jsonschema:"default (on for required), on or off"`
+	KillSwitch        string   `json:"kill_switch,omitempty" jsonschema:"default (on for required), on or off" enum:"default,on,off"`
 	BlockLocalNetwork bool     `json:"block_local_network,omitempty" jsonschema:"the local network goes through the exit node too"`
 	Priority          int      `json:"priority,omitempty" jsonschema:"the order of the offers of a device: the highest wins"`
 }
@@ -308,7 +308,7 @@ type SettingInput struct {
 	Target   string `json:"target,omitempty" jsonschema:"the name of the profile, group or device"`
 	Key      string `json:"key" jsonschema:"for example dns.mode, tun.mtu, routes.excluded"`
 	Value    string `json:"value,omitempty" jsonschema:"the value as JSON, for example \"full\", 1400, [\"10.87.0.53\"]"`
-	Rule     string `json:"rule,omitempty" jsonschema:"simple, advanced or locked"`
+	Rule     string `json:"rule,omitempty" jsonschema:"simple, advanced or locked" enum:"simple,advanced,locked"`
 	Priority int32  `json:"priority,omitempty" jsonschema:"the layer group: the highest wins"`
 }
 

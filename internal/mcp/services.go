@@ -147,7 +147,7 @@ func (t *tools) serviceLookup(ctx context.Context) (admin.ServiceLookup, error) 
 
 // ServiceGateInput is the input of propose_service_gate.
 type ServiceGateInput struct {
-	Mode string `json:"mode" jsonschema:"off, profiles or all"`
+	Mode string `json:"mode" jsonschema:"off, profiles or all" enum:"off,profiles,all"`
 }
 
 func (t *tools) proposeServiceGate(_ context.Context, in ServiceGateInput) ([]*raftv1.Operation, error) {
@@ -221,7 +221,7 @@ type ServiceOfferInput struct {
 	Own           *bool    `json:"own,omitempty" jsonschema:"the audience: the other devices of the same user (only a group)"`
 	Max           *uint32  `json:"max,omitempty" jsonschema:"the most services of one device, 1 to 100 (a new offer: 5 for a profile, 3 for a group)"`
 	LifetimeHours *uint32  `json:"lifetime_hours,omitempty" jsonschema:"the longest time until the end of a service in hours; 0: no end (only a profile; a new offer of a group: 8)"`
-	Approval      string   `json:"approval,omitempty" jsonschema:"admin (the default of a new offer): a new service waits for an approver; none: active at once"`
+	Approval      string   `json:"approval,omitempty" jsonschema:"admin (the default of a new offer): a new service waits for an approver; none: active at once" enum:"admin,none"`
 	ZoneNames     []string `json:"zone_names,omitempty" jsonschema:"names and patterns (web*) directly in the zone (only a profile; a change: without this field the current names; [] for none)"`
 	Clear         bool     `json:"clear,omitempty" jsonschema:"remove the offer"`
 }

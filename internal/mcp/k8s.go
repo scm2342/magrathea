@@ -243,10 +243,10 @@ type K8sClusterInput struct {
 	Operator          string   `json:"operator,omitempty" jsonschema:"the ServiceAccount of the operator: <namespace>/<name>"`
 	ProxyNamespace    string   `json:"proxy_namespace,omitempty" jsonschema:"the namespace of the operator and the proxies"`
 	NameTemplate      string   `json:"name_template,omitempty" jsonschema:"{svc}.{ns}, {ns}-{svc} or {svc}"`
-	Publish           string   `json:"publish,omitempty" jsonschema:"auto or approval"`
+	Publish           string   `json:"publish,omitempty" jsonschema:"auto or approval" enum:"auto,approval"`
 	ProxyKeys         string   `json:"proxy_keys,omitempty" jsonschema:"memory or secret"`
 	MaxServices       uint32   `json:"max_services,omitempty" jsonschema:"the maximum number of Services (1 to 1000)"`
-	GatewayAPI        string   `json:"gateway_api,omitempty" jsonschema:"on: the cluster can publish the names of the routes of the Gateway API; off"`
+	GatewayAPI        string   `json:"gateway_api,omitempty" jsonschema:"on: the cluster can publish the names of the routes of the Gateway API; off" enum:"on,off"`
 	MaxNames          uint32   `json:"max_names,omitempty" jsonschema:"the maximum number of extra names of all Services (1 to 10000)"`
 	FreeLabels        []string `json:"free_labels,omitempty" jsonschema:"labels below the cluster label that the namespaces share by their short names"`
 	ReplaceFreeLabels bool     `json:"replace_free_labels,omitempty" jsonschema:"replace the free labels also with an empty list"`

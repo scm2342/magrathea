@@ -95,6 +95,10 @@ An example configuration of an MCP client:
 
   When the network requires the attestation `device-approval`, `propose_device_approve` is refused: a person
   compares the verification code and approves the device ([Documents](consent.md#break-glass-and-device-approvals)).
+- The input schema of each tool has only the fields of the tool, its subject as a required field, and the valid
+  values of each closed set (`enum`, for example `A`, `AAAA` or `CNAME` for a DNS record). The server refuses another
+  value before the tool runs. A new tool is `list_<things>`, `get_<thing>` or `propose_` with the words of its CLI
+  command; the names of the tools do not change, because the permissions of an MCP client name them.
 - Debug tools (refer to [The debug mode](debug.md)): `debug_list_clients`, `debug_get_state`,
   `debug_get_network`, `debug_get_logs`, `debug_get_metrics` and `debug_compare_with_expected` (the configuration
   that the device reports against the configuration that the server node compiled for it). They need the role

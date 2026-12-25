@@ -66,6 +66,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0060](0060-an-aggregation-without-a-promise-of-the-server-nodes.md) | An aggregation of the reports without a promise of the server nodes (secret sharing between two nodes) | New | ADR-0096, ADR-0014 |
 | [IDEA-0061](0061-an-export-of-the-reports.md) | An export of the reports of the devices to an outside system (OTLP, Prometheus) | New | ADR-0096, ADR-0023 |
 | [IDEA-0062](0062-one-model-for-services-of-devices-and-of-kubernetes.md) | One model for the services of devices and the publications of Kubernetes | New | ADR-0085, ADR-0093, ADR-0095, ADR-0097 |
+| [IDEA-0063](0063-subsets-of-the-mcp-tools.md) | Subsets of the MCP tools (`-tools`, `-read-only`) and progress notifications | New | ADR-0020 |
 
 ## Rules (ADR-0031)
 
