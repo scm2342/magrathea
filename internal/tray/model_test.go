@@ -341,3 +341,34 @@ func TestReportReadsEvent(t *testing.T) {
 		t.Errorf("the event is off: %v", n)
 	}
 }
+
+// TestKeepSessionEnd (TRAY-08): the server node ignores an expired session, so the next admin poll gives no end. The
+// tray keeps the last known end until a new login (a new end) or a logout (no end before the old end).
+func TestKeepSessionEnd(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	past, future := now.Add(-time.Minute).UnixMilli(), now.Add(10*time.Minute).UnixMilli()
+	for _, c := range []struct {
+		name       string
+		prev, next int64
+		want       int64
+	}{
+		{"no session", 0, 0, 0},
+		{"a new session", 0, future, future},
+		{"the session ended: the server node has none", past, 0, past},
+		{"a new login after the end", past, future, future},
+		{"a logout before the end", future, 0, 0},
+	} {
+		if got := keepSessionEnd(c.prev, c.next, now); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+	// The condition stays after the end.
+	s := Snapshot{Status: connected(), SessionMs: keepSessionEnd(past, 0, now)}
+	found := false
+	for _, c := range conditions(s, now) {
+		found = found || c.Key == "session" && strings.Contains(c.Text, "ended")
+	}
+	if !found {
+		t.Error("no condition \"The session ended\"")
+	}
+}

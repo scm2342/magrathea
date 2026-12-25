@@ -133,6 +133,7 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 		for {
 			admin, waiting, pending, sessionMs, network := b.Admin(ctx)
 			mu.Lock()
+			sessionMs = keepSessionEnd(snap.SessionMs, sessionMs, o.Now()) // TRAY-08
 			snap.Admin, snap.Waiting, snap.Pending, snap.SessionMs, snap.Network = admin, waiting, pending, sessionMs, network
 			mu.Unlock()
 			kick()

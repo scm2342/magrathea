@@ -199,6 +199,16 @@ func conditions(s Snapshot, now time.Time) []Condition {
 	return out
 }
 
+// keepSessionEnd gives the end of the session for the next snapshot (TRAY-08). The server node ignores an expired
+// session, so after the end the admin poll gives 0. The tray keeps the last end that is in the past, so that "The
+// session ended" stays until a new login (a new end). A 0 before the old end is a logout: no end.
+func keepSessionEnd(prev, next int64, now time.Time) int64 {
+	if next == 0 && prev > 0 && now.UnixMilli() >= prev {
+		return prev
+	}
+	return next
+}
+
 func plural(n int, one, more string) string {
 	if n == 1 {
 		return "1 " + one
