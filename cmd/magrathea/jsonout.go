@@ -15,11 +15,7 @@ import (
 	"encoding/json"
 	"flag"
 	"io"
-	"os"
 	"strings"
-
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
 // jsonVersion is the version of the shape of the JSON output.
@@ -183,39 +179,4 @@ func (j *jsonOut) set(key string, v any) {
 		j.result = map[string]any{}
 	}
 	j.result[key] = v
-}
-
-// jsonChange sets the result "change" of a change set (with -json): state (applied, proposed, refused, signing, or a
-// state of a change set), and change_set, revision, needs, guard when they are known.
-func jsonChange(w io.Writer, v map[string]any) {
-	if j := jsonResult(w); j != nil {
-		j.set("change", v)
-	}
-}
-
-// protoJSON is a list of protobuf messages in their JSON form (the field names of the .proto files; a field with its
-// zero value is absent; a 64-bit number is a string).
-func protoJSON[T proto.Message](l []T) []json.RawMessage {
-	out := make([]json.RawMessage, 0, len(l))
-	for _, m := range l {
-		b, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(m)
-		if err != nil {
-			b = []byte("null")
-		}
-		out = append(out, b)
-	}
-	return out
-}
-
-// terminalOf is the terminal of the output w for a question: the file of w, or with -json the standard error (the
-// lines go there too). nil: no terminal file.
-func terminalOf(w io.Writer) *os.File {
-	if j, ok := w.(*jsonOut); ok {
-		w = j.tee
-		if j.direct {
-			w = j.out
-		}
-	}
-	f, _ := w.(*os.File)
-	return f
 }

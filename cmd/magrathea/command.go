@@ -19,7 +19,7 @@ import (
 type cmdIO struct {
 	stdin          io.Reader
 	stdout, stderr io.Writer
-	ctx            context.Context
+	ctx            context.Context //nolint:unused // cmdIO.deadline reads it; the minimal build has no caller
 }
 
 // next is the result of the run function of a command with subcommands: continue with the subcommand.
@@ -448,23 +448,6 @@ var renames = map[string]string{
 	"wireguard add":           "wireguard create",
 }
 
-// renamedFlag registers the old name of a renamed flag (plan 67 B22): it is not in the help and the completion, and it
-// gives an error with the new name for one release (as the renamed commands).
-func renamedFlag(fs *flag.FlagSet, old, name string) {
-	fs.Func(old, "the old name of -"+name, func(string) error {
-		return fmt.Errorf("the flag has a new name: -%s", name)
-	})
-	if hiddenFlags[fs] == nil {
-		hiddenFlags[fs] = map[string]bool{}
-	}
-	hiddenFlags[fs][old] = true
-}
-
-// renamedCommand is the old form of a renamed command (renames): no flags, all words are its arguments.
-func renamedCommand(name string) *command {
-	return &command{name: name, hidden: true, raw: true, renamed: true}
-}
-
 // renamedError tells the new form of the renamed command path (with its arguments args) and returns the exit code of
 // a wrong use.
 func renamedError(path string, args []string, w io.Writer) int {
@@ -477,52 +460,6 @@ func renamedError(path string, args []string, w io.Writer) int {
 	fmt.Fprintf(w, "%s: the command has a new name: magrathea %s\n", path,
 		strings.Join(append([]string{renames[old]}, args...), " "))
 	return codeUsage
-}
-
-// addRenamed adds the old forms of renames below root (the commands with the path prefix) as hidden commands: an old
-// form whose parent is itself an old form needs no command (renamedError reads its word).
-func addRenamed(root *command, prefix string) {
-	for old := range renames {
-		rest, ok := strings.CutPrefix(old, prefix+" ")
-		if !ok {
-			continue
-		}
-		words := strings.Fields(rest)
-		parent := root
-		for _, w := range words[:len(words)-1] {
-			if parent = parent.sub(w); parent == nil {
-				break
-			}
-		}
-		if parent != nil && !parent.renamed && parent.sub(words[len(words)-1]) == nil {
-			parent.subs = append(parent.subs, renamedCommand(words[len(words)-1]))
-		}
-	}
-}
-
-// yesBelow registers the flag -yes (in p) also on each command below c that has a function, and lets their flags
-// follow the arguments: -yes before and after the subcommand (question 578). p is not the variable of the -yes of c:
-// the setup of a flag sets its default.
-func yesBelow(c *command, p *bool, usage string) {
-	for _, s := range c.subs {
-		yesBelow(s, p, usage)
-		if s.setup == nil || s.renamed {
-			continue
-		}
-		inner := s.setup
-		s.setup = func(fs *flag.FlagSet, x cmdIO) func() int {
-			run := inner(fs, x)
-			if fs.Lookup("yes") == nil {
-				fs.BoolVar(p, "yes", false, usage)
-				if hiddenFlags[fs] == nil { // the help shows -yes at the parent command
-					hiddenFlags[fs] = map[string]bool{}
-				}
-				hiddenFlags[fs]["yes"] = true
-			}
-			return run
-		}
-		s.interspersed = true
-	}
 }
 
 // commandValues are the completion values of the flags of commands that are not made with a values map (plan 67 B22,
@@ -554,12 +491,6 @@ func addValues(root *command) {
 			c.values[f] = v
 		}
 	}
-}
-
-// withValues sets the completion values of the flags of c.
-func withValues(values map[string][]string, c *command) *command {
-	c.values = values
-	return c
 }
 
 // leaf is a command without subcommands.

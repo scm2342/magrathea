@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/errtext"
-	"golang.org/x/term"
 )
 
 // waits are the open deadlines of the process and the count of the questions that wait.
@@ -62,12 +61,6 @@ func (p *pausable) expire() { p.end(context.DeadlineExceeded) }
 // deadline is context.WithTimeout(context.Background(), d) without the time of the questions.
 func deadline(d time.Duration) (context.Context, context.CancelFunc) {
 	return deadlineIn(context.Background(), d)
-}
-
-// deadline is the deadline of a command: also the end of the context of its caller (x.ctx; the TUI cancels a read of
-// its palette with esc).
-func (x cmdIO) deadline(d time.Duration) (context.Context, context.CancelFunc) {
-	return deadlineIn(x.ctx, d)
 }
 
 // deadlineIn is deadline that also ends with parent (nil: no parent), with the error of parent.
@@ -148,12 +141,6 @@ func askString(r *bufio.Reader) (string, error) {
 	return r.ReadString('\n')
 }
 
-// askPassword reads a secret from the terminal without echo.
-func askPassword(fd int) ([]byte, error) {
-	defer asking()()
-	return term.ReadPassword(fd)
-}
-
 // deadlineText is the message of an ended deadline: the cause and the next step (plan 53 checklist rule 3).
 func deadlineText(err error) string {
 	if !errors.Is(err, context.DeadlineExceeded) {
@@ -177,12 +164,3 @@ func (e socketError) Error() string {
 func (e socketError) Unwrap() error { return e.err }
 
 func socketErr(path string, err error) error { return socketError{path, err} }
-
-// cliText is the text of the error of a command: the text of errtext, or the text of socketErr as it is.
-func cliText(err error) string {
-	var se socketError
-	if errors.As(err, &se) {
-		return err.Error()
-	}
-	return errtext.Text(err, errtext.CLI)
-}

@@ -59,36 +59,3 @@ const uninstallUsage = `usage: sudo magrathea uninstall [flags]
 
 Remove the installation of magrathea install. -purge also deletes the state of this host.
 `
-
-const loginUsage = `usage: magrathea login [-user <login>] [-recovery | -webauthn | -idp <name> [-device | -web]] [-step-up]
-
-Log in as an admin or a user on this device: with the password and the TOTP code, a recovery code, a passkey, or an
-identity provider. -step-up renews the step-up of the current session.
-`
-
-const logoutUsage = `usage: magrathea logout
-
-End the session of this user on this device.
-`
-
-const whoamiUsage = `usage: magrathea whoami
-
-Show the user of the session on this device and its roles.
-`
-
-const guiUsage = `usage: magrathea gui [-no-browser] [-idle-stop <duration>]
-
-Start the local web GUI of this device (only on localhost) and open it in the browser: this device and, after the
-login, all admin pages.
-`
-
-const tuiUsage = `usage: magrathea tui [-interval <duration>]
-
-Start the terminal frontend: this device and the daily administration. ? shows the keys.
-`
-
-const mcpUsage = `usage: magrathea mcp [-local] [-show names,email]
-
-Start the MCP server for an AI tool through stdio. Changes are proposals that a person approves. -local gives only the
-tools of this device, without a login.
-`
