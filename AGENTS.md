@@ -149,6 +149,32 @@ the self-update (plan 42 step g) has no release yet. The parts of Phase 7 that m
   push, a tag or a release is not a reason to stop: the user does them later.
 - Report the progress in short notes on the way; give a full summary at a real stop.
 
+### Rules for agents
+
+These rules come from earlier work with the owner. They are in addition to the rules above.
+
+- Decisions:
+  - Examine a report or a suggestion of the owner against the code and the design rules. Take the parts that are
+    correct. For the other parts, say no and give the reason, or write an open question with a recommendation.
+- Tests:
+  - A test does not use the agent of the host. The sandbox of an agent session can open
+    `/run/magrathea-agent/agent.sock`, so such a test passes there and fails in the Nix build. Test a command through a
+    function or with a fake backend. A test file next to a file with a build tag (for example `!magrathea_agent`) gets
+    the same tag.
+  - Before the full `check`, run `go test` of each changed package and of `internal/mcp` (`TestParity` fails when a
+    new API field is not in MCP), gofmt and the lint, also with `--build-tags magrathea_agent` for `cmd/magrathea`.
+  - Run the full `check` only before a release, not after each step of a plan or a security round.
+  - Run one heavy VM test at a time (`flock .cache/vm.lock nix build …`), and stop the development VMs that you do
+    not use. Parallel VM tests use all the memory of the host.
+  - Run `nix develop -c …` from the root of the repository: the devshell puts its caches into `$PWD/.cache`. A test
+    with a unix socket in a deep worktree can fail with "bind: invalid argument" (the path is too long).
+  - No tests by hand for a release, except in an exceptional case: automate the test, or mark the part as not tested.
+- Releases:
+  - At a release stop, give the owner the exact commands in their order, ready to copy: the message of the signed
+    tag in `.cache/tag-v<version>.txt` (a summary in ASD-STE100), `git tag -s v<version> <commit> -F
+    .cache/tag-v<version>.txt`, then `release all` (or its single steps) and the push.
+  - Update the presentation in the status commit of each release (refer to Presentation).
+
 ### Ideas
 
 - Put possible later work into `ideas/` (template: `ideas/template.md`). Do not put it into the plans.
