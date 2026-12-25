@@ -45,8 +45,12 @@ func Menu(v View, admin bool) MenuItem {
 		add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})
 		return root
 	}
+	// TRAY-01 (the target R2): the item of a running action shows a busy text and is disabled; while a window opens,
+	// all items that open a window are disabled.
+	opening := v.Busy["open"] != ""
 	if v.NotJoined { // plan 40 step e: only the join
-		add(MenuItem{ID: 20, Label: "Join a network…", Enabled: true, Action: Action{"open", "join"}})
+		add(MenuItem{ID: 20, Label: busyLabel(opening, "Join a network…", "Opening the window…"), Enabled: !opening,
+			Action: Action{"open", "join"}})
 		add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})
 		return root
 	}
@@ -58,7 +62,7 @@ func Menu(v View, admin bool) MenuItem {
 		if c.Attention { // TRAY-13: the mark of the icon, so that the lines that need attention stand out
 			label = attentionMark + label
 		}
-		add(MenuItem{ID: int32(2 + i), Label: label, Enabled: !v.NoAgent, Action: Action{"open", c.Page}})
+		add(MenuItem{ID: int32(2 + i), Label: label, Enabled: !v.NoAgent && !opening, Action: Action{"open", c.Page}})
 	}
 	// A stable structure (question 428): on a joined device the items of the top level do not come and go with the
 	// state; an item that is not possible now is disabled. Some tray hosts keep the structure of the first menu, and
@@ -69,6 +73,10 @@ func Menu(v View, admin bool) MenuItem {
 	// TRAY-02: without the agent the items that need it are disabled (question 428); the first line has the next step.
 	on := !v.NoAgent
 	switch { // release 0.33 (ADR-0066)
+	case v.Busy["switch"] == "connect":
+		add(MenuItem{ID: 24, Label: "Connecting…", Enabled: false})
+	case v.Busy["switch"] == "disconnect":
+		add(MenuItem{ID: 24, Label: "Disconnecting…", Enabled: false})
 	case v.NoAgent:
 		add(MenuItem{ID: 24, Label: "Disconnect (the agent does not answer)", Enabled: false})
 	case v.UserDisconnected:
@@ -84,7 +92,8 @@ func Menu(v View, admin bool) MenuItem {
 			{ID: 300, Label: "No exit node is offered", Enabled: false}}})
 	}
 	if len(v.ExitNodes) > 0 {
-		exit := MenuItem{ID: 30, Label: "Exit node", Enabled: true}
+		changing := v.Busy["exit"] != ""
+		exit := MenuItem{ID: 30, Label: busyLabel(changing, "Exit node", "Exit node (changing…)"), Enabled: true}
 		choices := []string{"", "off"}
 		if v.ExitMode == "required" { // the agent does not accept off (as the web GUI and the TUI)
 			choices = []string{""}
@@ -99,39 +108,54 @@ func Menu(v View, admin bool) MenuItem {
 				label = "No exit node"
 			}
 			sel := v.ExitChoice == ch
-			exit.Children = append(exit.Children, MenuItem{ID: int32(300 + i), Label: label, Enabled: true, Radio: &sel,
+			exit.Children = append(exit.Children, MenuItem{ID: int32(300 + i), Label: label, Enabled: !changing, Radio: &sel,
 				Action: Action{"exit", ch}})
 		}
 		add(exit)
 	}
-	add(MenuItem{ID: 40, Label: "Reconnect all tunnels", Enabled: on, Action: Action{"reconnect", ""}})
+	reconnecting := v.Busy["reconnect"] != ""
+	add(MenuItem{ID: 40, Label: busyLabel(reconnecting, "Reconnect all tunnels", "Reconnecting all tunnels…"),
+		Enabled: on && !reconnecting, Action: Action{"reconnect", ""}})
 	if v.DebugNoUserEnd { // plan 65 §5: only the withdrawal of the grant ends it
 		add(MenuItem{ID: 43, Label: "Debug session of an admin (only the withdrawal of the grant ends it)", Enabled: false})
-	} else if v.DebugAdmin { // release 0.40 (plan 47 §6.1)
-		add(MenuItem{ID: 43, Label: "End the debug session now", Enabled: true, Action: Action{"end-debug", ""}})
+	} else if ending := v.Busy["end-debug"] != ""; ending || v.DebugAdmin { // release 0.40 (plan 47 §6.1)
+		add(MenuItem{ID: 43, Label: busyLabel(ending, "End the debug session now", "Ending the debug session…"),
+			Enabled: !ending, Action: Action{"end-debug", ""}})
 	} else {
 		add(MenuItem{ID: 43, Label: "No debug session", Enabled: false})
 	}
 	// Plan 61 §8: the services that this device published (the safe direction: no password).
-	add(MenuItem{ID: 44, Label: "Stop all services", Enabled: v.ServicesActive, Action: Action{"stop-services", ""}})
+	stopping := v.Busy["stop-services"] != ""
+	add(MenuItem{ID: 44, Label: busyLabel(stopping, "Stop all services", "Stopping all services…"),
+		Enabled: v.ServicesActive && !stopping, Action: Action{"stop-services", ""}})
 	// Magrathea.
 	add(MenuItem{ID: 26, Sep: true})
-	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: on, Action: Action{"open", "start"}})
-	add(MenuItem{ID: 41, Label: "Log in", Enabled: on, Action: Action{"open", "login"}})
+	win := on && !opening // the items that open a window
+	add(MenuItem{ID: 21, Label: busyLabel(opening, "Open Magrathea", "Opening Magrathea…"), Enabled: win,
+		Action: Action{"open", "start"}})
+	add(MenuItem{ID: 41, Label: "Log in", Enabled: win, Action: Action{"open", "login"}})
 	if admin && on {
-		add(MenuItem{ID: 42, Label: "Changes", Enabled: true, Action: Action{"open", "changes"}})
+		add(MenuItem{ID: 42, Label: "Changes", Enabled: win, Action: Action{"open", "changes"}})
 	} else {
 		add(MenuItem{ID: 42, Label: "Changes (log in as an admin)", Enabled: false})
 	}
-	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: on, Action: Action{"open", "device"}}) // plan 40 step e
-	add(MenuItem{ID: 22, Label: "Desktop settings…", Enabled: on, Action: Action{"open", "desktop"}})
+	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: win, Action: Action{"open", "device"}}) // plan 40 step e
+	add(MenuItem{ID: 22, Label: "Desktop settings…", Enabled: win, Action: Action{"open", "desktop"}})
 	// A severe action apart. Release 0.33 (plan 41 §2.2): the card of the web GUI, where the user types the name of
 	// the network.
 	add(MenuItem{ID: 27, Sep: true})
-	add(MenuItem{ID: 25, Label: "Forget network…", Enabled: on, Action: Action{"open", "device/forget"}})
+	add(MenuItem{ID: 25, Label: "Forget network…", Enabled: win, Action: Action{"open", "device/forget"}})
 	add(MenuItem{ID: 98, Sep: true})
 	add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})
 	return root
+}
+
+// busyLabel is the label of an item: the busy text while its action runs.
+func busyLabel(busy bool, label, busyText string) string {
+	if busy {
+		return busyText
+	}
+	return label
 }
 
 // Find returns the item with the ID.

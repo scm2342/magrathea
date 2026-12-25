@@ -538,7 +538,10 @@ computer" and "Quit the tray".
   need your attention (for example "Connected to home – 1 item needs attention"). After a disconnect, the state is
   "Disconnected (by you)", or "Disconnected (by <user>)" when another user of the computer disconnected. The menu
   has these groups, with a separator between them. The items are always in the menu; an item that is not possible
-  now is disabled.
+  now is disabled. While an action runs, its item shows a busy text (for example "Disconnecting…") and is disabled;
+  the icon and the other items continue to follow the state. An action has a time limit: 70 seconds for "Connect"
+  and "Disconnect" (the password dialog of polkit), 40 seconds for a window, 10 or 20 seconds for the others. After
+  the limit, the notification of the action says that it failed.
   1. The state, the items that need attention (they start with "⚠"), and the other information lines. A click opens
      their page.
   2. The connection:

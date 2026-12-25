@@ -277,6 +277,9 @@ type View struct {
 	DebugAdmin       bool   // release 0.40: a session of an admin under the debug grant: the menu has "End now"
 	DebugNoUserEnd   bool   // plan 65 §5: only the withdrawal of the grant ends it: no "End now"
 	ServicesActive   bool   // plan 61 §8: this device published an active service: "Stop all services" is enabled
+	// Busy are the actions that run (TRAY-01): the busy key (switch, exit, reconnect, end-debug, stop-services, open)
+	// and the kind of the action. Their items show a busy text and are disabled.
+	Busy map[string]string
 }
 
 // IconName is the name of the icon files: connected or disconnected, with -warn when something needs attention.

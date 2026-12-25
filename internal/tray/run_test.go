@@ -483,3 +483,88 @@ func TestRunOpenNoAgent(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// blockBackend holds SetConnected until release (or the end of its context), and EndDebug until the end of its
+// context.
+type blockBackend struct {
+	*fakeBackend
+	release chan struct{}
+}
+
+func (b *blockBackend) SetConnected(ctx context.Context, on bool) error {
+	select {
+	case <-b.release:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return b.fakeBackend.SetConnected(ctx, on)
+}
+
+func (b *blockBackend) EndDebug(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// TestRunActionNotBlocking (TRAY-01, plan 67 B9 and the target R2): a menu action runs outside the loop of the tray.
+// In 200 ms its item shows a busy text and is disabled; the icon still follows the status while the action runs; the
+// end of the action enables the item again. Each action has a deadline.
+func TestRunActionNotBlocking(t *testing.T) {
+	defer func(d map[string]time.Duration) { actionTimeouts = d }(actionTimeouts)
+	actionTimeouts = map[string]time.Duration{"switch": time.Minute, "end-debug": 50 * time.Millisecond}
+	st := connected()
+	st.DisconnectPermitted = true
+	b := &blockBackend{fakeBackend: &fakeBackend{st: st, watch: true, changed: make(chan struct{}, 1)},
+		release: make(chan struct{})}
+	ui := &fakeUI{}
+	actions := make(chan Action, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil }})
+	}()
+	waitFor(t, "connected icon", func() bool { v, _ := ui.last(); return v.IconName() == "connected" })
+	start := time.Now()
+	actions <- Action{"disconnect", ""}
+	waitFor(t, "the busy item", func() bool {
+		v, _ := ui.last()
+		d, _ := Menu(v, false).Find(24)
+		return d.Label == "Disconnecting…" && !d.Enabled
+	})
+	if d := time.Since(start); d > 200*time.Millisecond {
+		t.Errorf("the busy text after %v", d)
+	}
+	// The loop is free: a new status shows while the action runs.
+	b.mu.Lock()
+	st2 := connected()
+	st2.DisconnectPermitted, st2.Updates = true, []*localv1.LocalUpdate{{}}
+	b.st = st2
+	b.mu.Unlock()
+	b.changed <- struct{}{}
+	waitFor(t, "the new status during the action", func() bool { v, _ := ui.last(); return v.IconName() == "connected-warn" })
+	if v, _ := ui.last(); v.Busy["switch"] == "" {
+		t.Errorf("the busy state ended before the action: %+v", v.Busy)
+	}
+	close(b.release)
+	waitFor(t, "the end of the action", func() bool {
+		v, _ := ui.last()
+		d, _ := Menu(v, false).Find(24)
+		return d.Label == "Disconnect" && d.Enabled
+	})
+	// A deadline: an action that does not end gives its failure after the deadline.
+	b.mu.Lock()
+	st3 := connected()
+	st3.DebugAdminUntilMs = time.Now().Add(time.Hour).UnixMilli()
+	b.st = st3
+	b.mu.Unlock()
+	b.changed <- struct{}{}
+	actions <- Action{"end-debug", ""}
+	waitFor(t, "the failure after the deadline", func() bool {
+		_, ns := ui.last()
+		return slices.ContainsFunc(ns, func(n Notification) bool {
+			return n.Key == "debug-action" && strings.Contains(n.Body, "did not end")
+		})
+	})
+	cancel()
+	<-done
+}
