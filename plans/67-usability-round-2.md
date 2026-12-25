@@ -144,7 +144,7 @@ The release: 0.54, together with plan 66 (question 588).
 
 - [x] (a) The review (§2), the batches and the questions (2026-12-25).
 - [x] (b) The decisions of questions 577 to 588 (2026-12-25).
-- [ ] (c) The small bugs with a failing test: B1, B13, B16.
+- [x] (c) The small bugs with a failing test: B1, B13, B16. Done: cb88a703, 42894e63, 7132381b.
 - [ ] (d) The unreachable server node: B2, B3, B4; the targets R1, R3 and R4.
 - [ ] (e) The consistency: B8 (the shared error text), B10 (the label table).
 - [ ] (f) B11, B12, B14, B19, B20, B21 (without the schema change).
