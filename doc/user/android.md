@@ -99,7 +99,9 @@ fingerprint character by character.
   full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
 - **Client settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced after a
   warning). A setting with a fixed set of values (for example `dns.mode` or `log.level`) has a list. A list of values
-  (for example `routes.excluded`) is text, separated by commas. "Save" applies the value.
+  (for example `routes.excluded`) is text, separated by commas. "Save" applies the value; the card of the setting
+  shows "Saved." or the error. "Reset" removes your change of one setting. "Remove all my changes …" shows only after
+  a change, and asks for a confirmation first; the advanced mode does not change.
 - **Documents** (the tab "Settings", "Documents"): the documents of your network with their state (for example
   "Accept it before <date>"). "Read" shows the text and the attachments.
   - "I accept this version": the phone signs the acceptance with its key.

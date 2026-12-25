@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -222,7 +223,8 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
             Button(onClick = { scanning = true }) { Text("Scan QR code") }
             OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Open join file") }
         }
-        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Invitation or domain") }, minLines = 2)
+        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Invitation or domain") }, minLines = 2,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false)) // ANDROID-13: no corrections of a domain
         Button(enabled = text.isNotBlank(), onClick = { start(text.trim()) }) { Text("Continue") }
     }
 }
@@ -263,8 +265,10 @@ fun GuidedQuestion(q: JSONObject, onAnswer: (String) -> Unit) {
                 Button(onClick = { onAnswer(selected) }) { Text("Continue") }
             } else {
                 var value by rememberSaveable(q.optLong("id")) { mutableStateOf("") }
-                OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(),
-                    placeholder = { Text(q.optString("default")) })
+                // ANDROID-13: a label for TalkBack; no corrections of a domain or a device name.
+                OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), label = { Text("Your answer") },
+                    placeholder = { Text(q.optString("default")) },
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
                 Button(onClick = { onAnswer(value) }) { Text("Continue") }
             }
         }

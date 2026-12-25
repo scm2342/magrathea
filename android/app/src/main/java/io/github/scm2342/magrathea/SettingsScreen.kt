@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -30,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,13 +57,24 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
     var settings by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
-    fun run(op: () -> String) {
+    var confirmReset by remember { mutableStateOf(false) }
+    // ANDROID-13: the result of "Save" and "Reset" shows in the card of the setting (key to the text), not at the top.
+    var saved by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var failed by remember { mutableStateOf<Pair<String, String>?>(null) }
+    fun run(key: String = "", done: String = "", op: () -> String) {
         scope.launch {
             try {
                 settings = JSONObject(withContext(Dispatchers.IO) { op() })
                 error = null
+                failed = null
+                saved = if (key.isEmpty()) null else key to done
             } catch (e: Exception) {
-                error = e.message
+                saved = null
+                if (key.isEmpty()) {
+                    error = e.message
+                } else {
+                    failed = key to (e.message ?: "The change failed.")
+                }
             }
         }
     }
@@ -74,6 +87,18 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
                 "admin tells you to.") },
             confirmButton = { TextButton(onClick = { confirm = false; run { app.core.setAdvanced(true, true) } }) { Text("Turn on") } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+        )
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Remove all my changes") },
+            text = { Text("Each setting that you changed gets the value of your admin (or the default) again. The " +
+                "advanced mode does not change.") },
+            confirmButton = {
+                TextButton(onClick = { confirmReset = false; run { app.core.setOverride("", "", true) } }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         )
     }
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -95,19 +120,29 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
         }
         val list = s.optJSONArray("settings") ?: JSONArray()
         for (i in 0 until list.length()) {
-            SettingCard(list.getJSONObject(i), advanced) { key, value -> run { app.core.setOverride(key, value, false) } }
+            val st = list.getJSONObject(i)
+            val key = st.optString("key")
+            val savedText = saved?.takeIf { it.first == key }?.second
+            val failedText = failed?.takeIf { it.first == key }?.second
+            SettingCard(st, advanced, savedText, failedText) { value ->
+                run(key, if (value.isEmpty()) "Reset." else "Saved.") { app.core.setOverride(key, value, false) }
+            }
         }
-        OutlinedButton(onClick = { run { app.core.setOverride("", "", true) } }) { Text("Remove all my changes") }
+        // ANDROID-13: only with a change, and after a confirmation.
+        if ((0 until list.length()).any { list.getJSONObject(it).optString("override").isNotEmpty() }) {
+            OutlinedButton(onClick = { confirmReset = true }) { Text("Remove all my changes …") }
+        }
     }
 }
 
 @Composable
-private fun SettingCard(st: JSONObject, advanced: Boolean, set: (String, String) -> Unit) {
+private fun SettingCard(st: JSONObject, advanced: Boolean, saved: String?, failed: String?, set: (String) -> Unit) {
     val key = st.optString("key")
     val rule = st.optString("rule")
     val value = st.optString("value")
     val editable = rule == "simple" || (rule == "advanced" && advanced)
-    var text by remember(st.toString()) { mutableStateOf(display(st.optString("override").ifEmpty { value })) }
+    // ANDROID-13: the edited text survives a rotation (not a secret).
+    var text by rememberSaveable(st.toString()) { mutableStateOf(display(st.optString("override").ifEmpty { value })) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(key, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
@@ -120,17 +155,20 @@ private fun SettingCard(st: JSONObject, advanced: Boolean, set: (String, String)
             if (editable) {
                 val choices = st.optJSONArray("choices")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
                 if (choices.isEmpty()) {
-                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text(key) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
                 } else {
                     // A setting with a fixed set of values: a choice, not a text field (no typing errors).
                     ChoiceField(key, text, choices) { text = it }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { set(key, encode(text, value)) }) { Text("Save") }
+                    OutlinedButton(onClick = { set(encode(text, value)) }) { Text("Save") }
                     if (st.optString("override").isNotEmpty()) {
-                        OutlinedButton(onClick = { set(key, "") }) { Text("Reset") }
+                        OutlinedButton(onClick = { set("") }) { Text("Reset") }
                     }
                 }
+                failed?.let { ErrorText(it) }
+                saved?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             }
         }
     }
