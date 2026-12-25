@@ -28,7 +28,7 @@ type backendK8s interface {
 
 // addK8s adds the tools of the Kubernetes clusters.
 func addK8s(s *mcp.Server, t *tools) {
-	addRead(s, "list_k8s_clusters", "The Kubernetes clusters (plan 56): the issuer, the audience, the operator, the"+
+	addRead(s, "list_k8s_clusters", "The Kubernetes clusters: the issuer, the audience, the operator, the"+
 		" proxy namespace, the profile, the scope (the namespaces with their groups, short names, kind, zone names and"+
 		" wildcard parents, and each entry in the syntax of the namespaces of propose_k8s_cluster_put; that input"+
 		" replaces the list: give each entry again), the zone names, the limits, the key report of the operator, the published Services with their devices, addresses, names and"+

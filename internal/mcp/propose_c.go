@@ -41,7 +41,7 @@ func addAreaC(s *mcp.Server, t *tools) {
 	addRead(s, "get_change_set", "One change set (the same as `magrathea change show`): its state, author, origin (not"+
 		" verified), base revision, expiry, the operations, the review that Magrathea calculated, the approvals, and the"+
 		" hash and object types of a network document."+untrusted, t.getChangeSet)
-	addRead(s, "list_proposers", "The proposers of the network (plan 43: the CI jobs that propose network documents):"+
+	addRead(s, "list_proposers", "The proposers of the network (the CI jobs that propose network documents):"+
 		" the name, the ID, the object types, who made it, and active, expired or revoked. Never the token.",
 		t.listProposers)
 	addRead(s, "consent_export", "The records of a document for a check by a third party (the same as `magrathea admin"+
@@ -52,7 +52,7 @@ func addAreaC(s *mcp.Server, t *tools) {
 	addPropose(s, t, "propose_exit_node_remove", "Propose the removal of an exit node."+proposeNote, true,
 		t.proposeExitNodeRemove)
 	addPropose(s, t, "propose_path_reports", "Propose the path reports of the devices on or off, and how long the"+
-		" network keeps the paths (release 0.25)."+proposeNote, false, t.proposePathReports)
+		" network keeps the paths."+proposeNote, false, t.proposePathReports)
 	addPropose(s, t, "propose_unmanaged_gate", "Propose the gate of unmanaged Nebula devices: the longest lifetime of"+
 		" their certificates, or off (0). Risk critical."+proposeNote, false, t.proposeUnmanagedGate)
 	addPropose(s, t, "propose_unmanaged_add", "Propose an unmanaged Nebula device (for example Mobile Nebula) with its"+
@@ -70,7 +70,7 @@ func addAreaC(s *mcp.Server, t *tools) {
 		" again."+proposeNote, false, t.proposeChangeRebase)
 	addPropose(s, t, "propose_change_rollback", "Propose the rollback of a revision (its undo operations; only a"+
 		" reversible revision)."+proposeNote, false, t.proposeChangeRollback)
-	addPropose(s, t, "propose_config_manage", "Propose managed object types (plan 43): only a network document of the"+
+	addPropose(s, t, "propose_config_manage", "Propose managed object types: only a network document of the"+
 		" type changes it; optionally only the documents of some proposers. Risk critical."+proposeNote, false,
 		t.proposeConfigManage)
 	addPropose(s, t, "propose_config_unmanage", "Propose the end of the managed scope of object types."+proposeNote,
@@ -79,8 +79,8 @@ func addAreaC(s *mcp.Server, t *tools) {
 		proposeNote, true, t.proposeProposerRevoke)
 	addPropose(s, t, "propose_debug_session_off", "Propose the end of the debug session of a device. (A debug session"+
 		" on is not a tool.)"+proposeNote, false, t.proposeDebugSessionOff)
-	addPropose(s, t, "propose_reports_service_off", "Propose the end of the request of the reports of a service device"+
-		" (plan 65): the device sends no report, and the server nodes delete its identified values. (The request is"+
+	addPropose(s, t, "propose_reports_service_off", "Propose the end of the request of the reports of a service device:"+
+		" the device sends no report, and the server nodes delete its identified values. (The request is"+
 		" not a tool.)"+proposeNote, false, t.proposeReportsServiceOff)
 	addPropose(s, t, "propose_debug_allowed_off", "Propose no debug sessions in the network: all sessions end. (On is"+
 		" not a tool.)"+proposeNote, false, t.proposeDebugAllowedOff)

@@ -144,15 +144,15 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "get_policy", "The firewall policy of the network as text, with its revision. The language: `allow from"+
 		" <selector> to <selector> <proto>/<port>, …`; selectors any, group:<g>, user:<login>, device:<name>.",
 		t.getPolicy)
-	addRead(s, "export_config", "The network configuration as a document (plan 43; the same as `magrathea config"+
+	addRead(s, "export_config", "The network configuration as a document (the same as `magrathea config"+
 		" export`): the revision and the document hash; the document itself only when the session shows names (it has"+
 		" the logins of the users)."+untrusted, t.exportConfig)
-	addRead(s, "plan_config", "Analyze: what a network document changes (plan 43; the same as `magrathea config plan`):"+
+	addRead(s, "plan_config", "Analyze: what a network document changes (the same as `magrathea config plan`):"+
 		" one line for each change, the review (the risk class and the effects), the deletions and the warnings."+
 		" Changes nothing. To change the network, the user proposes the document with `magrathea config propose`.",
 		t.planConfig)
 	addRead(s, "config_status", "The last applied network document of each object type and the drift since it: the"+
-		" changes and the revisions without a document (plan 43; the same as `magrathea config status`)."+untrusted,
+		" changes and the revisions without a document (the same as `magrathea config status`)."+untrusted,
 		t.configStatus)
 	addRead(s, "list_certificate_expiry", "The devices by the end of their operational certificate, the earliest"+
 		" first."+untrusted, t.certExpiry)
@@ -165,32 +165,32 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "list_proposals", "The change sets that wait for an approval, with the risk class and the effects that"+
 		" Magrathea calculated."+untrusted, t.proposals)
 	addRead(s, "list_dns_records", "The admin records of the overlay DNS zone.", t.dnsRecords)
-	addRead(s, "consent_list_documents", "The documents of the network (release 0.35: terms of use, announcements):"+
+	addRead(s, "consent_list_documents", "The documents of the network (terms of use, announcements):"+
 		" the version, required or not, and how many users accepted, wait and are restricted. Read only: an AI tool"+
 		" can not accept a document for a person."+untrusted, t.consentList)
 	addRead(s, "consent_status", "One document: its current text, who accepted or withdrew it (time, user, device,"+
 		" version) and who did not accept the current version."+untrusted, t.consentStatus)
-	addRead(s, "list_routes", "The routes to site networks (plans/24): the networks, the gateways (with their owner:"+
+	addRead(s, "list_routes", "The routes to site networks: the networks, the gateways (with their owner:"+
 		" a device of a user or a service device), NAT or routed, and whether new connections from the site pass."+
 		" Policy rules give access with `route:<name>`.", t.listRoutes)
 	addRead(s, "list_exit_nodes", "The exit nodes and the offers of the profiles and groups (mode, offered exit"+
 		" nodes, kill switch). Policy rules give access with `exit:<name>` (public address ranges only).", t.listExitNodes)
-	addRead(s, "list_settings", "The client settings (plans/24): the entries of the layers network, profile, group and"+
+	addRead(s, "list_settings", "The client settings: the entries of the layers network, profile, group and"+
 		" device (value, override rule simple/advanced/locked, priority); with a device: its effective settings,"+
 		" their sources and the conflicts.", t.listSettings)
 	addRead(s, "list_server_nodes", "The server nodes (voter or non-voter, Raft state, version, credential node,"+
 		" relay, the signer, the CA and the node keys), the settings of the network (lifecycle, backups, audit"+
 		" retention, presence, idle and confirmation defaults), the voter management, its warnings, and the recommendation of a promotion (a human applies it with"+
 		" `magrathea admin node recommendation apply`).", t.serverNodes)
-	addRead(s, "get_metrics", "The Prometheus metrics of a server node (telemetry, plans/12): Raft, renewals,"+
+	addRead(s, "get_metrics", "The Prometheus metrics of a server node (telemetry): Raft, renewals,"+
 		" enrollments, staleness, anomalies. Optional filter: a metric name prefix.", t.getMetrics)
 	addRead(s, "tail_logs", "The newest log records of a server node (its ring buffer)."+untrusted, t.tailLogs)
 	addRead(s, "get_traces", "The newest sampled spans of a server node (API calls, Raft apply, compile).", t.getTraces)
-	addRead(s, "get_topology", "The intended topology of the network (release 0.25): the server nodes (voter, relay,"+
+	addRead(s, "get_topology", "The intended topology of the network: the server nodes (voter, relay,"+
 		" leader), the groups with their devices and server nodes, the devices without a group, the gateways with the"+
 		" networks of their routes, and the exit nodes. explain_reachability gives the path between two hosts."+
 		untrusted, t.getTopology)
-	addRead(s, "get_paths", "The live paths between the hosts (release 0.25): direct or through a relay (a server"+
+	addRead(s, "get_paths", "The live paths between the hosts: direct or through a relay (a server"+
 		" node), from the server nodes (their own tunnels and the pairs that a relay carries) and, when the network"+
 		" turned the reports on, from the devices (source device: not verified); stale after 10 minutes."+untrusted,
 		t.getPaths)
@@ -205,10 +205,10 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		t.proposeDeviceGroups)
 	addPropose(s, t, "propose_group_users", "Propose the users of a group (the complete list; each device of a user"+
 		" gets the group). The device members stay."+proposeNote, false, t.proposeGroupUsers)
-	addPropose(s, t, "propose_node_groups", "Propose the groups of a server node (the complete list; plan 26). A server"+
+	addPropose(s, t, "propose_node_groups", "Propose the groups of a server node (the complete list). A server"+
 		" node has a CA key: a grant on it through a group has the risk class high."+proposeNote, false, t.proposeNodeGroups)
 	addPropose(s, t, "propose_node_strict_outbound", "Propose strict outbound rules for a server node (on: it opens"+
-		" connections only to the hosts that accept it; plan 26)."+proposeNote, false, t.proposeNodeStrict)
+		" connections only to the hosts that accept it)."+proposeNote, false, t.proposeNodeStrict)
 	addPropose(s, t, "propose_device_approve", "Propose the approval of a pending or quarantined device. The human must"+
 		" compare the verification code. Refused when the network requires the attestation device-approval: then"+
 		" a person approves the device and types the code."+proposeNote, false, t.proposeApprove)
@@ -216,7 +216,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		true, t.proposeRevoke)
 	addPropose(s, t, "propose_device_rename", "Propose a new name for a device."+proposeNote, false, t.proposeRename)
 	addPropose(s, t, "propose_device_confirm", "Propose the confirmation of an idle service device, or of one with a"+
-		" confirmation due (release 0.28; a user device needs a login of its owner on it instead)."+proposeNote, false,
+		" confirmation due (a user device needs a login of its owner on it instead)."+proposeNote, false,
 		t.proposeConfirm)
 	f := false
 	mcp.AddTool(s, &mcp.Tool{Name: "propose_join_token", Description: "Propose a join token for a new device (of a user," +

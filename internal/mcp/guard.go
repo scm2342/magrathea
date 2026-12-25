@@ -64,7 +64,7 @@ func guardRail(op *raftv1.Operation) string {
 		}
 	case *raftv1.Operation_SetServiceReporting:
 		if o.SetServiceReporting.GetOn() {
-			return "the request of the reports of a service device (plan 65 §3.5)"
+			return "the request of the reports of a service device"
 		}
 	case *raftv1.Operation_SetDebugAllowed:
 		if o.SetDebugAllowed.GetAllowed() {
@@ -106,8 +106,8 @@ func copiedGuardRail(op *raftv1.Operation) string {
 func checkCopied(ops []*raftv1.Operation) error {
 	for _, op := range ops {
 		if r := copiedGuardRail(op); r != "" {
-			return fmt.Errorf("MCP does not propose this change (a guard rail, plan 55 §3): %s; the user does it in "+
-				labels.ApprovalPlace, r)
+			return fmt.Errorf("MCP does not propose this change (a guard rail): %s; the user does it in "+
+				labels.ApprovalPlace+" (refer to admin/mcp, What MCP does not propose)", r)
 		}
 	}
 	return nil
@@ -117,8 +117,8 @@ func checkCopied(ops []*raftv1.Operation) error {
 func checkGuardRails(ops []*raftv1.Operation) error {
 	for _, op := range ops {
 		if r := guardRail(op); r != "" {
-			return fmt.Errorf("MCP does not propose this change (a guard rail, plan 55 §3): %s; the user does it in "+
-				labels.ApprovalPlace, r)
+			return fmt.Errorf("MCP does not propose this change (a guard rail): %s; the user does it in "+
+				labels.ApprovalPlace+" (refer to admin/mcp, What MCP does not propose)", r)
 		}
 	}
 	return nil

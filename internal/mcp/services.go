@@ -22,7 +22,7 @@ type backendServices interface {
 
 // addServices adds the tools of the services of devices.
 func addServices(s *mcp.Server, t *tools) {
-	addRead(s, "list_services", "The services of devices (plan 61): the gate (off, profiles or all), the offers of"+
+	addRead(s, "list_services", "The services of devices: the gate (off, profiles or all), the offers of"+
 		" the profiles and the groups, and the services with their source (admin or device), state, ports, groups,"+
 		" names directly in the zone, end, and their identities on the hosts (the name, the address, the key, and"+
 		" whether the identity is in the overlay). A read role."+untrusted, t.listServices)

@@ -27,7 +27,7 @@ type backendWireGuard interface {
 
 // addWireGuard adds the tools of the WireGuard bridges.
 func addWireGuard(s *mcp.Server, t *tools) {
-	addRead(s, "list_wireguard", "The WireGuard bridges (plan 58): the ranges, the gate (the maximum lifetime of a"+
+	addRead(s, "list_wireguard", "The WireGuard bridges: the ranges, the gate (the maximum lifetime of a"+
 		" peer, the quota of a user), the bridges with their hosts, endpoints and pools, the offers, the peers with"+
 		" their owners, states, ends, idle times, last handshakes and outdated configurations, and the bridges on"+
 		" which the user can add own peers. A user without a read role sees only the own peers."+untrusted,

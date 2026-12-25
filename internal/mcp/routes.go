@@ -163,7 +163,7 @@ func (t *tools) proposeRouteRemove(ctx context.Context, in RouteName) ([]*raftv1
 
 type ExitNodeInput struct {
 	Name   string `json:"name" jsonschema:"the name of the exit node (exit:<name> in the policy)"`
-	Device string `json:"device" jsonschema:"the device or server node (plan 27) that sends the internet traffic"`
+	Device string `json:"device" jsonschema:"the device or server node that sends the internet traffic"`
 }
 
 // hostID returns the ID of the device, or else of the server node, with the name (one namespace, plan 26).

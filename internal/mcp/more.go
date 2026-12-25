@@ -22,38 +22,38 @@ import (
 
 // addMore adds the read tools of release 0.36.
 func addMore(s *mcp.Server, t *tools) {
-	addRead(s, "list_profiles", "The profiles of the network (plans/07): the groups of their devices, the outage"+
+	addRead(s, "list_profiles", "The profiles of the network: the groups of their devices, the outage"+
 		" budget, the bootstrap lifetime, the approval mode, the key rotation, strict outbound, whether an admin can"+
 		" turn on the debug mode of their devices, and the idle and confirmation limits.", t.listProfiles)
-	addRead(s, "get_rollout", "The rollout of the last configuration change (plans/08): the canary hosts and their"+
+	addRead(s, "get_rollout", "The rollout of the last configuration change: the canary hosts and their"+
 		" state, halted or done, and the hosts that wait for the end of the canary phase.", t.getRollout)
-	addRead(s, "list_idps", "The OIDC identity providers (plan 32): the issuer, the claims, the coupling, the clients"+
+	addRead(s, "list_idps", "The OIDC identity providers: the issuer, the claims, the coupling, the clients"+
 		" (without secrets), the liveness settings and the users; the identity rules (CEL) and the setting"+
 		" oidc.role_device.", t.listIdps)
-	addRead(s, "list_idp_groups", "The groups of an IdP (plan 32): the values that the IdP sends (with the number of"+
+	addRead(s, "list_idp_groups", "The groups of an IdP: the values that the IdP sends (with the number of"+
 		" users), the groups that the IdP manages, and the memberships that the identity rules proposed or that an"+
 		" admin rejected."+untrusted, t.listIdpGroups)
-	addRead(s, "get_scim_state", "The SCIM state of an IdP (plan 32): whether it has a SCIM token (not the token),"+
+	addRead(s, "get_scim_state", "The SCIM state of an IdP: whether it has a SCIM token (not the token),"+
 		" the SCIM users and groups, and the users that the mass brake holds.", t.getScimState)
-	addRead(s, "list_edges", "The edges of the network (plan 32): the public URL, the relay URL and the pinned public"+
+	addRead(s, "list_edges", "The edges of the network: the public URL, the relay URL and the pinned public"+
 		" key (SPKI, hex).", t.listEdges)
-	addRead(s, "list_access_requests", "The access requests through the edge (plan 32): the device, the verification"+
+	addRead(s, "list_access_requests", "The access requests through the edge: the device, the verification"+
 		" code, the platform, the time, the state; the name and the email address that the person claims (not"+
 		" verified) only if the session shows them."+untrusted, t.listAccessRequests)
-	addRead(s, "get_webhook", "The webhook of the network (plan 41): whether one is set (not its URL: it can contain"+
+	addRead(s, "get_webhook", "The webhook of the network: whether one is set (not its URL: it can contain"+
 		" a token), the events, the deliveries that wait or failed, the last delivery, and the sender node.",
 		t.getWebhook)
-	addRead(s, "backup_status", "The automatic backups (plan 44): the policy, the recipients, the targets with their"+
+	addRead(s, "backup_status", "The automatic backups: the policy, the recipients, the targets with their"+
 		" location (never a secret), a change that waits for the waiting time, the newest good backup, the last upload,"+
 		" the check of a second node, and the warnings. Read only: an AI tool can not change a target.", t.backupStatus)
-	addRead(s, "approvals_status", "The approval requirements of each risk class (plan 50): the step-up of the author,"+
+	addRead(s, "approvals_status", "The approval requirements of each risk class: the step-up of the author,"+
 		" the approvals of other persons, their role and their step-up; a lowering that waits and its end; the classes"+
 		" that the network can not satisfy. Read only: the owners change the table in the CLI or the web GUI; MCP has"+
 		" no propose tool for it.",
 		t.approvalsStatus)
 	addRead(s, "get_revision", "One revision of the configuration: the operations (JSON, with \"name (ID)\") and the"+
 		" operations of its rollback.", t.getRevision)
-	addRead(s, "list_own_documents", "The documents for the user of this session (plan 47): which wait, the"+
+	addRead(s, "list_own_documents", "The documents for the user of this session: which wait, the"+
 		" deadline, whether the device is restricted, and when the user accepted the current version. Read only: an"+
 		" AI tool can not accept a document for a person."+untrusted, t.listOwnDocuments)
 	addRead(s, "list_own_credentials", "The login credentials of the user of this session: the type (passkey, TOTP),"+
