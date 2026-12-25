@@ -131,6 +131,42 @@
       packages.magrathea-agent = config.packages.magrathea.override { minimal = true; };
       packages.magrathea-agent-nodocs = config.packages.magrathea-nodocs.override { minimal = true; };
       packages.magrathea-serviceid = serviceid "${pkgs.lib.fileContents ../VERSION}-dev";
+      # Plan 66 §9, ADR-0098: the C ABI library libmagrathea-serviceid.so.0 for amd64 and arm64 with glibc (the cross
+      # compilers of pkgsCross on another system). serviceidLib.<arch> takes the version and the name of the build
+      # directory (the check of reproducibility).
+      legacyPackages.serviceidLib =
+        let
+          ccOf =
+            goarch:
+            let
+              h = pkgs.stdenv.hostPlatform;
+              native = h.isLinux && h.isGnu && (if goarch == "amd64" then h.isx86_64 else h.isAarch64);
+              cross = if goarch == "amd64" then pkgs.pkgsCross.gnu64 else pkgs.pkgsCross.aarch64-multiplatform;
+            in
+            (if native then pkgs else cross).stdenv.cc;
+        in
+        pkgs.lib.genAttrs [ "amd64" "arm64" ] (
+          goarch:
+          {
+            version ? "${pkgs.lib.fileContents ../VERSION}-dev",
+            workDir ? "source",
+          }:
+          pkgs.callPackage ./serviceid-lib.nix {
+            inherit (config.packages) magrathea;
+            buildGoModule = pkgs.buildGoModule.override {
+              go = pkgs.goMagrathea.overrideAttrs (old: {
+                patches = pkgs.lib.filter (
+                  p: !pkgs.lib.any (n: pkgs.lib.hasInfix n (toString p)) [ "iana-etc" "mailcap" "tzdata" ]
+                ) old.patches;
+              });
+            };
+            cc = ccOf goarch;
+            inherit goarch version workDir;
+          }
+        );
+      packages.libmagrathea-serviceid =
+        config.legacyPackages.serviceidLib.${if pkgs.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}
+          { };
       packages.release = pkgs.callPackage ./release.nix {
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;

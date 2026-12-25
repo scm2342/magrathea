@@ -1,0 +1,10 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: libmagrathea-serviceid
+Description: Read and verify the identity of the caller of a Magrathea service
+URL: https://github.com/scm2342/magrathea
+Version: @VERSION@
+Libs: -L${libdir} -lmagrathea-serviceid
+Cflags: -I${includedir}

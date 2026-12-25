@@ -1625,6 +1625,8 @@
             agent = config.packages.spike-readopt;
           }
         );
-      };
+      }
+      # Plan 66 §9 and §10, ADR-0098: the C ABI library.
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (import ./serviceid-lib-checks.nix { inherit pkgs config; });
     };
 }

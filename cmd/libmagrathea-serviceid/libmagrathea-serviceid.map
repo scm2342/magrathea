@@ -1,0 +1,7 @@
+/* The version script of libmagrathea-serviceid.so.0 (plan 66 §9): only the functions of magrathea_serviceid.h. */
+MAGRATHEA_SERVICEID_0 {
+	global:
+		magrathea_serviceid_*;
+	local:
+		*;
+};
