@@ -78,3 +78,24 @@ func TestNoInternalReferences(t *testing.T) {
 		})
 	}
 }
+
+// TestRecordOrder (MCP-17): tail_logs and get_traces say the order of their records (the ring buffers of a server
+// node give the oldest first).
+func TestRecordOrder(t *testing.T) {
+	res, err := connect2(t, &fake{}, Options{}).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"tail_logs": "the oldest first", "get_traces": "the oldest first"}
+	for _, tool := range res.Tools {
+		if w, ok := want[tool.Name]; ok {
+			delete(want, tool.Name)
+			if !strings.Contains(tool.Description, w) {
+				t.Errorf("%s: %q", tool.Name, tool.Description)
+			}
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("no tools %v", want)
+	}
+}

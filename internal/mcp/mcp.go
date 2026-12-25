@@ -184,8 +184,10 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" `magrathea admin node recommendation apply`).", t.serverNodes)
 	addRead(s, "get_metrics", "The Prometheus metrics of a server node (telemetry): Raft, renewals,"+
 		" enrollments, staleness, anomalies. Optional filter: a metric name prefix.", t.getMetrics)
-	addRead(s, "tail_logs", "The newest log records of a server node (its ring buffer)."+untrusted, t.tailLogs)
-	addRead(s, "get_traces", "The newest sampled spans of a server node (API calls, Raft apply, compile).", t.getTraces)
+	addRead(s, "tail_logs", "The newest log records of a server node (its ring buffer), the oldest first: the last record"+
+		" is the newest."+untrusted, t.tailLogs)
+	addRead(s, "get_traces", "The newest sampled spans of a server node (API calls, Raft apply, compile), in the order of"+
+		" their end, the oldest first: the last span is the newest.", t.getTraces)
 	addRead(s, "get_topology", "The intended topology of the network: the server nodes (voter, relay,"+
 		" leader), the groups with their devices and server nodes, the devices without a group, the gateways with the"+
 		" networks of their routes, and the exit nodes. explain_reachability gives the path between two hosts."+
