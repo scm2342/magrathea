@@ -7,6 +7,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/labels"
 )
 
 // The dashboard (design option B, plans/29): the start page of the roles that can read the network. It shows the
@@ -77,7 +78,7 @@ func (s *Server) dashboard(l *lists, userID string) *dashboardView {
 			if c := dv.GetVerificationCode(); c != "" {
 				detail += ", verification code " + c
 			}
-			v.Work = append(v.Work, workRow{Kind: "Device", What: dv.GetName(), Detail: stateName(dv.GetState()) + "; " + detail,
+			v.Work = append(v.Work, workRow{Kind: "Device", What: dv.GetName(), Detail: labels.State(dv.GetState()) + "; " + detail,
 				From: dash(dv.GetOwner()), Path: "/devices?q=" + urlQuery(dv.GetName()), Action: "Open"})
 		}
 	}

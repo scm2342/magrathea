@@ -26,6 +26,7 @@ import (
 	"github.com/scm2342/magrathea/internal/hookevent"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/privfile"
 	"github.com/scm2342/magrathea/internal/rootsign"
 	"github.com/scm2342/magrathea/internal/settings"
@@ -1004,7 +1005,7 @@ func adminUserCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		login := fs.String("login", "", "login of the new user (DNS label)")
 		name := fs.String("name", "", "display name (default: the login)")
-		roles := fs.String("roles", "", "roles, separated by commas (owner, admin, approver, viewer, monitor)")
+		roles := fs.String("roles", "", "roles, separated by commas ("+strings.Join(labels.RoleNames(), ", ")+")")
 		return func() error {
 			ctx := st.ctx
 			c := st.c

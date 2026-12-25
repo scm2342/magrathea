@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/labels"
 )
 
 // DeviceStateFilters are the values of the state filter: "current" (all but the revoked devices; the default),
@@ -20,9 +21,7 @@ var DeviceStateFilters = []string{"current", "waiting", "active", "pending", "qu
 	"lapsed", "revoked", "service", "all"}
 
 // DeviceStateName is the state of a device in lower case ("active", "revoked", ...).
-func DeviceStateName(s apiv1.DeviceState) string {
-	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
-}
+func DeviceStateName(s apiv1.DeviceState) string { return labels.State(s) }
 
 // ParseDeviceStateFilter checks a value of the state filter; "" is "current".
 func ParseDeviceStateFilter(s string) (string, error) {

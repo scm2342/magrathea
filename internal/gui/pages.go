@@ -17,6 +17,7 @@ import (
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/errtext"
 	"github.com/scm2342/magrathea/internal/gateway"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/localcred"
 
 	"connectrpc.com/connect"
@@ -195,7 +196,7 @@ func group(tabs []tabLink) []navGroup {
 }
 
 // readRoles are the roles that can read the network (the server checks the same list).
-var readRoles = []string{"owner", "admin", "approver", "viewer"}
+var readRoles = labels.ReadRoles
 
 func canRead(roles []string) bool {
 	return slices.ContainsFunc(roles, func(r string) bool { return slices.Contains(readRoles, r) })

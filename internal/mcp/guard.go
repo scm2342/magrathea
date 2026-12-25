@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/labels"
 )
 
 // guardRail is the reason why MCP does not propose the operation ("" if it may): the guard rails of MCP itself, the
@@ -105,8 +106,8 @@ func copiedGuardRail(op *raftv1.Operation) string {
 func checkCopied(ops []*raftv1.Operation) error {
 	for _, op := range ops {
 		if r := copiedGuardRail(op); r != "" {
-			return fmt.Errorf("MCP does not propose this change (a guard rail, plan 55 §3): %s; the user does it in the "+
-				"CLI, the TUI or the web GUI", r)
+			return fmt.Errorf("MCP does not propose this change (a guard rail, plan 55 §3): %s; the user does it in "+
+				labels.ApprovalPlace, r)
 		}
 	}
 	return nil
@@ -116,8 +117,8 @@ func checkCopied(ops []*raftv1.Operation) error {
 func checkGuardRails(ops []*raftv1.Operation) error {
 	for _, op := range ops {
 		if r := guardRail(op); r != "" {
-			return fmt.Errorf("MCP does not propose this change (a guard rail, plan 55 §3): %s; the user does it in the "+
-				"CLI, the TUI or the web GUI", r)
+			return fmt.Errorf("MCP does not propose this change (a guard rail, plan 55 §3): %s; the user does it in "+
+				labels.ApprovalPlace, r)
 		}
 	}
 	return nil

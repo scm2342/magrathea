@@ -185,7 +185,7 @@ try:
         return wait.until(lambda _: row.find_element(By.XPATH, "following-sibling::tr[1][contains(@class, 'panel-row')]"))
 
     step("the badge and the tabs of an owner")
-    text_present("1 pending device")
+    text_present("1 waiting device")
     step("the start page of an owner is the dashboard: the work that waits, the navigation in groups")
     d.get(base)
     wait.until(ec.url_matches(r"/s/[^/?]+/dashboard$"))

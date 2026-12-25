@@ -14,6 +14,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
@@ -171,7 +172,7 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 	return l, err
 }
 
-// badge is the number of pending devices and of the proposals that wait for this user (plans/20, question 80).
+// badge is the number of waiting devices (pending and quarantined, question 580) and of the proposals that wait for this user (plans/20, question 80).
 func badge(l *lists, userID string) string {
 	pending := 0
 	for _, d := range l.devices {
@@ -187,7 +188,7 @@ func badge(l *lists, userID string) string {
 	}
 	var parts []string
 	if pending > 0 {
-		parts = append(parts, plural(pending, "pending device", "pending devices"))
+		parts = append(parts, plural(pending, "waiting device", labels.WaitingDevices))
 	}
 	if waiting > 0 {
 		parts = append(parts, plural(waiting, "proposal waits for you", "proposals wait for you"))
@@ -301,7 +302,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			v.Profiles = append(v.Profiles, p.GetName())
 		}
 		for _, d := range v.deviceFilter(l.devices, state) {
-			state := stateName(d.GetState())
+			state := labels.State(d.GetState())
 			if d.GetCustomSettings() {
 				state += ", custom settings"
 			}
@@ -335,7 +336,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			}
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", ")), dash(admin.PresenceText(d, now))}, Details: details(d), Kind: "device",
-				State: stateName(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
+				State: labels.State(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
 				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " "), "idle": idle,
 					"ownidle": limitField(d.GetOwnIdleMs()), "ownconfirm": limitField(d.GetOwnConfirmMs()),
 					"limits": "idle " + admin.LimitText(d.GetIdleLimitMs()) + " (" + d.GetIdleLayer() + "), confirmation " +
@@ -413,7 +414,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 					class = "warn"
 				}
 			}
-			v.Rows = append(v.Rows, listRow{ID: d.GetId(), Cells: []string{d.GetName(), stateName(d.GetState()), until, rest},
+			v.Rows = append(v.Rows, listRow{ID: d.GetId(), Cells: []string{d.GetName(), labels.State(d.GetState()), until, rest},
 				Class: class, Details: details(d)})
 		}
 	case "audit":
@@ -663,7 +664,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		to := map[string]string{"suspend": "suspended", "activate": "active"}[action]
 		if (action == "suspend") != (state == apiv1.DeviceState_DEVICE_STATE_ACTIVE) ||
 			(action == "activate" && state != apiv1.DeviceState_DEVICE_STATE_SUSPENDED) {
-			fail(w, r, back, name+" is "+stateName(state)+": nothing changed.")
+			fail(w, r, back, name+" is "+labels.State(state)+": nothing changed.")
 			return
 		}
 		note := "The device keeps its address and its groups; its certificates go on the blocklist until it is active again."
@@ -799,10 +800,6 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, back, "Users of the group "+g.GetName(), "", admin.Op(op))
 }
 
-func stateName(s apiv1.DeviceState) string {
-	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
-}
-
 func dash(s string) string {
 	if s == "" {
 		return "-"
@@ -837,7 +834,7 @@ func listInput(v string) []string {
 }
 
 // userRoles are the roles of a user (plans/13), in the order of the forms.
-var userRoles = []string{"owner", "admin", "approver", "viewer", "monitor", "debugger"}
+var userRoles = labels.RoleNames()
 
 // formRoles are the checked roles of a form.
 func formRoles(r *http.Request) []string {

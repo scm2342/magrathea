@@ -7,7 +7,7 @@ on the pages of the navigation.</p>
 <div class="tiles">
   <a class="tile{{if .Waiting}} attn{{end}}" href="{{base}}/changes"><span class="k">Proposals</span><span class="v">{{.Waiting}}</span>
     <span class="small">{{if .Waiting}}wait for you{{else}}none waits for you{{end}} ({{.Proposals}} open)</span></a>
-  <a class="tile{{if .Pending}} attn{{end}}" href="{{base}}/devices"><span class="k">Pending devices</span><span class="v">{{.Pending}}</span>
+  <a class="tile{{if .Pending}} attn{{end}}" href="{{base}}/devices"><span class="k">Waiting devices</span><span class="v">{{.Pending}}</span>
     <span class="small">{{.Active}} of {{.Devices}} devices active</span></a>
   <a class="tile{{if .Warnings}} bad{{end}}" href="{{base}}/advanced"><span class="k">Server nodes</span><span class="v">{{.Nodes}}</span>
     <span class="small">{{if .Warnings}}{{plural (len .Warnings) "warning" "warnings"}}{{else}}no warnings{{end}}</span></a>
@@ -40,7 +40,7 @@ on the pages of the navigation.</p>
 <section class="card" aria-labelledby="h-counts">
 <h2 id="h-counts">Counts</h2>
 <dl class="facts">
-  <dt>Devices</dt><dd>{{.Devices}} ({{.Active}} active, {{.Pending}} pending)</dd>
+  <dt>Devices</dt><dd>{{.Devices}} ({{.Active}} active, {{.Pending}} waiting)</dd>
   <dt>Server nodes</dt><dd>{{.Nodes}}</dd>
   <dt>Users</dt><dd>{{.Users}}</dd>
   <dt>Proposals</dt><dd>{{.Proposals}} ({{.Waiting}} wait for you)</dd>

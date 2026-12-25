@@ -15,6 +15,7 @@ import (
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/hint"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -452,7 +453,7 @@ func (m *model) rows() []row {
 	switch m.active {
 	case tabDevices:
 		for _, d := range m.devices() {
-			state := stateName(d.GetState())
+			state := labels.State(d.GetState())
 			if d.GetCustomSettings() {
 				state += ", custom settings" // the posture report (plans/24)
 			}
@@ -520,7 +521,7 @@ func (m *model) rows() []row {
 					style = &stWarn
 				}
 			}
-			state := stateName(d.GetState())
+			state := labels.State(d.GetState())
 			rows = append(rows, row{cells: []string{d.GetName(), state, until, rest},
 				styles:  []*lipgloss.Style{nil, stateStyle(state), nil, style},
 				details: protoDetails(d), preview: m.devicePreview(d)})
@@ -603,7 +604,7 @@ func (m *model) rows() []row {
 func (m *model) devicePreview(d *apiv1.Device) func() []string {
 	return func() []string {
 		now := m.o.Now()
-		state := stateName(d.GetState())
+		state := labels.State(d.GetState())
 		if d.GetServerNode() {
 			state += " · server node"
 		}

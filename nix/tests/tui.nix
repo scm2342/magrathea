@@ -214,7 +214,7 @@ in
 
         with subtest("Alice sees the badge and approves the phone in the TUI"):
             keys(laptop, "alice", "r")
-            wait_screen(laptop, "alice", "1 pending device")
+            wait_screen(laptop, "alice", "1 waiting device")
             keys(laptop, "alice", "2")
             wait_screen(laptop, "alice", "› phone", "pending")
             keys(laptop, "alice", "a")

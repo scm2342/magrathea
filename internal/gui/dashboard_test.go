@@ -31,7 +31,7 @@ func TestStartAndDashboard(t *testing.T) {
 	b := e.req("GET", "/dashboard", nil, nil).Body.String()
 	for _, want := range []string{"Pending work", "Device <strong>phone</strong>", "verification code 4711",
 		"Proposal <strong>chg_1</strong>", `class="badge risk-high"`, "claude, not verified", "2 voters: no fault tolerance",
-		"1 pending device", "1 proposal waits for you", `href="/dashboard" aria-current="page"`, ">People</h2>",
+		"1 waiting device", "1 proposal waits for you", `href="/dashboard" aria-current="page"`, ">People</h2>",
 		">Security</h2>", `<a class="skip" href="#main">`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the dashboard has no %q", want)
@@ -39,7 +39,7 @@ func TestStartAndDashboard(t *testing.T) {
 	}
 	// The header: the count of the work also on a page without the lists, the session and the step-up.
 	b = e.req("GET", "/topology", nil, nil).Body.String()
-	for _, want := range []string{"1 pending device", "session until", "no step-up", `href="/topology" aria-current="page"`} {
+	for _, want := range []string{"1 waiting device", "session until", "no step-up", `href="/topology" aria-current="page"`} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the topology has no %q", want)
 		}

@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/scm2342/magrathea/internal/errtext"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"github.com/scm2342/magrathea/internal/topology"
 
@@ -120,7 +121,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Magrathea", Version: o.Version}, &mcp.ServerOptions{
 		Instructions: "Magrathea manages a Nebula overlay network. The tools read the network" +
 			map[bool]string{true: " state of this device.", false: " as the logged-in user; changes are only proposals" +
-				" that a human approves in the Magrathea CLI or TUI."}[o.Local] + docsInstructions,
+				" that a human approves in " + labels.ApprovalPlace + " of Magrathea."}[o.Local] + docsInstructions,
 	})
 	t := &tools{b: b, o: o}
 	addDocs(s)
@@ -220,7 +221,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	f := false
 	mcp.AddTool(s, &mcp.Tool{Name: "propose_join_token", Description: "Propose a join token for a new device (of a user," +
 		" default the own user, or of a profile). The value of the token never comes to you: after the approval, the" +
-		" user sees the join text and the QR code in the CLI or TUI of this device." + proposeNote,
+		" user sees the join text and the QR code in " + labels.ApprovalPlace + "." + proposeNote,
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &f}}, t.proposeJoinToken)
 	addPropose(s, t, "propose_dns_record_add", "Propose an admin record of the overlay DNS zone (A, AAAA or CNAME)."+
 		proposeNote, false, t.proposeDNSAdd)
@@ -274,9 +275,7 @@ type tools struct {
 
 type none struct{}
 
-func state(s apiv1.DeviceState) string {
-	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
-}
+func state(s apiv1.DeviceState) string { return labels.State(s) }
 
 // untilText is the end of a debug session: "no end" for a session without an end (plan 65 §5), else timeText.
 func untilText(ms int64) string {
@@ -1237,7 +1236,7 @@ func (t *tools) previewPolicy(ctx context.Context, in PolicyDraft) (Review, erro
 
 // proposeNote is the end of the description of each propose tool (plans/22, question 91).
 const proposeNote = " Nothing changes now: the tool makes a change proposal, and the user must review and approve it" +
-	" in the Magrathea CLI (`magrathea change approve <ID>`) or TUI. You can not approve it."
+	" in " + labels.ApprovalPlace + " (the CLI: `magrathea change approve <ID>`). You can not approve it."
 
 // Proposed is the result of a propose tool.
 type Proposed struct {
@@ -1267,7 +1266,8 @@ func addPropose[In any](s *mcp.Server, t *tools, name, desc string, destructive 
 			return nil, Proposed{}, friendly(err)
 		}
 		return nil, Proposed{ChangeSet: id, Risk: admin.RiskName(e), Review: admin.ReviewLines(e),
-			Status: "proposed; it waits for the approval of the user: magrathea change approve " + id + " (or the TUI)"}, nil
+			Status: "proposed; it waits for the approval of the user in " + labels.ApprovalPlace + " (the CLI: magrathea change approve " +
+				id + ")"}, nil
 	})
 }
 
@@ -1405,8 +1405,8 @@ func (t *tools) proposeApprove(ctx context.Context, in DeviceName) ([]*raftv1.Op
 	for _, s := range ds {
 		if doc := s.GetDocument(); doc.GetType() == consent.TypeDeviceApproval && doc.GetRequired() {
 			return nil, fmt.Errorf("the network requires the attestation %q: the approver compares the verification "+
-				"code with the person and types it; approve %s in the CLI (magrathea admin device approve -code), the "+
-				"web GUI or the TUI", doc.GetTitle(), in.Device)
+				"code with the person and types it; approve %s in "+labels.ApprovalPlace+" (the CLI: magrathea admin "+
+				"device approve -code)", doc.GetTitle(), in.Device)
 		}
 	}
 	return []*raftv1.Operation{admin.Op(&raftv1.ApproveDevice{DeviceId: d.GetId()})}, nil
@@ -1571,8 +1571,8 @@ func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, 
 		return nil, JoinTokenProposed{}, friendly(err)
 	}
 	return nil, JoinTokenProposed{Token: tokID, Proposed: Proposed{ChangeSet: chg, Risk: admin.RiskName(e),
-		Review: admin.ReviewLines(e), Status: "proposed; after the approval (magrathea change approve " + chg +
-			", or the TUI) the user sees the join text there; it does not come to you"}}, nil
+		Review: admin.ReviewLines(e), Status: "proposed; after the approval in " + labels.ApprovalPlace + " (the CLI: magrathea change approve " +
+			chg + ") the user sees the join text there; it does not come to you"}}, nil
 }
 
 // NodeIn selects a server node of the telemetry tools (its name; empty: the first node).

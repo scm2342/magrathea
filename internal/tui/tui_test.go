@@ -512,7 +512,7 @@ func TestLoginAndBadge(t *testing.T) {
 		t.Fatalf("%d logins", f.logins)
 	}
 	m.w = 160 // the names of the numbered tabs; the key screens short (plan 55 §4)
-	wantScreen(t, m, "bob (admin)", "session 12h0m · step-up 10m", "● 1 pending device · 1 proposal", "8 Changes", "9 Features",
+	wantScreen(t, m, "bob (admin)", "session 12h0m · step-up 10m", "● 1 waiting device · 1 proposal", "8 Changes", "9 Features",
 		" Mon ", " Set ")
 	m.w = 120 // a common terminal: the inactive numbered tabs keep the start of their names
 	wantScreen(t, m, "2 Devi", "8 Chan", "9 Feat", " Mon ", " Set ")
@@ -597,7 +597,7 @@ func TestExpiredSession(t *testing.T) {
 	f := adminFake(t)
 	f.session = &signv1.Session{UserId: "usr_bob", ExpiresMs: now.Add(time.Hour).UnixMilli()}
 	m := start(t, f)
-	wantScreen(t, m, "session 1h0m", "1 pending device")
+	wantScreen(t, m, "session 1h0m", "1 waiting device")
 	f.session = nil
 	f.who.Session = nil
 	// The session file still has the old session: WhoAmI reports it, the server refuses it.

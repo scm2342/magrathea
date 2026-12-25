@@ -20,6 +20,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/errtext"
+	"github.com/scm2342/magrathea/internal/labels"
 )
 
 // adminTimeout limits one admin call of the app.
@@ -126,7 +127,7 @@ func (c *Core) Devices() (string, error) {
 		}
 		for _, d := range ds {
 			out.Devices = append(out.Devices, adminDevice{ID: d.GetId(), Name: d.GetName(), Owner: d.GetOwner(),
-				State: stateName(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0,
+				State: labels.State(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0,
 				Presence: admin.PresenceText(d, time.Now()), Idle: admin.IdleText(d, time.Now()), KillSwitch: admin.KillSwitchText(d), Firewall: admin.HostFirewallText(d),
 				Overlaps:    admin.RouteOverlapText(d.GetRouteOverlaps()),
 				ConfirmIdle: admin.IdleText(d, time.Now()) != "" && strings.HasPrefix(d.GetOwner(), "profile:")})
@@ -137,10 +138,6 @@ func (c *Core) Devices() (string, error) {
 		return "", err
 	}
 	return asJSON(out)
-}
-
-func stateName(s apiv1.DeviceState) string {
-	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
 }
 
 // needsStepUp: a change of the risk class medium or higher needs a valid step-up (plans/19); each change set with

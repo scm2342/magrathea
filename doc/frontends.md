@@ -38,8 +38,8 @@ The TUI operates in a terminal with 80 columns:
 
 - The header bar shows the network, your login, your roles, and the remaining time of the session and of the
   step-up (`step-up none`: no valid step-up). On the right, it shows the work that waits (for example
-  `● 1 pending device · 1 proposal`, else `nothing waits`).
-- The tabs Devices and Changes show a counter (`●1`) of the pending devices and of the proposals that wait for you.
+  `● 1 waiting device · 1 proposal`, else `nothing waits`).
+- The tabs Devices and Changes show a counter (`●1`) of the waiting devices and of the proposals that wait for you.
 - The footer shows the result of the last action, the time of the data, and the keys of the current screen.
   `? help` and `q quit` are always at the end. When the terminal is too narrow for all keys, the help shows the
   other keys. In Devices, the footer shows only the keys of the selected row (for example, `a approve` and
@@ -212,7 +212,7 @@ The navigation shows only the pages of your roles. On a screen narrower than app
 list above the page.
 
 The header shows the network, your login, your roles, and the end of the session and of the step-up ("no step-up"
-when there is none). Its badge shows the work that waits: the pending devices and the proposals that wait for you.
+when there is none). Its badge shows the work that waits: the waiting devices and the proposals that wait for you.
 
 The colors follow the light or dark mode of the system. A state and a risk class show as a word and as a color. Each
 page has the link "Skip to the content" for the keyboard.
@@ -251,7 +251,7 @@ When no server node answers:
 The start page is the **Dashboard** for a user with a session and the role `owner`, `admin`, `approver` or `viewer`,
 else **This device**.
 
-The dashboard shows the counts of the proposals that wait for you, the pending devices, the server nodes, and the
+The dashboard shows the counts of the proposals that wait for you, the waiting devices, the server nodes, and the
 certificates that end in the next 24 hours. The table "Pending work" links to the page of each item. A change of a
 backup target or of the backup recipients that waits, and a lowering of the approval requirements that waits, are
 pending work too. The dashboard also shows the server nodes with their warnings, and the counts of devices and users.

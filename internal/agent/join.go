@@ -230,7 +230,7 @@ func (a *Agent) joined(r *apiv1.EnrollResponse, d *signv1.Descriptor, chain *man
 	a.chain = chain
 	a.state = &State{DeviceID: r.GetDeviceId(), DeviceName: name, NetworkName: d.GetNetworkName(),
 		Fingerprint: hex.EncodeToString(d.GetNetworkFingerprint()), NodeID: d.GetIssuerNodeId(), Endpoints: d.GetEndpoints(),
-		Pins: d.GetPins(), DeviceState: stateName(r.GetState()), APIPort: apiPort(d.GetEndpoints()),
+		Pins: d.GetPins(), DeviceState: storedState(r.GetState()), APIPort: apiPort(d.GetEndpoints()),
 		KeysCreatedMs: a.opt.Now().UnixMilli()}
 	// ADR-0070 (P-02): the user of the socket who joined the host may switch and forget it.
 	if o := a.onboardOwner.Load(); o != nil && *o != superUserID && *o != a.own.id {
@@ -271,7 +271,9 @@ func manifestVersion(s *signv1.Signed) uint64 {
 	return m.GetVersion()
 }
 
-func stateName(s apiv1.DeviceState) string {
+// storedState is the state of the device in the state file of the agent ("unknown" for a state that the agent does
+// not keep). The texts for persons use internal/labels.
+func storedState(s apiv1.DeviceState) string {
 	switch s {
 	case apiv1.DeviceState_DEVICE_STATE_ACTIVE:
 		return "active"

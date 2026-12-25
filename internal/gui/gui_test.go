@@ -803,7 +803,7 @@ func TestAdminPagesNeedLoginAndRole(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: %d", p, w.Code)
 		}
-		if b := w.Body.String(); !strings.Contains(b, `href="/audit"`) || !strings.Contains(b, "1 pending device") ||
+		if b := w.Body.String(); !strings.Contains(b, `href="/audit"`) || !strings.Contains(b, "1 waiting device") ||
 			!strings.Contains(b, "1 proposal waits for you") {
 			t.Errorf("%s: tabs or badge missing", p)
 		}

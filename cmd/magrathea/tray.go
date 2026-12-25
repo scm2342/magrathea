@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -29,6 +30,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/gui"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/tray"
 )
 
@@ -221,8 +223,7 @@ func (t *trayApp) Admin(ctx context.Context) (bool, int, int, int64, string) {
 
 func readRoles(roles []string) bool {
 	for _, r := range roles {
-		switch r {
-		case "owner", "admin", "approver", "viewer":
+		if slices.Contains(labels.ReadRoles, r) {
 			return true
 		}
 	}

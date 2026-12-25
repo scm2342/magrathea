@@ -14,6 +14,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/onboard"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -68,7 +69,7 @@ func (a *Agent) OnboardEnv(platform string, readFile func(string) ([]byte, error
 			if err != nil {
 				return onboard.Result{}, err
 			}
-			return onboard.Result{DeviceID: resp.GetDeviceId(), Name: e.Name, State: stateName(resp.GetState()),
+			return onboard.Result{DeviceID: resp.GetDeviceId(), Name: e.Name, State: labels.State(resp.GetState()),
 				VerificationCode: resp.GetVerificationCode()}, nil
 		},
 		Pending: func() (onboard.PendingRequest, bool) {
@@ -95,7 +96,7 @@ func (a *Agent) OnboardEnv(platform string, readFile func(string) ([]byte, error
 			if err != nil {
 				return onboard.Result{}, err
 			}
-			return onboard.Result{DeviceID: resp.GetDeviceId(), Name: p.Name, State: stateName(resp.GetState()),
+			return onboard.Result{DeviceID: resp.GetDeviceId(), Name: p.Name, State: labels.State(resp.GetState()),
 				VerificationCode: resp.GetVerificationCode()}, nil
 		},
 	}

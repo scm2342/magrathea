@@ -507,7 +507,7 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	if o := resp.Msg.GetCerts().GetOperationalCert(); len(o) > 0 {
 		next.operational = o
 	}
-	a.state.DeviceState = stateName(resp.Msg.GetState())
+	a.state.DeviceState = storedState(resp.Msg.GetState())
 	if err := a.saveState(); err != nil {
 		return err
 	}

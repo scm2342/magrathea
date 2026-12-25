@@ -14,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/labels"
 )
 
 // Options configure the TUI.
@@ -752,7 +753,7 @@ func prefix(s string, n int) string {
 	return s[:min(n, len(s))]
 }
 
-// counts are the number of pending devices and of the proposals that wait for this user (question 80).
+// counts are the number of waiting devices (pending and quarantined, question 580) and of the proposals that wait for this user (question 80).
 func (m *model) counts() (pending, waiting int) {
 	if !m.loggedIn() || !canRead(m.data.who.GetRoles()) {
 		return 0, 0
@@ -800,7 +801,7 @@ func (m *model) badge() (string, bool) {
 		parts = append(parts, "promote node "+rec.GetPromote())
 	}
 	if pending > 0 {
-		parts = append(parts, plural(pending, "pending device", "pending devices"))
+		parts = append(parts, plural(pending, "waiting device", labels.WaitingDevices))
 	}
 	if waiting > 0 {
 		parts = append(parts, plural(waiting, "proposal", "proposals"))

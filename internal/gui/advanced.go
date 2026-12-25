@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/hookevent"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
 )
@@ -275,7 +276,7 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	for _, dev := range l.devices {
 		if dev.GetUnmanagedLifetimeMs() > 0 {
 			v.Unmanaged = append(v.Unmanaged, unmanagedRow{ID: dev.GetId(), Name: dev.GetName(), Owner: dash(dev.GetOwner()),
-				State: stateName(dev.GetState()), Lifetime: duration(dev.GetUnmanagedLifetimeMs())})
+				State: labels.State(dev.GetState()), Lifetime: duration(dev.GetUnmanagedLifetimeMs())})
 		}
 	}
 	for _, u := range l.users {

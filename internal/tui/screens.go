@@ -24,6 +24,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
@@ -50,7 +51,7 @@ type screensBackend interface {
 // the same lists).
 var (
 	monitorRoles = []string{"owner", "admin", "viewer", "monitor"}
-	debugRoles   = []string{"owner", "admin", "approver", "viewer", "debugger"}
+	debugRoles   = append(slices.Clone(labels.ReadRoles), "debugger")
 	debugScopes  = []string{"state", "network", "logs", "metrics"}
 )
 

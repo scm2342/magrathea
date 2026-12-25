@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/errtext"
+	"github.com/scm2342/magrathea/internal/labels"
 )
 
 // Backend is the part of the client library (internal/admin) that the TUI uses. *admin.Client implements it; the
@@ -102,7 +102,7 @@ var tabNames = [numTabs]string{"This device", "Devices", "Users", "Groups", "Pol
 	"Changes", "Features", "Paths", "Monitor", "Debug", "Documents", "Configuration", "Settings"}
 
 // readRoles are the roles that can read the network (the server checks the same list).
-var readRoles = []string{"owner", "admin", "approver", "viewer"}
+var readRoles = labels.ReadRoles
 
 func canRead(roles []string) bool {
 	for _, r := range roles {
@@ -279,10 +279,6 @@ func fetchTab(ctx context.Context, b Backend, t tab, s *snapshot, now time.Time,
 
 // errText is the text of an error for the user of the TUI (internal/errtext, plan 67 B8).
 func errText(err error) string { return errtext.Text(err, errtext.TUI) }
-
-func stateName(s apiv1.DeviceState) string {
-	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))
-}
 
 // short formats a duration for the screen: 3d4h, 5h20m, 12m, 40s; negative: "expired".
 func short(d time.Duration) string {
