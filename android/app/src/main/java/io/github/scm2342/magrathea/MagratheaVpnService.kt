@@ -101,7 +101,7 @@ class MagratheaVpnService : VpnService() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(DEBUG_CHANNEL, "Debug sessions of an admin",
             NotificationManager.IMPORTANCE_HIGH))
-        nm.createNotificationChannel(NotificationChannel(REPORTS_CHANNEL, "Reads of the reports of this phone",
+        nm.createNotificationChannel(NotificationChannel(REPORTS_CHANNEL, "Reads of the identified values of this phone",
             NotificationManager.IMPORTANCE_DEFAULT))
         val gen = generation
         Thread {
@@ -127,7 +127,7 @@ class MagratheaVpnService : VpnService() {
                         PendingIntent.FLAG_IMMUTABLE)
                     nm.notify(REPORTS_NOTIFICATION, Notification.Builder(this, REPORTS_CHANNEL)
                         .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                        .setContentTitle("Magrathea: a person read the reports")
+                        .setContentTitle("Magrathea: a person read the identified values")
                         .setContentText(reads)
                         .setStyle(Notification.BigTextStyle().bigText(reads))
                         .setContentIntent(open)
