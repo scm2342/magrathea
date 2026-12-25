@@ -243,7 +243,9 @@ the self-update (plan 42 step g) has no release yet. The parts of Phase 7 that m
 
 ## Implementation
 
-- Go, one module `github.com/scm2342/magrathea`, one `magrathea` binary, no cgo (ADR-0004, ADR-0034).
+- Go, one module `github.com/scm2342/magrathea`; the binary `magrathea` (and its minimal build `magrathea-agent`)
+  and `magrathea-serviceid`; no cgo (ADR-0004, ADR-0034). The only exceptions: the C ABI library
+  `cmd/libmagrathea-serviceid` (ADR-0098; the check `cgo-only-in-the-library`) and the Android core (gomobile).
 - Nix flake with flake-parts and devshell (ADR-0005, `plans/09-build-and-distribution.md`).
 - Phase 0 spike results go into `plans/spikes/` (template: `plans/spikes/template.md`). Pinned versions are in
   `plans/spikes/README.md`.
