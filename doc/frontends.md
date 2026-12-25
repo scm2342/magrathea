@@ -485,8 +485,9 @@ command in brackets; the linked page explains the function.
   "Make the invitation" makes it, with the validity ("Valid for", default 365d).
 - **Client settings** ([Client settings](admin/client-settings.md)): the client settings of all layers.
   - "Set a setting" has the layer, the profile, group or device, the priority of a group, the setting from the
-    catalogue, the value and the override rule. Under "Actions", change or remove an entry
-    (`magrathea admin setting set|clear`).
+    catalogue, the value and the override rule. "The settings" lists the catalogue, with the values of each setting
+    that has a fixed set of values. Under "Actions", change or remove an entry (`magrathea admin setting set|clear`):
+    for a setting with a fixed set of values, the value is a list with the current value selected.
   - "The effective settings of a device" shows the values of one device with their source and the conflicts
     (`setting list -device`).
 - **Configuration** ([The network configuration as a document](admin/config.md)): the object types of the network

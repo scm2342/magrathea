@@ -163,7 +163,7 @@
   {{template "rule-field" .}}
   <button type="submit">Set …</button>
 </form>
-<details><summary>The settings</summary><dl class="facts">{{range .Keys}}<dt>{{.Key}}</dt><dd>{{.Doc}}</dd>{{end}}</dl></details>
+<details><summary>The settings</summary><dl class="facts">{{range .Keys}}<dt>{{.Key}}</dt><dd>{{.Doc}}{{with .Choices}}. Values: {{join . ", "}}.{{end}}</dd>{{end}}</dl></details>
 </details>
 {{else if eq .Page "groups"}}
 <details class="create"><summary>Add a group</summary>
@@ -351,7 +351,8 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
     <form method="post" action="{{base}}/settings" class="panel">
       <input type="hidden" name="layer" value="{{index .Fields "layer"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
       <input type="hidden" name="key" value="{{index .Fields "key"}}"><input type="hidden" name="priority" value="{{index .Fields "priority"}}">
-      <label>Value (a list: separated by commas; empty: no value) <input name="value" value="{{index .Fields "value"}}"></label>
+      {{$val := index .Fields "value"}}{{with settingChoices (index .Fields "key")}}<label>Value <select name="value" aria-label="the value of {{index $.Fields "key"}}"><option value=""{{if eq $val ""}} selected{{end}}>(no value)</option>{{range .}}<option{{if eq . $val}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+      {{else}}<label>Value (a list: separated by commas; empty: no value) <input name="value" value="{{$val}}"></label>{{end}}
       {{template "rule-field" .}}
       <button type="submit">Change …</button>
     </form>
