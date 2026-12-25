@@ -2,7 +2,6 @@ package admin
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -23,7 +22,7 @@ func IdleText(d *apiv1.Device, now time.Time) string {
 }
 
 // ParseLimit reads a value of a limit (release 0.28): off (0), inherit (-1; only under the network), or a duration
-// (30d, 720h).
+// (30d, 720h, "30 days").
 func ParseLimit(s string, inherit bool) (int64, error) {
 	switch s = strings.TrimSpace(s); s {
 	case "off":
@@ -34,14 +33,9 @@ func ParseLimit(s string, inherit bool) (int64, error) {
 		}
 		return 0, fmt.Errorf("%q: a duration (for example 30d) or off", s)
 	}
-	if n, ok := strings.CutSuffix(s, "d"); ok {
-		days, err := strconv.Atoi(n)
-		if err != nil || days <= 0 {
-			return 0, fmt.Errorf("%q: a number of days", s)
-		}
-		return (time.Duration(days) * 24 * time.Hour).Milliseconds(), nil
-	}
-	d, err := time.ParseDuration(s)
+	// ParseDuration reads days (30d), Go durations (720h) and the text of LimitText ("30 days"), which the web GUI
+	// puts into the fields of the limits.
+	d, err := ParseDuration(s)
 	if err != nil || d <= 0 {
 		return 0, fmt.Errorf("%q: a duration (for example 30d), off or inherit", s)
 	}

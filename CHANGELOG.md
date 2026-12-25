@@ -201,6 +201,9 @@ The security round SR-2026-12-25 (plan 30):
   said.
 - Fix (S-539): the Python example of the library in the mode UNIX works behind the sidecar (the sender UID is
   necessary, the permissions of the socket).
+- Fix: the web GUI (Advanced, and "Set the limits" of a device, a user or a profile) refused its own values of the
+  idle and confirmation limits ("30 days"); a change of one limit failed. The limits now also accept "30 days" and
+  "2 days 3 h" in the CLI and MCP.
 - Release (S-540, S-542, S-543): the check `cgo-only-in-the-library` reads each executable file and has negative
   cases; the SBOM of `libmagrathea-serviceid` names glibc, libgcc and binutils; `govulncheck` also examines the cgo
   package of the C library.
