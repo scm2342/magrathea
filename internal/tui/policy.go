@@ -116,7 +116,7 @@ func (m *model) editorDone(msg editorDoneMsg) (tea.Model, tea.Cmd) {
 		m.notice = "The policy did not change."
 		return m, nil
 	}
-	return m, m.change("Set the policy", "", admin.Op(&raftv1.SetPolicy{Text: string(b)}))
+	return m, m.change("policy", "Set the policy", "", admin.Op(&raftv1.SetPolicy{Text: string(b)}))
 }
 
 // endPolicyEdit removes the temporary file.

@@ -200,6 +200,16 @@ func (m *model) reviewParts() (content, bottom []string) {
 		}
 		lines = append(lines, stDim.Render("enter: step-up and apply · esc: back to the review"))
 		bottom = append(bottom, box(r.stepUp.title(), lines, bw)...)
+	case r.typed != nil: // question 581: a critical change that nothing else confirms
+		for _, l := range wrap("Type the name "+r.object+" to apply this critical change (no second approver and no "+
+			"step-up confirm it):", w) {
+			bottom = append(bottom, stWarn.Render(l))
+		}
+		bottom = append(bottom, "  "+r.typed.View())
+		if r.err != "" {
+			bottom = append(bottom, stErr.Render("error: "+r.err))
+		}
+		bottom = append(bottom, stDim.Render("enter: apply · esc: back to the review"))
 	case r.busy:
 		bottom = append(bottom, stDim.Render("signing and submitting …"))
 	default:

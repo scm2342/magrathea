@@ -138,8 +138,9 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
 - In This device:
   - `t` reconnects the tunnel to a peer. `T` reconnects all tunnels except the tunnels to the server nodes
     ([Daily use](user/daily-use.md#reconnect-a-tunnel-magrathea-tunnel-close)).
-  - `C` connects or disconnects the device, when the setting permits it
-    ([Daily use](user/daily-use.md#connect-and-disconnect)).
+  - `C` connects the device, or disconnects it when the setting permits it
+    ([Daily use](user/daily-use.md#connect-and-disconnect)). Before a disconnect, the TUI asks and tells the effect:
+    the device stays disconnected also after a reboot, and a session through the overlay (for example SSH) ends.
   - `F` forgets the network. It asks for the name of the network ([Daily use](user/daily-use.md#forget-network)).
 - In Devices, `c` confirms an idle service device
   ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)).
@@ -167,6 +168,8 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
   change, and `n` cancels it.
 - When the change needs a step-up, the TUI asks for the password and the TOTP code in a box below the review. It
   sends nothing before the step-up. A change that needs a second admin becomes a proposal.
+- A change of risk critical that no second approver and no step-up question confirm needs the name of its object
+  typed (for example the name of the device) after `y`.
 - When the change needs a step-up for it (the setting `step-up-each-change`, or the approval requirements of its
   risk class), `y` signs the change set first. Then the TUI asks for the step-up for this change set, and sends the
   change set after it. "Add device" (`a` in This device) can not do this step-up: use `: admin token create` in the
@@ -181,11 +184,12 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
 - In This device, `a` adds a device. The TUI creates a token for one new device of your user, valid for 24 hours,
   and shows it as a QR code and as `MGJ1:` text. `w` writes it to a join file (`add-device-<time>.mgjoin`, mode
   0600, in the current directory). Owners and admins get the mode `auto`. A user without a role gets the mode
-  `approval`: the new device waits until an admin approves it. The QR code needs a terminal with about 44 lines and
-  73 columns, and a dark background.
-- In This device, the section EXIT NODE shows the offer and the exit node in use. `e` selects the next one: the
-  default of the mode, each offered exit node, and off (not for the mode `required`). This is `magrathea exit use`,
-  and it needs the right to change the settings of the host.
+  `approval`: the new device waits until an admin approves it. The QR code needs a terminal with about 45 lines and
+  73 columns, and a dark background. The token is a secret, and the TUI shows it only one time: only `esc` closes
+  the screen, and without a join file only a second `esc`.
+- In This device, the section EXIT NODE shows the offer and the exit node in use. `e` opens the list of the choices:
+  the default of the mode, each offered exit node, and off (not for the mode `required`). `enter` selects one, and
+  `esc` changes nothing. This is `magrathea exit use`, and it needs the right to change the settings of the host.
 - In This device, the section DEBUG MODE shows the debug session and the queries of the debuggers. `D` asks, then
   turns the debug mode on for 4 hours, with all scopes and without MCP (`y` confirms). When the debug mode is on, `D`
   turns it off at once; during a session of an admin under the debug grant, `D` ends the session. `D` needs the same

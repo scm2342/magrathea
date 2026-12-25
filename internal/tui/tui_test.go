@@ -34,39 +34,40 @@ var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 // fake is a Backend with fixed data. A call without a session returns Unauthenticated, as the server does.
 type fake struct {
-	devState  string                  // the device state of LocalStatus; "": active
-	devCode   string                  // the verification code of LocalStatus
-	dns       *localv1.LocalDNS       // the DNS of LocalStatus; nil: the mode split
-	connects  []*localv1.LocalConnect // the new tunnels of LocalStatus (plan 65 step a)
-	stepUpFor []byte                  // the change set of the last step-up (F31)
-	who       *apiv1.WhoAmIResponse
-	session   *signv1.Session // after a valid login
-	password  string
-	code      string
-	logins    int
-	devices   []*apiv1.Device
-	services  *apiv1.ListDeviceServicesResponse // plan 61 §10
-	changes   []*apiv1.GetChangeSetResponse
-	nodes     *apiv1.ListNodesResponse
-	users     []*apiv1.User
-	groups    []*apiv1.Group
-	calls     []string
-	risk      apiv1.RiskClass     // of each review; default medium
-	prepared  []*raftv1.Operation // the operations of the last Prepare
-	submits   int                 // signed change sets
-	propose   string              // if set: Submit returns this proposal (four-eyes)
-	stepUps   int
-	staged    int                // change sets signed before the step-up for them (question 141)
-	prepBlock chan struct{}      // Prepare waits until it is closed (plan 67 B9)
-	exit      *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
-	decided   []string           // "approve chg_A", "reject chg_A"
-	reviewed  [][]byte           // the hashes of the reviewed bodies (S-92)
-	debug     *localv1.GetDebugResponse
-	polls     int             // CompleteOidc calls (release 0.21)
-	onPoll    func()          // runs at each CompleteOidc
-	permitted bool            // DisconnectPermitted of LocalStatus (release 0.33)
-	offSince  int64           // DisconnectedMs of LocalStatus; SetConnected changes it
-	approval  *apiv1.Document // the required attestation device-approval (plan 47 §7.5); nil: none
+	devState      string                  // the device state of LocalStatus; "": active
+	devCode       string                  // the verification code of LocalStatus
+	dns           *localv1.LocalDNS       // the DNS of LocalStatus; nil: the mode split
+	connects      []*localv1.LocalConnect // the new tunnels of LocalStatus (plan 65 step a)
+	stepUpFor     []byte                  // the change set of the last step-up (F31)
+	who           *apiv1.WhoAmIResponse
+	session       *signv1.Session // after a valid login
+	password      string
+	code          string
+	logins        int
+	devices       []*apiv1.Device
+	services      *apiv1.ListDeviceServicesResponse // plan 61 §10
+	changes       []*apiv1.GetChangeSetResponse
+	nodes         *apiv1.ListNodesResponse
+	users         []*apiv1.User
+	groups        []*apiv1.Group
+	calls         []string
+	risk          apiv1.RiskClass     // of each review; default medium
+	prepared      []*raftv1.Operation // the operations of the last Prepare
+	submits       int                 // signed change sets
+	propose       string              // if set: Submit returns this proposal (four-eyes)
+	stepUps       int
+	staged        int                // change sets signed before the step-up for them (question 141)
+	prepBlock     chan struct{}      // Prepare waits until it is closed (plan 67 B9)
+	critApprovers uint32             // the approvers of the requirement of a review (0: no requirement; question 581)
+	exit          *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
+	decided       []string           // "approve chg_A", "reject chg_A"
+	reviewed      [][]byte           // the hashes of the reviewed bodies (S-92)
+	debug         *localv1.GetDebugResponse
+	polls         int             // CompleteOidc calls (release 0.21)
+	onPoll        func()          // runs at each CompleteOidc
+	permitted     bool            // DisconnectPermitted of LocalStatus (release 0.33)
+	offSince      int64           // DisconnectedMs of LocalStatus; SetConnected changes it
+	approval      *apiv1.Document // the required attestation device-approval (plan 47 §7.5); nil: none
 	// The answers of the agent for the attachments of the document doc_own (plan 60 §3.4); nil: no attachments.
 	attach []*localv1.CheckAttachmentResponse
 	// Plan 67 B4: whoBlock blocks WhoAmI (no server node answers) until it is closed; whoCalls counts the calls;
@@ -187,7 +188,11 @@ func (f *fake) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Ef
 	if risk == apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
 		risk = apiv1.RiskClass_RISK_CLASS_MEDIUM
 	}
-	return &apiv1.Effects{RiskClass: risk, ChangedHosts: []string{"new-phone.carol"}}, fakePending{f}, nil
+	e := &apiv1.Effects{RiskClass: risk, ChangedHosts: []string{"new-phone.carol"}}
+	if f.critApprovers > 0 {
+		e.Requirement = &raftv1.ApprovalRequirement{StepUp: "login", Approvers: f.critApprovers}
+	}
+	return e, fakePending{f}, nil
 }
 
 type fakePending struct{ f *fake }
@@ -545,7 +550,7 @@ func TestLoginAndBadge(t *testing.T) {
 	wantScreen(t, m, "BACKUPS", "Automatic backups: on (interval 24h0m0s", "Target offsite (webdav https://dav.example.org/b/",
 		"NOTICE: a change waits until", "Warning: the credentials of the nodes can delete")
 	// Plan 67 B1 (TUI-01): the approval requirements of plan 50 are in Features, as in the CLI and the web GUI.
-	wantScreen(t, m, "APPROVALS", "magrathea admin approvals")
+	wantScreen(t, m, "APPROVALS", "magrathea admin approval")
 	// Release 0.27 (plan 34, level 4): the live paths, the key 0.
 	wantScreen(t, m, "0 Paths")
 	keys(t, m, "0")
@@ -1002,26 +1007,20 @@ func TestExitNode(t *testing.T) {
 		ExitNodes: []string{"eu-1", "us-1"}, Active: "eu-1"}}
 	m := start(t, f)
 	wantScreen(t, m, "EXIT NODE", "in use:   eu-1", "offered:  eu-1, us-1 (mode default-on, selection default)",
-		"e next exit node")
+		"e select the exit node")
 	keys(t, m, "x")
 	if sel := f.exit.GetSelection(); sel != "" {
 		t.Fatalf("x changed the exit node: %q", sel)
 	}
-	wantScreen(t, m, "e selects the next exit node.")
-	for _, want := range []string{"eu-1", "us-1", "off", "default"} {
-		keys(t, m, "e")
-		if sel := f.exit.GetSelection(); sel != map[string]string{"default": ""}[want] && sel != want {
-			t.Fatalf("after x: selection %q, want %q", sel, want)
-		}
+	wantScreen(t, m, "e selects the exit node.")
+	// Plan 67 B23: e opens a list (TestExitChoice); the last choice is off.
+	keys(t, m, "e", "j", "j", "j", "enter")
+	if sel := f.exit.GetSelection(); sel != "off" {
+		t.Fatalf("selection %q, want off", sel)
 	}
-	// required: no off in the cycle.
 	f.exit = &localv1.LocalExit{Mode: "required", ExitNodes: []string{"eu-1"}, Active: "eu-1", KillSwitch: true}
 	keys(t, m, "r")
 	wantScreen(t, m, "kill switch on")
-	keys(t, m, "e", "e")
-	if f.exit.GetSelection() == "off" {
-		t.Error("off in the mode required")
-	}
 }
 
 // TestS266KillSwitchFirewallOff (SR-2026-12-12): with the firewall mode off, Magrathea does not enforce the kill
@@ -1255,7 +1254,7 @@ func TestConnectTUI(t *testing.T) {
 	f.permitted = true
 	keys(t, m, "r")
 	wantScreen(t, m, "C disconnect")
-	keys(t, m, "C")
+	keys(t, m, "C", "y") // plan 67 B23: a disconnect asks first
 	wantScreen(t, m, "Disconnected: Nebula stopped")
 	wantScreen(t, m, "disconnected by alice")
 	wantScreen(t, m, "C connect")

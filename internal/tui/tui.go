@@ -81,6 +81,7 @@ type model struct {
 	rev        *review // the review screen of a change
 	prm        *prompt // a question for one line (rename)
 	ask        *yesNo  // a question with y or n (the debug mode on)
+	choice     *choice // a list of values (the exit node; plan 67 B23)
 	notice     string  // the result of the last action
 	pol        *policyEdit
 	keptPolicy string     // the file of a cancelled policy edit: the next e continues it (plan 67 B12, TUI-07)
@@ -488,6 +489,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.login == nil && m.rev == nil && m.prm == nil && m.ask != nil {
 			return m.updateAsk(msg)
 		}
+		if m.login == nil && m.rev == nil && m.prm == nil && m.choice != nil {
+			return m.updateChoice(msg)
+		}
 		if m.login == nil && m.rev == nil && m.prm == nil && m.filterOn {
 			return m.updateFilter(msg)
 		}
@@ -590,7 +594,7 @@ func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "x":
 		if m.active == tabDevice { // x rejects in the lists; the exit node of this device is e
 			if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
-				m.notice = "e selects the next exit node."
+				m.notice = "e selects the exit node."
 			}
 			return m, nil
 		}
@@ -621,7 +625,7 @@ func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "C": // release 0.33 (ADR-0066): connect or disconnect this device
 		if m.active == tabDevice {
-			return m, m.toggleConnected()
+			return m, m.toggleConnected(false)
 		}
 	case "i": // plan 40 §3.5: the invitation without a token
 		return m, m.invite()
@@ -634,7 +638,7 @@ func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "e":
 		if m.active == tabDevice {
-			return m, m.nextExit()
+			return m, m.selectExit()
 		}
 		if m.active == tabPolicy && m.loggedIn() && m.pol == nil {
 			return m, m.startPolicyEdit()
@@ -741,6 +745,8 @@ func (m *model) view() string {
 		body = m.promptView()
 	case m.ask != nil:
 		body = m.askView()
+	case m.choice != nil:
+		body = m.choiceView()
 	case m.form != nil:
 		body = m.formView()
 	case m.pal != nil:
@@ -1078,7 +1084,7 @@ func (m *model) keyChips() []chip {
 			cs = append(cs, chip{"C", "disconnect"})
 		}
 		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
-			cs = append(cs, chip{"e", "next exit node"})
+			cs = append(cs, chip{"e", "select the exit node"})
 		}
 		cs = append(cs, chip{"a", "add device"}, chip{"D", "debug mode"}, chip{"t", "reconnect a tunnel"},
 			chip{"T", "reconnect all"}, chip{"F", "forget network"}, chip{"j/k", "scroll"})
@@ -1167,8 +1173,8 @@ func (m *model) helpSections() []helpSection {
 			{"q, ctrl+c", "quit"},
 		}},
 		{"This device", []tab{tabDevice}, []helpKey{
-			{"C", "connect or disconnect this device (when the setting permits it)"},
-			{"e", "select the next exit node: the default, each offered exit node, off"},
+			{"C", "connect, or disconnect this device after a question (when the setting permits it)"},
+			{"e", "select the exit node from a list: the default, each offered exit node, off (enter applies it)"},
 			{"a", "add a device: a token for one new device of yours, as a QR code (w writes the join file)"},
 			{"D", "debug mode on (4 hours, all scopes; it asks first and names the data) or off: a debugger can read" +
 				" the state, the network with the local networks of this device, the logs and the metrics"},

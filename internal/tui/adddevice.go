@@ -28,6 +28,8 @@ type added struct {
 	qr     []string
 	file   string // the join file, after w
 	err    string
+	// closing: the first esc on a token without a join file; the second esc closes it (plan 67 B23, TUI-21)
+	closing bool
 }
 
 // qrLines renders the text as a QR code (internal/qrtext).
@@ -119,10 +121,17 @@ func (m *model) writeJoinFile() {
 }
 
 func (m *model) updateAdded(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	a := m.add
 	switch k.String() {
 	case "w":
 		m.writeJoinFile()
 	case "esc", "q", "enter":
+		// Plan 67 B23 (TUI-21): the token is a secret that the TUI shows only now; only esc closes it, and without a
+		// join file only a second esc. The invitation is not a secret.
+		if !a.invite && (k.String() != "esc" || a.file == "" && !a.closing) {
+			a.closing = k.String() == "esc"
+			return m, nil
+		}
 		m.add = nil
 	}
 	return m, nil
@@ -137,11 +146,11 @@ func (m *model) addedView() string {
 	} else {
 		out = append(out, stTitle.Render("Add a device")+stDim.Render(" · scan the code with the new device, or use the text"))
 	}
-	if a.qr != nil && len(a.qr)+7 <= m.h && lipgloss.Width(a.qr[0]) <= m.w {
+	if a.qr != nil && len(a.qr)+8 <= m.h && lipgloss.Width(a.qr[0]) <= m.w {
 		out = append(out, a.qr...)
 	} else if a.qr != nil {
 		out = append(out, stWarn.Render(fmt.Sprintf("The QR code needs %d lines and %d columns; the terminal has %d and %d. "+
-			"Make the terminal larger, or use the text.", len(a.qr)+7, lipgloss.Width(a.qr[0]), m.h, m.w)))
+			"Make the terminal larger, or use the text.", len(a.qr)+8, lipgloss.Width(a.qr[0]), m.h, m.w)))
 	}
 	out = append(out, "On the new device: sudo magrathea up '<text>', or magrathea-join with the join file (w).")
 	if fp, err := hex.DecodeString(m.data.status.GetNetworkFingerprint()); err == nil && len(fp) > 0 {
@@ -156,6 +165,10 @@ func (m *model) addedView() string {
 	default:
 		out = append(out, "The new device is active at once. The token is valid for 24 hours and for one device.")
 	}
+	if !a.invite {
+		out = append(out, stWarn.Render("This text is a secret: whoever has it can add one device as you. It is shown "+
+			"only now."))
+	}
 	out = append(out, stDim.Render("Text (one line, without line breaks):"))
 	for t := a.text; t != ""; {
 		n := min(len(t), max(m.w, 20))
@@ -168,6 +181,13 @@ func (m *model) addedView() string {
 	case a.file != "":
 		out = append(out, "Join file: "+a.file)
 	}
-	out = append(out, stDim.Render("w write the join file (mode 0600) · esc close"))
+	switch {
+	case a.invite:
+		out = append(out, stDim.Render("w write the join file (mode 0600) · esc close"))
+	case a.closing && a.file == "":
+		out = append(out, stWarn.Render("The token is not saved: esc again: close (the token is lost) · w: write the join file"))
+	default:
+		out = append(out, stDim.Render("w write the join file (mode 0600) · esc close"))
+	}
 	return strings.Join(out, "\n")
 }

@@ -5,8 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
@@ -109,4 +114,94 @@ func TestBusyStop(t *testing.T) {
 	if m.busy != nil || m.rev != nil {
 		t.Fatalf("busy %v, review %v", m.busy, m.rev)
 	}
+}
+
+// TestExitChoice (B23, TUI-18): e opens the list of the choices; only enter applies the selected one, so the traffic
+// does not pass each exit node on the way. esc changes nothing.
+func TestExitChoice(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}, exit: &localv1.LocalExit{Mode: "default-on",
+		ExitNodes: []string{"eu-1", "us-1", "ap-1"}, Active: "eu-1"}}
+	m := start(t, f)
+	wantScreen(t, m, "e select the exit node")
+	keys(t, m, "e")
+	wantScreen(t, m, "Select the exit node of this device", "default", "eu-1", "us-1", "ap-1", "off",
+		"enter: select · esc: cancel")
+	keys(t, m, "j", "j")
+	if sel := f.exit.GetSelection(); sel != "" {
+		t.Fatalf("a move applied the exit node %q", sel)
+	}
+	keys(t, m, "esc")
+	wantScreen(t, m, "Exit node: nothing changed.")
+	keys(t, m, "e", "j", "j", "enter")
+	if sel := f.exit.GetSelection(); sel != "us-1" {
+		t.Fatalf("selection %q, want us-1", sel)
+	}
+	wantScreen(t, m, "Exit node selection: us-1")
+	// required: no off in the list.
+	f.exit = &localv1.LocalExit{Mode: "required", ExitNodes: []string{"eu-1"}, Active: "eu-1", KillSwitch: true}
+	keys(t, m, "r", "e")
+	dontWantScreen(t, m, "  off")
+	keys(t, m, "esc")
+}
+
+// TestDisconnectAsks (B23, TUI-18): C asks before a disconnect and names the effect; a connect does not ask.
+func TestDisconnectAsks(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}, permitted: true}
+	m := start(t, f)
+	keys(t, m, "C")
+	wantScreen(t, m, "Disconnect this device?", "also after a reboot", "through the overlay", "y: yes · n: no")
+	keys(t, m, "n")
+	if slices.Contains(f.calls, "set-connected false") {
+		t.Fatalf("n disconnected: %v", f.calls)
+	}
+	keys(t, m, "C", "y")
+	wantScreen(t, m, "Disconnected: Nebula stopped")
+	keys(t, m, "C")
+	wantScreen(t, m, "Connected: the agent renews")
+}
+
+// TestTokenScreenSecret (B23, TUI-21): the token screen says that the text is a secret; q and enter do not close
+// it; esc closes it only after a second esc when no join file was written.
+func TestTokenScreenSecret(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 60})
+	keys(t, m, "a", "y")
+	wantScreen(t, m, "secret", "shown only now")
+	keys(t, m, "q", "enter")
+	wantScreen(t, m, joinText[:60])
+	keys(t, m, "esc")
+	wantScreen(t, m, joinText[:60], "esc again: close")
+	keys(t, m, "esc")
+	wantScreen(t, m, "Token created.", "1 This device")
+}
+
+// TestCriticalTypedName (B23, question 581): a critical change without a second approver and without a step-up
+// question needs the name of the object typed; a step-up question replaces it.
+func TestCriticalTypedName(t *testing.T) {
+	f := adminFake(t)
+	f.risk = apiv1.RiskClass_RISK_CLASS_CRITICAL
+	m := loggedIn(t, f)
+	keys(t, m, "2", "j", "R")
+	wantScreen(t, m, "Revoke device laptop", "Review: risk critical")
+	keys(t, m, "y")
+	wantScreen(t, m, "Type the name laptop to apply this critical change")
+	keys(t, m, "lap", "enter")
+	wantScreen(t, m, "The name does not match")
+	if f.submits != 0 {
+		t.Fatalf("%d submits with a wrong name", f.submits)
+	}
+	keys(t, m, "top", "enter")
+	wantScreen(t, m, "Revoke device laptop: applied")
+	// The step-up question replaces the typed name.
+	f.session.StepUpUntilMs = 0
+	keys(t, m, "R", "y")
+	wantScreen(t, m, "Step-up for bob")
+	dontWantScreen(t, m, "Type the name")
+	// A second approver (four-eyes) replaces it too.
+	keys(t, m, "esc", "n")
+	f.session.StepUpUntilMs = now.Add(10 * time.Minute).UnixMilli()
+	f.critApprovers = 1
+	keys(t, m, "R", "y")
+	dontWantScreen(t, m, "Type the name")
 }

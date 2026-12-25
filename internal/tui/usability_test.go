@@ -81,7 +81,7 @@ func TestHelpScrolls(t *testing.T) {
 		keys(t, m, "j")
 	}
 	all.WriteString(screen(m))
-	for _, want := range []string{"connect or disconnect", "forget the network", "the next exit node",
+	for _, want := range []string{"disconnect this device after a question", "forget the network", "select the exit node",
 		"confirm an idle service device", "the groups of a server node", "the users of a group",
 		"no automatic refresh", "quit", "the web GUI shows them", "magrathea admin -h"} {
 		if !strings.Contains(all.String(), want) {
@@ -181,7 +181,7 @@ func TestConnectionFirst(t *testing.T) {
 	if s := screen(m); strings.Index(s, "Connection:") > strings.Index(s, "CERTIFICATES") {
 		t.Fatalf("the connection is below the certificates:\n%s", s)
 	}
-	keys(t, m, "C")
+	keys(t, m, "C", "y")
 	wantScreen(t, m, "Connection: ○ disconnected", "(C: connect)")
 }
 

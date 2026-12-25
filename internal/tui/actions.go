@@ -78,6 +78,10 @@ type review struct {
 	pending Pending                               // an own change set: signed before the step-up for each change
 	// noEach: the next step when the change needs the step-up for each change and the TUI can not make it
 	noEach string
+	// object is the name of the object; typed is its input when a critical change has no other confirmation
+	// (question 581: checklist rule 6 of plan 53).
+	object string
+	typed  *textinput.Model
 	scroll int // the first line of the review on the screen (j/k)
 	busy   bool
 	err    string
@@ -85,15 +89,17 @@ type review struct {
 
 // prompt asks for one line (for example the new name of a device).
 type prompt struct {
-	label string
-	ask   string // the instruction what to type, on its own line (for example "Type yes to delete:")
-	input textinput.Model
-	done  func(string) []*raftv1.Operation
-	title func(string) string
-	local func(string) tea.Cmd // a local action of this device instead of a change set (release 0.28)
+	label  string
+	ask    string // the instruction what to type, on its own line (for example "Type yes to delete:")
+	input  textinput.Model
+	done   func(string) []*raftv1.Operation
+	title  func(string) string
+	local  func(string) tea.Cmd // a local action of this device instead of a change set (release 0.28)
+	object string               // the name of the object of the change (question 581)
 }
 
 type preparedMsg struct {
+	object      string // the name of the object: a critical change without governance needs it typed (question 581)
 	title, note string
 	effects     *apiv1.Effects
 	pending     Pending                               // a change set; or:
@@ -183,14 +189,14 @@ func (m *model) readOnly() bool {
 	return true
 }
 
-func (m *model) change(title, note string, ops ...*raftv1.Operation) tea.Cmd {
+func (m *model) change(object, title, note string, ops ...*raftv1.Operation) tea.Cmd {
 	if m.readOnly() {
 		return nil
 	}
 	b := m.b
 	return m.longAction(reviewWait, true, m.o.Timeout, func(ctx context.Context) tea.Msg {
 		e, p, err := b.Prepare(ctx, ops...)
-		return preparedMsg{title: title, note: note, effects: e, pending: p, err: err}
+		return preparedMsg{object: object, title: title, note: note, effects: e, pending: p, err: err}
 	})
 }
 
@@ -214,7 +220,7 @@ func (m *model) prepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: run, own: msg.run == nil, author: true,
-		pending: p, noEach: msg.noEach}
+		pending: p, noEach: msg.noEach, object: msg.object}
 	return m, nil
 }
 
@@ -286,6 +292,9 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if r.stepUp != nil {
 		return m.updateStepUp(msg)
 	}
+	if r.typed != nil {
+		return m.updateTyped(msg)
+	}
 	k, ok := msg.(tea.KeyPressMsg)
 	if !ok || r.busy {
 		return m, nil
@@ -312,27 +321,75 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.edit()
 		}
 	case "y":
-		if r.noEach != "" && admin.NeedsStepUpForChange(r.effects, true, m.data.who.GetStepUpEachChange()) {
-			r.err = "this change needs a step-up for it: " + r.noEach
-			return m, nil
+		if m.needsTypedName(r) {
+			t := newInput()
+			t.Prompt = ""
+			r.typed, r.err = &t, ""
+			return m, r.typed.Focus()
 		}
-		if m.eachChange(r) && r.forCS == nil {
-			// Question 141 (plan 67 B15): the step-up for an own change set needs its hash, so the TUI signs the
-			// change set first; nothing is sent before the step-up.
-			return m, m.stageChange()
-		}
-		if !r.noStep && !r.reject && admin.NeedsPasskey(r.effects, r.author, m.data.who.GetStepUpCritical()) {
-			// Question 150 (F21): the approval itself needs a passkey assertion; the TUI has no passkeys (no cgo).
-			r.err = "this change needs a passkey in the approval (the policy of the network): approve it in magrathea gui"
-			return m, nil
-		}
-		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects, r.author) {
-			r.stepUp = m.newLogin(true)
-			return m, textinput.Blink
-		}
-		return m, m.submit()
+		return m.confirmReview()
 	}
 	return m, nil
+}
+
+// needsTypedName: an own critical change that neither a second approver (four-eyes) nor a step-up question at this
+// change confirms needs the name of its object typed (question 581, checklist rule 6 of plan 53).
+func (m *model) needsTypedName(r *review) bool {
+	e := r.effects
+	if !r.own || r.object == "" || e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_CRITICAL {
+		return false
+	}
+	if e.GetSecondOwner() || e.GetRequirement().GetApprovers() > 0 {
+		return false
+	}
+	return !m.eachChange(r) && r.forCS == nil && !admin.NeedsPasskey(e, true, m.data.who.GetStepUpCritical()) &&
+		!m.needsStepUp(e, true)
+}
+
+// updateTyped is the input of the name of the object: enter with the right name continues as y; esc goes back.
+func (m *model) updateTyped(msg tea.Msg) (tea.Model, tea.Cmd) {
+	r := m.rev
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		switch k.String() {
+		case "esc":
+			r.typed, r.err = nil, ""
+			return m, nil
+		case "enter":
+			if strings.TrimSpace(r.typed.Value()) != r.object {
+				r.err = "The name does not match " + r.object + "; nothing changed."
+				return m, nil
+			}
+			r.typed, r.err = nil, ""
+			return m.confirmReview()
+		}
+	}
+	var cmd tea.Cmd
+	*r.typed, cmd = r.typed.Update(msg)
+	return m, cmd
+}
+
+// confirmReview is y in the review: the step-up when the change needs one, then the signature and the submit.
+func (m *model) confirmReview() (tea.Model, tea.Cmd) {
+	r := m.rev
+	if r.noEach != "" && admin.NeedsStepUpForChange(r.effects, true, m.data.who.GetStepUpEachChange()) {
+		r.err = "this change needs a step-up for it: " + r.noEach
+		return m, nil
+	}
+	if m.eachChange(r) && r.forCS == nil {
+		// Question 141 (plan 67 B15): the step-up for an own change set needs its hash, so the TUI signs the
+		// change set first; nothing is sent before the step-up.
+		return m, m.stageChange()
+	}
+	if !r.noStep && !r.reject && admin.NeedsPasskey(r.effects, r.author, m.data.who.GetStepUpCritical()) {
+		// Question 150 (F21): the approval itself needs a passkey assertion; the TUI has no passkeys (no cgo).
+		r.err = "this change needs a passkey in the approval (the policy of the network): approve it in magrathea gui"
+		return m, nil
+	}
+	if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects, r.author) {
+		r.stepUp = m.newLogin(true)
+		return m, textinput.Blink
+	}
+	return m, m.submit()
 }
 
 func (m *model) submit() tea.Cmd {
@@ -416,12 +473,12 @@ func (m *model) stepUpDone(msg stepUpDoneMsg) (tea.Model, tea.Cmd) {
 }
 
 // openPrompt asks for one line, then prepares the operations of done.
-func (m *model) openPrompt(label, value string, title func(string) string, done func(string) []*raftv1.Operation) tea.Cmd {
+func (m *model) openPrompt(object, label, value string, title func(string) string, done func(string) []*raftv1.Operation) tea.Cmd {
 	t := newInput()
 	t.Prompt = ""
 	t.SetValue(value)
 	t.CursorEnd()
-	m.prm = &prompt{label: label, input: t, done: done, title: title}
+	m.prm = &prompt{object: object, label: label, input: t, done: done, title: title}
 	return m.prm.input.Focus()
 }
 
@@ -445,7 +502,7 @@ func (m *model) updatePrompt(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if len(ops) == 0 { // done refused the input and set the notice
 				return m, nil
 			}
-			return m, m.change(p.title(v), "", ops...)
+			return m, m.change(p.object, p.title(v), "", ops...)
 		}
 	}
 	var cmd tea.Cmd
@@ -489,7 +546,7 @@ func (m *model) action(key string) tea.Cmd {
 		switch key {
 		case "a":
 			if d.GetRestrictedUntilMs() > 0 { // auto-restricted (release 0.17): the approval promotes it
-				return m.change("Promote device "+name, "The device gets the groups of its owner or profile.",
+				return m.change(name, "Promote device "+name, "The device gets the groups of its owner or profile.",
 					admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
 			}
 			if state != apiv1.DeviceState_DEVICE_STATE_PENDING && state != apiv1.DeviceState_DEVICE_STATE_QUARANTINED {
@@ -505,36 +562,36 @@ func (m *model) action(key string) tea.Cmd {
 			if att := m.data.approval; att != nil {
 				label := "Verification code of " + name + " (" + att.GetTitle() + "; the device shows " +
 					d.GetVerificationCode() + "): compare it with the person and type it"
-				return m.openPrompt(label, "", func(string) string { return "Approve device " + name },
+				return m.openPrompt(name, label, "", func(string) string { return "Approve device " + name },
 					func(v string) []*raftv1.Operation {
 						return []*raftv1.Operation{admin.Op(&raftv1.ApproveDevice{DeviceId: id,
 							AttestationHash: att.GetHash(), VerificationCode: statemodel.NormalCode(v)})}
 					})
 			}
-			return m.change("Approve device "+name, note, admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
+			return m.change(name, "Approve device "+name, note, admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
 		case "x":
 			if state != apiv1.DeviceState_DEVICE_STATE_PENDING && state != apiv1.DeviceState_DEVICE_STATE_QUARANTINED {
 				m.notice = name + " does not wait for an approval (to remove it: R revoke)."
 				return nil
 			}
-			return m.change("Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
+			return m.change(name, "Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
 				admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
 		case "R":
 			if state == apiv1.DeviceState_DEVICE_STATE_REVOKED {
 				m.notice = name + " is revoked already."
 				return nil
 			}
-			return m.change("Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
+			return m.change(name, "Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
 				admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
 		case "c": // release 0.28 (plan 35): an idle service device, or one with a confirmation due
 			if !strings.HasPrefix(d.GetOwner(), "profile:") {
 				m.notice = name + " is a user device: a login of its owner on the device confirms it."
 				return nil
 			}
-			return m.change("Confirm the device "+name, "The idle time and the confirmation time start again. Confirm "+
+			return m.change(name, "Confirm the device "+name, "The idle time and the confirmation time start again. Confirm "+
 				"only a device that is still in use and in its place.", admin.Op(&raftv1.ConfirmDevice{DeviceId: id}))
 		case "n":
-			return m.openPrompt("New name of "+name, name, func(v string) string { return "Rename device " + name + " to " + v },
+			return m.openPrompt(name, "New name of "+name, name, func(v string) string { return "Rename device " + name + " to " + v },
 				func(v string) []*raftv1.Operation {
 					return []*raftv1.Operation{admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v})}
 				})
@@ -558,7 +615,7 @@ func (m *model) action(key string) tea.Cmd {
 		if g == nil || key != "u" {
 			return nil
 		}
-		return m.openPrompt("Users of the group "+g.GetName()+" (logins, separated by spaces; - for none)",
+		return m.openPrompt(g.GetName(), "Users of the group "+g.GetName()+" (logins, separated by spaces; - for none)",
 			listValue(g.GetUsers()), func(string) string { return "Users of the group " + g.GetName() },
 			func(v string) []*raftv1.Operation {
 				op := &raftv1.SetGroupMembers{GroupId: g.GetId()}
@@ -591,15 +648,15 @@ func (m *model) action(key string) tea.Cmd {
 				m.notice = u.GetLogin() + " is disabled already."
 				return nil
 			}
-			return m.change("Disable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "disabled"}))
+			return m.change(u.GetLogin(), "Disable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "disabled"}))
 		case "e":
 			if u.GetState() == "active" {
 				m.notice = u.GetLogin() + " is active already."
 				return nil
 			}
-			return m.change("Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
+			return m.change(u.GetLogin(), "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
 		case "R": // question 176: a tombstone; the login is free again
-			return m.change("Remove user "+u.GetLogin(), "The devices and open tokens of the user are revoked and the "+
+			return m.change(u.GetLogin(), "Remove user "+u.GetLogin(), "The devices and open tokens of the user are revoked and the "+
 				"credentials deleted; this can not be rolled back. The login is free for a new user.",
 				admin.Op(&raftv1.RemoveUser{UserId: u.GetId()}))
 		}
@@ -720,8 +777,8 @@ func (m *model) selectedUser() *apiv1.User {
 	return u
 }
 
-// exitChoices are the selections of the exit node in the order of the key x: the default of the mode, the offered
-// exit nodes, and off (not for the mode required).
+// exitChoices are the selections of the exit node: the default of the mode, the offered exit nodes, and off (not
+// for the mode required).
 func exitChoices(e *localv1.LocalExit) []string {
 	out := append([]string{"default"}, e.GetExitNodes()...)
 	if e.GetMode() != "required" {
@@ -730,8 +787,19 @@ func exitChoices(e *localv1.LocalExit) []string {
 	return out
 }
 
-// nextExit selects the next exit node of this device (plans/24, question 104).
-func (m *model) nextExit() tea.Cmd {
+// choice is a list of values: j/k move, enter applies the selected one, esc cancels (plan 67 B23, TUI-18: the exit
+// node is one selection, not a cycle that applies each step).
+type choice struct {
+	title  string
+	items  []string
+	marks  map[string]string // a text after an item (for example "in use")
+	sel    int
+	apply  func(string) tea.Cmd
+	cancel string // the notice after esc
+}
+
+// selectExit opens the list of the exit nodes of this device (plans/24, question 104).
+func (m *model) selectExit() tea.Cmd {
 	e := m.data.status.GetExit()
 	if e == nil || len(e.GetExitNodes()) == 0 {
 		return nil
@@ -741,12 +809,52 @@ func (m *model) nextExit() tea.Cmd {
 	if cur == "" {
 		cur = "default"
 	}
-	next := choices[(slices.Index(choices, cur)+1)%len(choices)]
-	b := m.b
-	return m.longAction("Selecting the exit node "+next, false, 10*time.Second, func(ctx context.Context) tea.Msg {
-		_, err := b.SetExit(ctx, next)
-		return exitSetMsg{next, err}
-	})
+	marks := map[string]string{cur: "the selection now"}
+	if a := e.GetActive(); a != "" && a != cur {
+		marks[a] = "in use"
+	}
+	m.choice = &choice{title: "Select the exit node of this device (mode " + e.GetMode() + ")", items: choices,
+		marks: marks, sel: max(slices.Index(choices, cur), 0), cancel: "Exit node: nothing changed.",
+		apply: func(next string) tea.Cmd {
+			b := m.b
+			return m.longAction("Selecting the exit node "+next, false, 10*time.Second, func(ctx context.Context) tea.Msg {
+				_, err := b.SetExit(ctx, next)
+				return exitSetMsg{next, err}
+			})
+		}}
+	return nil
+}
+
+func (m *model) updateChoice(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	c := m.choice
+	switch k.String() {
+	case "j", "down":
+		c.sel = min(c.sel+1, len(c.items)-1)
+	case "k", "up":
+		c.sel = max(c.sel-1, 0)
+	case "enter":
+		m.choice = nil
+		return m, c.apply(c.items[c.sel])
+	case "esc", "q":
+		m.choice, m.notice = nil, c.cancel
+	}
+	return m, nil
+}
+
+func (m *model) choiceView() []string {
+	c := m.choice
+	out := []string{stTitle.Render(c.title), ""}
+	for i, it := range c.items {
+		line := "  " + it
+		if i == c.sel {
+			line = stCursor.Render("› " + it)
+		}
+		if mk := c.marks[it]; mk != "" {
+			line += stDim.Render("  (" + mk + ")")
+		}
+		out = append(out, line)
+	}
+	return append(out, "", stDim.Render("  enter: select · esc: cancel · j/k: move"))
 }
 
 // forgotMsg is the result of "Forget network" (release 0.33, plan 41 §2.2).
@@ -821,11 +929,18 @@ type connectedMsg struct {
 
 // toggleConnected disconnects this device when it is connected and the setting permits it, else it connects it
 // (release 0.33, ADR-0066). The agent decides again; the key only does what the status shows.
-func (m *model) toggleConnected() tea.Cmd {
+func (m *model) toggleConnected(confirmed bool) tea.Cmd {
 	st := m.data.status
 	on := st.GetDisconnectedMs() > 0
 	if !on && !st.GetDisconnectPermitted() {
 		m.errLine = "This device is always on (the setting connection.user_disconnect of your admin)."
+		return nil
+	}
+	if !on && !confirmed { // plan 67 B23 (TUI-18): a disconnect is a moderate action: it asks and names the effect
+		m.ask = &yesNo{lines: []string{"Disconnect this device?", "Nebula stops, and the agent does not contact the " +
+			"network until you connect again, also after a reboot. When you use this terminal through the overlay " +
+			"(for example SSH), the session ends."},
+			yes: func() tea.Cmd { return m.toggleConnected(true) }, no: "Nothing changed; the device stays connected."}
 		return nil
 	}
 	b := m.b
@@ -958,7 +1073,7 @@ func (m *model) nodeAction(key string, d *apiv1.Device) tea.Cmd {
 				own = append(own, g)
 			}
 		}
-		return m.openPrompt("Groups of the server node "+name+" (separated by spaces; - for none)", listValue(own),
+		return m.openPrompt(name, "Groups of the server node "+name+" (separated by spaces; - for none)", listValue(own),
 			func(string) string { return "Groups of the server node " + name },
 			func(v string) []*raftv1.Operation {
 				op := &raftv1.SetNodeGroups{NodeId: id}
@@ -973,7 +1088,7 @@ func (m *model) nodeAction(key string, d *apiv1.Device) tea.Cmd {
 				return []*raftv1.Operation{admin.Op(op)}
 			})
 	case "o":
-		return m.openPrompt("Strict outbound rules of the server node "+name+" (on or off)", "on",
+		return m.openPrompt(name, "Strict outbound rules of the server node "+name+" (on or off)", "on",
 			func(v string) string { return "Strict outbound of the server node " + name + ": " + v },
 			func(v string) []*raftv1.Operation {
 				if v != "on" && v != "off" {
