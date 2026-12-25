@@ -16,7 +16,7 @@ The API and the ABI have the version 0. An incompatible change gets a new soname
 ## The platforms
 
 - Linux with glibc 2.34 or newer, on amd64 and arm64 (for example Debian 12 and 13, Ubuntu 22.04 and 24.04, Fedora,
-  RHEL 9).
+  RHEL 9). The tests load only the amd64 library: the arm64 library is built and checked as a file, but not tested.
 - No library for musl (Alpine), armv7, riscv64, macOS, the BSDs or Windows. On Alpine, use the sidecar.
 
 ## The installation

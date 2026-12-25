@@ -478,7 +478,9 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
     `NIX_NO_SELF_RPATH` of stdenv. The Go of the library has no patches `iana-etc`, `mailcap` and `tzdata` of
     nixpkgs: they put paths of `/nix/store` into the standard library. No fixup of Nix (patchelf, strip). `-z
     relro,now`. The arm64 build: the cross compiler of `pkgsCross` (the setup hooks set `CC` to the native compiler:
-    the build sets it again). Two builds in two build directories give the same bytes (amd64 and arm64).
+    the build sets it again). Two builds in two build directories give the same bytes (amd64 and arm64). No test
+    loads the arm64 library (the checks run on x86_64); `doc/` says "built, but not tested" (S-544 of
+    SR-2026-12-25). A test under `qemu-aarch64` or on an aarch64 builder is in the backlog.
   - The packages: deb with `dpkg-deb` (nfpm has no file `shlibs`): `Multi-Arch: same`, `shlibs`, the trigger
     `activate-noawait ldconfig`, `Depends: libc6 (>= 2.34)`. rpm with nfpm: `Provides` of the soname and of its
     version node, `Requires: libc.so.6(GLIBC_2.34)(64bit)`, `ldconfig` after the installation and the removal. The
