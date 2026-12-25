@@ -528,7 +528,7 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 | Attacker | Result |
 |----------|--------|
 | A3 (a user with a device) | as plan 64 §10: the certificate of the tunnel confirms the entry |
-| A6 (one false server node) | as plan 64 §10: the table only removes rights; it can issue a statement only with the voter-signed entitlement of the proxy (§5) |
+| A6 (one false server node) | as plan 64 §10: the table only removes rights; at a renewal it can issue a statement only with the voter-signed entitlement of the proxy (§5). At an enrollment at this node, it can take the token of the proxy and get the certificate and the statement for its own keys (the accepted limit of plan 56 §5.5; S-522 of SR-2026-12-25) |
 | A11 (a compromised cluster) | can not turn the identity on (§4); a pod without the key of the proxy can not sign; a pod that is not on the path can not use a header again (`src`, the time); a node or a pod on the path can change the stream after the header; a person who can make a pod of the proxy signs each identity for its publication |
 | a compromised container in the backend pod | can take the connections of the sidecar when it mounts the volume; the pod example has only two mounts |
 | a compromised backend replica | gets headers and can not use them at another backend (`src`) |

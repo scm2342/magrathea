@@ -153,10 +153,14 @@ of plan 30, or the limits of the documentation).
 - **Release 0.52 (plan 64 §10):** the table of the callers of a service can only remove rights: one node can not add
   a group or change the login or the device of a caller (the certificate of the tunnel confirms each entry). It can
   delay the close after a change, as a change of the firewall.
-- **Release 0.54 (plan 66 §5, §12):** the same for the table of a Kubernetes proxy. One node can issue the statement
-  `serviceid-key` of a proxy only with the entitlement of the proxy that the voters signed (the signer checks the
-  Nebula key, the signing key and the field `service`); a backend accepts a statement only of a node of the newest
-  manifest of the chain from its pin.
+- **Release 0.54 (plan 66 §5, §12):** the same for the table of a Kubernetes proxy. At a renewal, one node can issue
+  the statement `serviceid-key` of a proxy only with the entitlement of the proxy that the voters signed (the signer
+  checks the Nebula key, the signing key and the field `service`); a backend accepts a statement only of a node of
+  the newest manifest of the chain from its pin. Stays (S-522 of SR-2026-12-25, the accepted limit of plan 56 §5.5):
+  at an enrollment (the kind `k8s-proxy`) the entitlement of the publication has no key; the signer binds the
+  ServiceAccount token to the keys of its first use at this signer. A server process that gets the token of a proxy
+  that enrolls at its node can get the certificate and the statement for its own keys, and with them sign each
+  identity for the backend of that publication (when it reaches the backend with the signed source address).
 
 ### A7 – A local attacker on a device
 
@@ -272,23 +276,24 @@ of plan 30, or the limits of the documentation).
   in the scope of the namespace of the route (not more); the operator trusts the labels of a gateway Service only in a
   namespace of the kind `controller`. Stays: each person who can write a Service in that namespace gets the scope of
   each namespace with an entry of the kind `services` (the documentation: give this right only to the controller).
-- **The identity of the caller (release 0.54, plan 66 §5, §12, ADR-0097):** A11 can not turn the identity on: only
-  an admin sets the field `identity` of a namespace entry (critical), and the annotation alone does nothing. A pod
-  without the signing key of the proxy can not sign a header; a pod that is not on the path can not use a header
-  again (the signed source address and port, the time of 30 seconds). The signer issues the statement `serviceid-key`
-  of a signing key only for the keys of the entitlement that the voters signed: at the enrollment, the ServiceAccount
+- **The identity of the caller (release 0.54, plan 66 §5, §12, ADR-0097):** A11 can not turn the identity on: only an
+  admin sets the field `identity` of a namespace entry (critical), and the annotation alone does nothing. A pod without
+  the signing key of the proxy can not sign a header; a pod that is not on the path can not use a header again (the
+  signed source address and port, the time of 30 seconds). At a renewal, the signer issues the statement `serviceid-key`
+  of a signing key only for the keys of the entitlement that the voters signed; at the enrollment, the ServiceAccount
   token is bound to the Nebula key and the signing key (the statement of the token and the certificate have the same
-  binding), so a stolen token of a proxy does not give a statement for another signing key. The operator writes the
+  binding), so a token that the signer already used does not give a statement for another signing key (only at that
+  signer, and until its restart: the record of the used tokens is in memory; refer to A6). The operator writes the
   ConfigMap `magrathea-identity`, and for this it has the right `create` on all ConfigMaps of its namespaces (Kubernetes
   can not limit `create` to a name); its other rights (`get`, `patch`, `update`) are only on that name. A person with
   the rights of the operator can write a false chain into it: the ConfigMap has only the chain, and the pin and the
-  field `service` are literal in the pod template (S-520), so the result is a refusal or an older chain. A pod
-  template that takes the pin from an object that another person can write gives the identity to that person.
-  Stays: a person who can make a pod of the proxy (its ServiceAccount) signs each identity for its publication; a node
-  or a pod on the path between the proxy and the backend can change the stream after the header (the documentation
-  requires a CNI with a check of the source address, `NET_RAW` dropped, and a NetworkPolicy); a statement stays valid
-  until the end of its certificate (1 day by default) after an unpublish or a key rotation; the cluster learns the
-  logins and devices of the audience.
+  field `service` are literal in the pod template (S-520), so the result is a refusal or an older chain. A pod template
+  that takes the pin from an object that another person can write gives the identity to that person. Stays: a person who
+  can make a pod of the proxy (its ServiceAccount) signs each identity for its publication; a node or a pod on the path
+  between the proxy and the backend can change the stream after the header (the documentation requires a CNI with a
+  check of the source address, `NET_RAW` dropped, and a NetworkPolicy); a statement stays valid until the end of its
+  certificate (1 day by default) after an unpublish or a key rotation; the cluster learns the logins and devices of the
+  audience.
 
 ## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
 
