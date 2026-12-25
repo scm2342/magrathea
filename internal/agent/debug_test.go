@@ -93,7 +93,9 @@ func TestLocalTunnels(t *testing.T) {
 	node.Cert.Details.Name = "nod_1"
 	nas := nebulactl.Tunnel{VpnAddrs: []string{"10.87.0.9"}, RelaysToMe: []string{"10.87.0.1"}}
 	out := LocalTunnels([]nebulactl.Tunnel{node, nas}, map[string]string{"nod_1": "n1"})
-	if out[0].GetName() != "n1" || out[0].GetPath() != "direct" || out[0].GetUnderlayAddress() != "192.0.2.1:4242" || out[0].GetRelayedPeers() != 1 {
+	if out[0].GetName() != "n1" || out[0].GetPath() != "direct" || out[0].GetUnderlayAddress() != "192.0.2.1:4242" || out[0].GetRelayedPeers() != 0 {
+		// A device is never a relay: the relay entries of Nebula on its tunnel to the node are old (the bug report of
+		// 2026-12-25), so the device does not count them.
 		t.Errorf("the node: %v", out[0])
 	}
 	if out[1].GetPath() != "relay" || len(out[1].GetRelays()) != 1 || out[1].GetRelays()[0] != "n1" || out[1].GetUnderlayAddress() != "" {

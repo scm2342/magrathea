@@ -233,8 +233,10 @@ func LocalTunnels(tunnels []nebulactl.Tunnel, nodes map[string]string) []*localv
 		if nodes[name] != "" {
 			name = nodes[name] // a server node: its name, not its ID
 		}
+		// No RelayedPeers: a device is never a relay (only server nodes are), so the relay entries of Nebula on a
+		// tunnel of a device (RelaysThroughMe) are old ones that Nebula did not remove (the bug report of 2026-12-25).
 		lt := &localv1.LocalTunnel{Name: name, OverlayAddresses: t.VpnAddrs, Path: t.Path(),
-			RelayedPeers: uint32(len(t.RelaysThroughMe)), ServerNode: nodes[t.Name()] != ""}
+			ServerNode: nodes[t.Name()] != ""}
 		if t.Direct() {
 			ap, _ := netip.ParseAddrPort(t.CurrentRemote)
 			lt.UnderlayAddress = ap.String()

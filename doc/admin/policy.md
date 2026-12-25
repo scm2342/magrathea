@@ -127,6 +127,8 @@ paths as a graph: the server nodes in the center, the hosts on a ring (by group,
   that it relays.
 - A grey line is stale. A thin line is only the report of a device.
 - Each pair is one line. When a server node and a device report a pair, the line shows the report of the node.
+  Exception: Nebula keeps the relay entry of a pair after the two hosts made a direct tunnel. When a device of the
+  pair reported a direct tunnel at that time, the list and the graph do not show this relay entry of the server node.
 - A click on a host shows only its paths. The form above the drawing also has the filters by host and by group.
 - Above 60 hosts, the page asks for a filter. The list of the paths is below the drawing.
 

@@ -428,7 +428,7 @@ message LocalTunnel {
   // The path (release 0.25, plan 34): direct, relay (through the relays), or none (no path yet).
   string path = 4;
   repeated string relays = 5; // the names of the relays (else their overlay addresses)
-  uint32 relayed_peers = 6; // the number of peers that use this host as a relay to this peer
+  uint32 relayed_peers = 6; // not set: a device is never a relay (release 0.55; the old entries of Nebula only)
   bool server_node = 7; // release 0.29 (plan 37): the peer is a server node of the network
 }
 

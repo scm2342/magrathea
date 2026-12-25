@@ -580,9 +580,6 @@ func peerTable(out io.Writer, ts []*localv1.LocalTunnel) {
 		if t.GetUnderlayAddress() != "" {
 			path += " (" + t.GetUnderlayAddress() + ")"
 		}
-		if n := t.GetRelayedPeers(); n > 0 {
-			path += fmt.Sprintf(", relay for %d peers", n)
-		}
 		tb.row(t.GetName(), strings.Join(t.GetOverlayAddresses(), ","), path)
 	}
 }

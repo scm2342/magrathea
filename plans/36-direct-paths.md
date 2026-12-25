@@ -56,6 +56,15 @@ the NixOS firewall of the three hosts.
   the new agent flag `-listen-port` and rules for iptables and nftables. The hint needs the new field `same_lan` of
   the live paths (state migration 55, after the gate). The relay data of a direct tunnel is not reported any more
   (the bug report of 2026-12-02: a direct path with a relay stopped all live paths).
+- **Done (2026-12-26, release 0.55; the bug report of 2026-12-25):** Nebula keeps a relay entry
+  (`RelaysThroughMe`) on the server node after the two peers made a direct tunnel, and the control API gives only
+  the addresses, not the use. So the server node reported old relays as "should be direct" (red in the graph). No
+  patch of Nebula: `ListPaths` hides such a relay row of a node when the newest device row of the pair at or before
+  it is direct and not older than `fsm.PathStale` (a device reports a change at once, so a real relay after a
+  direct tunnel has a newer device row; the history stays). The device report is not verified; this is acceptable
+  because the live paths are only information (no decision of the cluster uses them). A device is never a relay:
+  the agent does not count its old relay entries (`relayed_peers` is not set; `status -peers` does not show "relay
+  for 1 peers"). Tests: `TestHideStaleRelays`, `TestLocalTunnels`.
 
 ## 3a. Close a tunnel (question 251)
 

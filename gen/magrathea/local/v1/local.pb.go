@@ -3274,7 +3274,7 @@ type LocalTunnel struct {
 	// The path (release 0.25, plan 34): direct, relay (through the relays), or none (no path yet).
 	Path          string   `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
 	Relays        []string `protobuf:"bytes,5,rep,name=relays,proto3" json:"relays,omitempty"`                                  // the names of the relays (else their overlay addresses)
-	RelayedPeers  uint32   `protobuf:"varint,6,opt,name=relayed_peers,json=relayedPeers,proto3" json:"relayed_peers,omitempty"` // the number of peers that use this host as a relay to this peer
+	RelayedPeers  uint32   `protobuf:"varint,6,opt,name=relayed_peers,json=relayedPeers,proto3" json:"relayed_peers,omitempty"` // not set: a device is never a relay (release 0.55; the old entries of Nebula only)
 	ServerNode    bool     `protobuf:"varint,7,opt,name=server_node,json=serverNode,proto3" json:"server_node,omitempty"`       // release 0.29 (plan 37): the peer is a server node of the network
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

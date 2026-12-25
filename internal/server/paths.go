@@ -319,14 +319,9 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 	if err != nil {
 		return nil, err
 	}
-	type row struct {
-		from, to, source, kind, relay, reporter string
-		seen                                    int64
-		sameLAN                                 bool
-	}
-	var list []row
+	var list []pathRow
 	for rows.Next() {
-		var r row
+		var r pathRow
 		if err := rows.Scan(&r.from, &r.to, &r.source, &r.seen, &r.kind, &r.relay, &r.reporter, &r.sameLAN); err != nil {
 			rows.Close()
 			return nil, err
@@ -338,7 +333,7 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 		return nil, err
 	}
 	now := s.cfg.Now().UnixMilli()
-	for _, r := range list {
+	for _, r := range hideStaleRelays(list) {
 		p := &apiv1.LivePath{From: name(r.from), To: name(r.to), Kind: r.kind, SeenMs: r.seen, Source: r.source,
 			Reporter: name(r.reporter), Stale: now-r.seen > fsm.PathStale.Milliseconds(), ShouldBeDirect: r.sameLAN}
 		if r.relay != "" {
@@ -350,6 +345,52 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 		return strings.Compare(a.GetFrom()+"\x00"+a.GetTo(), b.GetFrom()+"\x00"+b.GetTo())
 	})
 	return connect.NewResponse(resp), nil
+}
+
+// pathRow is a row of host_paths.
+type pathRow struct {
+	from, to, source, kind, relay, reporter string
+	seen                                    int64
+	sameLAN                                 bool
+}
+
+// hideStaleRelays removes the relay rows that a server node made from the relay entries of Nebula (RelaysThroughMe:
+// from is not the reporter) when a device of the pair reported a direct tunnel at that time: the newest device row
+// of the pair (one of the two directions) at or before the relay row is direct and not older than fsm.PathStale.
+// Nebula keeps a relay entry after the two peers made a direct tunnel, and the node can not see if it carries traffic
+// (the bug report of 2026-12-25). A device reports a change at once, so a real relay after a direct tunnel has a newer
+// device row. The pairs without device reports keep their relay rows. The order of the rows stays.
+func hideStaleRelays(rows []pathRow) []pathRow {
+	type pair struct{ a, b string }
+	key := func(r pathRow) pair {
+		if r.from < r.to {
+			return pair{r.from, r.to}
+		}
+		return pair{r.to, r.from}
+	}
+	devices := map[pair][]pathRow{}
+	for _, r := range rows {
+		if r.source == "device" {
+			devices[key(r)] = append(devices[key(r)], r)
+		}
+	}
+	stale := fsm.PathStale.Milliseconds()
+	out := rows[:0:0]
+	for _, r := range rows {
+		if r.source == "node" && r.kind == "relay" && r.from != r.reporter && r.to != r.reporter {
+			var last *pathRow
+			for i, d := range devices[key(r)] {
+				if d.seen <= r.seen && (last == nil || d.seen > last.seen) {
+					last = &devices[key(r)][i]
+				}
+			}
+			if last != nil && last.kind == "direct" && r.seen-last.seen <= stale {
+				continue
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // SameLAN reports whether two underlay addresses are in the same network (release 0.28, plan 36): the same address

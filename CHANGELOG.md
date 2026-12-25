@@ -10,6 +10,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - Fix: the web GUI (Advanced, and "Set the limits" of a device, a user or a profile) refused its own values of the
   idle and confirmation limits ("30 days"); a change of one limit failed. The limits now also accept "30 days" and
   "2 days 3 h" in the CLI and MCP.
+- Fix: the live paths showed a pair as "via <server node> (should be direct)" after the pair made a direct tunnel
+  (Nebula keeps the relay entry). When a device of the pair reports a direct tunnel, the list and the graph do not
+  show the old relay. A device does not show "relay for 1 peers" in `status -peers` any more.
 
 ## 0.54.0
 
