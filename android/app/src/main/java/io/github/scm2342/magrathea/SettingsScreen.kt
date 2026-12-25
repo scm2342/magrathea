@@ -83,8 +83,8 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Advanced mode") },
-            text = { Text("The advanced settings can break the connection of this device. Change them only when your " +
-                "admin tells you to.") },
+            text = { ScrollText("The advanced settings can break the connection of this device. Change them only " +
+                "when your admin tells you to.") },
             confirmButton = { TextButton(onClick = { confirm = false; run { app.core.setAdvanced(true, true) } }) { Text("Turn on") } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
@@ -93,8 +93,8 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Remove all my changes") },
-            text = { Text("Each setting that you changed gets the value of your admin (or the default) again. The " +
-                "advanced mode does not change.") },
+            text = { ScrollText("Each setting that you changed gets the value of your admin (or the default) again. " +
+                "The advanced mode does not change.") },
             confirmButton = {
                 TextButton(onClick = { confirmReset = false; run { app.core.setOverride("", "", true) } }) { Text("Remove") }
             },
@@ -161,14 +161,14 @@ private fun SettingCard(st: JSONObject, advanced: Boolean, saved: String?, faile
                     // A setting with a fixed set of values: a choice, not a text field (no typing errors).
                     ChoiceField(key, text, choices) { text = it }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow {
                     OutlinedButton(onClick = { set(encode(text, value)) }) { Text("Save") }
                     if (st.optString("override").isNotEmpty()) {
                         OutlinedButton(onClick = { set("") }) { Text("Reset") }
                     }
                 }
                 failed?.let { ErrorText(it) }
-                saved?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                saved?.let { NoticeText(it, color = MaterialTheme.colorScheme.primary) }
             }
         }
     }

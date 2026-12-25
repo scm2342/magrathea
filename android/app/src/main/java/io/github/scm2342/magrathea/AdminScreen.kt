@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SegmentedButton
@@ -24,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,14 +76,31 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
     var part by rememberSaveable { mutableStateOf("devices") }
     // Release 0.27: a login on a device of another user can only read (the node says why; it refuses the changes).
     var readOnly by remember { mutableStateOf("") }
+    // ANDROID-21: the QR code of a token shows only one time: "Close" asks first.
+    var confirmClose by remember { mutableStateOf(false) }
+    fun close() {
+        if (result?.optString("join_text")?.isNotEmpty() == true) {
+            confirmClose = true
+        } else {
+            result = null
+            reload++
+        }
+    }
     BackHandler(enabled = review != null || result != null) {
         review = null
         password = ""
         code = ""
-        if (result != null) {
-            result = null
-            reload++
-        }
+        if (result != null) close()
+    }
+    if (confirmClose) {
+        AlertDialog(
+            onDismissRequest = { confirmClose = false },
+            title = { Text("Close the QR code?") },
+            text = { ScrollText("The QR code and the text of the token do not show again. Without them, the token " +
+                "is lost: make a new one for the new device.") },
+            confirmButton = { TextButton(onClick = { confirmClose = false; result = null; reload++ }) { Text("Close") } },
+            dismissButton = { TextButton(onClick = { confirmClose = false }) { Text("Cancel") } },
+        )
     }
     LaunchedEffect(reload) {
         withContext(Dispatchers.IO) {
@@ -123,7 +144,7 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
                         Text("Scan it on the new device (the app: \"Scan QR code\"). Or enter this text on the new device:")
                         Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(onClick = { result = null; reload++ }) { Text("Close") }
+                    OutlinedButton(onClick = { close() }) { Text("Close") }
                 }
             }
             return@Column
@@ -142,10 +163,9 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
                         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                        OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("TOTP code") },
-                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                        CodeField(code) { code = it } // ANDROID-21: 6 digits, as in Account
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WrapRow {
                         Button(enabled = !busy && (!stepUp || (password.isNotEmpty() && code.isNotEmpty())), onClick = {
                             val p = password
                             val c = code
@@ -219,7 +239,7 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
                             Button(enabled = !busy && readOnly.isEmpty(), onClick = {
                                 openReview("Confirm the device") { app.core.reviewConfirmDevice(d.optString("id"), d.optString("name")) }
                             }) { Text("Confirm …") }
-                        } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        } else WrapRow {
                             Button(enabled = !busy && readOnly.isEmpty(), onClick = {
                                 openReview(if (restricted) "Promote" else "Approve") {
                                     app.core.reviewDevice(d.optString("id"), d.optString("name"), true, d.optString("verification_code"))
@@ -249,7 +269,7 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
                         p.list("operations").forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                         p.list("lines").forEach { Text(it.trim(), style = MaterialTheme.typography.bodySmall) }
                         if (p.optBoolean("waits")) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WrapRow {
                                 Button(enabled = !busy && readOnly.isEmpty(), onClick = { openReview("Approve") { app.core.reviewDecision(p.optString("id"), true) } }) {
                                     Text("Approve …")
                                 }
@@ -272,17 +292,18 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
     }
 }
 
-/** A QR code of the text (error correction M). */
+/**
+ * A QR code of the text (error correction M). One pixel for each module (ANDROID-04: no setPixel for each pixel of a
+ * large bitmap); the image scales it without a filter. ANDROID-16: the size follows the width of the screen, at most
+ * 320 dp, so that a narrow screen or a large display size does not cut the code.
+ */
 @Composable
 fun QrImage(text: String) {
     val bitmap = remember(text) {
         val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 4))
-        val scale = 8
-        val b = Bitmap.createBitmap(m.width * scale, m.height * scale, Bitmap.Config.ARGB_8888)
-        for (y in 0 until m.height * scale) for (x in 0 until m.width * scale) {
-            b.setPixel(x, y, if (m.get(x / scale, y / scale)) Color.BLACK else Color.WHITE)
-        }
-        b.asImageBitmap()
+        val pixels = IntArray(m.width * m.height) { i -> if (m.get(i % m.width, i / m.width)) Color.BLACK else Color.WHITE }
+        Bitmap.createBitmap(pixels, m.width, m.height, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
-    Image(bitmap, contentDescription = "QR code of the join text", Modifier.size(280.dp))
+    Image(bitmap, contentDescription = "QR code of the join text",
+        Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f), filterQuality = FilterQuality.None)
 }

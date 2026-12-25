@@ -82,7 +82,9 @@ fun ForgetScreen(app: MagratheaApp, model: AppModel, onBack: () -> Unit) {
             onDismissRequest = { offer = null },
             title = { Text("The revocation was not sent") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // ANDROID-16: the text scrolls, so that "Copy the text" and the buttons stay on the screen with a large
+                // font.
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(res.optString("error"))
                     Text("Delete the network on this phone only? The device stays in the network until an admin " +
                         "revokes it. Give this text to an admin of the network. It stays valid: whoever sends it " +

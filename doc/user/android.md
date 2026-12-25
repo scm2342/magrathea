@@ -28,7 +28,9 @@ below), and the web GUI with all other admin functions ("Web GUI" below). It nee
    or from your admin (`magrathea admin token create -user alice -out phone.mgjoin`).
 2. In the app, use one of these, then "Continue":
    - "Scan QR code": the QR code of an invitation (the `MGJ1:` text, a join link, or the invitation of the web site of
-     your organization, `https://<edge>/n/<network>/j`). The app says when a code is not an invitation.
+     your organization, `https://<edge>/n/<network>/j`). The app says when a code is not an invitation. When you
+     refuse the camera, the scanner has "Allow the camera" and "Open the app settings" (Android does not ask again
+     after the second refusal).
    - "Open join file", for example from a share of the file.
    - Type the `MGJ1:` text, a join link, or the domain of your organization (`example.org`, or `example.org/prod`).
 
@@ -46,6 +48,9 @@ below), and the web GUI with all other admin functions ("Web GUI" below). It nee
 3. "Continue", then "Connect" on the tab "Home". Android asks for the VPN permission once. The phone then has the
    overlay addresses, the routes of its policy and the names of the zone.
 
+A phone is in one network. When you share or open an invitation on a phone that has a network, the app says so: use
+"Forget network" first to join another network.
+
 ## The screens
 
 The app has a bar with tabs at the bottom:
@@ -53,7 +58,8 @@ The app has a bar with tabs at the bottom:
 - **Home**: the status card with the connection switch ("Connected", "Connecting" or "Not connected"), the number of
   peers with a direct path and through a relay ("3 direct", "via n1: 1"), and the exit node in use. Below: the hints
   (update necessary, routes and the local network, documents, debug session, confirm this device, kill switch), the
-  exit node, and "Connect" or "Disconnect".
+  exit node, and "Connect" or "Disconnect". The hints with a place have a button to it: "Open Documents", "Open
+  Debug mode", "Log in" (Account) and "VPN settings".
   - "Disconnect" is the switch of the user ([Daily use](daily-use.md#connect-and-disconnect)). The app sends one last
     report, and your admin sees the device as "disconnected by the user".
   - When your network keeps the device always on (the setting `connection.user_disconnect`), the app shows "Always on"
@@ -79,7 +85,9 @@ The app has a bar with tabs at the bottom:
 The app uses the colors of the wallpaper (Android 12 and later; else a teal scheme), light or dark as the system. Each
 status has an icon and a text, not only a color. Each control has a touch area of 48dp or more. TalkBack reads the
 status card as one switch ("VPN", "Connected"), each peer as one item with its path, and the verification code and the
-fingerprint character by character.
+fingerprint character by character. TalkBack also reads an error and a change of the connection state when they
+show. With a large font or a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the QR code
+becomes smaller.
 
 ## Use
 
@@ -113,7 +121,8 @@ fingerprint character by character.
     this phone".
   - When a document waits, the tab "Home" shows the card "Documents". Refer to [Documents](documents.md).
 - **Debug mode** (the tab "Settings", "Debug mode"): turn it on for 1, 4 or 24 hours with the scopes (and, if you
-  want, the queries of MCP sessions), or off. It needs the connection. The screen shows the newest queries.
+  want, the queries of MCP sessions), or off. It needs the connection. The screen shows the newest queries. When your
+  client settings always permit MCP sessions, the box of MCP sessions is checked and fixed, and the screen says so.
   - "Grants of this phone", "Show the grants of this phone": read the grants of your network for this phone (the debug
     grant, the reporting grant, the carrier grant and the locked settings), and accept or withdraw each (with the lock
     of the phone).
@@ -136,7 +145,8 @@ fingerprint character by character.
   new release of the app before that date, else the phone gets no new certificate after it
   ([Daily use](daily-use.md#the-status-of-your-device)).
 - **Account** (the tab "Settings"): the first credentials of the user (password, TOTP and the recovery codes), the
-  login, the logout. The phone needs a login for the credentials and the admin functions.
+  login, the logout. The phone needs a login for the credentials and the admin functions. The setup asks for the new
+  password two times (12 characters or more).
   - A user with an account at an IdP has "Log in with <IdP>": the login page opens in a Custom Tab of the browser, and
     the IdP sends it back to the app.
   - With `oidc.local_credentials refused`, the network accepts no password and TOTP of Magrathea for the users of an
@@ -149,7 +159,7 @@ fingerprint character by character.
   - "Changes" lists the proposed change sets with their risk: approve or reject a proposal (your own proposal shows
     "Your proposal").
   - "Add a device", below the lists, makes a token for one new device of yours, valid 24 hours, and shows its QR code
-    and its text. A user without the Admin tab finds it in the tab "Settings".
+    and its text. They show one time: "Close" asks first. A user without the Admin tab finds it in the tab "Settings".
   - Each change shows the review of the server node first. The button of the review has the name of the action (for
     example "Approve"). Risk medium and higher needs your password and the TOTP code (a step-up).
   - The other admin functions (for example the policy) are in the web GUI (also in the app, below), the TUI and the
@@ -166,7 +176,8 @@ fingerprint character by character.
     "approve it in the web GUI on a computer".
   - No page "This device": the tabs Home, Network and Settings have its functions.
   - A download (a join file, a backup, the files of an unmanaged device) opens the file picker of Android: you select
-    the place. A join file is a secret of the value of a token.
+    the place. Then the app says "Saved" or why the file was not saved. A join file is a secret of the value of a
+    token.
   - No upload: a file field (for example the CA certificate of an announcement on the page Documents) does nothing.
     Add the file in the web GUI on a computer, or with `magrathea admin document put -attach`
     ([Documents](../admin/consent.md#a-ca-certificate-for-the-web-sites)).
@@ -188,6 +199,9 @@ fingerprint character by character.
   node. Without `dns.servers`, the names can fail while an exit node is in use (tested on a phone): ask the admin to
   set `dns.servers` ([Routing](../admin/routing.md#exit-nodes)).
 - The signing key of the device is in the Android Keystore.
+- The screens read the status of the core and the user (a call to a server node, each minute) only while the app is
+  on the screen. When no server node answers, the app tries again after 2 seconds, then less often, at most after 1
+  minute.
 - The agent of the app runs only while the VPN is on, and renews the certificates then.
   - When the VPN was off for longer than the lifetime of the operational certificate (about 1.4 days with an outage
     budget of 24 hours), "Connect" first renews it through the endpoints of the server nodes (at most 15 seconds).
@@ -197,7 +211,7 @@ fingerprint character by character.
 - "Reconnect" in the tab Network closes the tunnel to the selected peer, and the next packet builds it again (for
   example to leave a relay when a direct path is possible;
   [Daily use](daily-use.md#reconnect-a-tunnel-magrathea-tunnel-close)). Disconnect and Connect close all tunnels.
-- The card "Confirm this device" on Home asks you to log in (the tab Settings, Account) after a long time without use
+- The card "Confirm this device" on Home asks you to log in ("Log in" opens Account) after a long time without use
   or at the latest every 180 days ([Daily use](daily-use.md#the-status-of-your-device)).
 
 ## Tested

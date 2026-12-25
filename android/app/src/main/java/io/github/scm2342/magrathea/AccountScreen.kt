@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +41,9 @@ import java.text.DateFormat
 import java.util.Date
 
 /** The user of this device (plans/13): the first credentials, the login (password and TOTP, or the IdP), the logout. */
+/** The minimum length of a new password in bytes (internal/credential MinPassword). */
+private const val MIN_PASSWORD = 12
+
 @Composable
 fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {}, onBack: () -> Unit) {
     SecureScreen() // question 337: the TOTP secret and the recovery codes
@@ -52,6 +54,7 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
     var password by remember { mutableStateOf("") }
+    var password2 by remember { mutableStateOf("") } // ANDROID-08: the new password again
     var code by remember { mutableStateOf("") }
     var recovery by remember { mutableStateOf(false) }
     // ANDROID-01: the TOTP secret and the recovery codes are in the model: a rotation does not lose them.
@@ -65,6 +68,7 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
                 withContext(Dispatchers.IO) { op() }
                 error = null
                 password = ""
+                password2 = ""
                 code = ""
             } catch (e: Exception) {
                 error = e.message
@@ -156,10 +160,22 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
                     }) { Text("Open the authenticator app") }
                     Text("Or type the secret:")
                     Text(t.optString("secret").chunked(4).joinToString(" "), fontFamily = FontFamily.Monospace)
-                    Text("2. A new password (12 characters or more) and the code of the app:")
-                    passwordField("New password")
+                    Text("2. A new password and the code of the app:")
+                    // ANDROID-08: two fields, as the web GUI: a typing error does not set a password that you do not
+                    // know. The rule shows below the field, and the app checks it before the call.
+                    val short = password.isNotEmpty() && password.encodeToByteArray().size < MIN_PASSWORD
+                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("New password") },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(), isError = short,
+                        supportingText = { Text("$MIN_PASSWORD characters or more") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    val differ = password2.isNotEmpty() && password2 != password
+                    OutlinedTextField(password2, { password2 = it }, Modifier.fillMaxWidth(),
+                        label = { Text("The new password again") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), isError = differ,
+                        supportingText = { Text(if (differ) "The two passwords are not the same." else "Type the same password again.") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                     CodeField(code) { code = it }
-                    Button(enabled = !busy && password.isNotEmpty() && code.isNotEmpty(), onClick = {
+                    Button(enabled = !busy && !short && password.isNotEmpty() && password2 == password && code.isNotEmpty(), onClick = {
                         val p = password
                         val c = code
                         run {
@@ -177,7 +193,7 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
                 } else {
                     CodeField(code) { code = it }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WrapRow {
                     Button(enabled = !busy && password.isNotEmpty() && code.isNotEmpty(), onClick = {
                         val p = password
                         val c = code
@@ -200,10 +216,4 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
             }
         }
     }
-}
-
-@Composable
-private fun CodeField(code: String, onChange: (String) -> Unit) {
-    OutlinedTextField(code, { v -> onChange(v.filter { it.isDigit() }.take(6)) }, Modifier.fillMaxWidth(), label = { Text("TOTP code") },
-        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
 }

@@ -47,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import io.github.scm2342.magrathea.mobile.Mobile
 import java.text.DateFormat
 import java.util.Date
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,6 +63,7 @@ import org.json.JSONObject
 fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () -> Unit) {
     val scope = rememberCoroutineScope()
     var debug by remember { mutableStateOf<JSONObject?>(null) }
+    var readError by remember { mutableStateOf<String?>(null) } // ANDROID-18: the read failed
     var error by remember { mutableStateOf<String?>(null) }
     var hours by remember { mutableStateOf(4) }
     var mcp by remember { mutableStateOf(false) }
@@ -73,12 +78,25 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
         "metrics" to "Metrics of the agent",
     )
     val chosen = remember { mutableStateMapOf<String, Boolean>().apply { scopes.forEach { put(it, true) } } }
+    // ANDROID-02: the poll runs only while the app is on the screen; after an error the interval doubles, up to 1
+    // minute.
+    val lifecycle = (LocalContext.current as LifecycleOwner).lifecycle
     LaunchedEffect(tick) {
-        while (true) {
-            withContext(Dispatchers.IO) {
-                debug = try { JSONObject(app.core.debug()) } catch (e: Exception) { null }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var wait = 5_000L
+            while (true) {
+                try {
+                    debug = JSONObject(withContext(Dispatchers.IO) { app.core.debug() })
+                    readError = null
+                    wait = 5_000L
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    readError = e.message
+                    wait = minOf(wait * 2, 60_000L)
+                }
+                delay(wait)
             }
-            delay(5000)
         }
     }
     fun run(f: () -> Unit) = scope.launch {
@@ -90,7 +108,15 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
         }
         onChange()
     }
-    val d = debug ?: return
+    val d = debug
+    if (d == null) {
+        // ANDROID-18: the section says why it has no content.
+        readError?.let { e ->
+            Section("Debug mode") { ErrorText("The app can not read the debug mode: $e") }
+        }
+        GrantSection(app, running, onChange)
+        return
+    }
     Section("Debug mode") {
         val until = d.optString("untilMs").toLongOrNull() ?: 0L
         val server = d.optString("serverUntilMs").toLongOrNull() ?: 0L
@@ -117,7 +143,8 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
                 style = MaterialTheme.typography.bodySmall)
             // S-190: the withdrawal of the grant of this phone, without the list of a node.
             val context = LocalContext.current
-            OutlinedButton(onClick = {
+            // ANDROID-18: as the other controls, only with the connection (the server nodes record the withdrawal).
+            OutlinedButton(enabled = running, onClick = {
                 unlock(context, "Debug grant", "Unlock to withdraw the debug grant",
                     { run { app.core.setGrant(it.optString("documentId"), "", false) } }, { error = it })
             }) { Text("Withdraw the grant") }
@@ -152,10 +179,15 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
                         Text(scopeLabels[sc] ?: sc, Modifier.padding(start = 8.dp))
                     }
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = mcp, role = Role.Checkbox,
-                    onClick = { mcp = !mcp }), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = mcp || d.optBoolean("mcpAlways"), onCheckedChange = null)
+                // ANDROID-18: with the setting of MCP sessions always on, the box is checked and fixed, with the reason.
+                val mcpAlways = d.optBoolean("mcpAlways")
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = mcp || mcpAlways, enabled = !mcpAlways,
+                    role = Role.Checkbox, onClick = { mcp = !mcp }), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = mcp || mcpAlways, onCheckedChange = null, enabled = !mcpAlways)
                     Text("Also the queries of MCP sessions (an AI tool)", Modifier.padding(start = 8.dp))
+                }
+                if (mcpAlways) {
+                    Text("Your settings always permit MCP sessions.", style = MaterialTheme.typography.bodySmall)
                 }
                 Button(enabled = running && chosen.values.any { it }, onClick = {
                     val list = scopes.filter { chosen[it] == true }.joinToString(",")
@@ -170,7 +202,7 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
             Text("${fmt.format(Date(q.optString("timeMs").toLongOrNull() ?: 0))}  ${q.optString("scope")}  $who",
                 style = MaterialTheme.typography.bodySmall)
         }
-        if (!running) Text("Connect to change the debug mode.", style = MaterialTheme.typography.bodySmall)
+        if (!running) Text("Connect to change the debug mode or the grant.", style = MaterialTheme.typography.bodySmall)
         error?.let { ErrorText(it) }
     }
     GrantSection(app, running, onChange)

@@ -13,9 +13,8 @@ class MagratheaApp : Application() {
     lateinit var core: Core
         private set
 
-    /** The running VpnService, or null. */
-    @Volatile
-    var vpn: MagratheaVpnService? = null
+    /** The running VpnService, or null. A state of Compose: the screens show a start or a stop at once. */
+    var vpn by mutableStateOf<MagratheaVpnService?>(null)
 
     /**
      * Release 0.34: Android started the VPN ("Always-on VPN"), but this phone has not joined a network. With "Block

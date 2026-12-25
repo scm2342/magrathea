@@ -88,7 +88,7 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
         val doc = open
         ScreenHeader(doc?.optString("title") ?: "Documents", if (doc != null) ({ open = null }) else onBack)
         error?.let { ErrorText(it) }
-        notice?.let { Text(it) }
+        notice?.let { NoticeText(it) }
         if (doc != null) {
             // The hash of the shown version goes with the acceptance: a later version is not accepted by mistake.
             val hashHex = android.util.Base64.decode(doc.optString("hash"), android.util.Base64.DEFAULT)
@@ -111,7 +111,7 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
                     AlertDialog(
                         onDismissRequest = { confirmWithdraw = false },
                         title = { Text("Withdraw \"${doc.optString("title")}\"?") },
-                        text = { Text(effect) },
+                        text = { ScrollText(effect) },
                         confirmButton = {
                             TextButton(onClick = {
                                 confirmWithdraw = false

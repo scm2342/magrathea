@@ -2,11 +2,8 @@ package io.github.scm2342.magrathea
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
@@ -20,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,7 +51,7 @@ fun NetworkTab(model: AppModel) {
         if (tunnels.isNotEmpty()) {
             val direct = tunnels.count { it.optString("path") == "direct" }
             val relayed = tunnels.count { it.optString("path") == "relay" }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WrapRow {
                 listOf("all" to "All ${tunnels.size}", "direct" to "Direct $direct", "relay" to "Relay $relayed").forEach { (k, label) ->
                     FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(label) })
                 }
@@ -80,7 +76,7 @@ fun NetworkTab(model: AppModel) {
                     OutlinedButton(onClick = { model.reconnect(t.list("overlayAddresses").firstOrNull() ?: t.optString("name")) }) {
                         Text("Reconnect")
                     }
-                    model.tunnelNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    model.tunnelNotice?.let { NoticeText(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
             if (shown.isNotEmpty()) {
@@ -91,7 +87,7 @@ fun NetworkTab(model: AppModel) {
         // Plan 65 step a: the new tunnels of this device and the time until each one carried traffic. The core gives
         // the text; the app shows the time in the time zone of the phone (Go has no local time zone on Android).
         s?.let { st ->
-            val lines = Mobile.connectLines(st.toString()).lines().filter { it.isNotEmpty() }
+            val lines = model.notices.connects
             val connects = st.optJSONArray("connects")
             if (lines.isNotEmpty() && connects != null) {
                 SectionCard("New tunnels") {
@@ -149,7 +145,8 @@ fun PathCard(device: String, t: JSONObject) {
         else -> "$device to $peer, no path yet"
     }
     SectionCard("Path to $peer", if (path == "relay") Icons.Relay else Icons.Direct) {
-        Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
+        // ANDROID-16: long names wrap to a new line.
+        WrapRow(Modifier.clearAndSetSemantics { contentDescription = spoken }, spacing = 0.dp) {
             Hop(device)
             if (path == "relay") {
                 relays.forEach { r -> Arrow(Icons.Relay); Hop(r) }
@@ -177,7 +174,5 @@ private fun Hop(name: String) {
 
 @Composable
 private fun Arrow(icon: ImageVector) {
-    Spacer(Modifier.width(6.dp))
-    Icon(icon, contentDescription = null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-    Spacer(Modifier.width(6.dp))
+    Icon(icon, contentDescription = null, Modifier.padding(horizontal = 6.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
 }

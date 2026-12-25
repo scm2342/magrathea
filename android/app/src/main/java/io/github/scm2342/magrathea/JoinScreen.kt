@@ -98,18 +98,25 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
             }
         }
     }
+    // ANDROID-04: the calls of the core off the main thread (they take the lock of the core).
     fun start(input: String) {
         error = null
         notices.clear()
         question = null
         result = null
-        try {
-            app.core.onboardStart(input, defaultName)
-            seen = 0L
-            started = true
-        } catch (e: Exception) {
-            error = e.message
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { app.core.onboardStart(input, defaultName) }
+                seen = 0L
+                started = true
+            } catch (e: Exception) {
+                error = e.message
+            }
         }
+    }
+    fun cancel() {
+        started = false
+        scope.launch { withContext(Dispatchers.IO) { app.core.onboardCancel() } }
     }
     // Question 276: an access request of an earlier start continues at once.
     LaunchedEffect(Unit) {
@@ -204,12 +211,12 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
                     }
                 }
             }
-            OutlinedButton(onClick = { app.core.onboardCancel(); started = false }) { Text("Cancel") }
+            OutlinedButton(onClick = { cancel() }) { Text("Cancel") }
             return@Column
         }
         if (started) {
             Text("…", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = { app.core.onboardCancel(); started = false }) { Text("Cancel") }
+            OutlinedButton(onClick = { cancel() }) { Text("Cancel") }
             return@Column
         }
         Text("Scan the QR code of your admin, open the join file, or enter the invitation or the domain of " +
@@ -219,7 +226,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
                 onCancel = { scanning = false })
             return@Column
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WrapRow {
             Button(onClick = { scanning = true }) { Text("Scan QR code") }
             OutlinedButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Open join file") }
         }

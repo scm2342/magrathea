@@ -27,6 +27,10 @@ class MagratheaVpnService : VpnService() {
     private val app get() = application as MagratheaApp
     @Volatile
     private var running = false
+    // The start of the VPN that the watcher thread of the debug sessions belongs to (ANDROID-02): a Disconnect and a
+    // Connect in less than 15 seconds do not leave two threads.
+    @Volatile
+    private var generation = 0
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var underlayThread: HandlerThread? = null
 
@@ -43,8 +47,9 @@ class MagratheaVpnService : VpnService() {
             return START_STICKY
         }
         if (intent?.action == ACTION_STOP) {
-            stopVpn()
-            stopSelf()
+            // ANDROID-04: not on the main thread: the stop waits for a start that runs (up to 15 s) and for the agent
+            // loop (up to 10 s).
+            stopAsync { stopSelf() }
             return START_NOT_STICKY
         }
         // Release 0.34: Android starts the VPN also before a join ("Always-on VPN", for example after "Clear storage":
@@ -76,6 +81,7 @@ class MagratheaVpnService : VpnService() {
         val fd = establish()
         app.core.start(fd.toLong())
         running = true
+        generation++
         lastError = null
         app.vpn = this
         app.startedWithoutNetwork = false
@@ -94,10 +100,11 @@ class MagratheaVpnService : VpnService() {
             NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(REPORTS_CHANNEL, "Reads of the reports of this phone",
             NotificationManager.IMPORTANCE_DEFAULT))
+        val gen = generation
         Thread {
             var shown = ""
             var shownReads = ""
-            while (running) {
+            while (running && gen == generation) {
                 val raw = try {
                     app.core.status()
                 } catch (e: Exception) {
@@ -162,7 +169,7 @@ class MagratheaVpnService : VpnService() {
                 }
                 Thread.sleep(15_000)
             }
-            nm.cancel(DEBUG_NOTIFICATION)
+            if (gen == generation) nm.cancel(DEBUG_NOTIFICATION)
         }.start()
     }
 
@@ -234,13 +241,23 @@ class MagratheaVpnService : VpnService() {
         app.vpn = null
     }
 
+    /** Stops the VPN on a worker thread (ANDROID-04: Android calls onRevoke and onDestroy on the main thread). */
+    private fun stopAsync(then: () -> Unit = {}) = Thread {
+        try {
+            stopVpn()
+        } catch (e: Exception) {
+            Log.e(KeystorePlatform.TAG, "the stop of the VPN", e)
+        }
+        then()
+    }.start()
+
     override fun onRevoke() {
-        stopVpn()
+        stopAsync()
         super.onRevoke()
     }
 
     override fun onDestroy() {
-        stopVpn()
+        stopAsync()
         super.onDestroy()
     }
 

@@ -44,7 +44,7 @@ import org.json.JSONObject
  * switch, the hints (update necessary, kill switch) and the selection of the exit node.
  */
 @Composable
-fun HomeTab(app: MagratheaApp, model: AppModel) {
+fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
     val context = LocalContext.current
     fun start() = context.startService(Intent(context, MagratheaVpnService::class.java))
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -59,6 +59,8 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
             confirmOff = true
             return
         }
+        // ANDROID-21: the error of an earlier start goes with a new action.
+        MagratheaVpnService.lastError = null
         if (on) {
             model.switchError = null
             val i = VpnService.prepare(context)
@@ -75,10 +77,10 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text("Disconnect?") },
-            text = { Text(Mobile.disconnectNotice(true)) },
+            text = { ScrollText(Mobile.disconnectNotice(true)) },
             confirmButton = { TextButton(onClick = { confirmOff = false; connect(false, confirmed = true) }) { Text("Disconnect") } },
             dismissButton = {
-                Row {
+                WrapRow(spacing = 0.dp) {
                     TextButton(onClick = { confirmOff = false; vpnSettings() }) { Text("VPN settings") }
                     TextButton(onClick = { confirmOff = false }) { Text("Cancel") }
                 }
@@ -87,6 +89,7 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
     }
     val s = model.status
     val v = model.vpn
+    val n = model.notices
     val running = model.running
     val conn = connState(running, s)
     // The network does not permit a disconnect (protojson omits false: a missing field is false).
@@ -104,7 +107,7 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         }
         s?.optString("deviceState")?.takeIf { it.isNotEmpty() && it != "active" }?.let {
             // Plan 67 B11: the notice with the next step and, while the device waits, the verification code.
-            StatusLine(Icons.Info, Mobile.stateNotice(s.toString()).ifEmpty { "State of this device: ${Mobile.label("state", it)}" })
+            StatusLine(Icons.Info, n.state.ifEmpty { "State of this device: ${Mobile.label("state", it)}" })
         }
         model.error?.let { ErrorText(it) }
         model.switchError?.let { ErrorText(it) }
@@ -116,35 +119,35 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
             StatusLine(Icons.Info, "Always on: your network does not permit a disconnect.")
         }
         // The device features that this app lacks (question 174): the user must update the app.
-        s?.let { Mobile.updateNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+        n.update.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Update necessary") { notices.lines().forEach { Text(it) } }
         }
         // Questions 534 and 535: a route of the network that overlaps the local network of the phone.
-        s?.let { Mobile.overlapNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+        n.overlap.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Routes and the local network") {
                 notices.lines().forEach { Text(it) }
                 Text("An address can not be on the local network and in the route at the same time. Tell your admin when a host is not reachable.")
             }
         }
-        // Release 0.35 (plan 47): the documents that wait (the tab Settings, Documents).
-        s?.let { Mobile.documentNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+        // Release 0.35 (plan 47): the documents that wait. ANDROID-17: each card has a button to the place it names.
+        n.documents.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Documents") {
                 notices.lines().forEach { Text(it) }
-                Text("Read and accept: the tab Settings, Documents.")
+                OutlinedButton(onClick = { open("documents") }) { Text("Open Documents") }
             }
         }
         // Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant; the tab Settings, Debug mode ends it.
-        s?.let { Mobile.debugNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+        n.debug.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Debug session") {
                 notices.lines().forEach { Text(it) }
-                Text("The tab Settings, Debug mode, has the session and the grant.")
+                OutlinedButton(onClick = { open("debug") }) { Text("Open Debug mode") }
             }
         }
         // Release 0.28: the idle limit and the confirmation limit (a login of the owner on this device).
-        s?.let { Mobile.idleNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+        n.idle.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Confirm this device") {
                 notices.lines().forEach { Text(it) }
-                Text("Log in: the tab Settings, Account.")
+                OutlinedButton(onClick = { open("account") }) { Text("Log in") }
             }
         }
         // Release 0.34: the switches of Android, read from the running VPN (the app can not set them).
@@ -180,7 +183,7 @@ fun TunnelSummary(st: JSONObject, conn: Conn) {
     val tunnels = st.tunnels()
     val direct = tunnels.count { it.optString("path") == "direct" }
     val relayed = tunnels.filter { it.optString("path") == "relay" }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    WrapRow(spacing = 16.dp) {
         StatusLine(Icons.Direct, "$direct direct")
         if (relayed.isNotEmpty()) {
             val via = relayed.flatMap { it.list("relays") }.distinct().joinToString(", ").ifEmpty { "a relay" }

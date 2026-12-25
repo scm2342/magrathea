@@ -3,6 +3,8 @@ package io.github.scm2342.magrathea
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,13 +12,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -31,14 +37,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
@@ -88,6 +98,8 @@ fun StatusCard(
                     .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onToggle)
                     .semantics(mergeDescendants = true) {
                         contentDescription = "VPN"
+                        // ANDROID-15: TalkBack tells a change of the state ("Connecting", "Connected").
+                        liveRegion = LiveRegionMode.Polite
                         // A disabled switch: TalkBack tells why (the network does not permit a disconnect).
                         stateDescription = if (enabled) conn.text else "${conn.text}, always on"
                     },
@@ -231,14 +243,54 @@ fun WarningCard(title: String, content: @Composable () -> Unit) {
     }
 }
 
-/** An error: an icon and the text in the error color. */
+/** An error: an icon and the text in the error color. TalkBack reads it when it shows or changes (ANDROID-15). */
 @Composable
 fun ErrorText(text: String) {
-    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Top) {
+    Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.Top) {
         Icon(Icons.Warning, contentDescription = "Error", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
         Spacer(Modifier.width(6.dp))
         Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+/** The result of an action ("Accepted.", "Saved."): TalkBack reads it when it shows or changes (ANDROID-15). */
+@Composable
+fun NoticeText(
+    text: String,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = Color.Unspecified,
+) {
+    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = style, color = color)
+}
+
+/**
+ * A row of buttons or chips that wraps to a new line when the width is too small: large fonts, narrow screens
+ * (ANDROID-16).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WrapRow(
+    modifier: Modifier = Modifier,
+    spacing: androidx.compose.ui.unit.Dp = 8.dp,
+    content: @Composable () -> Unit,
+) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(spacing), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        content()
+    }
+}
+
+/** The text of a dialog that scrolls: with a large font, the buttons stay on the screen (ANDROID-16). */
+@Composable
+fun ScrollText(text: String) {
+    Column(Modifier.verticalScroll(rememberScrollState())) { Text(text) }
+}
+
+/** A TOTP code: 6 digits, the number keyboard. */
+@Composable
+fun CodeField(code: String, onChange: (String) -> Unit) {
+    OutlinedTextField(code, { v -> onChange(v.filter { it.isDigit() }.take(6)) }, Modifier.fillMaxWidth(),
+        label = { Text("TOTP code") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
 }
 
 /** A row that opens a screen: 56dp high, one TalkBack node. */
@@ -313,7 +365,7 @@ fun WebGuiEntry(model: AppModel, row: Boolean) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { ask = false },
             title = { Text("The web GUI") },
-            text = { Text(WebGuiActivity.WARNING) },
+            text = { ScrollText(WebGuiActivity.WARNING) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { ask = false; WebGuiActivity.open(context) }) { Text("Open") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { ask = false }) { Text("Cancel") } },
         )

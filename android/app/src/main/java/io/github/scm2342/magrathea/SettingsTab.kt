@@ -9,10 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
@@ -27,10 +23,9 @@ import java.util.Date
  * role), the client settings (plans/24) and the versions. Each row opens a screen.
  */
 @Composable
-fun SettingsTab(app: MagratheaApp, model: AppModel) {
-    var sub by rememberSaveable { mutableStateOf("") }
-    BackHandler(enabled = sub.isNotEmpty()) { sub = "" }
-    val back = { sub = "" }
+fun SettingsTab(app: MagratheaApp, model: AppModel, sub: String, setSub: (String) -> Unit) {
+    BackHandler(enabled = sub.isNotEmpty()) { setSub("") }
+    val back = { setSub("") }
     when (sub) {
         "account" -> return AccountScreen(app, model, onChange = { model.refreshWho() }, onBack = back)
         "debug" -> return DebugScreen(app, model, back)
@@ -51,24 +46,25 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
                 val roles = model.roles.joinToString(", ").ifEmpty { "no role" }
                 val until = who.optJSONObject("session")?.optString("expiresMs")?.toLongOrNull()
                 "${who.optString("login")} · $roles · " +
-                    if (until != null) "logged in until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(until))}"
+                    // ANDROID-21: the date too (a session can be longer than a day).
+                    if (until != null) "logged in until ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(until))}"
                     else "not logged in"
             }
         }
-        NavRow(Icons.Person, "Account", account) { sub = "account" }
-        NavRow(Icons.Info, "Documents", "The terms of use and the announcements of your network") { sub = "documents" }
+        NavRow(Icons.Person, "Account", account) { setSub("account") }
+        NavRow(Icons.Info, "Documents", "The terms of use and the announcements of your network") { setSub("documents") }
         Group("This device")
-        NavRow(Icons.Debug, "Debug mode", "The debug mode and the grants of this phone") { sub = "debug" }
+        NavRow(Icons.Debug, "Debug mode", "The debug mode and the grants of this phone") { setSub("debug") }
         if (!model.admin) {
-            NavRow(Icons.Add, "Add a device", "A single-use QR code for one new device of yours") { sub = "add" }
+            NavRow(Icons.Add, "Add a device", "A single-use QR code for one new device of yours") { setSub("add") }
         }
         Group("Network")
         val custom = model.status?.optBoolean("customSettings") == true
         NavRow(Icons.Tune, "Client settings", if (custom) "Your changes are in use" else "The values of the network") {
-            sub = "settings"
+            setSub("settings")
         }
         NavRow(Icons.Warning, "Forget network", "Leave the network: the device revokes itself, the app deletes its state") {
-            sub = "forget"
+            setSub("forget")
         }
         if (model.who?.optJSONObject("session") != null && model.roles.any { it in WebGuiActivity.ROLES }) {
             Group("Advanced") // plan 46 §3.1
@@ -77,7 +73,7 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         Group("About")
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
         StatusLine(Icons.Info, "Magrathea app $version, core ${Mobile.getVersion()}")
-        NavRow(Icons.Info, "Licenses", "The licenses of the other software in this app") { sub = "licenses" }
+        NavRow(Icons.Info, "Licenses", "The licenses of the other software in this app") { setSub("licenses") }
     }
 }
 

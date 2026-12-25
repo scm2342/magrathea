@@ -2,7 +2,10 @@ package io.github.scm2342.magrathea
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -50,11 +53,30 @@ fun QrScanner(accept: (String) -> Boolean, onResult: (String) -> Unit, onCancel:
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    // ANDROID-19: after a refusal, a way to the app settings (Android does not ask again after "Don't allow" twice).
+    var refused by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        refused = !it
+    }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!granted) {
             Text("The app needs the camera to scan the QR code. You can also open the join file or paste the text.")
+            if (refused) {
+                Text("If Android does not ask again: in the app settings, \"Permissions\", \"Camera\", \"Allow only " +
+                    "while using the app\".")
+                WrapRow {
+                    OutlinedButton(onClick = { ask.launch(Manifest.permission.CAMERA) }) { Text("Allow the camera") }
+                    OutlinedButton(onClick = {
+                        settings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)))
+                    }) { Text("Open the app settings") }
+                }
+            }
         } else {
             Text("Point the camera at the QR code of the invitation.")
             var other by remember { mutableStateOf(false) }

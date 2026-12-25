@@ -26,13 +26,18 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import io.github.scm2342.magrathea.mobile.WebGUIListener
 import java.io.ByteArrayInputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The web GUI in the app (plan 46, ADR-0076): the pages of internal/gui in a WebView. The link comes from the core in
@@ -47,16 +52,40 @@ class WebGuiActivity : ComponentActivity() {
     @Volatile private var allowed = "" // http://127.0.0.1:<port>/s/<base>/
     @Volatile private var link = "" // the link of the GUI of this screen (S-128: close only this GUI)
     private var pending: ByteArray? = null // a download that waits for the file picker
+    private var pendingName = ""
     private val ui = Handler(Looper.getMainLooper())
-    private val background = Runnable { app.core.closeWebGUIOf(link) } // 5 minutes in the background (plan 46 §3.5)
+    private val background = Runnable { closeGui(link) } // 5 minutes in the background (plan 46 §3.5)
 
+    /**
+     * ANDROID-04: the close waits for the end of the HTTP server of the GUI: not on the main thread. The link of this
+     * screen goes with it (S-128).
+     */
+    private fun closeGui(link: String) = Thread { app.core.closeWebGUIOf(link) }.start()
+
+    // ANDROID-04 and ANDROID-05: the file is written on the IO dispatcher (a backup can be large), and the screen says
+    // the result: "Saved" or the error with the next step. The owner must know whether the backup exists.
     private val savePicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val data = pending
+        val name = pendingName
         pending = null
-        if (uri != null && data != null) {
-            runCatching { contentResolver.openOutputStream(uri)?.use { it.write(data) } }
+        if (data == null) return@registerForActivityResult
+        if (uri == null) {
+            toast("Not saved: you selected no place for $name.")
+            return@registerForActivityResult
+        }
+        lifecycleScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = contentResolver.openOutputStream(uri) ?: error("the place refused the file")
+                    out.use { it.write(data) }
+                }
+            }
+            r.onSuccess { toast("Saved: $name.") }
+                .onFailure { toast("Not saved: $name (${it.message}). Download it again and select another place.") }
         }
     }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private val listener = object : WebGUIListener {
         override fun stopping() {
@@ -67,7 +96,11 @@ class WebGuiActivity : ComponentActivity() {
         override fun save(name: String, mime: String, data: ByteArray) {
             ui.post {
                 pending = data
-                runCatching { savePicker.launch(name) }.onFailure { pending = null }
+                pendingName = name
+                runCatching { savePicker.launch(name) }.onFailure {
+                    pending = null
+                    toast("Not saved: $name. This phone has no file picker for the download.")
+                }
             }
         }
     }
@@ -198,7 +231,7 @@ class WebGuiActivity : ComponentActivity() {
     override fun onDestroy() {
         ui.removeCallbacks(background)
         open.set(false)
-        app.core.closeWebGUIOf(link) // S-128: a late onDestroy does not stop the GUI of a new screen
+        closeGui(link) // S-128: a late onDestroy does not stop the GUI of a new screen
         clearWebData()
         web?.destroy()
         web = null

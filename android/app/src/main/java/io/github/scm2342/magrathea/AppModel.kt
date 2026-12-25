@@ -1,21 +1,29 @@
 package io.github.scm2342.magrathea
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.scm2342.magrathea.mobile.Mobile
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
- * The state of the tabs (Home, Network, Admin, Settings): the status of the core and the VPN configuration every 2
- * seconds, the user and the roles every minute. The tabs share it; it stays when the screen rotates.
+ * The state of the tabs (Home, Network, Admin, Settings): the status of the core and the VPN configuration, the user
+ * and the roles. The tabs share it; it stays when the screen rotates. [poll] reads them only while the app is on the
+ * screen (ANDROID-02, plan 67 R6).
  */
 class AppModel(application: Application) : AndroidViewModel(application) {
     private val app get() = getApplication<MagratheaApp>()
@@ -27,7 +35,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    var running by mutableStateOf(false)
+
+    /** The VpnService runs (a state of the app: a change shows at once). */
+    val running: Boolean get() = app.vpn != null
+
+    /**
+     * ANDROID-04: the texts of the core for the status, made one time for each read on the IO dispatcher (not in each
+     * recomposition).
+     */
+    var notices by mutableStateOf(Notices())
         private set
 
     /** The user of this device (whoAmI), or null when the server nodes do not answer. */
@@ -46,19 +62,55 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var tick by mutableIntStateOf(0)
         private set
 
-    init {
-        viewModelScope.launch {
+    /** The time (elapsedRealtime) of the next read of the user; 0: at once. */
+    private var nextWho = 0L
+
+    /**
+     * The polls (ANDROID-02, plan 67 R6). MainActivity runs it in repeatOnLifecycle(STARTED): it stops when the app
+     * goes to the background and starts again on the screen.
+     * - The status (local, no server call): every 2 seconds while the VPN runs or changes, every 10 seconds while it
+     *   is off; at once when the VPN starts or stops. After an error the interval doubles, up to 1 minute.
+     * - The user (whoAmI, a call to a server node): at the start when the last read is older than 1 minute, then every
+     *   minute. After an error: 2 seconds, then the interval doubles, up to 1 minute.
+     */
+    suspend fun poll() {
+        coroutineScope {
+            pollStatus()
+            pollWho()
+        }
+    }
+
+    private fun CoroutineScope.pollStatus() {
+        launch {
+            var failed = 0
             while (true) {
-                load()
-                delay(2000)
+                failed = if (load()) 0 else failed + 1
+                val base = if (running) STATUS_FAST else STATUS_SLOW
+                val wait = if (failed == 0) base else minOf(STATUS_FAST shl minOf(failed, 5), MAX_INTERVAL)
+                val was = running
+                // A start or a stop of the VPN ends the wait.
+                withTimeoutOrNull(wait) { snapshotFlow { running }.first { it != was } }
             }
         }
-        viewModelScope.launch {
-            var n = 0
+    }
+
+    private fun CoroutineScope.pollWho() {
+        launch {
+            var backoff = WHO_RETRY
             while (true) {
-                if (enrolled && (who == null || n % 30 == 0)) loadWho()
-                n++
-                delay(2000)
+                val wait = nextWho - SystemClock.elapsedRealtime()
+                if (wait > 0) delay(wait)
+                if (!enrolled) {
+                    delay(STATUS_FAST)
+                    continue
+                }
+                if (loadWho()) {
+                    backoff = WHO_RETRY
+                    nextWho = SystemClock.elapsedRealtime() + MAX_INTERVAL
+                } else {
+                    nextWho = SystemClock.elapsedRealtime() + backoff
+                    backoff = minOf(backoff * 2, MAX_INTERVAL)
+                }
             }
         }
     }
@@ -122,33 +174,37 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** Read the user again (after the login or the logout). */
     fun refreshWho() {
         tick++
-        viewModelScope.launch { loadWho() }
+        viewModelScope.launch { if (loadWho()) nextWho = SystemClock.elapsedRealtime() + MAX_INTERVAL }
     }
 
-    private suspend fun load() {
-        running = app.vpn != null
+    /**
+     * Reads the status; false after an error. All calls of the core run on the IO dispatcher (ANDROID-04): the core
+     * can hold its lock for up to 15 seconds while the VPN starts.
+     */
+    private suspend fun load(): Boolean = withContext(Dispatchers.IO) {
         app.readKillSwitch()
         app.killSwitch.let { (k, a, b) -> switchesKnown = k; alwaysOn = a; block = b }
-        if (!enrolled) return
-        withContext(Dispatchers.IO) {
-            try {
-                status = JSONObject(app.core.status())
-                vpn = JSONObject(app.core.vpnConfig())
-                error = MagratheaVpnService.lastError
-            } catch (e: Exception) {
-                error = e.message
-            }
+        if (!enrolled) return@withContext true
+        try {
+            val raw = app.core.status()
+            status = JSONObject(raw)
+            vpn = JSONObject(app.core.vpnConfig())
+            notices = Notices.of(raw)
+            error = MagratheaVpnService.lastError
+            true
+        } catch (e: Exception) {
+            error = e.message
+            false
         }
-        running = app.vpn != null
     }
 
-    private suspend fun loadWho() {
-        withContext(Dispatchers.IO) {
-            try {
-                who = JSONObject(app.core.whoAmI())
-            } catch (_: Exception) {
-                // No answer (no network, or not connected yet): the last value stays.
-            }
+    /** Reads the user; false when no server node answered (the last value stays). */
+    private suspend fun loadWho(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            who = JSONObject(app.core.whoAmI())
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -163,5 +219,32 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         val ADMIN_ROLES = setOf("owner", "admin", "approver")
+        private const val STATUS_FAST = 2_000L
+        private const val STATUS_SLOW = 10_000L
+        private const val WHO_RETRY = 2_000L
+        private const val MAX_INTERVAL = 60_000L
+    }
+}
+
+/** The texts of the core for one status (each one empty: none); connects: the lines of "New tunnels". */
+class Notices(
+    val state: String = "",
+    val update: String = "",
+    val overlap: String = "",
+    val documents: String = "",
+    val debug: String = "",
+    val idle: String = "",
+    val connects: List<String> = emptyList(),
+) {
+    companion object {
+        fun of(raw: String) = Notices(
+            state = Mobile.stateNotice(raw),
+            update = Mobile.updateNotices(raw),
+            overlap = Mobile.overlapNotices(raw),
+            documents = Mobile.documentNotices(raw),
+            debug = Mobile.debugNotices(raw),
+            idle = Mobile.idleNotices(raw),
+            connects = Mobile.connectLines(raw).lines().filter { it.isNotEmpty() },
+        )
     }
 }
