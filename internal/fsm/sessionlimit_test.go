@@ -1,0 +1,324 @@
+package fsm
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+)
+
+const hour = int64(3600_000)
+
+// sessionNet is a network after all gates where the owner has a password (question 603).
+func sessionNet(t *testing.T) *adminNet {
+	t.Helper()
+	n := newAdminNet(t)
+	n.enableAll()
+	n.password(n.owner.user)
+	return n
+}
+
+// password gives the user a credential of the type password.
+func (n *adminNet) password(user string) {
+	n.t.Helper()
+	n.exec(`INSERT INTO credentials (id, user_id, type, data, created_ms, used_recovery_codes)
+		VALUES ('crd_' || ?1, ?1, 'password', x'00', 0, 0)`, user)
+}
+
+// limit is a SetIdleLimit (-1: inherit).
+func limit(subject string, idle, confirm int64) *raftv1.SetIdleLimit {
+	return &raftv1.SetIdleLimit{SubjectId: subject, IdleMs: idle, ConfirmMs: confirm}
+}
+
+func warned(rv *Review, part string) bool {
+	return strings.Contains(strings.Join(rv.Warnings, "\n"), part)
+}
+
+// TestSessionLimitGate (plan 68 §4.10): before the gate check/session-limit the old rules stay: the minimum of 7 days,
+// a confirmation limit not shorter than the idle limit, no group subject, no group layer.
+func TestSessionLimitGate(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	n.exec(`DELETE FROM enabled_features WHERE feature = ?`, featureSessionLimit)
+	n.oldNode(featureSessionLimit)
+	n.password(n.owner.user)
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, -1, 8*hour)), nil)), "minimum of 7 days")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour}),
+		nil)), "minimum of 7 days")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, 30*day, 10*day)), nil)), "shorter than the idle limit")
+	g := n.group("staff")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetGroupMembers{GroupId: g.Id,
+		UserIds: []string{n.owner.user}}), nil)))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(g.Id, -1, 10*day)), nil)), "not a user, a profile or a device")
+	n.exec(`UPDATE groups SET confirm_ms = ? WHERE id = ?`, 10*day, g.Id) // only a newer node writes it
+	if d := n.idle(n.owner.device); d.Confirm != 180*24*time.Hour || d.ConfirmLayer != "network" {
+		t.Errorf("the group layer before the gate: %+v", d)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, 30*day, 30*day)), nil)))
+}
+
+// TestSessionLimitGroupLayer (plan 68 §4.1, questions 591 and 592): the minimum of 1 hour only for user devices; a
+// confirmation limit shorter than the idle limit; the group layer (the shortest duration, off only alone, the user
+// and the device win, a proposal gives no value, the two limits separately); the risk classes.
+func TestSessionLimitGroupLayer(t *testing.T) {
+	n := sessionNet(t)
+	a, b, c := n.group("contractors"), n.group("staff"), n.group("trusted")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(a, b, c), nil)))
+
+	// The values of a group: shorter than the network is low, longer or off is high.
+	if rv := n.preview(ops(limit(a.Id, -1, 8*hour))); rv.Risk != RiskLow || !warned(rv, "group:contractors has no users") {
+		t.Errorf("a shorter group value: %v %v", rv.Risk, rv.Warnings)
+	}
+	if rv := n.preview(ops(limit(c.Id, -1, 0))); rv.Risk != RiskHigh ||
+		!warned(rv, "the confirmation limit of group:trusted is longer than the layer above: off (above: 180 days)") {
+		t.Errorf("off on a group: %v %v", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(a.Id, -1, 8*hour), limit(b.Id, 14*day, 12*hour),
+		limit(c.Id, -1, 0)), nil)))
+
+	// The membership in the three groups: the shortest duration wins; the idle limit separately.
+	set := func(g *raftv1.CreateGroup, users ...string) *raftv1.SetGroupMembers {
+		return &raftv1.SetGroupMembers{GroupId: g.Id, UserIds: users}
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(set(a, n.owner.user), set(b, n.owner.user), set(c, n.owner.user)), nil)))
+	d := n.idle(n.owner.device)
+	if d.Confirm != 8*time.Hour || d.ConfirmLayer != "group:contractors" || d.Idle != 14*24*time.Hour ||
+		d.IdleLayer != "group:staff" || !d.Short() {
+		t.Fatalf("three groups: %+v", d)
+	}
+	// The user leaves the group of 8 hours: high, with the warning (CON-07).
+	rv := n.preview(ops(set(a)))
+	if rv.Risk != RiskHigh || !warned(rv, "leaves the confirmation limit of 8 hours of group:contractors (now: 12 hours)") {
+		t.Errorf("a user leaves the shortest group: %v %v", rv.Risk, rv.Warnings)
+	}
+	if rv := n.preview(ops(&raftv1.DeleteGroup{GroupId: a.Id})); rv.Risk != RiskHigh {
+		t.Errorf("the deletion of the shortest group: %v %v", rv.Risk, rv.Warnings)
+	}
+	if rv := n.preview(ops(limit(a.Id, -1, 10*hour))); rv.Risk != RiskHigh || !warned(rv, "(now: 10 hours)") {
+		t.Errorf("a longer group value: %v %v", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(set(a), set(b)), nil)))
+	// Only the group with off: off (it is the only group with a value).
+	if d := n.idle(n.owner.device); d.Confirm != 0 || d.ConfirmLayer != "group:trusted" || d.IdleLayer != "network" {
+		t.Fatalf("off alone: %+v", d)
+	}
+	// A proposal of an IdP gives no value: only user_groups counts.
+	n.exec(`INSERT INTO rule_memberships VALUES (?, ?, 'proposed', 0)`, n.owner.user, a.Id)
+	if d := n.idle(n.owner.device); d.ConfirmLayer != "group:trusted" {
+		t.Errorf("a proposal: %+v", d)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(set(a, n.owner.user)), nil)))
+	if d := n.idle(n.owner.device); d.Confirm != 8*time.Hour {
+		t.Fatalf("off beside a duration: %+v", d)
+	}
+
+	// The layer above of a user is the group layer (setIdleLimit); the user value wins over the groups.
+	if rv := n.preview(ops(limit(n.owner.user, -1, 12*hour))); rv.Risk != RiskHigh ||
+		!warned(rv, "is longer than the layer above: 12 hours (above: 8 hours)") {
+		t.Errorf("a user value longer than the groups: %v %v", rv.Risk, rv.Warnings)
+	}
+	if rv := n.preview(ops(limit(n.owner.user, -1, 4*hour))); rv.Risk != RiskLow {
+		t.Errorf("a user value shorter than the groups: %v %v", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, 30*day, 4*hour)), nil)))
+	if d := n.idle(n.owner.device); d.Confirm != 4*time.Hour || d.ConfirmLayer != "user" || d.Idle != 30*24*time.Hour {
+		t.Errorf("the user value: %+v", d)
+	}
+	// The device wins; the minimum of 1 hour for a user device.
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.device, -1, 30*60_000)), nil)), "minimum of 1 hour")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.device, -1, hour)), nil)))
+	if d := n.idle(n.owner.device); d.Confirm != time.Hour || d.ConfirmLayer != "device" {
+		t.Errorf("the device value: %+v", d)
+	}
+	// Service devices keep the minimum of 7 days and the rule "not shorter than the idle limit".
+	prf := n.profile("srv")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(prf), nil)))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(prf.Id, -1, 8*hour)), nil)), "minimum of 7 days")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(prf.Id, 20*day, 10*day)), nil)), "shorter than the idle limit")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 180 * day,
+		ConfirmServiceMs: 8 * hour}), nil)), "minimum of 7 days")
+	// The network: hours for the user devices, shorter than the idle limit.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 10 * hour}),
+		nil)))
+	// The undo of a group value is the old value.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(b.Id, -1, -1)), nil)))
+	if undo := n.lastUndo(); len(undo) != 1 || undo[0].GetSetIdleLimit().GetConfirmMs() != 12*hour ||
+		undo[0].GetSetIdleLimit().GetIdleMs() != 14*day {
+		t.Errorf("the undo of a group value: %v", undo)
+	}
+}
+
+// TestSessionLimitFloor (question 602): a shorter limit gives each device whose due time gets earlier a due time of at
+// least the time of the change plus the warning time (at most the old due time); a device whose due time passed stays
+// ended; the next confirmation clears the floor; the risk class stays low.
+func TestSessionLimitFloor(t *testing.T) {
+	n := sessionNet(t)
+	bob := n.addUser("bob")
+	n.password(bob.user)
+	// Both devices were confirmed 10 days ago; the confirmation of bob's device is due already (a device value).
+	n.exec(`UPDATE devices SET confirmed_ms = ?, created_ms = ?`, n.now-10*day, n.now-10*day)
+	n.exec(`UPDATE networks SET idle_start_ms = ?`, n.now-10*day)
+	n.exec(`UPDATE devices SET confirm_ms = ? WHERE id = ?`, 9*day, bob.device)
+	if d := n.idle(bob.device); d.ConfirmDueMs != n.now-day {
+		t.Fatalf("bob before: %+v", d)
+	}
+	g := n.group("contractors")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetGroupMembers{GroupId: g.Id,
+		UserIds: []string{n.owner.user, bob.user}}), nil)))
+	set := ops(limit(g.Id, -1, 8*hour))
+	rv := n.preview(set)
+	if rv.Risk != RiskLow || !warned(rv, "1 devices of 1 users are over this limit: their network access ends at "+
+		timeText(n.now+2*hour)+" unless the users log in") {
+		t.Errorf("the review of the floor: %v %v", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, set, nil)))
+	d := n.idle(n.owner.device)
+	if d.FloorMs != n.now+2*hour || d.ConfirmDueMs != n.now+2*hour {
+		t.Fatalf("the floor: %+v", d)
+	}
+	if d := n.idle(bob.device); d.FloorMs != 0 || d.ConfirmDueMs != n.now-day {
+		t.Errorf("an ended device stays ended: %+v", d)
+	}
+	// An unrelated change keeps the floor; a still shorter limit makes it the earlier time.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(n.group("other")), nil)))
+	if d := n.idle(n.owner.device); d.FloorMs != n.now+2*hour {
+		t.Errorf("the floor after another change: %+v", d)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(g.Id, -1, 4*hour)), nil)))
+	if d := n.idle(n.owner.device); d.FloorMs != n.now+hour {
+		t.Errorf("the floor after a shorter limit: %+v", d)
+	}
+	// The login clears it.
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,
+		&raftv1.ConfirmDeviceLogin{DeviceId: n.owner.device, UserId: n.owner.user, TimeMs: n.now})))
+	if d := n.idle(n.owner.device); d.FloorMs != 0 || d.ConfirmDueMs != n.now+4*hour {
+		t.Errorf("after the login: %+v", d)
+	}
+}
+
+// TestSessionLimitConfirmTime (plan 68 §4.3, SEC-05, question 605): the confirmation time is at most the time of the
+// state plus the tolerance of the seal; the first login on the device is kept.
+func TestSessionLimitConfirmTime(t *testing.T) {
+	n := sessionNet(t)
+	login := func(at int64) {
+		t.Helper()
+		mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,
+			&raftv1.ConfirmDeviceLogin{DeviceId: n.owner.device, UserId: n.owner.user, TimeMs: at})))
+	}
+	times := func() (confirmed, first int64) {
+		t.Helper()
+		if err := n.db.QueryRow(`SELECT confirmed_ms, login_confirmed_ms FROM devices WHERE id = ?`, n.owner.device).
+			Scan(&confirmed, &first); err != nil {
+			t.Fatal(err)
+		}
+		return confirmed, first
+	}
+	if _, first := times(); first != 0 {
+		t.Fatalf("no login yet: %d", first)
+	}
+	hwm, err := StateTime(ctx, n.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login(n.now + day) // a credential node with a clock one day ahead
+	confirmed, first := times()
+	if confirmed > hwm+timeToleranceMs+100 || confirmed < hwm || first != confirmed {
+		t.Errorf("a clock ahead: confirmed %d, first %d, the time of the state %d", confirmed, first, hwm)
+	}
+	login(n.now)
+	if _, again := times(); again != first {
+		t.Errorf("the first login changed: %d %d", again, first)
+	}
+}
+
+// TestSessionLimitCredentials (question 603): a change set that gives a short limit to a user without credentials is
+// refused, with the names; an own value of the user or of the device, or credentials, permit it.
+func TestSessionLimitCredentials(t *testing.T) {
+	n := sessionNet(t)
+	bob := n.addUser("bob")
+	g := n.group("contractors")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetGroupMembers{GroupId: g.Id,
+		UserIds: []string{n.owner.user, bob.user}}), nil)))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(g.Id, -1, 8*hour)), nil)), "the users bob have no credentials")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: day}), nil)),
+		"the users bob have no credentials")
+	// A limit of more than 24 hours is not a short limit.
+	rv := n.preview(ops(limit(g.Id, -1, 36*hour)))
+	if !warned(rv, "a confirmation limit of 36 hours is not a short limit") {
+		t.Errorf("36 hours: %v", rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(bob.user, -1, 8*hour), limit(g.Id, -1, 8*hour)), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(bob.user, -1, -1), limit(bob.device, -1, 6*hour)), nil)))
+	n.password(bob.user)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(bob.device, -1, -1)), nil)))
+}
+
+// TestSessionLimitReview (plan 68 §4.4): the review of a short limit: the effect, the quorum, the devices without a
+// login on the device, the unmanaged devices of the users.
+func TestSessionLimitReview(t *testing.T) {
+	n := sessionNet(t)
+	rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour}))
+	for _, want := range []string{
+		"1 user devices get a confirmation limit of 24 hours or shorter: the limit is in effect for all of them after at most",
+		"when the server nodes have no quorum, these users can not start their network access after its end",
+		"1 of these user devices never had a login of the owner on the device: owner-laptop",
+	} {
+		if !warned(rv, want) {
+			t.Errorf("no %q in %v", want, rv.Warnings)
+		}
+	}
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,
+		&raftv1.ConfirmDeviceLogin{DeviceId: n.owner.device, UserId: n.owner.user, TimeMs: n.now})))
+	if rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour})); warned(rv, "never had a login") {
+		t.Errorf("after a login: %v", rv.Warnings)
+	}
+	// A longer limit is not a short one: no texts.
+	if rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 90 * day})); warned(rv, "quorum") {
+		t.Errorf("a long limit: %v", rv.Warnings)
+	}
+}
+
+// TestSessionLimitIdpMembership (plan 68 §4.4): a user who comes into a group with a shorter limit through the identity
+// rules (not a change set) gets the floor of the transition too.
+func TestSessionLimitIdpMembership(t *testing.T) {
+	n := sessionNet(t)
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	g := n.group("contractors")
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}}, g)))
+	mustApply(t, n.apply(change(limit(g.Id, -1, 8*hour))))
+	user := newID(t, ids.User, n.f.now)
+	o := n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login, o.Email = idp, "sub-carol", user, true, "carol", "c@example.com"
+	})
+	mustApply(t, n.apply(n.enrollOidc(o)))
+	dev := o.GetDevice().GetDeviceId()
+	n.exec(`UPDATE devices SET confirmed_ms = ?, created_ms = ? WHERE id = ?`, n.now-10*day, n.now-10*day, dev)
+	n.exec(`UPDATE networks SET idle_start_ms = ?`, n.now-10*day)
+	if d := n.idle(dev); d.Confirm != 180*24*time.Hour {
+		t.Fatalf("before the rules: %+v", d)
+	}
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN,
+		&raftv1.RecordIdpLogin{UserId: user, IdpId: idp, ClientKind: "browser", TimeMs: n.now,
+			Rules: &raftv1.RuleGroups{Groups: []string{"contractors"}}})))
+	if d := n.idle(dev); d.Confirm != 8*time.Hour || d.ConfirmLayer != "group:contractors" || d.FloorMs != n.now+2*hour {
+		t.Errorf("after the rules: %+v", d)
+	}
+}
+
+// TestSessionLimitTrustedGroup (plan 68 §4.1, the fail-closed pattern): a user who comes into a group with a longer
+// value than the network gets a longer limit through the groups: high, with a warning.
+func TestSessionLimitTrustedGroup(t *testing.T) {
+	n := sessionNet(t)
+	g := n.group("trusted")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 10 * hour},
+		g, limit(g.Id, -1, 180*day)), nil)))
+	rv := n.preview(ops(&raftv1.SetGroupMembers{GroupId: g.Id, UserIds: []string{n.owner.user}}))
+	if rv.Risk != RiskHigh || !warned(rv, "gets the confirmation limit of 180 days of group:trusted (before: 10 hours)") {
+		t.Errorf("a user comes into a group with a longer value: %v %v", rv.Risk, rv.Warnings)
+	}
+}

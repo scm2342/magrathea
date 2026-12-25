@@ -1730,6 +1730,15 @@ var stateMigrations = []Migration{
 	{Version: 89, Name: "k8s identity", Up: execAll(
 		`ALTER TABLE k8s_namespaces ADD COLUMN identity TEXT NOT NULL DEFAULT ''`,
 	)},
+	// Release 0.55 (plan 68 §4.10, ADR-0099): the limits of the group layer (NULL: no value); the floor of the
+	// transition of a device (question 602; 0: none); the time of the first confirmation by a login of the owner on
+	// the device (question 605; 0: never).
+	{Version: 90, Name: "session limit", Up: execAll(
+		`ALTER TABLE groups ADD COLUMN idle_ms INTEGER CHECK (idle_ms >= 0)`,
+		`ALTER TABLE groups ADD COLUMN confirm_ms INTEGER CHECK (confirm_ms >= 0)`,
+		`ALTER TABLE devices ADD COLUMN confirm_floor_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_floor_ms >= 0)`,
+		`ALTER TABLE devices ADD COLUMN login_confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (login_confirmed_ms >= 0)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

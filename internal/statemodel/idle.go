@@ -22,19 +22,137 @@ const IdleMaximum = 10 * 365 * 24 * time.Hour
 // IdleMinimum is the smallest limit (question 240); a limit is also at least two operational lifetimes of the device.
 const IdleMinimum = 7 * 24 * time.Hour
 
+// FeatureSessionLimit is the gate of the network access limit (plan 68 §4.10, ADR-0099; the state machine has it):
+// the confirmation limit of a user device can be as short as ConfirmMinimumUser, it can be shorter than the idle
+// limit, the group layer, the floor of the transition and the confirmation time of question 605.
+const FeatureSessionLimit = "check/session-limit"
+
+// ConfirmMinimumUser is the smallest confirmation limit of a user device after the gate (question 591). The idle
+// limit and the limits of service devices keep IdleMinimum.
+const ConfirmMinimumUser = time.Hour
+
+// ShortLimit is the longest short limit (question 598): the texts of the network access and the rules of plan 68
+// for a short limit apply to a confirmation limit of a user device of this length or shorter.
+const ShortLimit = 24 * time.Hour
+
 // IdleWarning is the time before the confirmation limit when the device and the admins see a warning (question 242).
 const IdleWarning = 14 * 24 * time.Hour
+
+// WarningTime is the warning time of a confirmation limit (plan 68 §4.5, question 602): 1/4 of the limit, at most
+// IdleWarning.
+func WarningTime(limit time.Duration) time.Duration { return min(IdleWarning, limit/4) }
 
 // Idle are the limits of one device and their times.
 type Idle struct {
 	UserDevice   bool          // a device with an owner user (else a service device: only a profile)
+	Owner        string        // the owner user ("": a service device)
+	Profile      string        // the profile of the device ("": none)
 	Idle         time.Duration // the effective idle limit (0: off), at least the minimum
-	IdleLayer    string        // network, user, profile or device
+	IdleLayer    string        // network, user, profile, device or group:<name>
 	Confirm      time.Duration // the effective confirmation limit (0: off)
 	ConfirmLayer string
 	Started      bool  // the gate switched on (networks.idle_start_ms): before it, no limit applies
 	IdleAtMs     int64 // the device is idle from this time (0: off or not started)
-	ConfirmDueMs int64 // the confirmation is due at this time (0: off or not started)
+	ConfirmDueMs int64 // the confirmation is due at this time (0: off or not started), with the floor
+	// FloorMs is the floor of the transition (question 602): the due time is at least this time (0: none).
+	FloorMs int64
+	// ConfirmFromMs is the start of the confirmation time: the last confirmation, the approval or the start of the
+	// limits (0: not started). Without the floor, the confirmation is due at ConfirmFromMs + Confirm.
+	ConfirmFromMs int64
+}
+
+// Short reports whether the device is a user device with a short limit (question 598).
+func (d *Idle) Short() bool {
+	return d != nil && d.UserDevice && d.Confirm > 0 && d.Confirm <= ShortLimit
+}
+
+// GroupLimit is the value of the group layer of one limit of a user (plan 68 §4.1): the shortest duration of the
+// active groups of the user; off only when no group of the user has a duration.
+type GroupLimit struct {
+	Valid bool   // a group of the user has a value
+	Ms    int64  // the value (0: off)
+	Group string // the name of the group that gives it
+	Count int    // the groups of the user with a value of this limit
+}
+
+// UserGroupLimits returns the group layer of the idle limit and of the confirmation limit of a user: only the active
+// memberships (user_groups; a proposal of an IdP is not there) of groups that are not deleted.
+func UserGroupLimits(ctx context.Context, q Querier, userID string) (idle, confirm GroupLimit, err error) {
+	rows, err := q.QueryContext(ctx, `SELECT g.name, g.idle_ms, g.confirm_ms FROM user_groups ug
+		JOIN groups g ON g.id = ug.group_id WHERE ug.user_id = ? AND g.deleted_ms IS NULL
+			AND (g.idle_ms IS NOT NULL OR g.confirm_ms IS NOT NULL)
+		ORDER BY g.name`, userID)
+	if err != nil {
+		return idle, confirm, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var i, c sql.NullInt64
+		if err := rows.Scan(&name, &i, &c); err != nil {
+			return idle, confirm, err
+		}
+		idle.add(name, i)
+		confirm.add(name, c)
+	}
+	return idle, confirm, rows.Err()
+}
+
+// add takes the value of one group: the shortest duration wins over a longer one and over off.
+func (g *GroupLimit) add(name string, v sql.NullInt64) {
+	if !v.Valid {
+		return
+	}
+	g.Count++
+	switch {
+	case !g.Valid, v.Int64 > 0 && (g.Ms == 0 || v.Int64 < g.Ms):
+		g.Valid, g.Ms, g.Group = true, v.Int64, name
+	}
+}
+
+// OperationalLifetime is the operational lifetime of the certificates of a device of the profile ("": the network
+// default).
+func OperationalLifetime(ctx context.Context, q Querier, profileID string) (time.Duration, error) {
+	op, _, err := deviceLifetimes(ctx, q, profileID)
+	return op, err
+}
+
+// idleRow is the data of one device for its limits.
+type idleRow struct {
+	id                                                      string
+	user, profile                                           sql.NullString
+	devIdle, devConfirm, userIdle, userConfirm              sql.NullInt64
+	profIdle, profConfirm                                   sql.NullInt64
+	netIdleUser, netIdleService, netConfirmUser, netConfirm int64
+	start, created, since, confirmed, floor                 int64
+	unmanaged                                               bool
+	lastRenewal                                             int64
+}
+
+// qIdleRows selects the rows of the devices; %s is the expression of the last renewal, the condition follows.
+const qIdleRows = `SELECT d.id, d.owner_user_id, d.owner_profile_id, d.idle_ms, d.confirm_ms, u.idle_ms,
+		u.confirm_ms, p.idle_ms, p.confirm_ms, n.idle_user_ms, n.idle_service_ms, n.confirm_user_ms,
+		n.confirm_service_ms, n.idle_start_ms, d.created_ms, d.state_since_ms, d.confirmed_ms, %s,
+		EXISTS (SELECT 1 FROM unmanaged_devices m WHERE m.device_id = d.id), %s
+	FROM devices d JOIN networks n ON n.id = d.network_id
+	LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id `
+
+func scanIdleRow(s interface{ Scan(...any) error }, r *idleRow) error {
+	return s.Scan(&r.id, &r.user, &r.profile, &r.devIdle, &r.devConfirm, &r.userIdle, &r.userConfirm, &r.profIdle,
+		&r.profConfirm, &r.netIdleUser, &r.netIdleService, &r.netConfirmUser, &r.netConfirm, &r.start, &r.created,
+		&r.since, &r.confirmed, &r.floor, &r.unmanaged, &r.lastRenewal)
+}
+
+// idleGates are the gates that change the computation of the limits.
+type idleGates struct{ fixes030, session bool }
+
+func loadIdleGates(ctx context.Context, q Querier) (idleGates, error) {
+	var g idleGates
+	err := q.QueryRowContext(ctx, `SELECT
+			EXISTS (SELECT 1 FROM enabled_features WHERE feature = ?),
+			EXISTS (SELECT 1 FROM enabled_features WHERE feature = ?)`, FeatureFixes030, FeatureSessionLimit).
+		Scan(&g.fixes030, &g.session)
+	return g, err
 }
 
 // DeviceIdle returns the limits of a device; nil for a host without limits (a server node, an unmanaged device, an
@@ -43,56 +161,142 @@ func DeviceIdle(ctx context.Context, q Querier, deviceID string) (*Idle, error) 
 	if !strings.HasPrefix(deviceID, "dev_") {
 		return nil, nil
 	}
-	var user, profile sql.NullString
-	var devIdle, devConfirm, userIdle, userConfirm, profIdle, profConfirm sql.NullInt64
-	var netIdleUser, netIdleService, netConfirmUser, netConfirmService, start int64
-	var created, since, confirmed, unmanaged, lastRenewal int64
-	err := q.QueryRowContext(ctx, `SELECT d.owner_user_id, d.owner_profile_id, d.idle_ms, d.confirm_ms, u.idle_ms,
-			u.confirm_ms, p.idle_ms, p.confirm_ms, n.idle_user_ms, n.idle_service_ms, n.confirm_user_ms,
-			n.confirm_service_ms, n.idle_start_ms, d.created_ms, d.state_since_ms, d.confirmed_ms,
-			EXISTS (SELECT 1 FROM unmanaged_devices m WHERE m.device_id = d.id),
+	gates, err := loadIdleGates(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var r idleRow
+	err = scanIdleRow(q.QueryRowContext(ctx, fmt.Sprintf(qIdleRows, floorExpr(gates), `
 			coalesce((SELECT max(c.not_before_ms) FROM issued_certs c WHERE c.device_id = d.id
 				AND NOT EXISTS (SELECT 1 FROM issued_cert_groups g WHERE g.fingerprint = c.fingerprint
-					AND g.group_name IN ('mg:wireguard-bridge', 'mg:device-service'))), 0)
-		FROM devices d JOIN networks n ON n.id = d.network_id
-		LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
-		WHERE d.id = ?`, deviceID).Scan(&user, &profile, &devIdle, &devConfirm, &userIdle, &userConfirm, &profIdle,
-		&profConfirm, &netIdleUser, &netIdleService, &netConfirmUser, &netConfirmService, &start, &created, &since,
-		&confirmed, &unmanaged, &lastRenewal)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && unmanaged != 0 {
+					AND g.group_name IN ('mg:wireguard-bridge', 'mg:device-service'))), 0)`)+`WHERE d.id = ?`,
+		deviceID), &r)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && r.unmanaged {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	d := &Idle{UserDevice: user.Valid, Started: start > 0}
-	// The layers: the device, then the user (a user device) or the profile (a service device), then the network.
-	group, groupIdle, groupConfirm, netIdle, netConfirm := "profile", profIdle, profConfirm, netIdleService, netConfirmService
-	if d.UserDevice {
-		group, groupIdle, groupConfirm, netIdle, netConfirm = "user", userIdle, userConfirm, netIdleUser, netConfirmUser
+	return resolveIdle(ctx, q, &r, gates, &idleCache{}, true)
+}
+
+// floorExpr is the floor of the transition: only after the gate (the column is 0 before it, but an older release
+// does not read it).
+func floorExpr(g idleGates) string {
+	if g.session {
+		return "d.confirm_floor_ms"
 	}
-	pick := func(dev, grp sql.NullInt64, net int64) (time.Duration, string) {
+	return "0"
+}
+
+// NetworkIdle returns the limits of the managed devices of a network that are not revoked (userID not empty: only the
+// devices of this user), by device ID. IdleAtMs is not computed (0): it needs the issue log of each device. The state
+// machine compares the limits before and after a change (plan 68 §4.1, §4.4).
+func NetworkIdle(ctx context.Context, q Querier, networkID, userID string) (map[string]*Idle, error) {
+	gates, err := loadIdleGates(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	query := fmt.Sprintf(qIdleRows, floorExpr(gates), "0") + `WHERE d.network_id = ? AND d.state <> 'revoked'`
+	args := []any{networkID}
+	if userID != "" {
+		query += ` AND d.owner_user_id = ?`
+		args = append(args, userID)
+	}
+	rows, err := q.QueryContext(ctx, query+` ORDER BY d.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	var list []idleRow
+	for rows.Next() {
+		var r idleRow
+		if err := scanIdleRow(rows, &r); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if !r.unmanaged {
+			list = append(list, r)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make(map[string]*Idle, len(list))
+	cache := &idleCache{}
+	for i := range list {
+		d, err := resolveIdle(ctx, q, &list[i], gates, cache, false)
+		if err != nil {
+			return nil, err
+		}
+		out[list[i].id] = d
+	}
+	return out, nil
+}
+
+// idleCache keeps the operational lifetime of each profile ("": the network default) and the group layer of each user.
+type idleCache struct {
+	lifetimes map[string]time.Duration
+	groups    map[string][2]GroupLimit
+}
+
+// resolveIdle computes the limits of one device from its row.
+func resolveIdle(ctx context.Context, q Querier, r *idleRow, gates idleGates, cache *idleCache, idleAt bool) (*Idle, error) {
+	if cache.lifetimes == nil {
+		cache.lifetimes, cache.groups = map[string]time.Duration{}, map[string][2]GroupLimit{}
+	}
+	d := &Idle{UserDevice: r.user.Valid, Started: r.start > 0, Owner: r.user.String, Profile: r.profile.String}
+	// The layers: the device, then the user (a user device) or the profile (a service device), then (after the gate,
+	// a user device) the groups of the user, then the network.
+	group, groupIdle, groupConfirm, netIdle, netConfirm := "profile", r.profIdle, r.profConfirm, r.netIdleService, r.netConfirm
+	if d.UserDevice {
+		group, groupIdle, groupConfirm, netIdle, netConfirm = "user", r.userIdle, r.userConfirm, r.netIdleUser, r.netConfirmUser
+	}
+	var gIdle, gConfirm GroupLimit
+	if gates.session && d.UserDevice {
+		g, ok := cache.groups[r.user.String]
+		if !ok {
+			var err error
+			if g[0], g[1], err = UserGroupLimits(ctx, q, r.user.String); err != nil {
+				return nil, err
+			}
+			cache.groups[r.user.String] = g
+		}
+		gIdle, gConfirm = g[0], g[1]
+	}
+	pick := func(dev, grp sql.NullInt64, groups GroupLimit, net int64) (time.Duration, string) {
 		switch {
 		case dev.Valid:
 			return time.Duration(dev.Int64) * time.Millisecond, "device"
 		case grp.Valid:
 			return time.Duration(grp.Int64) * time.Millisecond, group
+		case groups.Valid:
+			return time.Duration(groups.Ms) * time.Millisecond, "group:" + groups.Group
 		}
 		return time.Duration(net) * time.Millisecond, "network"
 	}
-	d.Idle, d.IdleLayer = pick(devIdle, groupIdle, netIdle)
-	d.Confirm, d.ConfirmLayer = pick(devConfirm, groupConfirm, netConfirm)
-	// The minimum (question 240): at least 7 days and two operational lifetimes of the device.
-	op, _, err := deviceLifetimes(ctx, q, profile.String)
-	if err != nil {
-		return nil, err
+	d.Idle, d.IdleLayer = pick(r.devIdle, groupIdle, gIdle, netIdle)
+	d.Confirm, d.ConfirmLayer = pick(r.devConfirm, groupConfirm, gConfirm, netConfirm)
+	// The minimum (question 240): at least 7 days and two operational lifetimes of the device. After the gate, the
+	// confirmation limit of a user device is at least 1 hour and can be shorter than the idle limit (question 591).
+	op, ok := cache.lifetimes[r.profile.String]
+	if !ok {
+		var err error
+		if op, _, err = deviceLifetimes(ctx, q, r.profile.String); err != nil {
+			return nil, err
+		}
+		cache.lifetimes[r.profile.String] = op
 	}
 	least := max(IdleMinimum, 2*op)
 	if d.Idle > 0 {
 		d.Idle = max(d.Idle, least)
 	}
 	if d.Confirm > 0 {
-		d.Confirm = max(d.Confirm, least, d.Idle)
+		if gates.session && d.UserDevice {
+			d.Confirm = max(d.Confirm, ConfirmMinimumUser)
+		} else {
+			d.Confirm = max(d.Confirm, least, d.Idle)
+		}
 	}
 	if !d.Started {
 		return d, nil
@@ -101,20 +305,18 @@ func DeviceIdle(ctx context.Context, q Querier, deviceID string) (*Idle, error) 
 	// confirmation time at the last confirmation, the approval or the gate. S-25 (SR-2026-12-02): after the gate of
 	// release 0.30 the approval is in confirmed_ms, and state_since_ms does not count (the end of a lapse or of a
 	// suspension set it: a login on another device confirmed a lost device).
-	var fixed int
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`, FeatureFixes030).
-		Scan(&fixed); err != nil {
-		return nil, err
-	}
-	if fixed > 0 {
+	since := r.since
+	if gates.fixes030 {
 		since = 0
 	}
-	confirmedFrom := max(confirmed, created, since, start)
-	if d.Idle > 0 {
-		d.IdleAtMs = max(lastRenewal, confirmedFrom) + d.Idle.Milliseconds()
+	confirmedFrom := max(r.confirmed, r.created, since, r.start)
+	d.ConfirmFromMs = confirmedFrom
+	if d.Idle > 0 && idleAt {
+		d.IdleAtMs = max(r.lastRenewal, confirmedFrom) + d.Idle.Milliseconds()
 	}
 	if d.Confirm > 0 {
-		d.ConfirmDueMs = confirmedFrom + d.Confirm.Milliseconds()
+		d.FloorMs = r.floor
+		d.ConfirmDueMs = max(confirmedFrom+d.Confirm.Milliseconds(), r.floor)
 	}
 	return d, nil
 }

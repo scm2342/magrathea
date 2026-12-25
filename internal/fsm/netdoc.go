@@ -210,12 +210,21 @@ func name(m map[string]string, id, what string) (string, error) {
 
 func (e *exporter) groups(ctx context.Context) (map[string]netdoc.Group, error) {
 	out := map[string]netdoc.Group{}
-	err := e.each(ctx, `SELECT name, description, coalesce(idp_id, ''), coalesce(idp_value, ''), idp_approve FROM groups
-		WHERE network_id = ? AND deleted_ms IS NULL`, func(r *sql.Rows) error {
+	err := e.each(ctx, `SELECT name, description, coalesce(idp_id, ''), coalesce(idp_value, ''), idp_approve, idle_ms,
+		confirm_ms FROM groups WHERE network_id = ? AND deleted_ms IS NULL`, func(r *sql.Rows) error {
 		var n, idp string
 		var g netdoc.Group
-		if err := r.Scan(&n, &g.Description, &idp, &g.IdpValue, &g.IdpApprove); err != nil {
+		var idle, confirm sql.NullInt64
+		if err := r.Scan(&n, &g.Description, &idp, &g.IdpValue, &g.IdpApprove, &idle, &confirm); err != nil {
 			return err
+		}
+		if idle.Valid { // plan 68 §4.10: the limits of the group layer
+			v := netdoc.Duration(idle.Int64)
+			g.Idle = &v
+		}
+		if confirm.Valid {
+			v := netdoc.Duration(confirm.Int64)
+			g.Confirm = &v
 		}
 		if idp != "" {
 			var err error

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/netdoc"
@@ -25,7 +26,12 @@ func docType(op *raftv1.Operation) string {
 		return netdoc.TypeGroups
 	case *raftv1.Operation_SetGroupMembers:
 		return netdoc.TypeMemberships
-	case *raftv1.Operation_PutProfile, *raftv1.Operation_SetIdleLimit: // SetIdleLimit: checked for a profile below
+	case *raftv1.Operation_SetIdleLimit: // checked for a profile or a group below
+		if strings.HasPrefix(v.SetIdleLimit.GetSubjectId(), "grp_") {
+			return netdoc.TypeGroups // plan 68 §4.10: the limits of a group
+		}
+		return netdoc.TypeProfiles
+	case *raftv1.Operation_PutProfile:
 		return netdoc.TypeProfiles
 	case *raftv1.Operation_PutDnsRecord, *raftv1.Operation_DeleteDnsRecord:
 		return netdoc.TypeDNS
@@ -168,18 +174,30 @@ func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
 	if !slices.Equal(types, cs.GetDocumentTypes()) {
 		return reject("the document types of the change set are not the types of the document")
 	}
+	session, err := sessionLimit(ctx, a)
+	if err != nil {
+		return err
+	}
+	created := map[string]bool{} // plan 68 §4.10: a group or a profile of an earlier operation of the document
 	for i, op := range cs.GetOperations() {
 		t := docType(op)
 		if t == "" || !slices.Contains(types, t) {
 			return reject("operation %d is not an operation of the object types of the document", i)
 		}
-		if l := op.GetSetIdleLimit(); l != nil {
+		if g := op.GetCreateGroup(); g != nil && session {
+			created[g.GetId()] = true
+		}
+		if p := op.GetPutProfile(); p != nil && session {
+			created[p.GetId()] = true
+		}
+		if l := op.GetSetIdleLimit(); l != nil && !created[l.GetSubjectId()] {
 			var n int
-			if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM profiles WHERE id = ?`, l.GetSubjectId()).Scan(&n); err != nil {
+			if err := a.tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM profiles WHERE id = ?1) +
+				(SELECT count(*) FROM groups WHERE id = ?1)`, l.GetSubjectId()).Scan(&n); err != nil {
 				return err
 			}
 			if n == 0 {
-				return reject("operation %d: a document sets the idle limits of a profile only", i)
+				return reject("operation %d: a document sets the idle limits of a profile or a group only", i)
 			}
 		}
 	}

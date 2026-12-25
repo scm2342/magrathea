@@ -23,7 +23,14 @@ const (
 // applyRuleGroups sets the memberships of the rules of a user: a group that the rules give is a membership (or a
 // proposal with approve); a membership of the rules that they do not give any more goes; a membership that an admin
 // made stays. The values of the IdP replace the stored values and give the IdP-managed groups.
+// After the gate of the session limit, a limit that gets shorter gives the floor of the transition (plan 68 §4.4).
 func applyRuleGroups(ctx context.Context, a *apply, networkID, userID, idpID string, r *raftv1.RuleGroups, now int64) error {
+	return idpLimits(ctx, a, networkID, userID, now, func() error {
+		return ruleGroups(ctx, a, networkID, userID, idpID, r, now)
+	})
+}
+
+func ruleGroups(ctx context.Context, a *apply, networkID, userID, idpID string, r *raftv1.RuleGroups, now int64) error {
 	if len(r.GetGroups()) > maxRuleGroups || len(r.GetIdpValues()) > maxIdpValues {
 		return reject("the rules: too many groups or values")
 	}
@@ -241,7 +248,16 @@ const (
 // syncIdpGroups sets the memberships of the IdP-managed groups of a user after a change of SCIM (plan 32 §13.1): a
 // group of a value is a membership; a membership of an IdP-managed group of the IdP without a value goes. The other
 // memberships of the rules stay.
+// After the gate of the session limit, a limit that gets shorter gives the floor of the transition (plan 68 §4.4).
 func syncIdpGroups(ctx context.Context, a *apply, userID, idpID string, now int64) error {
+	var networkID string
+	if err := a.tx.QueryRowContext(ctx, `SELECT network_id FROM users WHERE id = ?`, userID).Scan(&networkID); err != nil {
+		return err
+	}
+	return idpLimits(ctx, a, networkID, userID, now, func() error { return syncIdpGroupsNow(ctx, a, userID, idpID, now) })
+}
+
+func syncIdpGroupsNow(ctx context.Context, a *apply, userID, idpID string, now int64) error {
 	want, err := column(ctx, a.tx, qIdpGroupsOfUser, idpID, userID, userID)
 	if err != nil {
 		return err

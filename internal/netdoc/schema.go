@@ -57,12 +57,15 @@ type Document struct {
 	Services      *Services
 }
 
-// Group is a group: its description, and the IdP mapping of an IdP-managed group (plan 32 §7.5).
+// Group is a group: its description, the IdP mapping of an IdP-managed group (plan 32 §7.5), and the limits of the
+// group layer of the user devices of its users (SetIdleLimit of the group, plan 68 §4.1).
 type Group struct {
-	Description string `yaml:"description,omitempty"`
-	Idp         string `yaml:"idp,omitempty"`        // the name of the IdP
-	IdpValue    string `yaml:"idpValue,omitempty"`   // the value of the group claim
-	IdpApprove  bool   `yaml:"idpApprove,omitempty"` // the memberships of the IdP wait for an approval
+	Description string    `yaml:"description,omitempty"`
+	Idp         string    `yaml:"idp,omitempty"`        // the name of the IdP
+	IdpValue    string    `yaml:"idpValue,omitempty"`   // the value of the group claim
+	IdpApprove  bool      `yaml:"idpApprove,omitempty"` // the memberships of the IdP wait for an approval
+	Idle        *Duration `yaml:"idle,omitempty"`       // the idle limit of the group layer; nil: no value; 0s: off
+	Confirm     *Duration `yaml:"confirm,omitempty"`    // the confirmation limit of the group layer; as Idle
 }
 
 // Profile is a profile (PutProfile) with its idle limits (SetIdleLimit of the profile layer).
