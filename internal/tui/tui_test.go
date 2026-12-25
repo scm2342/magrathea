@@ -56,6 +56,7 @@ type fake struct {
 	submits   int                 // signed change sets
 	propose   string              // if set: Submit returns this proposal (four-eyes)
 	stepUps   int
+	staged    int                // change sets signed before the step-up for them (question 141)
 	exit      *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
 	decided   []string           // "approve chg_A", "reject chg_A"
 	reviewed  [][]byte           // the hashes of the reviewed bodies (S-92)
@@ -380,7 +381,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 				out = append(out, runCmd(c)...)
 			}
 			return out
-		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
+		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stagedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
 			tunnelClosedMsg, localMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg, screenOutMsg, attachMsg:
 			return []tea.Msg{msg}
 		}

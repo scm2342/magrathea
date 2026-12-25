@@ -25,6 +25,41 @@ type Pending interface {
 	Submit(ctx context.Context) (uint64, error)
 }
 
+// Staged is a signed change set before its approval (admin.PreparedSubmit): the step-up for each change
+// (question 141) needs its hash before the submit.
+type Staged interface {
+	ChangeSetHash() []byte
+	Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (uint64, error)
+}
+
+var _ Staged = (*admin.PreparedSubmit)(nil)
+
+// stage signs the change set of p before the step-up for it: *admin.Prepared through Begin, or a Pending with Stage.
+func stage(ctx context.Context, p Pending) (Staged, error) {
+	switch p := p.(type) {
+	case interface {
+		Stage(ctx context.Context) (Staged, error)
+	}:
+		return p.Stage(ctx)
+	case interface {
+		Begin(ctx context.Context) (*admin.PreparedSubmit, error)
+	}:
+		q, err := p.Begin(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return q, nil
+	}
+	return nil, errors.New("this change set needs a step-up for it (the approval requirements): " +
+		"make this change in the command palette (:), magrathea gui or the CLI")
+}
+
+// stagedMsg is the change set signed for the step-up for each change.
+type stagedMsg struct {
+	staged Staged
+	err    error
+}
+
 // review is the review screen of one change set (plans/20): the effects, then y signs (with a step-up if the risk
 // class needs one), n or esc cancels.
 type review struct {
@@ -40,9 +75,12 @@ type review struct {
 	ask     string                                // the question; default "Apply this change?"
 	stepUp  *loginForm                            // password and TOTP code, when the step-up is necessary and not valid
 	cs      *admin.Decoded                        // a proposal: the review shows its operations and approvals
-	scroll  int                                   // the first line of the review on the screen (j/k)
-	busy    bool
-	err     string
+	pending Pending                               // an own change set: signed before the step-up for each change
+	// noEach: the next step when the change needs the step-up for each change and the TUI can not make it
+	noEach string
+	scroll int // the first line of the review on the screen (j/k)
+	busy   bool
+	err    string
 }
 
 // prompt asks for one line (for example the new name of a device).
@@ -60,6 +98,7 @@ type preparedMsg struct {
 	effects     *apiv1.Effects
 	pending     Pending                               // a change set; or:
 	run         func(context.Context) (result, error) // another signature after the review
+	noEach      string                                // review.noEach
 	err         error
 }
 
@@ -118,19 +157,64 @@ func (m *model) prepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 	if run == nil {
 		run = func(ctx context.Context) (result, error) {
 			rev, err := p.Submit(ctx)
-			var proposed *admin.ProposedError
-			if errors.As(err, &proposed) {
-				return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title,
-					proposed.ID)}, nil
-			}
-			if err != nil {
-				return result{}, err
-			}
-			return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, rev)}, nil
+			return submitResult(title, rev, err)
 		}
 	}
-	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: run, own: msg.run == nil, author: true}
+	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: run, own: msg.run == nil, author: true,
+		pending: p, noEach: msg.noEach}
 	return m, nil
+}
+
+// submitResult is the text of the result of an own change set: applied, or proposed for a second approval.
+func submitResult(title string, rev uint64, err error) (result, error) {
+	var proposed *admin.ProposedError
+	if errors.As(err, &proposed) {
+		return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title, proposed.ID)}, nil
+	}
+	if err != nil {
+		return result{}, err
+	}
+	return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, rev)}, nil
+}
+
+// eachChange: the approval of this own change set needs a step-up for its hash (question 141, plan 67 B15).
+func (m *model) eachChange(r *review) bool {
+	return r.own && admin.NeedsStepUpForChange(r.effects, true, m.data.who.GetStepUpEachChange())
+}
+
+// stageChange signs the own change set, so that the step-up can be for its hash (as the CLI does).
+func (m *model) stageChange() tea.Cmd {
+	r := m.rev
+	r.busy, r.err = true, ""
+	ctx, timeout, p := m.ctx, m.o.Timeout, r.pending
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		st, err := stage(ctx, p)
+		return stagedMsg{st, err}
+	}
+}
+
+// staged opens the step-up for the signed change set; its submit then uses this signature.
+func (m *model) staged(msg stagedMsg) (tea.Model, tea.Cmd) {
+	r := m.rev
+	if r == nil {
+		return m, nil
+	}
+	r.busy = false
+	if msg.err != nil {
+		r.err = errText(msg.err)
+		return m, nil
+	}
+	st, title := msg.staged, r.title
+	r.forCS = st.ChangeSetHash()
+	r.run = func(ctx context.Context) (result, error) {
+		rev, err := st.Submit(ctx, nil)
+		return submitResult(title, rev, err)
+	}
+	r.stepUp = m.newLogin(true)
+	r.stepUp.forChange = true
+	return m, textinput.Blink
 }
 
 // needsStepUp: the approval needs a valid step-up (the requirement of the node for the author or an approver, S-171;
@@ -175,11 +259,14 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.edit()
 		}
 	case "y":
-		if r.own && admin.NeedsStepUpForChange(r.effects, true, m.data.who.GetStepUpEachChange()) {
-			// Question 141: the step-up for an own change set needs its hash after the signature; the TUI does not
-			// make it yet (a limit of 0.14).
-			r.err = "this change set needs a step-up for it (the approval requirements): make this change in magrathea gui or the CLI"
+		if r.noEach != "" && admin.NeedsStepUpForChange(r.effects, true, m.data.who.GetStepUpEachChange()) {
+			r.err = "this change needs a step-up for it: " + r.noEach
 			return m, nil
+		}
+		if m.eachChange(r) && r.forCS == nil {
+			// Question 141 (plan 67 B15): the step-up for an own change set needs its hash, so the TUI signs the
+			// change set first; nothing is sent before the step-up.
+			return m, m.stageChange()
 		}
 		if !r.noStep && !r.reject && admin.NeedsPasskey(r.effects, r.author, m.data.who.GetStepUpCritical()) {
 			// Question 150 (F21): the approval itself needs a passkey assertion; the TUI has no passkeys (no cgo).

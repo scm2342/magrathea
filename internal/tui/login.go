@@ -19,9 +19,11 @@ type loginForm struct {
 	focus    int
 	recovery bool
 	stepUp   bool // the step-up of the session: password and TOTP code, no recovery code
-	idpOnly  bool // the user can log in only with the IdP: no password fields; enter starts the IdP login
-	busy     bool
-	err      string
+	// forChange: the step-up for one change set (the step-up for each change, question 141)
+	forChange bool
+	idpOnly   bool // the user can log in only with the IdP: no password fields; enter starts the IdP login
+	busy      bool
+	err       string
 	// OIDC (release 0.21, plan 32): the identity providers, the selected one, and the device grant that runs.
 	idps     []string
 	idp      int
@@ -54,6 +56,9 @@ func (f *loginForm) codeLabel() string {
 
 // title is the first line of the form.
 func (f *loginForm) title() string {
+	if f.forChange {
+		return "Step-up for " + f.login + ": this change needs a step-up for it"
+	}
 	if f.stepUp {
 		return "Step-up for " + f.login + ": this change needs a login in the last 10 minutes"
 	}

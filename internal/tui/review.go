@@ -211,7 +211,10 @@ func (m *model) reviewParts() (content, bottom []string) {
 			ask = "Apply this change?"
 		}
 		q := ask + " y yes · n no"
-		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects, r.author) {
+		switch {
+		case m.eachChange(r) || r.forCS != nil:
+			q = ask + " y yes (asks for the step-up for this change: password and TOTP code) · n no"
+		case !r.noStep && m.needsStepUp(r.effects, r.author):
 			q = ask + " y yes (asks for the step-up: password and TOTP code) · n no"
 		}
 		if m.pol != nil {

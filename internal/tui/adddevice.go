@@ -59,7 +59,9 @@ func (m *model) addDevice() tea.Cmd {
 		if mode == "approval" {
 			note = "The new device waits until an admin approves it (mode approval)."
 		}
-		return preparedMsg{title: title, note: note, effects: e, err: err, run: func(ctx context.Context) (result, error) {
+		// The TUI can not make the step-up for this change set: the token is signed in the client library.
+		noEach := "create the token with the command palette (: admin token create) or magrathea admin token create"
+		return preparedMsg{title: title, note: note, effects: e, err: err, noEach: noEach, run: func(ctx context.Context) (result, error) {
 			text, err := create(ctx)
 			return result{joinText: text, mode: mode}, err
 		}}

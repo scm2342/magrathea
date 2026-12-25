@@ -434,6 +434,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.refresh()
 	case submittedMsg:
 		return m.submitted(msg)
+	case stagedMsg:
+		return m.staged(msg)
 	case stepUpDoneMsg:
 		return m.stepUpDone(msg)
 	case editorDoneMsg:

@@ -142,6 +142,10 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
   change, and `n` cancels it.
 - When the change needs a step-up, the TUI asks for the password and the TOTP code in a box below the review. It
   sends nothing before the step-up. A change that needs a second admin becomes a proposal.
+- When the change needs a step-up for it (the setting `step-up-each-change`, or the approval requirements of its
+  risk class), `y` signs the change set first. Then the TUI asks for the step-up for this change set, and sends the
+  change set after it. "Add device" (`a` in This device) can not do this step-up: use `: admin token create` in the
+  command palette.
 - In Changes, `a` approves and `x` rejects a proposal of another user, after its review. A rejection of a proposal
   of risk medium or higher also needs a step-up. To withdraw your own proposal, use `magrathea change reject <ID>`;
   the TUI tells you this when you press `a` or `x` on your own proposal.
