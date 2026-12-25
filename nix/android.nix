@@ -271,6 +271,38 @@
                 sleep 2
               }
               shot() { adb exec-out screencap -p > $out/$1.png; }
+              # ANDROID-22 (plan 67 B25): doc/user/android.md says "each control has a touch area of 48dp or more". Each
+              # clickable node of the app in the dump must be 48 dp wide and high (one pixel less for the rounding). A
+              # node at the edge of a scroll area is skipped: the scroll area cuts its bounds.
+              density=$(adb shell wm density | tr -d '\r' | sed -n 's/.*: *\([0-9]*\).*/\1/p' | tail -n 1)
+              min=$(( 48 * density / 160 - 1 ))
+              echo "the density: $density dpi, 48 dp: $min px or more"
+              touch48() {
+                ui
+                tr '>' '\n' < ui.xml | grep 'package="io.github.scm2342.magrathea"' > nodes.txt || true
+                awk -v min=$min '
+                  function bounds(line, r,   s) {
+                    if (!match(line, /bounds="[^"]*"/)) return 0
+                    s = substr(line, RSTART + 8, RLENGTH - 9)
+                    gsub(/[^0-9]+/, " ", s)
+                    return split(s, r, " ")
+                  }
+                  NR == FNR { if ($0 ~ /scrollable="true"/ && bounds($0, r) == 4) { n++; top[n] = r[2]; bot[n] = r[4] }; next }
+                  /clickable="true"/ && bounds($0, r) == 4 {
+                    for (i = 1; i <= n; i++) if ((r[2] <= top[i] && r[4] > top[i]) || (r[2] < bot[i] && r[4] >= bot[i])) next
+                    checked++
+                    if (r[3] - r[1] < min || r[4] - r[2] < min) {
+                      match($0, /(text|content-desc)="[^"]+"/)
+                      print "too small: " substr($0, RSTART, RLENGTH) " " (r[3] - r[1]) "x" (r[4] - r[2]) " px"
+                    }
+                  }
+                  END { print "checked: " checked + 0 }
+                ' nodes.txt nodes.txt > touch.txt
+                cat touch.txt
+                grep -q "too small" touch.txt && fail "$1: a control is smaller than 48 dp"
+                grep -q "checked: [1-9]" touch.txt || fail "$1: no control in the check of 48 dp"
+                echo "$1: each control has 48 dp or more"
+              }
               adb shell am start -W -n io.github.scm2342.magrathea/.MainActivity > /dev/null
               for i in $(seq 30); do
                 has 'Connected' && break
@@ -278,6 +310,7 @@
               done
               has 'Connected' || { tr '>' '\n' < ui.xml | grep -o 'text="[^"]*"' | sed -n 1,40p || true; fail "the Home tab: not \"Connected\""; }
               shot home
+              touch48 home
               echo "the Home tab: Connected"
               tap Network
               ui
@@ -292,6 +325,7 @@
               grep -q 'text="New tunnels"' ui.xml || fail "the Network tab: no section \"New tunnels\""
               grep -q 'text="[0-9][^"]*  n1  [0-9.]* s  direct  [0-9]* tr' ui.xml || fail "the Network tab: no new tunnel to n1"
               shot network
+              touch48 network
               echo "the Network tab: n1, direct; a new tunnel to n1"
               # The owner has the Admin tab (whoAmI through the underlay API of the node).
               for i in $(seq 30); do
@@ -301,8 +335,10 @@
               has 'text="Admin"' || fail "no Admin tab for the owner"
               tap Admin
               shot admin
+              touch48 admin
               tap Settings
               shot settings
+              touch48 settings
               # Release 0.42: a setting with a fixed set of values is a drop-down (connection.user_disconnect: allow,
               # deny), not a text field.
               tap "Client settings"

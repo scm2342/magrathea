@@ -224,7 +224,7 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
 - The emulator test `android-emulator` covers:
   - the join (through the guided onboarding of the core), the tunnel, the operational certificate, a name of the zone;
   - the tabs: "Connected" on Home, the peer `n1` with the path "direct" on Network, the Admin tab for the owner (its
-    output has a screenshot of each tab);
+    output has a screenshot of each tab), and the touch area of 48dp of each control on the tabs;
   - the web GUI in the app: it opens it after the login of the owner (the warning, the pages in the dump of the
     screen), checks `FLAG_SECURE`, sends the request of another app to its port (HTTP 404 without text), and closes it
     with the back key (the port closes). It checks that the page starts below the status bar.
