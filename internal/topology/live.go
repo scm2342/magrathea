@@ -225,8 +225,9 @@ type point struct{ x, y float64 }
 
 // The sizes of the drawing of the live paths (pixels).
 const (
-	liveMargin  = 130 // room for the names outside the ring
-	liveMinR    = 210
+	liveMargin  = 130 // room for the names outside the ring (left and right)
+	liveMarginY = 40  // above and below the ring: the names are beside the hosts (GUI review 0.54: not too high)
+	liveMinR    = 160
 	liveHostArc = 46 // the room of one host on the ring
 	liveNodeW   = 92
 	liveNodeH   = 30
@@ -240,7 +241,7 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 	}
 	n := len(g.Hosts)
 	r := max(liveMinR, float64(n)*liveHostArc/(2*math.Pi))
-	c := point{r + liveMargin, r + liveMargin}
+	c := point{r + liveMargin, r + liveMarginY}
 	if len(g.Hosts) == 0 { // only server nodes
 		c.y = liveNodeH * 2
 	}
@@ -266,7 +267,7 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" class="topology live" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="img" aria-label="The live paths between the hosts">`,
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" class="topology live" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="group" aria-label="The live paths between the hosts">`,
 		w, h, w, h)
 	for _, e := range g.Edges {
 		cls := "path"
@@ -300,10 +301,10 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 		}
 		fmt.Fprintf(&b, `<g class="%s"><title>%s</title><path d="%s"/></g>`, cls, html.EscapeString(e.Text()), d)
 	}
-	open := func(name string) {
+	open := func(name, label string) {
 		if link != nil {
 			if href := link(name); href != "" {
-				fmt.Fprintf(&b, `<a href="%s">`, html.EscapeString(href))
+				fmt.Fprintf(&b, `<a href="%s" aria-label="%s">`, html.EscapeString(href), html.EscapeString(label))
 				return
 			}
 		}
@@ -321,7 +322,7 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 			fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" class="note">relays %d</text>`, p.x,
 				p.y+liveNodeH/2+14, n)
 		}
-		open(name)
+		open(name, "server node "+name)
 		fmt.Fprintf(&b, `<g class="node"><title>server node %s</title><rect x="%.1f" y="%.1f" width="%d" height="%d" rx="6"/>`,
 			html.EscapeString(name), p.x-liveNodeW/2, p.y-liveNodeH/2, liveNodeW, liveNodeH)
 		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="middle" class="title">%s</text></g></a>`, p.x, p.y+4,
@@ -337,7 +338,7 @@ func (g *LiveGraph) SVG(link func(host string) string) string {
 		if hst.Group != "" {
 			title += " (group " + hst.Group + ")"
 		}
-		open(hst.Name)
+		open(hst.Name, title)
 		fmt.Fprintf(&b, `<g class="host"><title>%s</title><circle cx="%.1f" cy="%.1f" r="7"/>`, html.EscapeString(title), p.x, p.y)
 		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" text-anchor="%s">%s</text></g></a>`, p.x+dx, p.y+4, anchor,
 			html.EscapeString(clip(hst.Name, 22)))

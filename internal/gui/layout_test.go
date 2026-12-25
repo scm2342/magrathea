@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"html"
 	"net/url"
 	"regexp"
 	"strings"
@@ -77,6 +78,46 @@ func TestStateNoteShort(t *testing.T) {
 		if got := stateNote(in); got != want {
 			t.Errorf("stateNote(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestTopologyAccessible (GUI review 0.54, group D, R3 H4 and the SVG links): the drawings are groups with a label
+// (they have links), each link has a name; the server nodes with voter and leader are also in a table; the report
+// switch says the risk in words and the history field has a unit.
+func TestTopologyAccessible(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	b := e.req("GET", "/topology", nil, nil).Body.String()
+	if strings.Contains(b, `role="img"`) {
+		t.Error(`an SVG with links has role="img"`)
+	}
+	if n := strings.Count(b, `role="group" aria-label="The`); n != 2 {
+		t.Errorf("%d drawings with role group and a label, want 2", n)
+	}
+	for _, a := range regexp.MustCompile(`<a href="[^"]*"[^>]*>`).FindAllString(section(b, "<svg", "</svg>"), -1) {
+		if !strings.Contains(a, "aria-label=") {
+			t.Errorf("a link of the drawing without a name: %s", a)
+		}
+	}
+	live := section(b, `class="topology live"`, "</svg>")
+	for _, a := range regexp.MustCompile(`<a href="[^"]*"[^>]*>`).FindAllString(live, -1) {
+		if !strings.Contains(a, "aria-label=") {
+			t.Errorf("a link of the live graph without a name: %s", a)
+		}
+	}
+	nodes := section(b, `<h2 id="h-nodes">Server nodes</h2>`, "</table>")
+	for _, want := range []string{"<td>n1</td><td>voter, leader</td>", "<td>n2</td><td>non-voter</td>"} {
+		if !strings.Contains(nodes, want) {
+			t.Errorf("the table of the server nodes has no %q:\n%s", want, nodes)
+		}
+	}
+	u := html.UnescapeString(b)
+	if strings.Contains(u, "whom; high)") || !strings.Contains(u, "a change of high risk") {
+		t.Error("the report switch does not say the risk in words")
+	}
+	if !strings.Contains(u, "History (for example 24h, at most 168h; empty: only the current paths)") {
+		t.Error("the history field has no unit")
 	}
 }
 

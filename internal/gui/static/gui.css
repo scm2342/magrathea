@@ -280,7 +280,11 @@ main.readonly form[method="post"]:not(.local) { display: none; }
 div.topology { overflow-x: auto; margin: var(--s4) 0; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r); padding: var(--s3); }
 svg.topology { max-width: 100%; height: auto; font: 12px var(--sans); }
-svg.topology .edge { stroke: var(--line-strong); stroke-width: 1.5; }
+/* On a small screen the drawing keeps its size and scrolls in its box (R3 H4: scaled, its text was about 4 px). */
+@media (max-width: 800px) { svg.topology { max-width: none; } }
+svg.topology .edge { stroke: var(--line-strong); stroke-width: 1.5; fill: none; }
+/* The line of a gateway or an exit node is dashed: it goes around the boxes of the groups (R3 H3). */
+svg.topology .edge.gateway, svg.topology .edge.exit { stroke: var(--warn); stroke-dasharray: 6 4; }
 svg.topology rect { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1.5; }
 svg.topology .node rect { fill: var(--accent-bg); stroke: var(--accent); }
 svg.topology .gateway rect, svg.topology .exit rect { fill: var(--warn-bg); stroke: var(--warn); }
