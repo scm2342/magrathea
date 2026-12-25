@@ -484,6 +484,8 @@
             export HOME=$TMPDIR
             govulncheck -db file://$TMPDIR/vulndb ./...
             govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea # the minimal build (P-14)
+            # S-543: the cgo package of the C ABI library (./... leaves it out: CGO_ENABLED=0). The C compiler of stdenv.
+            CGO_ENABLED=1 govulncheck -db file://$TMPDIR/vulndb ./cmd/libmagrathea-serviceid
             # S-183: the code of macOS (other files and modules than Linux).
             GOOS=darwin govulncheck -db file://$TMPDIR/vulndb ./cmd/magrathea
             GOOS=darwin govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea
