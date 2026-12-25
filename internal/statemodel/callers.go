@@ -2,8 +2,6 @@ package statemodel
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"slices"
 	"strings"
 
@@ -22,6 +20,42 @@ func ServiceCallers(ctx context.Context, q Querier, model *policy.Model, hc *pol
 	[]*apiv1.ServiceCaller, error) {
 	if hc == nil {
 		return nil, nil
+	}
+	keys, err := LoadCallerKeys(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return keys.ServiceCallers(model, hc, self, only), nil
+}
+
+// CallerKeys are the Nebula public keys of the devices and the server nodes, by ID: one query for all tables of a
+// review or a configuration build (S-530, SR-2026-12-25), not one for each caller of each service.
+type CallerKeys map[string][]byte
+
+// LoadCallerKeys reads the Nebula public keys of the devices and the server nodes.
+func LoadCallerKeys(ctx context.Context, q Querier) (CallerKeys, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, nebula_pubkey FROM devices WHERE length(nebula_pubkey) > 0
+		UNION ALL SELECT id, nebula_pubkey FROM nodes WHERE length(nebula_pubkey) > 0`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	keys := CallerKeys{}
+	for rows.Next() {
+		var id string
+		var key []byte
+		if err := rows.Scan(&id, &key); err != nil {
+			return nil, err
+		}
+		keys[id] = key
+	}
+	return keys, rows.Err()
+}
+
+// ServiceCallers is ServiceCallers of the package with the keys that the caller read before.
+func (keys CallerKeys) ServiceCallers(model *policy.Model, hc *policy.HostConfig, self, only string) []*apiv1.ServiceCaller {
+	if hc == nil {
+		return nil
 	}
 	audience := map[string]bool{}
 	for _, r := range hc.Firewall.Inbound {
@@ -49,22 +83,17 @@ func ServiceCallers(ctx context.Context, q Querier, model *policy.Model, hc *pol
 		if only != "" && c.Login != only {
 			continue
 		}
-		var err error
 		if p.Device != "" {
 			c.Kind, c.Name = "device", p.Device
-			err = q.QueryRowContext(ctx, `SELECT nebula_pubkey FROM devices WHERE id = ?`, p.ID).Scan(&c.NebulaPubkey)
 		} else {
 			c.Kind, c.Name = "node", p.Node
-			err = q.QueryRowContext(ctx, `SELECT nebula_pubkey FROM nodes WHERE id = ?`, p.ID).Scan(&c.NebulaPubkey)
 		}
-		if errors.Is(err, sql.ErrNoRows) || len(c.NebulaPubkey) == 0 {
+		if c.NebulaPubkey = keys[p.ID]; len(c.NebulaPubkey) == 0 {
 			continue
-		} else if err != nil {
-			return nil, err
 		}
 		slices.Sort(c.Groups)
 		res = append(res, c)
 	}
 	slices.SortFunc(res, func(a, b *apiv1.ServiceCaller) int { return strings.Compare(a.GetIp4(), b.GetIp4()) })
-	return res, nil
+	return res
 }

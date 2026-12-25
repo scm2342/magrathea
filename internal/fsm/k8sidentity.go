@@ -130,15 +130,18 @@ func K8sIdentityPublications(ctx context.Context, q querier, networkID string) (
 // by publication ID (a publication without a proxy in the model has none).
 func k8sIdentityCallers(ctx context.Context, q querier, pubs []K8sIdentityPub, s *compiled) (map[string]int, error) {
 	out := map[string]int{}
+	if !slices.ContainsFunc(pubs, func(p K8sIdentityPub) bool { return p.Device != "" }) {
+		return out, nil
+	}
+	keys, err := statemodel.LoadCallerKeys(ctx, q) // S-530: one query, not one for each caller
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range pubs {
 		if p.Device == "" {
 			continue
 		}
-		callers, err := statemodel.ServiceCallers(ctx, q, s.model, s.out.Hosts[p.Device], p.Device, "")
-		if err != nil {
-			return nil, err
-		}
-		out[p.ID] = len(callers)
+		out[p.ID] = len(keys.ServiceCallers(s.model, s.out.Hosts[p.Device], p.Device, ""))
 	}
 	return out, nil
 }
@@ -175,6 +178,7 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 				p.Namespace, p.Service, p.Cluster, now[p.ID], MaxK8sIdentityCallers)
 		}
 	}
+	var keys statemodel.CallerKeys // read at the first use (S-530)
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(c.k8sIdentity))) {
 		k, err := K8sClusterOf(ctx, c.tx, id)
 		if err != nil || k == nil {
@@ -195,11 +199,12 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 					continue
 				}
 				count++
-				callers, err := statemodel.ServiceCallers(ctx, c.tx, after.model, after.out.Hosts[p.Device], p.Device, "")
-				if err != nil {
-					return err
+				if keys == nil {
+					if keys, err = statemodel.LoadCallerKeys(ctx, c.tx); err != nil {
+						return err
+					}
 				}
-				for _, x := range callers {
+				for _, x := range keys.ServiceCallers(after.model, after.out.Hosts[p.Device], p.Device, "") {
 					if x.GetKind() == "device" {
 						devices[x.GetName()] = true
 					}
