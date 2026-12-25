@@ -228,7 +228,7 @@ func (d *Document) check() error {
 		}
 		for ns, x := range k.Namespaces {
 			if dup := cmp.Or(firstDuplicate(x.Groups), firstDuplicate(x.ShortNames), firstDuplicate(x.ZoneNames),
-				firstDuplicate(x.Wildcards)); dup != "" {
+				firstDuplicate(x.Wildcards), firstDuplicate(x.Identity)); dup != "" {
 				return fmt.Errorf("k8sClusters.%s.namespaces.%s: %s two times", name, ns, dup)
 			}
 		}

@@ -816,7 +816,7 @@ func TestK8sDocument(t *testing.T) {
 	doc, _ := netdoc.Parse(b)
 	k := doc.K8sClusters["prod"]
 	k.MaxServices, k.Publish = 20, "approval"
-	k.Namespaces["apps"] = netdoc.K8sNamespace{ShortNames: []string{"web"}}
+	k.Namespaces["apps"] = netdoc.K8sNamespace{ShortNames: []string{"web"}, Identity: []string{"web", "api-*"}} // plan 66 §4
 	// Plan 59 §8: the keys of the Kubernetes names.
 	k.GatewayAPI, k.MaxNames, k.FreeLabels = "on", 40, []string{"shared"}
 	k.Namespaces["docs"] = netdoc.K8sNamespace{Kind: "routes", ShortNames: []string{"*.shared"}, ZoneNames: []string{"docs"},

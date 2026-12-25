@@ -145,13 +145,15 @@ func TestK8sClusters(t *testing.T) {
 // TestParseK8sNamespace: the entry of a namespace with the options kind= and zone-names= at the end.
 func TestParseK8sNamespace(t *testing.T) {
 	for in, want := range map[string]string{
-		"tools":                           "tools [] [] '' [] []",
-		"tools:db,web:gitlab*":            "tools [db web] [gitlab*] '' [] []",
-		"web::*.apps:kind=routes":         "web [] [*.apps] 'routes' [] []",
-		"docs:::zone-names=docs, help":    "docs [] [] '' [docs help] []",
-		"web:::wildcards=apps,a.apps":     "web [] [] '' [] [apps a.apps]",
-		"tools:db:kind=services":          "tools [db] [] '' [] []",
-		"gw:kind=controller:zone-names=":  "gw [] [] 'controller' [] []",
+		"tools":                           "tools [] [] '' [] [] []",
+		"tools:db,web:gitlab*":            "tools [db web] [gitlab*] '' [] [] []",
+		"web::*.apps:kind=routes":         "web [] [*.apps] 'routes' [] [] []",
+		"docs:::zone-names=docs, help":    "docs [] [] '' [docs help] [] []",
+		"web:::wildcards=apps,a.apps":     "web [] [] '' [] [apps a.apps] []",
+		"tools:db:identity=web,git*":      "tools [db] [] '' [] [] [web git*]",
+		"tools:identity=a:identity=b":     "error",
+		"tools:db:kind=services":          "tools [db] [] '' [] [] []",
+		"gw:kind=controller:zone-names=":  "gw [] [] 'controller' [] [] []",
 		"tools:kind=routes:db":            "error",
 		"tools:a:b:c":                     "error",
 		"tools:kind=x=y:kind=routes":      "error",
@@ -162,7 +164,8 @@ func TestParseK8sNamespace(t *testing.T) {
 		n, err := ParseK8sNamespace(in)
 		got := "error"
 		if err == nil {
-			got = fmt.Sprintf("%s %v %v '%s' %v %v", n.Namespace, n.Groups, n.ShortNames, n.Kind, n.ZoneNames, n.Wildcards)
+			got = fmt.Sprintf("%s %v %v '%s' %v %v %v", n.Namespace, n.Groups, n.ShortNames, n.Kind, n.ZoneNames, n.Wildcards,
+				n.Identity)
 		}
 		if got != want {
 			t.Errorf("%q: %s, want %s (%v)", in, got, want, err)
@@ -303,5 +306,22 @@ func TestApprovalSourceNamespace(t *testing.T) {
 	}
 	if _, err := k8sApproval(k, "gw", "envoy", "0011223344556677"); err == nil || !strings.Contains(err.Error(), "changed") {
 		t.Errorf("an unknown hash: %v", err)
+	}
+}
+
+// TestK8sIdentityText (plan 66 §4): the effective identity of the caller of a publication in the frontends.
+func TestK8sIdentityText(t *testing.T) {
+	for _, c := range []struct{ state, waits, want string }{
+		{"active", "", "on (active)"},
+		{"waits", "gate", "on (waits: the gate k8s/identity)"},
+		{"waits", "capability", "on (waits: the proxy version without the capability device/service-identity-signed)"},
+		{"waits", "limit", "on (waits: more callers than the limit)"},
+		{"waits", "annotation", "on (waits: no annotation magrathea.io/proxy-protocol: v2)"},
+		{"off", "", "off"},
+		{"", "", ""},
+	} {
+		if got := K8sIdentityText(c.state, c.waits); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.state, c.waits, got, c.want)
+		}
 	}
 }

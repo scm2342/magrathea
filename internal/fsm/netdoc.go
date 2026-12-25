@@ -184,7 +184,7 @@ func (e *exporter) k8sClusters(ctx context.Context) (map[string]netdoc.K8sCluste
 				x.Namespaces = map[string]netdoc.K8sNamespace{}
 			}
 			v := netdoc.K8sNamespace{ShortNames: ns.GetShortNames(), Kind: ns.GetKind(), ZoneNames: ns.GetZoneNames(),
-				Wildcards: ns.GetWildcards()}
+				Wildcards: ns.GetWildcards(), Identity: ns.GetIdentity()}
 			for _, g := range ns.GetGroupIds() {
 				gn, err := name(e.groupN, g, "group")
 				if err != nil {

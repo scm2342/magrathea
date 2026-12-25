@@ -238,7 +238,7 @@ func canonical(d *Document) *Document {
 					kind = ""
 				}
 				ns[name] = K8sNamespace{Groups: set(x.Groups), ShortNames: set(x.ShortNames), Kind: kind,
-					ZoneNames: set(x.ZoneNames), Wildcards: set(x.Wildcards)}
+					ZoneNames: set(x.ZoneNames), Wildcards: set(x.Wildcards), Identity: set(x.Identity)}
 			}
 			k.Namespaces = ns
 			c.K8sClusters[n] = k

@@ -262,6 +262,8 @@ type K8sNamespace struct {
 	Kind       string   `yaml:"kind,omitempty"`
 	ZoneNames  []string `yaml:"zoneNames,omitempty"`
 	Wildcards  []string `yaml:"wildcards,omitempty"` // the parents of the wildcard names (the gate dns/wildcard)
+	// Identity: the Services (names or patterns) whose backends get the identity of the caller (the gate k8s/identity).
+	Identity []string `yaml:"identity,omitempty"`
 }
 
 // UsesNames reports whether the cluster has a key of the Kubernetes names in the canonical form: the document needs

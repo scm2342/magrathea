@@ -137,6 +137,7 @@ func TestK8sNamespaceRoundTrip(t *testing.T) {
 				ShortNames []string `json:"short_names"`
 				ZoneNames  []string `json:"zone_names"`
 				Wildcards  []string `json:"wildcards"`
+				Identity   []string `json:"identity"`
 				Entry      string   `json:"entry"`
 			} `json:"namespaces"`
 		} `json:"clusters"`
@@ -148,14 +149,14 @@ func TestK8sNamespaceRoundTrip(t *testing.T) {
 	id := map[string]string{"db": "grp_db", "web": "grp_web"}
 	toProto := func(s admin.K8sNamespaceSpec) *raftv1.K8SNamespace {
 		p := &raftv1.K8SNamespace{Namespace: s.Namespace, ShortNames: s.ShortNames, Kind: s.Kind, ZoneNames: s.ZoneNames,
-			Wildcards: s.Wildcards}
+			Wildcards: s.Wildcards, Identity: s.Identity}
 		for _, g := range s.Groups {
 			p.GroupIds = append(p.GroupIds, id[g])
 		}
 		return p
 	}
 	fields := toProto(admin.K8sNamespaceSpec{Namespace: n.Namespace, Groups: n.Groups, ShortNames: n.ShortNames,
-		Kind: n.Kind, ZoneNames: n.ZoneNames, Wildcards: n.Wildcards})
+		Kind: n.Kind, ZoneNames: n.ZoneNames, Wildcards: n.Wildcards, Identity: n.Identity})
 	if !proto.Equal(fields, want) {
 		t.Errorf("the fields of the list: %v, want %v", fields, want)
 	}

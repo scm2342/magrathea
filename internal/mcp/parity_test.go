@@ -62,6 +62,9 @@ var parityExceptions = map[string]string{
 	"GetStatusResponse.debug_admin_start_ms": "the local clock of the first sight: for the daily notification",
 	"PlanResponse.document":                  "the canonical form of the document of the caller (its hash is shown)",
 	"PlanResponse.operations":                "the lines of the changes and the review show them",
+	// Plan 66 §4: the effective identity of a proxy is in list_k8s_clusters (K8sPublication.identity).
+	"Device.k8s_identity":       "list_k8s_clusters shows it for each publication",
+	"Device.k8s_identity_waits": "list_k8s_clusters shows it for each publication",
 }
 
 // TestParity (question 348): MCP reads each field of the read responses, or the field is an exception with a

@@ -106,14 +106,16 @@ type K8sNamespaceSpec struct {
 	Kind       string   // services (empty), routes or controller
 	ZoneNames  []string // the names directly in the zone for this namespace
 	Wildcards  []string // the parents of the wildcard names below the cluster label
+	Identity   []string // the Services (names or patterns) whose backends get the identity of the caller (plan 66)
 }
 
 // K8sNamespaceSyntax is the syntax of a namespace entry of a cluster object.
 const K8sNamespaceSyntax = "<namespace>[:<group>,…[:<short name>,…]][:kind=services|routes|controller]" +
-	"[:zone-names=<name>,…][:wildcards=<parent>,…]"
+	"[:zone-names=<name>,…][:wildcards=<parent>,…][:identity=<service>,…]"
 
-// ParseK8sNamespace parses <namespace>[:<group>,…[:<short name>,…]] with the options kind=<kind> and
-// zone-names=<name>,… at the end (for example tools:db,web:gitlab*, or gw::*.apps:kind=routes:zone-names=shop).
+// ParseK8sNamespace parses <namespace>[:<group>,…[:<short name>,…]] with the options kind=<kind>, zone-names=<name>,…,
+// wildcards=<parent>,… and identity=<service>,… at the end (for example tools:db,web:gitlab*, or
+// gw::*.apps:kind=routes:zone-names=shop).
 func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 	all := strings.Split(s, ":")
 	var parts []string
@@ -122,7 +124,8 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 		k, v, ok := strings.Cut(p, "=")
 		if !ok {
 			if len(parts) < i {
-				return K8sNamespaceSpec{}, fmt.Errorf("%q: the options kind= and zone-names= are at the end: %s", s, K8sNamespaceSyntax)
+				return K8sNamespaceSpec{}, fmt.Errorf("%q: the options (kind=, zone-names=, wildcards=, identity=) are at the end: %s",
+					s, K8sNamespaceSyntax)
 			}
 			parts = append(parts, p)
 			continue
@@ -133,10 +136,13 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 				return K8sNamespaceSpec{}, fmt.Errorf("%q: one kind: services, routes or controller", s)
 			}
 			n.Kind = v
-		case "zone-names", "wildcards":
+		case "zone-names", "wildcards", "identity":
 			dst := &n.ZoneNames
-			if k == "wildcards" {
+			switch k {
+			case "wildcards":
 				dst = &n.Wildcards
+			case "identity":
+				dst = &n.Identity
 			}
 			if *dst != nil {
 				return K8sNamespaceSpec{}, fmt.Errorf("%q: %s twice", s, k)
@@ -173,6 +179,9 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 	if len(n.Wildcards) == 0 {
 		n.Wildcards = nil
 	}
+	if len(n.Identity) == 0 {
+		n.Identity = nil
+	}
 	if len(parts) > 1 {
 		n.Groups = split(parts[1])
 	}
@@ -188,7 +197,7 @@ func (c *Client) K8sNamespaces(ctx context.Context, specs []K8sNamespaceSpec) ([
 	for _, s := range specs {
 		// The state wants each list sorted and without a duplicate.
 		n := &raftv1.K8SNamespace{Namespace: s.Namespace, ShortNames: sortedSet(s.ShortNames), Kind: s.Kind,
-			ZoneNames: sortedSet(s.ZoneNames), Wildcards: sortedSet(s.Wildcards)}
+			ZoneNames: sortedSet(s.ZoneNames), Wildcards: sortedSet(s.Wildcards), Identity: sortedSet(s.Identity)}
 		for _, g := range s.Groups {
 			id, err := c.GroupID(ctx, g)
 			if err != nil {
@@ -283,7 +292,25 @@ func K8sNamespaceText(n *raftv1.K8SNamespace, groups map[string]string) string {
 	if len(n.GetWildcards()) > 0 {
 		e += ":wildcards=" + strings.Join(n.GetWildcards(), ",")
 	}
+	if len(n.GetIdentity()) > 0 {
+		e += ":identity=" + strings.Join(n.GetIdentity(), ",")
+	}
 	return e
+}
+
+// K8sIdentityText is the effective identity of the caller of a publication (plan 66 §4) for the frontends: "on
+// (active)", "on (waits: <reason>)" or "off"; empty from a server node without the field.
+func K8sIdentityText(state, waits string) string {
+	switch state {
+	case "active":
+		return "on (active)"
+	case "waits":
+		reason := map[string]string{"gate": "the gate k8s/identity",
+			"capability": "the proxy version without the capability device/service-identity-signed",
+			"limit":      "more callers than the limit", "annotation": "no annotation magrathea.io/proxy-protocol: v2"}[waits]
+		return "on (waits: " + cmp.Or(reason, waits) + ")"
+	}
+	return state
 }
 
 // PutK8sClusterOp returns the operation of a new or changed cluster object.
