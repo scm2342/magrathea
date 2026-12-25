@@ -499,6 +499,9 @@ func (m *model) buildRows() []row {
 			if t := admin.K8sServiceText(d); t != "" {
 				state += ", " + t // release 0.47 (plan 56): the kind service
 			}
+			if t := admin.K8sIdentityText(d.GetK8SIdentity(), d.GetK8SIdentityWaits()); t != "" && t != "off" {
+				state += ", identity " + t // plan 66 §4: the identity of the caller for the backend
+			}
 			if t := admin.IdleText(d, now); t != "" { // release 0.28 (plan 35): "idle" or "confirmation due"; the details
 				state += ", " + strings.TrimSpace(strings.SplitN(strings.SplitN(t, ":", 2)[0], " on ", 2)[0])
 			}

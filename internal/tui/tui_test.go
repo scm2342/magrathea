@@ -1389,3 +1389,26 @@ func TestServiceIdentityRows(t *testing.T) {
 		t.Errorf("an operation on an identity: %v", f.prepared)
 	}
 }
+
+// TestK8sProxyIdentityRow (plan 66 §4): the device tab shows the effective identity of the caller of a proxy of a
+// Kubernetes Service in its state, and nothing when it is off.
+func TestK8sProxyIdentityRow(t *testing.T) {
+	f := adminFake(t)
+	f.devices = append(f.devices, &apiv1.Device{Name: "gitlab.tools.prod", Id: "dev_px", Owner: "profile:k8s-prod",
+		State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Ip4: "10.87.0.30", K8SCluster: "prod", K8SService: "tools/gitlab",
+		K8SIdentity: "active"}, &apiv1.Device{Name: "wiki.tools.prod", Id: "dev_px2", Owner: "profile:k8s-prod",
+		State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Ip4: "10.87.0.31", K8SCluster: "prod", K8SService: "tools/wiki",
+		K8SIdentity: "off"})
+	m := loggedIn(t, f)
+	keys(t, m, "2")
+	rows := m.buildRows()
+	var got []string
+	for _, r := range rows {
+		if d, ok := r.item.(*apiv1.Device); ok && d.GetK8SService() != "" {
+			got = append(got, r.cells[1])
+		}
+	}
+	if len(got) != 2 || !strings.HasSuffix(got[0], ", identity on (active)") || strings.Contains(got[1], "identity") {
+		t.Errorf("the states of the proxies: %q", got)
+	}
+}
