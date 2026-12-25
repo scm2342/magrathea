@@ -5,6 +5,12 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- Fix: the web GUI (Advanced, and "Set the limits" of a device, a user or a profile) refused its own values of the
+  idle and confirmation limits ("30 days"); a change of one limit failed. The limits now also accept "30 days" and
+  "2 days 3 h" in the CLI and MCP.
+
 ## 0.54.0
 
 Plan 66 (ADR-0097, ADR-0098): the identity of the caller for the backend of a Kubernetes Service (a signed header of
@@ -201,9 +207,6 @@ The security round SR-2026-12-25 (plan 30):
   said.
 - Fix (S-539): the Python example of the library in the mode UNIX works behind the sidecar (the sender UID is
   necessary, the permissions of the socket).
-- Fix: the web GUI (Advanced, and "Set the limits" of a device, a user or a profile) refused its own values of the
-  idle and confirmation limits ("30 days"); a change of one limit failed. The limits now also accept "30 days" and
-  "2 days 3 h" in the CLI and MCP.
 - Release (S-540, S-542, S-543): the check `cgo-only-in-the-library` reads each executable file and has negative
   cases; the SBOM of `libmagrathea-serviceid` names glibc, libgcc and binutils; `govulncheck` also examines the cgo
   package of the C library.
