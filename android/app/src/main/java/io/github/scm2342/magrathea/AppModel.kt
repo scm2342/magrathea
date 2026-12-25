@@ -107,6 +107,18 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /*
+     * ANDROID-01: the values that show one time: the TOTP secret of the setup, the new recovery codes, the review of an
+     * admin change and its result (for example the QR code of a join token). The model survives a rotation, a change of
+     * the dark mode or of the font size; the remember of a screen does not. They are secrets, so they are not in the
+     * saved instance state.
+     */
+    var totpSetup by mutableStateOf<JSONObject?>(null)
+    var recoveryCodes by mutableStateOf<List<String>>(emptyList())
+    var adminReview by mutableStateOf<JSONObject?>(null)
+    var adminVerb by mutableStateOf("")
+    var adminResult by mutableStateOf<JSONObject?>(null)
+
     /** Read the user again (after the login or the logout). */
     fun refreshWho() {
         tick++

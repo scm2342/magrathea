@@ -43,7 +43,7 @@ import java.util.Date
 
 /** The user of this device (plans/13): the first credentials, the login (password and TOTP, or the IdP), the logout. */
 @Composable
-fun AccountScreen(app: MagratheaApp, onChange: () -> Unit = {}, onBack: () -> Unit) {
+fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {}, onBack: () -> Unit) {
     SecureScreen() // question 337: the TOTP secret and the recovery codes
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -54,8 +54,9 @@ fun AccountScreen(app: MagratheaApp, onChange: () -> Unit = {}, onBack: () -> Un
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var recovery by remember { mutableStateOf(false) }
-    var totp by remember { mutableStateOf<JSONObject?>(null) }
-    var codes by remember { mutableStateOf<List<String>>(emptyList()) }
+    // ANDROID-01: the TOTP secret and the recovery codes are in the model: a rotation does not lose them.
+    var totp by model::totpSetup
+    var codes by model::recoveryCodes
     var setupAnyway by remember { mutableStateOf(false) }
     fun run(op: () -> Unit) {
         busy = true

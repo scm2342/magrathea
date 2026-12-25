@@ -54,14 +54,16 @@ import org.json.JSONObject
  * (Settings, for the other users).
  */
 @Composable
-fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit)? = null, model: AppModel? = null) {
+fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var devices by remember { mutableStateOf<JSONObject?>(null) }
     var proposals by remember { mutableStateOf<JSONObject?>(null) }
-    var review by remember { mutableStateOf<JSONObject?>(null) }
+    // ANDROID-01: the review, its verb and the result (the QR code of a join token) are in the model: a rotation does
+    // not lose them.
+    var review by model::adminReview
     // The verb of the button that opened the review: the label of the confirmation button.
-    var verb by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf<JSONObject?>(null) }
+    var verb by model::adminVerb
+    var result by model::adminResult
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
@@ -266,7 +268,7 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
         // The lists that wait come first; "Add a device" after them.
         addDevice()
         OutlinedButton(onClick = { reload++ }) { Text("Refresh") }
-        model?.let { WebGuiEntry(it, row = false) } // plan 46 §3.1
+        WebGuiEntry(model, row = false) // plan 46 §3.1
     }
 }
 
