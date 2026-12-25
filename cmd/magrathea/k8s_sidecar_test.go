@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"os"
 	"strings"
 	"testing"
@@ -22,18 +23,34 @@ func TestK8sSidecarBlock(t *testing.T) {
 		return &apiv1.K8SPublication{Publication: &raftv1.PublishService{Namespace: "tools", Service: "gitlab",
 			Ports: []*raftv1.K8SPort{{Protocol: "TCP", Port: 443}}}, Identity: state, IdentityWaits: "gate"}
 	}
+	fp := bytes.Repeat([]byte{0xab}, 32)
 	for _, state := range []string{"active", "waits"} {
 		var b bytes.Buffer
-		k8sPublicationText(&b, k, pub(state))
-		for _, want := range []string{"Sidecar of the backend", "key: service.gitlab", "-listen=:8443",
-			"the field service gitlab.tools.prod", "restartPolicy: Always"} {
+		k8sPublicationText(&b, k, pub(state), fp)
+		for _, want := range []string{"Sidecar of the backend", "-listen=:8443", "-network=" + hex.EncodeToString(fp) + "\n",
+			"-service=gitlab.tools.prod\n", "the field service gitlab.tools.prod", "restartPolicy: Always"} {
 			if !strings.Contains(b.String(), want) {
 				t.Errorf("%s: no %q:\n%s", state, want, b.String())
 			}
 		}
+		// S-520: the pin and the field service are literal in the pod template. Only the chain comes from the
+		// ConfigMap: a person who can write the ConfigMap must not set the pin that verifies it.
+		for _, bad := range []string{"configMapKeyRef", "MAGRATHEA_NETWORK", "MAGRATHEA_SERVICE", "key: network",
+			"key: service."} {
+			if strings.Contains(b.String(), bad) {
+				t.Errorf("%s: the block has %q:\n%s", state, bad, b.String())
+			}
+		}
 	}
+	// Without the agent socket, the CLI has no checked fingerprint: a placeholder and a note, not an empty pin.
 	var b bytes.Buffer
-	k8sPublicationText(&b, k, pub("off"))
+	k8sPublicationText(&b, k, pub("active"), nil)
+	if out := b.String(); !strings.Contains(out, "-network=<fingerprint>\n") ||
+		!strings.Contains(out, "magrathea admin k8s cluster show") {
+		t.Errorf("no fingerprint:\n%s", b.String())
+	}
+	b.Reset()
+	k8sPublicationText(&b, k, pub("off"), fp)
 	if strings.Contains(b.String(), "Sidecar") {
 		t.Errorf("off:\n%s", b.String())
 	}
@@ -43,7 +60,7 @@ func TestK8sSidecarBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Reset()
-	k8sSidecarBlock(&b, "<version>", pub("active").GetPublication(), "prod")
+	k8sSidecarBlock(&b, "<version>", pub("active").GetPublication(), "prod", nil)
 	block := b.String()
 	n := 0
 	for _, line := range strings.Split(block, "\n") {
@@ -55,7 +72,10 @@ func TestK8sSidecarBlock(t *testing.T) {
 			t.Errorf("doc/admin/kubernetes.md has not the line %q of the block", line)
 		}
 	}
-	if n < 40 {
+	if n < 35 {
 		t.Errorf("the block has %d lines of YAML", n)
+	}
+	if strings.Contains(string(doc), "configMapKeyRef") {
+		t.Error("doc/admin/kubernetes.md takes a value from a ConfigMap into the environment (S-520)")
 	}
 }

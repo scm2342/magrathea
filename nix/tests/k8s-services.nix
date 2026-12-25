@@ -4,7 +4,7 @@
 # proxy, a device and an overlay address; the owner (a device with a rule) connects to it. After the deletion of the
 # proxy pod, the Service has the same address. The deletion of the Service unpublishes it.
 # Release 0.54 (plan 66 step h): the identity of the caller. The Deployment of doc/admin/kubernetes.md (the sidecar)
-# as it is in the page (only the two image names change), and the Python example of
+# as it is in the page (only the two image names and the fingerprint change), and the Python example of
 # doc/admin/service-identity-library.md (the library in the mode TCP) as a second backend. The statement of the
 # enrollment (the guarded signer of the server node) verifies; the backend sees the login, the device, the groups and
 # the overlay address of the caller; a header used again (from the node and from a pod) and the false headers of the
@@ -47,18 +47,21 @@ let
       ];
     };
   # The Deployment of the page "A Deployment with the sidecar", as it is: only the image of the sidecar (the test image,
-  # not the digest of a release) and the image of the backend change.
+  # not the digest of a release) and the image of the backend change; the test puts in the fingerprint at run time.
   gitlabYaml =
     pkgs:
     pkgs.runCommand "gitlab.yaml" { } ''
       awk '/^### A Deployment with the sidecar$/ { s = 1 } s && /^```yaml$/ { f = 1; next } f && /^```$/ { exit } f' \
         ${kubernetesPage} > raw.yaml
-      for old in 'ghcr.io/scm2342/magrathea-k8s@sha256:<digest>' 'registry.example.com/gitlab-frontend:1.0'; do
+      # S-520: the pin is literal in the pod template; the test puts the fingerprint of the network in at run time.
+      for old in 'ghcr.io/scm2342/magrathea-k8s@sha256:<digest>' 'registry.example.com/gitlab-frontend:1.0' \
+        '-network=<fingerprint>'; do
         [ "$(grep -cF "$old" raw.yaml)" = 1 ] || { echo "the page has not one $old"; exit 1; }
       done
       sed -e 's|ghcr.io/scm2342/magrathea-k8s@sha256:<digest>|${k8sImage.imageName}:${k8sImage.imageTag}|' \
         -e 's|registry.example.com/gitlab-frontend:1.0|idbackend:test|' raw.yaml > $out
       grep -q 'kind: Deployment' $out
+      if grep -q configMapKeyRef $out; then echo "the page takes a value from a ConfigMap"; exit 1; fi
     '';
   # Sends a header (base64) and a request; prints the number of the bytes of the answer (0: the connection closed).
   sendHeader = builtins.toFile "send-header.py" ''
@@ -270,6 +273,9 @@ in
             show("cluster show", out)
             values = out.split("The values of the Helm chart magrathea-k8s")[1].split("\n", 1)[1]
             assert "cluster: \"k8c_" in values and "audience: \"magrathea:" in values, values
+            m = re.search(r'fingerprint: "([0-9a-f]{64})"', values)
+            assert m is not None, values
+            network = m.group(1)
 
         with subtest("the chart in a namespace with the Pod Security Standard restricted"):
             kubectl("create namespace magrathea-system")
@@ -400,7 +406,12 @@ in
             alice("admin -yes k8s cluster put -name prod -namespace apps -namespace tools")
             kubectl("create namespace tools")
             # The order of the page: the annotation (in the Service), the sidecar, then the field identity.
-            kubectl("apply -f /etc/gitlab.yaml")
+            # S-520: the pin and the field service are literal in the pod template (the page has <fingerprint>).
+            k3s.succeed(f"sed 's/<fingerprint>/{network}/' /etc/gitlab.yaml > /tmp/gitlab.yaml")
+            kubectl("apply -f /tmp/gitlab.yaml")
+            spec = json.loads(tools("get deployment gitlab -o json"))["spec"]["template"]["spec"]
+            args = spec["initContainers"][0]["args"]
+            assert f"-network={network}" in args and "-service=gitlab.tools.prod" in args, args
             pyid = [
                 {"apiVersion": "v1", "kind": "Service",
                  "metadata": {"name": "pyid", "namespace": "tools",
@@ -417,12 +428,8 @@ in
                               "containers": [{
                                   "name": "pyid", "image": "idbackend:test",
                                   "command": ["python3", "-u", "/app/serviceid_server.py", "--network",
-                                              "$(MAGRATHEA_NETWORK)", "--service", "$(MAGRATHEA_SERVICE)",
+                                              network, "--service", "pyid.tools.prod",
                                               "--chain", "/etc/magrathea-identity/chain", "--port", "8080"],
-                                  "env": [{"name": "MAGRATHEA_NETWORK", "valueFrom": {"configMapKeyRef": {
-                                              "name": "magrathea-identity", "key": "network"}}},
-                                          {"name": "MAGRATHEA_SERVICE", "valueFrom": {"configMapKeyRef": {
-                                              "name": "magrathea-identity", "key": "service.pyid"}}}],
                                   "securityContext": {"runAsUser": 10003, "runAsNonRoot": True,
                                                       "allowPrivilegeEscalation": False,
                                                       "readOnlyRootFilesystem": True,
@@ -465,10 +472,7 @@ in
             cm = json.loads(tools("get configmap magrathea-identity -o json"))
             show("the ConfigMap magrathea-identity", json.dumps(
                 {k: (v if len(v) < 200 else v[:60] + "...") for k, v in cm["data"].items()}, indent=1))
-            assert set(cm["data"]) == {"network", "chain", "service.gitlab", "service.pyid"}, cm["data"].keys()
-            assert cm["data"]["service.gitlab"] == "gitlab.tools.prod", cm["data"]
-            network = cm["data"]["network"]
-            assert re.fullmatch(r"[0-9a-f]{64}", network), network
+            assert set(cm["data"]) == {"chain"}, cm["data"].keys()  # S-520: only the chain
             chain_before = cm["data"]["chain"]
             for app in ("gitlab", "pyid"):
                 k3s.wait_until_succeeds(KUBE + f"k3s kubectl -n tools rollout status deployment/{app} --timeout=10s",

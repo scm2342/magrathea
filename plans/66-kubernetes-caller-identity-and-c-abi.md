@@ -298,9 +298,9 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
   (`initContainers` with `restartPolicy: Always`) for the start order, a health port for the probes of the kubelet, a
   header timeout of 10 seconds and a limit of pending connections. The backend listens on no TCP port.
 - The flags: `-listen`, `-backend unix:<path>`, `-backend-uid`, `-network`, `-service`, `-chain <file>`, `-health`.
-  `admin k8s service show` prints the block of the container with the values filled in; the operator writes the public
-  values (the network fingerprint, the field `service`, the chain) into the ConfigMap `magrathea-identity` next to the
-  Service, so that the pod template uses `configMapKeyRef`.
+  `admin k8s service show` prints the block of the container with the values filled in; the operator writes the chain
+  into the ConfigMap `magrathea-identity` next to the Service. The pin and the field `service` are literal in the pod
+  template (S-520 of SR-2026-12-25: the pin must not come from the object that it verifies).
 - The owner check of question 543 is not necessary in the pod: only the two containers mount the volume.
 - A backend without a reader of the TLV (for example nginx) gets nothing useful. The documentation says it.
 - The operator does not inject the sidecar. The documentation has a complete Deployment, and the VM test applies it
@@ -312,11 +312,12 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
     both binaries (`/bin/magrathea-serviceid`; one signed digest); the Nix package is `magrathea-serviceid`. No
     tarball and no Linux package of its own in 0.54. The image has no SBOM; the modules of the binary are a part of
     the modules of `magrathea`, which the SBOM and the notices cover.
-  - The ConfigMap `magrathea-identity` in the namespace of the Service has the keys `network` (the fingerprint),
-    `chain` (the chain file) and `service.<name of the Service>` (the field `service`) for each Service of the
-    namespace with the identity. The pod mounts `chain` as a volume (the kubelet changes the file; an environment
-    variable needs a restart); `network` and `service` come through `configMapKeyRef` into the environment and
-    `$(VAR)` in the arguments. Step (c2) writes the ConfigMap with these keys.
+  - The ConfigMap `magrathea-identity` in the namespace of the Service has only the key `chain` (the chain file). The
+    pod mounts it as a volume (the kubelet changes the file; an environment variable needs a restart). Changed by
+    S-520 of SR-2026-12-25: the keys `network` and `service.<name>` and the `configMapKeyRef` of the pod template are
+    gone. A person who can write the ConfigMap could set the pin and an own chain; now `admin k8s service show`
+    prints `-network=<fingerprint>` (from the agent of the device, which checked the chain) and `-service=<field>`
+    literally.
   - The values of the pod example and of the block of `admin k8s service show` (printed for the state `active` and
     `waits`; the test `TestK8sSidecarBlock` compares it with the documentation): the sidecar with the uid and gid
     10001 (also the `fsGroup`), the backend with 10002, `-listen=:8443`, `-health=:8444`, the socket

@@ -414,7 +414,7 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 		}
 		keep[id] = true
 		s := o.service(ctx, c, st.GetZone(), svc, id, existing, pub, pending[key], ready[id])
-		identity.add(svc, pub, c.GetName())
+		identity.add(svc, pub)
 		if !s.ready {
 			o.mu.Lock()
 			o.dirty = true // look again in a minute: a proxy enrolls, an admin approves

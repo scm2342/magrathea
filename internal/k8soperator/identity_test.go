@@ -145,13 +145,22 @@ func TestIdentityMap(t *testing.T) {
 	step(cfg.Resync)
 	chain, _ := signed.ChainFile(mg.manifests)
 	d := data()
-	if d["network"] != cfg.Network.Fingerprint || d["chain"] != string(chain) || d["service.gitlab"] != "gitlab.tools.prod" ||
-		d["service.wiki"] != nil || len(d) != 3 {
+	// S-520: only the chain. The pin and the field service are literal in the pod template: a value of the ConfigMap
+	// must not set the pin that verifies the chain of the same ConfigMap.
+	if d["chain"] != string(chain) || len(d) != 1 {
 		t.Errorf("the ConfigMap: %v", d)
 	}
-	refs, _ := kube.object(path)["metadata"].(map[string]any)["ownerReferences"].([]any)
-	if len(refs) != 1 || refs[0].(map[string]any)["uid"] != "svc-gitlab" {
-		t.Errorf("the owners: %v", refs)
+	owners := func() []string {
+		t.Helper()
+		refs, _ := kube.object(path)["metadata"].(map[string]any)["ownerReferences"].([]any)
+		var uids []string
+		for _, r := range refs {
+			uids = append(uids, r.(map[string]any)["uid"].(string))
+		}
+		return uids
+	}
+	if o := owners(); len(o) != 1 || o[0] != "svc-gitlab" {
+		t.Errorf("the owners: %v", o)
 	}
 	if _, err := signed.ParseChain([]byte(d["chain"].(string))); err != nil {
 		t.Errorf("the chain: %v", err)
@@ -167,8 +176,8 @@ func TestIdentityMap(t *testing.T) {
 	// A waiting identity has the entry too (the sidecar is ready when it becomes active).
 	set("wiki", "waits")
 	step(cfg.Resync)
-	if d := data(); d["service.wiki"] != "wiki.tools.prod" || d["service.gitlab"] != "gitlab.tools.prod" {
-		t.Errorf("two Services: %v", d)
+	if o := owners(); len(o) != 2 || o[0] != "svc-gitlab" || o[1] != "svc-wiki" {
+		t.Errorf("two Services: %v", o)
 	}
 	set("gitlab", "off")
 	set("wiki", "off")

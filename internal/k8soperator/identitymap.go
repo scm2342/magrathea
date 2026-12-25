@@ -1,10 +1,11 @@
 package k8soperator
 
 // The ConfigMap magrathea-identity (plan 66 §5): one in each namespace with a Service whose publication has the
-// identity of the caller (not off). The verifying sidecar of a backend mounts the key chain (the manifest chain of the
-// network, signed.ChainFile) and reads the pin from network and its field service from service.<Service name>. The
-// operator writes it only after a change (and at each resync), and removes it when no Service of the namespace has
-// the identity any more. Each such Service owns it: the garbage collector removes it with the last one.
+// identity of the caller (not off). It has only the key chain (the manifest chain of the network, signed.ChainFile):
+// the verifying sidecar of a backend mounts it. The pin and the field service are literal in the pod template
+// (S-520): a person who can write the ConfigMap must not set the pin that verifies its chain. The operator writes it
+// only after a change (and at each resync), and removes it when no Service of the namespace has the identity any
+// more. Each such Service owns it: the garbage collector removes it with the last one.
 
 import (
 	"context"
@@ -12,7 +13,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strings"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/k8sapi"
@@ -26,18 +26,16 @@ const identityMap = "magrathea-identity"
 type identityEntries map[string][]identityEntry
 
 type identityEntry struct {
-	svc     *Service
-	service string // the field service: <service>.<namespace>.<cluster>, the device name of the proxy
+	svc *Service
 }
 
 // add adds the Service when its publication has the identity (active or waits).
-func (e identityEntries) add(svc *Service, pub *apiv1.K8SPublication, cluster string) {
+func (e identityEntries) add(svc *Service, pub *apiv1.K8SPublication) {
 	if pub == nil || pub.GetIdentity() == "" || pub.GetIdentity() == "off" {
 		return
 	}
-	p := pub.GetPublication()
 	ns := svc.Metadata.Namespace
-	e[ns] = append(e[ns], identityEntry{svc: svc, service: p.GetService() + "." + p.GetNamespace() + "." + cluster})
+	e[ns] = append(e[ns], identityEntry{svc: svc})
 }
 
 func identityMapPath(ns string) string {
@@ -62,10 +60,9 @@ func (o *Operator) writeIdentityMaps(ctx context.Context, st *apiv1.K8SServiceGe
 	}
 	for ns, list := range entries {
 		sort.Slice(list, func(i, j int) bool { return list[i].svc.Metadata.Name < list[j].svc.Metadata.Name })
-		data := map[string]string{"network": strings.ToLower(o.cfg.Network.Fingerprint), "chain": string(chain)}
+		data := map[string]string{"chain": string(chain)}
 		var owners []k8sapi.OwnerReference
 		for _, e := range list {
-			data["service."+e.svc.Metadata.Name] = e.service
 			owners = append(owners, k8sapi.OwnerReference{APIVersion: "v1", Kind: "Service", Name: e.svc.Metadata.Name,
 				UID: e.svc.Metadata.UID})
 		}

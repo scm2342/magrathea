@@ -257,7 +257,7 @@ func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 					return err
 				}
 			}
-			k, _, err := c.K8sCluster(ctx, args[0])
+			k, l, err := c.K8sCluster(ctx, args[0])
 			if err != nil {
 				return err
 			}
@@ -285,7 +285,7 @@ func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if pub.GetNamespace() != ns || pub.GetService() != svc {
 					continue
 				}
-				k8sPublicationText(out, k, p)
+				k8sPublicationText(out, k, p, l.GetFingerprint())
 				found = true
 			}
 			for _, p := range k.GetPending() {
@@ -382,8 +382,9 @@ func k8sPublicationLine(k *apiv1.K8SClusterInfo, p *apiv1.K8SPublication) string
 		p.GetAddress4(), name, state)
 }
 
-// k8sPublicationText prints a publication.
-func k8sPublicationText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPublication) {
+// k8sPublicationText prints a publication. fingerprint is the network fingerprint that the agent of this device
+// checked (nil without the agent socket).
+func k8sPublicationText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPublication, fingerprint []byte) {
 	pub := p.GetPublication()
 	fmt.Fprintf(out, "Service:          %s/%s (UID %s) in the cluster %s\n", pub.GetNamespace(), pub.GetService(),
 		pub.GetServiceUid(), k.GetCluster().GetName())
@@ -413,7 +414,7 @@ func k8sPublicationText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPubl
 		fmt.Fprintf(out, "Identity:         %s\n", id)
 	}
 	if st := p.GetIdentity(); st == "active" || st == "waits" { // plan 66 §6
-		k8sSidecarBlock(out, Version, pub, k.GetCluster().GetName())
+		k8sSidecarBlock(out, Version, pub, k.GetCluster().GetName(), fingerprint)
 	}
 	seen := "never"
 	if p.GetLastSeenMs() != 0 {

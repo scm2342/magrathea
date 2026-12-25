@@ -28,7 +28,7 @@ func TestK8sIdentityText(t *testing.T) {
 	} {
 		b.Reset()
 		k8sPublicationText(&b, k, &apiv1.K8SPublication{Publication: &raftv1.PublishService{Namespace: "tools",
-			Service: "gitlab"}, Identity: c.state, IdentityWaits: c.waits})
+			Service: "gitlab"}, Identity: c.state, IdentityWaits: c.waits}, nil)
 		if !strings.Contains(b.String(), c.want) {
 			t.Errorf("%s %s:\n%s", c.state, c.waits, b.String())
 		}

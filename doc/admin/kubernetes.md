@@ -557,8 +557,8 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
 | `-listen` | the TCP address that the Service sends to, for example `:8443` | necessary |
 | `-backend` | the unix socket of the backend: `unix:<absolute path>` | necessary |
 | `-backend-uid` | the uid of the backend: the sidecar writes only to a listener of this uid | necessary |
-| `-network` | the network fingerprint (64 hex digits): the key `network` of the ConfigMap `magrathea-identity` | necessary |
-| `-service` | the field `service`, `<service>.<namespace>.<cluster>`: the key `service.<service>` of the ConfigMap | necessary |
+| `-network` | the network fingerprint (64 hex digits): the pin. Write it into the pod template (refer to the item after the table) | necessary |
+| `-service` | the field `service`, `<service>.<namespace>.<cluster>`. Write it into the pod template | necessary |
 | `-chain` | the chain file: the key `chain` of the ConfigMap, as a volume | necessary |
 | `-health` | the address of the health port: `/healthz` for the probes of the kubelet, `/metrics` for the counters | none |
 | `-max-pending` | the maximum number of connections that wait for their header; a connection over the limit is closed at once | `256` |
@@ -576,19 +576,26 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
   code, `limit` (more connections than `-max-pending`), `backend-unavailable` (no connect to the socket),
   `backend-uid` (the listener has another uid) and `chain-refused` (a new chain file that is not valid).
 
-The ConfigMap `magrathea-identity` in the namespace of the Service has the public values for the sidecar: `network`
-(the network fingerprint), `chain` (the chain file), and `service.<service>` (the field `service` of each Service of
-the namespace with the identity). The operator writes it after each change of the manifests or of the Services, and
-again at each resync. Each Service with the identity owns it: Kubernetes removes it with the last of them. The
-ClusterRole (or the Role of each namespace) of the operator permits `get`, `patch` and `update` on this ConfigMap only,
-and `create` on ConfigMaps (Kubernetes can not limit `create` to a name). The sidecar trusts only the pin: a person who changes the ConfigMap can only cause
-a refusal, or give an older chain. The pin is a part of the configuration of the backend: keep the pod template under
-the same control as the backend.
+- The values of `-network` and `-service` are literal in the pod template. Do not take them from a ConfigMap or from
+  another object that a person can change without the right to change the pod template: the sidecar verifies the
+  chain with the pin. A person who can set the pin can also set an own chain, and the sidecar then accepts each
+  identity of that person. `magrathea admin k8s service show` prints the block with the two values. The fingerprint
+  comes from the agent of your device (it checked the manifest chain), the same value as `fingerprint` of
+  `magrathea admin k8s cluster show`.
+
+The ConfigMap `magrathea-identity` in the namespace of the Service has only the key `chain` (the chain file). The
+operator writes it after each change of the manifests or of the Services, and again at each resync. Each Service with
+the identity owns it: Kubernetes removes it with the last of them. The ClusterRole (or the Role of each namespace) of
+the operator permits `get`, `patch` and `update` on this ConfigMap only, and `create` on ConfigMaps (Kubernetes can not
+limit `create` to a name). The sidecar verifies the chain from the pin in the pod template: a person who changes the
+ConfigMap can only cause a refusal, or give an older chain. The pin is a part of the configuration of the backend:
+keep the pod template under the same control as the backend.
 
 ### A Deployment with the sidecar
 
 `magrathea admin k8s service show prod tools/gitlab` prints the block of the sidecar with the values of the Service,
-when its namespace entry permits the identity. This Deployment is an example (tested on k3s):
+when its namespace entry permits the identity. This Deployment is an example (tested on k3s). Replace `<fingerprint>`
+with the network fingerprint (`fingerprint` of `magrathea admin k8s cluster show prod`):
 
 ```yaml
 apiVersion: v1
@@ -640,15 +647,10 @@ spec:
             - -listen=:8443
             - -backend=unix:/run/magrathea/app/magrathea.sock
             - -backend-uid=10002
-            - -network=$(MAGRATHEA_NETWORK)
-            - -service=$(MAGRATHEA_SERVICE)
+            - -network=<fingerprint>
+            - -service=gitlab.tools.prod
             - -chain=/etc/magrathea-identity/chain
             - -health=:8444
-          env:
-            - name: MAGRATHEA_NETWORK
-              valueFrom: { configMapKeyRef: { name: magrathea-identity, key: network } }
-            - name: MAGRATHEA_SERVICE
-              valueFrom: { configMapKeyRef: { name: magrathea-identity, key: service.gitlab } }
           ports:
             - { name: magrathea-id, containerPort: 8443 }
           readinessProbe: { httpGet: { path: /healthz, port: 8444 } }

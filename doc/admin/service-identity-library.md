@@ -87,8 +87,9 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
    | `policy_add_prefix` | a permitted source prefix behind a NAT (optional) |
    | `policy_set_test_anchor` | `1`: accept the test network of `magrathea-serviceid testheader` (only for tests) |
 
-   All function names start with `magrathea_serviceid_`. In Kubernetes, the values come from the ConfigMap
-   `magrathea-identity` (refer to [The sidecar](kubernetes.md#the-sidecar)).
+   All function names start with `magrathea_serviceid_`. In Kubernetes, only the chain comes from the ConfigMap
+   `magrathea-identity`. The network fingerprint and the field `service` are literal in the configuration of the
+   backend: do not read the pin from the ConfigMap that it verifies (refer to [The sidecar](kubernetes.md#the-sidecar)).
 2. `magrathea_serviceid_policy_check` completes the policy and gives an error of the configuration, for example of the
    chain, before the first connection. After the first use, the policy can not change, except the chain:
    `policy_set_chain` replaces the chain only with a valid chain. Read the chain file again each few seconds: the
