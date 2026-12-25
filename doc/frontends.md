@@ -102,7 +102,7 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
   the TUI waits two times longer for the next one, up to 60 seconds; the footer shows the time of the last good
   data.
 - The status line above the keys shows the result or the error of the last action. It stays until the next action
-  or `r`; a refresh does not remove it.
+  or `r`; a refresh does not remove it. A long text wraps on up to 6 lines. The notices of This device also wrap.
 - `?` shows the help, with the keys of the current view first. In the help, `j`/`k` scroll and `esc` closes it.
 - `:` opens [the command palette](#the-command-palette).
 - In Devices and Certificates, `s` changes the state filter: `current` (default: without the revoked devices),

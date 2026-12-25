@@ -74,6 +74,10 @@ type fake struct {
 	onWho    func(context.Context) // runs at each WhoAmI
 	hostsErr error
 	whoErr   error // the error of WhoAmI (plan 67 B8)
+	// Plan 67 B12: the documents of LocalStatus, and the answer of Forget with the name "home" (nil: no node answers).
+	docsWaiting    uint32
+	docsRestricted bool
+	forgot         *localv1.ForgetResponse
 }
 
 func (f *fake) ApprovalAttestation(context.Context) (*apiv1.Document, error) { return f.approval, nil }
@@ -253,7 +257,8 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 		Tunnels: []*localv1.LocalTunnel{{Name: "lighthouse", OverlayAddresses: []string{"10.87.0.1"},
 			UnderlayAddress: "192.0.2.1:4242"}},
 		Dns: f.dnsOrSplit(), Exit: f.exit, DisconnectPermitted: f.permitted, DisconnectedMs: f.offSince,
-		DisconnectedBy: "alice", NebulaError: "connection refused", Connects: f.connects}, nil
+		DisconnectedBy: "alice", NebulaError: "connection refused", Connects: f.connects,
+		DocumentsWaiting: f.docsWaiting, DocumentsRestricted: f.docsRestricted}, nil
 }
 
 func (f *fake) dnsOrSplit() *localv1.LocalDNS {
@@ -1259,6 +1264,9 @@ func (f *fake) Forget(_ context.Context, network string, localOnly bool) (*local
 	}
 	if localOnly {
 		return &localv1.ForgetResponse{Deleted: true, Statement: "MGL1:abc"}, nil
+	}
+	if f.forgot != nil {
+		return f.forgot, nil
 	}
 	return &localv1.ForgetResponse{Error: "no node answers", Statement: "MGL1:abc"}, nil
 }

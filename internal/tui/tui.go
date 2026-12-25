@@ -632,8 +632,9 @@ func (m *model) isList() bool {
 	return m.active != tabDevice && m.active != tabPolicy && m.active != tabFeatures
 }
 
-// bodyHeight is the number of lines between the header (3 lines) and the footer (2 lines).
-func (m *model) bodyHeight() int { return max(m.h-5, 3) }
+// bodyHeight is the number of lines between the header (3 lines) and the footer (the status area, 1 to
+// maxStatusLines lines, and the key chips).
+func (m *model) bodyHeight() int { return max(m.h-4-len(m.statusLines()), 3) }
 
 // View is the screen in the alternate screen buffer.
 func (m *model) View() tea.View {
@@ -860,34 +861,45 @@ func plural(n int, one, more string) string {
 	return fmt.Sprintf("%d %s", n, more)
 }
 
-// footer is the status line (the result of the last action or an error on the left, the time of the data on the
-// right) and the key chips of the current screen.
+// footer is the status area and the key chips of the current screen.
 func (m *model) footer() string {
-	var status string
+	return strings.Join(m.statusLines(), "\n") + "\n" + " " + chips(m.keyChips(), m.w-1, m.keepChips()...)
+}
+
+// maxStatusLines is the maximum height of the status area (plan 67 B12, TUI-03); in a low terminal the body keeps
+// 3 lines.
+const maxStatusLines = 6
+
+// statusLines is the status area: the result of the last action or an error on the left, the time of the data on the
+// right. A long text wraps, so that the next step at its end stays visible (plan 67 B12, TUI-03).
+func (m *model) statusLines() []string {
+	var msg, tail string
+	style := lipgloss.NewStyle()
 	switch {
 	case m.errLine != "":
-		status = stErr.Render("✗ error: " + m.errLine)
+		msg, style = "✗ error: "+m.errLine, stErr
 	case m.loadErr != "":
-		status = stErr.Render("✗ error: " + m.loadErr)
+		msg, style = "✗ error: "+m.loadErr, stErr
 		if !m.data.at.IsZero() {
-			status += stDim.Render(fmt.Sprintf(" (data of %s ago)", short(m.o.Now().Sub(m.data.at))))
+			tail = fmt.Sprintf(" (data of %s ago)", short(m.o.Now().Sub(m.data.at)))
 		}
 	case m.notice != "":
-		status = m.notice
+		msg = m.notice
 	case m.rev != nil && m.rev.stepUp != nil:
-		status = stWarn.Render("● step-up needed for this change · nothing is sent before the step-up")
+		msg, style = "● step-up needed for this change · nothing is sent before the step-up", stWarn
 	case m.loading:
-		status = stDim.Render("loading …")
+		msg, style = "loading …", stDim
 	}
+	pre := ""
 	if m.filterOn || m.filter.Value() != "" {
-		status = m.filter.View() + "  " + status
+		pre = m.filter.View() + "  "
 	}
 	if n := m.hiddenDevices(); n > 0 && (m.active == tabDevices || m.active == tabCerts) && !m.details {
 		what := fmt.Sprintf("%d hidden by state %s (s: next state)", n, stateCycle[m.state])
 		if stateCycle[m.state] == "current" {
 			what = fmt.Sprintf("%d revoked hidden (s: next state)", n)
 		}
-		status = stDim.Render(what) + "  " + status
+		pre = stDim.Render(what) + "  " + pre
 	}
 	right := ""
 	if !m.data.at.IsZero() {
@@ -896,11 +908,35 @@ func (m *model) footer() string {
 			right += " · every " + short(m.o.Interval)
 		}
 	}
-	status = " " + status
-	if gap := m.w - lipgloss.Width(status) - lipgloss.Width(right) - 1; right != "" && gap >= 2 {
-		status += strings.Repeat(" ", gap) + stDim.Render(right)
+	lines := []string{" " + pre + style.Render(msg) + stDim.Render(tail)}
+	if lipgloss.Width(lines[0]) > m.w {
+		indent := lipgloss.Width(pre) + 1
+		if indent > m.w/2 { // a long filter: the text starts on the next line
+			lines, indent = []string{truncate(" "+pre, m.w)}, 1
+		} else {
+			lines = nil
+		}
+		parts := wrap(msg+tail, max(m.w-indent, 20))
+		if n := max(min(maxStatusLines, m.h-7)-len(lines), 1); len(parts) > n {
+			parts = parts[:n]
+			parts[n-1] = truncate(parts[n-1], max(m.w-indent-1, 1)) + "…"
+		}
+		for i, p := range parts {
+			first := strings.Repeat(" ", indent)
+			if i == 0 && lines == nil {
+				first = " " + pre
+			}
+			lines = append(lines, first+style.Render(p))
+		}
 	}
-	return truncate(status, m.w) + "\n" + " " + chips(m.keyChips(), m.w-1, m.keepChips()...)
+	last := len(lines) - 1
+	if gap := m.w - lipgloss.Width(lines[last]) - lipgloss.Width(right) - 1; right != "" && gap >= 2 {
+		lines[last] += strings.Repeat(" ", gap) + stDim.Render(right)
+	}
+	for i := range lines {
+		lines[i] = truncate(lines[i], m.w)
+	}
+	return lines
 }
 
 // common are the keys of each view: the footer always shows them, at the end. The tab bar shows the keys of the
