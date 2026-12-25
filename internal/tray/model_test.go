@@ -225,6 +225,20 @@ func TestEventLabels(t *testing.T) {
 			t.Errorf("the label of %s: %q", e.Key, e.Label)
 		}
 	}
+	// TRAY-09 (plan 67 B17): one term for one event (the label and the title of the notification), and the label says
+	// only what the tray reports.
+	for _, e := range Events {
+		switch e.Key {
+		case "reports":
+			if !strings.Contains(e.Label, "identified values") || !strings.Contains(notifyTitle(e.Key), "identified values") {
+				t.Errorf("reports: the label %q and the title %q", e.Label, notifyTitle(e.Key))
+			}
+		case "exit":
+			if strings.Contains(e.Label, "changed") || !strings.Contains(e.Label, "not reachable") {
+				t.Errorf("exit: the label %q (the tray reports only an exit node that is not reachable)", e.Label)
+			}
+		}
+	}
 	if d, ok := Menu(View{Title: "Connected"}, false).Find(22); !ok || d.Label != "Desktop settings…" ||
 		d.Action != (Action{"open", "desktop"}) {
 		t.Errorf("the item of the page Desktop: %+v", d)
@@ -322,7 +336,7 @@ func TestReportReadsEvent(t *testing.T) {
 		!strings.HasSuffix(v.Info[0].Text, ": health") {
 		t.Fatalf("the view: %+v", v)
 	}
-	if len(n) != 1 || n[0].Key != "reports" || n[0].Title != "Magrathea: a person read the reports" {
+	if len(n) != 1 || n[0].Key != "reports" || n[0].Title != "Magrathea: a person read the identified values" {
 		t.Fatalf("the notification: %v", n)
 	}
 	if _, n = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Minute)); len(n) != 0 {
