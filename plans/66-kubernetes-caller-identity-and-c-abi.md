@@ -116,6 +116,30 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
   (waits: the gate | the proxy version without the capability | no annotation)` or `off`. The operator writes the
   condition `Identity` with the same reasons.
 
+**The technical decisions of step (b)** (2026-12-25):
+
+- The field `identity` is field 7 of `K8sNamespace`, the column `identity` of `k8s_namespaces` (migration 89). Only an
+  entry of the kind `services` can have it. The entry of the namespace of the Service decides (its own entry, else
+  `*`); a Service of a controller namespace gets no identity (its backend is the gateway, §8).
+- The review text is one format `identityReview` in `internal/fsm/services.go`; the text of a device stays the same.
+  The count is the devices in the tables of the publications of the entry with an enrolled proxy, in the state after
+  the change.
+- The limit: the review refuses a change when a publication has more than 2000 callers after it and more than before
+  it. When the callers increase without a change set (an enrollment), the bundle has no table and the state is `waits:
+  limit` (no cut). This reason is a fourth reason of the effective state.
+- `serviceCallers` moved to `statemodel.ServiceCallers`; the FSM (the count, the limit) and the compiler use it. A
+  host with `mg:service` (a proxy) is never a caller, also for a service of a device (fewer rights; `from any` already
+  did not select a proxy).
+- The bundle field is `ConfigBundle.k8s_identity` (`K8sIdentityConfig`: `service` and `callers`), only with the gate,
+  the capability `device/service-identity-signed` in the posture features of the proxy, and at most 2000 rows. The
+  snapshot of the configuration keeps the effective state of each publication; `K8sPublication.identity` and
+  `identity_waits`, `Device.k8s_identity` and `k8s_identity_waits` carry it (the reasons `gate`, `capability`,
+  `limit`; `annotation` comes with the status report of step (c1)).
+- The audit event `k8s.identity` (the cluster, the namespace, the list before and after) comes from the server node
+  that applied the change set (submit, approve, a document); it compares the fields before and after.
+- MCP: `list_k8s_clusters` has the field of each entry and the state of each Service; `Device.k8s_identity` is a parity
+  exception (the list of the clusters has it). The TUI shows the state in the device tab (it has no Kubernetes view).
+
 ## 5. The signed proof (questions 569, 573, 574)
 
 - **The problem.** A Kubernetes backend is a TCP endpoint. A TLV `0xE0` alone proves nothing. In a cluster, the
@@ -379,9 +403,13 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
 ## 14. Steps (release 0.54)
 
 - [x] (a) The design review (§13); questions 573 to 576 decided; ADR-0097 Accepted (2026-12-25).
-- [ ] (b) The state and the compiler: the field `identity` of the namespace entry (a migration, the frozen schema), the
+- [x] (b) The state and the compiler: the field `identity` of the namespace entry (a migration, the frozen schema), the
   gate `k8s/identity`, the review text, the rows in the bundle of the proxy, the limit; the frontends (CLI, web GUI,
-  TUI; MCP reads and proposes), the network document, the audit event.
+  TUI; MCP reads and proposes), the network document, the audit event. Done: a8d5a582, 27e49a16, 04ac765a, 8715cb5a,
+  1e28e87b (the decisions in §4). Open for (c1): the proxy reports `device/service-identity-signed` (then the bundle
+  has the table) and the annotation (the reason `annotation` of `internal/server/k8sidentity.go`); the proxy reads
+  `ConfigBundle.k8s_identity`; `doc/admin/kubernetes.md` then drops the item "the proxy of this release does not
+  report the capability".
 - [ ] (c1) The table in `internal/overlayproxy`, the third mode of the forwarder, the status report and the capability
   of the proxy, the operator conditions.
 - [ ] (c2) The statement `serviceid-key` (the signer, the guard, the issue log, the enrollment and the renewal), the
