@@ -38,3 +38,59 @@ func TestCredentialsTexts(t *testing.T) {
 		t.Error("the user field of the login")
 	}
 }
+
+// TestDeviceTexts (R1 M9, M10, L1): "Reconnect" names the peer, not only its address; the exit node has words, not
+// "none: not selected" and "(mode optional, selection default)"; the scopes of a service consent say what no
+// selection means.
+func TestDeviceTexts(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	loc := e.req("POST", "/device/tunnel", url.Values{"peer": {"10.87.0.1"}}, nil).Header().Get("Location")
+	if q, _ := url.Parse(loc); !strings.Contains(q.Query().Get("notice"), "Closed: n1 (10.87.0.1).") {
+		t.Errorf("the notice of a reconnect: %s", loc)
+	}
+	b := e.req("GET", "/device", nil, nil).Body.String()
+	for _, want := range []string{"In use: none (not selected)", "An exit node is optional; your selection: the default of the network.",
+		"Scopes (no selection: only the state)"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the device page has no %q", want)
+		}
+	}
+	for _, bad := range []string{"none: not selected", "(mode optional", "(none: state)"} {
+		if strings.Contains(b, bad) {
+			t.Errorf("the device page has %q", bad)
+		}
+	}
+}
+
+// TestNetworkOptionValues (R1 M2, R3 M8): the page Debug shows the current value of the switch of the network, with
+// the label before the select; the page Audit shows the current retention in words.
+func TestNetworkOptionValues(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	b := e.req("GET", "/debug", nil, nil).Body.String()
+	if !strings.Contains(b, "Debug sessions in the network: <strong>on</strong>") ||
+		!strings.Contains(b, `<label>Debug sessions in the network <select name="on"`) {
+		t.Errorf("the debug settings:\n%s", b)
+	}
+	b = e.req("GET", "/audit", nil, nil).Body.String()
+	if !strings.Contains(b, "The audit events stay for 365 days.") || strings.Contains(b, "less than 365 is high") {
+		t.Errorf("the retention on the page Audit:\n%s", b)
+	}
+}
+
+// TestNoDeviceTexts (R1 M6): the error of an unknown device quotes the name and says that nothing changed.
+func TestNoDeviceTexts(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	loc := e.req("POST", "/reports/service", url.Values{"device": {"example"}, "on": {"on"}}, nil).Header().Get("Location")
+	if q, _ := url.Parse(loc); !strings.Contains(q.Query().Get("error"), `no device has the name "example"; nothing changed.`) {
+		t.Errorf("the error of an unknown device: %s", loc)
+	}
+	loc = e.req("POST", "/devices/dev_none/revoke", url.Values{}, nil).Header().Get("Location")
+	if q, _ := url.Parse(loc); !strings.Contains(q.Query().Get("error"), `no device has the ID "dev_none"`) {
+		t.Errorf("the error of an unknown device ID: %s", loc)
+	}
+}

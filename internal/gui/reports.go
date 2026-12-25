@@ -83,7 +83,7 @@ func (s *Server) reportsService(w http.ResponseWriter, r *http.Request) {
 	}
 	i := slices.IndexFunc(hosts, func(h *apiv1.Device) bool { return h.GetName() == name && !h.GetServerNode() })
 	if i < 0 {
-		fail(w, r, back, "The reports of a service device: no device "+name)
+		fail(w, r, back, "The reports of a service device: no device has the name \""+name+"\"; nothing changed.")
 		return
 	}
 	s.change(w, r, back, "The reports of the service device "+name+": "+onOff(on),

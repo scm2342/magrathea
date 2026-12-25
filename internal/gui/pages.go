@@ -551,6 +551,7 @@ type certRow struct {
 
 type exitView struct {
 	InUse, Mode, Selection string
+	Words                  string // the mode and the selection in words (GUI review 0.54)
 	Offered                []string
 	Choices                []string // the selections that the user can make
 	KillSwitch             bool
@@ -589,11 +590,15 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 			KillSwitch:            e.GetKillSwitch() && e.GetFirewallMode() != gateway.ModeOff,
 			KillSwitchNotEnforced: e.GetKillSwitch() && e.GetFirewallMode() == gateway.ModeOff}
 		if v.InUse == "" {
-			v.InUse = "none: " + e.GetReason()
+			v.InUse = "none"
+			if e.GetReason() != "" {
+				v.InUse += " (" + e.GetReason() + ")"
+			}
 		}
 		if v.Selection == "" {
 			v.Selection = "default"
 		}
+		v.Words = exitWords(v.Mode, v.Selection)
 		v.Choices = append([]string{"default"}, e.GetExitNodes()...)
 		if e.GetMode() != "required" {
 			v.Choices = append(v.Choices, "off")
@@ -612,6 +617,20 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 	s.pages.renderStatus(w, r, "device", d, http.StatusOK)
 }
 
+// exitWords says the exit mode of the admin and the selection of the user in words.
+func exitWords(mode, selection string) string {
+	m := map[string]string{"required": "The admin requires an exit node", "optional": "An exit node is optional",
+		"off": "The admin turned the exit nodes off"}[mode]
+	if m == "" {
+		m = "Mode " + mode
+	}
+	sel := map[string]string{"default": "the default of the network", "off": "no exit node"}[selection]
+	if sel == "" {
+		sel = selection
+	}
+	return m + "; your selection: " + sel + "."
+}
+
 func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 	sel := r.PostFormValue("selection")
 	err := s.local(r, func(ctx context.Context) error { _, err := s.b.SetExit(ctx, sel); return err })
@@ -626,7 +645,23 @@ func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 func (s *Server) tunnelPost(w http.ResponseWriter, r *http.Request) {
 	peer, all := r.PostFormValue("peer"), r.PostFormValue("all") == "on"
 	var closed []string
-	err := s.local(r, func(ctx context.Context) (err error) { closed, err = s.b.CloseTunnel(ctx, peer, all); return err })
+	names := map[string]string{} // the overlay addresses of the tunnels with the names of the peers
+	err := s.local(r, func(ctx context.Context) (err error) {
+		if st, err := s.b.LocalStatus(ctx); err == nil {
+			for _, t := range st.GetTunnels() {
+				for _, a := range t.GetOverlayAddresses() {
+					names[a] = t.GetName()
+				}
+			}
+		}
+		closed, err = s.b.CloseTunnel(ctx, peer, all)
+		return err
+	})
+	for i, c := range closed {
+		if n := names[c]; n != "" && n != c {
+			closed[i] = n + " (" + c + ")"
+		}
+	}
 	switch {
 	case err != nil:
 		fail(w, r, "/device", "Reconnect: "+errText(err))

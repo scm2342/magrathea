@@ -210,8 +210,9 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 </details>
 <datalist id="owners">{{range .Users}}<option value="{{.}}">{{end}}{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>
 {{else if eq .Page "audit"}}
+{{if .Retention}}<p>The audit events stay for {{.Retention}} days.</p>{{end}}
 <form method="post" action="{{base}}/audit/retention" class="inline">
-  <label>Keep the audit events for (days; at least 30, less than 365 is high) <input name="days" value="{{.Retention}}" inputmode="numeric"></label>
+  <label>Keep the audit events for (days; at least 30; less than 365 days is a change of risk high) <input name="days" value="{{.Retention}}" inputmode="numeric"></label>
   <button type="submit">Set the retention …</button>
 </form>
 {{end}}

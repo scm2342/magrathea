@@ -251,8 +251,9 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 // debugView is the page "Debug".
 type debugView struct {
 	Sessions  []debugSessionRow
-	Debugger  bool // the role debugger: the queries
-	Admin     bool // owner or admin: the settings
+	Debugger  bool   // the role debugger: the queries
+	Admin     bool   // owner or admin: the settings
+	Allowed   string // the debug sessions of the network: on, off, not known
 	Answer    *debugAnswer
 	AnswerErr string
 }
@@ -284,6 +285,9 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := &debugView{Debugger: hasAny(roles, "debugger"), Admin: hasAny(roles, "owner", "admin")}
+	if v.Admin {
+		v.Allowed = s.debugAllowedText(r)
+	}
 	if r.Method == http.MethodPost && v.Debugger {
 		v.Answer, v.AnswerErr = s.debugQuery(r)
 	}

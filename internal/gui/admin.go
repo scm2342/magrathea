@@ -584,7 +584,7 @@ func (s *Server) device(r *http.Request, id string) (*apiv1.Device, []*apiv1.Gro
 			return d, groups, nil
 		}
 	}
-	return nil, nil, errors.New("no device " + id)
+	return nil, nil, fmt.Errorf("no device has the ID %q (it was removed, or the list is old: load the page again)", id)
 }
 
 // deviceAction: approve, reject, revoke, rename a device; groups and strict outbound of a server node (plan 26).

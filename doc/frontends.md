@@ -437,7 +437,8 @@ command in brackets; the linked page explains the function.
 - **Certificates**: the earliest end first.
 - Devices and Certificates have a state filter. By default, they do not show the revoked devices ("Show all" shows
   them). The filter can also show only one state, or the devices that wait.
-- **Audit**: the events of a span (field "Span", for example 30d; default the last 24 hours), and the retention.
+- **Audit**: the events of a span (field "Span", for example 30d; default the last 24 hours), and the retention (the
+  current value and the form to change it).
 - **Changes**: the proposals.
   - "Review" shows the effects, the operations and the approvals of a proposal. "Approve" and "Reject" show the review
     page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".
@@ -492,7 +493,7 @@ command in brackets; the linked page explains the function.
 - **Debug** (the read roles and the role `debugger`; [The debug mode](admin/debug.md)): the open debug sessions. A
   debugger can send a query of each scope and read its answer. For the scope state, the answer also has the
   configuration that the server node compiled for the device. An owner or admin also has the switch of the network
-  and the debug session of a service device.
+  (with its current value) and the debug session of a service device.
 - **Monitor** (roles `owner`, `admin`, `viewer` and `monitor`; [Monitoring](admin/monitoring.md)): the server
   nodes, their logs and their traces (`magrathea monitor top|logs|traces`).
 - **Advanced** (behind a warning). At the top: the warnings of the cluster and the list "Needs attention", with a

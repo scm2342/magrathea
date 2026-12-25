@@ -260,7 +260,7 @@ func TestSwitchesShowTheirValue(t *testing.T) {
 	if b := flat("/devices"); !strings.Contains(b, `<input type="hidden" name="strict" value="on"><p>Strict outbound: off.</p><button type="submit" class="secondary">Turn on …</button>`) {
 		t.Errorf("Devices: the strict outbound of n1: %s", b)
 	}
-	if b := flat("/debug"); !strings.Contains(b, `<select name="on" required aria-label="debug sessions in the network"><option value="">(choose)</option>`) {
+	if b := flat("/debug"); !strings.Contains(b, `<label>Debug sessions in the network <select name="on" required><option value="">(choose)</option>`) {
 		t.Errorf("Debug: the select of the debug sessions: %s", b)
 	}
 	if loc := e.req("POST", "/debug/settings/allowed", url.Values{"on": {""}}, nil).Header().Get("Location"); !strings.Contains(loc, "error=") {

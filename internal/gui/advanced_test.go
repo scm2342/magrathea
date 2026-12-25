@@ -17,7 +17,7 @@ import (
 
 func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
 	return &apiv1.ListNodesResponse{OfflineRoot: f.offlineRoot, VoterManagement: "manual", VoterTarget: 3,
-		RestrictedMs: 7 * 24 * 3600_000, PendingExpiryMs: 30 * 24 * 3600_000,
+		RestrictedMs: 7 * 24 * 3600_000, PendingExpiryMs: 30 * 24 * 3600_000, AuditRetentionMs: 365 * 24 * 3600_000,
 		MaxReplicaStalenessMs: 0, Warnings: []string{"2 voters: no fault tolerance"},
 		Recommendation: &apiv1.VoterRecommendation{Promote: "n2"},
 		Nodes: []*apiv1.ServerNode{
