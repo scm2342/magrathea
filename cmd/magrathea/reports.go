@@ -23,7 +23,7 @@ import (
 	"github.com/scm2342/magrathea/internal/consent"
 )
 
-const reportsUsage = `usage: magrathea reports [-dir <dir>] [-socket <path>] [grant [show|accept|withdraw] [-hash <h>]
+const reportsUsage = `usage: magrathea reports [-dir <dir>] [-socket <agent socket>] [grant [show|accept|withdraw] [-hash <h>]
                          [-no-pager] | sent | reads | export]
   reports                             the reporting grant of this device and its state
   reports sent                        the reports that this device sent in the last 24 hours

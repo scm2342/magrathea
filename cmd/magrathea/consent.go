@@ -44,10 +44,10 @@ that you do not accept restricts your devices after its deadline: they reach onl
   accept <document> [-hash <h>] accept the current version: the text first, then the question (-hash: the full hash
                                 of the version that you read, without a question)
   withdraw <document>           withdraw your acceptance (a required document restricts your devices at once)
-  save <document> [-n <number>] [-o <file>]
-                                save an attachment (a CA certificate) after the check of the agent; -n: the attachment
-                                (default 1); -o: the file (default <network>-ca-<fingerprint>.crt); it does not replace
-                                a file
+  save <document> [-attachment <number>] [-out <file>]
+                                save an attachment (a CA certificate) after the check of the agent; -attachment: the
+                                number of the attachment (default 1); -out: the file (default
+                                <network>-ca-<fingerprint>.crt); it does not replace a file
 The grants of this device (accepted by the device; your own password, polkit): <document> is carrier (this device
 carries the traffic of others as a gateway or an exit node) or locked-settings (the settings that the admin locks on
 this device), or the ID of such a document. The text names the roles or the locks of this device.
@@ -65,8 +65,10 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", socketHelpClient)
 	hash := fs.String("hash", "", "accept: the full hash of the version (hex), without a question")
 	noPager := fs.Bool("no-pager", false, "show: print the text, no pager")
-	number := fs.Int("n", 1, "save: the number of the attachment")
-	out := fs.String("o", "", "save: the file (default: the name that the agent gives)")
+	number := fs.Int("attachment", 1, "save: the number of the attachment")
+	out := fs.String("out", "", "save: the `file` (default: the name that the agent gives)")
+	renamedFlag(fs, "n", "attachment")
+	renamedFlag(fs, "o", "out")
 	yes := fs.Bool("yes", false, "backup-key attest: attest without a question (the review is still shown)")
 	return func() int {
 		fail := func(err error) int {

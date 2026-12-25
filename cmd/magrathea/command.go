@@ -409,6 +409,18 @@ var renames = map[string]string{
 	"wireguard add":           "wireguard create",
 }
 
+// renamedFlag registers the old name of a renamed flag (plan 67 B22): it is not in the help and the completion, and it
+// gives an error with the new name for one release (as the renamed commands).
+func renamedFlag(fs *flag.FlagSet, old, name string) {
+	fs.Func(old, "the old name of -"+name, func(string) error {
+		return fmt.Errorf("the flag has a new name: -%s", name)
+	})
+	if hiddenFlags[fs] == nil {
+		hiddenFlags[fs] = map[string]bool{}
+	}
+	hiddenFlags[fs][old] = true
+}
+
 // renamedCommand is the old form of a renamed command (renames): no flags, all words are its arguments.
 func renamedCommand(name string) *command {
 	return &command{name: name, hidden: true, raw: true, renamed: true}

@@ -50,6 +50,8 @@ server node answers.
   tray poll an agent older than 0.29 (the tray got an error in place of the poll).
 - MCP: each tool call ends after 30 s with an error that names the cause (a debug query after 55 s); a debug query
   waits up to 45 s for the device (was 60 s, the common timeout of a client), and its description tells it.
+- **Renamed flags (scripts):** `consent save -n` is `-attachment`, and `-o` is `-out` as in the other commands. An
+  old name gives an error with the new name in this release.
 
 ## 0.53.1
 

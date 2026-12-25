@@ -69,3 +69,44 @@ func TestYesBeforeAndAfter(t *testing.T) {
 		}
 	}
 }
+
+// Plan 67 B22, CLI-09: consent save has -out and -attachment as the other commands; the old names -o and -n give an
+// error with the new name (exit code 2) and are not in the help.
+func TestRenamedFlags(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "none.sock") // no test uses the agent of the host
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"consent", "-socket", sock, "save", "doc", "-o", "ca.crt"}, "the flag has a new name: -out"},
+		{[]string{"consent", "-socket", sock, "-n", "2", "save", "doc"}, "the flag has a new name: -attachment"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(c.args, &out, &errb); code != 2 || !strings.Contains(errb.String(), c.want) {
+			t.Errorf("%v: exit code %d, %q", c.args, code, errb.String())
+		}
+	}
+	var out, errb bytes.Buffer
+	run([]string{"consent", "-h"}, &out, &errb)
+	if h := out.String(); !strings.Contains(h, "-out file") || !strings.Contains(h, "-attachment") ||
+		strings.Contains(h, "\n  -o ") || strings.Contains(h, "\n  -n ") {
+		t.Errorf("consent -h:\n%s", h)
+	}
+}
+
+// CLI-09: each usage text writes the socket flag the same way.
+func TestSocketUsageWords(t *testing.T) {
+	var walk func(c *command, path string)
+	walk = func(c *command, path string) {
+		for _, l := range strings.Split(c.usage, "\n") {
+			if i := strings.Index(l, "-socket <"); i >= 0 && !strings.HasPrefix(l[i:], "-socket <agent socket>") &&
+				!strings.HasPrefix(l[i:], "-socket <signer socket>") {
+				t.Errorf("%s: %q", path, l)
+			}
+		}
+		for _, s := range c.subs {
+			walk(s, path+" "+s.name)
+		}
+	}
+	walk(commands(), "magrathea")
+}

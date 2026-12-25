@@ -37,7 +37,7 @@ device trusts it, your browser accepts these web sites without a warning.
 
 ```sh
 magrathea consent show <document>               # the text, then each attachment that the agent checked
-magrathea consent save <document> [-n 1] [-o <file>]
+magrathea consent save <document> [-attachment 1] [-out <file>]
 ```
 
 - The agent of your device checks the certificate first: the server nodes agree on it, and its limits are correct.
@@ -46,7 +46,7 @@ magrathea consent save <document> [-n 1] [-o <file>]
   "A device that trusts this certificate accepts the web sites of `<names>` that the admins of this network make. The
   certificate is not valid for other web sites. Magrathea does not install it. Trust it only for web sites, and
   remove it when you leave the network."
-- `save` writes the file `<network>-ca-<fingerprint>.crt` (PEM) in the current directory, or the file of `-o`. It
+- `save` writes the file `<network>-ca-<fingerprint>.crt` (PEM) in the current directory, or the file of `-out`. It
   does not replace a file. Then add the file to the trust store of your device, as the text of the admin tells you.
   Select only the trust for web sites where the platform asks.
 - The web GUI: the page of the document, the section "Attachments" and the button "Save the certificate". The TUI:
