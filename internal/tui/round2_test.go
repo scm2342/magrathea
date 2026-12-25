@@ -347,3 +347,47 @@ func TestASCIIMode(t *testing.T) {
 	keys(t, m, "y")
 	check("the typed name")
 }
+
+// manyDevices adds n active devices with groups and a last contact to f (a large network, plan 67 §4).
+func manyDevices(f *fake, n int) {
+	for i := range n {
+		f.devices = append(f.devices, &apiv1.Device{Id: fmt.Sprintf("dev_%05d", i), Name: fmt.Sprintf("host-%05d", i),
+			State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "bob", Ip4: fmt.Sprintf("10.87.%d.%d", i/250, i%250+2),
+			Groups: []string{"eng", "servers"}, LastSeenMs: now.Add(-time.Duration(i) * time.Second).UnixMilli(),
+			OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli(), SeenVia: []string{"n1"}})
+	}
+}
+
+// TestRender2000Devices (R8, TUI-22): one frame of the view Devices with 2000 devices (a key and the render of the
+// screen) takes less than 16 ms: the median of 15 frames, so that one slow frame of a loaded host does not count.
+func TestRender2000Devices(t *testing.T) {
+	f := adminFake(t)
+	manyDevices(f, 2000)
+	m := loggedIn(t, f)
+	m.o.Now = func() time.Time { return now.Add(time.Duration(time.Now().UnixNano() % 1000)) } // a clock that runs
+	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+	keys(t, m, "2")
+	wantScreen(t, m, "host-00000")
+	var times []time.Duration
+	for i := range 15 {
+		key := "j"
+		if i%5 == 4 {
+			key = "G"
+		}
+		start := time.Now()
+		m.Update(keyMsg(key))
+		_ = m.View()
+		times = append(times, time.Since(start))
+	}
+	built := m.rowsBuilt
+	m.Update(keyMsg("k"))
+	_ = m.View()
+	if n := m.rowsBuilt - built; n != 1 {
+		t.Errorf("one frame made the rows %d times", n)
+	}
+	slices.Sort(times)
+	t.Logf("a frame with 2000 devices: median %v, max %v", times[len(times)/2], times[len(times)-1])
+	if med := times[len(times)/2]; med > 16*time.Millisecond {
+		t.Fatalf("a frame with 2000 devices takes %v (the limit: 16 ms)", med)
+	}
+}

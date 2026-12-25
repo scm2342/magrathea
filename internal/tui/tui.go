@@ -60,6 +60,12 @@ type model struct {
 	// is dropped.
 	busy    *busy
 	busySeq int
+	// gen counts the messages and the merges; rows() makes the rows once for each (R8).
+	gen       uint64
+	rowsKey   rowsKey
+	rowsMemo  []row
+	rowsOK    bool
+	rowsBuilt int // the number of buildRows calls (a test)
 	// Plan 67 B4: fetching is true while a server refresh runs; again asks for one more after it; errLocal and
 	// errRemote are the errors of the last local and server refresh; fails counts the failed server refreshes in a
 	// row, and nextRemote is the time of the next server refresh of a tick (R4).
@@ -200,7 +206,10 @@ func (m *model) tabs() []tab {
 
 func (m *model) merge(s *snapshot) {
 	key, name := m.selectedKey()
-	defer m.follow(key, name)
+	defer func() {
+		m.gen++ // the new data: the rows again (R8)
+		m.follow(key, name)
+	}()
 	d := &m.data
 	if !s.local && s.err == nil { // the age of the data: from a good server refresh (plan 67 B4, TUI-04)
 		d.at = s.at
@@ -343,6 +352,7 @@ func canLogin(w *apiv1.WhoAmIResponse) bool {
 // Update handles one message. The status line shows the newest result of an action: a new notice removes the error of
 // an older action, and a new error removes an older notice (plan 67 B12, TUI-02).
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.gen++
 	notice, errLine := m.notice, m.errLine
 	model, cmd := m.update(msg)
 	switch {

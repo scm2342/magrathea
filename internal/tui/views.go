@@ -456,8 +456,28 @@ func (m *model) devices() []*apiv1.Device {
 // hiddenDevices is the number of devices that the state filter hides.
 func (m *model) hiddenDevices() int { return len(m.data.devices) - len(m.devices()) }
 
-// rows are the rows of the active list, after the filter.
+// rowsKey is what the rows depend on besides the data: gen counts the messages and the merges of data.
+type rowsKey struct {
+	gen    uint64
+	active tab
+	state  int
+	filter string
+}
+
+// rows are the rows of the active list, after the filter. A frame asks for them several times (the body, the
+// footer, the status line and the key); they are made once for each message (R8, TUI-22: 2000 devices).
 func (m *model) rows() []row {
+	k := rowsKey{m.gen, m.active, m.state, m.filter.Value()} // not the time: the ages of one message are equal
+	if m.rowsOK && m.rowsKey == k {
+		return m.rowsMemo
+	}
+	m.rowsMemo, m.rowsKey, m.rowsOK = m.buildRows(), k, true
+	m.rowsBuilt++
+	return m.rowsMemo
+}
+
+// buildRows makes the rows of the active list.
+func (m *model) buildRows() []row {
 	var rows []row
 	now := m.o.Now()
 	switch m.active {
