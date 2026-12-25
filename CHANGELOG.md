@@ -5,6 +5,29 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+Plan 67, the second usability round: the same terms and errors in each frontend, and the frontends work when no
+server node answers.
+
+- The frontends without a server node: the web GUI and the TUI show the local state of the device and the age of the
+  last good data; the TUI refreshes with a deadline and a backoff. The deadline of a CLI command does not count the
+  time of a question.
+- One error text in each frontend: the cause and the next step for the frontend (for example "No server node
+  answered …", a step-up, a missing role), without the API code. The new page `doc/user/problems.md`.
+- One label table for the device states, the roles and the actions. The devices that wait for an approval (pending
+  or quarantined) are "waiting devices" in each frontend. The Android app shows labels in place of internal values.
+- `magrathea admin device reject` rejects a waiting device (revoke: an approved device; deny: an access request).
+- The texts for users say "your admin" and "join". **Changed output:** the agent prints "Joined as …", and `magrathea
+  status` says "not joined", "expired" for an expired certificate, and `Directory:` for the state directory.
+- The join confirmation shows the network fingerprint in groups of 4.
+- **Changed MCP inputs:** `change_set` is `change_set_id`; `propose_user_create` and `propose_idp_membership` take
+  `user` in place of `login`. The proposals and `get_change_set` also give the login of the author (`author`).
+- Web GUI: each review button names its action; the dashboard and the attachments show the local time; "Roll back …"
+  works for each revision of the page; the header links to the missing credentials.
+- The tray says "Disconnected (by <user>)" when another user disconnected the device; Windows shows each
+  notification. The TUI tab Features shows the approval requirements.
+
 ## 0.53.1
 
 - The measurement of the first connect had no tries: each new tunnel showed 0 tries. The binaries of 0.53.0 had the
