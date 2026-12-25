@@ -75,6 +75,11 @@ type model struct {
 	errRemote  string
 	fails      int
 	nextRemote time.Time
+	// R6 (TUI-11): lastInput is the time of the last key; lastRemote the start of the last server refresh; hidden:
+	// the terminal does not have the focus.
+	lastInput  time.Time
+	lastRemote time.Time
+	hidden     bool
 	active     tab
 	cursor     [numTabs]int
 	scroll     [numTabs]int
@@ -104,10 +109,13 @@ type localMsg struct{ s *snapshot } // the local part of a refresh (plan 67 B4)
 type tickMsg struct{}
 
 // refreshTimeout is the deadline of one refresh (plan 67 R3); maxWait is the longest wait after failed refreshes
-// (R4).
+// (R4). After idleAfter without a key, the server refresh runs only each idleEvery (R6: an idle TUI makes at most 2
+// server calls in a minute; one refresh has about 5 to 8 calls).
 const (
 	refreshTimeout = 10 * time.Second
 	maxWait        = 60 * time.Second
+	idleAfter      = time.Minute
+	idleEvery      = 5 * time.Minute
 )
 
 func newModel(ctx context.Context, b Backend, o Options) *model {
@@ -119,7 +127,8 @@ func newModel(ctx context.Context, b Backend, o Options) *model {
 	}
 	f := newInput()
 	f.Prompt = "/"
-	return &model{ctx: ctx, b: b, o: o, w: 100, h: 30, filter: f, data: snapshot{fetched: map[string]bool{}}}
+	return &model{ctx: ctx, b: b, o: o, w: 100, h: 30, filter: f, data: snapshot{fetched: map[string]bool{}},
+		lastInput: o.Now()}
 }
 
 func (m *model) Init() tea.Cmd { return tea.Batch(m.refresh(), m.tick(), tea.RequestBackgroundColor) }
@@ -144,6 +153,7 @@ func (m *model) refresh() tea.Cmd {
 	}
 	m.loading, m.fetching = true, true
 	b, t, now := m.b, m.active, m.o.Now()
+	m.lastRemote = now
 	ctx, timeout := m.ctx, min(m.o.Timeout, refreshTimeout)
 	return tea.Batch(local, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -161,6 +171,21 @@ func (m *model) refreshLocal() tea.Cmd {
 		defer cancel()
 		return localMsg{fetchLocal(ctx, b, t, now)}
 	}
+}
+
+// idle: no server refresh at this tick (R6): the terminal does not have the focus, or no key came for idleAfter and
+// the last server refresh is younger than idleEvery.
+func (m *model) idle() bool {
+	now := m.o.Now()
+	return m.hidden || now.Sub(m.lastInput) >= idleAfter && now.Before(m.lastRemote.Add(idleEvery))
+}
+
+// wake refreshes the server data after the idle time or the focus, when it is older than the interval.
+func (m *model) wake() tea.Cmd {
+	if m.o.Interval <= 0 || m.login != nil || m.o.Now().Sub(m.lastRemote) < m.o.Interval {
+		return nil
+	}
+	return m.refresh()
 }
 
 // waited records the result of a server refresh for the next tick: after a failure the wait doubles, up to
@@ -354,7 +379,18 @@ func canLogin(w *apiv1.WhoAmIResponse) bool {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.gen++
 	notice, errLine := m.notice, m.errLine
+	var wake tea.Cmd
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg: // R6: the first key after the idle time refreshes
+		if m.o.Now().Sub(m.lastInput) >= idleAfter {
+			wake = m.wake()
+		}
+		m.lastInput = m.o.Now()
+	}
 	model, cmd := m.update(msg)
+	if wake != nil {
+		cmd = tea.Batch(cmd, wake)
+	}
 	switch {
 	case m.errLine != "" && m.errLine != errLine:
 		m.notice = ""
@@ -369,6 +405,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		return m, nil
+	case tea.BlurMsg: // R6: no server calls without the focus
+		m.hidden = true
+		return m, nil
+	case tea.FocusMsg:
+		m.hidden = false
+		return m, m.wake()
 	case tea.BackgroundColorMsg:
 		setTheme(backgroundTheme(msg))
 		m.filter.SetStyles(textinput.DefaultStyles(darkBackground)) // made before the answer (TUI-20)
@@ -386,7 +428,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case m.login != nil:
 			return m, m.tick()
-		case m.loading || m.fetching || m.o.Now().Before(m.nextRemote): // only the local state (plan 67 B4, R4)
+		case m.loading || m.fetching || m.o.Now().Before(m.nextRemote) || m.idle(): // only the local state (B4, R4, R6)
 			return m, tea.Batch(m.refreshLocal(), m.tick())
 		}
 		return m, tea.Batch(m.refresh(), m.tick())
@@ -736,7 +778,7 @@ func (m *model) bodyHeight() int { return max(m.h-4-len(m.statusLines()), 3) }
 // View is the screen in the alternate screen buffer.
 func (m *model) View() tea.View {
 	v := tea.NewView(screenText(m.view()))
-	v.AltScreen = true
+	v.AltScreen, v.ReportFocus = true, true // R6: the focus events
 	return v
 }
 

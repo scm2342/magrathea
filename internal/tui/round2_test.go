@@ -391,3 +391,79 @@ func TestRender2000Devices(t *testing.T) {
 		t.Fatalf("a frame with 2000 devices takes %v (the limit: 16 ms)", med)
 	}
 }
+
+// runQuick runs the commands of cmd and feeds their messages into the model; a command that does not end in 30 ms
+// (the timer of the next tick) is dropped.
+func runQuick(t *testing.T, m *model, cmd tea.Cmd) {
+	t.Helper()
+	if cmd == nil {
+		return
+	}
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	select {
+	case msg := <-done:
+		if b, ok := msg.(tea.BatchMsg); ok {
+			for _, c := range b {
+				runQuick(t, m, c)
+			}
+			return
+		}
+		if msg != nil {
+			_, next := m.Update(msg)
+			runQuick(t, m, next)
+		}
+	case <-time.After(30 * time.Millisecond):
+	}
+}
+
+// TestIdleServerCalls (R6, TUI-11): after a minute without a key, an open TUI makes at most 2 server calls in a
+// minute; the first key refreshes at once. A TUI without the focus of the terminal makes none; the focus refreshes.
+func TestIdleServerCalls(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	clock := now
+	m.o.Now, m.o.Interval = func() time.Time { return clock }, 5*time.Second
+	calls := func() int { return len(f.calls) + int(f.whoCalls.Load()) }
+	tick := func() {
+		clock = clock.Add(5 * time.Second)
+		_, cmd := m.Update(tickMsg{})
+		runQuick(t, m, cmd)
+	}
+	keys(t, m, "2")
+	c0 := calls()
+	for range 12 { // a minute in use: a refresh at each tick
+		tick()
+	}
+	if n := calls() - c0; n < 12 {
+		t.Fatalf("%d server calls in a minute of use", n)
+	}
+	c0 = calls()
+	for range 120 { // 10 minutes without a key
+		tick()
+	}
+	if n := calls() - c0; n > 20 {
+		t.Fatalf("%d server calls in 10 idle minutes (at most 2 in a minute)", n)
+	}
+	c0 = calls()
+	run(t, m, keyMsg("j"))
+	if calls() == c0 {
+		t.Fatal("the first key after the idle time did not refresh")
+	}
+	// Without the focus of the terminal: no server call; the focus refreshes.
+	run(t, m, tea.BlurMsg{})
+	c0 = calls()
+	for range 120 {
+		tick()
+	}
+	if n := calls() - c0; n != 0 {
+		t.Fatalf("%d server calls without the focus", n)
+	}
+	run(t, m, tea.FocusMsg{})
+	if calls() == c0 {
+		t.Fatal("the focus did not refresh")
+	}
+	if !m.View().ReportFocus {
+		t.Fatal("the view does not ask for the focus events")
+	}
+}

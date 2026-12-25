@@ -133,7 +133,9 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
   `r` and the actions refresh. The state of this device comes from the agent and shows at once, also when no server
   node answers. One refresh of the server data runs at a time, with a limit of 10 seconds. After a failed refresh,
   the TUI waits two times longer for the next one, up to 60 seconds; the footer shows the time of the last good
-  data.
+  data. After one minute without a key, the TUI asks the server nodes only every 5 minutes, and not at all while the
+  terminal does not have the focus (when the terminal tells it). The next key or the focus refreshes at once. The
+  state of this device continues at the interval.
 - The status line above the keys shows the result or the error of the last action. It stays until the next action
   or `r`; a refresh does not remove it. A long text wraps on up to 6 lines. The notices of This device also wrap.
 - While an action waits for an answer (for example the review of a change, a connect or a debug query), the status
