@@ -601,6 +601,14 @@ in
             _, out = k3s.execute(KUBE + "k3s kubectl -n magrathea-system logs -l app.kubernetes.io/name=magrathea-proxy "
                                  "--tail=-1 --prefix | grep -i -E 'manifest|statement|renew'")
             show("the proxies after the rotation", out)
+
+        with subtest("identity: off for the namespace; the operator removes the ConfigMap (S-523, the right delete)"):
+            login(step_up=True)
+            alice("admin -yes k8s cluster put -name prod -namespace apps -namespace tools")
+            k3s.wait_until_succeeds(KUBE + "k3s kubectl -n tools get configmaps -o name > /tmp/cms && "
+                                    "! grep -q magrathea-identity /tmp/cms", timeout=600)
+            _, out = k3s.execute(KUBE + "k3s kubectl -n magrathea-system logs deploy/magrathea-k8s --tail=-1")
+            assert not re.search(r"magrathea-identity.*forbidden", out), out
     except Exception:
         diagnose()
         raise

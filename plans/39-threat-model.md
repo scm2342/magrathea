@@ -285,15 +285,15 @@ of plan 30, or the limits of the documentation).
   binding), so a token that the signer already used does not give a statement for another signing key (only at that
   signer, and until its restart: the record of the used tokens is in memory; refer to A6). The operator writes the
   ConfigMap `magrathea-identity`, and for this it has the right `create` on all ConfigMaps of its namespaces (Kubernetes
-  can not limit `create` to a name); its other rights (`get`, `patch`, `update`) are only on that name. A person with
-  the rights of the operator can write a false chain into it: the ConfigMap has only the chain, and the pin and the
-  field `service` are literal in the pod template (S-520), so the result is a refusal or an older chain. A pod template
-  that takes the pin from an object that another person can write gives the identity to that person. Stays: a person who
-  can make a pod of the proxy (its ServiceAccount) signs each identity for its publication; a node or a pod on the path
-  between the proxy and the backend can change the stream after the header (the documentation requires a CNI with a
-  check of the source address, `NET_RAW` dropped, and a NetworkPolicy); a statement stays valid until the end of its
-  certificate (1 day by default) after an unpublish or a key rotation; the cluster learns the logins and devices of the
-  audience.
+  can not limit `create` to a name); its other rights (`get`, `patch`, `update`, `delete`) are only on that name. A
+  person with the rights of the operator can write a false chain into it: the ConfigMap has only the chain, and the pin
+  and the field `service` are literal in the pod template (S-520), so the result is a refusal or an older chain. A pod
+  template that takes the pin from an object that another person can write gives the identity to that person. Stays: a
+  person who can make a pod of the proxy (its ServiceAccount) signs each identity for its publication; a node or a pod
+  on the path between the proxy and the backend can change the stream after the header (the documentation requires a CNI
+  with a check of the source address, `NET_RAW` dropped, and a NetworkPolicy); a statement stays valid until the end of
+  its certificate (1 day by default) after an unpublish or a key rotation; the cluster learns the logins and devices of
+  the audience.
 
 ## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
 

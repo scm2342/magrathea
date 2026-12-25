@@ -277,11 +277,11 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
     proxy writes the header with only the addresses, and renews early, at most each 10 minutes (also after a new
     manifest changed the node keys).
   - The operator writes the ConfigMap `magrathea-identity` in each namespace with a Service whose identity is `on`
-    (`active` or `waits`): the keys `network`, `chain` (the chain of `GetCluster`) and `service.<Service name>`. Each
-    such Service is an owner. It writes it only after a change (a hash, cleared at the resync), and removes it when no
-    Service of the namespace has the identity. The Helm chart permits `get`, `patch` and `update` on this name and
-    `create` on ConfigMaps (Kubernetes can not limit `create` to a name). An answer of `GetCluster` without a chain
-    (an older node) does not change the ConfigMap.
+    (`active` or `waits`): the key `chain` (the chain of `GetCluster`; the keys `network` and `service.<Service name>`
+    went with S-520). Each such Service is an owner. It writes it only after a change (a hash, cleared at the resync),
+    and removes it when no Service of the namespace has the identity. The Helm chart permits `get`, `patch`, `update`
+    and `delete` (S-523) on this name and `create` on ConfigMaps (Kubernetes can not limit `create` to a name). An
+    answer of `GetCluster` without a chain (an older node) does not change the ConfigMap.
   - Not covered: the replicas of a publication after replica 0 (plan 56 has one proxy for each publication now).
 
 ## 6. The verifying sidecar (question 569)

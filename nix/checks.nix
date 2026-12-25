@@ -738,6 +738,14 @@
             'policyTypes: \[Ingress\]' 'name: magrathea-operator' 'magrathea-identity'; do
             grep -q "$k" k8s-out.yaml || { echo "the k8s chart without $k"; exit 1; }
           done
+          # S-523 (SR-2026-12-25): the operator removes the ConfigMap magrathea-identity: delete only on this name.
+          awk '/^  - apiGroups:/ { if (r) printf "%s", b; b = ""; r = 0 } /^[^ ]/ { if (r) printf "%s", b; b = ""; r = 0 }
+            { b = b $0 "\n" } /- magrathea-identity$/ { r = 1 } END { if (r) printf "%s", b }' k8s-out.yaml > cm-rule.txt
+          cat cm-rule.txt
+          for k in '- configmaps$' '- delete$' '- get$' '- patch$' '- update$'; do
+            grep -q -- "$k" cm-rule.txt || { echo "the rule of the ConfigMap magrathea-identity without $k"; exit 1; }
+          done
+          [ "$(grep -c -- '- delete$' k8s-out.yaml)" = 1 ] || { echo "delete outside the rule of magrathea-identity"; exit 1; }
           # The proxies use the image of the operator; memory: no rights of Secrets.
           grep -q 'image: "ghcr.io/scm2342/magrathea-k8s@'$d'"' k8s-out.yaml
           if grep -q 'resources: \[secrets\]' k8s-out.yaml; then echo "keys memory with rights of Secrets"; exit 1; fi

@@ -605,10 +605,10 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
 The ConfigMap `magrathea-identity` in the namespace of the Service has only the key `chain` (the chain file). The
 operator writes it after each change of the manifests or of the Services, and again at each resync. Each Service with
 the identity owns it: Kubernetes removes it with the last of them. The ClusterRole (or the Role of each namespace) of
-the operator permits `get`, `patch` and `update` on this ConfigMap only, and `create` on ConfigMaps (Kubernetes can not
-limit `create` to a name). The sidecar verifies the chain from the pin in the pod template: a person who changes the
-ConfigMap can only cause a refusal, or give an older chain. The pin is a part of the configuration of the backend:
-keep the pod template under the same control as the backend.
+the operator permits `get`, `patch`, `update` and `delete` on this ConfigMap only, and `create` on ConfigMaps
+(Kubernetes can not limit `create` to a name). The sidecar verifies the chain from the pin in the pod template: a person
+who changes the ConfigMap can only cause a refusal, or give an older chain. The pin is a part of the configuration of
+the backend: keep the pod template under the same control as the backend.
 
 ### A Deployment with the sidecar
 
