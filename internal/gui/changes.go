@@ -36,6 +36,7 @@ type changesView struct {
 	Rollout   *apiv1.GetRolloutResponse // the staged rollout (plans/08 G7); nil or start 0: none
 	RolloutAt string
 	Count     uint32 // the number of revisions (change list -n; 1 to 1000, default 20)
+	Open      string // the change set whose review is open (the link of the dashboard)
 }
 
 type revisionRow struct {
@@ -63,7 +64,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 	login := loginOf(l.users)
 	names := s.names(r) // release 0.28: "name (ID)" in the operations
 	proposers := s.proposersOf(r, l.changes)
-	v := &changesView{Count: 20}
+	v := &changesView{Count: 20, Open: r.URL.Query().Get("open")}
 	if n, err := strconv.ParseUint(r.URL.Query().Get("revisions"), 10, 32); err == nil && n > 0 && n <= maxRevisions {
 		v.Count = uint32(n)
 	}

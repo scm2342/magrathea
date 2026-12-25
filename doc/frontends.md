@@ -354,7 +354,9 @@ The start page is the **Dashboard** for a user with a session and the role `owne
 else **This device**.
 
 The dashboard shows the counts of the proposals that wait for you, the waiting devices, the server nodes, and the
-certificates that end in the next 24 hours. The table "Pending work" links to the page of each item. A change of a
+certificates that end in the next 24 hours. The tile of the waiting devices opens the device list with the state
+filter "waiting". The table "Pending work" links to the page of each item; "Review" of a proposal opens its review on
+the page Changes. A change of a
 backup target or of the backup recipients that waits, and a lowering of the approval requirements that waits, are
 pending work too. The dashboard also shows the server nodes with their warnings, and the counts of devices and users.
 It updates every 15 seconds. It has no actions.

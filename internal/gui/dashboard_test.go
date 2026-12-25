@@ -61,3 +61,28 @@ func TestDashboardLocalTime(t *testing.T) {
 		t.Errorf("the dashboard has no local time %q", want)
 	}
 }
+
+// TestDashboardLinksAndPlurals (GUI review 0.54, R1 M3, M4, L3): the tile of the waiting devices opens the filtered
+// device list, the Review of a proposal opens its review on the page Changes, the texts have the correct plural, and
+// a device without a risk class has no "waits" badge in the column Risk.
+func TestDashboardLinksAndPlurals(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	b := e.req("GET", "/dashboard", nil, nil).Body.String()
+	for _, want := range []string{`href="/devices?state=waiting"`, `href="/changes?open=chg_1#change-chg_1"`,
+		"waits for you (1 open)", "(1 waits for you)", "waits for an approval (pending)"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the dashboard has no %q", want)
+		}
+	}
+	for _, bad := range []string{">wait for you", "(1 wait for you)", `<span class="badge b-warn">waits</span>`, "pending; owner"} {
+		if strings.Contains(b, bad) {
+			t.Errorf("the dashboard has %q", bad)
+		}
+	}
+	b = e.req("GET", "/changes?open=chg_1", nil, nil).Body.String()
+	if !strings.Contains(b, `<tr id="change-chg_1">`) || !strings.Contains(b, `<details open><summary>Review`) {
+		t.Error("the change chg_1 is not open")
+	}
+}

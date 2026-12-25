@@ -8,11 +8,11 @@
 <thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Author</th><th scope="col">Origin</th><th scope="col">Operations</th><th scope="col">Expires</th><th scope="col"><span class="sr">Waits</span></th><th scope="col"><span class="sr">Review</span></th></tr></thead>
 <tbody>
 {{range .Rows}}
-<tr>
+<tr id="change-{{.ID}}">
   <td><code>{{.ID}}</code></td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Author}}</td><td>{{or .Origin "-"}}</td>
   <td>{{.Operations}}</td><td>{{.Expires}}</td><td>{{if .Waits}}<span class="badge b-warn">waits for you</span>{{end}}</td>
   <td class="actions">
-  <details><summary>Review<span class="sr"> change set {{.ID}}</span></summary>
+  <details{{if eq .ID $.Page.Open}} open{{end}}><summary>Review<span class="sr"> change set {{.ID}}</span></summary>
   <div class="panel">
     {{if .Origin}}<p class="warn">From "{{.Origin}}" (set by the client, not verified).</p>{{end}}
     {{if .Document}}<p>A {{.Document}}.</p>{{end}}

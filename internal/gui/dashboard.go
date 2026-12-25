@@ -74,11 +74,11 @@ func (s *Server) dashboard(l *lists, userID string) *dashboardView {
 			v.Active++
 		case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
 			v.Pending++
-			detail := "owner " + dash(dv.GetOwner())
+			detail := "waits for an approval (" + labels.State(dv.GetState()) + "); owner " + dash(dv.GetOwner())
 			if c := dv.GetVerificationCode(); c != "" {
 				detail += ", verification code " + c
 			}
-			v.Work = append(v.Work, workRow{Kind: "Device", What: dv.GetName(), Detail: labels.State(dv.GetState()) + "; " + detail,
+			v.Work = append(v.Work, workRow{Kind: "Device", What: dv.GetName(), Detail: detail,
 				From: dash(dv.GetOwner()), Path: "/devices?q=" + urlQuery(dv.GetName()), Action: "Open"})
 		}
 	}
@@ -95,7 +95,8 @@ func (s *Server) dashboard(l *lists, userID string) *dashboardView {
 		v.Work = append(v.Work, workRow{Kind: "Proposal", What: c.CS.GetId(),
 			Detail: plural(len(c.CS.GetOperations()), "operation", "operations") + ", expires in " +
 				short(time.UnixMilli(c.CS.GetExpiresMs()).Sub(now)),
-			Risk: admin.RiskName(c.GetEffects()), From: from, Path: "/changes", Action: "Review"})
+			Risk: admin.RiskName(c.GetEffects()), From: from, Action: "Review",
+			Path: "/changes?open=" + urlQuery(c.CS.GetId()) + "#change-" + c.CS.GetId()})
 	}
 	// Plan 44 §3.3: a new or changed backup target, or new recipients, wait; each owner checks them and can cancel.
 	for _, t := range l.backups.GetTargets() {
