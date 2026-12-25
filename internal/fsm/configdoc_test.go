@@ -280,3 +280,44 @@ func TestConfigDrift(t *testing.T) {
 		t.Errorf("after a change in a frontend: %+v", d)
 	}
 }
+
+// TestDocumentGroupLimits (plan 68 §4.10, plan 43): the limits of a group are in the document: the export, the plan
+// (SetIdleLimit of the group, also of a new group of the same document) and the check of a proposal of a document.
+func TestDocumentGroupLimits(t *testing.T) {
+	n := documentState(t)
+	n.password(n.owner.user)
+	eight, fourteen := netdoc.Duration(8*hour), netdoc.Duration(14*day)
+	doc, list := docPlan(t, n, func(d *netdoc.Document) {
+		d.Groups["db"] = netdoc.Group{Description: "the databases", Confirm: &eight}
+		staff := d.Groups["staff"]
+		staff.Idle = &fourteen
+		d.Groups["staff"] = staff
+	})
+	limits := 0
+	for _, op := range list {
+		if l := op.GetSetIdleLimit(); l != nil {
+			limits++
+		}
+	}
+	if limits != 2 {
+		t.Fatalf("the plan has %d SetIdleLimit: %v", limits, list)
+	}
+	data, id := n.docProposal(n.owner, list, doc, false, 3, nil)
+	mustApply(t, n.apply(data))
+	n.approveDoc(t, id)
+	got, err := ExportDocument(ctx, n.db, []string{netdoc.TypeGroups})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db, staff := got.Groups["db"], got.Groups["staff"]; db.Confirm == nil || *db.Confirm != eight || db.Idle != nil ||
+		staff.Idle == nil || *staff.Idle != fourteen || staff.Confirm != nil {
+		t.Errorf("the export: %+v %+v", db, staff)
+	}
+	out, _ := netdoc.Write(got)
+	if !strings.Contains(string(out), "  db:\n    description: the databases\n    confirm: 8h\n") {
+		t.Errorf("the written document:\n%s", out)
+	}
+	if d := n.idle(n.owner.device); d.ConfirmLayer != "group:db" || d.IdleLayer != "group:staff" {
+		t.Errorf("the limits of the owner: %+v", d)
+	}
+}

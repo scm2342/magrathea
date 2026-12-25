@@ -275,6 +275,10 @@ func (d *differ) groups() (func() error, error) {
 			d.add(op(&raftv1.SetGroupIdp{GroupId: id, IdpId: idp, IdpValue: g.IdpValue, Approve: g.IdpApprove}),
 				"~ group "+n+": the IdP mapping")
 		}
+		if !reflect.DeepEqual(g.Idle, old.Idle) || !reflect.DeepEqual(g.Confirm, old.Confirm) {
+			d.add(op(&raftv1.SetIdleLimit{SubjectId: id, IdleMs: ms(g.Idle, -1), ConfirmMs: ms(g.Confirm, -1)}),
+				"~ group "+n+": the idle limits")
+		}
 	}
 	return func() error {
 		for _, n := range names(d.cur.Groups) {
