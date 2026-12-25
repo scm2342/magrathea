@@ -140,8 +140,10 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 - MCP: `list_k8s_clusters` has the field of each entry and the state of each Service; `Device.k8s_identity` is a parity
   exception (the list of the clusters has it). The TUI shows the state in the device tab (it has no Kubernetes view).
 - **The decisions of step (c1)** (technical defaults, decided by the agent):
-  - `Caller`, `IdentityTable`, `Lookup`, `SameIdentity`, `TableOf` and `CallerOf` are in `internal/overlayproxy`; the
-    runner of a service of a device keeps only the file of the tables (`internal/devservice`). The forwarder has a
+  - `Caller`, `IdentityTable`, `Lookup`, `SameIdentity` and `TableOf` are in `internal/callertable` (without Nebula:
+    the Android core reads the file of the tables, and the full check showed that `internal/overlayproxy` gave it
+    gvisor; 5039987f); `CallerOf` is in `internal/overlayproxy`; the runner of a service of a device keeps only the
+    file of the tables (`internal/devservice`). The forwarder has a
     third mode, `Port.Signed` (TCP with the signed header), with a function `Writer` (nil: the header has only the
     addresses, and the verifier refuses it with `bad-header`). The proxy never writes `"v":1` on TCP.
   - The proxy does not keep the rows of the table in its Secret (`state.pb` keeps only the field `service`). After a
