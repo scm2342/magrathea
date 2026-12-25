@@ -3,6 +3,7 @@ package gui
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestStartAndDashboard (design option B): the start page is the dashboard for the roles that can read the network,
@@ -46,5 +47,17 @@ func TestStartAndDashboard(t *testing.T) {
 	}
 	if strings.Contains(b, " style=") || strings.Contains(b, "<script>") {
 		t.Error("an inline style or script")
+	}
+}
+
+// TestDashboardLocalTime (plan 67 B10, GUI-18): the dashboard shows the local time, as each other page.
+func TestDashboardLocalTime(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/dashboard", nil, nil).Body.String()
+	if want := time.UnixMilli(1).Local().Format(time.DateTime); !strings.Contains(body, "active after "+want) ||
+		strings.Contains(body, "T00:00:00Z") {
+		t.Errorf("the dashboard has no local time %q", want)
 	}
 }

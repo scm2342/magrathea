@@ -101,19 +101,19 @@ func (s *Server) dashboard(l *lists, userID string) *dashboardView {
 	for _, t := range l.backups.GetTargets() {
 		if p := t.GetPending(); p != nil {
 			v.Work = append(v.Work, workRow{Kind: "Backup target", What: p.GetName(), Detail: admin.TargetLocation(p) +
-				", active after " + time.UnixMilli(t.GetPendingUntilMs()).UTC().Format(time.RFC3339), Risk: "critical",
+				", active after " + localTime(t.GetPendingUntilMs()), Risk: "critical",
 				Path: "/advanced#backup", Action: "Check"})
 		}
 	}
 	// Plan 50 §4: a lowering of the approval requirements waits; each owner or admin checks it and can cancel it.
 	if until := l.approvals.GetPendingUntilMs(); l.approvals.GetPending() != nil {
 		v.Work = append(v.Work, workRow{Kind: "Approval requirements", What: "a lowering", Detail: "weaker requirements " +
-			"apply after " + time.UnixMilli(until).UTC().Format(time.RFC3339), Risk: "critical",
+			"apply after " + localTime(until), Risk: "critical",
 			Path: "/advanced#approvals", Action: "Check"})
 	}
 	if until := l.backups.GetRecipientsPendingUntilMs(); until > 0 {
 		v.Work = append(v.Work, workRow{Kind: "Backup recipients", What: "new recipients", Detail: "the remote uploads " +
-			"wait until " + time.UnixMilli(until).UTC().Format(time.RFC3339), Risk: "critical", Path: "/advanced#backup",
+			"wait until " + localTime(until), Risk: "critical", Path: "/advanced#backup",
 			Action: "Check"})
 	}
 	for _, n := range l.nodes.GetNodes() {

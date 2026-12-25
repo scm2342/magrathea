@@ -36,7 +36,7 @@ var funcs = template.FuncMap{
 	"ms":         func(v int64) string { return (time.Duration(v) * time.Millisecond).String() }, // plan 44
 	"pathText":   admin.PathText,                                                                 // plan 34
 	"int":        func(v uint32) int { return int(v) },
-	"time":       func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
+	"time":       localTime,
 	"stateClass": stateClass,
 	// The new tunnels of this device (plan 65 step a): the newest 20, the texts of status -peers.
 	"connects": func(cs []*localv1.LocalConnect) []*localv1.LocalConnect { return cs[:min(len(cs), 20)] },
@@ -696,6 +696,9 @@ func safeNext(p string) string {
 	}
 	return p
 }
+
+// localTime is the format of a time on each page: the local time (plan 67 B10, GUI-18).
+func localTime(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) }
 
 func joinErr(a, b string) string {
 	if a == "" {

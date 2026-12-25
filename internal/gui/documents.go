@@ -75,10 +75,10 @@ func (a attachmentView) Kind() string {
 	return "intermediate CA"
 }
 
-// Valid is the validity of the certificate (UTC dates).
+// Valid is the validity of the certificate (local dates, as the other times of the pages).
 func (a attachmentView) Valid() string {
-	return time.UnixMilli(a.Check.GetNotBeforeMs()).UTC().Format(time.DateOnly) + " to " +
-		time.UnixMilli(a.Check.GetNotAfterMs()).UTC().Format(time.DateOnly)
+	return time.UnixMilli(a.Check.GetNotBeforeMs()).Local().Format(time.DateOnly) + " to " +
+		time.UnixMilli(a.Check.GetNotAfterMs()).Local().Format(time.DateOnly)
 }
 
 // Names are the permitted web sites; Addresses the permitted addresses ("none": all excluded).
