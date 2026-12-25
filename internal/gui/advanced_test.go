@@ -17,7 +17,7 @@ import (
 
 func (f *fake) Nodes(context.Context) (*apiv1.ListNodesResponse, error) {
 	return &apiv1.ListNodesResponse{OfflineRoot: f.offlineRoot, VoterManagement: "manual", VoterTarget: 3,
-		RestrictedMs: 7 * 24 * 3600_000, PendingExpiryMs: 30 * 24 * 3600_000,
+		RestrictedMs: 7 * 24 * 3600_000, PendingExpiryMs: 30 * 24 * 3600_000, AuditRetentionMs: 365 * 24 * 3600_000,
 		MaxReplicaStalenessMs: 0, Warnings: []string{"2 voters: no fault tolerance"},
 		Recommendation: &apiv1.VoterRecommendation{Promote: "n2"},
 		Nodes: []*apiv1.ServerNode{
@@ -338,7 +338,7 @@ func TestApprovalsFormValues(t *testing.T) {
 	form := body[i:]
 	form = form[:strings.Index(form, "</form>")]
 	for _, want := range []string{"<option selected>each-change</option>", "<option selected>2</option>",
-		"<option selected>owner</option>", `value="72h0m0s"`} {
+		"<option selected>owner</option>", `value="72h"`} {
 		if !strings.Contains(form, want) {
 			t.Errorf("the form of the class high has no %q: %s", want, form)
 		}

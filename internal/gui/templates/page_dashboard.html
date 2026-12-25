@@ -6,8 +6,8 @@
 on the pages of the navigation.</p>
 <div class="tiles">
   <a class="tile{{if .Waiting}} attn{{end}}" href="{{base}}/changes"><span class="k">Proposals</span><span class="v">{{.Waiting}}</span>
-    <span class="small">{{if .Waiting}}wait for you{{else}}none waits for you{{end}} ({{.Proposals}} open)</span></a>
-  <a class="tile{{if .Pending}} attn{{end}}" href="{{base}}/devices"><span class="k">Waiting devices</span><span class="v">{{.Pending}}</span>
+    <span class="small">{{if eq .Waiting 1}}waits for you{{else if .Waiting}}wait for you{{else}}none waits for you{{end}} ({{.Proposals}} open)</span></a>
+  <a class="tile{{if .Pending}} attn{{end}}" href="{{base}}/devices?state=waiting"><span class="k">Waiting devices</span><span class="v">{{.Pending}}</span>
     <span class="small">{{.Active}} of {{.Devices}} devices active</span></a>
   <a class="tile{{if .Warnings}} bad{{end}}" href="{{base}}/advanced"><span class="k">Server nodes</span><span class="v">{{.Nodes}}</span>
     <span class="small">{{if .Warnings}}{{plural (len .Warnings) "warning" "warnings"}}{{else}}no warnings{{end}}</span></a>
@@ -20,7 +20,7 @@ on the pages of the navigation.</p>
 <div class="tablewrap"><table>
 <thead><tr><th scope="col">What</th><th scope="col">Risk</th><th scope="col">From</th><th scope="col"><span class="sr">Action</span></th></tr></thead>
 <tbody>{{range .Work}}<tr><td>{{.Kind}} <strong>{{.What}}</strong><br><span class="small dim">{{.Detail}}</span></td>
-<td>{{if .Risk}}<span class="badge risk-{{.Risk}}">{{.Risk}}</span>{{else}}<span class="badge b-warn">waits</span>{{end}}</td>
+<td>{{if .Risk}}<span class="badge risk-{{.Risk}}">{{.Risk}}</span>{{else}}<span class="dim">-</span>{{end}}</td>
 <td>{{.From}}</td><td class="actions"><a class="button" href="{{base}}{{.Path}}">{{.Action}}</a></td></tr>{{end}}</tbody>
 </table></div>
 {{else}}<p class="dim">Nothing waits for you.</p>{{end}}
@@ -43,7 +43,7 @@ on the pages of the navigation.</p>
   <dt>Devices</dt><dd>{{.Devices}} ({{.Active}} active, {{.Pending}} waiting)</dd>
   <dt>Server nodes</dt><dd>{{.Nodes}}</dd>
   <dt>Users</dt><dd>{{.Users}}</dd>
-  <dt>Proposals</dt><dd>{{.Proposals}} ({{.Waiting}} wait for you)</dd>
+  <dt>Proposals</dt><dd>{{.Proposals}} ({{.Waiting}} {{if eq .Waiting 1}}waits{{else}}wait{{end}} for you)</dd>
 </dl>
 </section>
 </div>

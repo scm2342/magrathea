@@ -77,6 +77,7 @@ type fake struct {
 	readOnly      string                // WhoAmI: the read-only reason (release 0.27: a login on a device of another user)
 	idleService   bool                  // Hosts has the idle service device srv-1 (release 0.28)
 	closedTunnels []string              // CloseTunnel (release 0.28)
+	bobLapse      string                // Users: the IdP account of bob lapsed with this reason (GUI review 0.54)
 	halted        bool                  // a staged rollout is halted
 	noCredentials bool                  // WhoAmI: the user has no credentials yet
 	refusedIdp    string                // WhoAmI: an IdP account, and oidc.local_credentials refused
@@ -625,8 +626,11 @@ func (f *fake) RevokeWireGuardPeerLocal(_ context.Context, id string) (bool, err
 }
 
 func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
-	return []*apiv1.User{{Id: "usr_alice", Login: "alice", State: "active", Roles: []string{"owner"}},
-		{Id: "usr_bob", Login: "bob", State: "active"}}, nil
+	bob := &apiv1.User{Id: "usr_bob", Login: "bob", State: "active"}
+	if f.bobLapse != "" {
+		bob.Idp, bob.IdpKey, bob.IdpLapse = "corp", "bob-key", f.bobLapse
+	}
+	return []*apiv1.User{{Id: "usr_alice", Login: "alice", State: "active", Roles: []string{"owner"}}, bob}, nil
 }
 
 func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) {

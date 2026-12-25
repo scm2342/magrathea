@@ -49,7 +49,7 @@ agent does not contact the network.</p>
 {{with .Exit}}
 <section class="card" aria-labelledby="h-exit">
 <h2 id="h-exit">Exit node</h2>
-<p>In use: {{.InUse}}<br>Offered: {{join .Offered ", "}} <span class="dim">(mode {{.Mode}}, selection {{.Selection}})</span></p>
+<p>In use: {{.InUse}}<br>Offered: {{join .Offered ", "}}<br><span class="dim">{{.Words}}</span></p>
 {{if .KillSwitch}}<p>Kill switch on: no traffic outside the tunnel.</p>{{end}}
 {{if .KillSwitchNotEnforced}}<p class="warn">Kill switch not enforced by Magrathea: the firewall mode of this host is off; the host admin enforces it.</p>{{end}}
 <form method="post" action="{{base}}/exit" class="inline local">
@@ -109,7 +109,7 @@ it only with this local consent. A device of a user refuses it: its user turns o
 {{if .ServiceConsent}}<p>The consent for admin sessions: {{.ServiceConsent}}.</p>
 <form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="service-off"><button type="submit" class="secondary">End the consent</button></form>
 {{else}}<form method="post" action="{{base}}/device/debug" class="panel local"><input type="hidden" name="action" value="service-on">
-  <fieldset><legend>Scopes (none: state)</legend>{{range $sc := debugScopes}}<label><input type="checkbox" name="service-scope-{{$sc}}" value="on"> {{$sc}}</label>{{end}}</fieldset>
+  <fieldset><legend>Scopes (no selection: only the state)</legend>{{range $sc := debugScopes}}<label><input type="checkbox" name="service-scope-{{$sc}}" value="on"> {{$sc}}</label>{{end}}</fieldset>
   <label>The end of the consent (empty: no end; for example 3d) <input name="service-for" size="6"></label>
   <button type="submit">Give the consent</button>
 </form>{{end}}

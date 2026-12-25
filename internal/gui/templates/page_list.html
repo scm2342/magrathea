@@ -12,7 +12,7 @@
   {{if .States}}{{$st := .State}}<label>State <select name="state">{{range .States}}<option{{if eq . $st}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}
   <button type="submit" class="secondary">Filter</button>
 </form>
-{{if .Hidden}}<p class="dim">{{if eq .State "current"}}{{.Hidden}} revoked devices are not shown.{{else}}The state filter "{{.State}}" hides {{.Hidden}} devices.{{end}} <a href="{{base}}/{{.Page}}?state=all{{if .Query}}&amp;q={{.Query | urlquery}}{{end}}">Show all</a></p>{{end}}
+{{if .Hidden}}<p class="dim">{{if eq .State "current"}}{{if eq .Hidden 1}}1 revoked device is not shown.{{else}}{{.Hidden}} revoked devices are not shown.{{end}}{{else}}The state filter "{{.State}}" hides {{plural .Hidden "device" "devices"}}.{{end}} <a href="{{base}}/{{.Page}}?state=all{{if .Query}}&amp;q={{.Query | urlquery}}{{end}}">Show all</a></p>{{end}}
 {{if .Rows}}
 {{if gt .Total (len .Rows)}}<p class="dim count">Rows {{.First}} to {{.Last}} of {{.Total}}.</p>{{end}}
 <div class="tablewrap"><table class="list">
@@ -20,10 +20,10 @@
 <tbody>
 {{range .Rows}}
 <tr{{if .Key}} id="row-{{.Key}}"{{end}}{{if .Class}} class="{{.Class}}"{{end}}>
-  {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{$c}}{{end}}</td>{{end}}
+  {{range $i, $c := .Cells}}<td>{{if and (eq (at $cols $i) "State") (not (eq $c "-" ""))}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{$c}}{{end}}</td>{{end}}
   <td class="actions">
-  <details{{if .Key}} data-row="{{.Key}}"{{if eq .Key $v.Open}} open{{end}}{{end}}><summary>{{if .Kind}}Actions{{else}}Details{{end}}<span class="sr"> for {{index .Cells 0}}</span></summary>
-  {{if or (not .Key) $v.Inline (eq .Key $v.Open)}}{{template "row-panel" .}}{{else}}<p class="row-link"><a href="{{base}}{{$v.Link .Key 0}}">Show the {{if .Kind}}actions{{else}}details{{end}}</a></p>{{end}}
+  <details{{if .Key}} data-row="{{.Key}}"{{if eq .Key $v.Open}} open{{end}}{{end}}><summary>{{if and .Kind (ne .Kind "serviceidentity")}}Actions{{else}}Details{{end}}<span class="sr"> for {{index .Cells 0}}</span></summary>
+  {{if or (not .Key) $v.Inline (eq .Key $v.Open)}}{{template "row-panel" .}}{{else}}<p class="row-link"><a href="{{base}}{{$v.Link .Key 0}}">Show the {{if and .Kind (ne .Kind "serviceidentity")}}actions{{else}}details{{end}}</a></p>{{end}}
   </details>
   </td>
 </tr>
@@ -132,7 +132,7 @@
 <details class="create"><summary>Show a join token</summary>
 <form method="post" action="{{base}}/tokens/show" class="panel">
   <p class="dim">The join text of a token whose value is on this device, for example of an MCP proposal after its approval.</p>
-  <label>Token ID <input name="token" required placeholder="tok_…" autocomplete="off"></label>
+  <label>Token ID <input name="token" required placeholder="tok_…" autocomplete="off" data-keep></label>
   <button type="submit">Show</button>
 </form>
 </details>
@@ -210,8 +210,9 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 </details>
 <datalist id="owners">{{range .Users}}<option value="{{.}}">{{end}}{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>
 {{else if eq .Page "audit"}}
+{{if .Retention}}<p>The audit events stay for {{.Retention}} days.</p>{{end}}
 <form method="post" action="{{base}}/audit/retention" class="inline">
-  <label>Keep the audit events for (days; at least 30, less than 365 is high) <input name="days" value="{{.Retention}}" inputmode="numeric"></label>
+  <label>Keep the audit events for (days; at least 30; less than 365 days is a change of risk high) <input name="days" value="{{.Retention}}" inputmode="numeric"></label>
   <button type="submit">Set the retention …</button>
 </form>
 {{end}}
@@ -288,7 +289,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
     {{with index .Fields "idle"}}<p class="warn">{{.}}</p>{{end}}
     {{if index .Checks "confirmidle"}}<form method="post" action="{{base}}/devices/{{.ID}}/confirm-idle"><button type="submit">Confirm the idle device …</button></form>{{end}}
     {{if .Unconfirmed}}<p>An OIDC device: the roles of its user wait for a confirmation.</p><form method="post" action="{{base}}/devices/{{.ID}}/confirm-oidc"><button type="submit">Confirm the OIDC device …</button></form>{{end}}
-    {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke …</button></form>
+    {{if and (ne .State "revoked") (not .Waiting)}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke …</button></form>
     <details><summary>Revoke on this node (without quorum)</summary>
     <form method="post" action="{{base}}/devices/{{.ID}}/revoke-local" class="inline"><p class="small dim">For an emergency: the node that answers revokes the device at once, also when the cluster has no quorum. It needs a step-up; there is no review.</p>
     <label>Type the name of the device <input name="confirm" required autocomplete="off"></label><button type="submit" class="danger">Revoke on this node</button></form>
@@ -302,14 +303,16 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
     <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups (separated by spaces) <input name="groups" value="{{.Value}}" list="groups"></label><button type="submit">Set the groups …</button></form>
     {{$id := .ID}}{{with index .Fields "strict"}}<form method="post" action="{{base}}/devices/{{$id}}/outbound" class="inline"><input type="hidden" name="strict" value="{{if eq . "on"}}off{{else}}on{{end}}"><p>Strict outbound: {{.}}.</p><button type="submit" class="secondary">Turn {{if eq . "on"}}off{{else}}on{{end}} …</button></form>
     {{else}}<form method="post" action="{{base}}/devices/{{.ID}}/outbound" class="inline"><label>Strict outbound <select name="strict" required><option value="">(choose)</option><option>on</option><option>off</option></select></label><button type="submit">Set …</button></form>{{end}}
+  {{else if eq .Kind "serviceidentity"}}
+    <p>The identity of a service on the device {{index .Cells 4}}. Its actions are on the page <a href="{{base}}/services">Services</a>.</p>
   {{else if eq .Kind "user"}}
-    {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable …</button></form>
-    {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable …</button></form>{{end}}
-    <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
     <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles …</button></form>
     {{template "idle-form" .}}
     <form method="post" action="{{base}}/users/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>Account (the value of the key claim; both empty: none) <input name="key" value="{{index .Fields "idpkey"}}"></label><button type="submit">Set the IdP account …</button></form>
+    {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable …</button></form>
+    {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable …</button></form>{{end}}
     {{if index .Fields "idp"}}<form method="post" action="{{base}}/users/{{.ID}}/remove-credentials"><button type="submit" class="danger">Remove the password and TOTP …</button></form>{{end}}
+    <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
   {{else if eq .Kind "route"}}
     <form method="post" action="{{base}}/routes" class="panel">
       <input type="hidden" name="name" value="{{index .Fields "name"}}">
@@ -401,7 +404,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
     <form method="post" action="{{base}}/groups/{{.ID}}/users" class="inline"><label>Users (logins, separated by spaces; - for none) <input name="users" value="{{.Value}}"></label><button type="submit">Set the users …</button></form>
     <form method="post" action="{{base}}/groups/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>The value of the IdP (both empty: a local group) <input name="value" value="{{index .Fields "idpvalue"}}"></label><label><input type="checkbox" name="approve" value="on"{{if index .Checks "idpapprove"}} checked{{end}}> Critical access: each membership is a proposal</label><button type="submit">Set the IdP value …</button></form>
   {{end}}
-  {{if .Kind}}<details class="all-fields"><summary>All fields</summary>{{template "fields" .Details}}</details>{{else}}{{template "fields" .Details}}{{end}}
+  {{if eq .Kind "serviceidentity"}}{{else if .Kind}}<details class="all-fields"><summary>All fields</summary>{{template "fields" .Details}}</details>{{else}}{{template "fields" .Details}}{{end}}
   </div>{{end}}
 
 {{/* The answer to the script for the actions of one row (X-Magrathea-Part: panel). */}}

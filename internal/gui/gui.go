@@ -376,7 +376,7 @@ func New(b Backend, o Options) (*Server, error) {
 	}
 	base := "/s/" + randomToken()[:22] + "/"
 	instance := randomToken()
-	p, err := parsePages(base, instance, o.StopHint, o.InApp)
+	p, err := parsePages(base, instance, o.StopHint, o.InApp, o.RulesTest != nil)
 	if err != nil {
 		return nil, err
 	}

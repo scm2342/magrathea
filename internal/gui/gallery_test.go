@@ -5,13 +5,16 @@ package gui
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
@@ -54,10 +57,15 @@ func TestGallery(t *testing.T) {
 }
 
 // galleryFake is the fake of the tests with the example data of the gallery: an owner with a session and a step-up,
-// and the optional parts of the pages.
+// and the optional parts of the pages. This device waits for an approval (the state notice with the verification
+// code), and the network has a fingerprint (the page Invitations shows it).
 func galleryFake(now func() time.Time) *fake {
 	return &fake{now: now, session: true, stepUp: now().Add(time.Hour), risk: apiv1.RiskClass_RISK_CLASS_MEDIUM,
-		offlineRoot: true, unmanaged: true, restricted: true, revoked: true, idleService: true, halted: true}
+		offlineRoot: true, unmanaged: true, restricted: true, revoked: true, idleService: true, halted: true,
+		status: func(st *localv1.GetStatusResponse) {
+			st.DeviceState, st.VerificationCode = "pending", "4711"
+			st.NetworkFingerprint = "8f3a5c1e9b2d4f6a0c7e1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b0d1f3a"
+		}}
 }
 
 // gallery is the fake with more and longer example data: long names, many rows, text with more lines, and reviews
@@ -82,12 +90,20 @@ func (g gallery) effects() *apiv1.Effects {
 	}
 }
 
+// Prepare gives the effects of the gallery; the revocation of a device is critical, so that the gallery shows the
+// review with the typed name (a critical change without a second approver and a step-up on the review).
 func (g gallery) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error) {
 	_, p, err := g.fake.Prepare(ctx, ops...)
 	if err != nil {
 		return nil, nil, err
 	}
-	return g.effects(), p, nil
+	e := g.effects()
+	for _, o := range ops {
+		if o.GetSetDeviceState().GetState() == "revoked" {
+			e.RiskClass = apiv1.RiskClass_RISK_CLASS_CRITICAL
+		}
+	}
+	return e, p, nil
 }
 
 func (g gallery) PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error) {
@@ -132,4 +148,37 @@ func (g gallery) AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.Aud
 	return append(ev, &apiv1.AuditEvent{TimeMs: g.now().Add(-30 * time.Minute).UnixMilli(), Action: "change.apply",
 		Actor: "carol.with.a.long.login@example.org", Target: "chg_0123456789abcdef0123456789abcdef",
 		DetailsJson: `{"revision":42,"risk":"high","note":"line one\nline two","hosts":["laptop","phone","nas","printer-office-2nd-floor"]}`}), nil
+}
+
+// TestGalleryData (GUI review 0.54, group F): the example data of the gallery shows the parts that no screenshot
+// showed: the fingerprint on the page Invitations, the notice of a waiting device, and a critical review with the
+// typed name. Run with -tags gallery.
+func TestGalleryData(t *testing.T) {
+	e := &env{t: t, now: time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)}
+	e.f = galleryFake(func() time.Time { return e.now })
+	s, err := New(gallery{e.f}, Options{Now: func() time.Time { return e.now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls, err := s.Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range ls {
+		t.Cleanup(func() { l.Close() })
+	}
+	e.s, e.h = s, s.Handler()
+	u, _ := url.Parse(s.URL())
+	e.host = u.Host
+	e.login()
+	if b := e.req("GET", "/invitations", nil, nil).Body.String(); !strings.Contains(b, "The fingerprint of the network:") {
+		t.Error("the page Invitations has no fingerprint")
+	}
+	if b := e.req("GET", "/device", nil, nil).Body.String(); !strings.Contains(b, "the verification code 4711") {
+		t.Error("the device page has no notice of a waiting device")
+	}
+	loc := e.req("POST", "/devices/dev_laptop/revoke", url.Values{}, nil).Header().Get("Location")
+	if b := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(b, "Type the name <strong>laptop</strong>") {
+		t.Errorf("the revocation has no typed name:\n%s", b)
+	}
 }

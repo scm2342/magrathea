@@ -547,7 +547,7 @@ func TestLoginAndBadge(t *testing.T) {
 	wantScreen(t, m, "server nodes: 0.19.0 ×1, 0.18.0 ×1", "agents: 0.19.0 ×2", "enabled  cmd/39/1",
 		"waits    op/60 (lacking: n2 (0.18.0))", "none in this release")
 	// Release 0.37 (plan 44 §3.10): the backups and the notice of a target that waits.
-	wantScreen(t, m, "BACKUPS", "Automatic backups: on (interval 24h0m0s", "Target offsite (webdav https://dav.example.org/b/",
+	wantScreen(t, m, "BACKUPS", "Automatic backups: on (interval 24 h", "Target offsite (webdav https://dav.example.org/b/",
 		"NOTICE: a change waits until", "Warning: the credentials of the nodes can delete")
 	// Plan 67 B1 (TUI-01): the approval requirements of plan 50 are in Features, as in the CLI and the web GUI.
 	wantScreen(t, m, "APPROVALS", "magrathea admin approval")

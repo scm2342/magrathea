@@ -108,7 +108,7 @@ func TestApproveProposalStepUpFor(t *testing.T) {
 	w := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil)
 	loc := w.Header().Get("Location")
 	rev := e.req("GET", loc, nil, nil).Body.String()
-	if !strings.Contains(rev, `name="password"`) || !strings.Contains(rev, "a proposal of a program (MCP)") ||
+	if !strings.Contains(rev, `name="password"`) || !strings.Contains(rev, "the proposal of a program (MCP)") ||
 		!strings.Contains(rev, `data-review="`) {
 		t.Fatalf("review: %s", rev)
 	}

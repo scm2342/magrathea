@@ -222,7 +222,7 @@ func TestProfilesPage(t *testing.T) {
 		t.Fatalf("token: %v", op)
 	}
 	done := e.req("GET", loc, nil, nil).Body.String()
-	if !strings.Contains(done, "MGJ1:TEST") || !strings.Contains(done, "A join token for the profile servers, 1 use, valid 7d, address 10.87.0.30") ||
+	if !strings.Contains(done, "MGJ1:TEST") || !strings.Contains(done, "A join token for the profile servers, 1 use, valid 7 days, address 10.87.0.30") ||
 		!strings.Contains(done, `href="/profiles">Back`) || !e.f.called("join token-value") {
 		t.Errorf("the result of the token:\n%s", done)
 	}
@@ -297,7 +297,7 @@ func TestSettingsPage(t *testing.T) {
 	e.f.session = true
 	body := e.req("GET", "/settings?device=laptop", nil, nil).Body.String()
 	for _, want := range []string{"group dev (priority 2)", "10.0.0.53,10.0.0.54", `<option value="dns.mode"`,
-		"dns.mode = split (advanced, from network)", "Conflict: dns.servers: two groups", `<option selected>advanced</option>`} {
+		"dns.mode: split (rule advanced; from network)", "Conflict: dns.servers: two groups", `<option selected>advanced</option>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the settings page has no %q", want)
 		}
@@ -368,7 +368,7 @@ func TestChangesRevisions(t *testing.T) {
 	e.f.session = true
 	body := e.req("GET", "/changes", nil, nil).Body.String()
 	for _, want := range []string{"Your change sets in conflict", "chg_mine", "/changes/chg_mine/rebase", "Revisions",
-		"The hash chain is complete.", "/revisions/7/rollback", "Not reversible."} {
+		"the history is complete.", "/revisions/7/rollback", "Not reversible."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the changes page has no %q", want)
 		}

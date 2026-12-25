@@ -427,7 +427,7 @@ func (s *Server) routeRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, rt := range routes {
 		if rt.GetId() == r.PathValue("id") {
-			s.changeFor(w, r, back, rt.GetName(), "Remove", "Remove the route "+rt.GetName(), "A policy line with route:"+rt.GetName()+" must go too.",
+			s.changeFor(w, r, back, rt.GetName(), "Remove", "Remove the route "+rt.GetName(), "Then remove the lines with route:"+rt.GetName()+" from the policy (the page Policy).",
 				admin.Op(&raftv1.DeleteRoute{Id: rt.GetId()}))
 			return
 		}
@@ -457,7 +457,7 @@ func (s *Server) dnsAdd(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.change(w, r, back, "Add", fmt.Sprintf("DNS record %s %s %s", name, typ, value), "",
+	s.change(w, r, back, "Add", fmt.Sprintf("Add the DNS record %s %s %s (TTL %d s)", name, typ, value, ttl), "",
 		admin.Op(&raftv1.PutDNSRecord{Id: id, Name: name, Type: typ, Value: value, TtlS: uint32(ttl)}))
 }
 
@@ -490,15 +490,16 @@ func (s *Server) dnsRemove(w http.ResponseWriter, r *http.Request) {
 func profileRows(l *lists, v *listView) {
 	v.Columns, v.Empty = []string{"Profile", "Outage budget", "Bootstrap lifetime", "Mode", "Groups"}, "No profiles."
 	v.Intro = "A profile is the template of devices without a user (servers): their outage budget, mode and groups. " +
-		"A join token is for one or more new devices of a profile or a user."
+		"A join token is for one or more new devices of a profile or a user. The page does not list the join tokens " +
+		"(the server nodes keep only their hashes): make one below, or show one whose value is on this device."
 	v.Hosts = hostNames(l.devices)
 	for _, g := range l.groups {
 		v.Groups = append(v.Groups, g.GetName())
 	}
 	for _, p := range l.profiles {
 		v.Profiles = append(v.Profiles, p.GetName())
-		v.Rows = append(v.Rows, listRow{ID: p.GetId(), Cells: []string{p.GetName(), duration(p.GetOutageBudgetMs()),
-			duration(p.GetBootstrapLifetimeMs()), p.GetApprovalMode(), dash(strings.Join(p.GetGroups(), ", "))},
+		v.Rows = append(v.Rows, listRow{ID: p.GetId(), Cells: []string{p.GetName(), durText(p.GetOutageBudgetMs()),
+			durText(p.GetBootstrapLifetimeMs()), p.GetApprovalMode(), dash(strings.Join(p.GetGroups(), ", "))},
 			Details: details(p), Kind: "profile",
 			Fields: map[string]string{"name": p.GetName(), "budget": duration(p.GetOutageBudgetMs()),
 				"boot": duration(p.GetBootstrapLifetimeMs()), "mode": p.GetApprovalMode(), "groups": strings.Join(p.GetGroups(), ","),
@@ -511,39 +512,28 @@ func profileRows(l *lists, v *listView) {
 	}
 }
 
-// duration shows milliseconds as a duration of the forms: days when they are whole, else Go (90m).
+// duration shows milliseconds as the value of a duration field: days when they are whole, else Go without the zero
+// units (S-94: "1h30m0s" is "1h30m", "2h0m0s" is "2h"). A text for a person uses durText.
 func duration(ms int64) string {
 	d := time.Duration(ms) * time.Millisecond
 	if d > 0 && d%(24*time.Hour) == 0 {
 		return fmt.Sprintf("%dd", d/(24*time.Hour))
 	}
-	// S-94: cut only the zero units at the end ("1h30m0s" is "1h30m", "2h0m0s" is "2h"), not a digit ("30m" stays).
-	s := d.String()
-	if strings.HasSuffix(s, "m0s") {
-		s = strings.TrimSuffix(s, "0s")
-	}
-	if strings.HasSuffix(s, "h0m") {
-		s = strings.TrimSuffix(s, "0m")
-	}
-	return s
+	return admin.DurationInput(d)
 }
 
-// parseDuration reads a duration of a form: Go (24h, 90m) or days (30d). Empty: def.
+// durText shows milliseconds as a duration for a person ("27 h", "2 days 3 h"; admin.DurationText).
+func durText(ms int64) string { return admin.DurationText(time.Duration(ms) * time.Millisecond) }
+
+// parseDuration reads a duration of a form: Go (24h, 90m), days (30d, 1d12h) or the display format ("2 days 3 h";
+// admin.ParseDuration). Empty: def.
 func parseDuration(s string, def time.Duration) (time.Duration, error) {
-	s = strings.TrimSpace(s)
-	switch {
-	case s == "":
+	if strings.TrimSpace(s) == "" {
 		return def, nil
-	case strings.HasSuffix(s, "d"):
-		n, err := strconv.Atoi(strings.TrimSuffix(s, "d"))
-		if err != nil || n < 0 {
-			return 0, fmt.Errorf("duration %q", s)
-		}
-		return time.Duration(n) * 24 * time.Hour, nil
 	}
-	d, err := time.ParseDuration(s)
-	if err != nil || d < 0 {
-		return 0, fmt.Errorf("duration %q", s)
+	d, err := admin.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("duration %q", strings.TrimSpace(s))
 	}
 	return d, nil
 }
@@ -696,7 +686,7 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ops = append(ops, admin.Op(tok))
-	title += fmt.Sprintf(", %s, valid %s", plural(uses, "use", "uses"), duration(valid.Milliseconds()))
+	title += fmt.Sprintf(", %s, valid %s", plural(uses, "use", "uses"), durText(valid.Milliseconds()))
 	if uses == 0 {
 		title = strings.Replace(title, "0 uses", "no limit of uses", 1)
 	}
@@ -787,13 +777,13 @@ func settingRows(l *lists, v *listView) {
 			layer += fmt.Sprintf(" (priority %d)", e.GetPriority())
 		}
 		v.Rows = append(v.Rows, listRow{ID: e.GetLayer() + "-" + e.GetTargetId() + "-" + e.GetKey(),
-			Cells: []string{layer, e.GetKey(), dash(settingText(e.GetValue())), dash(e.GetRule())}, Details: details(e),
+			Cells: []string{layer, e.GetKey(), dash(settingText(e.GetValue())), or(e.GetRule(), "none")}, Details: details(e),
 			Kind: "setting", Fields: map[string]string{"layer": e.GetLayer(), "target": e.GetTargetName(), "key": e.GetKey(),
 				"value": settingText(e.GetValue()), "rule": e.GetRule(), "priority": fmt.Sprint(e.GetPriority())}})
 	}
 	if l.device != "" && l.settings != nil {
 		for _, e := range l.settings.GetEffective() {
-			v.Effective = append(v.Effective, fmt.Sprintf("%s = %s (%s, from %s)", e.GetKey(), settingText(e.GetValue()),
+			v.Effective = append(v.Effective, fmt.Sprintf("%s: %s (rule %s; from %s)", e.GetKey(), settingText(e.GetValue()),
 				e.GetRule(), e.GetSource()))
 		}
 		for _, c := range l.settings.GetConflicts() {

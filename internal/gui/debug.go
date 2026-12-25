@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -253,7 +254,7 @@ func noDevice(what, name string) string {
 	if name == "" {
 		return what + ": give the name of a device; nothing changed."
 	}
-	return what + ": no device has the name " + name + "; nothing changed."
+	return what + ": no device has the name " + strconv.Quote(name) + "; nothing changed."
 }
 
 // debugNotice is the notice after a change of the debug mode of this device: a text for each action (GUI review
@@ -284,8 +285,9 @@ func debugNotice(req *localv1.SetDebugRequest) string {
 // debugView is the page "Debug".
 type debugView struct {
 	Sessions  []debugSessionRow
-	Debugger  bool // the role debugger: the queries
-	Admin     bool // owner or admin: the settings
+	Debugger  bool   // the role debugger: the queries
+	Admin     bool   // owner or admin: the settings
+	Allowed   string // the debug sessions of the network: on, off, not known
 	Answer    *debugAnswer
 	AnswerErr string
 }
@@ -317,6 +319,9 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := &debugView{Debugger: hasAny(roles, "debugger"), Admin: hasAny(roles, "owner", "admin")}
+	if v.Admin {
+		v.Allowed = s.debugAllowedText(r)
+	}
 	if r.Method == http.MethodPost && v.Debugger {
 		v.Answer, v.AnswerErr = s.debugQuery(r)
 	}

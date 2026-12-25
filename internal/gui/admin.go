@@ -357,8 +357,8 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				State: labels.State(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
 				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " "), "idle": idle,
 					"ownidle": limitField(d.GetOwnIdleMs()), "ownconfirm": limitField(d.GetOwnConfirmMs()),
-					"limits": "idle " + admin.LimitText(d.GetIdleLimitMs()) + " (" + d.GetIdleLayer() + "), confirmation " +
-						admin.LimitText(d.GetConfirmLimitMs()) + " (" + d.GetConfirmLayer() + ")"},
+					"limits": "idle " + limitLayer(d.GetIdleLimitMs(), d.GetIdleLayer()) + ", confirmation " +
+						limitLayer(d.GetConfirmLimitMs(), d.GetConfirmLayer())},
 				Checks:      map[string]bool{"confirmidle": idle != "" && strings.HasPrefix(d.GetOwner(), "profile:")},
 				Unconfirmed: d.GetOidcUnconfirmed()}
 			switch d.GetState() {
@@ -404,16 +404,20 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if ms := u.GetRemovedMs(); ms > 0 {
 				state = "removed " + time.UnixMilli(ms).Local().Format(time.DateOnly)
 			}
+			if l := u.GetIdpLapse(); l != "" { // GUI review 0.54 (R2 M12): not only in the fields
+				state += ", IdP account lapsed: " + l
+			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), state,
-				dash(admin.RolesText(u, ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
+				dash(admin.RolesText(u, ", ")), dash(u.GetDisplayName())}, Details: details(u), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs())}})
 		}
 	case "groups":
 		v.Columns, v.Empty = []string{"Name", "Members", "Description"}, "No groups."
 		for _, g := range l.groups {
-			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(), fmt.Sprint(g.GetMemberCount()),
-				g.GetDescription()}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
+			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(),
+				plural(len(g.GetUsers()), "user", "users") + ", " + plural(len(g.GetDevices()), "device", "devices"),
+				dash(g.GetDescription())}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
 				Fields: map[string]string{"idp": g.GetIdp(), "idpvalue": g.GetIdpValue()},
 				Checks: map[string]bool{"idpapprove": g.GetIdpApprove()}})
 		}
@@ -427,13 +431,17 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			until, rest, class := "-", "-", ""
 			if ms := d.GetOperationalNotAfterMs(); ms > 0 {
 				t := time.UnixMilli(ms)
-				until, rest = t.Local().Format(time.DateTime), short(t.Sub(now))
+				until, rest = localTime(ms), short(t.Sub(now))
 				if t.Sub(now) < 24*time.Hour {
-					class = "warn"
+					class, rest = "warn", rest+": ends in less than 24 hours"
 				}
 			}
+			// GUI review 0.54 (R2 M2): the details of a certificate, not all fields of the device.
+			cert := []field{{Name: "valid until", Value: until}, {Name: "owner", Value: dash(d.GetOwner())},
+				{Name: "address", Value: dash(d.GetIp4())},
+				{Name: "last seen", Value: dash(admin.PresenceText(d, now))}}
 			v.Rows = append(v.Rows, listRow{ID: d.GetId(), Cells: []string{d.GetName(), labels.State(d.GetState()), until, rest},
-				Class: class, Details: details(d)})
+				Class: class, Details: cert})
 		}
 	case "audit":
 		v.Columns, v.Empty = []string{"Time", "Action", "Actor", "Target"}, "No events in the last "+l.since+"."
@@ -443,7 +451,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 		events := slices.Clone(l.audit)
 		slices.SortStableFunc(events, func(a, b *apiv1.AuditEvent) int { return int(b.GetTimeMs() - a.GetTimeMs()) })
 		for _, e := range events {
-			row := listRow{Cells: []string{time.UnixMilli(e.GetTimeMs()).Local().Format(time.DateTime), e.GetAction(),
+			row := listRow{Cells: []string{localTime(e.GetTimeMs()), actionText(e.GetAction()),
 				e.GetActor(), e.GetTarget()}, Details: details(e)}
 			if strings.HasPrefix(e.GetAction(), "alert.") {
 				row.Class = "error"
@@ -599,7 +607,7 @@ func (s *Server) device(r *http.Request, id string) (*apiv1.Device, []*apiv1.Gro
 			return d, groups, nil
 		}
 	}
-	return nil, nil, errors.New("no device has the ID " + id + "; nothing changed")
+	return nil, nil, fmt.Errorf("no device has the ID %q; nothing changed (it was removed, or the list is old: load the page again)", id)
 }
 
 // deviceAction: approve, reject, revoke, rename a device; groups and strict outbound of a server node (plan 26).
@@ -878,6 +886,23 @@ func cmpNotAfter(a, b int64) int {
 	return 1
 }
 
+// limitLayer is an effective limit with the layer that sets it: "7 days (profile)", "off".
+func limitLayer(ms int64, layer string) string {
+	if layer == "" {
+		return admin.LimitText(ms)
+	}
+	return admin.LimitText(ms) + " (" + layer + ")"
+}
+
+// actionText is an audit action in words: "alert.login_failed" is "Alert: login failed", "device.enroll" is
+// "device enroll". The details keep the action as it is.
+func actionText(a string) string {
+	if rest, ok := strings.CutPrefix(a, "alert."); ok {
+		return "Alert: " + words(strings.ReplaceAll(rest, ".", " "))
+	}
+	return words(strings.ReplaceAll(a, ".", " "))
+}
+
 // details are all fields of a message, for the details of a row.
 func details(m proto.Message) []field { return msgFields(m, nil) }
 
@@ -933,8 +958,9 @@ func (s *Server) groupCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.changeFor(w, r, back, name, "Add", "Add the group "+name, "Then give it to users (here), devices (Devices) or profiles, and use "+
-		"group:"+name+" in the policy.", admin.Op(&raftv1.CreateGroup{Id: id, Name: name,
+	s.changeFor(w, r, back, name, "Add", "Add the group "+name, "Next: give the group to users (\"Set the users\" on the page "+
+		"Groups), to devices (the page Devices) or to profiles (the page Profiles and tokens). The policy uses it as group:"+
+		name+".", admin.Op(&raftv1.CreateGroup{Id: id, Name: name,
 		Description: strings.TrimSpace(r.PostFormValue("description"))}))
 }
 

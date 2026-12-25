@@ -4,14 +4,16 @@
 <h1>Policy <span class="dim">revision {{.Revision}}</span></h1>
 {{if .Edit}}
 <form method="post" action="{{base}}/policy/edit" class="editor">
-  <textarea name="text" rows="24" spellcheck="false" autocapitalize="off">{{.Text}}</textarea>
+  <label for="policy-text">The policy text</label>
+  <textarea id="policy-text" name="text" rows="24" spellcheck="false" autocapitalize="off">{{.Text}}</textarea>
   <label><input type="checkbox" name="now"{{if .Now}} checked{{end}}> Without the canary phase of the staged rollout (all hosts at once)</label>
+  <p class="dim">The next page shows the review: which hosts can reach which other hosts after the change, and the risk
+  class. Nothing changes before you apply it.</p>
   <div class="buttons">
     <button type="submit">Review the change …</button>
     <a class="button secondary" href="{{base}}/policy">Cancel</a>
   </div>
 </form>
-<p class="dim">The next page shows the review (the reachability diff, the risk class). Nothing changes before you apply it.</p>
 {{else}}
 <pre class="policy">{{.Text}}</pre>
 <p><a class="button" href="{{base}}/policy/edit">Edit</a></p>

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -189,6 +190,10 @@ func TestApproveWithCode(t *testing.T) {
 
 func (f *fake) ExportDocument(_ context.Context, types []string) (*apiv1.ExportResponse, error) {
 	f.record("export " + strings.Join(types, ","))
+	if slices.Equal(types, []string{"options"}) { // the current values of the network options (GUI review 0.54)
+		return &apiv1.ExportResponse{Document: []byte("version: 1\nnetwork: home\noptions:\n  debugAllowed: true\n"),
+			Revision: 21}, nil
+	}
 	return &apiv1.ExportResponse{Document: []byte("version: 1\ndns: {}\n"), Revision: 21,
 		DocumentHash: bytes.Repeat([]byte{0xef}, 32)}, nil
 }

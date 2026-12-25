@@ -49,7 +49,9 @@ for (const e of document.querySelectorAll('body *')) {
     if (!seen.has(k)) { seen.add(k); out.push('outside the viewport (' + Math.round(r.right) + ' > ' + vw + '): ' + desc(e) + ' "' + (e.innerText || '').trim().slice(0, 60) + '"'); }
   }
   if (e.classList.contains('sr') || r.width <= 1 && r.height <= 1) continue; // visually hidden
-  if ((cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis') && e.scrollWidth > e.clientWidth + 1) {
+  // A form field scrolls its own value: not a cut text.
+  if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(e.tagName) &&
+      (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis') && e.scrollWidth > e.clientWidth + 1) {
     const k = 'clip ' + desc(e);
     if (!seen.has(k)) { seen.add(k); out.push('cut text: ' + desc(e) + ' "' + (e.innerText || '').trim().slice(0, 60) + '"'); }
   }
@@ -61,7 +63,9 @@ for (const e of document.querySelectorAll('body *')) {
   }
 }
 for (const e of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea')) {
-  const name = (e.getAttribute('aria-label') || e.innerText || e.value || e.title || '').trim();
+  // An SVG link has no innerText: its name is its text (textContent) or its <title>.
+  const t = e.querySelector && e.querySelector('title');
+  const name = (e.getAttribute('aria-label') || e.innerText || e.textContent || e.value || e.title || (t && t.textContent) || '').trim();
   const lab = e.id && document.querySelector('label[for="' + e.id + '"]');
   if (!name && !lab && !e.closest('label') && e.type !== 'submit') out.push('control without a name: ' + desc(e));
 }
@@ -82,6 +86,12 @@ def browser():
 
 
 d = browser()
+# The clock of the pages (the time of the last update) is the clock of the fake: 2026-11-27 12:00 UTC, as TestGallery.
+d.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": r"""
+(() => { const T = Date.UTC(2026, 10, 27, 12, 0, 0), t0 = performance.now(), R = Date;
+  class D extends R { constructor(...a) { if (a.length) super(...a); else super(T + performance.now() - t0); }
+    static now() { return T + performance.now() - t0; } }
+  window.Date = D; })();"""})
 d.get(url)
 for _ in range(100):
     if "/s/" in d.current_url and not d.current_url.endswith("#") and "secret" not in d.current_url:
@@ -108,9 +118,13 @@ def viewport(width, height=900):
                       {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": width < 600})
 
 
-def shoot(name, width):
-    """A screenshot of the full page (the DevTools protocol: headless Chromium cuts a window at the screen)."""
+def shoot(name, width, top=True):
+    """A screenshot of the full page (the DevTools protocol: headless Chromium cuts a window at the screen). top: scroll
+    to the top first, so that a sticky bar is at the top of the shot (restoreForm and anchors scroll the page)."""
     settle()
+    if top:
+        d.execute_script("window.scrollTo(0, 0)")
+        time.sleep(0.1)
     for f in d.execute_script(CHECKS):
         findings.append(f"{width}\t{name}\t{f}")
     m = d.execute_cdp_cmd("Page.getLayoutMetrics", {})
@@ -194,6 +208,22 @@ for kind, (p, i) in sorted(forms.items()):
         shoot(name, w)
     index.append(f"{name}\tPOST {kind} (from {p})\t{after}")
     print("gallery:", name, "->", after, flush=True)
+
+# The progress of a form that sends (gui.js sending): the text "Sending …" next to its button.
+n += 1
+name = f"{n:02d}-sending"
+for w in widths:
+    viewport(w)
+    page("/devices?open=dev_laptop")  # the panel of one row has its forms
+    found = d.execute_script("""const f = [...document.querySelectorAll('form')].find(x => /\\/rename$/.test(x.getAttribute('action')));
+      if (!f) return false;
+      for (let e = f.closest('details'); e; e = e.parentElement && e.parentElement.closest('details')) e.open = true;
+      sending(f, f.querySelector('button'));
+      return true;""")
+    if found:
+        shoot(name, w)
+index.append(f"{name}\tthe progress of a form that sends (/devices, rename)\t/devices?open=dev_laptop")
+print("gallery:", name, flush=True)
 
 # The updates of a page must keep what the user sees and does: a refused form (the error, its copy next to the form
 # and the values), an open panel of a row, and a notice. Each wait is the interval of the page (data-refresh) and 1.5

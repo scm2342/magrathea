@@ -42,6 +42,10 @@ func (s *Server) idleDefaults(w http.ResponseWriter, r *http.Request) {
 			"confirms it).", admin.Op(op))
 }
 
+// inheritNote explains "inherit" on the review of the limits.
+const inheritNote = "inherit: a device uses the limit of its user or profile; a user or a profile without its own " +
+	"limit, and a device that inherits from it, use the limit of the network."
+
 // idleLimit sets the limits of a user, a profile or a device (as admin user|profile|device idle; longer than the
 // layer above: high).
 func (s *Server) idleLimit(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +65,7 @@ func (s *Server) idleLimit(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	s.change(w, r, back, "Apply", "The limits of the "+what+" "+name+": idle "+admin.LimitText(idle)+", confirmation "+
-		admin.LimitText(confirm), "inherit: the value of the layer above (the user or the profile, then the network).",
+		admin.LimitText(confirm), inheritNote,
 		admin.Op(&raftv1.SetIdleLimit{SubjectId: id, IdleMs: idle, ConfirmMs: confirm}))
 }
 

@@ -49,8 +49,8 @@ func serviceRows(l *lists, v *listView) {
 			o.GetMax(), o.GetApproval())
 		lifetime := ""
 		if o.GetLifetimeMs() > 0 {
-			lifetime = (time.Duration(o.GetLifetimeMs()) * time.Millisecond).String()
-			desc += ", lifetime " + lifetime
+			lifetime = duration(o.GetLifetimeMs())
+			desc += ", lifetime " + durText(o.GetLifetimeMs())
 		}
 		if len(o.GetZoneNames()) > 0 {
 			desc += ", zone names " + strings.Join(o.GetZoneNames(), ", ")

@@ -54,11 +54,11 @@ func TestReviewInformation(t *testing.T) {
 	}
 	// The error of a device name that is not a device.
 	loc := e.req("POST", "/debug/settings/session", url.Values{"device": {"example"}, "on": {"on"}}, nil).Header().Get("Location")
-	if u, _ := url.Parse(loc); u.Query().Get("error") != "Debug session: no device has the name example; nothing changed." {
+	if u, _ := url.Parse(loc); u.Query().Get("error") != "Debug session: no device has the name \"example\"; nothing changed." {
 		t.Errorf("no device: %s", loc)
 	}
 	loc = e.req("POST", "/reports/service", url.Values{"device": {"example"}, "on": {"on"}}, nil).Header().Get("Location")
-	if u, _ := url.Parse(loc); !strings.Contains(u.Query().Get("error"), "no device has the name example") {
+	if u, _ := url.Parse(loc); !strings.Contains(u.Query().Get("error"), `no device has the name "example"`) {
 		t.Errorf("reports, no device: %s", loc)
 	}
 }

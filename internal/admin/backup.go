@@ -102,7 +102,7 @@ func BackupLines(st *apiv1.GetBackupStatusResponse, now time.Time) []string {
 	if st.GetEnabled() {
 		on = "on"
 	}
-	d := func(ms int64) string { return (time.Duration(ms) * time.Millisecond).String() }
+	d := func(ms int64) string { return DurationText(time.Duration(ms) * time.Millisecond) }
 	out := []string{fmt.Sprintf("Automatic backups: %s (interval %s, maximum age %s, waiting time %s)", on, d(st.GetIntervalMs()),
 		d(st.GetMaxAgeMs()), d(st.GetWaitingMs()))}
 	out = append(out, fmt.Sprintf("Recipients: %d", len(st.GetRecipients())))

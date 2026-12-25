@@ -41,6 +41,7 @@ func TestText(t *testing.T) {
 		{missing, MCP, []string{`no device "x". A list tool shows the names`}, nil},
 		{missing, GUI, []string{`no device "x" (details: not_found)`}, nil},
 		{errors.New(`admin: no device "x"`), CLI, []string{`no device "x"`}, []string{"admin:"}},
+		{errors.New("credential: the password needs at least 12 characters"), GUI, []string{"the password needs at least 12 characters"}, []string{"credential:"}},
 		// The agent socket: the agent, not a server node.
 		{connect.NewError(connect.CodeUnavailable, fmt.Errorf("post: %w", Agent(errors.New("dial unix /run/a.sock: no such file")))),
 			CLI, []string{"The agent of this device does not answer", "(details: unavailable: post: dial unix"},
