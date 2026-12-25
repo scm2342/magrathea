@@ -668,8 +668,17 @@ func (s *Server) issueK8sProxy(ctx context.Context, pub, device string, key, sig
 	}
 	proof.K8sToken = token
 	// The signer binds the token to the Nebula key and the signing key (plan 66 §5): always the signing key; the
-	// field service only after the gate (no statement before).
-	proof.ServiceID = &pki.ServiceIDRequest{SigningPubkey: signing, Service: e.GetK8SService(), PublicationID: pub}
+	// field service only after the gate (no statement before), and only when a namespace entry permits the identity
+	// for the publication (S-529).
+	service := e.GetK8SService()
+	if service != "" {
+		if ok, err := s.identityPermitted(ctx, pub); err != nil {
+			return nil, nil, err
+		} else if !ok {
+			service = ""
+		}
+	}
+	proof.ServiceID = &pki.ServiceIDRequest{SigningPubkey: signing, Service: service, PublicationID: pub}
 	lifetime := min(time.Duration(e.GetMaxLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
 	c, err := ca.Issue(pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(), PublicKey: key,
 		Lifetime: lifetime, Proof: proof}, now)
