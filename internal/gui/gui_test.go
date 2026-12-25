@@ -97,6 +97,7 @@ type fake struct {
 	many          int                    // Hosts has this number of more devices (plan 67 B5: a large network)
 	submitGate    chan struct{}          // Submit waits for it (plan 67 B9: a slow change)
 	submitStarted chan struct{}          // Submit sends to it when it starts
+	approvers     uint32                 // Prepare: the approvers of the requirement (four-eyes; question 581)
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).
@@ -766,7 +767,11 @@ func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effe
 	if t := ops[0].GetSetPolicy().GetText(); strings.Contains(t, "SYNTAX") {
 		return nil, nil, errors.New("line 2: unknown word SYNTAX")
 	}
-	return &apiv1.Effects{RiskClass: f.risk}, fakePending{f}, nil
+	e := &apiv1.Effects{RiskClass: f.risk}
+	if f.approvers > 0 {
+		e.Requirement = &raftv1.ApprovalRequirement{Approvers: f.approvers}
+	}
+	return e, fakePending{f}, nil
 }
 
 func (f *fake) lastOp() *raftv1.Operation {

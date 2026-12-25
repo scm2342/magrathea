@@ -179,7 +179,7 @@ func (s *Server) k8sClusterRemove(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.change(w, r, back, "Remove the Kubernetes cluster "+name, "It revokes the devices of all its Services.", op)
+	s.changeFor(w, r, back, name, "Remove the Kubernetes cluster "+name, "It revokes the devices of all its Services.", op)
 }
 
 // k8sService approves a waiting request or unpublishes a Service (as magrathea admin k8s service approve|remove).

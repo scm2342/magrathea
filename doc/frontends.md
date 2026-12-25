@@ -348,6 +348,9 @@ It updates every 15 seconds. It has no actions.
     rejection;
   - "Cancel".
 
+  A change of risk critical that no second approver and no step-up on the review confirm needs a typed name: the
+  name of its object (for example the device), or the name of the network for a setting of the network.
+
   On a narrow screen, the panel is below the effects. The operations show each field. A time shows as a date, a
   duration in full ("30m", "1h30m", "2d"), and keys and pins in base64.
 - **Account**: register and remove passkeys ([Your account](user/account.md#passkeys)), and log out on this device.

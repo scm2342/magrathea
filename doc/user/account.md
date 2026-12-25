@@ -84,7 +84,8 @@ network), the commands do not use the old session. `whoami` operates without it.
 ## Passkeys
 
 Register a passkey (a security key, or the passkey of a password manager) in the web GUI (`magrathea gui`), page
-**Account**. It needs a session and a step-up. Each passkey has a name; you can remove it. A user has at most 10.
+**Account**. It needs a session and a step-up. Each passkey has a name; you can remove it ("Remove …" asks first). A
+user has at most 10.
 
 - A passkey with a PIN or a fingerprint (user verification) is a login alone ("Log in with a passkey") and a step-up
   ("Use a passkey" on the review page). The password and TOTP stay as the fallback.

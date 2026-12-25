@@ -169,8 +169,8 @@ sudo magrathea services start -for 2d wiki
   `stopped`), their audience and their end.
 - The web GUI of the device has the same functions on the page "This device", "Services": the services in the
   network with their backends, the published services with Stop, Start and Remove, "Stop all services", the form
-  Publish and the pre-approval. The TUI runs the commands through its command palette. MCP has no function that
-  publishes, starts or changes a service.
+  Publish and the pre-approval. "Remove …" and "Stop all services …" ask first and name the effect. The TUI runs
+  the commands through its command palette. MCP has no function that publishes, starts or changes a service.
 - `magrathea status`, the page "This device" of the web GUI, the TUI and the tray show "this device offers N services
   in the network" while a service of the device is in the overlay. The tray item "Stop all services" stops each active
   service that the device published.

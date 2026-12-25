@@ -24,9 +24,11 @@ must admit only connections of the user magrathea-services, else each local user
 <tbody>{{range .Published}}<tr><td>{{.Name}}</td><td>{{.State}}</td><td>{{.Ports}}</td><td>{{.Audience}}</td><td>{{.End}}</td>
 <td class="actions">{{if .Active}}<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="stop"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="secondary">Stop</button></form>{{end}}
 {{if .Stopped}}<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="start"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="secondary">Start</button></form>{{end}}
-<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="remove"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="danger">Remove</button></form></td></tr>{{end}}</tbody>
+<details class="confirm"><summary>Remove …</summary><div class="panel"><p>Remove the service <strong>{{.Name}}</strong>? It leaves the network at once. To use it again, publish it again.</p>
+<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="remove"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="danger">Remove the service {{.Name}}</button></form></div></details></td></tr>{{end}}</tbody>
 </table></div>
-<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="stop-all"><button type="submit" class="secondary">Stop all services</button></form>{{end}}
+<details class="confirm"><summary>Stop all services …</summary><div class="panel"><p>Stop each active service of this device? The users of the services lose the connection. "Start" starts each one again.</p>
+<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="stop-all"><button type="submit" class="danger">Stop all services</button></form></div></details>{{end}}
 <h3>Publish a service</h3>
 <p class="dim">Inside the offer of the network. Without the pre-approval, the agent asks for your password.</p>
 <form method="post" action="{{base}}/device/services" class="panel local"><input type="hidden" name="action" value="publish">

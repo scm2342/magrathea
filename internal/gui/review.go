@@ -66,6 +66,10 @@ type review struct {
 	// running is the confirmation that runs or ran (GUI-09): a second POST of the review waits for it and gets its
 	// answer; the change runs one time.
 	running *runState
+	// own: a change set of this user from the review of the GUI (not a decision on a proposal); object: the name
+	// that a critical change without governance needs typed (question 581; empty: the name of the network).
+	own    bool
+	object string
 }
 
 // runState is one run of the confirmation of a review. done closes when err and location are set.
@@ -161,9 +165,10 @@ type reviewPage struct {
 	Verb            string   // the text of the button: "Revoke", "Reject", else "Apply" (finding 7)
 	Danger          bool     // a removal, a revocation, a rejection: the button is red
 	StepUp          bool
-	PasskeyOnly     bool // the step-up only with a passkey (question 133)
-	ForChange       bool // the step-up is for this change set (an MCP proposal, F31)
-	PasskeyApprove  bool // the approval needs a passkey (F21)
+	PasskeyOnly     bool   // the step-up only with a passkey (question 133)
+	ForChange       bool   // the step-up is for this change set (an MCP proposal, F31)
+	PasskeyApprove  bool   // the approval needs a passkey (F21)
+	Typed           string // the name to type: a critical change without a second approver and a step-up (question 581)
 	Done            *doneView
 	Back            string // the page of the action: the form carries it, for the error after the end of the review
 }
@@ -244,6 +249,7 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 	p.Warnings = append(p.Warnings, rv.warnings...)
 	p.Ops, p.Plan, p.Back = rv.ops, rv.plan, reviewBack(rv.back)
 	p.Verb, p.Danger = verbOf(rv.title)
+	p.Typed = s.typedName(rv, d.Who)
 	if done := s.doneOf(rv); done != nil {
 		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote,
 			Back: reviewBack(rv.back), Files: slices.Clone(done.files)}
@@ -317,6 +323,9 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		asserted := rv.assertion != nil
 		s.mu.Unlock()
+		if name := s.typedName(rv, who); name != "" && strings.TrimSpace(r.PostFormValue("confirm")) != name {
+			return fmt.Errorf("Type the name %s to confirm this critical change; nothing changed", name) //nolint:staticcheck // a text for the page
+		}
 		if rv.passkeyApprove {
 			// F21: the passkey assertion over the approval is its step-up; the password form is not on the page.
 			if !asserted {
@@ -457,4 +466,22 @@ func verbOf(title string) (string, bool) {
 		return "Roll back", true
 	}
 	return w, danger
+}
+
+// typedName is the name that the user types to confirm an own critical change (question 581, checklist rule 6 of
+// plan 53): the name of its object, else the name of the network. Empty when governance confirms the change: a second
+// approver (four-eyes), or a step-up on this review (the password, a passkey, the step-up for the change set).
+func (s *Server) typedName(rv *review, who *apiv1.WhoAmIResponse) string {
+	e := rv.effects
+	if !rv.own || e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_CRITICAL || e.GetSecondOwner() ||
+		e.GetRequirement().GetApprovers() > 0 || rv.eachChange || rv.passkeyApprove || rv.stepUpFor != nil {
+		return ""
+	}
+	if !rv.noStepUp && needsStepUp(e, who, s.o.Now(), rv.reject, rv.author) {
+		return ""
+	}
+	if rv.object != "" {
+		return rv.object
+	}
+	return who.GetNetworkName()
 }

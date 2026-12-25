@@ -224,7 +224,7 @@ The admin sets the rule of each setting: `simple` (you can change it), `advanced
 reset` removes your values. The admin sees that the device has custom settings.
 
 In the web GUI, the page "This device" links the settings ("show and change"): the same table, your values, "Reset all
-my values" and the advanced mode (after the warning).
+my values …" (it asks first) and the advanced mode (after the warning).
 
 A change of the settings (`settings set`, `settings advanced`, `settings reset`, `exit use`) changes the whole host. It
 needs root (`sudo`), the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), or `magrathea

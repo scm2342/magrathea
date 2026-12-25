@@ -244,7 +244,7 @@ func (s *Server) exitRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, e := range list.GetExitNodes() {
 		if e.GetId() == r.PathValue("id") {
-			s.change(w, r, back, "Remove the exit node "+e.GetName(), "", admin.Op(&raftv1.DeleteExitNode{Id: e.GetId()}))
+			s.changeFor(w, r, back, e.GetName(), "Remove the exit node "+e.GetName(), "", admin.Op(&raftv1.DeleteExitNode{Id: e.GetId()}))
 			return
 		}
 	}
@@ -427,7 +427,7 @@ func (s *Server) routeRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, rt := range routes {
 		if rt.GetId() == r.PathValue("id") {
-			s.change(w, r, back, "Remove the route "+rt.GetName(), "A policy line with route:"+rt.GetName()+" must go too.",
+			s.changeFor(w, r, back, rt.GetName(), "Remove the route "+rt.GetName(), "A policy line with route:"+rt.GetName()+" must go too.",
 				admin.Op(&raftv1.DeleteRoute{Id: rt.GetId()}))
 			return
 		}

@@ -21,7 +21,8 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
 <div class="tablewrap"><table>
 <thead><tr><th scope="col">Name</th><th scope="col">Registered</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>{{range .Passkeys}}<tr><td>{{.Name}}</td><td>{{time .CreatedMs}}</td>
-<td><form method="post" action="{{base}}/account/passkeys/{{.Id}}/remove" class="local"><button type="submit" class="secondary">Remove</button></form></td></tr>{{end}}</tbody>
+<td><details class="confirm"><summary>Remove …</summary><div class="panel"><p>Remove the passkey <strong>{{.Name}}</strong>? After this, it can not log in or do a step-up.</p>
+<form method="post" action="{{base}}/account/passkeys/{{.Id}}/remove" class="local"><button type="submit" class="danger">Remove the passkey {{.Name}}</button></form></div></details></td></tr>{{end}}</tbody>
 </table></div>
 {{else}}<p>No passkey yet.</p>{{end}}
 {{if .StepUp}}

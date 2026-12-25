@@ -258,7 +258,7 @@ func (s *Server) idpRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, i := range list {
 		if i.GetId() == r.PathValue("id") {
-			s.change(w, r, back, "Remove the identity provider "+i.GetName(), "Only an IdP without users can go.",
+			s.changeFor(w, r, back, i.GetName(), "Remove the identity provider "+i.GetName(), "Only an IdP without users can go.",
 				admin.RemoveIdpOp(i.GetId()))
 			return
 		}

@@ -174,6 +174,10 @@ try:
             step("the review asks for the step-up")
             d.find_element(By.NAME, "password").send_keys(password)
             d.find_element(By.NAME, "code").send_keys(totp())
+        typed = d.find_elements(By.CSS_SELECTOR, "form input[name='confirm']")
+        if typed:
+            step("the review asks for the name of the object (a critical change without a second approver)")
+            typed[0].send_keys(typed[0].find_element(By.XPATH, "..").find_element(By.TAG_NAME, "strong").text)
         d.find_element(By.CSS_SELECTOR, "button[value='apply']").click()
         text_present(expect)
 

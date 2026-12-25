@@ -22,7 +22,8 @@ advanced mode) or locked (no change). The source is where the value comes from; 
 {{else}}<input name="value" value="{{.Value}}" aria-label="{{.Key}}">{{end}}<button type="submit">Set</button></form>{{end}}</td></tr>
 {{end}}
 </tbody></table></div>
-<form method="post" action="{{base}}/device/settings" class="inline local"><input type="hidden" name="action" value="reset-all"><button type="submit" class="secondary">Reset all my values</button></form>
+<details class="confirm"><summary>Reset all my values …</summary><div class="panel"><p>Remove all your values of this device? Then the values of the network apply.</p>
+<form method="post" action="{{base}}/device/settings" class="inline local"><input type="hidden" name="action" value="reset-all"><button type="submit" class="danger">Reset all my values</button></form></div></details>
 <p><a href="{{base}}/device">Back to This device</a></p>
 </section>
 {{end}}{{end}}
