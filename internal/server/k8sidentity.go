@@ -1,0 +1,145 @@
+package server
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// The effective identity of the caller of a Kubernetes publication (plan 66 §4): off (the namespace entry does not
+// permit it), active (the proxy gets the table), or waits with a reason.
+const (
+	k8sIdentityOff    = "off"
+	k8sIdentityActive = "active"
+	k8sIdentityWaits  = "waits"
+)
+
+// The reasons of waits (K8sPublication.identity_waits).
+const (
+	k8sWaitsGate       = "gate"       // not all server nodes have the feature k8s/identity
+	k8sWaitsCapability = "capability" // the proxy does not report device/service-identity-signed
+	k8sWaitsLimit      = "limit"      // more callers than fsm.MaxK8sIdentityCallers: no table (no cut)
+	// The reason "annotation" (the Service does not have magrathea.io/proxy-protocol: v2) comes with the status
+	// report of the proxy (plan 66 step c1): the state does not know the annotation.
+)
+
+// k8sIdentity is the effective identity of the caller of one publication, with its table when it is active.
+type k8sIdentity struct {
+	state, waits string
+	device       string                   // the device of the proxy
+	config       *apiv1.K8SIdentityConfig // only when active
+}
+
+// k8sIdentities returns the effective identity of the caller of each publication that its namespace entry permits,
+// by publication ID; the other publications are off. The table of the callers is the one of a service of a device
+// (statemodel.ServiceCallers): the sources that an inbound rule of the proxy admits, also a rule to any. The proxy
+// gets it only with the gate, the capability, and at most fsm.MaxK8sIdentityCallers rows.
+func k8sIdentities(ctx context.Context, q querier, networkID string, model *policy.Model, out *policy.Output) (
+	map[string]k8sIdentity, error) {
+	pubs, err := fsm.K8sIdentityPublications(ctx, q, networkID)
+	if err != nil || len(pubs) == 0 {
+		return nil, err
+	}
+	var gate int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`,
+		fsm.FeatureK8sIdentity).Scan(&gate); err != nil {
+		return nil, err
+	}
+	res := map[string]k8sIdentity{}
+	for _, p := range pubs {
+		st := k8sIdentity{state: k8sIdentityWaits, device: p.Device}
+		var features string
+		if p.Device != "" {
+			if err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT features FROM device_postures
+				WHERE device_id = ?), '')`, p.Device).Scan(&features); err != nil {
+				return nil, err
+			}
+		}
+		switch {
+		case gate == 0:
+			st.waits = k8sWaitsGate
+		case p.Device == "" || !slices.Contains(strings.Split(features, "\n"), devfeature.ServiceIdentitySigned):
+			st.waits = k8sWaitsCapability
+		default:
+			// Plan 66 step c1: the status report of the proxy also gives the annotation (k8sWaitsAnnotation).
+			callers, err := statemodel.ServiceCallers(ctx, q, model, out.Hosts[p.Device], p.Device, "")
+			if err != nil {
+				return nil, err
+			}
+			if len(callers) > fsm.MaxK8sIdentityCallers {
+				st.waits = k8sWaitsLimit
+				break
+			}
+			st.state, st.config = k8sIdentityActive, &apiv1.K8SIdentityConfig{Service: p.ProxyName, Callers: callers}
+		}
+		res[p.ID] = st
+	}
+	return res, nil
+}
+
+// k8sIdentityOf returns the effective identity of a publication from the snapshot of the configuration (off when the
+// snapshot does not name it).
+func (snap *snapshot) k8sIdentityOf(pub string) (state, waits string) {
+	if st, ok := snap.k8sIdentity[pub]; ok {
+		return st.state, st.waits
+	}
+	return k8sIdentityOff, ""
+}
+
+// k8sIdentityFields returns the field identity of each namespace entry of the network ("<cluster>/<namespace>": the
+// list, separated by commas), for the audit event of a change (plan 66 §4).
+func (s *Server) k8sIdentityFields(ctx context.Context) (map[string]string, error) {
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT c.name || '/' || n.namespace, n.identity FROM k8s_namespaces n
+		JOIN k8s_clusters c ON c.id = n.cluster_id WHERE n.identity <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var entry, list string
+		if err := rows.Scan(&entry, &list); err != nil {
+			return nil, err
+		}
+		out[entry] = list
+	}
+	return out, rows.Err()
+}
+
+// auditK8sIdentity writes the event k8s.identity for each namespace entry whose field identity a change set changed
+// (plan 66 §4): the permission of a cluster to learn the logins and devices of the callers. before is the result of
+// k8sIdentityFields before the change set; nil (an error before) writes nothing.
+func (s *Server) auditK8sIdentity(ctx context.Context, actor, changeSet string, before map[string]string) {
+	if before == nil {
+		return
+	}
+	after, err := s.k8sIdentityFields(ctx)
+	if err != nil {
+		s.log.Error("the audit of the identity of Kubernetes publications", "change_set", changeSet, "error", err)
+		return
+	}
+	var entries []string
+	for e := range before {
+		entries = append(entries, e)
+	}
+	for e := range after {
+		if _, ok := before[e]; !ok {
+			entries = append(entries, e)
+		}
+	}
+	slices.Sort(entries)
+	for _, e := range entries {
+		if before[e] == after[e] {
+			continue
+		}
+		cluster, ns, _ := strings.Cut(e, "/")
+		s.audit(ctx, actor, auditK8sIdentity, changeSet, map[string]any{"cluster": cluster, "namespace": ns,
+			"before": before[e], "after": after[e]})
+	}
+}

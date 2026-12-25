@@ -227,6 +227,18 @@ message ConfigBundle {
   // the agent reports a tunnel to one of them in the class services, and a tunnel to another host in peer-kinds. In
   // the bundle, so that the configuration agreement of a second node covers it. Sorted by ip4.
   repeated ReportHost report_hosts = 23;
+  // Release 0.54 (plan 66 §4, ADR-0097; the gate k8s/identity): the identity of the caller for the backend of a
+  // Kubernetes publication, only in the bundle of its proxy, only when the namespace entry permits it and the proxy
+  // reports device/service-identity-signed. In the bundle, so that the configuration agreement of a second node
+  // covers the table. The proxy does not persist it.
+  K8sIdentityConfig k8s_identity = 24;
+}
+
+// K8sIdentityConfig is the identity of the caller for the backend of a Kubernetes publication (plan 66 §4): the same
+// table of the callers as a service of a device (plan 64 §6).
+message K8sIdentityConfig {
+  string service = 1; // the device name of the proxy: <service>.<namespace>.<cluster>
+  repeated ServiceCaller callers = 2; // sorted by ip4; at most 2000 (plan 66 §4)
 }
 
 // ReportHost is a host that is not a device of a user (plan 65 §3.1).

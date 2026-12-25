@@ -58,6 +58,7 @@ const (
 	auditK8sEnrolled    = "k8s.proxy_enrolled"
 	auditK8sUnknownKey  = "alert.k8s_unknown_key" // a token with a key ID that the cluster object does not pin
 	auditK8sRefused     = "k8s.token_refused"     // another refused token (S-341; at most 10 in an hour for each cluster)
+	auditK8sIdentity    = "k8s.identity"          // plan 66 §4: a change set changed the field identity of a namespace entry
 )
 
 // audit writes an event into the local audit log (plans/07, plans/11). ReplicateLogs sends it to the cluster. The

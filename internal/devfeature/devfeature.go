@@ -53,17 +53,22 @@ const ServiceProxy = "device/service-proxy"
 // table of the callers only to a host that reports it.
 const ServiceIdentity = "device/service-identity"
 
+// ServiceIdentitySigned is a capability of the proxy of a Kubernetes publication, not a feature of the gate (plan 66
+// §4, ADR-0097): it writes the TLV 0xE0 with "v":2 and the signature 0xE1. The server nodes give the table of the
+// callers only to a proxy that reports it.
+const ServiceIdentitySigned = "device/service-identity-signed"
+
 // ConsentAttachments is a capability of the agent, not a feature of the gate (plan 60 §7): it computes the hash of
 // a document version with its attachments and checks the statement of the voters. The server nodes give a version
 // with attachments only to a device that reports it; an older agent would refuse the hash.
 const ConsentAttachments = "device/consent-attachments"
 
 // IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard, ServiceProxy,
-// ServiceIdentity, ConsentAttachments), not a feature of the gate. The ratchet of the gate never records it: one host
-// without it must not stop the server node on it.
+// ServiceIdentity, ServiceIdentitySigned, ConsentAttachments), not a feature of the gate. The ratchet of the gate never
+// records it: one host without it must not stop the server node on it.
 func IsHostCapability(f string) bool {
 	return f == WireGuardBridge || f == DNSWildcard || f == ServiceProxy || f == ServiceIdentity ||
-		f == ConsentAttachments
+		f == ServiceIdentitySigned || f == ConsentAttachments
 }
 
 // The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).

@@ -32,6 +32,9 @@ type snapshot struct {
 	index           uint64
 	manifestVersion uint64
 	bundles         map[string]*apiv1.ConfigBundle // by device or node ID
+	// k8sIdentity: the effective identity of the caller of the permitted Kubernetes publications (plan 66 §4), by
+	// publication ID.
+	k8sIdentity map[string]k8sIdentity
 }
 
 // nebulaConfig is the Nebula configuration that the server makes for a host (the agent reads it with an allowlist
@@ -279,6 +282,15 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	if snap.k8sIdentity, err = k8sIdentities(ctx, q, n.id, model, out); err != nil {
+		return nil, err
+	}
+	k8sTables := map[string]*apiv1.K8SIdentityConfig{} // by the device of the proxy
+	for _, st := range snap.k8sIdentity {
+		if st.config != nil {
+			k8sTables[st.device] = st.config
+		}
+	}
 	for _, h := range model.Hosts {
 		if h.Bridge != "" || h.Service != "" {
 			continue // the identity of a bridge or of a service: in the bundle of its host
@@ -333,6 +345,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		}
 		b.WireguardBridges = bridges[h.ID]
 		b.Services = services[h.ID]
+		b.K8SIdentity = k8sTables[h.ID] // plan 66 §4: only the proxy of the publication
 		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(b)
 		if err != nil {
 			return nil, err

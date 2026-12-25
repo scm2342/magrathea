@@ -357,14 +357,20 @@ func (x *K8SServiceGetClusterResponse) GetZone() string {
 }
 
 type K8SPublication struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Publication   *v11.PublishService    `protobuf:"bytes,1,opt,name=publication,proto3" json:"publication,omitempty"`           // the applied request
-	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // empty before the first enrollment of the proxy
-	Address4      string                 `protobuf:"bytes,3,opt,name=address4,proto3" json:"address4,omitempty"`
-	Address6      string                 `protobuf:"bytes,4,opt,name=address6,proto3" json:"address6,omitempty"`
-	Names         []string               `protobuf:"bytes,5,rep,name=names,proto3" json:"names,omitempty"`                                // the full names in the zone
-	LastSeenMs    int64                  `protobuf:"varint,6,opt,name=last_seen_ms,json=lastSeenMs,proto3" json:"last_seen_ms,omitempty"` // ListK8sClusters: the last presence of the device (0: never; stale after 24 hours)
-	NameResults   []*K8SNameResult       `protobuf:"bytes,7,rep,name=name_results,json=nameResults,proto3" json:"name_results,omitempty"` // the result of each extra name of the last request (plan 59 §3.7)
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Publication *v11.PublishService    `protobuf:"bytes,1,opt,name=publication,proto3" json:"publication,omitempty"`           // the applied request
+	DeviceId    string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // empty before the first enrollment of the proxy
+	Address4    string                 `protobuf:"bytes,3,opt,name=address4,proto3" json:"address4,omitempty"`
+	Address6    string                 `protobuf:"bytes,4,opt,name=address6,proto3" json:"address6,omitempty"`
+	Names       []string               `protobuf:"bytes,5,rep,name=names,proto3" json:"names,omitempty"`                                // the full names in the zone
+	LastSeenMs  int64                  `protobuf:"varint,6,opt,name=last_seen_ms,json=lastSeenMs,proto3" json:"last_seen_ms,omitempty"` // ListK8sClusters: the last presence of the device (0: never; stale after 24 hours)
+	NameResults []*K8SNameResult       `protobuf:"bytes,7,rep,name=name_results,json=nameResults,proto3" json:"name_results,omitempty"` // the result of each extra name of the last request (plan 59 §3.7)
+	// ListK8sClusters, release 0.54 (plan 66 §4): the effective identity of the caller for the backend: off, active or
+	// waits (empty: a node of an older release); identity_waits is the reason of waits: gate (not all server nodes
+	// have k8s/identity), capability (the proxy does not report device/service-identity-signed), limit (more callers
+	// than the limit) or annotation (the Service does not request it).
+	Identity      string `protobuf:"bytes,8,opt,name=identity,proto3" json:"identity,omitempty"`
+	IdentityWaits string `protobuf:"bytes,9,opt,name=identity_waits,json=identityWaits,proto3" json:"identity_waits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -446,6 +452,20 @@ func (x *K8SPublication) GetNameResults() []*K8SNameResult {
 		return x.NameResults
 	}
 	return nil
+}
+
+func (x *K8SPublication) GetIdentity() string {
+	if x != nil {
+		return x.Identity
+	}
+	return ""
+}
+
+func (x *K8SPublication) GetIdentityWaits() string {
+	if x != nil {
+		return x.IdentityWaits
+	}
+	return ""
 }
 
 // K8sNameResult is the result of an extra name of a publication (plan 59 §3.1).
@@ -953,7 +973,7 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\x10unpinned_key_ids\x18\x04 \x03(\tR\x0eunpinnedKeyIds\x121\n" +
 	"\x15unused_pinned_key_ids\x18\x05 \x03(\tR\x12unusedPinnedKeyIds\x127\n" +
 	"\tmanifests\x18\x06 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\x12\x12\n" +
-	"\x04zone\x18\a \x01(\tR\x04zone\"\xa6\x02\n" +
+	"\x04zone\x18\a \x01(\tR\x04zone\"\xe9\x02\n" +
 	"\x0eK8sPublication\x12C\n" +
 	"\vpublication\x18\x01 \x01(\v2!.magrathea.raft.v1.PublishServiceR\vpublication\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1a\n" +
@@ -962,7 +982,9 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\x05names\x18\x05 \x03(\tR\x05names\x12 \n" +
 	"\flast_seen_ms\x18\x06 \x01(\x03R\n" +
 	"lastSeenMs\x12B\n" +
-	"\fname_results\x18\a \x03(\v2\x1f.magrathea.api.v1.K8sNameResultR\vnameResults\"\x9f\x01\n" +
+	"\fname_results\x18\a \x03(\v2\x1f.magrathea.api.v1.K8sNameResultR\vnameResults\x12\x1a\n" +
+	"\bidentity\x18\b \x01(\tR\bidentity\x12%\n" +
+	"\x0eidentity_waits\x18\t \x01(\tR\ridentityWaits\"\x9f\x01\n" +
 	"\rK8sNameResult\x123\n" +
 	"\x04name\x18\x01 \x01(\v2\x1f.magrathea.raft.v1.K8sExtraNameR\x04name\x12\x16\n" +
 	"\x06result\x18\x02 \x01(\tR\x06result\x12\x16\n" +

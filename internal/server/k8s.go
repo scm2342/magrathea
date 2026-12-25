@@ -362,9 +362,16 @@ func (s *Server) k8sPublications(ctx context.Context, cluster string) ([]*apiv1.
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	var snap *snapshot
+	if len(list) > 0 {
+		if snap, err = s.config(ctx); err != nil {
+			return nil, err
+		}
+	}
 	var out []*apiv1.K8SPublication
 	for _, r := range list {
 		p := &apiv1.K8SPublication{Publication: &raftv1.PublishService{}, DeviceId: r.device}
+		p.Identity, p.IdentityWaits = snap.k8sIdentityOf(r.id) // plan 66 §4
 		if err := proto.Unmarshal(r.request, p.Publication); err != nil {
 			return nil, err
 		}

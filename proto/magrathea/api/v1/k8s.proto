@@ -72,6 +72,12 @@ message K8sPublication {
   repeated string names = 5; // the full names in the zone
   int64 last_seen_ms = 6; // ListK8sClusters: the last presence of the device (0: never; stale after 24 hours)
   repeated K8sNameResult name_results = 7; // the result of each extra name of the last request (plan 59 §3.7)
+  // ListK8sClusters, release 0.54 (plan 66 §4): the effective identity of the caller for the backend: off, active or
+  // waits (empty: a node of an older release); identity_waits is the reason of waits: gate (not all server nodes
+  // have k8s/identity), capability (the proxy does not report device/service-identity-signed), limit (more callers
+  // than the limit) or annotation (the Service does not request it).
+  string identity = 8;
+  string identity_waits = 9;
 }
 
 // K8sNameResult is the result of an extra name of a publication (plan 59 §3.1).

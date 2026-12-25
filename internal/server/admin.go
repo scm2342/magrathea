@@ -128,10 +128,18 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			dev.Groups = d.groups
 		}
 		// A proxy of a Kubernetes Service (release 0.47, plan 56): the kind service.
-		if err := s.cfg.State.QueryRowContext(ctx, `SELECT c.name, p.namespace || '/' || p.service FROM k8s_proxies x
+		var pub string
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT c.name, p.namespace || '/' || p.service, p.id FROM k8s_proxies x
 			JOIN k8s_publications p ON p.id = x.publication_id JOIN k8s_clusters c ON c.id = p.cluster_id
-			WHERE x.device_id = ?`, id).Scan(&dev.K8SCluster, &dev.K8SService); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			WHERE x.device_id = ?`, id).Scan(&dev.K8SCluster, &dev.K8SService, &pub); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
+		}
+		if pub != "" { // plan 66 §4: the effective identity of the caller
+			snap, err := s.config(ctx)
+			if err != nil {
+				return nil, err
+			}
+			dev.K8SIdentity, dev.K8SIdentityWaits = snap.k8sIdentityOf(pub)
 		}
 		// The end of the newest operational certificate, from the replicated issue log (a new certificate is there
 		// after the next batch of its node, some seconds later).
@@ -529,6 +537,7 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 	}
 	// ProposeChangeSet (plans/19): applied at once when the approvals are sufficient for the risk class, else
 	// proposed for more approvals. Version 2 (plans/22): also without approvals (an MCP proposal), with the origin.
+	identity, _ := s.k8sIdentityFields(ctx) // plan 66 §4: the audit event of a change of the permission
 	payload, err := proto.Marshal(&raftv1.ProposeChangeSet{ChangeSet: req.Msg.GetChangeSet(), Approvals: req.Msg.GetApprovals(),
 		TimeMs: s.cfg.Now().UnixMilli()})
 	if err != nil {
@@ -577,6 +586,7 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 		s.log.Info("change set applied", "change_set", cs.GetId(), "author", user, "revision", rev)
 		s.audit(ctx, user, auditChangeApplied, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "revision": rev,
 			"operations": len(cs.GetOperations())})
+		s.auditK8sIdentity(ctx, user, cs.GetId(), identity)
 	}
 	return connect.NewResponse(&apiv1.SubmitChangeSetResponse{ChangeSetId: cs.GetId(), State: state, Revision: rev}), nil
 }
@@ -643,6 +653,7 @@ func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Reque
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM change_sets WHERE hash = ?`, ap.GetChangeSetHash()).Scan(&id); err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no change set with this hash"))
 	}
+	identity, _ := s.k8sIdentityFields(ctx) // plan 66 §4
 	payload, err := proto.Marshal(&raftv1.ApproveChangeSet{Approval: req.Msg.GetApproval(), TimeMs: s.cfg.Now().UnixMilli(),
 		RootApproval: req.Msg.GetRootApproval()})
 	if err != nil {
@@ -678,6 +689,9 @@ func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Reque
 		s.metrics.alerts.WithLabelValues("break_glass").Inc()
 	}
 	s.audit(ctx, user, action, id, details)
+	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		s.auditK8sIdentity(ctx, user, id, identity)
+	}
 	return connect.NewResponse(&apiv1.ApproveChangeSetResponse{State: state, Revision: rev}), nil
 }
 

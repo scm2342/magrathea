@@ -220,6 +220,8 @@ func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.
 	if err != nil {
 		return nil, err
 	}
+	// Plan 66 §4: the audit event of a change of the permission.
+	identity, _ := s.k8sIdentityFields(ctx)
 	var older []string // S-205: the open document proposals that replace withdraws, for their audit records
 	if req.Msg.GetReplace() {
 		ids, err := s.openDocumentProposals(ctx, user)
@@ -249,6 +251,9 @@ func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.
 	actor["operations"], actor["origin"], actor["document"] = len(cs.GetOperations()), cs.GetOrigin(),
 		hex.EncodeToString(cs.GetDocumentHash())
 	s.audit(ctx, user, auditChangeProposed, cs.GetId(), actor)
+	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		s.auditK8sIdentity(ctx, user, cs.GetId(), identity)
+	}
 	return connect.NewResponse(&apiv1.ProposeResponse{ChangeSetId: cs.GetId(), State: state, Revision: rev}), nil
 }
 

@@ -652,6 +652,10 @@ message Device {
   // Release 0.52 (questions 534, 535): the routes of Magrathea that overlap a local network of the device (the last
   // posture report; only the route and the path).
   repeated RouteOverlap route_overlaps = 35;
+  // Release 0.54 (plan 66 §4): a proxy of a Kubernetes Service: the effective identity of the caller (as
+  // K8sPublication.identity and identity_waits).
+  string k8s_identity = 37;
+  string k8s_identity_waits = 38;
 }
 
 message ListDevicesRequest {
