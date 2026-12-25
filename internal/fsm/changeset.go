@@ -13,6 +13,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -41,6 +42,8 @@ type changeSet struct {
 	// The limits of release 0.28 (plan 35): the risk of a longer value than the layer above, and its warnings.
 	idleRisk     Risk
 	idleWarnings []string
+	// limits: the limits of the devices before the operations (plan 68, after the gate check/session-limit; else nil).
+	limits map[string]*statemodel.Idle
 	// The risk and the warnings of an operation that depend on the state before it (release 0.36:
 	// oidc.local_credentials, plan 32 §2.11).
 	extraRisk     Risk
@@ -184,6 +187,9 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if err := c.endExpiredPeers(ctx); err != nil {
 		return err
 	}
+	if err := c.limitsBefore(ctx); err != nil { // plan 68 §4.4
+		return err
+	}
 	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
 	var undo []*raftv1.Operation
 	reversible := true
@@ -207,6 +213,9 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 		return reject("the manifest needs the signatures of the voters: use ApplyChangeSet version 2")
 	}
 	if err := checkInvariants(ctx, a, net.id); err != nil {
+		return err
+	}
+	if err := c.limitsAfter(ctx, cs.GetOperations()); err != nil { // plan 68 §4.4: the floors, question 603
 		return err
 	}
 	if c.policyChanged {

@@ -91,8 +91,11 @@ func TestIdleLimits(t *testing.T) {
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: -1}), nil)), "-1 inherit")
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetIdleLimit{SubjectId: srv, IdleMs: 20 * day,
 		ConfirmMs: 10 * day}), nil)), "shorter than the idle limit")
+	// After the gate check/session-limit (plan 68) a group is a subject (TestSessionLimitGate: before it).
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetIdleLimit{SubjectId: "grp_x", IdleMs: -1, ConfirmMs: -1}), nil)),
-		"not a user, a profile or a device")
+		"no group")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetIdleLimit{SubjectId: "x_1", IdleMs: -1, ConfirmMs: -1}), nil)),
+		"not a user, a group, a profile or a device")
 
 	// The risk (question 239): longer than the layer above is high (the network: critical), with a warning.
 	if rv := n.preview(ops(&raftv1.SetIdleLimit{SubjectId: n.owner.user, IdleMs: 90 * day, ConfirmMs: -1})); rv.Risk != RiskHigh ||
@@ -115,16 +118,17 @@ func TestIdleLimits(t *testing.T) {
 		t.Errorf("the new network defaults: %+v", d)
 	}
 
-	// The login of the owner (command 49, a credential node) confirms the device; another user can not.
+	// The login of the owner (command 49, a credential node) confirms the device; another user can not
+	// (TestSessionLimitConfirmTime: a time after the time of the state, plan 68 §4.3).
 	login := func(user string, at int64) []byte {
 		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,
 			&raftv1.ConfirmDeviceLogin{DeviceId: n.owner.device, UserId: user, TimeMs: at})
 	}
 	wantReject(t, n.apply(login("usr_nobody", n.now)), "does not own")
-	mustApply(t, n.apply(login(n.owner.user, n.now+day)))
+	mustApply(t, n.apply(login(n.owner.user, n.now)))
 	var confirmed int64
 	if err := n.db.QueryRow(`SELECT confirmed_ms FROM devices WHERE id = ?`, n.owner.device).Scan(&confirmed); err != nil ||
-		confirmed != n.now+day {
+		confirmed != n.now {
 		t.Errorf("the confirmation of the login: %d %v", confirmed, err)
 	}
 	if d := n.idle(n.owner.device); d.ConfirmDueMs != max(confirmed, start)+90*day {

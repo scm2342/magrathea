@@ -23,9 +23,19 @@ import (
 // featureIdle is the feature of the limits: the gate of operation 74 starts them (networks.idle_start_ms).
 var featureIdle = featureOp(74)
 
-// idleValue checks a value of a limit: -1 inherit (only under the network), 0 off, else at least the minimum; with max
+// featureSessionLimit is the gate of the network access limit (plan 68, ADR-0099): the confirmation limit of a user
+// device from 1 hour, also shorter than the idle limit; the group layer (the subject grp_ of SetIdleLimit); the floor
+// of the transition; the confirmation time min(login, state time); the refusal of question 603.
+const featureSessionLimit = statemodel.FeatureSessionLimit
+
+// sessionLimit reports whether the rules of the network access limit apply (all server nodes have release 0.55).
+func sessionLimit(ctx context.Context, a *apply) (bool, error) {
+	return gateOpen(ctx, a, featureSessionLimit)
+}
+
+// idleValue checks a value of a limit: -1 inherit (only under the network), 0 off, else at least least; with max
 // (the gate check/fixes-0.30, S-33) at most IdleMaximum (a longer value overflows time.Duration).
-func idleValue(what string, ms int64, inherit, capped bool) error {
+func idleValue(what string, ms int64, inherit, capped bool, least time.Duration) error {
 	switch {
 	case ms == -1 && inherit, ms == 0:
 		return nil
@@ -33,11 +43,20 @@ func idleValue(what string, ms int64, inherit, capped bool) error {
 		return reject("%s: %d ms (-1 inherit, 0 off, or a duration)", what, ms)
 	case capped && ms > statemodel.IdleMaximum.Milliseconds():
 		return reject("%s: %d ms is longer than the maximum of %s (0: off)", what, ms, statemodel.Days(statemodel.IdleMaximum))
-	case time.Duration(ms)*time.Millisecond < statemodel.IdleMinimum:
+	case time.Duration(ms)*time.Millisecond < least:
 		return reject("%s: %s is shorter than the minimum of %s", what, time.Duration(ms)*time.Millisecond,
-			statemodel.Days(statemodel.IdleMinimum))
+			limitText(least))
 	}
 	return nil
+}
+
+// confirmLeast is the minimum of a confirmation limit: after the gate of the session limit, 1 hour for a layer of user
+// devices (question 591); else IdleMinimum.
+func confirmLeast(session, userLayer bool) time.Duration {
+	if session && userLayer {
+		return statemodel.ConfirmMinimumUser
+	}
+	return statemodel.IdleMinimum
 }
 
 // longer reports whether the value v (-1 inherit, 0 off) gives a longer limit than the value parent of the layer
@@ -57,23 +76,31 @@ func (c *changeSet) setNetworkIdle(ctx context.Context, o *raftv1.SetNetworkIdle
 	if err := c.require(rolesAdmin, "SetNetworkIdle"); err != nil {
 		return err
 	}
+	session, err := sessionLimit(ctx, c.apply)
+	if err != nil {
+		return err
+	}
 	vals := []struct {
-		what string
-		ms   int64
-	}{{"the idle limit of the user devices", o.GetIdleUserMs()}, {"the idle limit of the service devices",
-		o.GetIdleServiceMs()}, {"the confirmation limit of the user devices", o.GetConfirmUserMs()},
-		{"the confirmation limit of the service devices", o.GetConfirmServiceMs()}}
+		what  string
+		ms    int64
+		least time.Duration
+	}{{"the idle limit of the user devices", o.GetIdleUserMs(), statemodel.IdleMinimum},
+		{"the idle limit of the service devices", o.GetIdleServiceMs(), statemodel.IdleMinimum},
+		{"the confirmation limit of the user devices", o.GetConfirmUserMs(), confirmLeast(session, true)},
+		{"the confirmation limit of the service devices", o.GetConfirmServiceMs(), statemodel.IdleMinimum}}
 	capped, err := fixes030(ctx, c.apply)
 	if err != nil {
 		return err
 	}
 	for _, v := range vals {
-		if err := idleValue("SetNetworkIdle: "+v.what, v.ms, false, capped); err != nil {
+		if err := idleValue("SetNetworkIdle: "+v.what, v.ms, false, capped, v.least); err != nil {
 			return err
 		}
 	}
-	if err := confirmNotShorter("SetNetworkIdle: the user devices", o.GetIdleUserMs(), o.GetConfirmUserMs()); err != nil {
-		return err
+	if !session { // plan 68 §4.1: after the gate, the confirmation limit of user devices can be shorter
+		if err := confirmNotShorter("SetNetworkIdle: the user devices", o.GetIdleUserMs(), o.GetConfirmUserMs()); err != nil {
+			return err
+		}
 	}
 	if err := confirmNotShorter("SetNetworkIdle: the service devices", o.GetIdleServiceMs(), o.GetConfirmServiceMs()); err != nil {
 		return err
@@ -107,11 +134,24 @@ func days(ms int64) string {
 	if ms < 0 {
 		return "inherit"
 	}
-	return statemodel.Days(time.Duration(ms) * time.Millisecond)
+	return limitText(time.Duration(ms) * time.Millisecond)
 }
 
-// setIdleLimit sets the limits of a user, a profile or a device (operation 75): longer than the layer above, or off
-// under a duration, is high; else low.
+// limitText formats a limit: "30 days", "8 hours", "off".
+func limitText(d time.Duration) string {
+	switch {
+	case d > 0 && d%(24*time.Hour) != 0 && d%time.Hour == 0:
+		if d == time.Hour {
+			return "1 hour"
+		}
+		return fmt.Sprintf("%d hours", d/time.Hour)
+	}
+	return statemodel.Days(d)
+}
+
+// setIdleLimit sets the limits of a user, a profile, a device or (after the gate of the session limit) a group
+// (operation 75): longer than the layer above, or off under a duration, is high; else low. The layer above of a user
+// and of a user device includes the group layer (plan 68 §4.1); the layer above of a group is the network.
 func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) error {
 	if err := c.require(rolesAdmin, "SetIdleLimit"); err != nil {
 		return err
@@ -120,27 +160,48 @@ func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) er
 	if err != nil {
 		return err
 	}
-	for _, v := range []struct {
-		what string
-		ms   int64
-	}{{"the idle limit", o.GetIdleMs()}, {"the confirmation limit", o.GetConfirmMs()}} {
-		if err := idleValue("SetIdleLimit: "+v.what, v.ms, true, capped); err != nil {
-			return err
-		}
-	}
-	if err := confirmNotShorter("SetIdleLimit", o.GetIdleMs(), o.GetConfirmMs()); err != nil {
+	session, err := sessionLimit(ctx, c.apply)
+	if err != nil {
 		return err
 	}
 	id := o.GetSubjectId()
+	// A layer of user devices: a user, a group, or a device with an owner user.
+	userLayer := strings.HasPrefix(id, "usr_") || strings.HasPrefix(id, "grp_")
+	if strings.HasPrefix(id, "dev_") {
+		if userLayer, err = c.exists(ctx, `SELECT 1 FROM devices WHERE id = ? AND owner_user_id IS NOT NULL`, id); err != nil {
+			return err
+		}
+	}
+	for _, v := range []struct {
+		what  string
+		ms    int64
+		least time.Duration
+	}{{"the idle limit", o.GetIdleMs(), statemodel.IdleMinimum},
+		{"the confirmation limit", o.GetConfirmMs(), confirmLeast(session, userLayer)}} {
+		if err := idleValue("SetIdleLimit: "+v.what, v.ms, true, capped, v.least); err != nil {
+			return err
+		}
+	}
+	if !session || !userLayer {
+		if err := confirmNotShorter("SetIdleLimit", o.GetIdleMs(), o.GetConfirmMs()); err != nil {
+			return err
+		}
+	}
 	var table, name string
 	// The values of the layer above (the effective values for a device).
 	var parentIdle, parentConfirm int64
+	var owner sql.NullString // the owner user of a device
 	switch {
 	case strings.HasPrefix(id, "usr_"):
 		table = "users"
-		err = c.tx.QueryRowContext(ctx, `SELECT u.login, n.idle_user_ms, n.confirm_user_ms FROM users u
+		err = c.tx.QueryRowContext(ctx, `SELECT u.login, n.idle_user_ms, n.confirm_user_ms, u.id FROM users u
 			JOIN networks n ON n.id = u.network_id WHERE u.id = ? AND u.network_id = ?`, id, c.net.id).
-			Scan(&name, &parentIdle, &parentConfirm)
+			Scan(&name, &parentIdle, &parentConfirm, &owner)
+	case strings.HasPrefix(id, "grp_") && session:
+		table = "groups"
+		err = c.tx.QueryRowContext(ctx, `SELECT 'group:' || g.name, n.idle_user_ms, n.confirm_user_ms FROM groups g
+			JOIN networks n ON n.id = g.network_id WHERE g.id = ? AND g.network_id = ? AND g.deleted_ms IS NULL`, id,
+			c.net.id).Scan(&name, &parentIdle, &parentConfirm)
 	case strings.HasPrefix(id, "prf_"):
 		table = "profiles"
 		err = c.tx.QueryRowContext(ctx, `SELECT p.name, n.idle_service_ms, n.confirm_service_ms FROM profiles p
@@ -152,10 +213,12 @@ func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) er
 				CASE WHEN d.owner_user_id IS NOT NULL THEN coalesce(u.idle_ms, n.idle_user_ms)
 					ELSE coalesce(p.idle_ms, n.idle_service_ms) END,
 				CASE WHEN d.owner_user_id IS NOT NULL THEN coalesce(u.confirm_ms, n.confirm_user_ms)
-					ELSE coalesce(p.confirm_ms, n.confirm_service_ms) END
+					ELSE coalesce(p.confirm_ms, n.confirm_service_ms) END, d.owner_user_id
 			FROM devices d JOIN networks n ON n.id = d.network_id
 			LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
-			WHERE d.id = ? AND d.network_id = ?`, id, c.net.id).Scan(&name, &parentIdle, &parentConfirm)
+			WHERE d.id = ? AND d.network_id = ?`, id, c.net.id).Scan(&name, &parentIdle, &parentConfirm, &owner)
+	case session:
+		return reject("SetIdleLimit: %q is not a user, a group, a profile or a device", id)
 	default:
 		return reject("SetIdleLimit: %q is not a user, a profile or a device", id)
 	}
@@ -164,6 +227,26 @@ func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) er
 	}
 	if err != nil {
 		return err
+	}
+	// After the gate: the group layer is between the user and the network (a user value of a device wins over it).
+	if session && owner.Valid {
+		gIdle, gConfirm, err := statemodel.UserGroupLimits(ctx, c.tx, owner.String)
+		if err != nil {
+			return err
+		}
+		var userIdle, userConfirm sql.NullInt64
+		if table == "devices" {
+			if err := c.tx.QueryRowContext(ctx, `SELECT idle_ms, confirm_ms FROM users WHERE id = ?`, owner.String).
+				Scan(&userIdle, &userConfirm); err != nil {
+				return err
+			}
+		}
+		if gIdle.Valid && !userIdle.Valid {
+			parentIdle = gIdle.Ms
+		}
+		if gConfirm.Valid && !userConfirm.Valid {
+			parentConfirm = gConfirm.Ms
+		}
 	}
 	for _, l := range []struct {
 		what      string
@@ -175,6 +258,11 @@ func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) er
 				"(above: %s)", l.what, name, days(l.v), days(l.parent)))
 		}
 	}
+	if table == "groups" {
+		if err := c.groupLimitReview(ctx, id, name); err != nil {
+			return err
+		}
+	}
 	null := func(ms int64) any {
 		if ms < 0 {
 			return nil // inherit
@@ -183,6 +271,46 @@ func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) er
 	}
 	return c.exec(ctx, `UPDATE `+table+` SET idle_ms = ?, confirm_ms = ? WHERE id = ?`, null(o.GetIdleMs()),
 		null(o.GetConfirmMs()), id)
+}
+
+// groupLimitReview is the review of a value of a group (plan 68 §4.1, USE-15): a group without users gives no value
+// (a device as a member does not count); the users and the devices with an own value keep it.
+func (c *changeSet) groupLimitReview(ctx context.Context, groupID, name string) error {
+	users, err := column(ctx, c.tx, `SELECT u.login FROM user_groups ug JOIN users u ON u.id = ug.user_id
+		WHERE ug.group_id = ? AND u.deleted_ms IS NULL ORDER BY u.login`, groupID)
+	if err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%s has no users: its limits apply only to the devices "+
+			"of its users (a device as a member gets no value)", name))
+		return nil
+	}
+	c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%s: the limits apply to the devices of %d users: %s", name,
+		len(users), nameList(users)))
+	own, err := column(ctx, c.tx, `SELECT x FROM (
+			SELECT u.login || ' (user)' AS x FROM user_groups ug JOIN users u ON u.id = ug.user_id
+			WHERE ug.group_id = ?1 AND u.deleted_ms IS NULL AND (u.idle_ms IS NOT NULL OR u.confirm_ms IS NOT NULL)
+			UNION ALL
+			SELECT d.name || ' (device)' FROM user_groups ug JOIN devices d ON d.owner_user_id = ug.user_id
+			WHERE ug.group_id = ?1 AND d.state <> 'revoked' AND (d.idle_ms IS NOT NULL OR d.confirm_ms IS NOT NULL))
+		ORDER BY x`, groupID)
+	if err != nil {
+		return err
+	}
+	if len(own) > 0 {
+		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%s: these users and devices keep their own values: %s",
+			name, nameList(own)))
+	}
+	return nil
+}
+
+// nameList gives at most 10 names and the count of the others.
+func nameList(names []string) string {
+	if len(names) <= 10 {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:10], ", "), len(names)-10)
 }
 
 // confirmDevice: an admin or an approver confirms a service device (operation 76; medium).
@@ -205,6 +333,13 @@ func (c *changeSet) confirmDevice(ctx context.Context, o *raftv1.ConfirmDevice) 
 	}
 	if state != "active" {
 		return reject("ConfirmDevice: %s is %s, not active", name, state)
+	}
+	if session, err := sessionLimit(ctx, c.apply); err != nil {
+		return err
+	} else if session { // question 602: the next confirmation clears the floor of the transition
+		if err := c.exec(ctx, `UPDATE devices SET confirm_floor_ms = 0 WHERE id = ?`, o.GetDeviceId()); err != nil {
+			return err
+		}
 	}
 	return c.exec(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, ?) WHERE id = ?`, c.now, o.GetDeviceId())
 }
@@ -241,8 +376,18 @@ func applyConfirmDeviceLogin(ctx context.Context, a *apply) error {
 	if state != "active" {
 		return reject("ConfirmDeviceLogin: the device %s is %s, not active", r.GetDeviceId(), state)
 	}
-	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, ?) WHERE id = ?`, r.GetTimeMs(),
-		r.GetDeviceId())
+	session, err := sessionLimit(ctx, a)
+	if err != nil {
+		return err
+	}
+	if !session {
+		_, err = a.tx.ExecContext(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, ?) WHERE id = ?`,
+			r.GetTimeMs(), r.GetDeviceId())
+		return err
+	}
+	// Question 602: the confirmation clears the floor of the transition.
+	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, ?), confirm_floor_ms = 0
+		WHERE id = ?`, r.GetTimeMs(), r.GetDeviceId())
 	return err
 }
 

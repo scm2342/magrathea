@@ -187,7 +187,7 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetNetworkIdle{SetNetworkIdle: old}})
 	case *raftv1.Operation_SetIdleLimit:
 		id := o.SetIdleLimit.GetSubjectId()
-		table := map[string]string{"usr_": "users", "prf_": "profiles", "dev_": "devices"}[strings.SplitN(id, "_", 2)[0]+"_"]
+		table := map[string]string{"usr_": "users", "prf_": "profiles", "dev_": "devices", "grp_": "groups"}[strings.SplitN(id, "_", 2)[0]+"_"]
 		if table == "" {
 			return nil, false, nil // the operation rejects it
 		}
