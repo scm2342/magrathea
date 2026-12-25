@@ -198,6 +198,41 @@ func TestSessionLimitFloor(t *testing.T) {
 	}
 }
 
+// TestSessionLimitConfirmTime (plan 68 §4.3, SEC-05, question 605): the confirmation time is at most the time of the
+// state plus the tolerance of the seal; the first login on the device is kept.
+func TestSessionLimitConfirmTime(t *testing.T) {
+	n := sessionNet(t)
+	login := func(at int64) {
+		t.Helper()
+		mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,
+			&raftv1.ConfirmDeviceLogin{DeviceId: n.owner.device, UserId: n.owner.user, TimeMs: at})))
+	}
+	times := func() (confirmed, first int64) {
+		t.Helper()
+		if err := n.db.QueryRow(`SELECT confirmed_ms, login_confirmed_ms FROM devices WHERE id = ?`, n.owner.device).
+			Scan(&confirmed, &first); err != nil {
+			t.Fatal(err)
+		}
+		return confirmed, first
+	}
+	if _, first := times(); first != 0 {
+		t.Fatalf("no login yet: %d", first)
+	}
+	hwm, err := StateTime(ctx, n.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login(n.now + day) // a credential node with a clock one day ahead
+	confirmed, first := times()
+	if confirmed > hwm+timeToleranceMs+100 || confirmed < hwm || first != confirmed {
+		t.Errorf("a clock ahead: confirmed %d, first %d, the time of the state %d", confirmed, first, hwm)
+	}
+	login(n.now)
+	if _, again := times(); again != first {
+		t.Errorf("the first login changed: %d %d", again, first)
+	}
+}
+
 // TestSessionLimitCredentials (question 603): a change set that gives a short limit to a user without credentials is
 // refused, with the names; an own value of the user or of the device, or credentials, permit it.
 func TestSessionLimitCredentials(t *testing.T) {
@@ -233,6 +268,11 @@ func TestSessionLimitReview(t *testing.T) {
 		if !warned(rv, want) {
 			t.Errorf("no %q in %v", want, rv.Warnings)
 		}
+	}
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,
+		&raftv1.ConfirmDeviceLogin{DeviceId: n.owner.device, UserId: n.owner.user, TimeMs: n.now})))
+	if rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour})); warned(rv, "never had a login") {
+		t.Errorf("after a login: %v", rv.Warnings)
 	}
 	// A longer limit is not a short one: no texts.
 	if rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 90 * day})); warned(rv, "quorum") {

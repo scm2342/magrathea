@@ -385,9 +385,18 @@ func applyConfirmDeviceLogin(ctx context.Context, a *apply) error {
 			r.GetTimeMs(), r.GetDeviceId())
 		return err
 	}
-	// Question 602: the confirmation clears the floor of the transition.
-	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, ?), confirm_floor_ms = 0
-		WHERE id = ?`, r.GetTimeMs(), r.GetDeviceId())
+	// Plan 68 §4.3 (SEC-05): the confirmation time is not after the time of the state machine, so a credential node
+	// with a clock ahead can not make a network access longer. As S-195: the time of the state (a majority of the
+	// nodes, S-177), or the seal minus the tolerance when the time of the state is older (a quiet cluster); the
+	// tolerance of the seal is the accepted error, and the leader refuses a seal further ahead (SealAhead). The time of
+	// the first confirmation by a login on the device (question 605); the confirmation clears the floor (602).
+	at := r.GetTimeMs()
+	if a.sealed {
+		at = min(at, max(a.hwm, a.env.GetSubmittedMs()-timeToleranceMs))
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, ?1), confirm_floor_ms = 0,
+		login_confirmed_ms = CASE WHEN login_confirmed_ms = 0 THEN ?1 ELSE login_confirmed_ms END WHERE id = ?2`, at,
+		r.GetDeviceId())
 	return err
 }
 
