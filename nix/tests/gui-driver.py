@@ -264,7 +264,7 @@ try:
 
     step("release 0.16: the daily admin pages (DNS, routes, exit nodes, profiles and tokens, users, settings)")
     create("DNS", "Add a record", {"name": "wiki", "value": "10.87.0.99"}, {"type": "A"})
-    apply_review("DNS record wiki A 10.87.0.99: applied, revision")
+    apply_review("Add the DNS record wiki A 10.87.0.99 (TTL 300 s): applied, revision")
     text_present("wiki")
     create("Routes", "Add a route", {"name": "office", "cidrs": "192.168.2.0/24"})
     apply_review("Add the route office: applied, revision")
@@ -274,7 +274,7 @@ try:
     apply_review("Add the profile servers: applied, revision")
     create("Profiles and tokens", "Make a join token", {"target": "servers", "uses": "2", "valid": "2d"},
            {"kind": "profile", "mode": "holding"})
-    apply_review("A join token for the profile servers, 2 uses, valid 2d")
+    apply_review("A join token for the profile servers, 2 uses, valid 2 days")
     text_present("Download the join file")
     create("Users", "Add a user", {"login": "carol", "name": "Carol"}, checks=("role-viewer",))
     apply_review("Add the user carol: applied, revision")
@@ -312,7 +312,7 @@ try:
     d.find_element(By.CSS_SELECTOR, "form[action$='/advanced/features'] button[type='submit']").click()
     apply_review("Device features: quota 80 %, grace period 10d: applied, revision")
     d.find_element(By.LINK_TEXT, "Changes").click()
-    text_present("The hash chain is complete.")
+    text_present("the history is complete.")
     d.find_element(By.XPATH, "//h2[normalize-space()='Revisions']/following::table[1]//summary").click()
     text_present("Roll back")
 
