@@ -87,9 +87,9 @@ func TestProposeAreaA(t *testing.T) {
 		{"propose_device_presence", map[string]any{"on": false}, []string{`"set_presence":{}`}},
 		{"propose_device_settings", map[string]any{"restricted": "14d", "restricted_for_users": "on"},
 			[]string{`"restricted_ms":"1209600000"`, `"restricted_for_users":true`}},
-		{"propose_user_create", map[string]any{"login": "bob", "name": "Bob"},
+		{"propose_user_create", map[string]any{"user": "bob", "name": "Bob"},
 			[]string{`"create_user"`, `"login":"bob"`, `"display_name":"Bob"`, `"id":"usr_1"`}},
-		{"propose_user_create", map[string]any{"login": "carol"}, []string{`"login":"carol"`, `"display_name":"carol"`}},
+		{"propose_user_create", map[string]any{"user": "carol"}, []string{`"login":"carol"`, `"display_name":"carol"`}},
 		{"propose_user_disable", map[string]any{"user": "alice"}, []string{`"user_id":"usr_alice"`, `"state":"disabled"`}},
 		{"propose_user_enable", map[string]any{"user": "alice"}, []string{`"user_id":"usr_alice"`, `"state":"active"`}},
 		{"propose_user_remove", map[string]any{"user": "alice"}, []string{`"remove_user"`, `"user_id":"usr_alice"`}},
@@ -125,7 +125,7 @@ func TestProposeAreaA(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{"propose_user_create", map[string]any{"login": "eve", "roles": []string{"owner"}}, ""},
+		{"propose_user_create", map[string]any{"user": "eve", "roles": []string{"owner"}}, ""},
 		{"propose_device_idle", map[string]any{"device": "db"}, "idle or confirm"},
 		{"propose_device_settings", map[string]any{"restricted_for_users": "maybe"}, "on or off"},
 		{"propose_idle_defaults", map[string]any{"user_devices": "inherit"}, ""},

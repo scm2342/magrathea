@@ -96,7 +96,7 @@ func addAreaC(s *mcp.Server, t *tools) {
 }
 
 type ChangeSetInput struct {
-	ChangeSet string `json:"change_set" jsonschema:"the ID of the change set (chg_...)"`
+	ChangeSet string `json:"change_set_id" jsonschema:"the ID of the change set (chg_...)"`
 }
 
 // ChangeSetDetail is the result of get_change_set.
@@ -104,6 +104,7 @@ type ChangeSetDetail struct {
 	ID            string   `json:"id"`
 	State         string   `json:"state"`
 	Author        string   `json:"author_user_id,omitempty"`
+	AuthorLogin   string   `json:"author,omitempty"` // plan 67 B10 (MCP-10): the login, as list_revisions
 	Proposer      string   `json:"proposer_id,omitempty"`
 	Origin        string   `json:"origin,omitempty"` // not verified
 	BaseRevision  uint64   `json:"base_revision"`
@@ -126,7 +127,7 @@ func (t *tools) getChangeSet(ctx context.Context, in ChangeSetInput) (ChangeSetD
 	cs := d.CS
 	names := t.b.Names(ctx)
 	out := ChangeSetDetail{ID: cs.GetId(), State: strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")),
-		Author: cs.GetAuthorUserId(), Proposer: cs.GetProposerId(), Origin: textsafe.Clean(cs.GetOrigin()),
+		Author: cs.GetAuthorUserId(), AuthorLogin: names[cs.GetAuthorUserId()], Proposer: cs.GetProposerId(), Origin: textsafe.Clean(cs.GetOrigin()),
 		BaseRevision: cs.GetBaseRevision(), Created: timeText(cs.GetCreatedMs()), Expires: timeText(cs.GetExpiresMs()),
 		Risk: admin.RiskName(g.GetEffects()), Review: admin.ReviewLines(g.GetEffects()), Operations: []string{},
 		Approvals: []string{}, DocumentTypes: cs.GetDocumentTypes()}

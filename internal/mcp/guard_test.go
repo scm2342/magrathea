@@ -62,7 +62,7 @@ func TestGuardRails(t *testing.T) {
 	for _, c := range []struct {
 		tool string
 		args map[string]any
-	}{{"propose_change_rebase", map[string]any{"change_set": "chg_R"}}, {"propose_change_rollback", map[string]any{"revision": 6}}} {
+	}{{"propose_change_rebase", map[string]any{"change_set_id": "chg_R"}}, {"propose_change_rollback", map[string]any{"revision": 6}}} {
 		out, isErr := cs.call(t, c.tool, c.args)
 		if !isErr || !strings.Contains(out, "guard rail") || len(f.proposed) != 0 {
 			t.Errorf("%s: %s (proposed %v)", c.tool, out, f.proposed)
@@ -83,7 +83,7 @@ func TestS285DebugGrantAndSecret(t *testing.T) {
 		t.Errorf("the next version through MCP: %v", g)
 	}
 	f.proposed = nil
-	if out, isErr := cs.call(t, "propose_change_rebase", map[string]any{"change_set": "chg_I"}); !isErr ||
+	if out, isErr := cs.call(t, "propose_change_rebase", map[string]any{"change_set_id": "chg_I"}); !isErr ||
 		!strings.Contains(out, "guard rail") || f.proposed != nil {
 		t.Errorf("a rebase with a sealed client secret: %s", out)
 	}

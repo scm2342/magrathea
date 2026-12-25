@@ -230,8 +230,8 @@ in
 
         with subtest("plan 55: more proposals; a role and a rollback of a guard rail are refused"):
             # One proposal at a time: a proposal is on the revision of its base, and an approval makes the others old.
-            answers = mcp([["propose_user_create", {"login": "dave"}],
-                           ["propose_user_create", {"login": "eve", "roles": ["owner"]}]])
+            answers = mcp([["propose_user_create", {"user": "dave"}],
+                           ["propose_user_create", {"user": "eve", "roles": ["owner"]}]])
             text, err = result(answers[0])
             assert not err, text
             rc, out = approve_human(json.loads(text)["change_set_id"])

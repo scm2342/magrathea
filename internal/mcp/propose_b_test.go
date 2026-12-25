@@ -149,9 +149,9 @@ func TestAreaBIdp(t *testing.T) {
 		{"propose_idp_scim_hold", map[string]any{"idp": "corp", "decision": "maybe"}, ""},
 		{"propose_idp_local_credentials", map[string]any{"mode": "refused"}, `"setOidcLocalCredentials":{"mode":"refused"}`},
 		{"propose_idp_local_credentials", map[string]any{"mode": "sometimes"}, ""},
-		{"propose_idp_membership", map[string]any{"login": "bob", "group": "admins", "decision": "approve"},
+		{"propose_idp_membership", map[string]any{"user": "bob", "group": "admins", "decision": "approve"},
 			`"decideRuleMembership":{"userId":"usr_bob","groupId":"grp_admins","approve":true}`},
-		{"propose_idp_membership", map[string]any{"login": "bob", "group": "admins", "decision": "yes"}, ""},
+		{"propose_idp_membership", map[string]any{"user": "bob", "group": "admins", "decision": "yes"}, ""},
 	})
 	out, isErr = cs.call(t, "get_idp_descriptor", map[string]any{"idp": "corp", "valid": "30d"})
 	if isErr || !strings.Contains(out, "MGJ1:") || f.valid != 30*24*time.Hour {

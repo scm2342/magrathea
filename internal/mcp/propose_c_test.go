@@ -122,7 +122,7 @@ func TestAreaCTools(t *testing.T) {
 			return f.proposed[0].GetSetAuditRetention().GetRetentionMs() == 400*24*3600_000
 		}},
 		"propose_webhook_remove": {map[string]any{}, func() bool { return f.proposed[0].GetSetWebhook().GetRemove() }},
-		"propose_change_rebase": {map[string]any{"change_set": "chg_C"}, func() bool {
+		"propose_change_rebase": {map[string]any{"change_set_id": "chg_C"}, func() bool {
 			return f.proposed[0].GetRenameDevice().GetName() == "db2" && f.origin == "mcp: test client"
 		}},
 		"propose_change_rollback": {map[string]any{"revision": 5}, func() bool {
@@ -202,7 +202,7 @@ func TestAreaCTools(t *testing.T) {
 	}
 	for name, args := range map[string]map[string]any{
 		"propose_rollout_continue": {},                             // the fake rollout is not halted
-		"propose_change_rebase":    {"change_set": "chg_D"},        // a document: plan and propose it again
+		"propose_change_rebase":    {"change_set_id": "chg_D"},     // a document: plan and propose it again
 		"propose_audit_retention":  {"days": 10},                   // at least 30 days
 		"propose_unmanaged_add":    {"name": "x", "user": "alice"}, // no public key
 		"propose_document_put":     {"title": "T"},                 // a new document of the type terms needs its text
@@ -272,7 +272,7 @@ func TestAreaCReads(t *testing.T) {
 		args  map[string]any
 		parts []string
 	}{
-		"get_change_set": {map[string]any{"change_set": "chg_C"}, []string{`"state":"conflict"`, `"base_revision":9`,
+		"get_change_set": {map[string]any{"change_set_id": "chg_C"}, []string{`"state":"conflict"`, `"base_revision":9`,
 			`"author_user_id":"usr_alice"`, `"approvals":["usr_bob"]`, `"risk":"low"`, `rename`, `db2`}},
 		"list_proposers": {map[string]any{}, []string{`"name":"ci"`, `"types":["dns"]`, `"created_by":"alice"`,
 			`"state":"active"`}},

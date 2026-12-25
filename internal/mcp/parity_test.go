@@ -224,7 +224,7 @@ func (f *fake) Revision(_ context.Context, n uint64) (*apiv1.Revision, error) {
 			Url: "https://hook.example", SealedSecret: secret}}}}}, f.auth()
 }
 func (f *fake) Names(context.Context) admin.Names {
-	return admin.Names{"dev_01ARZ3NDEKTSV4RRFFQ69G5FAV": "db"}
+	return admin.Names{"dev_01ARZ3NDEKTSV4RRFFQ69G5FAV": "db", "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV": "alice"}
 }
 func (f *fake) OwnDocuments(context.Context) ([]*apiv1.WaitingDocument, error) {
 	return []*apiv1.WaitingDocument{{DocumentId: "doc_1", Title: "Terms", DeadlineMs: now.UnixMilli()}}, f.auth()

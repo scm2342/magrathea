@@ -1017,14 +1017,15 @@ func revision(r *apiv1.Revision) Revision {
 }
 
 type Proposal struct {
-	ID         string   `json:"id"`
-	Author     string   `json:"author_user_id"`
-	Proposer   string   `json:"proposer_id,omitempty"` // S-231: the author of a document of a CI job (plan 43)
-	Risk       string   `json:"risk"`
-	Review     []string `json:"review"` // calculated by Magrathea
-	Operations int      `json:"operations"`
-	Expires    string   `json:"expires"`
-	Approvals  []string `json:"approvals"` // user IDs
+	ID          string   `json:"id"`
+	Author      string   `json:"author_user_id"`
+	AuthorLogin string   `json:"author,omitempty"`      // plan 67 B10 (MCP-10): the login, as list_revisions
+	Proposer    string   `json:"proposer_id,omitempty"` // S-231: the author of a document of a CI job (plan 43)
+	Risk        string   `json:"risk"`
+	Review      []string `json:"review"` // calculated by Magrathea
+	Operations  int      `json:"operations"`
+	Expires     string   `json:"expires"`
+	Approvals   []string `json:"approvals"` // user IDs
 }
 
 type ProposalList struct {
@@ -1037,11 +1038,13 @@ func (t *tools) proposals(ctx context.Context, _ none) (ProposalList, error) {
 		return ProposalList{}, err
 	}
 	out := ProposalList{Proposals: []Proposal{}}
+	names := t.b.Names(ctx)
 	for _, g := range cs {
 		d := admin.Decode(g)
-		p := Proposal{ID: d.CS.GetId(), Author: d.CS.GetAuthorUserId(), Proposer: d.CS.GetProposerId(),
-			Risk:   admin.RiskName(g.GetEffects()),
-			Review: admin.ReviewLines(g.GetEffects()), Operations: len(d.CS.GetOperations()),
+		p := Proposal{ID: d.CS.GetId(), Author: d.CS.GetAuthorUserId(), AuthorLogin: names[d.CS.GetAuthorUserId()],
+			Proposer: d.CS.GetProposerId(),
+			Risk:     admin.RiskName(g.GetEffects()),
+			Review:   admin.ReviewLines(g.GetEffects()), Operations: len(d.CS.GetOperations()),
 			Expires: timeText(d.CS.GetExpiresMs()), Approvals: []string{}}
 		for _, ap := range d.Approvals {
 			p.Approvals = append(p.Approvals, ap.GetUserId())

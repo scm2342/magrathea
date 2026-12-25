@@ -231,7 +231,7 @@ func (t *tools) proposeLocalCredentials(_ context.Context, in LocalCredentialsIn
 }
 
 type IdpMembershipInput struct {
-	Login    string `json:"login" jsonschema:"the login of the user"`
+	Login    string `json:"user" jsonschema:"the login of the user"`
 	Group    string `json:"group" jsonschema:"the name of the group"`
 	Decision string `json:"decision" jsonschema:"approve or reject"`
 }

@@ -288,7 +288,7 @@ func (t *tools) proposeDeviceSettings(ctx context.Context, in DeviceSettingsIn) 
 }
 
 type UserCreateIn struct {
-	Login string `json:"login" jsonschema:"the login of the new user (a DNS label)"`
+	Login string `json:"user" jsonschema:"the login of the new user (a DNS label)"`
 	Name  string `json:"name,omitempty" jsonschema:"the display name (default: the login)"`
 }
 

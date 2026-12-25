@@ -645,6 +645,26 @@ func TestProposalsProposer(t *testing.T) {
 	}
 }
 
+// TestMCPNames (plan 67 B10, MCP-10): the same name for the same value: the login of the author next to its ID, and
+// change_set_id and user as inputs.
+func TestMCPNames(t *testing.T) {
+	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_1", AuthorUserId: "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV"})
+	f := &fake{changes: []*apiv1.GetChangeSetResponse{{ChangeSet: &signv1.Signed{Body: body}}}}
+	out, err := (&tools{b: f}).proposals(context.Background(), none{})
+	if err != nil || len(out.Proposals) != 1 || out.Proposals[0].AuthorLogin != "alice" {
+		t.Fatalf("the proposals: %+v %v", out, err)
+	}
+	for _, c := range []struct {
+		in   any
+		name string
+	}{{ChangeSetInput{}, "change_set_id"}, {UserCreateIn{}, "user"}, {IdpMembershipInput{}, "user"}} {
+		b, _ := json.Marshal(c.in)
+		if !strings.Contains(string(b), `"`+c.name+`"`) {
+			t.Errorf("%T: %s, want %q", c.in, b, c.name)
+		}
+	}
+}
+
 // TestUntilText (plan 65 §5): a session without an end is "no end", not a time in the year 292277026.
 func TestUntilText(t *testing.T) {
 	if untilText(math.MaxInt64) != "no end" || untilText(0) != "" || untilText(1_800_000_000_000) != "2027-01-15T08:00:00Z" {
