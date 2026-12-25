@@ -126,9 +126,11 @@ type NotifyIcon struct {
 	mu       sync.Mutex
 	pending  *View
 	admin    bool
-	note     *Notification
-	menu     MenuItem // the menu of the last view (a command finds its action)
-	notePage string   // the page of the last balloon (a click opens it)
+	notes    []Notification // the notifications since the last wmNotify, in order
+	balloons balloons       // the open notifications (the thread of the window only)
+	balloon  *Notification  // the balloon that shows now (the thread of the window only)
+	menu     MenuItem       // the menu of the last view (a command finds its action)
+	notePage string         // the page of the last balloon (a click opens it)
 	view     View
 }
 
@@ -298,7 +300,7 @@ func (n *NotifyIcon) Show(v View, admin bool) error {
 // Notify shows the notification as a balloon of the icon; Close removes the balloon.
 func (n *NotifyIcon) Notify(note Notification) error {
 	n.mu.Lock()
-	n.note = &note
+	n.notes = append(n.notes, note) // a queue: a step can give several notifications (TRAY-03)
 	n.mu.Unlock()
 	return n.post(wmNotify)
 }
@@ -351,22 +353,32 @@ func (n *NotifyIcon) apply() {
 
 func (n *NotifyIcon) showNote() {
 	n.mu.Lock()
-	note := n.note
-	n.note = nil
-	if note != nil && !note.Close {
-		n.notePage = note.Page
-	}
+	notes := n.notes
+	n.notes = nil
 	n.mu.Unlock()
-	if note == nil {
-		return
+	for _, note := range notes {
+		n.balloons.add(note)
+	}
+	c := n.balloons.current()
+	if c == nil && n.balloon == nil || c != nil && n.balloon != nil && *c == *n.balloon {
+		return // no change: the balloon that shows stays
 	}
 	d := n.data(nifInfo)
-	if !note.Close { // an empty text removes the balloon
-		title, text, flags := balloon(*note)
+	page := ""
+	if c != nil { // else an empty text removes the balloon
+		title, text, flags := balloon(*c)
 		copy(d.InfoTitle[:], title)
 		copy(d.Info[:], text)
 		d.InfoFlags = flags
+		page = c.Page
+		shown := *c
+		n.balloon = &shown
+	} else {
+		n.balloon = nil
 	}
+	n.mu.Lock()
+	n.notePage = page
+	n.mu.Unlock()
 	_, _, _ = pShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&d)))
 }
 

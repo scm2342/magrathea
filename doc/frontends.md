@@ -564,7 +564,8 @@ On Windows, the icon is in the notification area of the taskbar:
 - When the tray has its own console window (a start through the autostart or from Explorer), it closes that window
   and writes its log into `%LOCALAPPDATA%\magrathea\tray.log`. In a terminal, the log goes to the terminal.
 - The notifications are messages of the icon (Windows 10 and 11 show them as notifications of the system); a click on
-  one opens its page.
+  one opens its page. The icon shows one message at a time: the most urgent open one. When its condition ends, the
+  next open message shows.
 - The item "Exit node" is not in the menu when the network offers no exit node (Windows has no exit node).
 - The preferences are in `%APPDATA%\magrathea\tray.json`. There is no NetworkManager profile.
 - The app mode of `-browser` finds a browser only through the `PATH`; usually the default browser opens.

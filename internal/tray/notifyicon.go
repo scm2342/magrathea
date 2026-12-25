@@ -102,3 +102,42 @@ func balloon(n Notification) (title, text []uint16, flags uint32) {
 
 // winTip returns the tooltip of the icon (tipText, at most 127 units).
 func winTip(v View) []uint16 { return fixedUTF16(tipText(v), tipChars) }
+
+// balloons are the open notifications of the tray of Windows. Windows shows one balloon of an icon at a time: the
+// most urgent open notification shows (the newest of the same urgency). A close removes only its own key, and then the
+// next open notification shows (plan 67 B16, TRAY-03).
+type balloons struct {
+	open []Notification // in the order of arrival
+}
+
+// add takes a notification or a close of a key.
+func (b *balloons) add(n Notification) {
+	for i := range b.open {
+		if b.open[i].Key == n.Key {
+			b.open = append(b.open[:i], b.open[i+1:]...)
+			break
+		}
+	}
+	if !n.Close {
+		b.open = append(b.open, n)
+	}
+}
+
+// current is the notification to show, or nil when no notification is open.
+func (b *balloons) current() *Notification {
+	var c *Notification
+	for i := range b.open {
+		if c == nil || b.open[i].Urgency >= c.Urgency {
+			c = &b.open[i]
+		}
+	}
+	return c
+}
+
+// shown is the key of current, or "".
+func (b *balloons) shown() string {
+	if c := b.current(); c != nil {
+		return c.Key
+	}
+	return ""
+}

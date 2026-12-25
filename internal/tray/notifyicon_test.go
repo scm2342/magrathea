@@ -85,3 +85,39 @@ func TestBalloon(t *testing.T) {
 		t.Fatalf("tip: %d", len(tip))
 	}
 }
+
+// TestBalloons (plan 67 B16, TRAY-03): Windows has one balloon. A close removes only the balloon of its own key, and
+// the most urgent open notification shows; a step with several notifications loses none.
+func TestBalloons(t *testing.T) {
+	var b balloons
+	shown := func(want string) {
+		t.Helper()
+		if got := b.shown(); got != want {
+			t.Fatalf("shown %q, want %q", got, want)
+		}
+	}
+	// One step: "connected again", then the close of another condition. The first stays.
+	b.add(Notification{Key: "connection", Title: "connected again"})
+	b.add(Notification{Key: "exit", Close: true})
+	shown("connection")
+	// Three at the start: the critical one shows; its close shows the next one.
+	b = balloons{}
+	b.add(Notification{Key: "bootstrap", Urgency: 1})
+	b.add(Notification{Key: "connection", Urgency: 2})
+	b.add(Notification{Key: "documents", Urgency: 1})
+	shown("connection")
+	b.add(Notification{Key: "connection", Close: true})
+	shown("documents") // the newest of the same urgency
+	b.add(Notification{Key: "documents", Close: true})
+	shown("bootstrap")
+	// A new text of an open key replaces it.
+	b.add(Notification{Key: "bootstrap", Urgency: 1, Body: "new"})
+	if n := b.current(); n == nil || n.Body != "new" {
+		t.Fatalf("current %+v", n)
+	}
+	b.add(Notification{Key: "bootstrap", Close: true})
+	shown("")
+	if b.current() != nil {
+		t.Fatal("a balloon after all closes")
+	}
+}
