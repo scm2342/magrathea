@@ -41,7 +41,7 @@ Conflicts between the frontends (the full table is in the report):
 | Disconnected by a user | the tray always says "by you" | the tray names the user, as the CLI and the GUI (B10) |
 | An expired certificate | "0 min" in the CLI | "expired" (B10) |
 | `State:` | the state directory and the device state in the CLI | `Directory:` for the directory (B10) |
-| The network fingerprint | 64 hex digits, and groups of 4 | groups of 4 everywhere (B10) |
+| The network fingerprint | 64 hex digits, and groups of 4 | groups of 4 where a person compares it (the confirmation of each join); the 64 digits where a person copies it into a flag (`admin node list`, `server init`; scripts and the VM tests read them); each input accepts both (B10, a default of the agent) |
 | The place of an approval | MCP says "CLI or TUI"; the guard says "the CLI, the TUI or the web GUI" | one text (B10) |
 | Times | the dashboard of the GUI in UTC, the other pages local | local time (B10); MCP stays UTC |
 | The confirmation | "Apply this change?", "Review", the verb, "…" | the verb with "…" (B10, B23) |

@@ -37,7 +37,9 @@ The confirmation shows the network, the domain, the **fingerprint**, and whether
   code or link: compare the fingerprint with your admin.
 
 Without an offline root, the line "Offline root: none" also tells you to compare the fingerprint. Type `y` to join.
-`magrathea-join -fingerprint <hex>` (or `magrathea join -fingerprint <hex>`) compares the fingerprint for you.
+The confirmation shows the fingerprint in groups of 4 hex digits; `magrathea admin node list` shows the same digits
+without spaces. `magrathea-join -fingerprint <hex>` (or `magrathea join -fingerprint <hex>`) compares the fingerprint
+for you; it accepts both forms.
 `magrathea up` without an argument has no such flag (its `-fingerprint` is for a join file without a question).
 
 For the login at the IdP, the command opens the browser of this computer in a graphical session. Else it shows a link

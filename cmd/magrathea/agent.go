@@ -209,7 +209,8 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			Log: slog.New(slog.NewTextHandler(stderr, nil))})
 		confirm := func(c agent.Confirmation) bool {
 			// S-54: the names come from the network; no control characters in the terminal.
-			fmt.Fprintf(stdout, "Network:      %s\nFingerprint:  %x\n", textsafe.Clean(c.NetworkName), c.Fingerprint)
+			fmt.Fprintf(stdout, "Network:      %s\nFingerprint:  %s\n", textsafe.Clean(c.NetworkName), // plan 67 B10: as the
+				onboard.Fingerprint(c.Fingerprint)) // guided join, in groups of 4 for the comparison
 			if c.Idp != "" {
 				fmt.Fprintf(stdout, "Login:        at the IdP %s (the enrollment with your account)\n", textsafe.Clean(c.Idp))
 			}
