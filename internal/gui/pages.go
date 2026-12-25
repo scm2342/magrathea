@@ -3,6 +3,8 @@ package gui
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -134,8 +136,15 @@ func (ps *pageSet) renderStatus(w http.ResponseWriter, r *http.Request, name str
 		return
 	}
 	root := "layout.html"
-	if r != nil && r.Header.Get("X-Magrathea-Part") == "main" {
-		root = "main"
+	if r != nil {
+		switch r.Header.Get("X-Magrathea-Part") {
+		case "main":
+			root = "main"
+		case "panel": // the actions of one row of a list (plan 67 B5)
+			if t.Lookup("panel") != nil {
+				root = "panel"
+			}
+		}
 	}
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, root, d); err != nil {
@@ -143,6 +152,16 @@ func (ps *pageSet) renderStatus(w http.ResponseWriter, r *http.Request, name str
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if root != "layout.html" && status == http.StatusOK {
+		// An update of gui.js (plan 67 B5): the same part as before is not sent again, and the page does not change.
+		sum := sha256.Sum256(buf.Bytes())
+		tag := `"` + hex.EncodeToString(sum[:16]) + `"`
+		w.Header().Set("ETag", tag)
+		if r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }
@@ -164,7 +183,7 @@ type pageData struct {
 	Warn     string // a warning after a redirect: the change needs a step outside the GUI
 	Managed  string // the object types of the page are managed by a file (plan 43 §9)
 	Cmd      string // the command of Warn, shown apart (a copy and no line break inside an option)
-	Refresh  bool   // gui.js updates the main part every 5 s
+	Refresh  int    // gui.js updates the main part after this number of seconds (0: no updates; plan 67 B5)
 	Page     any
 }
 
@@ -444,9 +463,13 @@ func needRoot(w http.ResponseWriter, r *http.Request, path, cmd string) {
 		http.StatusSeeOther)
 }
 
-// listFilter are the query parameters of the filter of a list page (q, the state of the devices, the span of the
+// filterParams are the query parameters of the filter of a list page (q, the state of the devices, the span of the
 // audit, the removed users or services, the device of the settings).
-var listFilter = []string{"q", "state", "since", "removed", "device"}
+var filterParams = []string{"q", "state", "since", "removed", "device"}
+
+// listFilter are the parameters of a list page that an action keeps: the filter, the page and the row whose actions
+// are open (plan 67 B5).
+var listFilter = append(slices.Clone(filterParams), "page", "open")
 
 // basePath matches the base of the pages (/s/<random>), before the path of a page.
 var basePath = regexp.MustCompile(`^/s/[A-Za-z0-9_-]+$`)
@@ -537,7 +560,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 // the answer of the POST, not in a URL; the page does not refresh itself then).
 func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *forgetView) {
 	d := s.base(r, "device", "This device")
-	d.Refresh = forget == nil
+	d.Refresh = refreshIf(forget == nil, refreshLive)
 	var st *localv1.GetStatusResponse
 	if err := s.local(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
 		d.Error = addErr(d.Error, "status", err)

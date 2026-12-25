@@ -43,7 +43,7 @@ func (s *Server) dashboardPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	d.Refresh = true
+	d.Refresh = refreshOverview
 	d.Page = s.dashboard(l, d.Who.GetUserId())
 	s.pages.renderStatus(w, r, "dashboard", d, http.StatusOK)
 }

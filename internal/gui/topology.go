@@ -143,7 +143,8 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 	}))
 	v.Reports, v.History = paths.GetReports(), (time.Duration(paths.GetHistoryMs()) * time.Millisecond).String()
 	v.Admin = hasAny(d.Who.GetRoles(), "owner", "admin")
-	d.Refresh = true // the live paths: the page again each 5 s (not while the user works in a form)
+	// The live paths: the server nodes read their tunnels each minute (GUI-05), so the page comes again each minute.
+	d.Refresh = refreshSlow
 	v.From, v.To, v.Proto, v.Port = q.Get("from"), q.Get("to"), q.Get("proto"), q.Get("port")
 	if v.Proto == "" {
 		v.Proto = "tcp"

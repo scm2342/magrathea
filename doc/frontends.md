@@ -268,7 +268,9 @@ open with your values, and the error is next to it. A page that can not load its
 for each error, and one line for all calls when no server node answers. The CLI, the TUI, MCP and the Android app
 use the same texts, with the next step in their frontend: [Messages and problems](user/problems.md).
 
-Some pages update every 5 seconds, but not while you work on the page:
+Some pages update by themselves: This device, the guided join and the live view of Monitor every 5 seconds; the
+dashboard and the lists every 15 seconds; Audit and Topology each minute. The page changes only when its data
+changed. The pages do not update while you work on the page:
 
 - while a field has the focus;
 - while a panel that you opened ("Actions", "Details" or a form) is open;
@@ -295,7 +297,7 @@ The dashboard shows the counts of the proposals that wait for you, the waiting d
 certificates that end in the next 24 hours. The table "Pending work" links to the page of each item. A change of a
 backup target or of the backup recipients that waits, and a lowering of the approval requirements that waits, are
 pending work too. The dashboard also shows the server nodes with their warnings, and the counts of devices and users.
-It updates every 5 seconds. It has no actions.
+It updates every 15 seconds. It has no actions.
 
 ### The pages
 
@@ -348,9 +350,11 @@ It updates every 5 seconds. It has no actions.
   ([Your account](user/account.md)).
 
 With a session and the role `owner`, `admin`, `approver` or `viewer`, the GUI also has these pages. Each list has a
-filter, and the actions of a row are under "Actions". After an action (also after its review, or after a refused
-form), the list comes back with the same filter. Each page does the same as the CLI command in brackets; the linked
-page explains the function.
+filter, and the actions of a row are under "Actions". A page of a list has at most 100 rows: above the list, the
+count of all rows (for example "Rows 1 to 100 of 2000"); below it, "Previous page" and "Next page". In a list of more
+than 25 rows, the page gets the actions of a row when you open its "Actions". After an action (also after its review,
+or after a refused form), the list comes back with the same filter and page. Each page does the same as the CLI
+command in brackets; the linked page explains the function.
 
 - **Devices**: approve or reject a pending device with its verification code. Revoke, rename, suspend and activate
   a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current

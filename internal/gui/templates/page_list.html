@@ -1,6 +1,6 @@
 {{define "main"}}
 {{template "flash" .}}
-{{with .Page}}{{$cols := .Columns}}
+{{with .Page}}{{$cols := .Columns}}{{$v := .}}
 <h1>{{$.Title}}</h1>
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}
 {{template "create" .}}
@@ -14,146 +14,23 @@
 </form>
 {{if .Hidden}}<p class="dim">{{if eq .State "current"}}{{.Hidden}} revoked devices are not shown.{{else}}The state filter "{{.State}}" hides {{.Hidden}} devices.{{end}} <a href="{{base}}/{{.Page}}?state=all{{if .Query}}&amp;q={{.Query | urlquery}}{{end}}">Show all</a></p>{{end}}
 {{if .Rows}}
+{{if gt .Total (len .Rows)}}<p class="dim count">Rows {{.First}} to {{.Last}} of {{.Total}}.</p>{{end}}
 <div class="tablewrap"><table class="list">
 <thead><tr>{{range .Columns}}<th scope="col">{{.}}</th>{{end}}<th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>
 {{range .Rows}}
-<tr{{if .Class}} class="{{.Class}}"{{end}}>
+<tr{{if .Key}} id="row-{{.Key}}"{{end}}{{if .Class}} class="{{.Class}}"{{end}}>
   {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{$c}}{{end}}</td>{{end}}
   <td class="actions">
-  <details><summary>{{if .Kind}}Actions{{else}}Details{{end}}<span class="sr"> for {{index .Cells 0}}</span></summary>
-  <div class="panel">
-  {{if eq .Kind "device"}}
-    {{if .Waiting}}
-    {{if .Code}}<p>Verification code: <strong>{{.Code}}</strong> (compare it with the code on the device)</p>{{end}}
-    <form method="post" action="{{base}}/devices/{{.ID}}/approve"><label>The code that the person reads (when the network requires it) <input name="code" size="10" inputmode="numeric"></label> <button type="submit">Approve …</button></form>
-    <form method="post" action="{{base}}/devices/{{.ID}}/reject"><button type="submit" class="secondary">Reject …</button></form>
-    {{end}}
-    {{if .Restricted}}<form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Promote (end the restriction) …</button></form>{{end}}
-    {{with index .Fields "idle"}}<p class="warn">{{.}}</p>{{end}}
-    {{if index .Checks "confirmidle"}}<form method="post" action="{{base}}/devices/{{.ID}}/confirm-idle"><button type="submit">Confirm the idle device …</button></form>{{end}}
-    {{if .Unconfirmed}}<p>An OIDC device: the roles of its user wait for a confirmation.</p><form method="post" action="{{base}}/devices/{{.ID}}/confirm-oidc"><button type="submit">Confirm the OIDC device …</button></form>{{end}}
-    {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke …</button></form>
-    <details><summary>Revoke on this node (without quorum)</summary>
-    <form method="post" action="{{base}}/devices/{{.ID}}/revoke-local" class="inline"><p class="small dim">For an emergency: the node that answers revokes the device at once, also when the cluster has no quorum. It needs a step-up; there is no review.</p>
-    <label>Type the name of the device <input name="confirm" required autocomplete="off"></label><button type="submit" class="danger">Revoke on this node</button></form>
-    </details>{{end}}
-    {{if eq .State "active"}}<form method="post" action="{{base}}/devices/{{.ID}}/suspend"><button type="submit" class="secondary">Suspend …</button></form>{{end}}
-    {{if eq .State "suspended"}}<form method="post" action="{{base}}/devices/{{.ID}}/activate"><button type="submit">Activate …</button></form>{{end}}
-    <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups of the device (separated by spaces; the groups of its owner or profile come too) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label><button type="submit">Set the groups …</button></form>
-    <form method="post" action="{{base}}/devices/{{.ID}}/rename" class="inline"><label>New name <input name="name" value="{{.Value}}" required></label><button type="submit">Rename …</button></form>
-    {{template "idle-form" .}}
-  {{else if eq .Kind "node"}}
-    <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups (separated by spaces) <input name="groups" value="{{.Value}}" list="groups"></label><button type="submit">Set the groups …</button></form>
-    {{$id := .ID}}{{with index .Fields "strict"}}<form method="post" action="{{base}}/devices/{{$id}}/outbound" class="inline"><input type="hidden" name="strict" value="{{if eq . "on"}}off{{else}}on{{end}}"><p>Strict outbound: {{.}}.</p><button type="submit" class="secondary">Turn {{if eq . "on"}}off{{else}}on{{end}} …</button></form>
-    {{else}}<form method="post" action="{{base}}/devices/{{.ID}}/outbound" class="inline"><label>Strict outbound <select name="strict" required><option value="">(choose)</option><option>on</option><option>off</option></select></label><button type="submit">Set …</button></form>{{end}}
-  {{else if eq .Kind "user"}}
-    {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable …</button></form>
-    {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable …</button></form>{{end}}
-    <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
-    <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles …</button></form>
-    {{template "idle-form" .}}
-    <form method="post" action="{{base}}/users/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>Account (the value of the key claim; both empty: none) <input name="key" value="{{index .Fields "idpkey"}}"></label><button type="submit">Set the IdP account …</button></form>
-    {{if index .Fields "idp"}}<form method="post" action="{{base}}/users/{{.ID}}/remove-credentials"><button type="submit" class="danger">Remove the password and TOTP …</button></form>{{end}}
-  {{else if eq .Kind "route"}}
-    <form method="post" action="{{base}}/routes" class="panel">
-      <input type="hidden" name="name" value="{{index .Fields "name"}}">
-      <label>Networks (separated by commas) <input name="cidrs" value="{{index .Fields "cidrs"}}" required></label>
-      <label>Gateways (name or name:weight, separated by commas; empty: none) <input name="gateways" value="{{index .Fields "gateways"}}" list="hosts"></label>
-      <label><input type="checkbox" name="routed"{{if index .Checks "routed"}} checked{{end}}> Routed (the site has routes to the overlay; else NAT)</label>
-      <label><input type="checkbox" name="site"{{if index .Checks "site"}} checked{{end}}> New connections from the site into the overlay</label>
-      <button type="submit">Change …</button>
-    </form>
-    <form method="post" action="{{base}}/routes/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
-  {{else if eq .Kind "exit"}}
-    <form method="post" action="{{base}}/exits" class="inline">
-      <input type="hidden" name="name" value="{{index .Fields "name"}}">
-      <label>Device or server node <input name="host" value="{{index .Fields "host"}}" list="hosts" required></label>
-      <button type="submit">Change …</button>
-    </form>
-    <form method="post" action="{{base}}/exits/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
-  {{else if eq .Kind "offer"}}
-    <form method="post" action="{{base}}/offers" class="panel">
-      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
-      {{template "offer-fields" .}}
-      <button type="submit">Change …</button>
-    </form>
-    <form method="post" action="{{base}}/offers">
-      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
-      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove the offer …</button>
-    </form>
-  {{else if eq .Kind "profile"}}
-    <form method="post" action="{{base}}/profiles" class="panel">
-      <input type="hidden" name="name" value="{{index .Fields "name"}}">
-      {{template "profile-fields" .}}
-      <button type="submit">Change …</button>
-    </form>
-    {{template "idle-form" .}}
-  {{else if eq .Kind "setting"}}
-    <form method="post" action="{{base}}/settings" class="panel">
-      <input type="hidden" name="layer" value="{{index .Fields "layer"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
-      <input type="hidden" name="key" value="{{index .Fields "key"}}"><input type="hidden" name="priority" value="{{index .Fields "priority"}}">
-      <label>Value (a list: separated by commas; empty: no value) <input name="value" value="{{index .Fields "value"}}"></label>
-      {{template "rule-field" .}}
-      <button type="submit">Change …</button>
-    </form>
-    <form method="post" action="{{base}}/settings">
-      <input type="hidden" name="layer" value="{{index .Fields "layer"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
-      <input type="hidden" name="key" value="{{index .Fields "key"}}"><input type="hidden" name="priority" value="{{index .Fields "priority"}}">
-      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove …</button>
-    </form>
-  {{else if eq .Kind "k8scluster"}}
-    <details><summary>The values of the Helm chart magrathea-k8s</summary>
-    <p class="small dim">Put them into values.yaml, and install the chart into the namespace {{index .Fields "namespace"}}: <code>helm install magrathea-k8s contrib/helm/magrathea-k8s -n {{index .Fields "namespace"}} -f values.yaml --set image.digest=sha256:…</code></p>
-    <pre>{{index .Fields "values"}}</pre>
-    </details>
-    <form method="post" action="{{base}}/kubernetes" class="panel">
-      <input type="hidden" name="name" value="{{index .Fields "name"}}">
-      {{template "k8s-fields" .}}
-      <button type="submit">Change …</button>
-    </form>
-    <form method="post" action="{{base}}/kubernetes/{{.ID}}/remove"><button type="submit" class="danger">Remove the cluster (revokes the devices of all its Services) …</button></form>
-  {{else if eq .Kind "k8sservice"}}
-    <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/remove"><input type="hidden" name="service" value="{{.Value}}"><button type="submit" class="danger">Unpublish (revokes its device) …</button></form>
-  {{else if eq .Kind "k8swaiting"}}
-    <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/approve"><input type="hidden" name="service" value="{{.Value}}"><input type="hidden" name="request" value="{{index .Fields "request"}}"><button type="submit">Approve …</button></form>
-  {{else if eq .Kind "servicegate"}}
-    {{$m := index .Fields "mode"}}<form method="post" action="{{base}}/services/gate" class="inline">
-      <label>Gate <select name="mode"><option value="off"{{if eq $m "off"}} selected{{end}}>off: no service of a device runs</option><option value="profiles"{{if eq $m "profiles"}} selected{{end}}>profiles: only the offers of profiles (critical)</option><option value="all"{{if eq $m "all"}} selected{{end}}>all: also the offers of groups of users (critical)</option></select></label>
-      <button type="submit">Set the gate …</button>
-    </form>
-  {{else if eq .Kind "serviceoffer"}}
-    <form method="post" action="{{base}}/services/offers" class="panel">
-      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
-      {{template "service-offer-fields" .}}
-      <button type="submit">Change …</button>
-    </form>
-    <form method="post" action="{{base}}/services/offers">
-      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
-      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove the offer …</button>
-    </form>
-  {{else if eq .Kind "service"}}
-    {{if .Waiting}}<form method="post" action="{{base}}/services/{{.ID}}/approve"><button type="submit">Approve …</button></form>{{end}}
-    {{if and (index .Checks "admin") (ne .State "removed")}}<form method="post" action="{{base}}/services" class="panel">
-      <input type="hidden" name="name" value="{{index .Fields "name"}}">
-      {{template "service-fields" .}}
-      <button type="submit">Change …</button>
-    </form>{{end}}
-    {{if ne .State "removed"}}<form method="post" action="{{base}}/services/{{.ID}}/remove"><button type="submit" class="danger">Remove (revokes its identities) …</button></form>{{end}}
-  {{else if eq .Kind "dns"}}
-    <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
-  {{else if eq .Kind "group"}}
-    <form method="post" action="{{base}}/groups/{{.ID}}/users" class="inline"><label>Users (logins, separated by spaces; - for none) <input name="users" value="{{.Value}}"></label><button type="submit">Set the users …</button></form>
-    <form method="post" action="{{base}}/groups/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>The value of the IdP (both empty: a local group) <input name="value" value="{{index .Fields "idpvalue"}}"></label><label><input type="checkbox" name="approve" value="on"{{if index .Checks "idpapprove"}} checked{{end}}> Critical access: each membership is a proposal</label><button type="submit">Set the IdP value …</button></form>
-  {{end}}
-  {{if .Kind}}<details class="all-fields"><summary>All fields</summary>{{template "fields" .Details}}</details>{{else}}{{template "fields" .Details}}{{end}}
-  </div>
+  <details{{if .Key}} data-row="{{.Key}}"{{if eq .Key $v.Open}} open{{end}}{{end}}><summary>{{if .Kind}}Actions{{else}}Details{{end}}<span class="sr"> for {{index .Cells 0}}</span></summary>
+  {{if or (not .Key) $v.Inline (eq .Key $v.Open)}}{{template "row-panel" .}}{{else}}<p class="row-link"><a href="{{base}}{{$v.Link .Key 0}}">Show the {{if .Kind}}actions{{else}}details{{end}}</a></p>{{end}}
   </details>
   </td>
 </tr>
 {{end}}
 </tbody>
 </table></div>
+{{if or .Prev .Next}}<p class="pager">{{if .Prev}}<a href="{{base}}{{.Link "" .Prev}}" rel="prev">Previous page</a>{{end}}{{if .Next}} <a href="{{base}}{{.Link "" .Next}}" rel="next">Next page</a>{{end}}</p>{{end}}
 {{else}}<p class="dim">{{if .Query}}No rows match the filter.{{else}}{{.Empty}}{{end}}</p>{{end}}
 {{if eq .Page "settings"}}
 <h2>The effective settings of a device</h2>
@@ -398,3 +275,134 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   <label>Maximum number of extra names of all Services (1 to 10000) <input name="maxnames" value="{{with index .Fields "maxnames"}}{{.}}{{else}}500{{end}}" inputmode="numeric"></label>
   <label>Free labels below the cluster label (separated by spaces) <input name="freelabels" value="{{index .Fields "freelabels"}}"></label>
 {{end}}
+
+{{/* The actions and the fields of one row (plan 67 B5): only for the row of the request (open=), not for each row. */}}
+{{define "row-panel"}}<div class="panel">
+  {{if eq .Kind "device"}}
+    {{if .Waiting}}
+    {{if .Code}}<p>Verification code: <strong>{{.Code}}</strong> (compare it with the code on the device)</p>{{end}}
+    <form method="post" action="{{base}}/devices/{{.ID}}/approve"><label>The code that the person reads (when the network requires it) <input name="code" size="10" inputmode="numeric"></label> <button type="submit">Approve …</button></form>
+    <form method="post" action="{{base}}/devices/{{.ID}}/reject"><button type="submit" class="secondary">Reject …</button></form>
+    {{end}}
+    {{if .Restricted}}<form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Promote (end the restriction) …</button></form>{{end}}
+    {{with index .Fields "idle"}}<p class="warn">{{.}}</p>{{end}}
+    {{if index .Checks "confirmidle"}}<form method="post" action="{{base}}/devices/{{.ID}}/confirm-idle"><button type="submit">Confirm the idle device …</button></form>{{end}}
+    {{if .Unconfirmed}}<p>An OIDC device: the roles of its user wait for a confirmation.</p><form method="post" action="{{base}}/devices/{{.ID}}/confirm-oidc"><button type="submit">Confirm the OIDC device …</button></form>{{end}}
+    {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke …</button></form>
+    <details><summary>Revoke on this node (without quorum)</summary>
+    <form method="post" action="{{base}}/devices/{{.ID}}/revoke-local" class="inline"><p class="small dim">For an emergency: the node that answers revokes the device at once, also when the cluster has no quorum. It needs a step-up; there is no review.</p>
+    <label>Type the name of the device <input name="confirm" required autocomplete="off"></label><button type="submit" class="danger">Revoke on this node</button></form>
+    </details>{{end}}
+    {{if eq .State "active"}}<form method="post" action="{{base}}/devices/{{.ID}}/suspend"><button type="submit" class="secondary">Suspend …</button></form>{{end}}
+    {{if eq .State "suspended"}}<form method="post" action="{{base}}/devices/{{.ID}}/activate"><button type="submit">Activate …</button></form>{{end}}
+    <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups of the device (separated by spaces; the groups of its owner or profile come too) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label><button type="submit">Set the groups …</button></form>
+    <form method="post" action="{{base}}/devices/{{.ID}}/rename" class="inline"><label>New name <input name="name" value="{{.Value}}" required></label><button type="submit">Rename …</button></form>
+    {{template "idle-form" .}}
+  {{else if eq .Kind "node"}}
+    <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups (separated by spaces) <input name="groups" value="{{.Value}}" list="groups"></label><button type="submit">Set the groups …</button></form>
+    {{$id := .ID}}{{with index .Fields "strict"}}<form method="post" action="{{base}}/devices/{{$id}}/outbound" class="inline"><input type="hidden" name="strict" value="{{if eq . "on"}}off{{else}}on{{end}}"><p>Strict outbound: {{.}}.</p><button type="submit" class="secondary">Turn {{if eq . "on"}}off{{else}}on{{end}} …</button></form>
+    {{else}}<form method="post" action="{{base}}/devices/{{.ID}}/outbound" class="inline"><label>Strict outbound <select name="strict" required><option value="">(choose)</option><option>on</option><option>off</option></select></label><button type="submit">Set …</button></form>{{end}}
+  {{else if eq .Kind "user"}}
+    {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable …</button></form>
+    {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable …</button></form>{{end}}
+    <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
+    <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles …</button></form>
+    {{template "idle-form" .}}
+    <form method="post" action="{{base}}/users/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>Account (the value of the key claim; both empty: none) <input name="key" value="{{index .Fields "idpkey"}}"></label><button type="submit">Set the IdP account …</button></form>
+    {{if index .Fields "idp"}}<form method="post" action="{{base}}/users/{{.ID}}/remove-credentials"><button type="submit" class="danger">Remove the password and TOTP …</button></form>{{end}}
+  {{else if eq .Kind "route"}}
+    <form method="post" action="{{base}}/routes" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      <label>Networks (separated by commas) <input name="cidrs" value="{{index .Fields "cidrs"}}" required></label>
+      <label>Gateways (name or name:weight, separated by commas; empty: none) <input name="gateways" value="{{index .Fields "gateways"}}" list="hosts"></label>
+      <label><input type="checkbox" name="routed"{{if index .Checks "routed"}} checked{{end}}> Routed (the site has routes to the overlay; else NAT)</label>
+      <label><input type="checkbox" name="site"{{if index .Checks "site"}} checked{{end}}> New connections from the site into the overlay</label>
+      <button type="submit">Change …</button>
+    </form>
+    <form method="post" action="{{base}}/routes/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
+  {{else if eq .Kind "exit"}}
+    <form method="post" action="{{base}}/exits" class="inline">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      <label>Device or server node <input name="host" value="{{index .Fields "host"}}" list="hosts" required></label>
+      <button type="submit">Change …</button>
+    </form>
+    <form method="post" action="{{base}}/exits/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
+  {{else if eq .Kind "offer"}}
+    <form method="post" action="{{base}}/offers" class="panel">
+      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      {{template "offer-fields" .}}
+      <button type="submit">Change …</button>
+    </form>
+    <form method="post" action="{{base}}/offers">
+      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove the offer …</button>
+    </form>
+  {{else if eq .Kind "profile"}}
+    <form method="post" action="{{base}}/profiles" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      {{template "profile-fields" .}}
+      <button type="submit">Change …</button>
+    </form>
+    {{template "idle-form" .}}
+  {{else if eq .Kind "setting"}}
+    <form method="post" action="{{base}}/settings" class="panel">
+      <input type="hidden" name="layer" value="{{index .Fields "layer"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      <input type="hidden" name="key" value="{{index .Fields "key"}}"><input type="hidden" name="priority" value="{{index .Fields "priority"}}">
+      <label>Value (a list: separated by commas; empty: no value) <input name="value" value="{{index .Fields "value"}}"></label>
+      {{template "rule-field" .}}
+      <button type="submit">Change …</button>
+    </form>
+    <form method="post" action="{{base}}/settings">
+      <input type="hidden" name="layer" value="{{index .Fields "layer"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      <input type="hidden" name="key" value="{{index .Fields "key"}}"><input type="hidden" name="priority" value="{{index .Fields "priority"}}">
+      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove …</button>
+    </form>
+  {{else if eq .Kind "k8scluster"}}
+    <details><summary>The values of the Helm chart magrathea-k8s</summary>
+    <p class="small dim">Put them into values.yaml, and install the chart into the namespace {{index .Fields "namespace"}}: <code>helm install magrathea-k8s contrib/helm/magrathea-k8s -n {{index .Fields "namespace"}} -f values.yaml --set image.digest=sha256:…</code></p>
+    <pre>{{index .Fields "values"}}</pre>
+    </details>
+    <form method="post" action="{{base}}/kubernetes" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      {{template "k8s-fields" .}}
+      <button type="submit">Change …</button>
+    </form>
+    <form method="post" action="{{base}}/kubernetes/{{.ID}}/remove"><button type="submit" class="danger">Remove the cluster (revokes the devices of all its Services) …</button></form>
+  {{else if eq .Kind "k8sservice"}}
+    <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/remove"><input type="hidden" name="service" value="{{.Value}}"><button type="submit" class="danger">Unpublish (revokes its device) …</button></form>
+  {{else if eq .Kind "k8swaiting"}}
+    <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/approve"><input type="hidden" name="service" value="{{.Value}}"><input type="hidden" name="request" value="{{index .Fields "request"}}"><button type="submit">Approve …</button></form>
+  {{else if eq .Kind "servicegate"}}
+    {{$m := index .Fields "mode"}}<form method="post" action="{{base}}/services/gate" class="inline">
+      <label>Gate <select name="mode"><option value="off"{{if eq $m "off"}} selected{{end}}>off: no service of a device runs</option><option value="profiles"{{if eq $m "profiles"}} selected{{end}}>profiles: only the offers of profiles (critical)</option><option value="all"{{if eq $m "all"}} selected{{end}}>all: also the offers of groups of users (critical)</option></select></label>
+      <button type="submit">Set the gate …</button>
+    </form>
+  {{else if eq .Kind "serviceoffer"}}
+    <form method="post" action="{{base}}/services/offers" class="panel">
+      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      {{template "service-offer-fields" .}}
+      <button type="submit">Change …</button>
+    </form>
+    <form method="post" action="{{base}}/services/offers">
+      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove the offer …</button>
+    </form>
+  {{else if eq .Kind "service"}}
+    {{if .Waiting}}<form method="post" action="{{base}}/services/{{.ID}}/approve"><button type="submit">Approve …</button></form>{{end}}
+    {{if and (index .Checks "admin") (ne .State "removed")}}<form method="post" action="{{base}}/services" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      {{template "service-fields" .}}
+      <button type="submit">Change …</button>
+    </form>{{end}}
+    {{if ne .State "removed"}}<form method="post" action="{{base}}/services/{{.ID}}/remove"><button type="submit" class="danger">Remove (revokes its identities) …</button></form>{{end}}
+  {{else if eq .Kind "dns"}}
+    <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
+  {{else if eq .Kind "group"}}
+    <form method="post" action="{{base}}/groups/{{.ID}}/users" class="inline"><label>Users (logins, separated by spaces; - for none) <input name="users" value="{{.Value}}"></label><button type="submit">Set the users …</button></form>
+    <form method="post" action="{{base}}/groups/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>The value of the IdP (both empty: a local group) <input name="value" value="{{index .Fields "idpvalue"}}"></label><label><input type="checkbox" name="approve" value="on"{{if index .Checks "idpapprove"}} checked{{end}}> Critical access: each membership is a proposal</label><button type="submit">Set the IdP value …</button></form>
+  {{end}}
+  {{if .Kind}}<details class="all-fields"><summary>All fields</summary>{{template "fields" .Details}}</details>{{else}}{{template "fields" .Details}}{{end}}
+  </div>{{end}}
+
+{{/* The answer to the script for the actions of one row (X-Magrathea-Part: panel). */}}
+{{define "panel"}}{{with .Page}}{{with .OpenRow}}{{template "row-panel" .}}{{end}}{{end}}{{end}}

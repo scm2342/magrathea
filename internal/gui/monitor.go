@@ -160,7 +160,7 @@ func (s *Server) monitorPage(w http.ResponseWriter, r *http.Request) {
 			Duration: fmt.Sprintf("%.1f ms", float64(e.GetDurationUs())/1000), Name: e.GetName(), Trace: e.GetTraceId(),
 			Span: e.GetSpanId(), Parent: e.GetParentId(), Error: e.GetError()})
 	}
-	d.Refresh = v.Live
+	d.Refresh = refreshIf(v.Live, refreshLive)
 	d.Page = v
 	s.withBadge(r, d)
 	s.pages.renderStatus(w, r, "monitor", d, http.StatusOK)

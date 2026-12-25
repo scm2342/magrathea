@@ -103,7 +103,7 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 	}
 	j.mu.Unlock()
 	d := &pageData{Title: "Join a network", Tab: "join", Notice: r.URL.Query().Get("notice"), Page: page,
-		Refresh: page.Question == nil && page.Result == nil}
+		Refresh: refreshIf(page.Question == nil && page.Result == nil, refreshLive)}
 	s.pages.renderStatus(w, r, "join", d, http.StatusOK)
 }
 

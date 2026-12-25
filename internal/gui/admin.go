@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -230,10 +231,19 @@ type listView struct {
 	Checks map[string]bool
 	// Access: the access requests (the page Devices, release 0.22).
 	Access *apiv1.ListAccessRequestsResponse
+	// The page of the list (plan 67 B5): the row whose actions show (open=), the count of all rows, the first and
+	// the last row of this page, the numbers of this, the previous and the next page (0: none).
+	Open               string
+	OpenRow            *listRow
+	Inline             bool // a short list: the actions of all rows are on the page
+	Total, First, Last int
+	PageNo, Prev, Next int
+	keep               url.Values // the filter of the page, for the links
 }
 
 type listRow struct {
 	ID          string
+	Key         string // the unique key of the row on the page (the ID; plan 67 B5)
 	Cells       []string
 	Class       string  // warn or error
 	Details     []field // all fields
@@ -254,7 +264,10 @@ func (s *Server) listPage(page, title string) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		d.Refresh = true
+		d.Refresh = refreshOverview
+		if page == "audit" { // GUI-06: the events of a long span; a new event is not urgent
+			d.Refresh = refreshSlow
+		}
 		l.device = r.URL.Query().Get("device")
 		if page == "settings" && l.device != "" {
 			if err := s.do(r, func(ctx context.Context) (err error) { l.settings, err = s.b.Settings(ctx, l.device); return err }); err != nil {
@@ -262,6 +275,7 @@ func (s *Server) listPage(page, title string) http.HandlerFunc {
 			}
 		}
 		v := s.rows(page, l, r.URL.Query().Get("q"), r.URL.Query().Get("state"))
+		v.paginate(r.URL.Query())
 		d.Page = v
 		s.pages.renderStatus(w, r, "list", d, http.StatusOK)
 	}

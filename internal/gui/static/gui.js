@@ -41,6 +41,8 @@ function refresh(main, flash) {
   // waits two times longer, up to 60 s. The updates do not pile up when a server node does not answer.
   let delay = seconds * 1000;
   let stop = false;
+  // Plan 67 B5: the server sends the main part again only when it changed (ETag); else the page stays as it is.
+  let etag = "";
   const tick = async () => {
     if (stop) return;
     let ok = true;
@@ -55,8 +57,9 @@ function refresh(main, flash) {
     const timer = setTimeout(() => abort.abort(), 25000);
     let r;
     try {
-      r = await fetch(location.pathname + location.search,
-        {headers: {"X-Magrathea-Part": "main"}, credentials: "same-origin", signal: abort.signal});
+      const headers = {"X-Magrathea-Part": "main"};
+      if (etag) headers["If-None-Match"] = etag;
+      r = await fetch(location.pathname + location.search, {headers, credentials: "same-origin", signal: abort.signal});
     } catch (e) {
       return false; // the GUI stopped, the network of the browser, or no answer in time: the next try later
     } finally {
@@ -67,8 +70,10 @@ function refresh(main, flash) {
       stopped(main);
       return false;
     }
+    if (r.status === 304) return true;
     if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html") && !busy(main)) {
       main.innerHTML = await r.text();
+      etag = r.headers.get("ETag") || "";
       const shown = [...main.querySelectorAll(".notice, .error, .warn-box")].map((e) => e.textContent);
       for (const c of flash) {
         if (shown.includes(c.textContent)) continue;
@@ -293,9 +298,13 @@ function labelCells(root = document) {
 // panel in a row of the full width below the row, not in the narrow last column. Without the script, the panel
 // stays in the column.
 const panelRows = new WeakMap();
-document.addEventListener("toggle", (e) => {
+document.addEventListener("toggle", async (e) => {
   const d = e.target;
   if (!(d instanceof HTMLDetailsElement) || !d.parentElement?.matches("td.actions")) return;
+  if (d.dataset.row) {
+    rowInAddress(d);
+    if (d.open && !d.querySelector(":scope > .panel") && !panelRows.has(d) && !(await loadPanel(d) && d.open)) return;
+  }
   const tr = d.closest("tr");
   if (d.open) {
     const panel = d.querySelector(":scope > .panel");
@@ -317,6 +326,63 @@ document.addEventListener("toggle", (e) => {
     panelRows.delete(d);
   }
 }, true);
+
+// rowInAddress puts the row with the open actions into the address (open=), and takes it out when the panel closes:
+// a refused form of the row then comes back with its panel open, and the updates of the page keep it (plan 67 B5).
+function rowInAddress(d) {
+  const params = new URLSearchParams(location.search);
+  if (d.open) params.set("open", d.dataset.row);
+  else if (params.get("open") === d.dataset.row) params.delete("open");
+  else return;
+  const rest = params.toString();
+  history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+}
+
+// loadPanel gets the actions of a row of a long list from the GUI (plan 67 B5: the list itself does not have them).
+// Without the script, the link in the panel opens the list with the actions of the row.
+async function loadPanel(d) {
+  if (d.dataset.loading) return false;
+  d.dataset.loading = "1";
+  const link = d.querySelector(":scope > .row-link");
+  const say = (text) => {
+    if (!link) return;
+    let p = link.querySelector(".load-state");
+    if (!p) {
+      p = document.createElement("span");
+      p.className = "load-state";
+      p.setAttribute("role", "status");
+      link.prepend(p);
+    }
+    p.textContent = text;
+  };
+  say("Loading the actions … ");
+  const params = new URLSearchParams(location.search);
+  params.set("open", d.dataset.row);
+  try {
+    const r = await fetch(location.pathname + "?" + params, {headers: {"X-Magrathea-Part": "panel"},
+      credentials: "same-origin"});
+    const key = document.documentElement.dataset.instance;
+    if (!key || r.headers.get("X-Magrathea-Instance") !== key) {
+      stopped(document.getElementById("main"));
+      return false;
+    }
+    const t = document.createElement("template");
+    t.innerHTML = r.ok ? await r.text() : "";
+    const panel = t.content.querySelector(".panel");
+    if (!panel) {
+      say(r.ok ? "The row is not in the list now. " : "The actions did not load (" + r.status + "). ");
+      return false;
+    }
+    link?.remove();
+    d.append(panel);
+    return true;
+  } catch (e) {
+    say("The actions did not load. ");
+    return false;
+  } finally {
+    delete d.dataset.loading;
+  }
+}
 
 // A refused form (the gallery review, finding 6): the page shows the form again, open, scrolled to it, with its
 // values (not the secrets) and the error next to it. sessionStorage is for this tab only and is read once.

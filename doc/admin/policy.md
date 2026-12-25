@@ -117,7 +117,7 @@ magrathea admin paths reports off                       # off deletes the report
 - The roles `owner`, `admin`, `approver` and `viewer` see all paths. Each user sees the paths of the own devices.
 - The data is at most about one minute old: the server nodes read their tunnels each minute.
 
-The web GUI shows the live paths and the setting on the page "Topology", with an update each 5 seconds. It draws the
+The web GUI shows the live paths and the setting on the page "Topology", with an update each minute. It draws the
 paths as a graph: the server nodes in the center, the hosts on a ring (by group, then by name).
 
 - A solid line is a direct path.

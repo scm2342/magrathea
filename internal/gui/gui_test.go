@@ -94,6 +94,7 @@ type fake struct {
 	prepareErr    error                  // the answer of Prepare
 	downErr       error                  // the error of Hosts and ChangeSets (plan 67 B8)
 	agreementOff  bool                   // the manifest: no agreement of a second node on the configurations
+	many          int                    // Hosts has this number of more devices (plan 67 B5: a large network)
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).
@@ -600,6 +601,11 @@ func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
 	if f.unmanaged {
 		hosts = append(hosts, &apiv1.Device{Id: "dev_router", Name: "router", Owner: "alice",
 			State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, UnmanagedLifetimeMs: 30 * 24 * 3600_000})
+	}
+	for i := range f.many {
+		hosts = append(hosts, &apiv1.Device{Id: fmt.Sprintf("dev_m%04d", i), Name: fmt.Sprintf("m%04d", i), Owner: "alice",
+			State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Ip4: fmt.Sprintf("10.87.%d.%d", 8+i/250, 1+i%250),
+			Groups: []string{"dev"}, OperationalNotAfterMs: f.now().Add(48 * time.Hour).UnixMilli()})
 	}
 	return hosts, nil
 }
