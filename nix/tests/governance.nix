@@ -95,10 +95,11 @@ in
 
     alice = lambda cmd: laptop.succeed(as_user("alice", "magrathea " + cmd))
 
-    def proposing(m, user, cmd):
-        # Release 0.41 (question 431): a change set that waits for approvals ends with the exit code 3.
+    def proposing(m, user, cmd, code=3):
+        # Release 0.41 (question 431): a change set that waits for approvals ends with the exit code 3; a change set
+        # that only break-glass applies (a guard) ends with 4 (plan 67 B24, the table of the exit codes).
         rc, out = m.execute(as_user(user, "magrathea " + cmd))
-        assert rc == 3, f"exit code {rc}, not 3 (proposed): {out}"
+        assert rc == code, f"exit code {rc}, not {code} (proposed): {out}"
         return out
 
     alice_proposes = lambda cmd: proposing(laptop, "alice", cmd)
@@ -201,7 +202,7 @@ in
 
         with subtest("break-glass: Alice alone with the offline root"):
             step_up(laptop, "alice")
-            chg = proposed_id(alice_proposes("admin -yes user roles bob viewer"))
+            chg = proposed_id(proposing(laptop, "alice", "admin -yes user roles bob viewer", code=4))
             # The root key is offline; here it comes from the server host, where the test made it.
             key = server.succeed("base64 -w0 /tmp/root.key").strip()
             laptop.succeed(f"echo {key} | base64 -d > /tmp/root.key && chmod 0644 /tmp/root.key")
