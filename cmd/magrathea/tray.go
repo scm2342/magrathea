@@ -131,6 +131,59 @@ type trayApp struct {
 	guiStop   context.CancelFunc
 	guiJoined bool   // the state of the device when gui started
 	osUser    string // the user of the tray as the agent sees it (from the last dial)
+	wakeC     chan struct{}
+}
+
+// wakeCh ends the wait of the status loop for a device that did not join (TRAY-12).
+func (t *trayApp) wakeCh() chan struct{} {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.wakeC == nil {
+		t.wakeC = make(chan struct{}, 1)
+	}
+	return t.wakeC
+}
+
+func (t *trayApp) wake() {
+	select {
+	case t.wakeCh() <- struct{}{}:
+	default:
+	}
+}
+
+// joinReadyStep and joinReadyWait: after a join, the tray asks the agent of the joined device at this interval, at
+// most for this time.
+var (
+	joinReadyStep = 500 * time.Millisecond
+	joinReadyWait = 30 * time.Second
+)
+
+// afterJoin (TRAY-12) runs after a join on the page of the tray: when the agent of the joined device answers (ready),
+// the status loop gets the new state at once, and the GUI of the device opens (the join page says so).
+func (t *trayApp) afterJoin(ctx context.Context, ready func(context.Context) bool, open func(string) error) {
+	for end := time.Now().Add(joinReadyWait); !ready(ctx) && time.Now().Before(end); {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(joinReadyStep):
+		}
+	}
+	t.wake()
+	if err := open("start"); err != nil {
+		t.log.Warn("open the web GUI after the join", "error", err)
+	}
+}
+
+// agentReady reports whether the agent of a joined device answers.
+func (t *trayApp) agentReady(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	s, err := admin.DialSocket(ctx, t.socket)
+	if err != nil {
+		return false
+	}
+	_, err = s.Status(ctx)
+	return err == nil
 }
 
 func (t *trayApp) run() error {
@@ -366,6 +419,7 @@ func (t *trayApp) newGUI(joined bool, ob *admin.OnboardSocket) (*gui.Server, con
 		s, err = gui.New(nil, gui.Options{Onboard: ob, IdleStop: 30 * time.Minute, StopHint: trayStopHint, Log: t.log,
 			Joined: func() {
 				t.stopGUIOf(s)
+				go t.afterJoin(context.Background(), t.agentReady, t.open) // TRAY-12
 			}})
 	} else {
 		c, cerr := openClient(t.dir, t.socket)
@@ -617,13 +671,21 @@ func (t *trayApp) notJoined(ctx context.Context, wait time.Duration) (*localv1.G
 	if !notJoined(admin.DialOnboard(t.socket)) {
 		return nil, false
 	}
-	if wait > 0 {
-		select {
-		case <-ctx.Done():
-		case <-time.After(min(wait, 10*time.Second)):
-		}
-	}
+	t.waitNotJoined(ctx, wait)
 	return &localv1.GetStatusResponse{NotJoined: true}, true
+}
+
+// waitNotJoined waits before the next question of the status loop to an agent that did not join: at most 10 s, and
+// not after a join from the tray (TRAY-12: wake).
+func (t *trayApp) waitNotJoined(ctx context.Context, wait time.Duration) {
+	if wait <= 0 {
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-t.wakeCh():
+	case <-time.After(min(wait, 10*time.Second)):
+	}
 }
 
 // menuMode is what a disconnect in the network menu does (ADR-0084): switch or ignore.

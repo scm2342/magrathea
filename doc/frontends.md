@@ -487,7 +487,8 @@ magrathea tray -remove-autostart     # remove that entry again
 ```
 
 On a host that did not join yet, the menu has only "Join a network…" (the page "Join a network" of the web GUI) and
-"Quit the tray". After the join, "Open Magrathea" opens the GUI of the device.
+"Quit the tray". After a join on that page, the menu of the joined device comes, and the GUI of the device opens in
+a new window. Later, "Open Magrathea" opens it again.
 
 `-install-autostart` keeps the other flags of the same command line in the entry. It uses `magrathea` of the `PATH`
 when that is the same program, so the entry of a Nix profile stays valid after an update. The Linux package

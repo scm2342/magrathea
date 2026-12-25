@@ -4,10 +4,13 @@ package main
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/scm2342/magrathea/internal/gui"
 )
@@ -136,5 +139,35 @@ func TestWinCommandLine(t *testing.T) {
 	want := `"C:\Program Files\Magrathea\magrathea.exe" tray -browser=default "" a\"b "C:\dir with space\\" x\\\\\"y`
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+// TestTrayAfterJoin (TRAY-12, plan 67 B17): after a join from the tray, the join page promises the GUI of the device
+// in a new window, and the menu kept "Join a network…" for up to 10 s. Now the tray waits until the agent of the
+// joined device answers, ends the wait of the status loop at once, and opens the GUI of the device.
+func TestTrayAfterJoin(t *testing.T) {
+	defer func(d time.Duration) { joinReadyStep = d }(joinReadyStep)
+	joinReadyStep = time.Millisecond
+	app := &trayApp{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	tries := 0
+	ready := func(context.Context) bool { tries++; return tries >= 3 }
+	var opened []string
+	app.afterJoin(context.Background(), ready, func(p string) error { opened = append(opened, p); return nil })
+	if tries != 3 || !slices.Equal(opened, []string{"start"}) {
+		t.Errorf("%d tries, opened %v", tries, opened)
+	}
+	select {
+	case <-app.wakeCh():
+	default:
+		t.Error("the wait of the status loop did not end")
+	}
+	// The wait of the status loop for a device that did not join ends at the wake.
+	app.wake()
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	app.waitNotJoined(ctx, 10*time.Second)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("the wait after the wake: %v", d)
 	}
 }
