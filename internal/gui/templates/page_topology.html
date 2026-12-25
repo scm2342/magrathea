@@ -45,7 +45,7 @@ Click a host to see only its paths.</p>
 {{if .Admin}}<form method="post" action="{{base}}/topology/paths" class="panel inline">
   <label><input type="checkbox" name="on" value="on"{{if .Reports}} checked{{end}}> The devices report their paths (who talks to whom; high)</label>
   <label>History <input name="history" value="{{if ne .History "0s"}}{{.History}}{{end}}" size="6" placeholder="0"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Set …</button>
 </form>{{end}}
 
 {{with .Map}}

@@ -38,7 +38,7 @@ Hash <code>{{.Hash}}</code></p>
 <form method="post" action="{{base}}/documents/{{.Doc.Id}}/attest" class="form">
 <label>Recipient <select name="recipient">{{range .Keys}}<option>{{.Recipient}}</option>{{end}}</select></label>
 <label>Code <input name="code" required autocomplete="off" size="10"></label>
-<div class="buttons"><button type="submit">Review</button></div></form>
+<div class="buttons"><button type="submit">Attest …</button></div></form>
 </section>{{end}}
 {{if .Status}}<section class="panel" aria-labelledby="h-records"><h2 id="h-records">Who accepted</h2>
 <div class="tablewrap"><table>
@@ -53,7 +53,7 @@ Hash <code>{{.Hash}}</code></p>
 {{if eq .Doc.Type "access-review"}}<form method="post" action="{{base}}/documents/{{.Doc.Id}}/confirm" class="form">
 <input type="hidden" name="hash" value="{{.Hash}}">
 <label>Confirm the entry of the user (only owners; for the current period) <input name="login" required></label>
-<div class="buttons"><button type="submit">Review</button></div></form>{{end}}
+<div class="buttons"><button type="submit">Confirm …</button></div></form>{{end}}
 </section>{{end}}
 <p><a href="{{base}}/documents">Back</a></p>
 {{end}}{{else}}
@@ -114,7 +114,7 @@ restricts your devices after its deadline: they reach only the server nodes.</p>
 <label>The minimum group size of the statistics, in users (2 to 1000; 0: 5) <input name="min_group" inputmode="numeric" placeholder="5"></label>
 <label>The role viewer reads the statistics <select name="viewers"><option value="">no (the next version: as now)</option><option value="no">no</option><option value="yes">yes</option></select></label>
 </fieldset>
-<div class="buttons"><button type="submit">Review</button></div>
+<div class="buttons"><button type="submit">Publish the document …</button></div>
 </form>
 </section>{{end}}
 {{end}}

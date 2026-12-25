@@ -144,8 +144,9 @@ func formValues(body string) url.Values {
 	return v
 }
 
-// TestReviewButtonsEndWithEllipsis: a button that opens a review ends with "…" (or is "Review"); a button that
-// acts at once has no "…". The test sends each form of the pages and reads the answer.
+// TestReviewButtonsEndWithEllipsis: a button that opens a review says its action and ends with "…" (plan 67 B10,
+// GUI-15: not only "Review"); a button that acts at once has no "…". The test sends each form of the pages and reads
+// the answer.
 func TestReviewButtonsEndWithEllipsis(t *testing.T) {
 	e := richEnv(t)
 	seen := map[string]bool{}
@@ -171,7 +172,7 @@ func TestReviewButtonsEndWithEllipsis(t *testing.T) {
 				// A review asks for the decision; a result (for example a certificate) is on a review page too.
 				review := strings.HasPrefix(loc, "/review/") &&
 					strings.Contains(e.req("GET", loc, nil, nil).Body.String(), `value="apply"`)
-				ellipsis := strings.HasSuffix(text, "…") || text == "Review"
+				ellipsis := strings.HasSuffix(text, "…")
 				switch {
 				case review && !ellipsis:
 					t.Errorf("%s: the button %q (%s) opens a review: it needs \"…\"", p, text, action)
@@ -337,5 +338,22 @@ func TestInvitationsNameTheControls(t *testing.T) {
 	}
 	if b := e.req("GET", "/device", nil, nil).Body.String(); !strings.Contains(b, "Add a device") {
 		t.Error("the page This device has no control \"Add a device\"")
+	}
+}
+
+// TestNoBareReviewButton (plan 67 B10, GUI-15): a button names its action ("Save the webhook …"), not only "Review".
+func TestNoBareReviewButton(t *testing.T) {
+	ents, err := files.ReadDir("templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range ents {
+		b, err := files.ReadFile("templates/" + en.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(b), `<button type="submit">Review</button>`); n > 0 {
+			t.Errorf("%s has %d buttons \"Review\"", en.Name(), n)
+		}
 	}
 }

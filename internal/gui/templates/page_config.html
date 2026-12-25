@@ -19,7 +19,7 @@ the last document of each type and its drift, the export, the plan and the propo
 <p class="small dim">In a managed object type, only a change set of a network document changes it. Each other change waits,
 and only break-glass applies it. With proposers: only their documents. Events (a revocation, an enrollment) stay possible
 and show as drift. A change of the managed scopes is critical.</p>
-<div class="buttons"><button type="submit">Review</button></div>
+<div class="buttons"><button type="submit">Save the managed scopes …</button></div>
 </form>
 </section>
 <section class="panel" aria-labelledby="h-document"><h2 id="h-document">The network document</h2>
@@ -59,7 +59,7 @@ device to the credential key of the network.</p>
 <label>Days until it ends (at most 365) <input name="days" inputmode="numeric" value="{{.Days}}"></label>
 <p class="small dim">A proposer can only propose network documents of its types; a human approves each one. The token is
 shown one time after the review. It needs the agent of this device (the fingerprint of the network).</p>
-<div class="buttons"><button type="submit">Review</button></div>
+<div class="buttons"><button type="submit">Create the proposer …</button></div>
 </form>
 </section>
 {{end}}

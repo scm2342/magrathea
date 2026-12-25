@@ -33,7 +33,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
     <label>Nebula port (empty: the current one) <input name="nebula_port" size="6" inputmode="numeric"></label>
     <label>API port (empty: the current one) <input name="api_port" size="6" inputmode="numeric"></label>
     <label>The hosts keep the old endpoints too for <input name="overlap" value="7d" size="6"></label>
-    <button type="submit">Review</button></form></details>
+    <button type="submit">Set the endpoints …</button></form></details>
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
   </div></details></td>
 </tr>
@@ -44,7 +44,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 <form method="post" action="{{base}}/advanced/nodes" class="panel">
   <label>The request of the new node (MGN1:…, from <code>magrathea server prepare-join</code>) <textarea name="request" rows="4" required></textarea></label>
   <label>Role <select name="role"><option value="auto">voter until the voter target, then a non-voter</option><option>voter</option><option>nonvoter</option></select></label>
-  <button type="submit">Review</button>
+  <button type="submit">Add the node …</button>
 </form>
 </details>
 </details>
@@ -55,7 +55,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <label>Voter target <select name="target"><option{{if eq .Target 3}} selected{{end}}>3</option><option{{if eq .Target 5}} selected{{end}}>5</option></select></label>
   <label>Max staleness of a node (budget, off, or at least 1h) <input name="staleness" value="{{.Staleness}}"></label>
   <label>OTLP export (an https URL, off; empty: no change) <input name="otlp"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Save the cluster settings …</button>
 </form>
 {{if .Recommend}}<form method="post" action="{{base}}/advanced/cluster/recommendation"><p>Recommendation: make {{.Recommend}} a voter.</p><button type="submit">Apply …</button></form>{{end}}
 <form method="post" action="{{base}}/advanced/cluster/routing"><input type="hidden" name="on" value="{{if .NodeRouting}}off{{else}}on{{end}}">
@@ -80,7 +80,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   {{$h := .Methods}}{{range $o := methods}}<label><input type="checkbox" name="method-{{$o}}"{{if index $h $o}} checked{{end}}> {{$o}}</label>{{end}}</fieldset>
   <label>Step-up for critical changes <select name="stepup">{{$s := .StepUp}}{{range $o := stepups}}<option{{if eq $o $s}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
   <label><input type="checkbox" name="each"{{if .EachChange}} checked{{end}} value="on"> A step-up for each change set (for hosts with untrusted programs)</label>
-  <button type="submit">Review</button>
+  <button type="submit">Set the methods …</button>
 </form>
 </details>
 
@@ -118,7 +118,7 @@ client browser. This device seals the secrets to the credential key. Users: "Set
   <fieldset><legend>The limits (empty: the same, or the default for a new IdP)</legend>
   {{range idpLimits}}<label>{{.Name}}: {{.Usage}} <input name="{{.Name}}" size="8"></label>{{end}}
   </fieldset>
-  <button type="submit">Review</button>
+  <button type="submit">Save the IdP …</button>
 </form></details>
 <details class="sub"{{if .OpenGroups}} open{{end}}><summary>Groups of the IdP</summary>
 <p class="dim">The values of <code>give groups from</code> without a group are candidates: "Adopt" makes an IdP-managed
@@ -147,7 +147,7 @@ The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
 limit.</p>
 <form method="post" action="{{base}}/advanced/oidc-role-device" class="panel inline">
   <label>oidc.role_device <select name="mode"><option{{if eq .OidcRoleDevice "role-waits"}} selected{{end}}>role-waits</option><option{{if eq .OidcRoleDevice "device-waits"}} selected{{end}}>device-waits</option><option{{if eq .OidcRoleDevice "none"}} selected{{end}}>none</option></select></label>
-  <button type="submit">Review</button>
+  <button type="submit">Set …</button>
 </form>
 </details>
 <details class="sub"{{if .OpenLocalCredentials}} open{{end}}><summary>A password and TOTP for the users of an IdP: {{or .OidcLocalCredentials "-"}}</summary>
@@ -158,7 +158,7 @@ account) can log in: keep a local owner. Users of an IdP with a password or TOTP
 (Users, "Remove the password and TOTP").</p>
 <form method="post" action="{{base}}/advanced/oidc-local-credentials" class="panel inline">
   <label>oidc.local_credentials <select name="mode"><option{{if eq .OidcLocalCredentials "refused"}} selected{{end}}>refused</option><option{{if eq .OidcLocalCredentials "permitted"}} selected{{end}}>permitted</option></select></label>
-  <button type="submit">Review</button>
+  <button type="submit">Set …</button>
 </form>
 </details>
 <details class="sub"><summary>Identity rules</summary>
@@ -167,7 +167,7 @@ and the profile of a new device (<code>enroll</code>), with CEL (the guide for a
 <code>enroll</code> rule, no user can enroll with OIDC. The node type-checks the rules before the review.</p>
 <form method="post" action="{{base}}/advanced/identity-rules" class="panel">
   <label>The rules <textarea name="rules" rows="10" spellcheck="false">{{.IdentityRules}}</textarea></label>
-  <button type="submit">Review</button>
+  <button type="submit">Save the rules …</button>
 </form>
 <form method="post" action="{{base}}/advanced/identity-rules/test" class="panel">
   <p class="dim">Test rules with the claims of an ID token, on this device; nothing changes.</p>
@@ -192,7 +192,7 @@ public bundle to it and poll the requests that it holds. The edge needs the netw
   <label>Public URL (https://&lt;host&gt;/n/&lt;network&gt;) <input name="url" required></label>
   <label>Relay URL (empty: the host of the public URL) <input name="relay"></label>
   <label>Pin of the TLS key (SHA-256 of the SPKI in hex; empty: the web PKI) <input name="spki"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Attach …</button>
 </form></details>
 {{end}}
 </details>
@@ -225,7 +225,7 @@ ratchet), also when an older node joins later.</p>
 <form method="post" action="{{base}}/advanced/features" class="inline">
   <label>Quota (%) <input name="quota" value="{{.Quota}}" inputmode="numeric"></label>
   <label>Grace period <input name="grace" value="{{.Grace}}"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Set the quota …</button>
 </form>
 </details>
 
@@ -233,13 +233,13 @@ ratchet), also when an older node joins later.</p>
 <p class="dim">An encrypted backup of the replicated state: only the holders of the recipient keys can read it.</p>
 <form method="post" action="{{base}}/advanced/backup/recipients" class="panel">
   <label>The post-quantum age recipients (age1pq1…: age-keygen -pq; one per line; 1 to 8) <textarea name="recipients" rows="6">{{.Recipients}}</textarea></label>
-  <button type="submit">Review</button>
+  <button type="submit">Set the recipients …</button>
 </form>
 {{if .Recipients}}<form method="post" action="{{base}}/advanced/backup"><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>
 <form method="post" action="{{base}}/advanced/backup/holder" class="panel">
   <label>The holder of a recipient key (it proves the key with a code; empty login: none) <input name="recipient" placeholder="age1pq1…"></label>
   <label>Login <input name="login"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Set the holder …</button>
 </form>{{end}}
 <h3>Automatic backups</h3>
 {{$lines := .BackupLines}}{{if index .Older "backups"}}<p class="dim">{{index .Older "backups"}}</p>{{else}}{{with .Backups}}
@@ -255,7 +255,7 @@ ratchet), also when an older node joins later.</p>
   <label>Interval <input name="interval" value="{{ms .IntervalMs}}"></label>
   <label>Maximum age (the alert) <input name="max_age" value="{{ms .MaxAgeMs}}"></label>
   <label>Waiting time of a new remote target <input name="waiting" value="{{ms .WaitingMs}}"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Save the policy …</button>
 </form>
 <details class="create"><summary>Add or change a backup target</summary>
 <form method="post" action="{{base}}/advanced/backup/target" class="panel">
@@ -271,7 +271,7 @@ ratchet), also when an older node joins later.</p>
   <label>CA certificate of the target (optional, PEM) <textarea name="ca_pem" rows="3"></textarea></label>
   <label><input type="checkbox" name="object_lock"> The bucket has versioning and object lock</label>
   <label><input type="checkbox" name="no_check"> No check of a second node</label>
-  <button type="submit">Review</button>
+  <button type="submit">Save the target …</button>
 </form>
 </details>
 <form method="post" action="{{base}}/advanced/backup/run" class="inline"><button type="submit" class="secondary">Backup now</button></form>
@@ -292,7 +292,7 @@ ratchet), also when an older node joins later.</p>
   <label>Role of the approvers <select name="role">{{range .Role}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
   <label>Step-up of the approvers <select name="approver_step_up">{{range .ApproverStep}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
   <label>Waiting time of a lowering <input name="waiting" value="{{$w}}"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Change the requirements …</button>
 </form></details>{{end}}{{end}}
 {{end}}{{end}}
 </details>
@@ -309,7 +309,7 @@ waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}
   <label>URL (https://…; the full URL is sealed, the page shows only its origin) <input name="url" required autocomplete="off"></label>
   <fieldset class="columns"><legend>Events (none: all)</legend>{{range .WebhookKinds}}<label><input type="checkbox" name="events" value="{{.}}"> {{.}}</label> {{end}}</fieldset>
   <label>Secret (at least 16 characters; the receiver checks the HMAC with it) <input name="secret" type="password" required minlength="16" autocomplete="new-password"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Save the webhook …</button>
 </form>
 {{end}}
 </details>
@@ -325,7 +325,7 @@ release 0.28.{{end}}</p>
   <label>Confirmation limit of the user devices <input name="confirmuser" value="{{.ConfirmUser}}"></label>
   <label>Idle limit of the service devices <input name="idleservice" value="{{.IdleService}}"></label>
   <label>Confirmation limit of the service devices <input name="confirmservice" value="{{.ConfirmService}}"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Set the limits …</button>
 </form>
 </details>
 
@@ -337,7 +337,7 @@ pending. A pending or quarantined device is revoked after the pending expiry.</p
   <label>The period of auto-restricted (1h to 90d) <input name="restricted" value="{{.Restricted}}"></label>
   <label>Pending expiry (at least 1d) <input name="expiry" value="{{.PendingExpiry}}"></label>
   <label><input type="checkbox" name="forusers" value="on"{{if .RestrictedForUsers}} checked{{end}}> "Add device" of a user without a role makes an auto-restricted device (instead of approval)</label>
-  <button type="submit">Review</button>
+  <button type="submit">Set the periods …</button>
 </form>
 </details>
 
@@ -345,7 +345,7 @@ pending. A pending or quarantined device is revoked after the pending expiry.</p
 <p class="dim">Devices with a plain Nebula (for example Mobile Nebula): long-lived certificates, no agent, the key on
 the device. The admin renews them.</p>
 <form method="post" action="{{base}}/advanced/unmanaged/gate" class="inline">
-  <label>Maximum lifetime (off, or for example 30d) <input name="max" value="{{.UnmanagedMax}}"></label><button type="submit">Review</button>
+  <label>Maximum lifetime (off, or for example 30d) <input name="max" value="{{.UnmanagedMax}}"></label><button type="submit">Set the lifetime …</button>
 </form>
 {{if .Unmanaged}}
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Name</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Lifetime</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
@@ -365,7 +365,7 @@ the device. The admin renews them.</p>
   <label>Lifetime (at most {{.UnmanagedMax}}) <input name="lifetime" value="{{.UnmanagedMax}}"></label>
   <label>The Nebula public key of the device (PEM; the key stays on the device; to make the key here: the CLI with -make-key)
     <textarea name="pubkey" rows="4" required></textarea></label>
-  <button type="submit">Review</button>
+  <button type="submit">Add the device …</button>
 </form>
 </details>
 <datalist id="owners">{{range .Users}}<option value="{{.}}">{{end}}{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>

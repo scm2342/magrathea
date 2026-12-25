@@ -249,7 +249,7 @@
   <label>Valid (for example 24h or 7d) <input name="valid" value="24h"></label>
   <label>Fixed IPv4 address (only single-use; empty: the next free one) <input name="ip4"></label>
   <label>Replaces the device (name or ID; then For, Uses and the address do not apply) <input name="replace" list="hosts"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Make the token …</button>
 </form>
 </details>
 <details class="create"><summary>Show a join token</summary>
@@ -335,7 +335,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 {{else if eq .Page "audit"}}
 <form method="post" action="{{base}}/audit/retention" class="inline">
   <label>Keep the audit events for (days; at least 30, less than 365 is high) <input name="days" value="{{.Retention}}" inputmode="numeric"></label>
-  <button type="submit">Review</button>
+  <button type="submit">Set the retention …</button>
 </form>
 {{end}}
 {{end}}

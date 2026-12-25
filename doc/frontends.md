@@ -219,8 +219,8 @@ page has the link "Skip to the content" for the keyboard.
 
 ### Buttons, errors and updates
 
-A button that ends with "…" (or the button "Review") shows the review page first. A button without "…" acts at
-once.
+A button that ends with "…" (for example "Save the webhook …") shows the review page first. A button without "…"
+acts at once.
 
 When a server node refuses an action, the page shows the message of the node, then the next step (for example "Do
 a step-up on the page Account", "Log in again" or "ask an owner"), and at the end the code of the API. The form stays
@@ -366,10 +366,10 @@ linked page explains the function.
   - "The effective settings of a device" shows the values of one device with their source and the conflicts
     (`setting list -device`).
 - **Configuration** ([The network configuration as a document](admin/config.md)): the object types of the network
-  document with their managed scope, and the last document with its drift (`magrathea config status`). "Review" sets
-  the managed types (`config manage`). "Download" exports the document (`config export`). "Plan" shows the plan of a
-  document, and its review proposes it (`config plan` and `config propose`). The page also has the proposers, with
-  "Create a proposer" and "Revoke" (`magrathea admin proposer`).
+  document with their managed scope, and the last document with its drift (`magrathea config status`). "Save the
+  managed scopes …" sets the managed types (`config manage`). "Download" exports the document (`config export`).
+  "Plan" shows the plan of a document, and its review proposes it (`config plan` and `config propose`). The page
+  also has the proposers, with "Create the proposer …" and "Revoke" (`magrathea admin proposer`).
 - **Debug** (the read roles and the role `debugger`; [The debug mode](admin/debug.md)): the open debug sessions. A
   debugger can send a query of each scope and read its answer. For the scope state, the answer also has the
   configuration that the server node compiled for the device. An owner or admin also has the switch of the network
