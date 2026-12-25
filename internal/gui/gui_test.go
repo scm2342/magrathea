@@ -27,6 +27,7 @@ import (
 )
 
 type fake struct {
+	whoBlock    chan struct{}                    // WhoAmI waits for it: no server node answers (plan 67 B3)
 	advanced    bool                             // the advanced mode of the local settings (plan 55 §6)
 	auditSince  time.Time                        // the argument of AuditEvents (plan 55 §6)
 	revLimit    uint32                           // the argument of Revisions (plan 55 §6)
@@ -119,7 +120,14 @@ func (f *fake) called(prefix string) bool {
 	return false
 }
 
-func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
+func (f *fake) WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error) {
+	if f.whoBlock != nil {
+		select {
+		case <-f.whoBlock:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	roles := f.roles
 	if roles == nil {
 		roles = []string{"owner"}

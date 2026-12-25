@@ -64,7 +64,7 @@ func endWords(ms int64) string {
 func (s *Server) localServicesGet(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "device", "Services of this device")
 	var m *localv1.ListServicesResponse
-	if err := s.do(r, func(ctx context.Context) (err error) { m, err = s.b.LocalServices(ctx); return err }); err != nil {
+	if err := s.local(r, func(ctx context.Context) (err error) { m, err = s.b.LocalServices(ctx); return err }); err != nil {
 		d.Error = joinErr(d.Error, "services: "+err.Error())
 	}
 	p := &localServicesPage{}
@@ -165,7 +165,7 @@ func (s *Server) localServicesPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var resp proto.Message
-	if err := s.do(r, func(ctx context.Context) (err error) { resp, err = s.b.LocalServiceCall(ctx, req); return err }); err != nil {
+	if err := s.local(r, func(ctx context.Context) (err error) { resp, err = s.b.LocalServiceCall(ctx, req); return err }); err != nil {
 		fail(w, r, page, "Services: "+errText(err))
 		return
 	}

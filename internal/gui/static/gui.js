@@ -37,20 +37,35 @@ function refresh(main, flash) {
   const seconds = Number(main.dataset.refresh);
   const key = document.documentElement.dataset.instance;
   markServerOpen(main);
-  const timer = setInterval(async () => {
-    if (document.hidden || busy(main)) {
-      return;
+  // Plan 67 B3 (GUI-02, the target R4): one update at a time, at most 25 s for each; after a failure the next update
+  // waits two times longer, up to 60 s. The updates do not pile up when a server node does not answer.
+  let delay = seconds * 1000;
+  let stop = false;
+  const tick = async () => {
+    if (stop) return;
+    let ok = true;
+    if (!document.hidden && !busy(main)) {
+      ok = await update();
     }
+    delay = ok ? seconds * 1000 : Math.min(delay * 2, 60000);
+    if (!stop) setTimeout(tick, delay);
+  };
+  const update = async () => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 25000);
     let r;
     try {
-      r = await fetch(location.pathname + location.search, {headers: {"X-Magrathea-Part": "main"}, credentials: "same-origin"});
+      r = await fetch(location.pathname + location.search,
+        {headers: {"X-Magrathea-Part": "main"}, credentials: "same-origin", signal: abort.signal});
     } catch (e) {
-      return; // the GUI stopped, or the network of the browser: the next try shows the data again
+      return false; // the GUI stopped, the network of the browser, or no answer in time: the next try later
+    } finally {
+      clearTimeout(timer);
     }
     if (!key || r.headers.get("X-Magrathea-Instance") !== key) {
-      clearInterval(timer);
+      stop = true;
       stopped(main);
-      return;
+      return false;
     }
     if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html") && !busy(main)) {
       main.innerHTML = await r.text();
@@ -64,7 +79,9 @@ function refresh(main, flash) {
       markServerOpen(main);
       labelCells(main);
     }
-  }, seconds * 1000);
+    return r.ok;
+  };
+  setTimeout(tick, delay);
 }
 
 // markServerOpen marks the panels (details) that the page opened itself: a panel that the user opened stops the

@@ -39,7 +39,7 @@ func (s *Server) localSettingsRoutes(mux *http.ServeMux) {
 func (s *Server) localSettingsGet(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "device", "Settings of this device")
 	var st *localv1.GetSettingsResponse
-	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.LocalSettings(ctx); return err }); err != nil {
+	if err := s.local(r, func(ctx context.Context) (err error) { st, err = s.b.LocalSettings(ctx); return err }); err != nil {
 		d.Error = joinErr(d.Error, "settings: "+errText(err))
 	}
 	p := &localSettingsPage{Advanced: st.GetAdvanced(), Warning: advancedWarning}
@@ -87,7 +87,7 @@ func (s *Server) localSettingsPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	if err := s.do(r, call); err != nil {
+	if err := s.local(r, call); err != nil {
 		fail(w, r, back, "Settings: "+errText(err))
 		return
 	}

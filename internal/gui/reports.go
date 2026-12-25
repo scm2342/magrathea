@@ -123,7 +123,7 @@ func (s *Server) reportsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.o.InApp { // the agent socket of this device
 		var sent []*localv1.SentReport
-		if err := s.do(r, func(ctx context.Context) (err error) { sent, err = s.b.LocalSentReports(ctx); return err }); err != nil {
+		if err := s.local(r, func(ctx context.Context) (err error) { sent, err = s.b.LocalSentReports(ctx); return err }); err != nil {
 			v.SentErr = err.Error()
 		}
 		for _, x := range sent {

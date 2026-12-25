@@ -259,12 +259,13 @@ type Pending interface {
 type Options struct {
 	// RulesTest tests identity rules with the claims of an ID token, local (idp rules test; plan 55 §6). It needs
 	// CEL: the magrathea binary gives it; nil (the Android app): the page shows the CLI command.
-	RulesTest func(rules, idp string, claims map[string]any, login string) (string, error)
-	OnLogin   func() error     // stores the new session (the session file of the CLI and the TUI)
-	Now       func() time.Time // default time.Now
-	Timeout   time.Duration    // of each call of the backend; default 20 s
-	IdleStop  time.Duration    // the GUI stops after this time without a request; default 12 h; negative: never
-	Log       *slog.Logger
+	RulesTest   func(rules, idp string, claims map[string]any, login string) (string, error)
+	OnLogin     func() error     // stores the new session (the session file of the CLI and the TUI)
+	Now         func() time.Time // default time.Now
+	Timeout     time.Duration    // of each call of the backend; default 20 s
+	PageTimeout time.Duration    // of all calls of one page or one update (plan 67 R3); default 10 s
+	IdleStop    time.Duration    // the GUI stops after this time without a request; default 12 h; negative: never
+	Log         *slog.Logger
 	// LoginOnly: `magrathea login -webauthn`: the start goes to the login, and Done is called after the login.
 	LoginOnly bool
 	Done      func()
@@ -319,8 +320,14 @@ type Server struct {
 	b Backend
 	o Options
 
-	call sync.Mutex // one call of the backend at a time: the client library keeps one session
-	join joinState  // plan 40 step e: the guided onboarding (Options.Onboard)
+	call      sync.Mutex // one call of a server node at a time: the client library keeps one session
+	localCall sync.Mutex // one call of the agent of this device at a time; never behind a server node (plan 67 B3)
+
+	whoMu   sync.Mutex
+	who     *apiv1.WhoAmIResponse // the last identity from a server node (plan 67 B3, GUI-03)
+	whoAt   time.Time             // the time of who
+	whoBusy bool                  // a WhoAmI runs in the background
+	join    joinState             // plan 40 step e: the guided onboarding (Options.Onboard)
 
 	mu           sync.Mutex
 	hosts        map[string]bool // the permitted Host headers: localhost, 127.0.0.1 and [::1] with the port
@@ -349,6 +356,9 @@ func New(b Backend, o Options) (*Server, error) {
 	}
 	if o.Timeout == 0 {
 		o.Timeout = 20 * time.Second
+	}
+	if o.PageTimeout == 0 {
+		o.PageTimeout = 10 * time.Second
 	}
 	if o.IdleStop == 0 {
 		o.IdleStop = 12 * time.Hour
@@ -644,6 +654,9 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 
 // withCookie lets only requests with the cookie through. Without it, GET / is the start page (its script changes
 // the secret of the fragment into the cookie), and all other requests are refused.
+// download matches the GET paths of a file (an export, a download, an attachment): they have no page deadline.
+var download = regexp.MustCompile(`/(export|download|attachments/[^/]+|join|file/[^/]+)$`)
+
 func (s *Server) withCookie(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The landing page after the IdP: with or without the cookie (a browser may send it).
@@ -663,6 +676,12 @@ func (s *Server) withCookie(next http.Handler) http.Handler {
 				// another server on the port does not know it: no request contains it, and only an answer to a
 				// request with the cookie has it (S-112).
 				w.Header().Set("X-Magrathea-Instance", s.instance)
+				if r.Method == http.MethodGet && !download.MatchString(r.URL.Path) {
+					// Plan 67 B3 (the target R3): one deadline for all calls of a page or an update.
+					ctx, cancel := context.WithTimeout(r.Context(), s.o.PageTimeout)
+					defer cancel()
+					r = r.WithContext(ctx)
+				}
 				next.ServeHTTP(w, r)
 				return
 			}

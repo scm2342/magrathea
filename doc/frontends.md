@@ -232,6 +232,15 @@ Some pages update every 5 seconds, but not while you work on the page:
 
 A notice, an error or a warning after an action stays on the page until you go to another page.
 
+When no server node answers:
+
+- one update runs at a time; after an update that fails, the next one waits two times longer, up to 60 seconds;
+- a page or an update stops after 10 seconds with an error;
+- **This device** shows the state of this device at once, with the account and the session of the last answer and
+  the warning "No server node answered yet";
+- the actions of this device ("Disconnect", "Connect", the exit node, the settings, the debug mode) do not wait for
+  the server nodes.
+
 ### The start page and the dashboard
 
 The start page is the **Dashboard** for a user with a session and the role `owner`, `admin`, `approver` or `viewer`,

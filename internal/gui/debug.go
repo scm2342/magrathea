@@ -48,7 +48,7 @@ type debugQueryRow struct {
 // localDebug reads the debug status of this device for the page "This device".
 func (s *Server) localDebug(r *http.Request) (*debugLocal, error) {
 	var st *localv1.GetDebugResponse
-	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.LocalDebug(ctx); return err }); err != nil {
+	if err := s.local(r, func(ctx context.Context) (err error) { st, err = s.b.LocalDebug(ctx); return err }); err != nil {
 		return nil, err
 	}
 	v := &debugLocal{MCPAlways: st.GetMcpAlways(), MCP: st.GetMcp(), Scopes: strings.Join(st.GetScopes(), ", ")}
@@ -151,7 +151,7 @@ func (s *Server) grantPageGet(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "device", "Grants of this device")
 	var gs []*localv1.LocalGrant
 	p := &grantPage{}
-	if err := s.do(r, func(ctx context.Context) (err error) { gs, err = s.b.LocalGrants(ctx); return err }); err != nil {
+	if err := s.local(r, func(ctx context.Context) (err error) { gs, err = s.b.LocalGrants(ctx); return err }); err != nil {
 		d.Error = joinErr(d.Error, "grants: "+err.Error())
 		p.Offline = true // S-225: the withdrawal of the local copies by their type, without a node
 	}
@@ -186,7 +186,7 @@ func (s *Server) grantPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	if err := s.do(r, func(ctx context.Context) error {
+	if err := s.local(r, func(ctx context.Context) error {
 		_, err := s.b.SetLocalGrant(ctx, r.PostFormValue("id"), hash, accept)
 		return err
 	}); err != nil {
@@ -240,7 +240,7 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown action", http.StatusBadRequest)
 		return
 	}
-	err := s.do(r, func(ctx context.Context) error { _, err := s.b.SetLocalDebug(ctx, req); return err })
+	err := s.local(r, func(ctx context.Context) error { _, err := s.b.SetLocalDebug(ctx, req); return err })
 	if err != nil {
 		fail(w, r, "/device", "Debug mode: "+errText(err))
 		return
@@ -301,7 +301,7 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // debugWait and debugWaitMax are the default and the longest time to wait for the answer of the device (admin
-// debug -wait). The GUI does one call at a time: a longer wait would block the other pages.
+// debug -wait).
 const (
 	debugWait    = 60 * time.Second
 	debugWaitMax = 2 * time.Minute
@@ -320,13 +320,13 @@ func (s *Server) debugQuery(r *http.Request) (*debugAnswer, string) {
 	if scope != "logs" {
 		level = ""
 	}
-	var ans *apiv1.GetDebugAnswerResponse
-	err = s.doFor(r, wait+s.o.Timeout, func(ctx context.Context) (err error) {
-		ans, err = s.b.DebugQuery(ctx, device, scope, level, "", wait)
-		return err
-	})
+	// Plan 67 B3 (GUI-20): the query waits outside the lock of the calls (as Monitor), so that the other pages do not
+	// wait for the device.
+	ctx, cancel := context.WithTimeout(r.Context(), wait+s.o.Timeout)
+	defer cancel()
+	ans, err := s.b.DebugQuery(ctx, device, scope, level, "", wait)
 	if err != nil {
-		return nil, err.Error()
+		return nil, errText(err)
 	}
 	if ans.GetError() != "" {
 		return nil, "the device refused the query: " + ans.GetError()

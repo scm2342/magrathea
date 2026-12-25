@@ -259,18 +259,84 @@ func (s *Server) doFor(r *http.Request, d time.Duration, f func(ctx context.Cont
 	return f(ctx)
 }
 
+// local runs one call of the agent of this device. It does not wait for the calls of the server nodes: the local
+// state and the local actions ("Disconnect", "Reconnect") work when no server node answers (plan 67 B3, GUI-02).
+func (s *Server) local(r *http.Request, f func(ctx context.Context) error) error {
+	s.localCall.Lock()
+	defer s.localCall.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), s.o.Timeout)
+	defer cancel()
+	return f(ctx)
+}
+
+// whoWait is the longest time that a page of this device waits for the identity of a server node; then it shows the
+// last identity, and the call ends in the background (plan 67 B3, the target R1 of 500 ms for the local state).
+const whoWait = 300 * time.Millisecond
+
+// whoAmI gets the identity of the user. A page of this device (fast) waits at most whoWait and then takes the last
+// identity; at most one call runs in the background. stale: the identity is the last one, not a new answer.
+func (s *Server) whoAmI(r *http.Request, fast bool) (who *apiv1.WhoAmIResponse, stale bool, err error) {
+	if !fast {
+		err = s.do(r, func(ctx context.Context) (err error) { who, err = s.b.WhoAmI(ctx); return err })
+		if err == nil {
+			s.keepWho(who)
+		}
+		return who, false, err
+	}
+	s.whoMu.Lock()
+	if s.whoBusy {
+		who = s.who
+		s.whoMu.Unlock()
+		return who, true, nil
+	}
+	s.whoBusy = true
+	s.whoMu.Unlock()
+	type result struct {
+		who *apiv1.WhoAmIResponse
+		err error
+	}
+	ch := make(chan result, 1)
+	bg := r.WithContext(context.WithoutCancel(r.Context())) // the call ends in the background after the page
+	go func() {
+		var res result
+		res.err = s.do(bg, func(ctx context.Context) (err error) { res.who, err = s.b.WhoAmI(ctx); return err })
+		if res.err == nil {
+			s.keepWho(res.who)
+		}
+		s.whoMu.Lock()
+		s.whoBusy = false
+		s.whoMu.Unlock()
+		ch <- res
+	}()
+	select {
+	case res := <-ch:
+		return res.who, false, res.err
+	case <-time.After(whoWait):
+		s.whoMu.Lock()
+		who = s.who
+		s.whoMu.Unlock()
+		return who, true, nil
+	}
+}
+
+func (s *Server) keepWho(who *apiv1.WhoAmIResponse) {
+	s.whoMu.Lock()
+	s.who, s.whoAt = who, s.o.Now()
+	s.whoMu.Unlock()
+}
+
 // base fills the header: the identity, the session and the tabs.
 func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	q := r.URL.Query()
 	d := &pageData{Title: title, Tab: tab, Notice: q.Get("notice"), Error: q.Get("error"), Warn: q.Get("warn"),
 		Cmd: q.Get("cmd")}
-	var who *apiv1.WhoAmIResponse
-	err := s.do(r, func(ctx context.Context) (err error) {
-		who, err = s.b.WhoAmI(ctx)
-		return err
-	})
+	who, stale, err := s.whoAmI(r, tab == "device")
 	if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
-		d.Error = joinErr(d.Error, "identity: "+err.Error())
+		d.Error = joinErr(d.Error, "Identity: "+errText(err))
+	}
+	if stale {
+		d.Warn = joinErr(d.Warn, "No server node answered yet. The state of this device is current; the account "+
+			"and the session are from the last answer.")
 	}
 	d.Who = who
 	now := s.o.Now()
@@ -425,7 +491,7 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 	d := s.base(r, "device", "This device")
 	d.Refresh = forget == nil
 	var st *localv1.GetStatusResponse
-	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
+	if err := s.local(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
 		d.Error = joinErr(d.Error, "status: "+err.Error())
 	}
 	p := &devicePage{Status: st, Updates: append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
@@ -468,7 +534,7 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 
 func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 	sel := r.PostFormValue("selection")
-	err := s.do(r, func(ctx context.Context) error { _, err := s.b.SetExit(ctx, sel); return err })
+	err := s.local(r, func(ctx context.Context) error { _, err := s.b.SetExit(ctx, sel); return err })
 	if err != nil {
 		fail(w, r, "/device", "Exit node: "+errText(err))
 		return
@@ -480,7 +546,7 @@ func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 func (s *Server) tunnelPost(w http.ResponseWriter, r *http.Request) {
 	peer, all := r.PostFormValue("peer"), r.PostFormValue("all") == "on"
 	var closed []string
-	err := s.do(r, func(ctx context.Context) (err error) { closed, err = s.b.CloseTunnel(ctx, peer, all); return err })
+	err := s.local(r, func(ctx context.Context) (err error) { closed, err = s.b.CloseTunnel(ctx, peer, all); return err })
 	switch {
 	case err != nil:
 		fail(w, r, "/device", "Reconnect: "+errText(err))
@@ -538,7 +604,7 @@ func (s *Server) deviceLeft(w http.ResponseWriter, r *http.Request) {
 // connectionPost connects or disconnects this device (release 0.33, ADR-0066).
 func (s *Server) connectionPost(w http.ResponseWriter, r *http.Request) {
 	on := r.PostFormValue("connected") == "on"
-	err := s.do(r, func(ctx context.Context) error { return s.b.SetConnected(ctx, on) })
+	err := s.local(r, func(ctx context.Context) error { return s.b.SetConnected(ctx, on) })
 	switch {
 	case err != nil:
 		fail(w, r, "/device", "The connection: "+errText(err))
