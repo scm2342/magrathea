@@ -1,6 +1,6 @@
 # IDEA-0064: A session limit for user devices
 
-- Status: New
+- Status: Promoted to ADR-0099 and plan 68 (2026-12-25)
 - Date: 2026-12-25
 - Related ADRs: ADR-0002 (a conflict of security and resilience: the default stays the resilient option, the admin
   selects the other one), ADR-0014 (the server nodes enforce the limit through the certificates, not the client),

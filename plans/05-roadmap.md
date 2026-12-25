@@ -724,6 +724,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   responsiveness (the targets R1 to R8, 25 batches, questions 577 to 587). The implementation started on
   2026-12-25. Then a security round before the tag (SR-2026-12-25, S-520 to S-544, all fixed in 0.54, question 589),
   the full check and the status.
+- [ ] Plan 68 (ADR-0099, questions 590 to 597; the owner, 2026-12-25): the session limit, short confirmation limits for
+  user devices (IDEA-0064). The release is not set.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43

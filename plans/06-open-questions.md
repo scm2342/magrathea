@@ -2299,3 +2299,20 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (auto mode, SR-2026-12-25):** all findings S-520 to S-544 in release 0.54 (all in code of 0.54, or medium and
      lower; no patch release). The owner (2026-12-25): a low finding that is worth its cost goes into the current
      release, not into the backlog; the rule of the skill `security-round` (classification §6) says so now.
+
+590. ~~The session limit: one limit or two~~ (68 §2, IDEA-0064): **Decision of the owner (2026-12-25):** one limit:
+     the confirmation limit of a user device permits hours; the texts call a limit under 1 day a "session" (ADR-0099).
+591. ~~The shortest session~~ (68 §4.1): **Decision of the owner:** 1 hour for user devices; service devices keep the
+     minimum of ADR-0059.
+592. ~~A layer for groups~~ (68 §4.1): **Decision of the owner:** yes, for user devices: device, user, the shortest
+     value of the groups of the user, network; also for the idle limit.
+593. ~~The end of the certificate~~ (68 §4.2): **Decision of the owner:** for all confirmation limits, no operational
+     certificate is valid after the due time.
+594. ~~IdP users and a fresh login~~ (68 §4.3): **Decision of the owner:** a confirmation login through an IdP with a
+     limit under 1 day sends `max_age`; the node checks `auth_time`.
+595. ~~The session at a disconnect~~ (68 §4.5): **Decision of the owner:** a client setting `connection.end_session`,
+     default off, the admin can lock it; it is not a control.
+596. ~~WireGuard peers and the session~~ (68 §4.6): **Decision of the owner:** the end of a peer is not after the due
+     time of its owner; a renewal of the peer is its confirmation.
+597. ~~The default~~ (68 §6): **Decision by the agent:** the default does not change (user devices: 180 days, no
+     session); the review of a value under 1 day warns about the outage of the server nodes.
