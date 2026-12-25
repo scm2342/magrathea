@@ -17,6 +17,9 @@ magrathea admin profile put -name servers -outage-budget 72h -groups servers -mo
 - `-bootstrap-lifetime`, `-key-rotation`: the lifetime of the bootstrap certificate, the interval of the key rotation.
 - `-strict-outbound`: the outbound rules of the devices go only to the hosts that accept them.
 
+`magrathea admin profile list` shows each profile with these values, its idle and confirmation limits, and the number
+of its devices that are not revoked. Look at the current values before `profile put` changes an existing profile.
+
 A device of a profile belongs to the profile, not to a user. Its DNS name is `<device>.<zone>`.
 
 ## Join tokens

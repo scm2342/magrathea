@@ -109,6 +109,7 @@ applies at once or waits for approvals: magrathea admin approval show):
                                       the quota of the active devices for the notice, the grace period (high)
   feature hold <feature> on|off       hold a device feature in its phase (high)
   feature enable <feature>            enable a device feature at once: the devices without it drop out (critical)
+  profile list                        the profiles: the approval mode, the groups, the lifetimes, the limits, the devices
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b]
               [-strict-outbound] [-key-rotation 8760h] [-debug-permitted]
                                       -debug-permitted: an admin can turn on the debug session of its devices
@@ -489,6 +490,7 @@ func adminLeaves() []adminLeaf {
 		{path: "token create", setup: noVerb(tokenCreate), values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
 		{path: "token show", setup: adminTokenShow},
 		{path: "invite", setup: adminInvite},
+		{path: "profile list", setup: noVerb(profileList)}, // plan 67 B22, CLI-04
 		{path: "profile put", setup: noVerb(profilePut), values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
 		{path: "group create", setup: adminGroupCreate},
 		{path: "group list", setup: adminGroupList},
@@ -2107,6 +2109,56 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 			}
 			return showInvitation(stdout, content, true, true)
 		}
+		return nil
+	}
+}
+
+// profileList is admin profile list (plan 67 B22, CLI-04): the values that profile put changes, and the number of the
+// devices of each profile that are not revoked.
+func profileList(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func() error {
+		if fs.NArg() != 0 {
+			return errUsage
+		}
+		ps, err := st.c.Profiles(st.ctx)
+		if err != nil {
+			return err
+		}
+		ds, err := st.c.Hosts(st.ctx)
+		if err != nil {
+			return err
+		}
+		devices := map[string]int{}
+		for _, d := range ds {
+			if name, ok := strings.CutPrefix(d.GetOwner(), "profile:"); ok && admin.MatchDeviceState(d, "current") {
+				devices[name]++
+			}
+		}
+		if len(ps) == 0 {
+			fmt.Fprintln(x.stdout, "No profiles (make one: magrathea admin profile put -name <name>).")
+			return nil
+		}
+		t := newTable(x.stdout, "PROFILE", "MODE", "GROUPS", "OUTAGE-BUDGET", "BOOTSTRAP", "KEY-ROTATION", "IDLE",
+			"CONFIRM", "DEVICES", "OPTIONS")
+		for _, p := range ps {
+			rotation := "365d" // the default of the server (0: 12 months)
+			if ms := p.GetKeyRotationMs(); ms > 0 {
+				rotation = shortDuration(time.Duration(ms) * time.Millisecond)
+			}
+			var opts []string
+			if p.GetStrictOutbound() {
+				opts = append(opts, "strict-outbound")
+			}
+			if p.GetDebugPermitted() {
+				opts = append(opts, "debug-permitted")
+			}
+			t.row(textsafe.Clean(p.GetName()), p.GetApprovalMode(), strings.Join(p.GetGroups(), ","),
+				shortDuration(time.Duration(p.GetOutageBudgetMs())*time.Millisecond),
+				shortDuration(time.Duration(p.GetBootstrapLifetimeMs())*time.Millisecond), rotation,
+				limitText(p.GetIdleMs()), limitText(p.GetConfirmMs()), fmt.Sprint(devices[p.GetName()]),
+				strings.Join(opts, ", "))
+		}
+		t.flush()
 		return nil
 	}
 }

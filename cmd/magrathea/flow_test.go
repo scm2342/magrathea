@@ -132,6 +132,11 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("whoami:\n%s", who)
 	}
 	adm("profile", "put", "-name", "server", "-mode", "holding", "-outage-budget", "72h")
+	// Plan 67 B22, CLI-04: the CLI lists the profiles.
+	if out := adm("profile", "list"); !regexp.MustCompile(`(?m)^PROFILE +MODE +GROUPS +OUTAGE-BUDGET .*\n` +
+		`server +holding +- +3d +90d +365d +inherit +inherit +0 +-$`).MatchString(out) {
+		t.Errorf("profile list:\n%s", out)
+	}
 	tokFile := filepath.Join(base, "db.mgjoin")
 	out = adm("token", "create", "-profile", "server", "-mode", "holding", "-uses", "0", "-out", tokFile)
 	if !strings.Contains(out, "MGJ1:") {

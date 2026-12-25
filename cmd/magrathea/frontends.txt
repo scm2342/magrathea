@@ -309,6 +309,7 @@ admin rollout continue	Changes: Continue the rollout	Commands (:)	propose_rollou
 admin rollout status	Changes: Rollout	Commands (:)	get_rollout
 
 # Admin: profiles
+admin profile list	Profiles and tokens	Commands (:)	list_profiles
 admin profile idle	Profiles and tokens: the limits form	Commands (:)	propose_profile_idle
 admin profile put	Profiles and tokens	Commands (:)	propose_profile_put
 
