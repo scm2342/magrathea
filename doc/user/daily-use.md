@@ -12,8 +12,10 @@ sudo magrathea status    # with the systemd installation or NixOS
 ```
 
 `status` shows the device, its overlay addresses, its certificates (and which one is in use), the Nebula tunnels (how
-many are direct and how many go through a relay) and the state of the overlay DNS. `magrathea status -peers` also lists
-each tunnel: the peer, its overlay addresses, and the path:
+many are direct and how many go through a relay) and the state of the overlay DNS. Without `sudo`, a member of the
+group of the agent gets the status from the agent: the same lines, without `Signer:`, the routes, the exit node and the
+gateway; the line `Agent:` names the socket. With `sudo`, the line `Directory:` names the state directory.
+`magrathea status -peers` also lists each tunnel: the peer, its overlay addresses, and the path:
 
 - `direct`, with the underlay address of the peer;
 - `via n1`: through the relay of the server node n1, for example when both devices are behind NAT;

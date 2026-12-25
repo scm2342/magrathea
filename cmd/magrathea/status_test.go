@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"net/netip"
 	"os"
@@ -25,6 +26,13 @@ func TestTimeTexts(t *testing.T) {
 		if got := remaining(d); got != want {
 			t.Errorf("remaining(%v) = %q, want %q", d, got, want)
 		}
+	}
+	// DOCS-FLOWS-06 (plan 67 B10): an expired certificate is "expired", as in the TUI and the web GUI.
+	if got := validFor(-time.Minute); got != "expired" {
+		t.Errorf("validFor: %q", got)
+	}
+	if got := validFor(45 * time.Minute); got != "45 min" {
+		t.Errorf("validFor: %q", got)
 	}
 }
 
@@ -125,6 +133,26 @@ func TestSocketDNSLine(t *testing.T) {
 	} {
 		if got := socketDNSLine(c.d); got != c.want {
 			t.Errorf("socketDNSLine(%v) = %q, want %q", c.d, got, c.want)
+		}
+	}
+}
+
+// TestSocketStatus (plan 67 B10, DOCS-FLOWS-06, DOCS-FLOWS-07): the output through the agent socket has the lines of
+// the output from the files where the answer has the data, and an expired certificate is "expired".
+func TestSocketStatus(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.Local)
+	st := &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home", DeviceState: "active",
+		ManifestConfirmedMs: now.Add(-2 * time.Hour).UnixMilli(), UpdateRefused: "dns/v2",
+		Certificates: []*localv1.LocalCertificate{
+			{Kind: "operational", Addresses: []string{"10.87.0.2"}, NotAfterMs: now.Add(-time.Minute).UnixMilli()},
+			{Kind: "bootstrap", Addresses: []string{"10.87.0.2"}, NotAfterMs: now.Add(30 * time.Hour).UnixMilli(),
+				InUse: true}}}
+	var b bytes.Buffer
+	printSocketStatus(&b, st, "/run/magrathea-agent/agent.sock", false, now)
+	for _, want := range []string{"Manifest:    confirmed by the voters at", "(2 h ago)", "Update:      ",
+		"Operational: 10.87.0.2, valid until", "(expired)", "In use:      the bootstrap certificate"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %q in:\n%s", want, b.String())
 		}
 	}
 }

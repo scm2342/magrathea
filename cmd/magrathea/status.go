@@ -132,7 +132,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
 			st.DeviceState)
-		fmt.Fprintf(stdout, "State:       %s\n", *dir)
+		fmt.Fprintf(stdout, "Directory:   %s\n", *dir)
 		if c := connectionLine(*dir); c != "" {
 			fmt.Fprintf(stdout, "Connection:  %s\n", c)
 		}
@@ -185,7 +185,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 				nets = append(nets, n.Addr().String())
 			}
 			fmt.Fprintf(stdout, "%-12s %s, valid until %s (%s)\n", strings.ToUpper(kind[:1])+kind[1:]+":",
-				strings.Join(nets, " "), localTime(c.NotAfter()), remaining(c.NotAfter().Sub(now)))
+				strings.Join(nets, " "), localTime(c.NotAfter()), validFor(c.NotAfter().Sub(now)))
 		}
 		if host, err1 := os.ReadFile(filepath.Join(*dir, "current", "host.crt")); err1 == nil {
 			if op, err2 := os.ReadFile(filepath.Join(*dir, "current", "operational.crt")); err2 == nil && string(op) == string(host) {
@@ -311,13 +311,28 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 		fmt.Fprintln(stdout, notJoinedLine)
 		return 0, true
 	}
+	printSocketStatus(stdout, st, path, peers, time.Now())
+	return 0, true
+}
+
+// printSocketStatus is the output of magrathea status from the answer of the agent socket. It has the same lines as
+// the output from the files, where the answer has the data (plan 67 B10, DOCS-FLOWS-07).
+func printSocketStatus(stdout io.Writer, st *localv1.GetStatusResponse, path string, peers bool, now time.Time) {
 	fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.GetDeviceName(), st.GetDeviceId(),
 		st.GetNetworkName(), st.GetDeviceState())
 	fmt.Fprintf(stdout, "Agent:       the socket %s\n", path)
 	if c := devclient.ConnectionText(st); c != "" {
 		fmt.Fprintf(stdout, "Connection:  %s\n", c)
 	}
-	now := time.Now()
+	if ms := st.GetManifestConfirmedMs(); ms > 0 {
+		at := time.UnixMilli(ms)
+		fmt.Fprintf(stdout, "Manifest:    confirmed by the voters at %s (%s ago)\n", localTime(at), remaining(now.Sub(at)))
+	} else {
+		fmt.Fprintln(stdout, "Manifest:    no freshness statement of the voters yet")
+	}
+	for _, l := range devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()) {
+		fmt.Fprintf(stdout, "Update:      %s\n", strings.TrimPrefix(l, "Update "))
+	}
 	for _, l := range devclient.IdleNotices(st, now) {
 		fmt.Fprintf(stdout, "Confirm:     %s\n", l)
 	}
@@ -340,7 +355,17 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 		label := strings.ToUpper(c.GetKind()[:1]) + c.GetKind()[1:] + ":"
 		until := time.UnixMilli(c.GetNotAfterMs())
 		fmt.Fprintf(stdout, "%-12s %s, valid until %s (%s)\n", label, strings.Join(c.GetAddresses(), " "),
-			localTime(until), remaining(until.Sub(now)))
+			localTime(until), validFor(until.Sub(now)))
+	}
+	for _, c := range st.GetCertificates() {
+		if !c.GetInUse() {
+			continue
+		}
+		if c.GetKind() == "operational" {
+			fmt.Fprintln(stdout, "In use:      the operational certificate")
+		} else {
+			fmt.Fprintln(stdout, "In use:      the bootstrap certificate (only the Magrathea API)")
+		}
 	}
 	if st.GetNebulaRunning() {
 		direct, relay, none := devclient.PathCounts(st.GetTunnels())
@@ -356,7 +381,6 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	if d := st.GetDns(); d != nil {
 		fmt.Fprintf(stdout, "DNS:         %s\n", socketDNSLine(d))
 	}
-	return 0, true
 }
 
 // dnsLine describes the overlay DNS of the current generation (plans/21, question 82).

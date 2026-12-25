@@ -36,6 +36,14 @@ const timeLayout = "2006-01-02 15:04"
 // localTime prints t in the human output: the local time, without seconds.
 func localTime(t time.Time) string { return t.Local().Format(timeLayout) }
 
+// validFor is the rest of the validity of a certificate: remaining, or "expired" (as the TUI and the web GUI).
+func validFor(d time.Duration) string {
+	if d < 0 {
+		return "expired"
+	}
+	return remaining(d)
+}
+
 // remaining prints a remaining time or an age in the human output: 45 min, 31 h, 79 days (rounded down).
 func remaining(d time.Duration) string {
 	switch {
