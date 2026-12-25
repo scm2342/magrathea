@@ -4,11 +4,20 @@
 # server node first, then the devices. Between the steps, old agents and the old CLI operate with the new server
 # node, and the new agent operates with the state of v0.53.1: the data formats (internal/store, proto/, the
 # FSM) and the feature ratchet.
+# Plan 66 step (h): a Kubernetes cluster (k3s) with the chart and the image of v0.53.1 and two published Services. The
+# old proxies operate with the new server node and renew after the gate k8s/identity (the voters sign their
+# entitlements again); with the old proxy, the identity of the caller waits for the capability. After the update of
+# the chart and the image, the new proxy reports the capability, gets the statement of its signing key, and writes
+# the signed header to its backend.
 {
   magratheaModule,
   magrathea,
   oldModule,
   oldMagrathea,
+  k8sImage,
+  oldK8sImage,
+  chart,
+  oldChart,
 }:
 let
   common =
@@ -22,6 +31,29 @@ let
       services.magrathea.package = lib.mkForce magrathea;
     };
   };
+  # The backends of the Services: busybox httpd (web) and socat, which keeps the first bytes of each connection (id).
+  backendImage =
+    pkgs:
+    pkgs.dockerTools.buildImage {
+      name = "backend";
+      tag = "test";
+      copyToRoot = pkgs.buildEnv {
+        name = "backend-root";
+        paths = [
+          pkgs.busybox
+          pkgs.socat
+          (pkgs.writeTextDir "www/index.html" "hello from the cluster\n")
+        ];
+      };
+      config.Cmd = [
+        "httpd"
+        "-f"
+        "-p"
+        "8080"
+        "-h"
+        "/www"
+      ];
+    };
 in
 {
   name = "upgrade-v0.53.1";
@@ -47,6 +79,30 @@ in
       imports = [ common ];
       services.magrathea.agent.enable = true;
     };
+    k3s =
+      { pkgs, ... }:
+      {
+        virtualisation.memorySize = 4096;
+        virtualisation.diskSize = 8192;
+        virtualisation.cores = 2;
+        networking.firewall.enable = false;
+        services.k3s = {
+          enable = true;
+          role = "server";
+          extraFlags = [
+            "--write-kubeconfig-mode=0644"
+            "--disable=metrics-server"
+            "--disable=traefik"
+          ];
+          images = [
+            pkgs.k3s.airgap-images
+            oldK8sImage
+            k8sImage
+            (backendImage pkgs)
+          ];
+        };
+        environment.systemPackages = [ pkgs.kubernetes-helm ];
+      };
   };
 
   testScript = ''
@@ -57,7 +113,7 @@ in
     import time
 
     start_all()
-    for m in (n1, laptop, web):
+    for m in (n1, laptop, web, k3s):
         m.wait_for_unit("multi-user.target")
 
     def show(title, text):
@@ -69,6 +125,39 @@ in
                          "magrathea-server-nebula"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 40")
                 show(f"{m.name} {unit}", out)
+        _, out = k3s.execute(KUBE + "k3s kubectl get pods,svc,statefulsets,configmaps -A -o wide; " + KUBE +
+                             "k3s kubectl -n magrathea-system logs -l app.kubernetes.io/name=magrathea-k8s --tail=60; " +
+                             KUBE + "k3s kubectl -n magrathea-system logs -l app.kubernetes.io/name=magrathea-proxy "
+                             "--tail=60 --prefix; " + KUBE + "k3s kubectl -n apps get svc -o yaml")
+        show("k3s", out)
+
+    KUBE = "KUBECONFIG=/etc/rancher/k3s/k3s.yaml "
+
+    def kubectl(cmd):
+        return k3s.succeed(KUBE + "k3s kubectl " + cmd)
+
+    def alice(cmd):
+        return laptop.succeed(as_alice("magrathea " + cmd))
+
+    def apply(obj):
+        k3s.succeed(f"echo {shlex.quote(json.dumps(obj))} > /tmp/obj.json")
+        return kubectl("apply -f /tmp/obj.json")
+
+    def issued(name):
+        # The number of the certificates of a proxy in the issue log of the signer of n1.
+        return int(n1.succeed(f"grep -c '\"name\":\"{name}' /var/lib/magrathea-signer/issued.log || true").strip())
+
+    def first_bytes(addr):
+        # The first bytes that the backend of the Service id got from the proxy (the PROXY header), as hex.
+        k3s.succeed(KUBE + "k3s kubectl -n apps exec deploy/id -- rm -f /tmp/in")
+        for _ in range(60):
+            laptop.execute(f"curl -s --max-time 2 -d hello http://{addr}/")
+            rc, out = k3s.execute(KUBE + "k3s kubectl -n apps exec deploy/id -- od -An -tx1 -v /tmp/in")
+            out = "".join(out.split())
+            if rc == 0 and out.startswith("0d0a0d0a000d0a515549540a"):
+                return out
+            laptop.sleep(2)
+        raise AssertionError("no PROXY header at the backend")
 
     def as_alice(cmd):
         return "su - alice -c " + shlex.quote(cmd)
@@ -151,6 +240,63 @@ in
             laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy"))
             laptop.wait_until_succeeds(f"ping -c 1 -W 2 {web_ip}", timeout=120)
 
+        with subtest("v0.53.1: a Kubernetes cluster with the chart and the image of v0.53.1, two published Services"):
+            k3s.wait_for_unit("k3s.service")
+            k3s.wait_until_succeeds(KUBE + "k3s kubectl get nodes | grep -q ' Ready'", timeout=300)
+            issuer = json.loads(kubectl("get --raw /.well-known/openid-configuration"))["issuer"]
+            jwks = kubectl("get --raw /openid/v1/jwks").strip()
+            laptop.succeed(f"echo {shlex.quote(jwks)} > /home/alice/jwks.json && chown alice /home/alice/jwks.json")
+            alice("admin -yes group create k8s")
+            # A short outage budget: the proxies renew often, also between the steps of the upgrade.
+            alice("admin -yes profile put -name k8s -groups k8s -strict-outbound -outage-budget 3m")
+            alice(f"admin -yes k8s cluster put -name prod -issuer {issuer} -jwks-file jwks.json -profile k8s -namespace apps")
+            laptop.succeed(as_alice("printf 'allow from user:alice to device:web icmp\\n"
+                                    "allow from user:alice to group:k8s tcp/80\\n' > policy.mgpolicy"))
+            alice("admin -yes policy set policy.mgpolicy")
+            # The pods are behind the NAT of k3s: a relay carries the tunnels.
+            alice("admin -yes node relay n1 on")
+            out = alice("admin k8s cluster show prod")
+            values = out.split("The values of the Helm chart magrathea-k8s")[1].split("\n", 1)[1]
+            kubectl("create namespace magrathea-system")
+            kubectl("label namespace magrathea-system pod-security.kubernetes.io/enforce=restricted")
+            k3s.succeed(f"cat > /tmp/values.yaml <<'EOF'\n{values}\nEOF")
+            for f, repo, tag in (("old", "${oldK8sImage.imageName}", "${oldK8sImage.imageTag}"),
+                                 ("new", "${k8sImage.imageName}", "${k8sImage.imageTag}")):
+                image = {"image": {"repository": repo, "tag": tag, "pullPolicy": "Never", "unpinned": True}}
+                k3s.succeed(f"echo {shlex.quote(json.dumps(image))} > /tmp/{f}-image.json")
+            k3s.succeed(KUBE + "helm install magrathea-k8s ${oldChart} -n magrathea-system -f /tmp/values.yaml "
+                        "-f /tmp/old-image.json")
+            k3s.wait_until_succeeds(KUBE + "k3s kubectl -n magrathea-system rollout status deployment/magrathea-k8s "
+                                    "--timeout=10s", timeout=300)
+            kubectl("create namespace apps")
+            # The image has no /tmp.
+            keep = "mkdir -p /tmp && exec socat -u TCP-LISTEN:8080,reuseaddr,fork CREATE:/tmp/in"
+            for name, cmd in (("web", None), ("id", keep)):
+                container = {"name": name, "image": "backend:test", "imagePullPolicy": "Never"}
+                if cmd:
+                    container["command"] = ["sh", "-c", cmd]
+                apply({"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": name, "namespace": "apps"},
+                       "spec": {"selector": {"matchLabels": {"app": name}}, "template": {
+                           "metadata": {"labels": {"app": name}}, "spec": {"containers": [container]}}}})
+                meta = {"name": name, "namespace": "apps"}
+                if cmd:
+                    meta["annotations"] = {"magrathea.io/proxy-protocol": "v2"}
+                apply({"apiVersion": "v1", "kind": "Service", "metadata": meta,
+                       "spec": {"type": "LoadBalancer", "loadBalancerClass": "magrathea.io/lb",
+                                "allocateLoadBalancerNodePorts": False, "selector": {"app": name},
+                                "ports": [{"port": 80, "targetPort": 8080}]}})
+            for name in ("web", "id"):
+                k3s.wait_until_succeeds(KUBE + f"k3s kubectl -n apps get svc {name} -o "
+                                        "jsonpath='{.status.loadBalancer.ingress[0].ip}' | grep -q 10.87.", timeout=600)
+            web_svc = kubectl("-n apps get svc web -o jsonpath='{.status.loadBalancer.ingress[0].ip}'").strip()
+            id_svc = kubectl("-n apps get svc id -o jsonpath='{.status.loadBalancer.ingress[0].ip}'").strip()
+            laptop.wait_until_succeeds(f"curl -sf --max-time 5 http://{web_svc}/ | grep -q 'hello from the cluster'",
+                                       timeout=300)
+            # The old proxy writes the header with only the addresses (the length 12).
+            out = first_bytes(id_svc)
+            show("the header of the old proxy", out[:64])
+            assert out[24:32] == "2111000c", out[:64]
+
         with subtest("the server node switches first: old agents and the old CLI operate with it"):
             switch(n1, ["magrathea-signer", "magrathea-server", "magrathea-server-nebula"])
             n1.wait_for_unit("magrathea-server.service")
@@ -177,8 +323,8 @@ in
             login()
             before = generation(web)
             laptop.succeed(as_alice(
-                "printf 'allow from user:alice to device:web icmp\\nallow from user:alice to group:upgraded tcp/22\\n'"
-                " > policy.mgpolicy"))
+                "printf 'allow from user:alice to device:web icmp\\nallow from user:alice to group:upgraded tcp/22\\n"
+                "allow from user:alice to group:k8s tcp/80\\n' > policy.mgpolicy"))
             show("policy set (new)", laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy")))
             new_generation(web, before)
             out = web.succeed("magrathea status")
@@ -187,6 +333,51 @@ in
             show("device list (new)", laptop.succeed(as_alice("magrathea admin -yes device list")))
             state = json.loads(web.succeed("cat /var/lib/magrathea/agent.json"))
             show("web agent state", json.dumps(state, indent=2))
+
+        with subtest("the old proxies with the new server node: the identity waits for the capability; renewals"):
+            # The gate k8s/identity: one node, and it has the new release.
+            out = alice("admin -yes k8s cluster put -name prod -namespace 'apps:::identity=id'")
+            show("cluster put identity", out)
+            laptop.wait_until_succeeds(as_alice("magrathea admin k8s service show prod apps/id") +
+                                       " | grep -q 'Identity: *on (waits: .*capability'", timeout=180)
+            show("service show (old proxy)", alice("admin k8s service show prod apps/id"))
+            # After the gate, the voters sign the entitlements of the proxies again (with the field service); the old
+            # proxies renew with them, and their Services answer.
+            for name in ("web", "id"):
+                count = issued(f"{name}.apps.prod")
+                n1.wait_until_succeeds(f"test $(grep -c '\"name\":\"{name}.apps.prod' "
+                                       f"/var/lib/magrathea-signer/issued.log) -gt {count}", timeout=300)
+            laptop.wait_until_succeeds(f"curl -sf --max-time 5 http://{web_svc}/ | grep -q 'hello from the cluster'",
+                                       timeout=180)
+            out = first_bytes(id_svc)
+            assert out[24:32] == "2111000c", out[:64]
+            show("the issue log", n1.succeed("tail -n 12 /var/lib/magrathea-signer/issued.log"))
+
+        with subtest("the chart and the image of the new release: the new proxy signs the header"):
+            k3s.succeed(KUBE + "helm upgrade magrathea-k8s ${chart} -n magrathea-system -f /tmp/values.yaml "
+                        "-f /tmp/new-image.json")
+            k3s.wait_until_succeeds(KUBE + "k3s kubectl -n magrathea-system rollout status deployment/magrathea-k8s "
+                                    "--timeout=10s", timeout=300)
+            laptop.wait_until_succeeds(as_alice("magrathea admin k8s service show prod apps/id") +
+                                       " | grep -q 'Identity: *on (active)'", timeout=600)
+            show("service show (new proxy)", alice("admin k8s service show prod apps/id"))
+            k3s.wait_until_succeeds(KUBE + "k3s kubectl -n apps get svc id -o "
+                                    "jsonpath='{.status.conditions[?(@.type==\"Identity\")].reason}' | grep -qx Active",
+                                    timeout=600)
+            cm = json.loads(kubectl("-n apps get configmap magrathea-identity -o json"))
+            assert sorted(cm["data"]) == ["chain", "network", "service.id"], cm["data"].keys()
+            n1.succeed("grep -q '\"kind\":\"serviceid-key\".*\"service\":\"id.apps.prod\"' "
+                       "/var/lib/magrathea-signer/issued.log")
+            # The signed header: 0xE0 with "v":2 and the login, then 0xE1.
+            for _ in range(60):
+                raw = bytes.fromhex(first_bytes(id_svc))
+                if b'"v":2' in raw and b'"login":"alice"' in raw:
+                    break
+                laptop.sleep(5)
+            show("the header of the new proxy", raw[:400].decode("latin-1"))
+            assert b'"v":2' in raw and b'"login":"alice"' in raw and b"\xe1" in raw, raw[:400]
+            laptop.wait_until_succeeds(f"curl -sf --max-time 5 http://{web_svc}/ | grep -q 'hello from the cluster'",
+                                       timeout=300)
 
         with subtest("after the upgrade: the credential nodes stay in the manifest (ADR-0058); the entitlements"):
             # The signer pinned the network fingerprint of node.json at its first start.

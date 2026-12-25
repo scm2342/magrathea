@@ -1571,6 +1571,11 @@
             magrathea = config.packages.magrathea-nodocs;
             oldModule = "${inputs.magrathea-v0_53_1}/nix/module.nix";
             oldMagrathea = inputs'.magrathea-v0_53_1.packages.magrathea;
+            # Plan 66 step (h): the chart and the image of the operator of both releases.
+            k8sImage = config.legacyPackages.testImages.k8s;
+            oldK8sImage = inputs'.magrathea-v0_53_1.legacyPackages.testImages.k8s;
+            chart = ../contrib/helm/magrathea-k8s;
+            oldChart = "${inputs.magrathea-v0_53_1}/contrib/helm/magrathea-k8s";
           }
         );
         # Release 0.17 (plans/29): the debug mode: a session of the device, the queries of a debugger.
