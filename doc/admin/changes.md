@@ -19,8 +19,9 @@ Before a change applies, each frontend shows the review: the risk class, the eff
 `user:alice gets tcp/22 on 3 hosts`), the hosts that get a new configuration or certificate, and warnings.
 
 - In a terminal, the CLI asks for a confirmation on stderr: type `y` or `yes`.
-- `-yes` skips the question; the CLI still shows the review. A script gives `-yes` (`magrathea admin -yes …`,
-  `magrathea change -yes approve|rollback …`, `magrathea consent backup-key attest -yes …`).
+- `-yes` skips the question; the CLI still shows the review. A script gives `-yes` before or after the subcommand
+  (`magrathea admin -yes …`, `magrathea admin user remove -yes alice`, `magrathea change approve -yes <ID>`,
+  `magrathea config manage -yes …`, `magrathea consent backup-key attest -yes …`).
 - Without a terminal (a script or a pipe) and without `-yes`, the CLI refuses the change or the approval: nothing
   changes.
 - `magrathea change rebase` and `magrathea config propose` only make a proposal: they show the review and do not ask.
@@ -121,10 +122,10 @@ The owners can make the rules of each risk class stronger. A **requirement** of 
 - A higher class is never weaker than a lower class: `set` makes the classes above it at least as strong.
 
 ```sh
-magrathea admin approvals show
-magrathea admin approvals set high -approvers 2 -approver-step-up passkey
-magrathea admin approvals set critical -role owner -waiting 168h
-magrathea admin approvals cancel
+magrathea admin approval show
+magrathea admin approval set high -approvers 2 -approver-step-up passkey
+magrathea admin approval set critical -role owner -waiting 168h
+magrathea admin approval cancel
 ```
 
 - **Stronger:** a table that is stronger or equal in each part is a critical change under the current requirements.
@@ -132,9 +133,9 @@ magrathea admin approvals cancel
 - **Weaker (a lowering):** a table that is weaker in one part, or has a shorter waiting time, is a critical change
   under the current requirements. Then it **waits** for the waiting time (default 72 hours, 24 to 720 hours; the time
   of the voters, not the clock of one node).
-  - All owners and admins see a notice: `admin approvals show`, the dashboard of the web GUI, the TUI (tab Features),
+  - All owners and admins see a notice: `admin approval show`, the dashboard of the web GUI, the TUI (tab Features),
     the webhook event `approvals.lowering_pending` and the alert `MagratheaApprovalsLowering`.
-  - **Each owner or admin can cancel it alone** (`admin approvals cancel`: the step-up of medium and no second
+  - **Each owner or admin can cancel it alone** (`admin approval cancel`: the step-up of medium and no second
     person, also under a stronger table).
   - A new table replaces a lowering that waits.
 - **Break-glass** with the offline root replaces the approvers and the waiting time: a lowering applies at once, and

@@ -163,7 +163,7 @@ func TestComplete(t *testing.T) {
 		{[]string{"admin", "dns", "record", "add", "-type", ""}, []string{"A", "AAAA", "CNAME"}},
 		{[]string{"admin", "dns", "record", "list", "-"}, nil},
 		{[]string{"admin", "policy", "set", "-now", ""}, []string{":file"}},
-		{[]string{"admin", "unmanaged", "add", "-out", ""}, []string{":dir"}},
+		{[]string{"admin", "unmanaged", "create", "-out", ""}, []string{":dir"}},
 		{[]string{"admin", "auth", "step-up-critical", ""}, []string{"any", "webauthn", "webauthn-high"}},
 		{[]string{"admin", "device", "revoke", "-"}, []string{"-local"}},
 		{[]string{"admin", "device", "revoke", "-local", ""}, nil},

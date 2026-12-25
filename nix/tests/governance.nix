@@ -172,17 +172,17 @@ in
             step_up(laptop, "alice")
             step_up(desktop, "bob")
             # Medium needs a second person (critical; the table of before: Bob approves).
-            chg = proposed_id(alice_proposes("admin -yes approvals set medium -approvers 1"))
+            chg = proposed_id(alice_proposes("admin -yes approval set medium -approvers 1"))
             out = bob(f"change -yes approve {chg}")
             show("Bob approves the stronger table", out)
             assert "Applied: revision" in out, out
-            out = alice("admin -yes approvals show")
+            out = alice("admin -yes approval show")
             show("approvals", out)
             assert re.search(r"^\s+medium\s+step-up login\s+approvers 1", out, re.M), out
             # The way down: approved by both, but it waits; Bob alone cancels it (medium, no second person).
             step_up(laptop, "alice")
             step_up(desktop, "bob")
-            out = alice_proposes("admin -yes approvals set medium -approvers 0")
+            out = alice_proposes("admin -yes approval set medium -approvers 0")
             show("the lowering", out)
             chg = proposed_id(out)
             out = bob(f"change show {chg}")
@@ -190,13 +190,13 @@ in
             assert "weaker: medium: the approvers 1 → 0" in out, out
             out = bob(f"change -yes approve {chg}")
             assert "Applied: revision" in out and "The new requirements are weaker: they wait until" in out, out
-            out = alice("admin -yes approvals show")
+            out = alice("admin -yes approval show")
             show("approvals with a lowering", out)
             assert "A LOWERING WAITS" in out and re.search(r"^\s+medium\s+step-up login\s+approvers 1", out, re.M), out
-            out = bob("admin -yes approvals cancel")
+            out = bob("admin -yes approval cancel")
             show("Bob cancels", out)
             assert "Applied: revision" in out, out
-            out = alice("admin -yes approvals show")
+            out = alice("admin -yes approval show")
             assert "LOWERING" not in out, out
 
         with subtest("break-glass: Alice alone with the offline root"):

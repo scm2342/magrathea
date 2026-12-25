@@ -56,7 +56,7 @@ groups:
         expr: max without (node, instance) (magrathea_device_feature_deadline_seconds) < 3 * 86400 and max without (node, instance) (magrathea_device_feature_lacking) > 0
         labels: {severity: warning}
         annotations:
-          summary: "The device feature {{ $labels.feature }} is enabled in {{ $value | humanizeDuration }}: the active devices without it get no new certificate after that (magrathea admin features list shows them; update them, or hold the feature)."
+          summary: "The device feature {{ $labels.feature }} is enabled in {{ $value | humanizeDuration }}: the active devices without it get no new certificate after that (magrathea admin feature list shows them; update them, or hold the feature)."
           runbook_url: "doc/admin/runbooks.md#the-alerts"
       - alert: MagratheaAuditExportFailing
         expr: rate(magrathea_audit_exported_total{result="error"}[15m]) > 0 unless ignoring (result) rate(magrathea_audit_exported_total{result="ok"}[15m]) > 0
@@ -152,7 +152,7 @@ groups:
         expr: max without (node, instance) (magrathea_approvals_lowering_until_timestamp_seconds) > 0
         labels: {severity: warning}
         annotations:
-          summary: "A lowering of the approval requirements waits: each owner and admin checks it (magrathea admin approvals show) and cancels an unknown one (magrathea admin approvals cancel)."
+          summary: "A lowering of the approval requirements waits: each owner and admin checks it (magrathea admin approval show) and cancels an unknown one (magrathea admin approval cancel)."
           runbook_url: "doc/admin/runbooks.md#a-lowering-of-the-approval-requirements-waits"
       # S-152 (SR-2026-12-05b): the check of a second node did not find the newest backup of a target.
       - alert: MagratheaBackupMissing

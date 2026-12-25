@@ -253,7 +253,7 @@ type DeviceSettingsIn struct {
 	RestrictedForUsers string `json:"restricted_for_users,omitempty" jsonschema:"on: a new device of a user without a role is auto-restricted; on or off"`
 }
 
-// proposeDeviceSettings is admin device settings: the values that are not given stay.
+// proposeDeviceSettings is admin device setting: the values that are not given stay.
 func (t *tools) proposeDeviceSettings(ctx context.Context, in DeviceSettingsIn) ([]*raftv1.Operation, error) {
 	if in.Restricted == "" && in.PendingExpiry == "" && in.RestrictedForUsers == "" {
 		return nil, errors.New("give at least one setting (list_server_nodes shows the current values)")

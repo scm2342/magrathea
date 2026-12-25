@@ -96,7 +96,7 @@ groups of the peers that an admin adds for the profile. The groups setting of ea
 - `admin wireguard offer -clear (-profile <name> | -group <name>)` removes the offer (medium). A peer that a user
   added under an offer stops when no offer of the groups of its owner has its bridge. It starts again with a new
   offer, until its normal end.
-- An admin adds a peer for another user or for a profile: `magrathea wireguard add -name <name> -bridge <bridge>
+- An admin adds a peer for another user or for a profile: `magrathea wireguard create -name <name> -bridge <bridge>
   -user <login>` (or `-profile <name>`). The [user page](../user/wireguard.md) has the commands of a peer.
 - `any` never selects a peer, as a source or as a destination. A rule for peers names `wireguard:<bridge>`, or a group
   or a user with `-groups inherit`.

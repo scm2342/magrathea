@@ -11,7 +11,7 @@ the IDs and the names of the objects of the events.
 
 ```sh
 (umask 077; head -c 32 /dev/urandom | base64 > webhook.secret)   # the secret of the HMAC (at least 16 bytes)
-magrathea admin webhook set -url https://hooks.example.com/magrathea -secret-file webhook.secret \
+magrathea admin webhook put -url https://hooks.example.com/magrathea -secret-file webhook.secret \
     -events device.pending,change_set.proposed,alert.unlogged_certificate   # without -events: all events
 magrathea admin webhook show
 # URL:       https://hooks.example.com (the origin; the full URL is sealed)

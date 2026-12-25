@@ -215,7 +215,7 @@ in
             found_doc = re.search(r"(doc_\w+).*Help desk", listing)
             assert found_doc is not None, listing
             doc = found_doc.group(1)
-            alice("admin -yes features enable device/debug-grant")
+            alice("admin -yes feature enable device/debug-grant")
             out = alice("admin -yes document put -id " + doc + " -no-session-end -no-user-end -scope state,network "
                         "-end 30d")
             show("the next version without an end", out)

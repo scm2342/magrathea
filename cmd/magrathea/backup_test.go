@@ -80,7 +80,7 @@ func TestBackupVerifyCommand(t *testing.T) {
 	}
 }
 
-// TestBackupTargetSetFlags (found by the VM test backup-targets): the flags of admin backup target set follow the
+// TestBackupTargetSetFlags (found by the VM test backup-targets): the flags of admin backup target put follow the
 // name, as the usage shows them; the flag parser stops at the name.
 func TestBackupTargetSetFlags(t *testing.T) {
 	fs := flag.NewFlagSet("set", flag.ContinueOnError)

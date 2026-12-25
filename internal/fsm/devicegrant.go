@@ -104,7 +104,7 @@ func (c *changeSet) checkDeviceGrantDocument(ctx context.Context, o *raftv1.PutD
 		}
 		if st.phase != "enabled" {
 			return "", reject("PutDocument: a required %s document needs the device feature %s in the phase enabled (now %s): "+
-				"magrathea admin features enable %s", o.GetType(), device, st.phase, device)
+				"magrathea admin feature enable %s", o.GetType(), device, st.phase, device)
 		}
 	}
 	return templateText(o.GetType(), o.GetText()), nil

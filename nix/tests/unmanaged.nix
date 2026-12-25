@@ -112,15 +112,15 @@ in
         with subtest("the gate: off by default, then 90 days (critical)"):
             simon.succeed("mkdir -p /etc/nebula && cd /etc/nebula && nebula-cert keygen -out-key host.key -out-pub host.pub")
             copy(simon, "/etc/nebula/host.pub", laptop, "/tmp/simon.pub", mode="0644")
-            rc, out = laptop.execute(as_alice("magrathea admin -yes unmanaged add -name simon -user alice "
+            rc, out = laptop.execute(as_alice("magrathea admin -yes unmanaged create -name simon -user alice "
                                               "-pubkey /tmp/simon.pub") + " 2>&1")
             show("add without the gate", out)
             assert rc != 0 and "off in this network" in out, out
             alice("admin -yes unmanaged gate 90d")
 
         with subtest("way 1: simon makes its key; the plain Nebula reaches the laptop"):
-            out = alice("admin -yes unmanaged add -name simon -user alice -pubkey /tmp/simon.pub -out /tmp/simon")
-            show("unmanaged add simon", out)
+            out = alice("admin -yes unmanaged create -name simon -user alice -pubkey /tmp/simon.pub -out /tmp/simon")
+            show("unmanaged create simon", out)
             for want in ("BEGIN NEBULA CERTIFICATE", "Lighthouses", f"{server_ip}:4242", "firewall:"):
                 assert want in out, want
             laptop.succeed("chmod -R a+r /tmp/simon")
@@ -134,8 +134,8 @@ in
 
         with subtest("way 2: the CLI makes the key and a nebula.yml with the key inline"):
             alice("admin -yes profile put -name routers")
-            out = alice("admin -yes unmanaged add -name router -profile routers -make-key -lifetime 10d -out /tmp/router")
-            show("unmanaged add router", out)
+            out = alice("admin -yes unmanaged create -name router -profile routers -make-key -lifetime 10d -out /tmp/router")
+            show("unmanaged create router", out)
             assert "Warning: the private key of router" in out, out
             assert laptop.succeed("stat -c %a /tmp/router/nebula.yml /tmp/router/router.key").split() == ["600", "600"]
             laptop.succeed("grep -q 'BEGIN NEBULA X25519 PRIVATE KEY' /tmp/router/nebula.yml")

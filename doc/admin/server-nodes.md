@@ -157,7 +157,7 @@ Devices with a certificate of its CA get a new certificate from a different node
 **Voter management:** `manual` (default) or `automatic`, with the voter target 3 (default) or 5:
 
 ```sh
-magrathea admin node settings -management automatic -target 3
+magrathea admin node setting -management automatic -target 3
 magrathea admin node recommendation apply
 ```
 
@@ -212,7 +212,7 @@ token: the node uses its own address range and its part of the token uses, and s
 when quorum returns. A user token needs quorum. To change the staleness limit (high risk):
 
 ```sh
-magrathea admin node settings -max-staleness 48h     # or: budget, off
+magrathea admin node setting -max-staleness 48h     # or: budget, off
 ```
 
 **Revocation without quorum:** an owner or admin (with a step-up) can revoke a device on the node that answers. The
@@ -514,7 +514,7 @@ older release stops until you upgrade it again. To see the versions, the functio
 (release 0.15.0) and the nodes that do not have them:
 
 ```sh
-magrathea admin features list
+magrathea admin feature list
 # Versions: server nodes: 0.19.0 ×2, 0.18.0 ×1; agents: 0.19.0 ×12, 0.18.0 ×3, unknown ×1
 # Node features: 31 after the base of release 0.15.0, 30 enabled (they stay enabled)
 #   enabled  cmd/39/1
@@ -541,7 +541,7 @@ devices have the new agent, then they stop it:
    (default 90 %) has it, the notice starts. The quota counts the active devices with a report in the last 30 days.
 2. **notice**: the grace period (default 10 days) starts. The old devices tell their users to update (`magrathea
    status`, the TUI, the web GUI, the Android app). The alert `MagratheaDeviceFeatureDeadline` fires 3 days before
-   the end when devices do not have the feature. `features list` shows these devices.
+   the end when devices do not have the feature. `feature list` shows these devices.
 3. **enabled**: after the grace period, the server nodes stop the old format. A device without the feature gets no
    new certificate: it operates until its certificate expires (its outage budget), then drops out until it updates.
    Enabled stays.
@@ -550,15 +550,15 @@ The time of the phases is the time that a majority of the voters signed (their f
 the clock of one node. The settings and the controls:
 
 ```sh
-magrathea admin features settings -quota 80 -grace 14d   # high
-magrathea admin features hold device/<name> on            # stop the phases of a feature (high); off: continue
-magrathea admin features enable device/<name>             # at once, without the quota and the grace (critical)
+magrathea admin feature setting -quota 80 -grace 14d   # high
+magrathea admin feature hold device/<name> on            # stop the phases of a feature (high); off: continue
+magrathea admin feature enable device/<name>             # at once, without the quota and the grace (critical)
 ```
 
 The first device feature is `device/consent` (the agent shows the documents, [Documents](consent.md)). It goes
 through the phases also in a network without documents. After the grace period, a device with an agent older than
 0.35 (also an Android app older than 0.35) gets no certificate. Update all devices within the grace period, or hold
-the feature until they have the update (`magrathea admin features hold device/consent on`, high).
+the feature until they have the update (`magrathea admin feature hold device/consent on`, high).
 
 ## Server nodes as participants
 

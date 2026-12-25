@@ -46,6 +46,8 @@ type command struct {
 	interspersed bool
 	// after runs when the command chain ends (for example the cancel of a context that the function made).
 	after func()
+	// renamed: the old name of a renamed command (renames); it only gives an error with the new form.
+	renamed bool
 }
 
 // usageCode is a result of the function of a command: exec prints the usage of the command and returns 2.
@@ -254,6 +256,9 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 			return 2
 		}
 		fs.Usage = func() { printHelp(cmds, helpPath, fs, fs.Output()) }
+		if cur.renamed {
+			return renamedError(path, fs.Args(), x.stderr)
+		}
 		chain = append(chain, step{cur, run})
 		rest := fs.Args()
 		if len(cur.subs) == 0 || len(rest) == 0 {
@@ -376,7 +381,7 @@ func showHelp(fs *flag.FlagSet, w io.Writer) int {
 
 // runs reports whether c or a command below it has a function; else c is only a word for the completion.
 func (c *command) runs() bool {
-	if c.setup != nil {
+	if c.setup != nil || c.renamed {
 		return true
 	}
 	for _, s := range c.subs {
@@ -385,6 +390,86 @@ func (c *command) runs() bool {
 		}
 	}
 	return false
+}
+
+// renames are the old forms of renamed commands and their new forms, without "magrathea " (plan 67 B24, question
+// 578). The old forms give an error with the new form for one release; then they go.
+var renames = map[string]string{
+	"admin approvals":         "admin approval",
+	"admin features":          "admin feature",
+	"admin features settings": "admin feature setting",
+	"admin reports":           "admin report",
+	"admin device settings":   "admin device setting",
+	"admin node settings":     "admin node setting",
+	"admin webhook set":       "admin webhook put",
+	"admin backup target set": "admin backup target put",
+	"admin unmanaged add":     "admin unmanaged create",
+	"wireguard add":           "wireguard create",
+}
+
+// renamedCommand is the old form of a renamed command (renames): no flags, all words are its arguments.
+func renamedCommand(name string) *command {
+	return &command{name: name, hidden: true, raw: true, renamed: true}
+}
+
+// renamedError tells the new form of the renamed command path (with its arguments args) and returns the exit code of
+// a wrong use.
+func renamedError(path string, args []string, w io.Writer) int {
+	old := strings.TrimPrefix(path, "magrathea ")
+	if len(args) > 0 {
+		if _, ok := renames[old+" "+args[0]]; ok {
+			old, path, args = old+" "+args[0], path+" "+args[0], args[1:]
+		}
+	}
+	fmt.Fprintf(w, "%s: the command has a new name: magrathea %s\n", path,
+		strings.Join(append([]string{renames[old]}, args...), " "))
+	return codeUsage
+}
+
+// addRenamed adds the old forms of renames below root (the commands with the path prefix) as hidden commands: an old
+// form whose parent is itself an old form needs no command (renamedError reads its word).
+func addRenamed(root *command, prefix string) {
+	for old := range renames {
+		rest, ok := strings.CutPrefix(old, prefix+" ")
+		if !ok {
+			continue
+		}
+		words := strings.Fields(rest)
+		parent := root
+		for _, w := range words[:len(words)-1] {
+			if parent = parent.sub(w); parent == nil {
+				break
+			}
+		}
+		if parent != nil && !parent.renamed && parent.sub(words[len(words)-1]) == nil {
+			parent.subs = append(parent.subs, renamedCommand(words[len(words)-1]))
+		}
+	}
+}
+
+// yesBelow registers the flag -yes (in p) also on each command below c that has a function, and lets their flags
+// follow the arguments: -yes before and after the subcommand (question 578). p is not the variable of the -yes of c:
+// the setup of a flag sets its default.
+func yesBelow(c *command, p *bool, usage string) {
+	for _, s := range c.subs {
+		yesBelow(s, p, usage)
+		if s.setup == nil || s.renamed {
+			continue
+		}
+		inner := s.setup
+		s.setup = func(fs *flag.FlagSet, x cmdIO) func() int {
+			run := inner(fs, x)
+			if fs.Lookup("yes") == nil {
+				fs.BoolVar(p, "yes", false, usage)
+				if hiddenFlags[fs] == nil { // the help shows -yes at the parent command
+					hiddenFlags[fs] = map[string]bool{}
+				}
+				hiddenFlags[fs]["yes"] = true
+			}
+			return run
+		}
+		s.interspersed = true
+	}
 }
 
 // leaf is a command without subcommands.

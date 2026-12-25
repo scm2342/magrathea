@@ -134,7 +134,7 @@ func writeBackupKeys(w io.Writer, keys []*apiv1.BackupKeyState) {
 
 // consentBackupKey is magrathea consent backup-key show | attest -recipient <r> -code <c> (plan 47 §7.4): the holder
 // of a backup recipient decrypts the challenge with the key (age -d) and enters the code (medium: the step-up).
-func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
+func consentBackupKey(c *admin.Client, x cmdIO, args []string, yesBefore bool) int {
 	fail := func(err error) int {
 		fmt.Fprintf(x.stderr, "magrathea consent backup-key: %v\n", err)
 		return exitCode(err)
@@ -145,7 +145,7 @@ func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
 	fs.SetOutput(x.stderr)
 	recipient := fs.String("recipient", "", "attest: the age recipient (age1pq1…)")
 	code := fs.String("code", "", "attest: the code that age -d printed")
-	yes := fs.Bool("yes", false, "attest without a question (the review is still shown)")
+	yes := fs.Bool("yes", yesBefore, "attest without a question (the review is still shown)")
 	if len(args) == 0 || fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
 		fmt.Fprint(x.stderr, consentUsage)
 		return 2

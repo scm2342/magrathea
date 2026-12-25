@@ -243,7 +243,7 @@ func TestProposedExitCode(t *testing.T) {
 func TestBackupKeyAttestReview(t *testing.T) {
 	c := &admin.Client{}
 	var out, errb bytes.Buffer
-	if code := consentBackupKey(c, cmdIO{stdout: &out, stderr: &errb}, []string{"attest"}); code != 2 {
+	if code := consentBackupKey(c, cmdIO{stdout: &out, stderr: &errb}, []string{"attest"}, false); code != 2 {
 		t.Fatalf("usage: %d", code)
 	}
 	if c.Confirm == nil {

@@ -182,7 +182,7 @@ in
 
         with subtest("the ranges, the gate, the bridge home on gw and the policy"):
             login(step_up=True)
-            rc, out = laptop.execute(as_alice("magrathea wireguard add -name early -bridge home") + " 2>&1")
+            rc, out = laptop.execute(as_alice("magrathea wireguard create -name early -bridge home") + " 2>&1")
             assert rc != 0, out
             alice("admin -yes wireguard range 10.99.0.0/16 fd99::/48")
             out = alice("admin -yes wireguard gate 30d")
@@ -199,7 +199,7 @@ in
 
         with subtest("the peer phone: the CLI makes the key pair; the file has the private key"):
             login(step_up=True)
-            alice("wireguard add -name phone -bridge home -out /tmp/phone.conf")
+            alice("wireguard create -name phone -bridge home -out /tmp/phone.conf")
             conf = laptop.succeed("cat /tmp/phone.conf")
             assert "PrivateKey = " in conf and "# PrivateKey" not in conf, "no private key"
             assert laptop.succeed("stat -c %a /tmp/phone.conf").strip() == "600"
@@ -232,7 +232,7 @@ in
             tablet.succeed("umask 077; wg genkey > /tmp/private")
             public = tablet.succeed("wg pubkey < /tmp/private").strip()
             login(step_up=True)
-            alice(f"wireguard add -name tablet -bridge home -public-key {public} -out /tmp/tablet.conf")
+            alice(f"wireguard create -name tablet -bridge home -public-key {public} -out /tmp/tablet.conf")
             tconf = laptop.succeed("cat /tmp/tablet.conf")
             assert "# PrivateKey = " in tconf, tconf
             up(tablet, tconf, "/tmp/private")
@@ -279,7 +279,7 @@ in
             tablet.succeed("umask 077; wg genkey > /tmp/private2")
             public = tablet.succeed("wg pubkey < /tmp/private2").strip()
             login(step_up=True)
-            nconf = alice(f"wireguard add -name tablet2 -bridge nodebr -public-key {public}")
+            nconf = alice(f"wireguard create -name tablet2 -bridge nodebr -public-key {public}")
             up(tablet, nconf, "/tmp/private2")
             tablet.wait_until_succeeds(f"curl -sf --max-time 3 http://{nas_ip}/ | grep -q nas", timeout=120)
             tablet.fail(f"curl -sf --max-time 3 http://{nas_ip}:8080/")

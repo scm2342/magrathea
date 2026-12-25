@@ -41,7 +41,9 @@ func configCommand() *command {
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
 			socket := fs.String("socket", "", socketHelpClient)
+			yes := fs.Bool("yes", false, "manage, unmanage: apply the change set without a question (the review is still shown)")
 			return func() int {
+				st.yes = *yes // question 578: -yes also before the subcommand
 				st.ctx, st.cancel = deadline(2 * time.Minute)
 				// Plan 43 §6: a proposer token in the environment: the client of the proposer, no agent.
 				if tok, ok, err := admin.ProposerTokenFromEnv(); ok {
@@ -153,8 +155,8 @@ func configCommand() *command {
 					return 0
 				}
 			}),
-			leaf("manage", configManage(st, fail, true)),
-			leaf("unmanage", configManage(st, fail, false)),
+			{name: "manage", setup: configManage(st, fail, true), interspersed: true},
+			{name: "unmanage", setup: configManage(st, fail, false), interspersed: true},
 			leaf("withdraw", func(fs *flag.FlagSet, x cmdIO) func() int {
 				return func() int {
 					if fs.NArg() != 1 {
@@ -483,7 +485,7 @@ func configManage(st *clientCtx, fail func(io.Writer, error) int, manage bool) f
 			for _, t := range slices.Sorted(maps.Keys(scopes)) {
 				op.Scopes = append(op.Scopes, &raftv1.ManagedScope{Type: t, ProposerIds: scopes[t]})
 			}
-			c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
+			c.Confirm = reviewer(x.stdout, x.stderr, *yes || st.yes, true)
 			if err := appliedTo(x.stdout)(c.Submit(ctx, admin.Op(op))); err != nil {
 				return fail(x.stderr, err)
 			}

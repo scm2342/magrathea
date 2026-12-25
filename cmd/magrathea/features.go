@@ -13,7 +13,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
-// adminFeatures is admin features list: the node gate and the device features (plans/23, question 174).
+// adminFeatures is admin feature list: the node gate and the device features (plans/23, question 174).
 func adminFeatures(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		return func() error {
@@ -82,7 +82,7 @@ func featuresText(x cmdIO, r *apiv1.ListFeaturesResponse, now time.Time) {
 	}
 }
 
-// adminFeaturesSettings is admin features settings [-quota N] [-grace D].
+// adminFeaturesSettings is admin feature setting [-quota N] [-grace D].
 func adminFeaturesSettings(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		quota := fs.String("quota", "", "the `percent` of the active devices that a device feature needs for the notice (50 to 100)")
@@ -109,7 +109,7 @@ func adminFeaturesSettings(noun, verb string) func(fs *flag.FlagSet, st *clientC
 	}
 }
 
-// adminFeaturesHold is admin features hold <feature> on|off.
+// adminFeaturesHold is admin feature hold <feature> on|off.
 func adminFeaturesHold(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		return func() error {
@@ -122,7 +122,7 @@ func adminFeaturesHold(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 	}
 }
 
-// adminFeaturesEnable is admin features enable <feature>.
+// adminFeaturesEnable is admin feature enable <feature>.
 func adminFeaturesEnable(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		return func() error {

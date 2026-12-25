@@ -111,7 +111,7 @@ func (c *changeSet) debugGrantRequirable(ctx context.Context, what string) error
 	}
 	if st.phase != "enabled" {
 		return reject("%s: a required debug grant needs the device feature %s in the phase enabled (now %s): "+
-			"magrathea admin features enable %s", what, DeviceFeatureDebugGrant, st.phase, DeviceFeatureDebugGrant)
+			"magrathea admin feature enable %s", what, DeviceFeatureDebugGrant, st.phase, DeviceFeatureDebugGrant)
 	}
 	return nil
 }

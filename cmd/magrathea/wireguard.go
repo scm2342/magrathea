@@ -34,17 +34,17 @@ const wireguardUsage = `usage: magrathea wireguard [-dir <dir>] [-socket <agent 
 The WireGuard peers: a phone or a computer with a standard WireGuard app reaches the network through a bridge. A peer
 has a lifetime: renew it before its end. It needs a login.
   list                          your peers and the bridges that you can use (an admin sees all peers)
-  add -name <name> -bridge <bridge> [-public-key <key>] [-out <file>] [-user <login> | -profile <name>]
-                                add a peer (high: a step-up). Without -public-key, this command makes the key pair
+  create -name <name> -bridge <bridge> [-public-key <key>] [-out <file>] [-user <login> | -profile <name>]
+                                make a peer (high: a step-up). Without -public-key, this command makes the key pair
                                 and the file has the private key; with -public-key (wg pubkey on the client), the
-                                file has no private key. -user and -profile: an admin adds a peer for another owner
+                                file has no private key. -user and -profile: an admin makes a peer for another owner
   config [-out <file>] <peer>   the configuration file again (without the private key: add it on the client)
   renew <peer>                  extend the peer to the maximum lifetime (high: a step-up)
   rekey [-public-key <key>] [-out <file>] <peer>
                                 a new key of the peer (high: a step-up); the old key stops at once
   revoke [-local] <peer>        end the peer (its key is never used again; its addresses not for 30 days);
                                 -local (an admin, a step-up): on the node that answers, also without quorum
-The file is a wg-quick file: wg-quick up <file>, or import it into the WireGuard app. In a terminal, add and config
+The file is a wg-quick file: wg-quick up <file>, or import it into the WireGuard app. In a terminal, create and config
 also show it as a QR code (the WireGuard app scans it). -out writes the file with the mode 0600.
 `
 
@@ -54,7 +54,7 @@ func wireguardCommand() *command {
 	sub := func(name string) *command {
 		return clientLeaf(name, "magrathea wireguard "+name, wireguardUsage, st, wireguardUser(name))
 	}
-	return &command{name: "wireguard", usage: wireguardUsage, after: st.done,
+	cmd := &command{name: "wireguard", usage: wireguardUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
 			socket := fs.String("socket", "", socketHelpClient)
@@ -69,7 +69,9 @@ func wireguardCommand() *command {
 				return next
 			}
 		},
-		subs: []*command{sub("list"), sub("add"), sub("config"), sub("renew"), sub("rekey"), sub("revoke")}}
+		subs: []*command{sub("list"), sub("create"), sub("config"), sub("renew"), sub("rekey"), sub("revoke")}}
+	addRenamed(cmd, "wireguard")
+	return cmd
 }
 
 // wireguardUser is one command of magrathea wireguard.
@@ -80,7 +82,7 @@ func wireguardUser(verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) f
 		switch verb {
 		case "revoke":
 			local = fs.Bool("local", false, "an admin: revoke on the node that answers, also without quorum (step-up)")
-		case "add":
+		case "create":
 			name = fs.String("name", "", "the name of the peer: a DNS label, unique with the device names")
 			bridge = fs.String("bridge", "", "the bridge of the peer")
 			user = fs.String("user", "", "an admin: the `login` of the owner (default: you)")
@@ -108,7 +110,7 @@ func wireguardUser(verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) f
 				wireguardPeerList(stdout, v)
 				return nil
 			}
-			if verb == "add" {
+			if verb == "create" {
 				if len(args) != 0 || *name == "" || *bridge == "" {
 					return errUsage
 				}

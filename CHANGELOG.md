@@ -32,6 +32,13 @@ server node answers.
   reachable. `config propose` without `-wait` ends with 3 when the proposal waits. `config propose -wait`: 3 the time
   ended (was 5), 4 rejected, 1 expired or in conflict (were 3 and 4). A change set that only break-glass applies (a
   guard) ends with 4 (was 3), also `change approve` of such a change set (was 0).
+- **Renamed commands (scripts):** one verb for each meaning and singular nouns. `admin approvals` is `admin
+  approval`, `admin features` is `admin feature` (`features settings` is `feature setting`), `admin reports` is
+  `admin report`, `admin device settings` is `admin device setting`, `admin node settings` is `admin node setting`,
+  `admin webhook set` is `admin webhook put`, `admin backup target set` is `admin backup target put`, `admin
+  unmanaged add` is `admin unmanaged create`, `wireguard add` is `wireguard create`. An old name gives an error with
+  the new name in this release. `user create`, `group create` and `dns record add` keep their names (plan 67 §6).
+  `-yes` can also follow the subcommand (`magrathea admin user remove -yes alice`).
 
 ## 0.53.1
 

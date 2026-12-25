@@ -109,7 +109,7 @@ func (c *changeSet) reportingRequirable(ctx context.Context, what string) error 
 	}
 	if st.phase != "enabled" {
 		return reject("%s: a required reporting grant needs the device feature %s in the phase enabled (now %s): "+
-			"magrathea admin features enable %s", what, DeviceFeatureReporting, st.phase, DeviceFeatureReporting)
+			"magrathea admin feature enable %s", what, DeviceFeatureReporting, st.phase, DeviceFeatureReporting)
 	}
 	return nil
 }

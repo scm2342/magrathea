@@ -49,10 +49,10 @@ backup recipients age1pq1…`, post-quantum keys: [Backup](server-nodes.md#backu
 ## The targets
 
 ```sh
-magrathea admin backup target set spool -kind spool
-magrathea admin backup target set offsite -kind s3 -endpoint https://s3.eu-central-1.amazonaws.com \
+magrathea admin backup target put spool -kind spool
+magrathea admin backup target put offsite -kind s3 -endpoint https://s3.eu-central-1.amazonaws.com \
     -region eu-central-1 -bucket acme-magrathea -prefix home/ -access-key AKIA… -secret-file s3-secret.txt -object-lock
-magrathea admin backup target set nas -kind webdav -endpoint https://nas.example.org/backups/ -user magrathea \
+magrathea admin backup target put nas -kind webdav -endpoint https://nas.example.org/backups/ -user magrathea \
     -secret-file dav-password.txt -ca-file nas-ca.pem
 magrathea admin backup target remove nas
 ```

@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// TestApprovalsSetFlags: admin approvals set takes the class first, then the flags (as the usage shows it).
+// TestApprovalsSetFlags: admin approval set takes the class first, then the flags (as the usage shows it).
 func TestApprovalsSetFlags(t *testing.T) {
 	fs := flag.NewFlagSet("set", flag.ContinueOnError)
-	adminApprovalsSet("approvals", "set")(fs, nil, cmdIO{})
+	adminApprovalsSet("approval", "set")(fs, nil, cmdIO{})
 	if err := fs.Parse([]string{"medium", "-approvers", "1", "-role", "owner"}); err != nil {
 		t.Fatal(err)
 	}

@@ -44,7 +44,7 @@ critical). It needs release 0.53 on all server nodes.
 magrathea admin document put -type reporting -title "Diagnosis data" \
   -class health,services:anonymous,peer-kinds:anonymous:14d [-report-interval 15m] [-report-size 16] \
   [-min-group 5] [-viewers] [-mcp] [-end 365d] [-text-file intro.txt] [-target group:staff]
-magrathea admin features enable device/reporting      # before -required: older agents can not accept it
+magrathea admin feature enable device/reporting      # before -required: older agents can not accept it
 magrathea admin document require -grace 7d <doc> on   # high, only owners
 ```
 
@@ -82,7 +82,7 @@ Server nodes and unmanaged devices do not get the grant. A service device (a dev
 sends reports only when an owner requests them and the admin of the host consents:
 
 ```sh
-magrathea admin reports service kiosk-1 on       # high, only owners; off: low
+magrathea admin report service kiosk-1 on       # high, only owners; off: low
 sudo magrathea reports service on [-class health,services]   # on the host: the text, then the question
 sudo magrathea reports service off               # on the host: the device sends no report
 ```
@@ -163,9 +163,9 @@ them. When no version permits MCP, the server nodes refuse a read of an MCP sess
 the devices give no notification.
 
 ```sh
-magrathea admin reports show [-days 7]                               # the statistics of each UTC day
-magrathea admin reports device [-class health,services] [-since 24h] laptop phone
-magrathea admin reports device -all -class peers                    # each device (at most 5000 values of each node)
+magrathea admin report show [-days 7]                               # the statistics of each UTC day
+magrathea admin report device [-class health,services] [-since 24h] laptop phone
+magrathea admin report device -all -class peers                    # each device (at most 5000 values of each node)
 ```
 
 - A read of identified values first makes a read ticket in the state: one audit event (`reports.read`) with you, the
@@ -181,7 +181,7 @@ magrathea admin reports device -all -class peers                    # each devic
 - The first read of the statistics of each reader on a day is an audit event (`reports.statistics`), and the first
   read through MCP on that day is one more. The reads of the statistics have a rate limit for each reader.
 - The reads of identified values of one reader have a rate limit (50 at once, then one each 10 seconds).
-- The web GUI has the page "Reports"; the TUI has `admin reports show` and `admin reports device` in the command
+- The web GUI has the page "Reports"; the TUI has `admin report show` and `admin report device` in the command
   palette; MCP has the tools `reports_aggregates` and `reports_device`. The values come from the devices: each frontend
   marks them as not verified.
 - No export for admins. A user exports the data of the own devices (`magrathea reports export`).

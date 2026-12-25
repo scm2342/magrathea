@@ -106,7 +106,7 @@ MCP does not propose the changes that control the guard rails of MCP itself, the
 key, and the changes with a secret. Do these changes yourself, in the CLI, the TUI or the web GUI:
 
 - the authentication: `admin auth methods`, `admin auth step-up-critical`, `admin auth step-up-each-change`;
-- the approval requirements: `admin approvals set`, `admin approvals cancel`;
+- the approval requirements: `admin approval set`, `admin approval cancel`;
 - the roles: `admin user roles`, a new user with a role (`admin user create -roles`; a new user without a role is a
   proposal), and the roles of a new user of an access request;
 - the identity rules and the roles of IdP devices: `admin idp rules set`, `admin idp role-device`;
@@ -122,10 +122,10 @@ key, and the changes with a secret. Do these changes yourself, in the CLI, the T
   each operation of each proposal.
 - a debug session on and the debug mode on (`admin debug session on`, `admin debug allowed on`; MCP can turn them
   off);
-- the request of the reports of a service device (`admin reports service <device> on`; MCP can end it);
-- the secrets: the value of a join token, a client secret of `admin idp put`, a new SCIM token, `admin webhook set`,
-  `admin proposer create`, `admin unmanaged add -make-key`, the key of `admin unmanaged renew -key`, a WireGuard key
-  pair of the frontend (`wireguard add` and `wireguard rekey` without `-public-key`);
+- the request of the reports of a service device (`admin report service <device> on`; MCP can end it);
+- the secrets: the value of a join token, a client secret of `admin idp put`, a new SCIM token, `admin webhook put`,
+  `admin proposer create`, `admin unmanaged create -make-key`, the key of `admin unmanaged renew -key`, a WireGuard key
+  pair of the frontend (`wireguard create` and `wireguard rekey` without `-public-key`);
 - `admin unmanaged issue` (it gives the certificate and the configuration to the device: a person does it) and
   `config withdraw` (only a proposer withdraws; you reject your own proposal);
 - the publication of a Kubernetes Service (`admin k8s service approve`): only the operator of the cluster proposes

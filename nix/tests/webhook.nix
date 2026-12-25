@@ -134,9 +134,9 @@ in
 
         with subtest("the owner sets the webhook; show has no secret"):
             laptop.succeed("echo 'the secret of the receiver 1234' > /tmp/webhook.secret && chmod 0644 /tmp/webhook.secret")
-            out = laptop.succeed(as_alice("magrathea admin -yes webhook set -url https://receiver:8443/hook "
+            out = laptop.succeed(as_alice("magrathea admin -yes webhook put -url https://receiver:8443/hook "
                                           "-secret-file /tmp/webhook.secret -events device.pending"))
-            show("webhook set", out)
+            show("webhook put", out)
             out = laptop.succeed(as_alice("magrathea admin -yes webhook show"))
             show("webhook show", out)
             # S-72: show has the origin only (the full URL is sealed with the secret).

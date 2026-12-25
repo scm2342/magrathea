@@ -237,6 +237,6 @@ func TestAreaBNodesFeatures(t *testing.T) {
 	if out, isErr := cs.call(t, "propose_node_settings", map[string]any{"max_staleness": "2h", "otlp": "off"}); isErr ||
 		len(f.proposed) != 2 || f.proposed[0].GetSetReplicaStaleness().GetMaxStalenessMs() != 7200000 ||
 		f.proposed[1].GetSetTelemetryExport() == nil {
-		t.Errorf("node settings: %s %v", out, f.proposed)
+		t.Errorf("node setting: %s %v", out, f.proposed)
 	}
 }

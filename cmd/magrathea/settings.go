@@ -100,7 +100,8 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 // settingsCommand is `magrathea settings`; its function handles the words (the subcommands are for the completion
 // and the check of the first word).
 func settingsCommand() *command {
-	return &command{name: "settings", setup: settingsMain, usage: settingsUsage, subs: []*command{
+	// interspersed: -yes also after the words (question 578).
+	return &command{name: "settings", setup: settingsMain, usage: settingsUsage, interspersed: true, subs: []*command{
 		group("set"), group("reset"), group("advanced", group("on"), group("off")),
 	}}
 }

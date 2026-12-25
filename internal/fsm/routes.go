@@ -318,7 +318,7 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		case *raftv1.Operation_EnableDeviceFeature:
 			out = append(out, "the device feature "+v.EnableDeviceFeature.GetFeature()+" is enabled at once, without "+
 				"the quota and the grace period: the devices without it get no new certificate and drop out "+
-				"(magrathea admin features list shows them; question 174)")
+				"(magrathea admin feature list shows them; question 174)")
 		case *raftv1.Operation_PutIdp:
 			o := v.PutIdp
 			out = append(out, "the IdP "+o.GetName()+" ("+o.GetIssuer()+"): its linked accounts can log in as their "+
@@ -447,7 +447,7 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 				return nil, err
 			}
 			out = append(out, fmt.Sprintf("a lowering of the approval requirements (weaker: %s): it applies at %s (the "+
-				"time of the voters); until then each owner or admin can cancel it alone (magrathea admin approvals "+
+				"time of the voters); until then each owner or admin can cancel it alone (magrathea admin approval "+
 				"cancel)", strings.Join(weakerParts(cur, low), "; "), time.UnixMilli(until).UTC().Format(time.RFC3339)))
 		}
 	}

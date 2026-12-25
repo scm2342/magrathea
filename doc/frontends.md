@@ -14,6 +14,10 @@ Android, the app is the frontend ([Android](user/android.md)); it also shows the
   one noun.
 - `<command> -h` shows the usage of a command, what it does, and its flags.
 - Flags have one dash (`-name laptop`). Put each flag before the arguments of its command.
+- `-yes` (apply without a question) can be before or after the subcommand: `magrathea admin -yes user remove alice`
+  and `magrathea admin user remove -yes alice` are the same.
+- An old name of a renamed command gives an error with the new name, for example `magrathea admin approvals show`:
+  "the command has a new name: magrathea admin approval show".
 - For the shell completion, refer to [Installation](installation.md#shell-completion).
 
 ### Exit codes
@@ -345,8 +349,8 @@ It updates every 15 seconds. It has no actions.
   values of your devices, who can read them now, the values that the server nodes keep, and "Export the reads and the
   values (JSON)". It also shows what this device sent in the last 24 hours. The CLI has the same data:
   `magrathea reports reads`, `sent` and `export`. The roles `owner`, `admin` and `viewer` also see the statistics of
-  the last 7 days (`magrathea admin reports show`). These roles and the role `debugger` can read the identified values
-  of devices (`magrathea admin reports device`). Each read is in the audit log, and the users of the devices see it.
+  the last 7 days (`magrathea admin report show`). These roles and the role `debugger` can read the identified values
+  of devices (`magrathea admin report device`). Each read is in the audit log, and the users of the devices see it.
   An owner can request the reports of a service device ([Reports of the devices](admin/reports.md)).
 - **Credentials** (linked from the login page). Without a session, it does the first setup: a password, the TOTP
   secret as a QR code and as text, and the confirmation with a code; then it shows the recovery codes once. With a
@@ -690,11 +694,11 @@ The CLI, the web GUI, the TUI and MCP have the same functions. The TUI runs each
 - **The offline root key** stays on the machine of the admin: `root init`, `root pub`, `root sign`, `admin root set`
   and each command with `-root-key`. The web GUI shows the CLI command, and it does the part without the root key
   (`-root-detached`, or a network without an offline root).
-- **The private key of an unmanaged device**: the web GUI does not make it or read it. `admin unmanaged add
+- **The private key of an unmanaged device**: the web GUI does not make it or read it. `admin unmanaged create
   -make-key` and the flag `-key` of `admin unmanaged renew|issue` are only in the CLI (and in the TUI, which runs the
   CLI). The web GUI adds an unmanaged device with its public key.
 - **The local consent of a service device** to its reports is a command of the host for root: `reports service on`
-  and `reports service off`. The request of an owner (`admin reports service`) is in each frontend; MCP has only its
+  and `reports service off`. The request of an owner (`admin report service`) is in each frontend; MCP has only its
   end.
 - **A passkey** needs a browser: the TUI and the CLI use the password and the TOTP code; the web GUI can also use a
   passkey.

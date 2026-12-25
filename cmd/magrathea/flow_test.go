@@ -215,26 +215,26 @@ func TestCLIFlow(t *testing.T) {
 	}
 	// The features (question 174): the node gate has the operations of 0.16; the settings of the device features.
 	// Release 0.19: the enabled features by name (the ratchet), none waits, and the versions.
-	if out := adm("features", "list"); !strings.Contains(out, "enabled  cmd/39/1") || strings.Contains(out, "waits") ||
+	if out := adm("feature", "list"); !strings.Contains(out, "enabled  cmd/39/1") || strings.Contains(out, "waits") ||
 		!strings.Contains(out, "Versions: server nodes: ") || !strings.Contains(out, "quota 90 %") ||
 		!strings.Contains(out, "grace period 240h0m0s") {
 		t.Errorf("features:\n%s", out)
 	}
-	adm("features", "settings", "-quota", "80", "-grace", "48h")
-	if out := adm("features", "list"); !strings.Contains(out, "quota 80 %") || !strings.Contains(out, "grace period 48h0m0s") {
+	adm("feature", "setting", "-quota", "80", "-grace", "48h")
+	if out := adm("feature", "list"); !strings.Contains(out, "quota 80 %") || !strings.Contains(out, "grace period 48h0m0s") {
 		t.Errorf("features after the settings:\n%s", out)
 	}
-	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "features", "hold", "device/none", "on"); !strings.Contains(errOut,
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "feature", "hold", "device/none", "on"); !strings.Contains(errOut,
 		"not a device feature") {
 		t.Errorf("hold of an unknown feature: %s", errOut)
 	}
 	// The lifecycle of new devices (release 0.17): the settings; a token in the mode auto-restricted.
-	if out := adm("device", "settings"); !strings.Contains(out, "auto-restricted: 168h0m0s; pending expiry: 720h0m0s; restricted for users: off") {
-		t.Errorf("device settings:\n%s", out)
+	if out := adm("device", "setting"); !strings.Contains(out, "auto-restricted: 168h0m0s; pending expiry: 720h0m0s; restricted for users: off") {
+		t.Errorf("device setting:\n%s", out)
 	}
-	adm("device", "settings", "-restricted", "3d", "-restricted-for-users", "on")
-	if out := adm("device", "settings"); !strings.Contains(out, "auto-restricted: 72h0m0s; pending expiry: 720h0m0s; restricted for users: on") {
-		t.Errorf("device settings after the change:\n%s", out)
+	adm("device", "setting", "-restricted", "3d", "-restricted-for-users", "on")
+	if out := adm("device", "setting"); !strings.Contains(out, "auto-restricted: 72h0m0s; pending expiry: 720h0m0s; restricted for users: on") {
+		t.Errorf("device setting after the change:\n%s", out)
 	}
 	adm("token", "create", "-user", "alice", "-mode", "auto-restricted")
 	// A relay (ADR-0051).
@@ -429,13 +429,13 @@ func unmanagedFlow(t *testing.T, base string, adm func(...string) string) {
 	if err := os.WriteFile(pubFile, cert.MarshalPublicKeyToPEM(cert.Curve_CURVE25519, pub), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if errOut := cliFails(t, "admin", "-yes", "-dir", filepath.Join(base, "laptop"), "unmanaged", "add", "-name", "simon",
+	if errOut := cliFails(t, "admin", "-yes", "-dir", filepath.Join(base, "laptop"), "unmanaged", "create", "-name", "simon",
 		"-user", "alice", "-pubkey", pubFile); !strings.Contains(errOut, "off in this network") {
 		t.Errorf("add without the gate: %s", errOut)
 	}
 	adm("unmanaged", "gate", "90d")
 	way1 := filepath.Join(base, "simon")
-	out := adm("unmanaged", "add", "-name", "simon", "-user", "alice", "-pubkey", pubFile, "-lifetime", "30d", "-out", way1)
+	out := adm("unmanaged", "create", "-name", "simon", "-user", "alice", "-pubkey", pubFile, "-lifetime", "30d", "-out", way1)
 	for _, want := range []string{"Unmanaged device simon", "BEGIN NEBULA CERTIFICATE", "Lighthouses", "→ 127.0.0.1:",
 		"firewall:", "ca.crt", "nebula.yml"} {
 		if !strings.Contains(out, want) {
@@ -445,7 +445,7 @@ func unmanagedFlow(t *testing.T, base string, adm func(...string) string) {
 	checkUnmanagedFiles(t, way1, pub, 30, false)
 
 	way2 := filepath.Join(base, "router")
-	out = adm("unmanaged", "add", "-name", "router", "-profile", "server", "-make-key", "-lifetime", "10d", "-out", way2)
+	out = adm("unmanaged", "create", "-name", "router", "-profile", "server", "-make-key", "-lifetime", "10d", "-out", way2)
 	if !strings.Contains(out, "Warning: the private key of router") {
 		t.Errorf("add (way 2):\n%s", out)
 	}

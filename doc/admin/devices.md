@@ -239,7 +239,7 @@ magrathea admin device approve db
   of an approval warns when two waiting devices or access requests have the same code: then also compare the name and
   the time of the request.
 - A pending or quarantined device that nobody approves is revoked after the pending expiry (default 30 days;
-  `device settings -pending-expiry`).
+  `device setting -pending-expiry`).
 
 ## Access requests
 
@@ -294,9 +294,9 @@ either, and a restricted gateway gets no networks of its routes.
 - The settings of the network (risk high; GUI: Advanced, "New devices"):
 
 ```sh
-magrathea admin device settings                                  # the current values
-magrathea admin device settings -restricted 3d -pending-expiry 14d
-magrathea admin device settings -restricted-for-users on         # "add device" of a user without a role
+magrathea admin device setting                                  # the current values
+magrathea admin device setting -restricted 3d -pending-expiry 14d
+magrathea admin device setting -restricted-for-users on         # "add device" of a user without a role
 ```
 
 With `-restricted-for-users on`, "add device" of a user without a role makes an `auto-restricted` device, not a

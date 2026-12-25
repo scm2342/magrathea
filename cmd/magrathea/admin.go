@@ -41,12 +41,12 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <comm
 The human output can change between releases; for automation, use MCP or the API.
 
 The nouns (magrathea admin <noun> -h shows only the commands of one noun): token, invite, node, root, auth,
-features, profile, group, user, idp, k8s, edge, access, device, webhook, proposer, document, review, consent,
-policy, rollout, audit, backup, approvals, dns, topology, path, paths, reports, route, exit, wireguard, service,
+feature, profile, group, user, idp, k8s, edge, access, device, webhook, proposer, document, review, consent,
+policy, rollout, audit, backup, approval, dns, topology, path, paths, report, route, exit, wireguard, service,
 unmanaged, setting, debug.
 
 Commands (each change is a change set, signed with the key of this device; the approval requirements decide if it
-applies at once or waits for approvals: magrathea admin approvals show):
+applies at once or waits for approvals: magrathea admin approval show):
   token create (-profile <name> | -user <login>) [-mode auto|auto-restricted|holding|approval] [-uses N]
                [-valid 24h] [-out <file>] [-ip4 <address>]
                                       -ip4: a fixed overlay address for the device (single-use token)
@@ -86,7 +86,7 @@ applies at once or waits for approvals: magrathea admin approvals show):
   node credential-roles [-root-key <file> | -root-detached]
                                       write the credential nodes into the manifest: the edge then accepts only
                                       them (critical; one time after the update)
-  node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
+  node setting [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
                                       the voter management, max_replica_staleness, the OTLP export (high)
   node recommendation [-root-key <file> | -root-detached] apply
                                       promote the non-voter of the recommendation (critical)
@@ -101,11 +101,11 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       also high; the web GUI makes it) (critical)
   auth step-up-each-change on|off     on: each change set needs a step-up for it (the password and TOTP code, or a
                                       passkey); for hosts with untrusted programs (critical)
-  features list                       the node gate and the device features: phase, share, deadline, lacking devices
-  features settings [-quota 90] [-grace 240h]
+  feature list                        the node gate and the device features: phase, share, deadline, lacking devices
+  feature setting [-quota 90] [-grace 240h]
                                       the quota of the active devices for the notice, the grace period (high)
-  features hold <feature> on|off      hold a device feature in its phase (high)
-  features enable <feature>           enable a device feature at once: the devices without it drop out (critical)
+  feature hold <feature> on|off       hold a device feature in its phase (high)
+  feature enable <feature>            enable a device feature at once: the devices without it drop out (critical)
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b]
               [-strict-outbound] [-key-rotation 8760h] [-debug-permitted]
                                       -debug-permitted: an admin can turn on the debug session of its devices
@@ -210,7 +210,7 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       the idle limit and the confirmation limit of a device (longer than the
                                       layer above: high; without flags: show them)
   device confirm-idle <name>          an admin confirms an idle service device, or one with a confirmation due
-  device settings [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
+  device setting [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
                                       auto-restricted and the expiry of pending devices (high; without flags:
                                       the current values)
   device suspend|activate|revoke <name>
@@ -219,7 +219,7 @@ applies at once or waits for approvals: magrathea admin approvals show):
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
   device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
                                       (the text of magrathea forget; no session necessary)
-  webhook set -url <https://…> -secret-file <file> [-events <kind,…>]
+  webhook put -url <https://…> -secret-file <file> [-events <kind,…>]
                                       the webhook of the network (an owner; high): the events
                                       as JSON with an HMAC of the secret; -events: the kinds (default: all)
   webhook show | webhook remove
@@ -285,7 +285,7 @@ applies at once or waits for approvals: magrathea admin approvals show):
   backup show              the automatic backups: the policy, the targets, the newest backups, the notices
   backup policy [-enabled on|off] [-interval 24h] [-max-age 48h] [-waiting 72h]
                            the policy of the automatic backups (high; a shorter waiting time: a second owner)
-  backup target set <name> -kind spool|s3|webdav [-endpoint <https://…>] [-region <r>] [-bucket <b>]
+  backup target put <name> -kind spool|s3|webdav [-endpoint <https://…>] [-region <r>] [-bucket <b>]
                [-prefix <p>] [-access-key <id> | -user <name>] [-secret-file <file>|-] [-ca-file <file>]
                [-object-lock] [-no-check]
                            a target of the automatic backups (an owner; a remote target: critical, it waits
@@ -294,12 +294,12 @@ applies at once or waits for approvals: magrathea admin approvals show):
   backup target cancel <name>|recipients
                            cancel a change that waits (each owner alone; medium)
   backup run               a backup to each target now (an owner with a step-up)
-  approvals show           the approval requirements of each risk class, a lowering that waits
-  approvals set <class> [-step-up none|login|each-change|passkey] [-approvers 0|1|2]
+  approval show            the approval requirements of each risk class, a lowering that waits
+  approval set <class> [-step-up none|login|each-change|passkey] [-approvers 0|1|2]
                [-role admin-or-owner|owner] [-approver-step-up …] [-waiting 72h]
                            the requirement of a class: low, medium, high or critical (an owner; critical); the
                            classes above it become at least as strong; a weaker table waits
-  approvals cancel         cancel the lowering that waits (each owner or admin alone; medium)
+  approval cancel          cancel the lowering that waits (each owner or admin alone; medium)
   dns record list                     the admin records of the overlay zone
   dns record add -name <name> -type A|AAAA|CNAME -value <value> [-ttl 300]
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
@@ -312,12 +312,12 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       the live paths between the hosts: direct or through a relay
   paths reports [-history 24h] on|off the devices report their paths (high when on; off deletes the reports); the
                                       history: 0 (only the current paths) to 168h
-  reports show [-days 7]              the statistics of the reports of the devices (one UTC day each; not
+  report show [-days 7]               the statistics of the reports of the devices (one UTC day each; not
                                       verified): the groups of users under the minimum size are hidden
-  reports device [-class c,…] [-since 24h] <device>… | -all
+  report device [-class c,…] [-since 24h] <device>… | -all
                                       the identified values of the devices (each read is an audit event, and the
                                       users of the devices see it); the classes that the roles permit
-  reports service <device> on|off     request the reports of a service device (high, only owners): it sends them
+  report service <device> on|off      request the reports of a service device (high, only owners): it sends them
                                       after the local consent of its root (magrathea reports service on)
   route list                          the routes to site networks and their gateways
   route put -name <name> -cidr <cidr>[,…] [-gateway <device or node>[:<weight>],…] [-routed] [-site-connections]
@@ -365,7 +365,7 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       (medium) the services of the offer stop
   service approve <service>           make a service that waits active (high)
   unmanaged gate <days>d|off          devices with a plain Nebula: the maximum lifetime (critical)
-  unmanaged add -name <device> (-user <login> | -profile <name>) (-pubkey <file> | -make-key)
+  unmanaged create -name <device> (-user <login> | -profile <name>) (-pubkey <file> | -make-key)
               [-lifetime 30d] [-out <dir>]
                                       add the device and issue its certificate (high); -make-key needs -out
   unmanaged renew [-lifetime 30d] [-key <file>] [-out <dir>] <device>
@@ -401,6 +401,7 @@ Change sets (magrathea change …):
 // adminCommand is `magrathea admin` and its commands (noun verb).
 func adminCommand() *command {
 	st := &clientCtx{}
+	leafYes := new(bool) // -yes after the subcommand (question 578)
 	cmd := &command{name: "admin", usage: adminUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
@@ -416,7 +417,7 @@ func adminCommand() *command {
 					fmt.Fprintf(x.stderr, "magrathea admin: %v\n", err)
 					return exitCode(err)
 				}
-				c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
+				c.Confirm = reviewer(x.stdout, x.stderr, *yes || *leafYes, true)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
 				st.ctx, st.cancel = deadline(2 * time.Minute)
@@ -446,6 +447,8 @@ func adminCommand() *command {
 			l.subs = append(l.subs, group(word))
 		}
 	}
+	yesBelow(cmd, leafYes, "apply change sets without a question (the review is still shown)")
+	addRenamed(cmd, "admin")
 	return cmd
 }
 
@@ -522,7 +525,7 @@ func adminLeaves() []adminLeaf {
 		{path: "device groups", setup: adminDeviceApprove},
 		{path: "device revoke", setup: adminDeviceRevoke},
 		{path: "device left", setup: adminDeviceLeft},
-		{path: "webhook set", setup: adminWebhookSet},
+		{path: "webhook put", setup: adminWebhookSet},
 		{path: "webhook show", setup: adminWebhookShow},
 		{path: "webhook remove", setup: adminWebhookRemove},
 		{path: "document put", setup: adminDocumentPut},       // release 0.35 (plan 47)
@@ -538,7 +541,7 @@ func adminLeaves() []adminLeaf {
 		{path: "consent show", setup: adminConsentShow},
 		{path: "consent export", setup: adminConsentExport},
 		{path: "device rename", setup: adminDeviceRename},
-		{path: "device settings", setup: adminDeviceSettings},
+		{path: "device setting", setup: adminDeviceSettings},
 		{path: "device idle-defaults", setup: adminIdleDefaults},
 		{path: "device idle", setup: adminIdleLimit},
 		{path: "device confirm-idle", setup: adminConfirmIdle},
@@ -555,21 +558,21 @@ func adminLeaves() []adminLeaf {
 		{path: "backup key-holder", setup: adminBackupKeyHolder}, // release 0.40 (plan 47 §7.4)
 		{path: "backup show", setup: adminBackupShow},
 		{path: "backup policy", setup: adminBackupPolicy},
-		{path: "backup target set", setup: adminBackupTargetSet},
+		{path: "backup target put", setup: adminBackupTargetSet},
 		{path: "backup target remove", setup: adminBackupTargetRemove},
 		{path: "backup target cancel", setup: adminBackupTargetCancel},
 		{path: "backup run", setup: adminBackupRun},
-		{path: "approvals show", setup: adminApprovalsShow}, // release 0.38 (plan 50)
-		{path: "approvals set", setup: adminApprovalsSet, words: []string{"low", "medium", "high", "critical"}},
-		{path: "approvals cancel", setup: adminApprovalsCancel},
+		{path: "approval show", setup: adminApprovalsShow}, // release 0.38 (plan 50)
+		{path: "approval set", setup: adminApprovalsSet, words: []string{"low", "medium", "high", "critical"}},
+		{path: "approval cancel", setup: adminApprovalsCancel},
 		{path: "auth show", setup: adminAuthShow},
 		{path: "auth methods", setup: adminAuthMethods, words: []string{"password", "totp", "recovery", "webauthn"}},
 		{path: "auth step-up-critical", setup: adminAuthStepUpCritical, words: []string{"any", "webauthn", "webauthn-high"}},
 		{path: "auth step-up-each-change", setup: adminAuthStepUpEachChange, words: onOff},
-		{path: "features list", setup: adminFeatures},
-		{path: "features settings", setup: adminFeaturesSettings},
-		{path: "features hold", setup: adminFeaturesHold},
-		{path: "features enable", setup: adminFeaturesEnable},
+		{path: "feature list", setup: adminFeatures},
+		{path: "feature setting", setup: adminFeaturesSettings},
+		{path: "feature hold", setup: adminFeaturesHold},
+		{path: "feature enable", setup: adminFeaturesEnable},
 		{path: "node list", setup: adminNodeList},
 		{path: "node add", setup: adminNodeAdd, args: argFile},
 		{path: "node promote", setup: adminNodePromote},
@@ -587,7 +590,7 @@ func adminLeaves() []adminLeaf {
 		{path: "root set", setup: adminRootSet},
 		{path: "node credentials", setup: adminNodeCredentials},
 		{path: "node credential-roles", setup: adminNodeCredentialRoles},
-		{path: "node settings", setup: adminNodeSettings,
+		{path: "node setting", setup: adminNodeSettings,
 			values: map[string][]string{"management": {"manual", "automatic"}, "target": {"3", "5"},
 				"max-staleness": {"budget", "off"}, "otlp": {"off"}}},
 		{path: "node recommendation", setup: adminNodeRecommendation, words: []string{"apply"}},
@@ -623,15 +626,15 @@ func adminLeaves() []adminLeaf {
 		{path: "service offer", setup: serviceAdmin, values: map[string][]string{"approval": {"admin", "none"}}},
 		{path: "service approve", setup: serviceAdmin},
 		{path: "unmanaged gate", setup: unmanagedAdmin},
-		{path: "unmanaged add", setup: unmanagedAdmin},
+		{path: "unmanaged create", setup: unmanagedAdmin},
 		{path: "unmanaged renew", setup: unmanagedAdmin},
 		{path: "unmanaged issue", setup: unmanagedAdmin},
 		{path: "setting list", setup: settingAdmin},
 		{path: "setting set", setup: settingAdmin, values: map[string][]string{"rule": {"simple", "advanced", "locked"}}},
 		{path: "setting clear", setup: settingAdmin},
-		{path: "reports show", setup: noVerb(adminReportsShow)}, // release 0.53 (plan 65 §4)
-		{path: "reports device", setup: noVerb(adminReportsDevice)},
-		{path: "reports service", setup: noVerb(adminReportsService)}, // <device> on|off
+		{path: "report show", setup: noVerb(adminReportsShow)}, // release 0.53 (plan 65 §4)
+		{path: "report device", setup: noVerb(adminReportsDevice)},
+		{path: "report service", setup: noVerb(adminReportsService)}, // <device> on|off
 		{path: "debug list", setup: noVerb(debugList)},
 		{path: "debug state", setup: debugQuery},
 		{path: "debug network", setup: debugQuery},
@@ -699,7 +702,7 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 	}
 }
 
-// adminWebhookSet is admin webhook set (release 0.33, plan 41 §2.3): the secret is sealed to the credential key.
+// adminWebhookSet is admin webhook put (release 0.33, plan 41 §2.3): the secret is sealed to the credential key.
 func adminWebhookSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		url := fs.String("url", "", "the HTTPS URL of the receiver")
@@ -742,7 +745,7 @@ func adminWebhookShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				return err
 			}
 			if w.GetUrl() == "" {
-				fmt.Fprintln(x.stdout, "No webhook (magrathea admin webhook set).")
+				fmt.Fprintln(x.stdout, "No webhook (magrathea admin webhook put).")
 				return nil
 			}
 			events := strings.Join(w.GetEvents(), ", ")
@@ -1275,7 +1278,7 @@ func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 	}
 }
 
-// adminDeviceSettings is admin device settings: auto-restricted and the expiry of pending devices (release 0.17,
+// adminDeviceSettings is admin device setting: auto-restricted and the expiry of pending devices (release 0.17,
 // plans/29); a flag that is not given keeps its value.
 func adminDeviceSettings(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
@@ -1852,7 +1855,7 @@ func adminNodeAdd(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 	}
 }
 
-// adminNodeSettings is admin node settings.
+// adminNodeSettings is admin node setting.
 func adminNodeSettings(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		management := fs.String("management", "", "manual or automatic")
@@ -2689,7 +2692,7 @@ func adminBackupPolicy(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 	}
 }
 
-// adminBackupTargetSet is admin backup target set (plan 44 §3.1): the secret is sealed to the credential key.
+// adminBackupTargetSet is admin backup target put (plan 44 §3.1): the secret is sealed to the credential key.
 func adminBackupTargetSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		kind := fs.String("kind", "", "spool, s3 or webdav")
@@ -2796,7 +2799,7 @@ func adminBackupTargetCancel(noun, verb string) func(fs *flag.FlagSet, st *clien
 	}
 }
 
-// adminApprovalsShow is admin approvals show (plan 50).
+// adminApprovalsShow is admin approval show (plan 50).
 func adminApprovalsShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		return func() error {
@@ -2815,7 +2818,7 @@ func adminApprovalsShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 	}
 }
 
-// adminApprovalsSet is admin approvals set <class> (plan 50, operation 88): the flags that are not given keep their
+// adminApprovalsSet is admin approval set <class> (plan 50, operation 88): the flags that are not given keep their
 // values; the classes above it become at least as strong. A weaker table waits (the review says until when).
 func adminApprovalsSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
@@ -2872,11 +2875,11 @@ func loweringNote(ctx context.Context, c *admin.Client, id string, w io.Writer) 
 		return
 	}
 	fmt.Fprintf(w, "The new requirements are weaker: they wait until %s; until then the requirements of before "+
-		"apply, and each owner or admin can cancel them (magrathea admin approvals cancel).\n",
+		"apply, and each owner or admin can cancel them (magrathea admin approval cancel).\n",
 		localTime(time.UnixMilli(cur.GetPendingUntilMs())))
 }
 
-// adminApprovalsCancel is admin approvals cancel (operation 89): each owner or admin alone.
+// adminApprovalsCancel is admin approval cancel (operation 89): each owner or admin alone.
 func adminApprovalsCancel(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		return func() error {

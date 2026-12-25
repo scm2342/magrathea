@@ -290,8 +290,8 @@ in
                                        timeout=120)
             out = laptop.succeed(as_alice("magrathea admin -yes device list"))
             show("device list (presence)", out)
-            out = laptop.succeed(as_alice("magrathea admin -yes features list"))
-            show("features list", out)
+            out = laptop.succeed(as_alice("magrathea admin -yes feature list"))
+            show("feature list", out)
             assert "Versions: server nodes: " in out and "enabled  cmd/39/1" in out and "waits" not in out, out
 
         with subtest("a compromised server process gets no certificate without an entitlement (S-01b, ADR-0052)"):

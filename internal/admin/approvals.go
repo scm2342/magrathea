@@ -79,7 +79,7 @@ func ApprovalRow(name string, q *raftv1.ApprovalRequirement) string {
 		q.GetApproverRole(), q.GetApproverStepUp())
 }
 
-// ApprovalLines are the lines of `admin approvals show`.
+// ApprovalLines are the lines of `admin approval show`.
 func ApprovalLines(st *apiv1.GetApprovalsResponse, now time.Time) []string {
 	out := []string{"The approval requirements of each risk class:"}
 	for _, name := range ApprovalClasses {
@@ -90,7 +90,7 @@ func ApprovalLines(st *apiv1.GetApprovalsResponse, now time.Time) []string {
 	if p := st.GetPending(); p != nil {
 		until := time.UnixMilli(st.GetPendingUntilMs())
 		out = append(out, fmt.Sprintf("A LOWERING WAITS until %s (in %s; change set %s). Each owner or admin can cancel it "+
-			"alone: magrathea admin approvals cancel", until.UTC().Format(time.RFC3339), until.Sub(now).Round(time.Minute),
+			"alone: magrathea admin approval cancel", until.UTC().Format(time.RFC3339), until.Sub(now).Round(time.Minute),
 			st.GetPendingChangeSetId()))
 		for _, name := range ApprovalClasses {
 			out = append(out, "  "+ApprovalRow(name, ApprovalClass(p, name)))

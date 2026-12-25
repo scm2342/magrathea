@@ -41,12 +41,13 @@ const changeUsage = `usage: magrathea change <command>
 // changeCommand is `magrathea change` and its commands.
 func changeCommand() *command {
 	st := &clientCtx{}
+	leafYes := new(bool) // -yes after the subcommand (question 578)
 	fail := func(stderr io.Writer, err error) int {
 		fmt.Fprintf(stderr, "magrathea change: %v\n", err)
 		return exitCode(err)
 	}
 	usage := func(stderr io.Writer) int { fmt.Fprint(stderr, changeUsage); return 2 }
-	return &command{name: "change", usage: changeUsage, after: st.done,
+	cmd := &command{name: "change", usage: changeUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
 			socket := fs.String("socket", "", socketHelpClient)
@@ -56,7 +57,7 @@ func changeCommand() *command {
 				if err != nil {
 					return fail(x.stderr, err)
 				}
-				c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
+				c.Confirm = reviewer(x.stdout, x.stderr, *yes || *leafYes, true)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
 				st.ctx, st.cancel = deadline(2 * time.Minute)
@@ -148,6 +149,8 @@ func changeCommand() *command {
 			leaf("show", changeShow(st, "show", fail, usage)),
 			leaf("rollback", changeShow(st, "rollback", fail, usage)),
 		}}
+	yesBelow(cmd, leafYes, "approve or roll back without a question (the review is still shown)")
+	return cmd
 }
 
 // changeDecide is change approve or change reject.
@@ -421,7 +424,7 @@ func passkeyHint(ctx context.Context, c *admin.Client, id string) error {
 // question 141): in a terminal, or the password from MAGRATHEA_PASSWORD_FILE and the code on stdin (automation).
 func changeStepUp(stdout io.Writer) func(context.Context) (string, string, error) {
 	return func(context.Context) (string, string, error) {
-		fmt.Fprintln(stdout, "This change set needs a step-up for it (the approval requirements: magrathea admin approvals show).")
+		fmt.Fprintln(stdout, "This change set needs a step-up for it (the approval requirements: magrathea admin approval show).")
 		p := newPrompter(stdin, stdout)
 		password, err := fromFileOr(p, os.Getenv("MAGRATHEA_PASSWORD_FILE"), "Password")
 		if err != nil {

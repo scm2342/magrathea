@@ -59,11 +59,11 @@ A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and m
 | Routes to site networks through gateways | `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`, `magrathea admin route list`, `magrathea admin route remove office` |
 | Exit nodes: offer them, select one on a device | `magrathea admin exit put -name eu-1 -device exit1`, `magrathea admin exit offer -group remote -mode optional -exits eu-1`, `magrathea exit use eu-1` |
 | Client settings: set them for the network, a profile, a group or a device | `magrathea admin setting set -group remote dns.mode full`, `magrathea admin setting list -device laptop` |
-| A device with a plain Nebula, for example Mobile Nebula | `magrathea admin unmanaged gate 90d`, `magrathea admin unmanaged add -name simon -user alice -pubkey device.pub -out simon`, `magrathea admin unmanaged renew -out simon simon` |
+| A device with a plain Nebula, for example Mobile Nebula | `magrathea admin unmanaged gate 90d`, `magrathea admin unmanaged create -name simon -user alice -pubkey device.pub -out simon`, `magrathea admin unmanaged renew -out simon simon` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
 | A proposal in conflict (another change came first): propose it again at the current revision, then review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` (the old one is withdrawn); or remove it: `magrathea change reject <ID>` |
 | Break-glass: an owner approves a high or critical change alone when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` (or `-root-detached`) |
-| Make the approvals of a risk class stronger (more approvers, a passkey; [Changes](changes.md#approval-requirements)); a weaker setting waits (default 72 hours) | `magrathea admin approvals set high -approvers 2`, `magrathea admin approvals show`, `magrathea admin approvals cancel` |
+| Make the approvals of a risk class stronger (more approvers, a passkey; [Changes](changes.md#approval-requirements)); a weaker setting waits (default 72 hours) | `magrathea admin approval set high -approvers 2`, `magrathea admin approval show`, `magrathea admin approval cancel` |
 | Show the revisions, roll one back | `magrathea change list`, `magrathea change show <n>`, `magrathea change rollback <n>` |
 | Show the audit log, set its retention | `magrathea admin audit list -since 24h`, `magrathea admin audit retention 730` |
 

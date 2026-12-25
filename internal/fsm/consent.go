@@ -114,7 +114,7 @@ func (c *changeSet) requireConsentFeature(ctx context.Context, what, typ string)
 		}
 		if st.phase != "enabled" {
 			return reject("%s: a required document of the type %s needs the device feature %s in the phase enabled (now %s): "+
-				"magrathea admin features enable %s", what, typ, f, st.phase, f)
+				"magrathea admin feature enable %s", what, typ, f, st.phase, f)
 		}
 	}
 	return nil
@@ -493,7 +493,7 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 			}
 			if st.phase != "enabled" {
 				return reject("SetDocumentRequired: a required %s document needs the device feature %s in the phase enabled "+
-					"(now %s): magrathea admin features enable %s", typ, device, st.phase, device)
+					"(now %s): magrathea admin feature enable %s", typ, device, st.phase, device)
 			}
 		} else if err := c.requireConsentFeature(ctx, "SetDocumentRequired", typ); err != nil {
 			return err

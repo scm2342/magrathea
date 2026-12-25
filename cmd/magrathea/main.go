@@ -215,7 +215,7 @@ This device (the commands that need the agent socket work in both modes: with sy
   consent    the documents of the network and the grants of this device: list, show, accept, withdraw
   reports    the reporting grant of this device: what it sends, accept, withdraw (needs the agent socket); sent,
              reads (who read the values of your devices), export
-  wireguard  your WireGuard peers (a phone or a computer with the WireGuard app): list, add, config, renew, rekey,
+  wireguard  your WireGuard peers (a phone or a computer with the WireGuard app): list, create, config, renew, rekey,
              revoke
   forget     leave the network: the device revokes itself, then the agent deletes its state
   tray       the desktop app: a tray icon with a menu, notifications, the web GUI as its window

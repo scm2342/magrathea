@@ -7,13 +7,13 @@ renew. Thus the network must allow unmanaged devices first (a gate), and their c
 
 ```sh
 magrathea admin unmanaged gate 90d          # critical: allow unmanaged devices, certificates of at most 90 days
-magrathea admin unmanaged add -name simon -user alice -pubkey device.pub -out simon   # high; -lifetime 30d
+magrathea admin unmanaged create -name simon -user alice -pubkey device.pub -out simon   # high; -lifetime 30d
 magrathea admin unmanaged renew -out simon simon                                      # before the end
 magrathea admin unmanaged gate off
 ```
 
 - Way 1 (recommended): the device makes its key.
-  - In Mobile Nebula, make a new site, open "Certificate" and share the public key (`device.pub`). After `add`, scan
+  - In Mobile Nebula, make a new site, open "Certificate" and share the public key (`device.pub`). After `create`, scan
     the QR codes of the certificate and the CA bundle (or paste the text), and enter the lighthouses and the firewall
     that the command shows.
   - For the Nebula CLI, make the key with `nebula-cert keygen`, and use `nebula.yml` of `-out` (it reads the key from
@@ -22,7 +22,7 @@ magrathea admin unmanaged gate off
   key inline (mode 0600). Import the file into Mobile Nebula ("from file"), or use it with the Nebula CLI. Then remove
   the files from your device: the key left the device. For a renewal, give the key again:
   `magrathea admin unmanaged renew -key simon/simon.key -out simon simon`.
-- Each certificate needs `add` or `renew`: high risk, thus step-up and, with a second admin, four-eyes. After the
+- Each certificate needs `create` or `renew`: high risk, thus step-up and, with a second admin, four-eyes. After the
   approval, get the certificate in the next hour: `magrathea admin unmanaged issue [-key <file>] -out <dir> <name>`.
 - `magrathea admin device list`, the TUI and MCP mark the device as "unmanaged". `magrathea admin device revoke`
   blocks it on all managed hosts.

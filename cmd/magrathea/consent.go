@@ -67,6 +67,7 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	noPager := fs.Bool("no-pager", false, "show: print the text, no pager")
 	number := fs.Int("n", 1, "save: the number of the attachment")
 	out := fs.String("o", "", "save: the file (default: the name that the agent gives)")
+	yes := fs.Bool("yes", false, "backup-key attest: attest without a question (the review is still shown)")
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(x.stderr, "magrathea consent: %v\n", err)
@@ -84,7 +85,7 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if err != nil {
 				return fail(err)
 			}
-			return consentBackupKey(c, x, fs.Args()[1:])
+			return consentBackupKey(c, x, fs.Args()[1:], *yes)
 		}
 		// The flags can also follow the command word and the document (S-121: magrathea consent accept <document>
 		// -hash <h>).

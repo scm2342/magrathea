@@ -2,7 +2,7 @@
 
 package main
 
-// magrathea admin reports (release 0.53, plan 65 §4): the statistics of the reports and the identified values of
+// magrathea admin report (release 0.53, plan 65 §4): the statistics of the reports and the identified values of
 // devices. Each read of identified values is an audit event, and the users of the devices see it (magrathea reports
 // reads). The values are data of a client: not verified (ADR-0014).
 
@@ -17,7 +17,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 )
 
-// adminReportsShow is admin reports show [-days 7]: the statistics of the closed windows (one UTC day each).
+// adminReportsShow is admin report show [-days 7]: the statistics of the closed windows (one UTC day each).
 func adminReportsShow(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	days := fs.Int("days", 7, "the days back from today (UTC); 0: all")
 	return func() error {
@@ -47,7 +47,7 @@ func adminReportsShow(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	}
 }
 
-// adminReportsDevice is admin reports device [-class c,…] [-since 24h] <device>… | -all: the identified values.
+// adminReportsDevice is admin report device [-class c,…] [-since 24h] <device>… | -all: the identified values.
 func adminReportsDevice(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	all := fs.Bool("all", false, "all devices (no names)")
 	classes := fs.String("class", "", "the classes, separated by commas (default: each class that you can read)")
@@ -90,7 +90,7 @@ func printStoredReports(x cmdIO, r *admin.ReportsResult) {
 	}
 }
 
-// adminReportsService is admin reports service <device> on|off (plan 65 §3.5): an owner requests the reports of a
+// adminReportsService is admin report service <device> on|off (plan 65 §3.5): an owner requests the reports of a
 // service device; the device sends them after the local consent of its root.
 func adminReportsService(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func() error {

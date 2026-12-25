@@ -189,7 +189,7 @@ An owner can require the grant (critical; only owners approve it). Each device o
 accept it before the end of the grace period, else the device is restricted: it reaches only the server nodes.
 
 ```sh
-magrathea admin features enable device/debug-grant   # first: all agents show a required grant
+magrathea admin feature enable device/debug-grant   # first: all agents show a required grant
 magrathea admin document require -grace 14d <doc> on  # the grace period counts from now
 magrathea admin document enforce <doc>                # critical: the devices that wait are restricted at once
 ```

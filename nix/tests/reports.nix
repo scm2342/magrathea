@@ -116,7 +116,7 @@ in
             m = re.search(r"document (doc_\S+)", out)
             assert m is not None, out
             doc = m.group(1)
-            alice("admin -yes features enable device/reporting")
+            alice("admin -yes feature enable device/reporting")
             alice(f"admin -yes document require -grace 1d {doc} on")
             # The grant goes only to an agent that knows it: the posture of the new desk (with its device features)
             # comes to the state after some seconds.
@@ -138,9 +138,9 @@ in
             show("sent", desk.succeed("magrathea reports sent"))
 
         with subtest("the owner reads the identified values: an audit event, the read and the persons"):
-            laptop.wait_until_succeeds(as_alice("magrathea admin -yes reports device -since 1h desk") +
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes report device -since 1h desk") +
                                        " | grep -q 'desk health'", timeout=180)
-            out = alice("admin -yes reports device -since 1h desk")
+            out = alice("admin -yes report device -since 1h desk")
             show("the values of the desk", out)
             assert "not verified" in out and "access ok" in out, out
             laptop.wait_until_succeeds(as_alice("magrathea admin -yes audit list -since 2h") +

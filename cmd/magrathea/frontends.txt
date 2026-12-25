@@ -89,7 +89,7 @@ status	Device page	This device	device_status
 tunnel close	Device page: Reconnect	This device: t / T	no: local function of a device (plan 11)
 
 # WireGuard peers
-wireguard add	WireGuard: Add a peer	Commands (:)	propose_wireguard_peer_add (only with -public-key: MCP makes no private key)
+wireguard create	WireGuard: Add a peer	Commands (:)	propose_wireguard_peer_add (only with -public-key: MCP makes no private key)
 wireguard config	WireGuard: Configuration	Commands (:)	get_wireguard_config
 wireguard list	WireGuard	Commands (:)	list_wireguard
 wireguard rekey	WireGuard: Rekey	Commands (:)	propose_wireguard_peer (action rekey, only with -public-key)
@@ -136,12 +136,12 @@ admin access off	Devices: access requests	Commands (:)	propose_access_requests
 admin access on	Devices: access requests	Commands (:)	propose_access_requests
 
 # Admin: approval requirements
-admin approvals cancel	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
-admin approvals set critical	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
-admin approvals set high	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
-admin approvals set low	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
-admin approvals set medium	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
-admin approvals show	Advanced: Approvals	Features: APPROVALS	approvals_status
+admin approval cancel	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
+admin approval set critical	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
+admin approval set high	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
+admin approval set low	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
+admin approval set medium	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
+admin approval show	Advanced: Approvals	Features: APPROVALS	approvals_status
 
 # Admin: audit
 admin audit list	Audit: Span	Commands (:)	list_audit_events
@@ -167,7 +167,7 @@ admin backup run	Advanced: Backup	Commands (:)	no: the writes of backups (plan 4
 admin backup show	Advanced: Backup	Features: BACKUPS	backup_status
 admin backup target cancel	Advanced: Backup	Commands (:)	no: the writes of backups (plan 44)
 admin backup target remove	Advanced: Backup	Commands (:)	no: the writes of backups (plan 44)
-admin backup target set	Advanced: Backup	Commands (:)	no: a secret (plan 22) and the writes of backups (plan 44)
+admin backup target put	Advanced: Backup	Commands (:)	no: a secret (plan 22) and the writes of backups (plan 44)
 
 # Admin: documents and consent
 admin consent export	Documents: a document, Export the signed records (JSON), Export as CSV	Commands (:)	consent_export
@@ -205,7 +205,7 @@ admin device presence on	Advanced: Cluster	Commands (:)	propose_device_presence
 admin device reject	Devices: Reject	Devices: x	propose_device_revoke (the same operation for a waiting device)
 admin device rename	Devices: Rename	Devices: n	propose_device_rename
 admin device revoke	Devices: Actions, Revoke; Revoke on this node (without quorum)	Commands (:)	propose_device_revoke (-local: guard rail of MCP, plan 55 §3)
-admin device settings	Advanced: New devices	Commands (:)	propose_device_settings
+admin device setting	Advanced: New devices	Commands (:)	propose_device_settings
 admin device suspend	Devices: Suspend	Commands (:)	propose_device_suspend
 
 # Admin: DNS
@@ -233,10 +233,10 @@ admin exit put	Exit nodes: Add	Commands (:)	propose_exit_node
 admin exit remove	Exit nodes: Remove	Commands (:)	propose_exit_node_remove
 
 # Admin: device features
-admin features enable	Advanced: Device features	Commands (:)	propose_feature_enable
-admin features hold	Advanced: Device features	Commands (:)	propose_feature_hold
-admin features list	Advanced: Device features	Features tab	get_features
-admin features settings	Advanced: Device features	Commands (:)	propose_feature_settings
+admin feature enable	Advanced: Device features	Commands (:)	propose_feature_enable
+admin feature hold	Advanced: Device features	Commands (:)	propose_feature_hold
+admin feature list	Advanced: Device features	Features tab	get_features
+admin feature setting	Advanced: Device features	Commands (:)	propose_feature_settings
 
 # Admin: groups
 admin group create	Groups: Add	Commands (:)	propose_group_create
@@ -289,7 +289,7 @@ admin node rotate-ca	Advanced: Server nodes (the command for the offline root)	C
 admin node rotate-keys	Advanced: Server nodes, Keys (with an offline root: the command)	Commands (:)	no: guard rail of MCP (plan 55 §3)
 admin node routing off	Advanced: Cluster (with an offline root: the command)	Commands (:)	propose_node_routing
 admin node routing on	Advanced: Cluster (with an offline root: the command)	Commands (:)	propose_node_routing
-admin node settings	Advanced: Cluster	Commands (:)	propose_node_settings
+admin node setting	Advanced: Cluster	Commands (:)	propose_node_settings
 admin node strict-outbound	Devices: Strict outbound (a server node)	Devices: o (a server node)	propose_node_strict_outbound
 admin root set	no: the offline root key (plan 55 §1)	no: the offline root key (plan 55 §1)	no: guard rail of MCP (plan 55 §3)
 
@@ -297,9 +297,9 @@ admin root set	no: the offline root key (plan 55 §1)	no: the offline root key (
 admin path	Topology: Path	Commands (:)	explain_reachability
 admin paths reports off	Topology: Reports	Commands (:)	propose_path_reports
 admin paths reports on	Topology: Reports	Commands (:)	propose_path_reports
-admin reports show	Reports: Statistics	Commands (:)	reports_aggregates
-admin reports device	Reports: Read the identified values of devices	Commands (:)	reports_device
-admin reports service	Reports: The reports of a service device	Commands (:)	propose_reports_service_off (only off: the request is not a tool, as a debug session, plan 11)
+admin report show	Reports: Statistics	Commands (:)	reports_aggregates
+admin report device	Reports: Read the identified values of devices	Commands (:)	reports_device
+admin report service	Reports: The reports of a service device	Commands (:)	propose_reports_service_off (only off: the request is not a tool, as a debug session, plan 11)
 admin topology	Topology	Commands (:)	get_topology
 
 # Admin: policy and rollout
@@ -328,7 +328,7 @@ admin setting list	Client settings	Commands (:)	list_settings
 admin setting set	Client settings: Set	Commands (:)	propose_setting
 
 # Admin: unmanaged hosts
-admin unmanaged add	Advanced: Unmanaged devices, Add with the public key (-make-key only in the CLI, ADR-0036)	Commands (:)	propose_unmanaged_add (no -make-key: ADR-0036, a secret)
+admin unmanaged create	Advanced: Unmanaged devices, Add with the public key (-make-key only in the CLI, ADR-0036)	Commands (:)	propose_unmanaged_add (no -make-key: ADR-0036, a secret)
 admin unmanaged gate	Advanced: Unmanaged	Commands (:)	propose_unmanaged_gate
 admin unmanaged issue	Advanced: Unmanaged devices, Issue (-key only in the CLI, ADR-0036)	Commands (:)	no: it gives the certificate and the configuration to the device; a person does it (CLI or web GUI)
 admin unmanaged renew	Advanced: Unmanaged devices, Renew (-key only in the CLI, ADR-0036)	Commands (:)	propose_unmanaged_renew (no -key: ADR-0036)
@@ -346,7 +346,7 @@ admin user roles	Users: Roles	Commands (:)	no: guard rail of MCP (plan 55 §3)
 
 # Admin: webhooks
 admin webhook remove	Advanced: Webhook	Commands (:)	propose_webhook_remove
-admin webhook set	Advanced: Webhook	Commands (:)	no: a secret (plan 22)
+admin webhook put	Advanced: Webhook	Commands (:)	no: a secret (plan 22)
 admin webhook show	Advanced: Webhook	Commands (:)	get_webhook (without the URL and the secret)
 
 # Admin: WireGuard bridges

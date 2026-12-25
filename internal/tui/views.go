@@ -403,9 +403,9 @@ func (m *model) featuresView() []string {
 		}
 	}
 	// The approval requirements (plan 50): the table and the notice of a lowering that waits; the changes are in the
-	// CLI (magrathea admin approvals) and in the web GUI.
+	// CLI (magrathea admin approval) and in the web GUI.
 	if a := m.data.approvals; a != nil {
-		out = append(out, "", section("APPROVALS", stDim.Render("magrathea admin approvals")))
+		out = append(out, "", section("APPROVALS", stDim.Render("magrathea admin approval")))
 		for _, l := range admin.ApprovalLines(a, m.o.Now()) {
 			switch {
 			case strings.Contains(l, "LOWERING"), strings.Contains(l, "Warning"):

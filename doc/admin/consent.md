@@ -164,7 +164,7 @@ comes first.
 Service devices, server nodes and unmanaged devices need no grant.
 
 ```sh
-magrathea admin features enable device/carrier-grant     # critical: the agents of an earlier release can not accept it
+magrathea admin feature enable device/carrier-grant     # critical: the agents of an earlier release can not accept it
 magrathea admin document put -type carrier -title "Carry the traffic of others" -required
 magrathea admin document put -type locked-settings -title "Locked settings" -required -grace 7d
 magrathea admin document require <doc> off               # the network does not require the grant (high)
@@ -321,8 +321,8 @@ magrathea admin document put -type exit-notice -title "Your traffic and the exit
 ## The gate
 
 - A document can be required only when the device feature `device/consent` is in the phase `enabled`. Else an older
-  agent would be restricted without a notice. `magrathea admin features list` shows the phase;
-  `magrathea admin features enable device/consent` enables it at once (critical). Agents and apps of release 0.35 or
+  agent would be restricted without a notice. `magrathea admin feature list` shows the phase;
+  `magrathea admin feature enable device/consent` enables it at once (critical). Agents and apps of release 0.35 or
   later have the feature. When the feature is enabled, a device without it (an agent older than 0.35) gets no
   certificate (refer to [Server nodes](server-nodes.md#device-features)).
 - A device of a user who did not accept a required document shows the notice: `magrathea status` ("Documents: 1 to

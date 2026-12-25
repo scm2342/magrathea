@@ -12,7 +12,7 @@ reach.
 On a computer with the agent (you log in first: `magrathea login`):
 
 ```sh
-magrathea wireguard add -name phone -bridge home
+magrathea wireguard create -name phone -bridge home
 ```
 
 The command makes a key pair and shows the configuration: in a terminal as a QR code, and as text. In the WireGuard
@@ -29,7 +29,7 @@ To keep the private key only on the client, make the key pair in the WireGuard a
 wg pubkey` on Linux) and give the public key:
 
 ```sh
-magrathea wireguard add -name laptop -bridge home -public-key <public key>
+magrathea wireguard create -name laptop -bridge home -public-key <public key>
 ```
 
 The configuration then has a line `# PrivateKey = <the private key of this peer>`: put the private key there on the

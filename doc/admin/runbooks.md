@@ -58,7 +58,7 @@ second node agrees. Still, remove the node fast:
      `magrathea credential totp`).
    - Make new client secrets at the IdP and set them (`magrathea admin idp put …`).
    - Make a new SCIM token (`magrathea admin idp scim-token <idp>`).
-   - Set the webhook with a new secret (`magrathea admin webhook set …`).
+   - Set the webhook with a new secret (`magrathea admin webhook put …`).
    - End the refresh tokens at the IdP; the OIDC users then log in again.
 5. Examine the issue logs: `magrathea admin node list` (the anomalies) and the certificates of the node (refer to
    [Certificate checks](server-nodes.md#certificate-checks)).
@@ -144,7 +144,7 @@ Signs: the alerts `MagratheaRenewalFailures`, `MagratheaFleetValidityLow`, `Magr
 1. Look at the quorum (`magrathea admin node list`). Without it, follow
    [The loss of the quorum](#the-loss-of-the-quorum).
 2. A node with a stale state stops its renewals at `max_replica_staleness`. Repair its connection to the other nodes.
-   Change the limit only for a planned outage: `magrathea admin node settings -max-staleness 48h` (high).
+   Change the limit only for a planned outage: `magrathea admin node setting -max-staleness 48h` (high).
 3. Look at the time of the nodes (a wrong clock refuses certificates) and at the free disk space (refer to
    [A full disk](#a-full-disk)).
 
@@ -215,8 +215,8 @@ backup show` shows "the last upload failed" with a reason.
 1. `magrathea admin backup show`: the reason of the last upload of the target.
 2. Do the step for the reason:
    - `connect`, `tls`, `server`: the target does not answer, or its certificate is not valid. Repair the target, or
-     set its CA certificate (`magrathea admin backup target set … -ca-file`).
-   - `auth`: the credentials are wrong or expired. Set a new secret (`magrathea admin backup target set <name> …
+     set its CA certificate (`magrathea admin backup target put … -ca-file`).
+   - `auth`: the credentials are wrong or expired. Set a new secret (`magrathea admin backup target put <name> …
      -secret-file <file>`). A new secret at the same location does not wait.
    - `credentials`: the leader has no credential key, or the secret was cleared (after a restore or a rotation). Set
      the secret again, or make the credential nodes the voters (refer to [Server nodes](server-nodes.md)).
@@ -241,12 +241,12 @@ admin backup show`, the TUI (tab Features) and the dashboard of the web GUI.
 ## A lowering of the approval requirements waits
 
 Signs: the alert `MagratheaApprovalsLowering`; the webhook event `approvals.lowering_pending`; the notice in `magrathea
-admin approvals show` and the review of the change set.
+admin approval show` and the review of the change set.
 
-1. `magrathea admin approvals show`: the requirements that apply now, the weaker ones that wait, the end of the
+1. `magrathea admin approval show`: the requirements that apply now, the weaker ones that wait, the end of the
    waiting time and the change set.
 2. `magrathea change show <change set>`: the authors and the approvers.
-3. When you do not know the change, or do not agree: `magrathea admin approvals cancel`. Each owner and each admin can
+3. When you do not know the change, or do not agree: `magrathea admin approval cancel`. Each owner and each admin can
    do it alone. Then examine the accounts of the authors (refer to [A compromised device](#a-compromised-device)).
 
 ## A fast change in a managed scope
@@ -363,7 +363,7 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaFSMStopped` | [The state machine stopped](#the-state-machine-stopped) |
 | `MagratheaReplicaStale` | [The renewals fail](#the-renewals-fail) |
 | `MagratheaCAExpiresSoon`, `MagratheaCARotationWaiting`, `MagratheaCAExpiresVerySoon` | [The expiry of a CA](#the-expiry-of-a-ca) |
-| `MagratheaDeviceFeatureDeadline` | the devices that need an update: `magrathea admin features list` (refer to [Device features](server-nodes.md#device-features)) |
+| `MagratheaDeviceFeatureDeadline` | the devices that need an update: `magrathea admin feature list` (refer to [Device features](server-nodes.md#device-features)) |
 | `MagratheaAuditExportFailing` | the syslog target of the audit export (refer to [Monitoring](monitoring.md)) |
 | `MagratheaFleetValidityLow`, `MagratheaRenewalFailures` | [The renewals fail](#the-renewals-fail) |
 | `MagratheaIPLeaseLow` | the address range of the profile is nearly full: a larger range or fewer devices (refer to [Devices](devices.md)) |

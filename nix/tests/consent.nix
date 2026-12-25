@@ -126,7 +126,7 @@ in
                                        "-required -grace 24h 2>&1"))
             show("required without the feature", out)
             assert "device/consent" in out, out
-            laptop.succeed(as_alice("magrathea admin -yes features enable device/consent"))
+            laptop.succeed(as_alice("magrathea admin -yes feature enable device/consent"))
             out = laptop.succeed(as_alice("magrathea admin -yes document put -title 'Terms of use' -text-file /tmp/terms.txt "
                                           "-required -grace 24h"))
             show("put", out)

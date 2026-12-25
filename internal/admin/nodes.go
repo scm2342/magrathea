@@ -467,7 +467,7 @@ func (c *Client) SetReplicaStaleness(ctx context.Context, value string) (uint64,
 }
 
 // ReplicaStalenessOp is the operation of max_replica_staleness: budget (the outage budget of the profile), off, or a
-// duration of at least 1h (admin node settings -max-staleness; also MCP, plan 55 §7).
+// duration of at least 1h (admin node setting -max-staleness; also MCP, plan 55 §7).
 func ReplicaStalenessOp(value string) (*raftv1.SetReplicaStaleness, error) {
 	var ms int64
 	switch value {

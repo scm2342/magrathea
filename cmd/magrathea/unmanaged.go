@@ -36,13 +36,13 @@ func parseDays(s string) (time.Duration, error) {
 	return time.ParseDuration(s)
 }
 
-// unmanagedAdmin runs `admin unmanaged gate|add|renew|issue` (plans/25, ADR-0036).
-// unmanagedAdmin is admin unmanaged gate|add|renew|issue (one flag set for the four).
+// unmanagedAdmin runs `admin unmanaged gate|create|renew|issue` (plans/25, ADR-0036).
+// unmanagedAdmin is admin unmanaged gate|create|renew|issue (one flag set for the four).
 func unmanagedAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		name := fs.String("name", "", "name of the device (add)")
-		user := fs.String("user", "", "login of the owner (add)")
-		profile := fs.String("profile", "", "profile of the device instead of a user (add)")
+		name := fs.String("name", "", "name of the device (create)")
+		user := fs.String("user", "", "login of the owner (create)")
+		profile := fs.String("profile", "", "profile of the device instead of a user (create)")
 		pubFile := fs.String("pubkey", "", "the Nebula public key `file` of the device (PEM, for example device.pub of Mobile Nebula)")
 		makeKey := fs.Bool("make-key", false, "make the key here (it leaves this device); needs -out")
 		keyFile := fs.String("key", "", "the private key `file` that -make-key wrote (issue, renew): the configuration with the key inline")
@@ -81,7 +81,7 @@ func unmanagedAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 			}
 			var device, key string
 			switch verb {
-			case "add":
+			case "create":
 				if fs.NArg() != 0 || *name == "" || (*user == "") == (*profile == "") || (*pubFile == "") == !*makeKey {
 					return errUsage
 				}

@@ -23,6 +23,7 @@ type clientCtx struct {
 	c      *admin.Client
 	ctx    context.Context
 	cancel context.CancelFunc
+	yes    bool // -yes of the parent command (question 578: also before the subcommand)
 }
 
 func (st *clientCtx) done() {

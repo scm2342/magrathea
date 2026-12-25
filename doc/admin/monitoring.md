@@ -65,7 +65,7 @@ nix run "git+https://<repository URL>#monitoring-stack"   # Prometheus :9090, Gr
 ## OpenTelemetry
 
 To send the logs and traces of all server nodes to an OpenTelemetry collector (OTLP/HTTP):
-`magrathea admin node settings -otlp https://otel.example.org:4318`. This is a change set with the risk high, because
+`magrathea admin node setting -otlp https://otel.example.org:4318`. This is a change set with the risk high, because
 the data goes out of the cluster. `-otlp off` stops it. The MCP server has the read tools `get_metrics`, `tail_logs`
 and `get_traces`.
 

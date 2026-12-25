@@ -71,11 +71,11 @@ func addAreaB(s *mcp.Server, t *tools) {
 		t.proposeNodeRelay)
 	addPropose(s, t, "propose_node_routing", "Propose the gate of server nodes as gateways and exit nodes (on is"+
 		" critical)."+proposeNote, false, t.proposeNodeRouting)
-	addPropose(s, t, "propose_node_settings", "Propose settings of the cluster (as `magrathea admin node settings`): the"+
+	addPropose(s, t, "propose_node_settings", "Propose settings of the cluster (as `magrathea admin node setting`): the"+
 		" voter management and target, max_replica_staleness, the OTLP endpoint of the server nodes."+proposeNote, false,
 		t.proposeNodeSettings)
 	addPropose(s, t, "propose_feature_settings", "Propose the quota and the grace period of the device features (as"+
-		" `magrathea admin features settings`)."+proposeNote, false, t.proposeFeatureSettings)
+		" `magrathea admin feature setting`)."+proposeNote, false, t.proposeFeatureSettings)
 	addPropose(s, t, "propose_feature_hold", "Propose to hold a device feature in its phase, or to release it."+
 		proposeNote, false, t.proposeFeatureHold)
 	addPropose(s, t, "propose_feature_enable", "Propose to enable a device feature at once, without the quota and the"+

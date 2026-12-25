@@ -61,6 +61,9 @@ func tuiCatalog(dir, socket string) []tui.Command {
 		tc := tui.Command{Path: strings.Join(path, " "), Words: words, Area: area(path),
 			Synopsis: synopsis(path, usages), Read: slices.Contains(tuiReadWords, path[len(path)-1])}
 		fs.VisitAll(func(f *flag.Flag) {
+			if f.Name == "yes" && hiddenFlags[fs]["yes"] { // -yes of the parent after the subcommand (yesBelow)
+				return
+			}
 			b, ok := f.Value.(interface{ IsBoolFlag() bool })
 			tc.Flags = append(tc.Flags, tui.Flag{Name: f.Name, Usage: f.Usage, Default: f.DefValue, Bool: ok && b.IsBoolFlag()})
 		})

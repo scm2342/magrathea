@@ -313,7 +313,7 @@ func reportsService(x cmdIO, socket string, args []string) int {
 		}
 	}
 	if g == nil {
-		return fail(errors.New("no owner requested the reports of this device (magrathea admin reports service)"))
+		return fail(errors.New("no owner requested the reports of this device (magrathea admin report service)"))
 	}
 	if *hash != "" {
 		if !strings.EqualFold(*hash, hex.EncodeToString(g.GetHash())) {

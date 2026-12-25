@@ -138,6 +138,23 @@ The verbs and the nouns of the CLI (question 578; a proposal of the agent, confi
 - The table is checked against the code at the start of B24: a command whose current verb has another meaning
   (for example a `put` that fails when the object exists) keeps its verb or gets the right one.
 
+The check of the table against the code (B24, 2026-12-25). The exceptions:
+
+| Command | Result | Reason |
+|---------|--------|--------|
+| `user create`, `group create` | keep `create` | The command fails when the login or the group name exists (`CreateUser`, `CreateGroup`). It does not replace the object: a `put` would have another meaning. |
+| `dns record add` | keeps `add` | A record is a member of the set of records of a name (more A records for one name). The command fails for the same record, and `dns record remove` removes it from the set. |
+| `unmanaged add` | → `unmanaged create` | The command makes a new device with a new ID and a certificate (with `-make-key` also the key), and it fails when the name exists. This is `create`, not `put`. |
+| `wireguard add` | → `wireguard create` | The command makes a new peer with a key pair and addresses, and it fails when the name exists. This is `create`, not `put`. |
+| `magrathea services` | keeps the plural | `magrathea service` is the command of the agent service of the host. |
+| `magrathea settings`, `magrathea reports` | keep the plural | They are commands of this device, not nouns of `admin`; the decision names only the nouns of `admin`. |
+| `admin paths reports` | keeps the plural | It is the switch of the path reports, a word of `paths`, not a noun. |
+| `admin node add` | keeps `add` | As the table says: a server node joins the cluster. |
+| `admin feature setting` | singular | The settings of the device features follow `admin device setting`. |
+
+`-yes` is a flag of `admin`, `change`, `config`, `settings` and `consent`; the subcommands also accept it (the help of
+the subcommand does not show it).
+
 ## 7. Steps
 
 The release: 0.54, together with plan 66 (question 588).

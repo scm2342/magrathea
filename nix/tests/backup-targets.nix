@@ -217,7 +217,7 @@ in
 
         with subtest("the spool target applies at once; a remote target waits, bob cancels it"):
             step_up(laptop, "alice")
-            chg = proposed_id(alice_proposes("admin -yes backup target set spool -kind spool"))
+            chg = proposed_id(alice_proposes("admin -yes backup target put spool -kind spool"))
             step_up(desktop, "bob")
             bob(f"change -yes approve {chg}")
             laptop.succeed("echo '${s3Secret}' > /tmp/s3.secret && chmod 0644 /tmp/s3.secret")
@@ -227,7 +227,7 @@ in
                             "'<CreateBucketConfiguration><LocationConstraint>eu-central-1</LocationConstraint>"
                             "</CreateBucketConfiguration>' https://storage:7070/backups")
             step_up(laptop, "alice")
-            s3 = ("admin -yes backup target set offsite -kind s3 -endpoint https://storage:7070 -region eu-central-1 "
+            s3 = ("admin -yes backup target put offsite -kind s3 -endpoint https://storage:7070 -region eu-central-1 "
                   "-bucket backups -prefix home/ -access-key ${s3Access} -secret-file /tmp/s3.secret "
                   "-ca-file /tmp/storage-ca.pem -object-lock")
             chg = proposed_id(alice_proposes(s3))
@@ -248,7 +248,7 @@ in
             assert "Applied" in out, out
             laptop.succeed("echo 'the password of the nodes' > /tmp/dav.secret && chmod 0644 /tmp/dav.secret")
             step_up(laptop, "alice")
-            out = alice_proposes("admin -yes backup target set nas -kind webdav -endpoint https://storage:8443/backups/ "
+            out = alice_proposes("admin -yes backup target put nas -kind webdav -endpoint https://storage:8443/backups/ "
                         "-user magrathea -secret-file /tmp/dav.secret -ca-file /tmp/storage-ca.pem")
             assert "can delete and change the backups" in out, out
             chg = proposed_id(out)

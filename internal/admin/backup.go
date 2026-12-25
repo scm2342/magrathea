@@ -114,7 +114,7 @@ func BackupLines(st *apiv1.GetBackupStatusResponse, now time.Time) []string {
 			"backup target cancel recipients)", time.UnixMilli(until).UTC().Format(time.RFC3339)))
 	}
 	if len(st.GetTargets()) == 0 {
-		out = append(out, "No targets (magrathea admin backup target set).")
+		out = append(out, "No targets (magrathea admin backup target put).")
 	}
 	for _, t := range st.GetTargets() {
 		v := t.GetTarget()
