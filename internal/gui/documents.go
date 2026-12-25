@@ -158,7 +158,7 @@ func (s *Server) documentsList(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		d.Error = joinErr(d.Error, err.Error())
+		d.Error = addErr(d.Error, "", err)
 	}
 	d.Page = p
 	s.withBadge(r, d)

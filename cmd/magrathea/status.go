@@ -390,7 +390,7 @@ func dnsLine(path string) string {
 // manifestLine describes the manifest of the device and its freshness statement (ADR-0043).
 func manifestLine(version, confirmedVersion uint64, confirmedMs int64, now time.Time) string {
 	if confirmedMs == 0 {
-		return fmt.Sprintf("version %d (no freshness statement of the voters yet; the nodes have it from release 0.14)", version)
+		return fmt.Sprintf("version %d (no freshness statement of the voters yet)", version)
 	}
 	at := time.UnixMilli(confirmedMs)
 	age := now.Sub(at)

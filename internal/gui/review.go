@@ -218,7 +218,7 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 		if dv.JoinText != "" {
 			svg, err := qrSVG(dv.JoinText)
 			if err != nil {
-				d.Error = joinErr(d.Error, "QR code: "+err.Error())
+				d.Error = addErr(d.Error, "QR code", err)
 			}
 			dv.QR = svg
 		}
@@ -226,7 +226,7 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 			if strings.HasSuffix(f.Name, ".conf") { // a WireGuard peer (plan 58): the app scans the code
 				svg, err := qrSVG(f.Text)
 				if err != nil {
-					d.Error = joinErr(d.Error, "QR code: "+err.Error())
+					d.Error = addErr(d.Error, "QR code", err)
 				}
 				dv.Files[i].QR = svg
 			}

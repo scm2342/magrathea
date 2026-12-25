@@ -9,6 +9,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/errtext"
 	"golang.org/x/term"
 
 	"context"
@@ -96,7 +97,11 @@ var idleConnTimeout = 5 * time.Second
 // session lets polkit ask the user for a password (the header of the agent).
 func socketClient(path string) *http.Client {
 	var rt http.RoundTripper = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return dialAgent(ctx, path)
+		c, err := dialAgent(ctx, path)
+		if err != nil {
+			return nil, errtext.Agent(err) // the frontends name the agent, not a server node (plan 67 B8)
+		}
+		return c, nil
 	}, IdleConnTimeout: idleConnTimeout}
 	if interactiveSession() {
 		rt = interactiveTransport{rt}

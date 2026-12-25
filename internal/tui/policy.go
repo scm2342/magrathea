@@ -54,12 +54,12 @@ func (m *model) startPolicyEdit() tea.Cmd {
 	}
 	dir = filepath.Join(dir, "magrathea")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		m.errLine = "policy edit: " + err.Error()
+		m.errLine = "policy edit: " + errText(err)
 		return nil
 	}
 	f, err := os.CreateTemp(dir, "policy-*.mgpolicy") // mode 0600
 	if err != nil {
-		m.errLine = "policy edit: " + err.Error()
+		m.errLine = "policy edit: " + errText(err)
 		return nil
 	}
 	_, werr := f.WriteString(p.GetText())
@@ -68,7 +68,7 @@ func (m *model) startPolicyEdit() tea.Cmd {
 	}
 	if werr != nil {
 		os.Remove(f.Name())
-		m.errLine = "policy edit: " + werr.Error()
+		m.errLine = "policy edit: " + errText(werr)
 		return nil
 	}
 	m.pol = &policyEdit{path: f.Name(), old: p.GetText()}
@@ -92,15 +92,15 @@ func (m *model) editorDone(msg editorDoneMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		var exit *exec.ExitError
 		if errors.As(msg.err, &exit) {
-			pe.err = "the editor stopped with an error: " + msg.err.Error()
+			pe.err = "the editor stopped with an error: " + errText(msg.err)
 		} else {
-			pe.err = "editor " + strings.Join(editor(), " ") + ": " + msg.err.Error()
+			pe.err = "editor " + strings.Join(editor(), " ") + ": " + errText(msg.err)
 		}
 		return m, nil
 	}
 	b, err := os.ReadFile(pe.path)
 	if err != nil {
-		pe.err = err.Error()
+		pe.err = errText(err)
 		return m, nil
 	}
 	if string(b) == pe.old {

@@ -121,7 +121,7 @@ func (m *onboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w = msg.Width
 	case onboardStarted:
 		if msg.err != nil {
-			m.err = msg.err.Error()
+			m.err = errText(msg.err)
 			return m, tea.Quit
 		}
 		m.session = msg.session
@@ -131,7 +131,7 @@ func (m *onboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.ctx.Err() != nil {
 				return m, tea.Quit
 			}
-			m.err = msg.err.Error()
+			m.err = errText(msg.err)
 			return m, tea.Tick(time.Second, func(time.Time) tea.Msg { return onboardWatched{} })
 		}
 		if msg.r == nil { // after an error: watch again
@@ -163,7 +163,7 @@ func (m *onboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.watch()
 	case onboardAnswered:
 		if msg.err != nil {
-			m.err = msg.err.Error()
+			m.err = errText(msg.err)
 			m.sent = 0
 		}
 		return m, nil

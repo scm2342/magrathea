@@ -224,7 +224,9 @@ once.
 
 When a server node refuses an action, the page shows the message of the node, then the next step (for example "Do
 a step-up on the page Account", "Log in again" or "ask an owner"), and at the end the code of the API. The form stays
-open with your values, and the error is next to it.
+open with your values, and the error is next to it. A page that can not load its data shows the same text, one line
+for each error, and one line for all calls when no server node answers. The CLI, the TUI, MCP and the Android app
+use the same texts, with the next step in their frontend: [Messages and problems](user/problems.md).
 
 Some pages update every 5 seconds, but not while you work on the page:
 
@@ -474,7 +476,7 @@ The entry of `-install-autostart` has the same name and replaces the entry of th
 tray for all users, `-remove-autostart` tells how to stop that entry for your user.
 
 When the agent refuses your user (polkit; for example, a remote session), the icon is grey and there are no
-notifications. The menu then has only "This user may not use Magrathea on this computer: ask the admin of this
+notifications. The menu then has only "This user can not use Magrathea on this computer: ask the admin of this
 computer" and "Quit the tray".
 
 - **The menu.** The tooltip and the first line of the menu give the state in words and the number of items that
@@ -568,7 +570,7 @@ On Windows, the icon is in the notification area of the taskbar:
 
 - A click on the icon opens the web GUI; a right click opens the menu.
 - Before the join, only an administrator in a terminal as administrator can use the agent. Thus the tray does not
-  offer "Join a network…": it says that this user may not use Magrathea, and tells you to run `magrathea join` in a
+  offer "Join a network…": it says that this user can not use Magrathea, and tells you to run `magrathea join` in a
   terminal as administrator. After the join, the user who joined uses the tray without elevation.
 - `-install-autostart` writes the value `Magrathea` of the key
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the flags of the command. `-remove-autostart` removes

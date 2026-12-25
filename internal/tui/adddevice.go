@@ -88,7 +88,7 @@ func (m *model) showAdded(r result) {
 	a := &added{text: r.joinText, mode: r.mode}
 	lines, err := qrLines(r.joinText)
 	if err != nil {
-		a.err = "QR code: " + err.Error()
+		a.err = "QR code: " + errText(err)
 	}
 	a.qr = lines
 	m.add = a
@@ -110,7 +110,7 @@ func (m *model) writeJoinFile() {
 		}
 	}
 	if err != nil {
-		a.err = err.Error()
+		a.err = errText(err)
 		return
 	}
 	if abs, err := filepath.Abs(name); err == nil {

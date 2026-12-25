@@ -100,7 +100,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 		v.RolloutAt = time.UnixMilli(v.Rollout.GetStartedMs()).Local().Format(time.DateTime)
 	}
 	if err != nil {
-		d.Error = joinErr(d.Error, err.Error())
+		d.Error = addErr(d.Error, "", err)
 	}
 	for _, g := range conflicts {
 		c := admin.Decode(g)
@@ -143,7 +143,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request, page, title s
 	}
 	l, err := s.fetch(r, page)
 	if err != nil {
-		d.Error = joinErr(d.Error, err.Error())
+		d.Error = addErr(d.Error, "", err)
 	}
 	d.Badge = badge(l, d.Who.GetUserId())
 	return d, l, true
@@ -307,7 +307,7 @@ func (s *Server) policy(w http.ResponseWriter, r *http.Request, edit bool) {
 	}
 	var p *apiv1.GetPolicyResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { p, err = s.b.Policy(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "policy: "+err.Error())
+		d.Error = addErr(d.Error, "policy", err)
 	}
 	d.Page = &policyView{Revision: p.GetRevision(), Text: p.GetText(), Edit: edit}
 	s.pages.renderStatus(w, r, "policy", d, http.StatusOK)
@@ -355,7 +355,7 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		d.Error = joinErr(d.Error, "The node does not accept the policy: "+prepErr.Error())
+		d.Error = addErr(d.Error, "The node does not accept the policy", prepErr)
 		d.Page = &policyView{Revision: cur.GetRevision(), Text: text, Edit: true, Now: now}
 		s.pages.renderStatus(w, r, "policy", d, http.StatusUnprocessableEntity)
 		return

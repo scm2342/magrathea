@@ -19,6 +19,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/errtext"
 )
 
 // adminTimeout limits one admin call of the app.
@@ -92,9 +93,18 @@ func (c *Core) withClient(f func(ctx context.Context, cl *admin.Client) error) e
 		return err
 	}
 	if err := f(ctx, cl); err != nil {
-		return err
+		return appText(err)
 	}
 	return c.saveSession(cl)
+}
+
+// appText is the error of a call of a server node for the app: the text of errtext with the next step in the app
+// (plan 67 B8, ANDROID-07).
+func appText(err error) error {
+	if err == nil {
+		return nil
+	}
+	return appError(errtext.Text(err, errtext.App))
 }
 
 func asJSON(v any) (string, error) {
@@ -310,7 +320,7 @@ func (c *Core) Confirm(password, totpCode string) (string, error) {
 		err = serr
 	}
 	if err != nil {
-		return "", err
+		return "", appText(err)
 	}
 	return asJSON(res)
 }

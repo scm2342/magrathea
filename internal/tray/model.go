@@ -303,7 +303,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 			out = append(out, Notification{Key: key, Close: true})
 		}
 		t.active, t.notified, t.lostSince = map[string]Condition{}, map[string]time.Time{}, time.Time{}
-		return View{Refused: true, Title: "This user may not use Magrathea on this computer: " + hint.RefusedNext}, out
+		return View{Refused: true, Title: "This user can not use Magrathea on this computer: " + hint.RefusedNext}, out
 	}
 	conds := conditions(s, now)
 	v := View{Connected: Connected(s.Status), UserDisconnected: s.Status.GetDisconnectedMs() > 0}

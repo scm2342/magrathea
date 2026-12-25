@@ -101,7 +101,7 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		d.Error = joinErr(d.Error, "topology: "+err.Error())
+		d.Error = addErr(d.Error, "topology", err)
 	} else {
 		v.Map = topology.Build(nodes, hosts, groups, routes, exits)
 		v.Map.AddDeviceServices(services)
@@ -114,7 +114,7 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var paths *apiv1.ListPathsResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { paths, err = s.b.Paths(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "live paths: "+err.Error())
+		d.Error = addErr(d.Error, "live paths", err)
 	}
 	now := s.o.Now()
 	q := r.URL.Query()

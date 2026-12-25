@@ -302,7 +302,7 @@ type screenOutMsg struct {
 
 func (m *model) screenOut(msg screenOutMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
-		m.errLine = msg.err.Error()
+		m.errLine = errText(msg.err)
 		return m, nil
 	}
 	m.errLine = ""
@@ -378,7 +378,7 @@ func (m *model) monitorRecords(logs bool) tea.Cmd {
 				}
 				if err != nil {
 					mu.Lock()
-					errs = append(errs, "node "+n.name+": "+err.Error())
+					errs = append(errs, "node "+n.name+": "+errText(err))
 					mu.Unlock()
 				}
 			})
@@ -600,7 +600,7 @@ func (m *model) attachments(save bool) tea.Cmd {
 // more than one that the platform permits to save), then the file.
 func (m *model) attachDone(msg attachMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
-		m.errLine = msg.err.Error()
+		m.errLine = errText(msg.err)
 		return m, nil
 	}
 	m.errLine = ""
@@ -672,7 +672,7 @@ func (m *model) promptSavePath(n int, a *localv1.CheckAttachmentResponse) tea.Cm
 		local: func(v string) tea.Cmd {
 			path := strings.TrimSpace(v)
 			if err := admin.SaveAttachment(path, a); err != nil {
-				m.errLine = "Not saved: " + err.Error()
+				m.errLine = "Not saved: " + errText(err)
 				return nil
 			}
 			m.errLine, m.notice = "", textsafe.Clean(fmt.Sprintf("Saved %s (SHA-256 %s). %s", path, a.GetFingerprint(),

@@ -82,7 +82,7 @@ func (s *Server) configPage(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		d.Error = joinErr(d.Error, err.Error())
+		d.Error = addErr(d.Error, "", err)
 	}
 	now := s.o.Now()
 	for _, t := range netdoc.Types {

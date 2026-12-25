@@ -100,7 +100,7 @@ main:focus { outline: none; }
 :not(tr):is(.notice, .error, .warn, .ok) { padding: var(--s3) var(--s4); border-radius: 8px; border-left: 4px solid; margin: 0 0 var(--s3);
   overflow-wrap: anywhere; }
 :not(tr):is(.notice, .ok) { background: var(--ok-bg); color: var(--ok); }
-:not(tr).error { background: var(--err-bg); color: var(--err); }
+:not(tr).error { background: var(--err-bg); color: var(--err); white-space: pre-line; }
 :not(tr).warn { background: var(--warn-bg); color: var(--warn); }
 strong.warn { display: inline; padding: 0 var(--s1); border-left: 0; }
 #passkey-status:empty, #start:empty { display: none; }

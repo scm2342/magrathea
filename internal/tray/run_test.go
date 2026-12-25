@@ -212,7 +212,7 @@ func TestRunRefused(t *testing.T) {
 }
 
 // TestRunRefusedDial (plan 52 step k): the socket or the pipe refuses the connect of this user (Windows: only the user
-// who joined and an elevated administrator; Unix: the mode of the socket). The tray says that this user may not use
+// who joined and an elevated administrator; Unix: the mode of the socket). The tray says that this user can not use
 // it, with the next step of the platform, not "the agent does not answer".
 func TestRunRefusedDial(t *testing.T) {
 	b := &fakeBackend{watch: true, changed: make(chan struct{}, 1),

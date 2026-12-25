@@ -71,6 +71,7 @@ type fake struct {
 	whoCalls atomic.Int32
 	onWho    func(context.Context) // runs at each WhoAmI
 	hostsErr error
+	whoErr   error // the error of WhoAmI (plan 67 B8)
 }
 
 func (f *fake) ApprovalAttestation(context.Context) (*apiv1.Document, error) { return f.approval, nil }
@@ -211,6 +212,9 @@ func (f *fake) WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error) {
 	f.whoCalls.Add(1)
 	if f.onWho != nil {
 		f.onWho(ctx)
+	}
+	if f.whoErr != nil {
+		return nil, f.whoErr
 	}
 	if f.whoBlock != nil {
 		select {

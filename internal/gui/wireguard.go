@@ -196,7 +196,7 @@ func (s *Server) wireguardConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	qr, err := qrSVG(file)
 	if err != nil {
-		d.Error = joinErr(d.Error, "QR code: "+err.Error())
+		d.Error = addErr(d.Error, "QR code", err)
 	}
 	d.Title = "The configuration of " + peer.GetName()
 	d.Page = &wireguardView{Config: &wgConfigView{ID: id, Name: peer.GetName(), File: file, QR: qr}}

@@ -286,7 +286,7 @@ func (m *model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			argv, err := f.argv()
 			if err != nil {
-				f.err = err.Error()
+				f.err = errText(err)
 				return m, nil
 			}
 			m.form, m.pal = nil, nil
@@ -392,7 +392,7 @@ func (m *model) execDone(msg execDoneMsg) (tea.Model, tea.Cmd) {
 	case errors.As(msg.err, &ee):
 		m.notice = fmt.Sprintf("%s: exit code %d", msg.title, ee.ExitCode())
 	case msg.err != nil:
-		m.notice = msg.title + ": " + msg.err.Error()
+		m.notice = msg.title + ": " + errText(msg.err)
 	default:
 		m.notice = "Done: " + msg.title
 	}

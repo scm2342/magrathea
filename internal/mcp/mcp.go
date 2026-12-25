@@ -8,14 +8,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/textsafe"
-	"github.com/scm2342/magrathea/internal/topology"
 	"math"
 	"net/netip"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/scm2342/magrathea/internal/errtext"
+	"github.com/scm2342/magrathea/internal/textsafe"
+	"github.com/scm2342/magrathea/internal/topology"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -257,12 +259,12 @@ func addRead[In, Out any](s *mcp.Server, name, desc string, h func(context.Conte
 		})
 }
 
-// friendly turns the error of a missing session into a hint for the user.
+// friendly is the error for the AI: the message, the next step and the code (internal/errtext, plan 67 B8, MCP-06).
 func friendly(err error) error {
-	if err != nil && strings.Contains(err.Error(), "unauthenticated") {
-		return errors.New("no valid Magrathea session: the user must run `magrathea login` in a terminal")
+	if err == nil {
+		return nil
 	}
-	return err
+	return errors.New(errtext.Text(err, errtext.MCP))
 }
 
 type tools struct {

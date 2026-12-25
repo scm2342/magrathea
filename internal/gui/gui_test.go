@@ -92,6 +92,7 @@ type fake struct {
 	approvalCode  bool                   // the network requires the attestation device-approval (plan 47 §7.5)
 	grantsDown    bool                   // LocalGrants fails: no node answers (S-225)
 	prepareErr    error                  // the answer of Prepare
+	downErr       error                  // the error of Hosts and ChangeSets (plan 67 B8)
 	agreementOff  bool                   // the manifest: no agreement of a second node on the configurations
 }
 
@@ -570,6 +571,9 @@ func TestSafeNext(t *testing.T) {
 }
 
 func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
+	if f.downErr != nil {
+		return nil, f.downErr
+	}
 	hosts := []*apiv1.Device{
 		{Id: "dev_laptop", Name: "laptop", Owner: "alice", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Ip4: "10.87.0.16",
 			OperationalNotAfterMs: f.now().Add(48 * time.Hour).UnixMilli(), LastSeenMs: f.now().UnixMilli(), SeenVia: []string{"n1"}},
@@ -633,6 +637,9 @@ func (f *fake) AuditEvents(_ context.Context, since time.Time) ([]*apiv1.AuditEv
 }
 
 func (f *fake) ChangeSets(_ context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+	if f.downErr != nil {
+		return nil, f.downErr
+	}
 	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT {
 		return f.conflicts(), nil
 	}
@@ -1253,11 +1260,11 @@ func TestAccountNotes(t *testing.T) {
 		t.Error("no note: passkeys off")
 	}
 	e.f.methods, e.f.recommend = nil, true
-	if b := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(b, "step-up-critical webauthn") {
+	if b := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(b, "the step-up of critical changes webauthn") {
 		t.Error("no recommendation for the owner")
 	}
 	e.f.roles = []string{"viewer"}
-	if b := e.req("GET", "/account", nil, nil).Body.String(); strings.Contains(b, "step-up-critical webauthn") {
+	if b := e.req("GET", "/account", nil, nil).Body.String(); strings.Contains(b, "the step-up of critical changes webauthn") {
 		t.Error("the recommendation for a viewer")
 	}
 }

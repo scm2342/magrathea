@@ -1,10 +1,15 @@
 package gui
 
 import (
+	"errors"
+	"html"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
+	"github.com/scm2342/magrathea/internal/errtext"
 )
 
 // TestDeviceWithoutServerNode (plan 67 B3, GUI-02, GUI-03; the target R1): when no server node answers, the page
@@ -48,5 +53,26 @@ func TestPageDeadline(t *testing.T) {
 	e.req("GET", "/devices", nil, nil)
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("the page took %v", d)
+	}
+}
+
+// TestLoadErrorText (plan 67 B8, GUI-11): the errors of a page load have the text of errtext; when no server node
+// answers, the page says it one time, not once for each call.
+func TestLoadErrorText(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.downErr = connect.NewError(connect.CodeUnavailable, errors.New("dial tcp 192.0.2.1:443: connection refused"))
+	body := html.UnescapeString(e.req("GET", "/devices", nil, nil).Body.String())
+	if n := strings.Count(body, errtext.NoServer); n != 1 {
+		t.Errorf("the page has the text %d times", n)
+	}
+	if strings.Contains(body, "unavailable: dial") && !strings.Contains(body, "details: unavailable: dial") {
+		t.Error("the raw error is on the page")
+	}
+	e.f.downErr = connect.NewError(connect.CodePermissionDenied, errors.New("the role admin is necessary"))
+	body = html.UnescapeString(e.req("GET", "/devices", nil, nil).Body.String())
+	if !strings.Contains(body, "devices: the role admin is necessary. Your roles do not permit this: ask an owner") {
+		t.Error("no next step for a missing role")
 	}
 }

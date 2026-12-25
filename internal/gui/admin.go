@@ -257,7 +257,7 @@ func (s *Server) listPage(page, title string) http.HandlerFunc {
 		l.device = r.URL.Query().Get("device")
 		if page == "settings" && l.device != "" {
 			if err := s.do(r, func(ctx context.Context) (err error) { l.settings, err = s.b.Settings(ctx, l.device); return err }); err != nil {
-				d.Error = joinErr(d.Error, "settings of "+l.device+": "+err.Error())
+				d.Error = addErr(d.Error, "settings of "+l.device, err)
 			}
 		}
 		v := s.rows(page, l, r.URL.Query().Get("q"), r.URL.Query().Get("state"))

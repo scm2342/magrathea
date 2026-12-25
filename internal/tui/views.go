@@ -789,7 +789,7 @@ func protoDetails(msg proto.Message) func() []string {
 	return func() []string {
 		b, err := protojson.MarshalOptions{Multiline: true, Indent: "  ", EmitUnpopulated: false}.Marshal(msg)
 		if err != nil {
-			return []string{err.Error()}
+			return []string{errText(err)}
 		}
 		// Clean each line: Clean escapes a line break too (the details were one line before 0.26).
 		lines := strings.Split(string(b), "\n")

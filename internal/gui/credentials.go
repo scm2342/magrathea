@@ -127,7 +127,7 @@ func (s *Server) credentialsStart(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	v.Secret = base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(seed)
 	if v.QR, err = qrSVG(credential.TOTPURI(seed, "Magrathea", v.Account)); err != nil {
-		d.Error = joinErr(d.Error, "QR code: "+err.Error())
+		d.Error = addErr(d.Error, "QR code", err)
 	}
 	d.Page = v
 	s.pages.renderStatus(w, r, "credentials", d, http.StatusOK)

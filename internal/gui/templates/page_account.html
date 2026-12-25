@@ -6,10 +6,11 @@
 <p><a href="{{base}}/credentials">The password, the TOTP and the recovery codes</a></p>
 <form method="post" action="{{base}}/logout" class="inline local"><button type="submit" class="secondary">Log out on this device</button></form>
 <h2>Passkeys</h2>
-{{if .Off}}<p class="warn">Passkeys are off in this network. An owner or admin can turn them on:
-<code>magrathea admin auth methods password totp recovery webauthn</code></p>{{end}}
+{{if .Off}}<p class="warn">Passkeys are off in this network. An owner or admin can turn them on in
+<a href="{{base}}/advanced#auth">Advanced, Authentication</a> (the method webauthn).</p>{{end}}
 {{if .Recommend}}<p class="notice">Each owner and admin has a passkey. Critical changes can then need a step-up with a
-passkey: <code>magrathea admin auth step-up-critical webauthn</code> (a critical change).</p>{{end}}
+passkey: <a href="{{base}}/advanced#auth">Advanced, Authentication</a>, the step-up of critical changes webauthn (a
+critical change).</p>{{end}}
 {{if .EachChange}}<p class="notice">This network has two or more owners and admins. The recommended setup: a step-up for
 each change set (Advanced, Authentication), passkeys with the step-up policy webauthn-high, and the approval of a second
 admin. Refer to the guide for admins, "Users and authentication".</p>{{end}}

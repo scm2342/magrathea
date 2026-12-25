@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/devclient"
-	"github.com/scm2342/magrathea/internal/hint"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/settings"
@@ -43,7 +42,7 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 		*socket = frontendSocket(*socket)
 		s, err := devclient.DialSocket(ctx, *socket)
 		if err != nil {
-			fmt.Fprintf(stderr, "magrathea settings: agent socket %s: %v (is the agent running, and %s?)\n", *socket, err, hint.AgentUsers)
+			fmt.Fprintf(stderr, "magrathea settings: %v\n", socketErr(*socket, err))
 			return 1
 		}
 		var out *localv1.GetSettingsResponse

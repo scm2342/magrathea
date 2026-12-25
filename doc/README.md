@@ -71,6 +71,7 @@ You are a user when you have a login in a network, or when you use a device that
 | [Services of your device](user/services.md) | Publish a port of your device for a time and an audience: stop, start, the pre-approval. |
 | [Documents](user/documents.md) | The terms of use and the announcements of your network: show, accept, withdraw. |
 | [Security and privacy](user/security.md) | What the join protects, what the admins can see and what they can not see. |
+| [Messages and problems](user/problems.md) | What an error message means, and the next step: no server node, no agent, login, step-up, roles. |
 
 ## Versions and design documents
 

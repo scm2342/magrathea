@@ -164,7 +164,7 @@ func reportsGrant(x cmdIO, socket string, args []string) int {
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {
-		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
+		return fail(socketErr(frontendSocket(socket), err))
 	}
 	if sub == "withdraw" { // local first: the copy of this device, also without a node
 		fmt.Fprint(x.stderr, "Withdraw the reporting grant? This device sends no report from then on; when the network "+
@@ -283,7 +283,7 @@ func reportsService(x cmdIO, socket string, args []string) int {
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {
-		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
+		return fail(socketErr(frontendSocket(socket), err))
 	}
 	if args[0] == "off" {
 		// S-508 (SR-2026-12-23): on a device of a user the same call withdraws the reporting grant of the user; that

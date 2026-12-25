@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/errtext"
 )
 
 // switchMain is magrathea connect (on true) or magrathea disconnect.
@@ -26,11 +27,11 @@ func switchMain(on bool) func(fs *flag.FlagSet, x cmdIO) func() int {
 			*socket = frontendSocket(*socket)
 			s, err := devclient.DialSocket(ctx, *socket)
 			if err != nil {
-				fmt.Fprintf(x.stderr, "magrathea %s: %v\n", name, err)
+				fmt.Fprintf(x.stderr, "magrathea %s: %v\n", name, socketErr(*socket, err))
 				return 1
 			}
 			if err := s.SetConnected(ctx, on); err != nil {
-				fmt.Fprintf(x.stderr, "magrathea %s: %v\n", name, err)
+				fmt.Fprintf(x.stderr, "magrathea %s: %s\n", name, errtext.Text(err, errtext.CLI))
 				return 1
 			}
 			if on {

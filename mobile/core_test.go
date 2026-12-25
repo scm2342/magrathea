@@ -256,6 +256,11 @@ func TestCore(t *testing.T) {
 	if err := json.Unmarshal([]byte(cj), &codes); err != nil || len(codes) == 0 {
 		t.Fatalf("recovery codes %s: %v", cj, err)
 	}
+	// Plan 67 B8 (ANDROID-07): an error of a server node has the text of errtext with the next step in the app.
+	if _, err := c.Devices(); err == nil || !strings.Contains(err.Error(), "Log in again in Settings, Account") ||
+		strings.HasPrefix(err.Error(), "unauthenticated: ") {
+		t.Fatalf("devices without a session: %v", err)
+	}
 	if err := c.Login("a wrong password", "", codes[0]); err == nil {
 		t.Fatal("a login with a wrong password")
 	}

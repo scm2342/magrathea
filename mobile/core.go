@@ -204,7 +204,7 @@ func (c *Core) Start(fd int) (err error) {
 		}
 	}()
 	if c.a != nil {
-		return errors.New("mobile: the core runs already")
+		return appError("Magrathea runs already on this phone.")
 	}
 	a := agent.New(c.options())
 	if err := a.Load(); err != nil {
@@ -267,7 +267,7 @@ func (c *Core) Restart(fd int) error {
 	defer c.mu.Unlock()
 	if c.a == nil {
 		_ = syscall.Close(fd) // S-36
-		return errors.New("mobile: the core does not run")
+		return appError("Magrathea does not run on this phone: connect first.")
 	}
 	c.neb.stop()
 	return c.startNebula(fd)
@@ -298,7 +298,7 @@ func (c *Core) Disconnect() error {
 	a := c.a
 	c.mu.Unlock()
 	if a == nil {
-		return errors.New("mobile: the core does not run")
+		return appError("Magrathea does not run on this phone: connect first.")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()

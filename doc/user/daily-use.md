@@ -56,7 +56,8 @@ tunnels too. The TUI and the GUI show the device, its certificates and the notic
   list, without your local network.
 
 The device continues to operate when no server node is reachable. The agent renews the certificates when a node is
-reachable again. After a long time offline, the device uses its bootstrap certificate to get a new one.
+reachable again. After a long time offline, the device uses its bootstrap certificate to get a new one. For the
+messages, refer to [Messages and problems](problems.md).
 
 ### Reconnect a tunnel (`magrathea tunnel close`)
 

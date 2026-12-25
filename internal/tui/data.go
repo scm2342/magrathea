@@ -13,6 +13,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/errtext"
 )
 
 // Backend is the part of the client library (internal/admin) that the TUI uses. *admin.Client implements it; the
@@ -275,6 +276,9 @@ func fetchTab(ctx context.Context, b Backend, t tab, s *snapshot, now time.Time,
 		note("paths", err)
 	}
 }
+
+// errText is the text of an error for the user of the TUI (internal/errtext, plan 67 B8).
+func errText(err error) string { return errtext.Text(err, errtext.TUI) }
 
 func stateName(s apiv1.DeviceState) string {
 	return strings.ToLower(strings.TrimPrefix(s.String(), "DEVICE_STATE_"))

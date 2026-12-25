@@ -6,10 +6,11 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"errors"
-	"github.com/scm2342/magrathea/internal/onboard"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/onboard"
 
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -74,7 +75,7 @@ func (c *Core) WhoAmI() (string, error) {
 	}
 	who, err := cl.WhoAmI(ctx)
 	if err != nil {
-		return "", err
+		return "", appText(err)
 	}
 	b, err := protojson.Marshal(who)
 	return string(b), err
@@ -136,7 +137,7 @@ func (c *Core) LoginIdp(idp string, l IdpLoginListener) error {
 // loopback (the check of S-59); a compromised node can not open another app with intent: or file: links.
 func openIdpLink(l IdpLoginListener, link string) error {
 	if !onboard.SafeLink(link) {
-		return errors.New("magrathea: the login link of the network is not an https link")
+		return appError("The login link of the network is not an https link. Ask your admin for a correct link.")
 	}
 	l.Open(link)
 	return nil

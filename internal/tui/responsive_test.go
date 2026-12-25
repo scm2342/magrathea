@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
@@ -83,4 +84,15 @@ func TestRefreshBackoff(t *testing.T) {
 	if w := m.nextRemote.Sub(clock); w != 60*time.Second {
 		t.Fatalf("the wait after many failures is %s", w)
 	}
+}
+
+// TestNoServerText (plan 67 B8, DOCS-FLOWS-05): when no server node answers, the TUI says it in the words of all
+// frontends, with the local state of the device.
+func TestNoServerText(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"},
+		whoErr: connect.NewError(connect.CodeUnavailable, errors.New("dial tcp 192.0.2.1:443: connection refused"))}
+	m := start(t, f)
+	m.w = 200
+	wantScreen(t, m, "laptop", "error: No server node answered. This device continues to operate")
+	dontWantScreen(t, m, "identity: unavailable")
 }

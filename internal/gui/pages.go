@@ -15,6 +15,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/errtext"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/localcred"
 
@@ -492,7 +493,7 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 	d.Refresh = forget == nil
 	var st *localv1.GetStatusResponse
 	if err := s.local(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "status: "+err.Error())
+		d.Error = addErr(d.Error, "status", err)
 	}
 	p := &devicePage{Status: st, Updates: append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
 		append(append(admin.IdleNotices(st, s.o.Now()), devclient.DocumentNotices(st, s.o.Now())...),
@@ -523,7 +524,7 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 	p.ForgetAsk = r.URL.Query().Get("forget") == "ask"
 	p.Forget = forget
 	if dbg, err := s.localDebug(r); err != nil {
-		d.Error = joinErr(d.Error, "debug mode: "+err.Error())
+		d.Error = addErr(d.Error, "debug mode", err)
 	} else {
 		p.Debug = dbg
 	}
@@ -679,7 +680,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		d := s.base(r, "login", "Log in")
-		d.Error = "Login: " + err.Error()
+		d.Error = "Login: " + errText(err)
 		d.Page = newLoginPage(d.Who, recovery, next, true)
 		s.pages.renderStatus(w, r, "login", d, http.StatusUnauthorized)
 		return
@@ -699,7 +700,22 @@ func joinErr(a, b string) string {
 	if a == "" {
 		return b
 	}
-	return a + "; " + b
+	return a + "\n" + b
+}
+
+// addErr adds the error of a load of what to the errors of a page (plan 67 B8, GUI-11): the text of errText, one
+// line for each error; when no server node answers, one line for all loads.
+func addErr(cur, what string, err error) string {
+	if errtext.NoServerAnswer(err) {
+		if strings.Contains(cur, errtext.NoServer) {
+			return cur
+		}
+		return joinErr(cur, errText(err))
+	}
+	if what != "" {
+		return joinErr(cur, what+": "+errText(err))
+	}
+	return joinErr(cur, errText(err))
 }
 
 // short formats a duration: 3d4h, 5h20m, 12m, 40s; negative: "expired" (as the TUI).

@@ -230,7 +230,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var creds []*apiv1.OwnCredential
 	if err := s.do(r, func(ctx context.Context) (err error) { creds, err = s.b.OwnCredentials(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "credentials: "+err.Error())
+		d.Error = addErr(d.Error, "credentials", err)
 	}
 	for _, c := range creds {
 		if c.GetType() == "webauthn" {

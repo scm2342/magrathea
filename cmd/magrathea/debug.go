@@ -21,7 +21,6 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devclient"
-	"github.com/scm2342/magrathea/internal/hint"
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
@@ -111,7 +110,7 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		*socket = frontendSocket(*socket)
 		s, err := admin.DialSocket(ctx, *socket)
 		if err != nil {
-			fmt.Fprintf(x.stderr, "magrathea debug: agent socket %s: %v (is the agent running, and %s?)\n", *socket, err, hint.AgentUsers)
+			fmt.Fprintf(x.stderr, "magrathea debug: %v\n", socketErr(*socket, err))
 			return 1
 		}
 		var st *localv1.GetDebugResponse
@@ -154,7 +153,7 @@ func debugGrant(x cmdIO, socket string, args []string) int {
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {
-		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
+		return fail(socketErr(frontendSocket(socket), err))
 	}
 	if sub == "withdraw" { // S-190: the grant of this device, without a node
 		st, err := s.Debug(ctx)

@@ -140,7 +140,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		http.Redirect(w, r, s.landingURL("/login?next="+url.QueryEscape(p.next), "Login: "+err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, s.landingURL("/login?next="+url.QueryEscape(p.next), "Login: "+errText(err)), http.StatusSeeOther)
 		return
 	}
 	next := p.next

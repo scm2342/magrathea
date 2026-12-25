@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/errtext"
 	"golang.org/x/term"
 )
 
@@ -145,4 +146,27 @@ func deadlineText(err error) string {
 	return "no answer of a server node in time (the network or the server nodes are slow or not reachable); " +
 		"check the connection with magrathea status, then try again (magrathea change list shows a change set that " +
 		"was submitted)"
+}
+
+// socketError is the error of the agent socket for all commands (plan 67 B8, CLI-11): the path, the cause and the
+// next step (errtext.AgentText).
+type socketError struct {
+	path string
+	err  error
+}
+
+func (e socketError) Error() string {
+	return "agent socket " + e.path + ": " + errtext.Text(e.err, errtext.CLI)
+}
+func (e socketError) Unwrap() error { return e.err }
+
+func socketErr(path string, err error) error { return socketError{path, err} }
+
+// cliText is the text of the error of a command: the text of errtext, or the text of socketErr as it is.
+func cliText(err error) string {
+	var se socketError
+	if errors.As(err, &se) {
+		return err.Error()
+	}
+	return errtext.Text(err, errtext.CLI)
 }

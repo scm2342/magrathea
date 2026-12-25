@@ -108,7 +108,7 @@ func (s *Server) reportsPage(w http.ResponseWriter, r *http.Request) {
 	var own *apiv1.ListOwnReportsResponse
 	var vals *admin.ReportsResult
 	if err := s.do(r, func(ctx context.Context) (err error) { own, vals, err = s.b.OwnReports(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "reports: "+err.Error())
+		d.Error = addErr(d.Error, "reports", err)
 	} else {
 		for _, rd := range own.GetReads() {
 			v.Reads = append(v.Reads, admin.ReadLine(rd))

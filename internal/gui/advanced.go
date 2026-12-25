@@ -207,7 +207,7 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		return errors.Join(errs...)
 	})
 	if err != nil {
-		d.Error = joinErr(d.Error, err.Error())
+		d.Error = addErr(d.Error, "", err)
 	}
 	for _, name := range []string{"nodes", "features", "profiles"} {
 		if note := v.Older[name]; note != "" {

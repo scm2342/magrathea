@@ -587,7 +587,7 @@ func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) in
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {
-		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
+		return fail(socketErr(frontendSocket(socket), err))
 	}
 	if sub == "withdraw" { // S-225: the local copy by its type, without the list of a node
 		fmt.Fprintf(x.stderr, "Withdraw the %s grant of this device? Its roles or locks end at once. Type yes: ", typ)

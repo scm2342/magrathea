@@ -65,7 +65,7 @@ func (s *Server) localServicesGet(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "device", "Services of this device")
 	var m *localv1.ListServicesResponse
 	if err := s.local(r, func(ctx context.Context) (err error) { m, err = s.b.LocalServices(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "services: "+err.Error())
+		d.Error = addErr(d.Error, "services", err)
 	}
 	p := &localServicesPage{}
 	for _, sv := range m.GetServices() {
@@ -112,7 +112,7 @@ func (s *Server) localServicesPost(w http.ResponseWriter, r *http.Request) {
 	case "publish":
 		ports, backends, err := devservice.ParsePorts(r.PostFormValue("ports"))
 		if err != nil {
-			fail(w, r, page, "Publish: "+err.Error())
+			fail(w, r, page, "Publish: "+errText(err))
 			return
 		}
 		groups, own := devservice.ParseAudience(r.PostFormValue("to"))
@@ -129,7 +129,7 @@ func (s *Server) localServicesPost(w http.ResponseWriter, r *http.Request) {
 	case "start":
 		life, err := devservice.ParseLifetime(strings.TrimSpace(r.PostFormValue("for")))
 		if err != nil {
-			fail(w, r, page, "Start: "+err.Error())
+			fail(w, r, page, "Start: "+errText(err))
 			return
 		}
 		req = &localv1.StartServiceRequest{Name: name, LifetimeMs: life.Milliseconds()}
@@ -152,7 +152,7 @@ func (s *Server) localServicesPost(w http.ResponseWriter, r *http.Request) {
 		ar, err := devservice.AllowRequest(false, r.PostFormValue("ports"), r.PostFormValue("to"),
 			strings.TrimSpace(r.PostFormValue("until")), s.o.Now())
 		if err != nil {
-			fail(w, r, page, "Pre-approval: "+err.Error())
+			fail(w, r, page, "Pre-approval: "+errText(err))
 			return
 		}
 		req, done = ar, "The pre-approval is set"

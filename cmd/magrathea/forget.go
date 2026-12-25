@@ -46,7 +46,7 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 		defer cancel()
 		s, err := devclient.DialSocket(ctx, frontendSocket(*socket))
 		if err != nil {
-			return fail(err)
+			return fail(socketErr(frontendSocket(*socket), err))
 		}
 		st, err := s.Status(ctx)
 		if err != nil {

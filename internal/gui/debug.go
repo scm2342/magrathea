@@ -152,7 +152,7 @@ func (s *Server) grantPageGet(w http.ResponseWriter, r *http.Request) {
 	var gs []*localv1.LocalGrant
 	p := &grantPage{}
 	if err := s.local(r, func(ctx context.Context) (err error) { gs, err = s.b.LocalGrants(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "grants: "+err.Error())
+		d.Error = addErr(d.Error, "grants", err)
 		p.Offline = true // S-225: the withdrawal of the local copies by their type, without a node
 	}
 	for _, g := range gs {
@@ -289,7 +289,7 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []*apiv1.DebugSessionInfo
 	if err := s.do(r, func(ctx context.Context) (err error) { rows, err = s.b.DebugSessions(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "debug sessions: "+err.Error())
+		d.Error = addErr(d.Error, "debug sessions", err)
 	}
 	for _, x := range rows {
 		v.Sessions = append(v.Sessions, debugSessionRow{Device: x.GetDevice(), ScopeList: x.GetScopes(), MCP: x.GetMcp(),

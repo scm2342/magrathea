@@ -193,7 +193,7 @@ The other architectures: deb `arm64`, `armhf` (armv7) and `riscv64`; rpm `aarch6
   `[Desktop Entry]` and `Hidden=true` into `~/.config/autostart`. To stop it for all users, add `Hidden=true` to the
   group `[Desktop Entry]` of the file in `/etc/xdg/autostart` (an update keeps the change).
 - For a user that the agent refuses (polkit; for example a user of a remote session), the tray shows a grey icon and
-  "This user may not use Magrathea on this computer", without a warning sign or a notification.
+  "This user can not use Magrathea on this computer", without a warning sign or a notification.
 - The NetworkManager VPN plugin: `/usr/lib/NetworkManager/VPN/nm-magrathea-service.name`, the D-Bus policy
   `/usr/share/dbus-1/system.d/nm-magrathea-service.conf`, the link `/usr/lib/magrathea/nm-magrathea-service`
   (NetworkManager starts it as root; it runs `magrathea nm-plugin`, a client of the agent socket), and
@@ -432,7 +432,7 @@ magrathea join <join file | MGJ1 text | join link>          # in a new shell, al
   the Administrators.
 - The tray: `magrathea tray` in your session; `magrathea tray -install-autostart` starts it at each login
   ([Frontends](frontends.md#the-tray)). Join first in a terminal as administrator: before the join, the tray only
-  says that this user may not use Magrathea.
+  says that this user can not use Magrathea.
 - Scoop: the bucket `scm2342/scoop-magrathea` has the manifest of the newest release (the zip of your architecture
   with its checksum from `SHA256SUMS`). Scoop puts `magrathea.exe` into the `Path` of your user; the services need
   the install of the binary of Scoop as administrator, also after each `scoop update`. Give its full path: after the

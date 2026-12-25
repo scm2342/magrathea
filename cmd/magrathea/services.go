@@ -17,7 +17,6 @@ import (
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devclient"
-	"github.com/scm2342/magrathea/internal/hint"
 
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/devservice/runner"
@@ -130,8 +129,7 @@ func servicesSocket(ctx context.Context, flagValue string, x cmdIO, verb string)
 	path := frontendSocket(flagValue)
 	s, err := devclient.DialSocket(ctx, path)
 	if err != nil {
-		fmt.Fprintf(x.stderr, "magrathea services %s: agent socket %s: %v (is the agent running, and %s?)\n", verb, path,
-			err, hint.AgentUsers)
+		fmt.Fprintf(x.stderr, "magrathea services %s: %v\n", verb, socketErr(path, err))
 		return nil, false
 	}
 	return s, true

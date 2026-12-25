@@ -21,7 +21,7 @@
   <span class="grow"></span>
   {{if .Badge}}<a class="badge work" href="{{base}}/dashboard#work">{{.Badge}}</a>{{end}}
   {{with .Who}}<span class="chip who" title="the user and the roles"><strong>{{.Login}}</strong>{{if .Roles}} {{join .Roles ", "}}{{end}}</span>{{end}}
-  {{if .LoggedIn}}<span class="chip">{{.Session}}</span><span class="chip{{if eq .StepUp "no step-up"}} dim{{end}}">{{.StepUp}}</span>{{else if .Who}}<span class="chip">{{if .Who.HasCredentials}}<a href="{{base}}/login">Log in</a>{{else}}no credentials yet: <code>magrathea credential setup</code>{{end}}</span>{{end}}
+  {{if .LoggedIn}}<span class="chip">{{.Session}}</span><span class="chip{{if eq .StepUp "no step-up"}} dim{{end}}">{{.StepUp}}</span>{{else if .Who}}<span class="chip">{{if .Who.HasCredentials}}<a href="{{base}}/login">Log in</a>{{else}}no credentials yet: <a href="{{base}}/credentials">Credentials</a>{{end}}</span>{{end}}
 </header>
 <main id="main" tabindex="-1"{{if and .LoggedIn .Who}}{{if .Who.ReadOnlyReason}} class="readonly"{{end}}{{end}}{{if .Refresh}} data-refresh="5"{{end}}>{{template "main" .}}</main>
 </div>

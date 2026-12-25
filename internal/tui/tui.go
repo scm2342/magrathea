@@ -240,7 +240,7 @@ func (m *model) merge(s *snapshot) {
 	}
 	e := ""
 	if s.err != nil {
-		e = s.err.Error()
+		e = errText(s.err)
 	}
 	if s.local {
 		m.errLocal = e
@@ -317,14 +317,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.prepared(msg)
 	case debugSetMsg:
 		if msg.err != nil {
-			m.errLine = msg.err.Error()
+			m.errLine = errText(msg.err)
 			return m, nil
 		}
 		m.errLine, m.notice = "", "Debug mode: "+msg.what
 		return m, m.refresh()
 	case tunnelClosedMsg: // release 0.28 (plan 36)
 		if msg.err != nil {
-			m.errLine = msg.err.Error()
+			m.errLine = errText(msg.err)
 			return m, nil
 		}
 		m.errLine, m.notice = "", "No tunnel to close (the tunnels to the server nodes stay)."
@@ -336,7 +336,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.forgot(msg)
 	case connectedMsg: // release 0.33 (ADR-0066)
 		if msg.err != nil {
-			m.errLine = msg.err.Error()
+			m.errLine = errText(msg.err)
 			return m, nil
 		}
 		m.errLine, m.notice = "", "Disconnected: Nebula stopped; the agent does not contact the network until you connect "+
@@ -347,7 +347,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.refresh()
 	case exitSetMsg:
 		if msg.err != nil {
-			m.errLine = msg.err.Error()
+			m.errLine = errText(msg.err)
 			return m, nil
 		}
 		m.errLine, m.notice = "", "Exit node selection: "+msg.selection
@@ -368,7 +368,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.execDone(msg)
 	case invitedMsg:
 		if msg.err != nil {
-			m.errLine = "invitation: " + msg.err.Error()
+			m.errLine = "invitation: " + errText(msg.err)
 			return m, nil
 		}
 		m.showAdded(result{joinText: msg.text})

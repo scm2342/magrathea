@@ -55,7 +55,7 @@ func clientLeaf(name, prefix, usage string, st *clientCtx,
 					fmt.Fprintf(x.stderr, "%s: %s\n", prefix, deadlineText(err)) // plan 67 B2: the next step
 					return 1
 				}
-				fmt.Fprintf(x.stderr, "%s: %v\n", prefix, err)
+				fmt.Fprintf(x.stderr, "%s: %s\n", prefix, cliText(err)) // plan 67 B8: the next step
 				return 1
 			}
 			if proposed {

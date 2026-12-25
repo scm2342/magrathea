@@ -108,10 +108,10 @@ func (m *model) prepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 	m.loading = false
 	if msg.err != nil {
 		if m.pol != nil { // a syntax error or a rejection of the edited policy: edit again or cancel
-			m.pol.err = msg.err.Error()
+			m.pol.err = errText(msg.err)
 			return m, nil
 		}
-		m.errLine = msg.title + ": " + msg.err.Error()
+		m.errLine = msg.title + ": " + errText(msg.err)
 		return m, nil
 	}
 	title, p, run := msg.title, msg.pending, msg.run
@@ -205,7 +205,7 @@ func (m *model) submitted(msg submittedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.err != nil {
-		r.busy, r.err = false, msg.err.Error()
+		r.busy, r.err = false, errText(msg.err)
 		return m, nil
 	}
 	m.notice = msg.res.notice
@@ -259,7 +259,7 @@ func (m *model) stepUpDone(msg stepUpDoneMsg) (tea.Model, tea.Cmd) {
 	f := r.stepUp
 	f.busy, f.userCode, f.cancel = false, "", nil
 	if msg.err != nil {
-		f.err = msg.err.Error()
+		f.err = errText(msg.err)
 		f.fields[1].SetValue("")
 		return m, nil
 	}
@@ -635,7 +635,7 @@ func (m *model) forget(network string, localOnly bool) tea.Cmd {
 // forgot shows the result; when no node took the self-revocation, it asks the second question.
 func (m *model) forgot(msg forgotMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
-		m.errLine = msg.err.Error()
+		m.errLine = errText(msg.err)
 		return m, nil
 	}
 	res := msg.res
