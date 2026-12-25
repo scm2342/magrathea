@@ -145,6 +145,9 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   `cgo-only-in-the-library` checks each file of the release. The page `doc/admin/service-identity-library.md` has
   the rules of the process (no fork after the load, signals), the API, and a C and a Python example that the
   tests run.
+- Fix: after a rotation of the node keys (`admin node rotate-keys`), a voter signs the entitlements again with its
+  new vote key at once. Before, the signatures of the old key stayed for up to a quarter of the outage budget, and
+  in that time the signer refused the certificates of the devices and proxies and the sessions of the operators.
 
 ## 0.53.1
 

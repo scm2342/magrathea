@@ -132,21 +132,28 @@ func EntitlementSignatures(ctx context.Context, q querier, deviceID string, now 
 
 // OwnEntitlement returns the newest signature of the voter on the entitlement of the device (nil: none).
 func OwnEntitlement(ctx context.Context, q querier, deviceID, nodeID string) (*raftv1.Entitlement, error) {
+	e, _, err := OwnEntitlementSigned(ctx, q, deviceID, nodeID)
+	return e, err
+}
+
+// OwnEntitlementSigned is OwnEntitlement with the signed message, so that the voter can check that the signature is of
+// its current vote key (after a rotation of the node keys, the stored signatures are of the old key).
+func OwnEntitlementSigned(ctx context.Context, q querier, deviceID, nodeID string) (*raftv1.Entitlement, *signv1.Signed, error) {
 	var raw []byte
 	err := q.QueryRowContext(ctx, `SELECT signed FROM entitlement_signatures WHERE subject_id = ? AND node_id = ?`,
 		deviceID, nodeID).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s, e := &signv1.Signed{}, &raftv1.Entitlement{}
 	if err := proto.Unmarshal(raw, s); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := proto.Unmarshal(s.GetBody(), e); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return e, nil
+	return e, s, nil
 }

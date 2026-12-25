@@ -6,9 +6,12 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestSignEntitlements (release 0.18, ADR-0052): after the gate, the voter signs the entitlement of each device
@@ -101,4 +104,57 @@ func TestEntitlementOutlivesStaleness(t *testing.T) {
 		}
 		now = now.Add(d / 10)
 	}
+}
+
+// TestSignEntitlementsAfterNewVoteKey (plan 66 step h; found by the VM test k8s-services): after a rotation of the node
+// keys, the stored signatures of this voter are of its old vote key, and the signer counts only the vote keys of the
+// current manifest. The round signs again each entitlement whose own signature is not of the current vote key; before,
+// it waited until half of the validity, and the signer refused each certificate and session until then.
+func TestSignEntitlementsAfterNewVoteKey(t *testing.T) {
+	e := newEnv(t, 0)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 1 {
+		t.Fatalf("first round: %d %v", n, err)
+	}
+	// The stored signature of this node becomes one of another key (the old vote key after a rotation).
+	var raw []byte
+	if err := e.state.QueryRow(`SELECT signed FROM entitlement_signatures WHERE subject_id = ? AND node_id = ?`, a.id,
+		e.net.NodeID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	s := &signv1.Signed{}
+	if err := proto.Unmarshal(raw, s); err != nil {
+		t.Fatal(err)
+	}
+	old, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resigned, err := sign.Sign(sign.PurposeEntitlement, s.GetBody(), old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`UPDATE entitlement_signatures SET signed = ? WHERE subject_id = ? AND node_id = ?`,
+		mustProto(t, resigned), a.id, e.net.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 1 {
+		t.Fatalf("the round after a new vote key: %d signatures (want 1), %v", n, err)
+	}
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 0 {
+		t.Errorf("a round without a change: %d %v", n, err)
+	}
+}
+
+func mustProto(t *testing.T, m proto.Message) []byte {
+	t.Helper()
+	b, err := proto.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

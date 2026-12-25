@@ -15,6 +15,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -34,13 +35,16 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	voter := false
+	var voteKey []byte
 	for _, n := range chain.Current().GetNodes() {
-		voter = voter || (n.GetId() == s.cfg.NodeID && n.GetRole() == signv1.ManifestNode_ROLE_VOTER)
+		if n.GetId() == s.cfg.NodeID && n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
+			voteKey = manifest.VoteKey(n)
+		}
 	}
-	if !voter || s.cfg.VoteSigner == nil {
+	if voteKey == nil || s.cfg.VoteSigner == nil {
 		return 0, nil
 	}
+	vote := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: voteKey}
 	// The devices, the server nodes with their Nebula key (from their version report), the valid profile tokens and
 	// the IP pool leases (the enrollment without quorum, plan 30 step 3), and the publications of Kubernetes Services
 	// (a new key of a proxy without quorum, plan 56 §5.5) and the clusters (the session of the operator, S-333), the
@@ -83,11 +87,13 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 		if err != nil {
 			return signed, err
 		}
-		own, err := fsm.OwnEntitlement(ctx, s.cfg.State, id, s.cfg.NodeID)
+		own, ownSigned, err := fsm.OwnEntitlementSigned(ctx, s.cfg.State, id, s.cfg.NodeID)
 		if err != nil {
 			return signed, err
 		}
-		if own != nil && statemodel.SameEntitlement(own, content) &&
+		// After a rotation of the node keys, the stored signature is of the old vote key: the signer of the current
+		// manifest does not count it (found by the VM test k8s-services, plan 66 step h).
+		if own != nil && statemodel.SameEntitlement(own, content) && sign.VerifyAll(sign.PurposeEntitlement, ownSigned, vote) == nil &&
 			own.GetValidUntilMs()-now.UnixMilli() > statemodel.ResignBelow(validity).Milliseconds() {
 			continue // valid for long enough (more than the staleness limit, with a margin)
 		}
