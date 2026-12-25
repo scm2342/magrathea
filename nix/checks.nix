@@ -195,7 +195,9 @@
               (pkgFiles.pkgOf f "magrathea" config.packages.magrathea-nodocs "dev")
               (pkgFiles.pkgOf f "magrathea-agent" config.packages.magrathea-agent-nodocs "dev")
               (pkgFiles.pkgOf f "magrathea-server" config.packages.magrathea-nodocs "dev")
-            ]) [ "deb" "rpm" ];
+            ]) [ "deb" "rpm" ]
+            # Plan 66 step (h): the packages of the C library (deb and rpm).
+            ++ [ config.legacyPackages.serviceidPackages ];
             unsigned = pkgs.callPackage ./repo.nix { } {
               inherit sources;
               time = 1797078245;
@@ -242,6 +244,10 @@
                 magrathea = config.packages.magrathea-nodocs;
                 inherit (pkgFiles) foreign;
                 inherit name image format selinux deps;
+                serviceidPackages = config.legacyPackages.serviceidPackages;
+                serviceidTarball = config.packages.release.serviceidTarballs.amd64;
+                serviceid = config.packages.magrathea-serviceid;
+                abiTest = ../cmd/libmagrathea-serviceid/testdata/abi_test.py;
                 pkg = {
                   magrathea = pkgFiles.pkgOf format "magrathea" config.packages.magrathea-nodocs "dev";
                   agent = pkgFiles.pkgOf format "magrathea-agent" config.packages.magrathea-agent-nodocs "dev";

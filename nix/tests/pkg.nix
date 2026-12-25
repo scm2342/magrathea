@@ -2,7 +2,9 @@
 # Fedora 43 with SELinux enforcing). The image boots in a node of the test (nested QEMU, nix/tests/lib/foreign.nix);
 # the test installs the package, joins the network of the server node, disconnects and connects, updates to a second
 # build, removes (and purges: deb), installs the minimal package, and checks that a host with `magrathea install`
-# refuses the package.
+# refuses the package. Plan 66 step (h): the packages of the C library libmagrathea-serviceid (the runtime and the
+# development package) install, ldconfig finds the library, the Python test of the library passes with it, and the
+# removal removes it; the installation from the tarball with the commands of doc/admin/service-identity-library.md.
 {
   magratheaModule,
   magrathea,
@@ -14,6 +16,12 @@
   # pkg.update (the full package of a second build).
   format,
   pkg,
+  # The packages of the C library (deb and rpm), the binary magrathea-serviceid (testheader) and the Python test of the
+  # library (cmd/libmagrathea-serviceid/testdata/abi_test.py).
+  serviceidPackages,
+  serviceidTarball,
+  serviceid,
+  abiTest,
   # Fedora: SELinux enforcing, and no AVC denial.
   selinux ? false,
   # Packages of the distribution that the image does not have (foreign.extraPackages): installed first.
@@ -190,6 +198,58 @@
                 rc, out = pm("remove", "magrathea")
             assert rc == 0, out
             guest_succeed(host, "rm -rf /var/lib/magrathea")
+
+        with subtest("the packages of the C library libmagrathea-serviceid"):
+            copy("${serviceidPackages}/libmagrathea-serviceid*.${format}", "/tmp/")
+            copy("${serviceid}/bin/magrathea-serviceid", "/tmp/magrathea-serviceid")
+            copy("${abiTest}", "/tmp/abi_test.py")
+            libdir = "/usr/lib/x86_64-linux-gnu" if "${format}" == "deb" else "/usr/lib64"
+            if "${format}" == "deb":
+                rc, out = pm("install", "/tmp/libmagrathea-serviceid0_*.deb /tmp/libmagrathea-serviceid-dev_*.deb")
+            else:
+                rc, out = pm("install", "/tmp/libmagrathea-serviceid-*.rpm")
+            print(out)
+            assert rc == 0, out
+            out = guest_succeed(host, "ldconfig -p | grep libmagrathea-serviceid; "
+                                      f"ls -l {libdir}/libmagrathea-serviceid* /usr/include/magrathea_serviceid.h; "
+                                      f"cat {libdir}/pkgconfig/libmagrathea-serviceid.pc")
+            print(out)
+            assert "libmagrathea-serviceid.so.0 (libc6,x86-64)" in out, out
+            assert f"libdir={libdir}\n" in out and "Libs: -L''${libdir} -lmagrathea-serviceid" in out, out
+            # The library by its soname (ldconfig), then the Python test with the headers of testheader.
+            out = guest_succeed(host, "python3 -I -c 'import ctypes; "
+                                      "print(ctypes.CDLL(\"libmagrathea-serviceid.so.0\").magrathea_serviceid_abi_version())'")
+            assert out.strip() == "0", out
+            out = guest_succeed(host, "chmod 0755 /tmp/magrathea-serviceid && /tmp/magrathea-serviceid testheader "
+                                      f"-out /tmp/th > /dev/null && python3 -I /tmp/abi_test.py "
+                                      f"{libdir}/libmagrathea-serviceid.so.0 /tmp/th 2>&1")
+            print(out)
+            if "${format}" == "deb":
+                rc, out = pm("purge", "libmagrathea-serviceid-dev libmagrathea-serviceid0")
+            else:
+                rc, out = pm("remove", "libmagrathea-serviceid-devel libmagrathea-serviceid")
+            print(out)
+            assert rc == 0, out
+            guest_succeed(host, f"! ldconfig -p | grep -q libmagrathea-serviceid && test ! -e {libdir}/libmagrathea-serviceid.so.0")
+
+        with subtest("the C library from the tarball, with the commands of the page"):
+            copy("${serviceidTarball}/*.tar.gz", "/tmp/")
+            n = "${serviceidTarball.name}"
+            guest_succeed(host, f"cd /tmp && tar -xzf {n}.tar.gz --strip-components=1 -C /usr/local {n}/lib {n}/include "
+                                "&& ldconfig")
+            if "${format}" == "rpm":
+                # Fedora: /usr/local/lib is not in the path of the dynamic linker; the page gives the file for it.
+                guest_succeed(host, "! ldconfig -p | grep -q libmagrathea-serviceid")
+                guest_succeed(host, "echo /usr/local/lib | tee /etc/ld.so.conf.d/usr-local.conf && ldconfig")
+            out = guest_succeed(host, "ldconfig -p | grep libmagrathea-serviceid; ls -l /usr/local/lib /usr/local/include; "
+                                      "cat /usr/local/lib/pkgconfig/libmagrathea-serviceid.pc")
+            print(out)
+            assert "/usr/local/lib/libmagrathea-serviceid.so.0" in out, out
+            out = guest_succeed(host, "python3 -I -c 'import ctypes; "
+                                      "print(ctypes.CDLL(\"libmagrathea-serviceid.so.0\").magrathea_serviceid_abi_version())'")
+            assert out.strip() == "0", out
+            guest_succeed(host, "rm -rf /usr/local/lib/libmagrathea-serviceid* /usr/local/lib/pkgconfig/libmagrathea-serviceid.pc "
+                                "/usr/local/include/magrathea_serviceid.h /etc/ld.so.conf.d/usr-local.conf && ldconfig")
 
         with subtest("a host with magrathea install refuses the package"):
             guest_succeed(host, "/root/magrathea install")

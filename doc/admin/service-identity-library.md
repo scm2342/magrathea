@@ -36,11 +36,12 @@ sudo apt install libmagrathea-serviceid-dev     # Debian, Ubuntu; the image of t
 sudo dnf install libmagrathea-serviceid-devel   # Fedora; the image of the backend: libmagrathea-serviceid
 ```
 
-From the tarball (not tested):
+From the tarball:
 
 ```sh
 sudo tar -xzf libmagrathea-serviceid-<version>-linux-amd64-gnu.tar.gz --strip-components=1 -C /usr/local \
   libmagrathea-serviceid-<version>-linux-amd64-gnu/lib libmagrathea-serviceid-<version>-linux-amd64-gnu/include
+echo /usr/local/lib | sudo tee /etc/ld.so.conf.d/usr-local.conf   # Fedora: /usr/local/lib is not in its path
 sudo ldconfig
 ```
 

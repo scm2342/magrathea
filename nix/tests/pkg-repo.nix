@@ -4,7 +4,8 @@
 # The guest follows the steps of doc/installation.md (only the address differs): with a wrong key, apt and dnf refuse
 # the repository; with the key of the repository, they install magrathea and the minimal build is available. S-269:
 # the key is a local file; a repository signed with another key, which also serves that key (forged/: an attacker
-# who can write gh-pages), is refused.
+# who can write gh-pages), is refused. Plan 66 step (h): apt and dnf install the development package of the C
+# library, with the library as its dependency.
 {
   foreign,
   name,
@@ -75,6 +76,11 @@
                 print(guest_succeed(host, "magrathea version && apt-cache policy magrathea magrathea-agent"))
                 guest_succeed(host, "systemctl is-active magrathea-agent.service")
                 guest_succeed(host, "apt-cache show magrathea-agent magrathea-server")
+                print(guest_succeed(host, "DEBIAN_FRONTEND=noninteractive apt-get -y install libmagrathea-serviceid-dev 2>&1"))
+                out = guest_succeed(host, "dpkg-query -W libmagrathea-serviceid0 libmagrathea-serviceid-dev; "
+                                          "ldconfig -p | grep libmagrathea-serviceid")
+                print(out)
+                assert "libmagrathea-serviceid.so.0 (libc6,x86-64)" in out, out
 
             with subtest("S-269: a forged repository with its own key is refused"):
                 forged = sources.replace(f"{base}/apt", f"{base}/forged/apt")
@@ -104,6 +110,11 @@
                 print(guest_succeed(host, "magrathea version && rpm -q magrathea"))
                 guest_succeed(host, "systemctl is-active magrathea-agent.service")
                 guest_succeed(host, "dnf -q list --available magrathea-agent magrathea-server")
+                print(guest_succeed(host, "dnf -y install libmagrathea-serviceid-devel 2>&1"))
+                out = guest_succeed(host, "rpm -q libmagrathea-serviceid libmagrathea-serviceid-devel; "
+                                          "ldconfig -p | grep libmagrathea-serviceid")
+                print(out)
+                assert "libmagrathea-serviceid.so.0 (libc6,x86-64)" in out, out
 
             with subtest("S-292: held server packages; the documented update takes them"):
                 guest_succeed(host, "echo 'exclude=magrathea*' >> /etc/yum.repos.d/magrathea.repo")

@@ -182,6 +182,12 @@ let
     chmod 0644 $d/lib/pkgconfig/*.pc
     tar -C work --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner -cf - ${n} | gzip -9n > $out/${n}.tar.gz
   '';
+  # The tarball of a target as its own build: the release copies it, and the VM tests of the distributions install it
+  # (passthru.serviceidTarballs).
+  libTarballOf = a: runCommand (nameLib a) { } ''
+    mkdir -p $out work
+    ${libTarball a}
+  '';
   libPackages = lib.concatMap (
     a:
     map
@@ -256,6 +262,7 @@ let
 in
 runCommand "magrathea-release-${version}" {
   nativeBuildInputs = [ go jq zip unzip ];
+  passthru.serviceidTarballs = lib.genAttrs libTargets libTarballOf;
 } ''
   mkdir -p $out work
   unzip -q ${wintun}
@@ -293,7 +300,10 @@ runCommand "magrathea-release-${version}" {
   ' $f > sbom.tmp && mv sbom.tmp $f
   jq -e '.components | map(select(.name == "wintun")) | length == 1' $f > /dev/null
   # Plan 66 §10: the tarballs of the C ABI library and its SBOM: the Go modules, and the C toolchain as a tool.
-  ${lib.concatMapStrings libTarball libTargets}
+  ${lib.concatMapStrings (a: ''
+    cp ${libTarballOf a}/${nameLib a}.tar.gz $out/
+    tar -xzf $out/${nameLib a}.tar.gz -C work
+  '') libTargets}
   ${sbomWith 1 "libmagrathea-serviceid" "libmagrathea-serviceid-${version}.cdx.json"
     "work/${nameLib (builtins.head libTargets)}/lib/libmagrathea-serviceid.so.0"}
   f=$out/libmagrathea-serviceid-${version}.cdx.json
