@@ -137,8 +137,8 @@ func TestMonitorScreen(t *testing.T) {
 	f.nodes = &apiv1.ListNodesResponse{Nodes: []*apiv1.ServerNode{{Id: "nod_1", Name: "n1"}, {Id: "nod_2", Name: "n2"}}}
 	m := loggedIn(t, f)
 	goTab(t, m, tabMonitor)
-	wantScreen(t, m, "NODE", "4711", "unreachable", "l logs", "t traces")
-	keys(t, m, "l")
+	wantScreen(t, m, "NODE", "4711", "unreachable", "o logs", "t traces")
+	keys(t, m, "o")
 	wantScreen(t, m, "recent logs", "voters=2")
 	if strings.Contains(m.view(), "\x1b[31msmall") {
 		t.Fatal("a control sequence of a node on the screen")

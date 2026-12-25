@@ -424,6 +424,10 @@ func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch key {
 	case "q":
+		if m.details { // TUI-16 (plan 67 B14): q closes the details view, as each other screen
+			m.details = false
+			return m, nil
+		}
 		return m, tea.Quit
 	case "?":
 		m.help, m.helpTop = true, 0
@@ -493,7 +497,7 @@ func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		if m.isList() && !m.details && m.loggedIn() {
+		if m.isList() && m.loggedIn() {
 			return m, m.action(key)
 		}
 	case "s": // the state filter of the devices (release 0.27)
@@ -528,7 +532,7 @@ func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.active == tabDevice {
 			return m, m.addDevice()
 		}
-		if m.isList() && !m.details && m.loggedIn() {
+		if m.isList() && m.loggedIn() {
 			return m, m.action(key)
 		}
 	case "e":
@@ -538,11 +542,11 @@ func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.active == tabPolicy && m.loggedIn() && m.pol == nil {
 			return m, m.startPolicyEdit()
 		}
-		if m.isList() && !m.details && m.loggedIn() {
+		if m.isList() && m.loggedIn() {
 			return m, m.action(key)
 		}
-	default:
-		if m.isList() && !m.details && m.loggedIn() {
+	default: // TUI-06 (plan 67 B14): the keys of a row also work in its details view
+		if m.isList() && m.loggedIn() {
 			return m, m.action(key)
 		}
 	}
@@ -584,7 +588,27 @@ func (m *model) move(n int) {
 		m.cursor[m.active] = max(c, 0)
 		return
 	}
-	m.scroll[m.active] = max(m.scroll[m.active]+n, 0)
+	// TUI-05 (plan 67 B14): a text view scrolls to its last page, not past its end.
+	last := max(m.textLines()-m.bodyHeight(), 0)
+	m.scroll[m.active] = max(min(m.scroll[m.active]+n, last), 0)
+}
+
+// textLines is the number of lines of the text view of the active view (This device, Policy, Features, the details
+// of a row), before the scroll.
+func (m *model) textLines() int {
+	switch {
+	case m.active == tabDevice:
+		return len(m.deviceView())
+	case m.active == tabPolicy:
+		return len(m.policyView())
+	case m.active == tabFeatures:
+		return len(m.featuresView())
+	case m.details:
+		if rows, c := m.rows(), m.cursor[m.active]; c >= 0 && c < len(rows) {
+			return len(rows[c].details())
+		}
+	}
+	return 0
 }
 
 func (m *model) isList() bool {
@@ -989,9 +1013,11 @@ func (m *model) helpSections() []helpSection {
 			{"1 … 9, 0", "select a view (0: Paths)"},
 			{"tab, shift+tab", "the next or the previous view (also Monitor, Debug, Documents, Configuration and Settings," +
 				" which have no number key)"},
+			{"h/l, left/right", "the previous or the next view (as shift+tab and tab)"},
 			{"j/k, up/down", "move the cursor or scroll"},
-			{"g/G, pgup/pgdown", "the first or the last row, one page"},
-			{"enter / esc", "the details / back"},
+			{"g/G, home/end", "the first or the last row (the top or the end of a text)"},
+			{"pgup/pgdown, ctrl+u/ctrl+d", "one half page up or down"},
+			{"enter / esc", "the details / back (q also goes back; the keys of the row work in the details)"},
 			{"/", "filter the rows (esc clears the filter)"},
 			{"r", refresh},
 			{"L", "log in"},
@@ -1016,8 +1042,8 @@ func (m *model) helpSections() []helpSection {
 			{"R / n", "revoke / rename a device"},
 			{"c", "confirm an idle service device"},
 			{"m / o", "the groups of a server node / its strict outbound rules"},
-			{"s", "Devices and Certificates: the state filter (current: without the revoked devices; waiting; " +
-				"revoked; all)"},
+			{"s", "Devices and Certificates: the state filter (" + strings.Join(stateCycle, ", ") +
+				"; current: without the revoked devices)"},
 		}},
 		{"Users", []tab{tabUsers}, []helpKey{
 			{"d / e", "disable / enable a user"},
@@ -1028,7 +1054,7 @@ func (m *model) helpSections() []helpSection {
 		{"Changes", []tab{tabChanges}, []helpKey{{"a / x", "approve / reject a proposal of another user"}}},
 		{"Paths", []tab{tabPaths}, []helpKey{{"0", "the live paths (the web GUI shows them on the page Topology)"}}},
 		{"Monitor", []tab{tabMonitor}, []helpKey{
-			{"l / t", "the recent logs (warn and higher) / the recent traces of all server nodes"},
+			{"o / t", "the recent logs (warn and higher) / the recent traces of all server nodes"},
 		}},
 		{"Debug", []tab{tabDebug}, []helpKey{
 			{"Q", "query the device of a debug session (role debugger): a scope and a level; the device sends the" +
@@ -1045,7 +1071,7 @@ func (m *model) helpSections() []helpSection {
 			{"p", "the plan of a configuration file: the changes against the network (: config propose proposes it)"},
 		}},
 		{"Settings", []tab{tabSettings}, []helpKey{
-			{"e / x", "set / reset the selected setting of this device (the form of settings set or reset)"},
+			{"e / u", "set / reset (unset) the selected setting of this device (the form of settings set or reset)"},
 			{"v", "the advanced mode of the settings (the form of settings advanced)"},
 		}},
 		{"Reviews and the login", nil, []helpKey{

@@ -260,7 +260,7 @@ func (m *model) screenRows() []row {
 			r.details = func() []string {
 				return []string{field("Setting", x.GetKey()), field("Value", x.GetValue()), field("Source", x.GetSource()),
 					field("Rule", rule), field("Applies", fmt.Sprint(x.GetApplies())), field("Advanced", adv), "",
-					textsafe.Clean(x.GetDoc()), "", stDim.Render("e: set your value · x: reset it · v: the advanced mode")}
+					textsafe.Clean(x.GetDoc()), "", stDim.Render("e: set your value · u: reset it · v: the advanced mode")}
 			}
 			rows = append(rows, r)
 		}
@@ -313,12 +313,12 @@ func (m *model) screenOut(msg screenOutMsg) (tea.Model, tea.Cmd) {
 
 // screenKey runs a key of a key screen (ok: the key is used).
 func (m *model) screenKey(key string) (tea.Cmd, bool) {
-	if !isScreen(m.active) || m.details {
+	if !isScreen(m.active) {
 		return nil, false
 	}
 	switch {
-	case m.active == tabMonitor && (key == "l" || key == "t"):
-		return m.monitorRecords(key == "l"), true
+	case m.active == tabMonitor && (key == "o" || key == "t"): // question 583: l is the next view
+		return m.monitorRecords(key == "o"), true
 	case m.active == tabDebug && key == "Q":
 		return m.promptDebugQuery(), true
 	case m.active == tabDocs && key == "w":
@@ -329,7 +329,7 @@ func (m *model) screenKey(key string) (tea.Cmd, bool) {
 		return m.attachments(key == "s"), true
 	case m.active == tabConfig && key == "p":
 		return m.promptPlan(), true
-	case m.active == tabSettings && (key == "e" || key == "x" || key == "v"):
+	case m.active == tabSettings && (key == "e" || key == "u" || key == "v"): // question 583: x is reject
 		return m.settingsForm(key), true
 	}
 	return nil, false
@@ -750,7 +750,7 @@ func planLines(r *apiv1.PlanResponse) []string {
 
 // settingsForm opens the form of magrathea settings set, reset or advanced, with the selected setting.
 func (m *model) settingsForm(key string) tea.Cmd {
-	path := map[string]string{"e": "settings set", "x": "settings reset", "v": "settings advanced"}[key]
+	path := map[string]string{"e": "settings set", "u": "settings reset", "v": "settings advanced"}[key]
 	arg := ""
 	if key != "v" {
 		rows := m.rows()

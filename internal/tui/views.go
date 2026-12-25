@@ -66,6 +66,9 @@ func (m *model) body() []string {
 		if m.filter.Value() != "" {
 			return []string{stDim.Render("No rows match the filter.")}
 		}
+		if (m.active == tabDevices || m.active == tabCerts) && stateCycle[m.state] != "all" { // TUI-22 (plan 67 B14)
+			return []string{stDim.Render("No device in the state " + stateCycle[m.state] + " (s: the next state).")}
+		}
 		return []string{stDim.Render(emptyText[m.active])}
 	}
 	return m.listView(m.columns(), rows)
@@ -383,7 +386,7 @@ func (m *model) featuresView() []string {
 	// CLI (magrathea admin backup) and in the web GUI.
 	if b := m.data.backups; b != nil {
 		out = append(out, "", section("BACKUPS", stDim.Render("magrathea admin backup")))
-		for _, l := range admin.BackupLines(b, time.Now()) {
+		for _, l := range admin.BackupLines(b, m.o.Now()) {
 			switch {
 			case strings.Contains(l, "NOTICE"), strings.Contains(l, "Warning"):
 				out = append(out, stWarn.Render("  "+l))
@@ -396,7 +399,7 @@ func (m *model) featuresView() []string {
 	// CLI (magrathea admin approvals) and in the web GUI.
 	if a := m.data.approvals; a != nil {
 		out = append(out, "", section("APPROVALS", stDim.Render("magrathea admin approvals")))
-		for _, l := range admin.ApprovalLines(a, time.Now()) {
+		for _, l := range admin.ApprovalLines(a, m.o.Now()) {
 			switch {
 			case strings.Contains(l, "LOWERING"), strings.Contains(l, "Warning"):
 				out = append(out, stWarn.Render("  "+l))
@@ -522,7 +525,7 @@ func (m *model) rows() []row {
 				}
 			}
 			state := labels.State(d.GetState())
-			rows = append(rows, row{cells: []string{d.GetName(), state, until, rest},
+			rows = append(rows, row{item: d, cells: []string{d.GetName(), state, until, rest},
 				styles:  []*lipgloss.Style{nil, stateStyle(state), nil, style},
 				details: protoDetails(d), preview: m.devicePreview(d)})
 		}

@@ -89,8 +89,10 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
 
 ### Keys
 
-- `1` … `9`, `0` or `tab` select a view. `tab` and `shift+tab` also select the views without a number key. `j`/`k`
-  move, `/` filters, and `q` quits.
+- `1` … `9`, `0` or `tab` select a view. `tab` and `shift+tab` (also `l`/`h` and `right`/`left`) select the next or
+  the previous view, also the views without a number key. `j`/`k` move, `g`/`G` (`home`/`end`) go to the first or the
+  last row, `pgup`/`pgdown` (`ctrl+u`/`ctrl+d`) move one half page, `/` filters, and `q` quits.
+- `enter` shows the details of a row. The keys of the row also work in the details. `esc` or `q` goes back.
 - `r` refreshes. Else the TUI refreshes at the interval of `-interval` (default 5 seconds). With `-interval 0`, only
   `r` and the actions refresh. The state of this device comes from the agent and shows at once, also when no server
   node answers. One refresh of the server data runs at a time, with a limit of 10 seconds. After a failed refresh,
@@ -109,7 +111,7 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
   - `F` forgets the network. It asks for the name of the network ([Daily use](user/daily-use.md#forget-network)).
 - In Devices, `c` confirms an idle service device
   ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)).
-- In Monitor, `l` shows the recent logs of all server nodes (level `warn` and higher), and `t` the recent traces:
+- In Monitor, `o` shows the recent logs of all server nodes (level `warn` and higher), and `t` the recent traces:
   the newest first, at most 500 lines. `esc` closes them.
 - In Debug, `Q` sends a query to the device of the selected session (role `debugger`). Type the scope (`state`,
   `network`, `logs` or `metrics`); for `logs` also the level, for example `logs warn` (default `info`). The TUI waits
@@ -118,7 +120,7 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
   document: it runs `magrathea consent accept` in the terminal.
 - In Configuration, `p` asks for a file and shows its plan, as `magrathea config plan`. To propose the file, use
   `: config propose` in the command palette.
-- In Settings, `e` and `x` open the form of `settings set` and `settings reset` with the selected setting. `v` opens
+- In Settings, `e` and `u` open the form of `settings set` and `settings reset` with the selected setting. `v` opens
   the form of `settings advanced`.
 
 ### Actions
