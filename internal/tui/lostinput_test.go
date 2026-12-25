@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -52,5 +53,47 @@ func TestLongNoticesWrap(t *testing.T) {
 		if w := len([]rune(l)); w > 80 {
 			t.Errorf("line %d has %d columns: %q", i, w, l)
 		}
+	}
+}
+
+// TestPolicyEditStays (plan 67 B12, TUI-07): e in the review of a policy edits again; a cancel keeps the file and
+// tells its path; the next e continues the edit.
+func TestPolicyEditStays(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	var got []string
+	var path string
+	m.o.RunEditor = func(p string) tea.Cmd {
+		path = p
+		old, _ := os.ReadFile(p)
+		got = append(got, string(old))
+		if err := os.WriteFile(p, append(old, "allow from group:eng to group:servers tcp/443\n"...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return func() tea.Msg { return editorDoneMsg{} }
+	}
+	keys(t, m, "5", "e")
+	wantScreen(t, m, "Set the policy", "Review: risk medium", "e edit again")
+	keys(t, m, "e")
+	if len(got) != 2 || strings.Count(got[1], "tcp/443") != 1 {
+		t.Fatalf("the second edit got %q", got)
+	}
+	wantScreen(t, m, "Set the policy", "Review: risk medium")
+	run(t, m, tea.WindowSizeMsg{Width: 250, Height: 30}) // the path of the test in one line
+	keys(t, m, "n")
+	wantText(t, m, "Cancelled; nothing changed. Your edit stays in "+path)
+	if b, err := os.ReadFile(path); err != nil || strings.Count(string(b), "tcp/443") != 2 {
+		t.Fatalf("the edit after the cancel: %q %v", b, err)
+	}
+	keys(t, m, "e")
+	if len(got) != 3 || strings.Count(got[2], "tcp/443") != 2 {
+		t.Fatalf("the edit after the cancel got %q", got)
+	}
+	keys(t, m, "y")
+	wantScreen(t, m, "Set the policy: applied, revision 8.")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the file stays after the change: %v", err)
 	}
 }

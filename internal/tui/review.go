@@ -214,6 +214,9 @@ func (m *model) reviewParts() (content, bottom []string) {
 		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects, r.author) {
 			q = ask + " y yes (asks for the step-up: password and TOTP code) · n no"
 		}
+		if m.pol != nil {
+			q += " · e edit again"
+		}
 		bottom = append(bottom, stHeader.Render(q))
 	}
 	return content, bottom

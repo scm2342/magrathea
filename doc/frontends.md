@@ -144,7 +144,9 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
   of risk medium or higher also needs a step-up. To withdraw your own proposal, use `magrathea change reject <ID>`;
   the TUI tells you this when you press `a` or `x` on your own proposal.
 - In Policy, `e` opens the policy in `$VISUAL` or `$EDITOR` (default `vi`). After the editor, the TUI shows the
-  review. When the node refuses the text, the TUI shows the error: `e` edits again, and `esc` cancels.
+  review. In the review, `e` edits again, also after an error of the submit. When the node refuses the text, the TUI
+  shows the error: `e` edits again, and `esc` cancels. A cancel keeps the file of your edit and shows its path (in
+  the cache directory of your user, mode 0600); the next `e` in Policy continues this edit.
 - In This device, `a` adds a device. The TUI creates a token for one new device of your user, valid for 24 hours,
   and shows it as a QR code and as `MGJ1:` text. `w` writes it to a join file (`add-device-<time>.mgjoin`, mode
   0600, in the current directory). Owners and admins get the mode `auto`. A user without a role gets the mode

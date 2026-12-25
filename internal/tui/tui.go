@@ -79,6 +79,7 @@ type model struct {
 	ask        *yesNo  // a question with y or n (the debug mode on)
 	notice     string  // the result of the last action
 	pol        *policyEdit
+	keptPolicy string     // the file of a cancelled policy edit: the next e continues it (plan 67 B12, TUI-07)
 	add        *added     // the join text of a new token
 	pal        *palette   // the command palette (plan 55 §4)
 	form       *cmdForm   // the form of a command of the palette
@@ -965,6 +966,8 @@ func (m *model) keyChips() []chip {
 		return []chip{{"enter", "log in"}, {"tab", "next field"}, {"ctrl+r", "recovery code"}, {"esc", "cancel"}}
 	case m.rev != nil && m.rev.stepUp != nil:
 		return []chip{{"enter", "step-up and apply"}, {"tab", "next field"}, {"esc", "back to the review, no change"}}
+	case m.rev != nil && m.pol != nil:
+		return []chip{{"y", "apply"}, {"e", "edit again"}, {"n", "cancel, no change"}, {"j/k", "scroll the review"}}
 	case m.rev != nil:
 		return []chip{{"y", "apply"}, {"n", "cancel, no change"}, {"j/k", "scroll the review"}}
 	case m.prm != nil:

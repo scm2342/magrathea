@@ -164,8 +164,16 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		r.scroll = max(r.scroll-m.bodyHeight()/2, 0)
 	case "n", "esc", "q":
 		m.rev = nil
+		if m.pol != nil {
+			m.keepPolicyEdit()
+			return m, nil
+		}
 		m.notice = "Cancelled; nothing changed."
-		m.endPolicyEdit()
+	case "e": // plan 67 B12 (TUI-07): the review of a policy edit, also after a refused submit
+		if m.pol != nil {
+			m.rev = nil
+			return m, m.edit()
+		}
 	case "y":
 		if r.own && admin.NeedsStepUpForChange(r.effects, true, m.data.who.GetStepUpEachChange()) {
 			// Question 141: the step-up for an own change set needs its hash after the signature; the TUI does not

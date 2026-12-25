@@ -39,7 +39,8 @@ func runEditor(path string) tea.Cmd {
 	return tea.ExecProcess(c, func(err error) tea.Msg { return editorDoneMsg{err} })
 }
 
-// startPolicyEdit writes the current policy to a new temporary file and starts the editor.
+// startPolicyEdit writes the current policy to a new temporary file and starts the editor. After a cancelled edit,
+// it continues that edit (plan 67 B12, TUI-07).
 func (m *model) startPolicyEdit() tea.Cmd {
 	if m.readOnly() {
 		return nil
@@ -47,6 +48,13 @@ func (m *model) startPolicyEdit() tea.Cmd {
 	p := m.data.policy
 	if p == nil {
 		return nil
+	}
+	if k := m.keptPolicy; k != "" {
+		m.keptPolicy = ""
+		if _, err := os.Stat(k); err == nil {
+			m.pol = &policyEdit{path: k, old: p.GetText()}
+			return m.edit()
+		}
 	}
 	dir, err := os.UserCacheDir()
 	if err != nil {
@@ -119,13 +127,19 @@ func (m *model) endPolicyEdit() {
 	}
 }
 
+// keepPolicyEdit ends the policy edit without a change, but keeps its file: the next e continues it (plan 67 B12,
+// TUI-07).
+func (m *model) keepPolicyEdit() {
+	m.keptPolicy, m.pol = m.pol.path, nil
+	m.notice = "Cancelled; nothing changed. Your edit stays in " + m.keptPolicy + " (e in Policy edits it again)."
+}
+
 func (m *model) updatePolicyError(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "e", "enter":
 		return m, m.edit()
 	case "esc", "n", "q":
-		m.endPolicyEdit()
-		m.notice = "Cancelled; nothing changed."
+		m.keepPolicyEdit()
 	}
 	return m, nil
 }
@@ -135,5 +149,5 @@ func (m *model) policyErrorView() []string {
 	for _, l := range strings.Split(m.pol.err, "\n") {
 		out = append(out, "  "+l)
 	}
-	return append(out, "", stHeader.Render("e edit again · esc cancel (your edit is lost)"))
+	return append(out, "", stHeader.Render("e edit again · esc cancel (the file of your edit stays)"))
 }
