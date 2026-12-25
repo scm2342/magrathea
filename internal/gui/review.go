@@ -37,6 +37,7 @@ func reviewBack(back string) string {
 // shows the effects; the confirmation signs (with a step-up if the risk class needs one).
 type review struct {
 	id, title, note string
+	gen             uint64 // the session of the GUI that made it (Server.sessionGen, S-536)
 	// verb is the text of the button (Apply, Remove, Cancel, …): each review names it; an own change set that needs a
 	// second approver says Propose (GUI review 0.54).
 	verb        string
@@ -112,7 +113,7 @@ func (s *Server) addReview(r *http.Request, rv *review) string {
 			delete(s.reviews, id)
 		}
 	}
-	rv.id, rv.created = randomToken()[:16], now
+	rv.id, rv.created, rv.gen = randomToken()[:16], now, s.sessionGen
 	s.reviews[rv.id] = rv
 	return rv.id
 }
@@ -121,7 +122,7 @@ func (s *Server) getReview(id string) *review {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rv := s.reviews[id]
-	if rv == nil || s.o.Now().Sub(rv.created) > reviewLife {
+	if rv == nil || rv.gen != s.sessionGen || s.o.Now().Sub(rv.created) > reviewLife {
 		return nil
 	}
 	return rv

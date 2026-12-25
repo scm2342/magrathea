@@ -134,6 +134,9 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	err := s.do(r, func(ctx context.Context) error {
 		_, err := s.b.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: p.challenge, State: q.Get("state"),
 			Code: q.Get("code"), Error: q.Get("error")})
+		if err == nil {
+			s.loggedIn(ctx)
+		}
 		if err == nil && s.o.OnLogin != nil {
 			err = s.o.OnLogin()
 		}
