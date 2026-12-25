@@ -154,6 +154,10 @@ the self-update (plan 42 step g) has no release yet. The parts of Phase 7 that m
 These rules come from earlier work with the owner. They are in addition to the rules above.
 
 - Decisions:
+  - A finding (of a review, a test or a report) whose fix is worth its cost goes into the current release, not into a
+    backlog or a later release. The size of the fix alone is no reason to wait. Write the reason for each deferral:
+    a decision of the owner is necessary first, the fix has more risk than the defect, or it needs work that is not
+    there yet. New functions are not findings: they go into `ideas/` or a plan (ADR-0031).
   - Examine a report or a suggestion of the owner against the code and the design rules. Take the parts that are
     correct. For the other parts, say no and give the reason, or write an open question with a recommendation.
 - Tests:
