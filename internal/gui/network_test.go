@@ -384,6 +384,10 @@ func TestChangesRevisions(t *testing.T) {
 	if op := e.f.lastOp().GetSetPolicy(); op.GetText() != "allow from any to any icmp\n" {
 		t.Fatalf("rollback: %v", e.f.lastOp())
 	}
+	// Plan 67 B13 (GUI-08): the page shows "Roll back …" for up to 1000 revisions, so the rollback reads as many.
+	if e.f.revLimit < 1000 {
+		t.Errorf("the rollback reads only the newest %d revisions", e.f.revLimit)
+	}
 	for _, n := range []string{"6", "3", "x"} {
 		if w := e.req("POST", "/revisions/"+n+"/rollback", url.Values{}, nil); strings.HasPrefix(w.Header().Get("Location"), "/review/") {
 			t.Errorf("rollback of %s: a review", n)

@@ -64,7 +64,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 	names := s.names(r) // release 0.28: "name (ID)" in the operations
 	proposers := s.proposersOf(r, l.changes)
 	v := &changesView{Count: 20}
-	if n, err := strconv.ParseUint(r.URL.Query().Get("revisions"), 10, 32); err == nil && n > 0 && n <= 1000 {
+	if n, err := strconv.ParseUint(r.URL.Query().Get("revisions"), 10, 32); err == nil && n > 0 && n <= maxRevisions {
 		v.Count = uint32(n)
 	}
 	now := s.o.Now()
@@ -397,7 +397,7 @@ func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var revs []*apiv1.Revision
-	if err := s.do(r, func(ctx context.Context) (err error) { revs, err = s.b.Revisions(ctx, 20); return err }); err != nil {
+	if err := s.do(r, func(ctx context.Context) (err error) { revs, err = s.b.Revisions(ctx, maxRevisions); return err }); err != nil {
 		fail(w, r, back, errText(err))
 		return
 	}
@@ -414,8 +414,13 @@ func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
 			"A new revision with the undo operations; the history stays.", rv.GetUndo()...)
 		return
 	}
-	fail(w, r, back, fmt.Sprintf("Revision %d is not one of the newest 20; use magrathea change rollback %d.", n, n))
+	fail(w, r, back, fmt.Sprintf("Revision %d is not one of the newest %d; use magrathea change rollback %d.", n,
+		maxRevisions, n))
 }
+
+// maxRevisions is the largest count of revisions on the page Changes. The rollback reads as many, so that each
+// "Roll back …" that the page shows works (plan 67 B13, GUI-08).
+const maxRevisions = 1000
 
 // rolloutContinue sends a halted staged rollout to all hosts (as magrathea admin rollout continue).
 func (s *Server) rolloutContinue(w http.ResponseWriter, r *http.Request) {
