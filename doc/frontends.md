@@ -319,8 +319,9 @@ It updates every 5 seconds. It has no actions.
   ([Your account](user/account.md)).
 
 With a session and the role `owner`, `admin`, `approver` or `viewer`, the GUI also has these pages. Each list has a
-filter, and the actions of a row are under "Actions". Each page does the same as the CLI command in brackets; the
-linked page explains the function.
+filter, and the actions of a row are under "Actions". After an action (also after its review, or after a refused
+form), the list comes back with the same filter. Each page does the same as the CLI command in brackets; the linked
+page explains the function.
 
 - **Devices**: approve or reject a pending device with its verification code. Revoke, rename, suspend and activate
   a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current

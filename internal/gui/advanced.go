@@ -734,7 +734,7 @@ func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, "Issue: "+errText(err))
 			return
 		}
-		id := s.addReview(&review{title: "The certificate of " + dev.GetName(), back: back, done: &res})
+		id := s.addReview(r, &review{title: "The certificate of " + dev.GetName(), back: back, done: &res})
 		http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 	default:
 		http.NotFound(w, r)
@@ -776,7 +776,7 @@ func (s *Server) unmanagedChange(w http.ResponseWriter, r *http.Request, title, 
 		files.notice = res.notice + " " + files.notice
 		return files, nil
 	}
-	id := s.addReview(rv)
+	id := s.addReview(r, rv)
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
 

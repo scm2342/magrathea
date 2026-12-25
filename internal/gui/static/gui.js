@@ -103,10 +103,13 @@ function busy(main) {
 }
 
 // flashOfFirstLoad: copies of the notice, the error and the warning that the address of the first load gave
-// (?notice=, ?error=, ?warn=); without the role, so that a screen reader does not read them again after each update.
+// (?notice=, ?info=, ?error=, ?warn=); without the role, so that a screen reader does not read them again after each
+// update.
+const flashParams = ["notice", "info", "error", "warn", "cmd"];
 function flashOfFirstLoad(main) {
-  if (!/[?&](notice|error|warn)=/.test(location.search)) return [];
-  return [...main.querySelectorAll(":scope > .notice, :scope > .error[role=alert], :scope > .warn-box")].map((e) => {
+  if (!flashParams.some((k) => new URLSearchParams(location.search).has(k))) return [];
+  const sel = ":scope > .notice, :scope > .info, :scope > .error[role=alert], :scope > .warn-box";
+  return [...main.querySelectorAll(sel)].map((e) => {
     const c = e.cloneNode(true);
     for (const x of [c, ...c.querySelectorAll("[role]")]) x.removeAttribute("role");
     return c;
@@ -349,8 +352,11 @@ document.addEventListener("submit", (e) => {
     if (!el.name || /password|hidden|file|submit|button/.test(el.type) || secretName.test(el.name)) return;
     values.push([i, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
   });
-  const index = [...document.querySelectorAll("form")].indexOf(f);
-  sessionStorage.setItem(keep, JSON.stringify({page: location.pathname, index, action: f.getAttribute("action"), values}));
+  // GUI-07: the form is found again by its action (and its place among the forms with the same action), not by its
+  // place on the page: a page with another filter has other forms before it.
+  const action = f.getAttribute("action");
+  const index = [...document.querySelectorAll("form")].filter((x) => x.getAttribute("action") === action).indexOf(f);
+  sessionStorage.setItem(keep, JSON.stringify({page: location.pathname, index, action, values}));
 });
 
 function restoreForm() {
@@ -359,8 +365,8 @@ function restoreForm() {
   const err = document.querySelector(".error[role=alert]");
   if (!saved || !err || !location.search.includes("error=")) return;
   const s = JSON.parse(saved);
-  const f = document.querySelectorAll("form")[s.index];
-  if (s.page !== location.pathname || !f || f.getAttribute("action") !== s.action) return;
+  const f = [...document.querySelectorAll("form")].filter((x) => x.getAttribute("action") === s.action)[s.index];
+  if (s.page !== location.pathname || !f) return;
   for (const [i, v] of s.values) {
     const el = f.elements[i];
     if (!el) continue;
@@ -405,9 +411,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const main = document.getElementById("main");
   const flash = main ? flashOfFirstLoad(main) : [];
   // A notice, an error or a warning comes once from the address: remove it from the address, so that a reload does
-  // not show it again (the updates keep it on this page).
-  if (/[?&](notice|error|warn)=/.test(location.search)) {
-    history.replaceState(null, "", location.pathname);
+  // not show it again (the updates keep it on this page). The other parameters (the filter of a list) stay (GUI-07).
+  const params = new URLSearchParams(location.search);
+  if (flashParams.some((k) => params.has(k))) {
+    flashParams.forEach((k) => params.delete(k));
+    const rest = params.toString();
+    history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
   }
   if (main?.dataset.refresh) {
     refresh(main, flash);

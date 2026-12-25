@@ -746,7 +746,7 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 		}
 		return res, nil
 	}
-	id := s.addReview(rv)
+	id := s.addReview(r, rv)
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
 
@@ -907,6 +907,6 @@ func (s *Server) tokenShow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := result{notice: "The join token " + id + " (its value is on this device).", joinText: text}
-	rid := s.addReview(&review{title: "The join token " + id, back: back, done: &res})
+	rid := s.addReview(r, &review{title: "The join token " + id, back: back, done: &res})
 	http.Redirect(w, r, "/review/"+rid, http.StatusSeeOther)
 }

@@ -8,6 +8,8 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -418,6 +420,7 @@ func (s *Server) startPage(w http.ResponseWriter, r *http.Request) {
 
 // redirect goes back to a page with a notice (POST, redirect, GET).
 func redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
+	path = keepFilter(r, path)
 	if notice != "" {
 		path = withQuery(path, "notice="+urlQuery(notice))
 	}
@@ -426,18 +429,53 @@ func redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
 
 // inform goes back to a page with a neutral notice (nothing changed, and that is no error: a cancel, GUI-19).
 func inform(w http.ResponseWriter, r *http.Request, path, msg string) {
-	http.Redirect(w, r, withQuery(path, "info="+urlQuery(msg)), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(keepFilter(r, path), "info="+urlQuery(msg)), http.StatusSeeOther)
 }
 
 // fail goes back to a page with an error: a refused form or an error of the node (the gallery review: a failure
 // is not a green notice).
 func fail(w http.ResponseWriter, r *http.Request, path, msg string) {
-	http.Redirect(w, r, withQuery(path, "error="+urlQuery(msg)), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(keepFilter(r, path), "error="+urlQuery(msg)), http.StatusSeeOther)
 }
 
 // needRoot goes back to a page with the command of the offline root: a warning, the command apart.
 func needRoot(w http.ResponseWriter, r *http.Request, path, cmd string) {
-	http.Redirect(w, r, withQuery(path, "warn="+urlQuery(rootNote)+"&cmd="+urlQuery(rootCmd(cmd))), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(keepFilter(r, path), "warn="+urlQuery(rootNote)+"&cmd="+urlQuery(rootCmd(cmd))),
+		http.StatusSeeOther)
+}
+
+// listFilter are the query parameters of the filter of a list page (q, the state of the devices, the span of the
+// audit, the removed users or services, the device of the settings).
+var listFilter = []string{"q", "state", "since", "removed", "device"}
+
+// basePath matches the base of the pages (/s/<random>), before the path of a page.
+var basePath = regexp.MustCompile(`^/s/[A-Za-z0-9_-]+$`)
+
+// keepFilter adds the filter of the list page that sent the form to path, when path is that page without a query
+// (GUI-07): an action from a filtered list goes back to the same filtered list, also after a review. The page comes
+// from the Referer (the GUI sends it only to the same origin, Referrer-Policy same-origin), and only from a page of
+// this host; only the parameters of the filter come back.
+func keepFilter(r *http.Request, path string) string {
+	if r == nil || path == "" || strings.ContainsAny(path, "?#") {
+		return path
+	}
+	ref, err := url.Parse(r.Referer())
+	if err != nil || ref.Host != r.Host || ref.RawQuery == "" {
+		return path
+	}
+	if rest, ok := strings.CutSuffix(ref.Path, path); !ok || rest != "" && !basePath.MatchString(rest) {
+		return path
+	}
+	q, keep := ref.Query(), url.Values{}
+	for _, k := range listFilter {
+		if v := q.Get(k); v != "" {
+			keep.Set(k, v)
+		}
+	}
+	if len(keep) == 0 {
+		return path
+	}
+	return path + "?" + keep.Encode()
 }
 
 // withQuery adds the query q to path, before its anchor (/advanced#approvals): after the anchor, the browser takes

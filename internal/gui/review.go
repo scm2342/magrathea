@@ -80,7 +80,9 @@ type resultFile struct {
 	QR         template.HTML // a configuration of a WireGuard peer (.conf): its QR code
 }
 
-func (s *Server) addReview(rv *review) string {
+// addReview keeps a review; r is the request of the action: back keeps the filter of its list page (GUI-07).
+func (s *Server) addReview(r *http.Request, rv *review) string {
+	rv.back = keepFilter(r, rv.back)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.o.Now()
@@ -190,7 +192,7 @@ func (s *Server) addDevicePost(w http.ResponseWriter, r *http.Request) {
 	if mode == "approval" {
 		note = "The new device waits until an admin approves it (mode approval)."
 	}
-	id := s.addReview(&review{
+	id := s.addReview(r, &review{
 		title: "Add a device: a token for one new device of " + login + ", valid 24 hours", note: note,
 		back: "/device", effects: effects,
 		run: func(ctx context.Context) (result, error) {

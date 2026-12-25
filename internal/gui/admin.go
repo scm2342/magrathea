@@ -463,7 +463,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, not
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
-	id := s.addReview(s.changeReview(&review{title: title, note: note, back: back, effects: effects}, title, p, who))
+	id := s.addReview(r, s.changeReview(&review{title: title, note: note, back: back, effects: effects}, title, p, who))
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
 

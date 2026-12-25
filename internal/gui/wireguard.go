@@ -266,7 +266,7 @@ func (s *Server) wireguardChange(w http.ResponseWriter, r *http.Request, title, 
 		res.files = []resultFile{{Name: name + ".conf", Text: file}}
 		return res, nil
 	}
-	id := s.addReview(rv)
+	id := s.addReview(r, rv)
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
 

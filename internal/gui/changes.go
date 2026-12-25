@@ -286,7 +286,7 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 			return p.Challenge(), nil
 		}
 	}
-	rid := s.addReview(rv)
+	rid := s.addReview(r, rv)
 	http.Redirect(w, r, "/review/"+rid, http.StatusSeeOther)
 }
 
@@ -360,7 +360,7 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 		s.pages.renderStatus(w, r, "policy", d, http.StatusUnprocessableEntity)
 		return
 	}
-	id := s.addReview(s.changeReview(&review{title: "Set the policy", back: "/policy", effects: effects}, "Set the policy",
+	id := s.addReview(r, s.changeReview(&review{title: "Set the policy", back: "/policy", effects: effects}, "Set the policy",
 		p, who))
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }

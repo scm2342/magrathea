@@ -260,7 +260,7 @@ func (s *Server) proposerCreate(w http.ResponseWriter, r *http.Request) {
 		res.files = []resultFile{{Name: "proposer-" + name + ".token", Text: tok + "\n"}}
 		return res, nil
 	}
-	id := s.addReview(rv)
+	id := s.addReview(r, rv)
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
 
@@ -382,7 +382,7 @@ func (s *Server) configPlan(w http.ResponseWriter, r *http.Request) {
 		}
 		return result{notice: "Proposed: " + out.GetChangeSetId() + ". It waits for the approval of an owner or admin."}, nil
 	}
-	http.Redirect(w, r, "/review/"+s.addReview(rv), http.StatusSeeOther)
+	http.Redirect(w, r, "/review/"+s.addReview(r, rv), http.StatusSeeOther)
 }
 
 // managedTypes are the object types of a document that the GUI page changes (the note "managed by a file").

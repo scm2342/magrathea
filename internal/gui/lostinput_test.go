@@ -36,7 +36,7 @@ func TestReviewCancelAndExpiry(t *testing.T) {
 	e := newEnv(t)
 	e.login()
 	e.f.session = true
-	id := e.s.addReview(&review{title: "Remove the device x", back: "/devices?q=lap", effects: &apiv1.Effects{}})
+	id := e.s.addReview(nil, &review{title: "Remove the device x", back: "/devices?q=lap", effects: &apiv1.Effects{}})
 	w := e.req("POST", "/review/"+id, url.Values{"action": {"cancel"}}, nil)
 	u, _ := url.Parse(w.Header().Get("Location"))
 	if u.Path != "/devices" || u.Query().Get("q") != "lap" || u.Query().Get("error") != "" ||
@@ -48,7 +48,7 @@ func TestReviewCancelAndExpiry(t *testing.T) {
 		t.Errorf("the page after a cancel has no neutral notice:\n%s", b)
 	}
 
-	id = e.s.addReview(&review{title: "Remove the device x", back: "/devices?q=lap", effects: &apiv1.Effects{}})
+	id = e.s.addReview(nil, &review{title: "Remove the device x", back: "/devices?q=lap", effects: &apiv1.Effects{}})
 	b := e.req("GET", "/review/"+id, nil, nil).Body.String()
 	if !strings.Contains(b, `name="back" value="/devices?q=lap"`) {
 		t.Fatalf("the review form does not carry back:\n%s", b)
@@ -97,5 +97,51 @@ func TestAliveWithInputIsAUse(t *testing.T) {
 	e.req("GET", "/alive?input=1", nil, nil)
 	if e.s.lastAccess.Load() != e.now.UnixMilli() {
 		t.Error("the check of a page with new input does not count as a use")
+	}
+}
+
+// GUI-07 (plan 67 B12): an action from a filtered list goes back to the same filtered list: after a refused form,
+// after a review and after a cancel. Only the parameters of the filter come back, and only from a page of this GUI.
+func TestActionKeepsListFilter(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	ref := map[string]string{"Referer": "http://" + e.host + e.s.prefix + "devices?q=lap&state=all&notice=x"}
+	check := func(what, loc string) {
+		t.Helper()
+		u, _ := url.Parse(loc)
+		if u.Path != "/devices" || u.Query().Get("q") != "lap" || u.Query().Get("state") != "all" || u.Query().Has("notice") &&
+			u.Query().Get("notice") == "x" {
+			t.Errorf("%s: %s", what, loc)
+		}
+	}
+	// A refused form.
+	w := e.req("POST", "/devices/dev_laptop/rename", url.Values{"name": {""}}, ref)
+	check("a refused form", w.Header().Get("Location"))
+	// A review, then the apply and the cancel.
+	w = e.req("POST", "/devices/dev_laptop/rename", url.Values{"name": {"laptop2"}}, ref)
+	loc := w.Header().Get("Location")
+	if !strings.HasPrefix(loc, "/review/") {
+		t.Fatalf("no review: %s", loc)
+	}
+	w = e.req("POST", loc, url.Values{"action": {"apply"}}, nil)
+	check("after the review", w.Header().Get("Location"))
+	loc = e.req("POST", "/devices/dev_laptop/rename", url.Values{"name": {"laptop3"}}, ref).Header().Get("Location")
+	check("after a cancel", e.req("POST", loc, url.Values{"action": {"cancel"}}, nil).Header().Get("Location"))
+
+	// Users: the removed users and the filter.
+	refU := map[string]string{"Referer": "http://" + e.host + e.s.prefix + "users?q=bo&removed=on"}
+	w = e.req("POST", "/users/bob/role", url.Values{"role": {"nonsense"}}, refU)
+	if u, _ := url.Parse(w.Header().Get("Location")); u.Path != "/users" || u.Query().Get("q") != "bo" ||
+		u.Query().Get("removed") != "on" {
+		t.Errorf("users: %s", w.Header().Get("Location"))
+	}
+
+	// Another host, or another page: no filter.
+	for _, r := range []string{"http://evil.example" + e.s.prefix + "devices?q=lap", "http://" + e.host + e.s.prefix + "users?q=lap"} {
+		w = e.req("POST", "/devices/dev_laptop/rename", url.Values{"name": {""}}, map[string]string{"Referer": r})
+		if u, _ := url.Parse(w.Header().Get("Location")); u.Query().Has("q") {
+			t.Errorf("the filter of %s: %s", r, w.Header().Get("Location"))
+		}
 	}
 }
