@@ -5,11 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
@@ -157,4 +159,82 @@ func mustProto(t *testing.T, m proto.Message) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// oldVoteSignature replaces the stored signature of this node on the entitlement of the subject with one of another
+// key: the old vote key after a rotation of the node keys.
+func oldVoteSignature(t *testing.T, e *env, subject string) {
+	t.Helper()
+	var raw []byte
+	if err := e.state.QueryRow(`SELECT signed FROM entitlement_signatures WHERE subject_id = ? AND node_id = ?`, subject,
+		e.net.NodeID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	s := &signv1.Signed{}
+	if err := proto.Unmarshal(raw, s); err != nil {
+		t.Fatal(err)
+	}
+	old, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resigned, err := sign.Sign(sign.PurposeEntitlement, s.GetBody(), old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`UPDATE entitlement_signatures SET signed = ? WHERE subject_id = ? AND node_id = ?`,
+		mustProto(t, resigned), subject, e.net.NodeID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestProofCountsOnlyCurrentVoteKeys (S-528, SR-2026-12-25): after a rotation of the node keys and before the round of
+// the new vote key, the stored signature is of the old key. The signer does not count it, so proof must wait and
+// answer Unavailable ("try again"), not give the old signature at once (the signer then refused with
+// PermissionDenied).
+func TestProofCountsOnlyCurrentVoteKeys(t *testing.T) {
+	e := newEnv(t, 0)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 1 {
+		t.Fatalf("first round: %d %v", n, err)
+	}
+	e.srv.cfg.Guarded = true
+	if p, err := e.srv.proof(ctx, "operational", a.id); err != nil || len(p.Entitlements) != 1 {
+		t.Fatalf("the proof with the current key: %+v %v", p, err)
+	}
+	oldVoteSignature(t, e, a.id)
+	now := time.Now() // each read of the clock is 8 s later: the wait of 15 s ends at once
+	e.srv.cfg.Now = func() time.Time { now = now.Add(8 * time.Second); return now }
+	p, err := e.srv.proof(ctx, "operational", a.id)
+	if connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Errorf("the proof with only a signature of the old vote key: %+v %v, want Unavailable", p, err)
+	}
+}
+
+// TestSignEntitlementsOldVoteSigner (S-528, SR-2026-12-25): between the manifest with the new vote key and the switch
+// of the signer to it, the round must not submit signatures of the old key (the state machine refuses each batch, and
+// the refused entries stay in the Raft log).
+func TestSignEntitlementsOldVoteSigner(t *testing.T) {
+	e := newEnv(t, 0)
+	e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, old, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.srv.cfg.VoteSigner = signer.VoteSigner(old)
+	before := e.node.AppliedIndex()
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 0 {
+		t.Errorf("a round with the old vote key: %d %v, want 0 and no error", n, err)
+	}
+	if after := e.node.AppliedIndex(); after != before {
+		t.Errorf("the round with the old vote key wrote %d entries into the Raft log", after-before)
+	}
 }
