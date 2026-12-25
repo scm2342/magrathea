@@ -297,7 +297,7 @@ func TestSettingsPage(t *testing.T) {
 	e.f.session = true
 	body := e.req("GET", "/settings?device=laptop", nil, nil).Body.String()
 	for _, want := range []string{"group dev (priority 2)", "10.0.0.53,10.0.0.54", `<option value="dns.mode"`,
-		"dns.mode = split (advanced, from network)", "Conflict: dns.servers: two groups", `<option selected>advanced</option>`} {
+		"dns.mode: split (rule advanced; from network)", "Conflict: dns.servers: two groups", `<option selected>advanced</option>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the settings page has no %q", want)
 		}

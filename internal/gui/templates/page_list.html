@@ -20,7 +20,7 @@
 <tbody>
 {{range .Rows}}
 <tr{{if .Key}} id="row-{{.Key}}"{{end}}{{if .Class}} class="{{.Class}}"{{end}}>
-  {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{$c}}{{end}}</td>{{end}}
+  {{range $i, $c := .Cells}}<td>{{if and (eq (at $cols $i) "State") (not (eq $c "-" ""))}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{$c}}{{end}}</td>{{end}}
   <td class="actions">
   <details{{if .Key}} data-row="{{.Key}}"{{if eq .Key $v.Open}} open{{end}}{{end}}><summary>{{if and .Kind (ne .Kind "serviceidentity")}}Actions{{else}}Details{{end}}<span class="sr"> for {{index .Cells 0}}</span></summary>
   {{if or (not .Key) $v.Inline (eq .Key $v.Open)}}{{template "row-panel" .}}{{else}}<p class="row-link"><a href="{{base}}{{$v.Link .Key 0}}">Show the {{if and .Kind (ne .Kind "serviceidentity")}}actions{{else}}details{{end}}</a></p>{{end}}
@@ -306,13 +306,13 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   {{else if eq .Kind "serviceidentity"}}
     <p>The identity of a service on the device {{index .Cells 4}}. Its actions are on the page <a href="{{base}}/services">Services</a>.</p>
   {{else if eq .Kind "user"}}
-    {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable …</button></form>
-    {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable …</button></form>{{end}}
-    <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
     <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles …</button></form>
     {{template "idle-form" .}}
     <form method="post" action="{{base}}/users/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>Account (the value of the key claim; both empty: none) <input name="key" value="{{index .Fields "idpkey"}}"></label><button type="submit">Set the IdP account …</button></form>
+    {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable …</button></form>
+    {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable …</button></form>{{end}}
     {{if index .Fields "idp"}}<form method="post" action="{{base}}/users/{{.ID}}/remove-credentials"><button type="submit" class="danger">Remove the password and TOTP …</button></form>{{end}}
+    <form method="post" action="{{base}}/users/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
   {{else if eq .Kind "route"}}
     <form method="post" action="{{base}}/routes" class="panel">
       <input type="hidden" name="name" value="{{index .Fields "name"}}">

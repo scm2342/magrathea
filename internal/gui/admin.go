@@ -404,16 +404,20 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if ms := u.GetRemovedMs(); ms > 0 {
 				state = "removed " + time.UnixMilli(ms).Local().Format(time.DateOnly)
 			}
+			if l := u.GetIdpLapse(); l != "" { // GUI review 0.54 (R2 M12): not only in the fields
+				state += ", IdP account lapsed: " + l
+			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), state,
-				dash(admin.RolesText(u, ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
+				dash(admin.RolesText(u, ", ")), dash(u.GetDisplayName())}, Details: details(u), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs())}})
 		}
 	case "groups":
 		v.Columns, v.Empty = []string{"Name", "Members", "Description"}, "No groups."
 		for _, g := range l.groups {
-			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(), fmt.Sprint(g.GetMemberCount()),
-				g.GetDescription()}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
+			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(),
+				plural(len(g.GetUsers()), "user", "users") + ", " + plural(len(g.GetDevices()), "device", "devices"),
+				dash(g.GetDescription())}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
 				Fields: map[string]string{"idp": g.GetIdp(), "idpvalue": g.GetIdpValue()},
 				Checks: map[string]bool{"idpapprove": g.GetIdpApprove()}})
 		}
@@ -923,8 +927,9 @@ func (s *Server) groupCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.changeFor(w, r, back, name, "Add the group "+name, "Then give it to users (here), devices (Devices) or profiles, and use "+
-		"group:"+name+" in the policy.", admin.Op(&raftv1.CreateGroup{Id: id, Name: name,
+	s.changeFor(w, r, back, name, "Add the group "+name, "Next: give the group to users (\"Set the users\" on the page "+
+		"Groups), to devices (the page Devices) or to profiles (the page Profiles and tokens). The policy uses it as group:"+
+		name+".", admin.Op(&raftv1.CreateGroup{Id: id, Name: name,
 		Description: strings.TrimSpace(r.PostFormValue("description"))}))
 }
 

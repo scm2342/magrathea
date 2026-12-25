@@ -189,3 +189,33 @@ func TestAdvancedTexts(t *testing.T) {
 		}
 	}
 }
+
+// TestPeopleTexts (R2 M12, L6, L7, L9, L11; R3 L11): the lapse of an IdP account is in the state of the user; the
+// user panel has the destructive actions last; an empty name is "-"; the member count says users and devices; the
+// notes of the reviews say the next step; an empty field shows "-".
+func TestPeopleTexts(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session, e.f.bobLapse = true, "the IdP refused the refresh"
+	b := e.req("GET", "/users?open=usr_bob", nil, nil).Body.String()
+	if !strings.Contains(b, `<span class="state-note">IdP account lapsed: the IdP refused the refresh</span>`) {
+		t.Error("the lapse of bob is not in the state")
+	}
+	if strings.Index(b, "/users/usr_bob/remove\"") < strings.Index(b, "/users/usr_bob/roles") {
+		t.Error("Remove comes before the roles")
+	}
+	if !strings.Contains(b, "<td>-</td>") {
+		t.Error("an empty display name is not -")
+	}
+	if b := e.req("GET", "/groups", nil, nil).Body.String(); !strings.Contains(b, "<td>1 user, 1 device</td>") {
+		t.Error("the member count of dev")
+	}
+	w := e.req("POST", "/groups", url.Values{"name": {"ops"}}, nil)
+	if b := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String(); !strings.Contains(b, "The policy uses it as group:ops.") {
+		t.Errorf("the note of a new group:\n%s", b)
+	}
+	w = e.req("POST", "/limits/dev_laptop", url.Values{"idle": {""}, "confirm": {""}, "name": {"laptop"}}, nil)
+	if b := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String(); !strings.Contains(b, "uses the limit of its user or profile") {
+		t.Errorf("the note of the limits:\n%s", b)
+	}
+}

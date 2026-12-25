@@ -427,7 +427,7 @@ func (s *Server) routeRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, rt := range routes {
 		if rt.GetId() == r.PathValue("id") {
-			s.changeFor(w, r, back, rt.GetName(), "Remove the route "+rt.GetName(), "A policy line with route:"+rt.GetName()+" must go too.",
+			s.changeFor(w, r, back, rt.GetName(), "Remove the route "+rt.GetName(), "Then remove the lines with route:"+rt.GetName()+" from the policy (the page Policy).",
 				admin.Op(&raftv1.DeleteRoute{Id: rt.GetId()}))
 			return
 		}
@@ -777,13 +777,13 @@ func settingRows(l *lists, v *listView) {
 			layer += fmt.Sprintf(" (priority %d)", e.GetPriority())
 		}
 		v.Rows = append(v.Rows, listRow{ID: e.GetLayer() + "-" + e.GetTargetId() + "-" + e.GetKey(),
-			Cells: []string{layer, e.GetKey(), dash(settingText(e.GetValue())), dash(e.GetRule())}, Details: details(e),
+			Cells: []string{layer, e.GetKey(), dash(settingText(e.GetValue())), or(e.GetRule(), "none")}, Details: details(e),
 			Kind: "setting", Fields: map[string]string{"layer": e.GetLayer(), "target": e.GetTargetName(), "key": e.GetKey(),
 				"value": settingText(e.GetValue()), "rule": e.GetRule(), "priority": fmt.Sprint(e.GetPriority())}})
 	}
 	if l.device != "" && l.settings != nil {
 		for _, e := range l.settings.GetEffective() {
-			v.Effective = append(v.Effective, fmt.Sprintf("%s = %s (%s, from %s)", e.GetKey(), settingText(e.GetValue()),
+			v.Effective = append(v.Effective, fmt.Sprintf("%s: %s (rule %s; from %s)", e.GetKey(), settingText(e.GetValue()),
 				e.GetRule(), e.GetSource()))
 		}
 		for _, c := range l.settings.GetConflicts() {

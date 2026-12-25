@@ -8,7 +8,7 @@
 </form>{{end}}
 
 {{/* The fields of a message (the gallery review, finding 3): names and readable values; a text with lines as a block. */}}
-{{define "fields"}}<dl class="fields">{{range .}}<dt>{{.Name}}</dt><dd>{{if .Block}}<pre class="wrap">{{.Value}}</pre>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl>{{end}}
+{{define "fields"}}<dl class="fields">{{range .}}<dt>{{.Name}}</dt><dd>{{if .Block}}<pre class="wrap">{{.Value}}</pre>{{else}}{{or .Value "-"}}{{end}}</dd>{{end}}</dl>{{end}}
 
 {{/* The operations of a change set. */}}
 {{define "ops"}}<ol class="ops">{{range .}}<li><strong>{{.Kind}}</strong>{{if .Fields}}{{template "fields" .Fields}}{{end}}</li>{{end}}</ol>{{end}}
