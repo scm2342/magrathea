@@ -271,6 +271,7 @@ list above the page.
 
 The header shows the network, your login, your roles, and the end of the session and of the step-up ("no step-up"
 when there is none). Its badge shows the work that waits: the waiting devices and the proposals that wait for you.
+A page without these lists gets only their numbers from the server nodes.
 
 The colors follow the light or dark mode of the system. A state and a risk class show as a word and as a color. Each
 page has the link "Skip to the content" for the keyboard.
@@ -644,8 +645,9 @@ computer" and "Quit the tray".
   it.
 - **The state** comes from the agent socket as a long-poll (`WatchStatus`), so the icon changes at once. With an
   agent older than 0.29, the tray asks each 5 seconds. With a session, the tray asks the server nodes each minute
-  for the session, and each 2 minutes for the proposals and the devices that wait. Without a session, it does not
-  ask the server nodes.
+  for the session, and each 2 minutes for the number of the proposals and of the devices that wait (one small call;
+  server nodes older than 0.54 send the lists). When this call fails, the last numbers stay. After a login in its
+  window, the tray asks at once. Without a session, it does not ask the server nodes.
 - **Desktops**: KDE Plasma, Xfce, Cinnamon, sway with waybar, and others with StatusNotifierItem. GNOME shows the
   icon only with the AppIndicator extension; without it, the notifications still operate. On NixOS,
   `services.magrathea.tray.enable` starts the tray in the graphical session of each user in

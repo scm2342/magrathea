@@ -32,6 +32,7 @@ type fakeBackend struct {
 	ended    int    // the calls of EndDebug (release 0.40)
 	endErr   error  // the error of EndDebug
 	stops    int    // the calls of StopAllServices (plan 61)
+	admins   int    // the calls of Admin
 }
 
 func (f *fakeBackend) StopAllServices(context.Context) ([]string, []string, error) {
@@ -83,6 +84,9 @@ func (f *fakeBackend) Status(context.Context) (*localv1.GetStatusResponse, error
 }
 
 func (f *fakeBackend) Admin(context.Context) (bool, int, int, int64, string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.admins++
 	return true, 1, 0, 0, "home"
 }
 
@@ -567,4 +571,23 @@ func TestRunActionNotBlocking(t *testing.T) {
 	})
 	cancel()
 	<-done
+}
+
+// TestRunAdminNow (plan 67 B7, TRAY-07): after a login in the GUI of the tray, the admin poll runs at once, not after
+// the interval: "Changes" is enabled without a wait.
+func TestRunAdminNow(t *testing.T) {
+	b := &fakeBackend{st: connected(), watch: true, changed: make(chan struct{}, 1)}
+	ui := &fakeUI{}
+	actions := make(chan Action)
+	now := make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_ = Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil },
+			AdminPoll: time.Hour, AdminNow: now})
+	}()
+	admins := func() int { b.mu.Lock(); defer b.mu.Unlock(); return b.admins }
+	waitFor(t, "the first admin poll", func() bool { return admins() == 1 })
+	now <- struct{}{}
+	waitFor(t, "the admin poll after the login", func() bool { return admins() == 2 })
 }

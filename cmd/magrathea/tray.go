@@ -132,6 +132,7 @@ type trayApp struct {
 	guiJoined bool   // the state of the device when gui started
 	osUser    string // the user of the tray as the agent sees it (from the last dial)
 	wakeC     chan struct{}
+	adminNow  chan struct{} // a login in the GUI of the tray (TRAY-07)
 
 	// The last counts of the admin poll (plan 67 R6): the time of the lists and the user. adminMu, not mu: the poll
 	// can wait 20 s for the server nodes.
@@ -139,6 +140,25 @@ type trayApp struct {
 	waiting, pending int
 	listsAt          time.Time
 	listsUser        string
+}
+
+// adminNowCh starts the admin poll at once (TRAY-07).
+func (t *trayApp) adminNowCh() chan struct{} {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.adminNow == nil {
+		t.adminNow = make(chan struct{}, 1)
+	}
+	return t.adminNow
+}
+
+// loggedIn is a login in the GUI of the tray: the admin poll runs at once, so that "Changes" does not wait for the
+// interval (TRAY-07).
+func (t *trayApp) loggedIn() {
+	select {
+	case t.adminNowCh() <- struct{}{}:
+	default:
+	}
 }
 
 // wakeCh ends the wait of the status loop for a device that did not join (TRAY-12).
@@ -208,7 +228,7 @@ func (t *trayApp) run() error {
 	defer t.stopGUI()
 	return t.runUI(ctx, actions, tray.Options{Log: t.log, Open: t.open,
 		Prefs: func() tray.Prefs { t.mu.Lock(); defer t.mu.Unlock(); return t.prefs },
-		User:  func() string { t.mu.Lock(); defer t.mu.Unlock(); return t.osUser }})
+		User:  func() string { t.mu.Lock(); defer t.mu.Unlock(); return t.osUser }, AdminNow: t.adminNowCh()})
 }
 
 // stopGUI stops the web GUI of the tray, if it runs.
@@ -277,19 +297,19 @@ func (t *trayApp) Admin(ctx context.Context) (bool, int, int, int64, string) {
 type trayAdmin interface {
 	HasSession() bool
 	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
-	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
-	Hosts(ctx context.Context) ([]*apiv1.Device, error)
+	Waiting(ctx context.Context, userID string) (admin.Waiting, error)
 }
 
 type trayAdminClient struct{ *admin.Client }
 
 func (c trayAdminClient) HasSession() bool { return c.Session != nil }
 
-// trayListsEvery: the admin poll reads the lists (proposals, devices) at most at this interval; in between the last
-// counts stay (plan 67 R6: an idle tray makes at most 2 server calls in a minute).
+// trayListsEvery: the admin poll reads the counts of the badge at most at this interval; in between the last counts
+// stay (plan 67 R6: an idle tray makes at most 2 server calls in a minute).
 const trayListsEvery = 2 * time.Minute
 
-// adminData is one admin poll: no server call without a session; WhoAmI; the lists only after trayListsEvery.
+// adminData is one admin poll: no server call without a session; WhoAmI; the counts (one call, plan 67 B7) only
+// after trayListsEvery. When the counts fail, the last good counts stay, and the next poll asks again.
 func (t *trayApp) adminData(ctx context.Context, c trayAdmin, now time.Time) (bool, int, int, int64, string) {
 	t.adminMu.Lock()
 	defer t.adminMu.Unlock()
@@ -308,22 +328,13 @@ func (t *trayApp) adminData(ctx context.Context, c trayAdmin, now time.Time) (bo
 		return false, 0, 0, sessionMs, who.GetNetworkName()
 	}
 	if t.listsAt.IsZero() || now.Sub(t.listsAt) >= trayListsEvery || t.listsUser != who.GetUserId() {
-		waiting, pending := 0, 0
-		if cs, err := c.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED); err == nil {
-			for _, g := range cs {
-				if admin.Decode(g).WaitsFor(who.GetUserId()) {
-					waiting++
-				}
-			}
+		w, err := c.Waiting(ctx, who.GetUserId())
+		switch {
+		case err == nil:
+			t.waiting, t.pending, t.listsAt, t.listsUser = w.Proposals, w.Devices, now, who.GetUserId()
+		case t.listsUser != who.GetUserId(): // the counts of another user do not stay
+			t.waiting, t.pending, t.listsAt, t.listsUser = 0, 0, time.Time{}, ""
 		}
-		if hs, err := c.Hosts(ctx); err == nil {
-			for _, h := range hs {
-				if h.GetState() == apiv1.DeviceState_DEVICE_STATE_PENDING {
-					pending++
-				}
-			}
-		}
-		t.waiting, t.pending, t.listsAt, t.listsUser = waiting, pending, now, who.GetUserId()
 	}
 	return true, t.waiting, t.pending, sessionMs, who.GetNetworkName()
 }
@@ -465,7 +476,7 @@ func (t *trayApp) newGUI(joined bool, ob *admin.OnboardSocket) (*gui.Server, con
 		if cerr != nil {
 			return nil, nil, cerr
 		}
-		s, err = gui.New(gui.AdminBackend(c), gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
+		s, err = gui.New(gui.AdminBackend(c), gui.Options{OnLogin: func() error { defer t.loggedIn(); return saveSession(c) }, IdleStop: 30 * time.Minute,
 			StopHint: trayStopHint, Log: t.log, Desktop: t.desktop(), RulesTest: identityRulesTest})
 	}
 	if err != nil {

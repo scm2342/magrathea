@@ -175,24 +175,28 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 
 // badge is the number of waiting devices (pending and quarantined, question 580) and of the proposals that wait for this user (plans/20, question 80).
 func badge(l *lists, userID string) string {
-	pending := 0
+	var w admin.Waiting
 	for _, d := range l.devices {
 		if st := d.GetState(); st == apiv1.DeviceState_DEVICE_STATE_PENDING || st == apiv1.DeviceState_DEVICE_STATE_QUARANTINED {
-			pending++
+			w.Devices++
 		}
 	}
-	waiting := 0
 	for _, c := range l.changes {
 		if c.WaitsFor(userID) {
-			waiting++
+			w.Proposals++
 		}
 	}
+	return badgeText(w)
+}
+
+// badgeText is the text of the badge of the counts.
+func badgeText(w admin.Waiting) string {
 	var parts []string
-	if pending > 0 {
-		parts = append(parts, plural(pending, "waiting device", labels.WaitingDevices))
+	if w.Devices > 0 {
+		parts = append(parts, plural(w.Devices, "waiting device", labels.WaitingDevices))
 	}
-	if waiting > 0 {
-		parts = append(parts, plural(waiting, "proposal waits for you", "proposals wait for you"))
+	if w.Proposals > 0 {
+		parts = append(parts, plural(w.Proposals, "proposal waits for you", "proposals wait for you"))
 	}
 	return strings.Join(parts, " · ")
 }

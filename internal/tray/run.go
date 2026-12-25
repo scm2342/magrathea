@@ -52,6 +52,8 @@ type Options struct {
 	Now       func() time.Time
 	Poll      time.Duration // the interval of the polling of an older agent; default 5 s
 	AdminPoll time.Duration // the interval of the admin data; default 60 s
+	// AdminNow runs the admin poll at once (a login in the GUI of the tray, TRAY-07); nil: only the interval.
+	AdminNow <-chan struct{}
 	// FirstShowWait is the longest wait for the first answer of the agent before the first icon (default 10 s): a tray
 	// host reads the menu when the icon registers, and some hosts keep that first menu.
 	FirstShowWait time.Duration
@@ -148,6 +150,7 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 			case <-ctx.Done():
 				return
 			case <-time.After(o.AdminPoll):
+			case <-o.AdminNow:
 			}
 		}
 	}()

@@ -117,6 +117,8 @@ type Backend interface {
 	Groups(ctx context.Context) ([]*apiv1.Group, error)
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
+	// Waiting gives the counts of the badge with one call (plan 67 B7); an older server node: from the lists.
+	Waiting(ctx context.Context, userID string) (admin.Waiting, error)
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
 	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
 

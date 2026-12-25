@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/gui"
 )
 
@@ -178,6 +180,7 @@ func TestTrayAfterJoin(t *testing.T) {
 type countAdmin struct {
 	session bool
 	calls   int
+	fail    error // the error of Waiting
 }
 
 func (c *countAdmin) HasSession() bool { return c.session }
@@ -188,14 +191,12 @@ func (c *countAdmin) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 		Session: &signv1.Session{ExpiresMs: 1}}, nil
 }
 
-func (c *countAdmin) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+func (c *countAdmin) Waiting(context.Context, string) (admin.Waiting, error) {
 	c.calls++
-	return nil, nil
-}
-
-func (c *countAdmin) Hosts(context.Context) ([]*apiv1.Device, error) {
-	c.calls++
-	return []*apiv1.Device{{State: apiv1.DeviceState_DEVICE_STATE_PENDING}}, nil
+	if c.fail != nil {
+		return admin.Waiting{}, c.fail
+	}
+	return admin.Waiting{Devices: 1, Proposals: 2}, nil
 }
 
 // TestTrayAdminPollRate (plan 67 R6): an idle tray makes at most 2 server calls in a minute: the admin poll each
@@ -218,5 +219,26 @@ func TestTrayAdminPollRate(t *testing.T) {
 	none := &countAdmin{}
 	if admin, _, _, _, _ := app.adminData(context.Background(), none, now); admin || none.calls != 0 {
 		t.Errorf("without a session: admin %v, %d server calls", admin, none.calls)
+	}
+}
+
+// TestTrayAdminKeepsCounts (plan 67 B7, question 586): the badge comes from one count call; when it fails, the last
+// good counts stay, and the next poll asks again.
+func TestTrayAdminKeepsCounts(t *testing.T) {
+	app := &trayApp{}
+	c := &countAdmin{session: true}
+	now := time.Unix(1000, 0)
+	if _, waiting, pending, _, _ := app.adminData(context.Background(), c, now); waiting != 2 || pending != 1 {
+		t.Fatalf("the counts: %d %d", waiting, pending)
+	}
+	c.fail = errors.New("the server nodes do not answer")
+	now = now.Add(trayListsEvery)
+	if _, waiting, pending, _, _ := app.adminData(context.Background(), c, now); waiting != 2 || pending != 1 {
+		t.Errorf("after an error: %d %d, want the last counts 2 1", waiting, pending)
+	}
+	c.fail, c.calls = nil, 0
+	app.adminData(context.Background(), c, now.Add(time.Second))
+	if c.calls != 2 {
+		t.Errorf("the poll after an error: %d server calls, want 2 (WhoAmI and the counts)", c.calls)
 	}
 }

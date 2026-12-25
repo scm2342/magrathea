@@ -4,10 +4,12 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 )
 
 // newCountingEnv is newEnv with a backend that counts the calls of the server nodes.
@@ -68,5 +70,18 @@ func TestIdlePageServerCalls(t *testing.T) {
 		if n*60 > int64(2*idle) {
 			t.Errorf("%s: %d calls each %d s when idle: more than 2 in a minute", p, n, idle)
 		}
+	}
+}
+
+// Plan 67 B7 (question 586): a page without the lists gets its badge from the count call of the server nodes, not
+// from the lists of all devices and proposals.
+func TestBadgeFromCount(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.waiting = &admin.Waiting{Devices: 7, Proposals: 3}
+	b := e.req("GET", "/topology", nil, nil).Body.String()
+	if !strings.Contains(b, "7 waiting devices") || !strings.Contains(b, "3 proposals wait for you") {
+		t.Errorf("the badge does not come from the count call:\n%s", b)
 	}
 }

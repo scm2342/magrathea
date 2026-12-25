@@ -12,6 +12,10 @@ option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
 service AdminService {
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  // The counts of the badge (plan 67 B7, question 586): the waiting devices and the proposals that wait for the
+  // caller, with the visibility of ListDevices and ListChangeSets. Unimplemented until all server nodes have the
+  // feature api/count-waiting; then a frontend uses the lists.
+  rpc CountWaiting(CountWaitingRequest) returns (CountWaitingResponse);
   rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
   rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
   rpc GetPolicy(GetPolicyRequest) returns (GetPolicyResponse);
@@ -661,6 +665,13 @@ message ListDevicesRequest {
 message ListDevicesResponse {
   repeated Device devices = 1;
   string next_page_token = 2;
+}
+
+message CountWaitingRequest {}
+
+message CountWaitingResponse {
+  uint32 waiting_devices = 1; // pending and quarantined devices that the caller can see
+  uint32 proposals_for_you = 2; // proposed change sets without a decision of the caller
 }
 
 message User {

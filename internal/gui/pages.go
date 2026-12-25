@@ -413,8 +413,13 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 // withBadge fills the count of the waiting work in the header (pages that do not get the lists anyway).
 func (s *Server) withBadge(r *http.Request, d *pageData) {
 	if d.LoggedIn && canRead(d.Who.GetRoles()) && !s.o.LoginOnly {
-		if l, err := s.fetch(r, "badge"); err == nil {
-			d.Badge = badge(l, d.Who.GetUserId())
+		var w admin.Waiting
+		if s.do(r, func(ctx context.Context) error { // one count call, not the lists (plan 67 B7)
+			var err error
+			w, err = s.b.Waiting(ctx, d.Who.GetUserId())
+			return err
+		}) == nil {
+			d.Badge = badgeText(w)
 		}
 	}
 }

@@ -113,11 +113,14 @@ func asJSON(v any) (string, error) {
 	return string(b), err
 }
 
-// Devices returns the devices that wait for a decision first (pending, quarantined, auto-restricted), then the
-// others, without the server nodes (JSON: {"devices": [adminDevice]}).
+// Devices returns only the devices that wait for a decision of an admin (pending, quarantined, auto-restricted, an
+// idle service device), without the server nodes, and the number of all devices (JSON: {"devices": [adminDevice],
+// "total": n}). The Admin tab shows only these; a large network does not send all its devices to the app (plan 67
+// B7, ANDROID-14).
 func (c *Core) Devices() (string, error) {
 	var out struct {
 		Devices []adminDevice `json:"devices"`
+		Total   int           `json:"total"`
 	}
 	out.Devices = []adminDevice{}
 	err := c.withClient(func(ctx context.Context, cl *admin.Client) error {
@@ -125,12 +128,19 @@ func (c *Core) Devices() (string, error) {
 		if err != nil {
 			return err
 		}
+		out.Total = len(ds)
 		for _, d := range ds {
+			st := d.GetState()
+			restricted := d.GetRestrictedUntilMs() > 0
+			confirmIdle := admin.IdleText(d, time.Now()) != "" && strings.HasPrefix(d.GetOwner(), "profile:")
+			if st != apiv1.DeviceState_DEVICE_STATE_PENDING && st != apiv1.DeviceState_DEVICE_STATE_QUARANTINED && !restricted && !confirmIdle {
+				continue
+			}
 			out.Devices = append(out.Devices, adminDevice{ID: d.GetId(), Name: d.GetName(), Owner: d.GetOwner(),
-				State: labels.State(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0,
+				State: labels.State(st), VerificationCode: d.GetVerificationCode(), Restricted: restricted,
 				Presence: admin.PresenceText(d, time.Now()), Idle: admin.IdleText(d, time.Now()), KillSwitch: admin.KillSwitchText(d), Firewall: admin.HostFirewallText(d),
 				Overlaps:    admin.RouteOverlapText(d.GetRouteOverlaps()),
-				ConfirmIdle: admin.IdleText(d, time.Now()) != "" && strings.HasPrefix(d.GetOwner(), "profile:")})
+				ConfirmIdle: confirmIdle})
 		}
 		return nil
 	})

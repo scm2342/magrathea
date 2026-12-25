@@ -27,6 +27,7 @@ import (
 )
 
 type fake struct {
+	waiting     *admin.Waiting                   // the answer of the count call (plan 67 B7); nil: from the lists
 	whoBlock    chan struct{}                    // WhoAmI waits for it: no server node answers (plan 67 B3)
 	advanced    bool                             // the advanced mode of the local settings (plan 55 §6)
 	auditSince  time.Time                        // the argument of AuditEvents (plan 55 §6)
@@ -643,6 +644,21 @@ func (f *fake) AuditEvents(_ context.Context, since time.Time) ([]*apiv1.AuditEv
 	f.auditSince = since
 	return []*apiv1.AuditEvent{{TimeMs: f.now().Add(-time.Hour).UnixMilli(), Action: "device.enroll", Actor: "alice", Target: "laptop"},
 		{TimeMs: f.now().Add(-time.Minute).UnixMilli(), Action: "alert.login_failed", Actor: "bob"}}, nil
+}
+
+func (f *fake) Waiting(ctx context.Context, userID string) (admin.Waiting, error) {
+	if f.waiting != nil {
+		return *f.waiting, nil
+	}
+	ds, err := f.Hosts(ctx)
+	if err != nil {
+		return admin.Waiting{}, err
+	}
+	cs, err := f.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
+	if err != nil {
+		return admin.Waiting{}, err
+	}
+	return admin.CountWaiting(ds, cs, userID), nil
 }
 
 func (f *fake) ChangeSets(_ context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {

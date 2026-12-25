@@ -38,6 +38,9 @@ const (
 	// AdminServiceListDevicesProcedure is the fully-qualified name of the AdminService's ListDevices
 	// RPC.
 	AdminServiceListDevicesProcedure = "/magrathea.api.v1.AdminService/ListDevices"
+	// AdminServiceCountWaitingProcedure is the fully-qualified name of the AdminService's CountWaiting
+	// RPC.
+	AdminServiceCountWaitingProcedure = "/magrathea.api.v1.AdminService/CountWaiting"
 	// AdminServiceListUsersProcedure is the fully-qualified name of the AdminService's ListUsers RPC.
 	AdminServiceListUsersProcedure = "/magrathea.api.v1.AdminService/ListUsers"
 	// AdminServiceListGroupsProcedure is the fully-qualified name of the AdminService's ListGroups RPC.
@@ -163,6 +166,10 @@ const (
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
 type AdminServiceClient interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
+	// The counts of the badge (plan 67 B7, question 586): the waiting devices and the proposals that wait for the
+	// caller, with the visibility of ListDevices and ListChangeSets. Unimplemented until all server nodes have the
+	// feature api/count-waiting; then a frontend uses the lists.
+	CountWaiting(context.Context, *connect.Request[v1.CountWaitingRequest]) (*connect.Response[v1.CountWaitingResponse], error)
 	ListUsers(context.Context, *connect.Request[v1.ListUsersRequest]) (*connect.Response[v1.ListUsersResponse], error)
 	ListGroups(context.Context, *connect.Request[v1.ListGroupsRequest]) (*connect.Response[v1.ListGroupsResponse], error)
 	GetPolicy(context.Context, *connect.Request[v1.GetPolicyRequest]) (*connect.Response[v1.GetPolicyResponse], error)
@@ -264,6 +271,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AdminServiceListDevicesProcedure,
 			connect.WithSchema(adminServiceMethods.ByName("ListDevices")),
+			connect.WithClientOptions(opts...),
+		),
+		countWaiting: connect.NewClient[v1.CountWaitingRequest, v1.CountWaitingResponse](
+			httpClient,
+			baseURL+AdminServiceCountWaitingProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("CountWaiting")),
 			connect.WithClientOptions(opts...),
 		),
 		listUsers: connect.NewClient[v1.ListUsersRequest, v1.ListUsersResponse](
@@ -536,6 +549,7 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 // adminServiceClient implements AdminServiceClient.
 type adminServiceClient struct {
 	listDevices               *connect.Client[v1.ListDevicesRequest, v1.ListDevicesResponse]
+	countWaiting              *connect.Client[v1.CountWaitingRequest, v1.CountWaitingResponse]
 	listUsers                 *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
 	listGroups                *connect.Client[v1.ListGroupsRequest, v1.ListGroupsResponse]
 	getPolicy                 *connect.Client[v1.GetPolicyRequest, v1.GetPolicyResponse]
@@ -585,6 +599,11 @@ type adminServiceClient struct {
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
 func (c *adminServiceClient) ListDevices(ctx context.Context, req *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error) {
 	return c.listDevices.CallUnary(ctx, req)
+}
+
+// CountWaiting calls magrathea.api.v1.AdminService.CountWaiting.
+func (c *adminServiceClient) CountWaiting(ctx context.Context, req *connect.Request[v1.CountWaitingRequest]) (*connect.Response[v1.CountWaitingResponse], error) {
+	return c.countWaiting.CallUnary(ctx, req)
 }
 
 // ListUsers calls magrathea.api.v1.AdminService.ListUsers.
@@ -810,6 +829,10 @@ func (c *adminServiceClient) ListOwnReports(ctx context.Context, req *connect.Re
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
+	// The counts of the badge (plan 67 B7, question 586): the waiting devices and the proposals that wait for the
+	// caller, with the visibility of ListDevices and ListChangeSets. Unimplemented until all server nodes have the
+	// feature api/count-waiting; then a frontend uses the lists.
+	CountWaiting(context.Context, *connect.Request[v1.CountWaitingRequest]) (*connect.Response[v1.CountWaitingResponse], error)
 	ListUsers(context.Context, *connect.Request[v1.ListUsersRequest]) (*connect.Response[v1.ListUsersResponse], error)
 	ListGroups(context.Context, *connect.Request[v1.ListGroupsRequest]) (*connect.Response[v1.ListGroupsResponse], error)
 	GetPolicy(context.Context, *connect.Request[v1.GetPolicyRequest]) (*connect.Response[v1.GetPolicyResponse], error)
@@ -907,6 +930,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		AdminServiceListDevicesProcedure,
 		svc.ListDevices,
 		connect.WithSchema(adminServiceMethods.ByName("ListDevices")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceCountWaitingHandler := connect.NewUnaryHandler(
+		AdminServiceCountWaitingProcedure,
+		svc.CountWaiting,
+		connect.WithSchema(adminServiceMethods.ByName("CountWaiting")),
 		connect.WithHandlerOptions(opts...),
 	)
 	adminServiceListUsersHandler := connect.NewUnaryHandler(
@@ -1177,6 +1206,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
 			adminServiceListDevicesHandler.ServeHTTP(w, r)
+		case AdminServiceCountWaitingProcedure:
+			adminServiceCountWaitingHandler.ServeHTTP(w, r)
 		case AdminServiceListUsersProcedure:
 			adminServiceListUsersHandler.ServeHTTP(w, r)
 		case AdminServiceListGroupsProcedure:
@@ -1276,6 +1307,10 @@ type UnimplementedAdminServiceHandler struct{}
 
 func (UnimplementedAdminServiceHandler) ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListDevices is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) CountWaiting(context.Context, *connect.Request[v1.CountWaitingRequest]) (*connect.Response[v1.CountWaitingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.CountWaiting is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ListUsers(context.Context, *connect.Request[v1.ListUsersRequest]) (*connect.Response[v1.ListUsersResponse], error) {

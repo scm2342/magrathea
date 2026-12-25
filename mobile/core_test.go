@@ -271,7 +271,8 @@ func TestCore(t *testing.T) {
 		t.Fatalf("whoami after the login %s: %v", who, err)
 	}
 	// The admin functions (release 0.17, question 134): the devices, the proposals, "add device" with its review.
-	if dj, err := c.Devices(); err != nil || !strings.Contains(dj, `"name":"phone"`) || !strings.Contains(dj, `"state":"active"`) {
+	// Plan 67 B7 (ANDROID-14): only the devices that wait; the active phone is in the total.
+	if dj, err := c.Devices(); err != nil || dj != `{"devices":[],"total":1}` {
 		t.Fatalf("devices %s: %v", dj, err)
 	}
 	if pj, err := c.Proposals(); err != nil || pj != `{"proposals":[]}` {

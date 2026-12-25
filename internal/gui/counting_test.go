@@ -237,6 +237,11 @@ func (c *counting) AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.A
 	return c.Backend.AuditEvents(ctx, since)
 }
 
+func (c *counting) Waiting(ctx context.Context, userID string) (admin.Waiting, error) {
+	c.n.Add(1)
+	return c.Backend.Waiting(ctx, userID)
+}
+
 func (c *counting) ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
 	c.n.Add(1)
 	return c.Backend.ChangeSets(ctx, state)
