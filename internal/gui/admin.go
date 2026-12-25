@@ -306,6 +306,7 @@ func (v *listView) deviceFilter(all []*apiv1.Device, state string) []*apiv1.Devi
 func (s *Server) rows(page string, l *lists, query, state string) *listView {
 	v := &listView{Page: page, Query: query, Since: l.since, Removed: l.removed}
 	now := s.o.Now()
+	names := l.names() // GUI review 0.54 (R2 M8): the details show "name (ID)", not only the ID
 	switch page {
 	case "devices":
 		v.Columns, v.Empty = []string{"Name", "State", "IPv4", "Code", "Owner", "Groups", "Seen"}, "No devices."
@@ -353,7 +354,8 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				state += ", " + stateNote(idle)
 			}
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
-				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", ")), dash(admin.PresenceText(d, now))}, Details: details(d), Kind: "device",
+				ownerText(d.GetOwner(), names), dash(strings.Join(d.GetGroups(), ", ")), dash(admin.PresenceText(d, now))},
+				Details: msgFields(d, names), Kind: "device",
 				State: labels.State(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
 				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " "), "idle": idle,
 					"ownidle": limitField(d.GetOwnIdleMs()), "ownconfirm": limitField(d.GetOwnConfirmMs()),
@@ -408,7 +410,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				state += ", IdP account lapsed: " + l
 			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), state,
-				dash(admin.RolesText(u, ", ")), dash(u.GetDisplayName())}, Details: details(u), Kind: "user", State: u.GetState(),
+				dash(admin.RolesText(u, ", ")), dash(u.GetDisplayName())}, Details: msgFields(u, names), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs())}})
 		}
@@ -417,7 +419,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 		for _, g := range l.groups {
 			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(),
 				plural(len(g.GetUsers()), "user", "users") + ", " + plural(len(g.GetDevices()), "device", "devices"),
-				dash(g.GetDescription())}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
+				dash(g.GetDescription())}, Details: msgFields(g, names), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
 				Fields: map[string]string{"idp": g.GetIdp(), "idpvalue": g.GetIdpValue()},
 				Checks: map[string]bool{"idpapprove": g.GetIdpApprove()}})
 		}
@@ -905,6 +907,35 @@ func actionText(a string) string {
 
 // details are all fields of a message, for the details of a row.
 func details(m proto.Message) []field { return msgFields(m, nil) }
+
+// names are the names of the IDs in the lists of a page (users, groups, devices and server nodes, profiles, routes).
+func (l *lists) names() admin.Names {
+	n := admin.Names{}
+	for _, u := range l.users {
+		n[u.GetId()] = u.GetLogin()
+	}
+	for _, g := range l.groups {
+		n[g.GetId()] = g.GetName()
+	}
+	for _, d := range l.devices {
+		n[d.GetId()] = d.GetName()
+	}
+	for _, p := range l.profiles {
+		n[p.GetId()] = p.GetName()
+	}
+	for _, r := range l.routes {
+		n[r.GetId()] = r.GetName()
+	}
+	return n
+}
+
+// ownerText is the owner of a device for the table: "profile:<name>" for "profile:<ID>" (GUI review 0.54, R2 M8).
+func ownerText(owner string, names admin.Names) string {
+	if id, ok := strings.CutPrefix(owner, "profile:"); ok && names[id] != "" {
+		return "profile:" + names[id]
+	}
+	return owner
+}
 
 // listInput reads a list of names: separated by spaces or commas; "-" for none.
 func listInput(v string) []string {

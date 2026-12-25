@@ -740,8 +740,21 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
 
-// settingKey is a client setting of the catalogue for the forms.
-type settingKey struct{ Key, Doc string }
+// settingKey is a client setting of the catalogue for the forms; Choices: its fixed set of values (the check of the
+// server), empty for a free value.
+type settingKey struct {
+	Key, Doc string
+	Choices  []string
+}
+
+// settingChoices are the fixed values of a client setting, from the catalogue that checks them (GUI review 0.54, R4
+// M9); nil for a free value.
+func settingChoices(key string) []string {
+	if d := settings.Lookup(key); d != nil {
+		return d.Choices
+	}
+	return nil
+}
 
 // settingText shows the JSON value of a setting as the text of a form: a list separated by commas, a string without
 // its quotes.
@@ -766,7 +779,7 @@ func settingRows(l *lists, v *listView) {
 		v.Groups = append(v.Groups, g.GetName())
 	}
 	for _, d := range settings.Catalogue {
-		v.Keys = append(v.Keys, settingKey{Key: d.Key, Doc: d.Doc})
+		v.Keys = append(v.Keys, settingKey{Key: d.Key, Doc: d.Doc, Choices: d.Choices})
 	}
 	for _, e := range l.settings.GetEntries() {
 		layer := e.GetLayer()

@@ -112,6 +112,7 @@ func parsePages(base, instance, stopHint string, inApp, rulesTest bool) (*pageSe
 	for k, v := range funcs {
 		fm[k] = v
 	}
+	fm["settingChoices"] = settingChoices
 	ps := &pageSet{t: map[string]*template.Template{}}
 	names, err := fs.Glob(files, "templates/page_*.html")
 	if err != nil {

@@ -137,6 +137,10 @@ func scalar(fd protoreflect.FieldDescriptor, v protoreflect.Value, names admin.N
 		if n, ok := names[s]; ok && n != "" {
 			return n + " (" + s + ")", false
 		}
+		// The owner of a service device is "profile:<ID>" (GUI review 0.54, R2 M8).
+		if id, ok := strings.CutPrefix(s, "profile:"); ok && names[id] != "" {
+			return "profile:" + names[id] + " (" + id + ")", false
+		}
 		return s, strings.Contains(s, "\n")
 	case protoreflect.BytesKind:
 		b := v.Bytes()
