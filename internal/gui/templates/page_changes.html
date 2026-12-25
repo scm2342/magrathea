@@ -20,10 +20,10 @@
     {{template "effects" .}}</section>
     <p><strong>Operations</strong></p>{{template "ops" .Ops}}
     <p><strong>Approvals</strong></p>{{if .Approvals}}<ul>{{range .Approvals}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="dim">none</p>{{end}}
-    {{if .Waits}}
+    {{if .Waits}}<div class="buttons">
     <form method="post" action="{{base}}/changes/{{.ID}}/approve"><button type="submit">Approve …</button></form>
     <form method="post" action="{{base}}/changes/{{.ID}}/reject"><button type="submit" class="secondary">Reject …</button></form>
-    {{end}}
+    </div>{{end}}
   </div>
   </details>
   </td>

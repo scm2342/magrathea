@@ -17,7 +17,7 @@ on the pages of the navigation.</p>
 <section class="card" id="work" aria-labelledby="h-work">
 <h2 id="h-work">Pending work</h2>
 {{if .Work}}
-<div class="tablewrap"><table>
+<div class="tablewrap"><table class="list">
 <thead><tr><th scope="col">What</th><th scope="col">Risk</th><th scope="col">From</th><th scope="col"><span class="sr">Action</span></th></tr></thead>
 <tbody>{{range .Work}}<tr><td>{{.Kind}} <strong>{{.What}}</strong><br><span class="small dim">{{.Detail}}</span></td>
 <td>{{if .Risk}}<span class="badge risk-{{.Risk}}">{{.Risk}}</span>{{else}}<span class="badge b-warn">waits</span>{{end}}</td>

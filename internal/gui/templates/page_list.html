@@ -20,7 +20,7 @@
 <tbody>
 {{range .Rows}}
 <tr{{if .Key}} id="row-{{.Key}}"{{end}}{{if .Class}} class="{{.Class}}"{{end}}>
-  {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{$c}}{{end}}</td>{{end}}
+  {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{breakable $c}}{{end}}</td>{{end}}
   <td class="actions">
   <details{{if .Key}} data-row="{{.Key}}"{{if eq .Key $v.Open}} open{{end}}{{end}}><summary>{{if .Kind}}Actions{{else}}Details{{end}}<span class="sr"> for {{index .Cells 0}}</span></summary>
   {{if or (not .Key) $v.Inline (eq .Key $v.Open)}}{{template "row-panel" .}}{{else}}<p class="row-link"><a href="{{base}}{{$v.Link .Key 0}}">Show the {{if .Kind}}actions{{else}}details{{end}}</a></p>{{end}}
@@ -264,8 +264,8 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 {{end}}
 
 {{define "k8s-fields"}}
-  <label>Issuer (the value "issuer" of <code>kubectl get --raw /.well-known/openid-configuration</code>) <input name="issuer" value="{{index .Fields "issuer"}}"{{if not .Fields}} required{{end}}></label>
-  <label>Public signing keys (the output of <code>kubectl get --raw /openid/v1/jwks</code>{{if .Fields}}; empty: keep the pinned keys{{end}}) <textarea name="jwks" rows="3"{{if not .Fields}} required{{end}}></textarea></label>
+  <label><span>Issuer (the value "issuer" of <code>kubectl get --raw /.well-known/openid-configuration</code>)</span> <input name="issuer" value="{{index .Fields "issuer"}}"{{if not .Fields}} required{{end}}></label>
+  <label><span>Public signing keys (the output of <code>kubectl get --raw /openid/v1/jwks</code>{{if .Fields}}; empty: keep the pinned keys{{end}})</span> <textarea name="jwks" rows="3"{{if not .Fields}} required{{end}}></textarea></label>
   <label>Namespaces (one entry for each line: &lt;namespace&gt;[:&lt;group&gt;,…[:&lt;short name&gt;,…]][:kind=services|routes|controller][:zone-names=&lt;name&gt;,…][:wildcards=&lt;parent&gt;,…][:identity=&lt;service&gt;,…]; * for each other namespace; empty: no Service; identity= gives the identity of the caller to the backends of these Services: the cluster learns the logins and devices of the callers) <textarea name="namespaces" rows="3">{{index .Fields "namespaces"}}</textarea></label>
   <label>Names directly in the zone without an approval (separated by spaces) <input name="zone" value="{{index .Fields "zone"}}"></label>
   {{$p := index .Fields "publish"}}<label>Publish <select name="publish"><option value="auto"{{if eq $p "auto"}} selected{{end}}>auto: a Service in the scope at once</option><option value="approval"{{if eq $p "approval"}} selected{{end}}>approval: each Service waits for an admin</option></select></label>

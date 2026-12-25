@@ -55,6 +55,7 @@ var funcs = template.FuncMap{
 	// stateWord and stateRest split a state cell: the badge is the word before the first comma (finding 5).
 	"stateWord": func(s string) string { w, _, _ := strings.Cut(s, ","); return w },
 	"stateRest": func(s string) string { _, r, _ := strings.Cut(s, ","); return strings.TrimSpace(r) },
+	"breakable": breakable, // GUI review 0.54 (R2 B1)
 	// at is the element i of a list, or "" (the column of a cell).
 	"at": func(l []string, i int) string {
 		if i < len(l) {

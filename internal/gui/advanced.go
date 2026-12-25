@@ -828,8 +828,15 @@ func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "1 to 8 post-quantum age recipients (age1pq1…: age-keygen -pq); nothing changed.")
 		return
 	}
-	s.change(w, r, back, "The recipients of the backups: "+strings.Join(rs, " "),
-		"Each holder of a recipient key can read the whole state, also the credentials (critical). Keep the keys offline.",
+	// GUI review 0.54 (R4 M5): a post-quantum recipient has about 2000 characters: the title has short forms, the
+	// note the whole keys.
+	short, whole := make([]string, len(rs)), make([]string, len(rs))
+	for i, k := range rs {
+		short[i], whole[i] = shortKey(k), fmt.Sprintf("recipient %d: %s", i+1, k)
+	}
+	s.change(w, r, back, fmt.Sprintf("The recipients of the backups: %s", strings.Join(short, ", ")),
+		"Each holder of a recipient key can read the whole state, also the credentials (critical). Keep the keys offline. "+
+			"The whole keys: "+strings.Join(whole, "; ")+".",
 		admin.Op(&raftv1.SetBackupRecipients{Recipients: rs}))
 }
 
@@ -855,8 +862,9 @@ func (s *Server) backupHolder(w http.ResponseWriter, r *http.Request) {
 		}
 		op.UserId = users[i].GetId()
 	}
-	s.change(w, r, back, "The holder of the backup recipient "+recipient+": "+dash(login),
-		"The holder proves the key with a code that a node encrypts to it (magrathea consent backup-key).", admin.Op(op))
+	s.change(w, r, back, "The holder of the backup recipient "+shortKey(recipient)+": "+dash(login),
+		"The holder proves the key with a code that a node encrypts to it (magrathea consent backup-key). The whole key: "+
+			recipient+".", admin.Op(op))
 }
 
 // webhookSet sets the webhook of the network (as magrathea admin webhook set; an owner, high).
@@ -1077,4 +1085,12 @@ func portField(v string) (int, error) {
 		return 0, fmt.Errorf("port %q", v)
 	}
 	return n, nil
+}
+
+// shortKey is the short form of a long key for a title: the start and the end (GUI review 0.54, R4 M5).
+func shortKey(k string) string {
+	if r := []rune(k); len(r) > 24 {
+		return string(r[:14]) + "…" + string(r[len(r)-8:])
+	}
+	return k
 }
