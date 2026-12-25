@@ -39,6 +39,49 @@ type NM interface {
 	Activate(ctx context.Context, p NMProfile) error
 	// SetDisconnect sets vpn.data disconnect of the profile (ADR-0084).
 	SetDisconnect(ctx context.Context, p NMProfile, mode string) error
+	// VPNEvents gives the state changes of the VPN connections of the profile (TRAY-14) until ctx ends; nil: none.
+	VPNEvents(ctx context.Context) <-chan VPNEvent
+}
+
+// VPNEvent is a state change of a VPN connection of the profile.
+type VPNEvent struct {
+	Failed bool // the connect failed (the plugin refused, or the tunnel was not up in time)
+}
+
+// nmLogHint is the place of the reason of a failed connect: the log of the plugin (its lines have component=nm-plugin).
+const nmLogHint = "sudo journalctl -b -g component=nm-plugin"
+
+// activateGrace: a failure in this time after an activation by the tray is the failure of that activation (the log
+// has it): no notification. It is longer than the wait of the plugin for the tunnel (nmplugin UpTimeout).
+const activateGrace = 90 * time.Second
+
+// Event handles a state change of a VPN connection of the profile (TRAY-14): a failed connect in the network menu
+// gives a notification with the reason that the status st has, else the place of the details. The text has no names
+// (the lock screen).
+func (s *ProfileSync) Event(ev VPNEvent, st *localv1.GetStatusResponse) {
+	if !ev.Failed || s.Notify == nil {
+		return
+	}
+	now := s.now()
+	if !s.lastActivate.IsZero() && now.Sub(s.lastActivate) < activateGrace {
+		return
+	}
+	body := "Open Magrathea for the details; the log of the system has the reason (" + nmLogHint + ")."
+	// The reason first (for example refused certificates), then the state of the connection itself.
+	reason := ""
+	for _, c := range conditions(Snapshot{Status: st}, now) {
+		if c.Attention && (reason == "" || c.Key != "connection") {
+			reason = c.Text
+			if c.Key != "connection" {
+				break
+			}
+		}
+	}
+	if reason != "" {
+		body = reason + ". Open Magrathea for the details."
+	}
+	s.Notify(Notification{Key: "nm-failed", Title: "Magrathea: the network menu did not connect", Body: body,
+		Page: "device", Urgency: 1})
 }
 
 // The profile state file: the UUID of the profile that the tray added, or "off" when the user deleted it.
@@ -240,9 +283,11 @@ func (f *StatusFeed) Send(st *localv1.GetStatusResponse) {
 func (f *StatusFeed) C() <-chan *localv1.GetStatusResponse { return f.c }
 
 // RunProfileSync calls Step for each new status of the loop of the tray (TRAY-06: no poll of the agent), and after
-// idle with the last status (a change in NetworkManager alone, for example a deleted profile). While an activation
+// idle with the last status (a change in NetworkManager alone, for example a deleted profile), and for each state
+// change of the VPN connection of the profile. While an activation
 // waits for the settle time, it calls Step again after that time.
 func RunProfileSync(ctx context.Context, s *ProfileSync, statuses <-chan *localv1.GetStatusResponse, idle time.Duration) {
+	events := s.NM.VPNEvents(ctx)
 	var st *localv1.GetStatusResponse
 	select { // the first status
 	case <-ctx.Done():
@@ -263,6 +308,12 @@ func RunProfileSync(ctx context.Context, s *ProfileSync, statuses <-chan *localv
 		case <-ctx.Done():
 			return
 		case st = <-statuses:
+		case ev, ok := <-events: // a change in the network menu: at once (for example a refused disconnect)
+			if !ok {
+				events = nil
+				continue
+			}
+			s.Event(ev, st)
 		case <-time.After(wait):
 		}
 	}

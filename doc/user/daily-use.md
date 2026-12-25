@@ -120,6 +120,9 @@ The network menu of the desktop: with NetworkManager and the package `magrathea`
 - The agent is the source of the state. When you switch in another frontend, the menu follows after some seconds.
 - When your admin keeps the device always on, a disconnect in the menu shows "disconnected" for a short time. Then the
   tray connects the entry again and tells you the reason.
+- When a connect in the menu fails, the tray gives the notification "Magrathea: the network menu did not connect" with
+  the reason that the agent knows (for example "Log in on this device"). Without a known reason, the log of the system
+  has it: `sudo journalctl -b -g component=nm-plugin`. This notification is not tested with a real NetworkManager.
 - Only a user who can switch without the password of an admin gets the entry.
 - To remove the entry, delete it (in the settings of the desktop, or `nmcli connection delete`). The tray then writes
   `off` into the file `~/.config/magrathea/nm-profile` and does not add the entry again. To get the entry again,

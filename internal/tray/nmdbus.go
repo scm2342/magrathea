@@ -185,3 +185,58 @@ func (n *NMBus) SetDisconnect(ctx context.Context, p NMProfile, mode string) err
 	return obj.CallWithContext(ctx, nmName+".Settings.Connection.Update", 0,
 		nmSettingsMap{"connection": s["connection"], "vpn": s["vpn"]}).Err
 }
+
+// The states of a VPN connection of NetworkManager (NMVpnConnectionState).
+const (
+	nmVPNFailed       = 6
+	nmVPNDisconnected = 7
+)
+
+// VPNEvents gives the state changes of the VPN connections of the profile of this user (TRAY-14): the signal
+// VpnStateChanged of each active VPN connection whose profile is a profile of the plugin for this user.
+func (n *NMBus) VPNEvents(ctx context.Context) <-chan VPNEvent {
+	if err := n.conn.AddMatchSignalContext(ctx, dbus.WithMatchInterface(nmName+".VPN.Connection"),
+		dbus.WithMatchMember("VpnStateChanged")); err != nil {
+		return nil
+	}
+	sigs := make(chan *dbus.Signal, 16)
+	n.conn.Signal(sigs)
+	out := make(chan VPNEvent, 4)
+	go func() {
+		defer n.conn.RemoveSignal(sigs)
+		ours := map[dbus.ObjectPath]bool{} // the active connections: a connection of the profile or not
+		for {
+			var sig *dbus.Signal
+			select {
+			case <-ctx.Done():
+				return
+			case sig = <-sigs:
+			}
+			if sig == nil || sig.Name != nmName+".VPN.Connection.VpnStateChanged" || len(sig.Body) < 1 {
+				continue
+			}
+			state, _ := sig.Body[0].(uint32)
+			own, known := ours[sig.Path]
+			if !known {
+				// The first signal of a connection (prepare) comes while the object exists: its profile.
+				if c, err := n.conn.Object(nmName, sig.Path).GetProperty(nmName + ".Connection.Active.Connection"); err == nil {
+					if p, ok := c.Value().(dbus.ObjectPath); ok {
+						_, own = n.profileAt(ctx, p)
+					}
+				}
+				ours[sig.Path] = own
+			}
+			if state == nmVPNFailed || state == nmVPNDisconnected {
+				delete(ours, sig.Path)
+			}
+			if !own {
+				continue
+			}
+			select {
+			case out <- VPNEvent{Failed: state == nmVPNFailed}:
+			default: // the sync is busy: it reads the state of NetworkManager anyway at its next step
+			}
+		}
+	}()
+	return out
+}

@@ -210,8 +210,8 @@ func (p *Plugin) run(ctx context.Context) {
 	err = a.SetConnectedFor(sctx, true, p.profileUser())
 	cancel()
 	if err != nil {
-		// The agent refused (for example not joined) or failed: the reason is in the log of the plugin and in the
-		// tray (S-38: not in a notification).
+		// The agent refused (for example not joined) or failed: the reason is in the log of the plugin. The tray sees
+		// the failed state in NetworkManager and gives a notification with a fixed text (S-38, TRAY-14).
 		fail(FailureConnectFailed, "the agent did not connect", err)
 		return
 	}

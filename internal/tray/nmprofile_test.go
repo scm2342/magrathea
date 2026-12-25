@@ -25,7 +25,10 @@ type fakeNM struct {
 	activates   int
 	activateErr error
 	modes       []string // the calls of SetDisconnect
+	events      chan VPNEvent
 }
+
+func (f *fakeNM) VPNEvents(context.Context) <-chan VPNEvent { return f.events }
 
 func (f *fakeNM) SetDisconnect(_ context.Context, _ NMProfile, mode string) error {
 	f.modes = append(f.modes, mode)
@@ -322,4 +325,33 @@ func TestRunProfileSyncFeed(t *testing.T) {
 	waitFor(t, "the activation", func() bool { _, _, a := nm.counts(); return a == 1 })
 	cancel()
 	<-done
+}
+
+// TestProfileConnectFailed (TRAY-14, plan 67 B17): a connect in the network menu that fails gives a notification with
+// the reason that the status of the agent has (a condition that needs attention), else the place of the details. A
+// failure of an activation by the tray itself gives none (the log has it).
+func TestProfileConnectFailed(t *testing.T) {
+	f := newSync(t)
+	st := status(false, true)
+	st.DisconnectedMs = 0
+	st.RenewalRefused, st.UserDevice = "idle", true
+	f.s.Event(VPNEvent{Failed: true}, st)
+	if len(f.notes) != 1 || f.notes[0].Key != "nm-failed" || f.notes[0].Title != "Magrathea: the network menu did not connect" ||
+		!strings.Contains(f.notes[0].Body, "Log in on this device: the server nodes refuse new certificates") {
+		t.Fatalf("the notification: %+v", f.notes)
+	}
+	f.s.Event(VPNEvent{}, st) // another state: no notification
+	if len(f.notes) != 1 {
+		t.Errorf("a notification for another state: %+v", f.notes)
+	}
+	f.s.Event(VPNEvent{Failed: true}, connected())
+	if len(f.notes) != 2 || !strings.Contains(f.notes[1].Body, "Open Magrathea for the details") ||
+		!strings.Contains(f.notes[1].Body, "component=nm-plugin") {
+		t.Errorf("without a condition: %+v", f.notes)
+	}
+	f.s.lastActivate = f.now.Add(-10 * time.Second)
+	f.s.Event(VPNEvent{Failed: true}, st)
+	if len(f.notes) != 2 {
+		t.Errorf("a notification for an activation by the tray: %+v", f.notes[2:])
+	}
 }
