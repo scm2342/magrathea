@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"fmt"
 	"io"
 	"strings"
@@ -12,9 +13,15 @@ import (
 
 // k8sSidecarBlock prints the parts of the pod template of a backend with the verifying sidecar (plan 66 §6), with the
 // values of the publication pub of the cluster cluster. The first line is the title; the YAML has the indentation of
-// the pod spec in a Deployment. doc/admin/kubernetes.md has the same lines (TestK8sSidecarBlock).
-func k8sSidecarBlock(out io.Writer, version string, pub *raftv1.PublishService, cluster string) {
+// the pod spec in a Deployment. doc/admin/kubernetes.md has the same lines (TestK8sSidecarBlock). The pin (the network
+// fingerprint that the agent of this device checked; nil: a placeholder) and the field service are literal (S-520):
+// only the chain comes from the ConfigMap, because the sidecar verifies the chain with the pin.
+func k8sSidecarBlock(out io.Writer, version string, pub *raftv1.PublishService, cluster string, fingerprint []byte) {
 	service := pub.GetService() + "." + pub.GetNamespace() + "." + cluster
+	network := "<fingerprint>"
+	if len(fingerprint) > 0 {
+		network = hex.EncodeToString(fingerprint)
+	}
 	fmt.Fprintf(out, "Sidecar of the backend (the field service %s; the ConfigMap magrathea-identity in %s):\n", service,
 		pub.GetNamespace())
 	fmt.Fprintf(out, `      automountServiceAccountToken: false
@@ -37,15 +44,10 @@ func k8sSidecarBlock(out io.Writer, version string, pub *raftv1.PublishService, 
             - -listen=:8443
             - -backend=unix:/run/magrathea/app/magrathea.sock
             - -backend-uid=10002
-            - -network=$(MAGRATHEA_NETWORK)
-            - -service=$(MAGRATHEA_SERVICE)
+            - -network=%s
+            - -service=%s
             - -chain=/etc/magrathea-identity/chain
             - -health=:8444
-          env:
-            - name: MAGRATHEA_NETWORK
-              valueFrom: { configMapKeyRef: { name: magrathea-identity, key: network } }
-            - name: MAGRATHEA_SERVICE
-              valueFrom: { configMapKeyRef: { name: magrathea-identity, key: service.%s } }
           ports:
             - { name: magrathea-id, containerPort: 8443 }
           readinessProbe: { httpGet: { path: /healthz, port: 8444 } }
@@ -64,7 +66,7 @@ func k8sSidecarBlock(out io.Writer, version string, pub *raftv1.PublishService, 
           volumeMounts:
             - { name: magrathea-socket, mountPath: /run/magrathea }
             - { name: magrathea-identity, mountPath: /etc/magrathea-identity, readOnly: true }
-`, version, pub.GetService())
+`, version, network, service)
 	var tcp []string
 	for _, p := range pub.GetPorts() {
 		if strings.EqualFold(p.GetProtocol(), "TCP") {
@@ -74,4 +76,8 @@ func k8sSidecarBlock(out io.Writer, version string, pub *raftv1.PublishService, 
 	fmt.Fprintf(out, "  Set the targetPort of the TCP ports (%s) of the Service to 8443. The backend runs with the "+
 		"uid 10002,\n  listens only on /run/magrathea/app/magrathea.sock (the folder with the mode 0750) and admits only "+
 		"the uid 10001.\n", dashJoin(tcp))
+	if len(fingerprint) == 0 {
+		fmt.Fprintln(out, "  <fingerprint>: the network fingerprint of magrathea admin k8s cluster show on a Linux or macOS "+
+			"device of the network\n  (this command has no agent socket).")
+	}
 }

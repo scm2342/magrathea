@@ -202,7 +202,8 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 - **What the signature proves.** It proves the header, not the stream: a pod on the path between the proxy and the
   backend (ARP spoofing with `NET_RAW` on a bridge CNI, a node) can change the bytes after the header. The identity is
   as strong as the pod network. The documentation requires a CNI with a source address check, `NET_RAW` dropped in
-  the namespace, and a NetworkPolicy as a second control.
+  the namespace, and a NetworkPolicy as a second control (`doc/admin/kubernetes.md`, "The pod network", since S-524 of
+  SR-2026-12-25; the VM test applies the NetworkPolicy of the page).
 - **Revocation.** No online revocation (resilience). After an unpublish, a key rotation or `identity` off, a statement
   stays valid until the end of its certificate (1 day by default, plan 56 §9.3). Plan 56 §11.2 and plan 39 say it.
 - **Not selected:** a CA statement (no single CA; one use of a CA key); a key in a ConfigMap of the operator (new
@@ -277,11 +278,11 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
     proxy writes the header with only the addresses, and renews early, at most each 10 minutes (also after a new
     manifest changed the node keys).
   - The operator writes the ConfigMap `magrathea-identity` in each namespace with a Service whose identity is `on`
-    (`active` or `waits`): the keys `network`, `chain` (the chain of `GetCluster`) and `service.<Service name>`. Each
-    such Service is an owner. It writes it only after a change (a hash, cleared at the resync), and removes it when no
-    Service of the namespace has the identity. The Helm chart permits `get`, `patch` and `update` on this name and
-    `create` on ConfigMaps (Kubernetes can not limit `create` to a name). An answer of `GetCluster` without a chain
-    (an older node) does not change the ConfigMap.
+    (`active` or `waits`): the key `chain` (the chain of `GetCluster`; the keys `network` and `service.<Service name>`
+    went with S-520). Each such Service is an owner. It writes it only after a change (a hash, cleared at the resync),
+    and removes it when no Service of the namespace has the identity. The Helm chart permits `get`, `patch`, `update`
+    and `delete` (S-523) on this name and `create` on ConfigMaps (Kubernetes can not limit `create` to a name). An
+    answer of `GetCluster` without a chain (an older node) does not change the ConfigMap.
   - Not covered: the replicas of a publication after replica 0 (plan 56 has one proxy for each publication now).
 
 ## 6. The verifying sidecar (question 569)
@@ -298,9 +299,9 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
   (`initContainers` with `restartPolicy: Always`) for the start order, a health port for the probes of the kubelet, a
   header timeout of 10 seconds and a limit of pending connections. The backend listens on no TCP port.
 - The flags: `-listen`, `-backend unix:<path>`, `-backend-uid`, `-network`, `-service`, `-chain <file>`, `-health`.
-  `admin k8s service show` prints the block of the container with the values filled in; the operator writes the public
-  values (the network fingerprint, the field `service`, the chain) into the ConfigMap `magrathea-identity` next to the
-  Service, so that the pod template uses `configMapKeyRef`.
+  `admin k8s service show` prints the block of the container with the values filled in; the operator writes the chain
+  into the ConfigMap `magrathea-identity` next to the Service. The pin and the field `service` are literal in the pod
+  template (S-520 of SR-2026-12-25: the pin must not come from the object that it verifies).
 - The owner check of question 543 is not necessary in the pod: only the two containers mount the volume.
 - A backend without a reader of the TLV (for example nginx) gets nothing useful. The documentation says it.
 - The operator does not inject the sidecar. The documentation has a complete Deployment, and the VM test applies it
@@ -312,19 +313,21 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
     both binaries (`/bin/magrathea-serviceid`; one signed digest); the Nix package is `magrathea-serviceid`. No
     tarball and no Linux package of its own in 0.54. The image has no SBOM; the modules of the binary are a part of
     the modules of `magrathea`, which the SBOM and the notices cover.
-  - The ConfigMap `magrathea-identity` in the namespace of the Service has the keys `network` (the fingerprint),
-    `chain` (the chain file) and `service.<name of the Service>` (the field `service`) for each Service of the
-    namespace with the identity. The pod mounts `chain` as a volume (the kubelet changes the file; an environment
-    variable needs a restart); `network` and `service` come through `configMapKeyRef` into the environment and
-    `$(VAR)` in the arguments. Step (c2) writes the ConfigMap with these keys.
+  - The ConfigMap `magrathea-identity` in the namespace of the Service has only the key `chain` (the chain file). The
+    pod mounts it as a volume (the kubelet changes the file; an environment variable needs a restart). Changed by
+    S-520 of SR-2026-12-25: the keys `network` and `service.<name>` and the `configMapKeyRef` of the pod template are
+    gone. A person who can write the ConfigMap could set the pin and an own chain; now `admin k8s service show`
+    prints `-network=<fingerprint>` (from the agent of the device, which checked the chain) and `-service=<field>`
+    literally.
   - The values of the pod example and of the block of `admin k8s service show` (printed for the state `active` and
     `waits`; the test `TestK8sSidecarBlock` compares it with the documentation): the sidecar with the uid and gid
     10001 (also the `fsGroup`), the backend with 10002, `-listen=:8443`, `-health=:8444`, the socket
     `/run/magrathea/app/magrathea.sock`; the backend makes the folder with the group 10001 and the mode 0750. One
     sidecar for each backend socket; the `targetPort` of the Service is 8443.
-  - A new flag `-max-pending` (default 256): a connection over the limit is closed at once. No flag for permitted
-    source prefixes: the sidecar in the pod has no NAT (§5). The connect to the backend has a time limit of 10
-    seconds. A header that does not come within 10 seconds is `bad-header`. The sidecar runs only on Linux.
+  - A new flag `-max-pending` (default 256): a connection over the limit is closed at once. One source address gets at
+    most a quarter of the places (S-534 of SR-2026-12-25). No flag for permitted source prefixes: the sidecar in the pod
+    has no NAT (§5). The connect to the backend has a time limit of 10 seconds. A header that does not come within 10
+    seconds is `bad-header`. The sidecar runs only on Linux.
   - The chain file: a read each 10 seconds and a compare of the content (no inotify: a ConfigMap volume changes a
     symbolic link; no new dependency).
   - The log: at most 5 lines of one reason in a minute; the next line has `not_logged`. The counters are on
@@ -475,7 +478,9 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
     `NIX_NO_SELF_RPATH` of stdenv. The Go of the library has no patches `iana-etc`, `mailcap` and `tzdata` of
     nixpkgs: they put paths of `/nix/store` into the standard library. No fixup of Nix (patchelf, strip). `-z
     relro,now`. The arm64 build: the cross compiler of `pkgsCross` (the setup hooks set `CC` to the native compiler:
-    the build sets it again). Two builds in two build directories give the same bytes (amd64 and arm64).
+    the build sets it again). Two builds in two build directories give the same bytes (amd64 and arm64). No test
+    loads the arm64 library (the checks run on x86_64); `doc/` says "built, but not tested" (S-544 of
+    SR-2026-12-25). A test under `qemu-aarch64` or on an aarch64 builder is in the backlog.
   - The packages: deb with `dpkg-deb` (nfpm has no file `shlibs`): `Multi-Arch: same`, `shlibs`, the trigger
     `activate-noawait ldconfig`, `Depends: libc6 (>= 2.34)`. rpm with nfpm: `Provides` of the soname and of its
     version node, `Requires: libc.so.6(GLIBC_2.34)(64bit)`, `ldconfig` after the installation and the removal. The
@@ -527,10 +532,10 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 | Attacker | Result |
 |----------|--------|
 | A3 (a user with a device) | as plan 64 §10: the certificate of the tunnel confirms the entry |
-| A6 (one false server node) | as plan 64 §10: the table only removes rights; it can issue a statement only with the voter-signed entitlement of the proxy (§5) |
+| A6 (one false server node) | as plan 64 §10: the table only removes rights; at a renewal it can issue a statement only with the voter-signed entitlement of the proxy (§5). At an enrollment at this node, it can take the token of the proxy and get the certificate and the statement for its own keys (the accepted limit of plan 56 §5.5; S-522 of SR-2026-12-25) |
 | A11 (a compromised cluster) | can not turn the identity on (§4); a pod without the key of the proxy can not sign; a pod that is not on the path can not use a header again (`src`, the time); a node or a pod on the path can change the stream after the header; a person who can make a pod of the proxy signs each identity for its publication |
 | a compromised container in the backend pod | can take the connections of the sidecar when it mounts the volume; the pod example has only two mounts |
-| a compromised backend replica | gets headers and can not use them at another backend (`src`) |
+| a compromised backend replica | gets headers and can not use them at another backend (`src`). With a permitted source prefix (the library or `pkg/serviceid/signed` behind a NAT), it can use a fresh header once at each other replica for 30 seconds: the replay cache is in one verifier, and `dst` is the address of the Service for each replica (S-533 of SR-2026-12-25; the documentation names it; the sidecar has no prefix) |
 | a person who writes the configuration of the verifier | can change the pin: the configuration of the backend is part of the backend |
 
 The rows go into plan 39 with step (h).
@@ -636,6 +641,13 @@ The decisions of step (h):
   next comparison, and the proxy first logs "the statement of the signing key is not … of a node of the newest
   manifest" and gets a valid statement after it follows the new manifest; then the backend gets the identity
   again. The order (the statement before the manifest) costs some minutes; the security round (i) can look at it.
+  S-521 of SR-2026-12-25 made the three parts fast (a window of zero needs a decision of the owner: backlog): the
+  proxy follows the manifest at once when `latest_manifest_version` of a long-poll answer is newer (at most each 10
+  s), and renews at once after a new manifest or when the identity turns on (not after `statementRetry`); a
+  statement of an unknown node key makes it ask for the manifests; the operator asks GetCluster each 2 minutes while
+  a ConfigMap `magrathea-identity` exists (30 calls in an hour, in the limit of plan 56 §5.2); the sidecar reads the
+  chain file again after `bad-chain` (at most once in 2 s). The rest is the kubelet (the ConfigMap volume): at most
+  about 4 minutes; `doc/` names it.
 - **The upgrade test** from v0.53.1 gets a k3s node: the chart and the image of v0.53.1 publish two Services (the
   header without `0xE1`); after the switch of the server node, the identity waits for the capability and the old
   proxies renew; after `helm upgrade` with the new chart and image, the header has `"v":2` and `0xE1`. The page has

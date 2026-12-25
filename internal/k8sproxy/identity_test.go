@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 	"github.com/scm2342/magrathea/pkg/serviceid/signed/signedtest"
@@ -261,5 +264,202 @@ func TestIdentityStatement(t *testing.T) {
 	p.mu.Unlock()
 	if p.statementDue(now) {
 		t.Error("an early renewal without the table")
+	}
+}
+
+// rotatedManifest returns the manifest version 2 of the chain of identityProxy: the node of the test network with a
+// new API key (signedtest.OtherKey), as after admin node rotate-keys.
+func rotatedManifest(t *testing.T, p *Proxy) *signv1.Signed {
+	t.Helper()
+	m2 := proto.CloneOf(p.chain.Current())
+	m2.Nodes[0].ApiPubkey = signedtest.OtherKey().Public().(ed25519.PublicKey)
+	body, err := p.chain.Next(m2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(signedtest.NodeKey()),
+		sign.NewEd25519Signer(signedtest.OtherKey()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v2
+}
+
+// TestIdentityFollowEarly (S-521): after a rotation of the node keys, the proxy follows the new manifest at once when a
+// long-poll answer names a newer version (not after manifestCheck), and renews for a statement of the new key at once
+// (not after statementRetry). A statement of a node key that the chain does not know makes the proxy ask for the
+// manifests. When the identity turns on, the proxy renews for its first statement at once.
+func TestIdentityFollowEarly(t *testing.T) {
+	now := time.Now()
+	p := identityProxy(t, now)
+	p.wake = make(chan struct{}, 1)
+	cur := p.chain.Current().GetVersion()
+	last := now.Add(-manifestWake) // the last question for manifests
+	p.noteManifestVersion(cur)
+	if p.manifestsDue(now, last) {
+		t.Error("manifests without a newer version")
+	}
+	p.noteManifestVersion(cur + 1)
+	select {
+	case <-p.wake:
+	default:
+		t.Error("no wake for a newer manifest version")
+	}
+	if !p.manifestsDue(now, last) {
+		t.Error("the newer manifest version waits for manifestCheck")
+	}
+	// The limit: not again before manifestWake.
+	p.noteManifestVersion(cur + 1)
+	if p.manifestsDue(now, now) {
+		t.Error("manifests again at once")
+	}
+	// The new manifest: the statement of the old node key is not valid; the renewal comes at once, also when the last
+	// renewal was a moment ago.
+	p.mu.Lock()
+	p.statementAt = now
+	p.mu.Unlock()
+	if err := p.takeManifests([]*signv1.Signed{rotatedManifest(t, p)}); err != nil {
+		t.Fatal(err)
+	}
+	if p.writer() != nil {
+		t.Error("a writer with the statement of the old node key")
+	}
+	if !p.statementDue(now) {
+		t.Error("the renewal for a statement of the new node key waits for statementRetry")
+	}
+	if p.statementDue(now.Add(time.Minute)) {
+		t.Error("a second renewal at once")
+	}
+	// A renewal gives a statement of a node key that the chain does not know yet (the statement before the manifest).
+	q := identityProxy(t, now)
+	q.wake = make(chan struct{}, 1)
+	nebula, _ := q.keys.NebulaPublic()
+	st := signedtest.NewStatement(now)
+	st.NebulaPubkey = nebula
+	s := &signv1.Signed{}
+	if err := proto.Unmarshal(signedtest.Statement(st, signedtest.OtherKey()), s); err != nil {
+		t.Fatal(err)
+	}
+	q.mu.Lock()
+	q.takeStatement(s)
+	q.mu.Unlock()
+	if !q.manifestsDue(now, last) {
+		t.Error("no question for the manifests after a statement of an unknown node key")
+	}
+	// The identity turns on: the first statement at once.
+	r := identityProxy(t, now)
+	r.mu.Lock()
+	r.setStatement(nil)
+	r.statementAt = now
+	r.bundle = &apiv1.ConfigBundle{ConfigVersion: 1}
+	r.mu.Unlock()
+	_ = r.applyBundle(&apiv1.ConfigBundle{ConfigVersion: 2, K8SIdentity: &apiv1.K8SIdentityConfig{
+		Service: signedtest.Service}}) // the reload fails without Nebula
+	if !r.statementDue(now) {
+		t.Error("the first statement after the identity turned on waits for statementRetry")
+	}
+}
+
+// TestIdentityOffNoWarning (S-531): a Service with only the annotation of the PROXY protocol (no table: the identity
+// is off) gets the header with the addresses; the forwarder of the proxy logs no warning of a statement.
+func TestIdentityOffNoWarning(t *testing.T) {
+	p := identityProxy(t, time.Now())
+	var log strings.Builder
+	var mu sync.Mutex
+	p.log = slog.New(slog.NewTextHandler(writerFunc(func(b []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return log.Write(b)
+	}), nil))
+	p.mu.Lock()
+	p.bundle = &apiv1.ConfigBundle{ConfigVersion: 2} // the identity is off
+	p.mu.Unlock()
+	p.fwd = p.forwarder()
+	backend, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	got := make(chan struct{}, 10)
+	go func() {
+		for {
+			c, err := backend.Accept()
+			if err != nil {
+				return
+			}
+			go func() { _, _ = io.Copy(io.Discard, c); c.Close(); got <- struct{}{} }()
+		}
+	}()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ports := (&Config{Backend: "127.0.0.1", ProxyProtocol: "v2", Ports: []Port{{Protocol: "tcp", Port: 443,
+		Target: uint16(backend.Addr().(*net.TCPAddr).Port)}}}).forwardPorts()
+	go p.fwd.Serve(l, ports[0])
+	for range 3 {
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = c.Close()
+		select {
+		case <-got:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no connection to the backend")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Contains(log.String(), "statement") {
+		t.Errorf("a warning of the statement without the identity:\n%s", log.String())
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+// TestIdentityRenewalKeepsStatement (S-532): a renewal without a statement (for example the signer of the node refused
+// it for a time) keeps the old statement while it is valid: it is for the same keys, and each backend accepts it until
+// its end. The proxy tries again for a new statement after statementRetry. A renewal with a statement replaces it.
+func TestIdentityRenewalKeepsStatement(t *testing.T) {
+	now := time.Now()
+	p := identityProxy(t, now)
+	p.mu.Lock()
+	old := p.statement
+	p.mu.Unlock()
+	oldSigned := &signv1.Signed{}
+	if err := proto.Unmarshal(old, oldSigned); err != nil {
+		t.Fatal(err)
+	}
+	p.last = &apiv1.K8SServiceEnrollProxyResponse{ServiceidKey: oldSigned}
+	p.renewed([]byte("the new certificate"), nil)
+	if p.writer() == nil {
+		t.Fatal("the renewal without a statement dropped the valid statement")
+	}
+	p.mu.Lock()
+	kept := p.last.GetServiceidKey()
+	p.mu.Unlock()
+	if b, _ := proto.Marshal(kept); string(b) != string(old) {
+		t.Error("the state of the proxy (state.pb) has not the kept statement")
+	}
+	p.mu.Lock()
+	p.statementAt = now
+	p.mu.Unlock()
+	if p.statementDue(now.Add(time.Minute)) || !p.statementDue(now.Add(statementRetry)) {
+		t.Error("the tries for a new statement after a renewal without one")
+	}
+	// An expired statement is not kept.
+	q := identityProxy(t, now)
+	q.mu.Lock()
+	q.statementTo = now.Add(-time.Second)
+	q.mu.Unlock()
+	q.renewed([]byte("the new certificate"), nil)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.statement) != 0 {
+		t.Error("an expired statement was kept")
 	}
 }

@@ -168,6 +168,29 @@ func TestNAT(t *testing.T) {
 	}
 }
 
+// TestPrefixOtherReplica (S-533): with a permitted source prefix, the replay cache is in one verifier. A second
+// verifier of the same service (another replica of the backend) accepts the same header from another address of the
+// prefix within the time window. doc/admin/service-identity.md names this limit.
+func TestPrefixOtherReplica(t *testing.T) {
+	now := time.Now()
+	h := signedtest.Valid(now)
+	p := signedtest.Policy()
+	p.Prefixes = []netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}
+	a, b := verifier(t, p), verifier(t, p)
+	if _, err := read(a, h, netip.MustParseAddrPort("192.168.7.1:31000")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := read(b, h, netip.MustParseAddrPort("192.168.7.9:41000")); err != nil {
+		t.Fatalf("the other replica: %v", err)
+	}
+	// Without a prefix, the signed source binds the header to the connection of the proxy.
+	q := signedtest.Policy()
+	if _, err := read(verifier(t, q), h, netip.MustParseAddrPort("192.168.7.9:41000")); signed.ReasonOf(err) !=
+		signed.ReasonSrcMismatch {
+		t.Fatalf("without a prefix: %v", err)
+	}
+}
+
 // TestReplayExpires: the replay cache keeps an entry until the check of the time refuses the header, and then drops
 // it.
 func TestReplayExpires(t *testing.T) {

@@ -31,7 +31,16 @@ import (
 // forwarder returns the forwarder of the proxy: the limits of S-339 (the defaults), the identity of the caller and
 // the writer of the signed header.
 func (p *Proxy) forwarder() *overlayproxy.Forwarder {
-	return &overlayproxy.Forwarder{Log: p.log, Caller: p.caller, Writer: p.writer, Now: p.now}
+	return &overlayproxy.Forwarder{Log: p.log, Caller: p.caller, Writer: p.writer, Now: p.now,
+		IdentityOn: p.identityOn}
+}
+
+// identityOn reports whether the bundle has the table of the callers (S-531: without it, the annotation alone gives
+// the header with the addresses, and the forwarder does not warn of a missing statement).
+func (p *Proxy) identityOn() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.bundle.GetK8SIdentity() != nil
 }
 
 // table returns the table of the callers of the bundle (nil: none, the identity is off or waits).
@@ -93,6 +102,12 @@ func (p *Proxy) applyBundle(b *apiv1.ConfigBundle) error {
 	p.fwd.Recheck()
 	if now := b.GetK8SIdentity() != nil; now != before {
 		p.log.Info("the identity of the caller for the backend", "on", now)
+		if now { // S-521: the first statement at once, not after statementRetry
+			p.mu.Lock()
+			p.statementNow = p.statementTo.IsZero()
+			p.mu.Unlock()
+			p.wakeUp()
+		}
 	}
 	return err
 }
@@ -153,13 +168,26 @@ const statementRetry = 10 * time.Minute
 
 // setStatement takes the statement of a certificate (nil: none) and checks it. The caller holds p.mu.
 func (p *Proxy) setStatement(s *signv1.Signed) {
-	p.statement = nil
+	p.statement, p.statementKept = nil, false
 	if s != nil {
 		if b, err := proto.Marshal(s); err == nil {
 			p.statement = b
 		}
 	}
 	p.checkStatement()
+}
+
+// takeStatement takes the statement of an enrollment or a renewal. A statement that the chain can not verify can be of
+// a node key of a newer manifest (S-521): the proxy asks for the manifests at once. The caller holds p.mu.
+func (p *Proxy) takeStatement(s *signv1.Signed) {
+	p.setStatement(s)
+	if len(p.statement) > 0 && p.statementTo.IsZero() && p.chain != nil {
+		p.manifestsWanted = true
+		select {
+		case p.wake <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // checkStatement sets statementTo: the end of the statement when a node of the newest manifest signed it for the own
@@ -200,13 +228,18 @@ func (p *Proxy) checkStatement() {
 }
 
 // statementDue reports whether the proxy renews early for a statement: the table is in the bundle, and the proxy has
-// no valid statement (none yet, or a node key changed), at most every statementRetry.
+// no valid statement (none yet, or a node key changed) or only the statement of an older certificate (S-532), at most
+// every statementRetry; at once after a new manifest or when the identity turned on (statementNow, S-521).
 func (p *Proxy) statementDue(now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.bundle.GetK8SIdentity() == nil || now.Before(p.statementTo) || now.Sub(p.statementAt) < statementRetry {
+	if p.bundle.GetK8SIdentity() == nil || (now.Before(p.statementTo) && !p.statementKept) {
+		p.statementNow = false
 		return false
 	}
-	p.statementAt = now
+	if !p.statementNow && now.Sub(p.statementAt) < statementRetry {
+		return false
+	}
+	p.statementNow, p.statementAt = false, now
 	return true
 }

@@ -355,6 +355,46 @@ func TestSidecarPendingLimit(t *testing.T) {
 	ts.passes(t, c3)
 }
 
+// TestSidecarPendingPerSource (S-534): one source address can take at most a quarter of -max-pending places; a
+// valid header of another source (the proxy) still passes while that source holds its places.
+func TestSidecarPendingPerSource(t *testing.T) {
+	ts := startSidecar(t, func(c *sidecarConfig) { c.MaxPending = 8 }, nil)
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
+	var idle []net.Conn
+	for range 8 {
+		c, err := d.Dial("tcp", ts.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		idle = append(idle, c) // sends nothing: it holds a place
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for ts.s.stats.get(resultLimit) < 6 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := ts.s.stats.get(resultLimit); n != 6 {
+		t.Fatalf("%s for one source with 8 connections: %d, want 6 (a quarter of 8 is 2)", resultLimit, n)
+	}
+	c, conn := ts.dial(t)
+	_, _ = c.Write(header(t, conn, nil))
+	ts.passes(t, c)
+	// The places of the source come back after its connections end.
+	for _, c := range idle {
+		_ = c.Close()
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for len(ts.s.pending) != 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	ts.s.mu.Lock()
+	left := len(ts.s.perSource)
+	ts.s.mu.Unlock()
+	if left != 0 {
+		t.Errorf("the count of the sources after the end: %d", left)
+	}
+}
+
 // chainOf returns a chain file of the test network with a version 2 that has the nodes of nodes, signed by the voter
 // of version 1.
 func chainOf(t *testing.T, nodes ...*signv1.ManifestNode) []byte {
@@ -421,6 +461,50 @@ func TestSidecarChainReload(t *testing.T) {
 	c, conn = ts.dial(t)
 	_, _ = c.Write(header(t, conn, w2))
 	ts.passes(t, c)
+}
+
+// TestSidecarChainAfterBadChain (S-521): after a refusal with bad-chain, the sidecar reads the chain file at once, not
+// only at the next chainInterval: after a rotation of the node keys, the proxy has the new statement and the kubelet
+// the new chain file. The reads after a bad-chain have a limit (chainRecheck).
+func TestSidecarChainAfterBadChain(t *testing.T) {
+	var chainPath string
+	ts := startSidecar(t, func(c *sidecarConfig) { chainPath = c.ChainFile },
+		func(s *sidecar) { s.chainInterval = time.Hour })
+	k2 := signedtest.OtherKey()
+	st2 := signedtest.NewStatement(time.Now())
+	st2.NodeId = "node_2"
+	w2 := &signed.Writer{Statement: signedtest.Statement(st2, k2), Key: signedtest.ProxyKey()}
+	replaceFile(t, chainPath, chainOf(t,
+		&signv1.ManifestNode{Id: signedtest.NodeID, Role: signv1.ManifestNode_ROLE_VOTER,
+			ApiPubkey: signedtest.NodeKey().Public().(ed25519.PublicKey)},
+		&signv1.ManifestNode{Id: "node_2", Role: signv1.ManifestNode_ROLE_NONVOTER,
+			ApiPubkey: k2.Public().(ed25519.PublicKey)}))
+	c, conn := ts.dial(t)
+	_, _ = c.Write(header(t, conn, w2))
+	if !closed(t, c) || ts.s.stats.get(string(signed.ReasonBadChain)) != 1 {
+		t.Fatal("a statement of a node outside the old chain passes")
+	}
+	waitLog(t, ts, "the chain changed")
+	c, conn = ts.dial(t)
+	_, _ = c.Write(header(t, conn, w2))
+	ts.passes(t, c)
+	// The limit: many refusals in a short time read the file at most once in chainRecheck.
+	ts.s.mu.Lock()
+	reads := ts.s.chainReads
+	ts.s.mu.Unlock()
+	for range 5 {
+		c, _ := ts.dial(t)
+		_, _ = c.Write(header(t, signedtest.Conn(time.Now()), w2)) // a wrong source: refused, not bad-chain
+		closed(t, c)
+		ts.s.chainKick()
+	}
+	time.Sleep(100 * time.Millisecond)
+	ts.s.mu.Lock()
+	more := ts.s.chainReads - reads
+	ts.s.mu.Unlock()
+	if more > 1 {
+		t.Errorf("%d reads of the chain file in a short time", more)
+	}
 }
 
 func waitLog(t *testing.T, ts *testSidecar, s string) {

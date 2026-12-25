@@ -4,7 +4,7 @@
 # proxy, a device and an overlay address; the owner (a device with a rule) connects to it. After the deletion of the
 # proxy pod, the Service has the same address. The deletion of the Service unpublishes it.
 # Release 0.54 (plan 66 step h): the identity of the caller. The Deployment of doc/admin/kubernetes.md (the sidecar)
-# as it is in the page (only the two image names change), and the Python example of
+# as it is in the page (only the two image names and the fingerprint change), and the Python example of
 # doc/admin/service-identity-library.md (the library in the mode TCP) as a second backend. The statement of the
 # enrollment (the guarded signer of the server node) verifies; the backend sees the login, the device, the groups and
 # the overlay address of the caller; a header used again (from the node and from a pod) and the false headers of the
@@ -47,18 +47,29 @@ let
       ];
     };
   # The Deployment of the page "A Deployment with the sidecar", as it is: only the image of the sidecar (the test image,
-  # not the digest of a release) and the image of the backend change.
+  # not the digest of a release) and the image of the backend change; the test puts in the fingerprint at run time.
   gitlabYaml =
     pkgs:
     pkgs.runCommand "gitlab.yaml" { } ''
       awk '/^### A Deployment with the sidecar$/ { s = 1 } s && /^```yaml$/ { f = 1; next } f && /^```$/ { exit } f' \
         ${kubernetesPage} > raw.yaml
-      for old in 'ghcr.io/scm2342/magrathea-k8s@sha256:<digest>' 'registry.example.com/gitlab-frontend:1.0'; do
+      # S-520: the pin is literal in the pod template; the test puts the fingerprint of the network in at run time.
+      for old in 'ghcr.io/scm2342/magrathea-k8s@sha256:<digest>' 'registry.example.com/gitlab-frontend:1.0' \
+        '-network=<fingerprint>'; do
         [ "$(grep -cF "$old" raw.yaml)" = 1 ] || { echo "the page has not one $old"; exit 1; }
       done
       sed -e 's|ghcr.io/scm2342/magrathea-k8s@sha256:<digest>|${k8sImage.imageName}:${k8sImage.imageTag}|' \
         -e 's|registry.example.com/gitlab-frontend:1.0|idbackend:test|' raw.yaml > $out
       grep -q 'kind: Deployment' $out
+      if grep -q configMapKeyRef $out; then echo "the page takes a value from a ConfigMap"; exit 1; fi
+    '';
+  # The NetworkPolicy of the page for the port of the sidecar (S-524), as it is.
+  gitlabPolicy =
+    pkgs:
+    pkgs.runCommand "gitlab-policy.yaml" { } ''
+      awk '/^<!-- example: sidecar-networkpolicy -->$/ { s = 1; next } s && /^```yaml$/ { f = 1; next } f && /^```$/ { exit } f' \
+        ${kubernetesPage} > $out
+      grep -q 'kind: NetworkPolicy' $out
     '';
   # Sends a header (base64) and a request; prints the number of the bytes of the answer (0: the connection closed).
   sendHeader = builtins.toFile "send-header.py" ''
@@ -143,6 +154,7 @@ in
           ];
         };
         environment.etc."gitlab.yaml".source = gitlabYaml pkgs;
+        environment.etc."gitlab-policy.yaml".source = gitlabPolicy pkgs;
         environment.etc."send-header.py".source = sendHeader;
         environment.systemPackages = [
           pkgs.kubernetes-helm
@@ -270,6 +282,9 @@ in
             show("cluster show", out)
             values = out.split("The values of the Helm chart magrathea-k8s")[1].split("\n", 1)[1]
             assert "cluster: \"k8c_" in values and "audience: \"magrathea:" in values, values
+            m = re.search(r'fingerprint: "([0-9a-f]{64})"', values)
+            assert m is not None, values
+            network = m.group(1)
 
         with subtest("the chart in a namespace with the Pod Security Standard restricted"):
             kubectl("create namespace magrathea-system")
@@ -400,7 +415,12 @@ in
             alice("admin -yes k8s cluster put -name prod -namespace apps -namespace tools")
             kubectl("create namespace tools")
             # The order of the page: the annotation (in the Service), the sidecar, then the field identity.
-            kubectl("apply -f /etc/gitlab.yaml")
+            # S-520: the pin and the field service are literal in the pod template (the page has <fingerprint>).
+            k3s.succeed(f"sed 's/<fingerprint>/{network}/' /etc/gitlab.yaml > /tmp/gitlab.yaml")
+            kubectl("apply -f /tmp/gitlab.yaml")
+            spec = json.loads(tools("get deployment gitlab -o json"))["spec"]["template"]["spec"]
+            args = spec["initContainers"][0]["args"]
+            assert f"-network={network}" in args and "-service=gitlab.tools.prod" in args, args
             pyid = [
                 {"apiVersion": "v1", "kind": "Service",
                  "metadata": {"name": "pyid", "namespace": "tools",
@@ -417,12 +437,8 @@ in
                               "containers": [{
                                   "name": "pyid", "image": "idbackend:test",
                                   "command": ["python3", "-u", "/app/serviceid_server.py", "--network",
-                                              "$(MAGRATHEA_NETWORK)", "--service", "$(MAGRATHEA_SERVICE)",
+                                              network, "--service", "pyid.tools.prod",
                                               "--chain", "/etc/magrathea-identity/chain", "--port", "8080"],
-                                  "env": [{"name": "MAGRATHEA_NETWORK", "valueFrom": {"configMapKeyRef": {
-                                              "name": "magrathea-identity", "key": "network"}}},
-                                          {"name": "MAGRATHEA_SERVICE", "valueFrom": {"configMapKeyRef": {
-                                              "name": "magrathea-identity", "key": "service.pyid"}}}],
                                   "securityContext": {"runAsUser": 10003, "runAsNonRoot": True,
                                                       "allowPrivilegeEscalation": False,
                                                       "readOnlyRootFilesystem": True,
@@ -465,10 +481,7 @@ in
             cm = json.loads(tools("get configmap magrathea-identity -o json"))
             show("the ConfigMap magrathea-identity", json.dumps(
                 {k: (v if len(v) < 200 else v[:60] + "...") for k, v in cm["data"].items()}, indent=1))
-            assert set(cm["data"]) == {"network", "chain", "service.gitlab", "service.pyid"}, cm["data"].keys()
-            assert cm["data"]["service.gitlab"] == "gitlab.tools.prod", cm["data"]
-            network = cm["data"]["network"]
-            assert re.fullmatch(r"[0-9a-f]{64}", network), network
+            assert set(cm["data"]) == {"chain"}, cm["data"].keys()  # S-520: only the chain
             chain_before = cm["data"]["chain"]
             for app in ("gitlab", "pyid"):
                 k3s.wait_until_succeeds(KUBE + f"k3s kubectl -n tools rollout status deployment/{app} --timeout=10s",
@@ -573,6 +586,8 @@ in
 
         with subtest("identity: a rotation of the node keys; the proxy renews early; the sidecar takes the new chain"):
             login(step_up=True)
+            import time
+            rotated = time.monotonic()
             show("rotate-keys", alice("admin -yes node rotate-keys server"))
             server.wait_until_succeeds("journalctl -u magrathea-server --no-pager | grep -q 'starts again with its new keys'",
                                        timeout=300)
@@ -586,10 +601,40 @@ in
             # Only a statement of the new node key verifies now: the proxy follows the manifests and renews early.
             owner.wait_until_succeeds(f"curl -sf --max-time 5 http://{gitlab_addr}:443/ | grep -q 'login.:.alice'",
                                       timeout=1200)
+            # S-521: the proxy follows the manifest and renews at once, the operator writes the chain within 2 minutes,
+            # the sidecar reads it after bad-chain. The page says at most about 4 minutes after the new keys.
+            took = time.monotonic() - rotated
+            show("the time from rotate-keys to the identity at the backend", f"{took:.0f} s")
+            assert took < 300, took
             show("the sidecar after the rotation", logs("gitlab", "magrathea-serviceid"))
             _, out = k3s.execute(KUBE + "k3s kubectl -n magrathea-system logs -l app.kubernetes.io/name=magrathea-proxy "
                                  "--tail=-1 --prefix | grep -i -E 'manifest|statement|renew'")
             show("the proxies after the rotation", out)
+
+        with subtest("identity: the NetworkPolicy of the page: only the proxies reach the sidecar (S-524)"):
+            kubectl("apply -f /etc/gitlab-policy.yaml")
+            dial = shlex.quote(f"import socket; socket.create_connection(('{gitlab_pod}', 8443), 3)")
+
+            deadline = time.monotonic() + 120
+            while k3s.execute(KUBE + "k3s kubectl -n tools exec attacker -- python3 -c " + dial)[0] == 0:
+                assert time.monotonic() < deadline, "the attacker pod reaches the sidecar with the NetworkPolicy"
+                time.sleep(5)
+            # The proxy still reaches the sidecar, and the probes of the kubelet keep the pod ready.
+            owner.wait_until_succeeds(f"curl -sf --max-time 5 http://{gitlab_addr}:443/ | grep -q 'login.:.alice'",
+                                      timeout=120)
+            k3s.succeed(KUBE + "k3s kubectl -n tools rollout status deployment/gitlab --timeout=10s")
+            k3s.succeed("sleep 30")  # more than three probe periods of the kubelet
+            out = tools("get pods -l app=gitlab -o jsonpath='{.items[0].status.containerStatuses[*].ready}'")
+            show("ready with the NetworkPolicy", out)
+            assert "false" not in out, out
+
+        with subtest("identity: off for the namespace; the operator removes the ConfigMap (S-523, the right delete)"):
+            login(step_up=True)
+            alice("admin -yes k8s cluster put -name prod -namespace apps -namespace tools")
+            k3s.wait_until_succeeds(KUBE + "k3s kubectl -n tools get configmaps -o name > /tmp/cms && "
+                                    "! grep -q magrathea-identity /tmp/cms", timeout=600)
+            _, out = k3s.execute(KUBE + "k3s kubectl -n magrathea-system logs deploy/magrathea-k8s --tail=-1")
+            assert not re.search(r"magrathea-identity.*forbidden", out), out
     except Exception:
         diagnose()
         raise

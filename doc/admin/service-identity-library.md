@@ -16,7 +16,7 @@ The API and the ABI have the version 0. An incompatible change gets a new soname
 ## The platforms
 
 - Linux with glibc 2.34 or newer, on amd64 and arm64 (for example Debian 12 and 13, Ubuntu 22.04 and 24.04, Fedora,
-  RHEL 9).
+  RHEL 9). The tests load only the amd64 library: the arm64 library is built and checked as a file, but not tested.
 - No library for musl (Alpine), armv7, riscv64, macOS, the BSDs or Windows. On Alpine, use the sidecar.
 
 ## The installation
@@ -86,11 +86,12 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
    | `policy_set_network` | the pinned network fingerprint (64 hex digits), necessary |
    | `policy_set_service` | the field `service`, necessary: the name of the service of a device, or `<service>.<namespace>.<cluster>` |
    | `policy_set_chain` | the content of the chain file, necessary in the mode TCP |
-   | `policy_add_prefix` | a permitted source prefix behind a NAT (optional) |
+   | `policy_add_prefix` | a permitted source prefix behind a NAT (optional; with a prefix, a header is valid once at each replica, refer to [The checks of the reader](service-identity.md#the-checks-of-the-reader)) |
    | `policy_set_test_anchor` | `1`: accept the test network of `magrathea-serviceid testheader` (only for tests) |
 
-   All function names start with `magrathea_serviceid_`. In Kubernetes, the values come from the ConfigMap
-   `magrathea-identity` (refer to [The sidecar](kubernetes.md#the-sidecar)).
+   All function names start with `magrathea_serviceid_`. In Kubernetes, only the chain comes from the ConfigMap
+   `magrathea-identity`. The network fingerprint and the field `service` are literal in the configuration of the
+   backend: do not read the pin from the ConfigMap that it verifies (refer to [The sidecar](kubernetes.md#the-sidecar)).
 2. `magrathea_serviceid_policy_check` completes the policy and gives an error of the configuration, for example of the
    chain, before the first connection. After the first use, the policy can not change, except the chain:
    `policy_set_chain` replaces the chain only with a valid chain. Read the chain file again each few seconds: the
@@ -130,8 +131,9 @@ The names of the error codes start with `MAGRATHEA_SERVICEID_`.
 ## Test a backend
 
 `magrathea-serviceid testheader -out <folder>` writes a header for each reason code with the keys of a test network
-(refer to [Test a backend](kubernetes.md#test-a-backend)). Set `policy_set_test_anchor(policy, 1)` and the chain file
-of the folder in the tests. The headers are valid for 30 seconds.
+(refer to [Test a backend](kubernetes.md#test-a-backend); the command is only in the image `magrathea-k8s` for amd64).
+Set `policy_set_test_anchor(policy, 1)` and the chain file of the folder in the tests. The headers are valid for 30
+seconds.
 
 ## C
 
@@ -254,7 +256,8 @@ connection: in the mode TCP on a port, or in the mode UNIX on a unix socket behi
 """serviceid_server: a backend with the identity of the caller (libmagrathea-serviceid through ctypes).
 
 Run: python3 serviceid_server.py --network <fingerprint> --service <service> --chain <file>
-         (--port <port> [--prefix <prefix>] | --unix <path> --sender-uid <uid of the sidecar>) [--test]
+         (--port <port> [--prefix <prefix>]
+          | --unix <path> --sender-uid <uid of the sidecar> [--socket-group <gid of the sidecar>]) [--test]
 """
 import argparse
 import ctypes
@@ -323,8 +326,12 @@ def main():
     ap.add_argument("--prefix")
     ap.add_argument("--unix")
     ap.add_argument("--sender-uid", type=int)
+    ap.add_argument("--socket-group", type=int)
     ap.add_argument("--test", action="store_true")
     args = ap.parse_args()
+    if args.unix and args.sender_uid is None:
+        # The header of a unix socket has no signature: the check of the sender is the control.
+        ap.error("--unix needs --sender-uid (the uid of the sidecar)")
 
     policy = lib.magrathea_serviceid_policy_new()
     lib.magrathea_serviceid_policy_set_mode(policy, MODE_UNIX if args.unix else MODE_TCP)
@@ -358,7 +365,7 @@ def main():
     class Handler(socketserver.BaseRequestHandler):
         def handle(self):
             try:
-                ident = read_identity(policy, self.request, args.sender_uid if args.unix else None)
+                ident = read_identity(policy, self.request, args.sender_uid)
             except PermissionError as e:
                 print("refused:", e, flush=True)
                 return
@@ -368,9 +375,18 @@ def main():
             self.request.sendall(f"hello {name}\n".encode())
 
     if args.unix:
+        if args.socket_group is not None:
+            # The folder: only the backend writes it, the group of the sidecar (the fsGroup) can get to the socket.
+            folder = os.path.dirname(args.unix)
+            os.makedirs(folder, mode=0o750, exist_ok=True)
+            os.chown(folder, -1, args.socket_group)
+            os.chmod(folder, 0o750)
         if os.path.exists(args.unix):
             os.unlink(args.unix)
         server = socketserver.ThreadingUnixStreamServer(args.unix, Handler)
+        # The sidecar has another uid: it needs the write permission on the socket. The folder limits who gets to
+        # it, and the check of the uid of the sender (--sender-uid) is the control.
+        os.chmod(args.unix, 0o666)
     else:
         server = socketserver.ThreadingTCPServer(("0.0.0.0", args.port), Handler)
     server.daemon_threads = True
@@ -384,7 +400,11 @@ if __name__ == "__main__":
 
 - `ctypes` releases the lock of the interpreter during each call: `accept` of one connection does not stop the other
   threads.
-- Behind the sidecar (the mode UNIX), `--sender-uid` is the uid of the sidecar (10001 in
-  [the Deployment](kubernetes.md#a-deployment-with-the-sidecar)), and the chain is not necessary.
+- Behind the sidecar (the mode UNIX), `--sender-uid` is the uid of the sidecar, and `--socket-group` its group (the
+  `fsGroup`; both 10001 in [the Deployment](kubernetes.md#a-deployment-with-the-sidecar)), for example
+  `--unix /run/magrathea/app/magrathea.sock --sender-uid 10001 --socket-group 10001`. The example makes the folder
+  with the mode `0750` and that group, and gives the socket the mode `0666`. The chain is not necessary. Without
+  `--sender-uid`, the example does not start: the header of a unix socket has no signature, so the check of the
+  sender is the control.
 - Do not use `socket.socket.makefile` or another reader on the connection before `accept`: the header must come out
   of the socket first.

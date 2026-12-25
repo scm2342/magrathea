@@ -502,17 +502,37 @@ not turn it on.
   until the proxy has the first configuration that a second server node confirms. This is the secure option.
 - When a new configuration changes the identity of a caller (a removed row, other groups), the proxy closes the open
   connections of that caller, also when the reload of Nebula fails.
-- With each certificate of the proxy (the enrollment and each renewal), the server node gives the statement of the
-  signing key of the proxy (refer to [the format page](service-identity.md#the-signed-header-on-a-tcp-port)). The
-  signer of the server node signs it only when a majority of the voters signed the entitlement of the proxy with its
-  signing key and its field `service`. Without a statement, the proxy gets its certificate, and writes the header with
-  only the addresses.
-- A backend accepts only a statement of a server node of the newest manifest. When the node keys change, the proxy
-  gets a new statement with an early renewal (at most each 10 minutes).
+- With each certificate of the proxy (the enrollment and each renewal), and only when a namespace entry permits the
+  identity for its Service (`identity=`), the server node gives the statement of the signing key of the proxy (refer to
+  [the format page](service-identity.md#the-signed-header-on-a-tcp-port)). At a renewal, the signer of the server node
+  signs it only when a majority of the voters signed the entitlement of the proxy with its signing key and its field
+  `service`. At an enrollment, the keys come with the ServiceAccount token of the proxy: the signer signs the statement
+  for the keys of the first use of a valid token of the publication. Thus a server process that gets the token of a
+  proxy (one compromised server node, at an enrollment of the proxy at that node) can get the certificate and the
+  statement for its own keys, and then sign each identity for the backend of that publication. Without a statement, the
+  proxy gets its certificate. A renewal without a statement keeps the old statement until its end (the end of the
+  earlier certificate), and the proxy asks again each 10 minutes. Without a valid statement, the proxy writes the header
+  with only the addresses.
+- A backend accepts only a statement of a server node of the newest manifest. After `magrathea admin node
+  rotate-keys` or the removal of the server node that signed the statement, each backend with the identity refuses all
+  connections of the Service (`bad-chain`) until the proxy has a statement of the new manifest and the backend has the
+  new chain. This is the secure option: a backend does not accept a key that the admin rotated or removed. The time:
+  - The proxy sees the new manifest version in its next answer of the configuration (some seconds), gets the new
+    manifest at once, and renews at once for a new statement.
+  - While a ConfigMap `magrathea-identity` exists, the operator asks for a new manifest each 2 minutes, and writes
+    the new chain at once.
+  - The kubelet brings the changed file of the ConfigMap into the pod (usually within 1 minute). After a refusal with
+    `bad-chain`, the sidecar reads the chain file again at once (at most once in 2 seconds).
+
+  The interruption is at most about 4 minutes. The counter `magrathea_serviceid_connections_total` of the sidecar
+  shows it (`bad-chain`), and its end (`accepted`). Do the rotation of the node keys at a time when this is
+  acceptable, except after a suspected compromise.
+- When the identity turns on for a Service, the proxy renews at once for its first statement.
 - The operator writes the ConfigMap `magrathea-identity` in each namespace with a Service whose identity is `on`
   (refer to [The sidecar](#the-sidecar)). It removes the ConfigMap when no Service of the namespace has the identity.
-- The operator sees a change of the namespace entry at its next full comparison (each 5 minutes): the conditions and
-  the ConfigMap can come some minutes after `magrathea admin k8s service show` shows the new state.
+- The operator sees a change of the namespace entry at its next full comparison (each 5 minutes; each 2 minutes while
+  a ConfigMap `magrathea-identity` exists): the conditions and the ConfigMap can come some minutes after
+  `magrathea admin k8s service show` shows the new state.
 
 ### How a backend gets the identity
 
@@ -536,10 +556,30 @@ The order of the changes:
    `magrathea-identity`) does not start until the operator writes the ConfigMap after step 3.
 2. To turn it off: the opposite order.
 
+### The pod network
+
+The signature proves the header, not the data after it. Thus the identity is only as strong as the pod network
+between the proxy and the backend: a pod or a node on that path can send the signed header of a caller without a
+change, and then change the data after it. Before you turn on the identity for a Service:
+
+- Use a network plugin (CNI) that checks the source address of each pod: a pod can not send packets with the address
+  of another pod, or answer ARP and NDP requests for it. A plain bridge (for example flannel with `cni0`) does not
+  stop a pod with `NET_RAW` on the same node as the backend or the proxy.
+- Remove `NET_RAW` from all pods in the namespace of the backend and in the proxy namespace: use the Pod Security
+  Standard `restricted` (the label `pod-security.kubernetes.io/enforce: restricted` on the namespace), which permits
+  no capability except `NET_BIND_SERVICE`.
+- Give the port of the sidecar a NetworkPolicy that admits only the proxies of the Services of this namespace (refer
+  to [A Deployment with the sidecar](#a-deployment-with-the-sidecar)). This is a second control: the other pods can
+  not send headers, and they can not take the places of the connections that wait for their header.
+- When the data after the header needs protection on the pod network, use TLS from the client to the backend. The
+  proxy forwards TCP, and the backend does the TLS.
+
 ### The sidecar
 
 The sidecar is the command `magrathea-serviceid sidecar` in the image `magrathea-k8s` (the image of the operator and
-the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
+the proxies, `/bin/magrathea-serviceid`). The image is only for `linux/amd64`, and the release has no other build of
+`magrathea-serviceid`: a pod with the sidecar needs a node of that platform (for example
+`nodeSelector: { kubernetes.io/arch: amd64 }` in the pod template). It runs in the pod of the backend:
 
 - It listens on the TCP port that the Service sends to (the `targetPort`).
 - For each connection, it reads the signed header and verifies it. A header that is not valid closes the connection:
@@ -557,15 +597,16 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
 | `-listen` | the TCP address that the Service sends to, for example `:8443` | necessary |
 | `-backend` | the unix socket of the backend: `unix:<absolute path>` | necessary |
 | `-backend-uid` | the uid of the backend: the sidecar writes only to a listener of this uid | necessary |
-| `-network` | the network fingerprint (64 hex digits): the key `network` of the ConfigMap `magrathea-identity` | necessary |
-| `-service` | the field `service`, `<service>.<namespace>.<cluster>`: the key `service.<service>` of the ConfigMap | necessary |
+| `-network` | the network fingerprint (64 hex digits): the pin. Write it into the pod template (refer to the item after the table) | necessary |
+| `-service` | the field `service`, `<service>.<namespace>.<cluster>`. Write it into the pod template | necessary |
 | `-chain` | the chain file: the key `chain` of the ConfigMap, as a volume | necessary |
 | `-health` | the address of the health port: `/healthz` for the probes of the kubelet, `/metrics` for the counters | none |
-| `-max-pending` | the maximum number of connections that wait for their header; a connection over the limit is closed at once | `256` |
+| `-max-pending` | the maximum number of connections that wait for their header; one source address gets at most a quarter of them. A connection over a limit is closed at once | `256` |
 
 - The header must come within 10 seconds after the connect, else the sidecar closes the connection (`bad-header`).
-- Each 10 seconds, the sidecar reads the chain file again. When the file changed, it verifies the new chain from the
-  pin. A chain that is not valid does not replace the old chain: the log has the error.
+- Each 10 seconds, and at once after a refusal with `bad-chain` (at most once in 2 seconds), the sidecar reads the
+  chain file again. When the file changed, it verifies the new chain from the pin. A chain that is not valid does not
+  replace the old chain: the log has the error.
 - The sidecar has no setting for permitted source prefixes: in the pod, the source of the connection is the proxy
   pod.
 - The log line of a refused connection has the reason code (refer to
@@ -573,22 +614,30 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
   skew, for `src-mismatch` the signed source. It never has a field of the TLV `0xE0`. The log has at most 5 lines of
   one reason in a minute; the next line gives the number of the lines that were left out (`not_logged`).
 - `/metrics` has the counter `magrathea_serviceid_connections_total` with the label `result`: `accepted`, each reason
-  code, `limit` (more connections than `-max-pending`), `backend-unavailable` (no connect to the socket),
+  code, `limit` (more connections than `-max-pending`, or than a quarter of it from one source address: many of them
+  from one address that is not a proxy are a sign of an attack), `backend-unavailable` (no connect to the socket),
   `backend-uid` (the listener has another uid) and `chain-refused` (a new chain file that is not valid).
 
-The ConfigMap `magrathea-identity` in the namespace of the Service has the public values for the sidecar: `network`
-(the network fingerprint), `chain` (the chain file), and `service.<service>` (the field `service` of each Service of
-the namespace with the identity). The operator writes it after each change of the manifests or of the Services, and
-again at each resync. Each Service with the identity owns it: Kubernetes removes it with the last of them. The
-ClusterRole (or the Role of each namespace) of the operator permits `get`, `patch` and `update` on this ConfigMap only,
-and `create` on ConfigMaps (Kubernetes can not limit `create` to a name). The sidecar trusts only the pin: a person who changes the ConfigMap can only cause
-a refusal, or give an older chain. The pin is a part of the configuration of the backend: keep the pod template under
-the same control as the backend.
+- The values of `-network` and `-service` are literal in the pod template. Do not take them from a ConfigMap or from
+  another object that a person can change without the right to change the pod template: the sidecar verifies the
+  chain with the pin. A person who can set the pin can also set an own chain, and the sidecar then accepts each
+  identity of that person. `magrathea admin k8s service show` prints the block with the two values. The fingerprint
+  comes from the agent of your device (it checked the manifest chain), the same value as `fingerprint` of
+  `magrathea admin k8s cluster show`.
+
+The ConfigMap `magrathea-identity` in the namespace of the Service has only the key `chain` (the chain file). The
+operator writes it after each change of the manifests or of the Services, and again at each resync. Each Service with
+the identity owns it: Kubernetes removes it with the last of them. The ClusterRole (or the Role of each namespace) of
+the operator permits `get`, `patch`, `update` and `delete` on this ConfigMap only, and `create` on ConfigMaps
+(Kubernetes can not limit `create` to a name). The sidecar verifies the chain from the pin in the pod template: a person
+who changes the ConfigMap can only cause a refusal, or give an older chain. The pin is a part of the configuration of
+the backend: keep the pod template under the same control as the backend.
 
 ### A Deployment with the sidecar
 
 `magrathea admin k8s service show prod tools/gitlab` prints the block of the sidecar with the values of the Service,
-when its namespace entry permits the identity. This Deployment is an example (tested on k3s):
+when its namespace entry permits the identity. This Deployment is an example (tested on k3s). Replace `<fingerprint>`
+with the network fingerprint (`fingerprint` of `magrathea admin k8s cluster show prod`):
 
 ```yaml
 apiVersion: v1
@@ -640,15 +689,10 @@ spec:
             - -listen=:8443
             - -backend=unix:/run/magrathea/app/magrathea.sock
             - -backend-uid=10002
-            - -network=$(MAGRATHEA_NETWORK)
-            - -service=$(MAGRATHEA_SERVICE)
+            - -network=<fingerprint>
+            - -service=gitlab.tools.prod
             - -chain=/etc/magrathea-identity/chain
             - -health=:8444
-          env:
-            - name: MAGRATHEA_NETWORK
-              valueFrom: { configMapKeyRef: { name: magrathea-identity, key: network } }
-            - name: MAGRATHEA_SERVICE
-              valueFrom: { configMapKeyRef: { name: magrathea-identity, key: service.gitlab } }
           ports:
             - { name: magrathea-id, containerPort: 8443 }
           readinessProbe: { httpGet: { path: /healthz, port: 8444 } }
@@ -693,6 +737,33 @@ spec:
 - The backend listens on no TCP port. The sidecar has no capabilities, a read-only root, and no ServiceAccount token.
 - Use the image digest of the release: then the cluster pulls only the signed image.
 
+The NetworkPolicy for the port of the sidecar (refer to [The pod network](#the-pod-network); tested on k3s). It admits
+only the proxies of the Services of the namespace `tools`. The kubelet sends the probes from the node: on k3s they
+pass without a rule. With another network plugin, check that the pod stays ready.
+
+<!-- example: sidecar-networkpolicy -->
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gitlab-sidecar
+  namespace: tools
+spec:
+  podSelector:
+    matchLabels: { app: gitlab }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: magrathea-system }
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: magrathea-proxy
+              magrathea.io/namespace: tools   # the namespace of the Service
+      ports:
+        - { protocol: TCP, port: 8443 }
+```
+
 The backend in Go:
 
 ```go
@@ -718,7 +789,8 @@ Then the backend serves on `l` as in [Go](service-identity.md#go).
 ### Test a backend
 
 `magrathea-serviceid probe` sends headers that a correct backend refuses. Run it from a pod that can connect to the
-backend, for example with the image `magrathea-k8s`:
+backend (with the NetworkPolicy of the sidecar: before you apply it, or with a rule for the probe pod), for example
+with the image `magrathea-k8s`:
 
 ```sh
 kubectl -n tools run probe --rm -it --restart=Never --image=ghcr.io/scm2342/magrathea-k8s@sha256:<digest> \
@@ -756,6 +828,14 @@ keys of a test network:
 - The keys of the test network are public. A reader accepts the test network only with an explicit test setting (in
   Go: `TestAnchor` of `signed.Policy`). Do not use it for a real backend.
 - The headers are valid for 30 seconds: write them just before the test.
+- `magrathea-serviceid` is only in the image `magrathea-k8s` (amd64). To run `testheader` on a workstation or in a
+  CI job with Docker (not tested):
+
+  ```sh
+  mkdir headers
+  docker run --rm --user "$(id -u)" -v "$PWD/headers:/out" --entrypoint /bin/magrathea-serviceid \
+    ghcr.io/scm2342/magrathea-k8s@sha256:<digest> testheader -out /out
+  ```
 
 ## Groups and the policy
 
@@ -897,6 +977,8 @@ The web GUI has the same functions on the page Kubernetes, and the TUI in its co
 - Only TCP.
 - Without [the identity of the caller](#the-identity-of-the-caller), the backend does not see the device or the user
   of a client: the PROXY protocol gives only the overlay address.
+- The identity of the caller is only as strong as the pod network between the proxy and the backend (refer to
+  [The pod network](#the-pod-network)).
 - The identity ends at a gateway: a backend behind a gateway controller (for example Envoy Gateway) does not get it
   (refer to [How a backend gets the identity](#how-a-backend-gets-the-identity)).
 - The cluster DNS (`*.svc.cluster.local`) is not in the overlay; only the published Services are.

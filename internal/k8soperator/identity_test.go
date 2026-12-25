@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,10 +90,9 @@ func TestIdentityConditions(t *testing.T) {
 }
 
 // TestIdentityMap (plan 66 §5): the operator writes the ConfigMap magrathea-identity in the namespace of each Service
-// whose publication has the identity of the caller: the keys network (the fingerprint), chain (the chain file of the
-// manifests of GetCluster) and service.<Service name> (the field service of the proxy); each such Service owns it.
-// It writes it again only after a change or at the resync, and removes it when no Service of the namespace has the
-// identity.
+// whose publication has the identity of the caller: only the key chain (the chain file of the manifests of
+// GetCluster; S-520); each such Service owns it. It writes it again only after a change (a new manifest within
+// identityCheck, S-521) or at the resync, and removes it when no Service of the namespace has the identity.
 func TestIdentityMap(t *testing.T) {
 	kube, mg := newFakeKube(), newFakeMagrathea()
 	mg.manifests = []*signv1.Signed{signedtest.Manifest()}
@@ -145,13 +145,22 @@ func TestIdentityMap(t *testing.T) {
 	step(cfg.Resync)
 	chain, _ := signed.ChainFile(mg.manifests)
 	d := data()
-	if d["network"] != cfg.Network.Fingerprint || d["chain"] != string(chain) || d["service.gitlab"] != "gitlab.tools.prod" ||
-		d["service.wiki"] != nil || len(d) != 3 {
+	// S-520: only the chain. The pin and the field service are literal in the pod template: a value of the ConfigMap
+	// must not set the pin that verifies the chain of the same ConfigMap.
+	if d["chain"] != string(chain) || len(d) != 1 {
 		t.Errorf("the ConfigMap: %v", d)
 	}
-	refs, _ := kube.object(path)["metadata"].(map[string]any)["ownerReferences"].([]any)
-	if len(refs) != 1 || refs[0].(map[string]any)["uid"] != "svc-gitlab" {
-		t.Errorf("the owners: %v", refs)
+	owners := func() []string {
+		t.Helper()
+		refs, _ := kube.object(path)["metadata"].(map[string]any)["ownerReferences"].([]any)
+		var uids []string
+		for _, r := range refs {
+			uids = append(uids, r.(map[string]any)["uid"].(string))
+		}
+		return uids
+	}
+	if o := owners(); len(o) != 1 || o[0] != "svc-gitlab" {
+		t.Errorf("the owners: %v", o)
 	}
 	if _, err := signed.ParseChain([]byte(d["chain"].(string))); err != nil {
 		t.Errorf("the chain: %v", err)
@@ -164,11 +173,24 @@ func TestIdentityMap(t *testing.T) {
 			t.Errorf("a write without a change: %s", w)
 		}
 	}
+	// S-521: a new manifest (a rotation of the node keys) comes into the ConfigMap within identityCheck, not only at
+	// the resync: the verifiers of the backends need the new chain for the new statements of the proxies.
+	mg.mu.Lock()
+	mg.manifests = append(slices.Clone(mg.manifests), &signv1.Signed{Body: []byte("the manifest version 2")})
+	mg.mu.Unlock()
+	chain2, _ := signed.ChainFile(mg.manifests)
+	o.mu.Lock()
+	o.dirty = false // as with ready proxies: no GetCluster each minute for them
+	o.mu.Unlock()
+	step(identityCheck)
+	if d := data(); d["chain"] != string(chain2) {
+		t.Errorf("the chain after a new manifest is not in the ConfigMap within %s", identityCheck)
+	}
 	// A waiting identity has the entry too (the sidecar is ready when it becomes active).
 	set("wiki", "waits")
 	step(cfg.Resync)
-	if d := data(); d["service.wiki"] != "wiki.tools.prod" || d["service.gitlab"] != "gitlab.tools.prod" {
-		t.Errorf("two Services: %v", d)
+	if o := owners(); len(o) != 2 || o[0] != "svc-gitlab" || o[1] != "svc-wiki" {
+		t.Errorf("two Services: %v", o)
 	}
 	set("gitlab", "off")
 	set("wiki", "off")

@@ -32,6 +32,9 @@ const (
 	namesDelay        = 30 * time.Second
 	keyReportInterval = time.Hour
 	debounce          = 2 * time.Second
+	// identityCheck: while a ConfigMap magrathea-identity exists, the operator asks GetCluster this often for a new
+	// manifest (S-521): after a rotation of the node keys, the verifiers need the new chain soon. 30 calls in an hour.
+	identityCheck = 2 * time.Minute
 )
 
 // Operator is the operator of one cluster.
@@ -120,6 +123,8 @@ func (o *Operator) Run(ctx context.Context) error {
 		wait := o.cfg.Resync
 		if o.pendingWork() {
 			wait = clusterMinInterval
+		} else if o.identityActive() {
+			wait = min(wait, identityCheck)
 		}
 		select {
 		case <-ctx.Done():
@@ -140,6 +145,14 @@ func (o *Operator) pendingWork() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.dirty
+}
+
+// identityActive reports whether the operator wrote a ConfigMap magrathea-identity (S-521: it looks for a new manifest
+// each identityCheck).
+func (o *Operator) identityActive() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return len(o.identityNS) > 0
 }
 
 func (o *Operator) kick() {
@@ -191,7 +204,11 @@ func (o *Operator) cluster(ctx context.Context) (*apiv1.K8SServiceGetClusterResp
 	o.mu.Lock()
 	st, at, dirty, keysAt := o.state, o.stateAt, o.dirty, o.keysAt
 	o.mu.Unlock()
-	if st != nil && now.Sub(at) < o.cfg.Resync && (!dirty || now.Sub(at) < clusterMinInterval) {
+	maxAge := o.cfg.Resync
+	if o.identityActive() {
+		maxAge = min(maxAge, identityCheck)
+	}
+	if st != nil && now.Sub(at) < maxAge && (!dirty || now.Sub(at) < clusterMinInterval) {
 		return st, nil
 	}
 	var keyIDs []string
@@ -414,7 +431,7 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 		}
 		keep[id] = true
 		s := o.service(ctx, c, st.GetZone(), svc, id, existing, pub, pending[key], ready[id])
-		identity.add(svc, pub, c.GetName())
+		identity.add(svc, pub)
 		if !s.ready {
 			o.mu.Lock()
 			o.dirty = true // look again in a minute: a proxy enrolls, an admin approves

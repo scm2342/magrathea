@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -131,3 +132,63 @@ func TestForwardSigned(t *testing.T) {
 		t.Errorf("an unknown caller: %+v", id)
 	}
 }
+
+// TestForwardSignedWarning (S-531): a port with Signed and without a statement logs at most one warning in a minute
+// (with the number of the connections), not one for each connection; without the identity (IdentityOn false: only the
+// annotation of the PROXY protocol), no warning.
+func TestForwardSignedWarning(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		var log syncBuf
+		f := &Forwarder{Log: slog.New(slog.NewTextHandler(&log, nil)),
+			Caller:     func(netip.Addr) *serviceid.Identity { return &serviceid.Identity{} },
+			Writer:     func() *signed.Writer { return nil },
+			IdentityOn: func() bool { return on }}
+		backend, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer backend.Close()
+		got := make(chan struct{}, 100)
+		go func() {
+			for {
+				c, err := backend.Accept()
+				if err != nil {
+					return
+				}
+				go func() { _, _ = io.Copy(io.Discard, c); c.Close(); got <- struct{}{} }()
+			}
+		}()
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		go f.Serve(l, Port{Port: 443, Backend: backend.Addr().String(), Signed: true})
+		for range 20 {
+			c, err := net.Dial("tcp", l.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = c.Close()
+			select {
+			case <-got:
+			case <-time.After(5 * time.Second):
+				t.Fatal("no connection to the backend")
+			}
+		}
+		n := strings.Count(log.String(), "statement")
+		if want := map[bool]int{false: 0, true: 1}[on]; n != want {
+			t.Errorf("identity on %v: %d warnings of the statement, want %d:\n%s", on, n, want, log.String())
+		}
+	}
+}
+
+// syncBuf is a buffer for a log of several goroutines.
+type syncBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.b.Write(p) }
+
+func (s *syncBuf) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }

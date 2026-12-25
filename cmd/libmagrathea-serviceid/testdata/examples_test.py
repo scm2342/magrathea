@@ -101,10 +101,21 @@ try:
     print("Python example (TCP):", out)
     assert out == b"hello anna on laptop\n", out
     assert call(tcp(18444), valid) == b"", "the Python example accepted a replay"
-    sock = os.path.abspath("app.sock")
+    # S-539: the mode UNIX needs --sender-uid (the header of the version 1 has no signature).
+    r = subprocess.run([sys.executable, "-I", py, "--network", net, "--service", "web", "--unix",
+                        os.path.abspath("x.sock")], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode != 0 and "--sender-uid" in r.stderr, (r.returncode, r.stderr)
+    # As in the Deployment of the page: the folder with the mode 0750 and the group of the sidecar, the socket in it
+    # with the mode 0666 (the umask of the backend does not stop the sidecar, which has another uid).
+    folder = os.path.abspath("app")
+    sock = os.path.join(folder, "magrathea.sock")
     procs.append(subprocess.Popen([sys.executable, "-I", py, "--network", net, "--service", "web", "--unix", sock,
-                                   "--sender-uid", str(os.getuid())], env=env))
+                                   "--sender-uid", str(os.getuid()), "--socket-group", str(os.getgid())], env=env,
+                                  preexec_fn=lambda: os.umask(0o077)))
     out = call(unix(sock), v1_header(net, "web"))
+    st_dir, st_sock = os.stat(folder), os.stat(sock)
+    assert st_dir.st_mode & 0o777 == 0o750 and st_dir.st_gid == os.getgid(), oct(st_dir.st_mode)
+    assert st_sock.st_mode & 0o777 == 0o666, oct(st_sock.st_mode)
     print("Python example (UNIX):", out)
     assert out == b"hello anna on laptop\n", out
     assert call(unix(sock), v1_header(net, "other")) == b"", "the Python example accepted another service"

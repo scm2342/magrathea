@@ -306,6 +306,9 @@ keys wait for signatures" until the root signs. Then the node starts again with 
 shows its old TLS identity, so that devices with the old pin connect and get the new manifest. The sessions that the
 node issued end: log in again (`magrathea login`).
 
+A Kubernetes Service with the identity of the caller stops for some minutes after the rotation or the removal of a
+node: refer to [The identity of the caller](kubernetes.md#the-identity-of-the-caller).
+
 ### Entitlements: one compromised node can not mint certificates
 
 Without this protection, the signer issues each certificate that its server process asks for: an attacker who

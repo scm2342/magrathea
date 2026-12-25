@@ -34,8 +34,8 @@ to the backend on the unix socket, checks that the uid of the listener is -backe
 identity ("v":1) and copies the data in both directions. Each other connection is closed: the log and the counters
 have its reason code. The backend checks that the sender has the uid of the sidecar.
 
-The sidecar does not start when its own uid is the uid of the backend. It reads the chain file again when it changes;
-a chain that is not valid keeps the old chain.
+The sidecar does not start when its own uid is the uid of the backend. It reads the chain file again each 10 seconds,
+and after a refusal with bad-chain (at most once in 2 seconds); a chain that is not valid keeps the old chain.
 
 Flags:
 `
@@ -46,6 +46,8 @@ const (
 	defaultMaxPending = 256
 	// chainInterval is the time between two reads of the chain file.
 	chainInterval = 10 * time.Second
+	// chainRecheck is the shortest time between two reads of the chain file after a refusal with bad-chain (S-521).
+	chainRecheck = 2 * time.Second
 	// dialTimeout is the time limit of the connect to the backend.
 	dialTimeout = 10 * time.Second
 	// logBurst is the maximum number of log lines of one reason in logInterval.
@@ -94,12 +96,18 @@ type sidecar struct {
 	logs       *logLimit
 	stats      *counters
 	pending    chan struct{} // a place for each connection that waits for its header
+	maxSource  int           // the places of one source address (S-534: a quarter of the places, at least 1)
 
 	headerTimeout time.Duration
 	chainInterval time.Duration
 
-	mu        sync.Mutex
-	lastChain []byte // the content of the chain file at the last read
+	recheck chan struct{} // a read of the chain file after a bad-chain (S-521)
+
+	mu         sync.Mutex
+	perSource  map[netip.Addr]int // the places of each source address
+	lastChain  []byte             // the content of the chain file at the last read
+	chainAt    time.Time          // the time of the last read after a bad-chain
+	chainReads int                // the reads of the chain file (for the tests)
 }
 
 // newSidecar checks the configuration and returns the sidecar. ownUID is the uid of the process.
@@ -136,7 +144,9 @@ func newSidecar(cfg sidecarConfig, ownUID int, log *slog.Logger) (*sidecar, erro
 	}
 	return &sidecar{backend: path, backendUID: cfg.BackendUID, chainFile: cfg.ChainFile, v: v, log: log,
 		logs: newLogLimit(time.Now), stats: newCounters(), pending: make(chan struct{}, cfg.MaxPending),
-		headerTimeout: serviceid.HeaderTimeout, chainInterval: chainInterval, lastChain: chain}, nil
+		maxSource: max(1, cfg.MaxPending/4), perSource: map[netip.Addr]int{},
+		headerTimeout: serviceid.HeaderTimeout, chainInterval: chainInterval, lastChain: chain,
+		recheck: make(chan struct{}, 1)}, nil
 }
 
 // readChain reads the chain file (at most signed.MaxChain bytes).
@@ -181,16 +191,48 @@ func (s *sidecar) serve(ctx context.Context, ln net.Listener) error {
 			}
 			return err
 		}
+		src := addrPort(c.RemoteAddr()).Addr()
+		if !s.takeSource(src) {
+			s.stats.add(resultLimit)
+			s.logf(resultLimit, "refused: too many connections of this source wait for their header", "remote",
+				c.RemoteAddr().String(), "limit", s.maxSource)
+			_ = c.Close() // after the counter
+			continue
+		}
 		select {
 		case s.pending <- struct{}{}:
 			go s.handle(c)
 		default:
+			s.freeSource(src)
 			s.stats.add(resultLimit)
 			s.logf(resultLimit, "refused: too many connections wait for their header", "remote", c.RemoteAddr().String(),
 				"limit", cap(s.pending))
 			_ = c.Close() // after the counter
 		}
 	}
+}
+
+// takeSource takes a place of the source address src; false: the source has maxSource places (S-534: one source can
+// not take all places of -max-pending).
+func (s *sidecar) takeSource(src netip.Addr) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.perSource[src] >= s.maxSource {
+		return false
+	}
+	s.perSource[src]++
+	return true
+}
+
+// freeSource gives a place of the source address src back.
+func (s *sidecar) freeSource(src netip.Addr) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.perSource[src] <= 1 {
+		delete(s.perSource, src)
+		return
+	}
+	s.perSource[src]--
 }
 
 // handle verifies the header of one connection and connects it to the backend. It frees its place in pending after
@@ -200,11 +242,15 @@ func (s *sidecar) handle(c net.Conn) {
 	_ = c.SetReadDeadline(time.Now().Add(s.headerTimeout))
 	id, err := s.v.ReadHeader(c, remote)
 	<-s.pending
+	s.freeSource(remote.Addr())
 	if err != nil {
 		// The counter and the log first, then the close: a caller that sees the close sees the counter.
 		defer c.Close()
 		r := signed.ReasonOf(err)
 		s.stats.add(string(r))
+		if r == signed.ReasonBadChain {
+			s.chainKick() // the kubelet can have a newer chain file than the last read
+		}
 		args := []any{"reason", string(r), "remote", remote.String(), "error", err.Error()}
 		var e *signed.Error
 		if errors.As(err, &e) {
@@ -296,7 +342,16 @@ func addrPort(a net.Addr) netip.AddrPort {
 	return netip.AddrPort{}
 }
 
-// watchChain reads the chain file each chainInterval and gives a changed chain to the verifier.
+// chainKick asks watchChain to read the chain file now (S-521: after a bad-chain).
+func (s *sidecar) chainKick() {
+	select {
+	case s.recheck <- struct{}{}:
+	default:
+	}
+}
+
+// watchChain reads the chain file each chainInterval, and after a bad-chain at most once in chainRecheck, and gives a
+// changed chain to the verifier.
 func (s *sidecar) watchChain(ctx context.Context) {
 	t := time.NewTicker(s.chainInterval)
 	defer t.Stop()
@@ -306,6 +361,16 @@ func (s *sidecar) watchChain(ctx context.Context) {
 			return
 		case <-t.C:
 			s.reloadChain()
+		case <-s.recheck:
+			s.mu.Lock()
+			due := time.Since(s.chainAt) >= chainRecheck
+			if due {
+				s.chainAt = time.Now()
+			}
+			s.mu.Unlock()
+			if due {
+				s.reloadChain()
+			}
 		}
 	}
 }
@@ -319,6 +384,7 @@ func (s *sidecar) reloadChain() {
 		return
 	}
 	s.mu.Lock()
+	s.chainReads++
 	same := bytes.Equal(b, s.lastChain)
 	s.lastChain = b
 	s.mu.Unlock()
@@ -430,12 +496,12 @@ func runSidecar(args []string, stderr io.Writer) int {
 	backend := fs.String("backend", "", "the unix socket of the backend: unix:<absolute `path`>")
 	backendUID := fs.Int("backend-uid", -1, "the `uid` of the backend: the sidecar writes only to a listener of this uid")
 	network := fs.String("network", "",
-		"the network `fingerprint` (64 hex digits; the key network of the ConfigMap magrathea-identity)")
+		"the network `fingerprint` (64 hex digits; literal in the pod template, not from a ConfigMap)")
 	service := fs.String("service", "", "the field service: `<service>.<namespace>.<cluster>`")
 	chain := fs.String("chain", "", "the chain `file` (the key chain of the ConfigMap magrathea-identity, as a volume)")
 	health := fs.String("health", "", "the `address` of the health port: /healthz and /metrics (empty: none)")
 	maxPending := fs.Int("max-pending", defaultMaxPending,
-		"the maximum `number` of connections that wait for their header")
+		"the maximum `number` of connections that wait for their header (one source address: a quarter of them)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0

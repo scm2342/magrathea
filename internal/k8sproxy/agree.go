@@ -101,7 +101,45 @@ func (p *Proxy) fetchBundle(ctx context.Context, t target) (*apiv1.ConfigBundle,
 }
 
 // manifestCheck is the time between two questions for newer manifests (S-338, as the agent: F06 of plan 30).
-const manifestCheck = 10 * time.Minute
+// manifestWake is the shortest time between two questions when the proxy knows of a newer manifest (S-521).
+const (
+	manifestCheck = 10 * time.Minute
+	manifestWake  = 10 * time.Second
+)
+
+// wakeUp starts the next check of the loop of Run at once.
+func (p *Proxy) wakeUp() {
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
+// noteManifestVersion takes latest_manifest_version of a long-poll answer: a newer version than the chain makes the
+// proxy ask for the manifests at once (S-521: after a rotation of the node keys, the statement of the old key is not
+// valid at the backends that have the new chain).
+func (p *Proxy) noteManifestVersion(v uint64) {
+	p.mu.Lock()
+	newer := p.chain != nil && v > p.chain.Current().GetVersion()
+	if newer {
+		p.manifestsWanted = true
+	}
+	p.mu.Unlock()
+	if newer {
+		p.wakeUp()
+	}
+}
+
+// manifestsDue reports whether the proxy asks for newer manifests at now; last is the time of the last question.
+func (p *Proxy) manifestsDue(now, last time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if now.Sub(last) >= manifestCheck || (p.manifestsWanted && now.Sub(last) >= manifestWake) {
+		p.manifestsWanted = false
+		return true
+	}
+	return false
+}
 
 // addManifests appends the manifests after the current version to the chain (each verified by the current one). It
 // reports whether the chain changed. A manifest that does not verify is an error; the chain keeps the verified part.
@@ -129,7 +167,7 @@ func (p *Proxy) addManifests(ms []*signv1.Signed) (bool, error) {
 }
 
 // followManifests asks the server nodes in turn for manifests newer than the current one (S-338: a removed node is
-// no longer a target or a pin, a new CA is known). A new CA bundle reloads Nebula.
+// no longer a target or a pin, a new CA is known; takeManifests).
 func (p *Proxy) followManifests(ctx context.Context) {
 	p.mu.Lock()
 	signer, chain := p.signer, p.chain
@@ -137,7 +175,6 @@ func (p *Proxy) followManifests(ctx context.Context) {
 	if chain == nil {
 		return
 	}
-	before := string(chain.CABundlePEM())
 	for _, t := range p.targets(true) {
 		cctx, cancel := context.WithTimeout(ctx, peerTimeout)
 		c := apiv1connect.NewAgentServiceClient(apiclient.New(p.allPins(), signer, t.node), t.url)
@@ -148,23 +185,40 @@ func (p *Proxy) followManifests(ctx context.Context) {
 			p.log.Info("manifests", "endpoint", t.url, "error", err)
 			continue
 		}
-		changed, err := p.addManifests(r.Msg.GetManifests())
-		if err != nil {
+		if err := p.takeManifests(r.Msg.GetManifests()); err != nil {
 			p.log.Warn("manifests of a node refused", "node", t.node, "error", err)
 			continue
 		}
-		if changed {
-			p.mu.Lock()
-			ca := string(p.chain.CABundlePEM())
-			p.checkStatement() // plan 66 §5: only a node of the newest manifest
-			p.mu.Unlock()
-			p.log.Info("new manifest", "version", chain.Current().GetVersion())
-			if ca != before {
-				if err := p.reload(); err != nil {
-					p.log.Error("reload after a new manifest", "error", err)
-				}
-			}
-		}
 		return
 	}
+}
+
+// takeManifests appends the manifests to the chain. After a change, the proxy checks its statement (plan 66 §5: only
+// a node of the newest manifest) and renews at once for a new one (S-521), and a new CA bundle reloads Nebula.
+func (p *Proxy) takeManifests(ms []*signv1.Signed) error {
+	p.mu.Lock()
+	if p.chain == nil {
+		p.mu.Unlock()
+		return errors.New("no manifest chain")
+	}
+	before := string(p.chain.CABundlePEM())
+	p.mu.Unlock()
+	changed, err := p.addManifests(ms)
+	if !changed {
+		return err
+	}
+	p.mu.Lock()
+	ca, version := string(p.chain.CABundlePEM()), p.chain.Current().GetVersion()
+	p.checkStatement()
+	if p.bundle.GetK8SIdentity() != nil && p.statementTo.IsZero() {
+		p.statementNow = true
+	}
+	p.mu.Unlock()
+	p.log.Info("new manifest", "version", version)
+	if ca != before {
+		if err := p.reload(); err != nil {
+			p.log.Error("reload after a new manifest", "error", err)
+		}
+	}
+	return err
 }

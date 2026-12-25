@@ -218,12 +218,19 @@ type Forwarder struct {
 	// Writer gives the writer of the signed header (the statement and the signing key of the proxy) for a port with
 	// Signed; nil, or a nil writer: no statement yet.
 	Writer func() *signed.Writer
+	// IdentityOn reports whether the identity of the caller is on for the ports with Signed (nil: on). Off (only the
+	// annotation of the PROXY protocol): the header has only the addresses, and no warning (S-531).
+	IdentityOn func() bool
 	// Now is the clock of the signed header (nil: time.Now).
 	Now func() time.Time
 
-	mu      sync.Mutex
-	conns   int
-	tracked map[*tracked]bool // the connections that got an identity (a unix socket or a signed header)
+	mu    sync.Mutex
+	conns int
+	// warnAt is the time of the last warning "no statement", warnLeft the connections without a line since then
+	// (S-531: at most one line in a minute).
+	warnAt   time.Time
+	warnLeft int
+	tracked  map[*tracked]bool // the connections that got an identity (a unix socket or a signed header)
 }
 
 // tracked is an open connection to a backend that got an identity: the identity that the backend got (plan 64 §6).
@@ -330,8 +337,7 @@ func (f *Forwarder) forward(c net.Conn, port Port) {
 			w = f.Writer()
 		}
 		if port.Signed && w == nil {
-			f.Log.Warn("no statement of the signing key yet: the backend gets the PROXY header without the identity",
-				"port", port.Port)
+			f.warnNoStatement(port.Port)
 			if !f.writeHeader(b, port, proxyHeader(c.RemoteAddr(), c.LocalAddr())) {
 				return
 			}
@@ -470,4 +476,27 @@ func proxyHeader(src, dst net.Addr) []byte {
 	out := append([]byte(proxySig), 0x21, fam)
 	out = binary.BigEndian.AppendUint16(out, uint16(len(addrs)))
 	return append(out, addrs...)
+}
+
+// noStatementWarn is the shortest time between two warnings "no statement" (S-531).
+const noStatementWarn = time.Minute
+
+// warnNoStatement logs that a port with Signed has no statement: only when the identity is on, and at most once in
+// noStatementWarn, with the number of the connections since the last line.
+func (f *Forwarder) warnNoStatement(port uint16) {
+	if f.IdentityOn != nil && !f.IdentityOn() {
+		return
+	}
+	now := time.Now()
+	f.mu.Lock()
+	if !f.warnAt.IsZero() && now.Sub(f.warnAt) < noStatementWarn {
+		f.warnLeft++
+		f.mu.Unlock()
+		return
+	}
+	left := f.warnLeft
+	f.warnAt, f.warnLeft = now, 0
+	f.mu.Unlock()
+	f.Log.Warn("no statement of the signing key yet: the backend gets the PROXY header without the identity",
+		"port", port, "not_logged", left)
 }
