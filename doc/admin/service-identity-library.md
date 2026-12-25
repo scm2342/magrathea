@@ -84,7 +84,7 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
    | `policy_set_network` | the pinned network fingerprint (64 hex digits), necessary |
    | `policy_set_service` | the field `service`, necessary: the name of the service of a device, or `<service>.<namespace>.<cluster>` |
    | `policy_set_chain` | the content of the chain file, necessary in the mode TCP |
-   | `policy_add_prefix` | a permitted source prefix behind a NAT (optional) |
+   | `policy_add_prefix` | a permitted source prefix behind a NAT (optional; with a prefix, a header is valid once at each replica, refer to [The checks of the reader](service-identity.md#the-checks-of-the-reader)) |
    | `policy_set_test_anchor` | `1`: accept the test network of `magrathea-serviceid testheader` (only for tests) |
 
    All function names start with `magrathea_serviceid_`. In Kubernetes, only the chain comes from the ConfigMap

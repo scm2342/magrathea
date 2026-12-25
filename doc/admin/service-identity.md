@@ -260,6 +260,11 @@ a reason code:
 - Without a permitted source prefix, a NAT between the proxy and the backend causes `src-mismatch`. With a prefix,
   the reader does not check the source port, and it keeps a replay cache. There is no setting that turns the check of
   the source off.
+- The replay cache is in one reader. With a prefix, a header is valid for 30 seconds at each other reader of the
+  same service (for example another replica of the backend) from each address of the prefix. Thus a compromised
+  replica, or a process that reads a header on the path, can use the header of a caller once at each other replica.
+  The reader can not bind the header to one backend behind a NAT. Keep the prefixes as small as the addresses of the
+  NAT, and use the sidecar in the pod of the backend when you can: the sidecar has no prefix.
 - An error never has a field of the value of `0xE0`.
 
 ### Go
