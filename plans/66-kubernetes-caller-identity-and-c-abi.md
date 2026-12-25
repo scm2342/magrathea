@@ -253,6 +253,39 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 - A backend without a reader of the TLV (for example nginx) gets nothing useful. The documentation says it.
 - The operator does not inject the sidecar. The documentation has a complete Deployment, and the VM test applies it
   as it is.
+- **The decisions of step (e)** (technical defaults, decided by the agent):
+  - The command is a second binary `cmd/magrathea-serviceid`, not a command of `magrathea`: the pod of a backend gets
+    only the standard library, protobuf and the packages of the signed header (the test `TestDeps` checks `go list
+    -deps`, the rule of §9), and the binary is not a frontend (no parity of plan 55). The image `magrathea-k8s` has
+    both binaries (`/bin/magrathea-serviceid`; one signed digest); the Nix package is `magrathea-serviceid`. No
+    tarball and no Linux package of its own in 0.54. The image has no SBOM; the modules of the binary are a part of
+    the modules of `magrathea`, which the SBOM and the notices cover.
+  - The ConfigMap `magrathea-identity` in the namespace of the Service has the keys `network` (the fingerprint),
+    `chain` (the chain file) and `service.<name of the Service>` (the field `service`) for each Service of the
+    namespace with the identity. The pod mounts `chain` as a volume (the kubelet changes the file; an environment
+    variable needs a restart); `network` and `service` come through `configMapKeyRef` into the environment and
+    `$(VAR)` in the arguments. Step (c2) writes the ConfigMap with these keys.
+  - The values of the pod example and of the block of `admin k8s service show` (printed for the state `active` and
+    `waits`; the test `TestK8sSidecarBlock` compares it with the documentation): the sidecar with the uid and gid
+    10001 (also the `fsGroup`), the backend with 10002, `-listen=:8443`, `-health=:8444`, the socket
+    `/run/magrathea/app/magrathea.sock`; the backend makes the folder with the group 10001 and the mode 0750. One
+    sidecar for each backend socket; the `targetPort` of the Service is 8443.
+  - A new flag `-max-pending` (default 256): a connection over the limit is closed at once. No flag for permitted
+    source prefixes: the sidecar in the pod has no NAT (§5). The connect to the backend has a time limit of 10
+    seconds. A header that does not come within 10 seconds is `bad-header`. The sidecar runs only on Linux.
+  - The chain file: a read each 10 seconds and a compare of the content (no inotify: a ConfigMap volume changes a
+    symbolic link; no new dependency).
+  - The log: at most 5 lines of one reason in a minute; the next line has `not_logged`. The counters are on
+    `/metrics` of the health port: `magrathea_serviceid_connections_total{result}` with `accepted`, each reason code,
+    `limit`, `backend-unavailable`, `backend-uid` and `chain-refused`.
+  - `pkg/serviceid.PeerUID` is the check of the peer credentials for a sender (the sidecar, and `check_peer` of §9).
+  - The probe sends four headers: the three of §7 and a statement that no server node signed (a check of the chain).
+    It uses the public test keys of `signedtest` (no secret); the signed source and destination are the addresses of
+    its connection, so that each header has only the named fault. A backend that closes the connection within
+    `-wait` (default 3 seconds; also after an answer) refused the header; the exit code is 1 when a header was
+    accepted.
+  - `testheader -out <folder>` writes `chain`, one file `NN-<name>` for each case of `signedtest.Cases` and
+    `cases.json` (the reason and the remote address of each case), for the tests of step (g).
 
 ## 7. Diagnosis and tests for the operator of a backend
 
@@ -418,7 +451,11 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
   `0xE1`; the format page. (The order: (d) before the writer of (c1).) Done: c9e2b3ee, 405cbc3f (the decisions in
   §5). Open for (c1): the proxy uses `signed.Writer`. For (c2): the signer issues `ServiceIdKey`, a new statement
   after a change of the node keys, and the chain file. For (e) and (g): `signedtest.Cases`, `serviceid.HeaderLength`.
-- [ ] (e) The sidecar, the probe and the test header (§6, §7).
+- [x] (e) The sidecar, the probe and the test header (§6, §7). Done: f438ccf9 (the decisions in §6). Open for (c2):
+  the operator writes the ConfigMap `magrathea-identity` with the keys of §6, and `doc/admin/kubernetes.md` drops the
+  item "the operator of this release does not write the ConfigMap". For (g): `serviceid.PeerUID`, the files of
+  `testheader`. For (h): the VM test applies the Deployment of `doc/admin/kubernetes.md` as it is (then the text
+  "not tested in a cluster" goes), the probe against both backends.
 - [ ] (f) The spike for Envoy Gateway (§8), then the recipe or the limit.
 - [ ] (g) The C ABI library (§9), the build and the release (§10), the examples; the musl spike; a C test with
   AddressSanitizer (a header cut at each length, NULL, `len` 0, 16 threads, the fork case, Python `ctypes`).
