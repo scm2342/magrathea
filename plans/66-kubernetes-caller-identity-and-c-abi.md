@@ -386,8 +386,10 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
   of the proxy, the operator conditions.
 - [ ] (c2) The statement `serviceid-key` (the signer, the guard, the issue log, the enrollment and the renewal), the
   chain in the ConfigMap.
-- [ ] (d) The format and the reader first: `0xE0` with `v` 2, `0xE1`, the verifier package; the fuzz target covers
-  `0xE1`; the format page. (The order: (d) before the writer of (c1).)
+- [x] (d) The format and the reader first: `0xE0` with `v` 2, `0xE1`, the verifier package; the fuzz target covers
+  `0xE1`; the format page. (The order: (d) before the writer of (c1).) Done: c9e2b3ee, 405cbc3f (the decisions in
+  §5). Open for (c1): the proxy uses `signed.Writer`. For (c2): the signer issues `ServiceIdKey`, a new statement
+  after a change of the node keys, and the chain file. For (e) and (g): `signedtest.Cases`, `serviceid.HeaderLength`.
 - [ ] (e) The sidecar, the probe and the test header (§6, §7).
 - [ ] (f) The spike for Envoy Gateway (§8), then the recipe or the limit.
 - [ ] (g) The C ABI library (§9), the build and the release (§10), the examples; the musl spike; a C test with
