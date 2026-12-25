@@ -139,6 +139,26 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
   that applied the change set (submit, approve, a document); it compares the fields before and after.
 - MCP: `list_k8s_clusters` has the field of each entry and the state of each Service; `Device.k8s_identity` is a parity
   exception (the list of the clusters has it). The TUI shows the state in the device tab (it has no Kubernetes view).
+- **The decisions of step (c1)** (technical defaults, decided by the agent):
+  - `Caller`, `IdentityTable`, `Lookup`, `SameIdentity`, `TableOf` and `CallerOf` are in `internal/overlayproxy`; the
+    runner of a service of a device keeps only the file of the tables (`internal/devservice`). The forwarder has a
+    third mode, `Port.Signed` (TCP with the signed header), with a function `Writer` (nil: the header has only the
+    addresses, and the verifier refuses it with `bad-header`). The proxy never writes `"v":1` on TCP.
+  - The proxy does not keep the rows of the table in its Secret (`state.pb` keeps only the field `service`). After a
+    start from it, it asks for the configuration with an empty hash, and each caller is `unknown` until the first
+    agreed configuration. A conflict of security and resilience (ADR-0002): a restart without a server node gives no
+    identity. The default is the secure option.
+  - `Recheck` runs after each agreed configuration, also when the reload of Nebula fails (the table only removes
+    rights).
+  - The status report of the proxy: at each start (until it succeeds, each minute) and after each renewal. The
+    annotation goes in the new field `Posture.k8s_proxy_protocol` (`v2` or empty); without it, the state is `waits:
+    annotation`. A server node records the posture of a proxy only with the gate `k8s/identity`; after the gate, a
+    proxy is not an active device of the device features and does not lack a device feature (an FSM change under
+    the same gate: an older node counts each posture).
+  - The operator condition `Identity`: `True`/`Active`, `False` with `WaitsForGate`, `WaitsForCapability`,
+    `WaitsForLimit` or `WaitsForProxyProtocol`, and `False`/`Off` only when the condition was there before. The
+    warning `IdentityWaitsForProxyProtocol` when the namespace entry permits the identity and the Service has not the
+    annotation.
 
 ## 5. The signed proof (questions 569, 573, 574)
 
@@ -231,6 +251,38 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
     this pin only with `TestAnchor`, and `TestAnchor` only with this pin.
   - An error has the reason code, the addresses and the skew, never a field of `0xE0`. It wraps
     `serviceid.ErrHeader`.
+- **The decisions of step (c2)** (technical defaults, decided by the agent):
+  - The signer makes the statement in the same `Issue` call as the certificate (`IssueRequest.serviceid`: the signing
+    key, the field `service`, the publication). A statement that the guard refuses does not refuse the certificate
+    (resilience): `IssueResponse.serviceid_refused` has the reason for the log of the server node. Only Ed25519 keys
+    (32 bytes). `NodeId` is this node in the newest manifest; the times are the ones of the certificate.
+  - The guard of the kind `k8s-proxy` (the enrollment): the entitlement of the publication has no keys (a restart
+    with new keys needs no new signature, plan 56). So the ServiceAccount token is bound to the Nebula key and the
+    signing key: the statement of the enrollment (`AttestK8s`) and the certificate use the same binding, and the
+    entitlement of the publication must have the same field `service`. The server node always sends the signing key
+    for a certificate of the kind `k8s-proxy` (also before the gate). The signer and the server node of one node have
+    the same release.
+  - The guard of the kind `operational` (each `AgentService.Renew` of the device of the proxy): the entitlement of the
+    device has the Nebula key, the signing key, the field `service` and the publication.
+  - The new fields of the entitlement (`signing_pubkey`, `k8s_service`, `k8s_publication_id`) come only after the gate
+    `k8s/identity`: the content of an entitlement is part of the FSM (the comparison of the signatures). After the
+    gate, the voters sign the entitlements again; until then, a renewal gets the certificate without a statement.
+  - Without a fingerprint requirement of the entitlements (a network before ADR-0052), the guard does not check, as
+    for the certificate. A server node without a signer process (a lab, the tests) signs the statement itself.
+  - The issue log has a JSON line `serviceid-key` after the line of the certificate (the fingerprint, the number of
+    the line of the certificate, the field `service`, the publication, the signing key, the end). It has no own
+    number: the replicated issue log of S-01a has only certificates.
+  - The proxy keeps the statement with the enrollment in `state.pb`, and checks it against its chain: a node of the
+    newest manifest signed it, for its own Nebula key and signing key, before its end. Without such a statement, the
+    proxy writes the header with only the addresses, and renews early, at most each 10 minutes (also after a new
+    manifest changed the node keys).
+  - The operator writes the ConfigMap `magrathea-identity` in each namespace with a Service whose identity is `on`
+    (`active` or `waits`): the keys `network`, `chain` (the chain of `GetCluster`) and `service.<Service name>`. Each
+    such Service is an owner. It writes it only after a change (a hash, cleared at the resync), and removes it when no
+    Service of the namespace has the identity. The Helm chart permits `get`, `patch` and `update` on this name and
+    `create` on ConfigMaps (Kubernetes can not limit `create` to a name). An answer of `GetCluster` without a chain
+    (an older node) does not change the ConfigMap.
+  - Not covered: the replicas of a publication after replica 0 (plan 56 has one proxy for each publication now).
 
 ## 6. The verifying sidecar (question 569)
 
@@ -443,10 +495,13 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
   has the table) and the annotation (the reason `annotation` of `internal/server/k8sidentity.go`); the proxy reads
   `ConfigBundle.k8s_identity`; `doc/admin/kubernetes.md` then drops the item "the proxy of this release does not
   report the capability".
-- [ ] (c1) The table in `internal/overlayproxy`, the third mode of the forwarder, the status report and the capability
-  of the proxy, the operator conditions.
-- [ ] (c2) The statement `serviceid-key` (the signer, the guard, the issue log, the enrollment and the renewal), the
-  chain in the ConfigMap.
+- [x] (c1) The table in `internal/overlayproxy`, the third mode of the forwarder, the status report and the capability
+  of the proxy, the operator conditions. Done: 081f31a8, 04150c79, 1d664aff (the decisions in §4).
+- [x] (c2) The statement `serviceid-key` (the signer, the guard, the issue log, the enrollment and the renewal), the
+  chain in the ConfigMap. Done: 37d7dcaf (the decisions in §5). Open for (h): the VM test with the guarded signer
+  (the enrollment and a renewal give a statement that the sidecar accepts; a rotation of a node key, then the early
+  renewal), the upgrade test (a proxy before the gate: the certificate without a statement), the rows of plan 39 (the
+  binding of the token to the signing key, the `create` right on ConfigMaps).
 - [x] (d) The format and the reader first: `0xE0` with `v` 2, `0xE1`, the verifier package; the fuzz target covers
   `0xE1`; the format page. (The order: (d) before the writer of (c1).) Done: c9e2b3ee, 405cbc3f (the decisions in
   §5). Open for (c1): the proxy uses `signed.Writer`. For (c2): the signer issues `ServiceIdKey`, a new statement
