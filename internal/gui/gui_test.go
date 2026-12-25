@@ -595,7 +595,7 @@ func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
 	hosts[1].HostFirewall = f.phoneFirewall
 	hosts[1].RouteOverlaps = f.phoneOverlaps
 	if f.idleService {
-		hosts = append(hosts, &apiv1.Device{Id: "dev_srv", Name: "srv-1", Owner: "profile:servers",
+		hosts = append(hosts, &apiv1.Device{Id: "dev_srv", Name: "srv-1", Owner: "profile:prf_servers",
 			State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, IdleReason: "idle: no renewal for longer than 7 days; an admin must " +
 				"confirm this device", IdleLimitMs: 7 * 24 * 3600_000, IdleLayer: "profile", OwnIdleMs: -1, OwnConfirmMs: -1})
 	}

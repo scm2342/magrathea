@@ -120,7 +120,7 @@ func (g gallery) Hosts(ctx context.Context) ([]*apiv1.Device, error) {
 	for i, n := range []string{"build-runner-arm64-hetzner-falkenstein-07", "nas", "printer-office-2nd-floor", "tv",
 		"desktop-bob", "tablet-carol", "gw-frankfurt-01", "gw-amsterdam-02"} {
 		hosts = append(hosts, &apiv1.Device{Id: fmt.Sprintf("dev_g%d", i), Name: n, Owner: []string{"alice", "bob",
-			"carol.with.a.long.login@example.org", "profile:servers"}[i%4], State: apiv1.DeviceState_DEVICE_STATE_ACTIVE,
+			"carol.with.a.long.login@example.org", "profile:prf_servers"}[i%4], State: apiv1.DeviceState_DEVICE_STATE_ACTIVE,
 			Ip4: fmt.Sprintf("10.87.%d.%d", i, 20+i), Groups: []string{"developers", "servers", "travel", "printers-and-scanners"}[:1+i%4],
 			OperationalNotAfterMs: now.Add(time.Duration(6+i*7) * time.Hour).UnixMilli(), LastSeenMs: now.Add(-time.Duration(i) * time.Hour).UnixMilli(),
 			SeenVia: []string{"n1", "n2"}[:1+i%2], IdleReason: map[bool]string{true: multiLine}[i == 3]})
