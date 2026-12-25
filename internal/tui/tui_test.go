@@ -57,6 +57,7 @@ type fake struct {
 	propose   string              // if set: Submit returns this proposal (four-eyes)
 	stepUps   int
 	staged    int                // change sets signed before the step-up for them (question 141)
+	prepBlock chan struct{}      // Prepare waits until it is closed (plan 67 B9)
 	exit      *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
 	decided   []string           // "approve chg_A", "reject chg_A"
 	reviewed  [][]byte           // the hashes of the reviewed bodies (S-92)
@@ -167,7 +168,14 @@ func (f *fake) DecideReviewed(_ context.Context, id string, reviewed []byte, app
 	return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, Revision: 9}, nil
 }
 
-func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error) {
+func (f *fake) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error) {
+	if f.prepBlock != nil { // plan 67 B9: a slow server node
+		select {
+		case <-f.prepBlock:
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
+	}
 	if err := f.auth("prepare"); err != nil {
 		return nil, nil, err
 	}
@@ -381,7 +389,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 				out = append(out, runCmd(c)...)
 			}
 			return out
-		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stagedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
+		case refreshMsg, busyDoneMsg, loginDoneMsg, preparedMsg, submittedMsg, stagedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
 			tunnelClosedMsg, localMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg, screenOutMsg, attachMsg:
 			return []tea.Msg{msg}
 		}

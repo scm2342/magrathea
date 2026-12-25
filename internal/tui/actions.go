@@ -116,6 +116,61 @@ type submittedMsg struct {
 
 type stepUpDoneMsg struct{ err error }
 
+// busy is a long action that runs (plan 67 B9, R2): its text shows on the status line at once, the other keys wait
+// until it ends (no type-ahead into the next screen), and esc stops the wait when cancel is set.
+type busy struct {
+	id     int
+	text   string
+	cancel context.CancelFunc // nil: esc can not stop it (a change on this device that the agent finishes anyway)
+}
+
+// busyDoneMsg is the result of a long action; a stopped action has another id, and its result is dropped.
+type busyDoneMsg struct {
+	id  int
+	msg tea.Msg
+}
+
+// longAction starts the long action f with the deadline timeout. stoppable: esc stops the wait, and the TUI drops
+// the result (only for the reads and the reviews: they change nothing).
+func (m *model) longAction(text string, stoppable bool, timeout time.Duration, f func(ctx context.Context) tea.Msg) tea.Cmd {
+	m.busySeq++
+	ctx, cancel := context.WithTimeout(m.ctx, timeout)
+	m.busy = &busy{id: m.busySeq, text: text}
+	if stoppable {
+		m.busy.cancel = cancel
+	}
+	m.notice, m.errLine = "", ""
+	id := m.busySeq
+	return func() tea.Msg {
+		defer cancel()
+		return busyDoneMsg{id, f(ctx)}
+	}
+}
+
+// busyKey handles a key while a long action runs: esc stops a stoppable one; each other key is dropped.
+func (m *model) busyKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	b := m.busy
+	if k.String() != "esc" {
+		return m, nil
+	}
+	if b.cancel == nil {
+		m.notice = b.text + ": esc can not stop it."
+		return m, nil
+	}
+	b.cancel()
+	m.busy = nil
+	m.notice = "Stopped: " + b.text + "."
+	return m, nil
+}
+
+// statusText is the text of the status line while a long action runs.
+func (b *busy) statusText() string {
+	if b.cancel != nil {
+		return "… " + b.text + " · esc: stop"
+	}
+	return "… " + b.text
+}
+
 // change asks the node for the review of the operations, then shows the review screen.
 // readOnly is true when the node says that the user can not change the network from this device (release 0.27:
 // a login on a device of another user); it sets the notice with the reason. The node refuses each change anyway.
@@ -132,19 +187,17 @@ func (m *model) change(title, note string, ops ...*raftv1.Operation) tea.Cmd {
 	if m.readOnly() {
 		return nil
 	}
-	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
-	m.notice, m.errLine = "", ""
-	m.loading = true
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
+	b := m.b
+	return m.longAction(reviewWait, true, m.o.Timeout, func(ctx context.Context) tea.Msg {
 		e, p, err := b.Prepare(ctx, ops...)
 		return preparedMsg{title: title, note: note, effects: e, pending: p, err: err}
-	}
+	})
 }
 
+// reviewWait is the text while a server node makes the review of a change.
+const reviewWait = "Asking a server node for the review"
+
 func (m *model) prepared(msg preparedMsg) (tea.Model, tea.Cmd) {
-	m.loading = false
 	if msg.err != nil {
 		if m.pol != nil { // a syntax error or a rejection of the edited policy: edit again or cancel
 			m.pol.err = errText(msg.err)
@@ -690,12 +743,10 @@ func (m *model) nextExit() tea.Cmd {
 	}
 	next := choices[(slices.Index(choices, cur)+1)%len(choices)]
 	b := m.b
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
+	return m.longAction("Selecting the exit node "+next, false, 10*time.Second, func(ctx context.Context) tea.Msg {
 		_, err := b.SetExit(ctx, next)
 		return exitSetMsg{next, err}
-	}
+	})
 }
 
 // forgotMsg is the result of "Forget network" (release 0.33, plan 41 §2.2).
@@ -719,12 +770,11 @@ func (m *model) promptForget() tea.Cmd {
 // forget calls the agent (it can wait for a node and for a password dialog of polkit).
 func (m *model) forget(network string, localOnly bool) tea.Cmd {
 	b := m.b
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer cancel()
+	text := "Forgetting the network " + network + ", up to 2 minutes (polkit can ask for a password)"
+	return m.longAction(text, false, 2*time.Minute, func(ctx context.Context) tea.Msg {
 		res, err := b.Forget(ctx, network, localOnly)
 		return forgotMsg{network, res, err}
-	}
+	})
 }
 
 // forgot shows the result; when no node took the self-revocation, it asks the second question.
@@ -779,11 +829,13 @@ func (m *model) toggleConnected() tea.Cmd {
 		return nil
 	}
 	b := m.b
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		return connectedMsg{on, b.SetConnected(ctx, on)}
+	text := "Disconnecting, up to 60 s"
+	if on {
+		text = "Connecting, up to 60 s"
 	}
+	return m.longAction(text, false, 60*time.Second, func(ctx context.Context) tea.Msg {
+		return connectedMsg{on, b.SetConnected(ctx, on)}
+	})
 }
 
 // tunnelClosedMsg is the result of closing tunnels (release 0.28, plan 36).
@@ -796,12 +848,10 @@ type tunnelClosedMsg struct {
 // again, with a new choice of the path (release 0.28, plan 36 §6).
 func (m *model) closeTunnel(peer string, all bool) tea.Cmd {
 	b := m.b
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
+	return m.longAction("Closing the tunnels", false, 10*time.Second, func(ctx context.Context) tea.Msg {
 		closed, err := b.CloseTunnel(ctx, peer, all)
 		return tunnelClosedMsg{closed, err}
-	}
+	})
 }
 
 // promptTunnel asks for the peer of the tunnel to close (the key t in This device).
@@ -876,12 +926,11 @@ func (m *model) setDebug(on bool) tea.Cmd {
 		req.ForMs, what = (4 * time.Hour).Milliseconds(), "on for 4 hours, all scopes"
 	}
 	b := m.b
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_, err := b.SetLocalDebug(ctx, req)
-		return debugSetMsg{what, err}
-	}
+	return m.longAction("Turning the debug mode "+map[bool]string{true: "on", false: "off"}[on], false, 10*time.Second,
+		func(ctx context.Context) tea.Msg {
+			_, err := b.SetLocalDebug(ctx, req)
+			return debugSetMsg{what, err}
+		})
 }
 
 // debugSetMsg is the result of a change of the debug mode.

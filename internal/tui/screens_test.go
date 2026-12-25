@@ -218,7 +218,8 @@ func TestSettingsScreen(t *testing.T) {
 // characters.
 func TestS318Refusal(t *testing.T) {
 	m := loggedIn(t, adminFake(t))
-	msg, ok := m.debugQuery("evil", "state")().(screenOutMsg)
+	done, _ := m.debugQuery("evil", "state")().(busyDoneMsg) // plan 67 B9: the result of a long action
+	msg, ok := done.msg.(screenOutMsg)
 	if !ok || msg.err == nil {
 		t.Fatalf("no error: %#v", msg)
 	}

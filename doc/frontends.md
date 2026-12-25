@@ -126,6 +126,10 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
   data.
 - The status line above the keys shows the result or the error of the last action. It stays until the next action
   or `r`; a refresh does not remove it. A long text wraps on up to 6 lines. The notices of This device also wrap.
+- While an action waits for an answer (for example the review of a change, a connect or a debug query), the status
+  line shows what it waits for. The TUI ignores the other keys until the answer comes, so that a key does not go
+  into the next screen. `esc` stops the wait for a read or a review; nothing changes. A change on this device (for
+  example a disconnect) can not be stopped.
 - `?` shows the help, with the keys of the current view first. In the help, `j`/`k` scroll and `esc` closes it.
 - `:` opens [the command palette](#the-command-palette).
 - In Devices and Certificates, `s` changes the state filter: `current` (default: without the revoked devices),

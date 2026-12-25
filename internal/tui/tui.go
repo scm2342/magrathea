@@ -54,6 +54,10 @@ type model struct {
 	leaveText string
 	noAuth    bool // the server refused the session: the admin views need a login
 	loading   bool
+	// busy is the long action that runs (plan 67 B9, R2); busySeq numbers them, so that the result of a stopped one
+	// is dropped.
+	busy    *busy
+	busySeq int
 	// Plan 67 B4: fetching is true while a server refresh runs; again asks for one more after it; errLocal and
 	// errRemote are the errors of the last local and server refresh; fails counts the failed server refreshes in a
 	// row, and nextRemote is the time of the next server refresh of a tick (R4).
@@ -356,6 +360,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		darkBackground = msg.IsDark()
 		return m, nil
 	case tea.PasteMsg: // a paste is not a key: the filter gets it here, the forms below
+		if m.busy != nil {
+			return m, nil
+		}
 		if m.filterOn && m.login == nil && m.rev == nil && m.prm == nil && m.ask == nil && m.add == nil {
 			var cmd tea.Cmd
 			m.filter, cmd = m.filter.Update(msg)
@@ -432,6 +439,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.errLine, m.notice = "", "Exit node selection: "+msg.selection
 		return m, m.refresh()
+	case busyDoneMsg:
+		if m.busy == nil || m.busy.id != msg.id { // stopped with esc: drop the result
+			return m, nil
+		}
+		m.busy = nil
+		return m.update(msg.msg)
 	case submittedMsg:
 		return m.submitted(msg)
 	case stagedMsg:
@@ -459,6 +472,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
+		}
+		if m.busy != nil { // plan 67 B9: no type-ahead into the screen of the result
+			return m.busyKey(msg)
 		}
 		if m.add != nil {
 			return m.updateAdded(msg)
@@ -940,6 +956,8 @@ func (m *model) statusLines() []string {
 	var msg, tail string
 	style := lipgloss.NewStyle()
 	switch {
+	case m.busy != nil:
+		msg, style = m.busy.statusText(), stWarn
 	case m.errLine != "":
 		msg, style = "✗ error: "+m.errLine, stErr
 	case m.loadErr != "":

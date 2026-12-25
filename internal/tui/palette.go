@@ -6,6 +6,7 @@ package tui
 // (Options.Exec), with the review, the confirmation and the step-up of the CLI.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -349,11 +350,11 @@ func (m *model) formView() []string {
 func (m *model) runCommand(c Command, argv []string) tea.Cmd {
 	title := "magrathea " + strings.Join(argv, " ")
 	if c.Read && m.o.RunRead != nil {
-		run, ctx := m.o.RunRead, m.ctx
-		return func() tea.Msg {
+		run := m.o.RunRead
+		return m.longAction("Running "+title, true, m.o.Timeout, func(ctx context.Context) tea.Msg {
 			out, code := run(ctx, argv)
 			return readDoneMsg{title: title, out: out, code: code}
-		}
+		})
 	}
 	exe := m.o.Exec
 	if exe == nil {

@@ -47,12 +47,9 @@ func (m *model) addDevice() tea.Cmd {
 	if m.readOnly() {
 		return nil
 	}
-	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
-	m.notice, m.errLine, m.loading = "", "", true
+	b := m.b
 	login := m.data.who.GetLogin()
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
+	return m.longAction(reviewWait, true, m.o.Timeout, func(ctx context.Context) tea.Msg {
 		e, mode, create, err := b.PrepareAddDevice(ctx, addDeviceValid)
 		title := "Add a device: a token for one new device of " + login + ", valid 24 hours"
 		note := "The new device is active at once (mode auto)."
@@ -65,7 +62,7 @@ func (m *model) addDevice() tea.Cmd {
 			text, err := create(ctx)
 			return result{joinText: text, mode: mode}, err
 		}}
-	}
+	})
 }
 
 type invitedMsg struct {
@@ -79,13 +76,11 @@ func (m *model) invite() tea.Cmd {
 		m.notice = "The invitations need a login."
 		return nil
 	}
-	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
+	b := m.b
+	return m.longAction("Loading the invitation", true, m.o.Timeout, func(ctx context.Context) tea.Msg {
 		text, err := b.Invitation(ctx)
 		return invitedMsg{text, err}
-	}
+	})
 }
 
 func (m *model) showAdded(r result) {

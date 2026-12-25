@@ -67,3 +67,46 @@ func TestStepUpEachChangeAddDevice(t *testing.T) {
 		t.Fatalf("%d submits", f.submits)
 	}
 }
+
+// TestBusyNoTypeAhead (B9, TUI-12, R2): while the server node makes the review, the status line shows the progress
+// at once, and the keys typed in this time do not reach the review (y would apply the change).
+func TestBusyNoTypeAhead(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	keys(t, m, "2", "j")
+	f.prepBlock = make(chan struct{})
+	_, cmd := m.Update(keyMsg("R"))
+	wantScreen(t, m, "… Asking a server node for the review · esc: stop")
+	for _, k := range []string{"y", "j", "n", "y"} {
+		if _, c := m.Update(keyMsg(k)); c != nil {
+			t.Fatalf("the key %s started a command while the review loads", k)
+		}
+	}
+	close(f.prepBlock)
+	for _, msg := range runCmd(cmd) {
+		run(t, m, msg)
+	}
+	wantScreen(t, m, "Revoke device laptop", "Apply this change?")
+	if f.submits != 0 {
+		t.Fatalf("%d submits: a key typed during the wait applied the change", f.submits)
+	}
+}
+
+// TestBusyStop (B9): esc stops the wait for a review; the late result is dropped, and nothing changes.
+func TestBusyStop(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	keys(t, m, "2", "j")
+	f.prepBlock = make(chan struct{})
+	_, cmd := m.Update(keyMsg("R"))
+	run(t, m, keyMsg("esc"))
+	wantScreen(t, m, "Stopped: Asking a server node for the review.")
+	for _, msg := range runCmd(cmd) { // the context of the stopped action ends the wait
+		run(t, m, msg)
+	}
+	dontWantScreen(t, m, "Revoke device laptop", "error")
+	keys(t, m, "j") // the keys work again
+	if m.busy != nil || m.rev != nil {
+		t.Fatalf("busy %v, review %v", m.busy, m.rev)
+	}
+}

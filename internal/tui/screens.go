@@ -338,10 +338,8 @@ func (m *model) screenKey(key string) (tea.Cmd, bool) {
 // monitorRecords loads the recent logs (level warn and higher) or traces of all server nodes, the newest first.
 func (m *model) monitorRecords(logs bool) tea.Cmd {
 	nodes := slices.Clone(m.data.top)
-	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
+	b, timeout := m.b, m.o.Timeout
+	return m.longAction("Loading the "+map[bool]string{true: "logs", false: "traces"}[logs]+" of the server nodes", true, timeout, func(ctx context.Context) tea.Msg {
 		type rec struct {
 			ms   int64
 			line string
@@ -403,7 +401,7 @@ func (m *model) monitorRecords(logs bool) tea.Cmd {
 			lines = append(lines, "No records.")
 		}
 		return screenOutMsg{title: title, lines: lines}
-	}
+	})
 }
 
 // promptDebugQuery asks for the scope of a query of the selected debug session (the role debugger).
@@ -444,10 +442,8 @@ func (m *model) debugQuery(device, v string) tea.Cmd {
 			level = f[1]
 		}
 	}
-	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(ctx, debugWait+timeout)
-		defer cancel()
+	b, timeout := m.b, m.o.Timeout
+	return m.longAction("Waiting for the answer of "+device+", up to 60 s", true, debugWait+timeout, func(ctx context.Context) tea.Msg {
 		ans, err := b.DebugQuery(ctx, device, scope, level, "", debugWait)
 		if err != nil {
 			return screenOutMsg{err: fmt.Errorf("debug query: %w", err)}
@@ -463,7 +459,7 @@ func (m *model) debugQuery(device, v string) tea.Cmd {
 		lines = append(lines, strings.Split(textsafe.CleanLines(string(ans.GetData())), "\n")...)
 		return screenOutMsg{title: fmt.Sprintf("%s of %s at %s", scope, device,
 			time.UnixMilli(ans.GetTimeMs()).Local().Format(time.DateTime)), lines: lines}
-	}
+	})
 }
 
 // documentStatus shows who accepted the selected document of the network and who waits.
@@ -479,10 +475,8 @@ func (m *model) documentStatus() tea.Cmd {
 		return nil
 	}
 	id := sm.GetDocument().GetId()
-	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
+	b, timeout := m.b, m.o.Timeout
+	return m.longAction("Loading the records of document "+id, true, timeout, func(ctx context.Context) tea.Msg {
 		st, err := b.DocumentStatus(ctx, id, 0)
 		if err != nil {
 			return screenOutMsg{err: fmt.Errorf("document %s: %w", id, err)}
@@ -518,7 +512,7 @@ func (m *model) documentStatus() tea.Cmd {
 			lines[i] = textsafe.Clean(lines[i])
 		}
 		return screenOutMsg{title: "Document " + textsafe.Clean(d.GetTitle()), lines: lines}
-	}
+	})
 }
 
 // acceptDocument runs magrathea consent accept for the selected document in the terminal: the CLI shows the text,
@@ -580,10 +574,8 @@ func (m *model) attachments(save bool) tea.Cmd {
 	if id == "" {
 		return nil
 	}
-	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
+	b, timeout := m.b, m.o.Timeout
+	return m.longAction("Checking the attachments", true, timeout, func(ctx context.Context) tea.Msg {
 		d, err := b.Document(ctx, id, nil)
 		if err != nil {
 			return attachMsg{err: fmt.Errorf("document %s: %w", id, err)}
@@ -594,7 +586,7 @@ func (m *model) attachments(save bool) tea.Cmd {
 			out.checks, out.errs = append(out.checks, a), append(out.errs, err)
 		}
 		return out
-	}
+	})
 }
 
 // attachDone shows the checked attachments, or starts the save: the number of the attachment (when the document has
@@ -694,20 +686,18 @@ func (m *model) promptPlan() tea.Cmd {
 }
 
 func (m *model) planFile(path string) tea.Cmd {
-	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
-	return func() tea.Msg {
+	b, timeout := m.b, m.o.Timeout
+	return m.longAction("Asking a server node for the plan of "+path, true, timeout, func(ctx context.Context) tea.Msg {
 		doc, err := os.ReadFile(path) // #nosec G304: a file of the user
 		if err != nil {
 			return screenOutMsg{err: err}
 		}
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
 		r, err := b.PlanDocument(ctx, doc)
 		if err != nil {
 			return screenOutMsg{err: fmt.Errorf("plan: %w", err)}
 		}
 		return screenOutMsg{title: "The plan of " + path, lines: planLines(r)}
-	}
+	})
 }
 
 // planLines are the lines of a plan, as magrathea config plan writes them.
