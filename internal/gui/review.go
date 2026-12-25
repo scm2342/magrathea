@@ -22,6 +22,17 @@ const addDeviceValid = 24 * time.Hour
 // reviewLife is the time that a prepared review waits for the confirmation.
 const reviewLife = 15 * time.Minute
 
+// reviewExpired is the error after the end of reviewLife: the page of the action is the next step (GUI-19).
+const reviewExpired = "The review is no longer valid (15 minutes); nothing changed. Start the action again."
+
+// reviewBack is the page of the action of a review: back if it is set, else the page of this device.
+func reviewBack(back string) string {
+	if back == "" {
+		return "/device"
+	}
+	return back
+}
+
 // review is a change after the review of the node and before the signature (plans/19, plans/29): the review page
 // shows the effects; the confirmation signs (with a step-up if the risk class needs one).
 type review struct {
@@ -142,6 +153,7 @@ type reviewPage struct {
 	ForChange       bool // the step-up is for this change set (an MCP proposal, F31)
 	PasskeyApprove  bool // the approval needs a passkey (F21)
 	Done            *doneView
+	Back            string // the page of the action: the form carries it, for the error after the end of the review
 }
 
 type doneView struct {
@@ -192,7 +204,7 @@ func (s *Server) addDevicePost(w http.ResponseWriter, r *http.Request) {
 func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 	rv := s.getReview(r.PathValue("id"))
 	if rv == nil {
-		fail(w, r, "/device", "The review is no longer valid; nothing changed.")
+		fail(w, r, safeNext(r.URL.Query().Get("back")), reviewExpired)
 		return
 	}
 	d := s.base(r, "review", rv.title)
@@ -207,14 +219,11 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who, rv.author)}
 	p.Lines, p.Warnings = reviewLines(rv.effects)
 	p.Warnings = append(p.Warnings, rv.warnings...)
-	p.Ops, p.Plan = rv.ops, rv.plan
+	p.Ops, p.Plan, p.Back = rv.ops, rv.plan, reviewBack(rv.back)
 	p.Verb, p.Danger = verbOf(rv.title)
 	if done := s.doneOf(rv); done != nil {
-		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote, Back: rv.back,
-			Files: slices.Clone(done.files)}
-		if dv.Back == "" {
-			dv.Back = "/device"
-		}
+		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote,
+			Back: reviewBack(rv.back), Files: slices.Clone(done.files)}
 		if dv.JoinText != "" {
 			svg, err := qrSVG(dv.JoinText)
 			if err != nil {
@@ -241,12 +250,12 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 	rv := s.getReview(r.PathValue("id"))
 	if rv == nil || s.doneOf(rv) != nil {
-		fail(w, r, "/device", "The review is no longer valid; nothing changed.")
+		fail(w, r, safeNext(r.PostFormValue("back")), reviewExpired)
 		return
 	}
 	if r.PostFormValue("action") != "apply" {
 		s.dropReview(rv.id)
-		fail(w, r, rv.back, "Cancelled; nothing changed.")
+		inform(w, r, reviewBack(rv.back), "Cancelled; nothing changed.")
 		return
 	}
 	var res result

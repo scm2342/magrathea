@@ -31,6 +31,7 @@
 <p class="small dim">Read the effects and the warnings first. The server checks the change again.</p>
 {{if .Note}}<p class="warn">{{.Note}}</p>{{end}}
 <form method="post" action="{{base}}/review/{{.ID}}" class="form">
+  <input type="hidden" name="back" value="{{.Back}}">
   {{if and inapp (or .PasskeyApprove (and .StepUp .PasskeyOnly))}}
   <p class="warn">This change needs a passkey: approve it in the web GUI on a computer.</p>
   {{else if .PasskeyApprove}}

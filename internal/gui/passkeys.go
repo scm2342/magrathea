@@ -318,7 +318,7 @@ func (s *Server) donePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) beginApproval(w http.ResponseWriter, r *http.Request, reviewID string) {
 	rv := s.getReview(reviewID)
 	if rv == nil || !rv.passkeyApprove || rv.passkeyBegin == nil {
-		jsonError(w, http.StatusConflict, "The review is no longer valid; nothing changed.")
+		jsonError(w, http.StatusConflict, reviewExpired)
 		return
 	}
 	var challenge []byte
@@ -343,7 +343,7 @@ func (s *Server) beginApproval(w http.ResponseWriter, r *http.Request, reviewID 
 func (s *Server) finishApproval(w http.ResponseWriter, c *ceremony, response json.RawMessage, next string) {
 	rv := s.getReview(c.review)
 	if rv == nil {
-		jsonError(w, http.StatusConflict, "The review is no longer valid; nothing changed.")
+		jsonError(w, http.StatusConflict, reviewExpired)
 		return
 	}
 	var resp struct {

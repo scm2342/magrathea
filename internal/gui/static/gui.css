@@ -97,9 +97,10 @@ main:focus { outline: none; }
 }
 
 /* ---- Messages: the text says the kind; the color helps. */
-:not(tr):is(.notice, .error, .warn, .ok) { padding: var(--s3) var(--s4); border-radius: 8px; border-left: 4px solid; margin: 0 0 var(--s3);
+:not(tr):is(.notice, .info, .error, .warn, .ok) { padding: var(--s3) var(--s4); border-radius: 8px; border-left: 4px solid; margin: 0 0 var(--s3);
   overflow-wrap: anywhere; }
 :not(tr):is(.notice, .ok) { background: var(--ok-bg); color: var(--ok); }
+:not(tr).info { background: var(--surface-2); color: var(--fg); border-left-color: var(--line-strong); }
 :not(tr).error { background: var(--err-bg); color: var(--err); white-space: pre-line; }
 :not(tr).warn { background: var(--warn-bg); color: var(--warn); }
 strong.warn { display: inline; padding: 0 var(--s1); border-left: 0; }

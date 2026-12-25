@@ -156,6 +156,7 @@ type pageData struct {
 	Badge    string     // pending devices, proposals that wait for this user
 	Nav      []navGroup // the left navigation: the tabs in groups (design option B)
 	Notice   string
+	Info     string // a neutral notice: nothing changed, and that is no error (a cancelled review, GUI-19)
 	Error    string
 	Warn     string // a warning after a redirect: the change needs a step outside the GUI
 	Managed  string // the object types of the page are managed by a file (plan 43 §9)
@@ -331,7 +332,7 @@ func (s *Server) keepWho(who *apiv1.WhoAmIResponse) {
 // base fills the header: the identity, the session and the tabs.
 func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	q := r.URL.Query()
-	d := &pageData{Title: title, Tab: tab, Notice: q.Get("notice"), Error: q.Get("error"), Warn: q.Get("warn"),
+	d := &pageData{Title: title, Tab: tab, Notice: q.Get("notice"), Info: q.Get("info"), Error: q.Get("error"), Warn: q.Get("warn"),
 		Cmd: q.Get("cmd")}
 	who, stale, err := s.whoAmI(r, tab == "device")
 	if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -420,6 +421,11 @@ func redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
 		path = withQuery(path, "notice="+urlQuery(notice))
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+// inform goes back to a page with a neutral notice (nothing changed, and that is no error: a cancel, GUI-19).
+func inform(w http.ResponseWriter, r *http.Request, path, msg string) {
+	http.Redirect(w, r, withQuery(path, "info="+urlQuery(msg)), http.StatusSeeOther)
 }
 
 // fail goes back to a page with an error: a refused form or an error of the node (the gallery review: a failure
