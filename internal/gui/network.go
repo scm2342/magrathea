@@ -457,7 +457,7 @@ func (s *Server) dnsAdd(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.change(w, r, back, fmt.Sprintf("DNS record %s %s %s", name, typ, value), "",
+	s.change(w, r, back, fmt.Sprintf("Add the DNS record %s %s %s (TTL %d s)", name, typ, value, ttl), "",
 		admin.Op(&raftv1.PutDNSRecord{Id: id, Name: name, Type: typ, Value: value, TtlS: uint32(ttl)}))
 }
 
@@ -490,7 +490,8 @@ func (s *Server) dnsRemove(w http.ResponseWriter, r *http.Request) {
 func profileRows(l *lists, v *listView) {
 	v.Columns, v.Empty = []string{"Profile", "Outage budget", "Bootstrap lifetime", "Mode", "Groups"}, "No profiles."
 	v.Intro = "A profile is the template of devices without a user (servers): their outage budget, mode and groups. " +
-		"A join token is for one or more new devices of a profile or a user."
+		"A join token is for one or more new devices of a profile or a user. The page does not list the join tokens " +
+		"(the server nodes keep only their hashes): make one below, or show one whose value is on this device."
 	v.Hosts = hostNames(l.devices)
 	for _, g := range l.groups {
 		v.Groups = append(v.Groups, g.GetName())

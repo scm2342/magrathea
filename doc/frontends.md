@@ -423,8 +423,8 @@ than 25 rows, the page gets the actions of a row when you open its "Actions". Af
 or after a refused form), the list comes back with the same filter and page. Each page does the same as the CLI
 command in brackets; the linked page explains the function.
 
-- **Devices**: approve or reject a pending device with its verification code. Revoke, rename, suspend and activate
-  a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current
+- **Devices**: approve or reject a pending device with its verification code (a pending device has no "Revoke":
+  "Reject" removes it). Revoke, rename, suspend and activate a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current
   value). "Promote" an auto-restricted device. The page also has the access requests and "Confirm the OIDC device".
 - **Users** ([Users](admin/users.md)): "Add a user" (login, display name, roles; `magrathea admin user create`),
   disable, enable and remove. Under "Actions": "Set the roles" (`user roles`) and "Set the IdP account" (`user idp`).
@@ -434,11 +434,13 @@ command in brackets; the linked page explains the function.
 - **Policy**: "Edit" opens the policy in a text area, and "Review the change" shows the review. When the node
   refuses the text, the page shows the error with your text, so that you can correct it. "Without the canary phase"
   sends the change to all hosts at once (`magrathea admin policy set -now`).
-- **Certificates**: the earliest end first.
+- **Certificates**: the earliest end first. A certificate that ends in less than 24 hours is marked, with this
+  reason in the column "Remaining".
 - Devices and Certificates have a state filter. By default, they do not show the revoked devices ("Show all" shows
   them). The filter can also show only one state, or the devices that wait.
 - **Audit**: the events of a span (field "Span", for example 30d; default the last 24 hours), and the retention (the
-  current value and the form to change it).
+  current value and the form to change it). The column "Action" shows the action in words ("Alert: login failures");
+  the details show the name of the action (`alert.login_failures`), as the webhooks and the audit export use it.
 - **Changes**: the proposals.
   - "Review" shows the effects, the operations and the approvals of a proposal. "Approve" and "Reject" show the review
     page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".

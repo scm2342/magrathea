@@ -94,3 +94,42 @@ func TestNoDeviceTexts(t *testing.T) {
 		t.Errorf("the error of an unknown device ID: %s", loc)
 	}
 }
+
+// TestListTexts (R2 M1, M2, M3, M4, M6, M7, M8, L2; R3 M7): the texts and the actions of the lists.
+func TestListTexts(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session, e.f.idleService, e.f.revoked = true, true, true
+	b := e.req("GET", "/devices?open=dev_laptop", nil, nil).Body.String()
+	if strings.Contains(b, "()") || !strings.Contains(b, "Effective: idle off, confirmation off") {
+		t.Error("the effective limits of laptop have empty brackets")
+	}
+	if strings.Contains(b, "1 revoked devices") || !strings.Contains(b, "1 revoked device is not shown.") {
+		t.Error("the plural of the hidden revoked devices")
+	}
+	b = e.req("GET", "/devices?open=dev_phone", nil, nil).Body.String()
+	if strings.Contains(b, "/devices/dev_phone/revoke") || !strings.Contains(b, "/devices/dev_phone/reject") {
+		t.Error("a waiting device has Revoke next to Reject")
+	}
+	b = e.req("GET", "/devices?open=dev_srv", nil, nil).Body.String()
+	if strings.Contains(b, "-1ms") || !strings.Contains(b, "<dt>own idle</dt><dd>inherit</dd>") {
+		t.Error("the own idle limit -1 in the fields")
+	}
+	b = e.req("GET", "/devices?open=gitlab.laptop", nil, nil).Body.String()
+	if !strings.Contains(b, "Its actions are on the page") {
+		t.Error("the panel of a service identity is empty")
+	}
+	b = e.req("GET", "/certificates?open=nod_n1", nil, nil).Body.String()
+	if !strings.Contains(b, "2 h: ends in less than 24 hours") || strings.Contains(b, "<dt>groups</dt>") ||
+		!strings.Contains(b, "<dt>valid until</dt>") {
+		t.Errorf("the certificate row of n1:\n%s", b)
+	}
+	b = e.req("GET", "/audit", nil, nil).Body.String()
+	if strings.Contains(b, "<td>alert.login_failed</td>") || !strings.Contains(b, "<td>Alert: login failed</td>") {
+		t.Error("the raw action of an audit event")
+	}
+	w := e.req("POST", "/dns", url.Values{"name": {"wiki"}, "type": {"A"}, "value": {"10.87.0.9"}, "ttl": {"300"}}, nil)
+	if b := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String(); !strings.Contains(b, "Add the DNS record wiki A 10.87.0.9 (TTL 300 s)") {
+		t.Errorf("the review of a DNS record:\n%s", b)
+	}
+}

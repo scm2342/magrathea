@@ -17,12 +17,12 @@ func TestDeviceStateFilter(t *testing.T) {
 		if strings.Contains(body, "old-tablet") || !strings.Contains(body, "laptop") {
 			t.Errorf("%s: the revoked device is shown, or the active one is not", page)
 		}
-		if !strings.Contains(body, "1 revoked devices are not shown.") || !strings.Contains(body, `?state=all"`) ||
+		if !strings.Contains(body, "1 revoked device is not shown.") || !strings.Contains(body, `?state=all"`) ||
 			!strings.Contains(body, `<option selected>current</option>`) {
 			t.Errorf("%s: no note of the hidden devices, or no state filter", page)
 		}
 		body = e.req("GET", page+"?state=all", nil, nil).Body.String()
-		if !strings.Contains(body, "old-tablet") || strings.Contains(body, "are not shown") {
+		if !strings.Contains(body, "old-tablet") || strings.Contains(body, "not shown.") {
 			t.Errorf("%s?state=all: the revoked device is not shown", page)
 		}
 		body = e.req("GET", page+"?state=revoked", nil, nil).Body.String()
