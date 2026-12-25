@@ -290,6 +290,30 @@ message K8sEnrollment {
   int64 time_ms = 16; // the clock of the signer
 }
 
+// The key of the proxy of a Kubernetes Service for the identity of the caller (release 0.54, plan 66 §5, ADR-0097):
+// the signer of a node issues it with each certificate of the proxy (the enrollment and each renewal), only under the
+// guard of that certificate, and signs it with the node key (purpose "serviceid-key"). The proxy puts it, as a
+// serialized Signed, into the TLV 0xE1; a backend verifies it through the manifest chain from the network
+// fingerprint (pkg/serviceid/signed).
+message ServiceIdKey {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string node_id = 3; // the node of the signer: its node key (api_pubkey of the manifest) signs
+  string service = 4; // the device name of the proxy: <service>.<namespace>.<cluster>
+  bytes signing_pubkey = 5; // Ed25519: signs the TLV 0xE1 (purpose "serviceid")
+  bytes nebula_pubkey = 6; // X25519: the key of the certificate
+  int64 not_before_ms = 7; // the certificate
+  int64 not_after_ms = 8; // the certificate
+  string publication_id = 9;
+  int64 time_ms = 10; // the clock of the signer
+}
+
+// A manifest chain from version 1 (plan 66 §5): the file that the operator gives to the verifier of a backend (the
+// ConfigMap magrathea-identity), as base64 of this message. The network fingerprint verifies it.
+message ManifestChain {
+  repeated Signed manifests = 1;
+}
+
 // "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01): the device leaves its network. Signed by the signing
 // key of the device (purpose "device-leave"); the agent signs it only in the socket call Forget. A node accepts it
 // from any sender, also later (P-12); the state machine checks the signature against the key of the device.

@@ -79,6 +79,12 @@ const (
 	// PurposeAdminSession: "the session of an admin on device D that started at S, with the end, the scopes and the
 	// MCP flag, under the version H of the debug grant, is open at hour T" of the voters (plan 65 §5, question 561).
 	PurposeAdminSession Purpose = "admin-session"
+	// PurposeServiceIDKey: the statement ServiceIdKey of the signer of a node: the signing key of the proxy of a
+	// Kubernetes Service, for the identity of the caller (plan 66 §5).
+	PurposeServiceIDKey Purpose = "serviceid-key"
+	// PurposeServiceID: the signed bytes of the TLV 0xE1, signed by the proxy with the key of its ServiceIdKey (plan
+	// 66 §5).
+	PurposeServiceID Purpose = "serviceid"
 )
 
 // Limits against resource exhaustion by large or malformed objects.
