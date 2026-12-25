@@ -497,6 +497,8 @@ func TestLoginAndBadge(t *testing.T) {
 	// Release 0.37 (plan 44 §3.10): the backups and the notice of a target that waits.
 	wantScreen(t, m, "BACKUPS", "Automatic backups: on (interval 24h0m0s", "Target offsite (webdav https://dav.example.org/b/",
 		"NOTICE: a change waits until", "Warning: the credentials of the nodes can delete")
+	// Plan 67 B1 (TUI-01): the approval requirements of plan 50 are in Features, as in the CLI and the web GUI.
+	wantScreen(t, m, "APPROVALS", "magrathea admin approvals")
 	// Release 0.27 (plan 34, level 4): the live paths, the key 0.
 	wantScreen(t, m, "0 Paths")
 	keys(t, m, "0")

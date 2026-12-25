@@ -167,7 +167,7 @@ func (m *model) merge(s *snapshot) {
 		case "policy":
 			d.policy = s.policy
 		case "features":
-			d.feats, d.backups = s.feats, s.backups
+			d.feats, d.backups, d.approvals = s.feats, s.backups, s.approvals // plan 67 B1 (TUI-01)
 		case "paths":
 			d.paths = s.paths
 		case "approval attestation":
