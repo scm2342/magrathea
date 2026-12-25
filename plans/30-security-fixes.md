@@ -3503,8 +3503,9 @@ rotation of the node keys A-01, B-02 and E-04; the right `delete` of the operato
 the code of the high finding and of each medium finding itself. All findings are in code that only 0.54 has (not
 tagged), except S-527 (the entitlements after a rotation of the vote keys, since 0.18, fixed in a45bc774 before the
 round), S-525 (the privacy notice, since 0.52 for the services of a device) and S-536 (the reviews after a logout).
-None of them is critical or high, so all fixes go into 0.54 (§6); no patch release. The larger low findings go into
-the backlog. Decision by the agent (auto mode, SR-2026-12-25), question 589. The report stays in
+None of them is critical or high, so all fixes go into 0.54 (§6); no patch release. All low findings go into 0.54
+too (the owner: a fix that is worth its cost goes into the current release). Decision by the agent (auto mode,
+SR-2026-12-25), question 589. The report stays in
 `.cache/security-round/SR-2026-12-25/`. Info without an ID: `CountWaiting` checks the gate before the session, a
 failed line of the issue log gives a false gap, the audit event `k8s.identity` is compared outside the state machine
 (A-06); the limit of 1 MiB of a chain, the probe text, the mode UNIX of the library leaves `check_peer` to the caller
@@ -3560,10 +3561,10 @@ the C toolchain (E-06); no alert rule for the refusals of the sidecar, no runboo
   key. Fix: count only signatures that verify with the current vote key; the round signs with the current key.
   Tests: unit tests in `internal/server`.
 - [ ] S-529 (low, P-AUTHZ, A11; A-05): after the gate `k8s/identity`, each proxy gets a statement, also when no
-  namespace entry permits the identity (only the table obeys the permission). Backlog: the statement only for a
-  proxy whose Service has the identity on.
+  namespace entry permits the identity (only the table obeys the permission). Fix: the statement only for a proxy
+  whose Service has the identity on. Tests: unit test in `internal/server`.
 - [ ] S-530 (low, P-A, A1; A-04, plausible): the review of each change set and each configuration build make
-  publications × callers SQL queries. Backlog: one query.
+  publications × callers SQL queries. Fix: one query. Tests: the tests of the review and of the build.
 - [ ] S-531 (low, P-OPS, A1; B-04): each connection of a Service with only the annotation of the PROXY protocol logs a
   wrong warning "no statement", without a rate limit. Fix: no warning in that mode; a rate limit. Tests: unit test.
 - [ ] S-532 (low, P-A, A1; B-05, plausible): a renewal without a statement drops the old statement that is still
@@ -3572,7 +3573,7 @@ the C toolchain (E-06); no alert rule for the refusals of the sidecar, no runboo
   30 seconds (the replay cache is in the sidecar of one pod); plan 66 §12 says otherwise. Fix: the page and the plan
   name it. Tests: none (documentation).
 - [ ] S-534 (low, P-A, A1; B-07): the pending limit of the sidecar (256) is global: one source takes all places.
-  Backlog: a limit for each source address.
+  Fix: a limit for each source address. Tests: unit test.
 - [ ] S-535 (low, P-C, A1; C-01): with `-json`, each line of the text goes to stderr, also secrets (the recovery
   codes and the TOTP secret of `credential setup`, the WireGuard peer file, join texts). A script that logs stderr
   logs the secret. Fix: a secret goes only to the JSON result (stdout), not to stderr. Tests: unit test of a command

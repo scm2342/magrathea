@@ -114,7 +114,7 @@ The agent applies them in auto mode, and recommends them in normal mode.
 | critical | A patch release at once on the branch of each maintained version (the last minor; `release/README.md`), and on `main`. The fix may break compatibility (with a gate and a documented order of the update). |
 | high | A patch release on the branch of the last minor, and on `main`. If the fix needs a change of the state or of a wire format that a patch release can not make, the next minor release, marked as a security release, as soon as possible. |
 | medium | The next minor release on `main`. |
-| low | The next minor release if the fix is small and safe; else the backlog of plan 30. |
+| low | The next minor release when the benefit is worth the cost of the fix (the size alone is no reason to wait). The backlog of plan 30 only for a fix that is not worth it now or that needs a decision of the owner first; write the reason. |
 | info | No release. A remark in plan 30, or an idea in `ideas/` (ADR-0031). |
 | P-DOC (each level) | Fixed in the round on `main`; also on the patch branch when the patch release changes that statement or the statement is wrong for that version. |
 

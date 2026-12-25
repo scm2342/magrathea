@@ -2296,5 +2296,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 588. ~~The release of plan 67~~ (67 §7): **Decision (2026-12-25, the owner):** all of plan 67 in release 0.54,
      together with plan 66.
 589. ~~The releases of the findings of SR-2026-12-25~~ (30, the section of SR-2026-12-25): **Decision by the agent
-     (auto mode, SR-2026-12-25):** S-520 to S-528, S-531 to S-533 and S-535 to S-544 in release 0.54 (all in code
-     of 0.54, or medium and lower; no patch release); S-529, S-530 and S-534 in the backlog of plan 30.
+     (auto mode, SR-2026-12-25):** all findings S-520 to S-544 in release 0.54 (all in code of 0.54, or medium and
+     lower; no patch release). The owner (2026-12-25): a low finding that is worth its cost goes into the current
+     release, not into the backlog; the rule of the skill `security-round` (classification §6) says so now.
