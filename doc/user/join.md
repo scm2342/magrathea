@@ -192,7 +192,8 @@ The output shows the state:
 - `active`: the device has its certificate and is in the network.
 - `quarantined` or `pending`: the device waits for the approval of an admin. Give the admin the **verification
   code** of the output; the admin compares it before the approval. Until then, the device can reach only the API of
-  the server nodes.
+  the server nodes. While the device waits, `magrathea status` (the line `Notice:`), the page "This device" of the
+  web GUI, the TUI and the Android app show the code again.
 
 Check the device with `magrathea status` (with `up`) or `sudo magrathea status`. If the invitation is for your user
 and you have no credentials yet, set them now: [Your account](account.md).

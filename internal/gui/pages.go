@@ -31,13 +31,14 @@ import (
 type pageSet struct{ t map[string]*template.Template }
 
 var funcs = template.FuncMap{
-	"join":       strings.Join,
-	"lower":      strings.ToLower,
-	"ms":         func(v int64) string { return (time.Duration(v) * time.Millisecond).String() }, // plan 44
-	"pathText":   admin.PathText,                                                                 // plan 34
-	"int":        func(v uint32) int { return int(v) },
-	"time":       localTime,
-	"stateClass": stateClass,
+	"join":        strings.Join,
+	"lower":       strings.ToLower,
+	"ms":          func(v int64) string { return (time.Duration(v) * time.Millisecond).String() }, // plan 44
+	"pathText":    admin.PathText,                                                                 // plan 34
+	"int":         func(v uint32) int { return int(v) },
+	"time":        localTime,
+	"stateClass":  stateClass,
+	"stateNotice": labels.StateNotice, // plan 67 B11
 	// The new tunnels of this device (plan 65 step a): the newest 20, the texts of status -peers.
 	"connects": func(cs []*localv1.LocalConnect) []*localv1.LocalConnect { return cs[:min(len(cs), 20)] },
 	"connectTime": func(c *localv1.LocalConnect) string {

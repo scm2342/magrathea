@@ -498,6 +498,11 @@ message GetStatusResponse {
   // Plan 65 §4: the reads of the identified values of this device in the last 24 hours, one for each reader (no
   // names), as the server nodes told it at the last read of the grants.
   repeated LocalReportRead report_reads = 35;
+  // Plan 67 B11: the verification code of the join, while the device waits for an approval (pending, quarantined,
+  // requested) or has the restricted access; the user tells it to the admin. Empty: none.
+  string verification_code = 36;
+  // Plan 67 B11: the fingerprint of the network (hex), which an admin gives with an invitation.
+  string network_fingerprint = 37;
 }
 
 message LocalReportRead {

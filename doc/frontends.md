@@ -369,8 +369,8 @@ linked page explains the function.
   - The value of the token stays on this device. When the token needs a second approval, "Changes" shows the join
     text after the approval ([Devices](admin/devices.md#join-tokens)).
 - **Invitations** ([Devices](admin/devices.md#invitations-without-a-token)): the invitation without a token of the
-  network, as a link, a QR code and text to copy. For an IdP, "Make the invitation" makes it, with the validity
-  ("Valid for", default 365d).
+  network, as a link, a QR code and text to copy, and the fingerprint of the network to give with it. For an IdP,
+  "Make the invitation" makes it, with the validity ("Valid for", default 365d).
 - **Client settings** ([Client settings](admin/client-settings.md)): the client settings of all layers.
   - "Set a setting" has the layer, the profile, group or device, the priority of a group, the setting from the
     catalogue, the value and the override rule. Under "Actions", change or remove an entry

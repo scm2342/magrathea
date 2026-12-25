@@ -231,7 +231,7 @@ func (a *Agent) joined(r *apiv1.EnrollResponse, d *signv1.Descriptor, chain *man
 	a.state = &State{DeviceID: r.GetDeviceId(), DeviceName: name, NetworkName: d.GetNetworkName(),
 		Fingerprint: hex.EncodeToString(d.GetNetworkFingerprint()), NodeID: d.GetIssuerNodeId(), Endpoints: d.GetEndpoints(),
 		Pins: d.GetPins(), DeviceState: storedState(r.GetState()), APIPort: apiPort(d.GetEndpoints()),
-		KeysCreatedMs: a.opt.Now().UnixMilli()}
+		KeysCreatedMs: a.opt.Now().UnixMilli(), VerificationCode: r.GetVerificationCode()}
 	// ADR-0070 (P-02): the user of the socket who joined the host may switch and forget it.
 	if o := a.onboardOwner.Load(); o != nil && *o != superUserID && *o != a.own.id {
 		a.state.JoinedBy = *o

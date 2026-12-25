@@ -18,6 +18,7 @@ import (
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/hostdns"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
@@ -28,7 +29,10 @@ import (
 func (a *Agent) Status() *localv1.GetStatusResponse {
 	a.mu.RLock()
 	out := &localv1.GetStatusResponse{DeviceId: a.state.DeviceID, DeviceName: a.state.DeviceName,
-		NetworkName: a.state.NetworkName, DeviceState: a.state.DeviceState}
+		NetworkName: a.state.NetworkName, DeviceState: a.state.DeviceState, NetworkFingerprint: a.state.Fingerprint}
+	if labels.WaitsWithCode(a.state.DeviceState) { // plan 67 B11: the user tells the code to the admin later
+		out.VerificationCode = a.state.VerificationCode
+	}
 	a.mu.RUnlock()
 	// ADR-0066: the switch of the user.
 	if st, off := a.disconnected(); off {

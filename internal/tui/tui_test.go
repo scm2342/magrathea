@@ -34,6 +34,8 @@ var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 // fake is a Backend with fixed data. A call without a session returns Unauthenticated, as the server does.
 type fake struct {
+	devState  string                  // the device state of LocalStatus; "": active
+	devCode   string                  // the verification code of LocalStatus
 	dns       *localv1.LocalDNS       // the DNS of LocalStatus; nil: the mode split
 	connects  []*localv1.LocalConnect // the new tunnels of LocalStatus (plan 65 step a)
 	stepUpFor []byte                  // the change set of the last step-up (F31)
@@ -240,8 +242,12 @@ func (f *fake) Login(_ context.Context, login, password, code, recovery string) 
 }
 
 func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) {
+	state := f.devState
+	if state == "" {
+		state = "active"
+	}
 	return &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home",
-		DeviceState: "active", NebulaRunning: true,
+		DeviceState: state, VerificationCode: f.devCode, NetworkFingerprint: "00112233445566778899aabbccddeeff", NebulaRunning: true,
 		Certificates: []*localv1.LocalCertificate{{Kind: "operational", Addresses: []string{"10.87.0.2"},
 			NotAfterMs: now.Add(30 * time.Hour).UnixMilli(), InUse: true}},
 		Tunnels: []*localv1.LocalTunnel{{Name: "lighthouse", OverlayAddresses: []string{"10.87.0.1"},

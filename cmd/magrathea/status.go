@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/hint"
+	"github.com/scm2342/magrathea/internal/labels"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -118,6 +119,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			DeviceName          string `json:"device_name"`
 			NetworkName         string `json:"network_name"`
 			DeviceState         string `json:"device_state"`
+			VerificationCode    string `json:"verification_code"` // plan 67 B11
 			ManifestVersion     uint64 `json:"manifest_version"`
 			ManifestConfirmedMs int64  `json:"manifest_confirmed_ms"`
 			ManifestConfirmedV  uint64 `json:"manifest_confirmed_version"`
@@ -132,6 +134,9 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
 			st.DeviceState)
+		if n := labels.StateNotice(st.DeviceState, st.VerificationCode); n != "" { // plan 67 B11
+			fmt.Fprintf(stdout, "Notice:      %s\n", n)
+		}
 		fmt.Fprintf(stdout, "Directory:   %s\n", *dir)
 		if c := connectionLine(*dir); c != "" {
 			fmt.Fprintf(stdout, "Connection:  %s\n", c)
@@ -320,6 +325,9 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 func printSocketStatus(stdout io.Writer, st *localv1.GetStatusResponse, path string, peers bool, now time.Time) {
 	fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.GetDeviceName(), st.GetDeviceId(),
 		st.GetNetworkName(), st.GetDeviceState())
+	if n := labels.StateNotice(st.GetDeviceState(), st.GetVerificationCode()); n != "" { // plan 67 B11
+		fmt.Fprintf(stdout, "Notice:      %s\n", n)
+	}
 	fmt.Fprintf(stdout, "Agent:       the socket %s\n", path)
 	if c := devclient.ConnectionText(st); c != "" {
 		fmt.Fprintf(stdout, "Connection:  %s\n", c)

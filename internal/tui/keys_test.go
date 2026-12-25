@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -103,4 +104,30 @@ func TestEmptyStateFilter(t *testing.T) {
 		t.Fatalf("%d rows", len(m.rows()))
 	}
 	wantScreen(t, m, "No device in the state revoked (s: the next state).")
+}
+
+// TestWaitingNotice (DOCS-FLOWS-01, plan 67 B11): This device shows the notice of a waiting device with its
+// verification code.
+func TestWaitingNotice(t *testing.T) {
+	f := adminFake(t)
+	f.devState, f.devCode = "pending", "ABCD-EFGH"
+	m := loggedIn(t, f)
+	run(t, m, tea.WindowSizeMsg{Width: 200, Height: 60})
+	goTab(t, m, tabDevice)
+	wantScreen(t, m, "This device waits for the approval of your admin. Tell your admin the verification code "+
+		"ABCD-EFGH.")
+}
+
+// TestPreviewNextStep (TUI-17, plan 67 B11): the preview of a device in the filter "waiting" without the key a names
+// the next step.
+func TestPreviewNextStep(t *testing.T) {
+	m := loggedIn(t, adminFake(t))
+	oidc := &apiv1.Device{Id: "dev_9", Name: "tablet", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, OidcUnconfirmed: true}
+	req := &apiv1.Device{Id: "dev_8", Name: "phone", State: apiv1.DeviceState_DEVICE_STATE_REQUESTED}
+	if got := strings.Join(m.devicePreview(oidc)(), "\n"); !strings.Contains(got, "admin device confirm-oidc tablet") {
+		t.Errorf("OIDC preview:\n%s", got)
+	}
+	if got := strings.Join(m.devicePreview(req)(), "\n"); !strings.Contains(got, "admin access approve") {
+		t.Errorf("request preview:\n%s", got)
+	}
 }

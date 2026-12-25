@@ -373,6 +373,16 @@ func Label(kind, v string) string {
 	return labels.Value(kind, v)
 }
 
+// StateNotice returns the notice of this device in a state that is not active, with the next step and, while it
+// waits, the verification code (plan 67 B11), for a status (the JSON of Status); empty: none.
+func StateNotice(statusJSON string) string {
+	st := &localv1.GetStatusResponse{}
+	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
+		return ""
+	}
+	return labels.StateNotice(st.GetDeviceState(), st.GetVerificationCode())
+}
+
 // UpdateNotices returns the texts about the device features that this agent lacks (plans/23, question 174), one
 // for each line, for a status (the JSON of Status); empty: no update is necessary.
 func UpdateNotices(statusJSON string) string {

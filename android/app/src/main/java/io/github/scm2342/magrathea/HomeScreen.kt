@@ -103,7 +103,8 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
             s?.let { TunnelSummary(it, conn) }
         }
         s?.optString("deviceState")?.takeIf { it.isNotEmpty() && it != "active" }?.let {
-            StatusLine(Icons.Info, "State of this device: ${Mobile.label("state", it)}")
+            // Plan 67 B11: the notice with the next step and, while the device waits, the verification code.
+            StatusLine(Icons.Info, Mobile.stateNotice(s.toString()).ifEmpty { "State of this device: ${Mobile.label("state", it)}" })
         }
         model.error?.let { ErrorText(it) }
         model.switchError?.let { ErrorText(it) }

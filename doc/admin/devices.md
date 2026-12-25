@@ -69,6 +69,8 @@ the network offers them; the identity rules or an approver decide.
 - The web GUI (People, "Invitations") shows the link, the QR code and the text to copy. The invitation of an IdP is a
   signed descriptor, valid for one year by default: "Make the invitation" makes it with the validity of the field
   "Valid for", and writes an audit record. The TUI: the key `i`.
+- The page and the TUI also show the fingerprint of the network, in groups of 4. Give it with the invitation: the new
+  device shows it before it joins, and its user compares it.
 
 ## Who can join a host
 

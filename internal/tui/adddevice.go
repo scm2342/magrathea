@@ -2,12 +2,14 @@ package tui
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/onboard"
 	"github.com/scm2342/magrathea/internal/privfile"
 	"github.com/scm2342/magrathea/internal/qrtext"
 
@@ -145,6 +147,10 @@ func (m *model) addedView() string {
 			"Make the terminal larger, or use the text.", len(a.qr)+7, lipgloss.Width(a.qr[0]), m.h, m.w)))
 	}
 	out = append(out, "On the new device: sudo magrathea up '<text>', or magrathea-join with the join file (w).")
+	if fp, err := hex.DecodeString(m.data.status.GetNetworkFingerprint()); err == nil && len(fp) > 0 {
+		// Plan 67 B11 (DOCS-FLOWS-02): the new device shows the fingerprint before it joins; its user compares it.
+		out = append(out, "The fingerprint of the network (give it with the invitation): "+onboard.Fingerprint(fp))
+	}
 	switch {
 	case a.invite:
 		out = append(out, "The device of a user joins with it through the login at the IdP or an access request.")

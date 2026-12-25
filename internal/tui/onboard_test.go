@@ -108,7 +108,8 @@ func TestInvitationKey(t *testing.T) {
 	keys(t, m, f.password, "enter", f.code, "enter")
 	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 60})
 	keys(t, m, "i")
-	wantScreen(t, m, "Invitation", "not a secret", "https://join.example.org/n/home/j", "█")
+	wantScreen(t, m, "Invitation", "not a secret", "https://join.example.org/n/home/j", "█",
+		"0011 2233 4455 6677 8899 aabb ccdd eeff") // plan 67 B11 (DOCS-FLOWS-02): the fingerprint to give with it
 	keys(t, m, "esc")
 	dontWantScreen(t, m, "not a secret")
 }

@@ -5,6 +5,7 @@ package gui
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"html/template"
 	"net/http"
@@ -12,7 +13,9 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/onboard"
 )
 
 type invitation struct {
@@ -20,6 +23,13 @@ type invitation struct {
 	QR                template.HTML
 	Idp               string // an IdP whose descriptor is made only on a button (S-61)
 	Valid             string // the validity of the descriptor (invite -valid; plan 55 §6)
+}
+
+// invitationsData is the page Invitations: the invitations and the fingerprint of the network in groups of 4 (plan
+// 67 B11, DOCS-FLOWS-02), which the admin gives with an invitation; "": the agent did not answer.
+type invitationsData struct {
+	List        []invitation
+	Fingerprint string
 }
 
 // descriptorValid is the default validity of the join descriptor of an IdP (as admin invite and idp descriptor).
@@ -98,7 +108,14 @@ func (s *Server) invitations(w http.ResponseWriter, r *http.Request, made string
 		}
 		add(inv)
 	}
-	d.Page = list
+	page := invitationsData{List: list}
+	var st *localv1.GetStatusResponse
+	if s.local(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }) == nil {
+		if fp, err := hex.DecodeString(st.GetNetworkFingerprint()); err == nil && len(fp) > 0 {
+			page.Fingerprint = onboard.Fingerprint(fp)
+		}
+	}
+	d.Page = page
 	s.withBadge(r, d)
 	s.pages.renderStatus(w, r, "invitations", d, http.StatusOK)
 }

@@ -116,3 +116,38 @@ func Value(kind, v string) string {
 	}
 	return v
 }
+
+// StateNotice is the notice of this device in a state that is not active, with the next step (plan 67 B11): the same
+// text in each frontend. code is the verification code of the join (empty: unknown). "": active or unknown.
+func StateNotice(state, code string) string {
+	tell := "."
+	if code != "" {
+		tell = ". Tell " + YourAdmin + " the verification code " + code + "."
+	}
+	switch state {
+	case "pending", "quarantined":
+		return "This device waits for the approval of " + YourAdmin + tell
+	case "requested":
+		return "Your access request waits for " + YourAdmin + tell
+	case "auto-restricted", "auto_restricted":
+		return "This device has restricted access until " + YourAdmin + " approves it" + tell
+	case "suspended":
+		return "Your admin suspended this device: it has no access to the network. Ask " + YourAdmin +
+			" to activate it again."
+	case "revoked":
+		return "Your admin revoked this device. To use the network again, forget the network and join again."
+	case "lapsed":
+		return "The identity provider does not confirm your account any more: this device is off the network. Log " +
+			"in again with the identity provider, and your devices come back."
+	}
+	return ""
+}
+
+// WaitsWithCode reports whether a device in state shows its verification code (StateNotice).
+func WaitsWithCode(state string) bool {
+	switch state {
+	case "pending", "quarantined", "requested", "auto-restricted", "auto_restricted":
+		return true
+	}
+	return false
+}

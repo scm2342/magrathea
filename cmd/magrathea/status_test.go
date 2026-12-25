@@ -156,3 +156,16 @@ func TestSocketStatus(t *testing.T) {
 		}
 	}
 }
+
+// TestStatusWaitingNotice (DOCS-FLOWS-01, plan 67 B11): a waiting device shows the notice with the next step and its
+// verification code.
+func TestStatusWaitingNotice(t *testing.T) {
+	st := &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home",
+		DeviceState: "quarantined", VerificationCode: "ABCD-EFGH"}
+	var b bytes.Buffer
+	printSocketStatus(&b, st, "/run/magrathea-agent/agent.sock", false, time.Now())
+	if want := "Notice:      This device waits for the approval of your admin. Tell your admin the verification " +
+		"code ABCD-EFGH."; !strings.Contains(b.String(), want) {
+		t.Errorf("no %q in:\n%s", want, b.String())
+	}
+}

@@ -60,9 +60,11 @@ type State struct {
 	Pins            [][]byte `json:"pins"`
 	ManifestVersion uint64   `json:"manifest_version"`
 	DeviceState     string   `json:"device_state"`
-	APIPort         int      `json:"api_port"`        // port of the API on the overlay address of the node
-	KeyEpoch        uint64   `json:"key_epoch"`       // epoch of the current keys (key rotation, plans/16)
-	KeysCreatedMs   int64    `json:"keys_created_ms"` // time of the current keys
+	// VerificationCode is the code of the join (plan 67 B11): the status shows it while the device waits.
+	VerificationCode string `json:"verification_code,omitempty"`
+	APIPort          int    `json:"api_port"`        // port of the API on the overlay address of the node
+	KeyEpoch         uint64 `json:"key_epoch"`       // epoch of the current keys (key rotation, plans/16)
+	KeysCreatedMs    int64  `json:"keys_created_ms"` // time of the current keys
 	// JoinedBy is the UID of the user of the socket who joined the host (ADR-0070, P-02: that user may switch and
 	// forget); empty: root, the agent or a frontend without the socket joined it.
 	JoinedBy string `json:"joined_by,omitempty"`

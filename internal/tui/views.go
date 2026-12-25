@@ -146,6 +146,11 @@ func (m *model) deviceView() []string {
 		"  Settings:   "+map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
 			false: "as the admin set them"}[st.GetCustomSettings()],
 	)
+	if n := labels.StateNotice(st.GetDeviceState(), st.GetVerificationCode()); n != "" { // plan 67 B11
+		for _, l := range wrap(n, max(m.w-4, 20)) {
+			out = append(out, stWarn.Render("  "+l))
+		}
+	}
 	for _, l := range append(append(append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...),
 		devclient.DocumentNotices(st, m.o.Now())...), append(append(devclient.DebugNotices(st, m.o.Now()),
 		devclient.ReportReadNotices(st, m.o.Now())...), append(devclient.ServiceNotices(st),
@@ -621,7 +626,11 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 			state += " · auto-restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime) + " (a: promote)"
 		}
 		if d.GetOidcUnconfirmed() {
-			state += " · OIDC device, not confirmed: the roles of its user have no effect"
+			state += " · OIDC device, not confirmed: the roles of its user have no effect (: admin device confirm-oidc " +
+				d.GetName() + ")" // TUI-17 (plan 67 B11): the next step
+		}
+		if d.GetState() == apiv1.DeviceState_DEVICE_STATE_REQUESTED {
+			state += " · an access request (: admin access approve, or : admin access deny)"
 		}
 		out := []string{field("State", state)}
 		if d.GetOwner() != "" {

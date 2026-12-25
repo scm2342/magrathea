@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/errtext"
 )
 
@@ -74,5 +75,31 @@ func TestLoadErrorText(t *testing.T) {
 	body = html.UnescapeString(e.req("GET", "/devices", nil, nil).Body.String())
 	if !strings.Contains(body, "devices: the role admin is necessary. Your roles do not permit this: ask an owner") {
 		t.Error("no next step for a missing role")
+	}
+}
+
+// TestWaitingNotice (DOCS-FLOWS-01, plan 67 B11): the page of this device shows the notice of a waiting device with
+// its verification code.
+func TestWaitingNotice(t *testing.T) {
+	e := newEnv(t)
+	e.f.status = func(st *localv1.GetStatusResponse) { st.DeviceState, st.VerificationCode = "quarantined", "ABCD-EFGH" }
+	e.login()
+	b := e.req("GET", "/device", nil, nil).Body.String()
+	if !strings.Contains(b, "This device waits for the approval of your admin. Tell your admin the verification code "+
+		"ABCD-EFGH.") {
+		t.Errorf("device page:\n%s", b)
+	}
+}
+
+// TestInvitationsFingerprint (DOCS-FLOWS-02, plan 67 B11): the page Invitations shows the fingerprint of the network in
+// groups of 4, which the admin gives with an invitation.
+func TestInvitationsFingerprint(t *testing.T) {
+	e := newEnv(t)
+	e.f.status = func(st *localv1.GetStatusResponse) { st.NetworkFingerprint = "00112233445566778899aabbccddeeff" }
+	e.login()
+	e.f.session = true
+	b := e.req("GET", "/invitations", nil, nil).Body.String()
+	if !strings.Contains(b, "0011 2233 4455 6677 8899 aabb ccdd eeff") {
+		t.Errorf("invitations page:\n%s", b)
 	}
 }

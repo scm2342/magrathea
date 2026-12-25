@@ -97,3 +97,28 @@ func TestDocumentTypes(t *testing.T) {
 		}
 	}
 }
+
+// TestStateNotice (DOCS-FLOWS-01, plan 67 B11): each state of this device that is not active has one notice with the
+// next step; a waiting device names its verification code.
+func TestStateNotice(t *testing.T) {
+	for _, c := range []struct{ state, code, want string }{
+		{"active", "", ""},
+		{"", "", ""},
+		{"pending", "ABCD-EFGH", "This device waits for the approval of your admin. Tell your admin the verification " +
+			"code ABCD-EFGH."},
+		{"quarantined", "ABCD-EFGH", "This device waits for the approval of your admin. Tell your admin the " +
+			"verification code ABCD-EFGH."},
+		{"pending", "", "This device waits for the approval of your admin."},
+		{"requested", "ABCD-EFGH", "Your access request waits for your admin. Tell your admin the verification code " +
+			"ABCD-EFGH."},
+		{"suspended", "", "Your admin suspended this device: it has no access to the network. Ask your admin to " +
+			"activate it again."},
+		{"revoked", "", "Your admin revoked this device. To use the network again, forget the network and join again."},
+		{"lapsed", "", "The identity provider does not confirm your account any more: this device is off the " +
+			"network. Log in again with the identity provider, and your devices come back."},
+	} {
+		if got := StateNotice(c.state, c.code); got != c.want {
+			t.Errorf("StateNotice(%q, %q) = %q, want %q", c.state, c.code, got, c.want)
+		}
+	}
+}

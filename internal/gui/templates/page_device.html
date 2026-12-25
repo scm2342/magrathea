@@ -11,6 +11,7 @@
   <dt>Settings</dt><dd>{{if .CustomSettings}}custom (the advanced mode or your values){{else}}as the admin set them{{end}} (<a href="{{base}}/device/settings">show and change</a>)</dd>
   <dt>Services</dt><dd>{{if .ServicesOffered}}{{plural (int .ServicesOffered) "service" "services"}} in the network{{else}}none in the network{{end}} (<a href="{{base}}/device/services">show and change</a>)</dd>
 </dl>
+{{with stateNotice .DeviceState .VerificationCode}}<p class="notice" role="status">{{.}}</p>{{end}}
 </section>
 {{if or .DisconnectedMs .DisconnectPermitted}}
 <section class="card" aria-labelledby="h-connection">

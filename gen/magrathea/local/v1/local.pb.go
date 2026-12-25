@@ -3425,9 +3425,14 @@ type GetStatusResponse struct {
 	DebugGrantEndMs     int64 `protobuf:"varint,34,opt,name=debug_grant_end_ms,json=debugGrantEndMs,proto3" json:"debug_grant_end_ms,omitempty"`
 	// Plan 65 §4: the reads of the identified values of this device in the last 24 hours, one for each reader (no
 	// names), as the server nodes told it at the last read of the grants.
-	ReportReads   []*LocalReportRead `protobuf:"bytes,35,rep,name=report_reads,json=reportReads,proto3" json:"report_reads,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ReportReads []*LocalReportRead `protobuf:"bytes,35,rep,name=report_reads,json=reportReads,proto3" json:"report_reads,omitempty"`
+	// Plan 67 B11: the verification code of the join, while the device waits for an approval (pending, quarantined,
+	// requested) or has the restricted access; the user tells it to the admin. Empty: none.
+	VerificationCode string `protobuf:"bytes,36,opt,name=verification_code,json=verificationCode,proto3" json:"verification_code,omitempty"`
+	// Plan 67 B11: the fingerprint of the network (hex), which an admin gives with an invitation.
+	NetworkFingerprint string `protobuf:"bytes,37,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetStatusResponse) Reset() {
@@ -3703,6 +3708,20 @@ func (x *GetStatusResponse) GetReportReads() []*LocalReportRead {
 		return x.ReportReads
 	}
 	return nil
+}
+
+func (x *GetStatusResponse) GetVerificationCode() string {
+	if x != nil {
+		return x.VerificationCode
+	}
+	return ""
+}
+
+func (x *GetStatusResponse) GetNetworkFingerprint() string {
+	if x != nil {
+		return x.NetworkFingerprint
+	}
+	return ""
 }
 
 type LocalReportRead struct {
@@ -5776,7 +5795,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
 	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\x12\x1f\n" +
 	"\vserver_node\x18\a \x01(\bR\n" +
-	"serverNode\"\xe4\f\n" +
+	"serverNode\"\xc2\r\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -5816,7 +5835,9 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x17debug_admin_no_user_end\x18  \x01(\bR\x13debugAdminNoUserEnd\x12/\n" +
 	"\x14debug_admin_start_ms\x18! \x01(\x03R\x11debugAdminStartMs\x12+\n" +
 	"\x12debug_grant_end_ms\x18\" \x01(\x03R\x0fdebugGrantEndMs\x12F\n" +
-	"\freport_reads\x18# \x03(\v2#.magrathea.local.v1.LocalReportReadR\vreportReads\"D\n" +
+	"\freport_reads\x18# \x03(\v2#.magrathea.local.v1.LocalReportReadR\vreportReads\x12+\n" +
+	"\x11verification_code\x18$ \x01(\tR\x10verificationCode\x12/\n" +
+	"\x13network_fingerprint\x18% \x01(\tR\x12networkFingerprint\"D\n" +
 	"\x0fLocalReportRead\x12\x17\n" +
 	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x12\x18\n" +
 	"\aclasses\x18\x02 \x03(\tR\aclasses\"\xe9\x01\n" +
