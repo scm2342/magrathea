@@ -21,13 +21,15 @@ func (t *trayApp) runUI(ctx context.Context, actions chan tray.Action, o tray.Op
 		t.log.Warn("no tray of the desktop (GNOME: the AppIndicator extension); only the notifications operate", "error", err)
 	}
 	defer bus.Close()
-	t.syncProfile(ctx, bus)
+	feed := tray.NewStatusFeed() // TRAY-06: the profile sync uses the status of the loop
+	o.OnStatus = feed.Send
+	t.syncProfile(ctx, bus, feed)
 	return tray.Run(ctx, t, bus, actions, o)
 }
 
 // syncProfile starts the profile of NetworkManager (release 0.36, ADR-0072): the tray adds it for this user and keeps
 // it equal to the state of the agent. Without the system bus or NetworkManager, nothing happens.
-func (t *trayApp) syncProfile(ctx context.Context, bus *tray.Bus) {
+func (t *trayApp) syncProfile(ctx context.Context, bus *tray.Bus, feed *tray.StatusFeed) {
 	u, err := user.Current()
 	if err != nil {
 		return
@@ -56,7 +58,7 @@ func (t *trayApp) syncProfile(ctx context.Context, bus *tray.Bus) {
 		}}
 	go func() {
 		defer nm.Close()
-		tray.RunProfileSync(ctx, s, 5*time.Second)
+		tray.RunProfileSync(ctx, s, feed.C(), time.Minute)
 	}()
 }
 

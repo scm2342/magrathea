@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -245,4 +246,80 @@ func TestProfileDisconnectMode(t *testing.T) {
 	if strings.Join(f.nm.modes, ",") != "ignore,switch" {
 		t.Fatalf("modes %v", f.nm.modes)
 	}
+}
+
+// countNM is fakeNM for another goroutine, with the number of the calls of Profile.
+type countNM struct {
+	mu sync.Mutex
+	fakeNM
+	profiles int
+}
+
+func (c *countNM) Profile(ctx context.Context) (NMProfile, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.profiles++
+	return c.fakeNM.Profile(ctx)
+}
+
+func (c *countNM) Add(ctx context.Context, network string) (NMProfile, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fakeNM.Add(ctx, network)
+}
+
+func (c *countNM) Activate(ctx context.Context, p NMProfile) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fakeNM.Activate(ctx, p)
+}
+
+func (c *countNM) Active(ctx context.Context, p NMProfile) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fakeNM.Active(ctx, p)
+}
+
+func (c *countNM) counts() (profiles, adds, activates int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.profiles, c.adds, c.activates
+}
+
+// TestRunProfileSyncFeed (TRAY-06, plan 67 B17): the sync uses the status of the loop of the tray: no poll of the
+// agent and of all profiles each 5 seconds. An idle sync makes no calls; only an activation that waits for the settle
+// time asks the agent again.
+func TestRunProfileSyncFeed(t *testing.T) {
+	nm := &countNM{fakeNM: fakeNM{available: true}}
+	var mu sync.Mutex
+	asked := 0
+	s := &ProfileSync{NM: nm, State: filepath.Join(t.TempDir(), "nm-profile"),
+		Status: func(context.Context) (*localv1.GetStatusResponse, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked++
+			return status(true, true), nil
+		},
+		Notify: func(Notification) {}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Settle: 20 * time.Millisecond, Pause: time.Millisecond}
+	feed := NewStatusFeed()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { RunProfileSync(ctx, s, feed.C(), time.Hour); close(done) }()
+	feed.Send(status(false, true))
+	waitFor(t, "the profile", func() bool { _, adds, _ := nm.counts(); return adds == 1 })
+	time.Sleep(100 * time.Millisecond) // idle
+	if p, _, _ := nm.counts(); p != 1 {
+		t.Errorf("%d reads of the profiles without a new status", p)
+	}
+	mu.Lock()
+	if asked != 0 {
+		t.Errorf("%d polls of the agent without an activation", asked)
+	}
+	mu.Unlock()
+	// The tunnel is up (a connect by the CLI): one new status; the activation comes after the settle time.
+	feed.Send(status(true, true))
+	waitFor(t, "the activation", func() bool { _, _, a := nm.counts(); return a == 1 })
+	cancel()
+	<-done
 }

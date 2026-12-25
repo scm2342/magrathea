@@ -49,7 +49,7 @@ type ProfileSync struct {
 	NM NM
 	// State is the file of the profile state (NMStatePath).
 	State string
-	// Status gets a fresh status of the agent before an activation.
+	// Status gets a fresh status of the agent before an activation (the only call of the agent by the sync).
 	Status func(ctx context.Context) (*localv1.GetStatusResponse, error)
 	// Notify tells the user (the reason of a refused disconnect).
 	Notify func(Notification)
@@ -212,20 +212,58 @@ func (s *ProfileSync) Step(ctx context.Context, st *localv1.GetStatusResponse) {
 	s.inactiveSince = time.Time{}
 }
 
-// RunProfileSync calls Step at each interval until ctx ends.
-func RunProfileSync(ctx context.Context, s *ProfileSync, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
+// StatusFeed gives the newest status of the loop of the tray to the profile sync (TRAY-06). A send never blocks: a
+// status that the sync did not read yet is replaced by the newer one. nil: the agent did not answer.
+type StatusFeed struct {
+	c chan *localv1.GetStatusResponse
+}
+
+// NewStatusFeed makes a feed.
+func NewStatusFeed() *StatusFeed { return &StatusFeed{c: make(chan *localv1.GetStatusResponse, 1)} }
+
+// Send gives a new status (one sender: the status loop of the tray).
+func (f *StatusFeed) Send(st *localv1.GetStatusResponse) {
 	for {
-		st, err := s.Status(ctx)
-		if err != nil {
-			st = nil
+		select {
+		case f.c <- st:
+			return
+		default:
 		}
+		select {
+		case <-f.c: // an older status that nobody read
+		default:
+		}
+	}
+}
+
+// C is the channel of the statuses.
+func (f *StatusFeed) C() <-chan *localv1.GetStatusResponse { return f.c }
+
+// RunProfileSync calls Step for each new status of the loop of the tray (TRAY-06: no poll of the agent), and after
+// idle with the last status (a change in NetworkManager alone, for example a deleted profile). While an activation
+// waits for the settle time, it calls Step again after that time.
+func RunProfileSync(ctx context.Context, s *ProfileSync, statuses <-chan *localv1.GetStatusResponse, idle time.Duration) {
+	var st *localv1.GetStatusResponse
+	select { // the first status
+	case <-ctx.Done():
+		return
+	case st = <-statuses:
+	}
+	for {
 		s.Step(ctx, st)
+		wait := idle
+		if !s.inactiveSince.IsZero() {
+			next := s.inactiveSince.Add(s.Settle)
+			if p := s.lastActivate.Add(s.Pause); p.After(next) {
+				next = p
+			}
+			wait = min(idle, max(next.Sub(s.now()), 10*time.Millisecond))
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case st = <-statuses:
+		case <-time.After(wait):
 		}
 	}
 }

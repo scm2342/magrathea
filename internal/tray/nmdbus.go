@@ -27,7 +27,8 @@ var NMPluginFiles = []string{
 // NMBus is NetworkManager on the system bus, for the profile of one user.
 type NMBus struct {
 	conn *dbus.Conn
-	user string // the login name: connection.permissions "user:<name>:"
+	user string          // the login name: connection.permissions "user:<name>:"
+	last dbus.ObjectPath // the path of the profile that Profile found last (TRAY-06: read it first)
 }
 
 // NewNMBus connects to the system bus.
@@ -60,28 +61,43 @@ func (n *NMBus) Available(ctx context.Context) bool {
 
 type nmSettingsMap = map[string]map[string]dbus.Variant
 
-// Profile finds the profile of the plugin with the permissions of this user.
+// Profile finds the profile of the plugin with the permissions of this user. It reads the profile of the last call
+// first (TRAY-06): a laptop can have many saved connections.
 func (n *NMBus) Profile(ctx context.Context) (NMProfile, bool, error) {
+	if n.last != "" {
+		if p, ok := n.profileAt(ctx, n.last); ok {
+			return p, true, nil
+		}
+		n.last = ""
+	}
 	var paths []dbus.ObjectPath
 	if err := n.conn.Object(nmName, nmSettings).CallWithContext(ctx, nmName+".Settings.ListConnections", 0).Store(&paths); err != nil {
 		return NMProfile{}, false, err
 	}
 	for _, p := range paths {
-		var s nmSettingsMap
-		if err := n.conn.Object(nmName, p).CallWithContext(ctx, nmName+".Settings.Connection.GetSettings", 0).Store(&s); err != nil {
-			continue // a profile of another user, or gone
+		if prof, ok := n.profileAt(ctx, p); ok {
+			n.last = p
+			return prof, true, nil
 		}
-		if t, _ := s["vpn"]["service-type"].Value().(string); t != nmplugin.ServiceType {
-			continue
-		}
-		if perms, _ := s["connection"]["permissions"].Value().([]string); !slices.Contains(perms, n.permission()) {
-			continue
-		}
-		uuid, _ := s["connection"]["uuid"].Value().(string)
-		data, _ := s["vpn"]["data"].Value().(map[string]string)
-		return NMProfile{Path: string(p), UUID: uuid, Network: data["network"], Disconnect: data["disconnect"]}, true, nil
 	}
 	return NMProfile{}, false, nil
+}
+
+// profileAt reads the connection at the path: ok when it is a profile of the plugin for this user.
+func (n *NMBus) profileAt(ctx context.Context, p dbus.ObjectPath) (NMProfile, bool) {
+	var s nmSettingsMap
+	if err := n.conn.Object(nmName, p).CallWithContext(ctx, nmName+".Settings.Connection.GetSettings", 0).Store(&s); err != nil {
+		return NMProfile{}, false // a profile of another user, or gone
+	}
+	if t, _ := s["vpn"]["service-type"].Value().(string); t != nmplugin.ServiceType {
+		return NMProfile{}, false
+	}
+	if perms, _ := s["connection"]["permissions"].Value().([]string); !slices.Contains(perms, n.permission()) {
+		return NMProfile{}, false
+	}
+	uuid, _ := s["connection"]["uuid"].Value().(string)
+	data, _ := s["vpn"]["data"].Value().(map[string]string)
+	return NMProfile{Path: string(p), UUID: uuid, Network: data["network"], Disconnect: data["disconnect"]}, true
 }
 
 func newUUID() string {

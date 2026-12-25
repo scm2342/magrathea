@@ -54,6 +54,8 @@ type Options struct {
 	// FirstShowWait is the longest wait for the first answer of the agent before the first icon (default 10 s): a tray
 	// host reads the menu when the icon registers, and some hosts keep that first menu.
 	FirstShowWait time.Duration
+	// OnStatus gets each status of the agent (nil: no answer), for the profile of NetworkManager (TRAY-06).
+	OnStatus func(*localv1.GetStatusResponse)
 	// User gives the user of the tray as the agent sees it (nil or "": not known): "Disconnected (by you)" only for
 	// this user (TRAY-04).
 	User func() string
@@ -118,6 +120,9 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 			answered = true
 			mu.Unlock()
 			kick()
+			if o.OnStatus != nil {
+				o.OnStatus(st)
+			}
 			if err != nil || poll { // polling, or the agent does not answer: again after the interval
 				known = ""
 				select {
