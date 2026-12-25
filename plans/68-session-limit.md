@@ -452,10 +452,13 @@ The review of a change set that gives devices a short limit, or that makes a lim
 - [x] (a) ADR-0099, this plan, the questions 590 to 597, the promotion of IDEA-0064.
 - [x] (a2) A design review by Fable reviewers (security and resilience, usability, consistency with the design); the
   changes of the plan and the questions 598 to 605 for the owner (§9).
-- [ ] (b) The state and the gate: the group layer and its rules, the new minimum, the rule "not shorter than the idle
+- [x] (b) The state and the gate: the group layer and its rules, the new minimum, the rule "not shorter than the idle
   limit" goes away, the floor of the transition, the confirmation time, the risk classes, the review texts of §4.4,
   the refusal of 603 (`internal/fsm`, `internal/statemodel`); the migration with `TestReleasedMigrationsFrozen`,
-  `TestUpgradeFromLastRelease` and the schema copy; `internal/netdoc` (plan 43).
+  `TestUpgradeFromLastRelease` and the schema copy; `internal/netdoc` (plan 43). Done: cf0d107b (the gate, the group
+  layer, the floor, the risk classes, 603, the review texts, migration 90), 66062308 (the confirmation time, the first
+  login on a device), fbfb2c66 (the group limits in the network document). The decisions of the agent and the parts
+  for the next steps: §8.1.
 - [ ] (c) The server: the cap helper on all paths and the local queue, the margin in `checkIdle`, no rate token for
   the refusal, `confirmEvery`, the result of the confirmation, `max_age`, `prompt=login` and `auth_time` for the
   login and the enrollment through an IdP, the record of `auth_time` for each IdP; the check of the join token path
@@ -474,6 +477,51 @@ The review of a change set that gives devices a short limit, or that makes a lim
 - [ ] (g) A security round before the tag; the web GUI gallery; then the full check; `CHANGELOG.md`, the status of
   `README.md` and AGENTS.md, and the presentation (the lifetimes slide: "at least 1 hour for user devices"; the ADR
   list) in the status commit.
+
+### 8.1 Step (b): the decisions of the agent and the open parts
+
+The decisions (small technical defaults):
+
+- **The comparison.** Each change set (version 1 and version 2, also `Preview`) after the gate compares the limits of
+  all managed devices of the network that are not revoked before and after its operations (`statemodel.NetworkIdle`,
+  one resolution with `DeviceIdle`). Thus each path writes the floor and finds a longer limit: `SetGroupMembers`,
+  `DeleteGroup`, `RemoveUser`, the documents. A login with the identity rules and a change of SCIM compare the
+  devices of the user.
+- **The floor** is the time of the change plus the warning time, but at most the old due time: a transition never
+  makes a network access longer. A change that does not make the due time earlier keeps the floor. The floor also
+  applies to a service device whose profile value gets shorter; `confirm-idle` clears it, as a login clears it.
+- **The confirmation time** is `min(time of the login, max(time of the state, time of the seal − 10 minutes))`, as
+  S-195 does for the rollout. The time of the state alone is not sufficient: in a quiet cluster it can be hours old,
+  and the network access would start too early. The leader refuses a seal that is more than 10 minutes ahead
+  (`SealAhead`). The proto field `auth_ms` (§4.3) is step (c).
+- **`devices.login_confirmed_ms`** keeps the time of the first login of the owner on the device (§4.4). An approval
+  does not set it.
+- **A longer limit through the groups** is high also when a user comes into a group with a longer value (the
+  fail-closed pattern of §4.1), not only when a user leaves a group. The review gives one warning for each user and
+  limit ("bob leaves the confirmation limit of 8 hours of group:contractors (now: 180 days)"; "bob gets the
+  confirmation limit of 180 days of group:trusted (before: 10 hours)"). A new value of a user or a device has the risk
+  of `setIdleLimit` only.
+- **The refusal of 603** applies to the user devices that get a short limit, or a shorter short limit, in the change
+  set, from the group layer or the network. A user without devices is not affected.
+- **The review texts** give the times in UTC ("2026-12-26 16:00 UTC") and the limits as "8 hours"; the frontends
+  format them in step (e). `statemodel.Days` does not change.
+- **A document** can set the limits of a group or a profile that an earlier operation of the same document makes
+  (after the gate: an older node refuses it).
+- **The tests of the layers** are in `internal/fsm` (`statemodel.DeviceIdle` through the state of the fixture):
+  `internal/statemodel` has no test state.
+
+The open parts (with the reason):
+
+- The audit event `device.limit-longer` and the metric of a longer limit through a membership of an IdP (§4.1,
+  SEC-06): the state machine does not write audit events (the nodes write them with `RecordAuditEvents`). Step (c):
+  the node that submits `RecordIdpLogin` or `ApplyScim` compares the limits (`statemodel.NetworkIdle` of the user).
+- The warning about an IdP without `auth_time` (§4.4): the state does not have the data (`idp_proofs.auth_at_ms` is
+  the time of the login when the IdP sends no `auth_time`). Step (c) keeps it (SEC-15), then the review gets the
+  warning.
+- The number of WireGuard peers that end with the network access (§4.4) and the group layer of `PeerIdleAt`: step
+  (d) (the peers end with the network access only after it).
+- `apiv1.Group` with the two limits, the effective limit in the admin user list, MCP: step (e). No API field changed
+  in this step (`TestParity` passes).
 
 ## 9. The design review (2026-12-25)
 
