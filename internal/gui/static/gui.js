@@ -43,11 +43,29 @@ function refresh(main, flash) {
   let stop = false;
   // Plan 67 B5: the server sends the main part again only when it changed (ETag); else the page stays as it is.
   let etag = "";
+  const state = updateState();
+  let lastGood = new Date();
+  let failedSince = null;
+  state.say("Updated " + clock(lastGood));
   const tick = async () => {
     if (stop) return;
     let ok = true;
-    if (!document.hidden && !busy(main)) {
-      ok = await update();
+    if (!document.hidden) {
+      const why = busy(main);
+      if (why) {
+        state.say(why === "panel" ? "Updates paused while a panel is open" : "Updates paused while you work on the page");
+      } else {
+        ok = await update();
+        if (stop) return;
+        if (ok) {
+          lastGood = new Date();
+          failedSince = null;
+          state.say("Updated " + clock(lastGood));
+        } else {
+          failedSince = failedSince || new Date();
+          state.say("No answer since " + clock(failedSince) + "; the page shows the data of " + clock(lastGood), true);
+        }
+      }
     }
     delay = ok ? seconds * 1000 : Math.min(delay * 2, 60000);
     if (!stop) setTimeout(tick, delay);
@@ -72,7 +90,16 @@ function refresh(main, flash) {
     }
     if (r.status === 304) return true;
     if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html") && !busy(main)) {
-      main.innerHTML = await r.text();
+      // The answer is the header and the main part (GUI-13): the badge and the session in the header stay true.
+      const t = document.createElement("template");
+      t.innerHTML = await r.text();
+      const head = t.content.querySelector("header.head");
+      if (head) {
+        head.remove();
+        document.querySelector("header.head")?.replaceWith(head);
+        state.attach();
+      }
+      main.replaceChildren(t.content);
       etag = r.headers.get("ETag") || "";
       const shown = [...main.querySelectorAll(".notice, .error, .warn-box")].map((e) => e.textContent);
       for (const c of flash) {
@@ -89,6 +116,27 @@ function refresh(main, flash) {
   setTimeout(tick, delay);
 }
 
+// clock is the local time of day (hh:mm:ss).
+function clock(d) {
+  return d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false});
+}
+
+// updateState is the small status line of the updates in the header (GUI-13): "Updated 12:04:05", "Updates paused
+// …", "No answer since …". It is not a live region: a screen reader does not read it at each update.
+function updateState() {
+  const el = document.createElement("span");
+  el.className = "update-state";
+  const attach = () => document.querySelector("header.head")?.append(el);
+  attach();
+  return {
+    attach,
+    say(text, bad) {
+      el.textContent = text;
+      el.classList.toggle("bad", !!bad);
+    },
+  };
+}
+
 // markServerOpen marks the panels (details) that the page opened itself: a panel that the user opened stops the
 // updates.
 function markServerOpen(main) {
@@ -99,12 +147,14 @@ function markServerOpen(main) {
 // input after an error; do not hide errors). The focus in a control of the page; a refused form with its error
 // next to it; a panel that the user opened (in Safari a click on a summary does not move the focus); a selected text
 // (for example a device ID to copy).
+// The answer is the reason ("panel", "work") or "" (GUI-13: the status line names it).
 function busy(main) {
+  if (main.querySelector("details[open]:not([data-server-open])")) return "panel";
   const a = document.activeElement;
-  if (main.contains(a) && a !== main) return true;
-  if (main.querySelector(".near-form, details[open]:not([data-server-open])")) return true;
+  if (main.contains(a) && a !== main) return "work";
+  if (main.querySelector(".near-form")) return "work";
   const sel = window.getSelection();
-  return !!sel && !sel.isCollapsed && main.contains(sel.anchorNode);
+  return sel && !sel.isCollapsed && main.contains(sel.anchorNode) ? "work" : "";
 }
 
 // flashOfFirstLoad: copies of the notice, the error and the warning that the address of the first load gave
@@ -399,9 +449,12 @@ document.addEventListener("submit", (e) => {
   }
   e.preventDefault();
   e.stopImmediatePropagation();
+  if (f.dataset.pending) return; // GUI-09: a second click while the first one is sent
+  f.dataset.pending = "1";
   const submitter = e.submitter;
   alive().then((ok) => {
     if (!ok) {
+      delete f.dataset.pending;
       stopped(document.getElementById("main"));
       return;
     }
@@ -423,7 +476,38 @@ document.addEventListener("submit", (e) => {
   const action = f.getAttribute("action");
   const index = [...document.querySelectorAll("form")].filter((x) => x.getAttribute("action") === action).indexOf(f);
   sessionStorage.setItem(keep, JSON.stringify({page: location.pathname, index, action, values}));
+  sending(f, e.submitter);
 });
+
+// sending (GUI-09, the target R2): a form that sends shows a progress text at once, and its buttons do not send it
+// again. The buttons come back when the browser shows the page again (the back button), soon after a download (the
+// page stays), and after 30 seconds (the server gives up on a change after 20 seconds).
+function sending(f, submitter) {
+  f.dataset.pending = "1";
+  const note = document.createElement("span");
+  note.className = "progress";
+  note.setAttribute("role", "status");
+  note.textContent = " Sending …";
+  const button = submitter && submitter.form === f ? submitter : f.querySelector("button[type=submit], button:not([type])");
+  if (button) button.after(note);
+  else f.append(note);
+  let buttons = [];
+  // Later than the submit: the browser takes the value of the button first (a disabled button sends no value).
+  setTimeout(() => {
+    buttons = [...f.querySelectorAll("button, input[type=submit]")].filter((b) => !b.disabled);
+    for (const b of buttons) b.disabled = true;
+  }, 0);
+  f.setAttribute("aria-busy", "true");
+  const again = () => {
+    clearTimeout(timer);
+    for (const b of buttons) b.disabled = false;
+    note.remove();
+    f.removeAttribute("aria-busy");
+    delete f.dataset.pending;
+  };
+  const timer = setTimeout(again, f.hasAttribute("data-download") ? 3000 : 30000);
+  window.addEventListener("pageshow", again, {once: true});
+}
 
 function restoreForm() {
   const saved = sessionStorage.getItem(keep);

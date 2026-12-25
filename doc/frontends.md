@@ -229,8 +229,9 @@ The GUI has the views and the actions of the TUI.
 
 On a host that did not join yet, the GUI shows only the page "Join a network" (systemd or NixOS installation; for a
 member of `magrathea-users` or the user of the desktop session). The page asks the questions of
-[the guided way](user/join.md#the-guided-way), or it takes the upload of a join file. After the join, it opens the
-GUI of the device with a new link.
+[the guided way](user/join.md#the-guided-way), or it takes the upload of a join file. While the agent waits for the
+network, the page shows "Waiting for the network … This page updates by itself." After the join, it opens the GUI of
+the device with a new link.
 
 ### In the Android app
 
@@ -270,6 +271,9 @@ page has the link "Skip to the content" for the keyboard.
 A button that ends with "…" (for example "Save the webhook …") shows the review page first. A button without "…"
 acts at once.
 
+When you click a button, the form shows "Sending …" next to it, and its buttons stop until the answer comes. A second
+click on the button of a review does not do the change again: it shows the result of the first click.
+
 When a server node refuses an action, the page shows the message of the node and then the next step (for example
 "Do a step-up on the page Account", "Log in again" or "ask an owner"). The code of the API is at the end. The form stays
 open with your values, and the error is next to it. A page that can not load its data shows the same text, one line
@@ -284,6 +288,10 @@ changed. The pages do not update while you work on the page:
 - while a panel that you opened ("Actions", "Details" or a form) is open;
 - while a refused form shows its error;
 - while you select text.
+
+The header of a page with updates shows their state: "Updated 12:04:05", "Updates paused while a panel is open",
+"Updates paused while you work on the page", or "No answer since 12:04:10; the page shows the data of 12:04:05". An
+update also changes the header (the badge and the session).
 
 A notice, an error or a warning after an action stays on the page until you go to another page.
 

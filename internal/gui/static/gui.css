@@ -76,6 +76,10 @@ pre.policy { padding: var(--s4); }
 .chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px;
   padding: 1px 10px; font-size: var(--t-sm); color: var(--fg); }
 .chip.dim { color: var(--dim); }
+/* Plan 67 B9: the status line of the updates (GUI-13) and the progress of a form that sends (GUI-09). */
+.update-state { font-size: var(--t-sm); color: var(--dim); }
+.update-state.bad { color: var(--err); }
+.progress, .load-state { font-size: var(--t-sm); color: var(--dim); }
 .head a.badge.work { font-size: var(--t-sm); padding: 2px 10px; border: 1px solid var(--warn); }
 main { max-width: 84rem; width: 100%; padding: var(--s5) var(--s5) var(--s7); }
 main:focus { outline: none; }

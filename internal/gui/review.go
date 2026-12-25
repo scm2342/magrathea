@@ -63,6 +63,16 @@ type review struct {
 	run            func(ctx context.Context) (result, error)
 	created        time.Time
 	done           *result // after the confirmation: the result (the join text of "add device")
+	// running is the confirmation that runs or ran (GUI-09): a second POST of the review waits for it and gets its
+	// answer; the change runs one time.
+	running *runState
+}
+
+// runState is one run of the confirmation of a review. done closes when err and location are set.
+type runState struct {
+	done     chan struct{}
+	err      error  // the error of the run: the review page shows it, and the review stays for a new try
+	location string // after a success: the page of the result
 }
 
 // result is the result of a review: the notice, or the join text of "add device".
@@ -209,6 +219,17 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, safeNext(r.URL.Query().Get("back")), reviewExpired)
 		return
 	}
+	s.mu.Lock()
+	st, done := rv.running, rv.done
+	s.mu.Unlock()
+	if st != nil && done == nil {
+		select {
+		case <-st.done: // a confirmed change: its result, not the review again (GUI-09)
+			http.Redirect(w, r, st.location, http.StatusSeeOther)
+			return
+		default:
+		}
+	}
 	d := s.base(r, "review", rv.title)
 	s.renderReview(w, r, d, rv, http.StatusOK)
 }
@@ -251,7 +272,34 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 
 func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 	rv := s.getReview(r.PathValue("id"))
-	if rv == nil || s.doneOf(rv) != nil {
+	if rv == nil {
+		fail(w, r, safeNext(r.PostFormValue("back")), reviewExpired)
+		return
+	}
+	// GUI-09: one confirmation of a review runs at a time, and a confirmed review does not run again. A second POST
+	// (a double click, "Cancel" while the change runs) waits for the run and gets its answer.
+	s.mu.Lock()
+	st := rv.running
+	if st == nil && rv.done == nil && r.PostFormValue("action") == "apply" {
+		rv.running = &runState{done: make(chan struct{})}
+	}
+	s.mu.Unlock()
+	if st != nil {
+		select {
+		case <-st.done:
+		case <-r.Context().Done():
+			return
+		}
+		if st.err != nil {
+			d := s.base(r, "review", rv.title)
+			d.Error = joinErr(d.Error, errText(st.err))
+			s.renderReview(w, r, d, rv, http.StatusConflict)
+			return
+		}
+		http.Redirect(w, r, st.location, http.StatusSeeOther)
+		return
+	}
+	if s.doneOf(rv) != nil {
 		fail(w, r, safeNext(r.PostFormValue("back")), reviewExpired)
 		return
 	}
@@ -297,21 +345,30 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 		res, err = rv.run(ctx)
 		return err
 	})
+	s.mu.Lock()
+	st = rv.running
+	if err != nil {
+		st.err = err
+		rv.running = nil // a new try (for example with the right code) runs again
+	} else if res.joinText != "" || len(res.files) > 0 {
+		st.location, rv.done = "/review/"+rv.id, &res
+	} else {
+		// The review stays until the end of its life, so that a late second POST gets this answer and not "no
+		// longer valid" (GUI-09); the page of the review then goes to the result too.
+		st.location = keepFilter(r, rv.back)
+		if res.notice != "" {
+			st.location = withQuery(st.location, "notice="+urlQuery(res.notice))
+		}
+	}
+	close(st.done)
+	s.mu.Unlock()
 	if err != nil {
 		d := s.base(r, "review", rv.title)
 		d.Error = joinErr(d.Error, errText(err))
 		s.renderReview(w, r, d, rv, http.StatusConflict)
 		return
 	}
-	if res.joinText != "" || len(res.files) > 0 {
-		s.mu.Lock()
-		rv.done = &res
-		s.mu.Unlock()
-		http.Redirect(w, r, "/review/"+rv.id, http.StatusSeeOther)
-		return
-	}
-	s.dropReview(rv.id)
-	redirect(w, r, rv.back, res.notice)
+	http.Redirect(w, r, st.location, http.StatusSeeOther)
 }
 
 // joinFile gives the join text of "add device" as a file (mode of the browser download).

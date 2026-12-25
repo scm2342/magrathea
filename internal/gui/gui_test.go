@@ -95,6 +95,8 @@ type fake struct {
 	downErr       error                  // the error of Hosts and ChangeSets (plan 67 B8)
 	agreementOff  bool                   // the manifest: no agreement of a second node on the configurations
 	many          int                    // Hosts has this number of more devices (plan 67 B5: a large network)
+	submitGate    chan struct{}          // Submit waits for it (plan 67 B9: a slow change)
+	submitStarted chan struct{}          // Submit sends to it when it starts
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).
@@ -743,6 +745,10 @@ func (a fakeAsserted) Submit(ctx context.Context, pa *raftv1.PasskeyAssertion) (
 
 func (p fakePending) Submit(context.Context) (uint64, error) {
 	p.f.record("submit")
+	if p.f.submitGate != nil {
+		p.f.submitStarted <- struct{}{}
+		<-p.f.submitGate
+	}
 	if p.f.proposed {
 		return 0, &admin.ProposedError{ID: "chg_1"}
 	}

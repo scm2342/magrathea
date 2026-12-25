@@ -15,15 +15,19 @@
   {{range $i, $g := .Nav}}<div class="navgroup"><h2 class="group" id="nav-{{$i}}">{{.Name}}</h2><ul aria-labelledby="nav-{{$i}}">{{range .Tabs}}<li><a href="{{base}}{{.Path}}"{{if .Active}} aria-current="page"{{end}}>{{.Name}}</a></li>{{end}}</ul></div>
   {{end}}
 </nav>{{end}}
-<header class="head">
+{{template "head" .}}
+<main id="main" tabindex="-1"{{if and .LoggedIn .Who}}{{if .Who.ReadOnlyReason}} class="readonly"{{end}}{{end}}{{if .Refresh}} data-refresh="{{.Refresh}}"{{end}}>{{template "main" .}}</main>
+</div>
+</body>
+</html>
+{{/* The header: also in each update of the page (GUI-13), so that the badge and the session stay true. */}}
+{{define "head"}}<header class="head">
   {{if not .Nav}}<span class="brand">Magrathea</span>{{end}}
   {{with .Who}}<span class="net">Network <strong>{{.NetworkName}}</strong></span>{{end}}
   <span class="grow"></span>
   {{if .Badge}}<a class="badge work" href="{{base}}/dashboard#work">{{.Badge}}</a>{{end}}
   {{with .Who}}<span class="chip who" title="the user and the roles"><strong>{{.Login}}</strong>{{if .Roles}} {{join .Roles ", "}}{{end}}</span>{{end}}
   {{if .LoggedIn}}<span class="chip">{{.Session}}</span><span class="chip{{if eq .StepUp "no step-up"}} dim{{end}}">{{.StepUp}}</span>{{else if .Who}}<span class="chip">{{if .Who.HasCredentials}}<a href="{{base}}/login">Log in</a>{{else}}no credentials yet: <a href="{{base}}/credentials">Credentials</a>{{end}}</span>{{end}}
-</header>
-<main id="main" tabindex="-1"{{if and .LoggedIn .Who}}{{if .Who.ReadOnlyReason}} class="readonly"{{end}}{{end}}{{if .Refresh}} data-refresh="{{.Refresh}}"{{end}}>{{template "main" .}}</main>
-</div>
-</body>
-</html>
+</header>{{end}}
+{{/* An update of gui.js: the header and the main part. */}}
+{{define "update"}}{{template "head" .}}{{template "main" .}}{{end}}

@@ -95,7 +95,7 @@ client browser. This device seals the secrets to the credential key. Users: "Set
 <td>{{range .Clients}}{{.Kind}}: {{.ClientId}} ({{.Auth}}) {{end}}</td><td>{{.Coupling}}</td><td>{{.Users}}</td>
 <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
 <pre class="wrap small">{{idpText .}}</pre>
-<form method="post" action="{{base}}/advanced/idps/{{.Id}}/descriptor" class="inline"><label>Valid for (at most 3 years) <input name="valid" value="365d" size="6"></label><button type="submit">Join descriptor (a file without a token)</button></form>
+<form method="post" action="{{base}}/advanced/idps/{{.Id}}/descriptor" class="inline" data-download><label>Valid for (at most 3 years) <input name="valid" value="365d" size="6"></label><button type="submit">Join descriptor (a file without a token)</button></form>
 <form method="post" action="{{base}}/advanced/idps/{{.Id}}/remove"><button type="submit" class="danger">Remove (only without users) …</button></form>
 </div></details></td></tr>{{end}}
 </tbody></table></div>
@@ -235,7 +235,7 @@ ratchet), also when an older node joins later.</p>
   <label>The post-quantum age recipients (age1pq1…: age-keygen -pq; one per line; 1 to 8) <textarea name="recipients" rows="6">{{.Recipients}}</textarea></label>
   <button type="submit">Set the recipients …</button>
 </form>
-{{if .Recipients}}<form method="post" action="{{base}}/advanced/backup"><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>
+{{if .Recipients}}<form method="post" action="{{base}}/advanced/backup" data-download><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>
 <form method="post" action="{{base}}/advanced/backup/holder" class="panel">
   <label>The holder of a recipient key (it proves the key with a code; empty login: none) <input name="recipient" placeholder="age1pq1…"></label>
   <label>Login <input name="login"></label>

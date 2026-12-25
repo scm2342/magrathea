@@ -138,8 +138,8 @@ func (ps *pageSet) renderStatus(w http.ResponseWriter, r *http.Request, name str
 	root := "layout.html"
 	if r != nil {
 		switch r.Header.Get("X-Magrathea-Part") {
-		case "main":
-			root = "main"
+		case "main": // an update: the header and the main part (GUI-13)
+			root = "update"
 		case "panel": // the actions of one row of a list (plan 67 B5)
 			if t.Lookup("panel") != nil {
 				root = "panel"
