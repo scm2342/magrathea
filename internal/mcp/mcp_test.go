@@ -524,7 +524,7 @@ func TestProposeTools(t *testing.T) {
 	if out, isErr := call(t, cs, "propose_device_revoke", map[string]any{"device": "nas"}); !isErr || !strings.Contains(out, "no device nas") {
 		t.Errorf("revoke of an unknown device: %s", out)
 	}
-	if out, isErr := call(t, cs, "propose_dns_record_remove", map[string]any{"name": "nope"}); !isErr || !strings.Contains(out, "no such DNS record") {
+	if out, isErr := call(t, cs, "propose_dns_record_remove", map[string]any{"name": "nope"}); !isErr || !strings.Contains(out, `no DNS record "nope"`) {
 		t.Errorf("remove of an unknown record: %s", out)
 	}
 }

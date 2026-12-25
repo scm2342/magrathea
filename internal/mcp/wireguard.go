@@ -192,7 +192,7 @@ func (t *tools) peerByName(ctx context.Context, name string) (*apiv1.WireGuardPe
 	}
 	p := admin.WireGuardPeerByName(v, name)
 	if p == nil {
-		return nil, fmt.Errorf("no WireGuard peer %s", name)
+		return nil, notFound("WireGuard peer", name, "list_wireguard", "peers")
 	}
 	return p, nil
 }
@@ -204,7 +204,7 @@ func (t *tools) bridgeByName(ctx context.Context, name string) (*apiv1.WireGuard
 	}
 	b := admin.WireGuardBridgeByName(v, name)
 	if b == nil {
-		return nil, fmt.Errorf("no WireGuard bridge %s", name)
+		return nil, notFound("WireGuard bridge", name, "list_wireguard", "bridges")
 	}
 	return b, nil
 }
@@ -332,7 +332,7 @@ func (t *tools) proposeWireGuardOffer(ctx context.Context, in WireGuardOfferInpu
 			return nil, err
 		}
 		if p == nil {
-			return nil, fmt.Errorf("no profile %s", in.Profile)
+			return nil, notFound("profile", in.Profile, "list_profiles", "profiles")
 		}
 		op.TargetKind, op.TargetId = "profile", p.GetId()
 	} else {

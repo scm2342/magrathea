@@ -1206,7 +1206,7 @@ type Explanation struct {
 
 func (t *tools) explain(ctx context.Context, in ExplainInput) (Explanation, error) {
 	if in.Port < 0 || in.Port > 65535 {
-		return Explanation{}, errors.New("port: 0 to 65535")
+		return Explanation{}, fmt.Errorf("port %d: the range is 0 to 65535", in.Port)
 	}
 	r, err := t.b.Explain(ctx, in.From, in.To, in.Proto, uint32(in.Port))
 	if err != nil {
@@ -1353,7 +1353,7 @@ func (t *tools) namedNodeID(ctx context.Context, name string) (string, error) {
 			return n.GetId(), nil
 		}
 	}
-	return "", fmt.Errorf("no server node %q", name)
+	return "", notFound("server node", name, "list_server_nodes", "server nodes")
 }
 
 type NodeGroups struct {
@@ -1495,7 +1495,7 @@ func (t *tools) proposeDNSRemove(ctx context.Context, in DNSRemove) ([]*raftv1.O
 		}
 	}
 	if len(ops) == 0 {
-		return nil, errors.New("no such DNS record")
+		return nil, notFound("DNS record", in.Name, "list_dns_records", "records")
 	}
 	return ops, nil
 }
@@ -1532,7 +1532,7 @@ func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, 
 			return nil, JoinTokenProposed{}, friendly(err)
 		}
 		if p == nil {
-			return nil, JoinTokenProposed{}, fmt.Errorf("no profile %q", in.Profile)
+			return nil, JoinTokenProposed{}, notFound("profile", in.Profile, "list_profiles", "profiles")
 		}
 		tok.Kind, tok.UserId, tok.ProfileId = "profile", "", p.GetId()
 	case in.User != "":
@@ -1598,7 +1598,7 @@ func (t *tools) nodeID(ctx context.Context, name string) (string, string, error)
 			return n.GetId(), n.GetName(), nil
 		}
 	}
-	return "", "", fmt.Errorf("no server node %q", name)
+	return "", "", notFound("server node", name, "list_server_nodes", "server nodes")
 }
 
 func limit(n int) int {
@@ -2048,4 +2048,9 @@ func cleanAll(l []string) []string {
 type ReportReadSeen struct {
 	Time    string   `json:"time"`
 	Classes []string `json:"classes"`
+}
+
+// notFound is the error of an unknown object (MCP-11): the quoted name and the tool that lists the valid values.
+func notFound(what, name, list, plural string) error {
+	return fmt.Errorf("no %s %q (%s shows the %s)", what, name, list, plural)
 }

@@ -159,7 +159,7 @@ type IdleIn struct {
 func (t *tools) idleLimit(kind string) func(context.Context, IdleIn) ([]*raftv1.Operation, error) {
 	return func(ctx context.Context, in IdleIn) ([]*raftv1.Operation, error) {
 		if in.Idle == "" && in.Confirm == "" {
-			return nil, errors.New("give idle or confirm")
+			return nil, errors.New("give idle, confirm or both (a duration, off or inherit)")
 		}
 		op := &raftv1.SetIdleLimit{}
 		switch kind {
@@ -174,7 +174,7 @@ func (t *tools) idleLimit(kind string) func(context.Context, IdleIn) ([]*raftv1.
 				}
 			}
 			if op.SubjectId == "" {
-				return nil, fmt.Errorf("no user %q", in.User)
+				return nil, notFound("user", in.User, "list_users", "users")
 			}
 		case "profile":
 			p, err := t.b.Profile(ctx, in.Profile)
@@ -182,7 +182,7 @@ func (t *tools) idleLimit(kind string) func(context.Context, IdleIn) ([]*raftv1.
 				return nil, err
 			}
 			if p == nil {
-				return nil, fmt.Errorf("no profile %q", in.Profile)
+				return nil, notFound("profile", in.Profile, "list_profiles", "profiles")
 			}
 			op.SubjectId, op.IdleMs, op.ConfirmMs = p.GetId(), p.GetIdleMs(), p.GetConfirmMs()
 		default:

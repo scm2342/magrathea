@@ -126,7 +126,7 @@ func TestProposeAreaA(t *testing.T) {
 		want string
 	}{
 		{"propose_user_create", map[string]any{"user": "eve", "roles": []string{"owner"}}, ""},
-		{"propose_device_idle", map[string]any{"device": "db"}, "idle or confirm"},
+		{"propose_device_idle", map[string]any{"device": "db"}, "idle, confirm or both"},
 		{"propose_device_settings", map[string]any{"restricted_for_users": "maybe"}, "on or off"},
 		{"propose_idle_defaults", map[string]any{"user_devices": "inherit"}, ""},
 		{"propose_user_idp", map[string]any{"user": "alice", "idp": "corp"}, "both"},

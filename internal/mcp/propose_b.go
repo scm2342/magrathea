@@ -114,7 +114,7 @@ func (t *tools) idpOf(ctx context.Context, name string) (*apiv1.Idp, error) {
 		return nil, err
 	}
 	if i == nil {
-		return nil, fmt.Errorf("no IdP %q", name)
+		return nil, notFound("IdP", name, "list_idps", "IdPs")
 	}
 	return i, nil
 }
@@ -398,7 +398,7 @@ func (t *tools) nodeIDOf(ctx context.Context, name string) (string, error) {
 			return n.GetId(), nil
 		}
 	}
-	return "", fmt.Errorf("no server node %q", name)
+	return "", notFound("server node", name, "list_server_nodes", "server nodes")
 }
 
 type NodeRelayInput struct {

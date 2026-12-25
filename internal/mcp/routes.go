@@ -122,7 +122,7 @@ func (t *tools) proposeRoute(ctx context.Context, in RouteInput) ([]*raftv1.Oper
 		var w uint32
 		if i := lastColon(g); i > 0 {
 			if _, err := fmt.Sscanf(g[i+1:], "%d", &w); err != nil || w == 0 {
-				return nil, fmt.Errorf("gateway %q: weight", g)
+				return nil, fmt.Errorf("gateway %q: the weight after the colon must be a number of 1 or more", g)
 			}
 			name, weight = g[:i], w
 		}
@@ -158,7 +158,7 @@ func (t *tools) proposeRouteRemove(ctx context.Context, in RouteName) ([]*raftv1
 			return []*raftv1.Operation{admin.Op(&raftv1.DeleteRoute{Id: r.GetId()})}, nil
 		}
 	}
-	return nil, errors.New("no such route")
+	return nil, notFound("route", in.Name, "list_routes", "routes")
 }
 
 type ExitNodeInput struct {
@@ -229,7 +229,7 @@ func (t *tools) proposeExitOffer(ctx context.Context, in ExitOfferInput) ([]*raf
 			return nil, err
 		}
 		if p == nil {
-			return nil, errors.New("no such profile")
+			return nil, notFound("profile", in.Profile, "list_profiles", "profiles")
 		}
 		op.TargetKind, op.TargetId = "profile", p.GetId()
 	default:
@@ -251,7 +251,7 @@ func (t *tools) proposeExitOffer(ctx context.Context, in ExitOfferInput) ([]*raf
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("no exit node %s", n)
+			return nil, notFound("exit node", n, "list_exit_nodes", "exit nodes")
 		}
 	}
 	return []*raftv1.Operation{admin.Op(op)}, nil
@@ -322,7 +322,7 @@ func (t *tools) proposeSetting(ctx context.Context, in SettingInput) ([]*raftv1.
 			return nil, err
 		}
 		if p == nil {
-			return nil, errors.New("no such profile")
+			return nil, notFound("profile", in.Target, "list_profiles", "profiles")
 		}
 		op.TargetId = p.GetId()
 	case "group":

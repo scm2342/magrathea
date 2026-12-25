@@ -239,7 +239,7 @@ func (t *tools) proposeExitNodeRemove(ctx context.Context, in NameInput) ([]*raf
 			return []*raftv1.Operation{admin.Op(&raftv1.DeleteExitNode{Id: e.GetId()})}, nil
 		}
 	}
-	return nil, fmt.Errorf("no exit node %s", in.Name)
+	return nil, notFound("exit node", in.Name, "list_exit_nodes", "exit nodes")
 }
 
 type PathReportsInput struct {
@@ -312,7 +312,7 @@ func (t *tools) proposeUnmanagedAdd(ctx context.Context, in UnmanagedAddInput) (
 			return nil, err
 		}
 		if p == nil {
-			return nil, fmt.Errorf("no profile %s", in.Profile)
+			return nil, notFound("profile", in.Profile, "list_profiles", "profiles")
 		}
 		op.OwnerProfileId = p.GetId()
 	}
@@ -445,7 +445,7 @@ func (t *tools) managedScopes(ctx context.Context, types, only []string, manage 
 		for _, name := range only {
 			i := slices.IndexFunc(ps, func(p *apiv1.Proposer) bool { return p.GetName() == name && p.GetRevokedMs() == 0 })
 			if i < 0 {
-				return nil, fmt.Errorf("no active proposer %q", name)
+				return nil, notFound("active proposer", name, "list_proposers", "proposers")
 			}
 			pids = append(pids, ps[i].GetId())
 		}
@@ -482,7 +482,7 @@ func (t *tools) proposeProposerRevoke(ctx context.Context, in ProposerInput) ([]
 			}
 		}
 		if id == "" {
-			return nil, fmt.Errorf("no active proposer %q", in.Proposer)
+			return nil, notFound("active proposer", in.Proposer, "list_proposers", "proposers")
 		}
 	}
 	return []*raftv1.Operation{admin.Op(&raftv1.RevokeProposer{ProposerId: id})}, nil
@@ -648,7 +648,7 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 		}
 	}
 	if in.NoAttachments && len(in.Attachments) > 0 {
-		return nil, errors.New("no_attachments and attachments")
+		return nil, errors.New("give no_attachments or attachments, not both")
 	}
 	for i, a := range in.Attachments {
 		att, err := admin.ReadAttachment(a.Type, []byte(a.PEM), a.Label)
