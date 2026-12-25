@@ -5,6 +5,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ type Options struct {
 
 // Run runs the TUI in the terminal until the user stops it.
 func Run(ctx context.Context, b Backend, o Options) error {
+	asciiMode = asciiFromEnv(os.Getenv)
 	_, err := tea.NewProgram(newModel(ctx, b, o), tea.WithContext(ctx)).Run()
 	return err
 }
@@ -358,7 +360,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 		return m, nil
 	case tea.BackgroundColorMsg:
-		darkBackground = msg.IsDark()
+		setTheme(backgroundTheme(msg))
+		m.filter.SetStyles(textinput.DefaultStyles(darkBackground)) // made before the answer (TUI-20)
 		return m, nil
 	case tea.PasteMsg: // a paste is not a key: the filter gets it here, the forms below
 		if m.busy != nil {
@@ -722,7 +725,7 @@ func (m *model) bodyHeight() int { return max(m.h-4-len(m.statusLines()), 3) }
 
 // View is the screen in the alternate screen buffer.
 func (m *model) View() tea.View {
-	v := tea.NewView(m.view())
+	v := tea.NewView(screenText(m.view()))
 	v.AltScreen = true
 	return v
 }

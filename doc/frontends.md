@@ -52,7 +52,9 @@ magrathea tui
 On a host that did not join yet, the TUI starts with the guided onboarding. It asks the questions of
 [Join a device](user/join.md#the-guided-way) and can read a join file of your user. After the join, it continues with
 the joined device. The key `i` shows the invitation without a token of the network
-([Invitations](admin/devices.md#invitations-without-a-token)).
+([Invitations](admin/devices.md#invitations-without-a-token)). In a small terminal, the lines of the onboarding
+wrap, and the older notices give way to the question. After your first answer, `esc` asks first: a second `esc`
+stops the join, and another key continues. `ctrl+c` stops it at once.
 
 The TUI operates in a terminal with 80 columns:
 
@@ -61,6 +63,10 @@ The TUI operates in a terminal with 80 columns:
 - The tables cut the last columns.
 - Without colors (for example with `NO_COLOR`), each risk class and each state also has a text and a sign. The
   active tab is in brackets (for example `[2 Devices]`).
+- The colors follow the background of the terminal. Until the terminal tells its background (some terminals never
+  tell it, for example through `screen`), the TUI uses the base colors of the terminal.
+- In the Linux console (`TERM=linux`), the signs and the frames are ASCII characters (for example `#` for
+  `◆ CRITICAL`). `MAGRATHEA_TUI_ASCII=1` turns this on in each terminal, and `MAGRATHEA_TUI_ASCII=0` turns it off.
 
 ### The screen
 
@@ -207,7 +213,8 @@ filter the list (for example `user create`), select a command with `↑`/`↓`, 
 
 - The form has the field "Arguments" (the positional arguments; quotes keep spaces in one argument) and one field
   for each flag, with its help. `tab` goes to the next field, and `space` turns a switch on or off. The form shows
-  the command line that it runs. `enter` runs it, and `esc` goes back to the list.
+  the command line that it runs. `enter` runs it, and `esc` goes back to the list. In a low terminal, the fields
+  scroll with the focus; the help of the flag and the command line stay at the bottom.
 - When you open the palette in Devices, Users or Groups, the selected device, user or group is the argument.
 - A read (`list`, `show`, `status`, `plan`, `test`, `descriptor`, `export`) runs in the TUI, which shows its output.
   `j`/`k` scroll, and `esc` closes it.

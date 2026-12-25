@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"unicode"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
@@ -309,20 +311,25 @@ func (f *cmdForm) move(n int) {
 	f.fields[f.focus].Focus()
 }
 
+// formView is the form of a command. In a low terminal the fields scroll with the focus; the help of the flag, the
+// command line and the error stay at the bottom and wrap (plan 67 B25, TUI-19).
 func (m *model) formView() []string {
 	f := m.form
-	out := []string{stTitle.Render("magrathea " + f.cmd.Path)}
+	w := max(m.w-2, 20)
+	head := []string{stTitle.Render("magrathea " + f.cmd.Path)}
 	if f.cmd.Synopsis != "" {
-		out = append(out, stDim.Render(f.cmd.Synopsis))
+		for _, l := range wrap(f.cmd.Synopsis, w) {
+			head = append(head, stDim.Render(l))
+		}
 	}
-	out = append(out, "")
+	head = append(head, "")
 	label := func(i int, text string) string {
 		if i == f.focus {
 			return stCursor.Render("> " + text)
 		}
 		return "  " + text
 	}
-	out = append(out, label(0, "Arguments: ")+f.fields[0].View())
+	fields := []string{label(0, "Arguments: ") + f.fields[0].View()}
 	for i, fl := range f.cmd.Flags {
 		v := f.fields[i+1].View()
 		if fl.Bool {
@@ -331,19 +338,42 @@ func (m *model) formView() []string {
 				v = "[x]"
 			}
 		}
-		out = append(out, label(i+1, "-"+fl.Name+": ")+v)
+		fields = append(fields, label(i+1, "-"+fl.Name+": ")+v)
 	}
-	out = append(out, "")
+	bottom := []string{""}
+	add := func(text string, st lipgloss.Style) {
+		for _, l := range wrap(text, w) {
+			bottom = append(bottom, st.Render(l))
+		}
+	}
 	if f.focus > 0 {
-		out = append(out, stDim.Render(textsafe.Clean(f.cmd.Flags[f.focus-1].Usage)))
+		add(textsafe.Clean(f.cmd.Flags[f.focus-1].Usage), stDim)
 	}
 	if argv, err := f.argv(); err == nil {
-		out = append(out, stDim.Render("magrathea "+strings.Join(argv, " ")))
+		add("magrathea "+strings.Join(argv, " "), stDim)
 	}
 	if f.err != "" {
-		out = append(out, stErr.Render("✗ "+f.err))
+		add("✗ "+f.err, stErr)
 	}
-	return out
+	h := m.bodyHeight()
+	room := h - len(head) - len(bottom)
+	if room < 3 { // a very low terminal: only the title stays at the top
+		head = head[:1]
+		room = h - 1 - len(bottom)
+	}
+	room = max(room, 1)
+	if len(fields) > room {
+		top := min(max(f.focus-room/2, 0), len(fields)-room)
+		shown := slices.Clone(fields[top : top+room])
+		if top > 0 && room >= 3 { // the focus is in the middle: the marks do not hide it
+			shown[0] = stDim.Render(fmt.Sprintf("  ↑ %d more", top))
+		}
+		if end := top + room; end < len(fields) && room >= 3 {
+			shown[len(shown)-1] = stDim.Render(fmt.Sprintf("  ↓ %d more", len(fields)-end))
+		}
+		fields = shown
+	}
+	return append(append(head, fields...), bottom...)
 }
 
 // runCommand runs a read in the TUI, or gives the terminal to a change.

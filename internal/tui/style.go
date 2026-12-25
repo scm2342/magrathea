@@ -5,58 +5,132 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
 // The styles of the design option A (refined tabs): a header bar, a tab bar with counters, one table style, risk
 // badges, preview boxes and key chips. Each color also has a text or a sign, so that the screen is clear without
-// colors (NO_COLOR, or a terminal without colors: Bubble Tea then writes no colors).
+// colors (NO_COLOR, or a terminal without colors: Bubble Tea then writes no colors). setTheme sets them for the
+// background of the terminal.
 var (
-	colTeal  = adaptive{lipgloss.Color("#0F766E"), lipgloss.Color("#5EEAD4")}
-	colSand  = adaptive{lipgloss.Color("#A16207"), lipgloss.Color("#FDE68A")}
-	colCoral = adaptive{lipgloss.Color("#B91C1C"), lipgloss.Color("#FCA5A5")}
-	colDim   = adaptive{lipgloss.Color("#6B7280"), lipgloss.Color("#9CA3AF")}
-	colBar   = adaptive{lipgloss.Color("#E5E7EB"), lipgloss.Color("#1F2937")} // the header bar and the key chips
-	colCur   = adaptive{lipgloss.Color("#CCFBF1"), lipgloss.Color("#134E4A")} // the cursor row
-	colOnBg  = adaptive{lipgloss.Color("#FFFFFF"), lipgloss.Color("#111827")} // the text on a badge
-
 	stTitle   = lipgloss.NewStyle().Bold(true)
 	stTab     = lipgloss.NewStyle().Padding(0, 1)
-	stTabOn   = stTab.Bold(true).Underline(true).Foreground(colTeal)
-	stDim     = lipgloss.NewStyle().Foreground(colDim)
-	stErr     = lipgloss.NewStyle().Foreground(colCoral)
-	stBadge   = lipgloss.NewStyle().Bold(true).Foreground(colSand)
 	stHeader  = lipgloss.NewStyle().Bold(true)
-	stSection = lipgloss.NewStyle().Bold(true).Foreground(colTeal)
-	stCursor  = lipgloss.NewStyle().Bold(true).Background(colCur)
-	stWarn    = lipgloss.NewStyle().Foreground(colSand)
-	stOK      = lipgloss.NewStyle().Foreground(colTeal)
-	stBar     = lipgloss.NewStyle().Background(colBar)
-	stKey     = lipgloss.NewStyle().Bold(true).Foreground(colTeal).Background(colBar)
+	stTabOn   lipgloss.Style
+	stDim     lipgloss.Style
+	stErr     lipgloss.Style
+	stBadge   lipgloss.Style
+	stSection lipgloss.Style
+	stCursor  lipgloss.Style
+	stWarn    lipgloss.Style
+	stOK      lipgloss.Style
+	stBar     lipgloss.Style
+	stKey     lipgloss.Style
+	riskStyle map[string]lipgloss.Style
 
-	riskStyle = map[string]lipgloss.Style{
-		"low":      lipgloss.NewStyle().Foreground(colOnBg).Background(colDim),
-		"medium":   lipgloss.NewStyle().Foreground(colOnBg).Background(colTeal),
-		"high":     lipgloss.NewStyle().Foreground(colOnBg).Background(colSand).Bold(true),
-		"critical": lipgloss.NewStyle().Foreground(colOnBg).Background(colCoral).Bold(true),
-	}
 	riskSign = map[string]string{"low": "·", "medium": "●", "high": "▲", "critical": "◆"}
 )
 
-// darkBackground tells if the terminal has a dark background. The program asks the terminal at the start
-// (tea.RequestBackgroundColor) and sets it; until the answer, and without an answer, the colors are for a dark
-// background.
+// theme is the background of the terminal: not known yet (the program asks the terminal at the start with
+// tea.RequestBackgroundColor; some terminals never answer, for example through screen), dark or light.
+type theme int
+
+const (
+	themeUnknown theme = iota
+	themeDark
+	themeLight
+)
+
+// darkBackground tells if the terminal has a dark background (the styles of the text inputs).
 var darkBackground = true
 
-// adaptive is a color for a light and for a dark background. The choice is made when a style writes the color, so
-// that the styles above can stay variables of the package.
-type adaptive struct{ light, dark color.Color }
+func init() { setTheme(themeUnknown) }
 
-func (c adaptive) RGBA() (r, g, b, a uint32) {
-	if darkBackground {
-		return c.dark.RGBA()
+// setTheme sets the styles for the background. Until the terminal tells its background, the styles use the ANSI
+// base colors (the terminal maps them to its own palette, which fits its background), the reverse attribute for the
+// cursor and the badges, and no background for the bars (plan 67 B25, TUI-20): the text is clear on a dark and on a
+// light background.
+func setTheme(t theme) {
+	darkBackground = t != themeLight
+	var teal, sand, coral, dim, bar, cur, onBg color.Color
+	switch t {
+	case themeDark:
+		teal, sand, coral, dim = lipgloss.Color("#5EEAD4"), lipgloss.Color("#FDE68A"), lipgloss.Color("#FCA5A5"),
+			lipgloss.Color("#9CA3AF")
+		bar, cur, onBg = lipgloss.Color("#1F2937"), lipgloss.Color("#134E4A"), lipgloss.Color("#111827")
+	case themeLight:
+		teal, sand, coral, dim = lipgloss.Color("#0F766E"), lipgloss.Color("#A16207"), lipgloss.Color("#B91C1C"),
+			lipgloss.Color("#6B7280")
+		bar, cur, onBg = lipgloss.Color("#E5E7EB"), lipgloss.Color("#CCFBF1"), lipgloss.Color("#FFFFFF")
+	default:
+		teal, sand, coral, dim = lipgloss.Cyan, lipgloss.Yellow, lipgloss.BrightRed, lipgloss.BrightBlack
 	}
-	return c.light.RGBA()
+	stTabOn = stTab.Bold(true).Underline(true).Foreground(teal)
+	stDim = lipgloss.NewStyle().Foreground(dim)
+	stErr = lipgloss.NewStyle().Foreground(coral)
+	stBadge = lipgloss.NewStyle().Bold(true).Foreground(sand)
+	stSection = lipgloss.NewStyle().Bold(true).Foreground(teal)
+	stWarn = lipgloss.NewStyle().Foreground(sand)
+	stOK = lipgloss.NewStyle().Foreground(teal)
+	badge := func(c color.Color) lipgloss.Style {
+		if onBg == nil {
+			return lipgloss.NewStyle().Foreground(c).Reverse(true)
+		}
+		return lipgloss.NewStyle().Foreground(onBg).Background(c)
+	}
+	riskStyle = map[string]lipgloss.Style{
+		"low":      badge(dim),
+		"medium":   badge(teal),
+		"high":     badge(sand).Bold(true),
+		"critical": badge(coral).Bold(true),
+	}
+	if bar == nil {
+		stCursor = lipgloss.NewStyle().Bold(true).Reverse(true)
+		stBar = lipgloss.NewStyle()
+		stKey = lipgloss.NewStyle().Bold(true).Foreground(teal)
+		return
+	}
+	stCursor = lipgloss.NewStyle().Bold(true).Background(cur)
+	stBar = lipgloss.NewStyle().Background(bar)
+	stKey = lipgloss.NewStyle().Bold(true).Foreground(teal).Background(bar)
+}
+
+// asciiMode replaces the signs and the frames with ASCII characters of the same width (plan 67 B25, TUI-20): the
+// font of a console (for example the Linux console of a server node) does not have all of them. The QR code stays.
+var asciiMode bool
+
+// asciiFromEnv: MAGRATHEA_TUI_ASCII=1 turns the ASCII mode on, 0 off; else it is on in the Linux console
+// (TERM=linux).
+func asciiFromEnv(getenv func(string) string) bool {
+	switch getenv("MAGRATHEA_TUI_ASCII") {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	return getenv("TERM") == "linux"
+}
+
+// asciiSigns maps each sign of the TUI to one ASCII character, so that the columns stay.
+var asciiSigns = strings.NewReplacer("·", ".", "…", ".", "│", "|", "●", "*", "─", "-", "━", "=", "╌", "-", "✗", "x",
+	"✓", "v", "↑", "^", "↓", "v", "◆", "#", "›", ">", "▲", "^", "○", "o", "▸", ">", "┌", "+", "┐", "+", "└", "+",
+	"┘", "+", "•", "*", "×", "x", "→", ">", "←", "<")
+
+// screenText is the text of the screen in the ASCII mode, else unchanged.
+func screenText(s string) string {
+	if !asciiMode {
+		return s
+	}
+	return asciiSigns.Replace(s)
+}
+
+// backgroundTheme is the theme of the answer of the terminal.
+func backgroundTheme(msg tea.BackgroundColorMsg) theme {
+	if msg.IsDark() {
+		return themeDark
+	}
+	return themeLight
 }
 
 // newInput is a text input with the styles of the background of the terminal.

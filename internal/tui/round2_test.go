@@ -5,11 +5,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
+	"image/color"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -204,4 +208,142 @@ func TestCriticalTypedName(t *testing.T) {
 	f.critApprovers = 1
 	keys(t, m, "R", "y")
 	dontWantScreen(t, m, "Type the name")
+}
+
+// fitsScreen fails when the view has more lines than h or a line wider than w.
+func fitsScreen(t *testing.T, v string, w, h int) {
+	t.Helper()
+	lines := strings.Split(v, "\n")
+	if len(lines) > h {
+		t.Fatalf("%d lines on a screen of %d:\n%s", len(lines), h, v)
+	}
+	for i, l := range lines {
+		if lw := lipgloss.Width(l); lw > w {
+			t.Fatalf("line %d has %d columns on a screen of %d:\n%s", i, lw, w, v)
+		}
+	}
+}
+
+// TestOnboardSmallTerminal (B25, TUI-19): in a terminal of 40×12 the onboarding wraps its lines and keeps the
+// question and the newest notice; the older notices give way.
+func TestOnboardSmallTerminal(t *testing.T) {
+	m := newOnboardModel(context.Background(), &fakeOnboard{}, OnboardOptions{})
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})
+	m.Update(onboardStarted{session: "s1"})
+	var ns []*localv1.OnboardNotice
+	for i := range 8 {
+		ns = append(ns, &localv1.OnboardNotice{Seq: uint64(i + 1),
+			Text: fmt.Sprintf("Notice %d: the agent did one more step of the join, and this text is long.", i)})
+	}
+	m.Update(onboardWatched{r: &localv1.WatchOnboardResponse{Seq: 9, Notices: ns, Question: &localv1.OnboardQuestion{
+		Id: 1, Step: "confirm", Text: "Join this network now?", Detail: []string{"Fingerprint:  abcd efgh ijkl mnop qrst uvwx"},
+		Choices: []*localv1.OnboardChoice{{Value: "yes", Label: "Join"}, {Value: "no", Label: "Cancel"}}}}})
+	v := m.view()
+	fitsScreen(t, v, 40, 12)
+	for _, want := range []string{"Join this network now?", "Join", "Cancel", "Notice 7"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("no %q:\n%s", want, v)
+		}
+	}
+}
+
+// TestOnboardEscAsks (B25, TUI-19): after an answer, esc asks before it stops the join; another key continues. The
+// cancel call of the agent runs outside the event loop.
+func TestOnboardEscAsks(t *testing.T) {
+	f := &fakeOnboard{}
+	m := newOnboardModel(context.Background(), f, OnboardOptions{})
+	m.Update(onboardStarted{session: "s1"})
+	m.Update(onboardWatched{r: &localv1.WatchOnboardResponse{Seq: 1, Question: &localv1.OnboardQuestion{Id: 1,
+		Step: "method", Text: "How?", Choices: []*localv1.OnboardChoice{{Value: "oidc", Label: "Log in"}}}}})
+	obEnter(t, m)
+	if _, cmd := m.Update(keyMsg("esc")); m.cancelled || cmd != nil {
+		t.Fatal("esc stopped the join without a question")
+	}
+	if !strings.Contains(m.view(), "esc again: stop the join") {
+		t.Fatalf("no question:\n%s", m.view())
+	}
+	m.Update(keyMsg("j")) // continue
+	if strings.Contains(m.view(), "esc again") {
+		t.Fatal("the question stays after another key")
+	}
+	m.Update(keyMsg("esc"))
+	_, cmd := m.Update(keyMsg("esc"))
+	if !m.cancelled || cmd == nil {
+		t.Fatalf("esc esc: cancelled %v", m.cancelled)
+	}
+	if _, quit := m.Update(cmd()); quit == nil {
+		t.Fatal("no quit after the cancel")
+	}
+}
+
+// TestFormSmallTerminal (B25, TUI-19): the form of a command with many flags scrolls with the focus in a terminal
+// of 80×14; the help of the flag and the command line stay on the screen.
+func TestFormSmallTerminal(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	var flags []Flag
+	for i := range 20 {
+		flags = append(flags, Flag{Name: fmt.Sprintf("flag%02d", i), Usage: fmt.Sprintf("the help of flag %02d", i)})
+	}
+	m.o.Commands = []Command{{Path: "admin big", Area: "admin", Words: []string{"admin", "big"}, Flags: flags}}
+	run(t, m, tea.WindowSizeMsg{Width: 80, Height: 14})
+	keys(t, m, ":", "big", "enter")
+	for range 15 {
+		keys(t, m, "tab")
+	}
+	fitsScreen(t, m.view(), 80, 14)
+	wantScreen(t, m, "-flag14:", "the help of flag 14", "magrathea admin big")
+}
+
+// TestColorsBeforeTheAnswer (B25, TUI-20): until the terminal tells its background, the TUI uses the ANSI base
+// colors, not the colors for a dark background (the sand of the badge is almost not visible on white); after the
+// answer of a light terminal, the colors for a light background.
+func TestColorsBeforeTheAnswer(t *testing.T) {
+	setTheme(themeUnknown)
+	defer setTheme(themeUnknown)
+	m := loggedIn(t, adminFake(t))
+	const darkSand, lightSand = "38;2;253;230;138", "38;2;161;98;7"
+	if v := m.view(); strings.Contains(v, darkSand) || !strings.Contains(v, "\x1b[1;33m") {
+		t.Fatalf("the badge before the answer: %q", v)
+	}
+	run(t, m, tea.BackgroundColorMsg{Color: color.White})
+	if v := m.view(); !strings.Contains(v, lightSand) {
+		t.Fatalf("the badge on a light terminal: %q", v)
+	}
+}
+
+// TestASCIIMode (B25, TUI-20): in the ASCII mode each screen has only ASCII characters, with the same width; the
+// environment turns it on (MAGRATHEA_TUI_ASCII, the Linux console).
+func TestASCIIMode(t *testing.T) {
+	env := func(kv map[string]string) func(string) string { return func(k string) string { return kv[k] } }
+	if !asciiFromEnv(env(map[string]string{"TERM": "linux"})) || asciiFromEnv(env(map[string]string{"TERM": "xterm"})) ||
+		!asciiFromEnv(env(map[string]string{"MAGRATHEA_TUI_ASCII": "1"})) ||
+		asciiFromEnv(env(map[string]string{"TERM": "linux", "MAGRATHEA_TUI_ASCII": "0"})) {
+		t.Fatal("asciiFromEnv")
+	}
+	asciiMode = true
+	defer func() { asciiMode = false }()
+	f := adminFake(t)
+	f.risk = apiv1.RiskClass_RISK_CLASS_CRITICAL
+	m := loggedIn(t, f)
+	check := func(what string) {
+		t.Helper()
+		v := ansi.ReplaceAllString(m.View().Content, "")
+		for _, r := range v {
+			if r > 127 {
+				t.Fatalf("%s: the character %q in the ASCII mode:\n%s", what, r, v)
+			}
+		}
+		if plain := ansi.ReplaceAllString(m.view(), ""); lipgloss.Width(plain) != lipgloss.Width(v) {
+			t.Fatalf("%s: the ASCII mode changed the width", what)
+		}
+	}
+	for _, k := range []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"} {
+		keys(t, m, k)
+		check("view " + k)
+	}
+	keys(t, m, "2", "j", "R")
+	check("the review")
+	keys(t, m, "y")
+	check("the typed name")
 }
