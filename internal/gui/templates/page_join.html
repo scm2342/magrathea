@@ -14,7 +14,7 @@ makes its keys, and the network decides.</p>
 {{if .Result}}<section class="panel">
 {{if .Result.Error}}<p class="error">The join stopped: {{.Result.Error}}</p>
 <form method="post" action="{{base}}/join/cancel"><button type="submit">Start again</button></form>
-{{else}}<p><strong>Done.</strong> The device {{.Result.Name}} joined (state {{.Result.State}}). The web GUI of the device
+{{else}}<p>{{if eq .Result.State "active"}}<strong>Done.</strong> {{end}}{{.ResultText}} The web GUI of the device
 opens in a new window (<code>magrathea gui</code>), or open it again from the tray ("Open Magrathea").</p>{{end}}
 </section>
 {{else if .Question}}{{with .Question}}<form method="post" action="{{base}}/join" enctype="multipart/form-data" class="panel">

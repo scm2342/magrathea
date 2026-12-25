@@ -75,7 +75,7 @@ sudo install -m 0755 magrathea /usr/local/bin/    # optional: put the binary int
 sudo magrathea up -name laptop invite.mgjoin
 ```
 
-`up` enrolls the device, then runs Nebula and the agent until Ctrl-C. Keep this terminal open and use another one.
+`up` joins the device, then runs Nebula and the agent until Ctrl-C. Keep this terminal open and use another one.
 The state is in `~/.local/state/magrathea`.
 
 - `sudo magrathea up` starts it again later, without the invitation.
@@ -98,8 +98,8 @@ sudo usermod -a -G magrathea-users $USER      # then log out and in again
 sudo magrathea-join -name laptop invite.mgjoin
 ```
 
-`magrathea-join` enrolls the device and writes the first configuration; then the units start. When the server node
-just started or does not answer, the enrollment tries again for up to 60 seconds. The join runs as the user
+`magrathea-join` joins the device and writes the first configuration; then the units start. When the server node
+just started or does not answer, the join tries again for up to 60 seconds. The join runs as the user
 `magrathea`, but `magrathea-join` opens the join file as the caller: a file in your home directory (mode 0600)
 operates.
 

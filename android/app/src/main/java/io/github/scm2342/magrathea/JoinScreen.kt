@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** The fingerprint in groups of 4 hex digits: the user compares it with the administrator. */
+/** The fingerprint in groups of 4 hex digits: the user compares it with your admin. */
 fun groups(hex: String) = hex.chunked(4).joinToString(" ")
 
 /**
@@ -211,7 +211,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
             OutlinedButton(onClick = { app.core.onboardCancel(); started = false }) { Text("Cancel") }
             return@Column
         }
-        Text("Scan the QR code of your administrator, open the join file, or enter the invitation or the domain of " +
+        Text("Scan the QR code of your admin, open the join file, or enter the invitation or the domain of " +
             "your organization.")
         if (scanning) {
             QrScanner(accept = { app.core.scanAccepted(it) }, onResult = { text = it; scanning = false; start(it) },
@@ -231,7 +231,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
 fun joinNextStep(state: String): String = when (state) {
     "active", "auto_restricted", "auto-restricted" ->
         "Next: \"Connect\" on the Home tab. Android asks for the VPN permission once."
-    else -> "Next: tell your administrator the verification code. Then \"Connect\" on the Home tab. Android asks " +
+    else -> "Next: tell your admin the verification code. Then \"Connect\" on the Home tab. Android asks " +
         "for the VPN permission once."
 }
 

@@ -23,6 +23,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/devservice"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/onboard"
 	"github.com/scm2342/magrathea/internal/svcstop"
@@ -69,9 +70,9 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP; do not open the browser (through the agent: the login through the "+
 		"edge, else the device grant)")
 	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge")
-	request := fs.Bool("request", false, "without a token: an access request; an approver decides")
-	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
-	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
+	request := fs.Bool("request", false, "without a token: an access request; your admin decides")
+	claimName := fs.String("claim-name", "", "-request: your name for your admin (not verified)")
+	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for your admin (not verified)")
 	acceptDocs := fs.Bool("accept-documents", false, "-request: accept the required documents of the network that the "+
 		"command shows (else it asks on a terminal; through the agent, accept them after the join)")
 	agentSocket := fs.String("agent-socket", "", "join through this agent `socket` when the agent runs in the mode "+
@@ -213,12 +214,12 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				fmt.Fprintf(stdout, "Login:        at the IdP %s (the enrollment with your account)\n", textsafe.Clean(c.Idp))
 			}
 			if c.Request {
-				fmt.Fprintln(stdout, "Access:       a request; an administrator of the network decides")
+				fmt.Fprintln(stdout, "Access:       a request; your admin decides")
 			}
 			if c.RootKey != nil {
 				fmt.Fprintf(stdout, "Offline root: %x (the root confirmed the node)\n", c.RootKey)
 			} else {
-				fmt.Fprintln(stdout, "Offline root: none (compare the fingerprint with the administrator)")
+				fmt.Fprintln(stdout, "Offline root: none (compare the fingerprint with your admin)")
 			}
 			if *fingerprint != "" {
 				if !fingerprintMatches(*fingerprint, c.Fingerprint) {
@@ -255,7 +256,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			oj.Request = &agent.AccessJoin{ClaimedName: *claimName, ClaimedEmail: *claimEmail,
 				Show: func(code, id string, expires time.Time) {
 					fmt.Fprintf(stdout, "Access request %s sent. Verification code: %s\n", id, code)
-					fmt.Fprintf(stdout, "Tell an administrator the code through another channel (for example, by phone). "+
+					fmt.Fprintf(stdout, "Tell your admin the code through another channel (for example, by phone). "+
 						"The request ends at %s. Waiting...\n", localTime(expires))
 				},
 				// Release 0.40 (plan 47 §5.4): the required documents of the network, before the request.
@@ -286,8 +287,11 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stderr, "magrathea join: %v\n", err)
 			return 1
 		}
-		fmt.Fprintf(stdout, "Enrolled as %s (%s). State: %s. Verification code: %s\n", *name, resp.GetDeviceId(),
-			strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "DEVICE_STATE_")), resp.GetVerificationCode())
+		state := labels.State(resp.GetState())
+		fmt.Fprintf(stdout, "Joined as %s (%s). State: %s. Verification code: %s\n", *name, resp.GetDeviceId(), state,
+			resp.GetVerificationCode())
+		fmt.Fprintln(stdout, onboard.ResultText(onboard.Result{Name: *name, State: state, // plan 67 B10 (DOCS-FLOWS-11)
+			VerificationCode: resp.GetVerificationCode()}))
 		return 0
 	}
 }

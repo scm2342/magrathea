@@ -45,7 +45,7 @@ import org.json.JSONTokener
 
 /**
  * The client settings (plans/24): the effective values, the overrides of the user, the advanced mode. The rule of
- * the administrator decides which settings the user can change (simple; advanced only in the advanced mode;
+ * your admin decides which settings the user can change (simple; advanced only in the advanced mode;
  * locked never).
  */
 @Composable
@@ -70,7 +70,7 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
             onDismissRequest = { confirm = false },
             title = { Text("Advanced mode") },
             text = { Text("The advanced settings can break the connection of this device. Change them only when your " +
-                "administrator tells you to.") },
+                "admin tells you to.") },
             confirmButton = { TextButton(onClick = { confirm = false; run { app.core.setAdvanced(true, true) } }) { Text("Turn on") } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
@@ -113,7 +113,7 @@ private fun SettingCard(st: JSONObject, advanced: Boolean, set: (String, String)
             Text(st.optString("doc"), style = MaterialTheme.typography.bodySmall)
             Text("Value: ${display(value)} (from ${st.optString("source")}; rule $rule)")
             if (st.optString("override").isNotEmpty() && !st.optBoolean("applies")) {
-                Text("Your change does not apply: the rule of the administrator does not permit it.",
+                Text("Your change does not apply: the rule of your admin does not permit it.",
                     color = MaterialTheme.colorScheme.error)
             }
             if (editable) {

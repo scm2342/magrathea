@@ -210,7 +210,7 @@ func socketJoin(ctx context.Context, path string, in *bufio.Reader, stdout, stde
 				return 1, true
 			}
 			// The line of the join without the agent: scripts read it.
-			fmt.Fprintf(stdout, "Enrolled as %s (%s). State: %s. Verification code: %s\n", r.GetName(),
+			fmt.Fprintf(stdout, "Joined as %s (%s). State: %s. Verification code: %s\n", r.GetName(),
 				r.GetDeviceId(), r.GetState(), r.GetVerificationCode())
 			return 0, true
 		}

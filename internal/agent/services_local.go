@@ -278,7 +278,7 @@ func (a *Agent) sendServiceRequest(ctx context.Context, r *signv1.DeviceServiceR
 	r.DeviceId = a.state.DeviceID
 	a.mu.RUnlock()
 	if r.DeviceId == "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this device is not enrolled"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this device is not joined"))
 	}
 	r.Version = 1
 	r.TimeMs = max(a.opt.Now().UnixMilli(), a.serviceReqMs+1)

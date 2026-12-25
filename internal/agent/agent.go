@@ -336,7 +336,7 @@ func (a *Agent) nebulaKeyPath() string {
 func (a *Agent) path(p ...string) string { return filepath.Join(append([]string{a.opt.Dir}, p...)...) }
 
 // ErrNotEnrolled means that the directory has no enrollment.
-var ErrNotEnrolled = errors.New("agent: not enrolled; use magrathea join")
+var ErrNotEnrolled = errors.New("agent: not joined; use magrathea join")
 
 // Load reads the state, the signing key and the manifest chain, and verifies the chain against the fingerprint.
 func (a *Agent) Load() error {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/onboard"
 )
 
 // Onboard is the agent socket for the guided onboarding (admin.OnboardSocket).
@@ -41,7 +42,9 @@ type joinPage struct {
 	Question *localv1.OnboardQuestion
 	Notices  []*localv1.OnboardNotice
 	Result   *localv1.WatchOnboardResponse
-	Error    string
+	// ResultText is the sentence of the result, the same in each frontend (plan 67 B10, DOCS-FLOWS-11).
+	ResultText string
+	Error      string
 }
 
 func (s *Server) joinRoutes(mux *http.ServeMux) {
@@ -94,6 +97,10 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 	j := &s.join
 	j.mu.Lock()
 	page := joinPage{Question: j.question, Notices: j.notices, Result: j.result, Error: j.err}
+	if r := j.result; r != nil {
+		page.ResultText = onboard.ResultText(onboard.Result{Name: r.GetName(), State: r.GetState(),
+			VerificationCode: r.GetVerificationCode()})
+	}
 	j.mu.Unlock()
 	d := &pageData{Title: "Join a network", Tab: "join", Notice: r.URL.Query().Get("notice"), Page: page,
 		Refresh: page.Question == nil && page.Result == nil}

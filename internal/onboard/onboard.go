@@ -518,7 +518,7 @@ func resolve(ctx context.Context, ui UI, env Env, input string) (*offer, error) 
 		of.methods = []Method{MethodOidc} // a descriptor without a token and without the discovery: its IdP
 	}
 	if len(of.methods) == 0 {
-		return nil, errors.New("the network offers no way to join for this invitation (no token, no IdP, no access requests): ask your IT")
+		return nil, errors.New("the network offers no way to join for this invitation (no token, no IdP, no access requests): ask your admin")
 	}
 	return of, nil
 }
@@ -568,7 +568,7 @@ func chooseMethod(ctx context.Context, ui UI, of *offer) (Method, error) {
 	}
 	q := Question{Step: StepMethod, Text: TextMethod, Default: string(MethodOidc)}
 	for _, m := range []Method{MethodOidc, MethodRequest} {
-		label := "Ask for access (an administrator decides)"
+		label := "Ask for access (your admin decides)"
 		if m == MethodOidc {
 			label = "Log in with " + idp
 		}
@@ -623,23 +623,23 @@ func confirm(ctx context.Context, ui UI, of *offer, c Confirm, want []byte) (boo
 		detail = append(detail, "Verified:     yes (the fingerprint that you gave)")
 	case of.domain != "":
 		detail = append(detail, "Verified:     no: the invitation came from the web site of "+of.domain+
-			". Compare the fingerprint with your IT before you continue")
+			". Compare the fingerprint with your admin before you continue")
 	case of.token:
 		// The invitation has a secret of the network (a token): it came from the administrator (plan 40 §3.1).
 		detail = append(detail, "Verified:     from your invitation (it has a secret of the network)")
 	default:
 		// S-51: a public invitation without a token (a QR code, a link, a text) can come from anybody.
 		detail = append(detail, "Verified:     no (an invitation without a secret). Compare the fingerprint with "+
-			"your IT before you continue")
+			"your admin before you continue")
 	}
 	if c.RootKey != nil {
 		detail = append(detail, "Offline root: "+hex.EncodeToString(c.RootKey)+" (the root confirmed the node)")
 	} else {
-		detail = append(detail, "Offline root: none (compare the fingerprint with the administrator)")
+		detail = append(detail, "Offline root: none (compare the fingerprint with your admin)")
 	}
 	switch {
 	case c.Request:
-		detail = append(detail, "Access:       a request; an administrator of the network decides")
+		detail = append(detail, "Access:       a request; your admin decides")
 	case c.Idp != "":
 		detail = append(detail, "Login:        at "+c.Idp+" (the enrollment with your account)")
 	}
@@ -671,13 +671,13 @@ func ResultText(r Result) string {
 	case "active":
 		return fmt.Sprintf("The device %s joined the network.", r.Name)
 	case "auto_restricted", "auto-restricted":
-		return fmt.Sprintf("The device %s joined with restricted access until an administrator approves it. "+
+		return fmt.Sprintf("The device %s joined with restricted access until your admin approves it. "+
 			"Verification code: %s", r.Name, r.VerificationCode)
 	case "pending", "requested", "quarantined":
-		return fmt.Sprintf("The device %s waits for an administrator. Tell the administrator the verification code %s.",
+		return fmt.Sprintf("The device %s waits for your admin. Tell your admin the verification code %s.",
 			r.Name, r.VerificationCode)
 	}
-	return fmt.Sprintf("The device %s is enrolled (state %s).", r.Name, r.State)
+	return fmt.Sprintf("The device %s joined (state %s).", r.Name, r.State)
 }
 
 // The texts of the engine (one text for each step; the frontends do not change them).
@@ -688,8 +688,8 @@ const (
 	TextMethod      = "How do you want to join?"
 	TextName        = "The name of this device"
 	TextNameAgain   = "The name must be a DNS label (a to z, 0 to 9 and -, at most 63 characters). The name of this device"
-	TextClaimName   = "Your name, for the administrator (not verified; can be empty)"
-	TextClaimEmail  = "Your e-mail address, for the administrator (not verified; can be empty)"
+	TextClaimName   = "Your name, for your admin (not verified; can be empty)"
+	TextClaimEmail  = "Your e-mail address, for your admin (not verified; can be empty)"
 	TextChain       = "Checking the network..."
 	TextConfirm     = "Join this network?"
 	TextResume      = "Your access request of an earlier join still waits. Continue it?"
@@ -700,6 +700,6 @@ const (
 	TextDocumentsLater    = "The network asks you to accept these documents: %s. Not accepted: read and accept " +
 		"them after the approval (magrathea consent list)."
 	TextDeviceCode  = "On a device with a browser, open %s and type the code. Compare the code with the code at the IdP."
-	TextRequestCode = "Your access request is sent. Tell an administrator this verification code through another channel " +
+	TextRequestCode = "Your access request is sent. Tell your admin this verification code through another channel " +
 		"(for example, by phone). The request ends at %s."
 )

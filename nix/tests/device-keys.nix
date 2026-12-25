@@ -110,7 +110,7 @@ in
             desktop.succeed("systemctl is-active magrathea-agent")
             out = desktop.fail("SUDO_USER=dana magrathea up < /dev/null 2>&1")
             show("up", out)
-            assert "not enrolled yet" in out and "systemd units" not in out, out
+            assert "not joined yet" in out and "systemd units" not in out, out
 
         with subtest("the desktop joins without a TPM (seal: host)"):
             # A token needs a login of alice: her credentials (password and TOTP), then the login.

@@ -109,7 +109,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		if err != nil {
-			fmt.Fprintf(stderr, "magrathea status: %v (not enrolled, or no access: try %s)\n", err,
+			fmt.Fprintf(stderr, "magrathea status: %v (not joined, or no access: try %s)\n", err,
 				hint.AsAdmin("magrathea status"))
 			return 1
 		}

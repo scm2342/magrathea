@@ -163,9 +163,9 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 	device := fs.Bool("device", false, "without a token: the device grant (a code to type in a browser on another device)")
 	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP")
 	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge")
-	request := fs.Bool("request", false, "without a token: an access request; an approver decides")
-	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
-	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
+	request := fs.Bool("request", false, "without a token: an access request; your admin decides")
+	claimName := fs.String("claim-name", "", "-request: your name for your admin (not verified)")
+	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for your admin (not verified)")
 	return func() int {
 		if fs.NArg() > 1 {
 			fmt.Fprintln(stderr, "usage: sudo magrathea up [-name <device>] [-yes] [-idp <name>] [-device] [-web] [-no-browser] "+
@@ -277,7 +277,7 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 			// right to join is the sudo of this user); else the usage.
 			f, ok := stdin.(*os.File)
 			if !ok || !term.IsTerminal(int(f.Fd())) {
-				return fail(errors.New("this device is not enrolled yet: sudo magrathea up <join file | MGJ1 text | domain>"))
+				return fail(errors.New("this device is not joined yet: sudo magrathea up <join file | MGJ1 text | domain>"))
 			}
 			jargs := []string{"join", "-dir", p.dir, "-nebula-socket", p.nebulaSock, "-tun-dev", *tun}
 			if *name != "" {
