@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,4 +97,28 @@ func TestPolicyEditStays(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("the file stays after the change: %v", err)
 	}
+}
+
+// TestSelectionFollowsRow (plan 67 B12, TUI-09): after a refresh the cursor stays on the same object, also when new
+// rows come before it; when the object of the open details is gone, the details close.
+func TestSelectionFollowsRow(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	keys(t, m, "2", "j")
+	if d := m.selectedDevice(); d.GetName() != "laptop" {
+		t.Fatalf("selected %q", d.GetName())
+	}
+	f.devices = append([]*apiv1.Device{{Name: "tablet", State: apiv1.DeviceState_DEVICE_STATE_PENDING, Owner: "carol"}},
+		f.devices...)
+	keys(t, m, "r")
+	if d := m.selectedDevice(); d.GetName() != "laptop" {
+		t.Fatalf("after a new row: selected %q", d.GetName())
+	}
+	keys(t, m, "enter")
+	f.devices = slices.DeleteFunc(slices.Clone(f.devices), func(d *apiv1.Device) bool { return d.GetName() == "laptop" })
+	keys(t, m, "r")
+	if m.details {
+		t.Fatal("the details of a device that is gone stay open")
+	}
+	wantText(t, m, "laptop is gone")
 }

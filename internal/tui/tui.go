@@ -192,6 +192,8 @@ func (m *model) tabs() []tab {
 }
 
 func (m *model) merge(s *snapshot) {
+	key, name := m.selectedKey()
+	defer m.follow(key, name)
 	d := &m.data
 	if !s.local && s.err == nil { // the age of the data: from a good server refresh (plan 67 B4, TUI-04)
 		d.at = s.at
@@ -256,6 +258,65 @@ func (m *model) merge(s *snapshot) {
 	if m.loadErr == "" {
 		m.loadErr = m.errRemote
 	}
+}
+
+// selectedKey is the key of the object of the selected row (rowKey) and its first cell; "" outside a list.
+func (m *model) selectedKey() (key, name string) {
+	if !m.isList() {
+		return "", ""
+	}
+	rows, c := m.rows(), m.cursor[m.active]
+	if c < 0 || c >= len(rows) {
+		return "", ""
+	}
+	if len(rows[c].cells) > 0 {
+		name = rows[c].cells[0]
+	}
+	return rowKey(rows[c]), name
+}
+
+// follow puts the cursor on the row of the object key after a refresh: new rows before it do not move the selection
+// to another object. When the object is gone, an open details view closes (plan 67 B12, TUI-09).
+func (m *model) follow(key, name string) {
+	if key == "" || !m.isList() {
+		return
+	}
+	for i, r := range m.rows() {
+		if rowKey(r) == key {
+			m.cursor[m.active] = i
+			return
+		}
+	}
+	if m.details {
+		m.details, m.scroll[m.active] = false, 0
+		m.notice = name + " is gone: the details closed."
+	}
+}
+
+// rowKey identifies the object of a row across refreshes: its ID, else its name.
+func rowKey(r row) string {
+	switch it := r.item.(type) {
+	case *admin.Decoded:
+		return it.CS.GetId()
+	case *apiv1.Device:
+		if it.GetId() == "" {
+			return it.GetName() + "\x00" + it.GetOwner()
+		}
+		return it.GetId()
+	case interface{ GetId() string }:
+		if it.GetId() != "" {
+			return it.GetId()
+		}
+	case interface {
+		GetFrom() string
+		GetTo() string
+	}:
+		return it.GetFrom() + "\x00" + it.GetTo()
+	}
+	if len(r.cells) == 0 {
+		return ""
+	}
+	return r.cells[0]
 }
 
 // needLogin tells if the TUI should show the login form: the user has credentials and a read role, and no valid
