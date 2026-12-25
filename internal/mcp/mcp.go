@@ -686,10 +686,9 @@ func (t *tools) listDevices(ctx context.Context, in DeviceListIn) (DeviceList, e
 		return DeviceList{}, err
 	}
 	out := DeviceList{Devices: []Device{}}
+	match := admin.DeviceFilter{State: filter, Owner: in.Owner, Group: in.Group, Name: in.Name}
 	for _, d := range ds {
-		if !admin.MatchDeviceState(d, filter) || (in.Owner != "" && d.GetOwner() != in.Owner) ||
-			(in.Group != "" && !slices.Contains(d.GetGroups(), in.Group) && !slices.Contains(d.GetDeviceGroups(), in.Group)) ||
-			!strings.HasPrefix(d.GetName(), in.Name) {
+		if !match.Match(d) {
 			continue
 		}
 		if out.Total++; len(out.Devices) == limit {

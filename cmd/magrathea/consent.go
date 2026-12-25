@@ -135,11 +135,13 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			if len(ds) == 0 {
 				fmt.Fprintln(x.stdout, "No documents.")
+				return 0
 			}
+			t := newTable(x.stdout, "DOCUMENT", "TYPE", "STATE", "TITLE")
 			for _, d := range ds {
-				fmt.Fprintf(x.stdout, "%-30s %-12s %s  %s\n", d.GetDocumentId(), d.GetType(), consentState(d, time.Now()),
-					cleanLines(d.GetTitle()))
+				t.row(d.GetDocumentId(), d.GetType(), consentState(d, time.Now()), cleanLines(d.GetTitle()))
 			}
+			t.flush()
 			return 0
 		case "show":
 			d, err := c.Document(ctx, args[1], nil)

@@ -75,6 +75,12 @@ server node answers.
   waits up to 45 s for the device (was 60 s, the common timeout of a client), and its description tells it.
 - **Renamed flags (scripts):** `consent save -n` is `-attachment`, and `-o` is `-out` as in the other commands. An
   old name gives an error with the new name in this release.
+- **Changed output (scripts):** the tables of the CLI have a header line and columns that align to the longest value
+  (`admin device list`, `user list`, `group list`, `setting list`, `dns record list`, `proposer list`, `debug list`,
+  `idp memberships`, `change list`, `consent list`, `wireguard list`, `docs`, the tunnels of `status -peers`); an
+  empty value is `-`. `wireguard list` has the columns peer, bridge, address, owner, state (the word "bridge" is gone);
+  `debug list` has the columns device, until, scopes, MCP. `admin device list` has the filters `-owner`, `-group` and
+  `-name`, as MCP `list_devices`.
 - `magrathea admin profile list` shows the profiles: the mode, the groups, the lifetimes, the limits and the number of
   devices (the web GUI, the TUI and MCP had the list).
 - The shell completion gives the fixed values of more flags (for example the states of `admin device list -state`,

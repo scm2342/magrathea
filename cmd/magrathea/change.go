@@ -108,6 +108,7 @@ func changeCommand() *command {
 					if err != nil {
 						return fail(err)
 					}
+					t := newTable(stdout, "REVISION", "APPLIED", "AUTHOR", "UNDO", "HASH")
 					for _, r := range revs {
 						rev := "irreversible"
 						if r.GetReversible() {
@@ -117,9 +118,10 @@ func changeCommand() *command {
 						if r.GetNumber() == 0 {
 							author, rev = "(init)", "-"
 						}
-						fmt.Fprintf(stdout, "%5d  %s  %-12s %-12s %s\n", r.GetNumber(),
-							localTime(time.UnixMilli(r.GetAppliedMs())), author, rev, hex.EncodeToString(r.GetHash())[:16])
+						t.row(fmt.Sprint(r.GetNumber()), localTime(time.UnixMilli(r.GetAppliedMs())), author, rev,
+							hex.EncodeToString(r.GetHash())[:16])
 					}
+					t.flush()
 					if !admin.ChainOK(revs) {
 						return fail(fmt.Errorf("the hash chain of the revisions is broken"))
 					}

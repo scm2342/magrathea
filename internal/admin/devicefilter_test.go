@@ -25,3 +25,26 @@ func TestDeviceFilterService(t *testing.T) {
 		t.Errorf("K8sServiceText: %q %q", K8sServiceText(proxy), K8sServiceText(laptop))
 	}
 }
+
+// TestDeviceFilter (plan 67 B22): the owner, a group of the owner or of the device, the start of the name, and the
+// state; an empty filter selects all devices but the revoked ones.
+func TestDeviceFilter(t *testing.T) {
+	d := &apiv1.Device{Name: "build-17", Owner: "profile:ci", Groups: []string{"ci"}, DeviceGroups: []string{"eu"},
+		State: apiv1.DeviceState_DEVICE_STATE_PENDING}
+	for _, c := range []struct {
+		f    DeviceFilter
+		want bool
+	}{
+		{DeviceFilter{}, true},
+		{DeviceFilter{State: "pending", Owner: "profile:ci", Group: "eu", Name: "build"}, true},
+		{DeviceFilter{Group: "ci"}, true},
+		{DeviceFilter{Owner: "alice"}, false},
+		{DeviceFilter{Group: "kiosk"}, false},
+		{DeviceFilter{Name: "uild"}, false},
+		{DeviceFilter{State: "active"}, false},
+	} {
+		if got := c.f.Match(d); got != c.want {
+			t.Errorf("%+v: %v", c.f, got)
+		}
+	}
+}

@@ -56,6 +56,20 @@ func MatchDeviceState(d *apiv1.Device, filter string) bool {
 	return DeviceStateName(st) == filter
 }
 
+// DeviceFilter are the filters of the device lists of the CLI and MCP (plan 67 B22, question 587): the state filter
+// (MatchDeviceState), the owner (a login, or profile:<name>), a group (of the owner or of the device itself), and the
+// start of the name. An empty field selects all.
+type DeviceFilter struct {
+	State, Owner, Group, Name string
+}
+
+// Match reports whether the filter selects the device.
+func (f DeviceFilter) Match(d *apiv1.Device) bool {
+	return MatchDeviceState(d, f.State) && (f.Owner == "" || d.GetOwner() == f.Owner) &&
+		(f.Group == "" || slices.Contains(d.GetGroups(), f.Group) || slices.Contains(d.GetDeviceGroups(), f.Group)) &&
+		strings.HasPrefix(d.GetName(), f.Name)
+}
+
 // K8sServiceText names the Service of a proxy of a Kubernetes Service (the kind service, plan 56); "" for another
 // device.
 func K8sServiceText(d *apiv1.Device) string {

@@ -83,9 +83,11 @@ func docsMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if err != nil {
 				return fail(err)
 			}
+			t := newTable(x.stdout, "PAGE", "TITLE")
 			for _, p := range pages {
-				fmt.Fprintf(x.stdout, "%-36s %s\n", p.Path, p.Title)
+				t.row(p.Path, p.Title)
 			}
+			t.flush()
 			fmt.Fprintln(x.stdout, "Show a page: magrathea docs <page> (for example admin/policy); all as files: magrathea docs -out <dir>;")
 			fmt.Fprintln(x.stdout, "search: magrathea docs search [-prefix admin/] [-regex] [-limit n] <words>")
 		default:

@@ -17,7 +17,7 @@ var (
 		"debug metrics": "Debug: Query", "debug session": "Debug: The debug session of a service device",
 		"debug allowed": "Debug: Settings", "device presence": "Advanced: Cluster",
 		"token create": "Profiles and tokens: Make a join token", "token show": "Changes: the join text after the approval",
-		"profile put": "Profiles and tokens", "group create": "Groups: Add a group", "group list": "Groups",
+		"profile list": "Profiles and tokens", "profile put": "Profiles and tokens", "group create": "Groups: Add a group", "group list": "Groups",
 		"group members": "Groups: Set the users", "user create": "Users: Add a user", "user list": "Users",
 		"user roles": "Users: Set the roles", "user disable": "Users", "user enable": "Users", "user remove": "Users: Remove", "device list": "Devices",
 		"device approve": "Devices: Approve, Promote", "device suspend": "Devices: Suspend",

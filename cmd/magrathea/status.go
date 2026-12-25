@@ -557,6 +557,8 @@ func nodeNames(dir string, version uint64) map[string]string {
 // peerTable prints the tunnels (status -peers, plan 34): the peer, the overlay addresses, the path.
 func peerTable(out io.Writer, ts []*localv1.LocalTunnel) {
 	slices.SortFunc(ts, func(a, b *localv1.LocalTunnel) int { return strings.Compare(a.GetName(), b.GetName()) })
+	tb := newIndentedTable(out, "  ", "PEER", "ADDRESSES", "PATH")
+	defer tb.flush()
 	for _, t := range ts {
 		path := devclient.PathText(t)
 		if t.GetUnderlayAddress() != "" {
@@ -565,11 +567,7 @@ func peerTable(out io.Writer, ts []*localv1.LocalTunnel) {
 		if n := t.GetRelayedPeers(); n > 0 {
 			path += fmt.Sprintf(", relay for %d peers", n)
 		}
-		name := t.GetName()
-		if name == "" {
-			name = "-"
-		}
-		fmt.Fprintf(out, "  %-32s %-28s %s\n", name, strings.Join(t.GetOverlayAddresses(), " "), path)
+		tb.row(t.GetName(), strings.Join(t.GetOverlayAddresses(), ","), path)
 	}
 }
 

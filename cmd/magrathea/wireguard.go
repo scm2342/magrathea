@@ -207,14 +207,16 @@ func wireguardFile(ctx context.Context, c *admin.Client, x cmdIO, peerID string,
 func wireguardPeerList(w io.Writer, v *apiv1.ListWireGuardResponse) {
 	if len(v.GetPeers()) == 0 {
 		fmt.Fprintln(w, "No WireGuard peers.")
-	}
-	for _, p := range v.GetPeers() {
-		owner := p.GetOwnerLogin()
-		if owner == "" {
-			owner = "profile " + p.GetOwnerProfile()
+	} else {
+		t := newTable(w, "PEER", "BRIDGE", "ADDRESS", "OWNER", "STATE")
+		for _, p := range v.GetPeers() {
+			owner := p.GetOwnerLogin()
+			if owner == "" {
+				owner = "profile:" + p.GetOwnerProfile()
+			}
+			t.row(p.GetName(), p.GetBridge(), p.GetIp4(), owner, admin.WireGuardPeerState(p))
 		}
-		fmt.Fprintf(w, "%-20s bridge %-12s %-15s %-10s %s\n", p.GetName(), p.GetBridge(), p.GetIp4(), owner,
-			admin.WireGuardPeerState(p))
+		t.flush()
 	}
 	for _, o := range v.GetOffered() {
 		line := "You can add peers on the bridge " + o.GetBridge()

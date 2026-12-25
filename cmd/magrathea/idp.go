@@ -360,11 +360,13 @@ func idpGroups(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 				}
 				if len(l.GetMemberships()) == 0 {
 					fmt.Fprintln(out, "No proposals.")
+					return nil
 				}
+				t := newTable(out, "STATE", "LOGIN", "GROUP", "SINCE")
 				for _, m := range l.GetMemberships() {
-					fmt.Fprintf(out, "%-10s %-20s %-20s since %s\n", m.GetState(), m.GetLogin(), m.GetGroup(),
-						localTime(time.UnixMilli(m.GetSinceMs())))
+					t.row(m.GetState(), m.GetLogin(), m.GetGroup(), localTime(time.UnixMilli(m.GetSinceMs())))
 				}
+				t.flush()
 				return nil
 			}
 			if len(args) != 2 {

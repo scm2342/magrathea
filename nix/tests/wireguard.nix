@@ -135,7 +135,7 @@ in
         for line in alice("wireguard list").splitlines():
             f = line.split()
             if f and f[0] == name:
-                return f[3]
+                return f[2]
         raise Exception(f"no peer {name}")
 
     def up(m, conf, private):

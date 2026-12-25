@@ -12,12 +12,16 @@ import (
 )
 
 type table struct {
-	tw *tabwriter.Writer
+	tw     *tabwriter.Writer
+	indent string
 }
 
 // newTable starts a table on w with the header (the names of the columns in upper case).
-func newTable(w io.Writer, header ...string) *table {
-	t := &table{tw: tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)}
+func newTable(w io.Writer, header ...string) *table { return newIndentedTable(w, "", header...) }
+
+// newIndentedTable is newTable with an indent before each line (a table in a section of a longer output).
+func newIndentedTable(w io.Writer, indent string, header ...string) *table {
+	t := &table{tw: tabwriter.NewWriter(w, 0, 0, 2, ' ', 0), indent: indent}
 	t.row(header...)
 	return t
 }
@@ -31,7 +35,7 @@ func (t *table) row(cells ...string) {
 		}
 		cells[i] = c
 	}
-	fmt.Fprintln(t.tw, strings.Join(cells, "\t"))
+	fmt.Fprintln(t.tw, t.indent+strings.Join(cells, "\t"))
 }
 
 // flush writes the table.

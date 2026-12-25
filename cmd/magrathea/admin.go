@@ -109,7 +109,7 @@ applies at once or waits for approvals: magrathea admin approval show):
                                       the quota of the active devices for the notice, the grace period (high)
   feature hold <feature> on|off       hold a device feature in its phase (high)
   feature enable <feature>            enable a device feature at once: the devices without it drop out (critical)
-  profile list                        the profiles: the approval mode, the groups, the lifetimes, the limits, the devices
+  profile list                        the profiles: the mode, the groups, the lifetimes, the limits, the devices
   profile put -name <name> [-outage-budget 24h] [-bootstrap-lifetime 2160h] [-mode auto] [-groups a,b]
               [-strict-outbound] [-key-rotation 8760h] [-debug-permitted]
                                       -debug-permitted: an admin can turn on the debug session of its devices
@@ -1010,11 +1010,11 @@ func adminGroupList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(stdout, "%-20s %-30s %-30s %s\n", "GROUP", "USERS", "DEVICES", "SERVER NODES")
+			t := newTable(stdout, "GROUP", "USERS", "DEVICES", "SERVER-NODES")
 			for _, g := range gs {
-				fmt.Fprintf(stdout, "%-20s %-30s %-30s %s\n", g.GetName(), dashList(g.GetUsers()), dashList(g.GetDevices()),
-					dashList(g.GetNodes()))
+				t.row(g.GetName(), dashList(g.GetUsers()), dashList(g.GetDevices()), dashList(g.GetNodes()))
 			}
+			t.flush()
 			return nil
 		}
 	}
@@ -1084,6 +1084,8 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 			if err != nil {
 				return err
 			}
+			t := newTable(stdout, "LOGIN", "STATE", "ROLES", "NAME")
+			defer t.flush()
 			for _, u := range users {
 				roles := strings.ReplaceAll(admin.RolesText(u, ","), " ", "") // plan 47 §7: admin(lapsed)
 				if roles == "" {
@@ -1104,7 +1106,7 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 					}
 					idp += ")"
 				}
-				fmt.Fprintf(stdout, "%-20s %-10s %-30s %s%s\n", u.GetLogin(), state, roles, u.GetDisplayName(), idp)
+				t.row(u.GetLogin(), state, roles, strings.TrimSpace(textsafe.Clean(u.GetDisplayName())+idp))
 			}
 			return nil
 		}
@@ -1145,43 +1147,65 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		stateFlag := fs.String("state", "current", "only the devices in this state: "+
 			strings.Join(admin.DeviceStateFilters, ", ")+" (current: all but the revoked devices)")
+		owner := fs.String("owner", "", "only the devices of this owner: a login, or profile:<name>")
+		group := fs.String("group", "", "only the devices in this group (a group of the owner or of the device)")
+		name := fs.String("name", "", "only the devices whose name starts with this text")
 		return func() error {
 			state, err := admin.ParseDeviceStateFilter(*stateFlag)
 			if err != nil {
 				return err
 			}
+			if fs.NArg() != 0 {
+				return errUsage
+			}
 			ctx := st.ctx
 			c := st.c
-			stdout := x.stdout
 			devices, err := c.Hosts(ctx)
 			if err != nil {
 				return err
 			}
-			hidden := 0
-			defer func() {
-				if hidden > 0 && state == "current" {
-					fmt.Fprintf(x.stderr, "(%d revoked devices not shown: -state all)\n", hidden)
+			f := admin.DeviceFilter{State: state, Owner: *owner, Group: *group, Name: *name}
+			if p, ok := strings.CutPrefix(*owner, "profile:"); ok { // the owner of a device of a profile is its ID
+				ps, err := c.Profiles(ctx)
+				if err != nil {
+					return err
 				}
-			}()
+				for _, pr := range ps {
+					if pr.GetName() == p {
+						f.Owner = "profile:" + pr.GetId()
+					}
+				}
+			}
+			all := f
+			all.State = "all"
+			hidden := 0
+			t := newTable(x.stdout, "NAME", "STATE", "ADDRESS", "CODE", "OWNER", "GROUPS", "NOTES")
 			for _, d := range devices {
-				if !admin.MatchDeviceState(d, state) {
-					hidden++
+				if !f.Match(d) {
+					if state == "current" && all.Match(d) {
+						hidden++ // a revoked device
+					}
 					continue
 				}
-				custom := deviceNotes(d, time.Now())
-				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s%s\n", d.GetName(),
-					strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
-					d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","), custom)
+				t.row(d.GetName(), admin.DeviceStateName(d.GetState()), d.GetIp4(), d.GetVerificationCode(), d.GetOwner(),
+					strings.Join(d.GetGroups(), ","), strings.TrimSpace(deviceNotes(d, time.Now())))
 			}
-			// Plan 61 §10: the identities of the services of devices, after the devices (the kind service).
+			// Plan 61 §10: the identities of the services of devices, after the devices (the kind service). They
+			// have no owner: -owner hides them.
 			v, err := c.DeviceServices(ctx, false)
 			ids, err := admin.ServiceIdentitiesOf(v, err, state)
 			if err != nil {
 				return err
 			}
 			for _, i := range ids {
-				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s  (%s)\n", i.Name, i.State, i.IP4, "-", i.Host,
-					strings.Join(i.Groups, ","), i.StateText())
+				if *owner != "" || !strings.HasPrefix(i.Name, *name) || *group != "" && !slices.Contains(i.Groups, *group) {
+					continue
+				}
+				t.row(i.Name, i.State, i.IP4, "-", i.Host, strings.Join(i.Groups, ","), "("+i.StateText()+")")
+			}
+			t.flush()
+			if hidden > 0 {
+				fmt.Fprintf(x.stderr, "(%d revoked devices not shown: -state all)\n", hidden)
 			}
 			return nil
 		}
@@ -2128,10 +2152,10 @@ func profileList(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		if err != nil {
 			return err
 		}
-		devices := map[string]int{}
+		devices := map[string]int{} // by the ID of the profile: the owner of its devices is profile:<ID>
 		for _, d := range ds {
-			if name, ok := strings.CutPrefix(d.GetOwner(), "profile:"); ok && admin.MatchDeviceState(d, "current") {
-				devices[name]++
+			if id, ok := strings.CutPrefix(d.GetOwner(), "profile:"); ok && admin.MatchDeviceState(d, "current") {
+				devices[id]++
 			}
 		}
 		if len(ps) == 0 {
@@ -2155,7 +2179,7 @@ func profileList(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 			t.row(textsafe.Clean(p.GetName()), p.GetApprovalMode(), strings.Join(p.GetGroups(), ","),
 				shortDuration(time.Duration(p.GetOutageBudgetMs())*time.Millisecond),
 				shortDuration(time.Duration(p.GetBootstrapLifetimeMs())*time.Millisecond), rotation,
-				limitText(p.GetIdleMs()), limitText(p.GetConfirmMs()), fmt.Sprint(devices[p.GetName()]),
+				limitText(p.GetIdleMs()), limitText(p.GetConfirmMs()), fmt.Sprint(devices[p.GetId()]),
 				strings.Join(opts, ", "))
 		}
 		t.flush()
@@ -2564,6 +2588,10 @@ func settingAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 				if len(l.GetEntries()) == 0 {
 					fmt.Fprintln(stdout, "No settings in the layers (the exit offers: magrathea admin exit list).")
 				}
+				t := newTable(stdout, "LAYER", "KEY", "VALUE", "RULE")
+				if len(l.GetEntries()) == 0 {
+					t = newTable(io.Discard)
+				}
 				for _, e := range l.GetEntries() {
 					layer := e.GetLayer()
 					if e.GetTargetName() != "" {
@@ -2572,13 +2600,16 @@ func settingAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 					if e.GetPriority() != 0 {
 						layer += fmt.Sprintf(" (priority %d)", e.GetPriority())
 					}
-					fmt.Fprintf(stdout, "%-30s %-26s %-30s %s\n", layer, e.GetKey(), dash(e.GetValue()), dash(e.GetRule()))
+					t.row(layer, e.GetKey(), e.GetValue(), e.GetRule())
 				}
+				t.flush()
 				if *device != "" {
 					fmt.Fprintf(stdout, "\nEffective settings of %s:\n", *device)
+					et := newIndentedTable(stdout, "  ", "KEY", "VALUE", "RULE", "FROM")
 					for _, e := range l.GetEffective() {
-						fmt.Fprintf(stdout, "  %-26s %-30s %-9s from %s\n", e.GetKey(), e.GetValue(), e.GetRule(), e.GetSource())
+						et.row(e.GetKey(), e.GetValue(), e.GetRule(), e.GetSource())
 					}
+					et.flush()
 					for _, x := range l.GetConflicts() {
 						fmt.Fprintln(stdout, "  Conflict: "+x)
 					}
@@ -2677,20 +2708,22 @@ func dnsRecord(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 					return err
 				}
 				fmt.Fprintf(stdout, "Zone %s\n", zone)
+				t := newTable(stdout, "NAME", "TYPE", "VALUE", "TTL", "NOTES")
 				for _, r := range records {
-					line := fmt.Sprintf("%-30s %-6s %-40s %d", r.GetName(), r.GetType(), r.GetValue(), r.GetTtlS())
+					var notes []string
 					if r.GetHides() != "" {
-						line += "  (hides the automatic name " + r.GetHides() + ")"
+						notes = append(notes, "(hides the automatic name "+r.GetHides()+")")
 					}
 					if p, ok := strings.CutPrefix(r.GetName(), "*."); ok {
-						line += "  (a wildcard: each name below " + p + " without an own record"
+						note := "(a wildcard: each name below " + p + " without an own record"
 						if n := r.GetWithoutWildcard(); n > 0 {
-							line += fmt.Sprintf("; %d devices with an older agent do not get it", n)
+							note += fmt.Sprintf("; %d devices with an older agent do not get it", n)
 						}
-						line += ")"
+						notes = append(notes, note+")")
 					}
-					fmt.Fprintln(stdout, line)
+					t.row(r.GetName(), r.GetType(), r.GetValue(), fmt.Sprint(r.GetTtlS()), strings.Join(notes, "  "))
 				}
+				t.flush()
 				return nil
 			case "add":
 				if fs.NArg() != 0 || *name == "" || *typ == "" || *value == "" {

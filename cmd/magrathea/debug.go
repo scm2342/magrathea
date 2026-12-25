@@ -358,15 +358,17 @@ func debugList(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		}
 		if len(rows) == 0 {
 			fmt.Fprintln(x.stdout, "No device has an open debug session.")
+			return nil
 		}
+		t := newTable(x.stdout, "DEVICE", "UNTIL", "SCOPES", "MCP")
 		for _, r := range rows {
-			mcp := ""
+			mcp := "no"
 			if r.GetMcp() {
-				mcp = ", MCP sessions permitted"
+				mcp = "permitted"
 			}
-			fmt.Fprintf(x.stdout, "%-24s until %s, scopes %s%s\n", r.GetDevice(),
-				debugUntilText(r.GetUntilMs()), strings.Join(r.GetScopes(), ","), mcp)
+			t.row(r.GetDevice(), debugUntilText(r.GetUntilMs()), strings.Join(r.GetScopes(), ","), mcp)
 		}
+		t.flush()
 		return nil
 	}
 }

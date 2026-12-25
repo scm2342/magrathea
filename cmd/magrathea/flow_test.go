@@ -156,6 +156,22 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("reject of an active device: %s", errOut)
 	}
 	adm("device", "approve", "db")
+	// Plan 67 B22, CLI-05: a header, and the filters of MCP list_devices.
+	if out := adm("device", "list", "-owner", "profile:server"); !regexp.MustCompile(
+		`^NAME +STATE +ADDRESS +CODE +OWNER +GROUPS +NOTES\ndb +active +\S+ +\S+ +profile:\S+ +mg:member +`).MatchString(out) ||
+		strings.Contains(out, "laptop") {
+		t.Errorf("device list -owner profile:server:\n%s", out)
+	}
+	if out := adm("device", "list", "-name", "lap", "-state", "active"); !strings.Contains(out, "\nlaptop ") ||
+		strings.Contains(out, "\ndb ") {
+		t.Errorf("device list -name lap:\n%s", out)
+	}
+	if out := adm("profile", "list"); !regexp.MustCompile(`(?m)^server .* 1 +-$`).MatchString(out) {
+		t.Errorf("profile list: the device of the profile:\n%s", out)
+	}
+	if out := adm("device", "list", "-group", "nope"); strings.Count(out, "\n") != 1 {
+		t.Errorf("device list -group nope:\n%s", out)
+	}
 	// The session of the laptop (the same session file) does not work for another device (plans/13).
 	if errOut := cliFails(t, "admin", "-yes", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "unauthenticated") {
 		t.Errorf("session of another device: %s", errOut)
@@ -176,7 +192,7 @@ func TestCLIFlow(t *testing.T) {
 	chg := func(args ...string) string {
 		return cli(t, append([]string{"change", "-yes", "-dir", laptop}, args...)...)
 	}
-	top := func() string { return strings.Fields(chg("list"))[0] }
+	top := func() string { return strings.Fields(strings.Split(chg("list"), "\n")[1])[0] } // after the header
 	policyRev := top()
 	if show := chg("show", policyRev); !strings.Contains(show, "setPolicy") || !strings.Contains(show, "Undo") {
 		t.Errorf("change show:\n%s", show)

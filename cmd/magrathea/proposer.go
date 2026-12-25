@@ -82,8 +82,11 @@ func adminProposerList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 			}
 			if len(ps) == 0 {
 				fmt.Fprintln(x.stdout, "No proposers.")
+				return nil
 			}
 			now := time.Now().UnixMilli()
+			t := newTable(x.stdout, "PROPOSER", "ID", "STATE", "TYPES", "MADE-BY")
+			defer t.flush()
 			for _, p := range ps {
 				state := "active until " + time.UnixMilli(p.GetExpiresMs()).Local().Format(time.DateOnly)
 				switch {
@@ -92,8 +95,8 @@ func adminProposerList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 				case p.GetExpiresMs() <= now:
 					state = "expired"
 				}
-				fmt.Fprintf(x.stdout, "%-20s %s  %-28s types %s, made by %s\n", textsafe.Clean(p.GetName()), p.GetId(), state,
-					textsafe.Clean(strings.Join(p.GetTypes(), ",")), textsafe.Clean(p.GetCreatedBy()))
+				t.row(textsafe.Clean(p.GetName()), p.GetId(), state, textsafe.Clean(strings.Join(p.GetTypes(), ",")),
+					textsafe.Clean(p.GetCreatedBy()))
 			}
 			return nil
 		}

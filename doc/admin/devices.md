@@ -223,9 +223,10 @@ magrathea admin device list
 magrathea admin device approve db
 ```
 
-- `device list`: the devices with their state, overlay address, verification code, owner and groups; the pending and
-  quarantined devices first, the server nodes last. It marks the devices with custom settings and the unmanaged
-  devices. It hides the revoked devices (a note on stderr gives their number).
+- `device list`: a table with a header line: the name, the state, the overlay address, the verification code, the
+  owner, the groups and the notes; `-` for an empty value. The pending and quarantined devices come first, the server
+  nodes last. The notes mark the devices with custom settings and the unmanaged devices. It hides the revoked devices
+  (a note on stderr gives their number).
 - After the devices, the list has the identities of the [services of devices](services.md): the name of the
   identity, the state of its service, its address, its host (in the column of the owner) and its groups. An identity
   is not a device: it has no actions of a device. The filters `current`, `all` and `service` show each identity of a
@@ -235,6 +236,9 @@ magrathea admin device approve db
   request, auto-restricted, an OIDC device without a confirmation), `service` (the proxies of
   [Kubernetes Services](kubernetes.md)), or one state, for example `active`. The web GUI (pages Devices and
   Certificates) and the TUI (key `s`) have the same filter.
+- More filters, also together: `-owner alice` (a login, or `profile:<name>`), `-group <group>` (a group of the owner
+  or of the device), `-name build-` (the names that start with the text). MCP `list_devices` has the same filters. An
+  identity of a service has no owner: `-owner` hides the identities.
 - Compare the verification code with the code that the device showed. `device approve db` then makes `db` `active`
   with its certificate and its groups.
 - The verification code has 8 characters (`XXXX-XXXX`, 40 bits) when all server nodes have release 0.24 or later,

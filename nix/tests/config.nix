@@ -112,7 +112,7 @@ in
 
     def records():
         out = alice("admin -yes dns record list")
-        return {line.split()[0] for line in out.splitlines()[1:] if line.strip()}
+        return {line.split()[0] for line in out.splitlines()[2:] if line.strip()}  # after the zone and the header
 
     def b64_copy(src, src_path, dst, dst_path):
         data = src.succeed(f"base64 -w0 {src_path}").strip()
