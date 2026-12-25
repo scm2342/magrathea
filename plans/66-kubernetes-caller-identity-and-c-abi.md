@@ -164,6 +164,49 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 - **Not selected:** a CA statement (no single CA; one use of a CA key); a key in a ConfigMap of the operator (new
   rights in each namespace; an outage after each restart with `memory`); a key that the admin pins; a second Nebula
   certificate; an X.509 leaf of plan 60; mTLS to the backend; a NetworkPolicy as the only control.
+- **The decisions of step (d)** (technical defaults, decided by the agent; the format is in
+  `doc/admin/service-identity.md`):
+  - "The reader of version 0" and "the reader of version 1" are the readers of the value `v` 1 and of the signed
+    header. `serviceid.ReadHeader` stays the reader of `v` 1 (the unix socket, the sidecar) and refuses `v` 2. The
+    package `pkg/serviceid` gets the parts for the signed header: `ReadRaw`, `ParseValue`, `HeaderLength` (the length
+    from the first 16 bytes, for `NEED_MORE` of §9), `HeaderSigned` and `MaxHeader`. The limit after the first 16
+    bytes grows by 3 + 2048 bytes for all readers (11486 bytes). `ReadRaw` refuses two `0xE1` and a `0xE1` over 2048
+    bytes also for `ReadHeader`. `0xE0` with `v` 1 and a `0xE1` is `bad-header`.
+  - The verifier and the writer of the proxy are the package `pkg/serviceid/signed`; the test anchor and the headers
+    of each reason code are in `pkg/serviceid/signed/signedtest` (for step (e), the C tests and the examples). The
+    package imports `internal/sign` and `internal/manifest`: Go permits it in the same module, and an outside module
+    can import `pkg/serviceid/signed`. Its dependencies are the standard library, protobuf, `gen/magrathea/sign/v1`
+    and these two packages (no Nebula, no server code). The chain check is not copied.
+  - The statement is the message `ServiceIdKey` of `proto/magrathea/sign/v1` (the network ID, the node ID, `service`,
+    the signing key, the Nebula key, `not_before_ms` and `not_after_ms` of the certificate, the publication ID, the
+    time of the signer). The `0xE1` has it as a serialized `Signed`. The purposes are `serviceid-key` (the statement)
+    and `serviceid` (the signed bytes). `serviceid-key` is not in `signer.NodePurposes`: as `k8s-enrollment`, only the
+    guarded path of step (c2) signs it.
+  - The chain file is base64 of the message `ManifestChain` (the signed manifests from version 1); blanks and line
+    ends are permitted; at most 1 MiB.
+  - The signed bytes have the fields `time`, `src`, `dst`, `value`, `addresses` and `statement`. All binary values
+    are base64 (standard, with padding). `src` and `dst` are the text of the address and port, IPv4-mapped written as
+    IPv4.
+  - A node key is valid when it is the node key of a node of the newest manifest of the chain, and the statement
+    names that node. A conflict of security and resilience (ADR-0002): after the rotation of a node key or the removal
+    of a node, the statements of the old key fail when the backend gets the new chain, until the proxy gets a new
+    statement. The default is the secure option: step (c2) gives the proxy a new statement after a change of the node
+    keys.
+  - "Valid at `time`": `not_before_ms` <= `time` <= `not_after_ms`, else `statement-expired`.
+  - The order of the checks: the format, `no-signature`, the statement (`bad-chain`, `wrong-network`), the signature
+    and the hashes (`bad-signature`), `statement-expired`, `wrong-service`, `clock`, `src-mismatch`, the value of
+    `0xE0` (`old-reader`, `bad-header`, `wrong-network`, `wrong-service`), then `replay`. The replay cache gets an entry
+    only when all other checks passed.
+  - `time` has whole seconds; the reader compares it with its clock cut to whole seconds.
+  - The replay cache: only for a remote address that is not the signed source and is in a permitted prefix (the exact
+    address and port of a TCP connection need no cache). The key is the SHA-256 of the signed bytes. An entry stays
+    until `time` + 31 seconds (then `clock` refuses the header). At most 262144 entries; a full cache gives `replay`
+    (fail closed).
+  - A remote address that is not valid is `src-mismatch`. The prefixes compare unmapped addresses.
+  - The test anchor: the keys come from the SHA-256 of fixed labels; the pin is `signed.TestNetwork`. A policy accepts
+    this pin only with `TestAnchor`, and `TestAnchor` only with this pin.
+  - An error has the reason code, the addresses and the skew, never a field of `0xE0`. It wraps
+    `serviceid.ErrHeader`.
 
 ## 6. The verifying sidecar (question 569)
 
@@ -189,7 +232,8 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 
 ## 7. Diagnosis and tests for the operator of a backend
 
-- **Reason codes**, the same in the library, the sidecar log and its counters: `no-signature`, `bad-signature`,
+- **Reason codes**, the same in the library, the sidecar log and its counters: `bad-header` (the header is not in
+  the format; added in step (d)), `no-signature`, `bad-signature`,
   `bad-chain`, `statement-expired`, `wrong-network`, `wrong-service`, `clock` (with the skew: "check the NTP of the
   node"), `src-mismatch` (with both addresses: "a NAT; use the sidecar or a prefix list"), `replay`, `old-reader`. The
   log has the addresses and the skew, never the value of `0xE0`, with a rate limit.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -180,25 +181,31 @@ func TestReadHeaderRefuses(t *testing.T) {
 		"data after the value": value(okValue + "{}"),
 		"an unknown field":     value(`{"v":1,"network":"n","service":"s","kind":"unknown","profile":"x"}`),
 		"v 2":                  value(`{"v":2,"network":"n","service":"s","kind":"unknown"}`),
-		"no v":                 value(`{"network":"n","service":"s","kind":"unknown"}`),
-		"unknown kind":         value(`{"v":1,"network":"n","service":"s","kind":"peer"}`),
-		"no kind":              value(`{"v":1,"network":"n","service":"s"}`),
-		"unknown with device":  value(`{"v":1,"network":"n","service":"s","kind":"unknown","device":"d"}`),
-		"unknown with node":    value(`{"v":1,"network":"n","service":"s","kind":"unknown","node":"d"}`),
-		"unknown with login":   value(`{"v":1,"network":"n","service":"s","kind":"unknown","login":"a"}`),
-		"unknown with groups":  value(`{"v":1,"network":"n","service":"s","kind":"unknown","groups":["g"]}`),
-		"device without name":  value(`{"v":1,"network":"n","service":"s","kind":"device","login":"a"}`),
-		"device with node":     value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","node":"x"}`),
-		"node without name":    value(`{"v":1,"network":"n","service":"s","kind":"node"}`),
-		"node with device":     value(`{"v":1,"network":"n","service":"s","kind":"node","node":"x","device":"d"}`),
-		"node with login":      value(`{"v":1,"network":"n","service":"s","kind":"node","node":"x","login":"a"}`),
-		"no network":           value(`{"v":1,"service":"s","kind":"unknown"}`),
-		"no service":           value(`{"v":1,"network":"n","kind":"unknown"}`),
-		"control character":    value(`{"v":1,"network":"n","service":"s","kind":"device","device":"a\nb"}`),
-		"control in a group":   value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","groups":["a\u0000"]}`),
-		"an empty group":       value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","groups":[""]}`),
-		"a group two times":    value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","groups":["a","a"]}`),
-		"groups not a list":    value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","groups":"a"}`),
+		"v 2 with a signature": header(0x21, 0x11, addrs4, tlv(TLVType, `{"v":2,"network":"n","service":"s","kind":"unknown"}`),
+			tlv(SignedTLVType, "{}")),
+		"two signatures": header(0x21, 0x11, addrs4, tlv(TLVType, okValue), tlv(SignedTLVType, "x"),
+			tlv(SignedTLVType, "x")),
+		"a signature over the limit": header(0x21, 0x11, addrs4, tlv(TLVType, okValue),
+			tlv(SignedTLVType, strings.Repeat("x", MaxSigned+1))),
+		"no v":                value(`{"network":"n","service":"s","kind":"unknown"}`),
+		"unknown kind":        value(`{"v":1,"network":"n","service":"s","kind":"peer"}`),
+		"no kind":             value(`{"v":1,"network":"n","service":"s"}`),
+		"unknown with device": value(`{"v":1,"network":"n","service":"s","kind":"unknown","device":"d"}`),
+		"unknown with node":   value(`{"v":1,"network":"n","service":"s","kind":"unknown","node":"d"}`),
+		"unknown with login":  value(`{"v":1,"network":"n","service":"s","kind":"unknown","login":"a"}`),
+		"unknown with groups": value(`{"v":1,"network":"n","service":"s","kind":"unknown","groups":["g"]}`),
+		"device without name": value(`{"v":1,"network":"n","service":"s","kind":"device","login":"a"}`),
+		"device with node":    value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","node":"x"}`),
+		"node without name":   value(`{"v":1,"network":"n","service":"s","kind":"node"}`),
+		"node with device":    value(`{"v":1,"network":"n","service":"s","kind":"node","node":"x","device":"d"}`),
+		"node with login":     value(`{"v":1,"network":"n","service":"s","kind":"node","node":"x","login":"a"}`),
+		"no network":          value(`{"v":1,"service":"s","kind":"unknown"}`),
+		"no service":          value(`{"v":1,"network":"n","kind":"unknown"}`),
+		"control character":   value(`{"v":1,"network":"n","service":"s","kind":"device","device":"a\nb"}`),
+		"control in a group":  value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","groups":["a\u0000"]}`),
+		"an empty group":      value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","groups":[""]}`),
+		"a group two times":   value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","groups":["a","a"]}`),
+		"groups not a list":   value(`{"v":1,"network":"n","service":"s","kind":"device","device":"d","groups":"a"}`),
 	}
 	for name, h := range cases {
 		if id, err := ReadHeader(bytes.NewReader(h)); err == nil || !errors.Is(err, ErrHeader) {
@@ -216,6 +223,87 @@ func TestReadHeaderOtherTLV(t *testing.T) {
 	}
 }
 
+// TestHeaderSigned: the header of the Kubernetes proxy has the value of the version 2 and the TLV 0xE1 after it; the
+// signer gets the address block and the value; ReadRaw returns the parts; ReadHeader refuses it (an old reader fails
+// closed).
+func TestHeaderSigned(t *testing.T) {
+	id := device()
+	id.V = VersionSigned
+	var gotAddrs, gotValue []byte
+	h, err := HeaderSigned(src, dst, id, func(a, v []byte) ([]byte, error) {
+		gotAddrs, gotValue = slices.Clone(a), slices.Clone(v)
+		return []byte("proof"), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := HeaderLength(h[:16]); err != nil || n != len(h) {
+		t.Fatalf("HeaderLength: %d, %v (want %d)", n, err, len(h))
+	}
+	raw, err := ReadRaw(bytes.NewReader(h))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(raw.Addresses, gotAddrs) || !bytes.Equal(raw.Value, gotValue) || string(raw.Signed) != "proof" ||
+		raw.Source != src || raw.Destination != dst {
+		t.Fatalf("the parts: %+v", raw)
+	}
+	got, err := ParseValue(raw.Value, VersionSigned)
+	if err != nil || !equal(got, id) || !got.Attributable() {
+		t.Fatalf("ParseValue: %+v, %v", got, err)
+	}
+	if _, err := ParseValue(raw.Value, Version); !errors.Is(err, ErrHeader) {
+		t.Fatalf("ParseValue with the version 1: %v", err)
+	}
+	if _, err := ReadHeader(bytes.NewReader(h)); !errors.Is(err, ErrHeader) {
+		t.Fatalf("ReadHeader took the version 2: %v", err)
+	}
+	// The writers refuse the wrong version and a signature that is empty or over the limit.
+	if _, err := Header(src, dst, id); err == nil {
+		t.Error("Header wrote the version 2")
+	}
+	proof := func(_, _ []byte) ([]byte, error) { return []byte("p"), nil }
+	if _, err := HeaderSigned(src, dst, device(), proof); err == nil {
+		t.Error("HeaderSigned wrote the version 1")
+	}
+	for _, n := range []int{0, MaxSigned + 1} {
+		sized := func(_, _ []byte) ([]byte, error) { return make([]byte, n), nil }
+		if _, err := HeaderSigned(src, dst, id, sized); err == nil {
+			t.Errorf("HeaderSigned with a signature of %d bytes", n)
+		}
+	}
+	// The largest header: the maximum value and signature, with the addresses of IPv6.
+	big := &Identity{V: VersionSigned, Network: "n", Service: "s", Kind: KindNode, Node: "x"}
+	v, _ := json.Marshal(big)
+	big.Node = strings.Repeat("x", MaxValue-len(v)+1)
+	s6, d6 := netip.MustParseAddrPort("[fd00::1]:1"), netip.MustParseAddrPort("[fd00::2]:2")
+	h, err = HeaderSigned(s6, d6, big, func(_, _ []byte) ([]byte, error) { return make([]byte, MaxSigned), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h) > MaxHeader {
+		t.Fatalf("the header has %d bytes, MaxHeader is %d", len(h), MaxHeader)
+	}
+	if _, err := ReadRaw(bytes.NewReader(h)); err != nil {
+		t.Fatalf("the largest header: %v", err)
+	}
+}
+
+func TestHeaderLengthRefuses(t *testing.T) {
+	good, _ := Header(src, dst, device())
+	for name, b := range map[string][]byte{
+		"short":     good[:15],
+		"signature": append([]byte("x"), good[1:16]...),
+		"LOCAL":     append(slices.Clone(good[:12]), 0x20, 0x11, 0, 0),
+		"family":    append(slices.Clone(good[:12]), 0x21, 0x31, 0, 0),
+		"length":    append(slices.Clone(good[:12]), 0x21, 0x11, 0xff, 0xff),
+	} {
+		if _, err := HeaderLength(b); !errors.Is(err, ErrHeader) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestAttributable(t *testing.T) {
 	var none *Identity
 	for _, tc := range []struct {
@@ -227,6 +315,8 @@ func TestAttributable(t *testing.T) {
 		{&Identity{V: 1, Network: "n", Service: "s", Kind: KindUnknown}, false},
 		{&Identity{V: 1, Network: "n", Service: "s", Kind: KindDevice}, false},
 		{&Identity{Kind: KindDevice, Device: "d"}, false},
+		{&Identity{V: 2, Network: "n", Service: "s", Kind: KindDevice, Device: "d"}, true},
+		{&Identity{V: 3, Network: "n", Service: "s", Kind: KindDevice, Device: "d"}, false},
 		{none, false},
 	} {
 		if got := tc.id.Attributable(); got != tc.want {
@@ -265,7 +355,34 @@ func FuzzReadHeader(f *testing.F) {
 	f.Add(header(0x20, 0x00, nil, tlv(TLVType, okValue)))
 	f.Add(header(0x21, 0x11, addrs4, tlv(TLVType, okValue), tlv(TLVType, okValue)))
 	f.Add([]byte(sig))
+	f.Add(header(0x21, 0x11, addrs4, tlv(TLVType, `{"v":2,"network":"n","service":"s","kind":"unknown"}`),
+		tlv(SignedTLVType, `{"v":1}`)))
+	f.Add(header(0x21, 0x11, addrs4, tlv(TLVType, okValue), tlv(SignedTLVType, "x"), tlv(SignedTLVType, "y")))
 	f.Fuzz(func(t *testing.T, b []byte) {
+		// ReadRaw: the length of the header is HeaderLength; a signed value writes the same parts again.
+		r := bytes.NewReader(b)
+		if raw, err := ReadRaw(r); err != nil {
+			if !errors.Is(err, ErrHeader) {
+				t.Fatalf("an error of ReadRaw without ErrHeader: %v", err)
+			}
+		} else {
+			if n, err := HeaderLength(b); err != nil || n != len(b)-r.Len() {
+				t.Fatalf("HeaderLength %d, %v; ReadRaw read %d bytes", n, err, len(b)-r.Len())
+			}
+			if id, err := ParseValue(raw.Value, VersionSigned); err == nil && len(raw.Signed) > 0 {
+				h, err := HeaderSigned(raw.Source, raw.Destination, id, func(_, _ []byte) ([]byte, error) {
+					return raw.Signed, nil
+				})
+				if err != nil {
+					t.Fatalf("an accepted signed header does not encode: %v", err)
+				}
+				again, err := ReadRaw(bytes.NewReader(h))
+				if err != nil || !bytes.Equal(again.Signed, raw.Signed) || again.Source != raw.Source ||
+					again.Destination != raw.Destination {
+					t.Fatalf("the round trip of a signed header: %+v, %v", again, err)
+				}
+			}
+		}
 		id, err := ReadHeader(bytes.NewReader(b))
 		if err != nil {
 			if !errors.Is(err, ErrHeader) {

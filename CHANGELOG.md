@@ -83,6 +83,15 @@ server node answers.
 - Each duration flag of the CLI accepts days (`30d`), and the help prints each default in one form (`12h`, not
   `12h0m0s`).
 
+Plan 66 (ADR-0097): the identity of the caller for the backend of a published Kubernetes Service.
+
+- The format of the signed header: the value of the TLV `0xE0` with `"v":2` and the TLV `0xE1` with the signature of
+  the proxy and the statement of a server node (`doc/admin/service-identity.md`). The Go package
+  `pkg/serviceid/signed` verifies it from the network fingerprint and the manifest chain, and gives a reason code for
+  each refusal; its package `signedtest` writes a valid header and a header for each reason code with a test key.
+  `pkg/serviceid` has the parts for it (`ReadRaw`, `ParseValue`, `HeaderLength`, `HeaderSigned`); a header can have
+  11502 bytes, and two TLVs `0xE1` are refused.
+
 ## 0.53.1
 
 - The measurement of the first connect had no tries: each new tunnel showed 0 tries. The binaries of 0.53.0 had the

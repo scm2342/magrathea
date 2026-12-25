@@ -14,6 +14,11 @@
 // unknown is not anonymous: the proxy could not confirm its identity. Use Attributable before a decision by user or
 // group.
 //
+// The proxy of a published Kubernetes Service writes the value with the version 2 and a second TLV of the type 0xE1
+// with its signature (VersionSigned, SignedTLVType). ReadHeader refuses the version 2: a backend that reads it must
+// verify the signature with the package pkg/serviceid/signed. ReadRaw and ParseValue are the parts of ReadHeader for
+// that package.
+//
 // The package uses only the Go standard library. The API has version 0: no promise of compatibility before 1.0.
 package serviceid
 
@@ -34,15 +39,24 @@ import (
 const (
 	// TLVType is the type of the TLV with the identity (the range 0xE0 to 0xEF is for applications).
 	TLVType = 0xE0
+	// SignedTLVType is the type of the TLV with the signature of the Kubernetes proxy (the value version 2).
+	SignedTLVType = 0xE1
 	// MaxValue is the maximum length of the value of the TLV (bytes).
 	MaxValue = 8192
-	// Version is the version of the value (the field v).
+	// MaxSigned is the maximum length of the value of the TLV SignedTLVType (bytes).
+	MaxSigned = 2048
+	// Version is the version of the value (the field v) on a unix socket.
 	Version = 1
+	// VersionSigned is the version of the value with the TLV SignedTLVType (the Kubernetes proxy).
+	VersionSigned = 2
 	// HeaderTimeout is the time in which the header must come after the connect.
 	HeaderTimeout = 10 * time.Second
+	// MaxHeader is the maximum length of a header (all bytes).
+	MaxHeader = 16 + maxHeader
 	// maxHeader is the maximum length of the part of the header after its first 16 bytes: the addresses of the
-	// family unix (216), the TLV of the identity (3 + MaxValue) and 1024 bytes for other TLVs.
-	maxHeader = 216 + 3 + MaxValue + 1024
+	// family unix (216), the TLV of the identity (3 + MaxValue), the TLV of the signature (3 + MaxSigned) and 1024
+	// bytes for other TLVs.
+	maxHeader = 216 + 3 + MaxValue + 3 + MaxSigned + 1024
 )
 
 // The kinds of a caller.
@@ -75,12 +89,13 @@ type Identity struct {
 
 // Attributable reports whether the identity names a device or a node. It is false for the kind unknown.
 func (i *Identity) Attributable() bool {
-	return i != nil && i.check() == nil && (i.Kind == KindDevice || i.Kind == KindNode)
+	return i != nil && (i.V == Version || i.V == VersionSigned) && i.check(i.V) == nil &&
+		(i.Kind == KindDevice || i.Kind == KindNode)
 }
 
-// check checks the fields of the value.
-func (i *Identity) check() error {
-	if i.V != Version {
+// check checks the fields of the value, and that it has the version v.
+func (i *Identity) check(v int) error {
+	if i.V != v {
 		return fmt.Errorf("version %d", i.V)
 	}
 	if i.Network == "" || i.Service == "" {
@@ -133,13 +148,29 @@ func plain(s string) bool {
 
 // Header returns the header of the PROXY protocol version 2 for a connection from src to dst with the identity id:
 // the command PROXY, the family TCP over IPv4 or IPv6 (unspecified, without addresses, when an address is not valid or
-// the two have different families), and one TLV of the type TLVType. The groups are never cut: a value over MaxValue
-// is an error.
+// the two have different families), and one TLV of the type TLVType. id has the version Version. The groups are never
+// cut: a value over MaxValue is an error.
 func Header(src, dst netip.AddrPort, id *Identity) ([]byte, error) {
+	return encode(src, dst, id, Version, nil)
+}
+
+// HeaderSigned returns the header of Header for an identity with the version VersionSigned, with a second TLV of the
+// type SignedTLVType after the TLV of the identity. sign gets the address block and the value of the TLV TLVType, and
+// returns the value of the TLV SignedTLVType (at most MaxSigned bytes; the package pkg/serviceid/signed makes it).
+func HeaderSigned(src, dst netip.AddrPort, id *Identity, sign func(addresses, value []byte) ([]byte, error)) ([]byte,
+	error) {
+	if sign == nil {
+		return nil, errors.New("serviceid: no signer")
+	}
+	return encode(src, dst, id, VersionSigned, sign)
+}
+
+func encode(src, dst netip.AddrPort, id *Identity, v int, sign func(addresses, value []byte) ([]byte, error)) ([]byte,
+	error) {
 	if id == nil {
 		return nil, errors.New("serviceid: no identity")
 	}
-	if err := id.check(); err != nil {
+	if err := id.check(v); err != nil {
 		return nil, fmt.Errorf("serviceid: %w", err)
 	}
 	value, err := json.Marshal(id)
@@ -164,64 +195,110 @@ func Header(src, dst netip.AddrPort, id *Identity) ([]byte, error) {
 		addrs = binary.BigEndian.AppendUint16(addrs, src.Port())
 		addrs = binary.BigEndian.AppendUint16(addrs, dst.Port())
 	}
+	tlvs := appendTLV(nil, TLVType, value)
+	if sign != nil {
+		proof, err := sign(addrs, value)
+		if err != nil {
+			return nil, fmt.Errorf("serviceid: the signature: %w", err)
+		}
+		if len(proof) == 0 || len(proof) > MaxSigned {
+			return nil, fmt.Errorf("serviceid: the signature has %d bytes (1 to %d)", len(proof), MaxSigned)
+		}
+		tlvs = appendTLV(tlvs, SignedTLVType, proof)
+	}
 	out := append([]byte(sig), 0x21, fam)
-	out = binary.BigEndian.AppendUint16(out, uint16(len(addrs)+3+len(value)))
+	out = binary.BigEndian.AppendUint16(out, uint16(len(addrs)+len(tlvs)))
 	out = append(out, addrs...)
-	out = append(out, TLVType)
-	out = binary.BigEndian.AppendUint16(out, uint16(len(value)))
-	return append(out, value...), nil
+	return append(out, tlvs...), nil
 }
 
-// ReadHeader reads one header of the PROXY protocol version 2 from r (exactly the header, no byte more) and returns
-// the identity. It fails closed: each header that is not exactly as Header writes it (the command PROXY, a known
-// family, one TLV of the type TLVType with a valid value; other TLVs are permitted) is an error that wraps ErrHeader.
-func ReadHeader(r io.Reader) (*Identity, error) {
+func appendTLV(out []byte, typ byte, value []byte) []byte {
+	out = append(out, typ)
+	out = binary.BigEndian.AppendUint16(out, uint16(len(value)))
+	return append(out, value...)
+}
+
+// Raw is a header of the PROXY protocol version 2 before the check of the value of its identity: the parts that the
+// signature of the TLV SignedTLVType covers.
+type Raw struct {
+	// Source and Destination are the overlay addresses of the address block (invalid for the family 0x00).
+	Source, Destination netip.AddrPort
+	Addresses           []byte // the address block (empty for the family 0x00)
+	Value               []byte // the value of the TLV TLVType
+	Signed              []byte // the value of the TLV SignedTLVType; empty when the header has none
+}
+
+// HeaderLength returns the length of the full header from its first 16 bytes (the length of a buffer that has the
+// header). It is an error that wraps ErrHeader when the 16 bytes are not the start of a header that ReadRaw can
+// accept, for example a length over MaxHeader.
+func HeaderLength(head []byte) (int, error) {
+	if len(head) < 16 {
+		return 0, fmt.Errorf("%w: %d bytes (16 are necessary)", ErrHeader, len(head))
+	}
+	if !bytes.Equal(head[:12], []byte(sig)) {
+		return 0, fmt.Errorf("%w: the signature", ErrHeader)
+	}
+	if head[12] != 0x21 {
+		return 0, fmt.Errorf("%w: the version and command 0x%02x (only PROXY of version 2)", ErrHeader, head[12])
+	}
+	if _, err := family(head[13]); err != nil {
+		return 0, err
+	}
+	n := int(binary.BigEndian.Uint16(head[14:16]))
+	if n > maxHeader {
+		return 0, fmt.Errorf("%w: the length %d", ErrHeader, n)
+	}
+	return 16 + n, nil
+}
+
+// family returns the length of the address block of a family.
+func family(f byte) (int, error) {
+	switch f {
+	case 0x00:
+		return 0, nil
+	case 0x11:
+		return 12, nil
+	case 0x21:
+		return 36, nil
+	}
+	return 0, fmt.Errorf("%w: the family 0x%02x", ErrHeader, f)
+}
+
+// ReadRaw reads one header of the PROXY protocol version 2 from r (exactly the header, no byte more) and returns its
+// parts. It fails closed: each header that is not exactly as Header or HeaderSigned writes it (the command PROXY, a
+// known family, one TLV of the type TLVType, at most one TLV of the type SignedTLVType; other TLVs are permitted) is an
+// error that wraps ErrHeader. It does not check the value of the identity: use ParseValue.
+func ReadRaw(r io.Reader) (*Raw, error) {
 	var head [16]byte
 	if _, err := io.ReadFull(r, head[:]); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrHeader, err)
 	}
-	if !bytes.Equal(head[:12], []byte(sig)) {
-		return nil, fmt.Errorf("%w: the signature", ErrHeader)
+	total, err := HeaderLength(head[:])
+	if err != nil {
+		return nil, err
 	}
-	if head[12] != 0x21 {
-		return nil, fmt.Errorf("%w: the version and command 0x%02x (only PROXY of version 2)", ErrHeader, head[12])
-	}
-	var need int
-	switch head[13] {
-	case 0x00:
-	case 0x11:
-		need = 12
-	case 0x21:
-		need = 36
-	default:
-		return nil, fmt.Errorf("%w: the family 0x%02x", ErrHeader, head[13])
-	}
-	n := int(binary.BigEndian.Uint16(head[14:16]))
-	if n > maxHeader {
-		return nil, fmt.Errorf("%w: the length %d", ErrHeader, n)
-	}
-	if n < need {
+	need, _ := family(head[13])
+	if total-16 < need {
 		return nil, fmt.Errorf("%w: the addresses are short", ErrHeader)
 	}
-	body := make([]byte, n)
+	body := make([]byte, total-16)
 	if _, err := io.ReadFull(r, body); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrHeader, err)
 	}
-	id := &Identity{}
+	raw := &Raw{Addresses: body[:need]}
 	switch head[13] {
 	case 0x11:
-		id.Source = netip.AddrPortFrom(netip.AddrFrom4([4]byte(body[0:4])), binary.BigEndian.Uint16(body[8:10]))
-		id.Destination = netip.AddrPortFrom(netip.AddrFrom4([4]byte(body[4:8])), binary.BigEndian.Uint16(body[10:12]))
+		raw.Source = netip.AddrPortFrom(netip.AddrFrom4([4]byte(body[0:4])), binary.BigEndian.Uint16(body[8:10]))
+		raw.Destination = netip.AddrPortFrom(netip.AddrFrom4([4]byte(body[4:8])), binary.BigEndian.Uint16(body[10:12]))
 	case 0x21:
-		id.Source = netip.AddrPortFrom(netip.AddrFrom16([16]byte(body[0:16])), binary.BigEndian.Uint16(body[32:34]))
-		id.Destination = netip.AddrPortFrom(netip.AddrFrom16([16]byte(body[16:32])),
+		raw.Source = netip.AddrPortFrom(netip.AddrFrom16([16]byte(body[0:16])), binary.BigEndian.Uint16(body[32:34]))
+		raw.Destination = netip.AddrPortFrom(netip.AddrFrom16([16]byte(body[16:32])),
 			binary.BigEndian.Uint16(body[34:36]))
-		if id.Source.Addr().Is4In6() || id.Destination.Addr().Is4In6() {
+		if raw.Source.Addr().Is4In6() || raw.Destination.Addr().Is4In6() {
 			return nil, fmt.Errorf("%w: an IPv4 address in the family TCP over IPv6", ErrHeader)
 		}
 	}
-	var value []byte
-	found := false
+	found, signed := false, false
 	for tlvs := body[need:]; len(tlvs) > 0; {
 		if len(tlvs) < 3 {
 			return nil, fmt.Errorf("%w: a TLV is cut", ErrHeader)
@@ -230,17 +307,52 @@ func ReadHeader(r io.Reader) (*Identity, error) {
 		if 3+l > len(tlvs) {
 			return nil, fmt.Errorf("%w: a TLV is longer than the header", ErrHeader)
 		}
-		if tlvs[0] == TLVType {
+		switch tlvs[0] {
+		case TLVType:
 			if found {
 				return nil, fmt.Errorf("%w: two TLVs of the identity", ErrHeader)
 			}
-			found, value = true, tlvs[3:3+l]
+			found, raw.Value = true, tlvs[3:3+l]
+		case SignedTLVType:
+			if signed {
+				return nil, fmt.Errorf("%w: two TLVs of the signature", ErrHeader)
+			}
+			if l > MaxSigned {
+				return nil, fmt.Errorf("%w: the signature has %d bytes", ErrHeader, l)
+			}
+			signed, raw.Signed = true, tlvs[3:3+l]
 		}
 		tlvs = tlvs[3+l:]
 	}
 	if !found {
 		return nil, fmt.Errorf("%w: no TLV of the identity", ErrHeader)
 	}
+	if len(raw.Value) > MaxValue {
+		return nil, fmt.Errorf("%w: the value has %d bytes", ErrHeader, len(raw.Value))
+	}
+	return raw, nil
+}
+
+// ReadHeader reads one header of the PROXY protocol version 2 from r (exactly the header, no byte more) and returns
+// the identity. It fails closed: each header that is not exactly as Header writes it (the command PROXY, a known
+// family, one TLV of the type TLVType with a valid value of the version Version; other TLVs are permitted) is an error
+// that wraps ErrHeader. A value of the version VersionSigned is an error: verify it with pkg/serviceid/signed.
+func ReadHeader(r io.Reader) (*Identity, error) {
+	raw, err := ReadRaw(r)
+	if err != nil {
+		return nil, err
+	}
+	id, err := ParseValue(raw.Value, Version)
+	if err != nil {
+		return nil, err
+	}
+	id.Source, id.Destination = raw.Source, raw.Destination
+	return id, nil
+}
+
+// ParseValue parses and checks the value of the TLV TLVType: one JSON object in UTF-8 with only the known fields and
+// the version v. Each other value is an error that wraps ErrHeader. The addresses of the identity are not set.
+func ParseValue(value []byte, v int) (*Identity, error) {
 	if len(value) > MaxValue {
 		return nil, fmt.Errorf("%w: the value has %d bytes", ErrHeader, len(value))
 	}
@@ -249,16 +361,15 @@ func ReadHeader(r io.Reader) (*Identity, error) {
 	}
 	dec := json.NewDecoder(bytes.NewReader(value))
 	dec.DisallowUnknownFields()
-	var v Identity
-	if err := dec.Decode(&v); err != nil {
+	var id Identity
+	if err := dec.Decode(&id); err != nil {
 		return nil, fmt.Errorf("%w: the value: %v", ErrHeader, err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%w: data after the value", ErrHeader)
 	}
-	v.Source, v.Destination = id.Source, id.Destination
-	if err := v.check(); err != nil {
+	if err := id.check(v); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrHeader, err)
 	}
-	return &v, nil
+	return &id, nil
 }

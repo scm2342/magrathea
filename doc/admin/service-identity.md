@@ -6,7 +6,9 @@ login of the user of the device, and the groups of the caller that the audience 
 then make a decision by user or by group, and write the user into its log, without a login of its own.
 
 This page is the format for the authors of a backend. The Go package `github.com/scm2342/magrathea/pkg/serviceid`
-reads and checks it. For other languages, use the rules of this page.
+reads and checks it. For other languages, use the rules of this page. A backend on a TCP port can not use the check of
+the sender: for it, the header has a signature ([the signed header](#the-signed-header-on-a-tcp-port)), and the Go
+package `github.com/scm2342/magrathea/pkg/serviceid/signed` verifies it.
 
 The API and the format have the version 0: there is no promise of compatibility before Magrathea 1.0.
 
@@ -68,12 +70,14 @@ A reader must refuse the connection (close it, and send no byte to the applicati
 - The signature is wrong, or the version is not 2.
 - The command is not PROXY (for example LOCAL).
 - The family is not `0x11`, `0x21` or `0x00`, or the address block is shorter than its family needs.
-- The length is over 9435 bytes (the addresses of the family unix, one TLV of the identity, and 1024 bytes for other
-  TLVs).
+- The length is over 11486 bytes (the addresses of the family unix, one TLV of the identity, one TLV `0xE1` and 1024
+  bytes for other TLVs).
 - A TLV is longer than the rest of the header.
 - There is no TLV `0xE0`, or there are two.
+- There are two TLVs `0xE1`, or a TLV `0xE1` is longer than 2048 bytes.
 - The value is longer than 8192 bytes, is not UTF-8, or is not one JSON object.
-- The object has a field that this page does not name, or `v` is not `1`.
+- The object has a field that this page does not name, or `v` is not `1`. A reader of the signed header requires
+  `v` 2 (below).
 - `kind` is not `device`, `node` or `unknown`.
 - `network` or `service` is empty.
 - A `device` has no `device` field, or has a `node` field.
@@ -176,11 +180,122 @@ log.Fatal(srv.Serve(l))
 - `Attributable` is false for the kind `unknown`.
 - `RemoteAddr` of the connection is the overlay address of the caller.
 
+## The signed header on a TCP port
+
+A backend on a TCP port can get a connection from each process that can connect to the port, for example each pod of
+a Kubernetes cluster. The check of the sender is not possible there. The signed header proves that the proxy wrote
+it: the proxy has a signing key, and a server node signed a statement for that key.
+
+The signed header is the header of this page with two changes:
+
+- The value of the TLV `0xE0` has `"v":2`. The other fields are the same. A reader of the version 1 refuses it: an
+  old backend does not take an identity without a proof.
+- A second TLV of the type `0xE1` comes after the TLV `0xE0`. Its value is a JSON object in UTF-8, at most 2048
+  bytes:
+
+```json
+{"v":1,"signed":"<base64 of the signed bytes>","sig":"<base64>","statement":"<base64>"}
+```
+
+| Field | Content |
+|-------|---------|
+| `v` | The version of the value: `1`. |
+| `signed` | The signed bytes (below), in base64 (standard, with padding). |
+| `sig` | The Ed25519 signature of the proxy over `magrathea/v1/serviceid`, one byte `0x00`, and the signed bytes. |
+| `statement` | The statement of the server node, in base64: the protobuf message `magrathea.sign.v1.Signed` with the body `magrathea.sign.v1.ServiceIdKey` (in `proto/magrathea/sign/v1/sign.proto`), signed by the node key with the purpose `serviceid-key`. |
+
+The signed bytes are one JSON object. The reader verifies the signature over these exact bytes, and parses them only
+after that:
+
+```json
+{"time":1767225600,"src":"10.244.1.7:40000","dst":"10.244.2.9:8080",
+ "value":"<base64>","addresses":"<base64>","statement":"<base64>"}
+```
+
+| Field | Content |
+|-------|---------|
+| `time` | The time of the connection, in Unix seconds. |
+| `src` | The source address and port of the TCP connection from the proxy to the backend. |
+| `dst` | The destination address and port of that connection. The reader does not check it: the backend sees its own address, not the address of the Kubernetes Service. |
+| `value` | The SHA-256 of the value of the TLV `0xE0`, in base64. |
+| `addresses` | The SHA-256 of the address block of the header (the overlay addresses of the caller), in base64. |
+| `statement` | The SHA-256 of the statement (the bytes after the base64 decoding), in base64. |
+
+The statement has these fields: the network ID, the ID of the server node that signed it, `service` (the device name
+of the proxy, `<service>.<namespace>.<cluster>`), the Ed25519 signing key of the proxy, its Nebula key, and the start
+and the end of the certificate of the proxy.
+
+### The policy of the reader
+
+The reader of the signed header needs these settings:
+
+- The **network fingerprint** (64 hex digits): the pin. It is the field `network` of the TLV `0xE0`.
+- The **service**: the field `service` of the statement and of the TLV `0xE0`.
+- The **chain**: the signed manifests of the network from the version 1. The chain file is the protobuf message
+  `magrathea.sign.v1.ManifestChain` in base64; blanks and line ends are permitted. The reader verifies the chain from
+  the pin. A person who can change the chain file can only cause a refusal, or give an older chain.
+- The **permitted source prefixes** (optional): the addresses of a NAT between the proxy and the backend.
+
+### The checks of the reader
+
+The reader does all these checks before it uses a field of the TLV `0xE0`. Each failure closes the connection, and has
+a reason code:
+
+| Reason code | The check |
+|-------------|-----------|
+| `bad-header` | The header obeys the rules of a reader (above). The values of `0xE1` and of the signed bytes are JSON objects with only the fields of this page. |
+| `no-signature` | The header has a TLV `0xE1`. |
+| `bad-chain` | The chain leads to the pin. A server node of the newest manifest of the chain signed the statement, and the statement names that node. The statement has a signing key. |
+| `wrong-network` | The statement is for the network of the chain. The field `network` of the TLV `0xE0` is the pin. |
+| `bad-signature` | The signature is valid for the key of the statement. The three hashes agree with the header. |
+| `statement-expired` | `time` is in the lifetime of the statement (the certificate of the proxy). |
+| `wrong-service` | The field `service` of the statement and of the TLV `0xE0` is the service of the policy. |
+| `clock` | `time` is not more than 30 seconds before or after the clock of the backend. Check the NTP of the node. |
+| `src-mismatch` | `src` (the address and the port) is the remote address of the TCP connection, or the remote address is in a permitted source prefix. The reader compares parsed addresses: an IPv4-mapped IPv6 address is the IPv4 address. |
+| `replay` | Through a permitted source prefix, the same signed bytes did not come before. The reader keeps them until the check of the time refuses them (at most 61 seconds). |
+| `old-reader` | The reader knows the version of the TLV `0xE1`, of the TLV `0xE0` and of the statement. Update the reader. |
+
+- The remote address is the address of the TCP connection as the backend sees it, not the address in the header.
+- Without a permitted source prefix, a NAT between the proxy and the backend causes `src-mismatch`. With a prefix,
+  the reader does not check the source port, and it keeps a replay cache. There is no setting that turns the check of
+  the source off.
+- An error never has a field of the value of `0xE0`.
+
+### Go
+
+```go
+v, err := signed.New(signed.Policy{
+	Network: "3f9a…", // the network fingerprint
+	Service: "web.shop.prod",
+	Chain:   chain, // the content of the chain file
+})
+if err != nil {
+	log.Fatal(err)
+}
+// c is a *net.TCPConn: read the header with a time limit, before the first byte of the application.
+_ = c.SetReadDeadline(time.Now().Add(serviceid.HeaderTimeout))
+id, err := v.ReadHeader(c, c.RemoteAddr().(*net.TCPAddr).AddrPort())
+if err != nil {
+	log.Printf("refused: %s", signed.ReasonOf(err)) // also err: the addresses, the skew
+	c.Close()
+	return
+}
+_ = c.SetReadDeadline(time.Time{})
+```
+
+- `signed.New` refuses a policy without a valid pin, service or chain. `SetChain` takes a new chain file.
+- A `Verifier` is safe for many connections at once. The replay cache is its only state.
+- The package `signedtest` has a test network with public keys, a valid header and a header for each reason code. A
+  `Verifier` accepts the test network only with the setting `TestAnchor`. Do not use the test network for a real
+  backend.
+
 ## Limits
 
 - The identity is as strong as the host. Root on the host can write each identity to the backends of the host. On a
   device of a user, the user (root) can write a false identity only to the own backends.
-- The header has no signature. The backend trusts its host and the check of the sender.
+- The signature of the signed header proves the header, not the data after it. A process on the path between the
+  proxy and the backend can change the data after the header.
+- The header on a unix socket has no signature. The backend trusts its host and the check of the sender.
 - A source behind a subnet gateway or a WireGuard bridge, or on a routed address, is not a caller with an identity.
 - The proxy closes an open connection when the identity of its caller changes (for example, a group is removed). The
   close comes with the next configuration of the host: when no server node is available, it comes later.

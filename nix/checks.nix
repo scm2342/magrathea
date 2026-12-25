@@ -478,6 +478,8 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/cacert
             # Plan 64 §8: the reader of the identity of the caller (a backend reads it from the proxy of a service).
             go test -run XXX -parallel 2 -fuzz "^FuzzReadHeader$" -fuzztime 5s ./pkg/serviceid
+            # Plan 66 §5: the verifier of the signed identity (a backend on a TCP port reads it from each pod).
+            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./pkg/serviceid/signed
             # Plan 65 §10: the check of a report of a device (an input of a client).
             go test -run XXX -parallel 2 -fuzz "^FuzzCheck$" -fuzztime 5s ./internal/reports
             for p in identity zone gateway nebulacfg; do
