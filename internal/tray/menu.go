@@ -33,6 +33,9 @@ type MenuItem struct {
 	Action   Action
 }
 
+// attentionMark is the start of a menu line that needs attention (the warning sign of the icon).
+const attentionMark = "⚠ "
+
 // Menu builds the menu from the view.
 func Menu(v View, admin bool) MenuItem {
 	root := MenuItem{ID: 0}
@@ -51,7 +54,11 @@ func Menu(v View, admin bool) MenuItem {
 		if i >= 8 {
 			break
 		}
-		add(MenuItem{ID: int32(2 + i), Label: c.Text, Enabled: !v.NoAgent, Action: Action{"open", c.Page}})
+		label := c.Text
+		if c.Attention { // TRAY-13: the mark of the icon, so that the lines that need attention stand out
+			label = attentionMark + label
+		}
+		add(MenuItem{ID: int32(2 + i), Label: label, Enabled: !v.NoAgent, Action: Action{"open", c.Page}})
 	}
 	// A stable structure (question 428): on a joined device the items of the top level do not come and go with the
 	// state; an item that is not possible now is disabled. Some tray hosts keep the structure of the first menu, and

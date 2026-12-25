@@ -20,8 +20,13 @@ func TestMenu(t *testing.T) {
 	if m.Children[0].Label != v.Title || m.Children[0].Enabled {
 		t.Errorf("the first line: %+v", m.Children[0])
 	}
-	if a, ok := m.Find(2); !ok || a.Action != (Action{"open", "account"}) {
+	if a, ok := m.Find(2); !ok || a.Action != (Action{"open", "account"}) || a.Label != "⚠ Log in on this device" {
 		t.Errorf("the attention item: %+v", a)
+	}
+	// TRAY-13 (plan 67 B17): a line that needs attention has the mark, an info line has none.
+	v.Info = []Condition{{"relay", "1 tunnel goes through a relay", "device", false}}
+	if i, ok := Menu(v, true).Find(3); !ok || i.Label != "1 tunnel goes through a relay" {
+		t.Errorf("the info item: %+v", i)
 	}
 	exit, ok := m.Find(30)
 	if !ok || len(exit.Children) != 3 || *exit.Children[2].Radio != true || *exit.Children[0].Radio {
@@ -296,7 +301,7 @@ func TestMenuOrder(t *testing.T) {
 		}
 		got = append(got, c.Label)
 	}
-	want := []string{"Connected", "Log in on this device", "|", "Disconnect", "Exit node", "Reconnect all tunnels",
+	want := []string{"Connected", "⚠ Log in on this device", "|", "Disconnect", "Exit node", "Reconnect all tunnels",
 		"No debug session", "Stop all services", "|", "Open Magrathea", "Log in", "Changes", "Add a device…",
 		"Desktop settings…", "|",
 		"Forget network…", "|", "Quit the tray"}
