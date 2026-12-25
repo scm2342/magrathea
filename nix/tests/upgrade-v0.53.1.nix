@@ -365,7 +365,7 @@ in
                                     "jsonpath='{.status.conditions[?(@.type==\"Identity\")].reason}' | grep -qx Active",
                                     timeout=600)
             cm = json.loads(kubectl("-n apps get configmap magrathea-identity -o json"))
-            assert sorted(cm["data"]) == ["chain", "network", "service.id"], cm["data"].keys()
+            assert set(cm["data"]) == {"chain"}, cm["data"].keys()  # S-520: only the chain
             n1.succeed("grep -q '\"kind\":\"serviceid-key\".*\"service\":\"id.apps.prod\"' "
                        "/var/lib/magrathea-signer/issued.log")
             # The signed header: 0xE0 with "v":2 and the login, then 0xE1.
