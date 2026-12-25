@@ -3514,7 +3514,7 @@ ConfigMaps (D-10, accepted in plan 39); ASan and UBSan only for the test program
 the C toolchain (E-06); no alert rule for the refusals of the sidecar, no runbook for a key of a cluster (E-07); plans
 14 and README behind the code (E-08).
 
-- [ ] S-520 (high, P-DOC, A11; B-01): the Deployment of `doc/admin/kubernetes.md` and the block of `admin k8s service
+- [x] S-520 (high, P-DOC, A11; B-01): the Deployment of `doc/admin/kubernetes.md` and the block of `admin k8s service
   show` give the sidecar `-network` and `-service` from the ConfigMap `magrathea-identity` (`configMapKeyRef`). The
   pin comes from the object that it must verify: a person who can write the ConfigMap in the namespace of the
   backend (also the operator, which can create ConfigMaps) sets an own network and chain, and the sidecar accepts
@@ -3522,7 +3522,10 @@ the C toolchain (E-06); no alert rule for the refusals of the sidecar, no runboo
   ConfigMap can only cause a refusal. Fix: the values `-network` and `-service` are literal in the pod template
   (`admin k8s service show` prints them filled in); only the chain comes from the ConfigMap. Tests: the block of
   `admin k8s service show` has no `configMapKeyRef` for the pin; the VM test applies the new Deployment.
-- [ ] S-521 (medium, P-A, A1; A-01, B-02, E-04): after `admin node rotate-keys` or the removal of a node, each backend
+  Done: the pod template has `-network=<fingerprint>` and `-service=<svc>.<ns>.<cluster>` literally (`admin k8s
+  service show` prints them; a note when the fingerprint is not known); the operator writes only `chain` into the
+  ConfigMap. Tests: TestK8sSidecarBlock, the operator tests (only the chain), `k8s-services` (d9682db2).
+- [x] S-521 (medium, P-A, A1; A-01, B-02, E-04): after `admin node rotate-keys` or the removal of a node, each backend
   with the identity refuses all connections (fail closed) until the proxy, the operator and the sidecar follow the
   new manifest: 6 minutes in the VM test, up to about 11 by the constants (the proxy asks for manifests each 10
   minutes and ignores `latest_manifest_version`, the operator writes the chain each 5 minutes, the sidecar reads it
@@ -3531,73 +3534,127 @@ the C toolchain (E-06); no alert rule for the refusals of the sidecar, no runboo
   again after `bad-chain`; `doc/` (the runbook of the rotation and the page of Kubernetes) names the time. A window
   of zero needs a decision of the owner (backlog). Tests: unit tests of the three parts; the VM test measures the
   time after a rotation.
-- [ ] S-522 (medium, P-DOC, A6; A-02): `doc/admin/kubernetes.md` and plan 39 say that the signer signs the statement
+  Done: the operator checks the manifest each 2 minutes while a namespace has the identity on; the sidecar reads the
+  chain again after `bad-chain` (at most once in 2 s); the proxy follows a new manifest version and renews at once
+  when its statement does not verify, or when the identity is on and it has no statement. The doc gives the bound
+  (about 4 minutes). Tests: TestSidecarChainAfterBadChain, TestIdentityFollowEarly, `k8s-services` times the rotation
+  (126 s, assert < 300 s) (45119f63).
+- [x] S-522 (medium, P-DOC, A6; A-02): `doc/admin/kubernetes.md` and plan 39 say that the signer signs the statement
   only for a signing key that the voters signed. At an enrollment of the kind `k8s-proxy`, the keys come with the
   token of the ServiceAccount: a server process that gets the token of a proxy gets the certificate and the
   statement for its own keys (the accepted limit of plan 56 §5.5). Fix: the page and plan 39 name the limit. Tests:
   none (documentation).
-- [ ] S-523 (medium, P-OPS, A1; D-01, B-03): the operator deletes the ConfigMap `magrathea-identity`, but the chart
+  Done: `doc/admin/kubernetes.md` states the accepted limit of plan 56 §5.5 (2f3a4e38).
+- [x] S-523 (medium, P-OPS, A1; D-01, B-03): the operator deletes the ConfigMap `magrathea-identity`, but the chart
   gives no right `delete`. After `identity=` goes off, each reconcile gets 403, `/readyz` fails after 15 minutes, and
   the ConfigMap stays. Fix: `delete` with `resourceNames: [magrathea-identity]`; the check `helm-lint` asserts it.
   Tests: the check `helm-lint`; the VM test turns the identity off.
-- [ ] S-524 (medium, P-DOC, A11; D-02): ADR-0097, plan 66 §5 and plan 39 say that the documentation requires a CNI
+  Done: the rule of the ConfigMap `magrathea-identity` in rbac.yaml has `delete`. Tests: `helm-lint` asserts the rule
+  (failed before); `k8s-services` turns the identity off without "forbidden" (5cfac71f).
+- [x] S-524 (medium, P-DOC, A11; D-02): ADR-0097, plan 66 §5 and plan 39 say that the documentation requires a CNI
   with a check of the source address, no `NET_RAW` in the pods of the namespace, and a NetworkPolicy. `doc/` has none
   of it: a pod with `NET_RAW` on a bridge CNI can come on the path and change the stream after a valid header. Fix:
   the page names the requirements and gives the NetworkPolicy. Tests: none (documentation).
-- [ ] S-525 (medium, P-PRIV, A5; D-03): the generated privacy notice (generator 1) does not name the identity of the
+  Done: `doc/admin/kubernetes.md` has the section "The pod network" with a NetworkPolicy example. Test: `k8s-services`
+  applies it (a pod that is not a proxy can not connect) (a180bc31).
+- [x] S-525 (medium, P-PRIV, A5; D-03): the generated privacy notice (generator 1) does not name the identity of the
   caller that a backend gets (the services of a device since 0.52, the Kubernetes Services in 0.54). When the admin
   turns the identity on, no new version comes and nobody accepts again. Fix: generator 2 with the facts of the
   identity (a gate feature of the server nodes), a new version when a change set sets `identity=` or the identity of
   a service of a device. Tests: the text of generator 2; a change of the identity gives a new version.
-- [ ] S-526 (medium, P-DOC, A5; D-04): `doc/user/security.md` says that the identity goes to a backend "at each
+  Done: the privacy notice of generator 2 names the identity of the caller and counts the services, offers and
+  namespace entries; the gate `consent/privacy-2`; at the gate the notice gets the new text at once; a change set that
+  turns the identity on makes a new version and its review warns. Tests: TestPrivacyIdentity,
+  TestPrivacyIdentityVersion, TestPrivacyIdentityK8s (71320ac9).
+- [x] S-526 (medium, P-DOC, A5; D-04): `doc/user/security.md` says that the identity goes to a backend "at each
   connection"; the host or the cluster keeps the table of all admitted users before a connection. Fix: the page says
   what the host and the cluster keep. Tests: none (documentation).
-- [ ] S-527 (medium, P-RES, A1; E-01): after `admin node rotate-keys`, `SignEntitlements` did not sign again with the
+  Done: `doc/user/security.md` and `doc/privacy.md` say what the host or the cluster keeps, also before a connection.
+  Test: TestIdentityTableBeforeConnection (1aa205da).
+- [x] S-527 (medium, P-RES, A1; E-01): after `admin node rotate-keys`, `SignEntitlements` did not sign again with the
   new vote key; the signer refused all certificates and operator sessions for up to a quarter of the outage budget
   (releases 0.18 to 0.53.1). Fixed before the round in a45bc774 (`fsm.OwnEntitlementSigned`). Missing: the record,
   the versions in the CHANGELOG. Tests: `TestSignEntitlementsAfterNewVoteKey`; the VM test k8s-services rotates.
-- [ ] S-528 (low, P-RES, A1; A-03, plausible): after a rotation of a vote key, `proof` counts the stored signatures of
+  Done: fixed in a45bc774 before the round (`fsm.OwnEntitlementSigned`); `k8s-services` rotates the node keys with one
+  voter. Test: TestSignEntitlementsAfterNewVoteKey.
+- [x] S-528 (low, P-RES, A1; A-03, plausible): after a rotation of a vote key, `proof` counts the stored signatures of
   the old key and gives `PermissionDenied` instead of waiting, and one round can send batches signed with the old
   key. Fix: count only signatures that verify with the current vote key; the round signs with the current key.
   Tests: unit tests in `internal/server`.
-- [ ] S-529 (low, P-AUTHZ, A11; A-05): after the gate `k8s/identity`, each proxy gets a statement, also when no
+  Done: `proof` counts only the signatures that verify with a vote key of the current manifest; `SignEntitlements`
+  stops when its first signature does not verify with the vote key of the manifest. Tests:
+  TestProofCountsOnlyCurrentVoteKeys, TestSignEntitlementsOldVoteSigner (52dab25f).
+- [x] S-529 (low, P-AUTHZ, A11; A-05): after the gate `k8s/identity`, each proxy gets a statement, also when no
   namespace entry permits the identity (only the table obeys the permission). Fix: the statement only for a proxy
   whose Service has the identity on. Tests: unit test in `internal/server`.
-- [ ] S-530 (low, P-A, A1; A-04, plausible): the review of each change set and each configuration build make
+  Done: the server node asks for the statement only when the publication is in `fsm.K8sIdentityPublications`
+  (`identityPermitted`, at the enrollment and the renewal); the doc says it. Test: TestK8sServiceIDKey (f611a053,
+  2afc445a).
+- [x] S-530 (low, P-A, A1; A-04, plausible): the review of each change set and each configuration build make
   publications × callers SQL queries. Fix: one query. Tests: the tests of the review and of the build.
-- [ ] S-531 (low, P-OPS, A1; B-04): each connection of a Service with only the annotation of the PROXY protocol logs a
+  Done: `statemodel.LoadCallerKeys` reads the keys with one query for each review or build. Test:
+  TestK8sIdentityCallersQueries (82755812).
+- [x] S-531 (low, P-OPS, A1; B-04): each connection of a Service with only the annotation of the PROXY protocol logs a
   wrong warning "no statement", without a rate limit. Fix: no warning in that mode; a rate limit. Tests: unit test.
-- [ ] S-532 (low, P-A, A1; B-05, plausible): a renewal without a statement drops the old statement that is still
+  Done: `Forwarder.IdentityOn`: the warning only when the identity is on, at most once a minute with a count. Tests:
+  TestForwardSignedWarning, TestIdentityOffNoWarning (ba810a51).
+- [x] S-532 (low, P-A, A1; B-05, plausible): a renewal without a statement drops the old statement that is still
   valid. Fix: keep the old statement until its end. Tests: unit test.
-- [ ] S-533 (low, P-DOC, A11; B-06): with a permitted source prefix, a fresh header is valid at each other replica for
+  Done: `renewed()` keeps the old statement while it is valid and renews again soon. Test:
+  TestIdentityRenewalKeepsStatement (2afc445a).
+- [x] S-533 (low, P-DOC, A11; B-06): with a permitted source prefix, a fresh header is valid at each other replica for
   30 seconds (the replay cache is in the sidecar of one pod); plan 66 §12 says otherwise. Fix: the page and the plan
   name it. Tests: none (documentation).
-- [ ] S-534 (low, P-A, A1; B-07): the pending limit of the sidecar (256) is global: one source takes all places.
+  Done: `doc/admin/service-identity.md` and the library page say it. Test: TestPrefixOtherReplica documents the
+  behavior (a4ebc68c).
+- [x] S-534 (low, P-A, A1; B-07): the pending limit of the sidecar (256) is global: one source takes all places.
   Fix: a limit for each source address. Tests: unit test.
-- [ ] S-535 (low, P-C, A1; C-01): with `-json`, each line of the text goes to stderr, also secrets (the recovery
+  Done: a limit for each source address, `max(1, MaxPending/4)`, in addition to the global limit. Test:
+  TestSidecarPendingPerSource (8a5ea84e).
+- [x] S-535 (low, P-C, A1; C-01): with `-json`, each line of the text goes to stderr, also secrets (the recovery
   codes and the TOTP secret of `credential setup`, the WireGuard peer file, join texts). A script that logs stderr
   logs the secret. Fix: a secret goes only to the JSON result (stdout), not to stderr. Tests: unit test of a command
   with a secret and `-json`.
-- [ ] S-536 (low, P-C, A3; C-02, plausible): "Log out" of the web GUI keeps the reviews: for 15 minutes
+  Done: the writer `secretWriter`: with `-json` a secret goes only into the JSON object; stderr gets one note. Tests:
+  TestJSONSecretNotOnStderr, TestCLIFlow with `cliJSONSecret` (5c520dcf).
+- [x] S-536 (low, P-C, A3; C-02, plausible): "Log out" of the web GUI keeps the reviews: for 15 minutes
   `/review/<id>` gives join tokens, proposer tokens, WireGuard keys and the SCIM token of a waiting review without a
   session. Fix: the logout and the user switch delete the reviews of the session. Tests: unit test.
-- [ ] S-537 (low, P-DOC, A1; C-03, plausible): `doc/frontends.md` says that the exit code 4 is also for "the policy";
+  Done: `endSession` at the logout (also when no node answers) and at a login of another user deletes the reviews, the
+  waiting TOTP secrets, the passkey ceremonies and the identity; each review keeps its session generation. Tests:
+  TestLogoutDropsReviews, TestUserSwitchDropsReviews (53674ad0).
+- [x] S-537 (low, P-DOC, A1; C-03, plausible): `doc/frontends.md` says that the exit code 4 is also for "the policy";
   the refusals of the FSM come as `FailedPrecondition` and give 1. Fix: the page or the mapping. Tests: unit test of
   `exitCode`.
-- [ ] S-538 (low, P-DOC, A4; C-04): `change rollback` asks only `y` for a critical change; `doc/admin/changes.md`
+  Done: the pages and the table of the code are correct; the mapping stays (a refusal of the state machine and a
+  conflict have the same code). Tests: TestExitCodeOfErrors, TestExitCodeDoc (4d7daa17).
+- [x] S-538 (low, P-DOC, A4; C-04): `change rollback` asks only `y` for a critical change; `doc/admin/changes.md`
   promises the typed name. Fix: the typed name as in the other commands. Tests: unit test.
-- [ ] S-539 (low, P-DOC, A1; D-05, plausible): the Python example of the mode UNIX does not work behind the sidecar
+  Done: `change rollback <rev>` asks for the revision number of a critical change. Test: TestConfirmRollbackCritical
+  (fadc85aa).
+- [x] S-539 (low, P-DOC, A1; D-05, plausible): the Python example of the mode UNIX does not work behind the sidecar
   (the mode of the socket, the folder) and makes `--sender-uid` optional. Fix: the example. Tests: the check
   `serviceid-lib-abi` runs it.
-- [ ] S-540 (low, P-SUPPLY, A10; D-06): `cgo-only-in-the-library` has no negative test; `go version -m <dir>` skips
+  Done: the example needs `--sender-uid` in the mode UNIX, has `--socket-group`, and sets the permissions of the
+  folder and the socket. Test: `serviceid-lib-abi` (examples_test.py) (2861c820).
+- [x] S-540 (low, P-SUPPLY, A10; D-06): `cgo-only-in-the-library` has no negative test; `go version -m <dir>` skips
   files that are not executable, and `|| true` hides errors. Fix: no `|| true`; a negative case with a cgo binary.
   Tests: the negative case.
-- [ ] S-541 (low, P-DOC, A1; D-07): `magrathea-serviceid` is only in the amd64 image; the pages do not say it. Fix: the
+  Done: `nix/cgo-only-check.sh` reads each regular file with the magic of an executable, without `|| true`, and runs
+  three negative cases and one positive case first. Test: the check `cgo-only-in-the-library` (cbd55d03).
+- [x] S-541 (low, P-DOC, A1; D-07): `magrathea-serviceid` is only in the amd64 image; the pages do not say it. Fix: the
   page (or the arm64 image). Tests: none.
-- [ ] S-542 (low, P-SUPPLY, A10; D-08): the SBOM of the library omits glibc, libgcc and binutils. Fix: the SBOM names
+  Done: `doc/admin/kubernetes.md` and the library page say it and give a docker command, marked as not tested
+  (5918ed6b).
+- [x] S-542 (low, P-SUPPLY, A10; D-08): the SBOM of the library omits glibc, libgcc and binutils. Fix: the SBOM names
   them. Tests: the check of the SBOM.
-- [ ] S-543 (low, P-SUPPLY, A10; E-02): `govulncheck` runs with `CGO_ENABLED=0` and leaves out
+  Done: the SBOM names gcc, glibc and binutils and the components libgcc and glibc; the release build stops when arm64
+  has other versions. Test: the check `cgo-only-in-the-library` builds the release (f444fdca).
+- [x] S-543 (low, P-SUPPLY, A10; E-02): `govulncheck` runs with `CGO_ENABLED=0` and leaves out
   `cmd/libmagrathea-serviceid`. Fix: a line with `CGO_ENABLED=1` for the library. Tests: the check `govulncheck`.
-- [ ] S-544 (low, P-DOC, A1; E-03): the arm64 library is built and compared but never loaded;
+  Done: `CGO_ENABLED=1 govulncheck … ./cmd/libmagrathea-serviceid`. Test: the check `govulncheck` (9c4bc0ed).
+- [x] S-544 (low, P-DOC, A1; E-03): the arm64 library is built and compared but never loaded;
   `doc/admin/service-identity-library.md` gives arm64 without "not tested". Fix: the page says it (or a test in an
   arm64 VM). Tests: none.
+  Done: the platform list says "arm64: built, but not tested" (ae2a1233). A test under qemu waits for an arm64 test
+  runner.

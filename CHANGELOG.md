@@ -150,9 +150,11 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   `cgo-only-in-the-library` checks each file of the release. The page `doc/admin/service-identity-library.md` has
   the rules of the process (no fork after the load, signals), the API, and a C and a Python example that the
   tests run.
-- Fix: after a rotation of the node keys (`admin node rotate-keys`), a voter signs the entitlements again with its
-  new vote key at once. Before, the signatures of the old key stayed for up to a quarter of the outage budget, and
-  in that time the signer refused the certificates of the devices and proxies and the sessions of the operators.
+- Fix (S-527, medium; releases 0.18 to 0.53.1): after a rotation of the node keys (`admin node rotate-keys`), a voter
+  did not sign the entitlements again with its new vote key. For up to a quarter of the outage budget (6 hours with
+  the default of 24 hours), the signer refused the certificates of devices and proxies and the sessions of Kubernetes
+  operators when the rotated voters were needed for a majority (always with one voter). It ended by itself; no action
+  is necessary after the upgrade. A voter now signs again at once.
 - The tests of the identity on k3s (the VM test `k8s-services`): the Deployment of the page with the sidecar, the
   Python example with the library, a header used again, the probe, a group change, a new node key. The upgrade test
   from v0.53.1 has a cluster with the chart and the image of v0.53.1. The VM tests of Debian, Ubuntu and Fedora
@@ -164,6 +166,47 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   tarball on Fedora needs `/usr/local/lib` in the path of the dynamic linker. `doc/privacy.md` and
   `doc/user/security.md` say that a service with the identity of the caller gets the login, the device name and the
   groups of each caller.
+
+The security round SR-2026-12-25 (plan 30):
+
+- Security (S-520, high; only the development of this release): the sidecar pin (`-network`, `-service`) is literal
+  in the pod template; the ConfigMap `magrathea-identity` has only the chain. A person who can write the ConfigMap
+  can no longer change the pin. **Changed (pod templates):** the keys `network` and `service.*` of the ConfigMap are
+  gone; `magrathea admin k8s service show` prints the new block.
+- Fix (S-521): after `rotate-keys`, the identity of the caller has an outage of at most about 4 minutes: the operator,
+  the sidecar and the proxy follow a new manifest early.
+- Fix (S-523): the Helm chart gives the operator `delete` on the ConfigMap `magrathea-identity`.
+- Fix (S-525): the privacy notice names the identity of the caller (the services and offers with the option
+  `identity`, the namespace entries with `identity=`); a change that turns it on makes a new version that the users
+  accept again. It needs the feature `consent/privacy-2` on all server nodes; then the notice gets the new text at
+  once.
+- Fix (S-528): after a rotation of a vote key, a certificate request waits for the signatures of the new key ("try
+  again") instead of a refusal, and a voter does not submit signatures of its old vote key.
+- Fix (S-529): a Kubernetes proxy gets the statement of its signing key only when a namespace entry permits the
+  identity for its Service; after the permission, at its next renewal.
+- Fix (S-530): the review of a change set and the configuration build read the keys of the callers of all identity
+  tables with one query.
+- Fix (S-531, S-532): no false warning "no statement" when the identity is off (the warning has a rate limit); a
+  renewal without a statement keeps the old valid statement.
+- Fix (S-534): the sidecar limits the waiting connections for each source address.
+- Security (S-535): with `-json`, a secret of a command (a join text, a token, a WireGuard peer file, the TOTP secret,
+  the recovery codes) is only in the JSON object on stdout, not also on stderr.
+- Security (S-536): "Log out" in the web GUI, and a login of another user, delete the reviews and results of the
+  session: a join text, a token or a key on a result page is no longer available after the logout.
+- Fix (S-537): the exit code 4 is for a guard, the approvers, no login or a missing right; a change set that the
+  server nodes refuse gives 1 with the reason. The documentation said 4.
+- Fix (S-538): `magrathea change rollback` asks for the revision number of a critical change, as the documentation
+  said.
+- Fix (S-539): the Python example of the library in the mode UNIX works behind the sidecar (the sender UID is
+  necessary, the permissions of the socket).
+- Release (S-540, S-542, S-543): the check `cgo-only-in-the-library` reads each executable file and has negative
+  cases; the SBOM of `libmagrathea-serviceid` names glibc, libgcc and binutils; `govulncheck` also examines the cgo
+  package of the C library.
+- Docs (S-522, S-524, S-526, S-533, S-541, S-544): the limit of the statement at an enrollment; the requirements of
+  the pod network with a NetworkPolicy example for the sidecar; the host of a service with the identity (or its
+  cluster) keeps the table of all admitted users, also before a connection; with a source prefix, a header is valid
+  once at each other replica; `magrathea-serviceid` is only in the image for amd64; the arm64 library is built, but
+  not tested.
 
 ## 0.53.1
 
