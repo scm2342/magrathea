@@ -516,7 +516,9 @@ command in brackets; the linked page explains the function.
     value.
   - **Authentication**: the methods, the step-up of critical changes, and a step-up for each change set.
   - **Identity providers (OIDC)** ([Users](admin/users.md#identity-providers-oidc)): the IdPs, the SCIM token and
-    the mass brake of an IdP, the settings `oidc.role_device` and `oidc.local_credentials`, and the identity rules.
+    the mass brake of an IdP, the settings `oidc.role_device` ("A new OIDC device of a user with a role") and
+    `oidc.local_credentials` ("A password and TOTP for the users of an IdP"), and the identity rules. The test of
+    the rules is in the GUI of the `magrathea` binary only (it needs CEL); the app gives the CLI command.
   - **The edge** ([The edge](admin/edge.md)): attach and detach.
   - **Versions and the feature gate**.
   - **Device features** ([Server nodes](admin/server-nodes.md#device-features)): the quota, the grace period, hold,
@@ -525,13 +527,14 @@ command in brackets; the linked page explains the function.
     "Download a backup" needs an owner with a step-up. The automatic backups ([Backups](admin/backups.md)): the
     status, the targets, the policy, the cancel of a change that waits, and "Backup now".
   - **Approvals** ([Changes](admin/changes.md#approval-requirements)): the requirements of each risk class, a folded
-    form for each class with its current values, and the cancel of a lowering.
+    group "Change the requirements of a risk class" with a form for each class and its current values, and the cancel
+    of a lowering.
   - **Webhook** ([Webhooks](admin/webhooks.md)): the URL, the events and the secret.
   - **Idle devices** ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)): the idle limit and the
     confirmation limit of the user devices and of the service devices.
   - **New devices**: the mode `auto-restricted` and the pending expiry.
   - **Unmanaged devices** ([Unmanaged devices](admin/unmanaged-clients.md)): the gate, and add with the public key in
-    PEM. Under "Actions": renew, and issue after an approval. The result has `host.crt`, `ca.crt` and `nebula.yml`
+    PEM. Under "Actions": renew, and "Get the certificate" after an approval. The result has `host.crt`, `ca.crt` and `nebula.yml`
     to download.
 
 The GUI is only ease of use: the server nodes check each change, as from the CLI. Some changes need the signature

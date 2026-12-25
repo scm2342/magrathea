@@ -21,7 +21,7 @@ func TestReadableFields(t *testing.T) {
 		LastSeenMs: at.UnixMilli()}, nil) {
 		got[f.Name] = f
 	}
-	for name, want := range map[string]string{"name": "laptop", "state": "active", "last seen": "2026-11-27 12:00"} {
+	for name, want := range map[string]string{"name": "laptop", "state": "active", "last seen": "2026-11-27 12:00:00"} {
 		if got[name].Value != want {
 			t.Errorf("%s: %q, want %q (%v)", name, got[name].Value, want, got)
 		}

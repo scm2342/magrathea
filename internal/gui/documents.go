@@ -126,7 +126,7 @@ func ownState(d *apiv1.WaitingDocument, now time.Time) string {
 	case d.GetDeadlineMs() > 0 && time.UnixMilli(d.GetDeadlineMs()).Before(now):
 		return "accept it now"
 	case d.GetDeadlineMs() > 0:
-		return "accept before " + time.UnixMilli(d.GetDeadlineMs()).Local().Format("2006-01-02 15:04")
+		return "accept before " + localTime(d.GetDeadlineMs())
 	}
 	return "not accepted (optional)"
 }

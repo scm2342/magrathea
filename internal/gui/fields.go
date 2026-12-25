@@ -282,4 +282,5 @@ func sentence(camel string) string {
 	return b.String()
 }
 
-func date(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
+// date is a time in the one format of the pages (localTime; GUI review 0.54: no second format without seconds).
+func date(t time.Time) string { return t.Local().Format(time.DateTime) }

@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
 // The tests of the GUI review of release 0.54 (groups E and G): the texts of the pages.
@@ -161,6 +163,29 @@ func TestPolicyAndChangesTexts(t *testing.T) {
 		"Propose again</button>", "The staged rollout of revision"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the page Changes has no %q", want)
+		}
+	}
+}
+
+// TestAdvancedTexts (R4 M9, M10, M14, M15, L5, L7, L8): labels in words, not oidc.role_device or flag names; the
+// enums of the IdP limits as selects; the test of the rules only when this binary can run it; no "-" for a value
+// that is not set; the forms of the approval requirements in one folded group.
+func TestAdvancedTexts(t *testing.T) {
+	e := richEnv(t)
+	e.f.idps = []*apiv1.Idp{{Id: "idp_1", Name: "corp", Issuer: "https://idp.example.com"}}
+	b := e.req("GET", "/advanced", nil, nil).Body.String()
+	for _, bad := range []string{"<label>oidc.role_device", "<label>oidc.local_credentials", "<label>user.login",
+		"refresh-interval: the refresh", "/advanced/identity-rules/test", ": -</summary>", "Credential node on",
+		"at least 16 characters", ">Issue (after an approval)<"} {
+		if strings.Contains(b, bad) {
+			t.Errorf("Advanced has %q", bad)
+		}
+	}
+	for _, want := range []string{`<select name="logout-effect">`, `<select name="unreachable-resume">`,
+		"The test of the rules needs the magrathea binary", "<summary>Change the requirements of a risk class</summary>",
+		"Make it a credential node", "at least 16 bytes"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Advanced has no %q", want)
 		}
 	}
 }
