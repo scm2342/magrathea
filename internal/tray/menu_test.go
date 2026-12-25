@@ -96,7 +96,7 @@ func TestMenuNotJoined(t *testing.T) {
 	if len(m.Children) != 3 || m.Children[1].Action != (Action{"open", "join"}) || m.Children[2].Action.Kind != "quit" {
 		t.Errorf("the menu: %+v", m.Children)
 	}
-	if add, ok := Menu(View{Title: "Connected"}, false).Find(23); !ok || add.Action != (Action{"open", "device"}) {
+	if add, ok := Menu(View{Title: "Connected"}, false).Find(23); !ok || add.Action != (Action{"open", "device/add"}) { // TRAY-11: the section
 		t.Errorf("Add a device: %+v", add)
 	}
 }

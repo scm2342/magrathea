@@ -139,7 +139,7 @@ func Menu(v View, admin bool) MenuItem {
 	} else {
 		add(MenuItem{ID: 42, Label: "Changes (log in as an admin)", Enabled: false})
 	}
-	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: win, Action: Action{"open", "device"}}) // plan 40 step e
+	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: win, Action: Action{"open", "device/add"}}) // plan 40 step e
 	add(MenuItem{ID: 22, Label: "Desktop settings…", Enabled: win, Action: Action{"open", "desktop"}})
 	// A severe action apart. Release 0.33 (plan 41 §2.2): the card of the web GUI, where the user types the name of
 	// the network.
