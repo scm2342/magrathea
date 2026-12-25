@@ -222,7 +222,7 @@ func TestProfilesPage(t *testing.T) {
 		t.Fatalf("token: %v", op)
 	}
 	done := e.req("GET", loc, nil, nil).Body.String()
-	if !strings.Contains(done, "MGJ1:TEST") || !strings.Contains(done, "A join token for the profile servers, 1 use, valid 7d, address 10.87.0.30") ||
+	if !strings.Contains(done, "MGJ1:TEST") || !strings.Contains(done, "A join token for the profile servers, 1 use, valid 7 days, address 10.87.0.30") ||
 		!strings.Contains(done, `href="/profiles">Back`) || !e.f.called("join token-value") {
 		t.Errorf("the result of the token:\n%s", done)
 	}

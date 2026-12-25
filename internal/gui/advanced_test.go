@@ -338,7 +338,7 @@ func TestApprovalsFormValues(t *testing.T) {
 	form := body[i:]
 	form = form[:strings.Index(form, "</form>")]
 	for _, want := range []string{"<option selected>each-change</option>", "<option selected>2</option>",
-		"<option selected>owner</option>", `value="72h0m0s"`} {
+		"<option selected>owner</option>", `value="72h"`} {
 		if !strings.Contains(form, want) {
 			t.Errorf("the form of the class high has no %q: %s", want, form)
 		}

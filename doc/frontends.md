@@ -389,7 +389,9 @@ It updates every 15 seconds. It has no actions.
   name of its object (for example the device), or the name of the network for a setting of the network.
 
   On a narrow screen, the panel is below the effects. The operations show each field. A time shows as a date, a
-  duration in full ("30m", "1h30m", "2d"), and keys and pins in base64.
+  duration in full ("30m", "1h30m", "2d"), and keys and pins in base64. The other texts of the pages show a duration
+  as "40 s", "12 min", "27 h" or "2 days 3 h". A duration field accepts a duration such as "90m" or "24h", days
+  ("1d", "30d", "1d12h"), and the text form ("2 days 3 h").
 - **Account**: register and remove passkeys ([Your account](user/account.md#passkeys)), and log out on this device.
 - **Documents** (after a login): read and accept the documents of the network, or withdraw an acceptance
   ([Documents](user/documents.md)). An admin also sees the documents of the network and who accepted them

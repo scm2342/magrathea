@@ -65,7 +65,7 @@ func walk(out *[]field, prefix string, m protoreflect.Message, names admin.Names
 		*out = append(*out, field{Name: strings.TrimSuffix(prefix, "."), Value: date(msg.AsTime())})
 		return
 	case *durationpb.Duration:
-		*out = append(*out, field{Name: strings.TrimSuffix(prefix, "."), Value: msg.AsDuration().String()})
+		*out = append(*out, field{Name: strings.TrimSuffix(prefix, "."), Value: duration(msg.AsDuration().Milliseconds())})
 		return
 	}
 	fds := m.Descriptor().Fields()

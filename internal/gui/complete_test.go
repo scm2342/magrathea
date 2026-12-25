@@ -206,9 +206,9 @@ func TestBackupGUI(t *testing.T) {
 	e.login()
 	e.f.session = true
 	body := e.req("GET", "/advanced", nil, nil).Body.String()
-	for _, want := range []string{`<details class="section" id="backup"`, "Automatic backups: on (interval 24h0m0s", "Target offsite (webdav",
+	for _, want := range []string{`<details class="section" id="backup"`, "Automatic backups: on (interval 24 h", "Target offsite (webdav",
 		"NOTICE: a change waits", "can delete and change the backups", `/advanced/backup/target/bkt_1/cancel`,
-		`name="waiting" value="72h0m0s"`} {
+		`name="waiting" value="72h"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the section has no %q: %s", want, body)
 		}

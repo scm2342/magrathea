@@ -37,8 +37,9 @@ type pageSet struct{ t map[string]*template.Template }
 var funcs = template.FuncMap{
 	"join":        strings.Join,
 	"lower":       strings.ToLower,
-	"ms":          func(v int64) string { return (time.Duration(v) * time.Millisecond).String() }, // plan 44
-	"pathText":    admin.PathText,                                                                 // plan 34
+	"ms":          func(v int64) string { return admin.DurationInput(time.Duration(v) * time.Millisecond) }, // a field
+	"dur":         durText,                                                                                  // a text
+	"pathText":    admin.PathText,                                                                           // plan 34
 	"int":         func(v uint32) int { return int(v) },
 	"time":        localTime,
 	"stateClass":  stateClass,
@@ -802,19 +803,12 @@ func addErr(cur, what string, err error) string {
 	return joinErr(cur, errText(err))
 }
 
-// short formats a duration: 3d4h, 5h20m, 12m, 40s; negative: "expired" (as the TUI).
+// short formats a duration for a person: "27 h", "2 days 3 h", "12 min" (admin.DurationText); negative: "expired".
 func short(d time.Duration) string {
-	switch {
-	case d < 0:
+	if d < 0 {
 		return "expired"
-	case d >= 48*time.Hour:
-		return fmt.Sprintf("%dd%dh", int(d.Hours())/24, int(d.Hours())%24)
-	case d >= time.Hour:
-		return fmt.Sprintf("%dh%dm", int(d.Hours()), int(d.Minutes())%60)
-	case d >= time.Minute:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
 	}
-	return fmt.Sprintf("%ds", int(d.Seconds()))
+	return admin.DurationText(d)
 }
 
 var errNoLogin = errors.New("this needs a login")

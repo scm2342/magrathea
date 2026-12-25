@@ -145,7 +145,7 @@ func (v *advancedView) fillSections() {
 		need("backup", "The backups have no recipients")
 	}
 	if b := v.Backups; b != nil {
-		backup += fmt.Sprintf("; automatic backups %s, every %s; %s", onOff(b.GetEnabled()), duration(b.GetIntervalMs()),
+		backup += fmt.Sprintf("; automatic backups %s, every %s; %s", onOff(b.GetEnabled()), durText(b.GetIntervalMs()),
 			plural(len(b.GetTargets()), "target", "targets"))
 		if b.GetRecipientsPendingUntilMs() > 0 {
 			need("backup", "New recipients of the backups wait")

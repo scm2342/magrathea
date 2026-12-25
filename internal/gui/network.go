@@ -497,8 +497,8 @@ func profileRows(l *lists, v *listView) {
 	}
 	for _, p := range l.profiles {
 		v.Profiles = append(v.Profiles, p.GetName())
-		v.Rows = append(v.Rows, listRow{ID: p.GetId(), Cells: []string{p.GetName(), duration(p.GetOutageBudgetMs()),
-			duration(p.GetBootstrapLifetimeMs()), p.GetApprovalMode(), dash(strings.Join(p.GetGroups(), ", "))},
+		v.Rows = append(v.Rows, listRow{ID: p.GetId(), Cells: []string{p.GetName(), durText(p.GetOutageBudgetMs()),
+			durText(p.GetBootstrapLifetimeMs()), p.GetApprovalMode(), dash(strings.Join(p.GetGroups(), ", "))},
 			Details: details(p), Kind: "profile",
 			Fields: map[string]string{"name": p.GetName(), "budget": duration(p.GetOutageBudgetMs()),
 				"boot": duration(p.GetBootstrapLifetimeMs()), "mode": p.GetApprovalMode(), "groups": strings.Join(p.GetGroups(), ","),
@@ -511,39 +511,28 @@ func profileRows(l *lists, v *listView) {
 	}
 }
 
-// duration shows milliseconds as a duration of the forms: days when they are whole, else Go (90m).
+// duration shows milliseconds as the value of a duration field: days when they are whole, else Go without the zero
+// units (S-94: "1h30m0s" is "1h30m", "2h0m0s" is "2h"). A text for a person uses durText.
 func duration(ms int64) string {
 	d := time.Duration(ms) * time.Millisecond
 	if d > 0 && d%(24*time.Hour) == 0 {
 		return fmt.Sprintf("%dd", d/(24*time.Hour))
 	}
-	// S-94: cut only the zero units at the end ("1h30m0s" is "1h30m", "2h0m0s" is "2h"), not a digit ("30m" stays).
-	s := d.String()
-	if strings.HasSuffix(s, "m0s") {
-		s = strings.TrimSuffix(s, "0s")
-	}
-	if strings.HasSuffix(s, "h0m") {
-		s = strings.TrimSuffix(s, "0m")
-	}
-	return s
+	return admin.DurationInput(d)
 }
 
-// parseDuration reads a duration of a form: Go (24h, 90m) or days (30d). Empty: def.
+// durText shows milliseconds as a duration for a person ("27 h", "2 days 3 h"; admin.DurationText).
+func durText(ms int64) string { return admin.DurationText(time.Duration(ms) * time.Millisecond) }
+
+// parseDuration reads a duration of a form: Go (24h, 90m), days (30d, 1d12h) or the display format ("2 days 3 h";
+// admin.ParseDuration). Empty: def.
 func parseDuration(s string, def time.Duration) (time.Duration, error) {
-	s = strings.TrimSpace(s)
-	switch {
-	case s == "":
+	if strings.TrimSpace(s) == "" {
 		return def, nil
-	case strings.HasSuffix(s, "d"):
-		n, err := strconv.Atoi(strings.TrimSuffix(s, "d"))
-		if err != nil || n < 0 {
-			return 0, fmt.Errorf("duration %q", s)
-		}
-		return time.Duration(n) * 24 * time.Hour, nil
 	}
-	d, err := time.ParseDuration(s)
-	if err != nil || d < 0 {
-		return 0, fmt.Errorf("duration %q", s)
+	d, err := admin.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("duration %q", strings.TrimSpace(s))
 	}
 	return d, nil
 }
@@ -696,7 +685,7 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ops = append(ops, admin.Op(tok))
-	title += fmt.Sprintf(", %s, valid %s", plural(uses, "use", "uses"), duration(valid.Milliseconds()))
+	title += fmt.Sprintf(", %s, valid %s", plural(uses, "use", "uses"), durText(valid.Milliseconds()))
 	if uses == 0 {
 		title = strings.Replace(title, "0 uses", "no limit of uses", 1)
 	}
