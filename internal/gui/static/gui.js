@@ -93,6 +93,12 @@ function refresh(main, flash) {
       // The answer is the header and the main part (GUI-13): the badge and the session in the header stay true.
       const t = document.createElement("template");
       t.innerHTML = await r.text();
+      // GUI-21: an alert that the page shows already (a load error that stays) is not an alert again: a screen
+      // reader reads it one time, not at each update. A new or changed alert keeps its role.
+      const alerts = new Set([...main.querySelectorAll("[role=alert], .error")].map((e) => e.textContent.trim()));
+      for (const e of t.content.querySelectorAll("[role=alert]")) {
+        if (alerts.has(e.textContent.trim())) e.removeAttribute("role");
+      }
       const head = t.content.querySelector("header.head");
       if (head) {
         head.remove();
