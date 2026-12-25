@@ -73,7 +73,9 @@ func TestCLIFlow(t *testing.T) {
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
 	srvDir := filepath.Join(base, "server")
-	cli(t, "server", "init", "-dir", srvDir, "-network", "home", "-owner", "alice", "-node-name", "n1",
+	// S-535: with -json, the join text of the owner is only in the JSON object, not on stderr.
+	cliJSONSecret(t, func(e jsonEnvelope) []string { return []string{lineAfter(e.Output, "Join the first device")} },
+		"server", "init", "-dir", srvDir, "-network", "home", "-owner", "alice", "-node-name", "n1",
 		"-endpoint", "127.0.0.1", "-api-port", strconv.Itoa(port), "-no-offline-root", "-cidr4", "10.87.0.0/16",
 		"-nebula-socket", filepath.Join(base, "srv.sock"))
 
@@ -120,7 +122,23 @@ func TestCLIFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	stdin = totpInput(t, secretFile, 0)
-	out = cli(t, "credential", "-dir", laptop, "-password-file", passFile, "-totp-secret-out", secretFile, "setup")
+	// S-535: with -json, the TOTP secret and the recovery codes are only in the JSON object, not on stderr.
+	e := cliJSONSecret(t, func(e jsonEnvelope) []string {
+		b, _ := os.ReadFile(secretFile)
+		secrets := []string{strings.TrimSpace(string(b))}
+		for i, l := range e.Output {
+			if strings.HasPrefix(l, "Recovery codes") {
+				for _, c := range e.Output[i+1:] {
+					secrets = append(secrets, strings.TrimSpace(c))
+				}
+			}
+		}
+		if len(secrets) < 5 {
+			t.Errorf("credential setup -json: no recovery codes: %q", e.Output)
+		}
+		return secrets
+	}, "credential", "-dir", laptop, "-password-file", passFile, "-totp-secret-out", secretFile, "setup")
+	out = strings.Join(e.Output, "\n")
 	// The account in the authenticator app: the issuer Magrathea, <login>@<network>.
 	if !strings.Contains(out, "otpauth://totp/Magrathea:alice@home?") || !strings.Contains(out, "issuer=Magrathea") ||
 		strings.Count(out, "-") < 30 {
@@ -138,6 +156,15 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("profile list:\n%s", out)
 	}
 	tokFile := filepath.Join(base, "db.mgjoin")
+	// S-535: with -json, the join text of a token is only in the JSON object.
+	cliJSONSecret(t, func(e jsonEnvelope) []string {
+		for _, l := range e.Output {
+			if strings.HasPrefix(l, "MGJ1:") {
+				return []string{l}
+			}
+		}
+		return nil
+	}, "admin", "-yes", "-dir", laptop, "token", "create", "-profile", "server", "-uses", "1")
 	out = adm("token", "create", "-profile", "server", "-mode", "holding", "-uses", "0", "-out", tokFile)
 	if !strings.Contains(out, "MGJ1:") {
 		t.Errorf("token output:\n%s", out)

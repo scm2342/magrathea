@@ -60,7 +60,8 @@ func adminProposerCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx
 				}
 				fmt.Fprintf(x.stdout, "proposer %s (%s): the token is in %s\n", *name, id, *out)
 			} else {
-				fmt.Fprintf(x.stdout, "proposer %s (%s). The token (a secret; it is shown only now):\n%s\n", *name, id, tok)
+				fmt.Fprintf(x.stdout, "proposer %s (%s). The token (a secret; it is shown only now):\n", *name, id)
+				fmt.Fprintln(secretWriter(x.stdout), tok)
 			}
 			fmt.Fprintln(x.stdout, "The token works when the change set is applied. Give it to the CI as "+
 				admin.EnvProposerTokenFile+" or "+admin.EnvProposerToken+".")

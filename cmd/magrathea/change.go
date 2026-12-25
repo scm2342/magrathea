@@ -241,7 +241,8 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 				// The join text of a token that an MCP session of this user proposed (plans/22).
 				if g, err := c.ChangeSet(ctx, id); err == nil {
 					for tok, text := range c.JoinTexts(ctx, admin.Decode(g)) {
-						fmt.Fprintf(stdout, "Join text of token %s (give it only to the new device):\n%s\n", tok, text)
+						fmt.Fprintf(stdout, "Join text of token %s (give it only to the new device):\n", tok)
+						fmt.Fprintln(secretWriter(stdout), text)
 					}
 				}
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:

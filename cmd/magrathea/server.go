@@ -139,7 +139,8 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 		if *rootFile != "" {
 			fmt.Fprintf(stdout, "Offline root key: %s (move it to an offline place)\n", *rootFile)
 		}
-		fmt.Fprintf(stdout, "Join the first device of %s (valid 24 hours, single use) with the file %s or:\n%s\n", *owner, res.JoinFile, res.JoinText)
+		fmt.Fprintf(stdout, "Join the first device of %s (valid 24 hours, single use) with the file %s or:\n", *owner, res.JoinFile)
+		fmt.Fprintln(secretWriter(stdout), res.JoinText)
 		return 0
 	}
 }
@@ -505,8 +506,8 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 		return fail(err)
 	}
 	fmt.Fprintf(stdout, "Restored the state up to entry %d. Start the node (magrathea server run, or the systemd units).\n"+
-		"The invitation of the owner %s (%s; valid for 24 hours):\n%s\n", res.LastIndex, res.OwnerLogin, res.JoinFile,
-		res.JoinText)
+		"The invitation of the owner %s (%s; valid for 24 hours):\n", res.LastIndex, res.OwnerLogin, res.JoinFile)
+	fmt.Fprintln(secretWriter(stdout), res.JoinText)
 	return 0
 }
 

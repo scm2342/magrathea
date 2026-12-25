@@ -39,6 +39,9 @@ supervise`, `services run`, `tui`, `gui`, `tray`, `mcp`, `monitor top`, `monitor
   process, [Exit codes](#exit-codes)).
 - `result`: the data of the command; absent when the command has no data. `output`: the text lines of the command.
   The text lines also go to stderr at once, with the errors, the questions and the review of a change.
+- A secret of a command (a join text, a token, the configuration of a WireGuard peer, the TOTP secret, the recovery
+  codes) is only in `output` on stdout. In its place, stderr gets the line
+  `(a secret: it is only in the JSON object on stdout)`. A script that keeps stderr in a log does not log the secret.
 - The data in `result`:
   - a change (each command that makes a change set, `change approve`, `config propose -wait`): `change` with
     `state` (`applied`, `proposed`, `refused` for a guard, `signing`, or another state of a change set) and, when

@@ -181,6 +181,12 @@ func wireguardFile(ctx context.Context, c *admin.Client, x cmdIO, peerID string,
 		}
 		return err
 	}
+	return showWireGuardFile(x, file, out)
+}
+
+// showWireGuardFile shows the configuration file of a peer (it has the private key): in out (0600), else on the
+// standard output, and with -json only in the JSON object (S-535); in a terminal also as a QR code.
+func showWireGuardFile(x cmdIO, file, out string) error {
 	tty := false
 	if f, ok := x.stdout.(*os.File); ok {
 		tty = term.IsTerminal(int(f.Fd()))
@@ -188,7 +194,7 @@ func wireguardFile(ctx context.Context, c *admin.Client, x cmdIO, peerID string,
 	if tty {
 		if lines, err := qrtext.Lines(file); err == nil {
 			for _, l := range lines {
-				fmt.Fprintln(x.stdout, l)
+				fmt.Fprintln(secretWriter(x.stdout), l)
 			}
 		}
 	}
@@ -199,7 +205,7 @@ func wireguardFile(ctx context.Context, c *admin.Client, x cmdIO, peerID string,
 		fmt.Fprintf(x.stdout, "The configuration is in %s.\n", out)
 		return nil
 	}
-	fmt.Fprint(x.stdout, file)
+	fmt.Fprint(secretWriter(x.stdout), file)
 	return nil
 }
 

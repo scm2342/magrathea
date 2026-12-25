@@ -546,7 +546,8 @@ func idpScimToken(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 			if err := appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.SetScimToken{IdpId: i.GetId(), TokenHash: sum[:]}))); err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "The SCIM token of %s (shown only now; a new token replaces it):\n  %s\n", i.GetName(), token)
+			fmt.Fprintf(out, "The SCIM token of %s (shown only now; a new token replaces it):\n", i.GetName())
+			fmt.Fprintf(secretWriter(out), "  %s\n", token)
 			edges, err := c.Edges(ctx)
 			if err == nil && len(edges) > 0 {
 				fmt.Fprintf(out, "The SCIM URL (the tenant URL of the IdP): %s/scim/v2\n", edges[0].GetPublicUrl())
