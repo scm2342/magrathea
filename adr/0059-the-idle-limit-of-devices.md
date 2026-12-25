@@ -58,3 +58,5 @@ ADR-0002: security first, ease of use very close. ADR-0014: the control is on th
   A renewal in the background must not count as a renewal for the idle time.
 - IDEA-0050 (WireGuard clients through a bridge): the confirmation limit replaces the renewal for a peer without
   a certificate.
+- IDEA-0064 (a session limit for user devices): a confirmation limit in hours, with certificates that end with the
+  session; it would lower the minimum of 7 days for user devices only.
