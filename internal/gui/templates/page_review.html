@@ -59,7 +59,7 @@
   {{with .Typed}}<label>Type the name <strong>{{.}}</strong> to confirm this critical change (no second approver and no step-up confirm it) <input name="confirm" required autocomplete="off"></label>{{end}}
   <div class="buttons">
     {{if not (and inapp (or .PasskeyApprove (and .StepUp .PasskeyOnly)))}}<button type="submit" name="action" value="apply"{{if .Danger}} class="danger"{{end}}>{{.Verb}}</button>{{end}}
-    <button type="submit" name="action" value="cancel" formnovalidate class="secondary">Cancel</button>
+    <button type="submit" name="action" value="cancel" formnovalidate class="secondary">Back</button>
   </div>
 </form>
 </aside>

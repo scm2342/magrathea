@@ -386,7 +386,7 @@ It updates every 15 seconds. It has no actions.
   - the action (for example "Approve", "Revoke", "Remove", "Cancel", "Turn on" or "Apply"). When your change needs
     a second approver, the button is "Propose": the change waits in Changes for the approval. The button is red for
     a removal, a revocation, a rejection, and for each change of risk high or critical;
-  - "Cancel".
+  - "Back": the review closes, and nothing changes.
 
   A change of risk critical that no second approver and no step-up on the review confirm needs a typed name: the
   name of its object (for example the device), or the name of the network for a setting of the network.
