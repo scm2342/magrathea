@@ -255,6 +255,9 @@ message Posture {
   // S-430 (SR-2026-12-18): the state of each WireGuard bridge and each service proxy of this host, from the files of
   // their supervisors; absent: an agent before 0.52, or no bridge and no service.
   repeated RunState runs = 13;
+  // Release 0.54 (plan 66 §4): the proxy of a Kubernetes publication: "v2" when its Service has the annotation
+  // magrathea.io/proxy-protocol: v2 (the request of the identity of the caller); empty: no annotation, or not a proxy.
+  string k8s_proxy_protocol = 14;
 }
 
 // RunState is the state of the process of a WireGuard bridge or of the proxy of a service on its host (S-430).

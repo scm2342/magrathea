@@ -1831,9 +1831,12 @@ type Posture struct {
 	RouteOverlaps []*RouteOverlap `protobuf:"bytes,12,rep,name=route_overlaps,json=routeOverlaps,proto3" json:"route_overlaps,omitempty"`
 	// S-430 (SR-2026-12-18): the state of each WireGuard bridge and each service proxy of this host, from the files of
 	// their supervisors; absent: an agent before 0.52, or no bridge and no service.
-	Runs          []*RunState `protobuf:"bytes,13,rep,name=runs,proto3" json:"runs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Runs []*RunState `protobuf:"bytes,13,rep,name=runs,proto3" json:"runs,omitempty"`
+	// Release 0.54 (plan 66 §4): the proxy of a Kubernetes publication: "v2" when its Service has the annotation
+	// magrathea.io/proxy-protocol: v2 (the request of the identity of the caller); empty: no annotation, or not a proxy.
+	K8SProxyProtocol string `protobuf:"bytes,14,opt,name=k8s_proxy_protocol,json=k8sProxyProtocol,proto3" json:"k8s_proxy_protocol,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Posture) Reset() {
@@ -1955,6 +1958,13 @@ func (x *Posture) GetRuns() []*RunState {
 		return x.Runs
 	}
 	return nil
+}
+
+func (x *Posture) GetK8SProxyProtocol() string {
+	if x != nil {
+		return x.K8SProxyProtocol
+	}
+	return ""
 }
 
 // RunState is the state of the process of a WireGuard bridge or of the proxy of a service on its host (S-430).
@@ -2191,7 +2201,7 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x0frollback_reason\x18\x03 \x01(\tR\x0erollbackReason\x12#\n" +
 	"\ragent_version\x18\x04 \x01(\tR\fagentVersion\x12%\n" +
 	"\x0enebula_version\x18\x05 \x01(\tR\rnebulaVersion\x12\x18\n" +
-	"\aposture\x18\x06 \x01(\fR\aposture\"\xe4\x04\n" +
+	"\aposture\x18\x06 \x01(\fR\aposture\"\x92\x05\n" +
 	"\aPosture\x12\x1a\n" +
 	"\badvanced\x18\x01 \x01(\bR\badvanced\x127\n" +
 	"\toverrides\x18\x02 \x03(\v2\x19.magrathea.api.v1.SettingR\toverrides\x125\n" +
@@ -2207,7 +2217,8 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"androidVpn\x12C\n" +
 	"\rhost_firewall\x18\v \x01(\v2\x1e.magrathea.api.v1.HostFirewallR\fhostFirewall\x12E\n" +
 	"\x0eroute_overlaps\x18\f \x03(\v2\x1e.magrathea.api.v1.RouteOverlapR\rrouteOverlaps\x12.\n" +
-	"\x04runs\x18\r \x03(\v2\x1a.magrathea.api.v1.RunStateR\x04runs\"{\n" +
+	"\x04runs\x18\r \x03(\v2\x1a.magrathea.api.v1.RunStateR\x04runs\x12,\n" +
+	"\x12k8s_proxy_protocol\x18\x0e \x01(\tR\x10k8sProxyProtocol\"{\n" +
 	"\bRunState\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +

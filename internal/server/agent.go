@@ -220,8 +220,10 @@ func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[ap
 		a.s.audit(ctx, id, auditConfigRollback, id, map[string]any{"config_version": m.GetAppliedConfigVersion(),
 			"reason": clip(m.GetRollbackReason())})
 	}
-	// The posture report (plans/24, question 109): informational only; the last one of each device.
-	if p := m.GetPosture(); len(p) > 0 {
+	// The posture report (plans/24, question 109): informational only; the last one of each device. The report of the
+	// proxy of a Kubernetes publication (plan 66 §4) only with the gate k8s/identity: a node of an older release would
+	// count it as an active device of the device features.
+	if p := m.GetPosture(); len(p) > 0 && a.s.postureAccepted(ctx, id) {
 		if err := a.s.recordPosture(ctx, id, p, m.GetAgentVersion()); err != nil {
 			a.s.log.Info("posture report not recorded", "device", id, "error", err)
 		}
@@ -229,6 +231,19 @@ func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[ap
 	// A canary of a staged rollout (plans/08 G7).
 	a.s.canaryReport(ctx, id, m.GetAppliedConfigVersion(), m.GetRollback(), m.GetRollbackReason())
 	return connect.NewResponse(&apiv1.ReportStatusResponse{}), nil
+}
+
+// postureAccepted reports whether the node records the posture report of the device: not for the proxy of a
+// Kubernetes publication before the gate k8s/identity.
+func (s *Server) postureAccepted(ctx context.Context, device string) bool {
+	var proxy, gate int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM k8s_proxies WHERE device_id = ?),
+		EXISTS (SELECT 1 FROM enabled_features WHERE feature = ?)`, device, fsm.FeatureK8sIdentity).Scan(&proxy,
+		&gate); err != nil {
+		s.log.Info("posture report not recorded", "device", device, "error", err)
+		return false
+	}
+	return proxy == 0 || gate == 1
 }
 
 // staleness returns the time since the state of this node was confirmed current (plans/08 G3).

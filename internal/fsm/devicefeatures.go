@@ -173,12 +173,18 @@ func deviceReportsFeature(ctx context.Context, q querier, deviceID, f string) (b
 	return slices.Contains(strings.Split(fs, "\n"), f), err
 }
 
+// notProxySQL excludes the devices of the proxies of Kubernetes publications (d: the devices) after the gate
+// k8s/identity (plan 66 §4): a proxy reports its status, but it has no agent of its own and no device feature. A node
+// before the gate does not record its report (Server.postureAccepted). The argument is FeatureK8sIdentity.
+const notProxySQL = `NOT (EXISTS (SELECT 1 FROM enabled_features WHERE feature = ?)
+	AND d.id IN (SELECT device_id FROM k8s_proxies WHERE device_id IS NOT NULL))`
+
 // deviceFeatureReports counts the active devices with a posture report since now minus DeviceFeatureWindow, and,
 // for each feature, those of them that report it.
 func deviceFeatureReports(ctx context.Context, q querier, networkID string, now int64) (map[string]int, int, error) {
 	rows, err := q.QueryContext(ctx, `SELECT p.features FROM devices d JOIN device_postures p ON p.device_id = d.id
-		WHERE d.network_id = ? AND d.state = 'active' AND p.reported_ms >= ?`, networkID,
-		now-DeviceFeatureWindow.Milliseconds())
+		WHERE d.network_id = ? AND d.state = 'active' AND p.reported_ms >= ? AND `+notProxySQL, networkID,
+		now-DeviceFeatureWindow.Milliseconds(), FeatureK8sIdentity)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -329,8 +335,8 @@ func DeviceFeatureStates(ctx context.Context, q querier, now int64) ([]DeviceFea
 		}
 		lacking, err := column(ctx, q, `SELECT d.name FROM devices d JOIN device_postures p ON p.device_id = d.id
 			WHERE d.network_id = ? AND d.state = 'active' AND p.reported_ms >= ?
-				AND instr(char(10) || p.features || char(10), char(10) || ? || char(10)) = 0
-			ORDER BY d.name LIMIT 50`, netID, now-DeviceFeatureWindow.Milliseconds(), f)
+				AND instr(char(10) || p.features || char(10), char(10) || ? || char(10)) = 0 AND `+notProxySQL+`
+			ORDER BY d.name LIMIT 50`, netID, now-DeviceFeatureWindow.Milliseconds(), f, FeatureK8sIdentity)
 		if err != nil {
 			return nil, 0, err
 		}

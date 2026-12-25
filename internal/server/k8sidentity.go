@@ -10,6 +10,7 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
+	"google.golang.org/protobuf/proto"
 )
 
 // The effective identity of the caller of a Kubernetes publication (plan 66 §4): off (the namespace entry does not
@@ -25,8 +26,9 @@ const (
 	k8sWaitsGate       = "gate"       // not all server nodes have the feature k8s/identity
 	k8sWaitsCapability = "capability" // the proxy does not report device/service-identity-signed
 	k8sWaitsLimit      = "limit"      // more callers than fsm.MaxK8sIdentityCallers: no table (no cut)
-	// The reason "annotation" (the Service does not have magrathea.io/proxy-protocol: v2) comes with the status
-	// report of the proxy (plan 66 step c1): the state does not know the annotation.
+	// k8sWaitsAnnotation: the Service does not have magrathea.io/proxy-protocol: v2 (the status report of the proxy
+	// says it): the proxy sends no header, and the cluster does not get the table.
+	k8sWaitsAnnotation = "annotation"
 )
 
 // k8sIdentity is the effective identity of the caller of one publication, with its table when it is active.
@@ -55,19 +57,24 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 	for _, p := range pubs {
 		st := k8sIdentity{state: k8sIdentityWaits, device: p.Device}
 		var features string
+		var blob []byte
 		if p.Device != "" {
 			if err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT features FROM device_postures
-				WHERE device_id = ?), '')`, p.Device).Scan(&features); err != nil {
+				WHERE device_id = ?), ''), (SELECT posture FROM device_postures WHERE device_id = ?)`, p.Device,
+				p.Device).Scan(&features, &blob); err != nil {
 				return nil, err
 			}
 		}
+		posture := &apiv1.Posture{}
+		_ = proto.Unmarshal(blob, posture) // a report of the proxy: informational (ADR-0014); bad: no annotation
 		switch {
 		case gate == 0:
 			st.waits = k8sWaitsGate
 		case p.Device == "" || !slices.Contains(strings.Split(features, "\n"), devfeature.ServiceIdentitySigned):
 			st.waits = k8sWaitsCapability
+		case posture.GetK8SProxyProtocol() != "v2":
+			st.waits = k8sWaitsAnnotation
 		default:
-			// Plan 66 step c1: the status report of the proxy also gives the annotation (k8sWaitsAnnotation).
 			callers, err := statemodel.ServiceCallers(ctx, q, model, out.Hosts[p.Device], p.Device, "")
 			if err != nil {
 				return nil, err

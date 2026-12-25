@@ -319,6 +319,9 @@ type status struct {
 	address    string            // the IPv4 address of the device
 	hostname   string            // the first name
 	hasAddress bool
+	// identity is the condition Identity (plan 66 §4): nil when the publication has the identity off (the condition
+	// then says Off only when the Service had it).
+	identity *Condition
 }
 
 // condRE finds the condition in a refusal of the state machine (plan 56 §6, "A refusal names the condition").
@@ -625,6 +628,7 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, zone st
 	}
 	s.hostname = statusHostname(pub.GetNames())
 	s.address, s.hasAddress = pub.GetAddress4(), pub.GetDeviceId() != ""
+	s.identity = identityCondition(pub, svc, s.warnings)
 	switch {
 	case s.reason != "":
 	case pub.GetDeviceId() == "":
@@ -842,6 +846,12 @@ func (o *Operator) writeStatus(ctx context.Context, svc *Service, s *status) err
 		readyStatus = "True"
 	}
 	add("Ready", readyStatus, s.reason, s.message)
+	if c := s.identity; c != nil {
+		add("Identity", c.Status, c.Reason, c.Message)
+	} else if _, had := old["Identity"]; had {
+		add("Identity", "False", "Off", "the namespace entry of the cluster object does not permit the identity of the "+
+			"caller for this Service")
+	}
 	for _, typ := range warningTypes {
 		if msg, ok := s.warnings[typ]; ok {
 			add(typ, "True", typ, msg)
@@ -868,7 +878,41 @@ func (o *Operator) writeStatus(ctx context.Context, svc *Service, s *status) err
 
 // warningTypes are the conditions of a Service besides Ready (plan 56 §9.5).
 var warningTypes = []string{"NamePending", "NameNotPermitted", "NameOutsideZone", "LimitReached", "NodePorts",
-	"ProtocolNotSupported", "ProxyProtocolNodePorts"}
+	"ProtocolNotSupported", "ProxyProtocolNodePorts", "IdentityWaitsForProxyProtocol"}
+
+// identityWaits are the reason and the message of the condition Identity for each reason of the state waits (plan 66
+// §4).
+var identityWaits = map[string][2]string{
+	"gate":       {"WaitsForGate", "not all server nodes have the feature k8s/identity: update the server nodes"},
+	"capability": {"WaitsForCapability", "the proxy does not report device/service-identity-signed: update the image of the proxy"},
+	"limit":      {"WaitsForLimit", "the Service has more callers than the limit of the table: the proxy gets no table"},
+	"annotation": {"WaitsForProxyProtocol", "set the annotation magrathea.io/proxy-protocol: v2 on the Service"},
+}
+
+// identityCondition returns the condition Identity of a publication (nil: off, or a server node of an older release),
+// and adds the warning IdentityWaitsForProxyProtocol when the identity is permitted and the Service has not the
+// annotation magrathea.io/proxy-protocol: v2 (plan 66 §4).
+func identityCondition(pub *apiv1.K8SPublication, svc *Service, w map[string]string) *Condition {
+	var c *Condition
+	switch pub.GetIdentity() {
+	case "", "off":
+		return nil
+	case "active":
+		c = &Condition{Status: "True", Reason: "Active", Message: "the backend gets the signed identity of each caller " +
+			"in the PROXY header (the TLVs 0xE0 and 0xE1)"}
+	default:
+		r, ok := identityWaits[pub.GetIdentityWaits()]
+		if !ok {
+			r = [2]string{"Waits", "the identity of the caller waits: " + pub.GetIdentityWaits()}
+		}
+		c = &Condition{Status: "False", Reason: r[0], Message: r[1]}
+	}
+	if pub.GetIdentityWaits() == "annotation" || svc.proxyProtocol() != "v2" {
+		w["IdentityWaitsForProxyProtocol"] = "the namespace entry permits the identity of the caller: set the " +
+			"annotation magrathea.io/proxy-protocol: v2 on the Service (the backend must verify the TLV 0xE1)"
+	}
+	return c
+}
 
 // healthHandler answers /healthz (the process runs) and /readyz (a reconcile without an error in the last 15 minutes).
 func (o *Operator) healthHandler() http.Handler {

@@ -1,0 +1,205 @@
+package k8sproxy
+
+import (
+	"context"
+	"encoding/hex"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"slices"
+	"testing"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/overlayproxy"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/pkg/serviceid"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed/signedtest"
+	"google.golang.org/protobuf/proto"
+)
+
+// identityProxy returns a proxy of the test network of signedtest: its keys (the signing key of the test proxy), the
+// chain, the statement of its keys, and a bundle with the table of the callers rows.
+func identityProxy(t *testing.T, now time.Time, rows ...*apiv1.ServiceCaller) *Proxy {
+	t.Helper()
+	keys, err := NewKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys.Signing = signedtest.ProxyKey()
+	chain, err := manifest.New(signedtest.Manifest(), mustHex(t, signed.TestNetwork))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := signedtest.NewStatement(now)
+	if st.NebulaPubkey, err = keys.NebulaPublic(); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	p := &Proxy{cfg: &Config{ProxyProtocol: "v2", Keys: "memory"}, log: log, version: "test", now: time.Now,
+		fp: mustHex(t, signed.TestNetwork), keys: keys, chain: chain, statement: signedtest.Statement(st, signedtest.NodeKey()),
+		bundle: &apiv1.ConfigBundle{ConfigVersion: 1, K8SIdentity: &apiv1.K8SIdentityConfig{Service: signedtest.Service,
+			Callers: rows}}}
+	p.fwd = p.forwarder()
+	return p
+}
+
+func mustHex(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestIdentitySigned (plan 66 §4, §5, ADR-0097): with the table in the bundle and the annotation, the proxy writes the
+// signed header for its TCP backend; the verifier of the backend accepts it with the pinned test network and gets the
+// caller that the certificate of the tunnel confirms. A new configuration without the row closes the connection, also
+// when the reload of Nebula fails.
+func TestIdentitySigned(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	laptop := &apiv1.ServiceCaller{Ip4: "127.0.0.1", Kind: "device", CertName: "laptop.anna.home.internal",
+		Name: "laptop", Login: "anna", Groups: []string{"dev"}, NebulaPubkey: key}
+	p := identityProxy(t, time.Now(), laptop)
+	p.peerCert = func(netip.Addr) *overlayproxy.PeerCert {
+		return &overlayproxy.PeerCert{Name: "laptop.anna.home.internal", Key: key, Groups: []string{"u:anna", "dev"}}
+	}
+	backend, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ports := (&Config{Backend: "127.0.0.1", ProxyProtocol: "v2", Ports: []Port{{Protocol: "tcp", Port: 443,
+		Target: uint16(backend.Addr().(*net.TCPAddr).Port)}}}).forwardPorts()
+	if len(ports) != 1 || !ports[0].Signed {
+		t.Fatalf("the ports with the annotation: %+v", ports)
+	}
+	go p.fwd.Serve(l, ports[0])
+	c, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	b, err := backend.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	v, err := signed.New(signedtest.Policy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	id, err := v.ReadHeader(b, netip.MustParseAddrPort(b.RemoteAddr().String()))
+	if err != nil {
+		t.Fatalf("the verifier of the backend: %v", err)
+	}
+	if id.Kind != serviceid.KindDevice || id.Device != "laptop" || id.Login != "anna" || !slices.Equal(id.Groups,
+		[]string{"dev"}) || id.Network != signed.TestNetwork || id.Service != signedtest.Service {
+		t.Fatalf("the identity: %+v", id)
+	}
+	// A new configuration without the row: Nebula does not run (the reload fails), and the connection closes.
+	if err := p.applyBundle(&apiv1.ConfigBundle{ConfigVersion: 2, K8SIdentity: &apiv1.K8SIdentityConfig{
+		Service: signedtest.Service}}); err == nil {
+		t.Error("a reload without Nebula did not fail")
+	}
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err == nil {
+		t.Fatal("a connection with a changed identity is open")
+	}
+}
+
+// TestIdentityRows (plan 66 §4): the proxy does not persist the rows. After a start from the stored state, each caller
+// is unknown, and the proxy asks for the configuration again. Without the table (off, or waits) the proxy writes no
+// identity.
+func TestIdentityRows(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	laptop := &apiv1.ServiceCaller{Ip4: "10.87.0.5", Kind: "device", CertName: "laptop.anna.home.internal",
+		Name: "laptop", Login: "anna", NebulaPubkey: key}
+	p := identityProxy(t, time.Now(), laptop)
+	p.peerCert = func(netip.Addr) *overlayproxy.PeerCert {
+		return &overlayproxy.PeerCert{Name: "laptop.anna.home.internal", Key: key, Groups: []string{"u:anna"}}
+	}
+	caller := netip.MustParseAddr("10.87.0.5")
+	if id := p.caller(caller); id.Device != "laptop" {
+		t.Fatalf("the caller: %+v", id)
+	}
+	ca, err := pki.NewCA("test", 4*time.Hour, time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _ := p.keys.NebulaPublic()
+	crt, err := ca.Issue(pki.HostCertRequest{Name: "web.shop.test.home.internal", PublicKey: pub, Lifetime: time.Hour,
+		Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.17/16")}, Groups: []string{"mg:service"}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pem, _ := crt.MarshalPEM()
+	p.last = &apiv1.K8SServiceEnrollProxyResponse{DeviceId: "dev_1", OperationalCert: pem,
+		Manifests: []*signv1.Signed{signedtest.Manifest()}, Config: p.bundle}
+	store := &memStore{}
+	p.store = store
+	p.persist(context.Background())
+	res := &apiv1.K8SServiceEnrollProxyResponse{}
+	if err := proto.Unmarshal(store.k.State, res); err != nil {
+		t.Fatal(err)
+	}
+	if id := res.GetConfig().GetK8SIdentity(); id.GetService() != signedtest.Service || len(id.GetCallers()) != 0 {
+		t.Fatalf("the stored table: %v", id)
+	}
+	if len(p.bundle.GetK8SIdentity().GetCallers()) != 1 {
+		t.Fatal("persist changed the table in memory")
+	}
+	// The start from the stored state: unknown until the first agreed configuration.
+	q := &Proxy{cfg: p.cfg, log: p.log, version: "test", now: time.Now, fp: p.fp, store: store}
+	q.fwd = q.forwarder()
+	q.peerCert = p.peerCert
+	if err := q.loadKeys(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !q.restore() {
+		t.Fatal("no start from the state")
+	}
+	if !q.refetch {
+		t.Error("no new question for the configuration after a start from the state")
+	}
+	if id := q.caller(caller); id.Kind != serviceid.KindUnknown || id.Service != signedtest.Service {
+		t.Errorf("after a start from the state: %+v", id)
+	}
+	// The first agreed configuration: the rows again.
+	_ = q.applyBundle(p.bundle)
+	if id := q.caller(caller); id.Device != "laptop" || q.refetch {
+		t.Errorf("after the first configuration: %+v", id)
+	}
+	// Without the table: no writer (the header has only the addresses).
+	p.bundle = &apiv1.ConfigBundle{}
+	if p.writer() != nil {
+		t.Error("a writer without the table")
+	}
+}
+
+// TestIdentityPosture (plan 66 §4, plan 56 §9.3): the status report of the proxy has the capability, the protection
+// of its keys and the annotation.
+func TestIdentityPosture(t *testing.T) {
+	p := identityProxy(t, time.Now())
+	ps := p.posture()
+	if !slices.Contains(ps.GetFeatures(), devfeature.ServiceIdentitySigned) || ps.GetKeyProtection() != "memory" ||
+		ps.GetK8SProxyProtocol() != "v2" || ps.GetAgentVersion() != "test" || ps.GetConfigVersion() != 1 {
+		t.Errorf("the posture: %v", ps)
+	}
+	p.cfg = &Config{Keys: "secret"}
+	if ps := p.posture(); ps.GetKeyProtection() != "k8s-secret" || ps.GetK8SProxyProtocol() != "" {
+		t.Errorf("the posture with keys secret and without the annotation: %v", ps)
+	}
+}

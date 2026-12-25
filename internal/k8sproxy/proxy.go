@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -89,6 +90,13 @@ type Proxy struct {
 	bundle *apiv1.ConfigBundle
 	last   *apiv1.K8SServiceEnrollProxyResponse // the last enrollment with the current certificate
 	nebula *overlayproxy.Nebula
+	// statement is the statement ServiceIdKey of the signing key for the current certificate (a serialized Signed;
+	// plan 66 §5); nil: none.
+	statement []byte
+	// refetch: a start from state.pb, whose table has no rows (plan 66 §4): ask for the configuration again.
+	refetch bool
+	// peerCert replaces the certificate of the tunnel of a caller (tests); nil: Nebula.
+	peerCert func(netip.Addr) *overlayproxy.PeerCert
 }
 
 // New returns a proxy. store is nil for keys: memory.
@@ -104,8 +112,9 @@ func New(cfg *Config, store KeyStore, version string, log *slog.Logger) (*Proxy,
 	if cfg.Keys == "secret" && store == nil {
 		return nil, errors.New("k8s proxy: keys secret without a store")
 	}
-	return &Proxy{cfg: cfg, log: log, version: version, store: store, now: time.Now,
-		fwd: &overlayproxy.Forwarder{Log: log}, fp: fp, pins: pins}, nil
+	p := &Proxy{cfg: cfg, log: log, version: version, store: store, now: time.Now, fp: fp, pins: pins}
+	p.fwd = p.forwarder()
+	return p, nil
 }
 
 // token reads the projected ServiceAccount token (the kubelet renews the file).
@@ -328,7 +337,7 @@ func (p *Proxy) persist(ctx context.Context) {
 	if last == nil {
 		return
 	}
-	b, err := proto.Marshal(last)
+	b, err := proto.Marshal(withoutRows(last)) // plan 66 §4: not the rows of the table
 	if err != nil {
 		p.log.Error("the state of the proxy", "error", err)
 		return
@@ -357,6 +366,9 @@ func (p *Proxy) restore() bool {
 		p.log.Warn("the stored state is not valid: enroll again", "error", err)
 		return false
 	}
+	p.mu.Lock()
+	p.refetch = true // plan 66 §4: the table of the state has no rows
+	p.mu.Unlock()
 	return p.certValid(p.now())
 }
 
@@ -390,6 +402,7 @@ func (p *Proxy) Run(ctx context.Context) error {
 	}
 	defer p.stop()
 	go p.watch(ctx)
+	reported := p.report(ctx) // plan 66 §4: also after a start from state.pb
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	var manifestsAt time.Time
@@ -398,6 +411,9 @@ func (p *Proxy) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+		}
+		if !reported {
+			reported = p.report(ctx)
 		}
 		if now := p.now(); now.Sub(manifestsAt) >= manifestCheck {
 			manifestsAt = now
@@ -410,6 +426,7 @@ func (p *Proxy) Run(ctx context.Context) error {
 			p.log.Warn("renewal failed", "error", err)
 			continue
 		}
+		reported = p.report(ctx)
 		p.persist(ctx)
 		if err := p.reload(); err != nil {
 			p.log.Error("reload after the renewal", "error", err)
@@ -421,19 +438,24 @@ func (p *Proxy) Run(ctx context.Context) error {
 func (p *Proxy) watch(ctx context.Context) {
 	for ctx.Err() == nil {
 		p.mu.Lock()
-		signer, known := p.signer, p.bundle
+		signer, known, refetch := p.signer, p.bundle, p.refetch
 		p.mu.Unlock()
-		changed, pause := false, 5*time.Second
+		knownHash := known.GetConfigHash()
+		if refetch {
+			knownHash = nil // plan 66 §4: the node answers at once, also with the same configuration
+		}
+		var changed *apiv1.ConfigBundle
+		pause := 5 * time.Second
 		for _, t := range p.targets(true) {
 			c := apiv1connect.NewAgentServiceClient(apiclient.New(p.allPins(), signer, t.node), t.url)
 			res, err := c.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{KnownVersion: known.GetConfigVersion(),
-				KnownHash: known.GetConfigHash()}))
+				KnownHash: knownHash}))
 			if err != nil {
 				p.log.Info("configuration", "endpoint", t.url, "error", err)
 				continue
 			}
 			wait := 5 * time.Second
-			if b := res.Msg.GetConfig(); b != nil && string(b.GetConfigHash()) != string(known.GetConfigHash()) {
+			if b := res.Msg.GetConfig(); b != nil && (refetch || string(b.GetConfigHash()) != string(known.GetConfigHash())) {
 				// S-334: not an older version, and the agreement of a second node (ADR-0043).
 				merged, err := b, p.newer(b)
 				if err == nil {
@@ -448,19 +470,16 @@ func (p *Proxy) watch(ctx context.Context) {
 						"config_version", b.GetConfigVersion())
 					wait = agreeRetry
 				default:
-					p.mu.Lock()
-					p.bundle = merged
-					p.mu.Unlock()
-					changed = true
+					changed = merged
 				}
 			}
-			if !changed {
+			if changed == nil {
 				pause = wait
 			}
 			break
 		}
-		if changed {
-			if err := p.reload(); err != nil {
+		if changed != nil {
+			if err := p.applyBundle(changed); err != nil {
 				p.log.Error("reload of the configuration", "error", err)
 			}
 			continue

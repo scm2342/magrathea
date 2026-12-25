@@ -209,6 +209,10 @@ spec:
 | `NodePorts` | the Service has node ports (refer to [Node ports](#node-ports)) |
 | `ProtocolNotSupported` | a port that is not TCP, or a value of `magrathea.io/proxy-protocol` that is not `v2` |
 | `ProxyProtocolNodePorts` | the Service has `magrathea.io/proxy-protocol` and node ports: a pod or a node can send a false header there |
+| `Identity` `True`, reason `Active` | the backend gets the signed identity of each caller (refer to [The identity of the caller](#the-identity-of-the-caller)) |
+| `Identity` `False`, reason `WaitsForGate`, `WaitsForCapability`, `WaitsForProxyProtocol` or `WaitsForLimit` | the namespace entry permits the identity of the caller, and it waits; the message has the reason |
+| `Identity` `False`, reason `Off` | the namespace entry permitted the identity of the caller before, and it does not permit it now |
+| `IdentityWaitsForProxyProtocol` | the namespace entry permits the identity of the caller, and the Service has not the annotation `magrathea.io/proxy-protocol: v2` |
 
 ## Names
 
@@ -468,10 +472,20 @@ not turn it on.
   and after the change.
 - `magrathea admin k8s service show` shows the state in the line `Identity:`: `on (active)`, `on (waits: <reason>)`
   or `off`. The reasons: the feature gate `k8s/identity`; the proxy version without the capability
-  `device/service-identity-signed`; more callers than the limit. The web GUI (the page Kubernetes), the TUI (the
-  device tab) and MCP (`list_k8s_clusters`) show the same state.
-- The proxy of this release does not report the capability `device/service-identity-signed`: the state stays `on
-  (waits: the proxy version without the capability device/service-identity-signed)`, and the backend gets no identity.
+  `device/service-identity-signed`; the Service without the annotation `magrathea.io/proxy-protocol: v2`; more callers
+  than the limit. The web GUI (the page Kubernetes), the TUI (the device tab) and MCP (`list_k8s_clusters`) show the
+  same state. The operator sets the conditions `Identity` and `IdentityWaitsForProxyProtocol` on the Service (refer to
+  [The conditions of a Service](#the-conditions-of-a-service)).
+- The proxy sends a status report to a server node at each start and after each renewal of its certificate: the
+  capability `device/service-identity-signed`, the protection of its keys (`memory` or `k8s-secret`, refer to
+  [The keys of the proxies](#the-keys-of-the-proxies)) and the annotation. A server node records the report of a
+  proxy only with the feature gate `k8s/identity`. A proxy is not an active device of the device features.
+- Only with the annotation and the table, the proxy writes the signed header. With the annotation and without the
+  table (the state `off` or `waits`), the header has only the addresses.
+- The proxy does not keep the table in its Secret (`proxy_keys: secret`). After a restart, each caller is `unknown`
+  until the proxy has the first configuration that a second server node confirms. This is the secure option.
+- When a new configuration changes the identity of a caller (a removed row, other groups), the proxy closes the open
+  connections of that caller, also when the reload of Nebula fails.
 - The operator of this release does not write the ConfigMap `magrathea-identity` (refer to
   [The sidecar](#the-sidecar)): without it, the kubelet does not start the sidecar of a Deployment that uses it.
 

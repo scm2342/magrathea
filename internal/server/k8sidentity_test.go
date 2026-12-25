@@ -5,15 +5,16 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -116,16 +117,43 @@ func TestK8sIdentityTable(t *testing.T) {
 		t.Errorf("no audit event of the change of the permission: %v", e.auditActions())
 	}
 	check("waits", "capability", -1)
-	setProxyFeatures := func(f ...string) {
+	// The status report of the proxy (plan 66 §4): the capability, then the annotation. A proxy is not an active
+	// device of the device features: it has no agent of its own.
+	pc := apiv1connect.NewAgentServiceClient(apiclient.New([][]byte{e.net.TLSPin}, dk, e.net.NodeID), e.url)
+	report := func(pp string, f ...string) {
 		t.Helper()
-		if _, err := e.state.Exec(`INSERT INTO device_postures (device_id, network_id, node_id, reported_ms,
-			custom_settings, posture, features) VALUES (?, ?, ?, ?, 0, X'', ?) ON CONFLICT (device_id) DO UPDATE
-			SET features = excluded.features`, proxy, e.net.NetworkID, e.net.NodeID, time.Now().UnixMilli(),
-			strings.Join(f, "\n")); err != nil {
+		posture, _ := proto.Marshal(&apiv1.Posture{Features: f, K8SProxyProtocol: pp, KeyProtection: "memory",
+			Platform: "linux/amd64"})
+		if _, err := pc.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{Posture: posture,
+			AgentVersion: Version})); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	setProxyFeatures(devfeature.ServiceIdentitySigned)
+	features := func() *apiv1.ListFeaturesResponse {
+		t.Helper()
+		f, err := (&adminService{e.srv}).ListFeatures(sctx, connect.NewRequest(&apiv1.ListFeaturesRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Msg
+	}
+	activeBefore := features().GetActiveDevices()
+	report("", devfeature.ServiceIdentitySigned)
+	check("waits", "annotation", -1)
+	report("v2", devfeature.ServiceIdentitySigned)
+	if f := features(); f.GetActiveDevices() != activeBefore {
+		t.Errorf("the proxy counts as an active device of the device features: %d, before %d", f.GetActiveDevices(),
+			activeBefore)
+	} else {
+		for _, df := range f.GetDeviceFeatures() {
+			if slices.Contains(df.GetLackingDevices(), "gitlab.tools.prod") {
+				t.Errorf("the proxy lacks the device feature %s", df.GetName())
+			}
+		}
+	}
 	check("active", "", 1)
 	snap, _ := e.srv.config(ctx)
 	if c := snap.bundles[proxy].GetK8SIdentity().GetCallers()[0]; c.GetKind() != "device" || c.GetName() != "laptop" ||
@@ -144,4 +172,14 @@ func TestK8sIdentityTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("waits", "gate", -1)
+	// Without the gate, a node does not record the report of a proxy (an older node counts each posture as a device
+	// of the device features).
+	report("", devfeature.ServiceIdentitySigned)
+	var pp []byte
+	if err := e.state.QueryRow(`SELECT posture FROM device_postures WHERE device_id = ?`, proxy).Scan(&pp); err != nil {
+		t.Fatal(err)
+	}
+	if ps := (&apiv1.Posture{}); proto.Unmarshal(pp, ps) != nil || ps.GetK8SProxyProtocol() != "v2" {
+		t.Errorf("a report of the proxy without the gate was recorded: %v", ps)
+	}
 }

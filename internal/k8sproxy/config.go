@@ -158,8 +158,11 @@ func (c *Config) forwardPorts() []overlayproxy.Port {
 	var out []overlayproxy.Port
 	for _, port := range c.Ports {
 		if port.Protocol == "tcp" {
+			// Plan 66 §5: with the annotation, the header is signed when the bundle has the table and the proxy a
+			// statement (Forwarder.Writer); else it has only the addresses.
 			out = append(out, overlayproxy.Port{Port: port.Port,
-				Backend: net.JoinHostPort(c.Backend, strconv.Itoa(int(port.Target))), ProxyProtocol: c.ProxyProtocol == "v2"})
+				Backend: net.JoinHostPort(c.Backend, strconv.Itoa(int(port.Target))), ProxyProtocol: c.ProxyProtocol == "v2",
+				Signed: c.ProxyProtocol == "v2"})
 		}
 	}
 	return out

@@ -106,6 +106,14 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   gets the table of the callers (the same rows as a service of a device), at most 2000 rows. `admin k8s service
   show`, the web GUI, the TUI and MCP show the state: `on (active)`, `on (waits: <reason>)` or `off`. A change of the
   field writes the audit event `k8s.identity`. **Changed state:** migration 89.
+- The proxy writes the signed header for its TCP backend when the Service has the annotation
+  `magrathea.io/proxy-protocol: v2` and its bundle has the table; the same table and confirmation code as a service
+  of a device (now in `internal/overlayproxy`). A changed identity closes the open connections of the caller, also
+  after a failed reload. The proxy does not keep the table in its Secret: after a restart, each caller is `unknown`
+  until the first agreed configuration. The proxy sends a status report (the capability
+  `device/service-identity-signed`, `key_protection`, the annotation); the state `waits` has the reason
+  `annotation`. The operator sets the conditions `Identity` and `IdentityWaitsForProxyProtocol` on the Service.
+  **Changed API:** `Posture.k8s_proxy_protocol`.
 - The verifying sidecar `magrathea-serviceid sidecar` in the image `magrathea-k8s` (a second binary,
   `/bin/magrathea-serviceid`): it verifies the signed header in the pod of the backend and gives the identity to the
   backend on a unix socket (`"v":1`), after a check of the uid of its listener. A header timeout of 10 seconds, a
