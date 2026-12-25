@@ -36,9 +36,9 @@ var historyRef = regexp.MustCompile(`releases? 0\.[0-9]+|plans?/? ?[0-9]+|questi
 // the reader compares it with the versions in the network (the feature gate, the start of the limits).
 func TestNoHistoryInTexts(t *testing.T) {
 	e := richEnv(t)
-	allowed := []string{"Enabled after the base of release 0.15.0", "when all server nodes have\nrelease 0.28",
-		// The catalogue of the client settings (internal/settings) is shared with the CLI and the TUI.
-		"(release 0.28, ADR-0060;"}
+	// No other exception: a text of a package that the CLI and the TUI share (the catalogue of the client settings)
+	// has no reference either (GUI review 0.54, R2 M9).
+	allowed := []string{"Enabled after the base of release 0.15.0", "when all server nodes have\nrelease 0.28"}
 	for _, p := range guiPages {
 		w := e.req("GET", p, nil, nil)
 		if w.Code != http.StatusOK {
