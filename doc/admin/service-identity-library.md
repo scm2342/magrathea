@@ -47,7 +47,9 @@ sudo ldconfig
 
 Build a backend with pkg-config: `cc -o server server.c $(pkg-config --cflags --libs libmagrathea-serviceid)`.
 The tarball and the packages have the licenses and `THIRD_PARTY_NOTICES` (the Go modules and the parts of the C
-runtime in the library). The release has the SBOM `libmagrathea-serviceid-<version>.cdx.json`.
+runtime in the library). The release has the SBOM `libmagrathea-serviceid-<version>.cdx.json`: the Go modules, the
+parts of the C runtime in the library (`libgcc` of GCC, `glibc` for `libc_nonshared.a`), and the C toolchain of the
+build (GCC, the GNU C Library, binutils) with their versions.
 
 ## The rules of the process
 
