@@ -2264,33 +2264,34 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      owner):** the field `identity` of the namespace entry of the cluster object (Service names or patterns), set
      with `PutK8sCluster`; the annotation `magrathea.io/proxy-protocol: v2` requests it; both are necessary. The same
      model as the offer of a device service.
-577. The exit codes of the CLI (67 §5 B24, CLI-06): the code 3 has two meanings, and a proposal gives 3 or 0.
-     **Recommendation:** one table for all commands in `doc/frontends.md`: 0 done, 1 an error, 2 a usage error, 3 a
-     proposal that waits, 4 refused (the guard, the policy, a missing right), 5 no server node reachable. A test
-     checks the table. It changes scripts: the CHANGELOG names it.
-578. The verbs, the nouns and the place of `-yes` in the CLI (67 §5 B24, CLI-07, CLI-13): four verbs make an object
-     (`create`, `put`, `set`, `add`), and `-yes` is before or after the subcommand. **Recommendation:** no rename
-     before 1.0; hidden aliases for the other verbs; `-yes` accepted at both places; one rule in `doc/frontends.md`.
-579. One verb to refuse (67 §3, DOCS-FLOWS-08): **Recommendation:** "reject" for a device that waits (the CLI gets
-     `admin device reject` as the same operation as the revoke of a waiting device), "deny" for an access request,
-     "revoke" for an approved device. All frontends and `doc/` use these three.
-580. The terms (67 §3, DOCS-FLOWS-09 to -11, ANDROID-12): **Recommendation:** "your admin" in each text for a user,
-     "approver" only for the role; "join" everywhere (not "enroll"); "waiting devices" for the sum (not "pending
-     devices").
-581. The confirmation of a critical change without a second approver (67 §5 B23, M9, CLI-14): **Recommendation:**
-     checklist rule 6 of plan 53 in all frontends: the name of the object typed; four-eyes or a step-up replaces the
-     dialog.
-582. The step-up for each change in the TUI (67 §5 B15, TUI-08): the TUI can not finish a change when it is on.
-     **Recommendation:** implement it as in the CLI.
-583. The keys `x` and `l` of the TUI (67 §5 B14, TUI-13, TUI-14): `x` is "reset" in Settings, against question 430;
-     `l` opens the logs in Monitor and is also "next view". **Recommendation:** `u` (unset) for the reset; `o` for the
-     logs in Monitor; `h` and `l` in the help.
-584. The defaults of the MCP list tools (67 §5 B6, MCP-01, MCP-03, MCP-14): **Recommendation:** the state filter
-     `current` by default, a limit of 200 with `truncated` and the total, the read-only hint for `reports_device`;
-     tool subsets later (an idea).
-585. The responsiveness targets R1 to R8 (67 §4): **Recommendation:** the numbers of §4 and a page limit of 100 rows
-     in the web GUI, each with a Go test in `check`.
-586. A count call in the API (67 §5 B7): **Recommendation:** yes, with a feature gate (plan 23), in the release after
-     the first group; until then the frontends keep the last good value and poll slower.
-587. `-json` in the CLI (67 §5 B22, CLI-05): `doc/` says "for automation, use MCP or the API". **Recommendation:**
-     `-json` for the read commands (`list`, `show`, `status`); changes stay with the API and MCP.
+577. ~~The exit codes of the CLI~~ (67 §5 B24, CLI-06): **Decision (2026-12-25, the owner):** one table for all
+     commands in `doc/frontends.md`: 0 done, 1 an error, 2 a usage error, 3 a proposal that waits, 4 refused (the
+     guard, the policy, a missing right), 5 no server node reachable. A test checks the table; the CHANGELOG names the
+     change for scripts.
+578. ~~The verbs, the nouns and the place of `-yes` in the CLI~~ (67 §5 B24, CLI-07, CLI-13): **Decision (2026-12-25,
+     the owner):** rename now, not only aliases. The verb and noun table is a proposal of the agent in plan 67 §5
+     (B24); the owner confirms it when batch B24 starts. `-yes` is accepted before and after the subcommand.
+579. ~~One verb to refuse~~ (67 §3, DOCS-FLOWS-08): **Decision (2026-12-25, the owner):** the recommendation: "reject"
+     for a device that waits (the CLI gets `admin device reject`), "deny" for an access request, "revoke" for an
+     approved device, in all frontends and `doc/`.
+580. ~~The terms~~ (67 §3): **Decision (2026-12-25, the owner):** the recommendation: "your admin" for a user
+     ("approver" only for the role), "join" everywhere, "waiting devices" for the sum.
+581. ~~The confirmation of a critical change without a second approver~~ (67 §5 B23): **Decision (2026-12-25, the
+     owner):** checklist rule 6 of plan 53 in all frontends: the name of the object typed; four-eyes or a step-up
+     replaces the dialog.
+582. ~~The step-up for each change in the TUI~~ (67 §5 B15): **Decision (2026-12-25, the owner):** implement it as
+     in the CLI.
+583. ~~The keys `x` and `l` of the TUI~~ (67 §5 B14): **Decision (2026-12-25, the owner):** `u` (unset) for the reset
+     in Settings, `o` for the logs in Monitor, `h` and `l` in the help.
+584. ~~The defaults of the MCP list tools~~ (67 §5 B6): **Decision (2026-12-25, the owner):** the state filter
+     `current` by default, a limit of 200 with `truncated` and the total, filters for the owner and the group, the
+     read-only hint for `reports_device`; tool subsets later (an idea).
+585. ~~The responsiveness targets R1 to R8~~ (67 §4): **Decision (2026-12-25, the owner):** the numbers of §4 and a
+     page limit of 100 rows in the web GUI, each with a Go test in `check`.
+586. ~~A count call in the API~~ (67 §5 B7): **Decision (2026-12-25, the owner):** yes, with a feature gate (plan 23),
+     in the later group of plan 67 (release 0.54, question 588).
+587. ~~`-json` in the CLI~~ (67 §5 B22, CLI-05): **Decision (2026-12-25, the owner):** `-json` for all commands, also
+     for the results of changes. `doc/` drops "for automation, use MCP or the API" for the read side and describes
+     the JSON output and its version.
+588. ~~The release of plan 67~~ (67 §7): **Decision (2026-12-25, the owner):** all of plan 67 in release 0.54,
+     together with plan 66.

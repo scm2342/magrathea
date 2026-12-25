@@ -1,7 +1,7 @@
 # 67. The second usability round: consistency and responsiveness
 
-Status: draft (2026-12-25). The owner decides the release later (0.54 next to plan 66, or after it). Questions 577 to
-587 open, each with a recommendation. No implementation before the decision of the owner.
+Status: draft (2026-12-25), for release 0.54 together with plan 66 (question 588). Questions 577 to 588 decided.
+The owner plans more before the implementation starts.
 Related: plan 53 (the first usability round, its checklist and questions 426 to 433), plan 55 (the parity of the
 frontends), plan 29 (the frontends), ADR-0002 (ease of use is very close to security and resilience).
 
@@ -110,7 +110,7 @@ One commit for each batch, a failing test first ("T": the test is simple). The o
 | B21 | MCP texts: no plan or release references (with a test); enums and one input type for each tool; errors that name the object and the list tool; a refusal of a value out of range; the order of logs | medium |
 | B22 | CLI output: `admin profile list` (parity); headers and tabwriter; the filters of `device list`; `-json` (question 587); completion values; `-out` aliases; the duration flag | medium |
 | B23 | The confirmation by risk, one rule for all frontends (question 581) | low |
-| B24 | Exit codes, the place of `-yes`, verbs and nouns of the CLI, MCP tool names and subsets (questions 577, 578) | low |
+| B24 | Exit codes (question 577), the verbs and nouns of the CLI and the place of `-yes` (question 578, the table below), MCP tool names | low |
 | B25 | Accessibility: an ASCII mode and the colors of the TUI, the repeated alert of the GUI, a small terminal in the onboarding, the 48 dp test of Android | low |
 
 Rule violations (fixed in the batches): "may not" in the tray title (B10); "from release 0.14" in
@@ -118,20 +118,32 @@ Rule violations (fixed in the batches): "may not" in the tray title (B10); "from
 `doc/frontends.md` and the navigation behind the code (B19); the parity gaps `admin profile list` (B22) and the
 approval requirements in the TUI (B1); `x` against question 430 (B14).
 
-## 6. Questions for the owner
+## 6. The decisions of the owner (questions 577 to 588)
 
-Questions 577 to 587 in plan 06, each with a recommendation: the exit codes of the CLI (577), the verbs and the
-place of `-yes` (578), one verb to refuse (579), the terms (580), the confirmation of a critical change (581), the
-step-up in the TUI (582), the keys `x` and `l` of the TUI (583), the defaults of the MCP list tools (584), the
-responsiveness targets (585), a count call in the API (586), and `-json` in the CLI (587).
+All recommendations, with three changes: the CLI renames its verbs now (578); `-json` for all commands (587); the
+whole plan in release 0.54 (588), also the later group.
+
+The verbs and the nouns of the CLI (question 578; a proposal of the agent, the owner confirms it when B24 starts):
+
+| Verb | Meaning | Commands (today → then) |
+|------|---------|-------------------------|
+| `create` | makes a new object with an ID or a secret that the server makes; fails when it exists | `token create`, `proposer create` (no change) |
+| `put` | makes or replaces a named object from its full definition; the same input gives the same result | `profile`, `idp`, `route`, `exit`, `service`, `document`, `k8s cluster` (no change); `user create` → `user put`, `group create` → `group put`, `webhook set` → `webhook put`, `backup target set` → `backup target put`, `dns record add` → `dns record put`, `unmanaged add` → `unmanaged put`, `wireguard add` → `wireguard put` |
+| `set` | changes one value of an object or one setting | `setting set` (no change) |
+| `add`, `remove` | adds or removes a member of a set | the members of a group; `node add` stays (a server node joins the cluster, not a definition) |
+
+- The nouns are singular: `admin approval`, `admin feature`, `admin report`, `admin setting` (also for the
+  `settings` of a device and a node: `admin device setting`), `magrathea service`.
+- An old form gives an error that names the new form, for one release; then it goes. The CHANGELOG lists each rename.
+- The table is checked against the code at the start of B24: a command whose current verb has another meaning
+  (for example a `put` that fails when the object exists) keeps its verb or gets the right one.
 
 ## 7. Steps
 
-The release: the decision of the owner. Recommendation of the comparison: the first group in the next release; B7,
-B9, B15, B17, B18 and B22 in the release after it.
+The release: 0.54, together with plan 66 (question 588).
 
 - [x] (a) The review (§2), the batches and the questions (2026-12-25).
-- [ ] (b) The decisions of questions 577 to 587; the release of each batch.
+- [x] (b) The decisions of questions 577 to 588 (2026-12-25).
 - [ ] (c) The small bugs with a failing test: B1, B13, B16.
 - [ ] (d) The unreachable server node: B2, B3, B4; the targets R1, R3 and R4.
 - [ ] (e) The consistency: B8 (the shared error text), B10 (the label table).
