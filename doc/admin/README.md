@@ -4,9 +4,10 @@ This guide is for the operators of a Magrathea network: the users with the role 
 tasks `approver`, `viewer` or `monitor` (refer to [Concepts](../concepts.md#users-and-governance)). Each admin command
 needs a session: `magrathea login` (refer to [Your account](../user/account.md)).
 
-Most tasks are possible in three frontends: the command line (`magrathea admin …`, `magrathea change …`), the TUI
-(`magrathea tui`) and the web GUI (`magrathea gui`); refer to [Frontends](../frontends.md). Each frontend shows a
-review before each change.
+Most tasks are possible in the command line (`magrathea admin …`, `magrathea change …`), the TUI (`magrathea tui`)
+and the web GUI (`magrathea gui`). These three frontends show a review before each change. MCP (`magrathea mcp`) gives
+the same data to an AI tool and proposes changes; a person approves them ([AI tools](mcp.md)). Refer to
+[Frontends](../frontends.md).
 
 A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and minutes (`24h`, `90m`) or days (`30d`).
 
@@ -35,6 +36,7 @@ A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and m
 - [AI tools (MCP)](mcp.md): an AI tool reads the network and proposes changes; you approve them.
 - [Documents](consent.md): terms of use and announcements that the users accept; the gate of a required document.
 - [The debug mode](debug.md): a debugger reads the state and the logs of a device, with the consent of its user.
+- [Reports of the devices](reports.md): the reporting grant, the data that the devices send, and who reads it.
 - [From a plain Nebula network](migration.md): move a network that you made by hand with Nebula to Magrathea.
 - [Kubernetes Services](kubernetes.md): the Services of a Kubernetes cluster in the overlay: the cluster object, the
   operator, names, groups.

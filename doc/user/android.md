@@ -52,7 +52,8 @@ The app has a bar with tabs at the bottom:
 
 - **Home**: the status card with the connection switch ("Connected", "Connecting" or "Not connected"), the number of
   peers with a direct path and through a relay ("3 direct", "via n1: 1"), and the exit node in use. Below: the hints
-  (update necessary, kill switch), the exit node, and "Connect" or "Disconnect".
+  (update necessary, routes and the local network, documents, debug session, confirm this device, kill switch), the
+  exit node, and "Connect" or "Disconnect".
   - "Disconnect" is the switch of the user ([Daily use](daily-use.md#connect-and-disconnect)). The app sends one last
     report, and your admin sees the device as "disconnected by the user".
   - When your network keeps the device always on (the setting `connection.user_disconnect`), the app shows "Always on"
@@ -66,9 +67,9 @@ The app has a bar with tabs at the bottom:
   device, the DNS and the certificates (an expired certificate shows "expired on <date>").
 - **Admin**: only for a user with the role `owner`, `admin` or `approver`. The server nodes check the roles of each
   change; the tab is not a control. Refer to "Admin" below.
-- **Settings**: the account, the debug mode, "Add a device" (for a user without the Admin tab), the client settings,
-  "Forget network", the versions of the app and the core, and "Licenses" (the licenses of the other software in the
-  app). The group "Advanced" has "Open the web GUI" (below).
+- **Settings**: the account, "Documents", the debug mode, "Add a device" (for a user without the Admin tab), the client
+  settings, "Forget network", the versions of the app and the core, and "Licenses" (the licenses of the other software
+  in the app). The group "Advanced" has "Open the web GUI" (below).
   - "Forget network" asks for the name of the network and for the lock of the phone (PIN, pattern or biometric; a
     phone without a screen lock: only the name). Then it works as `magrathea forget`
     ([Daily use](daily-use.md#forget-network)): the phone revokes itself, and the app deletes its state and its
@@ -99,6 +100,16 @@ fingerprint character by character.
 - **Client settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced after a
   warning). A setting with a fixed set of values (for example `dns.mode` or `log.level`) has a list. A list of values
   (for example `routes.excluded`) is text, separated by commas. "Save" applies the value.
+- **Documents** (the tab "Settings", "Documents"): the documents of your network with their state (for example
+  "Accept it before <date>"). "Read" shows the text and the attachments.
+  - "I accept this version": the phone signs the acceptance with its key.
+  - "Withdraw my acceptance" asks first. When the document is required, your devices are restricted until you accept
+    it again.
+  - The screen shows each attachment (for example the certificate of the CA of the web sites of your network), but
+    does not save it.
+  - A grant (the debug grant or the reporting grant) has no "I accept" here: accept it in "Debug mode", "Grants of
+    this phone".
+  - When a document waits, the tab "Home" shows the card "Documents". Refer to [Documents](documents.md).
 - **Debug mode** (the tab "Settings", "Debug mode"): turn it on for 1, 4 or 24 hours with the scopes (and, if you
   want, the queries of MCP sessions), or off. It needs the connection. The screen shows the newest queries.
   - "Grants of this phone", "Show the grants of this phone": read the grants of your network for this phone (the debug
@@ -154,6 +165,9 @@ fingerprint character by character.
   - No page "This device": the tabs Home, Network and Settings have its functions.
   - A download (a join file, a backup, the files of an unmanaged device) opens the file picker of Android: you select
     the place. A join file is a secret of the value of a token.
+  - No upload: a file field (for example the CA certificate of an announcement on the page Documents) does nothing.
+    Add the file in the web GUI on a computer, or with `magrathea admin document put -attach`
+    ([Documents](../admin/consent.md#a-ca-certificate-for-the-web-sites)).
   - The web GUI stops after 5 minutes in the background, after 15 minutes without use, at the close of the screen, at
     the logout and at "Forget network". The screen then shows "The web GUI stopped" and "Open again".
   - The screen is not in screenshots, in screen recordings or in the image of the recent apps (`FLAG_SECURE`).
@@ -192,11 +206,15 @@ fingerprint character by character.
   - the web GUI in the app: it opens it after the login of the owner (the warning, the pages in the dump of the
     screen), checks `FLAG_SECURE`, sends the request of another app to its port (HTTP 404 without text), and closes it
     with the back key (the port closes). It checks that the page starts below the status bar.
-- The Go tests of the core cover the key rotation with a P-256 key, the Keystore keys, the DNS, the settings and the
-  account against a server node, the debug mode (on, off, the MCP consent), the admin functions ("add device" with its
-  review, the lists), the start with an expired operational certificate (the renewal, the bootstrap certificate
-  without a server node, the message when all are expired), the guided onboarding (the questions, the answers, the
-  result), and the web GUI (the link, the session, the downloads, the stops and the requests of another app).
+- The Go tests of the core cover:
+  - the key rotation with a P-256 key, the Keystore keys and the DNS;
+  - the settings and the account against a server node;
+  - the debug mode (on, off, the MCP consent);
+  - the admin functions ("add device" with its review, the lists);
+  - the start with an expired operational certificate: the renewal, the bootstrap certificate without a server node,
+    and the message when all are expired;
+  - the guided onboarding (the questions, the answers, the result);
+  - the web GUI (the link, the session, the downloads, the stops and the requests of another app).
 - Not tested on a phone yet: the login at an IdP, an access request and the domain in the app; the scan of a QR code,
   the renewal, the account, the settings, the debug mode, the admin screen and the tabs; in the web GUI, the login and
   the changes, the file picker and the stop in the background.

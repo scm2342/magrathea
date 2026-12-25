@@ -1,9 +1,10 @@
 # Frontends
 
-A Linux device has four frontends: the command line, the TUI, the web GUI and the tray of the desktop. The tray
-shows the web GUI as its window. All frontends use the agent socket of the device and the same session: a login in
-one frontend is a login in all of them. Each change shows the same review in each frontend, and the server nodes
-check each change again. On Android, the app is the frontend ([Android](user/android.md)); it also shows the web GUI
+A Linux device has five frontends: the command line, the TUI, the web GUI, the tray of the desktop and MCP for AI
+tools ([MCP](#mcp)). The tray shows the web GUI as its window. All frontends use the agent socket of the device and
+the same session: a login in one frontend is a login in all of them. Each change shows the same review in the
+command line, the TUI and the web GUI, and the server nodes check each change again. MCP only proposes changes. On
+Android, the app is the frontend ([Android](user/android.md)); it also shows the web GUI
 ([In the Android app](#in-the-android-app)).
 
 ## Command line
@@ -205,12 +206,12 @@ Another app on the phone can send any `Host` and `Origin`. These protections app
 
 The navigation on the left has these groups:
 
-- "My device": This device, Desktop (only in the GUI of the tray), Account, Documents and WireGuard (the last three
-  after a login).
+- "My device": This device, Desktop (only in the GUI of the tray), Account, Documents, WireGuard and Reports (the
+  last four after a login).
 - "Network": Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes, Kubernetes and Services.
 - "People": Users, Groups, Profiles and tokens, and Invitations.
 - "Security": Changes, Certificates and Audit.
-- "Advanced": Client settings, Configuration, Advanced and Debug.
+- "Advanced": Client settings, Configuration, Advanced, Debug and Monitor.
 
 The navigation shows only the pages of your roles. On a screen narrower than approximately 800 pixels, it is a
 list above the page.
@@ -226,8 +227,8 @@ page has the link "Skip to the content" for the keyboard.
 A button that ends with "…" (for example "Save the webhook …") shows the review page first. A button without "…"
 acts at once.
 
-When a server node refuses an action, the page shows the message of the node, then the next step (for example "Do
-a step-up on the page Account", "Log in again" or "ask an owner"), and at the end the code of the API. The form stays
+When a server node refuses an action, the page shows the message of the node and then the next step (for example
+"Do a step-up on the page Account", "Log in again" or "ask an owner"). The code of the API is at the end. The form stays
 open with your values, and the error is next to it. A page that can not load its data shows the same text, one line
 for each error, and one line for all calls when no server node answers. The CLI, the TUI, MCP and the Android app
 use the same texts, with the next step in their frontend: [Messages and problems](user/problems.md).
@@ -299,6 +300,13 @@ It updates every 5 seconds. It has no actions.
   wireguard`). An admin reader also sees "The bridges (admin)": the ranges, the gate, the bridges, the offers and all
   peers, with "Set the ranges", "Set the gate", "Add or change a bridge", "New keys", "Remove the bridge", "Set an
   offer", "Remove the offer" and "Approve" ([WireGuard bridges](admin/wireguard.md), `magrathea admin wireguard`).
+- **Reports** (after a login; [The reporting grant](user/documents.md#the-reporting-grant)): who read the identified
+  values of your devices, who can read them now, the values that the server nodes keep, and "Export the reads and the
+  values (JSON)". It also shows what this device sent in the last 24 hours. The CLI has the same data:
+  `magrathea reports reads`, `sent` and `export`. The roles `owner`, `admin` and `viewer` also see the statistics of
+  the last 7 days (`magrathea admin reports show`). These roles and the role `debugger` can read the identified values
+  of devices (`magrathea admin reports device`). Each read is in the audit log, and the users of the devices see it.
+  An owner can request the reports of a service device ([Reports of the devices](admin/reports.md)).
 - **Credentials** (linked from the login page). Without a session, it does the first setup: a password, the TOTP
   secret as a QR code and as text, and the confirmation with a code; then it shows the recovery codes once. With a
   session and a step-up, it changes the password, and makes a new TOTP secret and new recovery codes
@@ -509,34 +517,40 @@ computer" and "Quit the tray".
      - "Desktop settings…": opens the page "Desktop".
   4. "Forget network…": opens the page "This device", where you type the name of the network.
   5. "Quit the tray": stops only the tray, not the agent.
-- **Notifications** on these events:
-  - the connection is lost (after 60 seconds), or it is back;
-  - only the bootstrap certificate is in use;
-  - the server nodes refuse new certificates;
-  - the confirmation of the device is due in 14 days;
-  - a document waits for your acceptance;
-  - an admin started a debug session on this device;
-  - an update is necessary;
-  - a configuration was rolled back;
-  - the list of the server nodes is old;
-  - the exit node is not reachable;
-  - proposals or new devices wait (for admins with a session);
-  - off by default: a tunnel through a relay, and the end of the session.
+- **Notifications** on these events, each with its key:
+  - `connection`: the connection is lost (after 60 seconds), or it is back;
+  - `bootstrap`: only the bootstrap certificate is in use;
+  - `renewal`: the server nodes refuse new certificates;
+  - `confirm`: the confirmation of the device is due in 14 days or less;
+  - `documents`: a document waits for your acceptance;
+  - `debug`: an admin started a debug session on this device;
+  - `debug-grant`: the debug grant of this device ends in 14 days or less;
+  - `reports`: a person read the identified values of this device in the last 24 hours (the page Reports);
+  - `update`: an update of Magrathea is necessary;
+  - `config`: a new configuration was rolled back;
+  - `manifest`: the list of the server nodes is old (more than 7 days);
+  - `exit`: the exit node is not reachable;
+  - `relay` (off by default): a tunnel goes through a relay;
+  - `proposals`: proposals or new devices wait for you (for admins with a session);
+  - `session` (off by default): the session ends in 30 minutes or less, or it ended.
 
-  Each notification comes once, until its condition ends or its text changes. The confirmation and the documents
-  come again each day. The title gives the event (for example "Magrathea: connection lost"). A new notification of
-  the same event replaces the old one: "connected again" replaces "connection lost". When a condition ends, its
+  Each notification comes once, until its condition ends or its text changes. The confirmation, the documents and the
+  debug session of an admin come again each day. A notification of a read does not name the reader; a new reader
+  gives a new notification. The title gives the event (for example "Magrathea: connection lost"). A new notification
+  of the same event replaces the old one: "connected again" replaces "connection lost". When a condition ends, its
   notification closes. A lost connection and refused certificates have the urgency "critical". When the agent does
   not answer, the text tells how to start it, and the error is in the log of the tray. A click opens the page.
 
   The page "Desktop" of the web GUI (only from the tray) has a switch for each event. The switches are in
-  `~/.config/magrathea/tray.json` of your user. The "do not disturb" of the desktop applies too.
+  `~/.config/magrathea/tray.json` of your user, under `notify` with the key of the event (for example
+  `{"notify": {"relay": true}}`). The "do not disturb" of the desktop applies too.
 - **NetworkManager.** The tray adds the VPN connection "Magrathea <network>" for your user and keeps it equal to the
   state of the agent. Then the network menu of the desktop switches the device
   ([Daily use](user/daily-use.md#connect-and-disconnect)). The file `~/.config/magrathea/nm-profile` records the
-  connection. A sleep or a lost network device does not switch the agent off. With the choice "The network menu" on
-  the page "Desktop", a disconnect in the network menu disconnects the device (the default) or only stops the entry.
-  The preference is `nm_disconnect` in `tray.json`.
+  connection. When you delete the entry, the tray writes `off` into this file and does not add the entry again. To
+  get the entry again, delete the file; a new join also adds it again. A sleep or a lost network device does not
+  switch the agent off. With the choice "The network menu" on the page "Desktop", a disconnect in the network menu
+  disconnects the device (the default) or only stops the entry. The preference is `nm_disconnect` in `tray.json`.
 - **The window.** When you open the window, the tray runs the web GUI in its own process, with the protections of
   `magrathea gui`. The tray stops the GUI after 30 minutes without use. Each "Open" makes a new single-use link,
   through a file of mode 0600.
@@ -592,6 +606,19 @@ On Windows, the icon is in the notification area of the taskbar:
 - Other programs of your user can send messages to the window of the icon, as D-Bus on Linux.
 - Tested: the menu as a Win32 menu (the Go tests on Windows) and the autostart (the Windows test `services`). Not
   tested: the icon and the notifications on a desktop.
+
+## MCP
+
+```sh
+magrathea mcp                 # with the session of magrathea login
+magrathea mcp -local          # only the state of this device and the documentation, without a login
+magrathea mcp -show names     # also the display names and the claimed names of access requests
+magrathea mcp -show email     # also the email addresses and the keys of the IdP accounts
+```
+
+`magrathea mcp` is an MCP server (stdio) for an AI tool on this device. It has the permissions of your user. The AI
+reads and analyzes the network and proposes changes; a person approves each change in another frontend. The tools,
+the privacy and the configuration of the MCP client are in [AI tools](admin/mcp.md).
 
 ## Only in the CLI
 

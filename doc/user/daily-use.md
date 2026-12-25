@@ -11,18 +11,18 @@ magrathea status         # with magrathea up
 sudo magrathea status    # with the systemd installation or NixOS
 ```
 
-`status` shows the device, its overlay addresses, its certificates (and which one is in use), the Nebula tunnels (how
-many are direct and how many go through a relay) and the state of the overlay DNS. Without `sudo`, a member of the
-group of the agent gets the status from the agent: the same lines, without `Signer:`, the routes, the exit node and the
-gateway; the line `Agent:` names the socket. With `sudo`, the line `Directory:` names the state directory.
-`magrathea status -peers` also lists each tunnel: the peer, its overlay addresses, and the path:
+`status` shows the device, its overlay addresses and its certificates (and which one is in use). It also shows the
+Nebula tunnels (how many are direct and how many go through a relay) and the state of the overlay DNS. Without
+`sudo`, a member of the group of the agent gets the status from the agent: the same lines, without `Signer:`, the
+routes, the exit node and the gateway; the line `Agent:` names the socket. With `sudo`, the line `Directory:` names
+the state directory. `magrathea status -peers` also lists each tunnel: the peer, its overlay addresses, and the path:
 
 - `direct`, with the underlay address of the peer;
 - `via n1`: through the relay of the server node n1, for example when both devices are behind NAT;
 - `no path yet`.
 
-Below the tunnels, `status -peers` lists the newest tunnels that this device started (at most 20, the newest first),
-when you run it as root, as the user of the agent, or as the user who joined the device:
+Below the tunnels, `status -peers` lists the newest tunnels that this device started (at most 20, the newest first).
+It shows them when you run it as root, as the user of the agent, or as the user who joined the device:
 
 ```
 New tunnels (the newest first; the time until the tunnel carried traffic):
@@ -121,8 +121,9 @@ The network menu of the desktop: with NetworkManager and the package `magrathea`
 - When your admin keeps the device always on, a disconnect in the menu shows "disconnected" for a short time. Then the
   tray connects the entry again and tells you the reason.
 - Only a user who can switch without the password of an admin gets the entry.
-- To remove the entry, delete it (in the settings of the desktop, or `nmcli connection delete`). The tray does not add
-  it again until a new join.
+- To remove the entry, delete it (in the settings of the desktop, or `nmcli connection delete`). The tray then writes
+  `off` into the file `~/.config/magrathea/nm-profile` and does not add the entry again. To get the entry again,
+  delete this file. A new join also adds the entry again.
 - NetworkManager does not change the interface of Nebula, its routes or its DNS.
 - When NetworkManager stops the entry itself (before a sleep, when the Wi-Fi or the cable goes away, `nmcli networking
   off`), the switch does not change. Nebula continues, and the tray activates the entry again when the tunnel is up.
