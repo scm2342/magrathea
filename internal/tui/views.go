@@ -155,6 +155,9 @@ func (m *model) deviceView() []string {
 		devclient.DocumentNotices(st, m.o.Now())...), append(append(devclient.DebugNotices(st, m.o.Now()),
 		devclient.ReportReadNotices(st, m.o.Now())...), append(devclient.ServiceNotices(st),
 		devclient.OverlapNotices(st)...)...)...) { // plan 47, plan 61 §8, plan 65 §4; q534, q535
+		if slices.Contains(m.tabs(), tabDocs) { // TUI-03: the view of the TUI, not the command of the terminal
+			l = strings.ReplaceAll(l, "(magrathea consent list)", "(view Documents, key A)")
+		}
 		for _, w := range wrap(l, max(m.w-4, 20)) { // plan 67 B12 (TUI-03): the next step at the end stays visible
 			out = append(out, stWarn.Render("  "+w))
 		}

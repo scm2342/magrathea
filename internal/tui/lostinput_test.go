@@ -5,10 +5,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
 // wantText is wantScreen for a text that can wrap: it compares the words of the screen, not its lines.
@@ -121,4 +123,15 @@ func TestSelectionFollowsRow(t *testing.T) {
 		t.Fatal("the details of a device that is gone stay open")
 	}
 	wantText(t, m, "laptop is gone")
+}
+
+// TestNoticeNamesDocumentsView (plan 67 TUI-03): with a session, the notice of a document names the view Documents
+// and its key, not the command of the terminal; without a session, it names the command.
+func TestNoticeNamesDocumentsView(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1", UserId: "usr_1"}, docsWaiting: 1,
+		session: &signv1.Session{UserId: "usr_1", ExpiresMs: now.Add(time.Hour).UnixMilli()}}
+	m := start(t, f)
+	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	wantText(t, m, "1 document to read (view Documents, key A)")
+	dontWantScreen(t, m, "magrathea consent list")
 }
