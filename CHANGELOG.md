@@ -10,6 +10,29 @@ state of the server nodes automatically; an older binary refuses a newer state.
 Plan 67, the second usability round: the same terms and errors in each frontend, and the frontends work when no
 server node answers.
 
+- **Changed MCP lists:** `list_devices` gives the devices in the state `current` by default, at most 200 (`limit`,
+  up to 2000), with `total` and `truncated`, and the filters `state`, `owner`, `group` and `name`; `list_users` and
+  `list_groups` have `name` and `limit`; `audit` has `limit` (default 100), `action`, `actor`, `target` and `chain`;
+  `list_proposals` has a `state` filter. `device_status` gives the notice of the state, the verification code and the
+  network fingerprint.
+- Web GUI: a list page has at most 100 rows with links to the next page; a long list gives the actions of a row on
+  request; an update that has no change does not change the page; an idle page asks the server nodes at most 2 times
+  in a minute, a hidden page not at all. A critical change without a second approver needs its name typed.
+- TUI: the step-up for each change (the change set is signed first, nothing is sent before the step-up); a long
+  action shows its progress and blocks the keys; `e` gives a list of the exit nodes, `C` asks before a disconnect;
+  a mode for a small terminal and an ASCII mode (`MAGRATHEA_TUI_ASCII=1`, on for `TERM=linux`); an idle TUI asks the
+  server nodes at most 2 times in a minute; `u` resets a setting, `o` opens the logs, `q` goes back.
+- The tray: the state "no agent", a mark for the lines that need attention, the reason of a failed connect, the GUI
+  of the device after a join, "Add a device…" opens its section; the NetworkManager sync without a poll of all
+  profiles; an idle tray asks the server nodes at most 2 times in a minute.
+- The badge of the waiting work comes from one small call of the server nodes (`CountWaiting`, the feature
+  `api/count-waiting`; older server nodes: the lists); the tray asks at once after a login in its window. The
+  Android Admin tab gets only the devices that wait.
+- Android: the polls follow the lifecycle of the app, Connect shows that it is busy, a file field of the web GUI in
+  the app opens the file picker.
+- The status of a device that waits names the next step (a notice in `magrathea status`, the web GUI, the TUI and
+  the app) and the verification code; the invitations show the network fingerprint.
+
 - The frontends without a server node: the web GUI and the TUI show the local state of the device and the age of the
   last good data; the TUI refreshes with a deadline and a backoff. The deadline of a CLI command does not count the
   time of a question.

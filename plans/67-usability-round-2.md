@@ -178,9 +178,18 @@ The release: 0.54, together with plan 66 (question 588).
   220b500c, ce699272, 2ed313cd, 407bc589, dbe3fb7f, 6968b6b9, 00a09ca8, 662302d6, dc70c91a (B12); 029dab68 (B14);
   1c1785e4, 968f9621 (B19); c46f4d21 (B20); 161b4b3c, ad8f4f77, 71072c9a, 73920dab (B21). MCP-09 (the enums and one
   input type for each tool) goes with B24.
-- [ ] (g) The lists: B5 and B6 with a page limit, the state filter and `truncated`; the targets R5 and R7.
+- [x] (g) The lists: B5 and B6 with a page limit, the state filter and `truncated`; the targets R5 and R7. Done:
+  8c5eba58 (B5, R5 for the web GUI), 26d2382f (B6, R5 for MCP, R7).
 - [ ] (h) The later group: B7 (a feature gate, plan 23), B9, B15, B17, B18, B22, B23, B24, B25; the targets R2, R6
-  and R8.
+  and R8. Done: 1c652e06 (B7: the call CountWaiting with the gate `api/count-waiting`; the TUI keeps its lists, because
+  its tabs and the count of the idle service devices need them); a472aad4, 76d4da20, c0b34ea7 (B9); 339f668b (B15);
+  cc5387a8, 68001b68, 3e8353fe, 05004be1, d4980ef0, d49ff1ab, 56004e8e, 05653250, e3e2e899, ab30f493, 141bdb54 (B17);
+  c3f07843, d38dfa22, 11d796e2, 30192fa4, ff9c5c1e (B18); 98fde018, a4d5904c, b50627cd (B23); adab828b, b2592696,
+  a0e95ee2 (B24); 23bf8d66, 1fd09b81 (B25); 76d4da20 (R2); b71c98b7, af8700f9, 7e085943 (R6); de6f89ae (R8). Open:
+  B22. Known limits: "Add device" in the TUI under the step-up for each change names the command palette (the token
+  is signed in the client library); the agent answers a disconnect only after its last report (DOCS-FLOWS-13, the
+  agent part); GUI-04 (a new TLS connection for each call) and the audit list of the GUI without a limit (GUI-06)
+  stay for a later round.
 - [ ] (i) A second look with the gallery of the web GUI (the skill `gui-review`) and the VM tests of the frontends.
 
 Ideas, not in this plan: an update of the GUI only when the data changed (HTTP 304) and the action panels on request;
