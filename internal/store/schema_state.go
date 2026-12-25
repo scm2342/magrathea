@@ -1725,6 +1725,11 @@ var stateMigrations = []Migration{
 	{Version: 88, Name: "service reporting", Up: execAll(
 		`ALTER TABLE devices ADD COLUMN service_reporting_ms INTEGER`,
 	)},
+	// Release 0.54 (plan 66 §4, ADR-0097): the Services of a namespace entry whose backends get the identity of the
+	// caller (names or patterns, separated by commas; empty: none).
+	{Version: 89, Name: "k8s identity", Up: execAll(
+		`ALTER TABLE k8s_namespaces ADD COLUMN identity TEXT NOT NULL DEFAULT ''`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

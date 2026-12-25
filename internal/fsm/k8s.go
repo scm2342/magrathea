@@ -308,9 +308,10 @@ func (c *changeSet) putK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster) 
 	}
 	for _, ns := range o.GetNamespaces() {
 		if err := c.exec(ctx, `INSERT INTO k8s_namespaces (cluster_id, namespace, short_names, kind, zone_names,
-			wildcards) VALUES (?, ?, ?, ?, ?, ?)`, o.GetId(), ns.GetNamespace(), strings.Join(ns.GetShortNames(), ","),
-			cmp.Or(ns.GetKind(), k8sKindServices), strings.Join(ns.GetZoneNames(), ","),
-			strings.Join(ns.GetWildcards(), ",")); err != nil {
+			wildcards, identity) VALUES (?, ?, ?, ?, ?, ?, ?)`, o.GetId(), ns.GetNamespace(),
+			strings.Join(ns.GetShortNames(), ","), cmp.Or(ns.GetKind(), k8sKindServices),
+			strings.Join(ns.GetZoneNames(), ","), strings.Join(ns.GetWildcards(), ","),
+			strings.Join(ns.GetIdentity(), ",")); err != nil {
 			return err
 		}
 		for _, g := range ns.GetGroupIds() {
@@ -429,6 +430,9 @@ func (c *changeSet) checkK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster
 		return reject("PutK8sCluster: the keys of the cluster: %v", err)
 	}
 	if err := c.checkK8sNamespaces(ctx, o.GetNamespaces()); err != nil {
+		return err
+	}
+	if err := c.checkK8sIdentity(ctx, o); err != nil {
 		return err
 	}
 	if old == nil {
@@ -598,19 +602,19 @@ func K8sClusterOf(ctx context.Context, q querier, id string) (*raftv1.PutK8SClus
 	if maxNames != defK8sNamesCluster {
 		k.MaxNames = maxNames
 	}
-	rows, err := q.QueryContext(ctx, `SELECT namespace, short_names, kind, zone_names, wildcards FROM k8s_namespaces
-		WHERE cluster_id = ? ORDER BY namespace`, id)
+	rows, err := q.QueryContext(ctx, `SELECT namespace, short_names, kind, zone_names, wildcards, identity
+		FROM k8s_namespaces WHERE cluster_id = ? ORDER BY namespace`, id)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var ns, short, kind, zn, wc string
-		if err := rows.Scan(&ns, &short, &kind, &zn, &wc); err != nil {
+		var ns, short, kind, zn, wc, ident string
+		if err := rows.Scan(&ns, &short, &kind, &zn, &wc, &ident); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		e := &raftv1.K8SNamespace{Namespace: ns, ShortNames: splitList(short), ZoneNames: splitList(zn),
-			Wildcards: splitList(wc)}
+			Wildcards: splitList(wc), Identity: splitList(ident)}
 		if kind != k8sKindServices {
 			e.Kind = kind
 		}

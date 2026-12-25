@@ -9231,7 +9231,10 @@ type K8SNamespace struct {
 	ZoneNames []string `protobuf:"bytes,5,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // names or patterns relative to the zone, sorted, without a duplicate
 	// Plan 59 §4 (the gate dns/wildcard): the parents below the cluster label of the wildcard names of the namespace
 	// (apps, team-a.apps), literal, sorted, without a duplicate.
-	Wildcards     []string `protobuf:"bytes,6,rep,name=wildcards,proto3" json:"wildcards,omitempty"`
+	Wildcards []string `protobuf:"bytes,6,rep,name=wildcards,proto3" json:"wildcards,omitempty"`
+	// Release 0.54 (plan 66 §4, ADR-0097; the gate k8s/identity): the names or patterns (as short_names) of the Services
+	// of the namespace whose backends get the identity of the caller, sorted, without a duplicate. Only an admin sets it.
+	Identity      []string `protobuf:"bytes,7,rep,name=identity,proto3" json:"identity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9304,6 +9307,13 @@ func (x *K8SNamespace) GetZoneNames() []string {
 func (x *K8SNamespace) GetWildcards() []string {
 	if x != nil {
 		return x.Wildcards
+	}
+	return nil
+}
+
+func (x *K8SNamespace) GetIdentity() []string {
+	if x != nil {
+		return x.Identity
 	}
 	return nil
 }
@@ -18647,7 +18657,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"C\n" +
 	"\x0fAttestBackupKey\x12\x1c\n" +
 	"\trecipient\x18\x01 \x01(\tR\trecipient\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"\xbb\x01\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"\xd7\x01\n" +
 	"\fK8sNamespace\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x1b\n" +
 	"\tgroup_ids\x18\x02 \x03(\tR\bgroupIds\x12\x1f\n" +
@@ -18656,7 +18666,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
 	"zone_names\x18\x05 \x03(\tR\tzoneNames\x12\x1c\n" +
-	"\twildcards\x18\x06 \x03(\tR\twildcards\"\xb3\x04\n" +
+	"\twildcards\x18\x06 \x03(\tR\twildcards\x12\x1a\n" +
+	"\bidentity\x18\a \x03(\tR\bidentity\"\xb3\x04\n" +
 	"\rPutK8sCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +

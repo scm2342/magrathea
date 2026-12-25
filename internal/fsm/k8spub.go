@@ -65,6 +65,7 @@ type k8sNSScope struct {
 	kind       string   // plan 59 §3.2: services, routes or controller
 	zoneNames  []string // plan 59 §3.6
 	wildcards  []string // plan 59 §4: the parents of wildcards below the cluster label
+	identity   []string // plan 66 §4: the Services (names or patterns) whose backends get the identity of the caller
 }
 
 // entry returns the scope of the namespace: its own entry, else the entry "*".
@@ -93,7 +94,7 @@ func loadK8sScope(ctx context.Context, q querier, networkID, id string) (*k8sSco
 	if err := q.QueryRowContext(ctx, `SELECT dns_zone FROM networks WHERE id = ?`, networkID).Scan(&k.zone); err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT n.namespace, n.short_names, n.kind, n.zone_names, n.wildcards,
+	rows, err := q.QueryContext(ctx, `SELECT n.namespace, n.short_names, n.kind, n.zone_names, n.wildcards, n.identity,
 		coalesce(g.name, ''),
 		coalesce(g.id, '')
 		FROM k8s_namespaces n LEFT JOIN k8s_namespace_groups ng ON ng.cluster_id = n.cluster_id AND ng.namespace = n.namespace
@@ -103,14 +104,14 @@ func loadK8sScope(ctx context.Context, q querier, networkID, id string) (*k8sSco
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var ns, short, kind, zn, wc, gname, gid string
-		if err := rows.Scan(&ns, &short, &kind, &zn, &wc, &gname, &gid); err != nil {
+		var ns, short, kind, zn, wc, ident, gname, gid string
+		if err := rows.Scan(&ns, &short, &kind, &zn, &wc, &ident, &gname, &gid); err != nil {
 			return nil, err
 		}
 		e, ok := k.namespaces[ns]
 		if !ok {
 			e = k8sNSScope{groups: map[string]string{}, shortNames: splitList(short), kind: kind, zoneNames: splitList(zn),
-				wildcards: splitList(wc)}
+				wildcards: splitList(wc), identity: splitList(ident)}
 			k.namespaces[ns] = e
 		}
 		if gid != "" {

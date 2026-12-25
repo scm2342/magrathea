@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,11 +41,15 @@ const (
 // them.
 const FeatureServiceIdentity = "services/identity"
 
-// identityWarning is the text of the review of a service or an offer with the identity (plan 64 §7). The table of
-// the callers has each source that a rule of the policy admits to the groups of the service (S-471): not only the
-// members of a group, and a later change of the policy can add sources.
-const identityWarning = "the host learns the logins and devices of each source that the policy admits to these " +
-	"groups, also after a later change of the policy"
+// identityReview is the text of the review of the identity of the caller, one text for both kinds (plan 64 §7, plan
+// 66 §4): who learns ("the host", "the cluster <name>") and the groups ("these groups", "the groups of these
+// Services"). The table of the callers has each source that a rule of the policy admits to the groups of the service
+// (S-471): not only the members of a group, and a later change of the policy can add sources.
+const identityReview = "%s learns the logins and devices of each source that the policy admits to %s, also after a " +
+	"later change of the policy"
+
+// identityWarning is the review text of a service of a device or an offer.
+var identityWarning = fmt.Sprintf(identityReview, "the host", "these groups")
 
 // checkIdentityGate refuses the option identity while a server node does not know it.
 func (c *changeSet) checkIdentityGate(ctx context.Context, op string) error {

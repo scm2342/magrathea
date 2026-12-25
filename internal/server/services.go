@@ -306,7 +306,7 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 			if !identity {
 				only = h.OwnUser
 			}
-			if c.Callers, err = serviceCallers(ctx, q, model, out.Hosts[h.ID], h.ID, only); err != nil {
+			if c.Callers, err = statemodel.ServiceCallers(ctx, q, model, out.Hosts[h.ID], h.ID, only); err != nil {
 				return nil, err
 			}
 		}
@@ -332,58 +332,3 @@ const qServiceIdentityOn = `CASE WHEN s.source = 'admin' THEN s.identity = 1 ELS
 				AND osg.target_id = o.target_id AND osg.group_id = sg.group_id
 			WHERE o.network_id = s.network_id AND o.target_kind = 'group' AND o.identity = 1 AND od.id = i.device_id)))
 	END`
-
-// serviceCallers returns the table of the callers of a service identity (plan 64 §6): each device and server node of
-// the model that an inbound rule of the identity admits (a rule with a group or a host; not a rule with a CIDR), with
-// its addresses, its names, the login of its user, the groups of the audience (the groups that a rule of the
-// identity names, without u: and mg:) that it has, and its Nebula key. only: the login of the user whose devices are
-// the only callers (the audience own without the option). A source without a recorded Nebula key is left out: it is
-// unknown to the backend.
-func serviceCallers(ctx context.Context, q querier, model *policy.Model, hc *policy.HostConfig, self, only string) (
-	[]*apiv1.ServiceCaller, error) {
-	if hc == nil {
-		return nil, nil
-	}
-	audience := map[string]bool{}
-	for _, r := range hc.Firewall.Inbound {
-		if r.CIDR == "" && r.LocalCIDR == "" && r.Group != "" && !strings.HasPrefix(r.Group, "u:") &&
-			!strings.HasPrefix(r.Group, "mg:") {
-			audience[r.Group] = true
-		}
-	}
-	var res []*apiv1.ServiceCaller
-	for _, p := range model.Hosts {
-		if p.ID == self || !p.Operational || p.Service != "" || p.Bridge != "" || (p.Device == "" && p.Node == "") ||
-			!hc.Admits(p) {
-			continue
-		}
-		c := &apiv1.ServiceCaller{Ip4: p.IP4.String(), Ip6: p.IP6.String(), CertName: p.CertName}
-		for _, g := range p.Groups {
-			if l, ok := strings.CutPrefix(g, "u:"); ok && p.Device != "" {
-				c.Login = l
-			} else if audience[g] {
-				c.Groups = append(c.Groups, g)
-			}
-		}
-		if only != "" && c.Login != only {
-			continue
-		}
-		var err error
-		if p.Device != "" {
-			c.Kind, c.Name = "device", p.Device
-			err = q.QueryRowContext(ctx, `SELECT nebula_pubkey FROM devices WHERE id = ?`, p.ID).Scan(&c.NebulaPubkey)
-		} else {
-			c.Kind, c.Name = "node", p.Node
-			err = q.QueryRowContext(ctx, `SELECT nebula_pubkey FROM nodes WHERE id = ?`, p.ID).Scan(&c.NebulaPubkey)
-		}
-		if errors.Is(err, sql.ErrNoRows) || len(c.NebulaPubkey) == 0 {
-			continue
-		} else if err != nil {
-			return nil, err
-		}
-		slices.Sort(c.Groups)
-		res = append(res, c)
-	}
-	slices.SortFunc(res, func(a, b *apiv1.ServiceCaller) int { return strings.Compare(a.GetIp4(), b.GetIp4()) })
-	return res, nil
-}

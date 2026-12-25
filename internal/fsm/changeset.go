@@ -54,6 +54,8 @@ type changeSet struct {
 	k8s string
 	// k8sChanged: a PutK8sCluster; the review shows who reaches the Services of the clusters (plan 56 §4).
 	k8sChanged bool
+	// k8sIdentity: the clusters of a PutK8sCluster with the field identity in a namespace entry (plan 66 §4).
+	k8sIdentity []string
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:
