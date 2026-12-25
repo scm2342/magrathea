@@ -195,8 +195,22 @@ for kind, (p, i) in sorted(forms.items()):
     index.append(f"{name}\tPOST {kind} (from {p})\t{after}")
     print("gallery:", name, "->", after, flush=True)
 
-# The updates every 5 seconds must keep what the user sees and does: a refused form (the error, its copy next to the
-# form and the values), an open panel of a row, and a notice.
+# The updates of a page must keep what the user sees and does: a refused form (the error, its copy next to the form
+# and the values), an open panel of a row, and a notice. Each wait is the interval of the page (data-refresh) and 1.5
+# seconds; an update that has no change is an answer 304, so "updated" counts the requests of the update.
+UPDATE_WAIT = r"""
+const e = document.querySelector('[data-refresh]');
+return e ? Number(e.dataset.refresh) : 5;
+"""
+UPDATE_COUNT = r"""
+return performance.getEntriesByType('resource').filter(r => new URL(r.name).pathname === location.pathname).length;
+"""
+
+
+def wait_update():
+    time.sleep(d.execute_script(UPDATE_WAIT) + 1.5)
+
+
 UPDATE_SETUP = r"""
 sessionStorage.setItem('magrathea-form', JSON.stringify(arguments[0]));
 """
@@ -218,35 +232,35 @@ if i >= 0:
     d.get(base + "devices?error=" + "A+test+error+of+the+gallery")
     settle()
     before = d.execute_script(UPDATE_STATE, i)
-    time.sleep(6.5)
+    wait_update()
     after = d.execute_script(UPDATE_STATE, i)
     print("gallery: update with an error:", before, "->", after, flush=True)
     for k in ("error", "near", "value", "open"):
         if before[k] and before[k] != after[k]:
-            findings.append(f"{widths[0]}\tupdate\tthe update every 5 seconds removed {k} of a refused form: {before[k]} -> {after[k]}")
+            findings.append(f"{widths[0]}\tupdate\tthe update removed {k} of a refused form: {before[k]} -> {after[k]}")
 # An open panel of a row and a notice.
 d.get(base + "devices?notice=" + "A+test+notice+of+the+gallery")
 settle()
 d.execute_script("const s = document.querySelector('td.actions details summary'); if (s) s.click();")
 before = d.execute_script(UPDATE_STATE, -1)
-time.sleep(6.5)
+wait_update()
 after = d.execute_script(UPDATE_STATE, -1)
 print("gallery: update with an open panel:", before, "->", after, flush=True)
 for k in ("open", "notice"):
     if before[k] and before[k] != after[k]:
-        findings.append(f"{widths[0]}\tupdate\tthe update every 5 seconds removed {k}: {before[k]} -> {after[k]}")
+        findings.append(f"{widths[0]}\tupdate\tthe update removed {k}: {before[k]} -> {after[k]}")
 # A notice alone: the update runs (a marker in main goes away), and the notice stays.
 d.get(base + "devices?notice=" + "A+test+notice+of+the+gallery")
 settle()
-d.execute_script("const m = document.createElement('i'); m.id = 'gallery-marker'; document.getElementById('main').append(m);")
-time.sleep(6.5)
-updated = d.execute_script("return !document.getElementById('gallery-marker')")
+requests = d.execute_script(UPDATE_COUNT)
+wait_update()
+updated = d.execute_script(UPDATE_COUNT) > requests
 after = d.execute_script(UPDATE_STATE, -1)
 print("gallery: update with a notice: updated", updated, "->", after, flush=True)
 if not updated:
-    findings.append(f"{widths[0]}\tupdate\tthe page /devices did not update in 6.5 seconds")
+    findings.append(f"{widths[0]}\tupdate\tthe page /devices did not update in its interval")
 elif not after["notice"]:
-    findings.append(f"{widths[0]}\tupdate\tthe update every 5 seconds removed the notice")
+    findings.append(f"{widths[0]}\tupdate\tthe update removed the notice")
 
 with open(f"{out}/findings.txt", "w") as fh:
     fh.write("\n".join(findings) + "\n")
