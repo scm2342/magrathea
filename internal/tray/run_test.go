@@ -453,3 +453,33 @@ func TestRunOpenFails(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// TestRunOpenNoAgent (TRAY-02, plan 67 B17): a click on the icon while the agent does not answer: the notification
+// gives the next step (start the agent), not "Run magrathea gui in a terminal".
+func TestRunOpenNoAgent(t *testing.T) {
+	b := &fakeBackend{watch: true, changed: make(chan struct{}, 1), watchErr: errors.New("connection refused")}
+	ui := &fakeUI{}
+	actions := make(chan Action, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Poll: time.Hour,
+			Open: func(string) error { return errors.New("dial: connection refused") }})
+	}()
+	waitFor(t, "a view", func() bool { v, _ := ui.last(); return v.NoAgent })
+	actions <- Action{"open", "start"}
+	waitFor(t, "the notification", func() bool {
+		_, ns := ui.last()
+		return slices.ContainsFunc(ns, func(n Notification) bool { return n.Key == "open-action" })
+	})
+	_, ns := ui.last()
+	for _, n := range ns {
+		if n.Key == "open-action" && (!strings.Contains(n.Body, "The Magrathea agent does not answer") ||
+			!strings.Contains(n.Body, hint.StartAgent) || strings.Contains(n.Body, "magrathea gui")) {
+			t.Errorf("the notification: %+v", n)
+		}
+	}
+	cancel()
+	<-done
+}

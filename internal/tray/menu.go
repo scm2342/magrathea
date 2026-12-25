@@ -51,7 +51,7 @@ func Menu(v View, admin bool) MenuItem {
 		if i >= 8 {
 			break
 		}
-		add(MenuItem{ID: int32(2 + i), Label: c.Text, Enabled: true, Action: Action{"open", c.Page}})
+		add(MenuItem{ID: int32(2 + i), Label: c.Text, Enabled: !v.NoAgent, Action: Action{"open", c.Page}})
 	}
 	// A stable structure (question 428): on a joined device the items of the top level do not come and go with the
 	// state; an item that is not possible now is disabled. Some tray hosts keep the structure of the first menu, and
@@ -59,7 +59,11 @@ func Menu(v View, admin bool) MenuItem {
 	// exception; the first line says the number of the items that need attention.
 	// The connection.
 	add(MenuItem{ID: 20, Sep: true})
+	// TRAY-02: without the agent the items that need it are disabled (question 428); the first line has the next step.
+	on := !v.NoAgent
 	switch { // release 0.33 (ADR-0066)
+	case v.NoAgent:
+		add(MenuItem{ID: 24, Label: "Disconnect (the agent does not answer)", Enabled: false})
 	case v.UserDisconnected:
 		add(MenuItem{ID: 24, Label: "Connect", Enabled: true, Action: Action{"connect", ""}})
 	case v.SwitchPermitted:
@@ -93,7 +97,7 @@ func Menu(v View, admin bool) MenuItem {
 		}
 		add(exit)
 	}
-	add(MenuItem{ID: 40, Label: "Reconnect all tunnels", Enabled: true, Action: Action{"reconnect", ""}})
+	add(MenuItem{ID: 40, Label: "Reconnect all tunnels", Enabled: on, Action: Action{"reconnect", ""}})
 	if v.DebugNoUserEnd { // plan 65 §5: only the withdrawal of the grant ends it
 		add(MenuItem{ID: 43, Label: "Debug session of an admin (only the withdrawal of the grant ends it)", Enabled: false})
 	} else if v.DebugAdmin { // release 0.40 (plan 47 §6.1)
@@ -105,19 +109,19 @@ func Menu(v View, admin bool) MenuItem {
 	add(MenuItem{ID: 44, Label: "Stop all services", Enabled: v.ServicesActive, Action: Action{"stop-services", ""}})
 	// Magrathea.
 	add(MenuItem{ID: 26, Sep: true})
-	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: true, Action: Action{"open", "start"}})
-	add(MenuItem{ID: 41, Label: "Log in", Enabled: true, Action: Action{"open", "login"}})
-	if admin {
+	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: on, Action: Action{"open", "start"}})
+	add(MenuItem{ID: 41, Label: "Log in", Enabled: on, Action: Action{"open", "login"}})
+	if admin && on {
 		add(MenuItem{ID: 42, Label: "Changes", Enabled: true, Action: Action{"open", "changes"}})
 	} else {
 		add(MenuItem{ID: 42, Label: "Changes (log in as an admin)", Enabled: false})
 	}
-	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: true, Action: Action{"open", "device"}}) // plan 40 step e
-	add(MenuItem{ID: 22, Label: "Desktop settings…", Enabled: true, Action: Action{"open", "desktop"}})
+	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: on, Action: Action{"open", "device"}}) // plan 40 step e
+	add(MenuItem{ID: 22, Label: "Desktop settings…", Enabled: on, Action: Action{"open", "desktop"}})
 	// A severe action apart. Release 0.33 (plan 41 §2.2): the card of the web GUI, where the user types the name of
 	// the network.
 	add(MenuItem{ID: 27, Sep: true})
-	add(MenuItem{ID: 25, Label: "Forget network…", Enabled: true, Action: Action{"open", "device/forget"}})
+	add(MenuItem{ID: 25, Label: "Forget network…", Enabled: on, Action: Action{"open", "device/forget"}})
 	add(MenuItem{ID: 98, Sep: true})
 	add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})
 	return root

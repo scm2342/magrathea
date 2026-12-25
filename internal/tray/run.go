@@ -17,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/hint"
 )
 
 // ErrNoWatch is the answer of an agent without WatchStatus (older than release 0.29): the loop polls.
@@ -167,8 +168,14 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 				// U06: a click that opens nothing gives a notification; the error goes to the log (S-38).
 				if err := o.Open(a.Arg); err != nil {
 					logWarn(o.Log, "tray: open the web GUI", err)
+					body := "Run magrathea gui in a terminal for the details."
+					mu.Lock()
+					if answered && snap.Status == nil && !snap.Refused { // TRAY-02: the real next step
+						body = "The Magrathea agent does not answer. Start it (" + hint.StartAgent + ")."
+					}
+					mu.Unlock()
 					_ = ui.Notify(Notification{Key: "open-action", Title: "Magrathea: the window did not open",
-						Body: "Run magrathea gui in a terminal for the details.", Urgency: 1})
+						Body: body, Urgency: 1})
 				}
 			// S-38 (SR-2026-12-02): a notification has a fixed text; the error of the agent can name peers (the lock
 			// screen), so it goes to the log, and the page "This device" shows the state.

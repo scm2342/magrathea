@@ -262,6 +262,7 @@ func urgency(key string) byte {
 type View struct {
 	NotJoined bool // plan 40 step e: the device did not join a network: the menu offers the join
 	Refused   bool // plan 42 step e: the agent refused this user (polkit): the menu has only the reason
+	NoAgent   bool // TRAY-02: the agent does not answer: the items that need it are disabled
 	Connected bool
 	// Release 0.33 (ADR-0066): the user disconnected the device; SwitchPermitted: the menu offers the switch.
 	UserDisconnected bool
@@ -317,7 +318,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 		return View{Refused: true, Title: "This user can not use Magrathea on this computer: " + hint.RefusedNext}, out
 	}
 	conds := conditions(s, now)
-	v := View{Connected: Connected(s.Status), UserDisconnected: s.Status.GetDisconnectedMs() > 0}
+	v := View{Connected: Connected(s.Status), UserDisconnected: s.Status.GetDisconnectedMs() > 0, NoAgent: s.Status == nil}
 	// Connect is always offered after a disconnect; disconnect only when the network permits it.
 	v.SwitchPermitted = v.UserDisconnected || s.Status.GetDisconnectPermitted()
 	if e := s.Status.GetExit(); e != nil {

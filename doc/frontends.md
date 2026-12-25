@@ -508,7 +508,9 @@ computer" and "Quit the tray".
   1. The state, and the items that need attention. A click opens their page.
   2. The connection:
      - "Connect" or "Disconnect", as `magrathea connect` and `magrathea disconnect`. When the device is always on,
-       the item is disabled, with "(the network does not permit it)".
+       the item is disabled, with "(the network does not permit it)". When the agent does not answer, the item is
+       disabled, with "(the agent does not answer)"; the items that need the agent are disabled too, and the first
+       line tells how to start the agent.
      - "Exit node", as `magrathea exit use`. It needs the settings group. On Linux, the item is always in the menu,
        with "No exit node is offered" when the network offers none. When the network requires an exit node, the item
        has no choice "No exit node".
@@ -570,7 +572,8 @@ computer" and "Quit the tray".
   - `-browser default` always uses the default browser.
 
   When the web GUI or the browser does not start, the notification "Magrathea: the window did not open" comes. Run
-  `magrathea gui` in a terminal for the details.
+  `magrathea gui` in a terminal for the details. When the agent does not answer, the notification tells how to start
+  it.
 - **The state** comes from the agent socket as a long-poll (`WatchStatus`), so the icon changes at once. With an
   agent older than 0.29, the tray asks each 5 seconds.
 - **Desktops**: KDE Plasma, Xfce, Cinnamon, sway with waybar, and others with StatusNotifierItem. GNOME shows the

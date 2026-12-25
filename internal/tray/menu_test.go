@@ -2,6 +2,7 @@ package tray
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -395,5 +396,42 @@ func TestStopAllServicesItem(t *testing.T) {
 		return c.Key == "services" && c.Text == "This device offers 2 services in the network"
 	}) {
 		t.Errorf("the view: %+v", v)
+	}
+}
+
+// TestMenuNoAgent (TRAY-02, plan 67 B17): the agent does not answer: the switch says that reason (not "the network
+// does not permit it"), the items that need the agent are disabled, and the first condition line says the next step.
+func TestMenuNoAgent(t *testing.T) {
+	var tr Tracker
+	v, _ := tr.Step(Snapshot{StatusErr: "dial unix agent.sock: connection refused"}, Prefs{}, time.Now())
+	if !v.NoAgent {
+		t.Fatalf("the view: %+v", v)
+	}
+	m := Menu(v, true)
+	if d, ok := m.Find(24); !ok || d.Enabled || d.Label != "Disconnect (the agent does not answer)" {
+		t.Errorf("the switch: %+v", d)
+	}
+	for _, id := range []int32{40, 21, 41, 42, 23, 22, 25} {
+		if it, ok := m.Find(id); !ok || it.Enabled {
+			t.Errorf("the item %d without the agent: %+v", id, it)
+		}
+	}
+	if q, ok := m.Find(99); !ok || !q.Enabled {
+		t.Errorf("Quit: %+v", q)
+	}
+	if c, ok := m.Find(2); !ok || !strings.Contains(c.Label, "the Magrathea agent does not answer") || c.Enabled {
+		t.Errorf("the condition line: %+v", c)
+	}
+	// The structure stays (question 428).
+	ids := func(m MenuItem) (out []int32) {
+		for _, c := range m.Children {
+			if c.ID < 2 || c.ID > 9 {
+				out = append(out, c.ID)
+			}
+		}
+		return out
+	}
+	if !slices.Equal(ids(m), ids(Menu(View{Title: "Connected"}, true))) {
+		t.Errorf("the top level without the agent: %v", ids(m))
 	}
 }
