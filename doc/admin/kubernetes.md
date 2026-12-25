@@ -507,12 +507,26 @@ not turn it on.
   signer of the server node signs it only when a majority of the voters signed the entitlement of the proxy with its
   signing key and its field `service`. Without a statement, the proxy gets its certificate, and writes the header with
   only the addresses.
-- A backend accepts only a statement of a server node of the newest manifest. When the node keys change, the proxy
-  gets a new statement with an early renewal (at most each 10 minutes).
+- A backend accepts only a statement of a server node of the newest manifest. After `magrathea admin node
+  rotate-keys` or the removal of the server node that signed the statement, each backend with the identity refuses all
+  connections of the Service (`bad-chain`) until the proxy has a statement of the new manifest and the backend has the
+  new chain. This is the secure option: a backend does not accept a key that the admin rotated or removed. The time:
+  - The proxy sees the new manifest version in its next answer of the configuration (some seconds), gets the new
+    manifest at once, and renews at once for a new statement.
+  - While a ConfigMap `magrathea-identity` exists, the operator asks for a new manifest each 2 minutes, and writes
+    the new chain at once.
+  - The kubelet brings the changed file of the ConfigMap into the pod (usually within 1 minute). After a refusal with
+    `bad-chain`, the sidecar reads the chain file again at once (at most once in 2 seconds).
+
+  The interruption is at most about 4 minutes. The counter `magrathea_serviceid_connections_total` of the sidecar
+  shows it (`bad-chain`), and its end (`accepted`). Do the rotation of the node keys at a time when this is
+  acceptable, except after a suspected compromise.
+- When the identity turns on for a Service, the proxy renews at once for its first statement.
 - The operator writes the ConfigMap `magrathea-identity` in each namespace with a Service whose identity is `on`
   (refer to [The sidecar](#the-sidecar)). It removes the ConfigMap when no Service of the namespace has the identity.
-- The operator sees a change of the namespace entry at its next full comparison (each 5 minutes): the conditions and
-  the ConfigMap can come some minutes after `magrathea admin k8s service show` shows the new state.
+- The operator sees a change of the namespace entry at its next full comparison (each 5 minutes; each 2 minutes while
+  a ConfigMap `magrathea-identity` exists): the conditions and the ConfigMap can come some minutes after
+  `magrathea admin k8s service show` shows the new state.
 
 ### How a backend gets the identity
 
@@ -564,8 +578,9 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
 | `-max-pending` | the maximum number of connections that wait for their header; a connection over the limit is closed at once | `256` |
 
 - The header must come within 10 seconds after the connect, else the sidecar closes the connection (`bad-header`).
-- Each 10 seconds, the sidecar reads the chain file again. When the file changed, it verifies the new chain from the
-  pin. A chain that is not valid does not replace the old chain: the log has the error.
+- Each 10 seconds, and at once after a refusal with `bad-chain` (at most once in 2 seconds), the sidecar reads the
+  chain file again. When the file changed, it verifies the new chain from the pin. A chain that is not valid does not
+  replace the old chain: the log has the error.
 - The sidecar has no setting for permitted source prefixes: in the pod, the source of the connection is the proxy
   pod.
 - The log line of a refused connection has the reason code (refer to

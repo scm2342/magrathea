@@ -93,6 +93,12 @@ func (p *Proxy) applyBundle(b *apiv1.ConfigBundle) error {
 	p.fwd.Recheck()
 	if now := b.GetK8SIdentity() != nil; now != before {
 		p.log.Info("the identity of the caller for the backend", "on", now)
+		if now { // S-521: the first statement at once, not after statementRetry
+			p.mu.Lock()
+			p.statementNow = p.statementTo.IsZero()
+			p.mu.Unlock()
+			p.wakeUp()
+		}
 	}
 	return err
 }
@@ -162,6 +168,19 @@ func (p *Proxy) setStatement(s *signv1.Signed) {
 	p.checkStatement()
 }
 
+// takeStatement takes the statement of an enrollment or a renewal. A statement that the chain can not verify can be of
+// a node key of a newer manifest (S-521): the proxy asks for the manifests at once. The caller holds p.mu.
+func (p *Proxy) takeStatement(s *signv1.Signed) {
+	p.setStatement(s)
+	if len(p.statement) > 0 && p.statementTo.IsZero() && p.chain != nil {
+		p.manifestsWanted = true
+		select {
+		case p.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
 // checkStatement sets statementTo: the end of the statement when a node of the newest manifest signed it for the own
 // Nebula key and signing key, else zero. A backend accepts only a statement of a node of the newest manifest; after a
 // change of the node keys, the proxy renews early (statementDue). The caller holds p.mu.
@@ -200,13 +219,18 @@ func (p *Proxy) checkStatement() {
 }
 
 // statementDue reports whether the proxy renews early for a statement: the table is in the bundle, and the proxy has
-// no valid statement (none yet, or a node key changed), at most every statementRetry.
+// no valid statement (none yet, or a node key changed), at most every statementRetry; at once after a new manifest or
+// when the identity turned on (statementNow, S-521).
 func (p *Proxy) statementDue(now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.bundle.GetK8SIdentity() == nil || now.Before(p.statementTo) || now.Sub(p.statementAt) < statementRetry {
+	if p.bundle.GetK8SIdentity() == nil || now.Before(p.statementTo) {
+		p.statementNow = false
 		return false
 	}
-	p.statementAt = now
+	if !p.statementNow && now.Sub(p.statementAt) < statementRetry {
+		return false
+	}
+	p.statementNow, p.statementAt = false, now
 	return true
 }

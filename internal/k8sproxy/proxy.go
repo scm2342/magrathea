@@ -95,6 +95,12 @@ type Proxy struct {
 	// (checkStatement); zero: not valid. statementAt is the time of the last renewal for a statement.
 	statement                []byte
 	statementTo, statementAt time.Time
+	// statementNow: renew for a statement at the next check, before statementRetry (S-521: a new manifest made the
+	// statement invalid, or the identity turned on). manifestsWanted: ask for the manifests before manifestCheck
+	// (a long-poll answer named a newer version, or a statement of an unknown node key came).
+	statementNow, manifestsWanted bool
+	// wake starts the next check of the loop of Run at once (S-521).
+	wake chan struct{}
 	// refetch: a start from state.pb, whose table has no rows (plan 66 §4): ask for the configuration again.
 	refetch bool
 	// peerCert replaces the certificate of the tunnel of a caller (tests); nil: Nebula.
@@ -114,7 +120,8 @@ func New(cfg *Config, store KeyStore, version string, log *slog.Logger) (*Proxy,
 	if cfg.Keys == "secret" && store == nil {
 		return nil, errors.New("k8s proxy: keys secret without a store")
 	}
-	p := &Proxy{cfg: cfg, log: log, version: version, store: store, now: time.Now, fp: fp, pins: pins}
+	p := &Proxy{cfg: cfg, log: log, version: version, store: store, now: time.Now, fp: fp, pins: pins,
+		wake: make(chan struct{}, 1)}
 	p.fwd = p.forwarder()
 	return p, nil
 }
@@ -249,7 +256,7 @@ func (p *Proxy) accept(res *apiv1.K8SServiceEnrollProxyResponse) error {
 	}
 	p.mu.Lock()
 	p.device, p.cert, p.chain, p.bundle, p.last = res.GetDeviceId(), res.GetOperationalCert(), chain, res.GetConfig(), res
-	p.setStatement(res.GetServiceidKey())
+	p.takeStatement(res.GetServiceidKey())
 	p.mu.Unlock()
 	p.log.Info("enrolled", "device", res.GetDeviceId(), "name", c.Name(), "queued", res.GetQueued(),
 		"not_after", c.NotAfter())
@@ -279,7 +286,7 @@ func (p *Proxy) renew(ctx context.Context) error {
 				p.last = proto.CloneOf(p.last)
 				p.last.OperationalCert, p.last.ServiceidKey = crt, res.Msg.GetServiceidKey()
 			}
-			p.setStatement(res.Msg.GetServiceidKey())
+			p.takeStatement(res.Msg.GetServiceidKey())
 			p.mu.Unlock()
 			return nil
 		}
@@ -415,11 +422,12 @@ func (p *Proxy) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+		case <-p.wake: // S-521: a newer manifest, or the identity turned on
 		}
 		if !reported {
 			reported = p.report(ctx)
 		}
-		if now := p.now(); now.Sub(manifestsAt) >= manifestCheck {
+		if now := p.now(); p.manifestsDue(now, manifestsAt) {
 			manifestsAt = now
 			p.followManifests(ctx)
 		}
@@ -458,6 +466,7 @@ func (p *Proxy) watch(ctx context.Context) {
 				p.log.Info("configuration", "endpoint", t.url, "error", err)
 				continue
 			}
+			p.noteManifestVersion(res.Msg.GetLatestManifestVersion()) // S-521
 			wait := 5 * time.Second
 			if b := res.Msg.GetConfig(); b != nil && (refetch || string(b.GetConfigHash()) != string(known.GetConfigHash())) {
 				// S-334: not an older version, and the agreement of a second node (ADR-0043).

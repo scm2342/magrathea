@@ -637,6 +637,13 @@ The decisions of step (h):
   next comparison, and the proxy first logs "the statement of the signing key is not … of a node of the newest
   manifest" and gets a valid statement after it follows the new manifest; then the backend gets the identity
   again. The order (the statement before the manifest) costs some minutes; the security round (i) can look at it.
+  S-521 of SR-2026-12-25 made the three parts fast (a window of zero needs a decision of the owner: backlog): the
+  proxy follows the manifest at once when `latest_manifest_version` of a long-poll answer is newer (at most each 10
+  s), and renews at once after a new manifest or when the identity turns on (not after `statementRetry`); a
+  statement of an unknown node key makes it ask for the manifests; the operator asks GetCluster each 2 minutes while
+  a ConfigMap `magrathea-identity` exists (30 calls in an hour, in the limit of plan 56 §5.2); the sidecar reads the
+  chain file again after `bad-chain` (at most once in 2 s). The rest is the kubelet (the ConfigMap volume): at most
+  about 4 minutes; `doc/` names it.
 - **The upgrade test** from v0.53.1 gets a k3s node: the chart and the image of v0.53.1 publish two Services (the
   header without `0xE1`); after the switch of the server node, the identity waits for the capability and the old
   proxies renew; after `helm upgrade` with the new chart and image, the header has `"v":2` and `0xE1`. The page has

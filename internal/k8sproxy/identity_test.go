@@ -18,6 +18,7 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 	"github.com/scm2342/magrathea/pkg/serviceid/signed/signedtest"
@@ -261,5 +262,98 @@ func TestIdentityStatement(t *testing.T) {
 	p.mu.Unlock()
 	if p.statementDue(now) {
 		t.Error("an early renewal without the table")
+	}
+}
+
+// rotatedManifest returns the manifest version 2 of the chain of identityProxy: the node of the test network with a
+// new API key (signedtest.OtherKey), as after admin node rotate-keys.
+func rotatedManifest(t *testing.T, p *Proxy) *signv1.Signed {
+	t.Helper()
+	m2 := proto.CloneOf(p.chain.Current())
+	m2.Nodes[0].ApiPubkey = signedtest.OtherKey().Public().(ed25519.PublicKey)
+	body, err := p.chain.Next(m2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := sign.Sign(sign.PurposeManifest, body, sign.NewEd25519Signer(signedtest.NodeKey()),
+		sign.NewEd25519Signer(signedtest.OtherKey()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v2
+}
+
+// TestIdentityFollowEarly (S-521): after a rotation of the node keys, the proxy follows the new manifest at once when a
+// long-poll answer names a newer version (not after manifestCheck), and renews for a statement of the new key at once
+// (not after statementRetry). A statement of a node key that the chain does not know makes the proxy ask for the
+// manifests. When the identity turns on, the proxy renews for its first statement at once.
+func TestIdentityFollowEarly(t *testing.T) {
+	now := time.Now()
+	p := identityProxy(t, now)
+	p.wake = make(chan struct{}, 1)
+	cur := p.chain.Current().GetVersion()
+	last := now.Add(-manifestWake) // the last question for manifests
+	p.noteManifestVersion(cur)
+	if p.manifestsDue(now, last) {
+		t.Error("manifests without a newer version")
+	}
+	p.noteManifestVersion(cur + 1)
+	select {
+	case <-p.wake:
+	default:
+		t.Error("no wake for a newer manifest version")
+	}
+	if !p.manifestsDue(now, last) {
+		t.Error("the newer manifest version waits for manifestCheck")
+	}
+	// The limit: not again before manifestWake.
+	p.noteManifestVersion(cur + 1)
+	if p.manifestsDue(now, now) {
+		t.Error("manifests again at once")
+	}
+	// The new manifest: the statement of the old node key is not valid; the renewal comes at once, also when the last
+	// renewal was a moment ago.
+	p.mu.Lock()
+	p.statementAt = now
+	p.mu.Unlock()
+	if err := p.takeManifests([]*signv1.Signed{rotatedManifest(t, p)}); err != nil {
+		t.Fatal(err)
+	}
+	if p.writer() != nil {
+		t.Error("a writer with the statement of the old node key")
+	}
+	if !p.statementDue(now) {
+		t.Error("the renewal for a statement of the new node key waits for statementRetry")
+	}
+	if p.statementDue(now.Add(time.Minute)) {
+		t.Error("a second renewal at once")
+	}
+	// A renewal gives a statement of a node key that the chain does not know yet (the statement before the manifest).
+	q := identityProxy(t, now)
+	q.wake = make(chan struct{}, 1)
+	nebula, _ := q.keys.NebulaPublic()
+	st := signedtest.NewStatement(now)
+	st.NebulaPubkey = nebula
+	s := &signv1.Signed{}
+	if err := proto.Unmarshal(signedtest.Statement(st, signedtest.OtherKey()), s); err != nil {
+		t.Fatal(err)
+	}
+	q.mu.Lock()
+	q.takeStatement(s)
+	q.mu.Unlock()
+	if !q.manifestsDue(now, last) {
+		t.Error("no question for the manifests after a statement of an unknown node key")
+	}
+	// The identity turns on: the first statement at once.
+	r := identityProxy(t, now)
+	r.mu.Lock()
+	r.setStatement(nil)
+	r.statementAt = now
+	r.bundle = &apiv1.ConfigBundle{ConfigVersion: 1}
+	r.mu.Unlock()
+	_ = r.applyBundle(&apiv1.ConfigBundle{ConfigVersion: 2, K8SIdentity: &apiv1.K8SIdentityConfig{
+		Service: signedtest.Service}}) // the reload fails without Nebula
+	if !r.statementDue(now) {
+		t.Error("the first statement after the identity turned on waits for statementRetry")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,10 +90,9 @@ func TestIdentityConditions(t *testing.T) {
 }
 
 // TestIdentityMap (plan 66 §5): the operator writes the ConfigMap magrathea-identity in the namespace of each Service
-// whose publication has the identity of the caller: the keys network (the fingerprint), chain (the chain file of the
-// manifests of GetCluster) and service.<Service name> (the field service of the proxy); each such Service owns it.
-// It writes it again only after a change or at the resync, and removes it when no Service of the namespace has the
-// identity.
+// whose publication has the identity of the caller: only the key chain (the chain file of the manifests of
+// GetCluster; S-520); each such Service owns it. It writes it again only after a change (a new manifest within
+// identityCheck, S-521) or at the resync, and removes it when no Service of the namespace has the identity.
 func TestIdentityMap(t *testing.T) {
 	kube, mg := newFakeKube(), newFakeMagrathea()
 	mg.manifests = []*signv1.Signed{signedtest.Manifest()}
@@ -172,6 +172,19 @@ func TestIdentityMap(t *testing.T) {
 		if strings.Contains(w, "configmaps") {
 			t.Errorf("a write without a change: %s", w)
 		}
+	}
+	// S-521: a new manifest (a rotation of the node keys) comes into the ConfigMap within identityCheck, not only at
+	// the resync: the verifiers of the backends need the new chain for the new statements of the proxies.
+	mg.mu.Lock()
+	mg.manifests = append(slices.Clone(mg.manifests), &signv1.Signed{Body: []byte("the manifest version 2")})
+	mg.mu.Unlock()
+	chain2, _ := signed.ChainFile(mg.manifests)
+	o.mu.Lock()
+	o.dirty = false // as with ready proxies: no GetCluster each minute for them
+	o.mu.Unlock()
+	step(identityCheck)
+	if d := data(); d["chain"] != string(chain2) {
+		t.Errorf("the chain after a new manifest is not in the ConfigMap within %s", identityCheck)
 	}
 	// A waiting identity has the entry too (the sidecar is ready when it becomes active).
 	set("wiki", "waits")

@@ -67,6 +67,12 @@ second node agrees. Still, remove the node fast:
 
 Check: `magrathea admin node list` has no anomaly and no line of the removed node.
 
+After the removal, each Kubernetes Service with the identity of the caller whose proxy has a statement of the removed
+node refuses all connections for at most about 4 minutes (the counter
+`magrathea_serviceid_connections_total{result="bad-chain"}` of the sidecar). The proxy, the operator and the sidecar
+then have the new manifest (refer to [The identity of the caller](kubernetes.md#the-identity-of-the-caller)). The
+same is true after `magrathea admin node rotate-keys`.
+
 ## The loss of the quorum
 
 Signs: the alert `MagratheaNoQuorum`; changes fail ("no leader").

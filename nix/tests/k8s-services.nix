@@ -577,6 +577,8 @@ in
 
         with subtest("identity: a rotation of the node keys; the proxy renews early; the sidecar takes the new chain"):
             login(step_up=True)
+            import time
+            rotated = time.monotonic()
             show("rotate-keys", alice("admin -yes node rotate-keys server"))
             server.wait_until_succeeds("journalctl -u magrathea-server --no-pager | grep -q 'starts again with its new keys'",
                                        timeout=300)
@@ -590,6 +592,11 @@ in
             # Only a statement of the new node key verifies now: the proxy follows the manifests and renews early.
             owner.wait_until_succeeds(f"curl -sf --max-time 5 http://{gitlab_addr}:443/ | grep -q 'login.:.alice'",
                                       timeout=1200)
+            # S-521: the proxy follows the manifest and renews at once, the operator writes the chain within 2 minutes,
+            # the sidecar reads it after bad-chain. The page says at most about 4 minutes after the new keys.
+            took = time.monotonic() - rotated
+            show("the time from rotate-keys to the identity at the backend", f"{took:.0f} s")
+            assert took < 300, took
             show("the sidecar after the rotation", logs("gitlab", "magrathea-serviceid"))
             _, out = k3s.execute(KUBE + "k3s kubectl -n magrathea-system logs -l app.kubernetes.io/name=magrathea-proxy "
                                  "--tail=-1 --prefix | grep -i -E 'manifest|statement|renew'")
