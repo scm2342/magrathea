@@ -18,6 +18,11 @@ server node answers.
 - Web GUI: a list page has at most 100 rows with links to the next page; a long list gives the actions of a row on
   request; an update that has no change does not change the page; an idle page asks the server nodes at most 2 times
   in a minute, a hidden page not at all. A critical change without a second approver needs its name typed.
+- Web GUI, the review page: the button names the action ("Cancel", "Revoke", "Propose" when a second approver must
+  approve), it is red for each change of risk high or critical, and "Back" closes the review. The reviews of groups,
+  users and IdP values show the old and the new values; an offline-root command has all fields of the form. Durations
+  have one form ("2 days 3 h"), and each duration field accepts days ("30d"). The tables keep the actions column in
+  view at 1024 px and show cards on a phone; the lines of the topology drawing do not cross the group boxes.
 - TUI: the step-up for each change (the change set is signed first, nothing is sent before the step-up); a long
   action shows its progress and blocks the keys; `e` gives a list of the exit nodes, `C` asks before a disconnect;
   a mode for a small terminal and an ASCII mode (`MAGRATHEA_TUI_ASCII=1`, on for `TERM=linux`); an idle TUI asks the

@@ -201,12 +201,16 @@ The release: 0.54, together with plan 66 (question 588).
   is signed in the client library); the agent answers a disconnect only after its last report (DOCS-FLOWS-13, the
   agent part); GUI-04 (a new TLS connection for each call) and the audit list of the GUI without a limit (GUI-06)
   stay for a later round.
-- [ ] (i) A second look with the gallery of the web GUI (the skill `gui-review`) and the VM tests of the frontends.
+- [x] (i) A second look with the gallery of the web GUI (the skill `gui-review`) and the VM tests of the frontends.
   The VM tests (2026-12-25, at aefa1923): 31 tests; fixed on the way: c3d097a1 (connect waits until Nebula runs, the
   test nm-plugin), aefa1923 (governance: the exit code 4), 6628e0e5 (debug-mode: the header of the tables);
   getting-started failed once under the load of the host and passed again without a change. The gallery: 7c9dd6e8
-  (the gallery waits for the update of a page); the findings of the review wait for the decision of the owner (the
-  groups A to G).
+  (the gallery waits for the update of a page). The review: about 100 findings in the groups A to G (the owner: fix
+  all of them); merge f6c8d420 (5687d8fc, 2f19bc50: A and B; 36f86fd4 to ecaa7540: E, F and the texts of G;
+  dd6bf092, 91c51f5d: C, D and the layout of G; f441a5d8, 1054beae: each duration field accepts days; 143ad5dd,
+  16340121: the findings of the second gallery). The automatic findings of the gallery: 60 before, 2 after. Not
+  fixed: the IDs in the details of a device (R2 M8), a list of the join tokens (R2 M11: the API has no call), more
+  enums as selects (R4 M9), the lowercase enum summaries (R4 L3: the names of the CLI).
 
 Ideas, not in this plan: an update of the GUI only when the data changed (HTTP 304) and the action panels on request;
 a name lookup on the server; MCP tool subsets and progress notifications; an ASCII mode of the TUI; the Android file
