@@ -172,7 +172,9 @@ magrathea change show 42         # the operations of a revision and its undo ope
 magrathea change rollback 42     # a new change set that reverts revision 42 (with its review)
 ```
 
-A rollback is a normal change set with its own risk class. A revocation can not be rolled back.
+A rollback is a normal change set with its own risk class. A revocation can not be rolled back. A critical rollback
+asks for the revision number as the name of its object ([The review](#the-review)): `magrathea change rollback 42`
+asks for `42` after `y`.
 
 ## Audit log
 
