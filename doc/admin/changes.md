@@ -19,6 +19,10 @@ Before a change applies, each frontend shows the review: the risk class, the eff
 `user:alice gets tcp/22 on 3 hosts`), the hosts that get a new configuration or certificate, and warnings.
 
 - In a terminal, the CLI asks for a confirmation on stderr: type `y` or `yes`.
+- A change of risk critical that no second approver (four-eyes) and no step-up question at this change confirm also
+  needs the name of its object: after `y`, type the last argument of the command (for example the login of
+  `magrathea admin user remove alice`; `yes` for a command without one). The TUI asks in the same way; the web GUI
+  asks for the name of the object.
 - `-yes` skips the question; the CLI still shows the review. A script gives `-yes` before or after the subcommand
   (`magrathea admin -yes …`, `magrathea admin user remove -yes alice`, `magrathea change approve -yes <ID>`,
   `magrathea config manage -yes …`, `magrathea consent backup-key attest -yes …`).

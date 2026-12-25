@@ -485,7 +485,7 @@ func configManage(st *clientCtx, fail func(io.Writer, error) int, manage bool) f
 			for _, t := range slices.Sorted(maps.Keys(scopes)) {
 				op.Scopes = append(op.Scopes, &raftv1.ManagedScope{Type: t, ProposerIds: scopes[t]})
 			}
-			c.Confirm = reviewer(x.stdout, x.stderr, *yes || st.yes, true)
+			c.Confirm = reviewerOf(x.stdout, x.stderr, *yes || st.yes, true, func() string { return fs.Arg(0) })
 			if err := appliedTo(x.stdout)(c.Submit(ctx, admin.Op(op))); err != nil {
 				return fail(x.stderr, err)
 			}

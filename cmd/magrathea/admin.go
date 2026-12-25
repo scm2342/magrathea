@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -14,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -401,7 +403,8 @@ Change sets (magrathea change …):
 // adminCommand is `magrathea admin` and its commands (noun verb).
 func adminCommand() *command {
 	st := &clientCtx{}
-	leafYes := new(bool) // -yes after the subcommand (question 578)
+	leafYes := new(bool)  // -yes after the subcommand (question 578)
+	object := new(string) // the object of the change of the leaf (question 581)
 	cmd := &command{name: "admin", usage: adminUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
@@ -417,7 +420,7 @@ func adminCommand() *command {
 					fmt.Fprintf(x.stderr, "magrathea admin: %v\n", err)
 					return exitCode(err)
 				}
-				c.Confirm = reviewer(x.stdout, x.stderr, *yes || *leafYes, true)
+				c.Confirm = reviewerOf(x.stdout, x.stderr, *yes || *leafYes, true, func() string { return *object })
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
 				st.ctx, st.cancel = deadline(2 * time.Minute)
@@ -435,7 +438,19 @@ func adminCommand() *command {
 			}
 			parent = n
 		}
-		l := clientLeaf(words[len(words)-1], "magrathea admin", adminUsage, st, setup)
+		var l *command
+		l = clientLeaf(words[len(words)-1], "magrathea admin", adminUsage, st,
+			func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+				run := setup(fs, st, x)
+				return func() error {
+					var fixed []string
+					for _, w := range l.subs {
+						fixed = append(fixed, w.name)
+					}
+					*object = changeObject(fs.Args(), fixed)
+					return run()
+				}
+			})
 		parent.subs = append(parent.subs, l)
 		return l
 	}
@@ -2135,6 +2150,12 @@ func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 // Without a terminal and without yes, it refuses (release 0.41, question 431): a script gives -yes; yesFlag: the
 // command has -yes (the error names it).
 func reviewer(stdout, stderr io.Writer, yes, yesFlag bool) func(*apiv1.Effects) error {
+	return reviewerOf(stdout, stderr, yes, yesFlag, nil)
+}
+
+// reviewerOf is reviewer for an own change: object (if set) gives the name of the object of the change, which a
+// critical change without a second approver and without a step-up question needs typed (confirmChange).
+func reviewerOf(stdout, stderr io.Writer, yes, yesFlag bool, object func() string) func(*apiv1.Effects) error {
 	return func(e *apiv1.Effects) error {
 		for _, l := range admin.ReviewLines(e) {
 			fmt.Fprintln(stdout, l)
@@ -2152,13 +2173,55 @@ func reviewer(stdout, stderr io.Writer, yes, yesFlag bool) func(*apiv1.Effects) 
 			}
 			return errors.New("no terminal: nothing changed; run it in a terminal to confirm the change")
 		}
-		fmt.Fprint(stderr, "Apply this change? [y/N] ")
-		line, _ := askLine(f)
-		if !isYes(line) {
-			return errors.New("not confirmed; nothing changed (-yes applies without a question)")
+		name := ""
+		if object != nil {
+			name = object()
 		}
+		return confirmChange(e, f, stderr, name)
+	}
+}
+
+// confirmChange asks for the confirmation of a change by its risk (question 581, checklist rule 6 of plan 53): y,
+// and for a critical change that no second approver and no step-up question at this change confirm, also the name of
+// its object (typedName). object "": only y (the approval of a change set of another person).
+func confirmChange(e *apiv1.Effects, in io.Reader, stderr io.Writer, object string) error {
+	r := bufio.NewReader(in)
+	fmt.Fprint(stderr, "Apply this change? [y/N] ")
+	line, _ := askString(r)
+	if !isYes(line) {
+		return errors.New("not confirmed; nothing changed (-yes applies without a question)")
+	}
+	if object == "" || !typedName(e) {
 		return nil
 	}
+	fmt.Fprintf(stderr, "Type the name %s to apply this critical change (no second approver and no step-up confirm it): ",
+		object)
+	line, _ = askString(r)
+	if strings.TrimSpace(line) != object {
+		return fmt.Errorf("the name does not match %s; nothing changed", object)
+	}
+	return nil
+}
+
+// typedName reports whether a change needs the name of its object typed: critical, without a second approver
+// (four-eyes) and without a step-up question at this change (each change, a passkey).
+func typedName(e *apiv1.Effects) bool {
+	if e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_CRITICAL || e.GetSecondOwner() ||
+		e.GetRequirement().GetApprovers() > 0 {
+		return false
+	}
+	return !admin.NeedsStepUpForChange(e, true, false) && !admin.NeedsPasskey(e, true, "")
+}
+
+// changeObject is the object of an admin command for typedName: its last argument that is not a fixed word of the
+// command (on, off); without one, "yes".
+func changeObject(args, fixed []string) string {
+	for i := len(args) - 1; i >= 0; i-- {
+		if !slices.Contains(fixed, args[i]) && args[i] != "" {
+			return args[i]
+		}
+	}
+	return "yes"
 }
 
 // route runs `admin route list|put|remove` (plans/24).

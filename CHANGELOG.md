@@ -43,6 +43,8 @@ server node answers.
   value (a DNS record type is `A`, `AAAA` or `CNAME`, no longer in lower case). `propose_device_idle`,
   `propose_user_idle` and `propose_profile_idle` each have only their subject (required); `get_metrics`, `tail_logs`
   and `get_traces` have only their own fields. The new idea IDEA-0063: subsets of the MCP tools.
+- The CLI asks by risk: a critical change without a second approver and without a step-up question at this change
+  needs the name of its object typed after `y` (`-yes` still applies without a question).
 
 ## 0.53.1
 
