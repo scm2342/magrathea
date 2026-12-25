@@ -35,6 +35,9 @@ type WebGUIListener interface {
 // webGUIIdle is the idle stop of the GUI in the app (plan 46 section 3.5).
 const webGUIIdle = 15 * time.Minute
 
+// webGUIStopHint is the next step after the stop of the GUI in the app (the idle stop; GUI-10).
+const webGUIStopHint = `open it again in the app: the tab "Settings", "Open the web GUI"`
+
 // webGUI is a running GUI of the app.
 type webGUI struct {
 	s       *gui.Server
@@ -184,7 +187,8 @@ func (c *Core) OpenWebGUI(l WebGUIListener) (string, error) {
 	b.reload()
 	g := &webGUI{done: make(chan struct{})}
 	var once sync.Once
-	s, err := gui.New(b, gui.Options{InApp: true, Host: "127.0.0.1", IdleStop: webGUIIdle, Log: c.log,
+	s, err := gui.New(b, gui.Options{InApp: true, Host: "127.0.0.1", IdleStop: webGUIIdle,
+		StopHint: webGUIStopHint, Log: c.log,
 		OnLogin: func() error {
 			err := c.saveSession(cl)
 			b.saved()

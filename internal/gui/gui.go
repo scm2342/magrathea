@@ -265,7 +265,10 @@ type Options struct {
 	Timeout     time.Duration    // of each call of the backend; default 20 s
 	PageTimeout time.Duration    // of all calls of one page or one update (plan 67 R3); default 10 s
 	IdleStop    time.Duration    // the GUI stops after this time without a request; default 12 h; negative: never
-	Log         *slog.Logger
+	// StopHint is the next step after a stop, for the message of an open page (GUI-10): each host has its own step
+	// (the tray: "Open Magrathea"; the app: the item of its settings). Default: start magrathea gui again.
+	StopHint string
+	Log      *slog.Logger
 	// LoginOnly: `magrathea login -webauthn`: the start goes to the login, and Done is called after the login.
 	LoginOnly bool
 	Done      func()
@@ -363,12 +366,15 @@ func New(b Backend, o Options) (*Server, error) {
 	if o.IdleStop == 0 {
 		o.IdleStop = 12 * time.Hour
 	}
+	if o.StopHint == "" {
+		o.StopHint = "start magrathea gui again for a new link"
+	}
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	base := "/s/" + randomToken()[:22] + "/"
 	instance := randomToken()
-	p, err := parsePages(base, instance, o.InApp)
+	p, err := parsePages(base, instance, o.StopHint, o.InApp)
 	if err != nil {
 		return nil, err
 	}
@@ -669,7 +675,9 @@ func (s *Server) withCookie(next http.Handler) http.Handler {
 			ok := s.cookies[c.Value]
 			s.mu.Unlock()
 			if ok {
-				if r.URL.Path != "/alive" { // S-113: the check of a page is not a use (the idle stop)
+				// S-113: the check of a page is not a use (the idle stop); GUI-10: a check after new input on the page
+				// is a use, so that a long edit (the policy, a document) does not end in the idle stop.
+				if r.URL.Path != "/alive" || r.URL.Query().Get("input") == "1" {
 					s.lastAccess.Store(s.o.Now().UnixMilli()) // S-39: only a request with the cookie is a use
 				}
 				// The key of this start (S-110): gui.js uses an update only with the key of its page. After a stop,

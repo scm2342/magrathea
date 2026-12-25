@@ -353,6 +353,9 @@ func (t *trayApp) stopGUIOf(s *gui.Server) {
 	}
 }
 
+// trayStopHint is the next step after the stop of the web GUI of the tray (the idle stop; GUI-10).
+const trayStopHint = `open it again with "Open Magrathea" in the menu of the tray`
+
 // newGUI starts a web GUI: the page "Join a network" (joined false), or the GUI of the joined device. t.mu is held.
 func (t *trayApp) newGUI(joined bool, ob *admin.OnboardSocket) (*gui.Server, context.CancelFunc, error) {
 	var s *gui.Server
@@ -360,16 +363,17 @@ func (t *trayApp) newGUI(joined bool, ob *admin.OnboardSocket) (*gui.Server, con
 	if !joined {
 		// Plan 40 step e: the page "Join a network"; after the join this GUI stops, and the next "Open" is the GUI of
 		// the joined device.
-		s, err = gui.New(nil, gui.Options{Onboard: ob, IdleStop: 30 * time.Minute, Log: t.log, Joined: func() {
-			t.stopGUIOf(s)
-		}})
+		s, err = gui.New(nil, gui.Options{Onboard: ob, IdleStop: 30 * time.Minute, StopHint: trayStopHint, Log: t.log,
+			Joined: func() {
+				t.stopGUIOf(s)
+			}})
 	} else {
 		c, cerr := openClient(t.dir, t.socket)
 		if cerr != nil {
 			return nil, nil, cerr
 		}
 		s, err = gui.New(gui.AdminBackend(c), gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
-			Log: t.log, Desktop: t.desktop(), RulesTest: identityRulesTest})
+			StopHint: trayStopHint, Log: t.log, Desktop: t.desktop(), RulesTest: identityRulesTest})
 	}
 	if err != nil {
 		return nil, nil, err

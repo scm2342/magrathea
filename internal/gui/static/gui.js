@@ -114,25 +114,45 @@ function flashOfFirstLoad(main) {
 }
 
 // stopped tells the user that this GUI stopped (S-110): the page does not use the answers of the port again, and its
-// forms are disabled (S-113: a password does not go to another program on the port).
+// forms do not send (S-113: a password does not go to another program on the port). The fields are read-only, not
+// disabled (GUI-10): the user can still copy a long input. The next step comes from the host (data-stopped: the
+// command, the tray or the app).
 let guiStopped = false;
 function stopped(main) {
   if (guiStopped) return;
   guiStopped = true;
-  document.querySelectorAll("form input, form select, form textarea, form button").forEach((el) => { el.disabled = true; });
+  document.querySelectorAll("form input, form textarea").forEach((el) => { el.readOnly = true; });
+  document.querySelectorAll("form select, form button, form input[type=checkbox], form input[type=radio], " +
+    "form input[type=file], form input[type=submit]").forEach((el) => { el.disabled = true; });
   const p = document.createElement("p");
   p.className = "error";
   p.setAttribute("role", "alert");
-  p.textContent = "The GUI stopped. Do not use this page: start magrathea gui again for a new link.";
+  const next = document.documentElement.dataset.stopped || "start magrathea gui again for a new link";
+  p.textContent = "The GUI stopped. This page sends nothing now; copy your input if you need it, then " + next + ".";
   (main || document.body).prepend(p);
 }
 
-// alive asks the GUI of this start (S-113): a light request that does not count as a use (the idle stop). An answer
-// without the key of this page, or no answer, is a stopped GUI.
+// A stopped GUI sends no form (S-113): also not with the Enter key in a read-only field.
+document.addEventListener("submit", (e) => {
+  if (guiStopped) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
+
+// typed: new input on the page since the last check (GUI-10). The check then counts as a use, so that a long edit
+// does not end in the idle stop.
+let typed = false;
+document.addEventListener("input", () => { typed = true; }, true);
+
+// alive asks the GUI of this start (S-113): a light request that does not count as a use (the idle stop), except
+// after new input on the page (GUI-10). An answer without the key of this page, or no answer, is a stopped GUI.
 async function alive() {
   const key = document.documentElement.dataset.instance;
+  const input = typed;
+  typed = false;
   try {
-    const r = await fetch(base + "alive", {credentials: "same-origin", cache: "no-store"});
+    const r = await fetch(base + "alive" + (input ? "?input=1" : ""), {credentials: "same-origin", cache: "no-store"});
     return !!key && r.headers.get("X-Magrathea-Instance") === key;
   } catch (e) {
     return false;

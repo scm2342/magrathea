@@ -68,3 +68,34 @@ func TestReviewCancelAndExpiry(t *testing.T) {
 		t.Fatalf("expired review (GET): %s", w.Header().Get("Location"))
 	}
 }
+
+// GUI-10 (plan 67 B12): the message after the stop names the step of the host (the tray, the app), and a check of a
+// page with new input counts as a use, so that a long edit does not end in the idle stop.
+func TestStopHintOfHost(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	if b := e.req("GET", "/device", nil, nil).Body.String(); !strings.Contains(b, `data-stopped="start magrathea gui again for a new link"`) {
+		t.Errorf("the default text of the stop is not on the page")
+	}
+	e = newEnvWith(t, func(o *Options) { o.StopHint = `open the GUI again with "Open Magrathea" in the tray` })
+	e.login()
+	if b := e.req("GET", "/device", nil, nil).Body.String(); !strings.Contains(b,
+		`data-stopped="open the GUI again with &#34;Open Magrathea&#34; in the tray"`) {
+		t.Errorf("the text of the host is not on the page")
+	}
+}
+
+func TestAliveWithInputIsAUse(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	before := e.s.lastAccess.Load()
+	e.now = e.now.Add(time.Hour)
+	e.req("GET", "/alive", nil, nil)
+	if e.s.lastAccess.Load() != before {
+		t.Fatal("the check of a page without input counts as a use")
+	}
+	e.req("GET", "/alive?input=1", nil, nil)
+	if e.s.lastAccess.Load() != e.now.UnixMilli() {
+		t.Error("the check of a page with new input does not count as a use")
+	}
+}

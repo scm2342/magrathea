@@ -170,8 +170,9 @@ fingerprint character by character.
   - No upload: a file field (for example the CA certificate of an announcement on the page Documents) does nothing.
     Add the file in the web GUI on a computer, or with `magrathea admin document put -attach`
     ([Documents](../admin/consent.md#a-ca-certificate-for-the-web-sites)).
-  - The web GUI stops after 5 minutes in the background, after 15 minutes without use, at the close of the screen, at
-    the logout and at "Forget network". The screen then shows "The web GUI stopped" and "Open again".
+  - The web GUI stops after 5 minutes in the background, after 15 minutes without use (text that you type into a field
+    counts as a use), at the close of the screen, at the logout and at "Forget network". The screen then
+    shows "The web GUI stopped" and "Open again".
   - The screen is not in screenshots, in screen recordings or in the image of the recent apps (`FLAG_SECURE`).
   - Other apps on the phone can not use it: the link (with its single-use secret) does not leave the app, and the
     screen sends requests only to the web GUI of this start.

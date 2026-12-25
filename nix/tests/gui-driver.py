@@ -424,8 +424,10 @@ try:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     WebDriverWait(d, 30).until(lambda drv: "The GUI stopped" in drv.find_element(By.TAG_NAME, "body").text)
     assert not d.find_elements(By.ID, "foreign"), d.find_element(By.TAG_NAME, "body").text
-    # S-113: the forms of the page are disabled (a password does not go to the other program).
-    enabled = [el for el in d.find_elements(By.CSS_SELECTOR, "form button, form input") if el.is_enabled()]
+    # S-113: the forms of the page do not send (a password does not go to the other program): the buttons are
+    # disabled; the fields are read-only (GUI-10: the user can copy the input) or disabled.
+    enabled = [el for el in d.find_elements(By.CSS_SELECTOR, "form button, form input")
+               if el.is_enabled() and el.get_attribute("readonly") is None]
     assert not enabled, [el.get_attribute("outerHTML") for el in enabled]
     time.sleep(12)  # two more intervals of the updates: they stopped
     assert not d.find_elements(By.ID, "foreign"), d.find_element(By.TAG_NAME, "body").text

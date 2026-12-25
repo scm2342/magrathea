@@ -448,14 +448,16 @@ root key, `root set` and `monitor serve`.
 - The GUI refuses requests for other host names and form posts from other pages. It does not permit frames or
   scripts of other origins.
 - `-no-browser` only prints the link. The GUI stops after 12 hours without a request (`-idle-stop`), or with
-  `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
+  `ctrl+c`. Text that you type into a field of an open page counts as a use, also before you send the form. A new
+  browser session needs a new start of `magrathea gui`.
 - The GUI uses a port only when it can bind it on 127.0.0.1 and on ::1 (on a host without the IPv6 loopback, only
   127.0.0.1). Thus a program of another user on ::1 can not get the link.
 - The open pages of a stopped GUI do not use the answers of another program on the port. While it is visible, each
   page checks the GUI each 5 seconds and before each form post. The key of this check is only in the answers to the
-  browser with the cookie of the GUI. After a stop, the page shows "The GUI stopped" and disables its forms. Do not
-  use such a page: start `magrathea gui` again. A click on a link of a stopped page can still open a page of the
-  other program.
+  browser with the cookie of the GUI. After a stop, the page shows "The GUI stopped" and its forms send nothing: the
+  buttons are disabled, and the fields are read-only, so that you can copy a long input. Then start `magrathea gui`
+  again (the message of the tray and of the Android app names their step). A click on a link of a stopped page can
+  still open a page of the other program.
 
 Tested: the unit tests of the GUI, and the VM test `gui` with headless Chromium. The VM test covers the start with
 the link, the login, "add device", the updates, the badge, the dashboard as the start page, and the navigation in a
@@ -554,8 +556,9 @@ computer" and "Quit the tray".
   switch the agent off. With the choice "The network menu" on the page "Desktop", a disconnect in the network menu
   disconnects the device (the default) or only stops the entry. The preference is `nm_disconnect` in `tray.json`.
 - **The window.** When you open the window, the tray runs the web GUI in its own process, with the protections of
-  `magrathea gui`. The tray stops the GUI after 30 minutes without use. Each "Open" makes a new single-use link,
-  through a file of mode 0600.
+  `magrathea gui`. The tray stops the GUI after 30 minutes without use (text that you type into a field counts as a
+  use). After the stop, open it again with "Open Magrathea". Each "Open" makes a new single-use link, through a file
+  of mode 0600.
   - `-browser auto` (the default) uses a browser in the app mode (a window without tabs) when one is installed:
     Chromium, Chrome, Brave or Edge. Else it uses the default browser.
   - `-browser app` always uses the app mode, and fails when none of these browsers is installed.

@@ -82,10 +82,11 @@ func stateClass(state string) string {
 }
 
 // parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40); {{instance}} is the key
-// of this start of the server (S-110).
-func parsePages(base, instance string, inApp bool) (*pageSet, error) {
+// of this start of the server (S-110); {{stopHint}} is the next step after a stop of the GUI (GUI-10).
+func parsePages(base, instance, stopHint string, inApp bool) (*pageSet, error) {
 	fm := template.FuncMap{"base": func() string { return strings.TrimSuffix(base, "/") },
 		"instance":     func() string { return instance },
+		"stopHint":     func() string { return stopHint },
 		"inapp":        func() bool { return inApp }, // plan 46: no passkeys and no OIDC login in the app
 		"maxLiveHosts": func() int { return topology.MaxLiveHosts },
 		"modes":        func() []string { return []string{"off", "optional", "default-on", "required"} },

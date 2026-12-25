@@ -83,7 +83,7 @@ func webauthnLogin(c *admin.Client, noBrowser bool, stdout, stderr io.Writer) in
 	ctx, stop := context.WithTimeout(ctx, 5*time.Minute)
 	defer stop()
 	s, err := gui.New(gui.AdminBackend(c), gui.Options{OnLogin: func() error { return saveSession(c) }, LoginOnly: true,
-		Done: stop, IdleStop: -1})
+		Done: stop, IdleStop: -1, StopHint: "run magrathea login -webauthn again"})
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
 		return 1
