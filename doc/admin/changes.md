@@ -26,12 +26,15 @@ Before a change applies, each frontend shows the review: the risk class, the eff
 - `magrathea change rebase` and `magrathea config propose` only make a proposal: they show the review and do not ask.
   The approval asks.
 
-The exit codes of a CLI command that makes a change set:
+The exit codes of a CLI command that makes a change set (all exit codes: [Frontends](../frontends.md#exit-codes)):
 
 - 0: it applied. This includes a change set whose cluster manifest waits for the signatures of the voter nodes (they
-  sign it automatically). `change rebase` and `config propose` end with 0 when they made the proposal.
+  sign it automatically). `change rebase` ends with 0 when it made the proposal.
 - 3: it became a proposal that waits for approvals (refer to "Four-eyes" below), also a proposal that waits for the
-  passkey of its author in the web GUI.
+  passkey of its author in the web GUI, and `config propose`.
+- 4: refused: a missing right, or a guard (only break-glass applies the change set). `change approve` also ends with
+  4 when its change set does not apply because of a guard.
+- 5: no server node answered.
 - 1: an error.
 - 2: a wrong use of the command.
 

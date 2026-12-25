@@ -114,7 +114,7 @@ func gatewayReleaseMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := gateway.Release(ctx, gateway.Host{}, filepath.Join(*dir, gateway.MarkerFile),
 			filepath.Join(*dir, gateway.StatusFile)); err != nil {
 			fmt.Fprintln(x.stderr, "magrathea gateway release:", err, "(root is necessary)")
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintln(x.stdout, "Released: no table, no rules of a full tunnel and no forwarding of Magrathea on this host.")
 		return 0
@@ -154,12 +154,12 @@ func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
 		b, err := os.ReadFile(routingFile(*agentDir, set, defaultServerDir))
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea gateway rules: %v (this host is not a gateway or an exit node, or try sudo)\n", err)
-			return 1
+			return exitCode(err)
 		}
 		f, err := gateway.Parse(b)
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea gateway rules:", err)
-			return 1
+			return exitCode(err)
 		}
 		if len(f.Routes) == 0 && !f.Exit && (f.FullTunnel == nil || !f.FullTunnel.KillSwitch) {
 			fmt.Fprintln(x.stderr, "magrathea gateway rules: this host is not a gateway or an exit node, and has no kill "+
@@ -170,20 +170,20 @@ func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if *natIf == "" {
 				if *natIf, err = natInterface(); err != nil {
 					fmt.Fprintln(x.stderr, "magrathea gateway rules:", err)
-					return 1
+					return exitCode(err)
 				}
 			}
 			var local []string
 			if f.Exit {
 				if local, err = interfaceNetworks(f.Overlay); err != nil {
 					fmt.Fprintln(x.stderr, "magrathea gateway rules: the networks of the interfaces:", err)
-					return 1
+					return exitCode(err)
 				}
 			}
 			s, err := f.PF(*mode, *natIf, local)
 			if err != nil {
 				fmt.Fprintln(x.stderr, "magrathea gateway rules:", err)
-				return 1
+				return exitCode(err)
 			}
 			fmt.Fprint(x.stdout, s)
 			return 0
@@ -193,7 +193,7 @@ func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
 		s, err := gateway.Rules(ctx, f, *mode)
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea gateway rules:", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprint(x.stdout, s)
 		return 0
@@ -230,7 +230,7 @@ func gatewayCheckMain(fs *flag.FlagSet, x cmdIO) func() int {
 		drops, err := gateway.Check(ctx)
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea gateway check: the ruleset: %v (run it as root)\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if len(drops) == 0 {
 			fmt.Fprintln(x.stdout, "No chain of another table drops on the hook forward.")

@@ -62,7 +62,7 @@ func servicesSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 		exe, err := os.Executable()
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services supervise:", err)
-			return 1
+			return exitCode(err)
 		}
 		// R-06 of plan 61: the keys of the services are encrypted with services-key; without the credentials of a
 		// unit, plain files.
@@ -70,7 +70,7 @@ func servicesSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if cred := os.Getenv("CREDENTIALS_DIRECTORY"); cred != "" {
 			if wrap, err = os.ReadFile(filepath.Join(cred, devservice.CredServicesKey)); err != nil {
 				fmt.Fprintln(x.stderr, "magrathea services supervise: the credential:", err)
-				return 1
+				return exitCode(err)
 			}
 		}
 		var args []string
@@ -85,7 +85,7 @@ func servicesSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 			Log: nebularun.NewLogger(x.stdout)})
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services supervise:", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}
@@ -108,7 +108,7 @@ func servicesRunMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return runner.ExitRestart
 		case err != nil:
 			fmt.Fprintln(x.stderr, "magrathea services run:", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}
@@ -151,7 +151,7 @@ func servicesListMain(fs *flag.FlagSet, x cmdIO) func() int {
 		resp, err := s.Local().ListServices(ctx, connect.NewRequest(&localv1.ListServicesRequest{}))
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services list:", err)
-			return 1
+			return exitCode(err)
 		}
 		printPublished(x, resp.Msg)
 		if len(resp.Msg.GetServices()) == 0 {
@@ -210,7 +210,7 @@ func servicesBackendMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if _, err := s.Local().SetServiceBackend(ctx, connect.NewRequest(&localv1.SetServiceBackendRequest{
 			Name: fs.Arg(0), Port: uint32(p), Backend: backend})); err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services backend:", err)
-			return 1
+			return exitCode(err)
 		}
 		if backend == "" {
 			fmt.Fprintf(x.stdout, "Port %d of %s has no backend: the proxy does not open it.\n", p, fs.Arg(0))
@@ -283,7 +283,7 @@ func servicesPublishMain(fs *flag.FlagSet, x cmdIO) func() int {
 			LifetimeMs: lifetime.Milliseconds()}))
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services publish:", err)
-			return 1
+			return exitCode(err)
 		}
 		if resp.Msg.GetState() == "pending" {
 			fmt.Fprintf(x.stdout, "The service %s (%s) waits for an approver of the network. Its name and its "+
@@ -313,7 +313,7 @@ func servicesRemoveMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if _, err := s.Local().RemoveService(ctx, connect.NewRequest(&localv1.RemoveServiceRequest{
 			Name: fs.Arg(0)})); err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services remove:", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintf(x.stdout, "The service %s is removed.\n", fs.Arg(0))
 		return 0
@@ -386,7 +386,7 @@ func servicesStopMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if _, err := s.Local().StopService(ctx, connect.NewRequest(&localv1.StopServiceRequest{
 			Name: fs.Arg(0)})); err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services stop:", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintf(x.stdout, "The service %s is stopped. magrathea services start %s starts it again.\n", fs.Arg(0),
 			fs.Arg(0))
@@ -422,7 +422,7 @@ func servicesStartMain(fs *flag.FlagSet, x cmdIO) func() int {
 			LifetimeMs: lifetime.Milliseconds()}))
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services start:", err)
-			return 1
+			return exitCode(err)
 		}
 		if resp.Msg.GetState() == "pending" {
 			fmt.Fprintf(x.stdout, "The service %s waits for an approver of the network.\n", fs.Arg(0))
@@ -465,7 +465,7 @@ func servicesAllowMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if _, err := s.Local().SetServiceAllow(ctx, connect.NewRequest(req)); err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services allow:", err)
-			return 1
+			return exitCode(err)
 		}
 		if req.GetClear() {
 			fmt.Fprintln(x.stdout, "The pre-approval is removed: publish and start ask for the password again.")

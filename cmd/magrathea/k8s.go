@@ -39,23 +39,23 @@ func k8sOperatorMain(fs *flag.FlagSet, x cmdIO) func() int {
 		cfg, err := k8soperator.LoadConfig(*config)
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea k8s operator: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		api, err := k8sapi.InCluster()
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea k8s operator: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		op, err := k8soperator.New(cfg, api, nil, log.With("component", "k8s-operator"))
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea k8s operator: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if err := op.Run(ctx); err != nil && ctx.Err() == nil {
 			fmt.Fprintf(x.stderr, "magrathea k8s operator: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}
@@ -78,27 +78,27 @@ func k8sProxyMain(fs *flag.FlagSet, x cmdIO) func() int {
 		cfg, err := k8sproxy.LoadConfig(*config)
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea k8s proxy: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		var store k8sproxy.KeyStore
 		if cfg.Keys == "secret" {
 			api, err := k8sapi.InCluster()
 			if err != nil {
 				fmt.Fprintf(x.stderr, "magrathea k8s proxy: keys secret: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			store = &k8sproxy.SecretStore{API: api, Namespace: api.Namespace, Name: cfg.Secret}
 		}
 		p, err := k8sproxy.New(cfg, store, Version, log.With("component", "k8s-proxy"))
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea k8s proxy: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if err := p.Run(ctx); err != nil && ctx.Err() == nil {
 			fmt.Fprintf(x.stderr, "magrathea k8s proxy: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}

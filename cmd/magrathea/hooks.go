@@ -46,12 +46,12 @@ func hooksMain(fs *flag.FlagSet, x cmdIO) func() int {
 			w, err := dial(ctx)
 			if err != nil {
 				fmt.Fprintln(x.stderr, "magrathea hooks:", err)
-				return 1
+				return exitCode(err)
 			}
 			ev, err := s.Current(ctx, w)
 			if err != nil {
 				fmt.Fprintln(x.stderr, "magrathea hooks:", err)
-				return 1
+				return exitCode(err)
 			}
 			if *print {
 				ev.Event = hooks.EventStart

@@ -28,11 +28,11 @@ func switchMain(on bool) func(fs *flag.FlagSet, x cmdIO) func() int {
 			s, err := devclient.DialSocket(ctx, *socket)
 			if err != nil {
 				fmt.Fprintf(x.stderr, "magrathea %s: %v\n", name, socketErr(*socket, err))
-				return 1
+				return exitCode(err)
 			}
 			if err := s.SetConnected(ctx, on); err != nil {
 				fmt.Fprintf(x.stderr, "magrathea %s: %s\n", name, errtext.Text(err, errtext.CLI))
-				return 1
+				return exitCode(err)
 			}
 			if on {
 				fmt.Fprintln(x.stdout, "Connected: the agent renews and gets the configuration, then Nebula starts.")

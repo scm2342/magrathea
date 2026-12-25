@@ -70,7 +70,7 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(x.stderr, "magrathea consent: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if fs.NArg() == 0 {
 			fmt.Fprint(x.stderr, consentUsage)
@@ -577,7 +577,7 @@ func adminConsentExport(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) int {
 	fail := func(err error) int {
 		fmt.Fprintf(x.stderr, "magrathea consent: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	if sub != "show" && sub != "accept" && sub != "withdraw" {
 		fmt.Fprint(x.stderr, consentUsage)

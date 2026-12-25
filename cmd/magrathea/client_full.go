@@ -32,7 +32,7 @@ func (st *clientCtx) done() {
 }
 
 // clientLeaf is a subcommand that uses the client of st. errUsage prints the lines of the command in usage (exit
-// code 2), another error is printed with the prefix (exit code 1).
+// code 2), another error is printed with the prefix (exitCode).
 func clientLeaf(name, prefix, usage string, st *clientCtx,
 	setup func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error) *command {
 	var c *command
@@ -49,19 +49,16 @@ func clientLeaf(name, prefix, usage string, st *clientCtx,
 			if errors.Is(err, errUsage) {
 				return usageCode // the lines of this command in usage (printUsage)
 			}
-			proposed := takeProposed(x.stdout)
+			result := takeResult(x.stdout)
 			if err != nil {
 				if errors.Is(err, context.DeadlineExceeded) {
 					fmt.Fprintf(x.stderr, "%s: %s\n", prefix, deadlineText(err)) // plan 67 B2: the next step
-					return 1
+					return exitCode(err)
 				}
 				fmt.Fprintf(x.stderr, "%s: %s\n", prefix, cliText(err)) // plan 67 B8: the next step
-				return 1
+				return exitCode(err)
 			}
-			if proposed {
-				return proposedCode // question 431: the change set waits for approvals
-			}
-			return 0
+			return result // question 431: codeWaits when the change set waits for approvals
 		}
 	})
 	c.usage = usage

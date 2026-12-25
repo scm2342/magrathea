@@ -197,7 +197,7 @@ in
             assert rc == 2 and "wiki" in out, f"rc={rc}: {out}"
             rc, out = ci_run("config propose network.yaml")
             show("propose on ci", out)
-            assert rc == 0, out
+            assert rc == 3, out
             chg_ci = proposed_id(out)
             assert "wiki" not in records()
             # ci can not approve, and has no other function than the config commands.
@@ -239,14 +239,16 @@ in
             show("managed", out)
             assert "dns: managed by a file" in out and "policy: managed by a file" in out, out
             step_up(laptop, "alice")
-            out = alice_proposes("admin -yes dns record add -name direct -type A -value 10.87.0.11")
+            # Plan 67 B24 (question 577): a change set that only break-glass applies (a guard) ends with 4.
+            rc, out = laptop.execute(as_user("alice", "magrathea admin -yes dns record add -name direct -type A -value 10.87.0.11"))
+            assert rc == 4, f"exit code {rc}, not 4 (the guard): {out}"
             show("a direct change in a managed scope", out)
             assert "managed by a file" in out, out
             chg_direct = proposed_id(out)
             step_up(desktop, "bob")
             rc, out = desktop.execute(as_user("bob", f"magrathea change -yes approve {chg_direct}") + " 2>&1")
             show("Bob approves the direct change", out)
-            assert "does not apply" in out and "Only break-glass" in out, out
+            assert rc == 4 and "does not apply" in out and "Only break-glass" in out, (rc, out)
             assert "direct" not in records()
 
         with subtest("break-glass with the root key applies the direct change, with an alert"):
@@ -264,7 +266,7 @@ in
             ci.succeed("cd /repo && git commit -qam 'no records'")
             rc, out = ci_run("config propose network.yaml")
             show("propose the deletion", out)
-            assert rc == 0, out
+            assert rc == 3, out
             chg_del = proposed_id(out)
             review = alice(f"change show {chg_del}")
             show("the review of the deletion", review)
@@ -279,11 +281,11 @@ in
             ci.succeed("cd /repo && sed -i '/^dns:/,$d' network.yaml && printf 'dns:\\n  records:\\n"
                        "    - {name: one, type: A, value: 10.87.0.21, ttl: 300}\\n' >> network.yaml")
             rc, out = ci_run("config propose -commit one network.yaml")
-            assert rc == 0, out
+            assert rc == 3, out
             chg_one = proposed_id(out)
             ci.succeed("cd /repo && sed -i 's/name: one, type: A, value: 10.87.0.21/name: two, type: A, value: 10.87.0.22/' network.yaml")
             rc, out = ci_run("config propose -commit two network.yaml")
-            assert rc == 0, out
+            assert rc == 3, out
             chg_two = proposed_id(out)
             assert "Applied: revision" in approve(laptop, "alice", chg_one)
             rc, out = laptop.execute(f"echo {fresh_code(laptop, 'alice')} | " +
@@ -294,7 +296,7 @@ in
             show("proposals", out)
             rc, out = ci_run("config propose -replace network.yaml")
             show("ci proposes again", out)
-            assert rc == 0, out
+            assert rc == 3, out
             chg_again = proposed_id(out)
             assert "Applied: revision" in approve(laptop, "alice", chg_again)
             assert records() == {"two"}, records()
@@ -302,7 +304,7 @@ in
         with subtest("revoke: ci is refused, its open proposal ends"):
             ci.succeed("cd /repo && sed -i 's/name: two, type: A, value: 10.87.0.22/name: three, type: A, value: 10.87.0.23/' network.yaml")
             rc, out = ci_run("config propose network.yaml")
-            assert rc == 0, out
+            assert rc == 3, out
             chg_open = proposed_id(out)
             step_up(laptop, "alice")
             out = alice("admin -yes proposer revoke ci")

@@ -21,7 +21,7 @@ func serverService(x cmdIO, metrics, firewall string, forwardOther bool) int {
 	p := bsdServerPaths
 	fail := func(err error) int {
 		fmt.Fprintf(x.stderr, "magrathea service: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	self, err := os.Executable()
 	if err != nil {

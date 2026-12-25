@@ -138,7 +138,7 @@ func guidedJoin(in *bufio.Reader, stdout, stderr io.Writer, dir, socket, group, 
 	if _, err := onboard.Run(ctx, ui, a.OnboardEnv(runtime.GOOS, agent.ReadJoinFile, nil),
 		onboard.Options{Name: name, Browser: browser, Fingerprint: want}); err != nil {
 		fmt.Fprintf(stderr, "magrathea join: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	return 0
 }
@@ -184,7 +184,7 @@ func socketJoin(ctx context.Context, path string, in *bufio.Reader, stdout, stde
 	session, err := s.Start(ctx, o.startRequest())
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea join: %v\n", err)
-		return 1, true
+		return exitCode(err), true
 	}
 	ui := &termUI{in: in, out: stdout, browser: o.Browser}
 	fail := func(err error) (int, bool) {
@@ -192,7 +192,7 @@ func socketJoin(ctx context.Context, path string, in *bufio.Reader, stdout, stde
 		defer ccancel()
 		_ = s.Cancel(cctx, session)
 		fmt.Fprintf(stderr, "magrathea join: %v\n", err)
-		return 1, true
+		return exitCode(err), true
 	}
 	var after uint64
 	for {

@@ -43,7 +43,7 @@ func changeCommand() *command {
 	st := &clientCtx{}
 	fail := func(stderr io.Writer, err error) int {
 		fmt.Fprintf(stderr, "magrathea change: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	usage := func(stderr io.Writer) int { fmt.Fprint(stderr, changeUsage); return 2 }
 	return &command{name: "change", usage: changeUsage, after: st.done,
@@ -227,7 +227,7 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 				if g, err := c.ChangeSet(ctx, id); err == nil && admin.GuardOf(g.GetEffects()) != "" {
 					fmt.Fprintf(stdout, "Approved, but it does not apply: %s. Only break-glass applies it: magrathea change "+
 						"approve -root-key <file> %s\n", textsafe.Clean(admin.GuardOf(g.GetEffects())), id)
-					break
+					return codeRefused // plan 67 B24: the guard refuses it
 				}
 				fmt.Fprintln(stdout, "Approved. The change set still waits for the approval of a second owner or admin.")
 			}
@@ -257,7 +257,7 @@ func changeShow(st *clientCtx, verb string, failTo func(io.Writer, error) int, u
 				var pe *admin.ProposedError
 				if errors.As(err, &pe) {
 					fmt.Fprintf(stdout, "Proposed: change set %s (it needs the approval of %s)\n", pe.ID, pe.Needs())
-					return proposedCode
+					return codeWaits
 				}
 				if err != nil {
 					return fail(err)

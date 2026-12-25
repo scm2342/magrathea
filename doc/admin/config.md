@@ -109,8 +109,9 @@ magrathea config propose -secret idp/corp/web=web.secret home.yaml   # a new cli
   gives the same change set again (for example after a timeout).
 - `-replace` first withdraws your older open proposals of documents. The audit log has the event
   `change_set.rejected` for each of them, with the ID of the new proposal (`replaced_by`).
-- `-wait` waits for the result, at most for the duration. The exit codes: 0 applied, 3 rejected or expired, 4 in
-  conflict (another change came first: plan and propose again), 5 the time ended.
+- Without `-wait`, the exit code is 3 when the proposal waits for approvals, and 0 when it applied.
+- `-wait` waits for the result, at most for the duration. The exit codes: 0 applied, 3 the time ended and the
+  proposal still waits, 4 rejected, 1 expired or in conflict (another change came first: plan and propose again).
 - `-secret <reference>=<file>` gives a new client secret of an identity provider. The command seals it on your machine
   with the credential key of the network. The secret is never in the document or in the plan. A document with a
   reference to a secret that the network does not have needs `-secret`.

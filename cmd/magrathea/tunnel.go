@@ -54,12 +54,12 @@ func tunnelMain(fs *flag.FlagSet, x cmdIO) func() int {
 		s, err := devclient.DialSocket(ctx, *socket)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea tunnel: %v\n", socketErr(*socket, err))
-			return 1
+			return exitCode(err)
 		}
 		closed, err := s.CloseTunnel(ctx, peer, *all)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea tunnel close: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if len(closed) == 0 {
 			fmt.Fprintln(stdout, "No tunnel to close (the tunnels to the server nodes stay).")

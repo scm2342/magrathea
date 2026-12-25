@@ -71,7 +71,7 @@ func reportsMain(fs *flag.FlagSet, x cmdIO) func() int {
 func reportsOwn(x cmdIO, dir, socket, sub string) int {
 	fail := func(err error) int {
 		fmt.Fprintf(x.stderr, "magrathea reports: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	c, err := openClient(dir, socket)
 	if err != nil {
@@ -158,7 +158,7 @@ func reportsGrant(x cmdIO, socket string, args []string) int {
 	}
 	fail := func(err error) int {
 		fmt.Fprintf(x.stderr, "magrathea reports: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()
@@ -277,7 +277,7 @@ func reportsService(x cmdIO, socket string, args []string) int {
 	}
 	fail := func(err error) int {
 		fmt.Fprintf(x.stderr, "magrathea reports service: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()

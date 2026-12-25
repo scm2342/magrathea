@@ -62,7 +62,7 @@ func wireguardCommand() *command {
 				c, err := openClient(*dir, *socket)
 				if err != nil {
 					fmt.Fprintf(x.stderr, "magrathea wireguard: %v\n", err)
-					return 1
+					return exitCode(err)
 				}
 				st.c = c
 				st.ctx, st.cancel = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -38,7 +38,7 @@ func guiMain(fs *flag.FlagSet, x cmdIO) func() int {
 		c, err := openClient(*dir, *socket)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		stop := *idle
 		if stop == 0 {
@@ -50,12 +50,12 @@ func guiMain(fs *flag.FlagSet, x cmdIO) func() int {
 		})
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		ls, err := s.Listen()
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		u := s.URL()
 		fmt.Fprintf(stdout, "Magrathea GUI: %s\nThe link is valid once and for 60 seconds. Stop the GUI with ctrl+c.\n", u)
@@ -68,7 +68,7 @@ func guiMain(fs *flag.FlagSet, x cmdIO) func() int {
 		defer cancel()
 		if err := s.Serve(ctx, ls); err != nil {
 			fmt.Fprintf(stderr, "magrathea gui: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}
@@ -86,12 +86,12 @@ func webauthnLogin(c *admin.Client, noBrowser bool, stdout, stderr io.Writer) in
 		Done: stop, IdleStop: -1, StopHint: "run magrathea login -webauthn again"})
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	ls, err := s.Listen()
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	u := s.URL()
 	fmt.Fprintf(stdout, "Log in with a passkey in the browser: %s\nThe link is valid once and for 60 seconds.\n", u)
@@ -102,7 +102,7 @@ func webauthnLogin(c *admin.Client, noBrowser bool, stdout, stderr io.Writer) in
 	}
 	if err := s.Serve(ctx, ls); err != nil {
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	if c.Session == nil {
 		fmt.Fprintln(stderr, "magrathea login: no login (5 minutes, or stopped)")

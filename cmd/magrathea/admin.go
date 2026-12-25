@@ -414,7 +414,7 @@ func adminCommand() *command {
 				c, err := openClient(*dir, *socket)
 				if err != nil {
 					fmt.Fprintf(x.stderr, "magrathea admin: %v\n", err)
-					return 1
+					return exitCode(err)
 				}
 				c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
 				c.ChangeStepUp = changeStepUp(x.stdout)
@@ -648,19 +648,20 @@ func noVerb(f func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error) func(
 	return func(string, string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error { return f }
 }
 
-// proposedCode is the exit code of a command whose change set waits for approvals: not applied yet (release 0.41,
-// question 431). 1 is an error, 2 the usage.
-const proposedCode = 3
-
-// proposedOut are the stdout writers of the commands that proposed a change set (appliedTo marks them; clientLeaf
-// takes the mark for the exit code). The command goes on after the proposal: a secret that it shows only once still
-// comes.
+// proposedOut are the stdout writers of the commands that proposed a change set, with the exit code (appliedTo marks
+// them; clientLeaf takes the mark for the exit code): codeWaits for a proposal that waits for approvals (question
+// 431), codeRefused for a proposal that only break-glass applies (a guard). The command goes on after the proposal: a
+// secret that it shows only once still comes.
 var proposedOut sync.Map
 
-// takeProposed reports whether a change set of the command with this stdout became a proposal, and removes the mark.
-func takeProposed(stdout io.Writer) bool {
-	_, ok := proposedOut.LoadAndDelete(stdout)
-	return ok
+// takeResult is the exit code of the mark of the command with this stdout (codeOK without a mark), and removes the
+// mark.
+func takeResult(stdout io.Writer) int {
+	v, ok := proposedOut.LoadAndDelete(stdout)
+	if !ok {
+		return codeOK
+	}
+	return v.(int)
 }
 
 // appliedTo reports the result of a change set: applied, proposed (four-eyes) or waiting for the signatures.
@@ -668,8 +669,9 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 	return func(rev uint64, err error) error {
 		var pe *admin.ProposedError
 		if errors.As(err, &pe) {
-			proposedOut.Store(stdout, true)
-			if pe.Guard != "" { // S-228: more approvals do not apply it
+			proposedOut.Store(stdout, codeWaits)
+			if pe.Guard != "" { // S-228: more approvals do not apply it; plan 67 B24: refused (the exit code 4)
+				proposedOut.Store(stdout, codeRefused)
 				fmt.Fprintf(stdout, "Proposed: change set %s. It does not apply: %s. Only break-glass applies it: "+
 					"magrathea change approve -root-key <file> %s\n", pe.ID, textsafe.Clean(pe.Guard), pe.ID)
 				return nil
@@ -680,7 +682,7 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 		}
 		var pk *admin.PasskeyProposedError
 		if errors.As(err, &pk) { // S-252: it waits as a proposal for the approval of the author in the web GUI
-			proposedOut.Store(stdout, true)
+			proposedOut.Store(stdout, codeWaits)
 			fmt.Fprintf(stdout, "Proposed: %s\n", textsafe.Clean(pk.Error()))
 			return nil
 		}

@@ -175,7 +175,7 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "up")
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea up: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		u, err := lookupUpUser()
 		if err != nil {
@@ -508,7 +508,7 @@ func downMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea down: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if fs.NArg() != 0 {
 			fmt.Fprintln(stderr, "usage: magrathea down [-purge [-yes]]")

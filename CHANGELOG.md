@@ -27,6 +27,11 @@ server node answers.
   works for each revision of the page; the header links to the missing credentials.
 - The tray says "Disconnected (by <user>)" when another user disconnected the device; Windows shows each
   notification. The TUI tab Features shows the approval requirements.
+- **Changed exit codes (scripts):** one table for all commands (`doc/frontends.md`): 0 done, 1 an error, 2 a wrong
+  use, 3 a proposal that waits, 4 refused (a missing right, no login or step-up, a guard), 5 no server node
+  reachable. `config propose` without `-wait` ends with 3 when the proposal waits. `config propose -wait`: 3 the time
+  ended (was 5), 4 rejected, 1 expired or in conflict (were 3 and 4). A change set that only break-glass applies (a
+  guard) ends with 4 (was 3), also `change approve` of such a change set (was 0).
 
 ## 0.53.1
 

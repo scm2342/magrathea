@@ -83,7 +83,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea install: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if os.Geteuid() != 0 {
 			return fail(errors.New("root is necessary: sudo magrathea install"))
@@ -172,7 +172,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if os.Geteuid() != 0 {
 			return fail(errors.New("root is necessary: sudo magrathea uninstall"))

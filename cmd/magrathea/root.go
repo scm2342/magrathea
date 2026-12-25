@@ -48,7 +48,7 @@ func rootInit(fs *flag.FlagSet, x cmdIO) func() int {
 		priv, err := makeRootKey(*out, *passFile, x.stdin, x.stderr)
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea root init: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintf(x.stdout, "Offline root key: %s. Keep it on this machine or offline (for example on a USB drive in "+
 			"a safe), never on a server node.\nPublic key (for magrathea server init -root-pub):\n%s\n", *out,
@@ -72,7 +72,7 @@ func rootPub(fs *flag.FlagSet, x cmdIO) func() int {
 		priv, err := loadRootKey(*file, *passFile, x.stderr)
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea root pub: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintln(x.stdout, rootsign.PublicKeyText(priv.Public().(ed25519.PublicKey)))
 		return 0
@@ -87,7 +87,7 @@ func rootSign(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(x.stderr, "magrathea root sign: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if fs.NArg() != 1 {
 			fmt.Fprint(x.stderr, rootUsage)

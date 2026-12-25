@@ -27,7 +27,7 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(x.stderr, "magrathea forget: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if fs.NArg() != 0 {
 			fmt.Fprintln(x.stderr, "usage: magrathea forget [-network <name>] [-local] [-socket <agent socket>]")

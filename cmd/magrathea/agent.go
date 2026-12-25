@@ -115,7 +115,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			b, err := io.ReadAll(io.LimitReader(os.NewFile(uintptr(*joinFD), "join file"), 64<<10))
 			if err != nil {
 				fmt.Fprintf(stderr, "magrathea join: the join file (descriptor %d): %v\n", *joinFD, err)
-				return 1
+				return exitCode(err)
 			}
 			fdText = strings.TrimSpace(string(b))
 		}
@@ -128,7 +128,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				b, err := agent.ReadJoinFile(input)
 				if err != nil {
 					fmt.Fprintf(stderr, "magrathea join: %v\n", err)
-					return 1
+					return exitCode(err)
 				}
 				input = strings.TrimSpace(string(b))
 			}
@@ -171,7 +171,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			line, err := readJoinLine(in)
 			if err != nil {
 				fmt.Fprintf(stderr, "magrathea join: the join text from stdin: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			text = line
 		}
@@ -185,7 +185,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			en, err := agent.Discover(context.Background(), nil, text)
 			if err != nil {
 				fmt.Fprintf(stderr, "magrathea join: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			fmt.Fprint(stdout, discoveryLine(en, text))
 			text = en.Descriptor
@@ -198,7 +198,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			if err != nil {
 				fmt.Fprintf(stderr, "magrathea join: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			text = string(b)
 		}
@@ -287,7 +287,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		resp, err := a.JoinWith(ctx, text, *name, runtime.GOOS, confirm, oj)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea join: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		state := labels.State(resp.GetState())
 		fmt.Fprintf(stdout, "Joined as %s (%s). State: %s. Verification code: %s\n", *name, resp.GetDeviceId(), state,
@@ -362,7 +362,7 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if *makeKeys {
 			if err := makeAgentKeys(*dir); err != nil {
 				fmt.Fprintf(stderr, "magrathea agent: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			return 0
 		}
@@ -393,7 +393,7 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		// OpenBSD: unveil and pledge before the agent runs (plan 57 step g); proc for the switch of magrathea up.
 		if err := agent.Sandbox(opts, *nebulaPid != ""); err != nil {
 			fmt.Fprintf(stderr, "magrathea agent: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		ctx, stop := svcstop.NotifyContext(context.Background()) // SIGTERM, or the stop of the SCM (Windows)
 		defer stop()

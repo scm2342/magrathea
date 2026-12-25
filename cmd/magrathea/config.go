@@ -35,7 +35,7 @@ func configCommand() *command {
 	st := &clientCtx{}
 	fail := func(stderr io.Writer, err error) int {
 		fmt.Fprintf(stderr, "magrathea config: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	return &command{name: "config", usage: configUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
@@ -108,9 +108,9 @@ func configCommand() *command {
 					if fs.NArg() != 1 {
 						fmt.Fprint(x.stderr, configUsage)
 						if *detailed { // S-213: 2 is "changes" with -detailed-exitcode
-							return 1
+							return codeError
 						}
-						return 2
+						return codeUsage
 					}
 					doc, err := os.ReadFile(fs.Arg(0))
 					if err != nil {
@@ -122,7 +122,7 @@ func configCommand() *command {
 					}
 					writePlan(x.stdout, r)
 					if *detailed && len(r.GetOperations()) > 0 {
-						return 2
+						return planChanges // the exception of the table (doc/frontends.md)
 					}
 					return 0
 				}
@@ -320,7 +320,10 @@ func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.Fl
 				fmt.Fprintf(x.stdout, "It waits for the approval of an owner or admin: magrathea change approve %s\n", id)
 			}
 			if *wait <= 0 {
-				return 0
+				if state == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+					return codeWaits // plan 67 B24 (question 577): the proposal waits
+				}
+				return codeOK
 			}
 			return waitChangeSet(ctx, c, id, *wait, x.stdout)
 		}
@@ -353,8 +356,12 @@ func writeScopeWarnings(ctx context.Context, c *admin.Client, w io.Writer, scope
 	}
 }
 
-// waitChangeSet waits until the change set is applied (0), rejected or expired (3), in conflict (4), or the time ends
-// (5).
+// planChanges is the exit code of config plan -detailed-exitcode when the plan has changes: the convention of
+// Terraform, the only exception of the table of exit codes (a usage error of the command gives 1 with this flag).
+const planChanges = 2
+
+// waitChangeSet waits until the change set is applied (codeOK), rejected (codeRefused), expired or in conflict
+// (codeError), or the time ends while it waits (codeWaits). Plan 67 B24 (question 577): the codes of the table.
 func waitChangeSet(ctx context.Context, c *admin.Client, id string, d time.Duration, stdout io.Writer) int {
 	end := time.Now().Add(d)
 	every := 5 * time.Second
@@ -367,22 +374,25 @@ func waitChangeSet(ctx context.Context, c *admin.Client, id string, d time.Durat
 			switch g.GetState() {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
 				fmt.Fprintf(stdout, "Applied: revision %d\n", g.GetRevision())
-				return 0
-			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED, apiv1.ChangeSetState_CHANGE_SET_STATE_EXPIRED:
-				fmt.Fprintln(stdout, "Rejected or expired.")
-				return 3
+				return codeOK
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
+				fmt.Fprintln(stdout, "Rejected.")
+				return codeRefused
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_EXPIRED:
+				fmt.Fprintln(stdout, "Expired: nobody approved it in time; propose it again.")
+				return codeError
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT:
 				fmt.Fprintln(stdout, "In conflict: another change came first; plan and propose again.")
-				return 4
+				return codeError
 			}
 		}
 		if time.Now().After(end) {
 			fmt.Fprintln(stdout, "The time ended; the change set still waits.")
-			return 5
+			return codeWaits
 		}
 		select {
 		case <-ctx.Done():
-			return 5
+			return codeWaits
 		case <-time.After(min(every, time.Until(end)+time.Second)):
 		}
 	}
@@ -477,10 +487,7 @@ func configManage(st *clientCtx, fail func(io.Writer, error) int, manage bool) f
 			if err := appliedTo(x.stdout)(c.Submit(ctx, admin.Op(op))); err != nil {
 				return fail(x.stderr, err)
 			}
-			if takeProposed(x.stdout) {
-				return proposedCode
-			}
-			return 0
+			return takeResult(x.stdout)
 		}
 	}
 }

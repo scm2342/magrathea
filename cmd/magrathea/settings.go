@@ -43,7 +43,7 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 		s, err := devclient.DialSocket(ctx, *socket)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea settings: %v\n", socketErr(*socket, err))
-			return 1
+			return exitCode(err)
 		}
 		var out *localv1.GetSettingsResponse
 		switch {
@@ -79,7 +79,7 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea settings: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		mode := "off"
 		if out.GetAdvanced() {

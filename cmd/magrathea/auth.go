@@ -120,11 +120,11 @@ func oidcLogin(c *admin.Client, idp string, stepUp, device, web, noBrowser bool,
 		Show: func(code, uri, complete string) { showDeviceCode(stdout, code, uri, complete) }}
 	if err := c.LoginOidc(ctx, o); err != nil {
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	if err := saveSession(c); err != nil {
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	fmt.Fprintln(stdout, "Logged in.")
 	return 0
@@ -249,7 +249,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea %s: %v\n", cmd, err)
-			return 1
+			return exitCode(err)
 		}
 		c, err := openClient(*dir, *socket)
 		if err != nil {

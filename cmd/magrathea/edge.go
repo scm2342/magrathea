@@ -36,12 +36,12 @@ func edgeMain(fs *flag.FlagSet, x cmdIO) func() int {
 			cfg, err := edge.LoadConfig(*config)
 			if err != nil {
 				fmt.Fprintf(x.stderr, "magrathea edge: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			e, err := edge.New(cfg, log.With("component", "edge"))
 			if err != nil {
 				fmt.Fprintf(x.stderr, "magrathea edge: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			rctx, cancel := context.WithCancel(ctx)
 			done := make(chan error, 1)
@@ -51,7 +51,7 @@ func edgeMain(fs *flag.FlagSet, x cmdIO) func() int {
 				cancel()
 				if err != nil {
 					fmt.Fprintf(x.stderr, "magrathea edge: %v\n", err)
-					return 1
+					return exitCode(err)
 				}
 				return 0
 			case <-hup:

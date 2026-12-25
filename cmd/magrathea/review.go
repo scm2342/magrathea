@@ -137,7 +137,7 @@ func writeBackupKeys(w io.Writer, keys []*apiv1.BackupKeyState) {
 func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
 	fail := func(err error) int {
 		fmt.Fprintf(x.stderr, "magrathea consent backup-key: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()
@@ -170,10 +170,7 @@ func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
 			Code: strings.ToUpper(strings.TrimSpace(*code))}))); err != nil {
 			return fail(err)
 		}
-		if takeProposed(x.stdout) {
-			return proposedCode
-		}
-		return 0
+		return takeResult(x.stdout)
 	}
 	fmt.Fprint(x.stderr, consentUsage)
 	return 2

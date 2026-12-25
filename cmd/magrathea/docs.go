@@ -61,7 +61,7 @@ func docsMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(x.stderr, "magrathea docs: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		switch {
 		case *out == "" && fs.NArg() >= 1 && fs.Arg(0) == "search": // question 434

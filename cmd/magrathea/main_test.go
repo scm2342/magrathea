@@ -196,25 +196,31 @@ func TestProposedExitCode(t *testing.T) {
 	if err := appliedTo(&out)(0, &admin.ProposedError{ID: "chg_1"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Proposed: change set chg_1") || !takeProposed(&out) {
+	if !strings.Contains(out.String(), "Proposed: change set chg_1") || takeResult(&out) != codeWaits {
 		t.Fatalf("proposed: %q", out.String())
 	}
-	if takeProposed(&out) {
+	if takeResult(&out) != codeOK {
 		t.Error("the mark stays after it was taken")
+	}
+	// Plan 67 B24 (question 577): a proposal that only break-glass applies (a guard) is refused: the exit code 4.
+	var guard bytes.Buffer
+	if err := appliedTo(&guard)(0, &admin.ProposedError{ID: "chg_5", Guard: "the type dns is managed by a file"}); err != nil ||
+		takeResult(&guard) != codeRefused {
+		t.Errorf("guard: %v %q", err, guard.String())
 	}
 	// S-252 (SR-2026-12-10): a proposal that waits for the passkey of its author, and a proposal of admin unmanaged.
 	var pk bytes.Buffer
 	if err := appliedTo(&pk)(0, &admin.PasskeyProposedError{ID: "chg_3", Policy: "webauthn"}); err != nil ||
-		!strings.Contains(pk.String(), "chg_3") || !takeProposed(&pk) {
+		!strings.Contains(pk.String(), "chg_3") || takeResult(&pk) != codeWaits {
 		t.Errorf("passkey: %v %q", err, pk.String())
 	}
 	var um bytes.Buffer
 	if done, err := proposedOrErr(&admin.ProposedError{ID: "chg_4"}, "simon", "", "", &um); !done || err != nil ||
-		!takeProposed(&um) {
+		takeResult(&um) != codeWaits {
 		t.Errorf("unmanaged: %v %v %q", done, err, um.String())
 	}
 	var applied bytes.Buffer
-	if err := appliedTo(&applied)(7, nil); err != nil || takeProposed(&applied) {
+	if err := appliedTo(&applied)(7, nil); err != nil || takeResult(&applied) != codeOK {
 		t.Errorf("applied: %v", err)
 	}
 	st := &clientCtx{}
@@ -226,7 +232,7 @@ func TestProposedExitCode(t *testing.T) {
 		}
 	})
 	var o, e bytes.Buffer
-	if code := l.exec("magrathea", []string{"x"}, cmdIO{stdout: &o, stderr: &e}); code != proposedCode ||
+	if code := l.exec("magrathea", []string{"x"}, cmdIO{stdout: &o, stderr: &e}); code != codeWaits ||
 		!strings.Contains(o.String(), "the secret") {
 		t.Errorf("exit code %d, output %q %q", code, o.String(), e.String())
 	}

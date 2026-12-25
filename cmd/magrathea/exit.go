@@ -40,7 +40,7 @@ func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
 		s, err := devclient.DialSocket(ctx, *socket)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea exit: %v\n", socketErr(*socket, err))
-			return 1
+			return exitCode(err)
 		}
 		var e *localv1.LocalExit
 		if len(rest) == 2 {
@@ -53,7 +53,7 @@ func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea exit: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		for _, l := range exitLines(e) {
 			fmt.Fprintln(stdout, l)

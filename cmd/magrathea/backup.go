@@ -33,7 +33,7 @@ func backupVerifyMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(x.stderr, "magrathea backup verify: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if fs.NArg() != 1 || *fp == "" {
 			fmt.Fprint(x.stderr, backupUsage)

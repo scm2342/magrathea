@@ -49,7 +49,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "service")
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea service: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if fs.NArg() != 0 {
 			fmt.Fprintln(stderr, "usage: magrathea service [-dir "+defaultAgentDir+"] (root; for a host without systemd)")

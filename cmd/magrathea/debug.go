@@ -111,7 +111,7 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		s, err := admin.DialSocket(ctx, *socket)
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea debug: %v\n", socketErr(*socket, err))
-			return 1
+			return exitCode(err)
 		}
 		var st *localv1.GetDebugResponse
 		switch {
@@ -124,7 +124,7 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea debug: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		debugText(x.stdout, st, time.Now())
 		return 0
@@ -147,7 +147,7 @@ func debugGrant(x cmdIO, socket string, args []string) int {
 	}
 	fail := func(err error) int {
 		fmt.Fprintf(x.stderr, "magrathea debug grant: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	ctx, cancel := deadline(60 * time.Second)
 	defer cancel()

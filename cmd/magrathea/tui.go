@@ -87,7 +87,7 @@ func tuiMain(fs *flag.FlagSet, x cmdIO) func() int {
 				r, err := tui.RunOnboard(ctx, ob, tui.OnboardOptions{Browser: browser, Open: openBrowser})
 				if err != nil {
 					fmt.Fprintf(stderr, "magrathea tui: the join: %v\n", err)
-					return 1
+					return exitCode(err)
 				}
 				fmt.Fprintf(x.stdout, "Joined as %s (state %s). The agent starts...\n", r.GetName(), r.GetState())
 				// The agent of the joined device starts again (systemd): wait for it.
@@ -102,13 +102,13 @@ func tuiMain(fs *flag.FlagSet, x cmdIO) func() int {
 		c, err := openClient(*dir, *socket)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		err = tui.Run(ctx, tuiBackend{c}, tui.Options{Interval: *interval, OnLogin: func() error { return saveSession(c) },
 			Commands: tuiCatalog(*dir, *socket), RunRead: tuiRunRead}) // plan 55 §4: the command palette
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}

@@ -262,12 +262,12 @@ func serverPrepareJoin(fs *flag.FlagSet, x cmdIO) func() int {
 				APIEndpoints: apiEPs, NebulaSocket: *socket, NebulaGroup: *socketGroup}})
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea server prepare-join: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if *out != "" {
 			if err := generation.WriteFileAtomic(*out, []byte(text+"\n"), 0o644); err != nil {
 				fmt.Fprintf(stderr, "magrathea server prepare-join: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 		}
 		fmt.Fprintf(stdout, "Node %s prepared. Give this request to an owner or admin (it has no secret):\n"+
@@ -292,7 +292,7 @@ func serverJoin(fs *flag.FlagSet, x cmdIO) func() int {
 		cfg, err := servernode.Join(ctx, *dir, fs.Arg(0), *fingerprint)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea server join: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintf(stdout, "Node %s joined network %s. Start it: magrathea server run (or the systemd units); the leader "+
 			"sends the state.\n", cfg.NodeID, cfg.NetworkID)
@@ -313,7 +313,7 @@ func serverRevokeLocal(fs *flag.FlagSet, x cmdIO) func() int {
 		id, err := servernode.RevokeLocal(context.Background(), *dir, fs.Arg(0))
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea server revoke-local: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintf(stdout, "Device %s is revoked on this node: its next configuration blocks it, and it gets no new "+
 			"certificates here. The cluster does not get this revocation (no admin signature): revoke the device in "+
@@ -359,7 +359,7 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 		info, err := servernode.ReplicaInfo(ctx, *dir)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		age := "unknown"
 		if !info.FreshAt.IsZero() {
@@ -377,7 +377,7 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 			pub, err := servernode.NetworkRoot(ctx, *dir)
 			if err != nil || pub == nil {
 				fmt.Fprintf(stderr, "magrathea server recover: the network has no offline root (%v)\n", err)
-				return 1
+				return exitCode(err)
 			}
 			root = &rootsign.Detached{Pub: pub, Dir: *requestDir, In: askingReader{stdin}, Out: stdout}
 		case *rootFile != "":
@@ -389,7 +389,7 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 			key, err := loadRootKey(*rootFile, *passFile, stderr)
 			if err != nil {
 				fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			root = sign.NewEd25519Signer(key)
 		}
@@ -403,7 +403,7 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if err := servernode.Recover(ctx, *dir, root); err != nil {
 			fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintln(stdout, "Recovered. Start the node (magrathea server run, or the systemd units).")
 		return 0
@@ -425,7 +425,7 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 	stdout, stderr := x.stdout, x.stderr
 	fail := func(err error) int {
 		fmt.Fprintf(stderr, "magrathea server recover: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	if a.identity == "" || len(a.endpoints) == 0 {
 		fmt.Fprintln(stderr, "magrathea server recover: -from-backup needs -identity and -endpoint")
@@ -524,7 +524,7 @@ func serverRejoin(fs *flag.FlagSet, x cmdIO) func() int {
 		defer cancel()
 		if err := servernode.Rejoin(ctx, *dir, fs.Arg(0)); err != nil {
 			fmt.Fprintf(stderr, "magrathea server rejoin: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintln(stdout, "The node joins the recovered cluster at its next start; the leader sends the state. Its "+
 			"local queues and issue logs go to the cluster.")

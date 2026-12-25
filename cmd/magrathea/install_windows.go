@@ -89,7 +89,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea install: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if err := winAdmin("install"); err != nil {
 			return fail(err)
@@ -174,7 +174,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if err := winAdmin("uninstall"); err != nil {
 			return fail(err)

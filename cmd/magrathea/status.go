@@ -130,7 +130,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if err := json.Unmarshal(b, &st); err != nil {
 			fmt.Fprintf(stderr, "magrathea status: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
 			st.DeviceState)

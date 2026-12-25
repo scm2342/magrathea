@@ -57,7 +57,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea install: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if err := packageRefusal(*server, *edgeRole, "install"); err != nil {
 			return fail(err)
@@ -439,7 +439,7 @@ func uninstallEdge(stdout, stderr io.Writer, binDir string, purge bool) int {
 	}
 	if err := os.RemoveAll("/var/lib/magrathea-edge"); err != nil {
 		fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
-		return 1
+		return exitCode(err)
 	}
 	fmt.Fprintln(stdout, "removed /var/lib/magrathea-edge")
 	for _, c := range [][]string{{"userdel", "magrathea-edge"}, {"groupdel", "magrathea-edge"}} {
@@ -478,7 +478,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if err := packageRefusal(*server, *edgeRole, "uninstall"); err != nil {
 			return fail(err)

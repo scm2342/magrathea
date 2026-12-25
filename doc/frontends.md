@@ -16,6 +16,27 @@ Android, the app is the frontend ([Android](user/android.md)); it also shows the
 - Flags have one dash (`-name laptop`). Put each flag before the arguments of its command.
 - For the shell completion, refer to [Installation](installation.md#shell-completion).
 
+### Exit codes
+
+All commands use the same exit codes:
+
+| Code | Meaning |
+|------|---------|
+| 0 | done |
+| 1 | an error |
+| 2 | a wrong use of the command |
+| 3 | a proposal that waits for approvals |
+| 4 | refused: the guard, the policy or a missing right |
+| 5 | no server node reachable |
+
+- 3: the change set waits for approvals ([Changes and audit](admin/changes.md#risk-classes-and-approvals)), also
+  `config propose` without `-wait`, and `config propose -wait` when the time ends.
+- 4: the server nodes refuse the command (no role, no login, no step-up), a guard of the network (a managed scope:
+  only break-glass applies the change set), or the approvers rejected the change set (`config propose -wait`).
+- 5: no server node answers in time. The device continues to operate; try again later.
+- The exception: `config plan -detailed-exitcode` gives 2 when the plan has changes, and 1 for a wrong use of the
+  command ([Configuration as a file](admin/config.md#the-plan-of-a-document)).
+
 ## The TUI
 
 ```sh

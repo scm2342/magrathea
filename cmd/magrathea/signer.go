@@ -46,7 +46,7 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if *repair != "" {
 			if err := signer.RepairFingerprint(*dir, *repair); err != nil {
 				fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			fmt.Fprintf(x.stdout, "magrathea signer: the network fingerprint of %s is %s; start the signer again\n", *dir, *repair)
 			return 0
@@ -54,20 +54,20 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if *makeKey {
 			if err := makeWrappingKey(*dir); err != nil {
 				fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			return 0
 		}
 		files, protection, err := signerFiles(filepath.Join(*dir, "keys"), *wrap)
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		if *importFrom != "" {
 			n, ignored, err := signer.Import(*importFrom, files)
 			if err != nil {
 				fmt.Fprintf(x.stderr, "magrathea signer: import from %s: %v\n", *importFrom, err)
-				return 1
+				return exitCode(err)
 			}
 			if n > 0 {
 				fmt.Fprintf(x.stderr, "magrathea signer: %d key files of %s moved into the signer\n", n, *importFrom)
@@ -86,7 +86,7 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 			warn, err := signer.PinFingerprint(*dir, *fingerprint, nodeJSON)
 			if err != nil {
 				fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 			if warn != "" {
 				fmt.Fprintf(x.stderr, "magrathea signer: warning: %s\n", warn)
@@ -95,7 +95,7 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if *owner != "" {
 			if err := chownTree(*dir, *owner); err != nil {
 				fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
-				return 1
+				return exitCode(err)
 			}
 		}
 		if *importOnly {
@@ -104,14 +104,14 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 		keys, err := signer.NewLocal(files, time.Now())
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		keys.Protection = protection
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if err := signer.Serve(ctx, *socket, keys, filepath.Join(*dir, "issued.log"), nil); err != nil {
 			fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}

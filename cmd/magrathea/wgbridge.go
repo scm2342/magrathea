@@ -40,7 +40,7 @@ func wgbridgeSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 		exe, err := os.Executable()
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea wgbridge supervise:", err)
-			return 1
+			return exitCode(err)
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
@@ -55,7 +55,7 @@ func wgbridgeSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 			Log:      nebularun.NewLogger(x.stdout)})
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea wgbridge supervise:", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}
@@ -81,7 +81,7 @@ func wgbridgeRunMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return runner.ExitRestart
 		case err != nil:
 			fmt.Fprintln(x.stderr, "magrathea wgbridge run:", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
 	}
