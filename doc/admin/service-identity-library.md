@@ -129,8 +129,9 @@ The names of the error codes start with `MAGRATHEA_SERVICEID_`.
 ## Test a backend
 
 `magrathea-serviceid testheader -out <folder>` writes a header for each reason code with the keys of a test network
-(refer to [Test a backend](kubernetes.md#test-a-backend)). Set `policy_set_test_anchor(policy, 1)` and the chain file
-of the folder in the tests. The headers are valid for 30 seconds.
+(refer to [Test a backend](kubernetes.md#test-a-backend); the command is only in the image `magrathea-k8s` for amd64).
+Set `policy_set_test_anchor(policy, 1)` and the chain file of the folder in the tests. The headers are valid for 30
+seconds.
 
 ## C
 

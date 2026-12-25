@@ -577,7 +577,9 @@ change, and then change the data after it. Before you turn on the identity for a
 ### The sidecar
 
 The sidecar is the command `magrathea-serviceid sidecar` in the image `magrathea-k8s` (the image of the operator and
-the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
+the proxies, `/bin/magrathea-serviceid`). The image is only for `linux/amd64`, and the release has no other build of
+`magrathea-serviceid`: a pod with the sidecar needs a node of that platform (for example
+`nodeSelector: { kubernetes.io/arch: amd64 }` in the pod template). It runs in the pod of the backend:
 
 - It listens on the TCP port that the Service sends to (the `targetPort`).
 - For each connection, it reads the signed header and verifies it. A header that is not valid closes the connection:
@@ -826,6 +828,14 @@ keys of a test network:
 - The keys of the test network are public. A reader accepts the test network only with an explicit test setting (in
   Go: `TestAnchor` of `signed.Policy`). Do not use it for a real backend.
 - The headers are valid for 30 seconds: write them just before the test.
+- `magrathea-serviceid` is only in the image `magrathea-k8s` (amd64). To run `testheader` on a workstation or in a
+  CI job with Docker (not tested):
+
+  ```sh
+  mkdir headers
+  docker run --rm --user "$(id -u)" -v "$PWD/headers:/out" --entrypoint /bin/magrathea-serviceid \
+    ghcr.io/scm2342/magrathea-k8s@sha256:<digest> testheader -out /out
+  ```
 
 ## Groups and the policy
 
