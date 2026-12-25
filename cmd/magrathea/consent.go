@@ -107,11 +107,11 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if len(args) == 2 && slices.Contains(consent.DeviceGrantTypes, args[1]) { // plan 47 §6.2, §6.3
 			return deviceGrantCommand(x, *socket, args[0], args[1], *hash, *noPager)
 		}
-		c, err := openClient(*dir, *socket)
+		c, err := openClientIn(x.ctx, *dir, *socket)
 		if err != nil {
 			return fail(err)
 		}
-		ctx, cancel := deadline(60 * time.Second)
+		ctx, cancel := x.deadline(60 * time.Second)
 		defer cancel()
 		if len(args) == 2 && args[0] != "list" {
 			if d, err := c.Document(ctx, args[1], nil); err == nil && slices.Contains(consent.DeviceGrantTypes, d.GetType()) {

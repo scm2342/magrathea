@@ -73,11 +73,11 @@ func reportsOwn(x cmdIO, dir, socket, sub string) int {
 		fmt.Fprintf(x.stderr, "magrathea reports: %v\n", err)
 		return exitCode(err)
 	}
-	c, err := openClient(dir, socket)
+	c, err := openClientIn(x.ctx, dir, socket)
 	if err != nil {
 		return fail(err)
 	}
-	ctx, cancel := deadline(60 * time.Second)
+	ctx, cancel := x.deadline(60 * time.Second)
 	defer cancel()
 	if sub == "sent" {
 		sent, err := c.LocalSentReports(ctx)
@@ -160,7 +160,7 @@ func reportsGrant(x cmdIO, socket string, args []string) int {
 		fmt.Fprintf(x.stderr, "magrathea reports: %v\n", err)
 		return exitCode(err)
 	}
-	ctx, cancel := deadline(60 * time.Second)
+	ctx, cancel := x.deadline(60 * time.Second)
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {
@@ -279,7 +279,7 @@ func reportsService(x cmdIO, socket string, args []string) int {
 		fmt.Fprintf(x.stderr, "magrathea reports service: %v\n", err)
 		return exitCode(err)
 	}
-	ctx, cancel := deadline(60 * time.Second)
+	ctx, cancel := x.deadline(60 * time.Second)
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {

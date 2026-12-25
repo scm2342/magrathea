@@ -59,13 +59,17 @@ func monitorCommand() *command {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
 			socket := fs.String("socket", "", socketHelpClient)
 			return func() int {
-				c, err := openClient(*dir, *socket)
+				c, err := openClientIn(x.ctx, *dir, *socket)
 				if err != nil {
 					fmt.Fprintf(x.stderr, "magrathea monitor: %v\n", err)
 					return exitCode(err)
 				}
 				st.c = c
-				st.ctx, st.cancel = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+				parent := x.ctx
+				if parent == nil {
+					parent = context.Background()
+				}
+				st.ctx, st.cancel = signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 				return next
 			}
 		},

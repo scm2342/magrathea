@@ -53,14 +53,14 @@ func changeCommand() *command {
 			socket := fs.String("socket", "", socketHelpClient)
 			yes := fs.Bool("yes", false, "approve or roll back without a question (the review is still shown)")
 			return func() int {
-				c, err := openClient(*dir, *socket)
+				c, err := openClientIn(x.ctx, *dir, *socket)
 				if err != nil {
 					return fail(x.stderr, err)
 				}
 				c.Confirm = reviewer(x.stdout, x.stderr, *yes || *leafYes, true)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
-				st.ctx, st.cancel = deadline(2 * time.Minute)
+				st.ctx, st.cancel = x.deadline(2 * time.Minute)
 				return next
 			}
 		},

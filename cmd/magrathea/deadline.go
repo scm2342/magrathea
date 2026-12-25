@@ -60,7 +60,16 @@ func (p *pausable) end(err error) {
 func (p *pausable) expire() { p.end(context.DeadlineExceeded) }
 
 // deadline is context.WithTimeout(context.Background(), d) without the time of the questions.
-func deadline(d time.Duration) (context.Context, context.CancelFunc) {
+func deadline(d time.Duration) (context.Context, context.CancelFunc) { return deadlineIn(nil, d) }
+
+// deadline is the deadline of a command: also the end of the context of its caller (x.ctx; the TUI cancels a read of
+// its palette with esc).
+func (x cmdIO) deadline(d time.Duration) (context.Context, context.CancelFunc) {
+	return deadlineIn(x.ctx, d)
+}
+
+// deadlineIn is deadline that also ends with parent (nil: no parent), with the error of parent.
+func deadlineIn(parent context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 	p := &pausable{d: d, done: make(chan struct{})}
 	w := people
 	w.mu.Lock()
@@ -69,7 +78,12 @@ func deadline(d time.Duration) (context.Context, context.CancelFunc) {
 		p.t = time.AfterFunc(d, p.expire)
 	}
 	w.mu.Unlock()
+	stop := func() bool { return false }
+	if parent != nil {
+		stop = context.AfterFunc(parent, func() { p.end(parent.Err()) })
+	}
 	return p, func() {
+		stop()
 		w.mu.Lock()
 		delete(w.open, p)
 		if p.t != nil {

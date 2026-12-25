@@ -59,7 +59,7 @@ func wireguardCommand() *command {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
 			socket := fs.String("socket", "", socketHelpClient)
 			return func() int {
-				c, err := openClient(*dir, *socket)
+				c, err := openClientIn(x.ctx, *dir, *socket)
 				if err != nil {
 					fmt.Fprintf(x.stderr, "magrathea wireguard: %v\n", err)
 					return exitCode(err)

@@ -115,9 +115,9 @@ func matchPath(line string, words []string) bool {
 	return true
 }
 
-// tuiRunRead runs a read of the palette in this process, without input.
-func tuiRunRead(_ context.Context, argv []string) (string, int) {
+// tuiRunRead runs a read of the palette in this process, without input. The read ends with ctx (esc in the TUI).
+func tuiRunRead(ctx context.Context, argv []string) (string, int) {
 	var out bytes.Buffer
-	code := commands().exec("magrathea", argv, cmdIO{stdin: strings.NewReader(""), stdout: &out, stderr: &out})
+	code := commands().exec("magrathea", argv, cmdIO{stdin: strings.NewReader(""), stdout: &out, stderr: &out, ctx: ctx})
 	return out.String(), code
 }

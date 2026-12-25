@@ -415,7 +415,7 @@ func adminCommand() *command {
 					fmt.Fprint(x.stderr, adminUsage)
 					return 2
 				}
-				c, err := openClient(*dir, *socket)
+				c, err := openClientIn(x.ctx, *dir, *socket)
 				if err != nil {
 					fmt.Fprintf(x.stderr, "magrathea admin: %v\n", err)
 					return exitCode(err)
@@ -423,7 +423,7 @@ func adminCommand() *command {
 				c.Confirm = reviewerOf(x.stdout, x.stderr, *yes || *leafYes, true, func() string { return *object })
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
-				st.ctx, st.cancel = deadline(2 * time.Minute)
+				st.ctx, st.cancel = x.deadline(2 * time.Minute)
 				return next
 			}
 		}}

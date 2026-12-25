@@ -4,9 +4,13 @@ package main
 
 import (
 	"bufio"
+	"context"
+	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestTUICatalog (plan 55 §4): the palette has each command whose TUI column in frontends.txt names the palette, with
@@ -70,5 +74,35 @@ func TestTUIRunRead(t *testing.T) {
 	}
 	if _, code := tuiRunRead(t.Context(), []string{"admin", "no-such-command"}); code == 0 {
 		t.Fatal("a wrong command: exit code 0")
+	}
+}
+
+// TestTUIRunReadCancel: a read of the palette ends when the TUI cancels its context (esc), not at the deadline of the
+// command. The agent socket accepts the connection and never answers.
+func TestTUIRunReadCancel(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "a.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+		}
+	}()
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(200*time.Millisecond, cancel)
+	start := time.Now()
+	out, code := tuiRunRead(ctx, []string{"admin", "-dir", t.TempDir(), "-socket", sock, "user", "list"})
+	if code == 0 {
+		t.Fatalf("a cancelled read: exit code 0: %q", out)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("the read ended after %s, not at the cancel: %q", d, out)
 	}
 }

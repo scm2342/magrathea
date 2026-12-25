@@ -5,6 +5,7 @@ package main
 // of each command, not from a second list.
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,10 +15,11 @@ import (
 	"strings"
 )
 
-// cmdIO is the input and the output of a command.
+// cmdIO is the input and the output of a command, and the context of its caller (nil: none; x.deadline uses it).
 type cmdIO struct {
 	stdin          io.Reader
 	stdout, stderr io.Writer
+	ctx            context.Context
 }
 
 // next is the result of the run function of a command with subcommands: continue with the subcommand.

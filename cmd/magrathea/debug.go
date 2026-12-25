@@ -105,7 +105,7 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprint(x.stderr, debugUsage)
 			return 2
 		}
-		ctx, cancel := deadline(30 * time.Second)
+		ctx, cancel := x.deadline(30 * time.Second)
 		defer cancel()
 		*socket = frontendSocket(*socket)
 		s, err := admin.DialSocket(ctx, *socket)
@@ -149,7 +149,7 @@ func debugGrant(x cmdIO, socket string, args []string) int {
 		fmt.Fprintf(x.stderr, "magrathea debug grant: %v\n", err)
 		return exitCode(err)
 	}
-	ctx, cancel := deadline(60 * time.Second)
+	ctx, cancel := x.deadline(60 * time.Second)
 	defer cancel()
 	s, err := admin.DialSocket(ctx, frontendSocket(socket))
 	if err != nil {

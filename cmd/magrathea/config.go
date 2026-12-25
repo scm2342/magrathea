@@ -44,7 +44,7 @@ func configCommand() *command {
 			yes := fs.Bool("yes", false, "manage, unmanage: apply the change set without a question (the review is still shown)")
 			return func() int {
 				st.yes = *yes // question 578: -yes also before the subcommand
-				st.ctx, st.cancel = deadline(2 * time.Minute)
+				st.ctx, st.cancel = x.deadline(2 * time.Minute)
 				// Plan 43 §6: a proposer token in the environment: the client of the proposer, no agent.
 				if tok, ok, err := admin.ProposerTokenFromEnv(); ok {
 					if err != nil {
@@ -57,7 +57,7 @@ func configCommand() *command {
 					st.c = c
 					return next
 				}
-				c, err := openClient(*dir, *socket)
+				c, err := openClientIn(x.ctx, *dir, *socket)
 				if err != nil {
 					return fail(x.stderr, err)
 				}

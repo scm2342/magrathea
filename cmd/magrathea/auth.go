@@ -32,8 +32,11 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func openClient(dir, socket string) (*admin.Client, error) {
-	ctx, cancel := deadline(30 * time.Second)
+func openClient(dir, socket string) (*admin.Client, error) { return openClientIn(nil, dir, socket) }
+
+// openClientIn is openClient that also ends with parent (nil: no parent; deadlineIn).
+func openClientIn(parent context.Context, dir, socket string) (*admin.Client, error) {
+	ctx, cancel := deadlineIn(parent, 30*time.Second)
 	defer cancel()
 	// With `magrathea up`: its agent (the device key in dir would give an agent object with the paths of the
 	// systemd installation: the TUI showed the wrong Nebula).
