@@ -165,6 +165,8 @@
             (if native then pkgs else cross).stdenv.cc;
         in
         pkgs.lib.genAttrs [ "amd64" "arm64" ] (goarch: serviceidLibWith (ccOf goarch) goarch);
+      # The spike of plan 66 §9 (nix/tests/spike-musl.nix): the library for musl on amd64. Not in the release.
+      legacyPackages.serviceidLibMusl = serviceidLibWith pkgs.pkgsCross.musl64.stdenv.cc "amd64" { };
       # The deb and rpm packages of the library of this system (a development build: "~dev").
       legacyPackages.serviceidPackages =
         let

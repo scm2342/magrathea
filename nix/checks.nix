@@ -101,6 +101,53 @@
         spike-ca-trust = pkgs.testers.runNixOSTest (import ./tests/spike-ca-trust.nix { inherit pkgs; });
         # The same on macOS (aarch64-darwin, the remote builder of check-darwin).
         spike-ca-trust-darwin = import ./tests/spike-ca-trust-darwin.nix { inherit pkgs; };
+        # Plan 66 §9 (question 575): the C ABI library on musl, in the image of Alpine (dlopen from C and from Python).
+        spike-musl =
+          let
+            musl = pkgs.pkgsCross.musl64;
+            # The names of Alpine: the libc is libc.musl-x86_64.so.1, the interpreter /lib/ld-musl-x86_64.so.1.
+            alpine = f: ''
+              patchelf --remove-rpath ${f}
+              for n in $(patchelf --print-needed ${f}); do
+                case $n in libc.so | libpthread.so*) patchelf --replace-needed $n libc.musl-x86_64.so.1 ${f} ;; esac
+              done
+            '';
+            serviceidLib = pkgs.runCommand "libmagrathea-serviceid-alpine" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
+              mkdir -p $out/lib
+              cp ${config.legacyPackages.serviceidLibMusl}/lib/libmagrathea-serviceid.so.0 $out/lib/
+              chmod u+w $out/lib/libmagrathea-serviceid.so.0
+              ${alpine "$out/lib/libmagrathea-serviceid.so.0"}
+              patchelf --print-needed $out/lib/libmagrathea-serviceid.so.0
+            '';
+            abiTest = musl.stdenv.mkDerivation {
+              name = "serviceid-abi-test-musl";
+              dontUnpack = true;
+              nativeBuildInputs = [ pkgs.patchelf ];
+              dontPatchELF = true;
+              dontStrip = true;
+              buildPhase = ''
+                $CC -std=gnu11 -Wall -Wextra -Werror -O1 -g -I${config.legacyPackages.serviceidLibMusl}/include \
+                  ${../cmd/libmagrathea-serviceid/testdata/abi_test.c} -L${config.legacyPackages.serviceidLibMusl}/lib \
+                  -lmagrathea-serviceid -lpthread -o abi_test
+              '';
+              installPhase = ''
+                install -D -m 0755 abi_test $out/bin/abi_test
+                install -D -m 0644 ${../cmd/libmagrathea-serviceid/testdata/abi_test.py} $out/share/abi_test.py
+              '';
+              postFixup = ''
+                patchelf --set-interpreter /lib/ld-musl-x86_64.so.1 $out/bin/abi_test
+                ${alpine "$out/bin/abi_test"}
+                patchelf --print-interpreter --print-needed $out/bin/abi_test
+              '';
+            };
+          in
+          pkgs.testers.runNixOSTest (
+            import ./tests/spike-musl.nix {
+              foreign = import ./tests/lib/foreign.nix { inherit pkgs; };
+              inherit serviceidLib abiTest;
+              serviceid = config.packages.magrathea-serviceid;
+            }
+          );
       };
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
       checks =

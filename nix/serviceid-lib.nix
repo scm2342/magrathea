@@ -18,13 +18,15 @@
 }:
 let
   native = cc.targetPrefix == "";
+  # musl: only the spike of plan 66 §9 (nix/tests/spike-musl.nix).
+  musl = lib.hasInfix "musl" cc.targetPrefix;
 in
 (magrathea.override {
   inherit buildGoModule version;
   docs = false;
 }).overrideAttrs
   (old: {
-    pname = "libmagrathea-serviceid-linux-${goarch}";
+    pname = "libmagrathea-serviceid-linux-${goarch}" + lib.optionalString musl "-musl";
     nativeBuildInputs = old.nativeBuildInputs ++ lib.optional (!native) cc;
     env = old.env // {
       CGO_ENABLED = "1";
