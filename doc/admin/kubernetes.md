@@ -599,7 +599,7 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
 | `-service` | the field `service`, `<service>.<namespace>.<cluster>`. Write it into the pod template | necessary |
 | `-chain` | the chain file: the key `chain` of the ConfigMap, as a volume | necessary |
 | `-health` | the address of the health port: `/healthz` for the probes of the kubelet, `/metrics` for the counters | none |
-| `-max-pending` | the maximum number of connections that wait for their header; a connection over the limit is closed at once | `256` |
+| `-max-pending` | the maximum number of connections that wait for their header; one source address gets at most a quarter of them. A connection over a limit is closed at once | `256` |
 
 - The header must come within 10 seconds after the connect, else the sidecar closes the connection (`bad-header`).
 - Each 10 seconds, and at once after a refusal with `bad-chain` (at most once in 2 seconds), the sidecar reads the
@@ -612,7 +612,8 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
   skew, for `src-mismatch` the signed source. It never has a field of the TLV `0xE0`. The log has at most 5 lines of
   one reason in a minute; the next line gives the number of the lines that were left out (`not_logged`).
 - `/metrics` has the counter `magrathea_serviceid_connections_total` with the label `result`: `accepted`, each reason
-  code, `limit` (more connections than `-max-pending`), `backend-unavailable` (no connect to the socket),
+  code, `limit` (more connections than `-max-pending`, or than a quarter of it from one source address: many of them
+  from one address that is not a proxy are a sign of an attack), `backend-unavailable` (no connect to the socket),
   `backend-uid` (the listener has another uid) and `chain-refused` (a new chain file that is not valid).
 
 - The values of `-network` and `-service` are literal in the pod template. Do not take them from a ConfigMap or from

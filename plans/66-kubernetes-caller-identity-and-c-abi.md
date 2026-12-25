@@ -324,9 +324,10 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
     10001 (also the `fsGroup`), the backend with 10002, `-listen=:8443`, `-health=:8444`, the socket
     `/run/magrathea/app/magrathea.sock`; the backend makes the folder with the group 10001 and the mode 0750. One
     sidecar for each backend socket; the `targetPort` of the Service is 8443.
-  - A new flag `-max-pending` (default 256): a connection over the limit is closed at once. No flag for permitted
-    source prefixes: the sidecar in the pod has no NAT (§5). The connect to the backend has a time limit of 10
-    seconds. A header that does not come within 10 seconds is `bad-header`. The sidecar runs only on Linux.
+  - A new flag `-max-pending` (default 256): a connection over the limit is closed at once. One source address gets at
+    most a quarter of the places (S-534 of SR-2026-12-25). No flag for permitted source prefixes: the sidecar in the pod
+    has no NAT (§5). The connect to the backend has a time limit of 10 seconds. A header that does not come within 10
+    seconds is `bad-header`. The sidecar runs only on Linux.
   - The chain file: a read each 10 seconds and a compare of the content (no inotify: a ConfigMap volume changes a
     symbolic link; no new dependency).
   - The log: at most 5 lines of one reason in a minute; the next line has `not_logged`. The counters are on

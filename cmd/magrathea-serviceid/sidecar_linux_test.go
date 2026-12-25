@@ -355,6 +355,46 @@ func TestSidecarPendingLimit(t *testing.T) {
 	ts.passes(t, c3)
 }
 
+// TestSidecarPendingPerSource (S-534): one source address can take at most a quarter of -max-pending places; a
+// valid header of another source (the proxy) still passes while that source holds its places.
+func TestSidecarPendingPerSource(t *testing.T) {
+	ts := startSidecar(t, func(c *sidecarConfig) { c.MaxPending = 8 }, nil)
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
+	var idle []net.Conn
+	for range 8 {
+		c, err := d.Dial("tcp", ts.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		idle = append(idle, c) // sends nothing: it holds a place
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for ts.s.stats.get(resultLimit) < 6 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := ts.s.stats.get(resultLimit); n != 6 {
+		t.Fatalf("%s for one source with 8 connections: %d, want 6 (a quarter of 8 is 2)", resultLimit, n)
+	}
+	c, conn := ts.dial(t)
+	_, _ = c.Write(header(t, conn, nil))
+	ts.passes(t, c)
+	// The places of the source come back after its connections end.
+	for _, c := range idle {
+		_ = c.Close()
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for len(ts.s.pending) != 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	ts.s.mu.Lock()
+	left := len(ts.s.perSource)
+	ts.s.mu.Unlock()
+	if left != 0 {
+		t.Errorf("the count of the sources after the end: %d", left)
+	}
+}
+
 // chainOf returns a chain file of the test network with a version 2 that has the nodes of nodes, signed by the voter
 // of version 1.
 func chainOf(t *testing.T, nodes ...*signv1.ManifestNode) []byte {
