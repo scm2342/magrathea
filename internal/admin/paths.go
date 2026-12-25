@@ -33,8 +33,8 @@ func LivePathText(p *apiv1.LivePath, now time.Time) string {
 	if p.GetSource() == "device" {
 		src = "report of the device, not verified"
 	}
-	age := now.Sub(time.UnixMilli(p.GetSeenMs())).Round(time.Second)
-	out := p.GetFrom() + " -> " + p.GetTo() + ": " + path + " (" + src + "; " + age.String() + " ago"
+	out := p.GetFrom() + " -> " + p.GetTo() + ": " + path + " (" + src + "; " +
+		agoText(now.Sub(time.UnixMilli(p.GetSeenMs()))) + " ago"
 	if p.GetStale() {
 		out += ", stale"
 	}

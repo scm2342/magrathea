@@ -472,6 +472,18 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, verb, titl
 // second approver and a step-up needs it typed (question 581).
 func (s *Server) changeFor(w http.ResponseWriter, r *http.Request, back, object, verb, title, note string,
 	ops ...*raftv1.Operation) {
+	s.changeDetail(w, r, back, object, verb, title, note, nil, ops...)
+}
+
+// changeWith is change with a detail of the review: a long value (the recipients of the backups) in the body, not in
+// the title (GUI review 0.54, R4 M5).
+func (s *Server) changeWith(w http.ResponseWriter, r *http.Request, back, verb, title, note string, dt *detail,
+	ops ...*raftv1.Operation) {
+	s.changeDetail(w, r, back, "", verb, title, note, dt, ops...)
+}
+
+func (s *Server) changeDetail(w http.ResponseWriter, r *http.Request, back, object, verb, title, note string, dt *detail,
+	ops ...*raftv1.Operation) {
 	var effects *apiv1.Effects
 	var p Pending
 	var who *apiv1.WhoAmIResponse
@@ -489,7 +501,8 @@ func (s *Server) changeFor(w http.ResponseWriter, r *http.Request, back, object,
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
-	id := s.addReview(r, s.changeReview(&review{title: title, verb: verb, note: note, back: back, effects: effects, object: object}, title,
+	id := s.addReview(r, s.changeReview(&review{title: title, verb: verb, note: note, detail: dt, back: back, effects: effects,
+		object: object}, title,
 		p, who))
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
@@ -586,7 +599,7 @@ func (s *Server) device(r *http.Request, id string) (*apiv1.Device, []*apiv1.Gro
 			return d, groups, nil
 		}
 	}
-	return nil, nil, errors.New("no device " + id)
+	return nil, nil, errors.New("no device has the ID " + id + "; nothing changed")
 }
 
 // deviceAction: approve, reject, revoke, rename a device; groups and strict outbound of a server node (plan 26).
@@ -701,7 +714,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		s.changeFor(w, r, back, name, strings.ToUpper(action[:1])+action[1:], strings.ToUpper(action[:1])+action[1:]+" device "+name, note,
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: to}))
 	case "groups":
-		var ids []string
+		var ids, names []string
 		for _, g := range listInput(r.PostFormValue("groups")) {
 			gid := ""
 			for _, x := range groups {
@@ -713,15 +726,17 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 				fail(w, r, back, "No group "+g+"; nothing changed.")
 				return
 			}
-			ids = append(ids, gid)
+			ids, names = append(ids, gid), append(names, g)
 		}
 		if !d.GetServerNode() {
-			s.changeFor(w, r, back, name, "Apply", "Groups of the device "+name, "The complete list of the groups of the device itself; the "+
-				"groups of its owner or profile come too.", admin.Op(&raftv1.SetDeviceGroups{DeviceId: id, GroupIds: ids}))
+			s.changeFor(w, r, back, name, "Apply", "Groups of the device "+name, beforeAfter(d.GetDeviceGroups(), names)+
+				" The complete list of the groups of the device itself; the groups of its owner or profile come too.",
+				admin.Op(&raftv1.SetDeviceGroups{DeviceId: id, GroupIds: ids}))
 			return
 		}
+		own := slices.DeleteFunc(slices.Clone(d.GetGroups()), func(g string) bool { return strings.HasPrefix(g, "mg:") })
 		op := &raftv1.SetNodeGroups{NodeId: id, GroupIds: ids}
-		s.changeFor(w, r, back, name, "Apply", "Groups of the server node "+name, "", admin.Op(op))
+		s.changeFor(w, r, back, name, "Apply", "Groups of the server node "+name, beforeAfter(own, names), admin.Op(op))
 	case "outbound":
 		v := r.PostFormValue("strict")
 		if v != "on" && v != "off" {
@@ -808,7 +823,8 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	g := groups[i]
 	op := &raftv1.SetGroupMembers{GroupId: g.GetId()}
-	for _, login := range listInput(r.PostFormValue("users")) {
+	logins := listInput(r.PostFormValue("users"))
+	for _, login := range logins {
 		j := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == login })
 		if j < 0 {
 			fail(w, r, back, "No user "+login+"; nothing changed.")
@@ -824,7 +840,20 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.changeFor(w, r, back, g.GetName(), "Apply", "Users of the group "+g.GetName(), "", admin.Op(op))
+	s.changeFor(w, r, back, g.GetName(), "Apply", "Users of the group "+g.GetName(), beforeAfter(g.GetUsers(), logins),
+		admin.Op(op))
+}
+
+// beforeAfter is the note of a review that replaces a list (groups, users): the names before and after the change
+// (GUI review 0.54, R2 B2).
+func beforeAfter(before, after []string) string {
+	list := func(l []string) string {
+		if len(l) == 0 {
+			return "none"
+		}
+		return strings.Join(slices.Sorted(slices.Values(l)), ", ")
+	}
+	return "Before: " + list(before) + ". After: " + list(after) + "."
 }
 
 func dash(s string) string {

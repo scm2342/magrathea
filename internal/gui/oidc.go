@@ -283,11 +283,13 @@ func (s *Server) userIdp(w http.ResponseWriter, r *http.Request, u *apiv1.User) 
 		return
 	}
 	verb, title := "Unlink", "No IdP account for "+u.GetLogin()
+	note := "The account of the IdP can no longer log in as the user. The user logs in only with the credentials of " +
+		"Magrathea (a password and TOTP, or a passkey)."
 	if idp != "" {
 		verb, title = "Link", fmt.Sprintf("The account %q of the IdP %s for %s", key, idp, u.GetLogin())
+		note = "The account of the IdP can log in as the user, with the roles of the user."
 	}
-	s.change(w, r, back, verb, title, "The account of the IdP can log in as the user, with the roles of the user (critical).",
-		admin.Op(op))
+	s.change(w, r, back, verb, title, note, admin.Op(op))
 }
 
 // identityRulesSet sets the identity rules (as admin idp rules set; critical). The node type-checks them.
@@ -391,12 +393,14 @@ func (s *Server) groupIdp(w http.ResponseWriter, r *http.Request) {
 	idp, value := strings.TrimSpace(r.PostFormValue("idp")), strings.TrimSpace(r.PostFormValue("value"))
 	var groups []*apiv1.Group
 	var op *raftv1.SetGroupIdp
+	var group *apiv1.Group
 	err := s.do(r, func(ctx context.Context) (err error) {
 		if groups, err = s.b.Groups(ctx); err != nil {
 			return err
 		}
 		for _, g := range groups {
 			if g.GetId() == r.PathValue("id") {
+				group = g
 				if op, err = s.b.GroupIdpOp(ctx, g.GetName(), idp, value); err == nil {
 					op.Approve = r.PostFormValue("approve") == "on"
 				}
@@ -409,7 +413,23 @@ func (s *Server) groupIdp(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.change(w, r, back, "Apply", "The IdP value of the group", "An IdP-managed group gets its users from the IdP (high).", admin.Op(op))
+	now := idpValueText(idp, value, op.GetApprove())
+	s.change(w, r, back, "Apply", "The IdP value of the group "+group.GetName()+": "+now, "Before: "+
+		idpValueText(group.GetIdp(), group.GetIdpValue(), group.GetIdpApprove())+". After: "+now+
+		". An IdP-managed group gets its users from the IdP.", admin.Op(op))
+}
+
+// idpValueText is the IdP value of a group for a review: "none" (a group of Magrathea), or "corp value admins" with
+// "each membership a proposal" for approve.
+func idpValueText(idp, value string, approve bool) string {
+	if idp == "" {
+		return "none"
+	}
+	out := idp + " value " + value
+	if approve {
+		out += ", each membership a proposal"
+	}
+	return out
 }
 
 // edgeAttach attaches the network to an edge (as admin edge attach; high).

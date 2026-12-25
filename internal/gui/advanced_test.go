@@ -94,7 +94,7 @@ func TestAdvancedPage(t *testing.T) {
 	e.f.session = true
 	body := e.req("GET", "/advanced", nil, nil).Body.String()
 	for _, want := range []string{"These changes affect the whole network", "n1 (leader)", "2 voters: no fault tolerance",
-		"make n2 a voter", "Waits for server nodes: op/60 (lacking: n2 (0.15.0))",
+		"make n2 a voter", "Waits for server nodes: " + featureLabel("op/60") + " (op/60; lacking: n2 (0.15.0))",
 		"Server nodes: 0.19.0 ×2, 0.15.0 ×1", "Agents: 0.19.0 ×3, unknown ×1", "Enabled after the base of release 0.15.0: 1", "cmd/39/1", "device/test", "3 of 4", "Lacking: phone",
 		`name="method-password" checked`, `value="budget"`, `value="10d"`} {
 		if !strings.Contains(body, want) {

@@ -245,7 +245,40 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "/device", "Debug mode: "+errText(err))
 		return
 	}
-	redirect(w, r, "/device", "Debug mode: "+r.PostFormValue("action")+".")
+	redirect(w, r, "/device", debugNotice(req))
+}
+
+// noDevice is the error of a form with a device name that is not a device (GUI review 0.54, R1 M6).
+func noDevice(what, name string) string {
+	if name == "" {
+		return what + ": give the name of a device; nothing changed."
+	}
+	return what + ": no device has the name " + name + "; nothing changed."
+}
+
+// debugNotice is the notice after a change of the debug mode of this device: a text for each action (GUI review
+// 0.54, R1 H2), not the name of the action of the form.
+func debugNotice(req *localv1.SetDebugRequest) string {
+	end := func(ms int64) string {
+		if ms <= 0 {
+			return "no end"
+		}
+		return "for " + duration(ms)
+	}
+	switch {
+	case req.GetOn():
+		return "Debug mode: on " + end(req.GetForMs()) + ", scopes " + strings.Join(req.GetScopes(), ", ") + "."
+	case req.GetMcpAlways() == "on":
+		return "Debug mode: MCP sessions are always permitted on this device."
+	case req.GetMcpAlways() == "off":
+		return "Debug mode: MCP sessions are no longer always permitted on this device."
+	case req.GetService() == "on":
+		return "Debug mode: the consent for the sessions of an admin is given (" + end(req.GetForMs()) + ", scopes " +
+			strings.Join(req.GetScopes(), ", ") + ")."
+	case req.GetService() == "off":
+		return "Debug mode: the consent for the sessions of an admin ended."
+	}
+	return "Debug mode: off."
 }
 
 // debugView is the page "Debug".
@@ -350,7 +383,11 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, "Debug sessions in the network: choose on or off; nothing changed.")
 			return
 		}
-		s.change(w, r, back, turn(on), "Debug sessions in the network: "+onOff(on), "Off ends all open debug sessions.",
+		note := "Admins and users can start debug sessions in the limits of the profiles and of the debug grants."
+		if !on {
+			note = "Off ends all open debug sessions."
+		}
+		s.change(w, r, back, turn(on), "Debug sessions in the network: "+onOff(on), note,
 			admin.Op(&raftv1.SetDebugAllowed{Allowed: on}))
 	case "session":
 		name, on := strings.TrimSpace(r.PostFormValue("device")), r.PostFormValue("on") == "on"
@@ -361,7 +398,7 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		i := slices.IndexFunc(hosts, func(h *apiv1.Device) bool { return h.GetName() == name && !h.GetServerNode() })
 		if i < 0 {
-			fail(w, r, back, "Debug session: no device "+name)
+			fail(w, r, back, noDevice("Debug session", name))
 			return
 		}
 		o := &raftv1.SetDebugSession{DeviceId: hosts[i].GetId()}

@@ -202,8 +202,8 @@ public bundle to it and poll the requests that it holds. The edge needs the netw
 <p class="dim">A new function of the server nodes opens when all active server nodes report it; then it stays open (the
 ratchet), also when an older node joins later.</p>
 {{if .EnabledFeatures}}<details><summary>Enabled after the base of release 0.15.0: {{len .EnabledFeatures}}</summary>
-<pre class="details">{{range .EnabledFeatures}}{{.}}
-{{end}}</pre></details>{{end}}
+<ul class="features">{{range .EnabledFeatures}}<li>{{.Label}} <span class="small dim">{{.Name}}</span></li>
+{{end}}</ul></details>{{end}}
 </details>
 
 {{template "section" index .Sections "features"}}
@@ -212,7 +212,7 @@ ratchet), also when an older node joins later.</p>
 {{range .NodeFeatures}}<p class="warn">Waits for server nodes: {{.}}</p>{{end}}
 {{if .FeatureRows}}
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Feature</th><th scope="col">Phase</th><th scope="col">Devices</th><th scope="col">Deadline</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .FeatureRows}}<tr><td>{{.Name}}</td><td>{{.Phase}}{{if .Held}}, held{{end}}</td><td>{{.With}} of {{.Active}}</td><td>{{or .Deadline "-"}}</td>
+{{range .FeatureRows}}<tr><td>{{.Label}} <span class="small dim">{{.Name}}</span></td><td>{{.Phase}}{{if .Held}}, held{{end}}</td><td>{{.With}} of {{.Active}}</td><td>{{or .Deadline "-"}}</td>
 <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
 {{if .Lacking}}<p>Lacking: {{.Lacking}}</p>{{end}}
 {{if ne .Phase "enabled"}}

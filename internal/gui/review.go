@@ -40,7 +40,8 @@ type review struct {
 	// verb is the text of the button (Apply, Remove, Cancel, …): each review names it; an own change set that needs a
 	// second approver says Propose (GUI review 0.54).
 	verb        string
-	back        string // the page after the review
+	detail      *detail // a long value of the change: the review shows it in the body
+	back        string  // the page after the review
 	effects     *apiv1.Effects
 	ops         []op     // the operations of a change set (an approval or a rejection): the approver reads them
 	plan        []string // the changes of a network document (config plan, plan 55 §6)
@@ -74,6 +75,9 @@ type review struct {
 	own    bool
 	object string
 }
+
+// detail is a long value of a change for the review page: its heading and its text (one value per line).
+type detail struct{ Title, Text string }
 
 // runState is one run of the confirmation of a review. done closes when err and location are set.
 type runState struct {
@@ -165,6 +169,7 @@ type reviewPage struct {
 	Warnings        []string // the warnings of the effects, apart from the effects (finding 9)
 	Ops             []op
 	Plan            []string // the changes of a network document (config plan)
+	Detail          *detail  // a long value of the change (the recipients of the backups)
 	Verb            string   // the text of the button: the verb of the review, Propose for a proposal (finding 7)
 	Danger          bool     // a removal, a revocation, a rejection, or the risk high or critical: the button is red
 	StepUp          bool
@@ -250,7 +255,7 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who, rv.author)}
 	p.Lines, p.Warnings = reviewLines(rv.effects)
 	p.Warnings = append(p.Warnings, rv.warnings...)
-	p.Ops, p.Plan, p.Back = rv.ops, rv.plan, reviewBack(rv.back)
+	p.Ops, p.Plan, p.Detail, p.Back = rv.ops, rv.plan, rv.detail, reviewBack(rv.back)
 	p.Verb, p.Danger = verbOf(rv)
 	p.Typed = s.typedName(rv, d.Who)
 	if done := s.doneOf(rv); done != nil {

@@ -24,6 +24,7 @@ import (
 	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func (s *Server) advancedRoutes(mux *http.ServeMux) {
@@ -87,9 +88,9 @@ type advancedView struct {
 	FeatureRows                       []featureRow
 	Quota                             uint32
 	Grace                             string
-	NodeFeatures                      []string // the features of the node gate that wait for server nodes
-	EnabledFeatures                   []string // the enabled features of the node gate (the ratchet; release 0.19)
-	Versions                          []string // the versions of the server nodes and of the agents (release 0.19)
+	NodeFeatures                      []string      // the features of the node gate that wait for server nodes
+	EnabledFeatures                   []featureName // the enabled features of the node gate (the ratchet; release 0.19)
+	Versions                          []string      // the versions of the server nodes and of the agents (release 0.19)
 	Profiles                          []string
 	Users                             []string
 	Recipients                        string // the age recipients of the backups, one per line
@@ -129,7 +130,49 @@ type nodeView struct {
 	KeysRequested                 bool
 }
 
+// featureName is a feature of the gate with its label (GUI review 0.54, R4 H3): "Operation: set debug allowed" for
+// "op/60"; the page shows the name small.
+type featureName struct{ Label, Name string }
+
+// featureLabel is the label of a feature of the gate: the operation ("op/<field number>") and the command
+// ("cmd/<type>/<version>") from the protobuf descriptors, the other kinds from their words.
+func featureLabel(name string) string {
+	kind, rest, _ := strings.Cut(name, "/")
+	switch kind {
+	case "op":
+		n, err := strconv.Atoi(rest)
+		if err != nil {
+			return name
+		}
+		fd := (&raftv1.Operation{}).ProtoReflect().Descriptor().Fields().ByNumber(protoreflect.FieldNumber(n))
+		if fd == nil || fd.Message() == nil {
+			return name
+		}
+		return "Operation: " + strings.ToLower(sentence(string(fd.Message().Name())))
+	case "cmd":
+		t, v, _ := strings.Cut(rest, "/")
+		n, err := strconv.Atoi(t)
+		if err != nil {
+			return name
+		}
+		ev := raftv1.CommandType(0).Descriptor().Values().ByNumber(protoreflect.EnumNumber(n))
+		if ev == nil {
+			return name
+		}
+		words := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(string(ev.Name()), "COMMAND_TYPE_"), "_", " "))
+		return "Command: " + words + ", version " + v
+	}
+	prefix := map[string]string{"check": "Check", "gate": "Gate", "key": "Key", "credential": "Credential",
+		"policy": "Policy language", "device": "Device feature", "api": "API", "k8s": "Kubernetes",
+		"services": "Services"}[kind]
+	if prefix == "" || rest == "" {
+		return name
+	}
+	return prefix + ": " + strings.ReplaceAll(rest, "-", " ")
+}
+
 type featureRow struct {
+	Label                          string // featureLabel of Name
 	Name, Phase, Deadline, Lacking string
 	Held                           bool
 	With, Active                   uint32
@@ -248,14 +291,15 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	v.Quota, v.Grace = f.GetQuotaPercent(), duration(f.GetGraceMs())
 	for _, nf := range f.GetNodeFeatures() {
 		if !nf.GetEnabled() {
-			v.NodeFeatures = append(v.NodeFeatures, nf.GetName()+" (lacking: "+strings.Join(nf.GetLackingNodes(), ", ")+")")
+			v.NodeFeatures = append(v.NodeFeatures, featureLabel(nf.GetName())+" ("+nf.GetName()+"; lacking: "+
+				strings.Join(nf.GetLackingNodes(), ", ")+")")
 		} else {
-			v.EnabledFeatures = append(v.EnabledFeatures, nf.GetName())
+			v.EnabledFeatures = append(v.EnabledFeatures, featureName{featureLabel(nf.GetName()), nf.GetName()})
 		}
 	}
 	v.Versions = []string{admin.VersionsText("Server nodes", f.GetNodeVersions()), admin.VersionsText("Agents", f.GetAgentVersions())}
 	for _, df := range f.GetDeviceFeatures() {
-		row := featureRow{Name: df.GetName(), Phase: df.GetPhase(), Held: df.GetHeld(), With: df.GetDevicesWith(),
+		row := featureRow{Label: featureLabel(df.GetName()), Name: df.GetName(), Phase: df.GetPhase(), Held: df.GetHeld(), With: df.GetDevicesWith(),
 			Active: f.GetActiveDevices(), Lacking: strings.Join(df.GetLackingDevices(), ", ")}
 		if df.GetPhase() == "notice" {
 			row.Deadline = time.UnixMilli(df.GetDeadlineMs()).Local().Format(time.DateTime)
@@ -385,7 +429,7 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if nodes.GetOfflineRoot() {
-			needRoot(w, r, back, "node endpoints -endpoint "+strings.Join(hosts, ",")+" "+n.GetName())
+			needRoot(w, r, back, endpointsCmd(hosts, nebulaPort, apiPort, overlap, n.GetName()))
 			return
 		}
 		s.manifestChange(w, r, "Apply", "New endpoints of the server node "+n.GetName()+": "+strings.Join(hosts, ", "),
@@ -412,6 +456,19 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 
 func onOff(on bool) string { return map[bool]string{true: "on", false: "off"}[on] }
 
+// endpointsCmd is the command of the offline root for new endpoints of a node: each field of the form (GUI review
+// 0.54, R4 H2); a port 0 is the current port, the default of the CLI.
+func endpointsCmd(hosts []string, nebulaPort, apiPort int, overlap time.Duration, node string) string {
+	cmd := "node endpoints -endpoint " + strings.Join(hosts, ",")
+	if nebulaPort > 0 {
+		cmd += fmt.Sprintf(" -nebula-port %d", nebulaPort)
+	}
+	if apiPort > 0 {
+		cmd += fmt.Sprintf(" -api-port %d", apiPort)
+	}
+	return cmd + " -overlap " + duration(overlap.Milliseconds()) + " " + node
+}
+
 // turn is the verb of the review of a switch: "Turn on" or "Turn off".
 func turn(on bool) string { return "Turn " + onOff(on) }
 
@@ -432,7 +489,11 @@ func (s *Server) nodeAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if nodes.GetOfflineRoot() {
-		needRoot(w, r, back, "node add <request file>")
+		cmd := "node add "
+		if role != "" {
+			cmd += "-" + role + " " // the role of the form (empty: the CLI decides as the node)
+		}
+		needRoot(w, r, back, cmd+"<request file>")
 		return
 	}
 	s.manifestChange(w, r, "Add", "Add a server node", "Its CA can sign each certificate of the network.",
@@ -843,8 +904,10 @@ func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "1 to 8 post-quantum age recipients (age1pq1…: age-keygen -pq); nothing changed.")
 		return
 	}
-	s.change(w, r, back, "Apply", "The recipients of the backups: "+strings.Join(rs, " "),
+	keys := map[bool]string{true: "1 key", false: fmt.Sprintf("%d keys", len(rs))}[len(rs) == 1]
+	s.changeWith(w, r, back, "Apply", "The recipients of the backups: "+keys,
 		"Each holder of a recipient key can read the whole state, also the credentials. Keep the keys offline.",
+		&detail{Title: "The new recipients", Text: strings.Join(rs, "\n")},
 		admin.Op(&raftv1.SetBackupRecipients{Recipients: rs}))
 }
 
@@ -958,12 +1021,13 @@ func (s *Server) backupTargetSet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) backupTargetAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	id := r.PathValue("id")
+	name := s.backupTargetName(r, id)
 	switch r.PathValue("action") {
 	case "remove":
-		s.change(w, r, back, "Remove", "Remove the backup target "+id, "No backups go to the target after it.",
+		s.change(w, r, back, "Remove", "Remove the backup target "+name, "No backups go to the target after it.",
 			admin.Op(&raftv1.RemoveBackupTarget{Id: id}))
 	case "cancel":
-		title, note := "Cancel the waiting change of the backup target "+id, "The target keeps its value of before; a "+
+		title, note := "Cancel the waiting change of the backup target "+name, "The target keeps its value of before; a "+
 			"new target goes."
 		if id == "recipients" {
 			title, note = "Cancel the new recipients of the backups", "The backups go to the recipients of before."
@@ -973,6 +1037,23 @@ func (s *Server) backupTargetAction(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(w, r, back, "unknown action")
 	}
+}
+
+// backupTargetName is the name of a backup target for the title of a review (GUI review 0.54, R4 M6); the ID when
+// the status has no target with it.
+func (s *Server) backupTargetName(r *http.Request, id string) string {
+	var st *apiv1.GetBackupStatusResponse
+	if s.do(r, func(ctx context.Context) (err error) { st, err = s.b.BackupStatus(ctx); return err }) != nil {
+		return id
+	}
+	for _, t := range st.GetTargets() {
+		for _, x := range []*raftv1.BackupTarget{t.GetTarget(), t.GetPending()} {
+			if x.GetId() == id && x.GetName() != "" {
+				return x.GetName()
+			}
+		}
+	}
+	return id
 }
 
 // backupPolicy sets the policy of the automatic backups (high; a shorter waiting time: a second owner).
