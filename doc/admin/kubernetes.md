@@ -157,6 +157,22 @@ Other values of the chart:
 When the namespace of the operator is not the proxy namespace of the cluster object, the operator does nothing. It
 logs the error at each comparison. After 15 minutes without a good comparison, its pod is not ready.
 
+### Update the operator
+
+Update the server nodes first. Then update the chart and the image to the same release, with the same values file:
+
+```sh
+git clone --branch v<version> https://github.com/scm2342/magrathea   # the chart of the new release
+helm upgrade magrathea-k8s magrathea/contrib/helm/magrathea-k8s -n magrathea-system \
+  -f values.yaml --set image.digest=$(cat magrathea-k8s-image-<version>.digest)
+```
+
+- The operator gives the new image to each proxy. A proxy with `memory` enrolls again (new keys, the same device, name
+  and address); a short interruption of each Service.
+- The proxies of the older image operate with the updated server nodes until the update. A feature of the new
+  release that needs the new proxy waits for it (for example the identity of the caller: `on (waits: the proxy
+  version without the capability device/service-identity-signed)`).
+
 ## Publish a Service
 
 ```yaml
@@ -495,6 +511,8 @@ not turn it on.
   gets a new statement with an early renewal (at most each 10 minutes).
 - The operator writes the ConfigMap `magrathea-identity` in each namespace with a Service whose identity is `on`
   (refer to [The sidecar](#the-sidecar)). It removes the ConfigMap when no Service of the namespace has the identity.
+- The operator sees a change of the namespace entry at its next full comparison (each 5 minutes): the conditions and
+  the ConfigMap can come some minutes after `magrathea admin k8s service show` shows the new state.
 
 ### How a backend gets the identity
 
@@ -513,8 +531,9 @@ connect to the backend and write a header.
 The order of the changes:
 
 1. To turn it on: first the annotation `magrathea.io/proxy-protocol: v2`, then the sidecar (or the backend that
-   verifies the signature), then the field `identity=` of the namespace entry. Between the steps 2 and 3, the proxy
-   sends a header without the identity, and the sidecar refuses each connection (`bad-header`).
+   verifies the signature), then the field `identity=` of the namespace entry. Between the steps 2 and 3, the Service
+   has no backend that answers: the pod with the sidecar (and each pod that reads the ConfigMap
+   `magrathea-identity`) does not start until the operator writes the ConfigMap after step 3.
 2. To turn it off: the opposite order.
 
 ### The sidecar
@@ -569,7 +588,7 @@ the same control as the backend.
 ### A Deployment with the sidecar
 
 `magrathea admin k8s service show prod tools/gitlab` prints the block of the sidecar with the values of the Service,
-when its namespace entry permits the identity. This Deployment is an example. It is not tested in a cluster:
+when its namespace entry permits the identity. This Deployment is an example (tested on k3s):
 
 ```yaml
 apiVersion: v1
@@ -720,6 +739,8 @@ The backend refused each false header.
   refused each header, 1 when it accepted one, 2 for an error.
 - The caller in the headers of the probe is the device `magrathea-probe` of the login `magrathea-probe`. A backend
   that accepts a header logs this identity.
+- The probe has no key of the network. A verifier checks the chain first, so the sidecar counts the header without
+  `0xE1` as `no-signature` and the other three as `bad-chain`.
 - Magrathea can not see from outside whether a backend verifies the header: only the probe in the cluster can show
   it.
 
@@ -814,6 +835,10 @@ sets the condition `NodePorts` on a Service with node ports.
   clusters (for example k3s) give each destination another port (a symmetric NAT). Then the traffic must go through
   a relay. Select a server node as a relay: `magrathea admin node relay <node> on`. The live paths of the topology
   view show the path.
+- The ServiceLB of k3s also writes the status of a Service of the class `magrathea.io/lb` when its pods change (the
+  event "There are no available nodes for LoadBalancer"). Then the address goes from the status for approximately one
+  second, until the operator writes it again. The overlay address does not change. A script that reads the address
+  must wait for it, or start k3s with `--disable=servicelb`.
 
 ## The Services in Magrathea
 

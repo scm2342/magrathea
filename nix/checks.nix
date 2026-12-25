@@ -1331,12 +1331,16 @@
           }
         );
         # Release 0.47 (plan 56 §12): Kubernetes Services in the overlay (k3s, the operator, a proxy).
+        # Release 0.54 (plan 66 step h): the identity of the caller (the sidecar, the library, the probe).
         k8s-services = pkgs.testers.runNixOSTest (
           import ./tests/k8s-services.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea-nodocs;
             k8sImage = config.legacyPackages.testImages.k8s;
             chart = ../contrib/helm/magrathea-k8s;
+            serviceidLib = config.packages.libmagrathea-serviceid;
+            kubernetesPage = ../doc/admin/kubernetes.md;
+            libraryPage = ../doc/admin/service-identity-library.md;
           }
         );
         # Release 0.51 (plan 59 §9): the names of a Service from the Gateway API (the CRDs of Gateway API 1.7.0).
