@@ -506,6 +506,7 @@ connect to the backend and write a header.
 |-------------|-----|
 | Each backend that can read the header on a unix socket (Go, C, Python, Rust) | the sidecar `magrathea-serviceid` in the pod of the backend (the default) |
 | A Go backend on a TCP port | the package `pkg/serviceid/signed` ([Go](service-identity.md#go-1)) |
+| One process in C, Python or Rust on a TCP port (threads or an event loop; no fork after the load) | the C library [libmagrathea-serviceid](service-identity-library.md) on Linux with glibc |
 | A backend without a reader of the TLV (for example nginx) | nothing: it gets no useful identity. Do not turn on the identity for it. |
 | An HTTP backend behind a gateway controller (for example Envoy Gateway) | nothing: the identity ends at the gateway. The Service of a gateway gets no identity, and the gateway can not give a verified identity to its backends. Publish the backend as its own Service with the sidecar, and do the TLS in the backend. |
 

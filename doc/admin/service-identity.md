@@ -6,9 +6,10 @@ login of the user of the device, and the groups of the caller that the audience 
 then make a decision by user or by group, and write the user into its log, without a login of its own.
 
 This page is the format for the authors of a backend. The Go package `github.com/scm2342/magrathea/pkg/serviceid`
-reads and checks it. For other languages, use the rules of this page. A backend on a TCP port can not use the check of
-the sender: for it, the header has a signature ([the signed header](#the-signed-header-on-a-tcp-port)), and the Go
-package `github.com/scm2342/magrathea/pkg/serviceid/signed` verifies it.
+reads and checks it. For other languages, use the C library
+[libmagrathea-serviceid](service-identity-library.md), or the rules of this page. A backend on a TCP port can not use
+the check of the sender: for it, the header has a signature ([the signed header](#the-signed-header-on-a-tcp-port)),
+and the Go package `github.com/scm2342/magrathea/pkg/serviceid/signed` and the C library verify it.
 
 The API and the format have the version 0: there is no promise of compatibility before Magrathea 1.0.
 

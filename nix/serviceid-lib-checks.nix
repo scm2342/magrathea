@@ -71,6 +71,10 @@ in
           LD_LIBRARY_PATH=${l}/lib ./abi_test th cases.txt
         headers
         python3 -I ${../cmd/libmagrathea-serviceid/testdata/abi_test.py} ${l}/lib/libmagrathea-serviceid.so.0 th
+        # The examples of the documentation, as they are in the page.
+        headers
+        python3 -I ${../cmd/libmagrathea-serviceid/testdata/examples_test.py} ${../doc/admin/service-identity-library.md} \
+          ${l} th
         touch $out
       '';
 }

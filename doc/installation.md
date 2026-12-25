@@ -73,8 +73,9 @@ and have a sandbox. The exceptions:
 ## Get the release
 
 Each release on <https://github.com/scm2342/magrathea/releases> has a static binary for each architecture (Linux,
-macOS, OpenBSD and FreeBSD; a zip for Windows), the Linux packages, the Android APK, `SHA256SUMS` and minisign
-signatures. Verify a file before you use it:
+macOS, OpenBSD and FreeBSD; a zip for Windows), the Linux packages, the Android APK, the C library for backends
+([libmagrathea-serviceid](admin/service-identity-library.md)), `SHA256SUMS` and minisign signatures. Verify a file
+before you use it:
 
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
