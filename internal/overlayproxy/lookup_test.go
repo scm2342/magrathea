@@ -1,4 +1,4 @@
-package devservice
+package overlayproxy
 
 import (
 	"net/netip"

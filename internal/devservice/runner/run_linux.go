@@ -58,12 +58,12 @@ func Run(ctx context.Context, in io.Reader, o Options) error {
 	for i, p := range first.Ports {
 		ports[i] = overlayproxy.Port{Port: p.Port, Backend: p.Backend, Unix: devservice.IsUnix(p.Backend)}
 	}
-	var table atomic.Pointer[devservice.IdentityTable]
+	var table atomic.Pointer[overlayproxy.IdentityTable]
 	table.Store(first.Identity)
 	var neb atomic.Pointer[overlayproxy.Nebula]
 	fwd := &overlayproxy.Forwarder{MaxConns: overlayproxy.DefaultMaxConns, Idle: overlayproxy.DefaultIdle, Log: o.Log,
 		Unix: backends.Connect, Caller: func(remote netip.Addr) *serviceid.Identity {
-			return caller(table.Load(), neb.Load(), remote)
+			return overlayproxy.CallerOf(table.Load(), neb.Load(), remote)
 		}}
 	n, err := overlayproxy.Start(first.YAML, lighthouses, ports, fwd, o.Build, o.Log)
 	if err != nil {
@@ -101,20 +101,6 @@ func Run(ctx context.Context, in io.Reader, o Options) error {
 		}
 		return err
 	}
-}
-
-// caller is the identity of a caller for a backend on a unix socket (plan 64 §6): the entry of the table, confirmed
-// by the certificate of the tunnel; without a table, the kind unknown with an empty network (the header then fails:
-// the connection ends).
-func caller(t *devservice.IdentityTable, n *overlayproxy.Nebula, remote netip.Addr) *serviceid.Identity {
-	if t == nil {
-		return &serviceid.Identity{V: serviceid.Version, Kind: serviceid.KindUnknown}
-	}
-	var pc *devservice.PeerCert
-	if c := n.PeerCert(remote); c != nil {
-		pc = &devservice.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
-	}
-	return t.Lookup(remote, pc)
 }
 
 func readInput(dec *json.Decoder) (*Input, error) {

@@ -212,7 +212,7 @@ func filesSum(dir, id string) ([32]byte, error) {
 }
 
 // identityTable returns the table of the callers of a service in the generation (nil: none).
-func identityTable(dir, id string) (*devservice.IdentityTable, error) {
+func identityTable(dir, id string) (*overlayproxy.IdentityTable, error) {
 	all, err := devservice.ReadIdentities(filepath.Join(dir, devservice.IdentitiesFile))
 	if err != nil {
 		return nil, err
