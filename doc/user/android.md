@@ -55,11 +55,15 @@ A phone is in one network. When you share or open an invitation on a phone that 
 
 The app has a bar with tabs at the bottom:
 
-- **Home**: the status card with the connection switch ("Connected", "Connecting" or "Not connected"), the number of
+- **Home**: the status card with the connection switch ("Connected", "Connecting", "Disconnecting" or "Not
+  connected"), the number of
   peers with a direct path and through a relay ("3 direct", "via n1: 1"), and the exit node in use. Below: the hints
   (update necessary, routes and the local network, documents, debug session, confirm this device, kill switch), the
   exit node, and "Connect" or "Disconnect". The hints with a place have a button to it: "Open Documents", "Open
   Debug mode", "Log in" (Account) and "VPN settings".
+  - After "Connect" or "Disconnect", the card shows "Connecting" or "Disconnecting" with a progress bar at once, and
+    the switch and the button wait until the start or the stop is complete (a start can first renew the certificate:
+    at most 15 seconds).
   - "Disconnect" is the switch of the user ([Daily use](daily-use.md#connect-and-disconnect)). The app sends one last
     report, and your admin sees the device as "disconnected by the user".
   - When your network keeps the device always on (the setting `connection.user_disconnect`), the app shows "Always on"
@@ -86,8 +90,9 @@ The app uses the colors of the wallpaper (Android 12 and later; else a teal sche
 status has an icon and a text, not only a color. Each control has a touch area of 48dp or more. TalkBack reads the
 status card as one switch ("VPN", "Connected"), each peer as one item with its path, and the verification code and the
 fingerprint character by character. TalkBack also reads an error and a change of the connection state when they
-show. With a large font or a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the QR code
-becomes smaller.
+show. While a screen waits for the server nodes, it shows a progress indicator with a text (for example "Asking the
+server nodes …"), and a list shows "No device waits" or "No documents." only after the answer. With a large font or
+a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the QR code becomes smaller.
 
 ## Use
 

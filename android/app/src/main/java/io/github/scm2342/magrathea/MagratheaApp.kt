@@ -17,6 +17,13 @@ class MagratheaApp : Application() {
     var vpn by mutableStateOf<MagratheaVpnService?>(null)
 
     /**
+     * ANDROID-03 (plan 67 R2): a start or a stop of the VPN runs. The start can renew the certificate first (up to 15
+     * seconds), the stop sends the last report: the screens show "Connecting" or "Disconnecting" at once.
+     */
+    var starting by mutableStateOf(false)
+    var stopping by mutableStateOf(false)
+
+    /**
      * Release 0.34: Android started the VPN ("Always-on VPN"), but this phone has not joined a network. With "Block
      * connections without VPN", the other apps have no internet until the join; the join screen says it.
      */

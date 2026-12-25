@@ -88,6 +88,7 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader("Account", onBack)
         error?.let { ErrorText(it) }
+        if (busy) Busy(ASKING) // ANDROID-06
         if (codes.isNotEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
@@ -98,7 +99,11 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
                 }
             }
         }
-        val w = who ?: return@Column
+        val w = who
+        if (w == null) {
+            if (error == null) Busy(ASKING)
+            return@Column
+        }
         Text("User: ${w.optString("login")} (${w.optJSONArray("roles")?.let { r -> List(r.length()) { r.getString(it) }.joinToString(", ") } ?: ""})")
         val session = w.optJSONObject("session")
         val passwordField = @Composable { label: String ->

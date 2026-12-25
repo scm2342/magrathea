@@ -46,7 +46,7 @@ fun NetworkTab(model: AppModel) {
     ).joinToString(", ")
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Network", style = MaterialTheme.typography.headlineSmall)
-        val conn = connState(model.running, s)
+        val conn = model.conn
         if (conn != Conn.CONNECTED) StatusLine(conn.icon(), conn.text)
         if (tunnels.isNotEmpty()) {
             val direct = tunnels.count { it.optString("path") == "direct" }

@@ -215,7 +215,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
             return@Column
         }
         if (started) {
-            Text("…", style = MaterialTheme.typography.bodySmall)
+            Busy("Joining the network …") // ANDROID-06: a progress indicator with a text, also for TalkBack
             OutlinedButton(onClick = { cancel() }) { Text("Cancel") }
             return@Column
         }

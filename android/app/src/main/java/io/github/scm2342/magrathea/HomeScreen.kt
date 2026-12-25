@@ -8,6 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -17,6 +20,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -46,9 +50,16 @@ import org.json.JSONObject
 @Composable
 fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
     val context = LocalContext.current
-    fun start() = context.startService(Intent(context, MagratheaVpnService::class.java))
+    fun start() {
+        try {
+            context.startService(Intent(context, MagratheaVpnService::class.java))
+        } catch (e: Exception) {
+            app.starting = false
+            MagratheaVpnService.lastError = e.message
+        }
+    }
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == android.app.Activity.RESULT_OK) start()
+        if (r.resultCode == android.app.Activity.RESULT_OK) start() else app.starting = false
         model.refresh()
     }
     // Release 0.34: the question before "Disconnect" when "Block connections without VPN" is on.
@@ -63,6 +74,8 @@ fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
         MagratheaVpnService.lastError = null
         if (on) {
             model.switchError = null
+            // ANDROID-03 (plan 67 R2): "Connecting" at once, also while Android asks for the VPN permission.
+            app.starting = true
             val i = VpnService.prepare(context)
             if (i != null) consent.launch(i) else start()
         } else {
@@ -91,7 +104,8 @@ fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
     val v = model.vpn
     val n = model.notices
     val running = model.running
-    val conn = connState(running, s)
+    val conn = model.conn
+    val busy = model.switching
     // The network does not permit a disconnect (protojson omits false: a missing field is false).
     val alwaysOn = running && s != null && !s.optBoolean("disconnectPermitted")
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -102,6 +116,7 @@ fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
             detail = (v?.list("addresses") ?: emptyList()).joinToString(" · "),
             onToggle = ::connect,
             enabled = !alwaysOn,
+            busy = busy,
         ) {
             s?.let { TunnelSummary(it, conn) }
         }
@@ -163,8 +178,15 @@ fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
             }
         }
         s?.optJSONObject("exit")?.let { e -> ExitSection(app, e, running) { model.refresh() } }
-        // A second, clear text target next to the switch of the card.
-        if (running) {
+        // A second, clear text target next to the switch of the card. ANDROID-03: while a start or a stop runs, it is
+        // disabled and says what runs.
+        if (busy) {
+            Button(onClick = {}, Modifier.fillMaxWidth(), enabled = false) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(if (app.stopping) "Disconnecting …" else "Connecting …")
+            }
+        } else if (running) {
             if (!alwaysOn) {
                 OutlinedButton(onClick = { connect(false) }, Modifier.fillMaxWidth()) { Text("Disconnect") }
             }

@@ -117,6 +117,7 @@ fun ForgetScreen(app: MagratheaApp, model: AppModel, onBack: () -> Unit) {
         OutlinedTextField(value = typed, onValueChange = { typed = it }, label = { Text("Type the name of the network") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         error?.let { ErrorText(it) }
+        if (busy) Busy("Sending the revocation to the server nodes …") // ANDROID-06
         Button(
             onClick = {
                 error = null

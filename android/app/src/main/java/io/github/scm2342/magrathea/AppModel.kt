@@ -39,6 +39,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** The VpnService runs (a state of the app: a change shows at once). */
     val running: Boolean get() = app.vpn != null
 
+    /** A start or a stop of the VPN runs (ANDROID-03): the controls wait. */
+    val switching: Boolean get() = app.starting || app.stopping
+
+    /** The state of the connection: "Connecting" and "Disconnecting" show at once after the tap (ANDROID-03). */
+    val conn: Conn
+        get() = when {
+            app.stopping -> Conn.DISCONNECTING
+            app.starting -> Conn.CONNECTING
+            else -> connState(running, status)
+        }
+
     /**
      * ANDROID-04: the texts of the core for the status, made one time for each read on the IO dispatcher (not in each
      * recomposition).
@@ -85,7 +96,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             var failed = 0
             while (true) {
                 failed = if (load()) 0 else failed + 1
-                val base = if (running) STATUS_FAST else STATUS_SLOW
+                val base = if (running || switching) STATUS_FAST else STATUS_SLOW
                 val wait = if (failed == 0) base else minOf(STATUS_FAST shl minOf(failed, 5), MAX_INTERVAL)
                 val was = running
                 // A start or a stop of the VPN ends the wait.
@@ -145,6 +156,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
      * stops Nebula and sends the last report; then [stopVpn] stops the VPN. An error leaves the device connected.
      */
     fun disconnect(stopVpn: () -> Unit) {
+        app.stopping = true // the service clears it after the stop
         viewModelScope.launch {
             switchError = withContext(Dispatchers.IO) {
                 try {
@@ -154,7 +166,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     e.message
                 }
             }
-            if (switchError == null) stopVpn()
+            if (switchError == null) stopVpn() else app.stopping = false
             load()
         }
     }

@@ -104,7 +104,11 @@ fun SettingsScreen(app: MagratheaApp, onBack: () -> Unit) {
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader("Client settings", onBack)
         error?.let { ErrorText(it) }
-        val s = settings ?: return@Column
+        val s = settings
+        if (s == null) {
+            if (error == null) Busy("Reading the settings …") // ANDROID-06
+            return@Column
+        }
         val advanced = s.optBoolean("advanced")
         // The whole row is one switch (48dp or more; TalkBack: "Advanced mode, switch").
         Row(

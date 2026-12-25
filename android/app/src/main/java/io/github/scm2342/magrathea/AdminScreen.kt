@@ -70,6 +70,7 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
     var result by model::adminResult
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) } // ANDROID-06: the lists load
     var reload by remember { mutableStateOf(0) }
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
@@ -107,6 +108,7 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
             readOnly = try { JSONObject(app.core.whoAmI()).optString("readOnlyReason") } catch (_: Exception) { "" }
         }
         if (addOnly) return@LaunchedEffect
+        loading = true
         withContext(Dispatchers.IO) {
             try {
                 devices = JSONObject(app.core.devices())
@@ -116,6 +118,7 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
                 error = e.message
             }
         }
+        loading = false
     }
     fun run(op: () -> String, then: (JSONObject) -> Unit) {
         busy = true
@@ -134,6 +137,7 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader(if (addOnly) "Add a device" else "Admin", onBack)
         error?.let { ErrorText(it) }
+        if (busy) Busy(ASKING)
         result?.let { r ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -213,6 +217,8 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
             }
         }
         if (part == "devices") Section("Devices that wait") {
+            // ANDROID-06: no "nothing waits" before the answer: a wrong "nothing to do" for an approver.
+            if (devices == null && loading) Busy(ASKING)
             val list = devices?.optJSONArray("devices")
             var shown = 0
             for (i in 0 until (list?.length() ?: 0)) {
@@ -254,11 +260,12 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
                     }
                 }
             }
-            if (shown == 0) Text("No device waits for an approval or a confirmation.")
+            if (shown == 0 && devices != null) Text("No device waits for an approval or a confirmation.")
         }
         if (part == "changes") Section("Proposed change sets") {
             val list = proposals?.optJSONArray("proposals")
-            if ((list?.length() ?: 0) == 0) Text("No change set waits.")
+            if (proposals == null && loading) Busy(ASKING)
+            if (proposals != null && (list?.length() ?: 0) == 0) Text("No change set waits.")
             for (i in 0 until (list?.length() ?: 0)) {
                 val p = list!!.getJSONObject(i)
                 Card(Modifier.fillMaxWidth()) {
@@ -287,7 +294,7 @@ fun AdminScreen(app: MagratheaApp, model: AppModel, addOnly: Boolean = false, on
         }
         // The lists that wait come first; "Add a device" after them.
         addDevice()
-        OutlinedButton(onClick = { reload++ }) { Text("Refresh") }
+        OutlinedButton(enabled = !loading, onClick = { reload++ }) { Text("Refresh") }
         WebGuiEntry(model, row = false) // plan 46 §3.1
     }
 }

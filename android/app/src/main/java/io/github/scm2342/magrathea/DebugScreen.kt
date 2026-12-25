@@ -111,8 +111,10 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
     val d = debug
     if (d == null) {
         // ANDROID-18: the section says why it has no content.
-        readError?.let { e ->
-            Section("Debug mode") { ErrorText("The app can not read the debug mode: $e") }
+        val e = readError
+        // ANDROID-06: the first read runs.
+        Section("Debug mode") {
+            if (e != null) ErrorText("The app can not read the debug mode: $e") else Busy("Reading the debug mode …")
         }
         GrantSection(app, running, onChange)
         return
@@ -216,13 +218,16 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
     val context = LocalContext.current
     var grants by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
     fun load() = scope.launch {
+        loading = true
         try {
             grants = withContext(Dispatchers.IO) { JSONObject(app.core.grants()).optJSONArray("grants") ?: org.json.JSONArray() }
             error = null
         } catch (x: Exception) {
             error = x.message
         }
+        loading = false
     }
     fun set(id: String, hash: String, accept: Boolean) = unlock(context, "Grant",
         if (accept) "Unlock to accept the grant" else "Unlock to withdraw the grant", {
@@ -246,7 +251,8 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
             Text("The grants of your network: the debug grant (an admin can start a debug session on this phone " +
                 "without you, in its limits; this phone shows each session, and you can end it), the reporting " +
                 "grant, the carrier grant and the locked settings.", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(enabled = running, onClick = { load() }) { Text("Show the grants of this phone") }
+            OutlinedButton(enabled = running && !loading, onClick = { load() }) { Text("Show the grants of this phone") }
+            if (loading) Busy(ASKING)
         } else if (list.length() == 0) {
             Text("The network has no grant for this phone: only you turn on a debug session.")
         } else {

@@ -18,8 +18,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -61,6 +63,7 @@ enum class Conn(val text: String) {
     OFF("Not connected"),
     CONNECTING("Connecting"),
     CONNECTED("Connected"),
+    DISCONNECTING("Disconnecting"),
 }
 
 fun connState(running: Boolean, status: JSONObject?): Conn = when {
@@ -71,7 +74,8 @@ fun connState(running: Boolean, status: JSONObject?): Conn = when {
 
 /**
  * The status card: the whole card is one switch for TalkBack ("VPN, connected") with a large switch. on is the
- * request of the user (the VpnService runs), the text is the state.
+ * request of the user (the VpnService runs), the text is the state. busy: a start or a stop runs; the switch waits,
+ * and the card shows a progress bar (ANDROID-03).
  */
 @Composable
 fun StatusCard(
@@ -80,13 +84,15 @@ fun StatusCard(
     detail: String,
     onToggle: (Boolean) -> Unit,
     enabled: Boolean = true,
+    busy: Boolean = false,
     extra: @Composable () -> Unit = {},
 ) {
-    val on = conn != Conn.OFF
+    val on = conn != Conn.OFF && conn != Conn.DISCONNECTING
     val colors = when (conn) {
         Conn.CONNECTED -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-        Conn.CONNECTING -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        Conn.CONNECTING, Conn.DISCONNECTING -> CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
         Conn.OFF -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface)
@@ -95,13 +101,13 @@ fun StatusCard(
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                    .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onToggle)
+                    .toggleable(value = on, enabled = enabled && !busy, role = Role.Switch, onValueChange = onToggle)
                     .semantics(mergeDescendants = true) {
                         contentDescription = "VPN"
                         // ANDROID-15: TalkBack tells a change of the state ("Connecting", "Connected").
                         liveRegion = LiveRegionMode.Polite
                         // A disabled switch: TalkBack tells why (the network does not permit a disconnect).
-                        stateDescription = if (enabled) conn.text else "${conn.text}, always on"
+                        stateDescription = if (enabled || busy) conn.text else "${conn.text}, always on"
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -112,9 +118,10 @@ fun StatusCard(
                     Text(conn.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 }
                 // The large switch: 1.3 times the default size, in the touch area of the row.
-                Switch(checked = on, onCheckedChange = null, enabled = enabled,
+                Switch(checked = on, onCheckedChange = null, enabled = enabled && !busy,
                     modifier = Modifier.padding(start = 12.dp, end = 8.dp).scale(1.3f))
             }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
             extra()
         }
@@ -123,7 +130,7 @@ fun StatusCard(
 
 fun Conn.icon(): ImageVector = when (this) {
     Conn.CONNECTED -> Icons.Connected
-    Conn.CONNECTING -> Icons.Sync
+    Conn.CONNECTING, Conn.DISCONNECTING -> Icons.Sync
     Conn.OFF -> Icons.Off
 }
 
@@ -252,6 +259,23 @@ fun ErrorText(text: String) {
         Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+/**
+ * A call that runs (ANDROID-06, plan 67 R2): a small progress indicator and a text ("Asking the server nodes …").
+ * TalkBack reads the text when it shows.
+ */
+@Composable
+fun Busy(text: String) {
+    Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** The text of a call to the server nodes that runs. */
+const val ASKING = "Asking the server nodes …"
 
 /** The result of an action ("Accepted.", "Saved."): TalkBack reads it when it shows or changes (ANDROID-15). */
 @Composable

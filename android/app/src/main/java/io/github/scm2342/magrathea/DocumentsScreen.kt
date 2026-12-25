@@ -38,7 +38,8 @@ import org.json.JSONObject
 @Composable
 fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    // ANDROID-06: null until the first answer (then "No documents." is true).
+    var list by remember { mutableStateOf<List<JSONObject>?>(null) }
     var open by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -88,6 +89,7 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
         val doc = open
         ScreenHeader(doc?.optString("title") ?: "Documents", if (doc != null) ({ open = null }) else onBack)
         error?.let { ErrorText(it) }
+        if (busy) Busy(ASKING)
         notice?.let { NoticeText(it) }
         if (doc != null) {
             // The hash of the shown version goes with the acceptance: a later version is not accepted by mistake.
@@ -98,7 +100,7 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
                 Text(doc.optString("text"), Modifier.padding(12.dp))
             }
             attachments.forEachIndexed { i, a -> AttachmentCard(i + 1, a) }
-            val accepted = list.any { it.optString("documentId") == doc.optString("id") && it.optLong("acceptedMs") > 0 }
+            val accepted = list.orEmpty().any { it.optString("documentId") == doc.optString("id") && it.optLong("acceptedMs") > 0 }
             if (accepted) {
                 val required = doc.optBoolean("required")
                 // The effect of a withdrawal shows before the button.
@@ -145,8 +147,13 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
             }
             return@Column
         }
-        if (list.isEmpty()) Text("No documents.")
-        list.forEach { d ->
+        val docs = list
+        if (docs == null) {
+            if (error == null) Busy(ASKING)
+            return@Column
+        }
+        if (docs.isEmpty()) Text("No documents.")
+        docs.forEach { d ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(d.optString("title"))
