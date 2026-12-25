@@ -25,7 +25,7 @@ func TestInAppRoutes(t *testing.T) {
 	e.f.session = true
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/device"}, {"POST", "/exit"}, {"POST", "/device/tunnel"}, {"POST", "/device/connection"},
-		{"POST", "/device/forget"}, {"GET", "/device/forget"}, {"POST", "/devices/left"}, {"POST", "/device/debug"},
+		{"POST", "/device/forget"}, {"GET", "/device/forget"}, {"GET", "/device/add"}, {"POST", "/devices/left"}, {"POST", "/device/debug"},
 		{"POST", "/webauthn/begin"}, {"POST", "/webauthn/finish"}, {"GET", "/login/oidc"}, {"GET", "/desktop"},
 		{"POST", "/desktop"}, {"GET", "/join"},
 	} {

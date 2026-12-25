@@ -249,6 +249,9 @@ func (s *Server) routes() http.Handler {
 		mux.HandleFunc("GET /device/forget", func(w http.ResponseWriter, r *http.Request) { // the tray: the card, open
 			http.Redirect(w, r, "/device?forget=ask#h-forget", http.StatusSeeOther)
 		})
+		mux.HandleFunc("GET /device/add", func(w http.ResponseWriter, r *http.Request) { // the tray: "Add a device" (TRAY-11)
+			http.Redirect(w, r, "/device#h-add", http.StatusSeeOther)
+		})
 		mux.HandleFunc("POST /devices/left", s.deviceLeft) // release 0.33 (plan 41 §2.2, P-12)
 	}
 	mux.HandleFunc("POST /add-device", s.addDevicePost)
