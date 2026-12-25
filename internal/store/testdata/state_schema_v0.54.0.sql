@@ -670,7 +670,7 @@ CREATE TABLE k8s_namespaces (
 			cluster_id  TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
 			namespace   TEXT NOT NULL,
 			short_names TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'services'
-				CHECK (kind IN ('services', 'routes', 'controller')), zone_names TEXT NOT NULL DEFAULT '', wildcards TEXT NOT NULL DEFAULT '',
+				CHECK (kind IN ('services', 'routes', 'controller')), zone_names TEXT NOT NULL DEFAULT '', wildcards TEXT NOT NULL DEFAULT '', identity TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (cluster_id, namespace)
 		) STRICT, WITHOUT ROWID;
 
