@@ -176,6 +176,10 @@ func (i issuer) Issue(req pki.HostCertRequest, now time.Time) (cert.Certificate,
 		r.Kind, r.SubjectId, r.Manifests, r.Entitlements = p.Kind, p.SubjectID, p.Manifests, p.Entitlements
 		r.Queued, r.TokenEntitlements, r.LeaseEntitlements = p.Queued, p.TokenEntitlements, p.LeaseEntitlements
 		r.K8SToken = p.K8sToken
+		if s := p.ServiceID; s != nil {
+			r.Serviceid = &signerv1.ServiceIdRequest{SigningPubkey: s.SigningPubkey, Service: s.Service,
+				PublicationId: s.PublicationID}
+		}
 	}
 	cx, cancel := ctx()
 	defer cancel()
@@ -185,6 +189,7 @@ func (i issuer) Issue(req pki.HostCertRequest, now time.Time) (cert.Certificate,
 	}
 	if req.Proof != nil {
 		req.Proof.Line = res.Msg.GetLine() // S-01a: the numbered line for the replicated issue log
+		req.Proof.ServiceIDKey, req.Proof.ServiceIDRefused = res.Msg.GetServiceidKey(), res.Msg.GetServiceidRefused()
 	}
 	c, _, err := cert.UnmarshalCertificateFromPEM(res.Msg.GetCertificate())
 	return c, err

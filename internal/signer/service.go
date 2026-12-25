@@ -276,6 +276,19 @@ func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequ
 	if err != nil {
 		return nil, err
 	}
+	// Plan 66 §5: the statement of the signing key of a proxy, only under the guard; the certificate goes without it.
+	var statement *signv1.Signed
+	var refused string
+	var st *signv1.ServiceIdKey
+	if r.Msg.GetServiceid() != nil {
+		st, err = s.guard.serviceID(r.Msg, c.NotBefore(), c.NotAfter())
+		if err == nil {
+			statement, err = s.l.SignServiceIDKey(st)
+		}
+		if err != nil {
+			statement, refused = nil, err.Error()
+		}
+	}
 	// The issue log first: a certificate that is not in it does not leave the signer. Each line has the next number,
 	// and the node key signs it (S-01a): the cluster finds a gap.
 	s.mu.Lock()
@@ -317,6 +330,9 @@ func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequ
 		}
 		return signedLine, err
 	}()
+	if err == nil && statement != nil {
+		err = s.logStatement(st, fp, now)
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("signer: the issue log: %w", err)
@@ -325,7 +341,32 @@ func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequ
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&signerv1.IssueResponse{Certificate: pemBytes, Line: signedLine}), nil
+	return connect.NewResponse(&signerv1.IssueResponse{Certificate: pemBytes, Line: signedLine, ServiceidKey: statement,
+		ServiceidRefused: refused}), nil
+}
+
+// logStatement writes the line of a statement into the issue log, after the line of its certificate (plan 66 §5). The
+// caller holds s.mu.
+func (s *service) logStatement(st *signv1.ServiceIdKey, fp string, now time.Time) error {
+	seq, err := s.nextSeq()
+	if err != nil {
+		return err
+	}
+	line, err := json.Marshal(statementLine{TimeMs: now.UnixMilli(), Kind: "serviceid-key", Fingerprint: fp, Seq: seq - 1,
+		Service: st.GetService(), Publication: st.GetPublicationId(), SigningKey: hex.EncodeToString(st.GetSigningPubkey()),
+		NotAfterMs: st.GetNotAfterMs()})
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(s.logFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 // AttestK8s checks a statement of a Kubernetes token (the guard) and signs it with the node key (S-331, S-333).

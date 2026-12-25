@@ -873,8 +873,10 @@ type K8SServiceEnrollProxyResponse struct {
 	Manifests       []*v1.Signed           `protobuf:"bytes,3,rep,name=manifests,proto3" json:"manifests,omitempty"`                                    // chain from version 1
 	Config          *ConfigBundle          `protobuf:"bytes,4,opt,name=config,proto3" json:"config,omitempty"`
 	Queued          bool                   `protobuf:"varint,5,opt,name=queued,proto3" json:"queued,omitempty"` // the cluster has no quorum: the node keeps the new keys for the cluster
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Release 0.54 (plan 66 §5): the statement ServiceIdKey of the signing key for the certificate (absent: none).
+	ServiceidKey  *v1.Signed `protobuf:"bytes,6,opt,name=serviceid_key,json=serviceidKey,proto3" json:"serviceid_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *K8SServiceEnrollProxyResponse) Reset() {
@@ -940,6 +942,13 @@ func (x *K8SServiceEnrollProxyResponse) GetQueued() bool {
 		return x.Queued
 	}
 	return false
+}
+
+func (x *K8SServiceEnrollProxyResponse) GetServiceidKey() *v1.Signed {
+	if x != nil {
+		return x.ServiceidKey
+	}
+	return nil
 }
 
 var File_magrathea_api_v1_k8s_proto protoreflect.FileDescriptor
@@ -1012,13 +1021,14 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\x0epublication_id\x18\x01 \x01(\tR\rpublicationId\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\x12#\n" +
 	"\rnebula_pubkey\x18\x03 \x01(\fR\fnebulaPubkey\x12%\n" +
-	"\x0esigning_pubkey\x18\x04 \x01(\fR\rsigningPubkey\"\xf0\x01\n" +
+	"\x0esigning_pubkey\x18\x04 \x01(\fR\rsigningPubkey\"\xb0\x02\n" +
 	"\x1dK8sServiceEnrollProxyResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12)\n" +
 	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\x127\n" +
 	"\tmanifests\x18\x03 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\x126\n" +
 	"\x06config\x18\x04 \x01(\v2\x1e.magrathea.api.v1.ConfigBundleR\x06config\x12\x16\n" +
-	"\x06queued\x18\x05 \x01(\bR\x06queued2\xa8\x03\n" +
+	"\x06queued\x18\x05 \x01(\bR\x06queued\x12>\n" +
+	"\rserviceid_key\x18\x06 \x01(\v2\x19.magrathea.sign.v1.SignedR\fserviceidKey2\xa8\x03\n" +
 	"\n" +
 	"K8sService\x12\\\n" +
 	"\x05Login\x12(.magrathea.api.v1.K8sServiceLoginRequest\x1a).magrathea.api.v1.K8sServiceLoginResponse\x12k\n" +
@@ -1079,19 +1089,20 @@ var file_magrathea_api_v1_k8s_proto_depIdxs = []int32{
 	13, // 15: magrathea.api.v1.K8sServiceSubmitRequest.request:type_name -> magrathea.sign.v1.Signed
 	13, // 16: magrathea.api.v1.K8sServiceEnrollProxyResponse.manifests:type_name -> magrathea.sign.v1.Signed
 	17, // 17: magrathea.api.v1.K8sServiceEnrollProxyResponse.config:type_name -> magrathea.api.v1.ConfigBundle
-	0,  // 18: magrathea.api.v1.K8sService.Login:input_type -> magrathea.api.v1.K8sServiceLoginRequest
-	3,  // 19: magrathea.api.v1.K8sService.GetCluster:input_type -> magrathea.api.v1.K8sServiceGetClusterRequest
-	9,  // 20: magrathea.api.v1.K8sService.Submit:input_type -> magrathea.api.v1.K8sServiceSubmitRequest
-	11, // 21: magrathea.api.v1.K8sService.EnrollProxy:input_type -> magrathea.api.v1.K8sServiceEnrollProxyRequest
-	1,  // 22: magrathea.api.v1.K8sService.Login:output_type -> magrathea.api.v1.K8sServiceLoginResponse
-	4,  // 23: magrathea.api.v1.K8sService.GetCluster:output_type -> magrathea.api.v1.K8sServiceGetClusterResponse
-	10, // 24: magrathea.api.v1.K8sService.Submit:output_type -> magrathea.api.v1.K8sServiceSubmitResponse
-	12, // 25: magrathea.api.v1.K8sService.EnrollProxy:output_type -> magrathea.api.v1.K8sServiceEnrollProxyResponse
-	22, // [22:26] is the sub-list for method output_type
-	18, // [18:22] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	13, // 18: magrathea.api.v1.K8sServiceEnrollProxyResponse.serviceid_key:type_name -> magrathea.sign.v1.Signed
+	0,  // 19: magrathea.api.v1.K8sService.Login:input_type -> magrathea.api.v1.K8sServiceLoginRequest
+	3,  // 20: magrathea.api.v1.K8sService.GetCluster:input_type -> magrathea.api.v1.K8sServiceGetClusterRequest
+	9,  // 21: magrathea.api.v1.K8sService.Submit:input_type -> magrathea.api.v1.K8sServiceSubmitRequest
+	11, // 22: magrathea.api.v1.K8sService.EnrollProxy:input_type -> magrathea.api.v1.K8sServiceEnrollProxyRequest
+	1,  // 23: magrathea.api.v1.K8sService.Login:output_type -> magrathea.api.v1.K8sServiceLoginResponse
+	4,  // 24: magrathea.api.v1.K8sService.GetCluster:output_type -> magrathea.api.v1.K8sServiceGetClusterResponse
+	10, // 25: magrathea.api.v1.K8sService.Submit:output_type -> magrathea.api.v1.K8sServiceSubmitResponse
+	12, // 26: magrathea.api.v1.K8sService.EnrollProxy:output_type -> magrathea.api.v1.K8sServiceEnrollProxyResponse
+	23, // [23:27] is the sub-list for method output_type
+	19, // [19:23] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_k8s_proto_init() }

@@ -67,6 +67,10 @@ type Config struct {
 	// AttestK8s signs a statement of a Kubernetes ServiceAccount token (signer.Keys.AttestK8s, S-331, S-333); nil:
 	// NodeKey signs it (the tests).
 	AttestK8s func(*signerv1.AttestK8SRequest) (*signv1.Signed, error)
+	// ServiceIDKey signs the statement ServiceIdKey of a proxy (plan 66 §5) without a guard (signer.Keys,
+	// SignServiceIDKey); nil: NodeKey signs it (the tests). With a guard, the signer process signs it with the
+	// certificate.
+	ServiceIDKey func(*signv1.ServiceIdKey) (*signv1.Signed, error)
 	// NebulaPub is the Nebula key of this node (X25519): the version report sends it (ADR-0052).
 	NebulaPub []byte
 	// Guarded: the CA is in the signer process, whose guard checks the entitlements (ADR-0052); a certificate waits

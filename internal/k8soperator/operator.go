@@ -2,8 +2,6 @@ package k8soperator
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -65,6 +63,8 @@ type Operator struct {
 	events  map[string]time.Time
 	watched map[string]bool
 	runCtx  context.Context
+	// identityNS has the namespaces with the ConfigMap magrathea-identity of this operator (plan 66 §5).
+	identityNS map[string]bool
 }
 
 // sent is the last request for a Service, and its result.
@@ -96,7 +96,7 @@ func New(cfg *Config, api *k8sapi.Client, mg Magrathea, log *slog.Logger) (*Oper
 	}
 	return &Operator{cfg: cfg, api: api, mg: mg, log: log, now: time.Now, lookup: lookupHost, sent: map[string]*sent{},
 		applied: map[string]string{}, trigger: make(chan struct{}, 1), namesSeen: map[string]time.Time{},
-		events: map[string]time.Time{}}, nil
+		events: map[string]time.Time{}, identityNS: map[string]bool{}}, nil
 }
 
 // Run reconciles at each change of a Service or a proxy pod, and at least each resync, until ctx ends.
@@ -376,6 +376,7 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 
 	var errs []error
 	keep := map[string]bool{} // the publication IDs that stay
+	identity := identityEntries{}
 	gone := map[string]bool{} // the publications that were removed in this reconcile
 	for _, svc := range svcs {
 		if !svc.ours() {
@@ -413,6 +414,7 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 		}
 		keep[id] = true
 		s := o.service(ctx, c, st.GetZone(), svc, id, existing, pub, pending[key], ready[id])
+		identity.add(svc, pub, c.GetName())
 		if !s.ready {
 			o.mu.Lock()
 			o.dirty = true // look again in a minute: a proxy enrolls, an admin approves
@@ -422,6 +424,7 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("the status of %s: %w", key, err))
 		}
 	}
+	errs = append(errs, o.writeIdentityMaps(ctx, st, identity)...)
 	// The publications without a Service of the class, and the proxies without a publication.
 	for key, pub := range pubs {
 		id := pub.GetPublication().GetId()
@@ -778,24 +781,9 @@ func (o *Operator) applyProxy(ctx context.Context, p *proxy) error {
 		}
 	}
 	for _, obj := range objs {
-		b, err := json.Marshal(obj.body)
-		if err != nil {
-			return err
-		}
-		sum := sha256.Sum256(b)
-		h := string(sum[:])
-		o.mu.Lock()
-		same := o.applied[obj.path] == h
-		o.mu.Unlock()
-		if same {
-			continue
-		}
-		if err := o.api.Apply(ctx, obj.path, obj.body, nil); err != nil {
+		if err := o.applyOnce(ctx, obj.path, obj.body); err != nil {
 			return fmt.Errorf("%s: %w", obj.path, err)
 		}
-		o.mu.Lock()
-		o.applied[obj.path] = h
-		o.mu.Unlock()
 	}
 	return nil
 }

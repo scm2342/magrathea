@@ -7,17 +7,22 @@ package k8sproxy
 // configuration (ADR-0002: the secure default).
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/hex"
 	"net/netip"
 	"runtime"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 	"google.golang.org/protobuf/proto"
@@ -66,11 +71,12 @@ func (p *Proxy) caller(remote netip.Addr) *serviceid.Identity {
 }
 
 // writer returns the writer of the signed header: nil without the table (the identity is off or waits) or without a
-// statement of the signing key.
+// valid statement of the signing key.
 func (p *Proxy) writer() *signed.Writer {
+	now := p.now()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.bundle.GetK8SIdentity() == nil || len(p.statement) == 0 || p.keys == nil {
+	if p.bundle.GetK8SIdentity() == nil || len(p.statement) == 0 || p.keys == nil || !now.Before(p.statementTo) {
 		return nil
 	}
 	return &signed.Writer{Statement: p.statement, Key: p.keys.Signing}
@@ -140,4 +146,67 @@ func (p *Proxy) report(ctx context.Context) bool {
 		return true
 	}
 	return false
+}
+
+// statementRetry is the shortest time between two renewals for a statement (plan 66 §5).
+const statementRetry = 10 * time.Minute
+
+// setStatement takes the statement of a certificate (nil: none) and checks it. The caller holds p.mu.
+func (p *Proxy) setStatement(s *signv1.Signed) {
+	p.statement = nil
+	if s != nil {
+		if b, err := proto.Marshal(s); err == nil {
+			p.statement = b
+		}
+	}
+	p.checkStatement()
+}
+
+// checkStatement sets statementTo: the end of the statement when a node of the newest manifest signed it for the own
+// Nebula key and signing key, else zero. A backend accepts only a statement of a node of the newest manifest; after a
+// change of the node keys, the proxy renews early (statementDue). The caller holds p.mu.
+func (p *Proxy) checkStatement() {
+	p.statementTo = time.Time{}
+	if len(p.statement) == 0 || p.chain == nil || p.keys == nil {
+		return
+	}
+	s := &signv1.Signed{}
+	st := &signv1.ServiceIdKey{}
+	if proto.Unmarshal(p.statement, s) != nil || proto.Unmarshal(s.GetBody(), st) != nil {
+		return
+	}
+	cur := p.chain.Current()
+	keys, nodes := sign.KeySet{}, map[sign.KeyID]string{}
+	for _, n := range cur.GetNodes() {
+		k := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: n.GetApiPubkey()}
+		keys[k.ID()], nodes[k.ID()] = k, n.GetId()
+	}
+	ids, err := sign.Verify(sign.PurposeServiceIDKey, s, keys)
+	if err != nil {
+		p.log.Warn("the statement of the signing key is not valid", "error", err)
+		return
+	}
+	signer := false
+	for _, id := range ids {
+		signer = signer || nodes[id] == st.GetNodeId()
+	}
+	nebula, err := p.keys.NebulaPublic()
+	if err != nil || !signer || st.GetNetworkId() != cur.GetNetworkId() || !bytes.Equal(nebula, st.GetNebulaPubkey()) ||
+		!bytes.Equal(p.keys.Signing.Public().(ed25519.PublicKey), st.GetSigningPubkey()) {
+		p.log.Warn("the statement of the signing key is not for this proxy or not of a node of the newest manifest")
+		return
+	}
+	p.statementTo = time.UnixMilli(st.GetNotAfterMs())
+}
+
+// statementDue reports whether the proxy renews early for a statement: the table is in the bundle, and the proxy has
+// no valid statement (none yet, or a node key changed), at most every statementRetry.
+func (p *Proxy) statementDue(now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.bundle.GetK8SIdentity() == nil || now.Before(p.statementTo) || now.Sub(p.statementAt) < statementRetry {
+		return false
+	}
+	p.statementAt = now
+	return true
 }

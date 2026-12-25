@@ -572,7 +572,8 @@ func (k *k8sService) EnrollProxy(ctx context.Context, req *connect.Request[apiv1
 	} else if err != nil {
 		return nil, err
 	}
-	pem, err := s.issueK8sProxy(ctx, m.GetPublicationId(), device, m.GetNebulaPubkey(), m.GetToken())
+	pem, statement, err := s.issueK8sProxy(ctx, m.GetPublicationId(), device, m.GetNebulaPubkey(), m.GetSigningPubkey(),
+		m.GetToken())
 	if err != nil {
 		return nil, err
 	}
@@ -589,7 +590,7 @@ func (k *k8sService) EnrollProxy(ctx context.Context, req *connect.Request[apiv1
 			"kubernetes_node": claims.Node, "source": req.Peer().Addr, "queued": queued,
 			"verification_code": s.verificationCode(ctx, m.GetNebulaPubkey(), m.GetSigningPubkey())})
 	return connect.NewResponse(&apiv1.K8SServiceEnrollProxyResponse{DeviceId: device, OperationalCert: pem, Manifests: manifests,
-		Config: snap.bundles[device], Queued: queued}), nil
+		Config: snap.bundles[device], Queued: queued, ServiceidKey: statement}), nil
 }
 
 // attestK8s gets the statement of a token from the signer (S-331, S-333): the session of an operator (kind
@@ -626,71 +627,75 @@ func (s *Server) attestK8s(ctx context.Context, kind, subject, token string, bod
 }
 
 // issueK8sProxy issues the certificate of the proxy of a publication for the key: the certificate of the signed
-// entitlement of the publication, with the token for the signer (kind k8s-proxy).
-func (s *Server) issueK8sProxy(ctx context.Context, pub, device string, key []byte, token string) ([]byte, error) {
+// entitlement of the publication, with the token for the signer (kind k8s-proxy), and the statement of the signing
+// key (plan 66 §5; nil: none).
+func (s *Server) issueK8sProxy(ctx context.Context, pub, device string, key, signing []byte, token string) ([]byte, *signv1.Signed, error) {
 	var state string
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT state FROM nodes WHERE id = ?`, s.cfg.NodeID).Scan(&state); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if state != "active" {
-		return nil, connect.NewError(connect.CodeUnavailable, errors.New("this server node was removed from the network"))
+		return nil, nil, connect.NewError(connect.CodeUnavailable, errors.New("this server node was removed from the network"))
 	}
 	if local, err := s.locallyRevoked(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	} else if local[device] {
-		return nil, errLocallyRevoked(device)
+		return nil, nil, errLocallyRevoked(device)
 	}
 	e, err := statemodel.Entitlement(ctx, s.cfg.State, pub)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if e == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the device of the publication is not active"))
+		return nil, nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the device of the publication is not active"))
 	}
 	var networks []netip.Prefix
 	for _, p := range e.GetNetworks() {
 		pr, err := netip.ParsePrefix(p)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		networks = append(networks, pr)
 	}
 	ca, err := s.signingCA(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	now := s.cfg.Now()
 	proof, err := s.proof(ctx, statemodel.KindK8sProxy, pub)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	proof.K8sToken = token
+	// The signer binds the token to the Nebula key and the signing key (plan 66 §5): always the signing key; the
+	// field service only after the gate (no statement before).
+	proof.ServiceID = &pki.ServiceIDRequest{SigningPubkey: signing, Service: e.GetK8SService(), PublicationID: pub}
 	lifetime := min(time.Duration(e.GetMaxLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
 	c, err := ca.Issue(pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(), PublicKey: key,
 		Lifetime: lifetime, Proof: proof}, now)
 	if err != nil {
 		s.metrics.certs.WithLabelValues("operational", "error").Inc()
-		return nil, fmt.Errorf("issue the certificate of the proxy of %s: %w", pub, err)
+		return nil, nil, fmt.Errorf("issue the certificate of the proxy of %s: %w", pub, err)
 	}
 	s.metrics.certs.WithLabelValues("operational", "ok").Inc()
 	pem, err := c.MarshalPEM()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The key epoch of the device in the view (also with the queued keys).
 	view, err := s.view(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var epoch uint64
 	if err := view.QueryRowContext(ctx, `SELECT key_epoch FROM devices WHERE id = ?`, device).Scan(&epoch); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := s.recordIssued(ctx, device, epoch, "operational", e.GetGroups(), proof.Line, c.Fingerprint, c.NotBefore(),
 		c.NotAfter(), now); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return pem, nil
+	return pem, s.serviceIDKey(ctx, proof, c, key), nil
 }
 
 // ListK8SClusters returns the Kubernetes clusters, their publications, the waiting requests, the key report of this

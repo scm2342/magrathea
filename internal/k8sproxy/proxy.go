@@ -91,8 +91,10 @@ type Proxy struct {
 	last   *apiv1.K8SServiceEnrollProxyResponse // the last enrollment with the current certificate
 	nebula *overlayproxy.Nebula
 	// statement is the statement ServiceIdKey of the signing key for the current certificate (a serialized Signed;
-	// plan 66 §5); nil: none.
-	statement []byte
+	// plan 66 §5); nil: none. statementTo is its end when a node of the newest manifest signed it for the own keys
+	// (checkStatement); zero: not valid. statementAt is the time of the last renewal for a statement.
+	statement                []byte
+	statementTo, statementAt time.Time
 	// refetch: a start from state.pb, whose table has no rows (plan 66 §4): ask for the configuration again.
 	refetch bool
 	// peerCert replaces the certificate of the tunnel of a caller (tests); nil: Nebula.
@@ -247,6 +249,7 @@ func (p *Proxy) accept(res *apiv1.K8SServiceEnrollProxyResponse) error {
 	}
 	p.mu.Lock()
 	p.device, p.cert, p.chain, p.bundle, p.last = res.GetDeviceId(), res.GetOperationalCert(), chain, res.GetConfig(), res
+	p.setStatement(res.GetServiceidKey())
 	p.mu.Unlock()
 	p.log.Info("enrolled", "device", res.GetDeviceId(), "name", c.Name(), "queued", res.GetQueued(),
 		"not_after", c.NotAfter())
@@ -274,8 +277,9 @@ func (p *Proxy) renew(ctx context.Context) error {
 			p.cert = crt
 			if p.last != nil {
 				p.last = proto.CloneOf(p.last)
-				p.last.OperationalCert = crt
+				p.last.OperationalCert, p.last.ServiceidKey = crt, res.Msg.GetServiceidKey()
 			}
+			p.setStatement(res.Msg.GetServiceidKey())
 			p.mu.Unlock()
 			return nil
 		}
@@ -419,7 +423,7 @@ func (p *Proxy) Run(ctx context.Context) error {
 			manifestsAt = now
 			p.followManifests(ctx)
 		}
-		if !p.renewalDue(p.now()) {
+		if !p.renewalDue(p.now()) && !p.statementDue(p.now()) {
 			continue
 		}
 		if err := p.renew(ctx); err != nil {

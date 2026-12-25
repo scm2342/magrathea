@@ -41,6 +41,8 @@ type deviceInfo struct {
 	keyEpoch              uint64
 	keyRotation           time.Duration
 	groups                []string // groups of the operational certificate
+	// serviceIDKey is an output of issue: the statement of the signing key of a proxy (plan 66 §5); nil: none.
+	serviceIDKey *signv1.Signed
 }
 
 // certName returns the name of the operational certificate (plans/02, plans/10): <device>.<login>.<zone> for a
@@ -165,6 +167,9 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 			Lifetime: lifetime, Proof: proof}
 		if r.kind == "operational" {
 			req.UnsafeNetworks = unsafe
+			if proof.ServiceID, err = s.serviceIDRequest(ctx, d.id); err != nil {
+				return nil, err
+			}
 		}
 		c, err := ca.Issue(req, now)
 		if err != nil {
@@ -180,6 +185,9 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 			return nil, err
 		}
 		*r.dst = pem
+		if r.kind == "operational" {
+			d.serviceIDKey = s.serviceIDKey(ctx, proof, c, d.nebulaPub)
+		}
 	}
 	return out, nil
 }

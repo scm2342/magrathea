@@ -18,7 +18,7 @@ import (
 
 // FeatureK8sIdentity is the gate of the field identity of a namespace entry and of the table of the callers in the
 // bundle of a proxy (plan 66 §4). A node of release 0.53 does not know them.
-const FeatureK8sIdentity = "k8s/identity"
+const FeatureK8sIdentity = statemodel.FeatureK8sIdentity
 
 // MaxK8sIdentityCallers is the limit of the rows of the table of one publication (plan 66 §4). The review refuses a
 // change that gives a publication more rows; when the callers grow without a change set (an enrollment), the server

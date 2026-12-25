@@ -5,10 +5,15 @@ metadata:
   labels:
     {{- include "magrathea-k8s.labels" . | nindent 4 }}
 ---
-# The Services and their status. The operator never changes the spec of a Service.
+# The Services and their status. The operator never changes the spec of a Service. The ConfigMap magrathea-identity
+# of each namespace: the chain and the field service for the verifying sidecar of a backend (create can not have a
+# resource name in Kubernetes).
 {{- $rules := list
   (dict "apiGroups" (list "") "resources" (list "services") "verbs" (list "get" "list" "watch"))
-  (dict "apiGroups" (list "") "resources" (list "services/status") "verbs" (list "patch" "update")) }}
+  (dict "apiGroups" (list "") "resources" (list "services/status") "verbs" (list "patch" "update"))
+  (dict "apiGroups" (list "") "resources" (list "configmaps") "resourceNames" (list "magrathea-identity")
+    "verbs" (list "get" "patch" "update"))
+  (dict "apiGroups" (list "") "resources" (list "configmaps") "verbs" (list "create")) }}
 {{- if .Values.gatewayAPI.enabled }}
 {{- /* The Gateway API: read only; the Events of the routes. */}}
 {{- $rules = append $rules (dict "apiGroups" (list "gateway.networking.k8s.io")

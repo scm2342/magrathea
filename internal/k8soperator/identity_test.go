@@ -7,10 +7,14 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/k8sapi"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed/signedtest"
 )
 
 // TestIdentityConditions (plan 66 §4): the operator writes the condition Identity of the effective identity of the
@@ -81,5 +85,95 @@ func TestIdentityConditions(t *testing.T) {
 	}
 	if c := cond("IdentityWaitsForProxyProtocol"); c == nil || c.Status != "False" {
 		t.Errorf("IdentityWaitsForProxyProtocol off: %+v", c)
+	}
+}
+
+// TestIdentityMap (plan 66 §5): the operator writes the ConfigMap magrathea-identity in the namespace of each Service
+// whose publication has the identity of the caller: the keys network (the fingerprint), chain (the chain file of the
+// manifests of GetCluster) and service.<Service name> (the field service of the proxy); each such Service owns it.
+// It writes it again only after a change or at the resync, and removes it when no Service of the namespace has the
+// identity.
+func TestIdentityMap(t *testing.T) {
+	kube, mg := newFakeKube(), newFakeMagrathea()
+	mg.manifests = []*signv1.Signed{signedtest.Manifest()}
+	srv := httptest.NewServer(kube)
+	defer srv.Close()
+	cfg := testConfig(t)
+	o, err := New(cfg, &k8sapi.Client{Base: srv.URL, HTTP: srv.Client()}, mg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	o.now = func() time.Time { return now }
+	o.lookup = func(string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("198.51.100.7")}, nil }
+	step := func(d time.Duration) {
+		t.Helper()
+		now = now.Add(d)
+		if err := o.Reconcile(context.Background()); err != nil {
+			t.Fatalf("reconcile: %v", err)
+		}
+	}
+	for _, name := range []string{"gitlab", "wiki"} {
+		kube.addService("tools", name, "svc-"+name, map[string]string{annProxyProtocol: "v2"},
+			ServicePort{Protocol: "TCP", Port: 443, TargetPort: json.RawMessage(`8443`)})
+	}
+	step(cfg.Resync)
+	step(cfg.Resync)
+	set := func(svc, state string) {
+		id := mg.enroll("tools", svc)
+		mg.mu.Lock()
+		mg.pubs[id].Identity = state
+		mg.mu.Unlock()
+	}
+	set("gitlab", "off")
+	set("wiki", "off")
+	step(cfg.Resync)
+	path := "/api/v1/namespaces/tools/configmaps/" + identityMap
+	if m := kube.object(path); m != nil {
+		t.Fatalf("a ConfigMap without the identity: %v", m)
+	}
+	data := func() map[string]any {
+		t.Helper()
+		m := kube.object(path)
+		if m == nil {
+			t.Fatal("no ConfigMap")
+		}
+		d, _ := m["data"].(map[string]any)
+		return d
+	}
+	set("gitlab", "active")
+	step(cfg.Resync)
+	chain, _ := signed.ChainFile(mg.manifests)
+	d := data()
+	if d["network"] != cfg.Network.Fingerprint || d["chain"] != string(chain) || d["service.gitlab"] != "gitlab.tools.prod" ||
+		d["service.wiki"] != nil || len(d) != 3 {
+		t.Errorf("the ConfigMap: %v", d)
+	}
+	refs, _ := kube.object(path)["metadata"].(map[string]any)["ownerReferences"].([]any)
+	if len(refs) != 1 || refs[0].(map[string]any)["uid"] != "svc-gitlab" {
+		t.Errorf("the owners: %v", refs)
+	}
+	if _, err := signed.ParseChain([]byte(d["chain"].(string))); err != nil {
+		t.Errorf("the chain: %v", err)
+	}
+	// No change: no write.
+	kube.takeWrites()
+	step(time.Second)
+	for _, w := range kube.takeWrites() {
+		if strings.Contains(w, "configmaps") {
+			t.Errorf("a write without a change: %s", w)
+		}
+	}
+	// A waiting identity has the entry too (the sidecar is ready when it becomes active).
+	set("wiki", "waits")
+	step(cfg.Resync)
+	if d := data(); d["service.wiki"] != "wiki.tools.prod" || d["service.gitlab"] != "gitlab.tools.prod" {
+		t.Errorf("two Services: %v", d)
+	}
+	set("gitlab", "off")
+	set("wiki", "off")
+	step(cfg.Resync)
+	if m := kube.object(path); m != nil {
+		t.Errorf("the ConfigMap after the identity: %v", m)
 	}
 }

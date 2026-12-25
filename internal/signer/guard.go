@@ -440,7 +440,8 @@ func (g *guard) checkK8sProxy(r *signerv1.IssueRequest, m *signv1.Manifest, keys
 		return refuse("the token is not of the ServiceAccount of the publication")
 	}
 	// The statement of the enrollment (AttestK8s) used the token for this key (S-331).
-	if !g.replay.UseFor(c, k8sBind("proxy", r.GetPublicKey()), time.UnixMilli(now)) {
+	// Plan 66 §5: the binding also has the signing key of the statement ServiceIdKey.
+	if !g.replay.UseFor(c, proxyKeys(r.GetPublicKey(), r.GetServiceid().GetSigningPubkey()), time.UnixMilli(now)) {
 		return refuse("the token was used before")
 	}
 	return nil
@@ -536,7 +537,7 @@ func (g *guard) attestK8s(r *signerv1.AttestK8SRequest) (sign.Purpose, proto.Mes
 			enr.GetPod() != c.Pod || enr.GetPodUid() != c.PodUID || enr.GetKubernetesNode() != c.Node:
 			return "", nil, refuse("the enrollment is not the one of the token")
 		}
-		bind = k8sBind("proxy", enr.GetNebulaPubkey())
+		bind = proxyKeys(enr.GetNebulaPubkey(), enr.GetSigningPubkey())
 	}
 	if !g.replay.UseFor(c, bind, now) {
 		return "", nil, refuse("the token was used before")

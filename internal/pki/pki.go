@@ -133,8 +133,21 @@ type Proof struct {
 	LeaseEntitlements []*signv1.Signed
 	// K8sToken: the ServiceAccount token of the proxy of a Kubernetes Service (kind k8s-proxy, plan 56 §5.5).
 	K8sToken string
+	// ServiceID asks for the statement ServiceIdKey of the signing key of a proxy (plan 66 §5) with the certificate.
+	ServiceID *ServiceIDRequest
 	// Line is an output: the numbered line of the issue log of the signer (S-01a), set by the client of the signer.
 	Line *signv1.Signed
+	// ServiceIDKey and ServiceIDRefused are outputs: the statement, or the reason why the signer did not sign it.
+	ServiceIDKey     *signv1.Signed
+	ServiceIDRefused string
+}
+
+// ServiceIDRequest is the request of the statement ServiceIdKey: the signing key of the proxy, the field service and
+// the publication.
+type ServiceIDRequest struct {
+	SigningPubkey []byte
+	Service       string
+	PublicationID string
 }
 
 // Issue signs a host certificate with the times from now. It refuses a certificate that would expire after the

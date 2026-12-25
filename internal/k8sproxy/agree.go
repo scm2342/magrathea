@@ -156,6 +156,7 @@ func (p *Proxy) followManifests(ctx context.Context) {
 		if changed {
 			p.mu.Lock()
 			ca := string(p.chain.CABundlePEM())
+			p.checkStatement() // plan 66 §5: only a node of the newest manifest
 			p.mu.Unlock()
 			p.log.Info("new manifest", "version", chain.Current().GetVersion())
 			if ca != before {

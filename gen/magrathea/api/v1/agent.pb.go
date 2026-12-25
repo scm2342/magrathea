@@ -1444,9 +1444,12 @@ type RenewResponse struct {
 	ServerTimeMs int64                  `protobuf:"varint,3,opt,name=server_time_ms,json=serverTimeMs,proto3" json:"server_time_ms,omitempty"`
 	// Release 0.28 (plan 35, ADR-0059): when the device becomes idle without a renewal, and when its confirmation is
 	// due (0: off). The device warns 14 days before the confirmation (a login of the owner on the device).
-	IdleAtMs      int64 `protobuf:"varint,4,opt,name=idle_at_ms,json=idleAtMs,proto3" json:"idle_at_ms,omitempty"`
-	ConfirmDueMs  int64 `protobuf:"varint,5,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
-	UserDevice    bool  `protobuf:"varint,6,opt,name=user_device,json=userDevice,proto3" json:"user_device,omitempty"`
+	IdleAtMs     int64 `protobuf:"varint,4,opt,name=idle_at_ms,json=idleAtMs,proto3" json:"idle_at_ms,omitempty"`
+	ConfirmDueMs int64 `protobuf:"varint,5,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
+	UserDevice   bool  `protobuf:"varint,6,opt,name=user_device,json=userDevice,proto3" json:"user_device,omitempty"`
+	// Release 0.54 (plan 66 §5): the proxy of a Kubernetes publication: the statement ServiceIdKey of its signing key for
+	// the new certificate (absent: none, for example before the gate k8s/identity).
+	ServiceidKey  *v1.Signed `protobuf:"bytes,7,opt,name=serviceid_key,json=serviceidKey,proto3" json:"serviceid_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1521,6 +1524,13 @@ func (x *RenewResponse) GetUserDevice() bool {
 		return x.UserDevice
 	}
 	return false
+}
+
+func (x *RenewResponse) GetServiceidKey() *v1.Signed {
+	if x != nil {
+		return x.ServiceidKey
+	}
+	return nil
 }
 
 type GetManifestsRequest struct {
@@ -2175,7 +2185,7 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\fRenewRequest\x12 \n" +
 	"\voperational\x18\x01 \x01(\bR\voperational\x12\x1c\n" +
 	"\tbootstrap\x18\x02 \x01(\bR\tbootstrap\x12\x1a\n" +
-	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"\x83\x02\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"\xc3\x02\n" +
 	"\rRenewResponse\x122\n" +
 	"\x05certs\x18\x01 \x01(\v2\x1c.magrathea.api.v1.CertBundleR\x05certs\x123\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12$\n" +
@@ -2184,7 +2194,8 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"idle_at_ms\x18\x04 \x01(\x03R\bidleAtMs\x12$\n" +
 	"\x0econfirm_due_ms\x18\x05 \x01(\x03R\fconfirmDueMs\x12\x1f\n" +
 	"\vuser_device\x18\x06 \x01(\bR\n" +
-	"userDevice\":\n" +
+	"userDevice\x12>\n" +
+	"\rserviceid_key\x18\a \x01(\v2\x19.magrathea.sign.v1.SignedR\fserviceidKey\":\n" +
 	"\x13GetManifestsRequest\x12#\n" +
 	"\rsince_version\x18\x01 \x01(\x04R\fsinceVersion\"\x88\x01\n" +
 	"\x14GetManifestsResponse\x127\n" +
@@ -2327,49 +2338,50 @@ var file_magrathea_api_v1_agent_proto_depIdxs = []int32{
 	35, // 16: magrathea.api.v1.ReportDebugRequest.answer:type_name -> magrathea.sign.v1.Signed
 	41, // 17: magrathea.api.v1.RenewResponse.certs:type_name -> magrathea.api.v1.CertBundle
 	42, // 18: magrathea.api.v1.RenewResponse.state:type_name -> magrathea.api.v1.DeviceState
-	35, // 19: magrathea.api.v1.GetManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	35, // 20: magrathea.api.v1.GetManifestsResponse.freshness:type_name -> magrathea.sign.v1.Signed
-	35, // 21: magrathea.api.v1.RotateKeysRequest.rotation:type_name -> magrathea.sign.v1.Signed
-	41, // 22: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	43, // 23: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
-	43, // 24: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
-	44, // 25: magrathea.api.v1.Posture.android_vpn:type_name -> magrathea.api.v1.AndroidVpn
-	45, // 26: magrathea.api.v1.Posture.host_firewall:type_name -> magrathea.api.v1.HostFirewall
-	46, // 27: magrathea.api.v1.Posture.route_overlaps:type_name -> magrathea.api.v1.RouteOverlap
-	33, // 28: magrathea.api.v1.Posture.runs:type_name -> magrathea.api.v1.RunState
-	19, // 29: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
-	25, // 30: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
-	27, // 31: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
-	29, // 32: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
-	31, // 33: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
-	23, // 34: magrathea.api.v1.AgentService.ReportDebug:input_type -> magrathea.api.v1.ReportDebugRequest
-	13, // 35: magrathea.api.v1.AgentService.ListGrants:input_type -> magrathea.api.v1.ListGrantsRequest
-	17, // 36: magrathea.api.v1.AgentService.RecordGrant:input_type -> magrathea.api.v1.RecordGrantRequest
-	9,  // 37: magrathea.api.v1.AgentService.RecordWireGuardBridgeKeys:input_type -> magrathea.api.v1.RecordWireGuardBridgeKeysRequest
-	11, // 38: magrathea.api.v1.AgentService.RenewWireGuardBridge:input_type -> magrathea.api.v1.RenewWireGuardBridgeRequest
-	6,  // 39: magrathea.api.v1.AgentService.ReportWireGuardContacts:input_type -> magrathea.api.v1.ReportWireGuardContactsRequest
-	0,  // 40: magrathea.api.v1.AgentService.RecordServiceKeys:input_type -> magrathea.api.v1.RecordServiceKeysRequest
-	2,  // 41: magrathea.api.v1.AgentService.RequestService:input_type -> magrathea.api.v1.RequestServiceRequest
-	4,  // 42: magrathea.api.v1.AgentService.RenewService:input_type -> magrathea.api.v1.RenewServiceRequest
-	21, // 43: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
-	26, // 44: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
-	28, // 45: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
-	30, // 46: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
-	34, // 47: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
-	24, // 48: magrathea.api.v1.AgentService.ReportDebug:output_type -> magrathea.api.v1.ReportDebugResponse
-	14, // 49: magrathea.api.v1.AgentService.ListGrants:output_type -> magrathea.api.v1.ListGrantsResponse
-	18, // 50: magrathea.api.v1.AgentService.RecordGrant:output_type -> magrathea.api.v1.RecordGrantResponse
-	10, // 51: magrathea.api.v1.AgentService.RecordWireGuardBridgeKeys:output_type -> magrathea.api.v1.RecordWireGuardBridgeKeysResponse
-	12, // 52: magrathea.api.v1.AgentService.RenewWireGuardBridge:output_type -> magrathea.api.v1.RenewWireGuardBridgeResponse
-	8,  // 53: magrathea.api.v1.AgentService.ReportWireGuardContacts:output_type -> magrathea.api.v1.ReportWireGuardContactsResponse
-	1,  // 54: magrathea.api.v1.AgentService.RecordServiceKeys:output_type -> magrathea.api.v1.RecordServiceKeysResponse
-	3,  // 55: magrathea.api.v1.AgentService.RequestService:output_type -> magrathea.api.v1.RequestServiceResponse
-	5,  // 56: magrathea.api.v1.AgentService.RenewService:output_type -> magrathea.api.v1.RenewServiceResponse
-	43, // [43:57] is the sub-list for method output_type
-	29, // [29:43] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	35, // 19: magrathea.api.v1.RenewResponse.serviceid_key:type_name -> magrathea.sign.v1.Signed
+	35, // 20: magrathea.api.v1.GetManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	35, // 21: magrathea.api.v1.GetManifestsResponse.freshness:type_name -> magrathea.sign.v1.Signed
+	35, // 22: magrathea.api.v1.RotateKeysRequest.rotation:type_name -> magrathea.sign.v1.Signed
+	41, // 23: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	43, // 24: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
+	43, // 25: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
+	44, // 26: magrathea.api.v1.Posture.android_vpn:type_name -> magrathea.api.v1.AndroidVpn
+	45, // 27: magrathea.api.v1.Posture.host_firewall:type_name -> magrathea.api.v1.HostFirewall
+	46, // 28: magrathea.api.v1.Posture.route_overlaps:type_name -> magrathea.api.v1.RouteOverlap
+	33, // 29: magrathea.api.v1.Posture.runs:type_name -> magrathea.api.v1.RunState
+	19, // 30: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
+	25, // 31: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
+	27, // 32: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
+	29, // 33: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
+	31, // 34: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
+	23, // 35: magrathea.api.v1.AgentService.ReportDebug:input_type -> magrathea.api.v1.ReportDebugRequest
+	13, // 36: magrathea.api.v1.AgentService.ListGrants:input_type -> magrathea.api.v1.ListGrantsRequest
+	17, // 37: magrathea.api.v1.AgentService.RecordGrant:input_type -> magrathea.api.v1.RecordGrantRequest
+	9,  // 38: magrathea.api.v1.AgentService.RecordWireGuardBridgeKeys:input_type -> magrathea.api.v1.RecordWireGuardBridgeKeysRequest
+	11, // 39: magrathea.api.v1.AgentService.RenewWireGuardBridge:input_type -> magrathea.api.v1.RenewWireGuardBridgeRequest
+	6,  // 40: magrathea.api.v1.AgentService.ReportWireGuardContacts:input_type -> magrathea.api.v1.ReportWireGuardContactsRequest
+	0,  // 41: magrathea.api.v1.AgentService.RecordServiceKeys:input_type -> magrathea.api.v1.RecordServiceKeysRequest
+	2,  // 42: magrathea.api.v1.AgentService.RequestService:input_type -> magrathea.api.v1.RequestServiceRequest
+	4,  // 43: magrathea.api.v1.AgentService.RenewService:input_type -> magrathea.api.v1.RenewServiceRequest
+	21, // 44: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
+	26, // 45: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
+	28, // 46: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
+	30, // 47: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
+	34, // 48: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
+	24, // 49: magrathea.api.v1.AgentService.ReportDebug:output_type -> magrathea.api.v1.ReportDebugResponse
+	14, // 50: magrathea.api.v1.AgentService.ListGrants:output_type -> magrathea.api.v1.ListGrantsResponse
+	18, // 51: magrathea.api.v1.AgentService.RecordGrant:output_type -> magrathea.api.v1.RecordGrantResponse
+	10, // 52: magrathea.api.v1.AgentService.RecordWireGuardBridgeKeys:output_type -> magrathea.api.v1.RecordWireGuardBridgeKeysResponse
+	12, // 53: magrathea.api.v1.AgentService.RenewWireGuardBridge:output_type -> magrathea.api.v1.RenewWireGuardBridgeResponse
+	8,  // 54: magrathea.api.v1.AgentService.ReportWireGuardContacts:output_type -> magrathea.api.v1.ReportWireGuardContactsResponse
+	1,  // 55: magrathea.api.v1.AgentService.RecordServiceKeys:output_type -> magrathea.api.v1.RecordServiceKeysResponse
+	3,  // 56: magrathea.api.v1.AgentService.RequestService:output_type -> magrathea.api.v1.RequestServiceResponse
+	5,  // 57: magrathea.api.v1.AgentService.RenewService:output_type -> magrathea.api.v1.RenewServiceResponse
+	44, // [44:58] is the sub-list for method output_type
+	30, // [30:44] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_agent_proto_init() }

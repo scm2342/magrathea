@@ -35,6 +35,19 @@ func lifetimesOn(ctx context.Context, q Querier) (bool, error) {
 	return n > 0, err
 }
 
+// FeatureK8sIdentity is the gate of release 0.54 (the same as fsm.FeatureK8sIdentity, plan 66 §5): after it, the
+// entitlement of the device of a Kubernetes proxy has its signing key, the field service and the publication, and the
+// entitlement of a publication the field service (the statement ServiceIdKey). A node before it computes the content
+// without them.
+const FeatureK8sIdentity = "k8s/identity"
+
+// k8sIdentityOn reports whether the gate k8s/identity is enabled.
+func k8sIdentityOn(ctx context.Context, q Querier) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`, FeatureK8sIdentity).Scan(&n)
+	return n > 0, err
+}
+
 // deviceLifetimes returns the lifetimes of the certificates of a device of the profile (empty: the defaults): the
 // operational certificate (pki.OperationalLifetime of the outage budget) and the bootstrap certificate.
 func deviceLifetimes(ctx context.Context, q Querier, profile string) (operational, bootstrap time.Duration, err error) {
@@ -76,12 +89,12 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 	}
 	var netID, cidr4, cidr6, zone, name, state, ip4, ip6 string
 	var user, profile, login sql.NullString
-	var pub []byte
+	var pub, signing []byte
 	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6, n.dns_zone, d.name, d.state, d.ip4, d.ip6,
-			d.owner_user_id, d.owner_profile_id, u.login, d.nebula_pubkey
+			d.owner_user_id, d.owner_profile_id, u.login, d.nebula_pubkey, d.signing_pubkey
 		FROM devices d JOIN networks n ON n.id = d.network_id LEFT JOIN users u ON u.id = d.owner_user_id
 		WHERE d.id = ?`, deviceID).Scan(&netID, &cidr4, &cidr6, &zone, &name, &state, &ip4, &ip6, &user, &profile,
-		&login, &pub)
+		&login, &pub, &signing)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -141,6 +154,19 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 	}
 	for _, u := range unsafe {
 		e.UnsafeNetworks = append(e.UnsafeNetworks, u.String())
+	}
+	// Plan 66 §5: the device of a Kubernetes proxy, for the statement of its signing key (after the gate).
+	if on, err := k8sIdentityOn(ctx, q); err != nil {
+		return nil, err
+	} else if on {
+		var service, publication string
+		err := q.QueryRowContext(ctx, `SELECT name, publication_id FROM k8s_proxies WHERE device_id = ?`, deviceID).
+			Scan(&service, &publication)
+		if err == nil {
+			e.SigningPubkey, e.K8SService, e.K8SPublicationId = signing, service, publication
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 	}
 	return e, nil
 }
@@ -342,6 +368,12 @@ func publicationEntitlement(ctx context.Context, q Querier, pub string) (*raftv1
 		e.Networks = append(e.Networks, netip.PrefixFrom(p[0].(netip.Addr), c.Bits()).String())
 	}
 	e.Name = CertName(name, "", zone)
+	// Plan 66 §5: the field service of the statement ServiceIdKey (after the gate).
+	if on, err := k8sIdentityOn(ctx, q); err != nil {
+		return nil, err
+	} else if on {
+		e.K8SService = name
+	}
 	profileGroups, err := list(ctx, q, `SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id
 		WHERE pg.profile_id = ? AND g.deleted_ms IS NULL`, profile)
 	if err != nil {

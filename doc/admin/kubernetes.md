@@ -486,8 +486,15 @@ not turn it on.
   until the proxy has the first configuration that a second server node confirms. This is the secure option.
 - When a new configuration changes the identity of a caller (a removed row, other groups), the proxy closes the open
   connections of that caller, also when the reload of Nebula fails.
-- The operator of this release does not write the ConfigMap `magrathea-identity` (refer to
-  [The sidecar](#the-sidecar)): without it, the kubelet does not start the sidecar of a Deployment that uses it.
+- With each certificate of the proxy (the enrollment and each renewal), the server node gives the statement of the
+  signing key of the proxy (refer to [the format page](service-identity.md#the-signed-header-on-a-tcp-port)). The
+  signer of the server node signs it only when a majority of the voters signed the entitlement of the proxy with its
+  signing key and its field `service`. Without a statement, the proxy gets its certificate, and writes the header with
+  only the addresses.
+- A backend accepts only a statement of a server node of the newest manifest. When the node keys change, the proxy
+  gets a new statement with an early renewal (at most each 10 minutes).
+- The operator writes the ConfigMap `magrathea-identity` in each namespace with a Service whose identity is `on`
+  (refer to [The sidecar](#the-sidecar)). It removes the ConfigMap when no Service of the namespace has the identity.
 
 ### How a backend gets the identity
 
@@ -550,7 +557,10 @@ the proxies, `/bin/magrathea-serviceid`). It runs in the pod of the backend:
 
 The ConfigMap `magrathea-identity` in the namespace of the Service has the public values for the sidecar: `network`
 (the network fingerprint), `chain` (the chain file), and `service.<service>` (the field `service` of each Service of
-the namespace with the identity). The sidecar trusts only the pin: a person who changes the ConfigMap can only cause
+the namespace with the identity). The operator writes it after each change of the manifests or of the Services, and
+again at each resync. Each Service with the identity owns it: Kubernetes removes it with the last of them. The
+ClusterRole (or the Role of each namespace) of the operator permits `get`, `patch` and `update` on this ConfigMap only,
+and `create` on ConfigMaps (Kubernetes can not limit `create` to a name). The sidecar trusts only the pin: a person who changes the ConfigMap can only cause
 a refusal, or give an older chain. The pin is a part of the configuration of the backend: keep the pod template under
 the same control as the backend.
 

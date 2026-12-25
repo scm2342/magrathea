@@ -114,6 +114,15 @@ Plan 66 (ADR-0097): the identity of the caller for the backend of a published Ku
   `device/service-identity-signed`, `key_protection`, the annotation); the state `waits` has the reason
   `annotation`. The operator sets the conditions `Identity` and `IdentityWaitsForProxyProtocol` on the Service.
   **Changed API:** `Posture.k8s_proxy_protocol`.
+- The statement `serviceid-key` of the signing key of a proxy, with each certificate of the proxy (the enrollment and
+  each renewal): the signer signs it with the node key only when the entitlement of the voters has the signing key
+  and the field `service` (after the feature gate `k8s/identity`); the token of a proxy is bound to its Nebula key
+  and its signing key; a line `serviceid-key` in the issue log. Without a statement, the certificate comes without
+  it. The proxy renews early when a node key changed. The operator writes the ConfigMap `magrathea-identity` (keys
+  `network`, `chain`, `service.<Service name>`); the Helm chart permits it. **Changed API:**
+  `K8sServiceEnrollProxyResponse.serviceid_key`, `RenewResponse.serviceid_key`; **changed state:** the entitlement
+  fields `signing_pubkey`, `k8s_service`, `k8s_publication_id` (only after the gate); the signer API
+  `IssueRequest.serviceid`.
 - The verifying sidecar `magrathea-serviceid sidecar` in the image `magrathea-k8s` (a second binary,
   `/bin/magrathea-serviceid`): it verifies the signed header in the pod of the backend and gives the identity to the
   backend on a unix socket (`"v":1`), after a check of the uid of its listener. A header timeout of 10 seconds, a

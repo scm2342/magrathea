@@ -1,6 +1,7 @@
 package signer
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -90,7 +91,8 @@ func TestGuardAttestK8s(t *testing.T) {
 		Name: "gitlab.tools.prod.home.internal", Networks: []string{"10.87.0.17/16", "fd00::11/64"},
 		Groups: []string{"k8s-prod", "mg:service"}, Operational: true, MaxLifetimeMs: time.Hour.Milliseconds(),
 		K8SIssuer: "https://kubernetes.default.svc", K8SAudience: "magrathea:net_1", K8SJwks: jwks,
-		K8SNamespace: "magrathea-system", K8SServiceAccount: "mg-k8p-1", K8SServiceAccountUid: "sa-1"}, vs[:2])
+		K8SNamespace: "magrathea-system", K8SServiceAccount: "mg-k8p-1", K8SServiceAccountUid: "sa-1",
+		K8SService: "gitlab.tools.prod"}, vs[:2])
 	operatorToken := func(pod string) string {
 		return k8sTestToken(t, cluster, now, "magrathea-system", "magrathea-operator", "op-1", pod)
 	}
@@ -121,10 +123,11 @@ func TestGuardAttestK8s(t *testing.T) {
 	if err := attest(session("op-a"), operatorToken("op-a"), clusterSigs); err != nil {
 		t.Fatalf("a valid session: %v", err)
 	}
+	signingKey := bytes.Repeat([]byte{7}, 32)
 	enrollment := func(tok, pod string, key []byte) *signv1.K8SEnrollment {
 		d := sha256.Sum256([]byte(tok[:strings.LastIndexByte(tok, '.')]))
 		return &signv1.K8SEnrollment{Version: 1, NetworkId: "net_1", NodeId: "nod_1", PublicationId: "k8p_1",
-			NebulaPubkey: key, SigningPubkey: []byte("signing key"), TokenHash: d[:], TokenIatMs: now.Unix() * 1000,
+			NebulaPubkey: key, SigningPubkey: signingKey, TokenHash: d[:], TokenIatMs: now.Unix() * 1000,
 			TokenExpMs: now.Add(10*time.Minute).Unix() * 1000, Namespace: "magrathea-system", ServiceAccount: "mg-k8p-1",
 			ServiceAccountUid: "sa-1", Pod: pod, PodUid: "uid-" + pod, KubernetesNode: "k1", TimeMs: now.UnixMilli()}
 	}
@@ -186,17 +189,32 @@ func TestGuardAttestK8s(t *testing.T) {
 	if err := attest(enrollment(tok, "p-0", newKey()), tok, pubSigs); err == nil || !strings.Contains(err.Error(), "used before") {
 		t.Errorf("the token for another key: %v", err)
 	}
-	issue := func(k []byte) error {
-		return g.check(&signerv1.IssueRequest{Name: "gitlab.tools.prod.home.internal",
+	// Plan 66 §5: the token is bound to the Nebula key and the signing key of the statement ServiceIdKey.
+	request := func(k, signing []byte, service string) *signerv1.IssueRequest {
+		return &signerv1.IssueRequest{Name: "gitlab.tools.prod.home.internal",
 			Networks: []string{"10.87.0.17/16", "fd00::11/64"}, Groups: []string{"k8s-prod", "mg:service"}, PublicKey: k,
 			Kind: "k8s-proxy", SubjectId: "k8p_1", LifetimeMs: time.Hour.Milliseconds(), Manifests: required,
-			Entitlements: pubSigs, K8SToken: tok})
+			Entitlements: pubSigs, K8SToken: tok, Serviceid: &signerv1.ServiceIdRequest{SigningPubkey: signing,
+				Service: service, PublicationId: "k8p_1"}}
+	}
+	issue := func(k []byte) error { return g.check(request(k, signingKey, "gitlab.tools.prod")) }
+	if err := g.check(request(key, bytes.Repeat([]byte{8}, 32), "gitlab.tools.prod")); err == nil ||
+		!strings.Contains(err.Error(), "used before") {
+		t.Errorf("the certificate of the enrolled key with another signing key: %v", err)
 	}
 	if err := issue(key); err != nil {
 		t.Errorf("the certificate of the enrolled key: %v", err)
 	}
 	if err := issue(newKey()); err == nil || !strings.Contains(err.Error(), "used before") {
 		t.Errorf("the certificate of another key with the token: %v", err)
+	}
+	// The statement: the field service of the entitlement of the publication, else none.
+	if st, err := g.serviceID(request(key, signingKey, "gitlab.tools.prod"), now, now.Add(time.Hour)); err != nil ||
+		st.GetService() != "gitlab.tools.prod" || st.GetNodeId() != "nod_1" || !bytes.Equal(st.GetSigningPubkey(), signingKey) {
+		t.Errorf("the statement of the proxy: %v, %v", st, err)
+	}
+	if _, err := g.serviceID(request(key, signingKey, "wiki.tools.prod"), now, now.Add(time.Hour)); !errors.Is(err, errNoStatement) {
+		t.Errorf("the statement for another field service: %v", err)
 	}
 	// The node key does not sign the statements through Sign (the server process).
 	_, priv, err := sign.GenerateEd25519()

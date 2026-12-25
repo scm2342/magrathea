@@ -194,6 +194,9 @@ message RenewResponse {
   int64 idle_at_ms = 4;
   int64 confirm_due_ms = 5;
   bool user_device = 6;
+  // Release 0.54 (plan 66 §5): the proxy of a Kubernetes publication: the statement ServiceIdKey of its signing key for
+  // the new certificate (absent: none, for example before the gate k8s/identity).
+  magrathea.sign.v1.Signed serviceid_key = 7;
 }
 
 message GetManifestsRequest {

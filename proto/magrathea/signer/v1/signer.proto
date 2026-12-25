@@ -154,11 +154,25 @@ message IssueRequest {
   // kind "k8s-proxy" (release 0.47, plan 56 §5.5; subject: the publication): the ServiceAccount token of the proxy.
   // The signer checks it against the entitlement of the publication (entitlements) and uses each token one time.
   string k8s_token = 16;
+  // Release 0.54 (plan 66 §5, ADR-0097): the certificate of the proxy of a Kubernetes publication (kind k8s-proxy, or
+  // operational for its device) also gets the statement ServiceIdKey of the node key (purpose serviceid-key), only
+  // under the guard of the certificate: the entitlement has the signing key and the field service (or, kind k8s-proxy,
+  // the token was used for this Nebula key and this signing key). Kind k8s-proxy needs it for the binding of the token.
+  ServiceIdRequest serviceid = 17;
+}
+
+message ServiceIdRequest {
+  bytes signing_pubkey = 1; // Ed25519 (a statement only for 32 bytes)
+  string service = 2; // <service>.<namespace>.<cluster>
+  string publication_id = 3;
 }
 
 message IssueResponse {
   bytes certificate = 1; // Nebula PEM
   magrathea.sign.v1.Signed line = 2; // the numbered line of the issue log (S-01a), signed by the node key
+  // The statement ServiceIdKey for the certificate (plan 66 §5); absent: not requested, or not under the guard.
+  magrathea.sign.v1.Signed serviceid_key = 3;
+  string serviceid_refused = 4; // why a requested statement is absent (for the log of the server node)
 }
 
 message NextKeysRequest {

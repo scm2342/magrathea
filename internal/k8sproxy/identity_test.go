@@ -2,6 +2,7 @@ package k8sproxy
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/hex"
 	"io"
 	"log/slog"
@@ -45,6 +46,10 @@ func identityProxy(t *testing.T, now time.Time, rows ...*apiv1.ServiceCaller) *P
 		fp: mustHex(t, signed.TestNetwork), keys: keys, chain: chain, statement: signedtest.Statement(st, signedtest.NodeKey()),
 		bundle: &apiv1.ConfigBundle{ConfigVersion: 1, K8SIdentity: &apiv1.K8SIdentityConfig{Service: signedtest.Service,
 			Callers: rows}}}
+	p.checkStatement()
+	if p.statementTo.IsZero() {
+		t.Fatal("the statement of the test is not valid")
+	}
 	p.fwd = p.forwarder()
 	return p
 }
@@ -201,5 +206,60 @@ func TestIdentityPosture(t *testing.T) {
 	p.cfg = &Config{Keys: "secret"}
 	if ps := p.posture(); ps.GetKeyProtection() != "k8s-secret" || ps.GetK8SProxyProtocol() != "" {
 		t.Errorf("the posture with keys secret and without the annotation: %v", ps)
+	}
+}
+
+// TestIdentityStatement (plan 66 §5): the proxy writes the signed header only with a statement that a node of the
+// newest manifest signed for its own Nebula key and signing key, before its end. Without one (none, another key, an
+// expired one, a node key that is not in the newest manifest), it renews early, at most every statementRetry.
+func TestIdentityStatement(t *testing.T) {
+	now := time.Now()
+	p := identityProxy(t, now)
+	if p.writer() == nil {
+		t.Fatal("no writer with a valid statement")
+	}
+	if p.statementDue(now) {
+		t.Error("an early renewal with a valid statement")
+	}
+	nebula, _ := p.keys.NebulaPublic()
+	statement := func(change func(*signv1.ServiceIdKey), key ed25519.PrivateKey) *signv1.Signed {
+		st := signedtest.NewStatement(now)
+		st.NebulaPubkey = nebula
+		change(st)
+		s := &signv1.Signed{}
+		if err := proto.Unmarshal(signedtest.Statement(st, key), s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	for name, s := range map[string]*signv1.Signed{
+		"none": nil,
+		"another signing key": statement(func(st *signv1.ServiceIdKey) {
+			st.SigningPubkey = signedtest.OtherKey().Public().(ed25519.PublicKey)
+		}, signedtest.NodeKey()),
+		"another Nebula key": statement(func(st *signv1.ServiceIdKey) { st.NebulaPubkey = make([]byte, 32) },
+			signedtest.NodeKey()),
+		"expired": statement(func(st *signv1.ServiceIdKey) { st.NotAfterMs = now.Add(-time.Minute).UnixMilli() },
+			signedtest.NodeKey()),
+		"a node key that is not in the newest manifest": statement(func(*signv1.ServiceIdKey) {}, signedtest.OtherKey()),
+	} {
+		p := identityProxy(t, now)
+		p.mu.Lock()
+		p.setStatement(s)
+		p.mu.Unlock()
+		if p.writer() != nil {
+			t.Errorf("%s: a writer", name)
+		}
+		if !p.statementDue(now) || p.statementDue(now.Add(time.Minute)) || !p.statementDue(now.Add(statementRetry)) {
+			t.Errorf("%s: the early renewals", name)
+		}
+	}
+	// Without the table: no early renewal.
+	p.mu.Lock()
+	p.setStatement(nil)
+	p.bundle = &apiv1.ConfigBundle{ConfigVersion: 2}
+	p.mu.Unlock()
+	if p.statementDue(now) {
+		t.Error("an early renewal without the table")
 	}
 }

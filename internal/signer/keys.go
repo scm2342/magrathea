@@ -30,4 +30,7 @@ type Keys interface {
 	// AttestK8s signs a statement of a Kubernetes ServiceAccount token with the node key (S-331, S-333): the signer
 	// process checks it first; Local (the keys in the process, without a guard) signs it.
 	AttestK8s(r *signerv1.AttestK8SRequest) (*signv1.Signed, error)
+	// SignServiceIDKey signs a statement ServiceIdKey (plan 66 §5) with the node key: Local without a guard; the signer
+	// process only with a certificate (Issue), so its Client refuses it.
+	SignServiceIDKey(st *signv1.ServiceIdKey) (*signv1.Signed, error)
 }

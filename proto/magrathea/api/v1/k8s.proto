@@ -131,4 +131,6 @@ message K8sServiceEnrollProxyResponse {
   repeated magrathea.sign.v1.Signed manifests = 3; // chain from version 1
   ConfigBundle config = 4;
   bool queued = 5; // the cluster has no quorum: the node keeps the new keys for the cluster
+  // Release 0.54 (plan 66 §5): the statement ServiceIdKey of the signing key for the certificate (absent: none).
+  magrathea.sign.v1.Signed serviceid_key = 6;
 }

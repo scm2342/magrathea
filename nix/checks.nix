@@ -677,7 +677,7 @@
           for k in 'image: "ghcr.io/scm2342/magrathea-k8s@'$d'"' 'args: \["k8s", "operator"' 'audience: "magrathea:net_01J"' \
             'expirationSeconds: 600' 'readOnlyRootFilesystem: true' 'runAsNonRoot: true' 'kind: ClusterRole$' \
             'name: system:service-account-issuer-discovery' 'cluster: "k8c_01J"' 'resources: \[services/status\]\|- services/status' \
-            'policyTypes: \[Ingress\]' 'name: magrathea-operator'; do
+            'policyTypes: \[Ingress\]' 'name: magrathea-operator' 'magrathea-identity'; do
             grep -q "$k" k8s-out.yaml || { echo "the k8s chart without $k"; exit 1; }
           done
           # The proxies use the image of the operator; memory: no rights of Secrets.

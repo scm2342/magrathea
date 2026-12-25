@@ -11029,8 +11029,18 @@ type Entitlement struct {
 	K8SNamespace         string `protobuf:"bytes,27,opt,name=k8s_namespace,json=k8sNamespace,proto3" json:"k8s_namespace,omitempty"`
 	K8SServiceAccount    string `protobuf:"bytes,28,opt,name=k8s_service_account,json=k8sServiceAccount,proto3" json:"k8s_service_account,omitempty"`
 	K8SServiceAccountUid string `protobuf:"bytes,29,opt,name=k8s_service_account_uid,json=k8sServiceAccountUid,proto3" json:"k8s_service_account_uid,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// kind "k8s-cluster" (release 0.47, S-333; subject: the cluster ID): the session of the operator. k8s_issuer,
+	// k8s_audience and k8s_jwks are the ones of the cluster; k8s_namespace and k8s_service_account name the
+	// ServiceAccount of the operator.
+	// Release 0.54 (plan 66 §5, ADR-0097; only after the gate k8s/identity): the statement ServiceIdKey of the proxy of a
+	// Kubernetes publication. The device of a proxy (kind empty) has its signing key, the field service (the device name
+	// of the proxy, <service>.<namespace>.<cluster>) and the publication; the entitlement of a publication (kind
+	// "k8s-proxy") has k8s_service (the keys come with the ServiceAccount token).
+	SigningPubkey    []byte `protobuf:"bytes,30,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
+	K8SService       string `protobuf:"bytes,31,opt,name=k8s_service,json=k8sService,proto3" json:"k8s_service,omitempty"`
+	K8SPublicationId string `protobuf:"bytes,32,opt,name=k8s_publication_id,json=k8sPublicationId,proto3" json:"k8s_publication_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Entitlement) Reset() {
@@ -11262,6 +11272,27 @@ func (x *Entitlement) GetK8SServiceAccount() string {
 func (x *Entitlement) GetK8SServiceAccountUid() string {
 	if x != nil {
 		return x.K8SServiceAccountUid
+	}
+	return ""
+}
+
+func (x *Entitlement) GetSigningPubkey() []byte {
+	if x != nil {
+		return x.SigningPubkey
+	}
+	return nil
+}
+
+func (x *Entitlement) GetK8SService() string {
+	if x != nil {
+		return x.K8SService
+	}
+	return ""
+}
+
+func (x *Entitlement) GetK8SPublicationId() string {
+	if x != nil {
+		return x.K8SPublicationId
 	}
 	return ""
 }
@@ -18817,7 +18848,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x12\n" +
 	"\x04data\x18\x03 \x01(\fR\x04data\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12\x17\n" +
-	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\"\xac\a\n" +
+	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\"\xa2\b\n" +
 	"\vEntitlement\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -18853,7 +18884,11 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bk8s_jwks\x18\x1a \x01(\fR\ak8sJwks\x12#\n" +
 	"\rk8s_namespace\x18\x1b \x01(\tR\fk8sNamespace\x12.\n" +
 	"\x13k8s_service_account\x18\x1c \x01(\tR\x11k8sServiceAccount\x125\n" +
-	"\x17k8s_service_account_uid\x18\x1d \x01(\tR\x14k8sServiceAccountUid\"Q\n" +
+	"\x17k8s_service_account_uid\x18\x1d \x01(\tR\x14k8sServiceAccountUid\x12%\n" +
+	"\x0esigning_pubkey\x18\x1e \x01(\fR\rsigningPubkey\x12\x1f\n" +
+	"\vk8s_service\x18\x1f \x01(\tR\n" +
+	"k8sService\x12,\n" +
+	"\x12k8s_publication_id\x18  \x01(\tR\x10k8sPublicationId\"Q\n" +
 	"\x10SignEntitlements\x12=\n" +
 	"\fentitlements\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\fentitlements\"A\n" +
 	"\x0eReportPresence\x12/\n" +

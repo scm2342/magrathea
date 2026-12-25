@@ -17,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/k8sapi"
 	"github.com/scm2342/magrathea/internal/k8sproxy"
 	"google.golang.org/protobuf/proto"
@@ -203,6 +204,7 @@ type fakeMagrathea struct {
 	zone       string
 	submits    []string
 	lastKeyIDs []string
+	manifests  []*signv1.Signed // the manifest chain of GetCluster
 }
 
 func newFakeMagrathea() *fakeMagrathea {
@@ -218,7 +220,7 @@ func (m *fakeMagrathea) GetCluster(_ context.Context, keyIDs []string) (*apiv1.K
 	if keyIDs != nil {
 		m.lastKeyIDs = keyIDs
 	}
-	r := &apiv1.K8SServiceGetClusterResponse{Cluster: proto.CloneOf(m.cluster), Zone: m.zone}
+	r := &apiv1.K8SServiceGetClusterResponse{Cluster: proto.CloneOf(m.cluster), Zone: m.zone, Manifests: m.manifests}
 	for _, p := range m.pubs {
 		r.Publications = append(r.Publications, proto.CloneOf(p))
 	}

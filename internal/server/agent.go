@@ -128,7 +128,8 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	if err != nil {
 		return nil, err
 	}
-	resp := &apiv1.RenewResponse{Certs: certs, State: stateOf[d.state], ServerTimeMs: s.cfg.Now().UnixMilli()}
+	resp := &apiv1.RenewResponse{Certs: certs, State: stateOf[d.state], ServerTimeMs: s.cfg.Now().UnixMilli(),
+		ServiceidKey: d.serviceIDKey}
 	if idle != nil {
 		resp.IdleAtMs, resp.ConfirmDueMs, resp.UserDevice = idle.IdleAtMs, idle.ConfirmDueMs, idle.UserDevice
 	}
