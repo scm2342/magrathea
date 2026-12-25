@@ -59,7 +59,7 @@ type Snapshot struct {
 	Waiting   int                        // the proposals that wait for this user
 	Pending   int                        // the devices that wait for an approval
 	SessionMs int64                      // the end of the session; 0: no session
-	Network   string                     // the name of the network
+	Network   string                     // the name of the network from the server nodes (the status has it first)
 	User      string                     // the user of the tray as the agent sees it ("": not known)
 }
 
@@ -336,14 +336,18 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 			v.Info = append(v.Info, c)
 		}
 	}
+	network := s.Status.GetNetworkName() // TRAY-10: the agent knows it; the server nodes can be away
+	if network == "" {
+		network = s.Network
+	}
 	switch {
 	case v.UserDisconnected:
 		v.Title = "Disconnected (by you)"
 		if by := s.Status.GetDisconnectedBy(); by != "" && by != s.User && s.User != "" { // TRAY-04 (plan 67 B10)
 			v.Title = "Disconnected (by " + by + ")"
 		}
-	case v.Connected && s.Network != "":
-		v.Title = "Connected to " + s.Network
+	case v.Connected && network != "":
+		v.Title = "Connected to " + network
 	case v.Connected:
 		v.Title = "Connected"
 	default:

@@ -37,6 +37,12 @@ func TestView(t *testing.T) {
 			return s
 		}()}, "connected-warn", "Connected to acme, exit node eu-1 – 2 items need attention"},
 		"proposals (no attention)": {Snapshot{Status: connected(), Admin: true, Waiting: 2}, "connected", "Connected"},
+		// TRAY-10 (plan 67 B17): the name from the status of the agent, also when no server node answers.
+		"network from the status": {Snapshot{Status: func() *localv1.GetStatusResponse {
+			s := connected()
+			s.NetworkName = "home"
+			return s
+		}()}, "connected", "Connected to home"},
 	} {
 		var tr Tracker
 		tr.Step(c.snap, Prefs{}, now.Add(2*lostGrace))
