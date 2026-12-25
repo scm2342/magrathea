@@ -420,3 +420,46 @@ func TestIdentityOffNoWarning(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+// TestIdentityRenewalKeepsStatement (S-532): a renewal without a statement (for example the signer of the node refused
+// it for a time) keeps the old statement while it is valid: it is for the same keys, and each backend accepts it until
+// its end. The proxy tries again for a new statement after statementRetry. A renewal with a statement replaces it.
+func TestIdentityRenewalKeepsStatement(t *testing.T) {
+	now := time.Now()
+	p := identityProxy(t, now)
+	p.mu.Lock()
+	old := p.statement
+	p.mu.Unlock()
+	oldSigned := &signv1.Signed{}
+	if err := proto.Unmarshal(old, oldSigned); err != nil {
+		t.Fatal(err)
+	}
+	p.last = &apiv1.K8SServiceEnrollProxyResponse{ServiceidKey: oldSigned}
+	p.renewed([]byte("the new certificate"), nil)
+	if p.writer() == nil {
+		t.Fatal("the renewal without a statement dropped the valid statement")
+	}
+	p.mu.Lock()
+	kept := p.last.GetServiceidKey()
+	p.mu.Unlock()
+	if b, _ := proto.Marshal(kept); string(b) != string(old) {
+		t.Error("the state of the proxy (state.pb) has not the kept statement")
+	}
+	p.mu.Lock()
+	p.statementAt = now
+	p.mu.Unlock()
+	if p.statementDue(now.Add(time.Minute)) || !p.statementDue(now.Add(statementRetry)) {
+		t.Error("the tries for a new statement after a renewal without one")
+	}
+	// An expired statement is not kept.
+	q := identityProxy(t, now)
+	q.mu.Lock()
+	q.statementTo = now.Add(-time.Second)
+	q.mu.Unlock()
+	q.renewed([]byte("the new certificate"), nil)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.statement) != 0 {
+		t.Error("an expired statement was kept")
+	}
+}

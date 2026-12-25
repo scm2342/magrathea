@@ -19,6 +19,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
@@ -99,6 +100,8 @@ type Proxy struct {
 	// statement invalid, or the identity turned on). manifestsWanted: ask for the manifests before manifestCheck
 	// (a long-poll answer named a newer version, or a statement of an unknown node key came).
 	statementNow, manifestsWanted bool
+	// statementKept: the statement is of an older certificate, because a renewal came without one (S-532).
+	statementKept bool
 	// wake starts the next check of the loop of Run at once (S-521).
 	wake chan struct{}
 	// refetch: a start from state.pb, whose table has no rows (plan 66 §4): ask for the configuration again.
@@ -280,18 +283,34 @@ func (p *Proxy) renew(ctx context.Context) error {
 			continue
 		}
 		if crt := res.Msg.GetCerts().GetOperationalCert(); len(crt) > 0 {
-			p.mu.Lock()
-			p.cert = crt
-			if p.last != nil {
-				p.last = proto.CloneOf(p.last)
-				p.last.OperationalCert, p.last.ServiceidKey = crt, res.Msg.GetServiceidKey()
-			}
-			p.takeStatement(res.Msg.GetServiceidKey())
-			p.mu.Unlock()
+			p.renewed(crt, res.Msg.GetServiceidKey())
 			return nil
 		}
 	}
 	return p.enroll(ctx)
+}
+
+// renewed takes the certificate and the statement (nil: none) of a renewal. A renewal without a statement keeps the
+// old statement while it is valid (S-532): it is for the same keys, and the backends accept it until its end; the
+// proxy tries again for a new one (statementDue).
+func (p *Proxy) renewed(crt []byte, st *signv1.Signed) {
+	now := p.now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	keep := st == nil && len(p.statement) > 0 && now.Before(p.statementTo)
+	p.cert = crt
+	if p.last != nil {
+		p.last = proto.CloneOf(p.last)
+		p.last.OperationalCert = crt
+		if !keep {
+			p.last.ServiceidKey = st
+		}
+	}
+	if keep {
+		p.statementKept = true
+		return
+	}
+	p.takeStatement(st)
 }
 
 // renewalDue reports whether the certificate should be renewed at now.

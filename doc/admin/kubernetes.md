@@ -502,15 +502,17 @@ not turn it on.
   until the proxy has the first configuration that a second server node confirms. This is the secure option.
 - When a new configuration changes the identity of a caller (a removed row, other groups), the proxy closes the open
   connections of that caller, also when the reload of Nebula fails.
-- With each certificate of the proxy (the enrollment and each renewal), the server node gives the statement of the
-  signing key of the proxy (refer to [the format page](service-identity.md#the-signed-header-on-a-tcp-port)). At a
-  renewal, the signer of the server node signs it only when a majority of the voters signed the entitlement of the
-  proxy with its signing key and its field `service`. At an enrollment, the keys come with the ServiceAccount token
-  of the proxy: the signer signs the statement for the keys of the first use of a valid token of the publication.
-  Thus a server process that gets the token of a proxy (one compromised server node, at an enrollment of the proxy
-  at that node) can get the certificate and the statement for its own keys, and then sign each identity for the
-  backend of that publication. Without a statement, the proxy gets its certificate, and writes the header with only
-  the addresses.
+- With each certificate of the proxy (the enrollment and each renewal), and only when a namespace entry permits the
+  identity for its Service (`identity=`), the server node gives the statement of the signing key of the proxy (refer to
+  [the format page](service-identity.md#the-signed-header-on-a-tcp-port)). At a renewal, the signer of the server node
+  signs it only when a majority of the voters signed the entitlement of the proxy with its signing key and its field
+  `service`. At an enrollment, the keys come with the ServiceAccount token of the proxy: the signer signs the statement
+  for the keys of the first use of a valid token of the publication. Thus a server process that gets the token of a
+  proxy (one compromised server node, at an enrollment of the proxy at that node) can get the certificate and the
+  statement for its own keys, and then sign each identity for the backend of that publication. Without a statement, the
+  proxy gets its certificate. A renewal without a statement keeps the old statement until its end (the end of the
+  earlier certificate), and the proxy asks again each 10 minutes. Without a valid statement, the proxy writes the header
+  with only the addresses.
 - A backend accepts only a statement of a server node of the newest manifest. After `magrathea admin node
   rotate-keys` or the removal of the server node that signed the statement, each backend with the identity refuses all
   connections of the Service (`bad-chain`) until the proxy has a statement of the new manifest and the backend has the

@@ -168,7 +168,7 @@ const statementRetry = 10 * time.Minute
 
 // setStatement takes the statement of a certificate (nil: none) and checks it. The caller holds p.mu.
 func (p *Proxy) setStatement(s *signv1.Signed) {
-	p.statement = nil
+	p.statement, p.statementKept = nil, false
 	if s != nil {
 		if b, err := proto.Marshal(s); err == nil {
 			p.statement = b
@@ -228,12 +228,12 @@ func (p *Proxy) checkStatement() {
 }
 
 // statementDue reports whether the proxy renews early for a statement: the table is in the bundle, and the proxy has
-// no valid statement (none yet, or a node key changed), at most every statementRetry; at once after a new manifest or
-// when the identity turned on (statementNow, S-521).
+// no valid statement (none yet, or a node key changed) or only the statement of an older certificate (S-532), at most
+// every statementRetry; at once after a new manifest or when the identity turned on (statementNow, S-521).
 func (p *Proxy) statementDue(now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.bundle.GetK8SIdentity() == nil || now.Before(p.statementTo) {
+	if p.bundle.GetK8SIdentity() == nil || (now.Before(p.statementTo) && !p.statementKept) {
 		p.statementNow = false
 		return false
 	}
