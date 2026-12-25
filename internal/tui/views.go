@@ -84,10 +84,10 @@ var emptyText = map[tab]string{
 // notLoaded is the body of a view without data: "loading …" while the TUI loads it; after an error, the error and
 // the next step.
 func (m *model) notLoaded(hints ...string) []string {
-	if m.loading || m.errLine == "" {
+	if m.loading || m.loadErr == "" {
 		return []string{stDim.Render("loading …")}
 	}
-	out := wrap("Could not load "+tabNames[m.active]+": "+m.errLine, max(m.w-2, 20))
+	out := wrap("Could not load "+tabNames[m.active]+": "+m.loadErr, max(m.w-2, 20))
 	for i := range out {
 		out[i] = stErr.Render(out[i])
 	}

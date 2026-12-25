@@ -45,8 +45,11 @@ type model struct {
 	o    Options
 	w, h int
 
-	data    snapshot // the merged data of all refreshes
+	data snapshot // the merged data of all refreshes
+	// errLine is the error of the last action; it stays until the next action or r (plan 67 B12, TUI-02). loadErr is
+	// the error of the last refresh.
 	errLine string
+	loadErr string
 	// leaveText is the signed self-revocation that no node took ("Forget network", P-12): for an admin.
 	leaveText string
 	noAuth    bool // the server refused the session: the admin views need a login
@@ -248,9 +251,9 @@ func (m *model) merge(s *snapshot) {
 	} else {
 		m.errRemote, m.noAuth = e, s.noAuth
 	}
-	m.errLine = m.errLocal // the agent first: without it, the server errors follow from it
-	if m.errLine == "" {
-		m.errLine = m.errRemote
+	m.loadErr = m.errLocal // the agent first: without it, the server errors follow from it
+	if m.loadErr == "" {
+		m.loadErr = m.errRemote
 	}
 }
 
@@ -268,7 +271,21 @@ func canLogin(w *apiv1.WhoAmIResponse) bool {
 	return w.GetHasCredentials() || w.GetIdpAccount() != ""
 }
 
+// Update handles one message. The status line shows the newest result of an action: a new notice removes the error of
+// an older action, and a new error removes an older notice (plan 67 B12, TUI-02).
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	notice, errLine := m.notice, m.errLine
+	model, cmd := m.update(msg)
+	switch {
+	case m.errLine != "" && m.errLine != errLine:
+		m.notice = ""
+	case m.notice != "" && m.notice != notice:
+		m.errLine = ""
+	}
+	return model, cmd
+}
+
+func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -437,7 +454,7 @@ func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.openPalette()
 	case "r":
-		m.notice = ""
+		m.notice, m.errLine = "", ""
 		return m, m.refresh()
 	case "L":
 		if canLogin(m.data.who) {
@@ -850,6 +867,8 @@ func (m *model) footer() string {
 	switch {
 	case m.errLine != "":
 		status = stErr.Render("✗ error: " + m.errLine)
+	case m.loadErr != "":
+		status = stErr.Render("✗ error: " + m.loadErr)
 		if !m.data.at.IsZero() {
 			status += stDim.Render(fmt.Sprintf(" (data of %s ago)", short(m.o.Now().Sub(m.data.at))))
 		}
