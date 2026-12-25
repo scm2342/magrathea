@@ -2177,7 +2177,7 @@ rows = [
     ["0096", "Required diagnosis data", "Accepted"],
     ["0097", "The identity of the caller in Kubernetes", "Accepted"],
     ["0098", "cgo only for the C ABI library", "Accepted"],
-    ["0099", "The session limit for user devices", "Accepted"],
+    ["0099", "The network access limit (user devices)", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2201,8 +2201,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "597 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0099.",
-    "The last ones, 590 to 597: the session limit (plan 68, ADR-0099).",
+    "605 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0099.",
+    "The last ones, 590 to 605: the network access limit (plan 68, ADR-0099).",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
