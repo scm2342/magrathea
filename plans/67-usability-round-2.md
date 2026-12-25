@@ -191,17 +191,22 @@ The release: 0.54, together with plan 66 (question 588).
   input type for each tool) goes with B24.
 - [x] (g) The lists: B5 and B6 with a page limit, the state filter and `truncated`; the targets R5 and R7. Done:
   8c5eba58 (B5, R5 for the web GUI), 26d2382f (B6, R5 for MCP, R7).
-- [ ] (h) The later group: B7 (a feature gate, plan 23), B9, B15, B17, B18, B22, B23, B24, B25; the targets R2, R6
+- [x] (h) The later group: B7 (a feature gate, plan 23), B9, B15, B17, B18, B22, B23, B24, B25; the targets R2, R6
   and R8. Done: 1c652e06 (B7: the call CountWaiting with the gate `api/count-waiting`; the TUI keeps its lists, because
   its tabs and the count of the idle service devices need them); a472aad4, 76d4da20, c0b34ea7 (B9); 339f668b (B15);
   cc5387a8, 68001b68, 3e8353fe, 05004be1, d4980ef0, d49ff1ab, 56004e8e, 05653250, e3e2e899, ab30f493, 141bdb54 (B17);
   c3f07843, d38dfa22, 11d796e2, 30192fa4, ff9c5c1e (B18); 98fde018, a4d5904c, b50627cd (B23); adab828b, b2592696,
-  a0e95ee2 (B24); 23bf8d66, 1fd09b81 (B25); 76d4da20 (R2); b71c98b7, af8700f9, 7e085943 (R6); de6f89ae (R8). Open:
-  B22. Known limits: "Add device" in the TUI under the step-up for each change names the command palette (the token
+  a0e95ee2 (B24); 23bf8d66, 1fd09b81 (B25); 76d4da20 (R2); b71c98b7, af8700f9, 7e085943 (R6); de6f89ae (R8); 442c620a, 8286e8c2, 83796e3c, 956d4940, 7597d4bd, cc247181,
+  bd5d66a9, 0a8b511d, 72e1e681 (B22). Known limits: "Add device" in the TUI under the step-up for each change names the command palette (the token
   is signed in the client library); the agent answers a disconnect only after its last report (DOCS-FLOWS-13, the
   agent part); GUI-04 (a new TLS connection for each call) and the audit list of the GUI without a limit (GUI-06)
   stay for a later round.
 - [ ] (i) A second look with the gallery of the web GUI (the skill `gui-review`) and the VM tests of the frontends.
+  The VM tests (2026-12-25, at aefa1923): 31 tests; fixed on the way: c3d097a1 (connect waits until Nebula runs, the
+  test nm-plugin), aefa1923 (governance: the exit code 4), 6628e0e5 (debug-mode: the header of the tables);
+  getting-started failed once under the load of the host and passed again without a change. The gallery: 7c9dd6e8
+  (the gallery waits for the update of a page); the findings of the review wait for the decision of the owner (the
+  groups A to G).
 
 Ideas, not in this plan: an update of the GUI only when the data changed (HTTP 304) and the action panels on request;
 a name lookup on the server; MCP tool subsets and progress notifications; an ASCII mode of the TUI; the Android file
