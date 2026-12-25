@@ -1,6 +1,6 @@
 # ADR-0059: The idle limit and the confirmation limit of devices
 
-- Status: Accepted (implemented in release 0.28); amended by ADR-0099 (the session limit)
+- Status: Accepted (implemented in release 0.28); amended by ADR-0099 (the network access limit)
 - Date: 2026-12-01
 
 ## Context

@@ -2316,3 +2316,32 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      time of its owner; a renewal of the peer is its confirmation.
 597. ~~The default~~ (68 §6): **Decision by the agent:** the default does not change (user devices: 180 days, no
      session); the review of a value under 1 day warns about the outage of the server nodes.
+598. ~~The term of the limit for the users~~ (68 §2.1, USE-01, CON-04): **Decision of the owner (2026-12-25):** the
+     texts for users say "network access" ("Network access until 17:30. Log in to continue." and "Network access
+     ended. Log in to connect again."); the admins keep the term "confirmation limit"; the word "session" is not used
+     for this limit; the texts of the login session do not change. The texts of network access apply to a limit of
+     24 hours or shorter.
+599. ~~The start of the network access of an IdP login~~ (68 §4.3, SEC-03, CON-19): **Decision of the owner
+     (2026-12-25):** the network access of an IdP login starts at `auth_time` (end = `auth_time` + the limit), not
+     at the time of the login on the device.
+600. ~~The IdP flows `web` and `device`~~ (68 §4.3, SEC-04, CON-09): **Decision of the owner (2026-12-25):** with a
+     limit of 24 hours or shorter, these two flows send `prompt=login` (and `max_age`); the node checks `auth_time`;
+     an IdP that ignores it can not confirm, and the device names the browser flow on the same device.
+601. ~~A confirmation without quorum~~ (68 §4.3, §6, SEC-07, CON-08): **Decision of the owner (2026-12-25):** a
+     confirmation needs the Raft quorum; no local queue; the login tells the user "The server nodes can not start
+     your network access now (no quorum). Try again later." The docs say "no quorum", not "an outage".
+602. ~~The transition to a shorter limit~~ (68 §4.4, USE-04, CON-11): **Decision of the owner (2026-12-25):** a
+     change that makes the limit shorter gives each affected device a due time of at least "the time of the change +
+     the warning time" (1/4 of the limit, at most 14 days); the review shows the number of these devices; the risk
+     class stays low.
+603. ~~Users without credentials~~ (68 §4.4, USE-03): **Decision of the owner (2026-12-25):** the review of a limit
+     of 24 hours or shorter lists the affected users without credentials (no password, no passkey, no IdP account),
+     and the state machine refuses the change set until each of them has credentials or a user or device value; the
+     devices of such users warn them to set credentials.
+604. ~~WireGuard peers and a short limit~~ (68 §4.7, USE-20): **Decision of the owner (2026-12-25):** decision 596
+     stays; each frontend gets one action "Renew all my peers" with one step-up, and the login offers it when peers
+     end with the network access.
+605. ~~User devices without a person~~ (68 §4.1, §4.4, USE-05, CON-14): **Decision of the owner (2026-12-25):** no
+     new concept; the review of a limit of 24 hours or shorter lists the affected user devices that never had a login
+     on the device, and the docs tell the admin to give them a device value or to move them to a profile (a service
+     device).

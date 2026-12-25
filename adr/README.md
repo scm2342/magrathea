@@ -102,4 +102,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0096](0096-required-reports-and-debug-grants.md) | Required reports of the devices and required debug grants | Accepted |
 | [ADR-0097](0097-the-identity-of-the-caller-in-kubernetes.md) | The identity of the caller in Kubernetes: a signed TLV and a verifying sidecar | Accepted |
 | [ADR-0098](0098-cgo-only-for-the-c-abi-library.md) | cgo only for the C ABI library | Accepted |
-| [ADR-0099](0099-the-session-limit.md) | The session limit: short confirmation limits for user devices | Accepted |
+| [ADR-0099](0099-the-session-limit.md) | The network access limit: short confirmation limits for user devices | Accepted |

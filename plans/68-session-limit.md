@@ -1,178 +1,545 @@
-# 68. The session limit: short confirmation limits for user devices
+# 68. The network access limit: short confirmation limits for user devices
 
-Status: draft (2026-12-25), for release 0.55 (the owner); questions 590 to 596 decided by the owner, question 597 by
-the agent (ADR-0099).
+Status: draft (2026-12-25), for release 0.55 (the owner); questions 590 to 596 and 598 to 605 decided by the owner,
+question 597 by the agent (ADR-0099); revised after the design review of 2026-12-25 (§9).
 Related: IDEA-0064 (promoted), ADR-0059 and plan 35 (the idle limit and the confirmation limit), ADR-0099 (the
 amendment), ADR-0014 (the control is on the node), ADR-0002 (the conflict of security and resilience), ADR-0053 (the
-liveness of an IdP), plan 58 (the WireGuard bridge), plan 55 (the parity of the frontends).
+liveness of an IdP), plan 58 (the WireGuard bridge), plan 55 (the parity of the frontends), plan 43 (the network
+document), plan 47 (the locked settings), plan 24 (the client settings), plans 08 and 18 (G4, the renewal), plan 39
+(the threat model), plan 67 (the terms of the frontends).
 
 ## 1. The goal
 
 An admin can make the users log in again after some hours: "log in each work day", or "the contractors log in each 8
-hours". A stolen or lost user device that nobody revoked loses its access at the end of the session, not after days.
+hours". A stolen or lost user device that nobody revoked loses its network access at the end of the limit, not after
+days.
 
 A login at each connect is not a control: a device with a valid certificate connects without the server nodes, and
-security does not depend on the client (ADR-0014). The server nodes enforce the session through the certificates
-that they sign.
+security does not depend on the client (ADR-0014). The server nodes enforce the limit through the certificates that
+they sign.
 
-## 2. The decisions (questions 590 to 597)
+## 2. The decisions (questions 590 to 605)
 
 | Question | Decision |
 |----------|----------|
-| 590 The concept | One limit: the confirmation limit of ADR-0059 permits hours for user devices. No second setting. The texts of the frontends call a limit under 1 day a "session". |
+| 590 The concept | One limit: the confirmation limit of ADR-0059 permits hours for user devices. No second setting. (The term: refer to 598.) |
 | 591 The minimum | 1 hour for user devices. Service devices keep the minimum of ADR-0059 (7 days and two operational lifetimes). |
-| 592 A layer for groups | Yes, for user devices: device, then user, then the groups of the user (the shortest value of these groups), then the network. The same layers for the idle limit. |
+| 592 A layer for groups | Yes, for user devices: device, then user, then the groups of the user, then the network. The same layers for the idle limit. The rules of the group layer: §4.1. |
 | 593 The end of the certificate | For all confirmation limits: no operational certificate is valid after the time when the confirmation is due. |
-| 594 IdP users | A confirmation login through an IdP asks the IdP for a fresh authentication (`max_age`); the node checks `auth_time`. |
-| 595 A disconnect | A client setting "end the session at a disconnect" (default off, the admin can lock it). It is not a control. |
-| 596 WireGuard peers | The end of a peer is not after the time when the confirmation of its owner is due; `wireguard renew` (with its step-up) starts a new session for the peer. |
-| 597 The default (the agent) | The default does not change (user devices: 180 days, no session); the review of a value under 1 day warns about the outage (§6). |
+| 594 IdP users | A confirmation login through an IdP asks the IdP for a fresh authentication (`max_age`); the node checks `auth_time`. Made exact by 599 and 600. |
+| 595 A disconnect | A client setting `connection.end_session` (default off, the admin can lock it). It is not a control. The design: §4.6 (CON-01). |
+| 596 WireGuard peers | The end of a peer is not after the end of the network access of the peer; `wireguard renew` (with its step-up) starts it again. |
+| 597 The default (the agent) | The default does not change (user devices: 180 days, no short limit); the review of a short limit warns about the dependency on the quorum (§6). |
+| 598 The term | The texts for users say "network access": "Network access until 17:30. Log in to continue." and "Network access ended. Log in to connect again." The admins keep the term "confirmation limit". The word "session" is not used for this limit; the texts of the login session do not change. The texts of network access apply to a limit of 24 hours or shorter. |
+| 599 `auth_time` | The network access of an IdP login starts at `auth_time` (end = `auth_time` + the limit), not at the time of the login on the device. |
+| 600 The IdP flows `web` and `device` | With a limit of 24 hours or shorter, these two flows send `prompt=login` (and `max_age`); the node checks `auth_time`; an IdP that ignores it can not confirm, and the device names the browser flow on the same device. |
+| 601 No quorum | A confirmation needs the Raft quorum; no local queue. The login tells the user "The server nodes can not start your network access now (no quorum). Try again later." The docs say "no quorum", not "an outage". |
+| 602 The transition | A change that makes the limit shorter gives each affected device a due time of at least "the time of the change + the warning time" (1/4 of the limit, at most 14 days); the review shows the number of these devices; the risk class stays low. |
+| 603 Users without credentials | The review of a short limit lists the affected users without credentials (no password, no passkey, no IdP account); the state machine refuses the change set until each of them has credentials or a user or device value. The devices of such users warn them to set credentials. |
+| 604 WireGuard peers | Decision 596 stays; each frontend gets one action "Renew all my peers" with one step-up; the login offers it when peers end with the network access. |
+| 605 Devices without a person | No new concept. The review of a short limit lists the affected user devices that never had a login on the device; the docs tell the admin to give them a device value or to move them to a profile (a service device). |
+
+### 2.1 The terms of this plan
+
+- **A short limit:** an effective confirmation limit of a user device of 24 hours or shorter (598). Each rule of this
+  plan that names a short limit applies only to it. A limit of more than 24 hours behaves as in plan 35, with the cap
+  of §4.2.
+- **The network access** of a device: the time from its confirmation to its due time. The texts for users use this
+  term for a short limit. The admin texts, the commands and the API use "confirmation limit" and "due time".
+- **The login session** (12 hours, the admin functions), **the IdP session** (the browser of the user at the IdP)
+  and **the liveness of an IdP** (ADR-0053) are other things. This plan does not change them.
 
 ## 3. Facts of the current code
 
 - `statemodel.DeviceIdle` computes the effective limits of a device from the layers (device, user or profile,
   network) and the times `IdleAtMs` and `ConfirmDueMs`. The minimum is `max(7 days, 2 × operational lifetime)`, and a
-  confirmation limit is at least the idle limit (`d.Confirm = max(d.Confirm, least, d.Idle)`).
-- `server.checkIdle` refuses an operational certificate at each renewal (`agent.go`, `enroll.go`, `services.go`)
-  when the device is idle or its confirmation is due. The device keeps its bootstrap certificate (default 90 days):
-  it can still reach the server nodes and log in.
-- `server.confirmLogin` (a password, passkey or OIDC login of the owner on the device, `auth.go`, `oidc.go`) writes
-  `ConfirmDeviceLogin` into the state, at most once in `confirmEvery` (1 hour).
+  confirmation limit is at least the idle limit (`d.Confirm = max(d.Confirm, least, d.Idle)`). The rule "a
+  confirmation limit is not shorter than the idle limit of the same layer" is in the code (`internal/fsm/idle.go`,
+  `confirmNotShorter`, and `internal/statemodel/idle.go`) and in `doc/admin/devices.md`, not in ADR-0059 or plan 35.
+- `DeviceIdle` returns nil for an unmanaged device and for a device that is not in the state (a device of the local
+  queue).
+- `server.checkIdle` refuses an operational certificate at each renewal (`agent.go`, `enroll.go`, `services.go`,
+  `wireguard.go`) when the device is idle or its confirmation is due. The device keeps its bootstrap certificate
+  (default 90 days): it can still reach the server nodes and log in. The rate limit of the renewal (burst 10, one
+  renewal in 6 minutes for each node) is before `checkIdle`: a refused renewal takes a token.
+- Four paths issue a certificate for a device: `server.issue` (`Renew`, `GetEnrollmentStatus`, `RotateKeys`,
+  `Enroll`, `CompleteOidcEnroll`), `bridgeCert` (`internal/server/wireguard.go`), `serviceCert`
+  (`internal/server/services.go`) and the proxies and publications of Kubernetes (`internal/server/k8s.go`).
+- `server.confirmLogin` (a password, passkey or OIDC login of the owner on the device, `auth.go`, `oidc.go`) submits
+  `ConfirmDeviceLogin` to Raft, at most once in `confirmEvery` (1 hour). Without quorum the command fails, and the
+  login succeeds without a message. A step-up does not confirm.
+- The state machine accepts a `ConfirmDeviceLogin` when its time is fresh (`a.fresh`) and sets
+  `confirmed_ms = max(confirmed_ms, time_ms)`. It has no upper limit for the time.
 - `server.issue` signs the operational certificate with `operationalLifetime(outage budget)` = 4/3 × (B + 2 min),
   about 32 hours with the default budget. The signer accepts each lifetime up to `max_lifetime_ms` of the
   entitlement (`signer.withinLifetime`): a shorter certificate needs no change of the signer or of the entitlements.
-- The step-up through an IdP already sends `max_age=0` and `prompt=login` and checks `auth_time`
-  (`oidc.go`, `oidcAuthTimeSkew`).
-- A WireGuard peer has `end_ms` (1 to 90 days after its last renewal) and `confirmed_ms`; the state machine sets
-  them at the creation and at each renewal; the bridge removes a peer at its end.
+- The step-up through an IdP already sends `max_age=0` and `prompt=login` and checks `auth_time` (`oidc.go`,
+  `oidcAuthTimeSkew`). The node keeps the `auth_time` of each IdP login (`AuthAtMs`). The login and the enrollment
+  through an IdP send no `max_age` and no `prompt`. The device grant (RFC 8628) has no `max_age` in the standard.
+- A WireGuard peer has `end_ms` (1 to 90 days after its last renewal) and `confirmed_ms`. The node computes the idle
+  time of a peer (`statemodel.PeerIdleAt`, without a group layer) when it builds the configuration of the bridge, and
+  gives the bridge the earlier of the two times; the bridge removes a peer at its end with its own clock.
 - The agent renews after about 1/4 of the lifetime of its certificate; a refused renewal goes into the audit log once
-  a day for each device.
+  a day for each device. Each error other than `FailedPrecondition` (also `ResourceExhausted`) ends the step before
+  the configuration step. The local API has no call that starts a renewal.
+- The admin texts use `statemodel.Days` and `admin.LimitText`: 8 hours prints as "8h0m0s". The times show only a
+  date. `admin.ParseLimit` reads "30 days" and "8h" (`admin.ParseDuration`, commit 1d08205b).
+- The Android core formats the times with `.Local()`; Go has no local time zone on Android, so the time is in UTC.
+- The NetworkManager plugin reports "connected" when Nebula runs, also with only the bootstrap certificate.
 
 ## 4. The design
 
 ### 4.1 The values and the layers
 
 - The confirmation limit of a **user device** is at least 1 hour and at most 10 years, or `off`. The idle limit
-  keeps its minimum (7 days and two operational lifetimes). A confirmation limit can be shorter than the idle limit
-  (the rule of ADR-0059 "not shorter than the idle limit" goes away): then the idle limit has no effect.
+  keeps its minimum (7 days and two operational lifetimes). A confirmation limit can be shorter than the idle limit:
+  the rule of the code "not shorter than the idle limit of the same layer" (§3) goes away; then the idle limit has no
+  effect.
 - **Service devices** keep the minimum of ADR-0059 for both limits: a server must not stop because nobody logged
-  in.
+  in. The proxies and the publications of Kubernetes are service devices: no limit by default (§4.2).
+- **Unmanaged devices** (plan 25) have no confirmation limit and no network access limit, also when they have an
+  owner user (SEC-14). The review of a short limit lists the unmanaged devices of the affected users, so that the
+  admin sees this gap.
 - **The group layer** (user devices only): `admin group idle <group> [-idle <d>] [-confirm <d>]`. The effective value
-  of a user device: the device, else the user, else the shortest value of the groups of the owner (the user groups
-  and the IdP groups), else the network. `inherit` takes the value of the next layer. The group layer has the same
-  risk classes as the user layer: a value longer than the network default, or `off` under a duration, is high; a
-  shorter value is low.
-- The frontends show the layer of the effective value, also the group (`group:contractors`).
+  of a user device: the device, else the user, else the group layer, else the network. `inherit` takes the value of
+  the next layer. The rules of the group layer (agent, CON-06, CON-07, SEC-06):
+  - It uses only the active memberships of the owner in `user_groups` (the local groups, the groups of the identity
+    rules and of SCIM). A proposed membership (`idp_approve`) gives no value until an approver decides. A group of
+    devices (a device as a member, without its owner) gives no value: the review of `admin group idle` warns when the
+    group has no users.
+  - The shortest duration of the groups wins (ADR-0002: the secure value). `off` on a group counts only when no other
+    group of the user has a duration. The idle limit and the confirmation limit are resolved separately.
+  - A value of the user or of the device wins over the groups.
+  - The group layer has the rule "the shortest value"; the group layer of the client settings has a priority (plan
+    24). `doc/admin/devices.md` explains both in one paragraph.
+- **The risk classes.** A user or device value that is longer than the effective value of the layer above (now with
+  the groups) is high, as in plan 35; `setIdleLimit` computes the layer above with the group layer. A group value that
+  is longer than the network default, or `off` under a duration, is high; a shorter value is low. A change set that
+  makes an effective limit of a user device longer through the groups (a user leaves a group, a group is deleted, a
+  group value gets longer) is high, with a warning ("bob leaves the limit of 8 hours of group:contractors").
+  `SetUserGroups`, `DeleteGroup` and the group operation set `c.idleRisk` from the effects, as `SetPolicy`.
+- **The memberships of an IdP.** A membership change by the identity rules or by SCIM is not a change set. When it
+  makes the effective limit of a device longer, the node writes an audit event (`device.limit-longer`) and counts it
+  in a metric (SEC-06). The IdP is trusted for the groups, as for the groups of the policy; plan 39 states it.
+  `doc/admin/devices.md` recommends the fail-closed pattern: the short limit on the network layer, and a longer value
+  on a group of trusted users.
+- **The review of a group value** lists the members and the devices with a longer value of their own (USE-15).
+- **User devices without a person** (605, CON-14): a user device with a profile, or a home server of a user, gets the
+  short limit of its owner. No new concept: the review lists the affected user devices that never had a login on the
+  device (§4.4), and `doc/admin/devices.md` tells the admin to give them a device value (`admin device idle <device>
+  -confirm 180d`, risk high) or to move them to a profile (a service device).
 
 ### 4.2 The end of the certificate (question 593)
 
-- `server.issue`: the operational certificate of a device with a confirmation limit ends at
-  `min(now + operational lifetime, ConfirmDueMs)`. When less than 10 minutes remain, the node refuses the renewal
-  with the text of the due confirmation, as after the due time.
-- Thus the tunnels end at the due time, also for the long limits (today: up to one operational lifetime after it).
-- The agent renews after 1/4 of the lifetime of the certificate; a capped certificate makes the agent ask more often
-  near the end. The refusal after the due time stays in the audit log once a day.
+- **One helper** (agent, CON-02, SEC-02) caps the lifetime of each certificate of a device with a confirmation
+  limit: `lifetime = min(lifetime, ConfirmDueMs − now)`. All paths use it: `server.issue`, the certificate of a bridge
+  (`internal/server/wireguard.go`, the group `mg:wireguard-bridge`) and of the services of a device
+  (`internal/server/services.go`, `mg:device-service`). The Kubernetes proxies and the publications
+  (`internal/server/k8s.go`) are service devices without a limit by default; with a limit of their profile the same
+  helper applies. A unit test fails when a call of `ca.Issue` for a device does not use the helper.
+- **The local queue** (agent, CON-15, SEC-13): the cap reads the view with the local queue. The caller gives the
+  `Idle` value to the issue functions; `enrolled` computes it from the view too. A queued user device gets the
+  effective limits of the layers of its owner, and its confirmation time is its creation.
+- **The margin of 10 minutes** (agent, SEC-10): `checkIdle` (through `Idle.Refusal`) refuses the operational
+  certificate when less than 10 minutes remain before the due time, with a machine-readable reason `access-ending`
+  (not the text "confirmation due"). Each path calls `checkIdle` before a change of the state (for example before the
+  rotation of `RotateKeys`). `issue` only caps and never refuses for this reason. It issues the bootstrap certificate
+  in each case. A remaining lifetime under 1 minute gives no operational certificate.
+- Thus the tunnels end at the due time, also for the long limits (before: up to one operational lifetime after it).
+- **An exception to G4** (agent, CON-13): plans 08 and 18 state that a renewed certificate is valid for at least the
+  outage budget. In the last operational lifetime before the due time, this is not true for a device with a
+  confirmation limit. Plans 08 and 18 get a reference to this plan. The review of a confirmation limit of a profile
+  warns that its service devices stop at the due time.
+- **The number of renewals:** the agent renews after 1/4 of the remaining lifetime, so one network access gives about
+  `log(limit / 10 min) / log(4/3)` renewals: about 13 to 14 for 8 hours. The agent timing does not change; an older
+  agent has the same behavior. The issue log and `issued_certs` get one entry for each renewal (§6).
+- **A shorter limit** (SEC-11) has its effect on the certificates that exist only at their end, up to one operational
+  lifetime later. A node without contact to the cluster issues with the old limit for up to the outage budget. A
+  revocation stops a device at once. The review states it ("in effect for all devices after at most 32 hours").
+- **The bootstrap certificate** (SEC-10): a device whose confirmation is due can not renew its bootstrap certificate
+  (as now). A device that stays on for 45 to 90 days without a login must join again. This is correct for a lost
+  device; `doc/user/daily-use.md` states it.
 
 ### 4.3 The confirmation
 
-- A login of the owner on the device confirms it (as now). `confirmEvery` becomes `min(1 hour, limit / 8)`, so that
-  a login during a short session always starts a new session when less than 7/8 of the session remains.
-- **IdP users (question 594):** when the effective confirmation limit of the device is shorter than one day, the
-  OIDC login on the device sends `max_age` = the limit in seconds. The node checks `auth_time`: an `auth_time` older
-  than the limit (with `oidcAuthTimeSkew`), or no `auth_time`, gives a login without a confirmation; the frontend
-  tells the user "Your identity provider did not ask for your login again; the session did not start" and the next
-  step. For limits of 1 day and longer the IdP login stays as now.
+- A login of the owner on the device confirms it (as now): `Login` (a password with TOTP or a recovery code, or a
+  passkey) and `CompleteOidcLogin`. A step-up does not confirm (SEC-17, USE-17): a step-up is a proof for one admin
+  function, not a login. A login of another user on the device does not confirm (plan 35).
+- **The time of the confirmation** (agent, SEC-05): the state machine takes `min(time of the login, c.now)` as the
+  confirmation time, so a credential node with a clock ahead can not make an access longer. For an IdP login the
+  start is `auth_time` (599): `ConfirmDeviceLogin` gets a new field `auth_ms`; the freshness check applies to the time
+  of the login, and the confirmation time is `min(auth_ms, time of the login, c.now)`. The end of the network access
+  is never after `auth_time` + the limit.
+- `confirmEvery` becomes `min(1 hour, limit / 8)`. A login in the first part of a network access does not start it
+  again; the answer says so (below).
+- **The result in the login answer** (CON-08, USE-06): `LoginResponse` and `CompleteOidcLoginResponse` get the result
+  of the confirmation: `confirmed` (with the new due time), `not-necessary` (the access started less than
+  `confirmEvery` ago), or `failed` with a reason (`no-quorum`, `auth-time`, `not-owner`). All login kinds give it,
+  and all frontends show it: "Network access until 01:30." or "The network access did not change (it started less
+  than 1 hour ago)." A metric counts the failed confirmations (SEC-07).
+- **No quorum** (601): a confirmation needs the Raft quorum. There is no local queue for it: a node alone could make
+  an access longer (CON-08). Without quorum the login answer has `failed: no-quorum`, and the frontend shows "The
+  server nodes can not start your network access now (no quorum). Try again later."
+- **IdP users with a short limit** (594, 599, 600):
+  - The flow `loopback` (the browser is on the device) sends `max_age` = 1/2 of the limit (agent, SEC-03): an IdP
+    session that is younger gives at least 1/2 of the limit (the access starts at `auth_time`); else the IdP asks
+    again.
+  - The flows `web` and `device` send `prompt=login` and `max_age` (600). A thief who sends the link or the user code
+    to the owner then needs the owner to type the credentials (SEC-04).
+  - The node checks `auth_time` with `oidcAuthTimeSkew`. An `auth_time` older than the `max_age` of the flow, or no
+    `auth_time`, gives a login without a confirmation (`failed: auth-time`). The frontend then starts the flow
+    `loopback` once more with `prompt=login` (USE-11). When this also fails, the text is "Your identity provider did
+    not ask for your login again. Tell your admin." With the flow `device`, the text names the browser flow on the
+    same device (`magrathea login -idp <name>`, without `-device`). The node writes one audit event for each IdP and
+    day, not for each try.
+  - The node keeps the `auth_time` of the logins for each IdP and flow (SEC-15, USE-11). The review of a short limit
+    warns when the IdP of an affected user did not send `auth_time` in its last logins ("The IdP corp did not send
+    auth_time: its users can not start their network access"). `magrathea admin idp` shows it.
+  - For limits of more than 24 hours the IdP login stays as now.
+- **The enrollment through an IdP** (agent, SEC-01): a user with a short limit can make a new device with
+  `magrathea join` and the IdP. The same rules apply: `BeginOidcEnroll` sends the parameters of the flow for the
+  shortest short limit of the network (any layer), because the node does not know the user at the begin;
+  `CompleteOidcEnroll` computes the effective limit of the new device, checks `auth_time`, and the network access of
+  the new device starts at `auth_time`. A failed check refuses the enrollment with a text that starts the flow again.
+  Step (c) also checks whether a login session can make a join token for an own device without a step-up, and closes
+  it if so.
 - The confirmation of a service device by an admin (`confirm-idle`) does not change.
 
-### 4.4 The warning
+### 4.4 The review of a change of a limit
 
-- The warning starts at `min(14 days, limit / 4)` before the due time: 2 hours before the end of a session of 8
-  hours.
-- `magrathea status`, the TUI, the web GUI, the tray and the Android app show "Session ends at 17:30. Log in to
-  continue." (a limit under 1 day) or "Confirmation due at …" (longer limits), with the login action.
-- The tray and the Android app send one notification at the start of the warning and one 10 minutes before the end.
-- After the end: "Session ended. Log in to connect again." The agent keeps the bootstrap certificate and the login
-  works through it.
+The review of a change set that gives devices a short limit, or that makes a limit shorter, shows:
 
-### 4.5 The disconnect (question 595)
+- **The transition** (602): the number of affected devices whose due time is before "the time of the change + the
+  warning time". The state machine gives each of these devices a due time of at least that time: it writes
+  `devices.confirm_floor_ms = now + warning time` for each affected device whose old due time is in the future and
+  whose new due time is earlier (agent; a device that ended stays ended). The same for a user who comes into a group
+  with a shorter limit, also through the IdP or SCIM. A path that does not write the floor fails closed (no grace).
+  The next confirmation clears the floor. The risk class stays low. The text: "42 devices of 30 users are over this
+  limit: their network access ends at 16:00 unless the users log in."
+- **Users without credentials** (603): the affected users without a password, a passkey and an IdP account, up to
+  10 names and the count. The state machine refuses the change set until each of them has credentials or a user or
+  device value. Their devices warn them: "Set up your credentials before 17:30 (magrathea credential setup)."
+- **Devices without a person** (605): the affected user devices that never had a login of the owner on the device.
+  The state keeps the time of the first confirmation by a login (`devices.login_confirmed_ms`, a new column).
+- **IdP users** (§4.3): the IdPs of the affected users without `auth_time`.
+- **WireGuard peers** (604): the number of peers that end with the network access.
+- **The unmanaged devices** of the affected users (§4.1).
+- **The effect** (SEC-11): "In effect for all devices after at most 32 hours"; and the dependency on the quorum
+  (§6). One sentence says that an admin with credentials is not locked out while the server nodes have a quorum
+  (USE-23).
+- A value of more than 24 hours and at most 48 hours: "This is not a short limit: the texts of network access, the
+  fresh IdP login and `connection.end_session` do not apply. Use 24h or less." (USE-10)
 
-- A client setting `connection.end_session` (boolean, default off, the admin can lock it, plan 24). With it, the
-  agent deletes its operational certificate at a disconnect when the effective confirmation limit is shorter than
-  one day. The next connect needs a login (the confirmation renews the certificate within a minute).
-- `doc/` states that this setting is not a control: a modified client keeps its certificate until the end of the
-  session.
+### 4.5 The states and the texts
 
-### 4.6 WireGuard peers (question 596)
+- **The three states** (agent, USE-07), computed from the due time and the limit, not from the refusal:
+  - Before the warning: a short limit shows "Network access until 17:30" as information, without a warning mark
+    (USE-19); a long limit shows nothing.
+  - The warning: from `min(14 days, limit / 4)` before the due time (2 hours for 8 hours), also in the last 10
+    minutes: "Network access until 17:30. Log in to continue." (a short limit) or "Confirmation due on 2027-01-08.
+    Log in on this device before this date." (a long limit).
+  - Ended: "Network access ended. Log in to connect again." The agent keeps the bootstrap certificate and the login
+    works through it.
+- When the user of the frontend is not the owner (USE-18): "The network access of this device ends at 17:30. Its
+  owner <login> must log in on it." A login of another user in this state says that the device did not change.
+- When no server node answers after the end (USE-21): "Network access ended, and no server node answers. You can not
+  log in now. Tell your admin."
+- **The format** (agent, CON-16, USE-09): the limits use `admin.DurationText` for the display ("8 h", "2 days") and
+  `admin.ParseDuration` for the input. The times of a short limit show the time of day, and the day when it is not
+  today ("tomorrow 02:30"). MCP gives the times in UTC (plan 67 §3). The help texts give one example in hours ("for
+  example 30d, or 8h").
+- **The refusal** has a machine-readable reason (`access-ending`, `access-ended`, `confirmation-due`, `idle`) in the
+  status of the agent, so that the frontends do not parse the English text (USE-07, CON-12).
+- **One due time for the user** (agent, CON-05): the frontends show the earlier one of the end of the network access
+  and the due login of the IdP (ADR-0053), with the same "Log in" action (§4.8).
+- The texts go into the label table and the shared error texts (plan 67), not into each frontend (USE-22).
+- **An older agent** (before 0.55) shows "The confirmation of this device is due on …" for the whole network access
+  of a short limit (due in less than 14 days). This is a limit of the gate (§4.10); `doc/admin/devices.md` states it.
 
-- The state machine sets the end of a peer to `min(now + peer lifetime, now + effective confirmation limit of the
-  owner)` at the creation and at each renewal (the renewal is the confirmation of the peer, with its step-up).
-- A change of a limit (`SetIdleLimit`, `SetNetworkIdle`, the group layer) and a change of the groups of a user set
-  the end of the open peers of the affected users to the new due time when it is earlier. The bridge removes the peer
-  at its end, as now.
-- `magrathea wireguard list` shows the end; the warning of §4.4 also names the peers.
+### 4.6 The agent
 
-### 4.7 The state and the gate
+- **After a refusal** (agent, SEC-08, USE-06): the node does not take a token of the rate limit for a renewal that it
+  refuses because the confirmation is due. The agent keeps the refusal and the due time, and asks again at most each
+  10 minutes, and at once after a login on the device. A rate-limited renewal does not skip the configuration step.
+- **A login on the device** starts the renewal at once: a new call of the local API (`RenewNow`, it uses `wake()`).
+  The frontends call it after a login with the result `confirmed` or `not-necessary`, and show "Renewing the network
+  access …" until the operational certificate is in use.
+- **The disconnect** (595; agent, CON-01, USE-13): the client setting `connection.end_session` (boolean, default off,
+  the admin can lock it, plan 24 and plan 47). With it and a short limit, the agent writes a local mark "network
+  access ended by a disconnect" into its state directory at a disconnect. With the mark, the agent does not ask for an
+  operational certificate. A login on the device clears the mark (the `RenewNow` call after a login with the result
+  `confirmed` or `not-necessary`) and starts the renewal at once.
+  - "A disconnect" is an explicit disconnect of the user: the CLI, the TUI, the tray, the web GUI, the NetworkManager
+    menu, the Android app (the same sources that write "disconnected by <user>" today). A sleep, a reboot, a loss of
+    the network and a stop by the operating system (also NetworkManager before a sleep, and Android when another VPN
+    starts) do not count.
+  - The agent does it, not the frontend, so all frontends behave the same.
+  - The confirmation text of the disconnect says "You must log in at the next connect."
+  - The label: "End the network access at a disconnect"; the description: "Only with a confirmation limit of 24
+    hours or shorter. Not a control: a modified client keeps its certificate."
+  - It stays a function for an honest client, not a control. `doc/` states that a modified client keeps its
+    certificate until the due time.
+  - The setting key gets `Since: "setting/end-session"` in the settings catalogue (CON-03). An older agent ignores the
+    unknown key. A locked value goes into the generated document of plan 47 (`internal/agent/devicegrant.go`).
 
-- The state: `groups.idle_ms` and `groups.confirm_ms` (NULL: no value), a migration. The values of the user devices
-  in hours need no new column (milliseconds).
-- The feature gate `device/session` (plan 23): before it, the state machine refuses a confirmation limit under the
-  old minimum and the group layer, and the nodes do not cap the certificates. All server nodes must have the
-  release. The agent needs no version: the cap is in the certificate; an older agent shows the warning only from the
-  data that it knows (the due time) and has no `connection.end_session`.
-- The entitlements of the voters do not change (ADR-0059: the node that renews checks the limits). A compromised
-  server node can still renew a device after its due time; this helps only an attacker who also has the signing key
-  of the device (ADR-0059, consequences).
+### 4.7 WireGuard peers (questions 596 and 604)
+
+- The end of a peer (agent, CON-10, SEC-12): one function of `statemodel` computes `min(end_ms, confirmed_ms +
+  effective confirmation limit of the owner)` (user, groups, network) when the node builds the configuration of the
+  bridge, as `PeerIdleAt` now. The state machine uses the same function where it reads `end_ms` (`peerOf`,
+  `endExpiredPeers`, the address reuse in `freePeerHost`). A change of a limit or of a group needs no state write.
+  `PeerIdleAt` gets the group layer (592).
+- The time of a peer is its own `confirmed_ms`: the creation, `ApproveWireGuardPeer` and each renewal (with its
+  step-up, `max_age=0`) set it. A user has no due time.
+- `PeerIdleAt` uses the day, so the configuration of a bridge changed at most once a day for each peer. With a short
+  limit it changes at each renewal of the peer.
+- A bridge that does not get the new configuration keeps the old end (as now).
+- **One action** (604, USE-20): "Renew all my peers" in each frontend (CLI `magrathea wireguard renew -all`, the web
+  GUI, the TUI, the tray, the Android app, MCP), with one step-up for all peers of the user. The login offers it when
+  peers end with the network access. `magrathea wireguard list` shows the end. `doc/user/wireguard.md` says that a
+  peer needs this action at each network access, and that the admin can give a user with peers a longer value.
+
+### 4.8 The login action in the frontends
+
+- The web GUI, the tray and the Android app show the action "Log in" when the network access is in the warning or
+  ended, also while the login session of 12 hours is valid (agent, USE-02, USE-17). "Log in" is a full login with the
+  credentials, which confirms the device. The web GUI and the tray open `/login?next=/device`; the Android app shows
+  the login form in the card or on Account, in the native screen (the in-app web GUI has no IdP login, USE-22).
+- The login session does not end with the network access (USE-02 proposed it; §9).
+
+### 4.9 The liveness of an IdP (CON-05)
+
+- The liveness of an IdP (ADR-0053: `browser-max-age`, `auth-max-age`, the lapse) stays separate: it is for each
+  user, and its end is a lapse (the blocklist, it needs a quorum). The confirmation limit is for each device, and its
+  end is the end of the certificate.
+- A login through the IdP renews both (`recordLogin`).
+- The frontends show one due time to the user (§4.5). `doc/admin/users.md` explains the two, with a short table: the
+  confirmation limit, `-auth-max-age` and `-browser-max-age` (what each one ends, and for whom).
+
+### 4.10 The state, the API and the gate
+
+- **The state:** `groups.idle_ms` and `groups.confirm_ms` (NULL: no value), `devices.confirm_floor_ms` (§4.4),
+  `devices.login_confirmed_ms` (§4.4), the field `auth_ms` of `ConfirmDeviceLogin`; a migration. The values in hours
+  need no new column (milliseconds).
+- **The group operation** (agent, CON-12): a `grp_` subject of `SetIdleLimit` behind the gate, not a new operation.
+  The review and the risk code of `setIdleLimit` then apply to the group layer too. An older node rejects the
+  subject, so the gate must be on before the first change set with it.
+- **The API** (CON-12):
+  - `RenewResponse` and `GetStatusResponse` (local) get the limit (`confirm_limit_ms`) and its layer, next to the due
+    time: the agent needs the limit for the texts, the warning time and `connection.end_session`.
+  - The status of the agent gets the machine-readable reason of the refusal (§4.5).
+  - `LoginResponse` and `CompleteOidcLoginResponse` get the result of the confirmation (§4.3).
+  - `apiv1.Group` gets the two limits; the admin user list gets the effective limit and its layer (§5).
+  - The local API gets `RenewNow` (§4.6).
+  - MCP gets each new field (`TestParity`).
+  - The network document of plan 43 (`internal/netdoc`): `idle` and `confirm` in `netdoc.Group`, with export, diff,
+    plan and propose, and the tests of plan 43.
+- **The gate** (agent, CON-03): `check/session-limit` (plan 23), a node gate for the state machine and the nodes, not
+  `device/…` (that name space is for the device features). Before the gate, the state machine refuses a confirmation
+  limit under the old minimum, a confirmation limit shorter than the idle limit, and the `grp_` subject, and the nodes
+  do not cap the certificates. All server nodes must have the release. The agent needs no version: the cap is in the
+  certificate. An older agent shows the warning only from the data that it knows (§4.5) and has no
+  `connection.end_session`.
+- **The entitlements** of the voters do not change (ADR-0059: the node that renews checks the limits). A confirmation
+  is a statement of one credential node (SEC-16). A compromised server node can still renew a device after its due
+  time, and a compromised credential node can confirm each device; this helps only an attacker who also has the
+  signing key of the device (ADR-0059, consequences). An entitlement with the due time needs the signatures of the
+  voters at each login: not worth its cost. An old node can not issue after the gate, because the gate needs all
+  nodes.
 
 ## 5. The frontends (plan 55)
 
-- **CLI:** `admin group idle`; the values in hours (`-confirm 8h`); `admin device list` shows `session ends: …` for
-  a limit under 1 day; `magrathea status` (§4.4); `magrathea login` after the end of a session.
-- **Web GUI:** the form "Set the limits" on the group page; Account and the device page show the end of the session
-  and the login; the defaults on "Advanced" permit hours.
-- **TUI:** the key `c` on a group; the device tab shows the end of the session.
-- **MCP:** `propose_group_idle`; `device_status` and `list_devices` give the due time.
-- **Tray and Android:** the notifications of §4.4; the login action; the client setting of §4.5.
+- **CLI:** `admin group idle`; the values in hours (`-confirm 8h`); `admin group list` shows the limits of each group;
+  `admin user idle <user>` and the admin user list show the effective limit and its layer ("confirmation 8 h
+  (group:contractors, the shortest of 2 groups)"); `admin device list` gets a filter for the devices with a short
+  limit and shows the end only in the warning or after the end; `magrathea status` shows the state of §4.5;
+  `magrathea login` gives the result of §4.3; `magrathea wireguard renew -all`. The help lines of `admin
+  user|group|device idle` and `idle-defaults` say "(-confirm 8h: the users log in again after 8 hours)" (USE-16).
+  `cmd/magrathea/frontends.txt` gets the row `admin group idle`.
+- **Web GUI:** the form "Set the limits" on the group page, and the limits in the group list; the user page shows
+  the effective limit and its layer; Account, "This device" and the device page show the state of §4.5 and the
+  "Log in" action (§4.8); the defaults on "Advanced" permit hours. The label: "Confirmation limit (24 hours or
+  shorter: the users see the end of their network access)". The section "Idle devices" becomes "Idle devices and
+  network access" (USE-16).
+- **TUI:** the key `c` on a group; the user list shows the effective limit; the device tab shows the state of §4.5.
+- **MCP:** `propose_group_idle`; `device_status` and `list_devices` give the due time, the limit and its layer;
+  `list_users` and the group tools give the effective limits (USE-14).
+- **Tray (Linux, macOS):** the state of §4.5 in the first line of the menu; the "Log in" action; a new event key
+  `network-access` (not `session`). Two notifications: one at the start of the warning, one at the end. At the end
+  the tray shows one condition and one notification, not the three conditions `connection`, `bootstrap` and
+  `renewal` (USE-07).
+- **Android:** the Home card and the notifications as the tray; the app gets the due time in milliseconds and formats
+  it in the local time zone with Kotlin (USE-08); the login in the native Account screen; the client setting of
+  §4.6. The text "This device needs no login" changes to "You need a login when your network has a confirmation limit
+  of 24 hours or shorter" (USE-03).
+- **NetworkManager** (USE-12): after the end the plugin shows the connection as not connected, with the reason
+  (`FailureLoginFailed`); the notification of the tray gets the action "Log in", and after the login the tray
+  activates the profile again.
+- **Windows, OpenBSD, FreeBSD:** `magrathea status` and the CLI login (no tray).
+- **The metric and the lists** (CON-16, SEC-09): `magrathea_device_idle` counts an ended network access of a user
+  device with a short limit with its own label (`kind="access-ended"`), not as `kind="user"`; the filter `waiting` of
+  the device lists does not count it; the dashboard separates the two.
 
 ## 6. Security and resilience (ADR-0002)
 
-- **The conflict:** a device with a session operates only until the end of the session when no server node is
-  reachable, and a login needs a server node. The default stays the resilient option (no session; the confirmation
-  limit of 180 days). The review of a value under 1 day warns: "During an outage of the server nodes these users can
-  not connect after the end of their session." `doc/admin/devices.md` states it.
-- **The load:** a session of N hours gives more renewals near its end (§4.2) and a login for each session. With 2000
-  users and a session of 8 hours: about 250 logins per hour and the renewals of these devices. Measure the renewals
-  in the unit test of the server (a fake clock); record it in plan 14.
-- **The threat model (plan 39):** a new entry: the session limit limits a stolen user device to the rest of the
-  session (with an unlocked device and an IdP session within `max_age`, the attacker can log in).
+- **The conflict:** a device with a short limit operates only until its due time when the server nodes have no
+  quorum, and a new network access needs the quorum, a credential node, and for IdP users the IdP (and the edge for
+  the flow `web`) (601, SEC-07). The default stays the resilient option (no short limit; the confirmation limit of 180
+  days). The review of a short limit warns: "When the server nodes have no quorum, these users can not start their
+  network access after its end." `doc/admin/devices.md` and `doc/admin/runbooks.md` state it, and say that another
+  channel (a status page) must tell the users.
+- **The bound for a stolen device:** a stolen user device keeps its access for at most the rest of its network
+  access. With an unlocked device and an IdP session younger than 1/2 of the limit (the flow `loopback`), the
+  attacker can log in; the access then ends at `auth_time` + the limit (599). With the flows `web` and `device`, the
+  attacker needs the owner to type the credentials at the IdP (a phishing link with `prompt=login`). A new device
+  through an IdP enrollment has the same bound (SEC-01). A revocation stops a device at once.
+- **The clock:** a confirmation time is never after `c.now` (SEC-05). The accepted error is the tolerance of the seal
+  (10 minutes). A credential node whose clock is more than 10 minutes behind can not confirm: the login gives
+  `failed`. The clock of the node that renews does not extend a certificate: the node computes `due − now`, and its
+  signer adds it to the same clock.
+- **The load** (SEC-09, CON-13): the peak is at the start of the work day: with 2000 users, about 2000 logins
+  (argon2id, or the IdP) and 2000 confirmations in less than one hour. Each network access of 8 hours gives about 13
+  to 14 renewals: about 28000 signatures and issue log entries a day. The audit log gets one `device.confirmed` for
+  each login and, for a device that stays on after its end, at most one `device.idle` a day (the end itself is not an
+  audit event; the metric counts it). Measure the peak in the unit test of the server (a fake clock); record it in
+  plan 14.
+- **The threat model (plan 39):** a new entry: the confirmation limit limits a stolen user device to the rest of its
+  network access (the residual risks above); the phishing case of the flows `web` and `device`; a confirmation is a
+  statement of one credential node (SEC-16); the IdP is trusted for the group memberships (§4.1).
 
 ## 7. Tests
 
-- Unit (`internal/statemodel`): the layers with groups (the shortest group value, `inherit`, the user value wins),
-  the minimum of 1 hour only for user devices, a confirmation limit shorter than the idle limit.
-- Unit (`internal/server`, a fake clock): the capped certificate (`NotAfter` = the due time), the refusal 10 minutes
-  before the end, the confirmation of a login after 1/8 of a session, the IdP login with an old `auth_time` (no
-  confirmation) and with `max_age` in the authorization URL (`internal/oidctest`).
-- Unit (`internal/fsm`): the gate refuses the hours and the group layer; the risk classes of the group layer; the end
-  of the WireGuard peers after a limit change and after a group change.
-- Unit (`internal/agent`): `connection.end_session` deletes the operational certificate only with a limit under 1 day.
+- Unit (`internal/statemodel`): the layers with groups (the shortest group value, `off` in one group beside a
+  duration, `off` alone, `inherit`, the user value wins, a proposed membership gives no value), the minimum of 1 hour
+  only for user devices, a confirmation limit shorter than the idle limit, the floor of the transition, the end of a
+  WireGuard peer with the group layer.
+- Unit (`internal/server`, a fake clock): the capped certificate (`NotAfter` = the due time) on each path (`issue`,
+  `bridgeCert`, `serviceCert`, a Kubernetes proxy with a profile limit, a queued device); the test that fails when a
+  call of `ca.Issue` does not use the helper; the refusal 10 minutes before the end in `checkIdle`, with the bootstrap
+  certificate; no token of the rate limit for this refusal; `confirmEvery` = limit / 8; the result of the confirmation
+  in the login answer (also `no-quorum`); the IdP login with an old `auth_time` (no confirmation), with `max_age` and
+  `prompt=login` in the authorization URL of each flow, the device grant (`internal/oidctest`); the access starts at
+  `auth_time`; the enrollment through an IdP with an old `auth_time`; the load at the peak.
+- Unit (`internal/fsm`): the gate refuses the hours, the rule "shorter than the idle limit" and the `grp_` subject;
+  the risk classes of the group layer and of the membership changes; `setIdleLimit` with the groups as the layer
+  above; the confirmation time `min(login, auth, c.now)` (a clock ahead, a clock behind); the floor of the transition
+  (a device that ended stays ended); the refusal of a change set with users without credentials (603); the audit
+  event of a longer limit through an IdP membership.
+- Unit (`internal/agent`, a fake clock): an ended network access of 12 hours, then a login and `RenewNow`, then a
+  certificate in one step; the agent asks at most each 10 minutes after a refusal; a rate-limited renewal runs the
+  configuration step; `connection.end_session` writes the mark only with a short limit and only at a disconnect of
+  the user (not at a sleep or a stop by the system); the mark stops the renewal; a login clears it.
+- Unit (frontends): the three states and their texts (web GUI, TUI, tray, `devclient`); a valid login session and an
+  access in the warning show "Log in"; the tray sends one notification at the end; no frontend text uses "session"
+  for this limit; the formats of §4.5; the Android time zone (an emulator test with a zone that is not UTC); MCP
+  `TestParity`.
+- Unit (`internal/netdoc`): the group limits in export, diff and propose.
 - VM test `auto-restricted` (it has the idle limit of plan 35): a group with `-confirm 1h`; the certificate of the
-  laptop ends at the due time; the warning in `magrathea status`; a login starts a new session. A VM test can not
-  wait one hour: the refusal after the end is a unit test (as in plan 35).
-- VM test `wireguard`: the end of a peer of a user with a session.
-- The frontends: the tests of the web GUI and the TUI (the texts of §4.4), MCP `TestParity`.
+  laptop ends at the due time; the state in `magrathea status`; a login starts a new network access;
+  `connection.end_session` and a disconnect. A VM test can not wait one hour: the refusal after the end is a unit
+  test (as in plan 35).
+- VM test `wireguard`: the end of a peer of a user with a short limit; "Renew all my peers".
+- VM test `oidc`: the flows with `prompt=login` and the device grant against Keycloak.
+- VM test `nm-plugin`: the state after the end, the "Log in" action.
+- VM test `upgrade-v0.53.1` (or its successor): an old node keeps the gate closed; an old agent with a capped
+  certificate. `TestReleasedMigrationsFrozen`, `TestUpgradeFromLastRelease` and the schema copy in
+  `internal/store/testdata/`.
+- `check-darwin`, `check-bsd` and `check-windows` for the change of the agent (the mark, `RenewNow`).
+- The web GUI gallery (the skill gui-review) for the new forms and the states.
 
 ## 8. Steps (release 0.55)
 
 - [x] (a) ADR-0099, this plan, the questions 590 to 597, the promotion of IDEA-0064.
-- [ ] (a2) A design review by Fable reviewers (security and resilience, usability, consistency with the design); the
-  changes of the plan and the questions for the owner.
-- [ ] (b) The state and the gate: the group layer, the new minimum, the rule "not shorter than the idle limit" goes
-  away (`internal/fsm`, `internal/statemodel`, the migration).
-- [ ] (c) The server: the cap of the certificate, the refusal before the end, `confirmEvery`, `max_age` and
-  `auth_time` for the IdP login.
-- [ ] (d) WireGuard peers: the end at creation and renewal, the update after a limit or group change.
-- [ ] (e) The agent and the frontends: the warning, the texts, `connection.end_session`, the group commands in the CLI,
-  the web GUI, the TUI, MCP; the tray and the Android notifications.
-- [ ] (f) The documentation (`doc/admin/devices.md`, `doc/admin/users.md`, `doc/user/daily-use.md`,
-  `doc/frontends.md`, the client settings), plan 39, the VM tests.
-- [ ] (g) A security round before the tag, then the full check and the status.
+- [x] (a2) A design review by Fable reviewers (security and resilience, usability, consistency with the design); the
+  changes of the plan and the questions 598 to 605 for the owner (§9).
+- [ ] (b) The state and the gate: the group layer and its rules, the new minimum, the rule "not shorter than the idle
+  limit" goes away, the floor of the transition, the confirmation time, the risk classes, the review texts of §4.4,
+  the refusal of 603 (`internal/fsm`, `internal/statemodel`); the migration with `TestReleasedMigrationsFrozen`,
+  `TestUpgradeFromLastRelease` and the schema copy; `internal/netdoc` (plan 43).
+- [ ] (c) The server: the cap helper on all paths and the local queue, the margin in `checkIdle`, no rate token for
+  the refusal, `confirmEvery`, the result of the confirmation, `max_age`, `prompt=login` and `auth_time` for the
+  login and the enrollment through an IdP, the record of `auth_time` for each IdP; the check of the join token path
+  (SEC-01).
+- [ ] (d) WireGuard peers: the computed end with the group layer, "Renew all my peers".
+- [ ] (e) The agent and the frontends: the three states and the texts, the formats, the "Log in" action, `RenewNow`,
+  the agent after a refusal, `connection.end_session` and its mark, the locked settings of plan 47, the group
+  commands in the CLI, the web GUI, the TUI, MCP; the tray, NetworkManager and the Android app (the time zone);
+  the platforms Linux, macOS, Windows, OpenBSD and FreeBSD (`check-darwin`, `check-bsd`, `check-windows`).
+- [ ] (f) The documentation: `doc/admin/devices.md`, `doc/admin/users.md`, `doc/admin/client-settings.md`,
+  `doc/admin/wireguard.md`, `doc/admin/runbooks.md`, `doc/user/account.md`, `doc/user/daily-use.md`,
+  `doc/user/wireguard.md`, `doc/user/security.md`, `doc/user/problems.md` ("the connection ends each evening"),
+  `doc/frontends.md` (also the tray events), the `-h` of each new command; the tutorial `doc/getting-started.md`
+  needs no change (the default does not change). Plan 39. Plans 35, 58, 08, 18, 15 and 24 where they state the old
+  behavior (CON-17). The VM tests of §7.
+- [ ] (g) A security round before the tag; the web GUI gallery; then the full check; `CHANGELOG.md`, the status of
+  `README.md` and AGENTS.md, and the presentation (the lifetimes slide: "at least 1 hour for user devices"; the ADR
+  list) in the status commit.
+
+## 9. The design review (2026-12-25)
+
+Three Fable reviewers examined the plan and ADR-0099 against the code of 961c6775: security and resilience (SEC),
+usability (USE), consistency with the design (CON). The lead agent checked the findings against the code. The
+owner decided questions 598 to 605; the other decisions are of the agent.
+
+| Finding | Severity | Decision |
+|---------|----------|----------|
+| SEC-01 enrollment through an IdP without a fresh authentication | high | Taken: §4.3 (the enrollment), step (c) checks the join token path. |
+| SEC-02 certificates of services, bridges and Kubernetes proxies | medium | Taken: one helper on all paths, §4.2. |
+| SEC-03 the bound is 2 × the limit | medium | Question 599: the access starts at `auth_time`; `max_age` = 1/2 of the limit for `loopback`, §4.3. |
+| SEC-04 the flows `web` and `device` and phishing | medium | Question 600: `prompt=login`, §4.3; the residual risk in §6 and plan 39. |
+| SEC-05 a clock ahead makes the access longer | medium | Taken: `min(login, c.now)`, §4.3; the accepted error in §6. |
+| SEC-06 the group layer fails open | medium | Taken: the rules and the risk classes of §4.1; the audit event of an IdP membership; the fail-closed pattern in the docs. |
+| SEC-07 a confirmation needs more than a server node | medium | Question 601: no quorum, no local queue; the result in the login answer, a metric, §4.3 and §6. |
+| SEC-08 the agent drains the rate limit | medium | Taken: no token for the refusal, at most each 10 minutes, `RenewNow`, §4.6. |
+| SEC-09 useless renewals, the load at the peak | low | Partly: the peak and the volume in §6; the end is not an audit event; its own metric label (§5). Not taken: the agent does not skip a renewal of a capped certificate, because the renewal also carries the changes of the groups and of the configuration, and older agents renew anyway. |
+| SEC-10 the margin of 10 minutes in the wrong function | low | Taken: in `checkIdle`, `issue` only caps, §4.2; the bootstrap certificate after the end, §4.2. |
+| SEC-11 a shorter limit acts at the end of the certificates | low | Taken: a consequence, §4.2 and the review, §4.4. |
+| SEC-12 WireGuard peers: compute the end | low | Taken: §4.7. |
+| SEC-13 the cap and the local queue | low | Taken: §4.2. |
+| SEC-14 unmanaged devices | low | Taken: outside the limits, listed in the review, §4.1. |
+| SEC-15 an IdP without `auth_time` | low | Taken: the node keeps it, the review warns, §4.3. |
+| SEC-16 a compromised or old server node | note | Taken: §4.10 and plan 39. |
+| SEC-17 verified: only a login confirms | note | Kept: a step-up does not confirm, §4.3. |
+| USE-01 "session" has three meanings | high | Question 598: "network access" for users, §2.1. |
+| USE-02 the login is hidden during the login session | high | Taken: the "Log in" action, §4.8. Not taken: the login session that ends with the network access; the action is sufficient, and the login session is for the admin functions. |
+| USE-03 users without credentials | high | Question 603: §4.4; the texts of the Android app and of `doc/user/account.md`, §5 and step (f). |
+| USE-04 the access ends at once for all devices | high | Question 602: the floor, §4.4. |
+| USE-05 devices without a person | high | Question 605: §4.1 and §4.4. Not taken: a confirmation from another device (a new function; an idea if the owner wants it). |
+| USE-06 no feedback after a login | medium | Taken: the result in the login answer, `RenewNow`, "Renewing the network access …", §4.3 and §4.6. |
+| USE-07 the last 10 minutes and three notifications | medium | Taken: three states, one notification at the end, a machine-readable reason, §4.5 and §5. |
+| USE-08 the Android time in UTC | medium | Taken: Kotlin formats the time, §5. |
+| USE-09 the formats of the values and the times | medium | Taken: `DurationText`, `ParseDuration`, the time of day, §4.5. |
+| USE-10 the border "under 1 day" | medium | Question 598: 24 hours or shorter; the review text for 24 to 48 hours, §4.4; the docs recommend 10 to 12 hours for one login each work day. Not taken: an end at a fixed time of day (a new function). |
+| USE-11 an IdP that does not ask again | medium | Taken: the next step, the audit event for each IdP, the review warning, the table in `doc/admin/users.md`, §4.3 and §4.9. |
+| USE-12 NetworkManager shows "connected" | medium | Taken: §5. |
+| USE-13 `connection.end_session` is not specified | medium | Taken: the local mark, the sources of a disconnect, the texts, §4.6. Not taken: the due time on the node at a disconnect (it needs a quorum at each disconnect; 595 says it is not a control). |
+| USE-14 the admin can not see who has a short limit | medium | Taken: the effective limit and its layer for users and groups, §5. |
+| USE-15 open cases of the group layer | medium | Taken: §4.1 (a group without users, `off`, the user value, the review of members). |
+| USE-16 the command names hide the function | low | Partly: the help lines and the GUI labels, §5. Not taken: an alias `limits` for `idle` (two names for one command). |
+| USE-17 a step-up does not start an access | low | Not taken (SEC-17): a step-up is a proof for one admin function; the "Log in" action is visible, §4.8. |
+| USE-18 the texts lose "the owner" | low | Taken: §4.5. |
+| USE-19 the end before the warning | low | Taken: the information state, §4.5. |
+| USE-20 WireGuard peers need a second action | medium | Question 604: "Renew all my peers", §4.7. |
+| USE-21 an outage gives a login without the reason | low | Taken: §4.5 and the text of 601. |
+| USE-22 the docs and the parity list | note | Taken: step (f), `frontends.txt`, the label table, the native Android login. |
+| USE-23 an admin is not locked out | note | Taken: one sentence in the review, §4.4. |
+| CON-01 `connection.end_session` has no effect | high | Taken: the local mark, §4.6. |
+| CON-02 the cap only in `server.issue` | high | Taken: §4.2. |
+| CON-03 the gate name `device/session` | medium | Taken: `check/session-limit` and `setting/end-session`, §4.6 and §4.10. |
+| CON-04 "session" has other meanings | medium | Question 598. |
+| CON-05 the relation to the IdP liveness | medium | Taken: §4.9. |
+| CON-06 the rules of the group layer | medium | Taken: §4.1. |
+| CON-07 a membership change makes a limit longer | medium | Taken: risk high, `setIdleLimit` with the groups, §4.1. |
+| CON-08 no quorum | medium | Question 601, §4.3. |
+| CON-09 the device grant has no `max_age` | medium | Question 600, §4.3; the VM test `oidc`. |
+| CON-10 WireGuard: write or compute | medium | Taken: compute, §4.7. |
+| CON-11 the devices that are due at once | medium | Question 602, §4.4. |
+| CON-12 the API and the network document | medium | Taken: §4.10. |
+| CON-13 an exception to G4 | medium | Taken: §4.2, plans 08 and 18 in step (f). |
+| CON-14 a headless device of a user | low | Question 605, §4.1. |
+| CON-15 the local queue | low | Taken: §4.2. |
+| CON-16 texts in days | low | Taken: §4.5 and §5; the older agent is a limit of the gate. |
+| CON-17 the ADR and the plans around it | low | Taken: the citation of the rule (§3, ADR-0099), step (f). The status line of ADR-0059 is not in this change. |
+| CON-18 missing steps | low | Taken: §7 and §8. |
+| CON-19 two accesses with one authentication | note | Question 599. |
+| CON-20 verified points | note | Kept. |
