@@ -437,14 +437,14 @@ func (t *tools) proposeProfilePut(ctx context.Context, in ProfileIn) ([]*raftv1.
 	} else if p.Id, err = t.b.NewID(ids.Profile); err != nil {
 		return nil, err
 	}
+	var names []string
 	for _, g := range in.Groups {
 		if g = strings.TrimSpace(g); g != "" {
-			id, err := t.b.GroupID(ctx, g)
-			if err != nil {
-				return nil, err
-			}
-			p.GroupIds = append(p.GroupIds, id)
+			names = append(names, g)
 		}
+	}
+	if p.GroupIds, err = t.b.GroupIDs(ctx, names); err != nil {
+		return nil, err
 	}
 	return []*raftv1.Operation{admin.Op(p)}, nil
 }

@@ -136,7 +136,9 @@ func addReports(s *mcp.Server, t *tools) {
 	mcp.AddTool(s, &mcp.Tool{Name: "reports_device", Description: "The identified values of devices (the same as" +
 		" `magrathea admin reports device`). Each call is an audit event, and the users of the devices see it with the" +
 		" name of this AI tool. Needs a role that can read the class and a version of the reporting grant that permits" +
-		" MCP sessions; the values go to the provider of this tool." + reportsNote, Annotations: ro},
+		" MCP sessions; the values go to the provider of this tool." + reportsNote,
+		// Each call is an audit event that the users see: not read-only, so that a client asks (MCP-14, plan 67).
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &f, OpenWorldHint: &f}},
 		func(ctx context.Context, req *mcp.CallToolRequest, in ReportsDeviceIn) (*mcp.CallToolResult, DeviceReportsOut, error) {
 			since := in.SinceHours
 			if since <= 0 {

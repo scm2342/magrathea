@@ -67,6 +67,8 @@ type Backend interface {
 	ProposeOps(ctx context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error)
 	Device(ctx context.Context, name string) (*apiv1.Device, error)
 	GroupID(ctx context.Context, name string) (string, error)
+	// GroupIDs returns the IDs of the groups with the names, with one list of the groups (plan 67 B6, MCP-08).
+	GroupIDs(ctx context.Context, names []string) ([]string, error)
 	NewID(prefix string) (string, error)
 	UserID(ctx context.Context, login string) (string, error)
 	Profile(ctx context.Context, name string) (*apiv1.Profile, error)
@@ -296,14 +298,19 @@ func timeText(ms int64) string {
 
 // DeviceStatus is the result of device_status.
 type DeviceStatus struct {
-	Device       string        `json:"device"`
-	DeviceID     string        `json:"device_id"`
-	Network      string        `json:"network"`
-	State        string        `json:"state"`
-	Certificates []LocalCert   `json:"certificates"`
-	Nebula       string        `json:"nebula"`
-	Tunnels      []LocalTunnel `json:"tunnels"`
-	DNS          string        `json:"dns"`
+	Device   string `json:"device"`
+	DeviceID string `json:"device_id"`
+	Network  string `json:"network"`
+	State    string `json:"state"`
+	// Notice is the next step of a device that is not active, with the verification code while it waits; the network
+	// fingerprint is what the admin gives with an invitation (plan 67 B11).
+	Notice             string        `json:"notice,omitempty"`
+	VerificationCode   string        `json:"verification_code,omitempty"`
+	NetworkFingerprint string        `json:"network_fingerprint,omitempty"`
+	Certificates       []LocalCert   `json:"certificates"`
+	Nebula             string        `json:"nebula"`
+	Tunnels            []LocalTunnel `json:"tunnels"`
+	DNS                string        `json:"dns"`
 	// Release 0.36 (question 348): all of the status of the tray. The DNS in detail: the names of the zone view,
 	// the addresses of the stub resolver, its last error, and whether systemd-resolved sends the zone to it.
 	DNSNames    uint32   `json:"dns_names"`
@@ -412,7 +419,9 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 		return DeviceStatus{}, err
 	}
 	out := DeviceStatus{Device: st.GetDeviceName(), DeviceID: st.GetDeviceId(), Network: st.GetNetworkName(),
-		State: st.GetDeviceState(), Nebula: "running", Certificates: []LocalCert{}, Tunnels: []LocalTunnel{}}
+		State: st.GetDeviceState(), Nebula: "running", Certificates: []LocalCert{}, Tunnels: []LocalTunnel{},
+		Notice: labels.StateNotice(st.GetDeviceState(), st.GetVerificationCode()), VerificationCode: st.GetVerificationCode(),
+		NetworkFingerprint: st.GetNetworkFingerprint()}
 	if !st.GetNebulaRunning() {
 		out.Nebula = "not reachable: " + st.GetNebulaError()
 	}
@@ -630,17 +639,63 @@ func ownLimit(ms int64) string {
 
 type DeviceList struct {
 	Devices []Device `json:"devices"`
+	// Total is the number of devices that match the filters; Truncated: the answer has only the first limit of them.
+	Total     int  `json:"total"`
+	Truncated bool `json:"truncated,omitempty"`
 	// ServiceIdentities are the identities of the services of devices (plan 61 §10): not devices, a host each.
 	ServiceIdentities []admin.ServiceIdentity `json:"service_identities,omitempty"`
 }
 
-func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
+// DeviceListIn are the filters of list_devices (plan 67 B6, question 584).
+type DeviceListIn struct {
+	State string `json:"state,omitempty" jsonschema:"the state filter: current (the default: all but the revoked devices), waiting (the devices that wait for a person), active, pending, quarantined, suspended, requested, lapsed, revoked, service or all"`
+	Owner string `json:"owner,omitempty" jsonschema:"only the devices of this owner (a login, or profile:<name>)"`
+	Group string `json:"group,omitempty" jsonschema:"only the devices in this group"`
+	Name  string `json:"name,omitempty" jsonschema:"only the devices whose name starts with this text"`
+	Limit int    `json:"limit,omitempty" jsonschema:"the most devices in the answer (default 200, at most 2000); total gives the number that match"`
+}
+
+// maxListLimit is the largest limit of a list tool; defaultListLimit the default (question 584).
+const (
+	defaultListLimit = 200
+	maxListLimit     = 2000
+)
+
+// listLimit checks the input limit of a list tool; 0 is the default.
+func listLimit(v int) (int, error) {
+	if err := inRange("limit", v, 0, maxListLimit); err != nil {
+		return 0, err
+	}
+	if v == 0 {
+		return defaultListLimit, nil
+	}
+	return v, nil
+}
+
+func (t *tools) listDevices(ctx context.Context, in DeviceListIn) (DeviceList, error) {
+	filter, err := admin.ParseDeviceStateFilter(in.State)
+	if err != nil {
+		return DeviceList{}, err
+	}
+	limit, err := listLimit(in.Limit)
+	if err != nil {
+		return DeviceList{}, err
+	}
 	ds, err := t.b.Hosts(ctx)
 	if err != nil {
 		return DeviceList{}, err
 	}
 	out := DeviceList{Devices: []Device{}}
 	for _, d := range ds {
+		if !admin.MatchDeviceState(d, filter) || (in.Owner != "" && d.GetOwner() != in.Owner) ||
+			(in.Group != "" && !slices.Contains(d.GetGroups(), in.Group) && !slices.Contains(d.GetDeviceGroups(), in.Group)) ||
+			!strings.HasPrefix(d.GetName(), in.Name) {
+			continue
+		}
+		if out.Total++; len(out.Devices) == limit {
+			out.Truncated = true
+			continue
+		}
 		out.Devices = append(out.Devices, Device{Name: d.GetName(), ID: d.GetId(), State: state(d.GetState()),
 			Owner: d.GetOwner(), IPv4: d.GetIp4(), IPv6: d.GetIp6(), Groups: nonNil(d.GetGroups()),
 			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
@@ -664,7 +719,7 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 		out.Devices[len(out.Devices)-1].RouteOverlaps = routeOverlaps(d.GetRouteOverlaps())
 	}
 	v, err := t.b.DeviceServices(ctx, false)
-	if out.ServiceIdentities, err = admin.ServiceIdentitiesOf(v, err, "current"); err != nil {
+	if out.ServiceIdentities, err = admin.ServiceIdentitiesOf(v, err, filter); err != nil {
 		return DeviceList{}, err
 	}
 	return out, nil
@@ -694,16 +749,35 @@ type User struct {
 }
 
 type UserList struct {
-	Users []User `json:"users"`
+	Users     []User `json:"users"`
+	Total     int    `json:"total"` // the users that match the filters
+	Truncated bool   `json:"truncated,omitempty"`
 }
 
-func (t *tools) listUsers(ctx context.Context, _ none) (UserList, error) {
+// NameListIn are the filters of list_users and list_groups (plan 67 B6).
+type NameListIn struct {
+	Name  string `json:"name,omitempty" jsonschema:"only the entries whose name (login) starts with this text"`
+	Limit int    `json:"limit,omitempty" jsonschema:"the most entries in the answer (default 200, at most 2000); total gives the number that match"`
+}
+
+func (t *tools) listUsers(ctx context.Context, in NameListIn) (UserList, error) {
+	limit, err := listLimit(in.Limit)
+	if err != nil {
+		return UserList{}, err
+	}
 	us, err := t.b.Users(ctx)
 	if err != nil {
 		return UserList{}, err
 	}
 	out := UserList{Users: []User{}}
 	for _, u := range us {
+		if !strings.HasPrefix(u.GetLogin(), in.Name) {
+			continue
+		}
+		if out.Total++; len(out.Users) == limit {
+			out.Truncated = true
+			continue
+		}
 		user := User{Login: u.GetLogin(), ID: u.GetId(), Roles: nonNil(u.GetRoles()), State: u.GetState(),
 			Removed: timeText(u.GetRemovedMs()), Idp: u.GetIdp(),
 			IdpAccountAt: timeText(u.GetIdpAccountAtMs()), IdpSeenAt: timeText(u.GetIdpSeenAtMs()), IdpLapse: u.GetIdpLapse(),
@@ -735,16 +809,29 @@ type Group struct {
 }
 
 type GroupList struct {
-	Groups []Group `json:"groups"`
+	Groups    []Group `json:"groups"`
+	Total     int     `json:"total"` // the groups that match the filters
+	Truncated bool    `json:"truncated,omitempty"`
 }
 
-func (t *tools) listGroups(ctx context.Context, _ none) (GroupList, error) {
+func (t *tools) listGroups(ctx context.Context, in NameListIn) (GroupList, error) {
+	limit, err := listLimit(in.Limit)
+	if err != nil {
+		return GroupList{}, err
+	}
 	gs, err := t.b.Groups(ctx)
 	if err != nil {
 		return GroupList{}, err
 	}
 	out := GroupList{Groups: []Group{}}
 	for _, g := range gs {
+		if !strings.HasPrefix(g.GetName(), in.Name) {
+			continue
+		}
+		if out.Total++; len(out.Groups) == limit {
+			out.Truncated = true
+			continue
+		}
 		out.Groups = append(out.Groups, Group{Name: g.GetName(), ID: g.GetId(), Members: g.GetMemberCount(),
 			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Nodes: nonNil(g.GetNodes()), Description: g.GetDescription(),
 			Idp: g.GetIdp(), IdpValue: g.GetIdpValue(), IdpApprove: g.GetIdpApprove()})
@@ -933,6 +1020,12 @@ func (t *tools) certExpiry(ctx context.Context, _ none) (CertExpiryList, error) 
 
 type AuditInput struct {
 	Hours int `json:"hours,omitempty" jsonschema:"the time span in hours, default 24, at most 720"`
+	// Plan 67 B6 (MCP-02): a limit and filters.
+	Limit  int    `json:"limit,omitempty" jsonschema:"the most events in the answer, the newest first (default 100, at most 1000); total gives the number that match"`
+	Action string `json:"action,omitempty" jsonschema:"only the events whose action starts with this text (for example device. or user.login)"`
+	Actor  string `json:"actor,omitempty" jsonschema:"only the events of this actor"`
+	Target string `json:"target,omitempty" jsonschema:"only the events of this target"`
+	Chain  bool   `json:"chain,omitempty" jsonschema:"also give the place of each event in the hash chain (seq, hash, prev_hash)"`
 }
 
 type AuditEvent struct {
@@ -950,7 +1043,9 @@ type AuditEvent struct {
 }
 
 type AuditList struct {
-	Events []AuditEvent `json:"events"`
+	Events    []AuditEvent `json:"events"`
+	Total     int          `json:"total"` // the events that match the filters
+	Truncated bool         `json:"truncated,omitempty"`
 }
 
 func (t *tools) auditEvents(ctx context.Context, in AuditInput) (AuditList, error) {
@@ -961,6 +1056,13 @@ func (t *tools) auditEvents(ctx context.Context, in AuditInput) (AuditList, erro
 	if err := inRange("hours", h, 1, 720); err != nil {
 		return AuditList{}, err
 	}
+	limit := in.Limit
+	if limit == 0 {
+		limit = 100
+	}
+	if err := inRange("limit", limit, 1, 1000); err != nil {
+		return AuditList{}, err
+	}
 	es, err := t.b.AuditEvents(ctx, t.o.Now().Add(-time.Duration(h)*time.Hour))
 	if err != nil {
 		return AuditList{}, err
@@ -969,11 +1071,22 @@ func (t *tools) auditEvents(ctx context.Context, in AuditInput) (AuditList, erro
 	slices.SortStableFunc(es, func(a, b *apiv1.AuditEvent) int { return int(b.GetTimeMs() - a.GetTimeMs()) })
 	out := AuditList{Events: []AuditEvent{}}
 	for _, e := range es {
+		if !strings.HasPrefix(e.GetAction(), in.Action) || (in.Actor != "" && e.GetActor() != in.Actor) ||
+			(in.Target != "" && e.GetTarget() != in.Target) {
+			continue
+		}
+		if out.Total++; len(out.Events) == limit {
+			out.Truncated = true
+			continue
+		}
 		// Text of other parties goes to the AI: no control characters (F32 of the security review).
-		out.Events = append(out.Events, AuditEvent{Time: timeText(e.GetTimeMs()), Action: textsafe.Clean(e.GetAction()),
+		ev := AuditEvent{Time: timeText(e.GetTimeMs()), Action: textsafe.Clean(e.GetAction()),
 			Actor: textsafe.Clean(e.GetActor()), Target: textsafe.Clean(e.GetTarget()),
-			Details: textsafe.Clean(e.GetDetailsJson()), ID: e.GetId(), Node: e.GetNodeId(), Seq: e.GetSeq(),
-			Hash: hex.EncodeToString(e.GetHash()), PrevHash: hex.EncodeToString(e.GetPrevHash())})
+			Details: textsafe.Clean(e.GetDetailsJson()), ID: e.GetId(), Node: e.GetNodeId()}
+		if in.Chain {
+			ev.Seq, ev.Hash, ev.PrevHash = e.GetSeq(), hex.EncodeToString(e.GetHash()), hex.EncodeToString(e.GetPrevHash())
+		}
+		out.Events = append(out.Events, ev)
 	}
 	return out, nil
 }
@@ -1033,14 +1146,37 @@ type Proposal struct {
 	Operations  int      `json:"operations"`
 	Expires     string   `json:"expires"`
 	Approvals   []string `json:"approvals"` // user IDs
+	// Plan 67 B6 (MCP-12): the state, and the client that proposed it (not verified).
+	State  string `json:"state"`
+	Origin string `json:"origin,omitempty"`
 }
 
 type ProposalList struct {
 	Proposals []Proposal `json:"proposals"`
+	// Truncated: the server nodes give at most 100 change sets of a state.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
-func (t *tools) proposals(ctx context.Context, _ none) (ProposalList, error) {
-	cs, err := t.b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
+// ProposalsIn selects the state of list_proposals (plan 67 B6, MCP-12).
+type ProposalsIn struct {
+	State string `json:"state,omitempty" jsonschema:"proposed (the default: they wait for an approval), conflict, applied, rejected or expired"`
+}
+
+// proposalStates are the values of ProposalsIn.State.
+var proposalStates = map[string]apiv1.ChangeSetState{"": apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED,
+	"proposed": apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED, "conflict": apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT,
+	"applied": apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, "rejected": apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED,
+	"expired": apiv1.ChangeSetState_CHANGE_SET_STATE_EXPIRED}
+
+// maxChangeSets is the most change sets of one state that the server nodes give.
+const maxChangeSets = 100
+
+func (t *tools) proposals(ctx context.Context, in ProposalsIn) (ProposalList, error) {
+	st, ok := proposalStates[in.State]
+	if !ok {
+		return ProposalList{}, fmt.Errorf("unknown state %q (one of proposed, conflict, applied, rejected, expired)", in.State)
+	}
+	cs, err := t.b.ChangeSets(ctx, st)
 	if err != nil {
 		return ProposalList{}, err
 	}
@@ -1052,12 +1188,15 @@ func (t *tools) proposals(ctx context.Context, _ none) (ProposalList, error) {
 			Proposer: d.CS.GetProposerId(),
 			Risk:     admin.RiskName(g.GetEffects()),
 			Review:   admin.ReviewLines(g.GetEffects()), Operations: len(d.CS.GetOperations()),
-			Expires: timeText(d.CS.GetExpiresMs()), Approvals: []string{}}
+			Expires: timeText(d.CS.GetExpiresMs()), Approvals: []string{},
+			State:  strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")),
+			Origin: textsafe.Clean(d.CS.GetOrigin())}
 		for _, ap := range d.Approvals {
 			p.Approvals = append(p.Approvals, ap.GetUserId())
 		}
 		out.Proposals = append(out.Proposals, p)
 	}
+	out.Truncated = len(cs) >= maxChangeSets
 	return out, nil
 }
 
@@ -1324,13 +1463,9 @@ func (t *tools) proposeDeviceGroups(ctx context.Context, in DeviceGroups) ([]*ra
 	if err != nil {
 		return nil, err
 	}
-	var gids []string
-	for _, g := range in.Groups {
-		id, err := t.b.GroupID(ctx, g)
-		if err != nil {
-			return nil, err
-		}
-		gids = append(gids, id)
+	gids, err := t.b.GroupIDs(ctx, in.Groups)
+	if err != nil {
+		return nil, err
 	}
 	return []*raftv1.Operation{admin.Op(&raftv1.SetDeviceGroups{DeviceId: d.GetId(), GroupIds: gids})}, nil
 }
@@ -1374,12 +1509,8 @@ func (t *tools) proposeNodeGroups(ctx context.Context, in NodeGroups) ([]*raftv1
 		return nil, err
 	}
 	op := &raftv1.SetNodeGroups{NodeId: id}
-	for _, g := range in.Groups {
-		gid, err := t.b.GroupID(ctx, g)
-		if err != nil {
-			return nil, err
-		}
-		op.GroupIds = append(op.GroupIds, gid)
+	if op.GroupIds, err = t.b.GroupIDs(ctx, in.Groups); err != nil {
+		return nil, err
 	}
 	return []*raftv1.Operation{admin.Op(op)}, nil
 }

@@ -23,6 +23,11 @@ import (
 var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 type fake struct {
+	hosts               []*apiv1.Device // the hosts of Hosts (nil: the default devices and n1)
+	users               []*apiv1.User   // the users of Users (nil: the default users)
+	audit               []*apiv1.AuditEvent
+	csState             apiv1.ChangeSetState // the state of the last ChangeSets call
+	groupLookups        int                  // the calls of GroupID and GroupIDs (MCP-08)
 	noSession           bool
 	debugQ              []string // scope and origin of each debug query
 	origin              string
@@ -61,7 +66,16 @@ func (f *fake) Device(_ context.Context, name string) (*apiv1.Device, error) {
 	return &apiv1.Device{Name: "db", Id: "dev_2"}, f.auth()
 }
 func (f *fake) GroupID(_ context.Context, name string) (string, error) {
+	f.groupLookups++
 	return "grp_" + name, f.auth()
+}
+func (f *fake) GroupIDs(_ context.Context, names []string) ([]string, error) {
+	f.groupLookups++
+	var out []string
+	for _, n := range names {
+		out = append(out, "grp_"+n)
+	}
+	return out, f.auth()
 }
 func (f *fake) NewID(prefix string) (string, error) { return prefix + "_1", nil }
 func (f *fake) DebugSessions(_ context.Context) ([]*apiv1.DebugSessionInfo, error) {
@@ -132,11 +146,17 @@ func (f *fake) Devices(context.Context) ([]*apiv1.Device, error) {
 	}, f.auth()
 }
 func (f *fake) Hosts(ctx context.Context) ([]*apiv1.Device, error) {
+	if f.hosts != nil {
+		return f.hosts, f.auth()
+	}
 	ds, err := f.Devices(ctx)
 	return append(ds, &apiv1.Device{Name: "n1", Id: "nod_1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE,
 		Owner: "server node", ServerNode: true, Ip4: "10.87.0.1"}), err
 }
 func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
+	if f.users != nil {
+		return f.users, f.auth()
+	}
 	return []*apiv1.User{{Id: "usr_alice", Login: "alice", DisplayName: "Alice Liddell", Roles: []string{"owner"}, State: "active",
 		Idp: "corp", IdpKey: "dave@example.org"}}, f.auth()
 }
@@ -161,14 +181,15 @@ func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
 	return &apiv1.GetPolicyResponse{Text: "allow from user:alice to device:db tcp/22\n", Revision: 4}, f.auth()
 }
 func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, error) {
-	return nil, f.auth()
+	return f.audit, f.auth()
 }
 func (f *fake) Revisions(context.Context, uint32) ([]*apiv1.Revision, error) { return nil, f.auth() }
 func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
 	return &apiv1.ListFeaturesResponse{NodeFeatures: []*apiv1.NodeFeature{{Name: "cmd/39/1", Enabled: true}},
 		AgentVersions: []*apiv1.VersionCount{{Version: "0.19.0", Count: 2}}}, f.auth()
 }
-func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+func (f *fake) ChangeSets(_ context.Context, st apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
+	f.csState = st
 	return f.changes, f.auth()
 }
 func (f *fake) Paths(context.Context) (*apiv1.ListPathsResponse, error) {
@@ -272,6 +293,10 @@ func connect2(t *testing.T, b Backend, o Options) *mcp.ClientSession {
 	return cs
 }
 
+// traceTools are the reads that leave a trace for other users: no read-only hint (MCP-14, plan 67 B6).
+var traceTools = map[string]bool{"reports_device": true, "debug_get_state": true, "debug_get_network": true,
+	"debug_get_logs": true, "debug_get_metrics": true}
+
 func toolNames(t *testing.T, cs *mcp.ClientSession) []string {
 	t.Helper()
 	res, err := cs.ListTools(context.Background(), nil)
@@ -281,11 +306,12 @@ func toolNames(t *testing.T, cs *mcp.ClientSession) []string {
 	var names []string
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
-		propose := strings.HasPrefix(tool.Name, "propose_")
+		// A proposal, and a read that leaves a trace (MCP-14, plan 67 B6), have no read-only hint.
+		propose := strings.HasPrefix(tool.Name, "propose_") || traceTools[tool.Name]
 		if a := tool.Annotations; a == nil || a.ReadOnlyHint == propose {
 			t.Errorf("%s: read only %v", tool.Name, a != nil && a.ReadOnlyHint)
 		}
-		if propose && !strings.Contains(tool.Description, "You can not approve it.") {
+		if strings.HasPrefix(tool.Name, "propose_") && !strings.Contains(tool.Description, "You can not approve it.") {
 			t.Errorf("%s: description %q", tool.Name, tool.Description)
 		}
 	}
@@ -639,7 +665,7 @@ func TestConfigStatus(t *testing.T) {
 func TestProposalsProposer(t *testing.T) {
 	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_1", ProposerId: "prp_1"})
 	f := &fake{changes: []*apiv1.GetChangeSetResponse{{ChangeSet: &signv1.Signed{Body: body}}}}
-	out, err := (&tools{b: f}).proposals(context.Background(), none{})
+	out, err := (&tools{b: f}).proposals(context.Background(), ProposalsIn{})
 	if err != nil || len(out.Proposals) != 1 || out.Proposals[0].Proposer != "prp_1" {
 		t.Fatalf("the proposals: %+v %v", out, err)
 	}
@@ -650,7 +676,7 @@ func TestProposalsProposer(t *testing.T) {
 func TestMCPNames(t *testing.T) {
 	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_1", AuthorUserId: "usr_01ARZ3NDEKTSV4RRFFQ69G5FAV"})
 	f := &fake{changes: []*apiv1.GetChangeSetResponse{{ChangeSet: &signv1.Signed{Body: body}}}}
-	out, err := (&tools{b: f}).proposals(context.Background(), none{})
+	out, err := (&tools{b: f}).proposals(context.Background(), ProposalsIn{})
 	if err != nil || len(out.Proposals) != 1 || out.Proposals[0].AuthorLogin != "alice" {
 		t.Fatalf("the proposals: %+v %v", out, err)
 	}

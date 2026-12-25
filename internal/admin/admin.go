@@ -925,6 +925,34 @@ func (c *Client) UserID(ctx context.Context, login string) (string, error) {
 	return "", fmt.Errorf("admin: no user %q", login)
 }
 
+// GroupIDs returns the IDs of the groups with the names, in their order, with one list of the groups (plan 67 B6).
+func (c *Client) GroupIDs(ctx context.Context, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	var resp *connect.Response[apiv1.ListGroupsResponse]
+	if err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.ListGroups(ctx, connect.NewRequest(&apiv1.ListGroupsRequest{}))
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	byName := map[string]string{}
+	for _, g := range resp.Msg.GetGroups() {
+		byName[g.GetName()] = g.GetId()
+	}
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		id, ok := byName[n]
+		if !ok {
+			return nil, fmt.Errorf("admin: no group %q", n)
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
 // GroupID returns the ID of the group with the name.
 func (c *Client) GroupID(ctx context.Context, name string) (string, error) {
 	var resp *connect.Response[apiv1.ListGroupsResponse]

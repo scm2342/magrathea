@@ -35,9 +35,23 @@ An example configuration of an MCP client:
   IdP: no token), `get_idp_descriptor`, `list_own_documents` and `list_own_credentials`. `tail_logs` has the filter
   `component`; `consent_list_documents` shows the retired documents with `retired`; `consent_status` shows an older
   version with `version`.
+- The large lists have filters and a limit. Each answer gives `total` (the entries that match) and `truncated` (the
+  answer has only the first `limit` of them):
+  - `list_devices`: `state` (the state filter of the CLI: default `current`, all devices except the revoked ones),
+    `owner`, `group`, `name` (the start of the name) and `limit` (default 200, at most 2000).
+  - `list_users` and `list_groups`: `name` (the start of the name) and `limit` (default 200, at most 2000).
+  - `list_audit_events`: `hours`, `limit` (default 100, at most 1000; the newest first), `action` (the start of the
+    action), `actor` and `target`. The place of each event in the hash chain (`seq`, `hash`, `prev_hash`) comes only
+    with `chain`.
+  - `list_proposals`: `state` (`proposed` by default, `conflict`, `applied`, `rejected` or `expired`), with the
+    state and the origin of each change set.
+- `device_status` also has the notice of a device that is not active (with the verification code while it waits)
+  and the fingerprint of the network.
 - The tools of the reports ([Reports](reports.md)): `reports_aggregates` (the statistics), `reports_device` (the
   identified values; first a read ticket and an audit event) and `list_own_report_reads` (who read the values of your
-  devices, and who can read them now).
+  devices, and who can read them now). `reports_device` and the debug queries (`debug_get_state`,
+  `debug_get_network`, `debug_get_logs`, `debug_get_metrics`) do not have the read-only hint: each call leaves a trace
+  that other users see, so an AI tool that asks before a change also asks before these calls.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not), `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes), `plan_config` (what a network document changes, with the review; nothing changes) and
