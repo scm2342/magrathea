@@ -348,7 +348,7 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if text == cur.GetText() {
-		redirect(w, r, "/policy", "The policy did not change.")
+		inform(w, r, "/policy", "The policy did not change.")
 		return
 	}
 	if prepErr != nil {

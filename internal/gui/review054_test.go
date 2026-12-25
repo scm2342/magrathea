@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"html"
 	"net/url"
 	"strings"
 	"testing"
@@ -131,5 +132,35 @@ func TestListTexts(t *testing.T) {
 	w := e.req("POST", "/dns", url.Values{"name": {"wiki"}, "type": {"A"}, "value": {"10.87.0.9"}, "ttl": {"300"}}, nil)
 	if b := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String(); !strings.Contains(b, "Add the DNS record wiki A 10.87.0.9 (TTL 300 s)") {
 		t.Errorf("the review of a DNS record:\n%s", b)
+	}
+}
+
+// TestPolicyAndChangesTexts (R3 M5, M6, M10, L3): the policy editor has a label and the hint before the buttons;
+// an unchanged policy is an information, not a success; the page Changes explains its words.
+func TestPolicyAndChangesTexts(t *testing.T) {
+	e := richEnv(t)
+	b := e.req("GET", "/policy/edit", nil, nil).Body.String()
+	if !strings.Contains(b, `<label for="policy-text">The policy text</label>`) || !strings.Contains(b, `id="policy-text"`) ||
+		strings.Contains(b, "reachability diff") || strings.Index(b, "Nothing changes before you apply it") > strings.Index(b, "Review the change …") {
+		t.Errorf("the policy editor:\n%s", b)
+	}
+	cur := e.req("GET", "/policy", nil, nil).Body.String()
+	text := cur[strings.Index(cur, `<pre class="policy">`)+len(`<pre class="policy">`):]
+	text = html.UnescapeString(text[:strings.Index(text, "</pre>")])
+	loc := e.req("POST", "/policy/edit", url.Values{"text": {text}}, nil).Header().Get("Location")
+	if q, _ := url.Parse(loc); q.Query().Get("info") != "The policy did not change." {
+		t.Errorf("an unchanged policy: %s", loc)
+	}
+	b = e.req("GET", "/changes", nil, nil).Body.String()
+	for _, bad := range []string{"four-eyes", "hash chain", ">Rebase<"} {
+		if strings.Contains(b, bad) {
+			t.Errorf("the page Changes has %q", bad)
+		}
+	}
+	for _, want := range []string{"the approval of a second owner or admin", "The revisions link to each other",
+		"Propose again</button>", "The staged rollout of revision"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the page Changes has no %q", want)
+		}
 	}
 }

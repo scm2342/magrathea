@@ -368,7 +368,7 @@ func TestChangesRevisions(t *testing.T) {
 	e.f.session = true
 	body := e.req("GET", "/changes", nil, nil).Body.String()
 	for _, want := range []string{"Your change sets in conflict", "chg_mine", "/changes/chg_mine/rebase", "Revisions",
-		"The hash chain is complete.", "/revisions/7/rollback", "Not reversible."} {
+		"the history is complete.", "/revisions/7/rollback", "Not reversible."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the changes page has no %q", want)
 		}

@@ -445,11 +445,11 @@ command in brackets; the linked page explains the function.
   - "Review" shows the effects, the operations and the approvals of a proposal. "Approve" and "Reject" show the review
     page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".
   - A halted staged rollout has "Continue to all hosts".
-  - Your change sets in conflict have "Rebase": it proposes them again at the current revision
+  - Your change sets in conflict have "Propose again": it proposes them again at the current revision
     (`magrathea change rebase`).
-  - The newest 20 revisions show with the check of the hash chain, their operations and their undo operations. The
-    field "Number of revisions" shows more, at most 1000 (`magrathea change list -n`). "Roll back" shows the review
-    of the undo operations (`magrathea change rollback`).
+  - The newest 20 revisions show with the check of the hash chain ("The revisions link to each other"), their
+    operations and their undo operations. The field "Number of revisions" shows more, at most 1000 (`magrathea
+    change list -n`). "Roll back" shows the review of the undo operations (`magrathea change rollback`).
 - **DNS** ([Overlay DNS](admin/dns.md)): the admin records of the overlay zone. "Add a record" (A, AAAA or CNAME)
   and "Remove" (`magrathea admin dns record`).
 - **Routes** ([Routing](admin/routing.md#subnet-gateways)): the routes to site networks with their gateways. "Add a
