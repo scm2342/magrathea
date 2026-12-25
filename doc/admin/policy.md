@@ -85,7 +85,9 @@ magrathea admin path laptop nas tcp/5432       # permitted or not, with the line
 ```
 
 - The web GUI has the page "Topology": a drawing of the topology (an SVG of the server; no script library) with the
-  hosts of each group below it, and the form "The path between two hosts". MCP has the tools `get_topology`, and
+  server nodes and their roles (voter or non-voter, leader, relay) and the hosts of each group below it, and the form
+  "The path between two hosts". A line from a gateway or an exit node is dashed; a line from a lower row goes around
+  the boxes of the groups. MCP has the tools `get_topology`, and
   `explain_reachability` for the path.
 - The path of the policy says whether a packet is permitted, not how it travels. The live path of a tunnel (direct,
   or through a relay) is on the device: `magrathea status -peers` and "This device" (refer to

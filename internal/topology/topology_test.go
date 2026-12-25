@@ -2,6 +2,8 @@ package topology
 
 import (
 	"encoding/xml"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -79,4 +81,67 @@ func TestAddDeviceServices(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", strings.Join(got, ";"), want)
 	}
 	m.AddDeviceServices(nil) // a role without the right: none
+}
+
+// TestSVGLinesAvoidBoxes (GUI review 0.54, group D, R3 H3): a line from a gateway, an exit node or a group below the
+// first row of groups to the server nodes does not cross the box of a group: a line behind a box suggests a wrong
+// membership. The links of the drawing have a name; the drawing is a group with a label (not an image: it has links).
+func TestSVGLinesAvoidBoxes(t *testing.T) {
+	m := &Map{Nodes: []Node{{Name: "n1", Voter: true, Leader: true}, {Name: "n2"}}}
+	for _, g := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		m.Groups = append(m.Groups, Group{Name: g, Devices: []string{"x"}})
+	}
+	m.Gateways = []Gateway{{Host: "gw", Route: "office", Networks: []string{"192.168.1.0/24"}}}
+	m.Exits = []string{"exit-1", "exit-2"}
+	svg := m.SVG()
+	if err := xml.Unmarshal([]byte(svg), new(struct{})); err != nil {
+		t.Fatalf("the SVG is not well-formed: %v\n%s", err, svg)
+	}
+	if !strings.Contains(svg, `role="group" aria-label="The intended topology`) || strings.Contains(svg, `role="img"`) {
+		t.Error("the drawing is not a group with a label")
+	}
+	if !strings.Contains(svg, `<a href="#group-a" aria-label="group a: 1 devices, 0 nodes">`) {
+		t.Errorf("a link without a name:\n%s", svg)
+	}
+	type rect struct{ x0, y0, x1, y1 float64 }
+	var groups []rect
+	for _, s := range regexp.MustCompile(`<g class="group"><rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"`).FindAllStringSubmatch(svg, -1) {
+		x, y, w, h := atof(s[1]), atof(s[2]), atof(s[3]), atof(s[4])
+		groups = append(groups, rect{x, y, x + w, y + h})
+	}
+	if len(groups) != 7 {
+		t.Fatalf("%d group boxes", len(groups))
+	}
+	var segs [][4]float64
+	for _, s := range regexp.MustCompile(`<line x1="(\d+)" y1="(\d+)" x2="(\d+)" y2="(\d+)"`).FindAllStringSubmatch(svg, -1) {
+		segs = append(segs, [4]float64{atof(s[1]), atof(s[2]), atof(s[3]), atof(s[4])})
+	}
+	for _, s := range regexp.MustCompile(`<path d="([^"]+)" class="edge`).FindAllStringSubmatch(svg, -1) {
+		var pts [][2]float64
+		for _, p := range regexp.MustCompile(`[ML](\d+) (\d+)`).FindAllStringSubmatch(s[1], -1) {
+			pts = append(pts, [2]float64{atof(p[1]), atof(p[2])})
+		}
+		for i := 1; i < len(pts); i++ {
+			segs = append(segs, [4]float64{pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]})
+		}
+	}
+	if len(segs) < 10 {
+		t.Fatalf("%d segments:\n%s", len(segs), svg)
+	}
+	for _, sg := range segs {
+		for _, r := range groups {
+			// Sample the segment: no point is inside a box (the edge of a box, where a line starts, is not inside).
+			for k := 0; k <= 100; k++ {
+				x, y := sg[0]+(sg[2]-sg[0])*float64(k)/100, sg[1]+(sg[3]-sg[1])*float64(k)/100
+				if x > r.x0+0.5 && x < r.x1-0.5 && y > r.y0+0.5 && y < r.y1-0.5 {
+					t.Fatalf("the segment %v crosses the group box %v", sg, r)
+				}
+			}
+		}
+	}
+}
+
+func atof(s string) float64 {
+	f, _ := strconv.ParseFloat(s, 64)
+	return f
 }

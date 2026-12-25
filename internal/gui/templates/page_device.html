@@ -65,7 +65,7 @@ agent does not contact the network.</p>
 {{if not .NebulaRunning}}<p class="error">not reachable: {{.NebulaError}}</p>{{else}}
 <p>running, {{plural (len .Tunnels) "tunnel" "tunnels"}}</p>
 {{if .Tunnels}}
-<div class="tablewrap"><table>
+<div class="tablewrap"><table class="list">
 <thead><tr><th scope="col">Peer</th><th scope="col">Overlay</th><th scope="col">Underlay</th><th scope="col">Path</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>{{range .Tunnels}}<tr><td>{{or .Name "-"}}</td><td>{{join .OverlayAddresses " "}}</td><td>{{or .UnderlayAddress "-"}}</td><td>{{or (pathText .) "-"}}</td>
 <td class="actions">{{with .OverlayAddresses}}<form method="post" action="{{base}}/device/tunnel" class="inline local"><input type="hidden" name="peer" value="{{index . 0}}"><button type="submit" class="secondary" title="close the tunnel; the next packet builds it again (direct or through a relay)">Reconnect</button></form>{{end}}</td></tr>{{end}}</tbody>
@@ -116,7 +116,7 @@ it only with this local consent. A device of a user refuses it: its user turns o
 </details>
 <form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="mcp-always"><input type="hidden" name="on" value="{{if .MCPAlways}}off{{else}}on{{end}}">
   <p>MCP sessions always permitted on this device: {{if .MCPAlways}}yes{{else}}no{{end}}.</p><button type="submit" class="secondary">{{if .MCPAlways}}Do not permit{{else}}Always permit{{end}}</button></form>
-{{if .Queries}}<div class="tablewrap"><table><thead><tr><th scope="col">Time</th><th scope="col">Scope</th><th scope="col">Debugger</th><th scope="col">Result</th></tr></thead>
+{{if .Queries}}<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Time</th><th scope="col">Scope</th><th scope="col">Debugger</th><th scope="col">Result</th></tr></thead>
 <tbody>{{range .Queries}}<tr><td>{{.Time}}</td><td>{{.Scope}}</td><td>{{.Who}}</td><td>{{.Result}}</td></tr>{{end}}</tbody></table></div>{{end}}
 </section>
 {{end}}

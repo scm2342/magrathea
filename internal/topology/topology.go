@@ -36,6 +36,21 @@ type Node struct {
 	IP4    string `json:"ip4"`
 }
 
+// Role is the role of the node in words: voter or non-voter, leader, relay (the drawing and the table of the page).
+func (n Node) Role() string {
+	role := "non-voter"
+	if n.Voter {
+		role = "voter"
+	}
+	if n.Leader {
+		role += ", leader"
+	}
+	if n.Relay {
+		role += ", relay"
+	}
+	return role
+}
+
 // Group is a group with its hosts: the devices (also the devices of its users) and the server nodes.
 type Group struct {
 	Name    string   `json:"name"`
@@ -177,17 +192,7 @@ func (m *Map) SVG() string {
 	}
 	var nodes []box
 	for _, n := range m.Nodes {
-		note := "non-voter"
-		if n.Voter {
-			note = "voter"
-		}
-		if n.Leader {
-			note += ", leader"
-		}
-		if n.Relay {
-			note += ", relay"
-		}
-		nodes = append(nodes, box{title: n.Name, note: note, class: "node"})
+		nodes = append(nodes, box{title: n.Name, note: n.Role(), class: "node"})
 	}
 	y := row(gapY, nodes)
 	topEnd := y
@@ -210,23 +215,40 @@ func (m *Map) SVG() string {
 	}
 	y = row(y, edge)
 	w := gapX + perRow*(boxW+gapX)
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" class="topology" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="The intended topology of the network">`,
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" class="topology" viewBox="0 0 %d %d" width="%d" height="%d" role="group" aria-label="The intended topology of the network">`,
 		w, y, w, y)
-	// The lines: each group and each gateway or exit node reaches the server nodes (the lighthouses).
+	// The lines: each group and each gateway or exit node reaches the server nodes (the lighthouses). A box in the
+	// first row below the server nodes has a straight line. A line from a lower row goes around the boxes (GUI review
+	// 0.54): up into the gap above its box, to the gap between two columns, up in that gap, and along the gap below the
+	// server nodes; a line behind the box of a group suggests a wrong membership.
 	if len(nodes) > 0 {
 		mid := nodes[0].x + boxW/2
 		if len(nodes) > 1 {
 			mid = (nodes[0].x + nodes[min(len(nodes), perRow)-1].x + boxW) / 2
 		}
 		for _, bx := range boxes {
-			if bx.class != "node" {
-				fmt.Fprintf(&b, `<line x1="%d" y1="%d" x2="%d" y2="%d" class="edge"/>`, bx.x+boxW/2, bx.y, mid, topEnd-gapY)
+			cls := "edge"
+			if bx.class == "gateway" || bx.class == "exit" {
+				cls += " " + bx.class
+			}
+			switch {
+			case bx.class == "node":
+			case bx.y == topEnd:
+				fmt.Fprintf(&b, `<line x1="%d" y1="%d" x2="%d" y2="%d" class="%s"/>`, bx.x+boxW/2, bx.y, mid, topEnd-gapY, cls)
+			default:
+				lane, up := bx.x-gapX/2, bx.y-gapY/2
+				fmt.Fprintf(&b, `<path d="M%d %d L%d %d L%d %d L%d %d L%d %d L%d %d" class="%s"/>`, bx.x+boxW/2, bx.y,
+					bx.x+boxW/2, up, lane, up, lane, topEnd-gapY/2, mid, topEnd-gapY/2, mid, topEnd-gapY, cls)
 			}
 		}
 	}
 	for _, bx := range boxes {
 		if bx.href != "" {
-			fmt.Fprintf(&b, `<a href="%s">`, html.EscapeString(bx.href))
+			label := "group " + bx.title
+			if bx.href == "#group-" {
+				label = "the devices without a group"
+			}
+			fmt.Fprintf(&b, `<a href="%s" aria-label="%s">`, html.EscapeString(bx.href), html.EscapeString(label+": "+bx.note))
 		}
 		fmt.Fprintf(&b, `<g class="%s"><rect x="%d" y="%d" width="%d" height="%d" rx="6"/>`, bx.class, bx.x, bx.y, boxW, boxH)
 		fmt.Fprintf(&b, `<text x="%d" y="%d" class="title">%s</text>`, bx.x+8, bx.y+18, html.EscapeString(clip(bx.title, 22)))

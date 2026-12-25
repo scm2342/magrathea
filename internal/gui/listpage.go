@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // The intervals of the updates of a page in seconds (plan 67 B5, GUI-05): the state of this device and the live
@@ -127,4 +128,43 @@ func (v *listView) Link(key string, page int) template.URL {
 		u += "#row-" + url.PathEscape(key)
 	}
 	return template.URL(u) //nolint:gosec // a path of this GUI with an encoded query
+}
+
+// stateNote is the short form of a note in the state cell of a list (GUI review 0.54, R2 A1): the first line and the
+// part before the first ";", at most 80 characters (cut at a word, then "…"). The panel of the row has the whole text.
+func stateNote(s string) string {
+	s, _, _ = strings.Cut(s, "\n")
+	s, _, _ = strings.Cut(s, ";")
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > 80 {
+		cut := string(r[:80])
+		if i := strings.LastIndexByte(cut, ' '); i > 0 {
+			cut = cut[:i]
+		}
+		s = strings.TrimSpace(cut) + " …"
+	}
+	return s
+}
+
+// breakable is a value of a list cell (escaped) with a break opportunity (<wbr>) after each ".", "@", "_", "/" and
+// ":" of a long word (GUI review 0.54, R2 B1): a long e-mail login or ID breaks there, and the table does not push the
+// column of the actions out of view. A short word (an address) stays as it is.
+func breakable(s string) template.HTML {
+	var b strings.Builder
+	for i, w := range strings.Split(s, " ") {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		if len(w) <= 16 {
+			b.WriteString(template.HTMLEscapeString(w))
+			continue
+		}
+		for _, r := range w {
+			b.WriteString(template.HTMLEscapeString(string(r)))
+			if strings.ContainsRune(".@_/:", r) {
+				b.WriteString("<wbr>")
+			}
+		}
+	}
+	return template.HTML(b.String()) //nolint:gosec // each part is escaped
 }

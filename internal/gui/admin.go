@@ -350,7 +350,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			}
 			idle := admin.IdleText(d, now) // release 0.28 (plan 35)
 			if idle != "" {
-				state += ", " + strings.SplitN(idle, ";", 2)[0]
+				state += ", " + stateNote(idle)
 			}
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", ")), dash(admin.PresenceText(d, now))}, Details: details(d), Kind: "device",

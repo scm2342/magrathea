@@ -933,8 +933,9 @@ func (s *Server) backupHolder(w http.ResponseWriter, r *http.Request) {
 		}
 		op.UserId = users[i].GetId()
 	}
-	s.change(w, r, back, "Apply", "The holder of the backup recipient "+recipient+": "+dash(login),
-		"The holder proves the key with a code that a node encrypts to it (magrathea consent backup-key).", admin.Op(op))
+	s.change(w, r, back, "Apply", "The holder of the backup recipient "+shortKey(recipient)+": "+dash(login),
+		"The holder proves the key with a code that a node encrypts to it (magrathea consent backup-key). The whole key: "+
+			recipient+".", admin.Op(op))
 }
 
 // webhookSet sets the webhook of the network (as magrathea admin webhook set; an owner, high).
@@ -1178,4 +1179,12 @@ func portField(v string) (int, error) {
 		return 0, fmt.Errorf("port %q", v)
 	}
 	return n, nil
+}
+
+// shortKey is the short form of a long key for a title: the start and the end (GUI review 0.54, R4 M5).
+func shortKey(k string) string {
+	if r := []rune(k); len(r) > 24 {
+		return string(r[:14]) + "…" + string(r[len(r)-8:])
+	}
+	return k
 }

@@ -468,7 +468,8 @@ command in brackets; the linked page explains the function.
   gate, "Set the gate"; for an offer, "Change" and "Remove the offer"; for a service, "Change" (a service of an
   admin), "Remove" and, while it waits, "Approve" (`magrathea admin service`).
 - **Topology** ([Policy](admin/policy.md#the-topology-and-the-path-between-two-hosts)): a drawing of the server
-  nodes, the groups, the gateways, the exit nodes, and the hosts of each group. It shows the path between two hosts
+  nodes, the groups, the gateways and the exit nodes (on a small screen, the drawing scrolls), the table of the server
+  nodes with their roles, and the hosts of each group. It shows the path between two hosts
   (`magrathea admin topology` and `admin path`). It also shows the live paths as a graph, with filters by host and
   group, and the switch of the reports of the devices (`admin paths` and `admin paths reports`).
 - **Profiles and tokens**: the profiles, and "Add a profile".
