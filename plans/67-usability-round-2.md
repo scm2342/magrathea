@@ -150,7 +150,10 @@ The release: 0.54, together with plan 66 (question 588).
 - [x] (e) The consistency: B8 (the shared error text), B10 (the label table). Done: 875084e2, 23b7a619, 67664569,
   9a106750, a717d4fb, 35663bd7, 2ddd95ee, 937e3990, 80795857, d481730e, 31774d37. The confirmation with the verb
   and "…" (§3) goes with B23.
-- [ ] (f) B11, B12, B14, B19, B20, B21 (without the schema change).
+- [x] (f) B11, B12, B14, B19, B20, B21 (without the schema change). Done: 4bf1a82f (B11); 232c47eb, ed98db97,
+  220b500c, ce699272, 2ed313cd, 407bc589, dbe3fb7f, 6968b6b9, 00a09ca8, 662302d6, dc70c91a (B12); 029dab68 (B14);
+  1c1785e4, 968f9621 (B19); c46f4d21 (B20); 161b4b3c, ad8f4f77, 71072c9a, 73920dab (B21). MCP-09 (the enums and one
+  input type for each tool) goes with B24.
 - [ ] (g) The lists: B5 and B6 with a page limit, the state filter and `truncated`; the targets R5 and R7.
 - [ ] (h) The later group: B7 (a feature gate, plan 23), B9, B15, B17, B18, B22, B23, B24, B25; the targets R2, R6
   and R8.
