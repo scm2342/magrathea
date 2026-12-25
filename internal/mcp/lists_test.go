@@ -191,3 +191,26 @@ func TestToolListSize(t *testing.T) {
 		t.Errorf("tools/list has %d bytes (limit 256 KB)", len(b))
 	}
 }
+
+// TestListDevicesProfileOwner: the owner filter profile:<name> selects the devices of the profile; the owner of such a
+// device is profile:<ID of the profile> (the server), as in admin device list -owner.
+func TestListDevicesProfileOwner(t *testing.T) {
+	hosts := []*apiv1.Device{
+		{Name: "db", Id: "dev_2", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "profile:prf_1"},
+		{Name: "laptop", Id: "dev_1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "alice"},
+	}
+	cs := connect2(t, &fake{hosts: hosts}, Options{})
+	for _, owner := range []string{"profile:servers", "profile:prf_1"} {
+		out, isErr := call(t, cs, "list_devices", map[string]any{"owner": owner})
+		if isErr {
+			t.Fatalf("list_devices owner %s: %s", owner, out)
+		}
+		var l DeviceList
+		if err := json.NewDecoder(strings.NewReader(out)).Decode(&l); err != nil {
+			t.Fatal(err)
+		}
+		if l.Total != 1 || l.Devices[0].Name != "db" {
+			t.Errorf("owner %s: %+v", owner, l)
+		}
+	}
+}

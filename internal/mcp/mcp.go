@@ -687,6 +687,13 @@ func (t *tools) listDevices(ctx context.Context, in DeviceListIn) (DeviceList, e
 	}
 	out := DeviceList{Devices: []Device{}}
 	match := admin.DeviceFilter{State: filter, Owner: in.Owner, Group: in.Group, Name: in.Name}
+	if strings.HasPrefix(in.Owner, "profile:") {
+		ps, err := t.b.Profiles(ctx)
+		if err != nil {
+			return DeviceList{}, err
+		}
+		match.ResolveProfile(ps)
+	}
 	for _, d := range ds {
 		if !match.Match(d) {
 			continue

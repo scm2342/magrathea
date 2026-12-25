@@ -1179,16 +1179,12 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				return err
 			}
 			f := admin.DeviceFilter{State: state, Owner: *owner, Group: *group, Name: *name}
-			if p, ok := strings.CutPrefix(*owner, "profile:"); ok { // the owner of a device of a profile is its ID
+			if strings.HasPrefix(*owner, "profile:") {
 				ps, err := c.Profiles(ctx)
 				if err != nil {
 					return err
 				}
-				for _, pr := range ps {
-					if pr.GetName() == p {
-						f.Owner = "profile:" + pr.GetId()
-					}
-				}
+				f.ResolveProfile(ps)
 			}
 			all := f
 			all.State = "all"

@@ -70,6 +70,21 @@ func (f DeviceFilter) Match(d *apiv1.Device) bool {
 		strings.HasPrefix(d.GetName(), f.Name)
 }
 
+// ResolveProfile sets the owner profile:<name> to profile:<ID> (the owner of a device of a profile is the ID of the
+// profile; a name that no profile has stays, and selects no device).
+func (f *DeviceFilter) ResolveProfile(profiles []*apiv1.Profile) {
+	name, ok := strings.CutPrefix(f.Owner, "profile:")
+	if !ok {
+		return
+	}
+	for _, p := range profiles {
+		if p.GetName() == name {
+			f.Owner = "profile:" + p.GetId()
+			return
+		}
+	}
+}
+
 // K8sServiceText names the Service of a proxy of a Kubernetes Service (the kind service, plan 56); "" for another
 // device.
 func K8sServiceText(d *apiv1.Device) string {
