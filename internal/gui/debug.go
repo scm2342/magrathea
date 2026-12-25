@@ -350,7 +350,7 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, "Debug sessions in the network: choose on or off; nothing changed.")
 			return
 		}
-		s.change(w, r, back, "Debug sessions in the network: "+onOff(on), "Off ends all open debug sessions.",
+		s.change(w, r, back, turn(on), "Debug sessions in the network: "+onOff(on), "Off ends all open debug sessions.",
 			admin.Op(&raftv1.SetDebugAllowed{Allowed: on}))
 	case "session":
 		name, on := strings.TrimSpace(r.PostFormValue("device")), r.PostFormValue("on") == "on"
@@ -382,7 +382,7 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		s.change(w, r, back, "The debug session of "+name+": "+onOff(on),
+		s.change(w, r, back, turn(on), "The debug session of "+name+": "+onOff(on),
 			"Only for a device of a profile that permits it (debug permitted), or a device of a user in the limits of "+
 				"the debug grant that it accepted.", admin.Op(o))
 	default:

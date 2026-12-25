@@ -219,10 +219,10 @@ func (s *Server) exitPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := &raftv1.PutExitNode{Name: name, DeviceId: device, NodeId: node}
-	title := "Add the exit node " + name
+	verb, title := "Add", "Add the exit node "+name
 	for _, e := range list.GetExitNodes() {
 		if e.GetName() == name {
-			op.Id, title = e.GetId(), "Change the exit node "+name
+			op.Id, verb, title = e.GetId(), "Apply", "Change the exit node "+name
 		}
 	}
 	if op.Id == "" {
@@ -231,7 +231,7 @@ func (s *Server) exitPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.change(w, r, back, title, "Allow its use in the policy (exit:"+name+") and offer it to profiles or groups.", admin.Op(op))
+	s.change(w, r, back, verb, title, "Allow its use in the policy (exit:"+name+") and offer it to profiles or groups.", admin.Op(op))
 }
 
 // exitRemove removes an exit node.
@@ -244,7 +244,7 @@ func (s *Server) exitRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, e := range list.GetExitNodes() {
 		if e.GetId() == r.PathValue("id") {
-			s.changeFor(w, r, back, e.GetName(), "Remove the exit node "+e.GetName(), "", admin.Op(&raftv1.DeleteExitNode{Id: e.GetId()}))
+			s.changeFor(w, r, back, e.GetName(), "Remove", "Remove the exit node "+e.GetName(), "", admin.Op(&raftv1.DeleteExitNode{Id: e.GetId()}))
 			return
 		}
 	}
@@ -329,11 +329,11 @@ func (s *Server) offerSet(w http.ResponseWriter, r *http.Request) {
 			op.ExitNodeIds = append(op.ExitNodeIds, id)
 		}
 	}
-	title := fmt.Sprintf("The exit node offer of the %s %s: %s", kind, target, mode)
+	verb, title := "Apply", fmt.Sprintf("The exit node offer of the %s %s: %s", kind, target, mode)
 	if clear {
-		title = fmt.Sprintf("Remove the exit node offer of the %s %s", kind, target)
+		verb, title = "Remove", fmt.Sprintf("Remove the exit node offer of the %s %s", kind, target)
 	}
-	s.change(w, r, back, title, "", admin.Op(op))
+	s.change(w, r, back, verb, title, "", admin.Op(op))
 }
 
 // hostNames are the names of the devices and the server nodes, sorted as the list (for a datalist).
@@ -386,10 +386,10 @@ func (s *Server) routePut(w http.ResponseWriter, r *http.Request) {
 	}
 	op := &raftv1.PutRoute{Name: name, Cidrs: cidrs, Routed: r.PostFormValue("routed") != "",
 		SiteConnections: r.PostFormValue("site") != ""}
-	title := "Add the route " + name
+	verb, title := "Add", "Add the route "+name
 	for _, rt := range routes {
 		if rt.GetName() == name {
-			op.Id, title = rt.GetId(), "Change the route "+name
+			op.Id, verb, title = rt.GetId(), "Apply", "Change the route "+name
 		}
 	}
 	if op.Id == "" {
@@ -414,7 +414,7 @@ func (s *Server) routePut(w http.ResponseWriter, r *http.Request) {
 		}
 		op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: device, NodeId: node, Weight: uint32(weight)})
 	}
-	s.change(w, r, back, title, "Allow access in the policy: route:"+name+".", admin.Op(op))
+	s.change(w, r, back, verb, title, "Allow access in the policy: route:"+name+".", admin.Op(op))
 }
 
 // routeRemove removes a route.
@@ -427,7 +427,7 @@ func (s *Server) routeRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, rt := range routes {
 		if rt.GetId() == r.PathValue("id") {
-			s.changeFor(w, r, back, rt.GetName(), "Remove the route "+rt.GetName(), "A policy line with route:"+rt.GetName()+" must go too.",
+			s.changeFor(w, r, back, rt.GetName(), "Remove", "Remove the route "+rt.GetName(), "A policy line with route:"+rt.GetName()+" must go too.",
 				admin.Op(&raftv1.DeleteRoute{Id: rt.GetId()}))
 			return
 		}
@@ -457,7 +457,7 @@ func (s *Server) dnsAdd(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.change(w, r, back, fmt.Sprintf("DNS record %s %s %s", name, typ, value), "",
+	s.change(w, r, back, "Add", fmt.Sprintf("DNS record %s %s %s", name, typ, value), "",
 		admin.Op(&raftv1.PutDNSRecord{Id: id, Name: name, Type: typ, Value: value, TtlS: uint32(ttl)}))
 }
 
@@ -482,7 +482,7 @@ func (s *Server) dnsRemove(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "No DNS record "+r.PathValue("id")+".")
 		return
 	}
-	s.change(w, r, back, fmt.Sprintf("Remove the DNS record %s %s %s", rec.GetName(), rec.GetType(), rec.GetValue()), "",
+	s.change(w, r, back, "Remove", fmt.Sprintf("Remove the DNS record %s %s %s", rec.GetName(), rec.GetType(), rec.GetValue()), "",
 		admin.Op(&raftv1.DeleteDNSRecord{Id: rec.GetId()}))
 }
 
@@ -582,10 +582,10 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 	op := &raftv1.PutProfile{Name: name, OutageBudgetMs: budget.Milliseconds(), BootstrapLifetimeMs: boot.Milliseconds(),
 		ApprovalMode: mode, StrictOutbound: r.PostFormValue("strict") != "", KeyRotationMs: rotation.Milliseconds(),
 		DebugPermitted: r.PostFormValue("debug") != ""}
-	title := "Add the profile " + name
+	verb, title := "Add", "Add the profile "+name
 	for _, p := range profiles {
 		if p.GetName() == name {
-			op.Id, title = p.GetId(), "Change the profile "+name
+			op.Id, verb, title = p.GetId(), "Apply", "Change the profile "+name
 		}
 	}
 	if op.Id == "" {
@@ -607,7 +607,7 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 		}
 		op.GroupIds = append(op.GroupIds, id)
 	}
-	s.change(w, r, back, title, "", admin.Op(op))
+	s.change(w, r, back, verb, title, "", admin.Op(op))
 }
 
 // tokenCreate makes a join token (as magrathea admin token create, with all its options): the review, then the join
@@ -722,7 +722,7 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
-	rv := s.changeReview(&review{title: title, back: back, effects: effects}, title, p, who)
+	rv := s.changeReview(&review{title: title, verb: "Create", back: back, effects: effects}, title, p, who)
 	run := rv.run
 	rv.run = func(ctx context.Context) (result, error) {
 		res, err := run(ctx)
@@ -876,14 +876,14 @@ func (s *Server) settingSet(w http.ResponseWriter, r *http.Request) {
 	if target != "" && layer != settings.LayerNetwork {
 		where += " " + target
 	}
-	title := fmt.Sprintf("Setting %s of the %s: %s", key, where, dash(text))
+	verb, title := "Apply", fmt.Sprintf("Setting %s of the %s: %s", key, where, dash(text))
 	if rule != "" && !clear {
 		title += ", rule " + rule
 	}
 	if clear {
-		title = fmt.Sprintf("Remove the setting %s of the %s", key, where)
+		verb, title = "Remove", fmt.Sprintf("Remove the setting %s of the %s", key, where)
 	}
-	s.change(w, r, back, title, "", admin.Op(op))
+	s.change(w, r, back, verb, title, "", admin.Op(op))
 }
 
 // atoi32 parses a decimal number that fits into an int32 (S-21: no wrap in a conversion to int32 or uint32).

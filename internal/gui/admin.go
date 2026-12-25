@@ -463,13 +463,15 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 
 // change asks the node for the review of the operations and shows the review page (plans/19). After the
 // confirmation, the GUI signs and submits; a change that needs a second admin becomes a proposal.
-func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, note string, ops ...*raftv1.Operation) {
-	s.changeFor(w, r, back, "", title, note, ops...)
+// verb is the text of the button of the review (Apply, Remove, Cancel, …): each change names it (GUI review 0.54).
+func (s *Server) change(w http.ResponseWriter, r *http.Request, back, verb, title, note string, ops ...*raftv1.Operation) {
+	s.changeFor(w, r, back, "", verb, title, note, ops...)
 }
 
 // changeFor is change with the name of the object of the change (a device, a user): a critical change without a
 // second approver and a step-up needs it typed (question 581).
-func (s *Server) changeFor(w http.ResponseWriter, r *http.Request, back, object, title, note string, ops ...*raftv1.Operation) {
+func (s *Server) changeFor(w http.ResponseWriter, r *http.Request, back, object, verb, title, note string,
+	ops ...*raftv1.Operation) {
 	var effects *apiv1.Effects
 	var p Pending
 	var who *apiv1.WhoAmIResponse
@@ -487,7 +489,7 @@ func (s *Server) changeFor(w http.ResponseWriter, r *http.Request, back, object,
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
-	id := s.addReview(r, s.changeReview(&review{title: title, note: note, back: back, effects: effects, object: object}, title,
+	id := s.addReview(r, s.changeReview(&review{title: title, verb: verb, note: note, back: back, effects: effects, object: object}, title,
 		p, who))
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
@@ -605,7 +607,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 	switch action {
 	case "approve":
 		if d.GetRestrictedUntilMs() > 0 { // auto-restricted (release 0.17): the approval promotes it
-			s.changeFor(w, r, back, name, "Promote device "+name, "The device gets the groups of its owner or profile.",
+			s.changeFor(w, r, back, name, "Promote", "Promote device "+name, "The device gets the groups of its owner or profile.",
 				admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
 			return
 		}
@@ -634,7 +636,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			op.AttestationHash, op.VerificationCode = att.GetHash(), statemodel.NormalCode(code)
 			note = att.GetTitle() + ": " + att.GetText()
 		}
-		s.changeFor(w, r, back, name, "Approve device "+name, note, admin.Op(op))
+		s.changeFor(w, r, back, name, "Approve", "Approve device "+name, note, admin.Op(op))
 	case "confirm-idle": // release 0.28 (plan 35): a service device
 		if !strings.HasPrefix(d.GetOwner(), "profile:") {
 			fail(w, r, back, name+" is a user device: a login of its owner on the device confirms it.")
@@ -642,7 +644,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		}
 		s.confirmIdle(w, r, d)
 	case "confirm-oidc": // S-16
-		s.changeFor(w, r, back, name, "Confirm the OIDC device "+name, "The roles of its user count on this device. Confirm only "+
+		s.changeFor(w, r, back, name, "Confirm", "Confirm the OIDC device "+name, "The roles of its user count on this device. Confirm only "+
 			"a device that its user enrolled (ask the user; compare the time of the enrollment).",
 			admin.Op(&raftv1.ConfirmOidcDevice{DeviceId: id}))
 	case "reject":
@@ -650,14 +652,14 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, name+" does not wait for an approval (to remove it: revoke).")
 			return
 		}
-		s.changeFor(w, r, back, name, "Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
+		s.changeFor(w, r, back, name, "Reject", "Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
 	case "revoke":
 		if state == apiv1.DeviceState_DEVICE_STATE_REVOKED {
 			fail(w, r, back, name+" is revoked already.")
 			return
 		}
-		s.changeFor(w, r, back, name, "Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
+		s.changeFor(w, r, back, name, "Revoke", "Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
 	case "revoke-local": // plan 55 §6: device revoke -local, not a change set; the name typed again
 		if state == apiv1.DeviceState_DEVICE_STATE_REVOKED {
@@ -684,7 +686,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, "Rename: a new name is necessary; nothing changed.")
 			return
 		}
-		s.changeFor(w, r, back, name, "Rename device "+name+" to "+v, "", admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v}))
+		s.changeFor(w, r, back, name, "Rename", "Rename device "+name+" to "+v, "", admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v}))
 	case "suspend", "activate":
 		to := map[string]string{"suspend": "suspended", "activate": "active"}[action]
 		if (action == "suspend") != (state == apiv1.DeviceState_DEVICE_STATE_ACTIVE) ||
@@ -696,7 +698,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		if action == "activate" {
 			note = "The device gets a certificate again at its next renewal."
 		}
-		s.changeFor(w, r, back, name, strings.ToUpper(action[:1])+action[1:]+" device "+name, note,
+		s.changeFor(w, r, back, name, strings.ToUpper(action[:1])+action[1:], strings.ToUpper(action[:1])+action[1:]+" device "+name, note,
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: to}))
 	case "groups":
 		var ids []string
@@ -714,19 +716,19 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, gid)
 		}
 		if !d.GetServerNode() {
-			s.changeFor(w, r, back, name, "Groups of the device "+name, "The complete list of the groups of the device itself; the "+
+			s.changeFor(w, r, back, name, "Apply", "Groups of the device "+name, "The complete list of the groups of the device itself; the "+
 				"groups of its owner or profile come too.", admin.Op(&raftv1.SetDeviceGroups{DeviceId: id, GroupIds: ids}))
 			return
 		}
 		op := &raftv1.SetNodeGroups{NodeId: id, GroupIds: ids}
-		s.changeFor(w, r, back, name, "Groups of the server node "+name, "", admin.Op(op))
+		s.changeFor(w, r, back, name, "Apply", "Groups of the server node "+name, "", admin.Op(op))
 	case "outbound":
 		v := r.PostFormValue("strict")
 		if v != "on" && v != "off" {
 			fail(w, r, back, "Strict outbound: on or off; nothing changed.")
 			return
 		}
-		s.changeFor(w, r, back, name, "Strict outbound of the server node "+name+": "+v, "",
+		s.changeFor(w, r, back, name, turn(v == "on"), "Strict outbound of the server node "+name+": "+v, "",
 			admin.Op(&raftv1.SetNodeStrictOutbound{NodeId: id, Strict: v == "on"}))
 	default:
 		http.NotFound(w, r)
@@ -753,26 +755,26 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, u.GetLogin()+" is disabled already.")
 			return
 		}
-		s.changeFor(w, r, back, u.GetLogin(), "Disable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "disabled"}))
+		s.changeFor(w, r, back, u.GetLogin(), "Disable", "Disable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "disabled"}))
 	case "enable":
 		if u.GetState() == "active" {
 			fail(w, r, back, u.GetLogin()+" is active already.")
 			return
 		}
-		s.changeFor(w, r, back, u.GetLogin(), "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
+		s.changeFor(w, r, back, u.GetLogin(), "Enable", "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
 	case "remove": // question 176: a tombstone; the login is free again
-		s.changeFor(w, r, back, u.GetLogin(), "Remove user "+u.GetLogin(), "The devices and the open tokens of the user are revoked, and "+
+		s.changeFor(w, r, back, u.GetLogin(), "Remove", "Remove user "+u.GetLogin(), "The devices and the open tokens of the user are revoked, and "+
 			"the credentials deleted; this can not be rolled back. The login is free for a new user. A policy that "+
 			"names user:"+u.GetLogin()+" must change first.", admin.Op(&raftv1.RemoveUser{UserId: u.GetId()}))
 	case "idp":
 		s.userIdp(w, r, u)
 	case "remove-credentials": // release 0.36 (plan 32 §2.11): a user of an IdP
-		s.changeFor(w, r, back, u.GetLogin(), "Remove the password and TOTP of "+u.GetLogin(), "The password, the TOTP secret and the "+
+		s.changeFor(w, r, back, u.GetLogin(), "Remove", "Remove the password and TOTP of "+u.GetLogin(), "The password, the TOTP secret and the "+
 			"recovery codes of Magrathea go; the user logs in with the IdP. The passkeys stay. This can not be "+
 			"rolled back.", admin.Op(&raftv1.RemoveLocalCredentials{UserId: u.GetId()}))
 	case "roles":
 		roles := formRoles(r)
-		s.changeFor(w, r, back, u.GetLogin(), "Roles of "+u.GetLogin()+": "+dash(strings.Join(roles, ", ")),
+		s.changeFor(w, r, back, u.GetLogin(), "Apply", "Roles of "+u.GetLogin()+": "+dash(strings.Join(roles, ", ")),
 			"Without a role, the user has only the own devices.", admin.Op(&raftv1.SetUserRoles{UserId: u.GetId(), Roles: roles}))
 	default:
 		http.NotFound(w, r)
@@ -822,7 +824,7 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.changeFor(w, r, back, g.GetName(), "Users of the group "+g.GetName(), "", admin.Op(op))
+	s.changeFor(w, r, back, g.GetName(), "Apply", "Users of the group "+g.GetName(), "", admin.Op(op))
 }
 
 func dash(s string) string {
@@ -885,7 +887,7 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.change(w, r, back, "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
+	s.change(w, r, back, "Add", "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
 		admin.Op(admin.NewUser(id, login, r.PostFormValue("name"), formRoles(r))))
 }
 
@@ -902,7 +904,7 @@ func (s *Server) groupCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.changeFor(w, r, back, name, "Add the group "+name, "Then give it to users (here), devices (Devices) or profiles, and use "+
+	s.changeFor(w, r, back, name, "Add", "Add the group "+name, "Then give it to users (here), devices (Devices) or profiles, and use "+
 		"group:"+name+" in the policy.", admin.Op(&raftv1.CreateGroup{Id: id, Name: name,
 		Description: strings.TrimSpace(r.PostFormValue("description"))}))
 }
@@ -916,6 +918,6 @@ func (s *Server) auditRetention(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "The retention is at least 30 days; nothing changed.")
 		return
 	}
-	s.change(w, r, back, fmt.Sprintf("Keep the audit events for %d days", days), "",
+	s.change(w, r, back, "Apply", fmt.Sprintf("Keep the audit events for %d days", days), "",
 		admin.Op(&raftv1.SetAuditRetention{RetentionMs: int64(days) * 24 * time.Hour.Milliseconds()}))
 }

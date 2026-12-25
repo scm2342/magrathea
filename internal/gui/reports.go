@@ -86,7 +86,7 @@ func (s *Server) reportsService(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "The reports of a service device: no device "+name)
 		return
 	}
-	s.change(w, r, back, "The reports of the service device "+name+": "+onOff(on),
+	s.change(w, r, back, turn(on), "The reports of the service device "+name+": "+onOff(on),
 		"The device sends the reports only after the local consent of its root (magrathea reports service on). "+
 			"Off: it sends none, and the server nodes delete its identified values.",
 		admin.Op(&raftv1.SetServiceReporting{DeviceId: hosts[i].GetId(), On: on}))

@@ -139,7 +139,7 @@ func (s *Server) serviceGate(w http.ResponseWriter, r *http.Request) {
 	if mode == "off" {
 		note = "Off: all services of devices stop until the gate is on again."
 	}
-	s.change(w, r, servicesBack, "Set the gate of the services of devices to "+mode, note,
+	s.change(w, r, servicesBack, "Apply", "Set the gate of the services of devices to "+mode, note,
 		admin.Op(&raftv1.SetDeviceServices{Mode: mode}))
 }
 
@@ -183,7 +183,7 @@ func (s *Server) servicePut(w http.ResponseWriter, r *http.Request) {
 	spec := admin.ServiceSpec{Name: f("name"), Hosts: fields(f("hosts")), Ports: ports, Groups: fields(f("groups")),
 		ZoneNames: fields(f("zone")), Identity: &identity}
 	var op *raftv1.PutService
-	title := "Add the service " + spec.Name
+	verb, title := "Add", "Add the service "+spec.Name
 	err = s.do(r, func(ctx context.Context) error {
 		v, err := s.b.DeviceServices(ctx, false)
 		if err != nil {
@@ -191,7 +191,7 @@ func (s *Server) servicePut(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, sv := range v.GetServices() {
 			if sv.GetSource() == "admin" && sv.GetName() == spec.Name && sv.GetState() != "removed" {
-				title = "Change the service " + spec.Name
+				verb, title = "Apply", "Change the service "+spec.Name
 			}
 		}
 		l, err := s.serviceLookup(ctx)
@@ -205,7 +205,7 @@ func (s *Server) servicePut(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, servicesBack, errText(err)+"; nothing changed.")
 		return
 	}
-	s.change(w, r, servicesBack, title, "The service does not operate until root on each host sets the backend "+
+	s.change(w, r, servicesBack, verb, title, "The service does not operate until root on each host sets the backend "+
 		"(magrathea services backend).", admin.Op(op))
 }
 
@@ -239,11 +239,11 @@ func (s *Server) serviceAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "remove" {
-		s.change(w, r, servicesBack, "Remove the service "+sv.GetName(), "It revokes the identities of the service "+
+		s.change(w, r, servicesBack, "Remove", "Remove the service "+sv.GetName(), "It revokes the identities of the service "+
 			"on its hosts.", op)
 		return
 	}
-	s.change(w, r, servicesBack, "Approve the service "+sv.GetName(), "The service gets its identities with the "+
+	s.change(w, r, servicesBack, "Approve", "Approve the service "+sv.GetName(), "The service gets its identities with the "+
 		"ports, the groups and the names of the review.", op)
 }
 
@@ -301,13 +301,13 @@ func (s *Server) serviceOffer(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, servicesBack, errText(err)+"; nothing changed.")
 		return
 	}
-	title, note := "Set the service offer of the "+kind+" "+target, "Critical: its devices can publish services "+
+	verb, title, note := "Apply", "Set the service offer of the "+kind+" "+target, "Critical: its devices can publish services "+
 		"(a host without a person)."
 	if spec.Approval == "none" {
 		note += " Approval none: a new service is active at once, without an approver."
 	}
 	if clear {
-		title, note = "Remove the service offer of the "+kind+" "+target, "The services of the offer stop."
+		verb, title, note = "Remove", "Remove the service offer of the "+kind+" "+target, "The services of the offer stop."
 	}
-	s.change(w, r, servicesBack, title, note, admin.Op(op))
+	s.change(w, r, servicesBack, verb, title, note, admin.Op(op))
 }

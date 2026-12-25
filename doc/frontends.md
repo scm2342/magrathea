@@ -381,8 +381,9 @@ It updates every 15 seconds. It has no actions.
 - **The review page** of each change. On the left: the risk class, the effects, the warnings, and for a proposal
   its operations. On the right: the panel "Your decision" with the notes, the step-up (when the change needs one),
   and two buttons:
-  - the action (for example "Approve", "Revoke" or "Remove", else "Apply"), red for a removal, a revocation or a
-    rejection;
+  - the action (for example "Approve", "Revoke", "Remove", "Cancel", "Turn on" or "Apply"). When your change needs
+    a second approver, the button is "Propose": the change waits in Changes for the approval. The button is red for
+    a removal, a revocation, a rejection, and for each change of risk high or critical;
   - "Cancel".
 
   A change of risk critical that no second approver and no step-up on the review confirm needs a typed name: the

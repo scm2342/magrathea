@@ -248,7 +248,7 @@ ratchet), also when an older node joins later.</p>
 {{if .RecipientsPendingUntilMs}}<form method="post" action="{{base}}/advanced/backup/target/recipients/cancel" class="inline"><button type="submit" class="secondary">Cancel the new recipients …</button></form>{{end}}
 {{range .Targets}}{{$t := .Target}}{{if not $t}}{{$t = .Pending}}{{end}}<p><strong>{{$t.Name}}</strong>
 {{if .Pending}}<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/cancel" class="inline"><button type="submit" class="secondary">Cancel the change that waits …</button></form>{{end}}
-<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/remove" class="inline"><button type="submit" class="secondary">Remove …</button></form></p>
+<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/remove" class="inline"><button type="submit" class="danger">Remove …</button></form></p>
 {{end}}
 <form method="post" action="{{base}}/advanced/backup/policy" class="panel">
   <label><input type="checkbox" name="enabled"{{if .Enabled}} checked{{end}}> Automatic backups on</label>
@@ -304,7 +304,7 @@ security alerts) as JSON with an HMAC-SHA-256 of the secret in the header Magrat
 receiver gets the IDs and the names of the objects: an owner sets it (high).</p>
 {{with .Webhook}}{{if .Url}}<p>URL <code>{{.Url}}</code>, events: {{if .Events}}{{join .Events ", "}}{{else}}all{{end}};
 waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}}.</p>
-<form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="secondary">Remove the webhook …</button></form>{{end}}{{end}}
+<form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="danger">Remove the webhook …</button></form>{{end}}{{end}}
 <form method="post" action="{{base}}/advanced/webhook" class="panel">
   <label>URL (https://…; the full URL is sealed, the page shows only its origin) <input name="url" required autocomplete="off"></label>
   <fieldset class="columns"><legend>Events (none: all)</legend>{{range .WebhookKinds}}<label><input type="checkbox" name="events" value="{{.}}"> {{.}}</label> {{end}}</fieldset>

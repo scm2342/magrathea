@@ -159,10 +159,10 @@ func (s *Server) k8sClusterPut(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	title := "Add the Kubernetes cluster " + spec.Name
+	verb, title := "Add", "Add the Kubernetes cluster "+spec.Name
 	for _, k := range list.GetClusters() {
 		if k.GetCluster().GetName() == spec.Name {
-			title = "Change the Kubernetes cluster " + spec.Name
+			verb, title = "Apply", "Change the Kubernetes cluster "+spec.Name
 		}
 	}
 	var put *raftv1.PutK8SCluster
@@ -170,7 +170,7 @@ func (s *Server) k8sClusterPut(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err)+"; nothing changed.")
 		return
 	}
-	s.change(w, r, back, title, "The cluster makes devices without a person (critical). Then install the Helm chart"+
+	s.change(w, r, back, verb, title, "The cluster makes devices without a person (critical). Then install the Helm chart"+
 		" magrathea-k8s with the values of the cluster (its row on this page).", admin.Op(put))
 }
 
@@ -183,7 +183,7 @@ func (s *Server) k8sClusterRemove(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.changeFor(w, r, back, name, "Remove the Kubernetes cluster "+name, "It revokes the devices of all its Services.", op)
+	s.changeFor(w, r, back, name, "Remove", "Remove the Kubernetes cluster "+name, "It revokes the devices of all its Services.", op)
 }
 
 // k8sService approves a waiting request or unpublishes a Service (as magrathea admin k8s service approve|remove).
@@ -203,10 +203,10 @@ func (s *Server) k8sService(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	title, note := "Approve the request of the Service "+svc+" of the cluster "+name, ""
+	verb, title, note := "Approve", "Approve the request of the Service "+svc+" of the cluster "+name, ""
 	if action == "remove" {
-		title = "Unpublish the Service " + svc + " of the cluster " + name
+		verb, title = "Unpublish", "Unpublish the Service "+svc+" of the cluster "+name
 		note = "It revokes the device of the Service. The operator publishes it again while the Service is in the cluster."
 	}
-	s.change(w, r, back, title, note, op)
+	s.change(w, r, back, verb, title, note, op)
 }

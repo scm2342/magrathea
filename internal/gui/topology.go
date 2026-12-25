@@ -57,7 +57,7 @@ func (s *Server) pathSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		history = d
 	}
-	s.change(w, r, "/topology", "The live paths: the reports of the devices "+onOff(on)+", history "+history.String(),
+	s.change(w, r, "/topology", "Apply", "The live paths: the reports of the devices "+onOff(on)+", history "+history.String(),
 		"On: each device reports the paths of its tunnels (who talks to whom; not verified). Off deletes the reports.",
 		admin.Op(&raftv1.SetPathReports{On: on, HistoryMs: history.Milliseconds()}))
 }

@@ -225,7 +225,8 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 	b := s.b
 	own := d.CS.GetAuthorUserId() == who.GetUserId()
 	// S-171: the requirement of the node for the author or for an approver (an older node: the settings).
-	rv := &review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve && own,
+	rv := &review{title: title, verb: map[bool]string{true: "Approve", false: "Reject"}[approve], back: back,
+		effects: d.GetEffects(), noStepUp: !approve && own,
 		reject: !approve, stepUpFor: changeSetFor(d, approve, admin.NeedsStepUpForChange(d.GetEffects(), own,
 			who.GetStepUpEachChange())), changeID: id,
 		passkeyApprove: approve && admin.NeedsPasskey(d.GetEffects(), own, who.GetStepUpCritical()),
@@ -360,7 +361,7 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 		s.pages.renderStatus(w, r, "policy", d, http.StatusUnprocessableEntity)
 		return
 	}
-	id := s.addReview(r, s.changeReview(&review{title: "Set the policy", back: "/policy", effects: effects}, "Set the policy",
+	id := s.addReview(r, s.changeReview(&review{title: "Set the policy", verb: "Apply", back: "/policy", effects: effects}, "Set the policy",
 		p, who))
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
@@ -410,7 +411,7 @@ func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
 				"a revocation, an approval, a new user or profile).", n))
 			return
 		}
-		s.change(w, r, back, fmt.Sprintf("Roll back revision %d (by %s)", n, rv.GetAuthorLogin()),
+		s.change(w, r, back, "Roll back", fmt.Sprintf("Roll back revision %d (by %s)", n, rv.GetAuthorLogin()),
 			"A new revision with the undo operations; the history stays.", rv.GetUndo()...)
 		return
 	}
@@ -434,7 +435,7 @@ func (s *Server) rolloutContinue(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "No halted rollout; nothing changed.")
 		return
 	}
-	s.change(w, r, back, fmt.Sprintf("Continue the rollout of revision %d to all hosts", ro.GetRevision()),
+	s.change(w, r, back, "Continue anyway", fmt.Sprintf("Continue the rollout of revision %d to all hosts", ro.GetRevision()),
 		"The canaries stopped it: "+ro.GetReason(), admin.Op(&raftv1.ContinueRollout{StartIndex: ro.GetStartIndex()}))
 }
 
