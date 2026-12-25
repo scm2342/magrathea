@@ -23,7 +23,7 @@ func hooksMain(fs *flag.FlagSet, x cmdIO) func() int {
 	dir := fs.String("dir", hooks.DefaultDir, "the hook `directory`: only files of root that the group and the others "+
 		"can not write, with a name of letters, digits, - and _")
 	agentDir := fs.String("agent-dir", defaultAgentDir, "the state `directory` of the agent (its routing.json)")
-	timeout := fs.Duration("timeout", hooks.DefaultTimeout, "the longest run of one hook")
+	timeout := durationFlag(fs, "timeout", hooks.DefaultTimeout, "the longest run of one hook")
 	print := fs.Bool("print", false, "write the event of the current state (the JSON on stdin of a hook) and stop")
 	run := fs.String("run", "", "run the hooks once for this `event` with the current state, and stop (to test the hooks)")
 	logs := addLogFlags(fs)

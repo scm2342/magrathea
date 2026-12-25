@@ -173,7 +173,7 @@ var parseMetrics = admin.ParseMetrics
 
 func monitorTop(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	once := fs.Bool("once", false, "one summary, then end")
-	interval := fs.Duration("interval", 2*time.Second, "the time between two summaries")
+	interval := durationFlag(fs, "interval", 2*time.Second, "the time between two summaries")
 	return func() error {
 		ctx := st.ctx
 		c := st.c

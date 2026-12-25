@@ -353,7 +353,7 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		"without polkit or its policy file, only root and the groups")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
-	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
+	deadMan := durationFlag(fs, "dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
 	listenPort := fs.Int("listen-port", 0, "a fixed UDP port of Nebula on this device; it wins over the client setting listen.port (0: the setting decides)")
 	makeKeys := fs.Bool("make-wrapping-keys", false, "make the credentials of the wrapping keys of the device keys and of the "+
 		"keys of its services (dir/agent-key.cred, dir/nebula-key.cred, dir/services-key.cred, with systemd-creds; root; "+

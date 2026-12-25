@@ -51,7 +51,7 @@ func adminReportsShow(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 func adminReportsDevice(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	all := fs.Bool("all", false, "all devices (no names)")
 	classes := fs.String("class", "", "the classes, separated by commas (default: each class that you can read)")
-	since := fs.Duration("since", 24*time.Hour, "the time back from now")
+	since := durationFlag(fs, "since", 24*time.Hour, "the time back from now")
 	return func() error {
 		if (*all) == (fs.NArg() > 0) || *since <= 0 {
 			return errUsage

@@ -65,7 +65,7 @@ func tuiMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stderr := x.stderr
 	dir := fs.String("dir", clientDefaultDir(), dirHelp)
 	socket := fs.String("socket", "", socketHelpClient)
-	interval := fs.Duration("interval", 5*time.Second, "time between two refreshes")
+	interval := durationFlag(fs, "interval", 5*time.Second, "time between two refreshes")
 	return func() int {
 		if fs.NArg() != 0 {
 			return 2

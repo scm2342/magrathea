@@ -52,6 +52,8 @@ server node answers.
   waits up to 45 s for the device (was 60 s, the common timeout of a client), and its description tells it.
 - **Renamed flags (scripts):** `consent save -n` is `-attachment`, and `-o` is `-out` as in the other commands. An
   old name gives an error with the new name in this release.
+- Each duration flag of the CLI accepts days (`30d`), and the help prints each default in one form (`12h`, not
+  `12h0m0s`).
 
 ## 0.53.1
 

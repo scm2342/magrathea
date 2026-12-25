@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -23,18 +22,6 @@ import (
 	"github.com/slackhq/nebula/cert"
 	"golang.org/x/term"
 )
-
-// parseDays parses "30d" or a Go duration ("720h").
-func parseDays(s string) (time.Duration, error) {
-	if d, ok := strings.CutSuffix(s, "d"); ok {
-		n, err := strconv.Atoi(d)
-		if err != nil || n <= 0 {
-			return 0, fmt.Errorf("%q: a number of days", s)
-		}
-		return time.Duration(n) * 24 * time.Hour, nil
-	}
-	return time.ParseDuration(s)
-}
 
 // unmanagedAdmin runs `admin unmanaged gate|create|renew|issue` (plans/25, ADR-0036).
 // unmanagedAdmin is admin unmanaged gate|create|renew|issue (one flag set for the four).
