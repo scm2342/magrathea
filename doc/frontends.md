@@ -39,6 +39,9 @@ supervise`, `services run`, `tui`, `gui`, `tray`, `mcp`, `monitor top`, `monitor
   process, [Exit codes](#exit-codes)).
 - `result`: the data of the command; absent when the command has no data. `output`: the text lines of the command.
   The text lines also go to stderr at once, with the errors, the questions and the review of a change.
+- A secret of a command (a join text, a token, the configuration of a WireGuard peer, the TOTP secret, the recovery
+  codes) is only in `output` on stdout. In its place, stderr gets the line
+  `(a secret: it is only in the JSON object on stdout)`. A script that keeps stderr in a log does not log the secret.
 - The data in `result`:
   - a change (each command that makes a change set, `change approve`, `config propose -wait`): `change` with
     `state` (`applied`, `proposed`, `refused` for a guard, `signing`, or another state of a change set) and, when
@@ -62,13 +65,17 @@ All commands use the same exit codes:
 | 1 | an error |
 | 2 | a wrong use of the command |
 | 3 | a proposal that waits for approvals |
-| 4 | refused: the guard, the policy or a missing right |
+| 4 | refused: a guard, the approvers, no login or a missing right |
 | 5 | no server node reachable |
 
 - 3: the change set waits for approvals ([Changes and audit](admin/changes.md#risk-classes-and-approvals)), also
   `config propose` without `-wait`, and `config propose -wait` when the time ends.
-- 4: the server nodes refuse the command (no role, no login, no step-up), a guard of the network (a managed scope:
-  only break-glass applies the change set), or the approvers rejected the change set (`config propose -wait`).
+- 4: the server nodes refuse the call before a change set (no role, no login, no step-up), a guard of the network (a
+  managed scope: only break-glass applies the change set), or the approvers rejected the change set (`config propose
+  -wait`).
+- 1, not 4: the server nodes refuse the change set itself (a role that the change needs, the step-up for its risk, an
+  approval requirement). The error gives the reason, for example `risk high needs a step-up (magrathea login
+  -step-up)`.
 - 5: no server node answers in time. The device continues to operate; try again later.
 - The exception: `config plan -detailed-exitcode` gives 2 when the plan has changes, and 1 for a wrong use of the
   command ([Configuration as a file](admin/config.md#the-plan-of-a-document)).

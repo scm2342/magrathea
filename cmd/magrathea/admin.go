@@ -1571,16 +1571,16 @@ func adminTokenShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 			if err != nil {
 				return err
 			}
-			fmt.Fprintln(stdout, text)
+			fmt.Fprintln(secretWriter(stdout), text)
 			if *qr {
 				content, err := joindesc.Invitation(text, edgeURL(ctx, c))
 				if err != nil {
 					return err
 				}
 				if content != text {
-					fmt.Fprintln(stdout, content)
+					fmt.Fprintln(secretWriter(stdout), content)
 				}
-				return showInvitation(stdout, content, true, true)
+				return showInvitation(secretWriter(stdout), content, true, true)
 			}
 			return nil
 		}
@@ -2141,16 +2141,16 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 			}
 			fmt.Fprintf(stdout, "Join file: %s\n", *out)
 		}
-		fmt.Fprintln(stdout, text)
+		fmt.Fprintln(secretWriter(stdout), text)
 		if *qr {
 			content, err := joindesc.Invitation(text, edgeURL(ctx, c))
 			if err != nil {
 				return err
 			}
 			if content != text {
-				fmt.Fprintln(stdout, content)
+				fmt.Fprintln(secretWriter(stdout), content)
 			}
-			return showInvitation(stdout, content, true, true)
+			return showInvitation(secretWriter(stdout), content, true, true)
 		}
 		return nil
 	}

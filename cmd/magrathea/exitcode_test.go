@@ -29,6 +29,9 @@ func TestExitCodeOfErrors(t *testing.T) {
 		{"role", connect.NewError(connect.CodePermissionDenied, errors.New("the user has no role for this")), 4},
 		{"step-up", fmt.Errorf("admin: %w", connect.NewError(connect.CodePermissionDenied, errors.New("step-up necessary"))), 4},
 		{"login", connect.NewError(connect.CodeUnauthenticated, errors.New("no session")), 4},
+		// S-537: the state machine refuses a change set with FailedPrecondition (also a conflict): 1.
+		{"change set refused", connect.NewError(connect.CodeFailedPrecondition,
+			errors.New("approval 0: risk high needs a step-up (magrathea login -step-up)")), 1},
 		{"no server", connect.NewError(connect.CodeUnavailable, errors.New("all nodes")), 5},
 		{"deadline", fmt.Errorf("list: %w", context.DeadlineExceeded), 5},
 		{"joined", errors.Join(errors.New("node a"), connect.NewError(connect.CodeUnavailable, errors.New("down"))), 5},

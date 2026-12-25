@@ -163,6 +163,7 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 			if err := s.b.LoginWebAuthn(ctx, c.challenge, in.Response); err != nil {
 				return err
 			}
+			s.loggedIn(ctx)
 		default:
 			var rv *review
 			if c.review != "" {
@@ -274,6 +275,7 @@ func (s *Server) accountStepUp(w http.ResponseWriter, r *http.Request) {
 // logout ends the session of the user on this device (magrathea logout; plan 55 §6) and stores the session file
 // without it.
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	s.endSession() // also when the node does not answer: the person leaves the GUI
 	err := s.do(r, func(ctx context.Context) error {
 		if err := s.b.Logout(ctx); err != nil {
 			return err
@@ -288,6 +290,37 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/login", "Logged out.")
+}
+
+// endSession ends the session of the GUI (S-536): it deletes the reviews (their results have join texts, tokens and
+// keys), the new TOTP secrets that wait for their code, the passkey ceremonies and the last identity. A review that a
+// request of the old session adds later is not valid (sessionGen).
+func (s *Server) endSession() {
+	s.mu.Lock()
+	s.sessionGen++
+	clear(s.reviews)
+	clear(s.pendingCreds)
+	clear(s.ceremonies)
+	s.mu.Unlock()
+	s.whoMu.Lock()
+	s.who = nil
+	s.whoMu.Unlock()
+}
+
+// loggedIn is called in s.do after a login. A login of another user than the last identity (a user switch, or an
+// unknown last identity) ends the session of the GUI before it (endSession); a new login of the same user (an expired
+// session) keeps the reviews.
+func (s *Server) loggedIn(ctx context.Context) {
+	s.whoMu.Lock()
+	before := s.who.GetUserId()
+	s.whoMu.Unlock()
+	who, err := s.b.WhoAmI(ctx)
+	if err != nil || before == "" || who.GetUserId() != before {
+		s.endSession()
+	}
+	if err == nil {
+		s.keepWho(who)
+	}
 }
 
 // removePasskey removes a passkey of the own user (question 140; the node needs the step-up).

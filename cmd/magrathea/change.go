@@ -41,7 +41,8 @@ const changeUsage = `usage: magrathea change <command>
 // changeCommand is `magrathea change` and its commands.
 func changeCommand() *command {
 	st := &clientCtx{}
-	leafYes := new(bool) // -yes after the subcommand (question 578)
+	leafYes := new(bool)  // -yes after the subcommand (question 578)
+	object := new(string) // the object of an own change set for the typed name (changeLeafObject, S-538)
 	fail := func(stderr io.Writer, err error) int {
 		fmt.Fprintf(stderr, "magrathea change: %v\n", err)
 		return exitCode(err)
@@ -57,7 +58,7 @@ func changeCommand() *command {
 				if err != nil {
 					return fail(x.stderr, err)
 				}
-				c.Confirm = reviewer(x.stdout, x.stderr, *yes || *leafYes, true)
+				c.Confirm = reviewerOf(x.stdout, x.stderr, *yes || *leafYes, true, func() string { return *object })
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
 				st.ctx, st.cancel = x.deadline(2 * time.Minute)
@@ -167,8 +168,8 @@ func changeCommand() *command {
 					return 0
 				}
 			}),
-			leaf("show", changeShow(st, "show", fail, usage)),
-			leaf("rollback", changeShow(st, "rollback", fail, usage)),
+			leaf("show", changeShow(st, "show", nil, fail, usage)),
+			leaf("rollback", changeShow(st, "rollback", object, fail, usage)),
 		}}
 	yesBelow(cmd, leafYes, "approve or roll back without a question (the review is still shown)")
 	return cmd
@@ -241,7 +242,8 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 				// The join text of a token that an MCP session of this user proposed (plans/22).
 				if g, err := c.ChangeSet(ctx, id); err == nil {
 					for tok, text := range c.JoinTexts(ctx, admin.Decode(g)) {
-						fmt.Fprintf(stdout, "Join text of token %s (give it only to the new device):\n%s\n", tok, text)
+						fmt.Fprintf(stdout, "Join text of token %s (give it only to the new device):\n", tok)
+						fmt.Fprintln(secretWriter(stdout), text)
 					}
 				}
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:
@@ -267,8 +269,18 @@ func changeStateName(s apiv1.ChangeSetState) string {
 	return strings.ToLower(strings.TrimPrefix(s.String(), "CHANGE_SET_STATE_"))
 }
 
-// changeShow is change show or change rollback.
-func changeShow(st *clientCtx, verb string, failTo func(io.Writer, error) int, usage func(io.Writer) int) func(*flag.FlagSet, cmdIO) func() int {
+// changeLeafObject is the object of a command of magrathea change for the typed name of a critical change
+// (confirmChange): rollback makes an own change set, and its object is the revision number; the other commands
+// (approve, reject) decide on the change set of another person and ask only y (S-538).
+func changeLeafObject(verb string, args []string) string {
+	if verb != "rollback" {
+		return ""
+	}
+	return changeObject(args, nil)
+}
+
+// changeShow is change show or change rollback; object gets the object of a rollback (changeLeafObject).
+func changeShow(st *clientCtx, verb string, object *string, failTo func(io.Writer, error) int, usage func(io.Writer) int) func(*flag.FlagSet, cmdIO) func() int {
 	return func(fs *flag.FlagSet, x cmdIO) func() int {
 		return func() int {
 			ctx, c, stdout := st.ctx, st.c, x.stdout
@@ -284,6 +296,7 @@ func changeShow(st *clientCtx, verb string, failTo func(io.Writer, error) int, u
 				return usage(x.stderr)
 			}
 			if verb == "rollback" {
+				*object = changeLeafObject(verb, fs.Args())
 				rev, err := c.Rollback(ctx, n)
 				var pe *admin.ProposedError
 				if errors.As(err, &pe) {

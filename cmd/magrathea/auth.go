@@ -385,7 +385,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 						account += "@" + who.GetNetworkName()
 					}
 				}
-				printTOTP(stdout, credential.TOTPURI(cr.TOTPSeed, "Magrathea", account), secret,
+				printTOTP(secretWriter(stdout), credential.TOTPURI(cr.TOTPSeed, "Magrathea", account), secret,
 					ok && term.IsTerminal(int(f.Fd())))
 				if *secretOut != "" {
 					if err := generation.WriteFileAtomic(*secretOut, []byte(secret+"\n"), 0o600); err != nil {
@@ -409,7 +409,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 			if len(codes) > 0 {
 				fmt.Fprintln(stdout, "Recovery codes (each works once; keep them offline):")
 				for _, code := range codes {
-					fmt.Fprintln(stdout, "  "+code)
+					fmt.Fprintln(secretWriter(stdout), "  "+code)
 				}
 			}
 			return 0

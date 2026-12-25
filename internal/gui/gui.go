@@ -345,6 +345,7 @@ type Server struct {
 	secretEnd    time.Time // the end of the validity of the secret
 	cookies      map[string]bool
 	reviews      map[string]*review
+	sessionGen   uint64                         // the session of the reviews: a logout or another user ends it (S-536)
 	pendingCreds map[string]*pendingCredentials // new TOTP secrets that wait for the code (release 0.16.1)
 	ceremonies   map[string]*ceremony           // the passkey ceremonies between begin and finish
 	oidc         *oidcPending                   // the OIDC login between the begin and the redirect (release 0.21)

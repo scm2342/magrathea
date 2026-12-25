@@ -37,10 +37,11 @@ The exit codes of a CLI command that makes a change set (all exit codes: [Fronte
   sign it automatically). `change rebase` ends with 0 when it made the proposal.
 - 3: it became a proposal that waits for approvals (refer to "Four-eyes" below), also a proposal that waits for the
   passkey of its author in the web GUI, and `config propose`.
-- 4: refused: a missing right, or a guard (only break-glass applies the change set). `change approve` also ends with
-  4 when its change set does not apply because of a guard.
+- 4: refused: no login, a missing right, or a guard (only break-glass applies the change set). `change approve` also
+  ends with 4 when its change set does not apply because of a guard.
 - 5: no server node answered.
-- 1: an error.
+- 1: an error. This includes a change set that the server nodes refuse (a role that the change needs, the step-up for
+  its risk, an approval requirement); the error gives the reason.
 - 2: a wrong use of the command.
 
 ## Risk classes and approvals
@@ -171,7 +172,9 @@ magrathea change show 42         # the operations of a revision and its undo ope
 magrathea change rollback 42     # a new change set that reverts revision 42 (with its review)
 ```
 
-A rollback is a normal change set with its own risk class. A revocation can not be rolled back.
+A rollback is a normal change set with its own risk class. A revocation can not be rolled back. A critical rollback
+asks for the revision number as the name of its object ([The review](#the-review)): `magrathea change rollback 42`
+asks for `42` after `y`.
 
 ## Audit log
 

@@ -70,8 +70,11 @@ in
       inherit goarch;
       # The highest GLIBC_ version of the library (the check serviceid-lib; the packages and the documentation).
       glibcBaseline = "2.34";
-      # The C toolchain (the SBOM of the release).
+      # The C toolchain (the SBOM of the release): GCC (crtbeginS.o, crtendS.o, libgcc in the file), the GNU C Library
+      # (crti.o, crtn.o, libc_nonshared.a in the file) and binutils (the linker).
       gccVersion = cc.cc.version;
+      glibcVersion = cc.libc.version;
+      binutilsVersion = cc.bintools.bintools.version;
     };
     meta = removeAttrs old.meta [ "mainProgram" ] // {
       description = "The C ABI library of Magrathea: read and verify the identity of the caller";

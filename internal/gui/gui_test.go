@@ -27,6 +27,7 @@ import (
 )
 
 type fake struct {
+	user        string                           // WhoAmI: the login of the user (default alice; S-536)
 	waiting     *admin.Waiting                   // the answer of the count call (plan 67 B7); nil: from the lists
 	whoBlock    chan struct{}                    // WhoAmI waits for it: no server node answers (plan 67 B3)
 	advanced    bool                             // the advanced mode of the local settings (plan 55 §6)
@@ -139,7 +140,11 @@ func (f *fake) WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error) {
 	if roles == nil {
 		roles = []string{"owner"}
 	}
-	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: !f.noCredentials, NetworkName: "home",
+	user := f.user
+	if user == "" {
+		user = "alice"
+	}
+	w := &apiv1.WhoAmIResponse{UserId: "usr_" + user, Login: user, Roles: roles, HasCredentials: !f.noCredentials, NetworkName: "home",
 		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend,
 		StepUpEachChange: f.eachChange, RecommendEachChange: f.eachHint, ReadOnlyReason: f.readOnly}
 	if f.refusedIdp != "" {

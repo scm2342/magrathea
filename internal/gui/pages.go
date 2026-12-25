@@ -789,6 +789,9 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		} else {
 			err = s.b.Login(ctx, login, password, code, "")
 		}
+		if err == nil {
+			s.loggedIn(ctx)
+		}
 		if err == nil && s.o.OnLogin != nil {
 			err = s.o.OnLogin()
 		}

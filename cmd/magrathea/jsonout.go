@@ -7,8 +7,9 @@ package main
 //
 // version is the version of this shape (jsonVersion); command the words of the command; exit_code the exit code of
 // the process; result the data of the command (absent when the command has none); output the lines that the command
-// wrote for a person. The lines also go to stderr at once (a link to open, a review, a question). A new field in
-// result does not change the version; a removed or changed field does.
+// wrote for a person. The lines also go to stderr at once (a link to open, a review, a question), except the lines of
+// a secret (secretWriter, S-535): they are only in output. A new field in result does not change the version; a removed
+// or changed field does.
 
 import (
 	"bytes"
@@ -23,7 +24,7 @@ const jsonVersion = 1
 
 // jsonHelp is the help of the flag -json.
 const jsonHelp = "print one JSON object on stdout: version, command, exit_code, result, output (the text lines; " +
-	"they also go to stderr)"
+	"they also go to stderr, except a secret)"
 
 // noJSON are the commands without -json, with the reason: daemons, interactive programs, streams, and the commands
 // of the completion and the help. doc/frontends.md names them (TestJSONEachCommand).
@@ -79,6 +80,7 @@ type jsonOut struct {
 	direct   bool // no -json after the parse: write to out
 	command  string
 	result   map[string]any
+	noted    bool //nolint:unused // the note of a secret is on the tee (jsonsecret.go; not in the minimal build)
 }
 
 func (j *jsonOut) Write(p []byte) (int, error) {

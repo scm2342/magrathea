@@ -65,3 +65,25 @@ func TestChangeObject(t *testing.T) {
 		}
 	}
 }
+
+// TestConfirmRollbackCritical (S-538): change rollback makes an own change set; a critical one without a second
+// approver and without a step-up question needs the revision number typed after y, as the other commands. The
+// approval of the change set of another person (change approve) asks only y.
+func TestConfirmRollbackCritical(t *testing.T) {
+	alone := &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_CRITICAL,
+		Requirement: &raftv1.ApprovalRequirement{StepUp: "login"}}
+	obj := changeLeafObject("rollback", []string{"41"})
+	var errb bytes.Buffer
+	if err := confirmChange(alone, strings.NewReader("y\n"), &errb, obj); err == nil ||
+		!strings.Contains(errb.String(), "Type the name 41") {
+		t.Errorf("rollback, only y: %v %q", err, errb.String())
+	}
+	if err := confirmChange(alone, strings.NewReader("y\n41\n"), &errb, obj); err != nil {
+		t.Errorf("rollback, the revision typed: %v", err)
+	}
+	for _, verb := range []string{"approve", "reject", "show"} {
+		if got := changeLeafObject(verb, []string{"chg_1"}); got != "" {
+			t.Errorf("%s: object %q, want none", verb, got)
+		}
+	}
+}
