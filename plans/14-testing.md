@@ -116,6 +116,10 @@ of `README.md`, `doc/` or `mobile/` changes the source of all VM tests, so each 
 | 2026-12-22 | `97ad757a` | 1619 | 82 min 57 s | 1 | `backup-targets`: the copy of the backup to the laptop in base64 parts over the shell lost 26 kB; the test now copies through the shared directory of the driver (0f26d323) and passed alone |
 | 2026-12-23 | `7327b849` (the branch `release-0.52`, 0.52.1) | 1624 | 95 min 39 s | 0 | |
 | 2026-12-24 | `b5886eb7` (`check-remote` on `ssh-ng://nixda`, hactar) | 2587 | 136 min 59 s | 0 | Not comparable: each of the 57 builds that nixda sent to the EC2 pool came back after 10 to 34 minutes without a result and was built on hactar (3 jobs); the bug report is in the nixda repository. The two runs before found the faults of a34e19cb, 5e228029 and b5886eb7 |
+| 2026-12-25 | `17d78b09` (`check-remote` on `ssh-ng://nixda`) | not recorded | 27 min | 3 | the chain of `core-aar` (the Android core got gvisor through `internal/overlayproxy`, fixed in 5039987f); `vm-test-run-gui` did not run (it waits for the Android core) |
+| 2026-12-25 | `3eb94304` (`check-remote`) | 1720 | 46 min 25 s | 1 | `gui`: three texts of the usability round 2 (8b8d05d7). The log of `upgrade-v0.53.1` stops after 21 s and the status does not count it as failed: the result of that build is not clear |
+| 2026-12-25 | `8b8d05d7` (`check-remote`) | 81 | 42 min 34 s | 1 | `upgrade-v0.53.1`: the test expected the keys of the ConfigMap before S-520 (b895cbbc) |
+| 2026-12-25 | `b895cbbc` (`check-remote`) | 1 | 27 min 58 s | 0 | the result of `upgrade-v0.53.1` came from the local build of the same derivation |
 
 Each of the three runs failed three other VM tests under load, and each of them passed alone: with 62 VM tests, 6
 builds at the same time are at the limit of the machine (the VMs needed up to 2 minutes 40 seconds to start).
