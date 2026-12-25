@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.scm2342.magrathea.mobile.Mobile
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -111,7 +112,7 @@ private fun SettingCard(st: JSONObject, advanced: Boolean, set: (String, String)
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(key, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
             Text(st.optString("doc"), style = MaterialTheme.typography.bodySmall)
-            Text("Value: ${display(value)} (from ${st.optString("source")}; rule $rule)")
+            Text("Value: ${display(value)} (from ${st.optString("source")}; ${Mobile.label("rule", rule)})")
             if (st.optString("override").isNotEmpty() && !st.optBoolean("applies")) {
                 Text("Your change does not apply: the rule of your admin does not permit it.",
                     color = MaterialTheme.colorScheme.error)

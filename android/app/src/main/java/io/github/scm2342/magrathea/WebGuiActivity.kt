@@ -210,7 +210,7 @@ class WebGuiActivity : ComponentActivity() {
         val ROLES = setOf("owner", "admin", "approver", "viewer", "debugger")
 
         const val WARNING = "The web GUI has all admin functions of the network. It is made for a large screen. Each " +
-            "change shows the review of the server nodes, as in the app. Passkeys and the OIDC login are not available here."
+            "change shows the review of the server nodes, as in the app. Passkeys and the login with an identity provider are not available here."
 
         fun open(context: Context) = context.startActivity(Intent(context, WebGuiActivity::class.java))
     }

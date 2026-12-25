@@ -124,7 +124,7 @@ fun NetworkTab(model: AppModel) {
                     val o = c!!.getJSONObject(i)
                     val notAfter = o.optString("notAfterMs").toLongOrNull() ?: 0
                     val until = DateFormat.getDateTimeInstance().format(Date(notAfter))
-                    val name = "${o.optString("kind")}${if (o.optBoolean("inUse")) " (in use)" else ""}"
+                    val name = "${Mobile.label("certificate", o.optString("kind")).replaceFirstChar { it.uppercase() }}${if (o.optBoolean("inUse")) " (in use)" else ""}"
                     // An expired certificate blocks the device: a warning with an icon and a text, not only a color.
                     if (notAfter < System.currentTimeMillis()) {
                         StatusLine(Icons.Warning, "$name: expired on $until", tint = MaterialTheme.colorScheme.error)

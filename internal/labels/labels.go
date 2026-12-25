@@ -71,3 +71,48 @@ const (
 	// ApprovalPlace are the frontends where a person approves a change set or a device.
 	ApprovalPlace = "the CLI, the TUI or the web GUI"
 )
+
+// values are the labels of the internal values that a frontend shows (plan 67 B10, ANDROID-20): the kinds of Value.
+var values = map[string]map[string]string{
+	// The device states stay the shared terms (doc/concepts.md); the waiting states get the next step.
+	"state": {
+		"pending":     "pending (waits for the approval of " + YourAdmin + ")",
+		"quarantined": "quarantined (waits for the approval of " + YourAdmin + ")",
+	},
+	// The setting exit_node.mode.
+	"exit-mode": {"off": "off", "optional": "optional", "default-on": "on by default", "required": "required"},
+	// The kind of a device certificate.
+	"certificate": {"operational": "certificate", "bootstrap": "join certificate"},
+	// The rule of a local setting.
+	"rule": {
+		"simple":   "you can change it",
+		"advanced": "you can change it in the advanced mode",
+		"locked":   "only " + YourAdmin + " can change it",
+	},
+	// The type of a document (internal/consent), as the choice of the web GUI.
+	"document": {
+		"terms":           "terms of use",
+		"announcement":    "announcement",
+		"guest":           "guest terms",
+		"privacy":         "privacy notice",
+		"exit-notice":     "notice before the full tunnel",
+		"debug-grant":     "debug grant",
+		"reporting":       "reporting grant",
+		"carrier":         "carrier grant",
+		"locked-settings": "locked settings",
+		"role":            "attestation of a role",
+		"access-review":   "access review",
+		"break-glass":     "reason of a break-glass approval",
+		"device-approval": "approval of a device",
+		"backup-key":      "holders of the backup keys",
+	},
+}
+
+// Value is the label of the internal value v of a kind: "state", "exit-mode", "certificate", "rule" or "document".
+// An unknown kind or value stays as it is, so that a newer server node does not make a text empty.
+func Value(kind, v string) string {
+	if l, ok := values[kind][v]; ok {
+		return l
+	}
+	return v
+}

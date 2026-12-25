@@ -28,6 +28,7 @@ import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.scm2342.magrathea.mobile.Mobile
 import org.json.JSONObject
 
 /**
@@ -92,7 +93,7 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
             // The hash of the shown version goes with the acceptance: a later version is not accepted by mistake.
             val hashHex = android.util.Base64.decode(doc.optString("hash"), android.util.Base64.DEFAULT)
                 .joinToString("") { "%02x".format(it) }
-            Text("${doc.optString("type")}, version ${doc.optLong("version")}", style = MaterialTheme.typography.bodySmall)
+            Text("${Mobile.label("document", doc.optString("type"))}, version ${doc.optLong("version")}", style = MaterialTheme.typography.bodySmall)
             Card(Modifier.fillMaxWidth()) {
                 Text(doc.optString("text"), Modifier.padding(12.dp))
             }

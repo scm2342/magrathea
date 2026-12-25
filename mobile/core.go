@@ -26,6 +26,7 @@ import (
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/onboard"
 	"github.com/slackhq/nebula/config"
@@ -364,6 +365,12 @@ func (c *Core) Status() (string, error) {
 func statusJSON(st *localv1.GetStatusResponse) (string, error) {
 	b, err := protojson.Marshal(st)
 	return string(b), err
+}
+
+// Label returns the label of the internal value v of a kind ("state", "exit-mode", "certificate", "rule" or
+// "document"), the same as in the other frontends; an unknown value stays as it is.
+func Label(kind, v string) string {
+	return labels.Value(kind, v)
 }
 
 // UpdateNotices returns the texts about the device features that this agent lacks (plans/23, question 174), one

@@ -103,7 +103,7 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
             s?.let { TunnelSummary(it, conn) }
         }
         s?.optString("deviceState")?.takeIf { it.isNotEmpty() && it != "active" }?.let {
-            StatusLine(Icons.Info, "State of this device: $it")
+            StatusLine(Icons.Info, "State of this device: ${Mobile.label("state", it)}")
         }
         model.error?.let { ErrorText(it) }
         model.switchError?.let { ErrorText(it) }
@@ -208,7 +208,7 @@ fun ExitSection(app: MagratheaApp, e: JSONObject, running: Boolean, onChange: ()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     SectionCard("Exit node", Icons.Exit) {
-        Text("Mode ${e.optString("mode")}. In use: ${e.optString("active").ifEmpty { "none" }}")
+        Text("Mode: ${Mobile.label("exit-mode", e.optString("mode"))}. In use: ${e.optString("active").ifEmpty { "none" }}")
         e.optString("reason").takeIf { it.isNotEmpty() && e.optString("active").isEmpty() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall)
         }
