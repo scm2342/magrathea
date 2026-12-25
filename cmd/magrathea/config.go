@@ -68,7 +68,7 @@ func configCommand() *command {
 			}
 		},
 		subs: []*command{
-			leaf("export", func(fs *flag.FlagSet, x cmdIO) func() int {
+			withValues(map[string][]string{"types": netdoc.Types}, leaf("export", func(fs *flag.FlagSet, x cmdIO) func() int {
 				types := fs.String("types", "", "the object `types`, separated by commas (default: all): "+
 					strings.Join(netdoc.Types, ", "))
 				out := fs.String("out", "", "write the document to this `file` (mode 0600; default: the standard output)")
@@ -103,7 +103,7 @@ func configCommand() *command {
 					fmt.Fprintf(x.stderr, "revision %d, document hash %x\n", r.GetRevision(), r.GetDocumentHash())
 					return 0
 				}
-			}),
+			})),
 			leaf("plan", func(fs *flag.FlagSet, x cmdIO) func() int {
 				detailed := fs.Bool("detailed-exitcode", false, "the exit code 0 without a change, 2 with changes, 1 for an error")
 				return func() int {

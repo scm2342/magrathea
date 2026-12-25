@@ -29,6 +29,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/labels"
+	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/privfile"
 	"github.com/scm2342/magrathea/internal/rootsign"
 	"github.com/scm2342/magrathea/internal/settings"
@@ -461,6 +462,9 @@ func adminCommand() *command {
 		for _, word := range e.words {
 			l.subs = append(l.subs, group(word))
 		}
+		if e.path == "setting set" || e.path == "setting clear" { // the keys (plan 67 B22)
+			l.words = settingKeys()
+		}
 	}
 	yesBelow(cmd, leafYes, "apply change sets without a question (the review is still shown)")
 	addRenamed(cmd, "admin")
@@ -479,6 +483,8 @@ type adminLeaf struct {
 // adminLeaves are the commands of magrathea admin (keep adminUsage equal: TestAdminUsage).
 func adminLeaves() []adminLeaf {
 	onOff := []string{"on", "off"}
+	idleValues := map[string][]string{"idle": {"off", "inherit"}, "confirm": {"off", "inherit"}}
+	stepUps := []string{"none", "login", "each-change", "passkey"}
 	return []adminLeaf{
 		{path: "token create", setup: noVerb(tokenCreate), values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
 		{path: "token show", setup: adminTokenShow},
@@ -487,7 +493,7 @@ func adminLeaves() []adminLeaf {
 		{path: "group create", setup: adminGroupCreate},
 		{path: "group list", setup: adminGroupList},
 		{path: "group members", setup: adminGroupMembers},
-		{path: "user create", setup: adminUserCreate},
+		{path: "user create", setup: adminUserCreate, values: map[string][]string{"roles": labels.RoleNames()}},
 		{path: "user list", setup: adminUserList},
 		{path: "user roles", setup: adminUserRoles},
 		{path: "user disable", setup: adminUserRoles},
@@ -497,7 +503,8 @@ func adminLeaves() []adminLeaf {
 		{path: "user remove-credentials", setup: adminUserRemoveCredentials},
 		{path: "idp list", setup: idpAdmin},
 		{path: "idp show", setup: idpAdmin},
-		{path: "idp put", setup: idpAdmin, values: map[string][]string{"coupling": {"account", "session", "login-only"}}},
+		{path: "idp put", setup: idpAdmin, values: map[string][]string{"coupling": {"account", "session", "login-only"},
+			"logout-effect": {"sessions", "devices"}, "unreachable-resume": {"auto", "login"}, "unreachable-grace": {"unlimited"}}},
 		{path: "idp remove", setup: idpAdmin},
 		{path: "idp descriptor", setup: idpDescriptor},
 		{path: "idp scim-token", setup: idpScimToken},
@@ -526,12 +533,13 @@ func adminLeaves() []adminLeaf {
 		{path: "access list", setup: accessAdmin},
 		{path: "access on", setup: accessAdmin},
 		{path: "access off", setup: accessAdmin},
-		{path: "access approve", setup: accessAdmin, values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
+		{path: "access approve", setup: accessAdmin, values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"},
+			"roles": labels.RoleNames()}},
 		{path: "access deny", setup: accessAdmin},
 		{path: "idp rules show", setup: idpRules},
 		{path: "idp rules set", setup: idpRules, args: argFile},
 		{path: "idp rules test", setup: idpRules, args: argFile},
-		{path: "device list", setup: adminDeviceList},
+		{path: "device list", setup: adminDeviceList, values: map[string][]string{"state": admin.DeviceStateFilters}},
 		{path: "device approve", setup: adminDeviceApprove},
 		{path: "device confirm-oidc", setup: adminDeviceApprove},
 		{path: "device suspend", setup: adminDeviceApprove},
@@ -543,8 +551,8 @@ func adminLeaves() []adminLeaf {
 		{path: "webhook put", setup: adminWebhookSet},
 		{path: "webhook show", setup: adminWebhookShow},
 		{path: "webhook remove", setup: adminWebhookRemove},
-		{path: "document put", setup: adminDocumentPut},       // release 0.35 (plan 47)
-		{path: "proposer create", setup: adminProposerCreate}, // release 0.40 (plan 43 §6)
+		{path: "document put", setup: adminDocumentPut, values: map[string][]string{"type": documentTypes}},       // release 0.35 (plan 47)
+		{path: "proposer create", setup: adminProposerCreate, values: map[string][]string{"types": netdoc.Types}}, // release 0.40 (plan 43 §6)
 		{path: "proposer list", setup: adminProposerList},
 		{path: "proposer revoke", setup: adminProposerRevoke},
 		{path: "document require", setup: adminDocumentRequire},
@@ -554,14 +562,14 @@ func adminLeaves() []adminLeaf {
 		{path: "document enforce", setup: adminDocumentEnforce},
 		{path: "consent list", setup: adminConsentList},
 		{path: "consent show", setup: adminConsentShow},
-		{path: "consent export", setup: adminConsentExport},
+		{path: "consent export", setup: adminConsentExport, values: map[string][]string{"format": {"csv", "json"}}},
 		{path: "device rename", setup: adminDeviceRename},
 		{path: "device setting", setup: adminDeviceSettings},
 		{path: "device idle-defaults", setup: adminIdleDefaults},
-		{path: "device idle", setup: adminIdleLimit},
+		{path: "device idle", setup: adminIdleLimit, values: idleValues},
 		{path: "device confirm-idle", setup: adminConfirmIdle},
-		{path: "user idle", setup: adminIdleLimit},
-		{path: "profile idle", setup: adminIdleLimit},
+		{path: "user idle", setup: adminIdleLimit, values: idleValues},
+		{path: "profile idle", setup: adminIdleLimit, values: idleValues},
 		{path: "policy set", setup: adminPolicySet, args: argFile},
 		{path: "policy show", setup: adminPolicyShow},
 		{path: "rollout status", setup: adminRolloutStatus},
@@ -572,13 +580,15 @@ func adminLeaves() []adminLeaf {
 		{path: "backup recipients", setup: adminBackupRecipients},
 		{path: "backup key-holder", setup: adminBackupKeyHolder}, // release 0.40 (plan 47 §7.4)
 		{path: "backup show", setup: adminBackupShow},
-		{path: "backup policy", setup: adminBackupPolicy},
-		{path: "backup target put", setup: adminBackupTargetSet},
+		{path: "backup policy", setup: adminBackupPolicy, values: map[string][]string{"enabled": onOff}},
+		{path: "backup target put", setup: adminBackupTargetSet, values: map[string][]string{"kind": {"spool", "s3", "webdav"}}},
 		{path: "backup target remove", setup: adminBackupTargetRemove},
 		{path: "backup target cancel", setup: adminBackupTargetCancel},
 		{path: "backup run", setup: adminBackupRun},
 		{path: "approval show", setup: adminApprovalsShow}, // release 0.38 (plan 50)
-		{path: "approval set", setup: adminApprovalsSet, words: []string{"low", "medium", "high", "critical"}},
+		{path: "approval set", setup: adminApprovalsSet, words: []string{"low", "medium", "high", "critical"},
+			values: map[string][]string{"step-up": stepUps, "approver-step-up": stepUps, "approvers": {"0", "1", "2"},
+				"role": {"admin-or-owner", "owner"}}},
 		{path: "approval cancel", setup: adminApprovalsCancel},
 		{path: "auth show", setup: adminAuthShow},
 		{path: "auth methods", setup: adminAuthMethods, words: []string{"password", "totp", "recovery", "webauthn"}},

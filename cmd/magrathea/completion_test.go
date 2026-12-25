@@ -520,3 +520,54 @@ func TestHelpNoReferences(t *testing.T) {
 		}
 	}
 }
+
+// valueList is a list of fixed values in the help of a flag: the whole text, or the text after a colon, up to its end,
+// a semicolon or a parenthesis: "a, b or c", "a or b", "a, b, c".
+var valueList = regexp.MustCompile(`(?:^|: )([a-z0-9-]+(?:(?:, [a-z0-9-]+)+(?:,? or [a-z0-9-]+)?| or [a-z0-9-]+))(?:$|;| \()`)
+
+// TestCompletionValues (plan 67 B22, CLI-10): each flag whose help lists its fixed values completes them, and the
+// commands that read their own words complete them.
+func TestCompletionValues(t *testing.T) {
+	notValues := map[string]bool{ // a list in the help that is not the values of the flag
+		"admin service offer -zone": true, // names or patterns
+		"config propose -wait":      true, // the end states of the wait; the value is a duration
+	}
+	var paths []cmdPath
+	walkCommands(commands(), nil, &paths)
+	for _, p := range paths {
+		if p.c.hidden || p.c.setup == nil || p.c.raw {
+			continue
+		}
+		name := strings.Join(p.words, " ")
+		visibleFlags(p.c.describe()).VisitAll(func(f *flag.Flag) {
+			m := valueList.FindStringSubmatch(f.Usage)
+			if m == nil || isBool(f) || notValues[name+" -"+f.Name] {
+				return
+			}
+			for _, v := range regexp.MustCompile(`,? or |, `).Split(m[1], -1) {
+				if !contains(p.c.values[f.Name], v) {
+					t.Errorf("%s -%s: the help lists %q, the completion does not have it (%q)", name, f.Name, v, m[1])
+				}
+			}
+		})
+	}
+	root := completionTree()
+	for _, c := range []struct {
+		words []string
+		has   string
+	}{
+		{[]string{"admin", "device", "list", "-state", ""}, "quarantined"},
+		{[]string{"admin", "user", "create", "-roles", ""}, "debugger"},
+		{[]string{"consent", ""}, "save"},
+		{[]string{"consent", "-no-pager", ""}, "backup-key"},
+		{[]string{"settings", "set", ""}, "dns.mode"},
+		{[]string{"admin", "setting", "set", "-device", "d", ""}, "dns.mode"},
+		{[]string{"admin", "exit", "offer", "-mode", ""}, "required"},
+		{[]string{"admin", "approval", "set", "-step-up", ""}, "passkey"},
+		{[]string{"nebula", "-firewall", ""}, "protect"},
+	} {
+		if got := complete(root, c.words); !contains(got, c.has) {
+			t.Errorf("%q: %q, want %q in it", c.words, got, c.has)
+		}
+	}
+}

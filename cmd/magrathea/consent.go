@@ -57,7 +57,8 @@ this device), or the ID of such a document. The text names the roles or the lock
 `
 
 func consentCommand() *command {
-	return &command{name: "consent", setup: consentMain, usage: consentUsage}
+	return &command{name: "consent", setup: consentMain, usage: consentUsage,
+		words: []string{"list", "show", "accept", "withdraw", "save", "backup-key"}}
 }
 
 func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
@@ -308,12 +309,23 @@ var (
 	mergeDocument     = admin.MergeDocument
 )
 
+// documentTypes are the values of admin document put -type (its help and its completion).
+var documentTypes = []string{"terms", "announcement", "guest", "privacy", "exit-notice", "debug-grant", "reporting",
+	"carrier", "locked-settings", "role", "access-review", "break-glass", "device-approval", "backup-key"}
+
+// orList is a list of values for a help text: "a, b or c".
+func orList(vals []string) string {
+	if len(vals) < 2 {
+		return strings.Join(vals, "")
+	}
+	return strings.Join(vals[:len(vals)-1], ", ") + " or " + vals[len(vals)-1]
+}
+
 // adminDocumentPut is admin document put: a new document (no -id) or its next version.
 func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		id := fs.String("id", "", "the document (doc_…); empty: a new document")
-		typ := fs.String("type", consent.TypeTerms, "terms, announcement, guest, privacy, exit-notice, debug-grant, reporting, "+
-			"carrier, locked-settings, role, access-review, break-glass, device-approval or backup-key")
+		typ := fs.String("type", consent.TypeTerms, orList(documentTypes))
 		title := fs.String("title", "", "the title (one line, at most 120 bytes)")
 		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
 		target := fs.String("target", "network", "network, group:<name>, or role:<role> (the attestation of a role)")

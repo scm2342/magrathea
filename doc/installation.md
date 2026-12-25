@@ -704,7 +704,8 @@ sudo magrathea up -name laptop owner.mgjoin
 ## Shell completion
 
 `magrathea completion bash|zsh|fish` prints a completion script. It completes the commands, the flags, fixed values
-(for example `on|off`) and file names, not the names of devices or users. The Nix package installs the scripts (on
+(for example `on|off`, the states of `admin device list -state`, the roles, the keys of `settings set`) and file
+names, not the names of devices or users. The Nix package installs the scripts (on
 NixOS, the shells load them automatically). For the release binary:
 
 ```sh

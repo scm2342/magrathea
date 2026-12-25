@@ -40,6 +40,9 @@ type command struct {
 	// args is the completion of the positional arguments; values the completion of the values of flags.
 	args   argKind
 	values map[string][]string
+	// words is the completion of the first positional argument: the words that the function of the command reads
+	// itself (consent list|show|…).
+	words  []string
 	hidden bool // not in the completion
 	// raw: no flags; fs.Args() are the arguments as they are, also words that start with "-".
 	raw bool
@@ -484,6 +487,43 @@ func yesBelow(c *command, p *bool, usage string) {
 		}
 		s.interspersed = true
 	}
+}
+
+// commandValues are the completion values of the flags of commands that are not made with a values map (plan 67 B22,
+// CLI-10), by the path below magrathea. addValues adds them; a path that the build does not have is skipped.
+var commandValues = map[string]map[string][]string{
+	"nebula":         {"firewall": {"managed", "protect", "off"}},
+	"service":        {"firewall": {"managed", "protect", "off"}},
+	"gateway rules":  {"mode": {"managed", "protect"}, "format": {"nft", "pf"}},
+	"monitor logs":   {"level": {"debug", "info", "warn", "error"}, "node": {"all"}},
+	"monitor traces": {"node": {"all"}},
+}
+
+// addValues adds commandValues to the commands below root.
+func addValues(root *command) {
+	for path, vals := range commandValues {
+		c := root
+		for _, w := range strings.Fields(path) {
+			if c = c.sub(w); c == nil {
+				break
+			}
+		}
+		if c == nil {
+			continue
+		}
+		if c.values == nil {
+			c.values = map[string][]string{}
+		}
+		for f, v := range vals {
+			c.values[f] = v
+		}
+	}
+}
+
+// withValues sets the completion values of the flags of c.
+func withValues(values map[string][]string, c *command) *command {
+	c.values = values
+	return c
 }
 
 // leaf is a command without subcommands.

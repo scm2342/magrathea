@@ -99,9 +99,18 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 
 // settingsCommand is `magrathea settings`; its function handles the words (the subcommands are for the completion
 // and the check of the first word).
+// settingKeys are the keys of the client settings, for the completion (plan 67 B22).
+func settingKeys() []string {
+	var out []string
+	for _, d := range settings.Catalogue {
+		out = append(out, d.Key)
+	}
+	return out
+}
+
 func settingsCommand() *command {
 	// interspersed: -yes also after the words (question 578).
 	return &command{name: "settings", setup: settingsMain, usage: settingsUsage, interspersed: true, subs: []*command{
-		group("set"), group("reset"), group("advanced", group("on"), group("off")),
+		{name: "set", words: settingKeys()}, {name: "reset", words: settingKeys()}, group("advanced", group("on"), group("off")),
 	}}
 }

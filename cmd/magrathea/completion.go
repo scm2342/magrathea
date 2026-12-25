@@ -23,7 +23,8 @@ type compFlag struct {
 type compNode struct {
 	flags map[string]*compFlag
 	subs  map[string]*compNode
-	args  argKind // the completion of the positional arguments
+	args  argKind  // the completion of the positional arguments
+	words []string // the completion of the first positional argument
 }
 
 func newCompNode() *compNode {
@@ -44,7 +45,7 @@ func completionTree() *compNode { return toComp(commands()) }
 
 func toComp(c *command) *compNode {
 	n := newCompNode()
-	n.args = c.args
+	n.args, n.words = c.args, c.words
 	fs := c.describe()
 	visibleFlags(fs).VisitAll(func(f *flag.Flag) {
 		n.flags[f.Name] = &compFlag{value: !isBool(f), kind: flagKind(f), values: c.values[f.Name]}
@@ -115,6 +116,8 @@ func complete(root *compNode, words []string) []string {
 			names = append(names, n)
 		}
 		return filter(names)
+	case len(node.words) > 0 && positional == 0:
+		return filter(node.words)
 	case node.args == argFile:
 		return []string{":file"}
 	case node.args == argDir:
