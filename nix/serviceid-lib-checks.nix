@@ -80,14 +80,16 @@ in
         touch $out
       '';
   # Plan 66 §10, ADR-0098 item 2: the check unpacks each archive and package of the release build and the images.
-  # Each Go binary has CGO_ENABLED=0 in its build information (each OS); a Linux binary also has no PT_INTERP and no
-  # DT_NEEDED. The allow list: libmagrathea-serviceid.so.0 (cgo, c-shared) only in the artifacts of the library, and
-  # the Go core of the Android app (libgojni.so; the app is not in the release build). The expected files: each
+  # Each file with the magic of an executable (also without the execute bit; S-540) is a Go binary with build
+  # information, or wintun.dll in a zip of Windows. Each Go binary has CGO_ENABLED=0 in its build information (each
+  # OS); a Linux binary also has no PT_INTERP and no DT_NEEDED. The allow list: libmagrathea-serviceid.so.0 (cgo,
+  # c-shared) only in the artifacts of the library, and the Go core of the Android app (libgojni.so; the app is not
+  # in the release build). The function check is in nix/cgo-only-check.sh; the negative cases run first. Each
   # artifact with a binary has at least one Go binary (the unpack works), an artifact without a binary (the
   # development packages of the library, the packages of the roles) has none, and the library is in its two
   # tarballs and its two runtime packages of each architecture.
   cgo-only-in-the-library =
-    pkgs.runCommand "cgo-only-in-the-library"
+    pkgs.runCommandCC "cgo-only-in-the-library"
       {
         nativeBuildInputs = [
           pkgs.goMagrathea
@@ -99,40 +101,33 @@ in
         ];
       }
       ''
-        export HOME=$TMPDIR GOTOOLCHAIN=local
-        fail() { echo "cgo-only-in-the-library: $*"; exit 1; }
-        allowed=0
-        check() { # check <name of the artifact> <directory>
-          local name=$1 dir=$2 n=0 f info
-          go version -m "$dir" > info.txt 2> /dev/null || true
-          while IFS= read -r f; do
-            # A link (libmagrathea-serviceid.so) is not a second binary.
-            [ -L "$f" ] && continue
-            n=$((n + 1))
-            info=$(go version -m "$f")
-            case "''${f##*/}" in
-            libmagrathea-serviceid.so.0 | libgojni.so)
-              case "$name" in libmagrathea-serviceid* | *.aar) ;; *) fail "$name has the library ''${f#"$dir"/}" ;; esac
-              grep -qP '^\tbuild\tCGO_ENABLED=1$' <<< "$info" && grep -qP '^\tbuild\t-buildmode=c-shared$' <<< "$info" ||
-                fail "$name: ''${f#"$dir"/} is not the c-shared library"
-              allowed=$((allowed + 1))
-              ;;
-            *)
-              grep -qP '^\tbuild\tCGO_ENABLED=0$' <<< "$info" || fail "$name: ''${f#"$dir"/} has cgo: $info"
-              if grep -qP '^\tbuild\tGOOS=linux$' <<< "$info"; then
-                ! readelf -l -W "$f" | grep -q 'INTERP' || fail "$name: ''${f#"$dir"/} has PT_INTERP"
-                ! readelf -d -W "$f" 2> /dev/null | grep -q '(NEEDED)' || fail "$name: ''${f#"$dir"/} has DT_NEEDED"
-              fi
-              ;;
-            esac
-          done < <(awk -F': ' '/^[^\t]/ { print $1 }' info.txt)
-          case "$name" in
-          libmagrathea-serviceid-dev_* | libmagrathea-serviceid-devel-* | magrathea-server[_-]* | magrathea-edge[_-]*)
-            [ "$n" -eq 0 ] || fail "$name has $n Go binaries, not 0" ;;
-          *) [ "$n" -ge 1 ] || fail "$name has no Go binary (the unpack failed?)" ;;
-          esac
-          echo "$name: $n Go binaries"
+        export HOME=$TMPDIR GOTOOLCHAIN=local GOCACHE=$TMPDIR/gocache GOPATH=$TMPDIR/gopath GOFLAGS=-mod=mod
+        source ${./cgo-only-check.sh}
+        # S-540: the negative cases. A Go binary with cgo (also with the mode 0644), the library in another artifact,
+        # and an executable file that is not a Go binary must fail; a Go binary without cgo with the mode 0644 passes.
+        mkdir -p fx/src
+        printf 'module fx\n\ngo 1.21\n' > fx/src/go.mod
+        printf 'package main\n\nimport "C"\n\nfunc main() {}\n' > fx/src/cgo.go
+        printf 'package main\n\nfunc main() {}\n' > fx/nocgo.go
+        (cd fx/src && CGO_ENABLED=1 go build -trimpath -o ../cgo .)
+        (cd fx/src && rm cgo.go && cp ../nocgo.go . && CGO_ENABLED=0 go build -trimpath -o ../nocgo .)
+        printf 'int main(void) { return 0; }\n' > fx/c.c && $CC -o fx/cbin fx/c.c
+        negative() { # negative <case> <name of the artifact> <file> <name in the artifact> <text of the failure>
+          local d=fx/case-$1 got # not out: the output of the derivation
+          mkdir -p "$d/bin" && install -m 0644 "$3" "$d/bin/$4"
+          if got=$( (allowed=0 check "$2" "$PWD/$d") 2>&1); then
+            echo "$got"
+            fail "the negative case $1 passed"
+          fi
+          grep -qF "$5" <<< "$got" || fail "the negative case $1 failed for another reason: $got"
+          echo "negative case $1: $got"
         }
+        negative cgo magrathea-0-linux-amd64.tar.gz fx/cgo magrathea "has cgo"
+        negative library magrathea-0-linux-amd64.tar.gz fx/cgo libmagrathea-serviceid.so.0 "has the library"
+        negative not-go magrathea-0-linux-amd64.tar.gz fx/cbin magrathea-helper "not a Go binary"
+        mkdir -p fx/good/bin && install -m 0644 fx/nocgo fx/good/bin/magrathea
+        (allowed=0 check magrathea-0-linux-amd64.tar.gz "$PWD/fx/good") || fail "the positive case failed"
+        allowed=0
         for f in ${config.packages.release}/*; do
           name=''${f##*/}
           d=$TMPDIR/u/$name
