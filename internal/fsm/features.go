@@ -80,7 +80,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
 	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043, featureFixes044, featureFixes045, featurePQBackup, featureFixes046,
-	FeatureConsentTypes, featurePrivacy1, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
+	FeatureConsentTypes, featurePrivacy1, featurePrivacy2, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
 	featureBackupKey, featureK8sDevice, featureDocK8s, featureKeyProtection, featureExitPublicRanges,
 	featureDocWireGuard, featureK8sNames, featureLoginNames, featureDNSWildcard, featureDocServices,
@@ -331,6 +331,21 @@ func enabledFixes030(ctx context.Context, a *apply) error {
 	return err
 }
 
+// enabledPrivacy2 writes the privacy notice of the generator version 2 when its gate opens (S-525, SR-2026-12-25): a
+// network that has the identity of the caller on gets the new text without a change set.
+func enabledPrivacy2(ctx context.Context, a *apply) error {
+	nets, err := column(ctx, a.tx, `SELECT id FROM networks ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	for _, id := range nets {
+		if _, err := refreshGenerated(ctx, a, id, max(a.hwm, 1)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // fixes0231 reports whether the checks of release 0.23.1 apply (all server nodes have the release).
 func fixes0231(ctx context.Context, a *apply) (bool, error) {
 	return gateOpen(ctx, a, featureFixes0231)
@@ -439,6 +454,10 @@ func recordEnabled(ctx context.Context, a *apply) error {
 			}
 		} else if n == 1 && f == featureFixes030 {
 			if err := enabledFixes030(ctx, a); err != nil {
+				return err
+			}
+		} else if n == 1 && f == featurePrivacy2 {
+			if err := enabledPrivacy2(ctx, a); err != nil { // S-525: the notice names the identity at once
 				return err
 			}
 		}

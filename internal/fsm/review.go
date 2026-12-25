@@ -240,7 +240,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		c.extraWarnings = append(c.extraWarnings, reach...)
 	}
 	// Release 0.40 (plan 47 §5.2, §5.3): the generated documents for the state after the operations.
-	generated, err := refreshGenerated(ctx, c.tx, c.net.id, c.now)
+	generated, err := refreshGenerated(ctx, c.apply, c.net.id, c.now)
 	if err != nil {
 		return nil, nil, false, err
 	}

@@ -157,7 +157,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		}
 		own = sql.NullString{String: text, Valid: true}
 		var err error
-		if text, generator, err = generatedText(ctx, c.tx, c.net.id, o.GetType(), text); err != nil {
+		if text, generator, err = generatedText(ctx, c.apply, c.net.id, o.GetType(), text); err != nil {
 			return err
 		}
 	}

@@ -271,6 +271,9 @@ sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock          
   option, look at `admin service list` for the option. A service of a device of a user with the audience `own` has the
   identity also without the option: the table then has only the devices of the same user. Without the option, the
   backend gets the kind `unknown`, and the host gets no rows.
+- **The privacy notice.** The privacy notice that Magrathea writes names the services and the offers with the option.
+  A change set that turns the option on makes a new version of the notice, and the users accept it again (refer to
+  [The documents that Magrathea writes](consent.md#the-documents-that-magrathea-writes)).
 - **The gate.** The option needs all server nodes with the feature `services/identity`. The host must report the
   capability `device/service-identity` (a Linux device on amd64, arm64 or riscv64; the proxy refuses unix sockets with
   a seccomp filter). An older agent refuses the backend `unix:`.

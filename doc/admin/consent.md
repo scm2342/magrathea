@@ -299,7 +299,15 @@ The privacy notice (`-type privacy`) tells the users what the network records ab
 the settings. Each part names its setting and value, for example "The network records the time when your devices
 were last seen. The admins see it. (setting: presence, on)". It names the presence, the path reports, the audit
 retention, the debug mode and the debug grant, the webhook and its events, the automatic backups, the identity
-providers and SCIM, the exit offers and the telemetry export.
+providers and SCIM, the exit offers, the identity of the caller and the telemetry export.
+
+The part of the identity of the caller counts the services and the offers with the option `identity`
+([Services](services.md)) and the namespace entries of Kubernetes clusters with `identity=`
+([Kubernetes](kubernetes.md)). It tells the users that the host of such a service (or its cluster) keeps the login,
+the device names, the groups, the overlay addresses and the keys of each user whom the policy admits, also before a
+connection. Thus a change set that turns the identity on makes a new version. The part needs the feature
+`consent/privacy-2` on all server nodes (`magrathea admin feature list`). When this feature becomes enabled and a
+service already has the identity, the notice gets a new version at once.
 
 The notice before the full tunnel (`-type exit-notice`) names, for each exit offer with the mode `required`, its
 profile or group, its exit nodes and its kill switch. It applies to a device when such an offer selects its profile, a
