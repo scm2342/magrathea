@@ -525,7 +525,9 @@ D-T02, D-T03, D-I01, D-A04 and C-01 in the code; they hold. The reports are in `
   item "the operator of this release does not write the ConfigMap". For (g): `serviceid.PeerUID`, the files of
   `testheader`. For (h): the VM test applies the Deployment of `doc/admin/kubernetes.md` as it is (then the text
   "not tested in a cluster" goes), the probe against both backends.
-- [ ] (f) The spike for Envoy Gateway (§8), then the recipe or the limit.
+- [x] (f) The spike for Envoy Gateway (§8), then the recipe or the limit. Done: 3142e0b1 (no recipe, the limit; the
+  result in §8). For (h): no Envoy part in the VM test; the item of the limits of `doc/admin/kubernetes.md` (§12) is
+  correct.
 - [ ] (g) The C ABI library (§9), the build and the release (§10), the examples; the musl spike; a C test with
   AddressSanitizer (a header cut at each length, NULL, `len` 0, 16 threads, the fork case, Python `ctypes`).
 - [ ] (h) The VM test: a backend with the library, a backend behind the sidecar, a pod that writes a false header, a
