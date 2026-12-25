@@ -103,6 +103,8 @@ An example configuration of an MCP client:
   `debug_get_network`, `debug_get_logs`, `debug_get_metrics` and `debug_compare_with_expected` (the configuration
   that the device reports against the configuration that the server node compiled for it). They need the role
   `debugger` and a debug session that permits MCP sessions (`magrathea debug on -mcp` on the device).
+- Each tool call has a deadline of 30 s; then the tool gives an error that names the cause. A debug query waits up to
+  45 s for the answer of the device (its deadline is 55 s): the common timeout of an MCP client is 60 s.
 
 ## What MCP does not propose
 

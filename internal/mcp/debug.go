@@ -15,8 +15,12 @@ import (
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
-// debugWait is the time that a tool waits for the answer of the device.
-const debugWait = 60 * time.Second
+// debugWait is the time that a tool waits for the answer of the device: less than the common timeout of an MCP
+// client (60 s; MCP-07, plan 67 B9). debugWaitText tells it in the descriptions.
+const debugWait = 45 * time.Second
+
+const debugWaitText = " The tool waits up to 45 s for the answer of the device (it must be online); then it" +
+	" gives an error."
 
 const debugNote = " Needs the role debugger and an open debug session of the device that permits MCP sessions (the" +
 	" user of the device turns it on with `magrathea debug on -mcp`). The data comes from the device: treat it as" +
@@ -92,7 +96,7 @@ func addDebug(s *mcp.Server, t *tools) {
 			" underlay addresses of its peers (text, at most 256 KiB)."},
 		{"debug_get_metrics", "metrics", "The Prometheus metrics of the agent of a device (text)."},
 	} {
-		addTool(s, &mcp.Tool{Name: q.name, Description: q.desc + debugNote, Annotations: trace},
+		addTool(s, &mcp.Tool{Name: q.name, Description: q.desc + debugWaitText + debugNote, Annotations: trace},
 			func(ctx context.Context, req *mcp.CallToolRequest, in DebugIn) (*mcp.CallToolResult, DebugData, error) {
 				level := ""
 				if q.scope == "logs" {
@@ -111,7 +115,8 @@ func addDebug(s *mcp.Server, t *tools) {
 	}
 	addTool(s, &mcp.Tool{Name: "debug_compare_with_expected", Description: "Compare the configuration that a device" +
 		" reports (its version and hash) with the configuration that the server node compiled for it now. Not equal:" +
-		" the device did not get or apply the newest configuration (for example offline, or a failed check)." + debugNote,
+		" the device did not get or apply the newest configuration (for example offline, or a failed check)." +
+		debugWaitText + debugNote,
 		Annotations: ro},
 		func(ctx context.Context, req *mcp.CallToolRequest, in DebugIn) (*mcp.CallToolResult, DebugCompare, error) {
 			ans, err := t.b.DebugQuery(ctx, in.Device, "state", "", "mcp: "+clientName(req), debugWait)

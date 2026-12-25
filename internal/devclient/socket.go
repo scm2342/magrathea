@@ -248,7 +248,7 @@ var ErrNoWatch = errors.New("the agent has no WatchStatus (older than release 0.
 func (s *Socket) WatchStatus(ctx context.Context, known string, wait time.Duration) (*localv1.GetStatusResponse, string, error) {
 	resp, err := s.local.WatchStatus(ctx, connect.NewRequest(&localv1.WatchStatusRequest{KnownHash: known,
 		WaitMs: wait.Milliseconds()}))
-	if connect.CodeOf(err) == connect.CodeUnimplemented {
+	if connect.CodeOf(err) == connect.CodeUnimplemented || errors.Is(err, ErrOlderAgent) { // the interceptor olderAgent
 		return nil, "", ErrNoWatch
 	}
 	if err != nil {
@@ -404,3 +404,48 @@ func (s *Socket) EndDebug(ctx context.Context) (*localv1.GetDebugResponse, error
 
 // Local is the client of the socket (for the calls without a function here).
 func (s *Socket) Local() localv1connect.LocalAgentServiceClient { return s.local }
+
+// WaitNebula waits until Nebula of this device runs or the status has a Nebula error, at most limit (DOCS-FLOWS-13).
+// It gives the last status; ok is true when Nebula runs. An agent without WatchStatus is polled each second.
+func (s *Socket) WaitNebula(ctx context.Context, limit time.Duration) (st *localv1.GetStatusResponse, ok bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	known, poll := "", false
+	for {
+		var next *localv1.GetStatusResponse
+		if !poll {
+			wait := min(time.Until(deadlineOf(ctx)), 5*time.Second)
+			next, known, err = s.WatchStatus(ctx, known, wait)
+			if errors.Is(err, ErrNoWatch) {
+				poll, err = true, nil
+				continue
+			}
+		} else {
+			next, err = s.Status(ctx)
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return st, false, nil // the time ended: the last status (nil without a status)
+			}
+			return st, false, err
+		}
+		st = next
+		if st.GetNebulaRunning() || st.GetNebulaError() != "" {
+			return st, st.GetNebulaRunning(), nil
+		}
+		if poll {
+			select {
+			case <-ctx.Done():
+				return st, false, nil
+			case <-time.After(time.Second):
+			}
+		} else if ctx.Err() != nil {
+			return st, false, nil
+		}
+	}
+}
+
+func deadlineOf(ctx context.Context) time.Time {
+	d, _ := ctx.Deadline()
+	return d
+}

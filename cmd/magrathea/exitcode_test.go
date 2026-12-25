@@ -51,7 +51,7 @@ func TestExitCodeDoc(t *testing.T) {
 	if !ok {
 		t.Fatal("doc/frontends.md has no section \"Exit codes\"")
 	}
-	row := regexp.MustCompile("(?m)^\\| ([0-9]+) \\| ([^|]+) \\|")
+	row := regexp.MustCompile(`(?m)^\| ([0-9]+) \| ([^|]+) \|`)
 	rows := row.FindAllStringSubmatch(after, -1)
 	if len(rows) < len(exitCodes) {
 		t.Fatalf("doc/frontends.md: %d rows of exit codes, want %d", len(rows), len(exitCodes))

@@ -83,6 +83,11 @@ magrathea disconnect     # Nebula stops; no tunnels, no names of the zone, no ex
 magrathea connect        # the agent renews the certificates, gets the configuration, then starts Nebula
 ```
 
+`magrathea connect` waits until Nebula runs (at most 30 s), then prints "Connected: Nebula runs.". When Nebula does
+not run in this time, the agent continues, and `magrathea status` shows the progress or the error of Nebula.
+`magrathea disconnect` first prints that Nebula stops and that the agent sends its last report: this takes up to
+10 s.
+
 A disconnect stays after a restart and a reboot, until you connect again. While the device is disconnected, the agent
 does not contact the network. It sends one last report first, so your admin sees the device as "disconnected by the
 user". `magrathea status` shows the line "Connection".

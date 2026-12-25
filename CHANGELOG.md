@@ -45,6 +45,11 @@ server node answers.
   and `get_traces` have only their own fields. The new idea IDEA-0063: subsets of the MCP tools.
 - The CLI asks by risk: a critical change without a second approver and without a step-up question at this change
   needs the name of its object typed after `y` (`-yes` still applies without a question).
+- `magrathea connect` prints "Connected" only when Nebula runs (it waits up to 30 s; else it names `magrathea
+  status`); `magrathea disconnect` tells first that the agent sends its last report (up to 10 s). The CLI and the
+  tray poll an agent older than 0.29 (the tray got an error in place of the poll).
+- MCP: each tool call ends after 30 s with an error that names the cause (a debug query after 55 s); a debug query
+  waits up to 45 s for the device (was 60 s, the common timeout of a client), and its description tells it.
 
 ## 0.53.1
 
