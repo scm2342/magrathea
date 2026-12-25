@@ -388,6 +388,10 @@
             # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time. At most 4 packages at
             # once (-p 4): with one package for each core next to the VM tests, the Raft tests starved and failed on time.
             go test -p 4 -timeout 30m ./...
+            # Plan 66 §10, ADR-0098: the C ABI library is the only package with cgo (besides mobile/): its own run,
+            # because the build sets CGO_ENABLED=0 (the package has the build tag cgo). The C compiler of stdenv.
+            CGO_ENABLED=1 go vet ./cmd/libmagrathea-serviceid
+            CGO_ENABLED=1 go test ./cmd/libmagrathea-serviceid
             runHook postCheck
           '';
           installPhase = "touch $out";
@@ -404,6 +408,7 @@
             export HOME=$TMPDIR GOLANGCI_LINT_CACHE=$TMPDIR/golangci-lint
             golangci-lint run ./...
             golangci-lint run --build-tags magrathea_agent ./cmd/magrathea # the minimal build (P-14)
+            CGO_ENABLED=1 golangci-lint run ./cmd/libmagrathea-serviceid # plan 66 §10: the package with cgo
             runHook postCheck
           '';
           installPhase = "touch $out";
