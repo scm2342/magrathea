@@ -202,7 +202,7 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 	req := &localv1.SetDebugRequest{}
 	switch r.PostFormValue("action") {
 	case "on":
-		d, err := time.ParseDuration(r.PostFormValue("for"))
+		d, err := admin.ParseDuration(r.PostFormValue("for"))
 		if err != nil {
 			fail(w, r, "/device", "Debug mode: the duration "+r.PostFormValue("for"))
 			return
@@ -410,7 +410,7 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 		if on {
 			o.UntilMs = math.MaxInt64 // plan 65 §5: "no end", under a debug grant that permits it
 			if f := r.PostFormValue("for"); f != "no-end" {
-				d, err := time.ParseDuration(f)
+				d, err := admin.ParseDuration(f)
 				if err != nil {
 					fail(w, r, back, "Debug session: the duration "+f)
 					return

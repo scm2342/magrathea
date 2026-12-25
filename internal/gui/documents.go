@@ -550,9 +550,9 @@ func grantLimits(r *http.Request) (debugLimits, error) {
 		to   *int64
 	}{{"max_session", &l.maxSession}, {"pause", &l.pause}} {
 		if v := strings.TrimSpace(r.PostFormValue(f.name)); v != "" {
-			d, err := time.ParseDuration(v)
+			d, err := admin.ParseDuration(v)
 			if err != nil || d <= 0 {
-				return l, fmt.Errorf("%s: a duration such as 2h or 90m", strings.ReplaceAll(f.name, "_", " "))
+				return l, fmt.Errorf("%s: a duration such as 2h, 90m or 1d", strings.ReplaceAll(f.name, "_", " "))
 			}
 			*f.to = d.Milliseconds()
 		}

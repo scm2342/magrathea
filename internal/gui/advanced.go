@@ -1065,9 +1065,9 @@ func (s *Server) backupPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	var ms [3]int64
 	for i, k := range []string{"interval", "max_age", "waiting"} {
-		d, err := time.ParseDuration(strings.TrimSpace(r.PostFormValue(k)))
+		d, err := admin.ParseDuration(strings.TrimSpace(r.PostFormValue(k)))
 		if err != nil {
-			fail(w, r, back, "The "+strings.ReplaceAll(k, "_", " ")+": a duration (for example 24h); nothing changed.")
+			fail(w, r, back, "The "+strings.ReplaceAll(k, "_", " ")+": a duration (for example 24h or 30d); nothing changed.")
 			return
 		}
 		ms[i] = d.Milliseconds()
@@ -1149,10 +1149,10 @@ func (s *Server) approvalsSet(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	if d, err := time.ParseDuration(strings.TrimSpace(r.PostFormValue("waiting"))); err == nil {
+	if d, err := admin.ParseDuration(strings.TrimSpace(r.PostFormValue("waiting"))); err == nil {
 		t.WaitingMs = d.Milliseconds()
 	} else {
-		fail(w, r, back, "The waiting time: a duration (for example 72h); nothing changed.")
+		fail(w, r, back, "The waiting time: a duration (for example 72h or 3d); nothing changed.")
 		return
 	}
 	s.change(w, r, back, "Apply", "The approval requirements of the class "+class, "The classes above it become at "+
