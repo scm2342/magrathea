@@ -161,19 +161,19 @@ func TestComplete(t *testing.T) {
 		{[]string{"admin", "node", "recommendation", "-root-key", "k", ""}, []string{"apply"}},
 		{[]string{"admin", "dns", "record", ""}, []string{"add", "list", "remove"}},
 		{[]string{"admin", "dns", "record", "add", "-type", ""}, []string{"A", "AAAA", "CNAME"}},
-		{[]string{"admin", "dns", "record", "list", "-"}, nil},
+		{[]string{"admin", "dns", "record", "list", "-"}, []string{"-json"}},
 		{[]string{"admin", "policy", "set", "-now", ""}, []string{":file"}},
 		{[]string{"admin", "unmanaged", "create", "-out", ""}, []string{":dir"}},
 		{[]string{"admin", "auth", "step-up-critical", ""}, []string{"any", "webauthn", "webauthn-high"}},
-		{[]string{"admin", "device", "revoke", "-"}, []string{"-local"}},
+		{[]string{"admin", "device", "revoke", "-"}, []string{"-json", "-local"}},
 		{[]string{"admin", "device", "revoke", "-local", ""}, nil},
-		{[]string{"admin", "route", "list", "-"}, nil},
+		{[]string{"admin", "route", "list", "-"}, []string{"-json"}},
 		{[]string{"admin", "route", "put", "-ro"}, []string{"-routed"}},
 		{[]string{"admin", "user", ""}, []string{"create", "disable", "enable", "idle", "idp", "list", "remove", "remove-credentials", "roles"}},
 		{[]string{"monitor", "logs", "-"}, []string{"-component", "-follow", "-json", "-level", "-node"}},
 		{[]string{"credential", ""}, []string{"password", "recovery", "setup", "totp"}},
-		{[]string{"change", "list", "-"}, []string{"-n", "-proposed"}},
-		{[]string{"change", "approve", "-"}, []string{"-password-file", "-reason", "-root-detached", "-root-key", "-root-passphrase-file",
+		{[]string{"change", "list", "-"}, []string{"-json", "-n", "-proposed"}},
+		{[]string{"change", "approve", "-"}, []string{"-json", "-password-file", "-reason", "-root-detached", "-root-key", "-root-passphrase-file",
 			"-root-request-dir"}},
 		{[]string{"change", "approve", "-root-key", ""}, []string{":file"}},
 		{[]string{"exit", "use", ""}, []string{"default", "off"}},
@@ -488,7 +488,7 @@ func TestHiddenFlags(t *testing.T) {
 			}
 		}
 	}
-	if got := complete(completionTree(), []string{"whoami", "-"}); !reflect.DeepEqual(got, []string{"-dir", "-socket"}) {
+	if got := complete(completionTree(), []string{"whoami", "-"}); !reflect.DeepEqual(got, []string{"-dir", "-json", "-socket"}) {
 		t.Errorf("whoami -: %q", got)
 	}
 	// A hidden flag still parses: the work runs (and fails without an agent), not the usage.

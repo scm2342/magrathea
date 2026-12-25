@@ -72,6 +72,7 @@ func (c *command) describe() *flag.FlagSet {
 	fs.SetOutput(io.Discard)
 	if c.setup != nil {
 		c.setup(fs, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard})
+		registerJSON(c, fs, new(bool))
 	}
 	return fs
 }

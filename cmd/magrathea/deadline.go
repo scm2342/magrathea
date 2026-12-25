@@ -60,7 +60,9 @@ func (p *pausable) end(err error) {
 func (p *pausable) expire() { p.end(context.DeadlineExceeded) }
 
 // deadline is context.WithTimeout(context.Background(), d) without the time of the questions.
-func deadline(d time.Duration) (context.Context, context.CancelFunc) { return deadlineIn(nil, d) }
+func deadline(d time.Duration) (context.Context, context.CancelFunc) {
+	return deadlineIn(context.Background(), d)
+}
 
 // deadline is the deadline of a command: also the end of the context of its caller (x.ctx; the TUI cancels a read of
 // its palette with esc).
@@ -79,7 +81,7 @@ func deadlineIn(parent context.Context, d time.Duration) (context.Context, conte
 	}
 	w.mu.Unlock()
 	stop := func() bool { return false }
-	if parent != nil {
+	if parent != nil && parent.Done() != nil {
 		stop = context.AfterFunc(parent, func() { p.end(parent.Err()) })
 	}
 	return p, func() {

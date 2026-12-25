@@ -105,6 +105,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if errors.Is(err, os.ErrNotExist) {
 			// No state yet: the agent of the service can run in the mode "not joined" (plan 52 step d).
 			if notJoinedFromSocket(frontendSocket("")) {
+				jsonStatus(stdout, false, nil)
 				fmt.Fprintln(stdout, notJoinedLine)
 				return 0
 			}
@@ -132,6 +133,8 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stderr, "magrathea status: %v\n", err)
 			return exitCode(err)
 		}
+		jsonStatus(stdout, true, map[string]any{"id": st.DeviceID, "name": st.DeviceName, "network": st.NetworkName,
+			"state": st.DeviceState, "verification_code": st.VerificationCode})
 		fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
 			st.DeviceState)
 		if n := labels.StateNotice(st.DeviceState, st.VerificationCode); n != "" { // plan 67 B11
@@ -290,6 +293,16 @@ func noticesFromSocket(path string, now time.Time) (debug, reads []string) {
 	return devclient.DebugNotices(st, now), devclient.ReportReadNotices(st, now)
 }
 
+// jsonStatus sets the result of status -json: joined, and the device (id, name, network, state, verification_code).
+func jsonStatus(w io.Writer, joined bool, device map[string]any) {
+	if j := jsonResult(w); j != nil {
+		j.set("joined", joined)
+		if device != nil {
+			j.set("device", device)
+		}
+	}
+}
+
 // notJoinedLine is the status of an agent in the mode "not joined".
 const notJoinedLine = "Device:      not joined yet (magrathea join, or the page \"Join a network\" of magrathea gui)"
 
@@ -313,9 +326,12 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 		return 0, false
 	}
 	if st.GetNotJoined() {
+		jsonStatus(stdout, false, nil)
 		fmt.Fprintln(stdout, notJoinedLine)
 		return 0, true
 	}
+	jsonStatus(stdout, true, map[string]any{"id": st.GetDeviceId(), "name": st.GetDeviceName(),
+		"network": st.GetNetworkName(), "state": st.GetDeviceState(), "verification_code": st.GetVerificationCode()})
 	printSocketStatus(stdout, st, path, peers, time.Now())
 	return 0, true
 }

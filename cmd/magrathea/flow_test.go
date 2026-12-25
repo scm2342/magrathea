@@ -166,6 +166,19 @@ func TestCLIFlow(t *testing.T) {
 		strings.Contains(out, "\ndb ") {
 		t.Errorf("device list -name lap:\n%s", out)
 	}
+	// Question 587: -json gives the data of a list and the result of a change.
+	if e := decodeEnvelope(t, adm("device", "list", "-name", "db", "-json")); e.Command != "admin device list" ||
+		!strings.Contains(string(e.Result["devices"]), `"name":"db"`) || strings.Contains(string(e.Result["devices"]), "laptop") {
+		t.Errorf("device list -json: %+v", e)
+	}
+	if e := decodeEnvelope(t, adm("group", "create", "ops", "-json")); !strings.Contains(string(e.Result["change"]),
+		`"state":"applied"`) {
+		t.Errorf("group create -json: %+v", e)
+	}
+	if e := decodeEnvelope(t, cli(t, "status", "-dir", laptop, "-json")); string(e.Result["joined"]) != "true" ||
+		!strings.Contains(string(e.Result["device"]), `"name":"laptop"`) {
+		t.Errorf("status -json: %+v", e)
+	}
 	if out := adm("profile", "list"); !regexp.MustCompile(`(?m)^server .* 1 +-$`).MatchString(out) {
 		t.Errorf("profile list: the device of the profile:\n%s", out)
 	}

@@ -53,6 +53,8 @@ type command struct {
 	after func()
 	// renamed: the old name of a renamed command (renames); it only gives an error with the new form.
 	renamed bool
+	// noJSON: the command has no -json (noJSON, markNoJSON).
+	noJSON bool
 }
 
 // usageCode is a result of the function of a command: exec prints the usage of the command and returns 2.
@@ -230,8 +232,23 @@ func editDistance(a, b string) int {
 }
 
 // exec parses the flags of c and of its subcommands (all before any work, so that a wrong flag or -h needs no
-// agent), then runs the function of each command of the chain, the subcommand last.
+// agent), then runs the function of each command of the chain, the subcommand last. With -json in args, the standard
+// output of the commands is a jsonOut (jsonout.go).
 func (c *command) exec(path string, args []string, x cmdIO) int {
+	if !wantsJSON(args) {
+		return c.execArgs(path, args, x, nil)
+	}
+	j := &jsonOut{out: x.stdout, tee: x.stderr}
+	x.stdout = j
+	return j.finish(c.execArgs(path, args, x, j))
+}
+
+// execArgs is exec; j is the jsonOut of -json (nil: no -json in args).
+func (c *command) execArgs(path string, args []string, x cmdIO, j *jsonOut) int {
+	asJSON := new(bool)
+	if j != nil {
+		asJSON = &j.on
+	}
 	type step struct {
 		c   *command
 		run func() int
@@ -239,11 +256,17 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 	var chain []step
 	var cmds []*command
 	for cur := c; ; {
+		if j != nil {
+			j.command = strings.TrimPrefix(strings.TrimPrefix(path, "magrathea"), " ")
+		}
 		fs := flag.NewFlagSet(path, flag.ContinueOnError)
 		fs.SetOutput(x.stderr)
 		var run func() int
 		if cur.setup != nil {
 			run = cur.setup(fs, x)
+			if registerJSON(cur, fs, asJSON) && j != nil && !cur.interspersed && !cur.subRuns() {
+				args = takeJSON(args, asJSON) // -json also after the arguments (the command reads its words itself)
+			}
 		}
 		if cur.raw {
 			args = append([]string{"--"}, args...)
@@ -288,6 +311,9 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 			break // words for the function of cur (for example exit use off)
 		}
 		cur, path, args = sub, path+" "+sub.name, rest[1:]
+	}
+	if j != nil {
+		j.parsed()
 	}
 	// A group without a function of its own and without its subcommand (magrathea admin user): only the usage. The
 	// functions above it do not run: they can need the agent, and the usage does not (the owner, 2026-12-10: the
@@ -382,6 +408,16 @@ func showHelp(fs *flag.FlagSet, w io.Writer) int {
 	fs.Usage()
 	fs.SetOutput(out)
 	return 0
+}
+
+// subRuns reports whether a subcommand of c runs (runs).
+func (c *command) subRuns() bool {
+	for _, s := range c.subs {
+		if s.runs() {
+			return true
+		}
+	}
+	return false
 }
 
 // runs reports whether c or a command below it has a function; else c is only a word for the completion.

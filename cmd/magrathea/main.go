@@ -117,6 +117,7 @@ func commands() *command {
 	// The commands that the minimal build magrathea-agent does not have (release 0.33, plan 41 §2.5, ADR-0067).
 	root.subs = append(root.subs, fullCommands()...)
 	addValues(root)
+	markNoJSON(root)
 	return root
 }
 

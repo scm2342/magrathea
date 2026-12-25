@@ -373,6 +373,8 @@ func waitChangeSet(ctx context.Context, c *admin.Client, id string, d time.Durat
 	for {
 		g, err := c.ProposalState(ctx, id) // ConfigService: also for a proposer
 		if err == nil {
+			jsonChange(stdout, map[string]any{"state": changeStateName(g.GetState()), "change_set": id,
+				"revision": g.GetRevision()})
 			switch g.GetState() {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
 				fmt.Fprintf(stdout, "Applied: revision %d\n", g.GetRevision())

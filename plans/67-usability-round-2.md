@@ -162,6 +162,17 @@ example `propose_dns_record_add`). The tests `TestToolNames` (internal/mcp) and 
 (cmd/magrathea) check the rule; their lists of older names only become shorter. The tool subsets of MCP-03 are
 IDEA-0063 (question 584).
 
+The JSON output of the CLI (question 587, the shape decided by the agent in B22): `-json` on each command except the
+daemons, the interactive programs and the streams (the list `noJSON` in `cmd/magrathea/jsonout.go`; `monitor logs`
+keeps its own `-json` of one object for each line). One registration in the dispatcher (`exec`), one printer
+(`jsonOut`); `TestJSONEachCommand` checks each command. The shape, version 1: one object on one line on stdout at the
+end, `{"version": 1, "command": "<words>", "exit_code": <n>, "result": {...}, "output": ["<line>", ...]}`. `result`
+has the data of the command (absent without data): `change` for each change set (`state`, `change_set`, `revision`,
+`needs`, `guard`), the lists of devices, users, groups, profiles, revisions and proposed change sets, and the device
+of `status`. The API objects are in the protobuf JSON mapping. `output` has the text lines, which also go to stderr at
+once (a review, a link, a question). A new field keeps the version; a removed or changed field increments it. Other
+commands get fields in `result` when a script needs them; until then their data is in `output`.
+
 ## 7. Steps
 
 The release: 0.54, together with plan 66 (question 588).

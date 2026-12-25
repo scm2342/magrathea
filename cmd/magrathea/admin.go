@@ -41,7 +41,7 @@ import (
 
 const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <command>
 
-The human output can change between releases; for automation, use MCP or the API.
+The text output can change between releases; for scripts, use -json (one JSON object of version 1).
 
 The nouns (magrathea admin <noun> -h shows only the commands of one noun): token, invite, node, root, auth,
 feature, profile, group, user, idp, k8s, edge, access, device, webhook, proposer, document, review, consent,
@@ -702,10 +702,12 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 			proposedOut.Store(stdout, codeWaits)
 			if pe.Guard != "" { // S-228: more approvals do not apply it; plan 67 B24: refused (the exit code 4)
 				proposedOut.Store(stdout, codeRefused)
+				jsonChange(stdout, map[string]any{"state": "refused", "change_set": pe.ID, "guard": pe.Guard})
 				fmt.Fprintf(stdout, "Proposed: change set %s. It does not apply: %s. Only break-glass applies it: "+
 					"magrathea change approve -root-key <file> %s\n", pe.ID, textsafe.Clean(pe.Guard), pe.ID)
 				return nil
 			}
+			jsonChange(stdout, map[string]any{"state": "proposed", "change_set": pe.ID, "needs": pe.Needs()})
 			fmt.Fprintf(stdout, "Proposed: change set %s. It needs the approval of %s:\n"+
 				"  magrathea change show %s; magrathea change approve %s\n", pe.ID, pe.Needs(), pe.ID, pe.ID)
 			return nil
@@ -713,16 +715,19 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 		var pk *admin.PasskeyProposedError
 		if errors.As(err, &pk) { // S-252: it waits as a proposal for the approval of the author in the web GUI
 			proposedOut.Store(stdout, codeWaits)
+			jsonChange(stdout, map[string]any{"state": "proposed"})
 			fmt.Fprintf(stdout, "Proposed: %s\n", textsafe.Clean(pk.Error()))
 			return nil
 		}
 		var se *admin.SigningError
 		if errors.As(err, &se) {
+			jsonChange(stdout, map[string]any{"state": "signing", "change_set": se.ID})
 			fmt.Fprintf(stdout, "Approved: change set %s. Its cluster manifest waits for the signatures of the voter "+
 				"nodes; they sign it automatically when they are reachable (magrathea change show %s).\n", se.ID, se.ID)
 			return nil
 		}
 		if err == nil {
+			jsonChange(stdout, map[string]any{"state": "applied", "revision": rev})
 			fmt.Fprintf(stdout, "Applied: revision %d\n", rev)
 		}
 		return err
@@ -1010,6 +1015,10 @@ func adminGroupList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 			if err != nil {
 				return err
 			}
+			if j := jsonResult(stdout); j != nil {
+				j.set("groups", protoJSON(gs))
+				return nil
+			}
 			t := newTable(stdout, "GROUP", "USERS", "DEVICES", "SERVER-NODES")
 			for _, g := range gs {
 				t.row(g.GetName(), dashList(g.GetUsers()), dashList(g.GetDevices()), dashList(g.GetNodes()))
@@ -1061,6 +1070,7 @@ func adminUserCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			}
 			rev, err := c.Submit(ctx, admin.Op(admin.NewUser(id, *login, *name, splitList(*roles))))
 			if err == nil {
+				jsonChange(stdout, map[string]any{"state": "applied", "revision": rev})
 				fmt.Fprintf(stdout, "Applied: revision %d. Invite the user with: magrathea admin token create -user %s\n", rev, *login)
 			}
 			return err
@@ -1083,6 +1093,10 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 			users, err := list(ctx)
 			if err != nil {
 				return err
+			}
+			if j := jsonResult(stdout); j != nil {
+				j.set("users", protoJSON(users))
+				return nil
 			}
 			t := newTable(stdout, "LOGIN", "STATE", "ROLES", "NAME")
 			defer t.flush()
@@ -1179,7 +1193,7 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			all := f
 			all.State = "all"
 			hidden := 0
-			t := newTable(x.stdout, "NAME", "STATE", "ADDRESS", "CODE", "OWNER", "GROUPS", "NOTES")
+			var shown []*apiv1.Device
 			for _, d := range devices {
 				if !f.Match(d) {
 					if state == "current" && all.Match(d) {
@@ -1187,8 +1201,7 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 					}
 					continue
 				}
-				t.row(d.GetName(), admin.DeviceStateName(d.GetState()), d.GetIp4(), d.GetVerificationCode(), d.GetOwner(),
-					strings.Join(d.GetGroups(), ","), strings.TrimSpace(deviceNotes(d, time.Now())))
+				shown = append(shown, d)
 			}
 			// Plan 61 §10: the identities of the services of devices, after the devices (the kind service). They
 			// have no owner: -owner hides them.
@@ -1197,10 +1210,20 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			if err != nil {
 				return err
 			}
+			ids = slices.DeleteFunc(ids, func(i admin.ServiceIdentity) bool {
+				return *owner != "" || !strings.HasPrefix(i.Name, *name) || *group != "" && !slices.Contains(i.Groups, *group)
+			})
+			if j := jsonResult(x.stdout); j != nil {
+				j.set("devices", protoJSON(shown))
+				j.set("service_identities", append([]admin.ServiceIdentity{}, ids...))
+				return nil
+			}
+			t := newTable(x.stdout, "NAME", "STATE", "ADDRESS", "CODE", "OWNER", "GROUPS", "NOTES")
+			for _, d := range shown {
+				t.row(d.GetName(), admin.DeviceStateName(d.GetState()), d.GetIp4(), d.GetVerificationCode(), d.GetOwner(),
+					strings.Join(d.GetGroups(), ","), strings.TrimSpace(deviceNotes(d, time.Now())))
+			}
 			for _, i := range ids {
-				if *owner != "" || !strings.HasPrefix(i.Name, *name) || *group != "" && !slices.Contains(i.Groups, *group) {
-					continue
-				}
 				t.row(i.Name, i.State, i.IP4, "-", i.Host, strings.Join(i.Groups, ","), "("+i.StateText()+")")
 			}
 			t.flush()
@@ -2158,6 +2181,15 @@ func profileList(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 				devices[id]++
 			}
 		}
+		if j := jsonResult(x.stdout); j != nil {
+			counts := map[string]int{}
+			for _, p := range ps {
+				counts[p.GetName()] = devices[p.GetId()]
+			}
+			j.set("profiles", protoJSON(ps))
+			j.set("devices", counts) // the number of the devices of each profile (by its name) that are not revoked
+			return nil
+		}
 		if len(ps) == 0 {
 			fmt.Fprintln(x.stdout, "No profiles (make one: magrathea admin profile put -name <name>).")
 			return nil
@@ -2223,11 +2255,7 @@ func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 				p.GroupIds = append(p.GroupIds, id)
 			}
 		}
-		rev, err := c.Submit(ctx, admin.Op(p))
-		if err == nil {
-			fmt.Fprintf(stdout, "Applied: revision %d\n", rev)
-		}
-		return err
+		return appliedTo(stdout)(c.Submit(ctx, admin.Op(p)))
 	}
 }
 
@@ -2249,7 +2277,8 @@ func reviewerOf(stdout, stderr io.Writer, yes, yesFlag bool, object func() strin
 		// Ask only in an interactive terminal: stdin and stdout. A script, or a test that reads the output, gets the
 		// review without a question (a console of a VM is a terminal for stdin).
 		f, ok := stdin.(*os.File)
-		o, ok2 := stdout.(*os.File)
+		o := terminalOf(stdout) // with -json: the standard error, where the review goes too
+		ok2 := o != nil
 		if yes {
 			return nil
 		}
@@ -2671,13 +2700,6 @@ func settingAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 			return applied(c.Submit(ctx, admin.Op(op)))
 		}
 	}
-}
-
-func dash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }
 
 // dnsRecord runs `admin dns record add|remove|list` (plans/21).

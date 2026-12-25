@@ -13,12 +13,44 @@ Android, the app is the frontend ([Android](user/android.md)); it also shows the
   ordered by noun. `magrathea admin <noun> -h` (for example `magrathea admin device -h`) shows only the commands of
   one noun.
 - `<command> -h` shows the usage of a command, what it does, and its flags.
-- Flags have one dash (`-name laptop`). Put each flag before the arguments of its command.
+- Flags have one dash (`-name laptop`). Put each flag before the arguments of its command; `-json` can also follow
+  them.
 - `-yes` (apply without a question) can be before or after the subcommand: `magrathea admin -yes user remove alice`
   and `magrathea admin user remove -yes alice` are the same.
 - An old name of a renamed command gives an error with the new name, for example `magrathea admin approvals show`:
   "the command has a new name: magrathea admin approval show".
 - For the shell completion, refer to [Installation](installation.md#shell-completion).
+- The tables have a header line and aligned columns; an empty value is `-`. The text output can change between
+  releases: scripts use `-json`.
+
+### JSON output
+
+Each command accepts `-json`, except the daemons, the interactive programs and the streams (`nebula`, `agent`,
+`service`, `hooks`, `server run`, `signer`, `edge`, `k8s proxy`, `k8s operator`, `nm-plugin`, `wgbridge`, `services
+supervise`, `services run`, `tui`, `gui`, `tray`, `mcp`, `monitor top`, `monitor traces`, `monitor serve`;
+`monitor logs -json` prints one JSON object for each log line). With `-json`, stdout has one JSON object on one line at the end:
+
+```json
+{"version":1,"command":"admin device list","exit_code":0,"result":{"devices":[{"name":"db","state":"DEVICE_STATE_ACTIVE"}]},"output":[]}
+```
+
+- `version`: the version of this shape, now 1. A new field does not change it; a removed or changed field does.
+- `command`: the words of the command. `exit_code`: the exit code of the command (the same as the exit code of the
+  process, [Exit codes](#exit-codes)).
+- `result`: the data of the command; absent when the command has no data. `output`: the text lines of the command.
+  The text lines also go to stderr at once, with the errors, the questions and the review of a change.
+- The data in `result`:
+  - a change (each command that makes a change set, `change approve`, `config propose -wait`): `change` with
+    `state` (`applied`, `proposed`, `refused` for a guard, `signing`, or another state of a change set) and, when
+    known, `change_set`, `revision`, `needs`, `guard`;
+  - `status`: `joined` and `device` (`id`, `name`, `network`, `state`, `verification_code`);
+  - `admin device list`: `devices` and `service_identities`; `admin user list`: `users`; `admin group list`:
+    `groups`; `admin profile list`: `profiles` and `devices` (the number of the devices of each profile);
+    `change list`: `revisions`; `change list -proposed`: `change_sets`.
+  - The objects of `devices`, `users`, `groups`, `profiles` and `revisions` are the messages of the API in their
+    JSON form (the protobuf JSON mapping, with the field names of the `.proto` files): a field with its zero value is
+    absent, and a 64-bit number is a string.
+- A change asks its question on the terminal of stderr; a script gives `-yes`.
 
 ### Exit codes
 

@@ -75,6 +75,9 @@ server node answers.
   waits up to 45 s for the device (was 60 s, the common timeout of a client), and its description tells it.
 - **Renamed flags (scripts):** `consent save -n` is `-attachment`, and `-o` is `-out` as in the other commands. An
   old name gives an error with the new name in this release.
+- `-json` for each command of the CLI but the daemons, the interactive programs and the streams: one JSON object
+  (version 1) with the command, the exit code, the data (for example the devices, the users, the result of a change
+  set, the status of the device) and the text lines (also on stderr). `doc/frontends.md` describes it.
 - **Changed output (scripts):** the tables of the CLI have a header line and columns that align to the longest value
   (`admin device list`, `user list`, `group list`, `setting list`, `dns record list`, `proposer list`, `debug list`,
   `idp memberships`, `change list`, `consent list`, `wireguard list`, `docs`, the tunnels of `status -peers`); an

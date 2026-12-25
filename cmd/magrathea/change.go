@@ -79,6 +79,18 @@ func changeCommand() *command {
 						if err != nil {
 							return fail(err)
 						}
+						if j := jsonResult(stdout); j != nil {
+							var sets []map[string]any
+							for _, g := range list {
+								d := admin.Decode(g)
+								sets = append(sets, map[string]any{"id": d.CS.GetId(), "created_ms": d.CS.GetCreatedMs(),
+									"risk": admin.RiskName(g.GetEffects()), "operations": len(d.CS.GetOperations()),
+									"approvals": len(g.GetApprovals()), "proposer_id": d.CS.GetProposerId(),
+									"author_user_id": d.CS.GetAuthorUserId()})
+							}
+							j.set("change_sets", append([]map[string]any{}, sets...))
+							return 0
+						}
 						for _, g := range list {
 							cs := &raftv1.ChangeSet{}
 							_ = proto.Unmarshal(g.GetChangeSet().GetBody(), cs)
@@ -107,6 +119,13 @@ func changeCommand() *command {
 					revs, err := c.Revisions(ctx, uint32(*limit))
 					if err != nil {
 						return fail(err)
+					}
+					if !admin.ChainOK(revs) {
+						return fail(fmt.Errorf("the hash chain of the revisions is broken"))
+					}
+					if j := jsonResult(stdout); j != nil {
+						j.set("revisions", protoJSON(revs))
+						return 0
 					}
 					t := newTable(stdout, "REVISION", "APPLIED", "AUTHOR", "UNDO", "HASH")
 					for _, r := range revs {
@@ -213,6 +232,8 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 			if err != nil {
 				return fail(err)
 			}
+			jsonChange(stdout, map[string]any{"state": changeStateName(r.GetState()), "change_set": id,
+				"revision": r.GetRevision()})
 			switch r.GetState() {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
 				fmt.Fprintf(stdout, "Applied: revision %d\n", r.GetRevision())
@@ -239,6 +260,11 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 			return 0
 		}
 	}
+}
+
+// changeStateName is the state of a change set in lower case (applied, proposed, rejected, …).
+func changeStateName(s apiv1.ChangeSetState) string {
+	return strings.ToLower(strings.TrimPrefix(s.String(), "CHANGE_SET_STATE_"))
 }
 
 // changeShow is change show or change rollback.
