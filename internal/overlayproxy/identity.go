@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 )
@@ -45,6 +46,18 @@ type PeerCert struct {
 // nameRE is the character set of a name of the state (plan 15: labels and dotted names, logins, groups) that goes to
 // a backend (R-09); a value outside it makes the caller unknown.
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,252}$`)
+
+// TableOf returns the table of one service from the rows of its bundle (ServiceConfig.callers of a service of a
+// device, K8sIdentityConfig.callers of a Kubernetes proxy).
+func TableOf(network, service string, rows []*apiv1.ServiceCaller) *IdentityTable {
+	t := &IdentityTable{Network: network, Service: service}
+	for _, c := range rows {
+		t.Callers = append(t.Callers, Caller{IP4: c.GetIp4(), IP6: c.GetIp6(), Kind: c.GetKind(),
+			CertName: c.GetCertName(), Name: c.GetName(), Login: c.GetLogin(), Groups: c.GetGroups(),
+			Key: c.GetNebulaPubkey()})
+	}
+	return t
+}
 
 // Lookup returns the identity of a caller from a remote overlay address (plan 64 §6): the entry of the table only
 // when the certificate of the tunnel confirms it (the name, the key, the device name and u:<login> for a device, no

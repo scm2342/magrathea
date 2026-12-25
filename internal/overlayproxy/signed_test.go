@@ -1,0 +1,133 @@
+package overlayproxy
+
+import (
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/scm2342/magrathea/pkg/serviceid"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed/signedtest"
+)
+
+// TestForwardSigned (plan 66 §4, §5, ADR-0097): the third mode of the forwarder. A port with a TCP backend and the
+// signed identity sends the header with the TLV 0xE0 of the version 2 and the signature 0xE1 of the statement of the
+// proxy; the verifier of the backend accepts it with the remote address of the connection. The kind unknown is signed
+// too. After a new table, a connection whose identity changed closes. Without a statement, the backend gets the
+// header without an identity, and the verifier refuses it.
+func TestForwardSigned(t *testing.T) {
+	backend, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	conns := make(chan net.Conn, 4)
+	go func() {
+		for {
+			c, err := backend.Accept()
+			if err != nil {
+				return
+			}
+			conns <- c
+		}
+	}()
+	var mu sync.Mutex
+	ids := map[netip.Addr]*serviceid.Identity{}
+	set := func(a netip.Addr, id *serviceid.Identity) { mu.Lock(); ids[a] = id; mu.Unlock() }
+	unknown := &serviceid.Identity{V: serviceid.Version, Network: signed.TestNetwork, Service: signedtest.Service,
+		Kind: serviceid.KindUnknown}
+	var writer *signed.Writer
+	f := &Forwarder{Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Caller: func(a netip.Addr) *serviceid.Identity {
+			mu.Lock()
+			defer mu.Unlock()
+			if id := ids[a]; id != nil {
+				return id
+			}
+			return unknown
+		},
+		Writer: func() *signed.Writer { mu.Lock(); defer mu.Unlock(); return writer }}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go f.Serve(l, Port{Port: 443, Backend: backend.Addr().String(), Signed: true})
+	v, err := signed.New(signedtest.Policy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dial := func() (net.Conn, net.Conn, *serviceid.Identity, error) {
+		t.Helper()
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b net.Conn
+		select {
+		case b = <-conns:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no connection to the backend")
+		}
+		_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+		id, err := v.ReadHeader(b, netip.MustParseAddrPort(b.RemoteAddr().String()))
+		return c, b, id, err
+	}
+
+	// No statement yet: the header has only the addresses; the verifier refuses it.
+	c0, _, _, err := dial()
+	c0.Close()
+	if err == nil {
+		t.Fatal("without a statement: the verifier accepted the header")
+	}
+
+	mu.Lock()
+	writer = signedtest.Writer(time.Now())
+	mu.Unlock()
+	loop := netip.MustParseAddr("127.0.0.1")
+	anna := &serviceid.Identity{V: serviceid.Version, Network: signed.TestNetwork, Service: signedtest.Service,
+		Kind: serviceid.KindDevice, Device: "laptop", Login: "anna", Groups: []string{"dev"}}
+	set(loop, anna)
+	c1, b1, id, err := dial()
+	if err != nil {
+		t.Fatalf("the signed header: %v", err)
+	}
+	defer c1.Close()
+	if !id.Attributable() || id.V != serviceid.VersionSigned || id.Login != "anna" || id.Device != "laptop" ||
+		id.Source.Addr() != loop {
+		t.Fatalf("the identity: %+v", id)
+	}
+	go func() { _, _ = c1.Write([]byte("hi")) }()
+	buf := make([]byte, 2)
+	if _, err := io.ReadFull(b1, buf); err != nil || string(buf) != "hi" {
+		t.Fatalf("the data: %q %v", buf, err)
+	}
+	// A new table without a change: the connection stays; a group change closes it.
+	f.Recheck()
+	go func() { _, _ = c1.Write([]byte("ok")) }()
+	if _, err := io.ReadFull(b1, buf); err != nil {
+		t.Fatalf("a connection without a change closed: %v", err)
+	}
+	set(loop, &serviceid.Identity{V: serviceid.Version, Network: signed.TestNetwork, Service: signedtest.Service,
+		Kind: serviceid.KindDevice, Device: "laptop", Login: "anna"})
+	f.Recheck()
+	_ = c1.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c1.Read(buf); err == nil {
+		t.Fatal("a connection with a changed identity is open")
+	}
+
+	// The kind unknown is signed too.
+	set(loop, nil)
+	c2, _, id, err := dial()
+	if err != nil {
+		t.Fatalf("an unknown caller: %v", err)
+	}
+	defer c2.Close()
+	if id.Kind != serviceid.KindUnknown || id.Attributable() {
+		t.Errorf("an unknown caller: %+v", id)
+	}
+}

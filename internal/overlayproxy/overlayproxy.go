@@ -22,6 +22,7 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/pkg/serviceid"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 	"github.com/slackhq/nebula"
 	"github.com/slackhq/nebula/cert"
 	"github.com/slackhq/nebula/config"
@@ -90,6 +91,10 @@ type Port struct {
 	// Unix: the backend is on a unix socket (plan 64 §4): Forwarder.Unix gives the connection, and the backend gets
 	// the PROXY header with the identity of the caller (Forwarder.Caller).
 	Unix bool
+	// Signed: the backend is on TCP and gets the PROXY header with the identity of the caller (Forwarder.Caller) with
+	// the version 2 and the signature 0xE1 of Forwarder.Writer (plan 66 §5, ADR-0097). Without a writer (no statement
+	// yet), the header has only the addresses: a verifier refuses it.
+	Signed bool
 }
 
 // Nebula is Nebula with the user-space stack and the listeners of the ports.
@@ -210,13 +215,18 @@ type Forwarder struct {
 	// Caller gives the identity of the caller of a remote overlay address (plan 64 §6); never nil for a port on a
 	// unix socket: at least the kind unknown.
 	Caller func(remote netip.Addr) *serviceid.Identity
+	// Writer gives the writer of the signed header (the statement and the signing key of the proxy) for a port with
+	// Signed; nil, or a nil writer: no statement yet.
+	Writer func() *signed.Writer
+	// Now is the clock of the signed header (nil: time.Now).
+	Now func() time.Time
 
 	mu      sync.Mutex
 	conns   int
-	tracked map[*tracked]bool // the connections to a unix socket backend with the identity that they got
+	tracked map[*tracked]bool // the connections that got an identity (a unix socket or a signed header)
 }
 
-// tracked is an open connection to a backend on a unix socket: the identity that the backend got (§6).
+// tracked is an open connection to a backend that got an identity: the identity that the backend got (plan 64 §6).
 type tracked struct {
 	remote netip.Addr
 	sent   []byte // the JSON of the identity (without the addresses)
@@ -229,8 +239,8 @@ func identityKey(id *serviceid.Identity) []byte {
 	return b
 }
 
-// Recheck computes the identity of each open connection to a backend on a unix socket again (after a new table and
-// firewall, plan 64 §6) and closes each connection whose identity changed.
+// Recheck computes the identity of each open connection that got an identity again (after a new table and firewall,
+// plan 64 §6; also after a reload of Nebula that failed) and closes each connection whose identity changed.
 func (f *Forwarder) Recheck() {
 	if f.Caller == nil {
 		return
@@ -310,27 +320,37 @@ func (f *Forwarder) forward(c net.Conn, port Port) {
 		return
 	}
 	defer b.Close()
-	if port.Unix {
-		// Plan 64 §5: the header with the identity, always (also the kind unknown).
+	switch {
+	case port.Unix || port.Signed:
+		// Plan 64 §5: the header with the identity, always (also the kind unknown); plan 66 §5: signed on TCP.
 		src, _ := netip.ParseAddrPort(c.RemoteAddr().String())
 		dst, _ := netip.ParseAddrPort(c.LocalAddr().String())
+		var w *signed.Writer
+		if port.Signed && f.Writer != nil {
+			w = f.Writer()
+		}
+		if port.Signed && w == nil {
+			f.Log.Warn("no statement of the signing key yet: the backend gets the PROXY header without the identity",
+				"port", port.Port)
+			if !f.writeHeader(b, port, proxyHeader(c.RemoteAddr(), c.LocalAddr())) {
+				return
+			}
+			break
+		}
 		id := f.Caller(src.Addr().Unmap())
-		hdr, err := serviceid.Header(src, dst, id)
+		hdr, err := f.header(port, w, src, dst, b, id)
 		if err != nil { // over the limit, or a value that the format refuses: the kind unknown
 			f.Log.Warn("the identity of the caller is not valid; the backend gets the kind unknown", "error", err)
 			id = &serviceid.Identity{V: serviceid.Version, Network: id.Network, Service: id.Service,
 				Kind: serviceid.KindUnknown}
-			if hdr, err = serviceid.Header(src, dst, id); err != nil {
+			if hdr, err = f.header(port, w, src, dst, b, id); err != nil {
 				f.Log.Warn("no PROXY header for the backend; the connection ends", "error", err)
 				return
 			}
 		}
-		_ = b.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		if _, err := b.Write(hdr); err != nil {
-			f.Log.Info("the PROXY header to the backend", "port", port.Port, "error", err)
+		if !f.writeHeader(b, port, hdr) {
 			return
 		}
-		_ = b.SetWriteDeadline(time.Time{})
 		t := &tracked{remote: src.Addr().Unmap(), sent: identityKey(id), close: func() { _ = c.Close(); _ = b.Close() }}
 		f.mu.Lock()
 		if f.tracked == nil {
@@ -347,13 +367,10 @@ func (f *Forwarder) forward(c net.Conn, port Port) {
 		if !bytes.Equal(identityKey(f.Caller(t.remote)), t.sent) {
 			return
 		}
-	} else if port.ProxyProtocol {
-		_ = b.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		if _, err := b.Write(proxyHeader(c.RemoteAddr(), c.LocalAddr())); err != nil {
-			f.Log.Info("the PROXY header to the backend", "backend", backend, "error", err)
+	case port.ProxyProtocol:
+		if !f.writeHeader(b, port, proxyHeader(c.RemoteAddr(), c.LocalAddr())) {
 			return
 		}
-		_ = b.SetWriteDeadline(time.Time{})
 	}
 	idle := f.Idle
 	if idle <= 0 {
@@ -392,6 +409,36 @@ func (f *Forwarder) forward(c net.Conn, port Port) {
 	go half(c, b)
 	<-done // a half close keeps the other direction until its end or the idle time (the same deadline)
 	<-done
+}
+
+// header returns the PROXY header with the identity id for a unix socket backend, or the signed header of w for the
+// TCP connection b (plan 66 §5: src and dst of the signed bytes are the addresses of b).
+func (f *Forwarder) header(port Port, w *signed.Writer, caller, service netip.AddrPort, b net.Conn,
+	id *serviceid.Identity) ([]byte, error) {
+	if !port.Signed {
+		return serviceid.Header(caller, service, id)
+	}
+	from, err1 := netip.ParseAddrPort(b.LocalAddr().String())
+	to, err2 := netip.ParseAddrPort(b.RemoteAddr().String())
+	if err1 != nil || err2 != nil {
+		return nil, fmt.Errorf("the addresses of the connection to the backend: %v %v", b.LocalAddr(), b.RemoteAddr())
+	}
+	now := time.Now
+	if f.Now != nil {
+		now = f.Now
+	}
+	return w.Header(signed.Conn{Caller: caller, Service: service, Src: from, Dst: to, Time: now()}, id)
+}
+
+// writeHeader writes a header to the backend with a deadline; false: the connection ends.
+func (f *Forwarder) writeHeader(b net.Conn, port Port, hdr []byte) bool {
+	_ = b.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	if _, err := b.Write(hdr); err != nil {
+		f.Log.Info("the PROXY header to the backend", "backend", port.Backend, "port", port.Port, "error", err)
+		return false
+	}
+	_ = b.SetWriteDeadline(time.Time{})
+	return true
 }
 
 // proxySig is the signature of the PROXY protocol version 2.

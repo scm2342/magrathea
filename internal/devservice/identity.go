@@ -26,12 +26,7 @@ func identityTables(b *apiv1.ConfigBundle, network string, ids map[string]bool) 
 		if !ids[s.GetIdentityId()] {
 			continue
 		}
-		t := &overlayproxy.IdentityTable{Network: network, Service: s.GetName()}
-		for _, c := range s.GetCallers() {
-			t.Callers = append(t.Callers, overlayproxy.Caller{IP4: c.GetIp4(), IP6: c.GetIp6(), Kind: c.GetKind(),
-				CertName: c.GetCertName(), Name: c.GetName(), Login: c.GetLogin(), Groups: c.GetGroups(),
-				Key: c.GetNebulaPubkey()})
-		}
+		t := overlayproxy.TableOf(network, s.GetName(), s.GetCallers())
 		out[s.GetIdentityId()] = t
 	}
 	return out
