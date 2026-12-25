@@ -3,7 +3,6 @@
 {{with .Page}}
 <h1>Account</h1>
 {{if .IdpNotice}}<p class="warn">{{.IdpNotice}}{{if not inapp}} <a href="{{base}}/login/oidc?idp={{.Idp}}&amp;next=/account">Log in with the IdP</a>{{end}}</p>{{end}}
-<p><a href="{{base}}/credentials">The password, the TOTP and the recovery codes</a></p>
 <form method="post" action="{{base}}/logout" class="inline local"><button type="submit" class="secondary">Log out on this device</button></form>
 <h2>Passkeys</h2>
 {{if .Off}}<p class="warn">Passkeys are off in this network. An owner or admin can turn them on in
@@ -50,7 +49,7 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
 <thead><tr><th scope="col">Type</th><th scope="col">Set</th></tr></thead>
 <tbody>{{range .Others}}<tr><td>{{.Type}}</td><td>{{time .CreatedMs}}</td></tr>{{end}}</tbody>
 </table></div>
-<p class="dim">Change them on the page <a href="{{base}}/credentials">Credentials</a> (or with <code>magrathea
+<p>Change the password, the TOTP and the recovery codes on the page <a href="{{base}}/credentials">Credentials</a> (or with <code>magrathea
 credential password</code>, <code>totp</code> or <code>recovery</code>).</p>
 {{end}}
 {{end}}

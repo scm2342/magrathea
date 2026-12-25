@@ -10,7 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base32"
-	"errors"
+	"fmt"
 	"github.com/scm2342/magrathea/internal/localcred"
 	"html/template"
 	"net/http"
@@ -75,16 +75,16 @@ func (s *Server) credentialsPage(w http.ResponseWriter, r *http.Request) {
 	s.pages.renderStatus(w, r, "credentials", d, http.StatusOK)
 }
 
-// newPassword checks the two fields of a new password.
-func newPassword(r *http.Request) (string, error) {
+// newPassword checks the two fields of a new password; problem is the text for the page.
+func newPassword(r *http.Request) (password, problem string) {
 	p := r.PostFormValue("password")
 	switch {
 	case p != r.PostFormValue("password2"):
-		return "", errors.New("the two passwords are not the same")
+		return "", "The two passwords are not the same"
 	case len(p) < credential.MinPassword:
-		return "", credential.ErrTooWeak
+		return "", fmt.Sprintf("The password needs at least %d characters", credential.MinPassword)
 	}
-	return p, nil
+	return p, ""
 }
 
 // credentialsStart makes a new TOTP secret: the first setup (with the new password) or a new TOTP. The page shows it
@@ -101,9 +101,9 @@ func (s *Server) credentialsStart(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "/login?next=/credentials", "Log in first: you have credentials already.")
 		return
 	case p.setup:
-		var err error
-		if p.password, err = newPassword(r); err != nil {
-			fail(w, r, back, errText(err)+"; nothing changed.")
+		var problem string
+		if p.password, problem = newPassword(r); problem != "" {
+			fail(w, r, back, problem+"; nothing changed.")
 			return
 		}
 	}
@@ -150,7 +150,11 @@ func (s *Server) credentialsConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	cr := admin.Credentials{Password: p.password, TOTPSeed: p.seed, TOTPCode: r.PostFormValue("code"),
 		NewRecoveryCodes: p.setup}
-	s.finishCredentials(w, r, cr, func() {
+	done := "The credentials are set."
+	if !p.setup {
+		done = "The new authenticator is set: the old TOTP secret does not work any more."
+	}
+	s.finishCredentials(w, r, cr, done, func() {
 		s.mu.Lock()
 		delete(s.pendingCreds, id)
 		s.mu.Unlock()
@@ -159,21 +163,22 @@ func (s *Server) credentialsConfirm(w http.ResponseWriter, r *http.Request) {
 
 // credentialsPassword changes the password (a session with a step-up).
 func (s *Server) credentialsPassword(w http.ResponseWriter, r *http.Request) {
-	p, err := newPassword(r)
-	if err != nil {
-		fail(w, r, "/credentials", errText(err)+"; nothing changed.")
+	p, problem := newPassword(r)
+	if problem != "" {
+		fail(w, r, "/credentials", problem+"; nothing changed.")
 		return
 	}
-	s.finishCredentials(w, r, admin.Credentials{Password: p}, nil)
+	s.finishCredentials(w, r, admin.Credentials{Password: p}, "The password is changed.", nil)
 }
 
 // credentialsRecovery makes new recovery codes (a session with a step-up); the old ones end.
 func (s *Server) credentialsRecovery(w http.ResponseWriter, r *http.Request) {
-	s.finishCredentials(w, r, admin.Credentials{NewRecoveryCodes: true}, nil)
+	s.finishCredentials(w, r, admin.Credentials{NewRecoveryCodes: true},
+		"New recovery codes are set: the old ones do not work any more.", nil)
 }
 
-// finishCredentials sets the credentials and shows the result (the recovery codes once, in this answer only).
-func (s *Server) finishCredentials(w http.ResponseWriter, r *http.Request, cr admin.Credentials, done func()) {
+// finishCredentials sets the credentials and shows the result text (the recovery codes once, in this answer only).
+func (s *Server) finishCredentials(w http.ResponseWriter, r *http.Request, cr admin.Credentials, result string, done func()) {
 	var codes []string
 	err := s.do(r, func(ctx context.Context) (err error) { codes, err = s.b.SetCredentials(ctx, cr); return err })
 	if err != nil {
@@ -185,7 +190,7 @@ func (s *Server) finishCredentials(w http.ResponseWriter, r *http.Request, cr ad
 		done()
 	}
 	d, v := s.credentialsView(r)
-	v.Codes, v.Done = codes, "The credentials are set."
+	v.Codes, v.Done = codes, result
 	d.Page = v
 	s.pages.renderStatus(w, r, "credentials", d, http.StatusOK)
 }
