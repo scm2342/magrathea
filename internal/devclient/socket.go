@@ -405,8 +405,9 @@ func (s *Socket) EndDebug(ctx context.Context) (*localv1.GetDebugResponse, error
 // Local is the client of the socket (for the calls without a function here).
 func (s *Socket) Local() localv1connect.LocalAgentServiceClient { return s.local }
 
-// WaitNebula waits until Nebula of this device runs or the status has a Nebula error, at most limit (DOCS-FLOWS-13).
-// It gives the last status; ok is true when Nebula runs. An agent without WatchStatus is polled each second.
+// WaitNebula waits until Nebula of this device runs, at most limit (DOCS-FLOWS-13). It gives the last status, with
+// the Nebula error that stayed until the end of the time; ok is true when Nebula runs. An agent without WatchStatus
+// is polled each second.
 func (s *Socket) WaitNebula(ctx context.Context, limit time.Duration) (st *localv1.GetStatusResponse, ok bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
@@ -430,8 +431,10 @@ func (s *Socket) WaitNebula(ctx context.Context, limit time.Duration) (st *local
 			return st, false, err
 		}
 		st = next
-		if st.GetNebulaRunning() || st.GetNebulaError() != "" {
-			return st, st.GetNebulaRunning(), nil
+		// Only Nebula that runs ends the wait. Right after a connect, the status can still have the error of the stopped
+		// Nebula (its socket is not there yet): an error counts only when it stays until the end of the time.
+		if st.GetNebulaRunning() {
+			return st, true, nil
 		}
 		if poll {
 			select {

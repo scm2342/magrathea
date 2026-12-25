@@ -84,7 +84,8 @@ magrathea connect        # the agent renews the certificates, gets the configura
 ```
 
 `magrathea connect` waits until Nebula runs (at most 30 s), then prints "Connected: Nebula runs.". When Nebula does
-not run in this time, the agent continues, and `magrathea status` shows the progress or the error of Nebula.
+not run in this time, the agent continues, and `magrathea status` shows the progress or the error of Nebula. When
+Nebula still has an error at the end of this time, the command prints it and ends with the exit code 1.
 `magrathea disconnect` first prints that Nebula stops and that the agent sends its last report: this takes up to
 10 s.
 
