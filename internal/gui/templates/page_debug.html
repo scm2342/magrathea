@@ -26,8 +26,9 @@ it for diagnosis only. Each query is in the audit log.</p>
 {{end}}
 {{if .Admin}}
 <h2>Settings</h2>
-<form method="post" action="{{base}}/debug/settings/allowed" class="inline"><select name="on" required aria-label="debug sessions in the network"><option value="">(choose)</option><option>on</option><option>off</option></select>
-  <p>Debug sessions in the network (off ends all sessions; on: high).</p><button type="submit" class="secondary">Set …</button></form>
+<p>Debug sessions in the network: <strong>{{.Allowed}}</strong>. Off ends all open sessions; on is a change of risk high.</p>
+<form method="post" action="{{base}}/debug/settings/allowed" class="inline"><label>Debug sessions in the network <select name="on" required><option value="">(choose)</option><option>on</option><option>off</option></select></label>
+  <button type="submit" class="secondary">Set …</button></form>
 <details class="create"><summary>The debug session of a service device</summary>
 <form method="post" action="{{base}}/debug/settings/session" class="panel">
   <p class="dim">Only for a device of a profile with "debug permitted" (risk medium). A device of a user: only its user.</p>

@@ -51,7 +51,7 @@ func TestReviewDecision(t *testing.T) {
 	loc = e.req("POST", "/changes/chg_1/approve", url.Values{}, nil).Header().Get("Location")
 	b := e.req("GET", loc, nil, nil).Body.String()
 	for _, want := range []string{"Approve change set chg_1 by bob", `id="h-ops">Operations`, "Set device state",
-		`value="apply">Approve</button>`, "not verified"} {
+		`value="apply" class="danger">Approve</button>`, "not verified"} { // the risk high: red (GUI review 0.54)
 		if !strings.Contains(b, want) {
 			t.Errorf("the approval has no %q: %s", want, b)
 		}

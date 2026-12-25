@@ -290,7 +290,7 @@ func TestIdpLimits(t *testing.T) {
 		ScimMassMin: 20, ScimMassWindowMs: 3600_000}}}
 	body := e.req("GET", "/advanced", nil, nil).Body.String()
 	for _, want := range []string{`name="refresh-interval"`, `name="scim-mass-window"`, `name="logout-effect"`,
-		"refresh every 1h0m0s", "SCIM brake"} {
+		"refresh every 1 h", "SCIM brake"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page has no %q", want)
 		}

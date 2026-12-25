@@ -2,17 +2,17 @@
 {{template "flash" .}}
 {{with .Page}}
 <h1>Changes</h1>
-<p class="dim">The proposals: changes that wait for the approval of a second owner or admin (four-eyes).</p>
+<p class="dim">The proposals: changes that wait for the approval of a second owner or admin.</p>
 {{if .Rows}}
 <div class="tablewrap"><table class="list">
-<thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Author</th><th scope="col">Origin</th><th scope="col">Operations</th><th scope="col">Expires</th><th scope="col"><span class="sr">Waits</span></th><th scope="col"><span class="sr">Review</span></th></tr></thead>
+<thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Author</th><th scope="col">Origin</th><th scope="col">Operations</th><th scope="col">Expires</th><th scope="col"><span class="sr">Review</span></th></tr></thead>
 <tbody>
 {{range .Rows}}
-<tr>
-  <td><code>{{.ID}}</code></td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Author}}</td><td>{{or .Origin "-"}}</td>
-  <td>{{.Operations}}</td><td>{{.Expires}}</td><td>{{if .Waits}}<span class="badge b-warn">waits for you</span>{{end}}</td>
+<tr id="change-{{.ID}}">
+  <td><code>{{.ID}}</code>{{if .Waits}} <span class="badge b-warn">waits for you</span>{{end}}</td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Author}}</td><td>{{or .Origin "-"}}</td>
+  <td>{{.Operations}}</td><td>{{.Expires}}</td>
   <td class="actions">
-  <details><summary>Review<span class="sr"> change set {{.ID}}</span></summary>
+  <details{{if eq .ID $.Page.Open}} open{{end}}><summary>Review<span class="sr"> change set {{.ID}}</span></summary>
   <div class="panel">
     {{if .Origin}}<p class="warn">From "{{.Origin}}" (set by the client, not verified).</p>{{end}}
     {{if .Document}}<p>A {{.Document}}.</p>{{end}}
@@ -20,10 +20,10 @@
     {{template "effects" .}}</section>
     <p><strong>Operations</strong></p>{{template "ops" .Ops}}
     <p><strong>Approvals</strong></p>{{if .Approvals}}<ul>{{range .Approvals}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="dim">none</p>{{end}}
-    {{if .Waits}}
+    {{if .Waits}}<div class="buttons">
     <form method="post" action="{{base}}/changes/{{.ID}}/approve"><button type="submit">Approve …</button></form>
     <form method="post" action="{{base}}/changes/{{.ID}}/reject"><button type="submit" class="secondary">Reject …</button></form>
-    {{end}}
+    </div>{{end}}
   </div>
   </details>
   </td>
@@ -34,22 +34,24 @@
 {{else}}<p class="dim">No proposals.</p>{{end}}
 {{if .Conflicts}}
 <h2>Your change sets in conflict</h2>
-<p class="dim">Another change came first: propose them again at the current revision, then approve them.</p>
+<p class="dim">Another change came first, so these change sets can not be applied as they are. "Propose again" makes a new
+proposal of the same operations at the current revision; then it needs the approvals again.</p>
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Operations</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Conflicts}}<tr><td><code>{{.ID}}</code></td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Operations}}</td>
-<td class="actions"><details><summary>Actions<span class="sr"> for {{.ID}}</span></summary><div class="panel">{{template "ops" .Ops}}<form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Rebase</button></form></div></details></td></tr>{{end}}
+<td class="actions"><details><summary>Actions<span class="sr"> for {{.ID}}</span></summary><div class="panel">{{template "ops" .Ops}}<form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Propose again</button></form></div></details></td></tr>{{end}}
 </tbody></table></div>
 {{end}}
 {{with .Rollout}}{{if .StartIndex}}
 <h2>Staged rollout</h2>
-<p>Revision {{.Revision}}: <strong>{{.State}}</strong>, started {{$.Page.RolloutAt}}; {{.Held}} hosts wait.{{if .Reason}} {{.Reason}}{{end}}</p>
-{{if .Canaries}}<ul>{{range .Canaries}}<li>canary {{.Name}}: {{.State}}</li>{{end}}</ul>{{end}}
+<p>The staged rollout of revision {{.Revision}}: <strong>{{.State}}</strong> (started {{$.Page.RolloutAt}}).
+{{if eq (int .Held) 1}}1 host waits{{else}}{{.Held}} hosts wait{{end}} for the new configuration.{{if .Reason}} Reason: {{.Reason}}{{end}}</p>
+{{if .Canaries}}<p>The canaries (the hosts that get the change first):</p><ul>{{range .Canaries}}<li>{{.Name}}: {{.State}}</li>{{end}}</ul>{{end}}
 {{if eq .State "halted"}}<form method="post" action="{{base}}/rollout/continue"><button type="submit" class="secondary">Continue to all hosts …</button></form>{{end}}
 {{end}}{{end}}
 <h2>Revisions</h2>
 <form method="get" action="{{base}}/changes" class="inline filter"><label>Number of revisions (at most 1000) <input name="revisions" value="{{.Count}}" size="5" inputmode="numeric"></label><button type="submit" class="secondary">Show</button></form>
 {{if .Revisions}}
-<p class="dim">The newest {{.Count}}. {{if .ChainOK}}The hash chain is complete.{{else}}<strong class="warn">The hash chain does not link: tell the owners.</strong>{{end}}</p>
+<p class="dim">The newest {{.Count}}. {{if .ChainOK}}The revisions link to each other (each one has the hash of the one before it): the history is complete.{{else}}<strong class="warn">The revisions do not link to each other: the history is incomplete or was changed. Tell the owners.</strong>{{end}}</p>
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Revision</th><th scope="col">Author</th><th scope="col">Applied</th><th scope="col">Change set</th><th scope="col"><span class="sr">Details</span></th></tr></thead><tbody>
 {{range .Revisions}}<tr><td>{{.Number}}</td><td>{{.Author}}</td><td>{{.Applied}}</td><td><code>{{.Change}}</code></td>
 <td class="actions"><details><summary>Details<span class="sr"> of revision {{.Number}}</span></summary><div class="panel">

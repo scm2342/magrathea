@@ -65,7 +65,7 @@ func walk(out *[]field, prefix string, m protoreflect.Message, names admin.Names
 		*out = append(*out, field{Name: strings.TrimSuffix(prefix, "."), Value: date(msg.AsTime())})
 		return
 	case *durationpb.Duration:
-		*out = append(*out, field{Name: strings.TrimSuffix(prefix, "."), Value: msg.AsDuration().String()})
+		*out = append(*out, field{Name: strings.TrimSuffix(prefix, "."), Value: duration(msg.AsDuration().Milliseconds())})
 		return
 	}
 	fds := m.Descriptor().Fields()
@@ -156,6 +156,9 @@ func scalar(fd protoreflect.FieldDescriptor, v protoreflect.Value, names admin.N
 			n = v.Int()
 		}
 		switch {
+		case strings.HasSuffix(string(fd.Name()), "_ms") && n < 0 &&
+			(strings.Contains(string(fd.Name()), "idle") || strings.Contains(string(fd.Name()), "confirm")):
+			return "inherit", false // -1: the limit of the next layer (GUI review 0.54)
 		case strings.HasSuffix(string(fd.Name()), "_ms") && n >= msEpoch:
 			return date(time.UnixMilli(n)), false
 		case strings.HasSuffix(string(fd.Name()), "_ms"):
@@ -201,9 +204,16 @@ func jsonFields(out *[]field, name, text string) {
 				add(n+"."+k, x[k])
 			}
 		case []any:
-			for i, e := range x {
-				add(fmt.Sprintf("%s %d", n, i+1), e)
+			// A list of plain values is one field ("hosts: a, b"), not "hosts 1", "hosts 2" (GUI review 0.54).
+			if t, ok := plainList(x); ok {
+				*out = append(*out, field{Name: n, Value: t})
+				return
 			}
+			for i, e := range x {
+				add(fmt.Sprintf("%s, item %d", n, i+1), e)
+			}
+		case bool:
+			*out = append(*out, field{Name: n, Value: map[bool]string{true: "yes", false: "no"}[x]})
 		case string:
 			*out = append(*out, field{Name: n, Value: x, Block: strings.Contains(x, "\n")})
 		case nil:
@@ -214,6 +224,25 @@ func jsonFields(out *[]field, name, text string) {
 		}
 	}
 	add(name, v)
+}
+
+// plainList joins a JSON list of strings, numbers and booleans; ok is false for a list with objects or lists.
+func plainList(l []any) (string, bool) {
+	parts := make([]string, 0, len(l))
+	for _, e := range l {
+		switch x := e.(type) {
+		case string:
+			parts = append(parts, x)
+		case float64, bool:
+			parts = append(parts, fmt.Sprint(x))
+		default:
+			return "", false
+		}
+	}
+	if len(parts) == 0 {
+		return "-", true
+	}
+	return strings.Join(parts, ", "), true
 }
 
 // enumText: DEVICE_STATE_ACTIVE is "active" (the common prefix of the values goes).
@@ -253,4 +282,5 @@ func sentence(camel string) string {
 	return b.String()
 }
 
-func date(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
+// date is a time in the one format of the pages (localTime; GUI review 0.54: no second format without seconds).
+func date(t time.Time) string { return t.Local().Format(time.DateTime) }

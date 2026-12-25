@@ -350,15 +350,15 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			}
 			idle := admin.IdleText(d, now) // release 0.28 (plan 35)
 			if idle != "" {
-				state += ", " + strings.SplitN(idle, ";", 2)[0]
+				state += ", " + stateNote(idle)
 			}
 			row := listRow{ID: d.GetId(), Cells: []string{d.GetName(), state, d.GetIp4(), dash(d.GetVerificationCode()),
 				d.GetOwner(), dash(strings.Join(d.GetGroups(), ", ")), dash(admin.PresenceText(d, now))}, Details: details(d), Kind: "device",
 				State: labels.State(d.GetState()), Value: d.GetName(), Code: d.GetVerificationCode(),
 				Fields: map[string]string{"groups": strings.Join(d.GetDeviceGroups(), " "), "idle": idle,
 					"ownidle": limitField(d.GetOwnIdleMs()), "ownconfirm": limitField(d.GetOwnConfirmMs()),
-					"limits": "idle " + admin.LimitText(d.GetIdleLimitMs()) + " (" + d.GetIdleLayer() + "), confirmation " +
-						admin.LimitText(d.GetConfirmLimitMs()) + " (" + d.GetConfirmLayer() + ")"},
+					"limits": "idle " + limitLayer(d.GetIdleLimitMs(), d.GetIdleLayer()) + ", confirmation " +
+						limitLayer(d.GetConfirmLimitMs(), d.GetConfirmLayer())},
 				Checks:      map[string]bool{"confirmidle": idle != "" && strings.HasPrefix(d.GetOwner(), "profile:")},
 				Unconfirmed: d.GetOidcUnconfirmed()}
 			switch d.GetState() {
@@ -404,16 +404,20 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if ms := u.GetRemovedMs(); ms > 0 {
 				state = "removed " + time.UnixMilli(ms).Local().Format(time.DateOnly)
 			}
+			if l := u.GetIdpLapse(); l != "" { // GUI review 0.54 (R2 M12): not only in the fields
+				state += ", IdP account lapsed: " + l
+			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), state,
-				dash(admin.RolesText(u, ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
+				dash(admin.RolesText(u, ", ")), dash(u.GetDisplayName())}, Details: details(u), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs())}})
 		}
 	case "groups":
 		v.Columns, v.Empty = []string{"Name", "Members", "Description"}, "No groups."
 		for _, g := range l.groups {
-			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(), fmt.Sprint(g.GetMemberCount()),
-				g.GetDescription()}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
+			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Cells: []string{g.GetName(),
+				plural(len(g.GetUsers()), "user", "users") + ", " + plural(len(g.GetDevices()), "device", "devices"),
+				dash(g.GetDescription())}, Details: details(g), Kind: "group", Value: strings.Join(g.GetUsers(), " "),
 				Fields: map[string]string{"idp": g.GetIdp(), "idpvalue": g.GetIdpValue()},
 				Checks: map[string]bool{"idpapprove": g.GetIdpApprove()}})
 		}
@@ -427,13 +431,17 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			until, rest, class := "-", "-", ""
 			if ms := d.GetOperationalNotAfterMs(); ms > 0 {
 				t := time.UnixMilli(ms)
-				until, rest = t.Local().Format(time.DateTime), short(t.Sub(now))
+				until, rest = localTime(ms), short(t.Sub(now))
 				if t.Sub(now) < 24*time.Hour {
-					class = "warn"
+					class, rest = "warn", rest+": ends in less than 24 hours"
 				}
 			}
+			// GUI review 0.54 (R2 M2): the details of a certificate, not all fields of the device.
+			cert := []field{{Name: "valid until", Value: until}, {Name: "owner", Value: dash(d.GetOwner())},
+				{Name: "address", Value: dash(d.GetIp4())},
+				{Name: "last seen", Value: dash(admin.PresenceText(d, now))}}
 			v.Rows = append(v.Rows, listRow{ID: d.GetId(), Cells: []string{d.GetName(), labels.State(d.GetState()), until, rest},
-				Class: class, Details: details(d)})
+				Class: class, Details: cert})
 		}
 	case "audit":
 		v.Columns, v.Empty = []string{"Time", "Action", "Actor", "Target"}, "No events in the last "+l.since+"."
@@ -443,7 +451,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 		events := slices.Clone(l.audit)
 		slices.SortStableFunc(events, func(a, b *apiv1.AuditEvent) int { return int(b.GetTimeMs() - a.GetTimeMs()) })
 		for _, e := range events {
-			row := listRow{Cells: []string{time.UnixMilli(e.GetTimeMs()).Local().Format(time.DateTime), e.GetAction(),
+			row := listRow{Cells: []string{localTime(e.GetTimeMs()), actionText(e.GetAction()),
 				e.GetActor(), e.GetTarget()}, Details: details(e)}
 			if strings.HasPrefix(e.GetAction(), "alert.") {
 				row.Class = "error"
@@ -463,13 +471,27 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 
 // change asks the node for the review of the operations and shows the review page (plans/19). After the
 // confirmation, the GUI signs and submits; a change that needs a second admin becomes a proposal.
-func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, note string, ops ...*raftv1.Operation) {
-	s.changeFor(w, r, back, "", title, note, ops...)
+// verb is the text of the button of the review (Apply, Remove, Cancel, …): each change names it (GUI review 0.54).
+func (s *Server) change(w http.ResponseWriter, r *http.Request, back, verb, title, note string, ops ...*raftv1.Operation) {
+	s.changeFor(w, r, back, "", verb, title, note, ops...)
 }
 
 // changeFor is change with the name of the object of the change (a device, a user): a critical change without a
 // second approver and a step-up needs it typed (question 581).
-func (s *Server) changeFor(w http.ResponseWriter, r *http.Request, back, object, title, note string, ops ...*raftv1.Operation) {
+func (s *Server) changeFor(w http.ResponseWriter, r *http.Request, back, object, verb, title, note string,
+	ops ...*raftv1.Operation) {
+	s.changeDetail(w, r, back, object, verb, title, note, nil, ops...)
+}
+
+// changeWith is change with a detail of the review: a long value (the recipients of the backups) in the body, not in
+// the title (GUI review 0.54, R4 M5).
+func (s *Server) changeWith(w http.ResponseWriter, r *http.Request, back, verb, title, note string, dt *detail,
+	ops ...*raftv1.Operation) {
+	s.changeDetail(w, r, back, "", verb, title, note, dt, ops...)
+}
+
+func (s *Server) changeDetail(w http.ResponseWriter, r *http.Request, back, object, verb, title, note string, dt *detail,
+	ops ...*raftv1.Operation) {
 	var effects *apiv1.Effects
 	var p Pending
 	var who *apiv1.WhoAmIResponse
@@ -487,7 +509,8 @@ func (s *Server) changeFor(w http.ResponseWriter, r *http.Request, back, object,
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
-	id := s.addReview(r, s.changeReview(&review{title: title, note: note, back: back, effects: effects, object: object}, title,
+	id := s.addReview(r, s.changeReview(&review{title: title, verb: verb, note: note, detail: dt, back: back, effects: effects,
+		object: object}, title,
 		p, who))
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }
@@ -584,7 +607,7 @@ func (s *Server) device(r *http.Request, id string) (*apiv1.Device, []*apiv1.Gro
 			return d, groups, nil
 		}
 	}
-	return nil, nil, errors.New("no device " + id)
+	return nil, nil, fmt.Errorf("no device has the ID %q; nothing changed (it was removed, or the list is old: load the page again)", id)
 }
 
 // deviceAction: approve, reject, revoke, rename a device; groups and strict outbound of a server node (plan 26).
@@ -605,7 +628,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 	switch action {
 	case "approve":
 		if d.GetRestrictedUntilMs() > 0 { // auto-restricted (release 0.17): the approval promotes it
-			s.changeFor(w, r, back, name, "Promote device "+name, "The device gets the groups of its owner or profile.",
+			s.changeFor(w, r, back, name, "Promote", "Promote device "+name, "The device gets the groups of its owner or profile.",
 				admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
 			return
 		}
@@ -634,7 +657,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			op.AttestationHash, op.VerificationCode = att.GetHash(), statemodel.NormalCode(code)
 			note = att.GetTitle() + ": " + att.GetText()
 		}
-		s.changeFor(w, r, back, name, "Approve device "+name, note, admin.Op(op))
+		s.changeFor(w, r, back, name, "Approve", "Approve device "+name, note, admin.Op(op))
 	case "confirm-idle": // release 0.28 (plan 35): a service device
 		if !strings.HasPrefix(d.GetOwner(), "profile:") {
 			fail(w, r, back, name+" is a user device: a login of its owner on the device confirms it.")
@@ -642,7 +665,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		}
 		s.confirmIdle(w, r, d)
 	case "confirm-oidc": // S-16
-		s.changeFor(w, r, back, name, "Confirm the OIDC device "+name, "The roles of its user count on this device. Confirm only "+
+		s.changeFor(w, r, back, name, "Confirm", "Confirm the OIDC device "+name, "The roles of its user count on this device. Confirm only "+
 			"a device that its user enrolled (ask the user; compare the time of the enrollment).",
 			admin.Op(&raftv1.ConfirmOidcDevice{DeviceId: id}))
 	case "reject":
@@ -650,14 +673,14 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, name+" does not wait for an approval (to remove it: revoke).")
 			return
 		}
-		s.changeFor(w, r, back, name, "Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
+		s.changeFor(w, r, back, name, "Reject", "Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
 	case "revoke":
 		if state == apiv1.DeviceState_DEVICE_STATE_REVOKED {
 			fail(w, r, back, name+" is revoked already.")
 			return
 		}
-		s.changeFor(w, r, back, name, "Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
+		s.changeFor(w, r, back, name, "Revoke", "Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
 	case "revoke-local": // plan 55 §6: device revoke -local, not a change set; the name typed again
 		if state == apiv1.DeviceState_DEVICE_STATE_REVOKED {
@@ -684,7 +707,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, "Rename: a new name is necessary; nothing changed.")
 			return
 		}
-		s.changeFor(w, r, back, name, "Rename device "+name+" to "+v, "", admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v}))
+		s.changeFor(w, r, back, name, "Rename", "Rename device "+name+" to "+v, "", admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v}))
 	case "suspend", "activate":
 		to := map[string]string{"suspend": "suspended", "activate": "active"}[action]
 		if (action == "suspend") != (state == apiv1.DeviceState_DEVICE_STATE_ACTIVE) ||
@@ -696,10 +719,10 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		if action == "activate" {
 			note = "The device gets a certificate again at its next renewal."
 		}
-		s.changeFor(w, r, back, name, strings.ToUpper(action[:1])+action[1:]+" device "+name, note,
+		s.changeFor(w, r, back, name, strings.ToUpper(action[:1])+action[1:], strings.ToUpper(action[:1])+action[1:]+" device "+name, note,
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: to}))
 	case "groups":
-		var ids []string
+		var ids, names []string
 		for _, g := range listInput(r.PostFormValue("groups")) {
 			gid := ""
 			for _, x := range groups {
@@ -711,22 +734,24 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 				fail(w, r, back, "No group "+g+"; nothing changed.")
 				return
 			}
-			ids = append(ids, gid)
+			ids, names = append(ids, gid), append(names, g)
 		}
 		if !d.GetServerNode() {
-			s.changeFor(w, r, back, name, "Groups of the device "+name, "The complete list of the groups of the device itself; the "+
-				"groups of its owner or profile come too.", admin.Op(&raftv1.SetDeviceGroups{DeviceId: id, GroupIds: ids}))
+			s.changeFor(w, r, back, name, "Apply", "Groups of the device "+name, beforeAfter(d.GetDeviceGroups(), names)+
+				" The complete list of the groups of the device itself; the groups of its owner or profile come too.",
+				admin.Op(&raftv1.SetDeviceGroups{DeviceId: id, GroupIds: ids}))
 			return
 		}
+		own := slices.DeleteFunc(slices.Clone(d.GetGroups()), func(g string) bool { return strings.HasPrefix(g, "mg:") })
 		op := &raftv1.SetNodeGroups{NodeId: id, GroupIds: ids}
-		s.changeFor(w, r, back, name, "Groups of the server node "+name, "", admin.Op(op))
+		s.changeFor(w, r, back, name, "Apply", "Groups of the server node "+name, beforeAfter(own, names), admin.Op(op))
 	case "outbound":
 		v := r.PostFormValue("strict")
 		if v != "on" && v != "off" {
 			fail(w, r, back, "Strict outbound: on or off; nothing changed.")
 			return
 		}
-		s.changeFor(w, r, back, name, "Strict outbound of the server node "+name+": "+v, "",
+		s.changeFor(w, r, back, name, turn(v == "on"), "Strict outbound of the server node "+name+": "+v, "",
 			admin.Op(&raftv1.SetNodeStrictOutbound{NodeId: id, Strict: v == "on"}))
 	default:
 		http.NotFound(w, r)
@@ -753,26 +778,26 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, u.GetLogin()+" is disabled already.")
 			return
 		}
-		s.changeFor(w, r, back, u.GetLogin(), "Disable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "disabled"}))
+		s.changeFor(w, r, back, u.GetLogin(), "Disable", "Disable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "disabled"}))
 	case "enable":
 		if u.GetState() == "active" {
 			fail(w, r, back, u.GetLogin()+" is active already.")
 			return
 		}
-		s.changeFor(w, r, back, u.GetLogin(), "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
+		s.changeFor(w, r, back, u.GetLogin(), "Enable", "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
 	case "remove": // question 176: a tombstone; the login is free again
-		s.changeFor(w, r, back, u.GetLogin(), "Remove user "+u.GetLogin(), "The devices and the open tokens of the user are revoked, and "+
+		s.changeFor(w, r, back, u.GetLogin(), "Remove", "Remove user "+u.GetLogin(), "The devices and the open tokens of the user are revoked, and "+
 			"the credentials deleted; this can not be rolled back. The login is free for a new user. A policy that "+
 			"names user:"+u.GetLogin()+" must change first.", admin.Op(&raftv1.RemoveUser{UserId: u.GetId()}))
 	case "idp":
 		s.userIdp(w, r, u)
 	case "remove-credentials": // release 0.36 (plan 32 §2.11): a user of an IdP
-		s.changeFor(w, r, back, u.GetLogin(), "Remove the password and TOTP of "+u.GetLogin(), "The password, the TOTP secret and the "+
+		s.changeFor(w, r, back, u.GetLogin(), "Remove", "Remove the password and TOTP of "+u.GetLogin(), "The password, the TOTP secret and the "+
 			"recovery codes of Magrathea go; the user logs in with the IdP. The passkeys stay. This can not be "+
 			"rolled back.", admin.Op(&raftv1.RemoveLocalCredentials{UserId: u.GetId()}))
 	case "roles":
 		roles := formRoles(r)
-		s.changeFor(w, r, back, u.GetLogin(), "Roles of "+u.GetLogin()+": "+dash(strings.Join(roles, ", ")),
+		s.changeFor(w, r, back, u.GetLogin(), "Apply", "Roles of "+u.GetLogin()+": "+dash(strings.Join(roles, ", ")),
 			"Without a role, the user has only the own devices.", admin.Op(&raftv1.SetUserRoles{UserId: u.GetId(), Roles: roles}))
 	default:
 		http.NotFound(w, r)
@@ -806,7 +831,8 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	g := groups[i]
 	op := &raftv1.SetGroupMembers{GroupId: g.GetId()}
-	for _, login := range listInput(r.PostFormValue("users")) {
+	logins := listInput(r.PostFormValue("users"))
+	for _, login := range logins {
 		j := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == login })
 		if j < 0 {
 			fail(w, r, back, "No user "+login+"; nothing changed.")
@@ -822,7 +848,20 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.changeFor(w, r, back, g.GetName(), "Users of the group "+g.GetName(), "", admin.Op(op))
+	s.changeFor(w, r, back, g.GetName(), "Apply", "Users of the group "+g.GetName(), beforeAfter(g.GetUsers(), logins),
+		admin.Op(op))
+}
+
+// beforeAfter is the note of a review that replaces a list (groups, users): the names before and after the change
+// (GUI review 0.54, R2 B2).
+func beforeAfter(before, after []string) string {
+	list := func(l []string) string {
+		if len(l) == 0 {
+			return "none"
+		}
+		return strings.Join(slices.Sorted(slices.Values(l)), ", ")
+	}
+	return "Before: " + list(before) + ". After: " + list(after) + "."
 }
 
 func dash(s string) string {
@@ -845,6 +884,23 @@ func cmpNotAfter(a, b int64) int {
 		return -1
 	}
 	return 1
+}
+
+// limitLayer is an effective limit with the layer that sets it: "7 days (profile)", "off".
+func limitLayer(ms int64, layer string) string {
+	if layer == "" {
+		return admin.LimitText(ms)
+	}
+	return admin.LimitText(ms) + " (" + layer + ")"
+}
+
+// actionText is an audit action in words: "alert.login_failed" is "Alert: login failed", "device.enroll" is
+// "device enroll". The details keep the action as it is.
+func actionText(a string) string {
+	if rest, ok := strings.CutPrefix(a, "alert."); ok {
+		return "Alert: " + words(strings.ReplaceAll(rest, ".", " "))
+	}
+	return words(strings.ReplaceAll(a, ".", " "))
 }
 
 // details are all fields of a message, for the details of a row.
@@ -885,7 +941,7 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.change(w, r, back, "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
+	s.change(w, r, back, "Add", "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
 		admin.Op(admin.NewUser(id, login, r.PostFormValue("name"), formRoles(r))))
 }
 
@@ -902,8 +958,9 @@ func (s *Server) groupCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.changeFor(w, r, back, name, "Add the group "+name, "Then give it to users (here), devices (Devices) or profiles, and use "+
-		"group:"+name+" in the policy.", admin.Op(&raftv1.CreateGroup{Id: id, Name: name,
+	s.changeFor(w, r, back, name, "Add", "Add the group "+name, "Next: give the group to users (\"Set the users\" on the page "+
+		"Groups), to devices (the page Devices) or to profiles (the page Profiles and tokens). The policy uses it as group:"+
+		name+".", admin.Op(&raftv1.CreateGroup{Id: id, Name: name,
 		Description: strings.TrimSpace(r.PostFormValue("description"))}))
 }
 
@@ -916,6 +973,6 @@ func (s *Server) auditRetention(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "The retention is at least 30 days; nothing changed.")
 		return
 	}
-	s.change(w, r, back, fmt.Sprintf("Keep the audit events for %d days", days), "",
+	s.change(w, r, back, "Apply", fmt.Sprintf("Keep the audit events for %d days", days), "",
 		admin.Op(&raftv1.SetAuditRetention{RetentionMs: int64(days) * 24 * time.Hour.Milliseconds()}))
 }

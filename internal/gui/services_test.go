@@ -45,7 +45,7 @@ func TestServicesPage(t *testing.T) {
 	body := e.req("GET", "/services", nil, nil).Body.String()
 	for _, want := range []string{`href="/services"`, "device_services", "offer of the profile", "servers",
 		"groups db, at most 5 services, approval none, zone names web*", "offer of the group",
-		"lifetime 8h0m0s, own (the other devices of the same user)", "gitlab", "service (admin)",
+		"lifetime 8 h, own (the other devices of the same user)", "gitlab", "service (admin)",
 		"ports 22, 443; groups db; zone names git", "preview", "service (device)", "pending (waits for an approver)",
 		"gitlab.laptop", "10.87.0.40 on laptop", "identity of gitlab", "waits for the key of the host",
 		"/services/gate", "/services/dsv_gitlab/remove", "/services/dsv_preview/approve", "/services/offers",

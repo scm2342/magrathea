@@ -241,12 +241,12 @@ func (s *Server) idpPut(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "Identity provider: "+errText(err))
 		return
 	}
-	note := "The linked accounts of the IdP can log in as their users (critical). Register the redirect URI " +
+	note := "The linked accounts of the IdP can log in as their users. Register the redirect URI " +
 		admin.LoopbackRedirect + " (any port) for the client browser at the IdP."
 	if op.GetInsecureHttp() {
 		note += " Plain HTTP: an attacker on the path can log in as each linked user; only for tests."
 	}
-	s.change(w, r, back, "The identity provider "+op.GetName()+" ("+op.GetIssuer()+")", note, admin.Op(op))
+	s.change(w, r, back, "Apply", "The identity provider "+op.GetName()+" ("+op.GetIssuer()+")", note, admin.Op(op))
 }
 
 func (s *Server) idpRemove(w http.ResponseWriter, r *http.Request) {
@@ -258,7 +258,7 @@ func (s *Server) idpRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, i := range list {
 		if i.GetId() == r.PathValue("id") {
-			s.changeFor(w, r, back, i.GetName(), "Remove the identity provider "+i.GetName(), "Only an IdP without users can go.",
+			s.changeFor(w, r, back, i.GetName(), "Remove", "Remove the identity provider "+i.GetName(), "Only an IdP without users can go.",
 				admin.RemoveIdpOp(i.GetId()))
 			return
 		}
@@ -282,12 +282,14 @@ func (s *Server) userIdp(w http.ResponseWriter, r *http.Request, u *apiv1.User) 
 		fail(w, r, back, errText(err))
 		return
 	}
-	title := "No IdP account for " + u.GetLogin()
+	verb, title := "Unlink", "No IdP account for "+u.GetLogin()
+	note := "The account of the IdP can no longer log in as the user. The user logs in only with the credentials of " +
+		"Magrathea (a password and TOTP, or a passkey)."
 	if idp != "" {
-		title = fmt.Sprintf("The account %q of the IdP %s for %s", key, idp, u.GetLogin())
+		verb, title = "Link", fmt.Sprintf("The account %q of the IdP %s for %s", key, idp, u.GetLogin())
+		note = "The account of the IdP can log in as the user, with the roles of the user."
 	}
-	s.change(w, r, back, title, "The account of the IdP can log in as the user, with the roles of the user (critical).",
-		admin.Op(op))
+	s.change(w, r, back, verb, title, note, admin.Op(op))
 }
 
 // identityRulesSet sets the identity rules (as admin idp rules set; critical). The node type-checks them.
@@ -296,15 +298,15 @@ func (s *Server) identityRulesSet(w http.ResponseWriter, r *http.Request) {
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	s.change(w, r, "/advanced", "The identity rules", "The rules act at each login and on future users too: who is "+
-		"denied, the groups, and the mode and the profile of a new device (critical).",
+	s.change(w, r, "/advanced", "Apply", "The identity rules", "The rules act at each login and on future users too: who is "+
+		"denied, the groups, and the mode and the profile of a new device.",
 		admin.Op(&raftv1.SetIdentityRules{Text: text}))
 }
 
 // oidcRoleDeviceSet sets oidc.role_device (as admin idp role-device; critical; S-16, release 0.24).
 func (s *Server) oidcRoleDeviceSet(w http.ResponseWriter, r *http.Request) {
 	mode := r.PostFormValue("mode")
-	s.change(w, r, "/advanced", "A new OIDC device of a user with a role: "+mode, "role-waits: the roles of the user "+
+	s.change(w, r, "/advanced", "Apply", "A new OIDC device of a user with a role: "+mode, "role-waits: the roles of the user "+
 		"wait on the new device for an approver; device-waits: the device waits; none: no limit (critical; one "+
 		"compromised server node can then use the roles of an owner).", admin.Op(&raftv1.SetOidcRoleDevice{Mode: mode}))
 }
@@ -312,9 +314,9 @@ func (s *Server) oidcRoleDeviceSet(w http.ResponseWriter, r *http.Request) {
 // oidcLocalCredentialsSet sets oidc.local_credentials (as admin idp local-credentials; release 0.36, plan 32 §2.11).
 func (s *Server) oidcLocalCredentialsSet(w http.ResponseWriter, r *http.Request) {
 	mode := r.PostFormValue("mode")
-	s.change(w, r, "/advanced", "A password and TOTP of Magrathea for the users of an IdP: "+mode, "refused: the users "+
+	s.change(w, r, "/advanced", "Apply", "A password and TOTP of Magrathea for the users of an IdP: "+mode, "refused: the users "+
 		"of an IdP log in only with the IdP (its MFA, its offboarding); their passkeys stay for the step-up. "+
-		"permitted: also with a password and TOTP of Magrathea, past the IdP (high).",
+		"permitted: also with a password and TOTP of Magrathea, past the IdP.",
 		admin.Op(&raftv1.SetOidcLocalCredentials{Mode: mode}))
 }
 
@@ -355,7 +357,7 @@ func (s *Server) ruleMembership(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	verb := map[bool]string{true: "Approve", false: "Reject"}[approve]
-	s.change(w, r, "/advanced", verb+" the membership of a rule with approve", "The user gets the group (or not) as the "+
+	s.change(w, r, "/advanced", verb, verb+" the membership of a rule with approve", "The user gets the group (or not) as the "+
 		"identity rules propose it; a rejection stays while the rule gives the group.",
 		admin.Op(&raftv1.DecideRuleMembership{UserId: r.PathValue("user"), GroupId: r.PathValue("group"), Approve: approve}))
 }
@@ -380,7 +382,7 @@ func (s *Server) idpAdopt(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "Adopt: the IdP, the name and the value are necessary; nothing changed.")
 		return
 	}
-	s.change(w, r, back, "Adopt the value "+value+" as the group "+name, "The users of the IdP with the value become "+
+	s.change(w, r, back, "Adopt", "Adopt the value "+value+" as the group "+name, "The users of the IdP with the value become "+
 		"members at once; a new group has no policy rule, so it gives no access alone.",
 		admin.Op(&raftv1.CreateGroup{Id: gid, Name: name}), admin.Op(&raftv1.SetGroupIdp{GroupId: gid, IdpId: idp, IdpValue: value}))
 }
@@ -391,12 +393,14 @@ func (s *Server) groupIdp(w http.ResponseWriter, r *http.Request) {
 	idp, value := strings.TrimSpace(r.PostFormValue("idp")), strings.TrimSpace(r.PostFormValue("value"))
 	var groups []*apiv1.Group
 	var op *raftv1.SetGroupIdp
+	var group *apiv1.Group
 	err := s.do(r, func(ctx context.Context) (err error) {
 		if groups, err = s.b.Groups(ctx); err != nil {
 			return err
 		}
 		for _, g := range groups {
 			if g.GetId() == r.PathValue("id") {
+				group = g
 				if op, err = s.b.GroupIdpOp(ctx, g.GetName(), idp, value); err == nil {
 					op.Approve = r.PostFormValue("approve") == "on"
 				}
@@ -409,7 +413,23 @@ func (s *Server) groupIdp(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	s.change(w, r, back, "The IdP value of the group", "An IdP-managed group gets its users from the IdP (high).", admin.Op(op))
+	now := idpValueText(idp, value, op.GetApprove())
+	s.change(w, r, back, "Apply", "The IdP value of the group "+group.GetName()+": "+now, "Before: "+
+		idpValueText(group.GetIdp(), group.GetIdpValue(), group.GetIdpApprove())+". After: "+now+
+		". An IdP-managed group gets its users from the IdP.", admin.Op(op))
+}
+
+// idpValueText is the IdP value of a group for a review: "none" (a group of Magrathea), or "corp value admins" with
+// "each membership a proposal" for approve.
+func idpValueText(idp, value string, approve bool) string {
+	if idp == "" {
+		return "none"
+	}
+	out := idp + " value " + value
+	if approve {
+		out += ", each membership a proposal"
+	}
+	return out
 }
 
 // edgeAttach attaches the network to an edge (as admin edge attach; high).
@@ -424,13 +444,13 @@ func (s *Server) edgeAttach(w http.ResponseWriter, r *http.Request) {
 		}
 		op.Spki = b
 	}
-	s.change(w, r, "/advanced", "Attach the network to the edge "+op.GetPublicUrl(), "The credential nodes publish the "+
-		"public bundle to the edge and poll it; the OIDC redirect and SCIM can then go through it (high).", admin.Op(op))
+	s.change(w, r, "/advanced", "Attach", "Attach the network to the edge "+op.GetPublicUrl(), "The credential nodes publish the "+
+		"public bundle to the edge and poll it; the OIDC redirect and SCIM can then go through it.", admin.Op(op))
 }
 
 func (s *Server) edgeDetach(w http.ResponseWriter, r *http.Request) {
 	u := r.PostFormValue("url")
-	s.change(w, r, "/advanced", "Detach the network from the edge "+u, "", admin.Op(&raftv1.SetEdgeAttachment{PublicUrl: u, Remove: true}))
+	s.change(w, r, "/advanced", "Detach", "Detach the network from the edge "+u, "", admin.Op(&raftv1.SetEdgeAttachment{PublicUrl: u, Remove: true}))
 }
 
 // accessSet turns the access requests on or off (as admin access on|off).
@@ -441,8 +461,8 @@ func (s *Server) accessSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := map[bool]string{true: "Accept access requests", false: "Accept no access requests"}[on]
-	s.change(w, r, "/devices", title, "On: devices without a credential can ask for access; an approver decides "+
-		"(high). Off deletes the open requests.", admin.Op(&raftv1.SetRequestAccess{On: on}))
+	s.change(w, r, "/devices", turn(on), title, "On: devices without a credential can ask for access; an approver decides. "+
+		"Off deletes the open requests.", admin.Op(&raftv1.SetRequestAccess{On: on}))
 }
 
 // accessDecide approves or denies an access request (as admin access approve|deny).
@@ -479,11 +499,11 @@ func (s *Server) accessDecide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if verb == "deny" {
-		s.change(w, r, back, "Deny the access request", "", admin.Op(op))
+		s.change(w, r, back, "Deny", "Deny the access request", "", admin.Op(op))
 		return
 	}
-	s.change(w, r, back, "Approve the access request", "The device gets the lowest free address and its certificates "+
-		"at its next poll (high). Compare the verification code with the person first.", admin.Op(op))
+	s.change(w, r, back, "Approve", "Approve the access request", "The device gets the lowest free address and its certificates "+
+		"at its next poll. Compare the verification code with the person first.", admin.Op(op))
 }
 
 // scimToken makes a new SCIM token of an IdP (as admin idp scim-token; critical): the review shows the token one time;
@@ -495,13 +515,13 @@ func (s *Server) scimToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := sha256.Sum256([]byte(token))
-	s.change(w, r, "/advanced", "A new SCIM token", "Copy the token now; it is shown only here, and it is valid when "+
-		"this change applies (a new token replaces the old one): "+token+" — the SCIM URL is <the edge>/scim/v2 (critical).",
+	s.change(w, r, "/advanced", "Create", "A new SCIM token", "Copy the token now; it is shown only here, and it is valid when "+
+		"this change applies (a new token replaces the old one): "+token+" — the SCIM URL is <the edge>/scim/v2.",
 		admin.Op(&raftv1.SetScimToken{IdpId: r.PathValue("id"), TokenHash: sum[:]}))
 }
 
 func (s *Server) scimTokenRemove(w http.ResponseWriter, r *http.Request) {
-	s.change(w, r, "/advanced", "Remove the SCIM token", "SCIM stops for this IdP (critical).",
+	s.change(w, r, "/advanced", "Remove", "Remove the SCIM token", "SCIM stops for this IdP.",
 		admin.Op(&raftv1.SetScimToken{IdpId: r.PathValue("id"), Remove: true}))
 }
 
@@ -513,8 +533,9 @@ func (s *Server) scimHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := map[bool]string{true: "Apply the held SCIM deactivations", false: "Drop the held SCIM deactivations"}[approve]
-	s.change(w, r, "/advanced", title, "The mass brake held these deactivations of SCIM: apply them, or keep the users "+
-		"active when the IdP was wrong (high).", admin.Op(&raftv1.DecideScimHold{IdpId: r.PathValue("id"), Approve: approve}))
+	verb := map[bool]string{true: "Apply", false: "Drop"}[approve]
+	s.change(w, r, "/advanced", verb, title, "The mass brake held these deactivations of SCIM: apply them, or keep the users "+
+		"active when the IdP was wrong.", admin.Op(&raftv1.DecideScimHold{IdpId: r.PathValue("id"), Approve: approve}))
 }
 
 // identityRulesTest tests the rules of the form with the claims of an ID token, on this device and without a change

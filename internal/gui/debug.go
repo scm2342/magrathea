@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -201,7 +202,7 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 	req := &localv1.SetDebugRequest{}
 	switch r.PostFormValue("action") {
 	case "on":
-		d, err := time.ParseDuration(r.PostFormValue("for"))
+		d, err := admin.ParseDuration(r.PostFormValue("for"))
 		if err != nil {
 			fail(w, r, "/device", "Debug mode: the duration "+r.PostFormValue("for"))
 			return
@@ -245,14 +246,48 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "/device", "Debug mode: "+errText(err))
 		return
 	}
-	redirect(w, r, "/device", "Debug mode: "+r.PostFormValue("action")+".")
+	redirect(w, r, "/device", debugNotice(req))
+}
+
+// noDevice is the error of a form with a device name that is not a device (GUI review 0.54, R1 M6).
+func noDevice(what, name string) string {
+	if name == "" {
+		return what + ": give the name of a device; nothing changed."
+	}
+	return what + ": no device has the name " + strconv.Quote(name) + "; nothing changed."
+}
+
+// debugNotice is the notice after a change of the debug mode of this device: a text for each action (GUI review
+// 0.54, R1 H2), not the name of the action of the form.
+func debugNotice(req *localv1.SetDebugRequest) string {
+	end := func(ms int64) string {
+		if ms <= 0 {
+			return "no end"
+		}
+		return "for " + duration(ms)
+	}
+	switch {
+	case req.GetOn():
+		return "Debug mode: on " + end(req.GetForMs()) + ", scopes " + strings.Join(req.GetScopes(), ", ") + "."
+	case req.GetMcpAlways() == "on":
+		return "Debug mode: MCP sessions are always permitted on this device."
+	case req.GetMcpAlways() == "off":
+		return "Debug mode: MCP sessions are no longer always permitted on this device."
+	case req.GetService() == "on":
+		return "Debug mode: the consent for the sessions of an admin is given (" + end(req.GetForMs()) + ", scopes " +
+			strings.Join(req.GetScopes(), ", ") + ")."
+	case req.GetService() == "off":
+		return "Debug mode: the consent for the sessions of an admin ended."
+	}
+	return "Debug mode: off."
 }
 
 // debugView is the page "Debug".
 type debugView struct {
 	Sessions  []debugSessionRow
-	Debugger  bool // the role debugger: the queries
-	Admin     bool // owner or admin: the settings
+	Debugger  bool   // the role debugger: the queries
+	Admin     bool   // owner or admin: the settings
+	Allowed   string // the debug sessions of the network: on, off, not known
 	Answer    *debugAnswer
 	AnswerErr string
 }
@@ -284,6 +319,9 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := &debugView{Debugger: hasAny(roles, "debugger"), Admin: hasAny(roles, "owner", "admin")}
+	if v.Admin {
+		v.Allowed = s.debugAllowedText(r)
+	}
 	if r.Method == http.MethodPost && v.Debugger {
 		v.Answer, v.AnswerErr = s.debugQuery(r)
 	}
@@ -350,7 +388,11 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, "Debug sessions in the network: choose on or off; nothing changed.")
 			return
 		}
-		s.change(w, r, back, "Debug sessions in the network: "+onOff(on), "Off ends all open debug sessions.",
+		note := "Admins and users can start debug sessions in the limits of the profiles and of the debug grants."
+		if !on {
+			note = "Off ends all open debug sessions."
+		}
+		s.change(w, r, back, turn(on), "Debug sessions in the network: "+onOff(on), note,
 			admin.Op(&raftv1.SetDebugAllowed{Allowed: on}))
 	case "session":
 		name, on := strings.TrimSpace(r.PostFormValue("device")), r.PostFormValue("on") == "on"
@@ -361,14 +403,14 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		i := slices.IndexFunc(hosts, func(h *apiv1.Device) bool { return h.GetName() == name && !h.GetServerNode() })
 		if i < 0 {
-			fail(w, r, back, "Debug session: no device "+name)
+			fail(w, r, back, noDevice("Debug session", name))
 			return
 		}
 		o := &raftv1.SetDebugSession{DeviceId: hosts[i].GetId()}
 		if on {
 			o.UntilMs = math.MaxInt64 // plan 65 §5: "no end", under a debug grant that permits it
 			if f := r.PostFormValue("for"); f != "no-end" {
-				d, err := time.ParseDuration(f)
+				d, err := admin.ParseDuration(f)
 				if err != nil {
 					fail(w, r, back, "Debug session: the duration "+f)
 					return
@@ -382,7 +424,7 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		s.change(w, r, back, "The debug session of "+name+": "+onOff(on),
+		s.change(w, r, back, turn(on), "The debug session of "+name+": "+onOff(on),
 			"Only for a device of a profile that permits it (debug permitted), or a device of a user in the limits of "+
 				"the debug grant that it accepted.", admin.Op(o))
 	default:

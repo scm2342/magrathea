@@ -50,14 +50,18 @@ func (s *Server) pathSettings(w http.ResponseWriter, r *http.Request) {
 	on := r.PostFormValue("on") == "on"
 	var history time.Duration
 	if h := strings.TrimSpace(r.PostFormValue("history")); h != "" && h != "0" {
-		d, err := time.ParseDuration(h)
+		d, err := admin.ParseDuration(h)
 		if err != nil {
-			fail(w, r, "/topology", "The history: "+h+" (for example 24h; at most 168h)")
+			fail(w, r, "/topology", "The history: "+h+" (for example 24h or 2d; at most 7 days)")
 			return
 		}
 		history = d
 	}
-	s.change(w, r, "/topology", "The live paths: the reports of the devices "+onOff(on)+", history "+history.String(),
+	hist := "no history"
+	if history > 0 {
+		hist = "history " + admin.DurationText(history)
+	}
+	s.change(w, r, "/topology", "Apply", "The live paths: the reports of the devices "+onOff(on)+", "+hist,
 		"On: each device reports the paths of its tunnels (who talks to whom; not verified). Off deletes the reports.",
 		admin.Op(&raftv1.SetPathReports{On: on, HistoryMs: history.Milliseconds()}))
 }
@@ -141,7 +145,7 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 		}
 		return "?" + l.Encode() + "#live"
 	}))
-	v.Reports, v.History = paths.GetReports(), (time.Duration(paths.GetHistoryMs()) * time.Millisecond).String()
+	v.Reports, v.History = paths.GetReports(), admin.DurationInput(time.Duration(paths.GetHistoryMs())*time.Millisecond)
 	v.Admin = hasAny(d.Who.GetRoles(), "owner", "admin")
 	// The live paths: the server nodes read their tunnels each minute (GUI-05), so the page comes again each minute.
 	d.Refresh = refreshSlow

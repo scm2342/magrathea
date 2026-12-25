@@ -354,7 +354,9 @@ The start page is the **Dashboard** for a user with a session and the role `owne
 else **This device**.
 
 The dashboard shows the counts of the proposals that wait for you, the waiting devices, the server nodes, and the
-certificates that end in the next 24 hours. The table "Pending work" links to the page of each item. A change of a
+certificates that end in the next 24 hours. The tile of the waiting devices opens the device list with the state
+filter "waiting". The table "Pending work" links to the page of each item; "Review" of a proposal opens its review on
+the page Changes. A change of a
 backup target or of the backup recipients that waits, and a lowering of the approval requirements that waits, are
 pending work too. The dashboard also shows the server nodes with their warnings, and the counts of devices and users.
 It updates every 15 seconds. It has no actions.
@@ -381,15 +383,18 @@ It updates every 15 seconds. It has no actions.
 - **The review page** of each change. On the left: the risk class, the effects, the warnings, and for a proposal
   its operations. On the right: the panel "Your decision" with the notes, the step-up (when the change needs one),
   and two buttons:
-  - the action (for example "Approve", "Revoke" or "Remove", else "Apply"), red for a removal, a revocation or a
-    rejection;
-  - "Cancel".
+  - the action (for example "Approve", "Revoke", "Remove", "Cancel", "Turn on" or "Apply"). When your change needs
+    a second approver, the button is "Propose": the change waits in Changes for the approval. The button is red for
+    a removal, a revocation, a rejection, and for each change of risk high or critical;
+  - "Back": the review closes, and nothing changes.
 
   A change of risk critical that no second approver and no step-up on the review confirm needs a typed name: the
   name of its object (for example the device), or the name of the network for a setting of the network.
 
   On a narrow screen, the panel is below the effects. The operations show each field. A time shows as a date, a
-  duration in full ("30m", "1h30m", "2d"), and keys and pins in base64.
+  duration in full ("30m", "1h30m", "2d"), and keys and pins in base64. The other texts of the pages show a duration
+  as "40 s", "12 min", "27 h" or "2 days 3 h". A duration field accepts a duration such as "90m" or "24h", days
+  ("1d", "30d", "1d12h"), and the text form ("2 days 3 h").
 - **Account**: register and remove passkeys ([Your account](user/account.md#passkeys)), and log out on this device.
 - **Documents** (after a login): read and accept the documents of the network, or withdraw an acceptance
   ([Documents](user/documents.md)). An admin also sees the documents of the network and who accepted them
@@ -419,8 +424,8 @@ than 25 rows, the page gets the actions of a row when you open its "Actions". Af
 or after a refused form), the list comes back with the same filter and page. Each page does the same as the CLI
 command in brackets; the linked page explains the function.
 
-- **Devices**: approve or reject a pending device with its verification code. Revoke, rename, suspend and activate
-  a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current
+- **Devices**: approve or reject a pending device with its verification code (a pending device has no "Revoke":
+  "Reject" removes it). Revoke, rename, suspend and activate a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current
   value). "Promote" an auto-restricted device. The page also has the access requests and "Confirm the OIDC device".
 - **Users** ([Users](admin/users.md)): "Add a user" (login, display name, roles; `magrathea admin user create`),
   disable, enable and remove. Under "Actions": "Set the roles" (`user roles`) and "Set the IdP account" (`user idp`).
@@ -430,19 +435,22 @@ command in brackets; the linked page explains the function.
 - **Policy**: "Edit" opens the policy in a text area, and "Review the change" shows the review. When the node
   refuses the text, the page shows the error with your text, so that you can correct it. "Without the canary phase"
   sends the change to all hosts at once (`magrathea admin policy set -now`).
-- **Certificates**: the earliest end first.
+- **Certificates**: the earliest end first. A certificate that ends in less than 24 hours is marked, with this
+  reason in the column "Remaining".
 - Devices and Certificates have a state filter. By default, they do not show the revoked devices ("Show all" shows
   them). The filter can also show only one state, or the devices that wait.
-- **Audit**: the events of a span (field "Span", for example 30d; default the last 24 hours), and the retention.
+- **Audit**: the events of a span (field "Span", for example 30d; default the last 24 hours), and the retention (the
+  current value and the form to change it). The column "Action" shows the action in words ("Alert: login failures");
+  the details show the name of the action (`alert.login_failures`), as the webhooks and the audit export use it.
 - **Changes**: the proposals.
   - "Review" shows the effects, the operations and the approvals of a proposal. "Approve" and "Reject" show the review
     page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".
   - A halted staged rollout has "Continue to all hosts".
-  - Your change sets in conflict have "Rebase": it proposes them again at the current revision
+  - Your change sets in conflict have "Propose again": it proposes them again at the current revision
     (`magrathea change rebase`).
-  - The newest 20 revisions show with the check of the hash chain, their operations and their undo operations. The
-    field "Number of revisions" shows more, at most 1000 (`magrathea change list -n`). "Roll back" shows the review
-    of the undo operations (`magrathea change rollback`).
+  - The newest 20 revisions show with the check of the hash chain ("The revisions link to each other"), their
+    operations and their undo operations. The field "Number of revisions" shows more, at most 1000 (`magrathea
+    change list -n`). "Roll back" shows the review of the undo operations (`magrathea change rollback`).
 - **DNS** ([Overlay DNS](admin/dns.md)): the admin records of the overlay zone. "Add a record" (A, AAAA or CNAME)
   and "Remove" (`magrathea admin dns record`).
 - **Routes** ([Routing](admin/routing.md#subnet-gateways)): the routes to site networks with their gateways. "Add a
@@ -460,7 +468,8 @@ command in brackets; the linked page explains the function.
   gate, "Set the gate"; for an offer, "Change" and "Remove the offer"; for a service, "Change" (a service of an
   admin), "Remove" and, while it waits, "Approve" (`magrathea admin service`).
 - **Topology** ([Policy](admin/policy.md#the-topology-and-the-path-between-two-hosts)): a drawing of the server
-  nodes, the groups, the gateways, the exit nodes, and the hosts of each group. It shows the path between two hosts
+  nodes, the groups, the gateways and the exit nodes (on a small screen, the drawing scrolls), the table of the server
+  nodes with their roles, and the hosts of each group. It shows the path between two hosts
   (`magrathea admin topology` and `admin path`). It also shows the live paths as a graph, with filters by host and
   group, and the switch of the reports of the devices (`admin paths` and `admin paths reports`).
 - **Profiles and tokens**: the profiles, and "Add a profile".
@@ -488,7 +497,7 @@ command in brackets; the linked page explains the function.
 - **Debug** (the read roles and the role `debugger`; [The debug mode](admin/debug.md)): the open debug sessions. A
   debugger can send a query of each scope and read its answer. For the scope state, the answer also has the
   configuration that the server node compiled for the device. An owner or admin also has the switch of the network
-  and the debug session of a service device.
+  (with its current value) and the debug session of a service device.
 - **Monitor** (roles `owner`, `admin`, `viewer` and `monitor`; [Monitoring](admin/monitoring.md)): the server
   nodes, their logs and their traces (`magrathea monitor top|logs|traces`).
 - **Advanced** (behind a warning). At the top: the warnings of the cluster and the list "Needs attention", with a
@@ -509,7 +518,9 @@ command in brackets; the linked page explains the function.
     value.
   - **Authentication**: the methods, the step-up of critical changes, and a step-up for each change set.
   - **Identity providers (OIDC)** ([Users](admin/users.md#identity-providers-oidc)): the IdPs, the SCIM token and
-    the mass brake of an IdP, the settings `oidc.role_device` and `oidc.local_credentials`, and the identity rules.
+    the mass brake of an IdP, the settings `oidc.role_device` ("A new OIDC device of a user with a role") and
+    `oidc.local_credentials` ("A password and TOTP for the users of an IdP"), and the identity rules. The test of
+    the rules is in the GUI of the `magrathea` binary only (it needs CEL); the app gives the CLI command.
   - **The edge** ([The edge](admin/edge.md)): attach and detach.
   - **Versions and the feature gate**.
   - **Device features** ([Server nodes](admin/server-nodes.md#device-features)): the quota, the grace period, hold,
@@ -518,13 +529,14 @@ command in brackets; the linked page explains the function.
     "Download a backup" needs an owner with a step-up. The automatic backups ([Backups](admin/backups.md)): the
     status, the targets, the policy, the cancel of a change that waits, and "Backup now".
   - **Approvals** ([Changes](admin/changes.md#approval-requirements)): the requirements of each risk class, a folded
-    form for each class with its current values, and the cancel of a lowering.
+    group "Change the requirements of a risk class" with a form for each class and its current values, and the cancel
+    of a lowering.
   - **Webhook** ([Webhooks](admin/webhooks.md)): the URL, the events and the secret.
   - **Idle devices** ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)): the idle limit and the
     confirmation limit of the user devices and of the service devices.
   - **New devices**: the mode `auto-restricted` and the pending expiry.
   - **Unmanaged devices** ([Unmanaged devices](admin/unmanaged-clients.md)): the gate, and add with the public key in
-    PEM. Under "Actions": renew, and issue after an approval. The result has `host.crt`, `ca.crt` and `nebula.yml`
+    PEM. Under "Actions": renew, and "Get the certificate" after an approval. The result has `host.crt`, `ca.crt` and `nebula.yml`
     to download.
 
 The GUI is only ease of use: the server nodes check each change, as from the CLI. Some changes need the signature

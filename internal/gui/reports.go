@@ -83,10 +83,10 @@ func (s *Server) reportsService(w http.ResponseWriter, r *http.Request) {
 	}
 	i := slices.IndexFunc(hosts, func(h *apiv1.Device) bool { return h.GetName() == name && !h.GetServerNode() })
 	if i < 0 {
-		fail(w, r, back, "The reports of a service device: no device "+name)
+		fail(w, r, back, noDevice("The reports of a service device", name))
 		return
 	}
-	s.change(w, r, back, "The reports of the service device "+name+": "+onOff(on),
+	s.change(w, r, back, turn(on), "The reports of the service device "+name+": "+onOff(on),
 		"The device sends the reports only after the local consent of its root (magrathea reports service on). "+
 			"Off: it sends none, and the server nodes delete its identified values.",
 		admin.Op(&raftv1.SetServiceReporting{DeviceId: hosts[i].GetId(), On: on}))

@@ -292,7 +292,7 @@ func IdpText(i *apiv1.Idp) string {
 			case v == 0:
 				return "off"
 			}
-			return (time.Duration(v) * time.Millisecond).String()
+			return DurationText(time.Duration(v) * time.Millisecond)
 		}
 		fmt.Fprintf(&b, "liveness:    refresh every %s, browser login every %s, auth max age %s, unreachable grace %s "+
 			"(resume %s), mass refusal %d%% (at least %d), logout effect %s, at most %d IdP groups\n",

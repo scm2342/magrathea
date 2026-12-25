@@ -104,10 +104,10 @@ func (s *Server) documentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /documents/{id}/withdraw", s.documentConsent(true))
 	mux.HandleFunc("POST /documents", s.documentPut)
 	mux.HandleFunc("POST /documents/{id}/required", s.documentRequired)
-	mux.HandleFunc("POST /documents/{id}/retire", s.documentOp("Retire the document", func(id string) *raftv1.Operation {
+	mux.HandleFunc("POST /documents/{id}/retire", s.documentOp("Retire", "Retire the document", func(id string) *raftv1.Operation {
 		return admin.Op(&raftv1.RetireDocument{DocumentId: id})
 	}))
-	mux.HandleFunc("POST /documents/{id}/enforce", s.documentOp("Enforce now", func(id string) *raftv1.Operation {
+	mux.HandleFunc("POST /documents/{id}/enforce", s.documentOp("Enforce now", "Enforce now", func(id string) *raftv1.Operation {
 		return admin.Op(&raftv1.EnforceDocument{DocumentId: id})
 	}))
 	mux.HandleFunc("GET /documents/{id}/export", s.documentExport)
@@ -126,7 +126,7 @@ func ownState(d *apiv1.WaitingDocument, now time.Time) string {
 	case d.GetDeadlineMs() > 0 && time.UnixMilli(d.GetDeadlineMs()).Before(now):
 		return "accept it now"
 	case d.GetDeadlineMs() > 0:
-		return "accept before " + time.UnixMilli(d.GetDeadlineMs()).Local().Format("2006-01-02 15:04")
+		return "accept before " + localTime(d.GetDeadlineMs())
 	}
 	return "not accepted (optional)"
 }
@@ -480,7 +480,7 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.change(w, r, back, "Publish a document", "A new title or text is a new version: each user accepts it again.",
+	s.change(w, r, back, "Publish", "Publish a document", "A new title or text is a new version: each user accepts it again.",
 		admin.Op(op))
 }
 
@@ -550,9 +550,9 @@ func grantLimits(r *http.Request) (debugLimits, error) {
 		to   *int64
 	}{{"max_session", &l.maxSession}, {"pause", &l.pause}} {
 		if v := strings.TrimSpace(r.PostFormValue(f.name)); v != "" {
-			d, err := time.ParseDuration(v)
+			d, err := admin.ParseDuration(v)
 			if err != nil || d <= 0 {
-				return l, fmt.Errorf("%s: a duration such as 2h or 90m", strings.ReplaceAll(f.name, "_", " "))
+				return l, fmt.Errorf("%s: a duration such as 2h, 90m or 1d", strings.ReplaceAll(f.name, "_", " "))
 			}
 			*f.to = d.Milliseconds()
 		}
@@ -625,12 +625,12 @@ func (s *Server) documentRequired(w http.ResponseWriter, r *http.Request) {
 	if on {
 		title = "Required"
 	}
-	s.change(w, r, "/documents", title, "", admin.Op(&raftv1.SetDocumentRequired{DocumentId: id, Required: on, GraceMs: grace}))
+	s.change(w, r, "/documents", "Apply", title, "", admin.Op(&raftv1.SetDocumentRequired{DocumentId: id, Required: on, GraceMs: grace}))
 }
 
-func (s *Server) documentOp(title string, op func(string) *raftv1.Operation) http.HandlerFunc {
+func (s *Server) documentOp(verb, title string, op func(string) *raftv1.Operation) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		s.change(w, r, "/documents", title, "", op(r.PathValue("id")))
+		s.change(w, r, "/documents", verb, title, "", op(r.PathValue("id")))
 	}
 }
 
@@ -681,7 +681,7 @@ func (s *Server) reviewConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roles := slices.Sorted(slices.Values(users[i].GetRoles()))
-	s.change(w, r, back, "Confirm the access of "+login+" ("+strings.Join(roles, ", ")+")",
+	s.change(w, r, back, "Confirm", "Confirm the access of "+login+" ("+strings.Join(roles, ", ")+")",
 		"For the current period of the access review; without it, the roles lapse after the period.",
 		admin.Op(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: hash, UserId: users[i].GetId(), Roles: roles}))
 }
@@ -718,6 +718,6 @@ func (s *Server) backupKeyAttest(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "Attest: the recipient and the code that age -d printed; nothing changed.")
 		return
 	}
-	s.change(w, r, back, "Attest the backup key "+recipient, "The code proves that the holder has the key.",
+	s.change(w, r, back, "Attest", "Attest the backup key "+recipient, "The code proves that the holder has the key.",
 		admin.Op(&raftv1.AttestBackupKey{Recipient: recipient, Code: code}))
 }

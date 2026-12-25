@@ -1,6 +1,7 @@
 package topology
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"strconv"
@@ -54,13 +55,26 @@ func TestLiveGraph(t *testing.T) {
 	}
 	svg := g.SVG(func(h string) string { return "/topology?focus=" + h })
 	for _, want := range []string{`class="path relay"`, `class="path direct stale unverified"`, `evil&#34;&lt;x&gt;`,
-		`laptop – nas: via n1 (server node n1; 1m0s ago)`} {
+		`laptop – nas: via n1 (server node n1; 1m ago)`} {
 		if !strings.Contains(svg, want) {
 			t.Errorf("SVG without %q:\n%s", want, svg)
 		}
 	}
 	if strings.Contains(svg, `"<x>`) {
 		t.Errorf("a name is not escaped:\n%s", svg)
+	}
+	// GUI review 0.54, group D: a group with a label (it has links), a name on each link; not much higher than the
+	// ring of hosts needs (R3 L9).
+	if !strings.Contains(svg, `role="group" aria-label="The live paths`) || strings.Contains(svg, `role="img"`) {
+		t.Error("the graph is not a group with a label")
+	}
+	if !strings.Contains(svg, `<a href="/topology?focus=n1" aria-label="server node n1">`) ||
+		!strings.Contains(svg, `<a href="/topology?focus=laptop" aria-label="laptop`) {
+		t.Errorf("a link without a name:\n%s", svg)
+	}
+	var w, h float64
+	if _, err := fmt.Sscanf(svg[strings.Index(svg, `viewBox="0 0 `)+len(`viewBox="0 0 `):], "%g %g", &w, &h); err != nil || h > w*0.8 {
+		t.Errorf("the graph is %gx%g (%v)", w, h, err)
 	}
 	// The same input gives the same drawing (the update each 5 s does not move the hosts).
 	if again := Live(livePaths(now), liveMap(), now).SVG(func(h string) string { return "/topology?focus=" + h }); again != svg {

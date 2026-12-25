@@ -24,6 +24,7 @@
 {{template "effects" .}}
 </article>
 {{if .Plan}}<section class="card" aria-labelledby="h-plan"><h2 id="h-plan">The plan of the document</h2><ul>{{range .Plan}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
+{{with .Detail}}<section class="card" aria-labelledby="h-detail"><h2 id="h-detail">{{.Title}}</h2><pre class="wrap">{{.Text}}</pre></section>{{end}}
 {{if .Ops}}<section class="card" aria-labelledby="h-ops"><h2 id="h-ops">Operations</h2>{{template "ops" .Ops}}</section>{{end}}
 </div>
 <aside class="decision" aria-labelledby="h-decision">
@@ -46,7 +47,7 @@
   <p>This critical change needs a step-up with a passkey (the setting of the network).</p>
   <p><button type="button"{{if .Danger}} class="danger"{{end}} data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Passkey, then {{lower .Verb}}</button></p>
   {{else}}
-  {{if .ForChange}}<p>This change needs your password and TOTP code (or a passkey) for this change set: a proposal of a program (MCP), or the setting of the network.</p>
+  {{if .ForChange}}<p>This change set needs your password and TOTP code, or a passkey. The reason: it is the proposal of a program (MCP), or the network requires a step-up for each change set.</p>
   {{else}}<p>This change needs a step-up: a login in the last 10 minutes.</p>{{end}}
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
@@ -58,7 +59,7 @@
   {{with .Typed}}<label>Type the name <strong>{{.}}</strong> to confirm this critical change (no second approver and no step-up confirm it) <input name="confirm" required autocomplete="off"></label>{{end}}
   <div class="buttons">
     {{if not (and inapp (or .PasskeyApprove (and .StepUp .PasskeyOnly)))}}<button type="submit" name="action" value="apply"{{if .Danger}} class="danger"{{end}}>{{.Verb}}</button>{{end}}
-    <button type="submit" name="action" value="cancel" formnovalidate class="secondary">Cancel</button>
+    <button type="submit" name="action" value="cancel" formnovalidate class="secondary">Back</button>
   </div>
 </form>
 </aside>

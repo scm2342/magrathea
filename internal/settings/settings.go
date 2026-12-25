@@ -192,7 +192,7 @@ var Catalogue = []Def{
 		Doc: "the UDP port of Nebula on this device; 0: random (the admin; a port forward needs a fixed one)"},
 	{Key: "log.level", Default: `"info"`, Rule: Simple, Choices: []string{"error", "warning", "info", "debug"}, Doc: "the log level of Nebula"},
 	{Key: "punchy", Default: `"on"`, Rule: Advanced, Choices: []string{"on", "off"}, Since: "op/74",
-		Doc: "off: Nebula does not punch holes for direct paths (release 0.28, ADR-0060; on: punch and respond)"},
+		Doc: "off: Nebula does not punch holes for direct paths (on: it punches and responds)"},
 	{Key: "relay.use", Default: `"on"`, Rule: Advanced, Choices: []string{"on", "off"},
 		Doc: "off: this device does not use the relays of the network, and others do not reach it through them"},
 	{Key: "routes.additional", Default: `[]`, Rule: Advanced, check: list(16, true, cidrItem),

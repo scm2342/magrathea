@@ -72,7 +72,7 @@ func TestKubernetesPage(t *testing.T) {
 	e := newEnv(t)
 	e.login()
 	e.f.session = true
-	body := e.req("GET", "/kubernetes", nil, nil).Body.String()
+	body := strings.ReplaceAll(e.req("GET", "/kubernetes", nil, nil).Body.String(), "<wbr>", "") // breakable (GUI review 0.54)
 	for _, want := range []string{"profile k8s-prod, 1 of 100 Services, 1 waiting, publish auto, keys memory",
 		"a signing key of the cluster is not pinned", "cluster: &#34;k8c_1&#34;", "tools:db:gitlab*", "tools/gitlab",
 		"10.87.0.17, gitlab.prod.home.internal", "stale: not connected for 24 hours", "the name wiki directly in the zone",

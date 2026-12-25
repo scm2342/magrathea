@@ -179,7 +179,7 @@ func (s *Server) configManaged(w http.ResponseWriter, r *http.Request) {
 	if len(names) > 0 {
 		title = "Managed scopes: " + strings.Join(names, ", ")
 	}
-	s.change(w, r, back, title, "In a managed object type, only a change set of a network document changes it; each "+
+	s.change(w, r, back, "Apply", title, "In a managed object type, only a change set of a network document changes it; each "+
 		"other change waits, and only break-glass applies it.", admin.Op(op))
 }
 
@@ -247,7 +247,7 @@ func (s *Server) proposerCreate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
-	rv := s.changeReview(&review{title: title, back: back, effects: effects,
+	rv := s.changeReview(&review{title: title, verb: "Create", back: back, effects: effects,
 		note: "The result shows the token one time: copy it into the secret store of the CI job."}, title, pending, who)
 	run := rv.run
 	rv.run = func(ctx context.Context) (result, error) {
@@ -271,7 +271,7 @@ func (s *Server) proposerRevoke(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, "/config", "Not a proposer: "+id)
 		return
 	}
-	s.change(w, r, "/config", "Revoke the proposer "+id, "Its open proposals end; the CI job can not propose again.",
+	s.change(w, r, "/config", "Revoke", "Revoke the proposer "+id, "Its open proposals end; the CI job can not propose again.",
 		admin.Op(&raftv1.RevokeProposer{ProposerId: id}))
 }
 
@@ -363,7 +363,7 @@ func (s *Server) configPlan(w http.ResponseWriter, r *http.Request) {
 		note += " Your older open proposals of documents end."
 	}
 	title := "Propose the network document (" + strings.Join(plan.GetTypes(), ", ") + ")"
-	rv := &review{title: title, back: "/changes", effects: plan.GetEffects(), plan: lines, warnings: plan.GetWarnings(),
+	rv := &review{title: title, verb: "Propose", back: "/changes", effects: plan.GetEffects(), plan: lines, warnings: plan.GetWarnings(),
 		note: note, noStepUp: true}
 	rv.run = func(ctx context.Context) (result, error) {
 		if err := s.b.SealIdpSecrets(ctx, plan, secrets); err != nil {

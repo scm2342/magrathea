@@ -24,6 +24,7 @@ import (
 	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func (s *Server) advancedRoutes(mux *http.ServeMux) {
@@ -87,9 +88,9 @@ type advancedView struct {
 	FeatureRows                       []featureRow
 	Quota                             uint32
 	Grace                             string
-	NodeFeatures                      []string // the features of the node gate that wait for server nodes
-	EnabledFeatures                   []string // the enabled features of the node gate (the ratchet; release 0.19)
-	Versions                          []string // the versions of the server nodes and of the agents (release 0.19)
+	NodeFeatures                      []string      // the features of the node gate that wait for server nodes
+	EnabledFeatures                   []featureName // the enabled features of the node gate (the ratchet; release 0.19)
+	Versions                          []string      // the versions of the server nodes and of the agents (release 0.19)
 	Profiles                          []string
 	Users                             []string
 	Recipients                        string // the age recipients of the backups, one per line
@@ -129,7 +130,49 @@ type nodeView struct {
 	KeysRequested                 bool
 }
 
+// featureName is a feature of the gate with its label (GUI review 0.54, R4 H3): "Operation: set debug allowed" for
+// "op/60"; the page shows the name small.
+type featureName struct{ Label, Name string }
+
+// featureLabel is the label of a feature of the gate: the operation ("op/<field number>") and the command
+// ("cmd/<type>/<version>") from the protobuf descriptors, the other kinds from their words.
+func featureLabel(name string) string {
+	kind, rest, _ := strings.Cut(name, "/")
+	switch kind {
+	case "op":
+		n, err := strconv.Atoi(rest)
+		if err != nil {
+			return name
+		}
+		fd := (&raftv1.Operation{}).ProtoReflect().Descriptor().Fields().ByNumber(protoreflect.FieldNumber(n))
+		if fd == nil || fd.Message() == nil {
+			return name
+		}
+		return "Operation: " + strings.ToLower(sentence(string(fd.Message().Name())))
+	case "cmd":
+		t, v, _ := strings.Cut(rest, "/")
+		n, err := strconv.Atoi(t)
+		if err != nil {
+			return name
+		}
+		ev := raftv1.CommandType(0).Descriptor().Values().ByNumber(protoreflect.EnumNumber(n))
+		if ev == nil {
+			return name
+		}
+		words := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(string(ev.Name()), "COMMAND_TYPE_"), "_", " "))
+		return "Command: " + words + ", version " + v
+	}
+	prefix := map[string]string{"check": "Check", "gate": "Gate", "key": "Key", "credential": "Credential",
+		"policy": "Policy language", "device": "Device feature", "api": "API", "k8s": "Kubernetes",
+		"services": "Services"}[kind]
+	if prefix == "" || rest == "" {
+		return name
+	}
+	return prefix + ": " + strings.ReplaceAll(rest, "-", " ")
+}
+
 type featureRow struct {
+	Label                          string // featureLabel of Name
 	Name, Phase, Deadline, Lacking string
 	Held                           bool
 	With, Active                   uint32
@@ -248,14 +291,15 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	v.Quota, v.Grace = f.GetQuotaPercent(), duration(f.GetGraceMs())
 	for _, nf := range f.GetNodeFeatures() {
 		if !nf.GetEnabled() {
-			v.NodeFeatures = append(v.NodeFeatures, nf.GetName()+" (lacking: "+strings.Join(nf.GetLackingNodes(), ", ")+")")
+			v.NodeFeatures = append(v.NodeFeatures, featureLabel(nf.GetName())+" ("+nf.GetName()+"; lacking: "+
+				strings.Join(nf.GetLackingNodes(), ", ")+")")
 		} else {
-			v.EnabledFeatures = append(v.EnabledFeatures, nf.GetName())
+			v.EnabledFeatures = append(v.EnabledFeatures, featureName{featureLabel(nf.GetName()), nf.GetName()})
 		}
 	}
 	v.Versions = []string{admin.VersionsText("Server nodes", f.GetNodeVersions()), admin.VersionsText("Agents", f.GetAgentVersions())}
 	for _, df := range f.GetDeviceFeatures() {
-		row := featureRow{Name: df.GetName(), Phase: df.GetPhase(), Held: df.GetHeld(), With: df.GetDevicesWith(),
+		row := featureRow{Label: featureLabel(df.GetName()), Name: df.GetName(), Phase: df.GetPhase(), Held: df.GetHeld(), With: df.GetDevicesWith(),
 			Active: f.GetActiveDevices(), Lacking: strings.Join(df.GetLackingDevices(), ", ")}
 		if df.GetPhase() == "notice" {
 			row.Deadline = time.UnixMilli(df.GetDeadlineMs()).Local().Format(time.DateTime)
@@ -304,7 +348,7 @@ func (s *Server) nodes(r *http.Request) (*apiv1.ListNodesResponse, error) {
 }
 
 // manifestChange is change for an operation that the client makes with the next manifest (AddNodeOp and others).
-func (s *Server) manifestChange(w http.ResponseWriter, r *http.Request, title, note string,
+func (s *Server) manifestChange(w http.ResponseWriter, r *http.Request, verb, title, note string,
 	make func(ctx context.Context) (proto.Message, error)) {
 	const back = "/advanced"
 	var op proto.Message
@@ -312,7 +356,7 @@ func (s *Server) manifestChange(w http.ResponseWriter, r *http.Request, title, n
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
-	s.change(w, r, back, title, note, admin.Op(op))
+	s.change(w, r, back, verb, title, note, admin.Op(op))
 }
 
 // nodeAction is a change of one server node: promote, demote, remove, relay, credentials, keys.
@@ -337,26 +381,27 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if action == "remove" {
-			s.manifestChange(w, r, "Remove the server node "+n.GetName(), "Stop the node before; its CA can not sign "+
-				"certificates after it (critical).", func(ctx context.Context) (proto.Message, error) {
+			s.manifestChange(w, r, "Remove", "Remove the server node "+n.GetName(), "Stop the node before; its CA can not sign "+
+				"certificates after it.", func(ctx context.Context) (proto.Message, error) {
 				return s.b.RemoveNodeOp(ctx, n.GetName(), nil)
 			})
 			return
 		}
 		role := map[string]string{"promote": "voter", "demote": "nonvoter"}[action]
-		s.manifestChange(w, r, fmt.Sprintf("Make the server node %s a %s", n.GetName(), role), "",
+		verb := map[string]string{"promote": "Promote", "demote": "Demote"}[action]
+		s.manifestChange(w, r, verb, fmt.Sprintf("Make the server node %s a %s", n.GetName(), role), "",
 			func(ctx context.Context) (proto.Message, error) {
 				return s.b.SetNodeRoleOp(ctx, n.GetName(), role, nil)
 			})
 	case "relay":
 		on := r.PostFormValue("on") == "on"
-		s.change(w, r, back, fmt.Sprintf("The server node %s: relay %s", n.GetName(), onOff(on)), "",
+		s.change(w, r, back, turn(on), fmt.Sprintf("The server node %s: relay %s", n.GetName(), onOff(on)), "",
 			admin.Op(&raftv1.SetNodeRelay{NodeId: n.GetId(), Relay: on}))
 	case "credentials":
 		// With the credential nodes in the manifest (S-10, ADR-0058), a change of the manifest: the voters sign it;
 		// with an offline root, the CLI.
 		on := r.PostFormValue("on") == "on"
-		s.manifestChange(w, r, fmt.Sprintf("The server node %s: credentials %s", n.GetName(), onOff(on)), "",
+		s.manifestChange(w, r, turn(on), fmt.Sprintf("The server node %s: credentials %s", n.GetName(), onOff(on)), "",
 			func(ctx context.Context) (proto.Message, error) {
 				op, err := s.b.SetNodeCredentialsOp(ctx, n.GetName(), on, nil)
 				if err != nil && nodes.GetOfflineRoot() {
@@ -384,10 +429,10 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if nodes.GetOfflineRoot() {
-			needRoot(w, r, back, "node endpoints -endpoint "+strings.Join(hosts, ",")+" "+n.GetName())
+			needRoot(w, r, back, endpointsCmd(hosts, nebulaPort, apiPort, overlap, n.GetName()))
 			return
 		}
-		s.manifestChange(w, r, "New endpoints of the server node "+n.GetName()+": "+strings.Join(hosts, ", "),
+		s.manifestChange(w, r, "Apply", "New endpoints of the server node "+n.GetName()+": "+strings.Join(hosts, ", "),
 			"The hosts keep the old endpoints too for "+duration(overlap.Milliseconds())+"; the voters sign the manifest.",
 			func(ctx context.Context) (proto.Message, error) {
 				eps, api, err := s.b.EndpointsOfHosts(ctx, n.GetId(), hosts, nebulaPort, apiPort)
@@ -399,9 +444,10 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 	case "keys":
 		note := "The node makes new keys; the voters sign them."
 		if nodes.GetOfflineRoot() {
-			note = "The node makes new keys. " + rootCommand("node rotate-keys "+n.GetName())
+			note = "The node makes new keys and proposes them. This network has an offline root: when Server nodes " +
+				"shows that the keys wait, sign them on the machine with the key: " + rootCmd("node rotate-keys "+n.GetName())
 		}
-		s.change(w, r, back, "New keys of the server node "+n.GetName(), note,
+		s.change(w, r, back, "Renew keys", "New keys of the server node "+n.GetName(), note,
 			admin.Op(&raftv1.RequestNodeKeys{NodeId: n.GetId()}))
 	default:
 		http.NotFound(w, r)
@@ -409,6 +455,22 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 }
 
 func onOff(on bool) string { return map[bool]string{true: "on", false: "off"}[on] }
+
+// endpointsCmd is the command of the offline root for new endpoints of a node: each field of the form (GUI review
+// 0.54, R4 H2); a port 0 is the current port, the default of the CLI.
+func endpointsCmd(hosts []string, nebulaPort, apiPort int, overlap time.Duration, node string) string {
+	cmd := "node endpoints -endpoint " + strings.Join(hosts, ",")
+	if nebulaPort > 0 {
+		cmd += fmt.Sprintf(" -nebula-port %d", nebulaPort)
+	}
+	if apiPort > 0 {
+		cmd += fmt.Sprintf(" -api-port %d", apiPort)
+	}
+	return cmd + " -overlap " + duration(overlap.Milliseconds()) + " " + node
+}
+
+// turn is the verb of the review of a switch: "Turn on" or "Turn off".
+func turn(on bool) string { return "Turn " + onOff(on) }
 
 // nodeAdd adds a server node with its request text (MGN1:…, from magrathea server prepare-join).
 func (s *Server) nodeAdd(w http.ResponseWriter, r *http.Request) {
@@ -427,10 +489,14 @@ func (s *Server) nodeAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if nodes.GetOfflineRoot() {
-		needRoot(w, r, back, "node add <request file>")
+		cmd := "node add "
+		if role != "" {
+			cmd += "-" + role + " " // the role of the form (empty: the CLI decides as the node)
+		}
+		needRoot(w, r, back, cmd+"<request file>")
 		return
 	}
-	s.manifestChange(w, r, "Add a server node", "Its CA can sign each certificate of the network (critical).",
+	s.manifestChange(w, r, "Add", "Add a server node", "Its CA can sign each certificate of the network.",
 		func(ctx context.Context) (proto.Message, error) { return s.b.AddNodeOp(ctx, text, role, nil) })
 }
 
@@ -466,7 +532,7 @@ func (s *Server) clusterSet(w http.ResponseWriter, r *http.Request) {
 		}
 		ops = append(ops, admin.Op(&raftv1.SetTelemetryExport{OtlpEndpoint: otlp}))
 	}
-	s.change(w, r, back, fmt.Sprintf("Cluster settings: voters %s, target %d, max staleness %s", mgmt, target, stale), "", ops...)
+	s.change(w, r, back, "Apply", fmt.Sprintf("Cluster settings: voters %s, target %d, max staleness %s", mgmt, target, stale), "", ops...)
 }
 
 // clusterAction is node routing on|off, config agreement on|off and the recommendation.
@@ -480,12 +546,12 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.PathValue("action") {
 	case "routing":
-		s.change(w, r, back, "Server nodes as gateways and exit nodes: "+onOff(on),
-			"On: the CA hosts forward the traffic of other hosts (critical).",
+		s.change(w, r, back, turn(on), "Server nodes as gateways and exit nodes: "+onOff(on),
+			"On: the CA hosts forward the traffic of other hosts.",
 			admin.Op(&raftv1.SetNodeRouting{Enabled: on}))
 	case "presence": // release 0.19, plan 33, question 206
-		s.change(w, r, back, "The view of the connected devices: "+onOff(on),
-			"Off deletes the observations of the server nodes; on shows which devices are connected (risk high).",
+		s.change(w, r, back, turn(on), "The view of the connected devices: "+onOff(on),
+			"Off deletes the observations of the server nodes; on shows which devices are connected.",
 			admin.Op(&raftv1.SetPresence{On: on}))
 	case "entitlements": // ADR-0052, question 179
 		nodes, err := s.nodes(r)
@@ -497,8 +563,8 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 			needRoot(w, r, back, "node entitlements "+onOff(on))
 			return
 		}
-		s.manifestChange(w, r, "The requirement of the entitlements in the signers: "+onOff(on),
-			"Off: one compromised server node can mint a certificate for each device, address and group (critical).",
+		s.manifestChange(w, r, turn(on), "The requirement of the entitlements in the signers: "+onOff(on),
+			"Off: one compromised server node can mint a certificate for each device, address and group.",
 			func(ctx context.Context) (proto.Message, error) { return s.b.SetEntitlementsOp(ctx, on, nil) })
 	case "credential-roles": // S-10, release 0.26, ADR-0058
 		nodes, err := s.nodes(r)
@@ -510,8 +576,8 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 			needRoot(w, r, back, "node credential-roles")
 			return
 		}
-		s.manifestChange(w, r, "The credential nodes in the manifest",
-			"After it, the edge accepts the relay requests only of the credential nodes (critical).",
+		s.manifestChange(w, r, "Apply", "The credential nodes in the manifest",
+			"After it, the edge accepts the relay requests only of the credential nodes.",
 			func(ctx context.Context) (proto.Message, error) {
 				op, _, err := s.b.CredentialRolesOp(ctx, nil)
 				return op, err
@@ -527,8 +593,8 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 				needRoot(w, r, back, "node config-agreement "+onOff(on))
 				return
 			}
-			s.manifestChange(w, r, "The agreement of a second node on the configurations: "+onOff(on),
-				"Off: the devices apply a new configuration without a second node (critical).",
+			s.manifestChange(w, r, turn(on), "The agreement of a second node on the configurations: "+onOff(on),
+				"Off: the devices apply a new configuration without a second node.",
 				func(ctx context.Context) (proto.Message, error) { return s.b.SetConfigAgreementOp(ctx, on, nil) })
 			return
 		}
@@ -539,7 +605,7 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 		case nodes.GetOfflineRoot():
 			needRoot(w, r, back, "node recommendation apply")
 		default:
-			s.manifestChange(w, r, "Make the server node "+promote+" a voter (the recommendation)", "",
+			s.manifestChange(w, r, "Promote", "Make the server node "+promote+" a voter (the recommendation)", "",
 				func(ctx context.Context) (proto.Message, error) { return s.b.SetNodeRoleOp(ctx, promote, "voter", nil) })
 		}
 	default:
@@ -591,8 +657,8 @@ func (s *Server) authSet(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "The authentication settings are the same; nothing changed.")
 		return
 	}
-	s.change(w, r, back, "Authentication: "+strings.Join(parts, ", "),
-		"A method that is turned off loses the credentials of all users (critical).", ops...)
+	s.change(w, r, back, "Apply", "Authentication: "+strings.Join(parts, ", "),
+		"A method that is turned off loses the credentials of all users.", ops...)
 }
 
 // featuresSet sets the quota and the grace period of the device features (question 174; high).
@@ -604,7 +670,7 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "The quota is 50 to 100 %, the grace period at least 24h (for example 10d); nothing changed.")
 		return
 	}
-	s.change(w, r, back, fmt.Sprintf("Device features: quota %d %%, grace period %s", quota, duration(grace.Milliseconds())), "",
+	s.change(w, r, back, "Apply", fmt.Sprintf("Device features: quota %d %%, grace period %s", quota, duration(grace.Milliseconds())), "",
 		admin.Op(&raftv1.SetDeviceFeatureSettings{QuotaPercent: uint32(quota), GraceMs: grace.Milliseconds()}))
 }
 
@@ -619,11 +685,15 @@ func (s *Server) featureAction(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("action") {
 	case "hold", "release":
 		hold := r.PathValue("action") == "hold"
-		s.change(w, r, back, fmt.Sprintf("Device feature %s: hold %s", name, onOff(hold)), "",
+		verb, title := "Hold", "Hold the device feature "+name
+		if !hold {
+			verb, title = "Release", "Release the hold of the device feature "+name
+		}
+		s.change(w, r, back, verb, title, "",
 			admin.Op(&raftv1.HoldDeviceFeature{Feature: name, Hold: hold}))
 	case "enable":
-		s.change(w, r, back, "Enable the device feature "+name+" at once",
-			"Without the quota and the grace period: the devices without it drop out (critical).",
+		s.change(w, r, back, "Enable at once", "Enable the device feature "+name+" at once",
+			"Without the quota and the grace period: the devices without it drop out.",
 			admin.Op(&raftv1.EnableDeviceFeature{Feature: name}))
 	default:
 		http.NotFound(w, r)
@@ -644,7 +714,13 @@ func (s *Server) unmanagedGate(w http.ResponseWriter, r *http.Request) {
 		}
 		ms = d.Milliseconds()
 	}
-	s.change(w, r, back, "Unmanaged devices: "+v, "An exception from the short-lived certificates (critical).",
+	title, note := "Unmanaged devices: on, certificates of at most "+duration(ms), "An exception from the short-lived "+
+		"certificates: an unmanaged device gets no revocations and no new configuration."
+	if v == "off" {
+		title, note = "Unmanaged devices: off", "No new certificate and no renewal for an unmanaged device; the "+
+			"certificates that exist stay valid until their end."
+	}
+	s.change(w, r, back, turn(v != "off"), title, note,
 		admin.Op(&raftv1.SetUnmanagedClients{MaxLifetimeMs: ms}))
 }
 
@@ -699,7 +775,7 @@ func (s *Server) unmanagedAdd(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err)+"; nothing changed.")
 		return
 	}
-	s.unmanagedChange(w, r, "Add the unmanaged device "+name+", certificate for "+duration(life.Milliseconds()), name,
+	s.unmanagedChange(w, r, "Add", "Add the unmanaged device "+name+", certificate for "+duration(life.Milliseconds()), name,
 		admin.Op(op), admin.Op(&raftv1.AuthorizeUnmanagedCertificate{DeviceId: id, LifetimeMs: life.Milliseconds()}))
 }
 
@@ -725,7 +801,7 @@ func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, "The lifetime is for example 30d; nothing changed.")
 			return
 		}
-		s.unmanagedChange(w, r, "Renew the certificate of "+dev.GetName()+" for "+duration(life.Milliseconds()), dev.GetName(),
+		s.unmanagedChange(w, r, "Renew", "Renew the certificate of "+dev.GetName()+" for "+duration(life.Milliseconds()), dev.GetName(),
 			admin.Op(&raftv1.AuthorizeUnmanagedCertificate{DeviceId: dev.GetId(), LifetimeMs: life.Milliseconds()}))
 	case "issue":
 		var res result
@@ -742,7 +818,7 @@ func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
 }
 
 // unmanagedChange is change for the change sets of an unmanaged device: after the apply, the result has its files.
-func (s *Server) unmanagedChange(w http.ResponseWriter, r *http.Request, title, device string, ops ...*raftv1.Operation) {
+func (s *Server) unmanagedChange(w http.ResponseWriter, r *http.Request, verb, title, device string, ops ...*raftv1.Operation) {
 	const back = "/advanced"
 	var effects *apiv1.Effects
 	var p Pending
@@ -758,7 +834,7 @@ func (s *Server) unmanagedChange(w http.ResponseWriter, r *http.Request, title, 
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
-	rv := s.changeReview(&review{title: title, back: back, effects: effects}, title, p, who)
+	rv := s.changeReview(&review{title: title, verb: verb, back: back, effects: effects}, title, p, who)
 	run := rv.run
 	rv.run = func(ctx context.Context) (result, error) {
 		res, err := run(ctx)
@@ -813,7 +889,7 @@ func (s *Server) lifecycleSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	forUsers := r.PostFormValue("forusers") == "on"
-	s.change(w, r, back, fmt.Sprintf("New devices: auto-restricted %s, pending expiry %s, restricted for users %s",
+	s.change(w, r, back, "Apply", fmt.Sprintf("New devices: auto-restricted %s, pending expiry %s, restricted for users %s",
 		duration(restricted.Milliseconds()), duration(expiry.Milliseconds()), onOff(forUsers)), "",
 		admin.Op(&raftv1.SetDeviceLifecycle{RestrictedMs: restricted.Milliseconds(), PendingExpiryMs: expiry.Milliseconds(),
 			RestrictedForUsers: forUsers}))
@@ -828,8 +904,10 @@ func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "1 to 8 post-quantum age recipients (age1pq1…: age-keygen -pq); nothing changed.")
 		return
 	}
-	s.change(w, r, back, "The recipients of the backups: "+strings.Join(rs, " "),
-		"Each holder of a recipient key can read the whole state, also the credentials (critical). Keep the keys offline.",
+	keys := map[bool]string{true: "1 key", false: fmt.Sprintf("%d keys", len(rs))}[len(rs) == 1]
+	s.changeWith(w, r, back, "Apply", "The recipients of the backups: "+keys,
+		"Each holder of a recipient key can read the whole state, also the credentials. Keep the keys offline.",
+		&detail{Title: "The new recipients", Text: strings.Join(rs, "\n")},
 		admin.Op(&raftv1.SetBackupRecipients{Recipients: rs}))
 }
 
@@ -855,8 +933,9 @@ func (s *Server) backupHolder(w http.ResponseWriter, r *http.Request) {
 		}
 		op.UserId = users[i].GetId()
 	}
-	s.change(w, r, back, "The holder of the backup recipient "+recipient+": "+dash(login),
-		"The holder proves the key with a code that a node encrypts to it (magrathea consent backup-key).", admin.Op(op))
+	s.change(w, r, back, "Apply", "The holder of the backup recipient "+shortKey(recipient)+": "+dash(login),
+		"The holder proves the key with a code that a node encrypts to it (magrathea consent backup-key). The whole key: "+
+			recipient+".", admin.Op(op))
 }
 
 // webhookSet sets the webhook of the network (as magrathea admin webhook set; an owner, high).
@@ -880,13 +959,13 @@ func (s *Server) webhookSet(w http.ResponseWriter, r *http.Request) {
 	if len(events) > 0 {
 		what = strings.Join(events, ", ")
 	}
-	s.change(w, r, back, "The webhook: "+url, "The receiver gets the metadata of "+what+" (the IDs and names of the "+
-		"objects; high). The secret goes only to the credential nodes.", op)
+	s.change(w, r, back, "Apply", "The webhook: "+url, "The receiver gets the metadata of "+what+" (the IDs and names of the "+
+		"objects). The secret goes only to the credential nodes.", op)
 }
 
 // webhookRemove removes the webhook (high: no events after it).
 func (s *Server) webhookRemove(w http.ResponseWriter, r *http.Request) {
-	s.change(w, r, "/advanced", "Remove the webhook", "No events go to the receiver after it (high).",
+	s.change(w, r, "/advanced", "Remove", "Remove the webhook", "No events go to the receiver after it.",
 		admin.Op(&raftv1.SetWebhook{Remove: true}))
 }
 
@@ -925,17 +1004,17 @@ func (s *Server) backupTargetSet(w http.ResponseWriter, r *http.Request) {
 	note := "The leader sends the encrypted backups to " + admin.TargetLocation(t) + "."
 	switch t.GetKind() {
 	case "spool":
-		note += " The spool target applies at once (high)."
+		note += " The spool target applies at once."
 	case "webdav":
-		note += " A new location waits for the waiting time, with a notice to all owners (critical). The credentials " +
+		note += " A new location waits for the waiting time, with a notice to all owners. The credentials " +
 			"of the nodes can delete and change the backups on a WebDAV target."
 	default:
-		note += " A new location waits for the waiting time, with a notice to all owners (critical)."
+		note += " A new location waits for the waiting time, with a notice to all owners."
 		if !t.GetObjectLock() {
 			note += " Without versioning and object lock, a compromised node can delete the backups."
 		}
 	}
-	s.change(w, r, back, "The backup target "+t.GetName(), note, op)
+	s.change(w, r, back, "Apply", "The backup target "+t.GetName(), note, op)
 }
 
 // backupTargetAction removes a target (high) or cancels a change that waits (medium; each owner alone). The ID
@@ -943,17 +1022,39 @@ func (s *Server) backupTargetSet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) backupTargetAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	id := r.PathValue("id")
+	name := s.backupTargetName(r, id)
 	switch r.PathValue("action") {
 	case "remove":
-		s.change(w, r, back, "Remove the backup target "+id, "No backups go to the target after it (high).",
+		s.change(w, r, back, "Remove", "Remove the backup target "+name, "No backups go to the target after it.",
 			admin.Op(&raftv1.RemoveBackupTarget{Id: id}))
 	case "cancel":
-		s.change(w, r, back, "Cancel the change of "+id+" that waits", "The target keeps its value of before (a new "+
-			"target goes); new recipients go back to the recipients of before (medium).",
+		title, note := "Cancel the waiting change of the backup target "+name, "The target keeps its value of before; a "+
+			"new target goes."
+		if id == "recipients" {
+			title, note = "Cancel the new recipients of the backups", "The backups go to the recipients of before."
+		}
+		s.change(w, r, back, "Cancel", title, note,
 			admin.Op(&raftv1.CancelBackupTarget{Id: id}))
 	default:
 		fail(w, r, back, "unknown action")
 	}
+}
+
+// backupTargetName is the name of a backup target for the title of a review (GUI review 0.54, R4 M6); the ID when
+// the status has no target with it.
+func (s *Server) backupTargetName(r *http.Request, id string) string {
+	var st *apiv1.GetBackupStatusResponse
+	if s.do(r, func(ctx context.Context) (err error) { st, err = s.b.BackupStatus(ctx); return err }) != nil {
+		return id
+	}
+	for _, t := range st.GetTargets() {
+		for _, x := range []*raftv1.BackupTarget{t.GetTarget(), t.GetPending()} {
+			if x.GetId() == id && x.GetName() != "" {
+				return x.GetName()
+			}
+		}
+	}
+	return id
 }
 
 // backupPolicy sets the policy of the automatic backups (high; a shorter waiting time: a second owner).
@@ -965,14 +1066,14 @@ func (s *Server) backupPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	var ms [3]int64
 	for i, k := range []string{"interval", "max_age", "waiting"} {
-		d, err := time.ParseDuration(strings.TrimSpace(r.PostFormValue(k)))
+		d, err := admin.ParseDuration(strings.TrimSpace(r.PostFormValue(k)))
 		if err != nil {
-			fail(w, r, back, "The "+strings.ReplaceAll(k, "_", " ")+": a duration (for example 24h); nothing changed.")
+			fail(w, r, back, "The "+strings.ReplaceAll(k, "_", " ")+": a duration (for example 24h or 30d); nothing changed.")
 			return
 		}
 		ms[i] = d.Milliseconds()
 	}
-	s.change(w, r, back, "The policy of the automatic backups", "High; a shorter waiting time needs a second owner.",
+	s.change(w, r, back, "Apply", "The policy of the automatic backups", "A shorter waiting time needs a second owner.",
 		admin.Op(&raftv1.SetBackupPolicy{Enabled: r.PostFormValue("enabled") == "on", IntervalMs: ms[0], MaxAgeMs: ms[1],
 			WaitingMs: ms[2]}))
 }
@@ -1049,21 +1150,22 @@ func (s *Server) approvalsSet(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, errText(err))
 		return
 	}
-	if d, err := time.ParseDuration(strings.TrimSpace(r.PostFormValue("waiting"))); err == nil {
+	if d, err := admin.ParseDuration(strings.TrimSpace(r.PostFormValue("waiting"))); err == nil {
 		t.WaitingMs = d.Milliseconds()
 	} else {
-		fail(w, r, back, "The waiting time: a duration (for example 72h); nothing changed.")
+		fail(w, r, back, "The waiting time: a duration (for example 72h or 3d); nothing changed.")
 		return
 	}
-	s.change(w, r, back, "The approval requirements of the class "+class+" (a weaker table waits: below)", "Critical. The classes above it become at "+
-		"least as strong. A weaker table waits for the waiting time; each owner or admin can cancel it.",
+	s.change(w, r, back, "Apply", "The approval requirements of the class "+class, "The classes above it become at "+
+		"least as strong. A weaker table does not apply at once: it waits for the waiting time, and each owner or admin "+
+		"can cancel it (Approval requirements, below).",
 		admin.Op(&raftv1.SetApprovalRequirements{Requirements: t}))
 }
 
 // approvalsCancel cancels the lowering that waits (each owner or admin alone; medium).
 func (s *Server) approvalsCancel(w http.ResponseWriter, r *http.Request) {
-	s.change(w, r, "/advanced#approvals", "Cancel the lowering of the approval requirements",
-		"Medium: each owner or admin alone. The requirements that apply now stay.", admin.Op(&raftv1.CancelApprovalLowering{}))
+	s.change(w, r, "/advanced#approvals", "Cancel", "Cancel the lowering of the approval requirements",
+		"Each owner or admin can cancel alone. The requirements that apply now stay.", admin.Op(&raftv1.CancelApprovalLowering{}))
 }
 
 // portField reads an optional port of a form (empty: 0, the current port).
@@ -1077,4 +1179,12 @@ func portField(v string) (int, error) {
 		return 0, fmt.Errorf("port %q", v)
 	}
 	return n, nil
+}
+
+// shortKey is the short form of a long key for a title: the start and the end (GUI review 0.54, R4 M5).
+func shortKey(k string) string {
+	if r := []rune(k); len(r) > 24 {
+		return string(r[:14]) + "…" + string(r[len(r)-8:])
+	}
+	return k
 }

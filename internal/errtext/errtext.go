@@ -146,6 +146,7 @@ func serverText(err error, f Frontend) string {
 // clean removes the prefix "admin: " of the client library, a command of the CLI and the final full stop.
 func clean(text string) string {
 	text = strings.ReplaceAll(strings.TrimPrefix(text, "admin: "), ": admin: ", ": ")
+	text = strings.ReplaceAll(strings.TrimPrefix(text, "credential: "), ": credential: ", ": ") // the package prefix
 	for _, c := range commands {
 		text = strings.ReplaceAll(text, c, "")
 	}

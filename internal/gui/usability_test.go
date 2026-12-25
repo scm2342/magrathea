@@ -36,9 +36,9 @@ var historyRef = regexp.MustCompile(`releases? 0\.[0-9]+|plans?/? ?[0-9]+|questi
 // the reader compares it with the versions in the network (the feature gate, the start of the limits).
 func TestNoHistoryInTexts(t *testing.T) {
 	e := richEnv(t)
-	allowed := []string{"Enabled after the base of release 0.15.0", "when all server nodes have\nrelease 0.28",
-		// The catalogue of the client settings (internal/settings) is shared with the CLI and the TUI.
-		"(release 0.28, ADR-0060;"}
+	// No other exception: a text of a package that the CLI and the TUI share (the catalogue of the client settings)
+	// has no reference either (GUI review 0.54, R2 M9).
+	allowed := []string{"Enabled after the base of release 0.15.0", "when all server nodes have\nrelease 0.28"}
 	for _, p := range guiPages {
 		w := e.req("GET", p, nil, nil)
 		if w.Code != http.StatusOK {
@@ -260,7 +260,7 @@ func TestSwitchesShowTheirValue(t *testing.T) {
 	if b := flat("/devices"); !strings.Contains(b, `<input type="hidden" name="strict" value="on"><p>Strict outbound: off.</p><button type="submit" class="secondary">Turn on …</button>`) {
 		t.Errorf("Devices: the strict outbound of n1: %s", b)
 	}
-	if b := flat("/debug"); !strings.Contains(b, `<select name="on" required aria-label="debug sessions in the network"><option value="">(choose)</option>`) {
+	if b := flat("/debug"); !strings.Contains(b, `<label>Debug sessions in the network <select name="on" required><option value="">(choose)</option>`) {
 		t.Errorf("Debug: the select of the debug sessions: %s", b)
 	}
 	if loc := e.req("POST", "/debug/settings/allowed", url.Values{"on": {""}}, nil).Header().Get("Location"); !strings.Contains(loc, "error=") {

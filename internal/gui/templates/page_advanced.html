@@ -25,7 +25,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
     {{if eq .Role "voter"}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/demote"><button type="submit" class="secondary">Make a non-voter …</button></form>
     {{else}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/promote"><button type="submit">Make a voter …</button></form>{{end}}
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/relay"><input type="hidden" name="on" value="{{if .Relay}}off{{else}}on{{end}}"><button type="submit" class="secondary">Relay {{if .Relay}}off{{else}}on{{end}} …</button></form>
-    <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/credentials"><input type="hidden" name="on" value="{{if .Credentials}}off{{else}}on{{end}}"><button type="submit" class="secondary">Credential node {{if .Credentials}}off{{else}}on{{end}} …</button></form>
+    <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/credentials"><input type="hidden" name="on" value="{{if .Credentials}}off{{else}}on{{end}}"><button type="submit" class="secondary">{{if .Credentials}}End the role of a credential node{{else}}Make it a credential node{{end}} …</button></form>
     {{if .RotateCA}}<p class="warn">A new CA of this node waits for the offline root: <code>{{.RotateCA}}</code></p>{{end}}
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/keys"><button type="submit" class="secondary">New keys …</button></form>
     <details><summary>New public endpoints</summary><form method="post" action="{{base}}/advanced/nodes/{{.ID}}/endpoints" class="panel">
@@ -42,7 +42,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 </table></div>
 <details class="create"><summary>Add a server node</summary>
 <form method="post" action="{{base}}/advanced/nodes" class="panel">
-  <label>The request of the new node (MGN1:…, from <code>magrathea server prepare-join</code>) <textarea name="request" rows="4" required></textarea></label>
+  <label><span>The request of the new node (MGN1:…, from <code>magrathea server prepare-join</code>)</span> <textarea name="request" rows="4" required></textarea></label>
   <label>Role <select name="role"><option value="auto">voter until the voter target, then a non-voter</option><option>voter</option><option>nonvoter</option></select></label>
   <button type="submit">Add the node …</button>
 </form>
@@ -116,7 +116,9 @@ client browser. This device seals the secrets to the credential key. Users: "Set
   <label>Secret web <input type="password" name="websecret" autocomplete="off"></label>
   <label><input type="checkbox" name="insecure" value="on"> Plain HTTP to the issuer (only for tests)</label>
   <fieldset><legend>The limits (empty: the same, or the default for a new IdP)</legend>
-  {{range idpLimits}}<label>{{.Name}}: {{.Usage}} <input name="{{.Name}}" size="8"></label>{{end}}
+  {{range idpLimits}}{{if eq .Name "unreachable-resume"}}<label>After the IdP answers again <select name="{{.Name}}"><option value="">(the same, or the default)</option><option value="auto">auto: the next refresh resumes the users</option><option value="login">login: each user logs in again</option></select></label>
+  {{else if eq .Name "logout-effect"}}<label>The effect of a logout at the IdP <select name="{{.Name}}"><option value="">(the same, or the default)</option><option value="sessions">sessions: the sessions end</option><option value="devices">devices: also the devices go off the network</option></select></label>
+  {{else}}<label>{{.Usage}} <input name="{{.Name}}" size="8"></label>{{end}}{{end}}
   </fieldset>
   <button type="submit">Save the IdP …</button>
 </form></details>
@@ -140,24 +142,24 @@ The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
 {{range .Memberships}}<tr><td>{{.Login}}</td><td>{{.Group}}</td><td>{{.State}}</td><td>{{if eq .State "proposed"}}<form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/approve" class="inline"><button type="submit">Approve …</button></form> <form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/reject" class="inline"><button type="submit" class="secondary">Reject …</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{end}}
 </details>
-<details class="sub"{{if .OpenRoleDevice}} open{{end}}><summary>A new OIDC device of a user with a role: {{or .OidcRoleDevice "-"}}</summary>
+<details class="sub"{{if .OpenRoleDevice}} open{{end}}><summary>A new OIDC device of a user with a role: {{or .OidcRoleDevice "role-waits (the default)"}}</summary>
 <p class="dim">One server node checks the ID token of an OIDC enrollment. With <code>role-waits</code>
 (the default), the roles of the user have no effect on a new OIDC device until an approver confirms it (Devices,
 "Confirm the OIDC device"); <code>device-waits</code> makes the device wait for an approval; <code>none</code> has no
 limit.</p>
 <form method="post" action="{{base}}/advanced/oidc-role-device" class="panel inline">
-  <label>oidc.role_device <select name="mode"><option{{if eq .OidcRoleDevice "role-waits"}} selected{{end}}>role-waits</option><option{{if eq .OidcRoleDevice "device-waits"}} selected{{end}}>device-waits</option><option{{if eq .OidcRoleDevice "none"}} selected{{end}}>none</option></select></label>
+  <label>A new OIDC device of a user with a role <select name="mode"><option{{if eq .OidcRoleDevice "role-waits"}} selected{{end}}>role-waits</option><option{{if eq .OidcRoleDevice "device-waits"}} selected{{end}}>device-waits</option><option{{if eq .OidcRoleDevice "none"}} selected{{end}}>none</option></select></label>
   <button type="submit">Set …</button>
 </form>
 </details>
-<details class="sub"{{if .OpenLocalCredentials}} open{{end}}><summary>A password and TOTP for the users of an IdP: {{or .OidcLocalCredentials "-"}}</summary>
+<details class="sub"{{if .OpenLocalCredentials}} open{{end}}><summary>A password and TOTP for the users of an IdP: {{or .OidcLocalCredentials "not set"}}</summary>
 <p class="dim">With <code>refused</code> (the default of a new network), a user with an IdP account logs in only with
 the IdP: its MFA and its offboarding apply. Passkeys stay for the step-up. A network of an older release keeps
 <code>permitted</code>; <code>refused</code> is recommended. If the IdP fails, only a local user (without an IdP
 account) can log in: keep a local owner. Users of an IdP with a password or TOTP now: {{.IdpUsersWithLocalCredentials}}
 (Users, "Remove the password and TOTP").</p>
 <form method="post" action="{{base}}/advanced/oidc-local-credentials" class="panel inline">
-  <label>oidc.local_credentials <select name="mode"><option{{if eq .OidcLocalCredentials "refused"}} selected{{end}}>refused</option><option{{if eq .OidcLocalCredentials "permitted"}} selected{{end}}>permitted</option></select></label>
+  <label>A password and TOTP for the users of an IdP <select name="mode"><option{{if eq .OidcLocalCredentials "refused"}} selected{{end}}>refused</option><option{{if eq .OidcLocalCredentials "permitted"}} selected{{end}}>permitted</option></select></label>
   <button type="submit">Set …</button>
 </form>
 </details>
@@ -169,14 +171,15 @@ and the profile of a new device (<code>enroll</code>), with CEL (the guide for a
   <label>The rules <textarea name="rules" rows="10" spellcheck="false">{{.IdentityRules}}</textarea></label>
   <button type="submit">Save the rules …</button>
 </form>
-<form method="post" action="{{base}}/advanced/identity-rules/test" class="panel">
+{{if rulesTest}}<form method="post" action="{{base}}/advanced/identity-rules/test" class="panel">
   <p class="dim">Test rules with the claims of an ID token, on this device; nothing changes.</p>
   <label>The rules <textarea name="rules" rows="6" spellcheck="false">{{.IdentityRules}}</textarea></label>
   <label>IdP <select name="idp">{{range .Idps}}<option>{{.Name}}</option>{{end}}</select></label>
   <label>The claims (a JSON object) <textarea name="claims" rows="4" spellcheck="false">{}</textarea></label>
-  <label>user.login (optional) <input name="login"></label>
+  <label>The login of the user (<code>user.login</code> in the rules; optional) <input name="login"></label>
   <button type="submit">Test</button>
-</form>
+</form>{{else}}<p class="dim">The test of the rules needs the magrathea binary (it has CEL): <code>magrathea admin idp rules
+test -idp &lt;name&gt; -claims &lt;file&gt; &lt;rules file&gt;</code>.</p>{{end}}
 </details>
 {{end}}
 </details>
@@ -202,8 +205,8 @@ public bundle to it and poll the requests that it holds. The edge needs the netw
 <p class="dim">A new function of the server nodes opens when all active server nodes report it; then it stays open (the
 ratchet), also when an older node joins later.</p>
 {{if .EnabledFeatures}}<details><summary>Enabled after the base of release 0.15.0: {{len .EnabledFeatures}}</summary>
-<pre class="details">{{range .EnabledFeatures}}{{.}}
-{{end}}</pre></details>{{end}}
+<ul class="features">{{range .EnabledFeatures}}<li>{{.Label}} <span class="small dim">{{.Name}}</span></li>
+{{end}}</ul></details>{{end}}
 </details>
 
 {{template "section" index .Sections "features"}}
@@ -212,7 +215,7 @@ ratchet), also when an older node joins later.</p>
 {{range .NodeFeatures}}<p class="warn">Waits for server nodes: {{.}}</p>{{end}}
 {{if .FeatureRows}}
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Feature</th><th scope="col">Phase</th><th scope="col">Devices</th><th scope="col">Deadline</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .FeatureRows}}<tr><td>{{.Name}}</td><td>{{.Phase}}{{if .Held}}, held{{end}}</td><td>{{.With}} of {{.Active}}</td><td>{{or .Deadline "-"}}</td>
+{{range .FeatureRows}}<tr><td>{{.Label}} <span class="small dim">{{.Name}}</span></td><td>{{.Phase}}{{if .Held}}, held{{end}}</td><td>{{.With}} of {{.Active}}</td><td>{{or .Deadline "-"}}</td>
 <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
 {{if .Lacking}}<p>Lacking: {{.Lacking}}</p>{{end}}
 {{if ne .Phase "enabled"}}
@@ -248,7 +251,7 @@ ratchet), also when an older node joins later.</p>
 {{if .RecipientsPendingUntilMs}}<form method="post" action="{{base}}/advanced/backup/target/recipients/cancel" class="inline"><button type="submit" class="secondary">Cancel the new recipients …</button></form>{{end}}
 {{range .Targets}}{{$t := .Target}}{{if not $t}}{{$t = .Pending}}{{end}}<p><strong>{{$t.Name}}</strong>
 {{if .Pending}}<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/cancel" class="inline"><button type="submit" class="secondary">Cancel the change that waits …</button></form>{{end}}
-<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/remove" class="inline"><button type="submit" class="secondary">Remove …</button></form></p>
+<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/remove" class="inline"><button type="submit" class="danger">Remove …</button></form></p>
 {{end}}
 <form method="post" action="{{base}}/advanced/backup/policy" class="panel">
   <label><input type="checkbox" name="enabled"{{if .Enabled}} checked{{end}}> Automatic backups on</label>
@@ -284,7 +287,8 @@ ratchet), also when an older node joins later.</p>
 <pre class="status">{{range $al}}{{.}}
 {{end}}</pre>
 {{if .Pending}}<form method="post" action="{{base}}/advanced/approvals/cancel" class="inline"><button type="submit" class="secondary">Cancel the lowering …</button></form>{{end}}
-{{if .Enabled}}{{$w := ms .Active.WaitingMs}}{{range $af}}<details class="sub"{{if $ao}} open{{end}}><summary>Change the risk class {{.Class}}</summary>
+{{if .Enabled}}{{$w := ms .Active.WaitingMs}}<details class="sub"{{if $ao}} open{{end}}><summary>Change the requirements of a risk class</summary>
+{{range $af}}<details class="sub"><summary>The risk class {{.Class}}</summary>
 <form method="post" action="{{base}}/advanced/approvals" class="panel">
   <input type="hidden" name="class" value="{{.Class}}">
   <label>Step-up of the author <select name="step_up">{{range .StepUp}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
@@ -293,7 +297,7 @@ ratchet), also when an older node joins later.</p>
   <label>Step-up of the approvers <select name="approver_step_up">{{range .ApproverStep}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
   <label>Waiting time of a lowering <input name="waiting" value="{{$w}}"></label>
   <button type="submit">Change the requirements …</button>
-</form></details>{{end}}{{end}}
+</form></details>{{end}}</details>{{end}}
 {{end}}{{end}}
 </details>
 
@@ -304,11 +308,11 @@ security alerts) as JSON with an HMAC-SHA-256 of the secret in the header Magrat
 receiver gets the IDs and the names of the objects: an owner sets it (high).</p>
 {{with .Webhook}}{{if .Url}}<p>URL <code>{{.Url}}</code>, events: {{if .Events}}{{join .Events ", "}}{{else}}all{{end}};
 waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}}.</p>
-<form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="secondary">Remove the webhook …</button></form>{{end}}{{end}}
+<form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="danger">Remove the webhook …</button></form>{{end}}{{end}}
 <form method="post" action="{{base}}/advanced/webhook" class="panel">
   <label>URL (https://…; the full URL is sealed, the page shows only its origin) <input name="url" required autocomplete="off"></label>
   <fieldset class="columns"><legend>Events (none: all)</legend>{{range .WebhookKinds}}<label><input type="checkbox" name="events" value="{{.}}"> {{.}}</label> {{end}}</fieldset>
-  <label>Secret (at least 16 characters; the receiver checks the HMAC with it) <input name="secret" type="password" required minlength="16" autocomplete="new-password"></label>
+  <label>Secret (at least 16 bytes, for example 16 ASCII characters; the receiver checks the HMAC with it) <input name="secret" type="password" required minlength="16" autocomplete="new-password"></label>
   <button type="submit">Save the webhook …</button>
 </form>
 {{end}}
@@ -352,7 +356,7 @@ the device. The admin renews them.</p>
 {{range .Unmanaged}}<tr><td>{{.Name}}</td><td>{{.Owner}}</td><td>{{.State}}</td><td>{{.Lifetime}}</td>
 <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
 <form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/renew" class="inline"><label>Lifetime <input name="lifetime" value="{{.Lifetime}}"></label><button type="submit">Renew …</button></form>
-<form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/issue"><button type="submit" class="secondary">Issue (after an approval)</button></form>
+<form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/issue"><button type="submit" class="secondary">Get the certificate (after an approval)</button></form>
 </div></details></td></tr>{{end}}
 </tbody></table></div>
 {{end}}

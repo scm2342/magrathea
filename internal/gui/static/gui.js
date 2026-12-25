@@ -505,7 +505,8 @@ document.addEventListener("submit", (e) => {
   if (!(f instanceof HTMLFormElement) || f.method.toLowerCase() !== "post") return;
   const values = [];
   [...f.elements].forEach((el, i) => {
-    if (!el.name || /password|hidden|file|submit|button/.test(el.type) || secretName.test(el.name)) return;
+    // data-keep: a field whose name looks like a secret, but its value is not one (the ID of a token).
+    if (!el.name || /password|hidden|file|submit|button/.test(el.type) || (secretName.test(el.name) && !("keep" in el.dataset))) return;
     values.push([i, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
   });
   // GUI-07: the form is found again by its action (and its place among the forms with the same action), not by its
@@ -561,6 +562,9 @@ function restoreForm() {
     else el.value = v;
   }
   for (let d = f.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  // The error is in the flash at the top: a copy next to the form only when the form is far below it (else the page
+  // shows the same error twice, one below the other).
+  if (f.getBoundingClientRect().top - err.getBoundingClientRect().bottom < window.innerHeight / 2) return;
   const copy = err.cloneNode(true);
   copy.removeAttribute("role");
   copy.classList.add("near-form");

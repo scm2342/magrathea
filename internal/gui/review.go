@@ -37,16 +37,20 @@ func reviewBack(back string) string {
 // shows the effects; the confirmation signs (with a step-up if the risk class needs one).
 type review struct {
 	id, title, note string
-	back            string // the page after the review
-	effects         *apiv1.Effects
-	ops             []op     // the operations of a change set (an approval or a rejection): the approver reads them
-	plan            []string // the changes of a network document (config plan, plan 55 §6)
-	warnings        []string // more warnings than the warnings of the effects (of the plan of a document)
-	noStepUp        bool     // the author rejects the own proposal: no step-up (plans/19)
-	reject          bool     // a rejection: a step-up with each method, also without a passkey (F17)
-	author          bool     // the user is the author of the change set (the requirement of the author, S-171)
-	passkeyDone     bool     // a passkey of this review did the step-up for stepUpFor
-	stepUpFor       []byte   // the approval of an MCP proposal: a step-up for this change set, at each risk (F31)
+	// verb is the text of the button (Apply, Remove, Cancel, …): each review names it; an own change set that needs a
+	// second approver says Propose (GUI review 0.54).
+	verb        string
+	detail      *detail // a long value of the change: the review shows it in the body
+	back        string  // the page after the review
+	effects     *apiv1.Effects
+	ops         []op     // the operations of a change set (an approval or a rejection): the approver reads them
+	plan        []string // the changes of a network document (config plan, plan 55 §6)
+	warnings    []string // more warnings than the warnings of the effects (of the plan of a document)
+	noStepUp    bool     // the author rejects the own proposal: no step-up (plans/19)
+	reject      bool     // a rejection: a step-up with each method, also without a passkey (F17)
+	author      bool     // the user is the author of the change set (the requirement of the author, S-171)
+	passkeyDone bool     // a passkey of this review did the step-up for stepUpFor
+	stepUpFor   []byte   // the approval of an MCP proposal: a step-up for this change set, at each risk (F31)
 	// passkeyApprove: the approval needs a passkey assertion over it (F21: the policy webauthn); pending is the
 	// approval of the ceremony, assertion its result.
 	passkeyApprove bool
@@ -71,6 +75,9 @@ type review struct {
 	own    bool
 	object string
 }
+
+// detail is a long value of a change for the review page: its heading and its text (one value per line).
+type detail struct{ Title, Text string }
 
 // runState is one run of the confirmation of a review. done closes when err and location are set.
 type runState struct {
@@ -162,8 +169,9 @@ type reviewPage struct {
 	Warnings        []string // the warnings of the effects, apart from the effects (finding 9)
 	Ops             []op
 	Plan            []string // the changes of a network document (config plan)
-	Verb            string   // the text of the button: "Revoke", "Reject", else "Apply" (finding 7)
-	Danger          bool     // a removal, a revocation, a rejection: the button is red
+	Detail          *detail  // a long value of the change (the recipients of the backups)
+	Verb            string   // the text of the button: the verb of the review, Propose for a proposal (finding 7)
+	Danger          bool     // a removal, a revocation, a rejection, or the risk high or critical: the button is red
 	StepUp          bool
 	PasskeyOnly     bool   // the step-up only with a passkey (question 133)
 	ForChange       bool   // the step-up is for this change set (an MCP proposal, F31)
@@ -208,7 +216,7 @@ func (s *Server) addDevicePost(w http.ResponseWriter, r *http.Request) {
 		note = "The new device waits until an admin approves it (mode approval)."
 	}
 	id := s.addReview(r, &review{
-		title: "Add a device: a token for one new device of " + login + ", valid 24 hours", note: note,
+		title: "Add a device: a token for one new device of " + login + ", valid 24 hours", verb: "Create", note: note,
 		back: "/device", effects: effects,
 		run: func(ctx context.Context) (result, error) {
 			text, err := create(ctx)
@@ -247,8 +255,8 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who, rv.author)}
 	p.Lines, p.Warnings = reviewLines(rv.effects)
 	p.Warnings = append(p.Warnings, rv.warnings...)
-	p.Ops, p.Plan, p.Back = rv.ops, rv.plan, reviewBack(rv.back)
-	p.Verb, p.Danger = verbOf(rv.title)
+	p.Ops, p.Plan, p.Detail, p.Back = rv.ops, rv.plan, rv.detail, reviewBack(rv.back)
+	p.Verb, p.Danger = verbOf(rv)
 	p.Typed = s.typedName(rv, d.Who)
 	if done := s.doneOf(rv); done != nil {
 		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote,
@@ -450,22 +458,24 @@ func reviewLines(e *apiv1.Effects) (lines, warnings []string) {
 	return lines, e.GetWarnings()
 }
 
-// verbs are the first words of review titles that name the action of the button (finding 7); true: a removal.
-var verbs = map[string]bool{"Approve": false, "Reject": true, "Revoke": true, "Remove": true, "Deny": true,
-	"Delete": true, "Disable": true, "Suspend": true, "Enable": false, "Activate": false, "Rename": false,
-	"Add": false, "Create": false, "Issue": false, "Renew": false, "Promote": false, "Confirm": false,
-	"Rebase": false, "Continue": false, "Grant": false, "Roll": false, "Propose": false}
+// dangerVerbs are the verbs of a removal or of a step without a way back: their button is red at each risk.
+var dangerVerbs = map[string]bool{"Reject": true, "Revoke": true, "Remove": true, "Deny": true, "Delete": true,
+	"Disable": true, "Suspend": true, "Detach": true, "Roll back": true, "Unpublish": true, "Drop": true,
+	"Unlink": true, "Continue anyway": true, "Enable at once": true}
 
-func verbOf(title string) (string, bool) {
-	w, _, _ := strings.Cut(title, " ")
-	danger, ok := verbs[w]
-	if !ok {
-		return "Apply", false
+// verbOf is the text of the button of a review and whether it is red (GUI review 0.54): the verb of the review; an
+// own change set that needs a second approver (the owner rule, the approval requirements) only becomes a proposal:
+// Propose. Red: a danger verb, or the risk class of the server high or critical.
+func verbOf(rv *review) (string, bool) {
+	verb := rv.verb
+	if verb == "" {
+		verb = "Apply"
 	}
-	if w == "Roll" {
-		return "Roll back", true
+	danger := dangerVerbs[verb] || rv.effects.GetRiskClass() >= apiv1.RiskClass_RISK_CLASS_HIGH
+	if rv.own && (rv.effects.GetSecondOwner() || rv.effects.GetRequirement().GetApprovers() > 0) {
+		verb = "Propose"
 	}
-	return w, danger
+	return verb, danger
 }
 
 // typedName is the name that the user types to confirm an own critical change (question 581, checklist rule 6 of

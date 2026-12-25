@@ -37,8 +37,9 @@ type pageSet struct{ t map[string]*template.Template }
 var funcs = template.FuncMap{
 	"join":        strings.Join,
 	"lower":       strings.ToLower,
-	"ms":          func(v int64) string { return (time.Duration(v) * time.Millisecond).String() }, // plan 44
-	"pathText":    admin.PathText,                                                                 // plan 34
+	"ms":          func(v int64) string { return admin.DurationInput(time.Duration(v) * time.Millisecond) }, // a field
+	"dur":         durText,                                                                                  // a text
+	"pathText":    admin.PathText,                                                                           // plan 34
 	"int":         func(v uint32) int { return int(v) },
 	"time":        localTime,
 	"stateClass":  stateClass,
@@ -55,6 +56,7 @@ var funcs = template.FuncMap{
 	// stateWord and stateRest split a state cell: the badge is the word before the first comma (finding 5).
 	"stateWord": func(s string) string { w, _, _ := strings.Cut(s, ","); return w },
 	"stateRest": func(s string) string { _, r, _ := strings.Cut(s, ","); return strings.TrimSpace(r) },
+	"breakable": breakable, // GUI review 0.54 (R2 B1)
 	// at is the element i of a list, or "" (the column of a cell).
 	"at": func(l []string, i int) string {
 		if i < len(l) {
@@ -87,11 +89,13 @@ func stateClass(state string) string {
 
 // parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40); {{instance}} is the key
 // of this start of the server (S-110); {{stopHint}} is the next step after a stop of the GUI (GUI-10).
-func parsePages(base, instance, stopHint string, inApp bool) (*pageSet, error) {
+// rulesTest: this binary can test identity rules (Options.RulesTest).
+func parsePages(base, instance, stopHint string, inApp, rulesTest bool) (*pageSet, error) {
 	fm := template.FuncMap{"base": func() string { return strings.TrimSuffix(base, "/") },
 		"instance":     func() string { return instance },
 		"stopHint":     func() string { return stopHint },
 		"inapp":        func() bool { return inApp }, // plan 46: no passkeys and no OIDC login in the app
+		"rulesTest":    func() bool { return rulesTest },
 		"maxLiveHosts": func() int { return topology.MaxLiveHosts },
 		"modes":        func() []string { return []string{"off", "optional", "default-on", "required"} },
 		"kills":        func() []string { return []string{"default", "on", "off"} },
@@ -550,6 +554,7 @@ type certRow struct {
 
 type exitView struct {
 	InUse, Mode, Selection string
+	Words                  string // the mode and the selection in words (GUI review 0.54)
 	Offered                []string
 	Choices                []string // the selections that the user can make
 	KillSwitch             bool
@@ -588,11 +593,15 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 			KillSwitch:            e.GetKillSwitch() && e.GetFirewallMode() != gateway.ModeOff,
 			KillSwitchNotEnforced: e.GetKillSwitch() && e.GetFirewallMode() == gateway.ModeOff}
 		if v.InUse == "" {
-			v.InUse = "none: " + e.GetReason()
+			v.InUse = "none"
+			if e.GetReason() != "" {
+				v.InUse += " (" + e.GetReason() + ")"
+			}
 		}
 		if v.Selection == "" {
 			v.Selection = "default"
 		}
+		v.Words = exitWords(v.Mode, v.Selection)
 		v.Choices = append([]string{"default"}, e.GetExitNodes()...)
 		if e.GetMode() != "required" {
 			v.Choices = append(v.Choices, "off")
@@ -611,6 +620,20 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 	s.pages.renderStatus(w, r, "device", d, http.StatusOK)
 }
 
+// exitWords says the exit mode of the admin and the selection of the user in words.
+func exitWords(mode, selection string) string {
+	m := map[string]string{"required": "The admin requires an exit node", "optional": "An exit node is optional",
+		"off": "The admin turned the exit nodes off"}[mode]
+	if m == "" {
+		m = "Mode " + mode
+	}
+	sel := map[string]string{"default": "the default of the network", "off": "no exit node"}[selection]
+	if sel == "" {
+		sel = selection
+	}
+	return m + "; your selection: " + sel + "."
+}
+
 func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 	sel := r.PostFormValue("selection")
 	err := s.local(r, func(ctx context.Context) error { _, err := s.b.SetExit(ctx, sel); return err })
@@ -625,7 +648,23 @@ func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 func (s *Server) tunnelPost(w http.ResponseWriter, r *http.Request) {
 	peer, all := r.PostFormValue("peer"), r.PostFormValue("all") == "on"
 	var closed []string
-	err := s.local(r, func(ctx context.Context) (err error) { closed, err = s.b.CloseTunnel(ctx, peer, all); return err })
+	names := map[string]string{} // the overlay addresses of the tunnels with the names of the peers
+	err := s.local(r, func(ctx context.Context) (err error) {
+		if st, err := s.b.LocalStatus(ctx); err == nil {
+			for _, t := range st.GetTunnels() {
+				for _, a := range t.GetOverlayAddresses() {
+					names[a] = t.GetName()
+				}
+			}
+		}
+		closed, err = s.b.CloseTunnel(ctx, peer, all)
+		return err
+	})
+	for i, c := range closed {
+		if n := names[c]; n != "" && n != c {
+			closed[i] = n + " (" + c + ")"
+		}
+	}
 	switch {
 	case err != nil:
 		fail(w, r, "/device", "Reconnect: "+errText(err))
@@ -802,19 +841,12 @@ func addErr(cur, what string, err error) string {
 	return joinErr(cur, errText(err))
 }
 
-// short formats a duration: 3d4h, 5h20m, 12m, 40s; negative: "expired" (as the TUI).
+// short formats a duration for a person: "27 h", "2 days 3 h", "12 min" (admin.DurationText); negative: "expired".
 func short(d time.Duration) string {
-	switch {
-	case d < 0:
+	if d < 0 {
 		return "expired"
-	case d >= 48*time.Hour:
-		return fmt.Sprintf("%dd%dh", int(d.Hours())/24, int(d.Hours())%24)
-	case d >= time.Hour:
-		return fmt.Sprintf("%dh%dm", int(d.Hours()), int(d.Minutes())%60)
-	case d >= time.Minute:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
 	}
-	return fmt.Sprintf("%ds", int(d.Seconds()))
+	return admin.DurationText(d)
 }
 
 var errNoLogin = errors.New("this needs a login")

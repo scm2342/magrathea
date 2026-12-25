@@ -225,7 +225,7 @@ func (s *Server) wireguardDownload(w http.ResponseWriter, r *http.Request) {
 
 // wireguardChange is change for a new peer or a new key: after the apply, the result has the configuration file (with
 // the private key when this frontend made it) and its QR code.
-func (s *Server) wireguardChange(w http.ResponseWriter, r *http.Request, title, note, peerID, name string, private []byte,
+func (s *Server) wireguardChange(w http.ResponseWriter, r *http.Request, verb, title, note, peerID, name string, private []byte,
 	ops ...*raftv1.Operation) {
 	var effects *apiv1.Effects
 	var p Pending
@@ -241,7 +241,7 @@ func (s *Server) wireguardChange(w http.ResponseWriter, r *http.Request, title, 
 		fail(w, r, wireguardBack, title+": "+errText(err))
 		return
 	}
-	rv := s.changeReview(&review{title: title, note: note, back: wireguardBack, effects: effects}, title, p, who)
+	rv := s.changeReview(&review{title: title, verb: verb, note: note, back: wireguardBack, effects: effects}, title, p, who)
 	run := rv.run
 	rv.run = func(ctx context.Context) (result, error) {
 		res, err := run(ctx)
@@ -292,7 +292,7 @@ func (s *Server) wireguardPeerAdd(w http.ResponseWriter, r *http.Request) {
 	if private != nil {
 		note += " This page makes the key pair; the result shows the private key once."
 	}
-	s.wireguardChange(w, r, "Add the WireGuard peer "+spec.Name, note, op.GetId(), spec.Name, private, admin.Op(op))
+	s.wireguardChange(w, r, "Add", "Add the WireGuard peer "+spec.Name, note, op.GetId(), spec.Name, private, admin.Op(op))
 }
 
 // wireguardPeerAction renews, rekeys, revokes or approves a peer.
@@ -310,10 +310,10 @@ func (s *Server) wireguardPeerAction(w http.ResponseWriter, r *http.Request) {
 	name := peer.GetName()
 	switch action {
 	case "renew":
-		s.change(w, r, wireguardBack, "Renew the WireGuard peer "+name, "The peer lives to the maximum lifetime "+
+		s.change(w, r, wireguardBack, "Renew", "Renew the WireGuard peer "+name, "The peer lives to the maximum lifetime "+
 			"of the gate again.", admin.Op(&raftv1.RenewWireGuardPeer{Id: id}))
 	case "revoke":
-		s.change(w, r, wireguardBack, "Revoke the WireGuard peer "+name, "The peer stops at once. Its key and its "+
+		s.change(w, r, wireguardBack, "Revoke", "Revoke the WireGuard peer "+name, "The peer stops at once. Its key and its "+
 			"addresses are not used again.", admin.Op(&raftv1.RevokeWireGuardPeer{Id: id}))
 	case "revoke-local": // S-412: wireguard revoke -local, not a change set; the name typed again
 		if strings.TrimSpace(r.PostFormValue("confirm")) != name {
@@ -331,14 +331,14 @@ func (s *Server) wireguardPeerAction(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, wireguardBack, name+": revoked on this node; its bridges leave it out. When the cluster has "+
 			"quorum again, revoke the peer (Revoke …).")
 	case "approve":
-		s.change(w, r, wireguardBack, "Approve the WireGuard peer "+name, "", admin.Op(&raftv1.ApproveWireGuardPeer{Id: id}))
+		s.change(w, r, wireguardBack, "Approve", "Approve the WireGuard peer "+name, "", admin.Op(&raftv1.ApproveWireGuardPeer{Id: id}))
 	case "rekey":
 		op, private, err := admin.RekeyWireGuardPeerOp(id, strings.TrimSpace(r.PostFormValue("public_key")))
 		if err != nil {
 			fail(w, r, wireguardBack, errText(err)+"; nothing changed.")
 			return
 		}
-		s.wireguardChange(w, r, "A new key for the WireGuard peer "+name, "The old key stops at once.", id, name,
+		s.wireguardChange(w, r, "Renew key", "A new key for the WireGuard peer "+name, "The old key stops at once.", id, name,
 			private, admin.Op(op))
 	default:
 		http.NotFound(w, r)
@@ -352,7 +352,7 @@ func (s *Server) wireguardRanges(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, wireguardBack, "Give both ranges (IPv4 and IPv6) or none; nothing changed.")
 		return
 	}
-	s.change(w, r, wireguardBack, "Set the WireGuard ranges", "The ranges change only while the gate is off and no "+
+	s.change(w, r, wireguardBack, "Apply", "Set the WireGuard ranges", "The ranges change only while the gate is off and no "+
 		"bridge has a pool.", admin.Op(&raftv1.SetWireGuardRanges{Cidr4: r4, Cidr6: r6}))
 }
 
@@ -368,7 +368,7 @@ func (s *Server) wireguardGate(w http.ResponseWriter, r *http.Request) {
 	if days == 0 {
 		title = "Turn the WireGuard gate off"
 	}
-	s.change(w, r, wireguardBack, title, "Off: all peers stop until the gate is on again.",
+	s.change(w, r, wireguardBack, turn(days > 0), title, "Off: all peers stop until the gate is on again.",
 		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(days) * int64(24*time.Hour/time.Millisecond),
 			PeersPerUser: int32(per)}))
 }
@@ -401,14 +401,14 @@ func (s *Server) wireguardBridgePut(w http.ResponseWriter, r *http.Request) {
 	}
 	op := &raftv1.PutWireGuardBridge{Name: name, DeviceId: device, NodeId: node, Endpoint: endpoint,
 		DnsForward: r.PostFormValue("dns_forward") != ""}
-	title := "Add the WireGuard bridge " + name
+	verb, title := "Add", "Add the WireGuard bridge "+name
 	if b := admin.WireGuardBridgeByName(v, name); b != nil {
-		op.Id, title = b.GetId(), "Change the WireGuard bridge "+name
+		op.Id, verb, title = b.GetId(), "Apply", "Change the WireGuard bridge "+name
 	} else if op.Id, err = s.b.NewID(ids.WireGuardBridge); err != nil {
 		fail(w, r, wireguardBack, errText(err))
 		return
 	}
-	s.change(w, r, wireguardBack, title, "The host decrypts the traffic of the peers (critical).", admin.Op(op))
+	s.change(w, r, wireguardBack, verb, title, "The host decrypts the traffic of the peers (critical).", admin.Op(op))
 }
 
 // wireguardBridgeAction removes a bridge or asks its host for new keys.
@@ -431,10 +431,10 @@ func (s *Server) wireguardBridgeAction(w http.ResponseWriter, r *http.Request) {
 	}
 	switch action {
 	case "remove":
-		s.change(w, r, wireguardBack, "Remove the WireGuard bridge "+b.GetName(), "Its peers stop.",
+		s.change(w, r, wireguardBack, "Remove", "Remove the WireGuard bridge "+b.GetName(), "Its peers stop.",
 			admin.Op(&raftv1.DeleteWireGuardBridge{Id: id}))
 	case "rekey":
-		s.change(w, r, wireguardBack, "New keys for the WireGuard bridge "+b.GetName(), "The host makes new keys. "+
+		s.change(w, r, wireguardBack, "Renew keys", "New keys for the WireGuard bridge "+b.GetName(), "The host makes new keys. "+
 			"Then each peer needs its configuration again.", admin.Op(&raftv1.RekeyWireGuardBridge{Id: id}))
 	default:
 		http.NotFound(w, r)
@@ -503,12 +503,12 @@ func (s *Server) wireguardOffer(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, wireguardBack, errText(err)+"; nothing changed.")
 		return
 	}
-	title, note := "Set the WireGuard offer of the "+kind+" "+target, "Its users add own peers on these bridges (high; "+
+	verb, title, note := "Apply", "Set the WireGuard offer of the "+kind+" "+target, "Its users add own peers on these bridges (high; "+
 		"critical with the groups of the owner or without an approval)."
 	if clear {
-		title, note = "Remove the WireGuard offer of the "+kind+" "+target, "The peers of the offer stop."
+		verb, title, note = "Remove", "Remove the WireGuard offer of the "+kind+" "+target, "The peers of the offer stop."
 	}
-	s.change(w, r, wireguardBack, title, note, admin.Op(op))
+	s.change(w, r, wireguardBack, verb, title, note, admin.Op(op))
 }
 
 // errNotFound is the error of an unknown name of a form.

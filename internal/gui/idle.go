@@ -34,13 +34,17 @@ func (s *Server) idleDefaults(w http.ResponseWriter, r *http.Request) {
 		}
 		*f.dst = v
 	}
-	s.change(w, r, back, "The limits of the devices: user devices idle "+admin.LimitText(op.IdleUserMs)+", confirmation "+
+	s.change(w, r, back, "Apply", "The limits of the devices: user devices idle "+admin.LimitText(op.IdleUserMs)+", confirmation "+
 		admin.LimitText(op.ConfirmUserMs)+"; service devices idle "+admin.LimitText(op.IdleServiceMs)+", confirmation "+
 		admin.LimitText(op.ConfirmServiceMs),
 		"A device that did not renew for longer than its idle limit, or had no confirmation for longer than its "+
 			"confirmation limit, gets no certificate until its owner logs in on it (a service device: until an admin "+
 			"confirms it).", admin.Op(op))
 }
+
+// inheritNote explains "inherit" on the review of the limits.
+const inheritNote = "inherit: a device uses the limit of its user or profile; a user or a profile without its own " +
+	"limit, and a device that inherits from it, use the limit of the network."
 
 // idleLimit sets the limits of a user, a profile or a device (as admin user|profile|device idle; longer than the
 // layer above: high).
@@ -60,14 +64,14 @@ func (s *Server) idleLimit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))
-	s.change(w, r, back, "The limits of the "+what+" "+name+": idle "+admin.LimitText(idle)+", confirmation "+
-		admin.LimitText(confirm), "inherit: the value of the layer above (the user or the profile, then the network).",
+	s.change(w, r, back, "Apply", "The limits of the "+what+" "+name+": idle "+admin.LimitText(idle)+", confirmation "+
+		admin.LimitText(confirm), inheritNote,
 		admin.Op(&raftv1.SetIdleLimit{SubjectId: id, IdleMs: idle, ConfirmMs: confirm}))
 }
 
 // confirmIdle confirms a service device (the action confirm-idle of the page Devices).
 func (s *Server) confirmIdle(w http.ResponseWriter, r *http.Request, d *apiv1.Device) {
-	s.change(w, r, "/devices", "Confirm the device "+d.GetName(), "The idle time and the confirmation time of the "+
+	s.change(w, r, "/devices", "Confirm", "Confirm the device "+d.GetName(), "The idle time and the confirmation time of the "+
 		"device start again: it gets its certificates at the next renewal. Confirm only a device that is still in use "+
 		"and in its place.", admin.Op(&raftv1.ConfirmDevice{DeviceId: d.GetId()}))
 }
