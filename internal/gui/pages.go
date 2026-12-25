@@ -632,7 +632,8 @@ type loginPage struct {
 	// Refused: the setting oidc.local_credentials refuses the local credentials of a user of an IdP (also passkeys);
 	// else the user has none, and a passkey of the user still works (S-310).
 	Refused bool
-	Other   bool // the full form for another user: the links of the form keep it
+	Other   bool   // the full form for another user: the links of the form keep it
+	User    string // the login that the user typed before a refused login (GUI-12)
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -683,7 +684,9 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d := s.base(r, "login", "Log in")
 		d.Error = "Login: " + errText(err)
-		d.Page = newLoginPage(d.Who, recovery, next, true)
+		p := newLoginPage(d.Who, recovery, next, true)
+		p.User = user
+		d.Page = p
 		s.pages.renderStatus(w, r, "login", d, http.StatusUnauthorized)
 		return
 	}

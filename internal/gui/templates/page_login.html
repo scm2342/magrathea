@@ -17,7 +17,7 @@
 <p class="dim">Or with the password and a TOTP code:</p>{{end}}
 <form method="post" action="{{base}}/login" class="form local">
   <input type="hidden" name="next" value="{{.Next}}">
-  <label>User (empty: {{or .Login "the owner of this device"}}) <input name="user" autocomplete="username" autocapitalize="off"></label>
+  <label>User (empty: {{or .Login "the owner of this device"}}) <input name="user" value="{{.User}}" autocomplete="username" autocapitalize="off"></label>
   <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
   {{if .Recovery}}
   <input type="hidden" name="recovery" value="1">
