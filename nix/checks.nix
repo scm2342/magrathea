@@ -1580,18 +1580,18 @@
         getting-started = pkgs.testers.runNixOSTest (
           import ./tests/getting-started.nix { magrathea = config.packages.magrathea-nodocs; }
         );
-        # The upgrade of a v0.53.1 network (the binary and the module of the tag) to the current release (plans/14).
-        upgrade-v0_53_1 = pkgs.testers.runNixOSTest (
-          import ./tests/upgrade-v0.53.1.nix {
+        # The upgrade of a v0.54.0 network (the binary and the module of the tag) to the current release (plans/14).
+        upgrade-v0_54_0 = pkgs.testers.runNixOSTest (
+          import ./tests/upgrade-v0.54.0.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea-nodocs;
-            oldModule = "${inputs.magrathea-v0_53_1}/nix/module.nix";
-            oldMagrathea = inputs'.magrathea-v0_53_1.packages.magrathea;
+            oldModule = "${inputs.magrathea-v0_54_0}/nix/module.nix";
+            oldMagrathea = inputs'.magrathea-v0_54_0.packages.magrathea;
             # Plan 66 step (h): the chart and the image of the operator of both releases.
             k8sImage = config.legacyPackages.testImages.k8s;
-            oldK8sImage = inputs'.magrathea-v0_53_1.legacyPackages.testImages.k8s;
+            oldK8sImage = inputs'.magrathea-v0_54_0.legacyPackages.testImages.k8s;
             chart = ../contrib/helm/magrathea-k8s;
-            oldChart = "${inputs.magrathea-v0_53_1}/contrib/helm/magrathea-k8s";
+            oldChart = "${inputs.magrathea-v0_54_0}/contrib/helm/magrathea-k8s";
           }
         );
         # Release 0.17 (plans/29): the debug mode: a session of the device, the queries of a debugger.

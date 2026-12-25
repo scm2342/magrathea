@@ -1,14 +1,13 @@
-# The upgrade of a v0.53.1 network to the current release (plans/14, plan 23). The hosts start with the binary and
-# the NixOS module of the tag v0.53.1 (the flake input magrathea-v0_53_1) and switch to the current ones (a
+# The upgrade of a v0.54.0 network to the current release (plans/14, plan 23). The hosts start with the binary and
+# the NixOS module of the tag v0.54.0 (the flake input magrathea-v0_54_0) and switch to the current ones (a
 # specialisation that replaces the module and the package, as `nixos-rebuild switch`). The order of plan 23: the
 # server node first, then the devices. Between the steps, old agents and the old CLI operate with the new server
-# node, and the new agent operates with the state of v0.53.1: the data formats (internal/store, proto/, the
+# node, and the new agent operates with the state of v0.54.0: the data formats (internal/store, proto/, the
 # FSM) and the feature ratchet.
-# Plan 66 step (h): a Kubernetes cluster (k3s) with the chart and the image of v0.53.1 and two published Services. The
-# old proxies operate with the new server node and renew after the gate k8s/identity (the voters sign their
-# entitlements again); with the old proxy, the identity of the caller waits for the capability. After the update of
-# the chart and the image, the new proxy reports the capability, gets the statement of its signing key, and writes
-# the signed header to its backend.
+# Plan 66 step (h): a Kubernetes cluster (k3s) with the chart and the image of v0.54.0 and two published Services. The
+# old proxies operate with the new server node and renew after the gate k8s/identity; the proxies of v0.54.0 have
+# the capability, so the identity of the caller is active with them and the old proxy writes the signed header. After
+# the update of the chart and the image, the new proxy keeps the identity active and writes the signed header too.
 {
   magratheaModule,
   magrathea,
@@ -56,7 +55,7 @@ let
     };
 in
 {
-  name = "upgrade-v0.53.1";
+  name = "upgrade-v0.54.0";
 
   nodes = {
     n1 =
@@ -206,7 +205,7 @@ in
         laptop.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
 
     try:
-        with subtest("v0.53.1: a network with the owner's laptop and web"):
+        with subtest("v0.54.0: a network with the owner's laptop and web"):
             show("n1 version (old)", version(n1))
             n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
                        f"-endpoint {n1_ip} -cidr4 10.87.0.0/16 -no-offline-root")
@@ -240,7 +239,7 @@ in
             laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy"))
             laptop.wait_until_succeeds(f"ping -c 1 -W 2 {web_ip}", timeout=120)
 
-        with subtest("v0.53.1: a Kubernetes cluster with the chart and the image of v0.53.1, two published Services"):
+        with subtest("v0.54.0: a Kubernetes cluster with the chart and the image of v0.54.0, two published Services"):
             k3s.wait_for_unit("k3s.service")
             k3s.wait_until_succeeds(KUBE + "k3s kubectl get nodes | grep -q ' Ready'", timeout=300)
             issuer = json.loads(kubectl("get --raw /.well-known/openid-configuration"))["issuer"]
@@ -312,7 +311,7 @@ in
             new_generation(web, before)
             show("web status (old agent, new node)", web.succeed("magrathea status"))
 
-        with subtest("the devices switch: the new agent continues with the state of v0.53.1"):
+        with subtest("the devices switch: the new agent continues with the state of v0.54.0"):
             switch(web, ["magrathea-nebula", "magrathea-agent"])
             switch(laptop, ["magrathea-nebula", "magrathea-agent"])
             for m in (web, laptop):
@@ -334,23 +333,29 @@ in
             state = json.loads(web.succeed("cat /var/lib/magrathea/agent.json"))
             show("web agent state", json.dumps(state, indent=2))
 
-        with subtest("the old proxies with the new server node: the identity waits for the capability; renewals"):
-            # The gate k8s/identity: one node, and it has the new release.
+        with subtest("the old proxies with the new server node: the identity is active; renewals; the signed header"):
+            # The gate k8s/identity: one node, and it has the new release. The proxies of v0.54.0 have the
+            # capability of the identity, so the identity is active with them.
             out = alice("admin -yes k8s cluster put -name prod -namespace 'apps:::identity=id'")
             show("cluster put identity", out)
             laptop.wait_until_succeeds(as_alice("magrathea admin k8s service show prod apps/id") +
-                                       " | grep -q 'Identity: *on (waits: .*capability'", timeout=180)
+                                       " | grep -q 'Identity: *on (active)'", timeout=600)
             show("service show (old proxy)", alice("admin k8s service show prod apps/id"))
-            # After the gate, the voters sign the entitlements of the proxies again (with the field service); the old
-            # proxies renew with them, and their Services answer.
+            # The old proxies renew with the new server node, and their Services answer.
             for name in ("web", "id"):
                 count = issued(f"{name}.apps.prod")
                 n1.wait_until_succeeds(f"test $(grep -c '\"name\":\"{name}.apps.prod' "
                                        f"/var/lib/magrathea-signer/issued.log) -gt {count}", timeout=300)
             laptop.wait_until_succeeds(f"curl -sf --max-time 5 http://{web_svc}/ | grep -q 'hello from the cluster'",
                                        timeout=180)
-            out = first_bytes(id_svc)
-            assert out[24:32] == "2111000c", out[:64]
+            # The old proxy signs the header: 0xE0 with "v":2 and the login, then 0xE1.
+            for _ in range(60):
+                raw = bytes.fromhex(first_bytes(id_svc))
+                if b'"v":2' in raw and b'"login":"alice"' in raw:
+                    break
+                laptop.sleep(5)
+            show("the header of the old proxy", raw[:400].decode("latin-1"))
+            assert b'"v":2' in raw and b'"login":"alice"' in raw and b"\xe1" in raw, raw[:400]
             show("the issue log", n1.succeed("tail -n 12 /var/lib/magrathea-signer/issued.log"))
 
         with subtest("the chart and the image of the new release: the new proxy signs the header"):
@@ -385,7 +390,7 @@ in
             node_fp = n1.succeed("grep -o '\"network_fingerprint\": *\"[0-9a-f]*' "
                                  "/var/lib/magrathea-server/node.json | grep -o '[0-9a-f]*$'").strip()
             assert pinned and pinned == node_fp, (pinned, node_fp)
-            # A v0.53.1 network has the credential nodes in the manifest from its start (server/init.go).
+            # A v0.54.0 network has the credential nodes in the manifest from its start (server/init.go).
             out = laptop.succeed(as_alice("magrathea admin -yes node list"))
             show("node list", out)
             assert "no credential nodes" not in out, out
