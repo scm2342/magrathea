@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -62,7 +63,7 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	now := s.cfg.Now()
-	signed := 0
+	signed, checked := 0, false
 	batch := &raftv1.SignEntitlements{}
 	flush := func() error {
 		if len(batch.GetEntitlements()) == 0 {
@@ -102,6 +103,16 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 		sig, err := sign.SignMessage(sign.PurposeEntitlement, content, s.cfg.VoteSigner)
 		if err != nil {
 			return signed, fmt.Errorf("server: the signature of an entitlement: %w", err)
+		}
+		// S-528: after a rotation of the node keys, the manifest has the new vote key before the signer of this node
+		// changes to it. The state machine refuses signatures of the old key, and the refused batches stay in the
+		// Raft log: skip the round until the signer has the key of the manifest.
+		if !checked {
+			if sign.VerifyAll(sign.PurposeEntitlement, sig, vote) != nil {
+				s.log.Warn("entitlement signatures: the vote key of the signer is not the key of the manifest; skip the round")
+				return signed, nil
+			}
+			checked = true
 		}
 		batch.Entitlements = append(batch.Entitlements, sig)
 		if len(batch.GetEntitlements()) == fsm.MaxEntitlementsBatch {
@@ -157,16 +168,20 @@ func (s *Server) proof(ctx context.Context, kind, subject string) (*pki.Proof, e
 			return nil, err
 		}
 		p := &pki.Proof{Kind: kind, SubjectID: subject, Manifests: chain.Signed(0)}
-		var voters int
+		keys := map[string][]byte{} // the vote keys of the voters of the current manifest
 		for _, n := range chain.Current().GetNodes() {
 			if n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
-				voters++
+				keys[n.GetId()] = manifest.VoteKey(n)
 			}
 		}
-		_, sigs, err := fsm.EntitlementSignatures(ctx, s.cfg.State, subject, s.cfg.Now())
+		voters := len(keys)
+		_, stored, err := fsm.EntitlementSignatures(ctx, s.cfg.State, subject, s.cfg.Now())
 		if err != nil {
 			return nil, err
 		}
+		// S-528: only the signatures of the current vote keys count, as in the guard of the signer. A signature of
+		// an old vote key (after a rotation of the node keys, before the next round) makes the request wait.
+		sigs := slices.DeleteFunc(stored, func(sg *signv1.Signed) bool { return !currentVote(sg, keys) })
 		p.Entitlements = sigs
 		if !s.cfg.Guarded || !chain.Current().GetEntitlementsRequired() || len(sigs) >= sign.Majority(voters) {
 			return p, nil
@@ -182,6 +197,16 @@ func (s *Server) proof(ctx context.Context, kind, subject string) (*pki.Proof, e
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// currentVote reports whether the signature on an entitlement is of the vote key of its voter in the current manifest.
+func currentVote(sg *signv1.Signed, keys map[string][]byte) bool {
+	e := &raftv1.Entitlement{}
+	if proto.Unmarshal(sg.GetBody(), e) != nil || keys[e.GetVoterId()] == nil {
+		return false
+	}
+	return sign.VerifyAll(sign.PurposeEntitlement, sg, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+		Key: keys[e.GetVoterId()]}) == nil
 }
 
 // queuedProof is the proof of a device of the local queue (the enrollment without quorum, plan 30 step 3): its

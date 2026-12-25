@@ -30,6 +30,10 @@ const (
 	// feature, so that the text of the network changes only when all nodes have the new generator).
 	featurePrivacy1    = "consent/privacy-1"
 	featureExitNotice1 = "consent/exit-notice-1"
+	// featurePrivacy2: the privacy notice of the generator version 2 names the identity of the caller (S-525,
+	// SR-2026-12-25). A node of an older release writes the version 1; when the gate opens, the notice gets the new
+	// text at once (recordEnabled).
+	featurePrivacy2 = "consent/privacy-2"
 )
 
 // generatedTypes are the types with a generated text, with the feature of their generator.
@@ -92,14 +96,21 @@ func (c *changeSet) checkNewTypes(ctx context.Context, o *raftv1.PutDocument) er
 
 // generatedText is the text of a generated document of the type for the state now: the own text, then the text of
 // the generator.
-func generatedText(ctx context.Context, q querier, networkID, typ, own string) (string, uint32, error) {
+func generatedText(ctx context.Context, a *apply, networkID, typ, own string) (string, uint32, error) {
+	q := a.tx
 	switch typ {
 	case consent.TypePrivacy:
 		f, err := privacyFacts(ctx, q, networkID)
 		if err != nil {
 			return "", 0, err
 		}
-		return consent.WithOwn(own, consent.PrivacyText(f)), consent.PrivacyGenerator, nil
+		gen := uint32(1)
+		if open, err := gateOpen(ctx, a, featurePrivacy2); err != nil {
+			return "", 0, err
+		} else if open {
+			gen = consent.PrivacyGenerator
+		}
+		return consent.WithOwn(own, consent.PrivacyTextVersion(f, gen)), gen, nil
 	case consent.TypeExitNotice:
 		offers, err := requiredOffers(ctx, q, networkID)
 		if err != nil {
@@ -144,6 +155,13 @@ func privacyFacts(ctx context.Context, q querier, networkID string) (consent.Pri
 		{&f.BackupTargets, `SELECT count(*) FROM backup_targets WHERE network_id = ? AND state = 'active'`},
 		{&f.Idps, `SELECT count(*) FROM idps WHERE network_id = ?`},
 		{&f.ExitOffers, `SELECT count(*) FROM exit_offers WHERE network_id = ? AND mode <> 'off'`},
+		// S-525 (SR-2026-12-25): the identity of the caller. A service of a device that an offer with the option
+		// permits is under its offer (the change set of the admin sets the offer).
+		{&f.IdentityServices, `SELECT count(*) FROM services WHERE network_id = ? AND source = 'admin' AND identity = 1
+			AND state <> 'removed'`},
+		{&f.IdentityOffers, `SELECT count(*) FROM service_offers WHERE network_id = ? AND identity = 1`},
+		{&f.IdentityNamespaces, `SELECT count(*) FROM k8s_namespaces n JOIN k8s_clusters k ON k.id = n.cluster_id
+			WHERE k.network_id = ? AND n.identity <> ''`},
 	}
 	for _, x := range counts {
 		if err := q.QueryRowContext(ctx, x.query, networkID).Scan(x.dst); err != nil {
@@ -209,7 +227,8 @@ func requiredOffers(ctx context.Context, q querier, networkID string) ([]consent
 
 // refreshGenerated writes the text of each generated document for the state now: a new text is a new version. It
 // returns the warnings for the review (the users that must accept again).
-func refreshGenerated(ctx context.Context, tx execQuerier, networkID string, now int64) ([]string, error) {
+func refreshGenerated(ctx context.Context, a *apply, networkID string, now int64) ([]string, error) {
+	tx := a.tx
 	rows, err := tx.QueryContext(ctx, `SELECT d.id, d.type, d.version, coalesce(d.own_text, ''), v.title, v.text
 		FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
 		WHERE d.network_id = ? AND d.retired_ms IS NULL AND d.type IN (?, ?, ?) ORDER BY d.id`, networkID,
@@ -233,7 +252,7 @@ func refreshGenerated(ctx context.Context, tx execQuerier, networkID string, now
 	rows.Close()
 	var warnings []string
 	for _, d := range docs {
-		text, gen, err := generatedText(ctx, tx, networkID, d.typ, d.own)
+		text, gen, err := generatedText(ctx, a, networkID, d.typ, d.own)
 		if err != nil {
 			return nil, err
 		}
@@ -258,12 +277,6 @@ func refreshGenerated(ctx context.Context, tx execQuerier, networkID string, now
 			"the users accept again (%d accepted an earlier version)", v.Version, d.typ, d.id, users))
 	}
 	return warnings, nil
-}
-
-// execQuerier is a transaction (or its test stand-in).
-type execQuerier interface {
-	querier
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 // exitApplies reports whether a required exit offer selects the device (its profile, a group of the device or of its

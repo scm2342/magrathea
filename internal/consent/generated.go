@@ -16,8 +16,9 @@ const (
 	TypePrivacy    = "privacy"
 	TypeExitNotice = "exit-notice"
 	TypeGuest      = "guest"
-	// PrivacyGenerator and ExitNoticeGenerator are the versions of the generators of this release.
-	PrivacyGenerator    = 1
+	// PrivacyGenerator and ExitNoticeGenerator are the versions of the generators of this release. The privacy
+	// notice of the version 2 also names the identity of the caller (S-525, SR-2026-12-25).
+	PrivacyGenerator    = 2
 	ExitNoticeGenerator = 1
 	// MaxOwnText limits the own text of the admin before a generated text.
 	MaxOwnText = 8 << 10
@@ -39,10 +40,20 @@ type PrivacyFacts struct {
 	Scim             bool
 	ExitOffers       int
 	Telemetry        bool
+	// The identity of the caller (generator version 2): the services of an admin with the option, the offers with
+	// it, and the namespace entries of Kubernetes clusters with identity=.
+	IdentityServices   int
+	IdentityOffers     int
+	IdentityNamespaces int
 }
 
-// PrivacyText is the privacy notice of the facts (generator version 1). Each part names its setting and value.
-func PrivacyText(f PrivacyFacts) string {
+// PrivacyText is the privacy notice of the facts (the current generator version). Each part names its setting and
+// value.
+func PrivacyText(f PrivacyFacts) string { return PrivacyTextVersion(f, PrivacyGenerator) }
+
+// PrivacyTextVersion is the privacy notice of the facts in the generator version gen. The version 1 does not name the
+// identity of the caller; without the identity, the two versions give the same text.
+func PrivacyTextVersion(f PrivacyFacts, gen uint32) string {
 	var b strings.Builder
 	line := func(text, setting string) { fmt.Fprintf(&b, "- %s (setting: %s)\n", text, setting) }
 	b.WriteString("What this network records about you and your devices:\n")
@@ -100,6 +111,26 @@ func PrivacyText(f PrivacyFacts) string {
 	if f.ExitOffers > 0 {
 		line("Some devices send their internet traffic through an exit node of the network: the operator of the exit "+
 			"node can see it.", "exit offers")
+	}
+	if gen >= 2 && f.IdentityServices+f.IdentityOffers+f.IdentityNamespaces > 0 {
+		var on []string
+		for _, c := range []struct {
+			n         int
+			one, more string
+		}{{f.IdentityServices, "service", "services"}, {f.IdentityOffers, "offer", "offers"},
+			{f.IdentityNamespaces, "namespace of a Kubernetes cluster", "namespaces of Kubernetes clusters"}} {
+			switch {
+			case c.n == 1:
+				on = append(on, "1 "+c.one)
+			case c.n > 1:
+				on = append(on, fmt.Sprintf("%d %s", c.n, c.more))
+			}
+		}
+		line("A service of the network with the identity of the caller gets your login, the names of your devices and "+
+			"your groups when you connect to it. Its host (or its Kubernetes cluster) keeps a list with the login, the "+
+			"device names, the groups, the addresses in the network and the keys of each user whom the policy permits to "+
+			"connect, also before a connection. The operator of the host or of the cluster can record them.",
+			"identity of the caller, on: "+strings.Join(on, ", "))
 	}
 	if f.Telemetry {
 		line("The server nodes send their metrics and traces to a telemetry receiver of the organization; these have "+

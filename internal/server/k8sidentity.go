@@ -54,6 +54,7 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 		return nil, err
 	}
 	res := map[string]k8sIdentity{}
+	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
 	for _, p := range pubs {
 		st := k8sIdentity{state: k8sIdentityWaits, device: p.Device}
 		var features string
@@ -75,10 +76,12 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 		case posture.GetK8SProxyProtocol() != "v2":
 			st.waits = k8sWaitsAnnotation
 		default:
-			callers, err := statemodel.ServiceCallers(ctx, q, model, out.Hosts[p.Device], p.Device, "")
-			if err != nil {
-				return nil, err
+			if keys == nil {
+				if keys, err = statemodel.LoadCallerKeys(ctx, q); err != nil {
+					return nil, err
+				}
 			}
+			callers := keys.ServiceCallers(model, out.Hosts[p.Device], p.Device, "")
 			if len(callers) > fsm.MaxK8sIdentityCallers {
 				st.waits = k8sWaitsLimit
 				break

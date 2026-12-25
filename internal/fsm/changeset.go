@@ -214,7 +214,7 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
-	if _, err := refreshGenerated(ctx, a.tx, net.id, now); err != nil { // release 0.40 (plan 47 §5.2, §5.3)
+	if _, err := refreshGenerated(ctx, a, net.id, now); err != nil { // release 0.40 (plan 47 §5.2, §5.3)
 		return err
 	}
 

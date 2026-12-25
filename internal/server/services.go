@@ -270,6 +270,7 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		return nil, err
 	}
 	res := map[string][]*apiv1.ServiceConfig{}
+	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
 	for _, h := range model.Hosts {
 		if h.Service == "" {
 			continue
@@ -306,9 +307,12 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 			if !identity {
 				only = h.OwnUser
 			}
-			if c.Callers, err = statemodel.ServiceCallers(ctx, q, model, out.Hosts[h.ID], h.ID, only); err != nil {
-				return nil, err
+			if keys == nil {
+				if keys, err = statemodel.LoadCallerKeys(ctx, q); err != nil {
+					return nil, err
+				}
 			}
+			c.Callers = keys.ServiceCallers(model, out.Hosts[h.ID], h.ID, only)
 		}
 		res[host] = append(res[host], c) // model.Hosts has the identities sorted by ID
 	}

@@ -25,6 +25,8 @@ import (
 // TestK8sServiceIDKey (plan 66 §5): the enrollment of a proxy and each renewal of its operational certificate give
 // the statement ServiceIdKey of its signing key, signed by the node key: the field service, the publication, the
 // Nebula key and the times of the certificate. Without the gate k8s/identity: the certificate without a statement.
+// S-529 (SR-2026-12-25): only for a publication whose namespace entry permits the identity (identity=); without the
+// permission the certificate comes without a statement, and the next renewal after the permission has it.
 func TestK8sServiceIDKey(t *testing.T) {
 	x := newK8sTestEnv(t)
 	e, kc, cluster, client := x.e, x.kc, x.cluster, x.client
@@ -72,7 +74,9 @@ func TestK8sServiceIDKey(t *testing.T) {
 			t.Errorf("%s: the statement %v", what, st)
 		}
 	}
-	verify("the enrollment", res.Msg.GetServiceidKey())
+	if s := res.Msg.GetServiceidKey(); s != nil {
+		t.Errorf("a statement at the enrollment without the permission of the namespace entry: %v", s)
+	}
 
 	pc := apiv1connect.NewAgentServiceClient(apiclient.New([][]byte{e.net.TLSPin}, dk, e.net.NodeID), e.url)
 	renew := func() *apiv1.RenewResponse {
@@ -83,7 +87,15 @@ func TestK8sServiceIDKey(t *testing.T) {
 		}
 		return r.Msg
 	}
-	verify("the renewal", renew().GetServiceidKey())
+	if s := renew().GetServiceidKey(); s != nil {
+		t.Errorf("a statement at a renewal without the permission of the namespace entry: %v", s)
+	}
+	on := proto.Clone(cluster).(*raftv1.PutK8SCluster)
+	on.Namespaces[0].Identity = []string{"git*"}
+	if res := e.changeSet(x.owner, op(on)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	verify("the renewal after the permission", renew().GetServiceidKey())
 
 	// Without the gate: the certificate, no statement.
 	if _, err := e.state.Exec(`DELETE FROM enabled_features WHERE feature = ?`, fsm.FeatureK8sIdentity); err != nil {
