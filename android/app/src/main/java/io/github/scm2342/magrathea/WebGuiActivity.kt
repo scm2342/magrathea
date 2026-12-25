@@ -87,6 +87,15 @@ class WebGuiActivity : ComponentActivity() {
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
+    // ANDROID-10: a file field of a page (for example the CA certificate of an announcement) opens the file picker of
+    // Android. The WebView gets the selected file; a cancel gives it no file (the field stays empty).
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val cb = fileCallback
+        fileCallback = null
+        cb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
+    }
+
     private val listener = object : WebGUIListener {
         override fun stopping() {
             open.set(false)
@@ -181,7 +190,20 @@ class WebGuiActivity : ComponentActivity() {
             }
         }
         w.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean = false
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                // The WebView asks one time for each field: an earlier request that is still open gets no file.
+                fileCallback?.onReceiveValue(null)
+                fileCallback = null
+                if (!open.get()) return false
+                return try {
+                    filePicker.launch(params.createIntent())
+                    fileCallback = callback
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    toast("This phone has no file picker: add the file in the web GUI on a computer.")
+                    false
+                }
+            }
         }
         frame.removeAllViews()
         frame.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

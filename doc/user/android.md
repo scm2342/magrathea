@@ -183,9 +183,9 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
   - A download (a join file, a backup, the files of an unmanaged device) opens the file picker of Android: you select
     the place. Then the app says "Saved" or why the file was not saved. A join file is a secret of the value of a
     token.
-  - No upload: a file field (for example the CA certificate of an announcement on the page Documents) does nothing.
-    Add the file in the web GUI on a computer, or with `magrathea admin document put -attach`
-    ([Documents](../admin/consent.md#a-ca-certificate-for-the-web-sites)).
+  - A file field (for example the CA certificate of an announcement on the page Documents) opens the file picker of
+    Android: you select the file. Not tested on a phone yet. Else add the file in the web GUI on a computer, or with
+    `magrathea admin document put -attach` ([Documents](../admin/consent.md#a-ca-certificate-for-the-web-sites)).
   - The web GUI stops after 5 minutes in the background, after 15 minutes without use (text that you type into a field
     counts as a use), at the close of the screen, at the logout and at "Forget network". The screen then
     shows "The web GUI stopped" and "Open again".
@@ -239,4 +239,4 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
   - the web GUI (the link, the session, the downloads, the stops and the requests of another app).
 - Not tested on a phone yet: the login at an IdP, an access request and the domain in the app; the scan of a QR code,
   the renewal, the account, the settings, the debug mode, the admin screen and the tabs; in the web GUI, the login and
-  the changes, the file picker and the stop in the background.
+  the changes, the file picker of a download and of a file field, and the stop in the background.
