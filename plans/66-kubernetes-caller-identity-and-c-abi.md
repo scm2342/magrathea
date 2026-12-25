@@ -202,7 +202,8 @@ cluster). One object model for both is IDEA-0062: it needs a decision of the own
 - **What the signature proves.** It proves the header, not the stream: a pod on the path between the proxy and the
   backend (ARP spoofing with `NET_RAW` on a bridge CNI, a node) can change the bytes after the header. The identity is
   as strong as the pod network. The documentation requires a CNI with a source address check, `NET_RAW` dropped in
-  the namespace, and a NetworkPolicy as a second control.
+  the namespace, and a NetworkPolicy as a second control (`doc/admin/kubernetes.md`, "The pod network", since S-524 of
+  SR-2026-12-25; the VM test applies the NetworkPolicy of the page).
 - **Revocation.** No online revocation (resilience). After an unpublish, a key rotation or `identity` off, a statement
   stays valid until the end of its certificate (1 day by default, plan 56 §9.3). Plan 56 §11.2 and plan 39 say it.
 - **Not selected:** a CA statement (no single CA; one use of a CA key); a key in a ConfigMap of the operator (new

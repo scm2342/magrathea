@@ -63,6 +63,14 @@ let
       grep -q 'kind: Deployment' $out
       if grep -q configMapKeyRef $out; then echo "the page takes a value from a ConfigMap"; exit 1; fi
     '';
+  # The NetworkPolicy of the page for the port of the sidecar (S-524), as it is.
+  gitlabPolicy =
+    pkgs:
+    pkgs.runCommand "gitlab-policy.yaml" { } ''
+      awk '/^<!-- example: sidecar-networkpolicy -->$/ { s = 1; next } s && /^```yaml$/ { f = 1; next } f && /^```$/ { exit } f' \
+        ${kubernetesPage} > $out
+      grep -q 'kind: NetworkPolicy' $out
+    '';
   # Sends a header (base64) and a request; prints the number of the bytes of the answer (0: the connection closed).
   sendHeader = builtins.toFile "send-header.py" ''
     import base64, socket, sys
@@ -146,6 +154,7 @@ in
           ];
         };
         environment.etc."gitlab.yaml".source = gitlabYaml pkgs;
+        environment.etc."gitlab-policy.yaml".source = gitlabPolicy pkgs;
         environment.etc."send-header.py".source = sendHeader;
         environment.systemPackages = [
           pkgs.kubernetes-helm
@@ -601,6 +610,23 @@ in
             _, out = k3s.execute(KUBE + "k3s kubectl -n magrathea-system logs -l app.kubernetes.io/name=magrathea-proxy "
                                  "--tail=-1 --prefix | grep -i -E 'manifest|statement|renew'")
             show("the proxies after the rotation", out)
+
+        with subtest("identity: the NetworkPolicy of the page: only the proxies reach the sidecar (S-524)"):
+            kubectl("apply -f /etc/gitlab-policy.yaml")
+            dial = shlex.quote(f"import socket; socket.create_connection(('{gitlab_pod}', 8443), 3)")
+
+            deadline = time.monotonic() + 120
+            while k3s.execute(KUBE + "k3s kubectl -n tools exec attacker -- python3 -c " + dial)[0] == 0:
+                assert time.monotonic() < deadline, "the attacker pod reaches the sidecar with the NetworkPolicy"
+                time.sleep(5)
+            # The proxy still reaches the sidecar, and the probes of the kubelet keep the pod ready.
+            owner.wait_until_succeeds(f"curl -sf --max-time 5 http://{gitlab_addr}:443/ | grep -q 'login.:.alice'",
+                                      timeout=120)
+            k3s.succeed(KUBE + "k3s kubectl -n tools rollout status deployment/gitlab --timeout=10s")
+            k3s.succeed("sleep 30")  # more than three probe periods of the kubelet
+            out = tools("get pods -l app=gitlab -o jsonpath='{.items[0].status.containerStatuses[*].ready}'")
+            show("ready with the NetworkPolicy", out)
+            assert "false" not in out, out
 
         with subtest("identity: off for the namespace; the operator removes the ConfigMap (S-523, the right delete)"):
             login(step_up=True)

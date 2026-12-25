@@ -554,6 +554,24 @@ The order of the changes:
    `magrathea-identity`) does not start until the operator writes the ConfigMap after step 3.
 2. To turn it off: the opposite order.
 
+### The pod network
+
+The signature proves the header, not the data after it. Thus the identity is only as strong as the pod network
+between the proxy and the backend: a pod or a node on that path can send the signed header of a caller without a
+change, and then change the data after it. Before you turn on the identity for a Service:
+
+- Use a network plugin (CNI) that checks the source address of each pod: a pod can not send packets with the address
+  of another pod, or answer ARP and NDP requests for it. A plain bridge (for example flannel with `cni0`) does not
+  stop a pod with `NET_RAW` on the same node as the backend or the proxy.
+- Remove `NET_RAW` from all pods in the namespace of the backend and in the proxy namespace: use the Pod Security
+  Standard `restricted` (the label `pod-security.kubernetes.io/enforce: restricted` on the namespace), which permits
+  no capability except `NET_BIND_SERVICE`.
+- Give the port of the sidecar a NetworkPolicy that admits only the proxies of the Services of this namespace (refer
+  to [A Deployment with the sidecar](#a-deployment-with-the-sidecar)). This is a second control: the other pods can
+  not send headers, and they can not take the places of the connections that wait for their header.
+- When the data after the header needs protection on the pod network, use TLS from the client to the backend. The
+  proxy forwards TCP, and the backend does the TLS.
+
 ### The sidecar
 
 The sidecar is the command `magrathea-serviceid sidecar` in the image `magrathea-k8s` (the image of the operator and
@@ -714,6 +732,33 @@ spec:
 - The backend listens on no TCP port. The sidecar has no capabilities, a read-only root, and no ServiceAccount token.
 - Use the image digest of the release: then the cluster pulls only the signed image.
 
+The NetworkPolicy for the port of the sidecar (refer to [The pod network](#the-pod-network); tested on k3s). It admits
+only the proxies of the Services of the namespace `tools`. The kubelet sends the probes from the node: on k3s they
+pass without a rule. With another network plugin, check that the pod stays ready.
+
+<!-- example: sidecar-networkpolicy -->
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gitlab-sidecar
+  namespace: tools
+spec:
+  podSelector:
+    matchLabels: { app: gitlab }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: magrathea-system }
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: magrathea-proxy
+              magrathea.io/namespace: tools   # the namespace of the Service
+      ports:
+        - { protocol: TCP, port: 8443 }
+```
+
 The backend in Go:
 
 ```go
@@ -739,7 +784,8 @@ Then the backend serves on `l` as in [Go](service-identity.md#go).
 ### Test a backend
 
 `magrathea-serviceid probe` sends headers that a correct backend refuses. Run it from a pod that can connect to the
-backend, for example with the image `magrathea-k8s`:
+backend (with the NetworkPolicy of the sidecar: before you apply it, or with a rule for the probe pod), for example
+with the image `magrathea-k8s`:
 
 ```sh
 kubectl -n tools run probe --rm -it --restart=Never --image=ghcr.io/scm2342/magrathea-k8s@sha256:<digest> \
@@ -918,6 +964,8 @@ The web GUI has the same functions on the page Kubernetes, and the TUI in its co
 - Only TCP.
 - Without [the identity of the caller](#the-identity-of-the-caller), the backend does not see the device or the user
   of a client: the PROXY protocol gives only the overlay address.
+- The identity of the caller is only as strong as the pod network between the proxy and the backend (refer to
+  [The pod network](#the-pod-network)).
 - The identity ends at a gateway: a backend behind a gateway controller (for example Envoy Gateway) does not get it
   (refer to [How a backend gets the identity](#how-a-backend-gets-the-identity)).
 - The cluster DNS (`*.svc.cluster.local`) is not in the overlay; only the published Services are.
