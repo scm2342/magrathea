@@ -1,6 +1,7 @@
 # 68. The session limit: short confirmation limits for user devices
 
-Status: draft (2026-12-25), questions 590 to 596 decided by the owner, question 597 by the agent. The release is not set (ADR-0099).
+Status: draft (2026-12-25), for release 0.55 (the owner); questions 590 to 596 decided by the owner, question 597 by
+the agent (ADR-0099).
 Related: IDEA-0064 (promoted), ADR-0059 and plan 35 (the idle limit and the confirmation limit), ADR-0099 (the
 amendment), ADR-0014 (the control is on the node), ADR-0002 (the conflict of security and resilience), ADR-0053 (the
 liveness of an IdP), plan 58 (the WireGuard bridge), plan 55 (the parity of the frontends).
@@ -160,9 +161,11 @@ that they sign.
 - VM test `wireguard`: the end of a peer of a user with a session.
 - The frontends: the tests of the web GUI and the TUI (the texts of §4.4), MCP `TestParity`.
 
-## 8. Steps (the release is not set)
+## 8. Steps (release 0.55)
 
 - [x] (a) ADR-0099, this plan, the questions 590 to 597, the promotion of IDEA-0064.
+- [ ] (a2) A design review by Fable reviewers (security and resilience, usability, consistency with the design); the
+  changes of the plan and the questions for the owner.
 - [ ] (b) The state and the gate: the group layer, the new minimum, the rule "not shorter than the idle limit" goes
   away (`internal/fsm`, `internal/statemodel`, the migration).
 - [ ] (c) The server: the cap of the certificate, the refusal before the end, `confirmEvery`, `max_age` and
