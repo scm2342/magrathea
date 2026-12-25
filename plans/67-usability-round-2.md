@@ -209,8 +209,13 @@ The release: 0.54, together with plan 66 (question 588).
   all of them); merge f6c8d420 (5687d8fc, 2f19bc50: A and B; 36f86fd4 to ecaa7540: E, F and the texts of G;
   dd6bf092, 91c51f5d: C, D and the layout of G; f441a5d8, 1054beae: each duration field accepts days; 143ad5dd,
   16340121: the findings of the second gallery). The automatic findings of the gallery: 60 before, 2 after. Not
-  fixed: the IDs in the details of a device (R2 M8), a list of the join tokens (R2 M11: the API has no call), more
-  enums as selects (R4 M9), the lowercase enum summaries (R4 L3: the names of the CLI).
+  fixed: a list of the join tokens (R2 M11: the API has no call; a new function), the lowercase enum summaries (R4
+  L3: they are the names of the CLI). Later (the rule of AGENTS.md: a finding that is worth its cost goes into the
+  current release): 993fe65c (R2 M8, the names in the details), 5990c848 (R4 M9, a select for each client setting
+  with fixed values), merge 3c946f48. Stays: the value of "Set a setting" is a text field (a select would need
+  JavaScript that follows the selected setting; the server refuses a wrong value with the list of the values, and the
+  page names the values); the lists of values of Advanced are in the templates, because `internal/gui` does not
+  import `internal/fsm` (a shared package is a refactoring without a defect).
 
 Ideas, not in this plan: an update of the GUI only when the data changed (HTTP 304) and the action panels on request;
 a name lookup on the server; MCP tool subsets and progress notifications; an ASCII mode of the TUI; the Android file
