@@ -287,7 +287,8 @@ The review of a change set that gives devices a short limit, or that makes a lim
 - The end of a peer (agent, CON-10, SEC-12): one function of `statemodel` computes `min(end_ms, confirmed_ms +
   effective confirmation limit of the owner)` (user, groups, network) when the node builds the configuration of the
   bridge, as `PeerIdleAt` now. The state machine uses the same function where it reads `end_ms` (`peerOf`,
-  `endExpiredPeers`, the address reuse in `freePeerHost`). A change of a limit or of a group needs no state write.
+  `endExpiredPeers`, the address reuse in `freePeerHost`); step (d) changed this: the end of the network access does
+  not end the peer, a renewal starts it again (§8.3). A change of a limit or of a group needs no state write.
   `PeerIdleAt` gets the group layer (592).
 - The time of a peer is its own `confirmed_ms`: the creation, `ApproveWireGuardPeer` and each renewal (with its
   step-up, `max_age=0`) set it. A user has no due time.
@@ -466,7 +467,10 @@ The review of a change set that gives devices a short limit, or that makes a lim
   confirmation, `confirmEvery`, no quorum, `auth_ms`), ced535d9 (`max_age`, `prompt=login`, `auth_time` for the login
   and the enrollment, SEC-15), 8d98a847 (SEC-01: the join token), e94a67b0 (the audit event of a longer limit through
   an IdP). The decisions of the agent and the parts for the next steps: §8.2.
-- [ ] (d) WireGuard peers: the computed end with the group layer, "Renew all my peers".
+- [x] (d) WireGuard peers: the computed end with the group layer, "Renew all my peers". Done: beb51cc4 (the end of
+  the network access of a peer, the group layer of the idle time, the review, "Renew all my peers" in the CLI, the web
+  GUI, the TUI and MCP, `doc/admin/wireguard.md` and `doc/user/wireguard.md`). The decisions of the agent and the open
+  parts: §8.3.
 - [ ] (e) The agent and the frontends: the three states and the texts, the formats, the "Log in" action, `RenewNow`,
   the agent after a refusal, `connection.end_session` and its mark, the locked settings of plan 47, the group
   commands in the CLI, the web GUI, the TUI, MCP; the tray, NetworkManager and the Android app (the time zone);
@@ -583,6 +587,49 @@ The open parts (with the reason):
   it to the VM test `k8s` or to a unit test.
 - The load at the peak (§6, the unit test with a fake clock, plan 14): step (f), with the tests of §7.
 - The new metrics and audit events in `doc/admin/monitoring.md` and `doc/admin/users.md`: step (f).
+
+### 8.3 Step (d): the decisions of the agent and the open parts
+
+The decisions (small technical defaults; the first one is a change of §4.7, the owner can say no):
+
+- **The end of the network access does not end the peer** (a change of §4.7). §4.7 names `peerOf`, `endExpiredPeers`
+  and `freePeerHost` for the computed end. Then a peer would be `ended` in the state after its network access, and an
+  ended peer can not be renewed: the owner would need a new peer, a new key and a new configuration on the phone each
+  day, and each ended peer holds its address for 30 days (the quota plus 3 on a bridge). This is against ADR-0099 ("a
+  renewal of the peer starts it again") and question 604. Thus the end of the network access acts as the idle time of
+  plan 58 §6: the bridge removes the peer at that time (with its own clock), the state stays `active`, the view gives
+  the state `access-ended`, and a renewal starts a new network access. `peerOf`, `endExpiredPeers`, `freePeerHost` and
+  the quota keep `end_ms`. The security is the same: the bridge does not accept the peer after the end, and only a
+  renewal (high: a step-up) starts it again.
+- **The function:** `statemodel.PeerAccessEnds` (all peers of a network) and `PeerAccessEnd` (one peer): `max(
+  confirmed_ms, the start of the limits) + the confirmation limit of the owner` (`UserDeviceIdle`: the user, the groups,
+  the network; at least 1 hour), only for an active peer of a user, after the gate and the start of the limits. A peer
+  of a profile has no network access limit (a service). Each confirmation limit applies, not only a short one (question
+  593); the default of 180 days is longer than the longest lifetime of a peer (90 days).
+- **No floor of the transition for peers** (§4.7: no state write): a shorter limit ends the network access of a peer
+  whose confirmation is older at once. The owner renews it; the review gives the number.
+- **The review** (§4.4): "N WireGuard peers of M users end with the network access of their owners, the first at
+  <UTC>: the owners must renew them at each network access (magrathea wireguard renew -all)". It counts the active
+  peers whose network access gets earlier in the change set and ends before the end of the peer, also a new peer.
+- **The idle time of a peer** (`PeerIdleAt`): the user value, else the group layer (after the gate), else the network.
+- **The view:** `WireGuardPeerInfo.access_end_ms` (only when it is before `end_ms`) and the state `access-ended`
+  (after `ended` and `stopped`, before `idle`). `admin.WireGuardPeerState` gives "network access until 2026-12-26
+  17:30" and "network access ended at … (renew it)" in the local time; MCP gives `access_end` in UTC.
+- **"Renew all my peers"** needs no new call of the API: the frontend makes one change set with a `RenewWireGuardPeer`
+  for each own peer that is not pending and not ended (`admin.RenewAllWireGuardPeers`): risk high, one step-up. An
+  admin renews only the own peers with it. A renewal or an approval by an admin or an approver also starts a new
+  network access of the peer (as before: they set `confirmed_ms`). The CLI: `magrathea wireguard renew -all`; the web
+  GUI: the button "Renew all my peers" on the page WireGuard; the TUI: the switch `-all` in the palette; MCP: the action
+  `renew_all` of `propose_wireguard_peer` (no new tool: the names of plan 67 §6).
+
+The open parts (with the reason):
+
+- The login offers "Renew all my peers" when peers end with the network access (604), the action in the tray and in
+  the Android app, and the texts of §4.5 for the peers (a short limit or a long limit, the time of day): step (e), with
+  the other frontend texts.
+- The VM test `wireguard` (§7: the end of a peer of a user with a short limit, "Renew all my peers"): step (f).
+- A unit test of the CLI command `wireguard renew -all` itself: not done (it needs a client); the helper
+  `admin.RenewAllWireGuardPeers` and the server have the tests, and the TUI catalog reads the flag from the CLI.
 
 ## 9. The design review (2026-12-25)
 
