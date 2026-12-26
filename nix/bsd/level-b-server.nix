@@ -178,7 +178,8 @@ in
                                        " | grep -q 'the keys of bsd have their wrapping keys in files'", timeout=120)
             out = node_list()
             assert "the keys of bsd have their wrapping keys in files" in out, out
-            assert "the keys of n1 " not in out and "keys of n1 are" not in out, out
+            # n1 (NixOS, no TPM) has only the warning of the host key, not the ones of files or of plain keys.
+            assert "the keys of n1 have" not in out and "the keys of n1 are plain" not in out, out
             # The three processes with their users (ADR-0049).
             # ps cuts long user names: the UIDs.
             signer_uid, server_uid = bsd("id -u _magrathea_signer; id -u _magrathea_server").split()

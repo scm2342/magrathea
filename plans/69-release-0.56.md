@@ -249,7 +249,7 @@ deadline of the long-poll, and the timer of the agent did not fire; the text sta
 | Step | Content |
 |------|---------|
 | a | F: the rotation after the push of v0.55.0 (`VERSION` 0.56.0, the Helm charts, the upgrade test from v0.55.0; the schemas are done: 75873dfb). |
-| b | A: the docs (§3.7), then the code, the units, the module, the BSD files, the tests (§3.8). Done (2026-12-26): the changes of the code in §9 (the second table); not tested: `bsdLevelBServer` (only in `check-bsd`, step e). |
+| b | A: the docs (§3.7), then the code, the units, the module, the BSD files, the tests (§3.8). Done (2026-12-26): the changes of the code in §9 (the second table); `bsdLevelBServer` passed on OpenBSD and FreeBSD (the rest of `check-bsd` in step e). |
 | c | E (§6), then C (§5) and B (§4). E and C done (2026-12-26); B done (16d2dd32). |
 | d | D: the rule and the two checks, then group 1, group 2, group 3 (one commit for each page or two). Done: 23 diagrams on 15 pages; the check `doc-diagrams` and `TestMermaidRules`; not tested: the drawn diagrams on the hosts (plan 14). |
 | e | The security round; the full check, `check-bsd`, `check-windows`, `check-darwin`; the release. |
