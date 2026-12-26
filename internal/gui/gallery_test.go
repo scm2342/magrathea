@@ -4,14 +4,21 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -28,7 +35,8 @@ func TestGallery(t *testing.T) {
 	}
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	f := galleryFake(func() time.Time { return now })
-	s, err := New(gallery{f}, Options{Now: func() time.Time { return now }, IdleStop: -1})
+	g := gallery{fake: f, conf: &atomic.Pointer[apiv1.DeviceConfirmation]{}}
+	s, err := New(g, Options{Now: func() time.Time { return now }, IdleStop: -1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,9 +59,58 @@ func TestGallery(t *testing.T) {
 	defer cancel()
 	ctx, stop := context.WithTimeout(ctx, secs)
 	defer stop()
-	if err := s.Serve(ctx, ls); err != nil {
-		t.Fatal(err)
+	// The handler of Serve with the variants of the gallery (galleryHandler).
+	s.mu.Lock()
+	s.stopServe = cancel
+	s.mu.Unlock()
+	hs := &http.Server{Handler: galleryHandler(s, g), ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return ctx }}
+	for _, l := range ls {
+		go func() { _ = hs.Serve(l) }()
 	}
+	<-ctx.Done()
+	sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer scancel()
+	_ = hs.Shutdown(sctx)
+}
+
+// galleryAccessKey is the key of the context for the state of the network access of this device in the gallery.
+type galleryAccessKey struct{}
+
+// galleryHandler is the handler of the GUI with the variants of the gallery (plan 68): the query parameter
+// gallery-access selects the state of the network access of this device (info, warning, ended, noanswer, other;
+// LocalStatus), and gallery-login=<result> shows the notice after a login with this confirmation (confirmed,
+// auth-time, no-quorum, not-necessary): the text of loginNotice, as the redirect of a login gives it.
+func galleryHandler(s *Server, g gallery) http.Handler {
+	h := s.Handler()
+	var mu sync.Mutex
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if v := q.Get("gallery-access"); v != "" {
+			r = r.WithContext(context.WithValue(r.Context(), galleryAccessKey{}, v))
+		}
+		if v := q.Get("gallery-login"); v != "" {
+			now := g.now()
+			c := &apiv1.DeviceConfirmation{Result: "failed", Reason: v, ConfirmLimitMs: 8 * 3600_000}
+			switch v {
+			case "confirmed":
+				c = &apiv1.DeviceConfirmation{Result: v, ConfirmDueMs: now.Add(8 * time.Hour).UnixMilli(),
+					ConfirmLimitMs: 8 * 3600_000}
+			case "not-necessary":
+				c = &apiv1.DeviceConfirmation{Result: v, ConfirmDueMs: now.Add(7 * time.Hour).UnixMilli(),
+					ConfirmLimitMs: 8 * 3600_000}
+			}
+			mu.Lock()
+			g.conf.Store(c)
+			n := s.loginNotice(r.Context())
+			g.conf.Store(nil)
+			mu.Unlock()
+			q.Del("gallery-login")
+			q.Set("notice", n)
+			r.URL.RawQuery = q.Encode()
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // galleryFake is the fake of the tests with the example data of the gallery: an owner with a session and a step-up,
@@ -70,7 +127,95 @@ func galleryFake(now func() time.Time) *fake {
 
 // gallery is the fake with more and longer example data: long names, many rows, text with more lines, and reviews
 // with all parts of the effects.
-type gallery struct{ *fake }
+type gallery struct {
+	*fake
+	conf *atomic.Pointer[apiv1.DeviceConfirmation] // the confirmation of the login of galleryHandler (nil: none)
+}
+
+// LoginConfirmation is the confirmation of the variant gallery-login (plan 68 §4.3).
+func (g gallery) LoginConfirmation() *apiv1.DeviceConfirmation {
+	if g.conf == nil {
+		return g.fake.LoginConfirmation()
+	}
+	return g.conf.Load()
+}
+
+// LocalStatus gives the state of the network access of the variant gallery-access (plan 68 §4.5): a user device with
+// the confirmation limit 8 h of group:dev. now is 12:00; the warning starts 2 h before the end.
+func (g gallery) LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error) {
+	st, err := g.fake.LocalStatus(ctx)
+	v, _ := ctx.Value(galleryAccessKey{}).(string)
+	if err != nil || v == "" {
+		return st, err
+	}
+	now := g.now()
+	at := func(h, m int) int64 {
+		y, mo, d := now.Date()
+		return time.Date(y, mo, d, h, m, 0, 0, now.Location()).UnixMilli()
+	}
+	st.DeviceState, st.VerificationCode = "active", ""
+	st.UserDevice, st.OwnerLogin, st.ConfirmLimitMs, st.ConfirmLayer = true, "alice", 8*3600_000, "group:dev"
+	switch v {
+	case "info": // before the warning: information
+		st.ConfirmDueMs = at(17, 30)
+	case "warning": // in the warning (2 h before the end)
+		st.ConfirmDueMs = at(13, 30)
+	case "ended": // after the end: the node refuses the renewal
+		st.ConfirmDueMs = at(11, 30)
+		st.RenewalRefused, st.RefusedReason, st.RefusedMs = "access-ended: the network access of this device ended at "+
+			"11:30; its owner must log in on it", "access-ended", at(11, 40)
+	case "noanswer": // after the end, and no server node answers since the end (USE-21)
+		st.ConfirmDueMs, st.RenewFailedMs = at(11, 30), at(11, 35)
+		st.Tunnels = nil
+	case "other": // the user of the GUI is not the owner (USE-18)
+		st.ConfirmDueMs, st.OwnerLogin = at(13, 30), "bob"
+	case "disconnect": // the network access ended at a disconnect (connection.end_session)
+		st.ConfirmDueMs, st.EndSession, st.AccessEndedMs = at(17, 30), true, at(11, 0)
+		st.DisconnectedMs, st.DisconnectedBy = at(11, 0), "alice"
+	}
+	return st, nil
+}
+
+// Groups adds a group with an idle limit and a confirmation limit (plan 68 §5: the column Limits, "Set the limits").
+func (g gallery) Groups(ctx context.Context) ([]*apiv1.Group, error) {
+	gs, err := g.fake.Groups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(gs, &apiv1.Group{Id: "grp_contractors", Name: "contractors",
+		Users: []string{"carol.with.a.long.login@example.org", "dave"}, MemberCount: 2, IdleMs: 14 * 86400_000,
+		ConfirmMs: 4 * 3600_000, Description: "External staff: a short network access"}), nil
+}
+
+// Nodes gives the limits of the network in hours (plan 68 §5: Advanced, "Idle devices and network access").
+func (g gallery) Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error) {
+	n, err := g.fake.Nodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n.IdleUserMs, n.ConfirmUserMs, n.IdleServiceMs, n.ConfirmServiceMs = 30*86400_000, 12*3600_000, 90*86400_000,
+		180*86400_000
+	n.IdleStarted = true
+	return n, nil
+}
+
+// WireGuard adds own peers of alice with the end of the network access (plan 68 §4.7): one in the future, one ended.
+// The times are relative to the clock of the host: the page formats them with time.Now.
+func (g gallery) WireGuard(ctx context.Context) (*apiv1.ListWireGuardResponse, error) {
+	v, err := g.fake.WireGuard(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	v.Peers = append(v.Peers,
+		&apiv1.WireGuardPeerInfo{Id: "wgp_3", Name: "laptop-wg", Bridge: "home", OwnerLogin: "alice", State: "active",
+			Ip4: "10.99.0.3", ConfirmedMs: now.Add(-3 * time.Hour).UnixMilli(), EndMs: now.Add(27 * 24 * time.Hour).UnixMilli(),
+			AccessEndMs: now.Add(5 * time.Hour).UnixMilli(), SeenMs: now.Add(-10 * time.Minute).UnixMilli()},
+		&apiv1.WireGuardPeerInfo{Id: "wgp_4", Name: "tablet-wg", Bridge: "home", OwnerLogin: "alice",
+			State: "access-ended", Ip4: "10.99.0.4", ConfirmedMs: now.Add(-10 * time.Hour).UnixMilli(),
+			EndMs: now.Add(20 * 24 * time.Hour).UnixMilli(), AccessEndMs: now.Add(-2 * time.Hour).UnixMilli()})
+	return v, nil
+}
 
 // multiLine has new lines: the pages must show them as lines (not as "\n") or as one line.
 const multiLine = "The exit node gw-frankfurt-01 has no tunnel to the server node n2.\nThe devices of group:travel " +
@@ -102,8 +247,48 @@ func (g gallery) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.
 		if o.GetSetDeviceState().GetState() == "revoked" {
 			e.RiskClass = apiv1.RiskClass_RISK_CLASS_CRITICAL
 		}
+		if o.GetSetNetworkIdle() != nil { // plan 68 §4.4 (question 603): the state machine refuses the change set
+			return nil, nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("rejected: the users dave, "+
+				"erin have no credentials (no password, no passkey, no IdP account): with a confirmation limit of 24 "+
+				"hours or shorter they can not start their network access; let them set up credentials first, or give "+
+				"them or their devices an own value"))
+		}
+		if o.GetSetIdleLimit() != nil {
+			e = shortLimitEffects()
+		}
 	}
 	return e, p, nil
+}
+
+// shortLimitEffects are the effects of a change set that gives the users of a group a short limit (plan 68 §4.4): the
+// texts of internal/fsm/sessionlimit.go and idle.go.
+func shortLimitEffects() *apiv1.Effects {
+	return &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_LOW,
+		ChangedHosts: []string{"laptop-carol", "phone-carol", "desktop-dave", "gw-home-dave"},
+		Warnings: []string{
+			"group:contractors: the limits apply to the devices of 2 users: carol.with.a.long.login@example.org, dave",
+			"3 devices of 2 users are over this limit: their network access ends at 2026-11-27 14:00 UTC unless the " +
+				"users log in",
+			"4 user devices get a confirmation limit of 24 hours or shorter: the limit is in effect for all of them " +
+				"after at most 32 h (one operational lifetime)",
+			"when the server nodes have no quorum, these users can not start their network access after its end; an " +
+				"admin with credentials is not locked out while the server nodes have a quorum",
+			"1 of these user devices never had a login of the owner on the device: gw-home-dave; give a device " +
+				"without a person an own value or move it to a profile",
+			"the IdP corp did not send auth_time in the last login of 1 of these users " +
+				"(carol.with.a.long.login@example.org): they can not start their network access until the IdP sends it",
+			"the unmanaged devices of these users have no confirmation limit: router",
+			"2 devices of IdP users have exit.mode required or the kill switch: laptop-carol " +
+				"(carol.with.a.long.login@example.org), phone-carol (carol.with.a.long.login@example.org); after the " +
+				"end of the network access the browser on these devices can not reach the IdP: the users must log in " +
+				"before the end, with magrathea login -idp <name> -device (or -web) and a browser on another device, " +
+				"or with a password",
+			"the WireGuard bridge home-dave on gw-home-dave stop at the end of the network access of their owners, " +
+				"for all their users, until the owner logs in on the device: give such a device its own value or move " +
+				"it to a profile",
+			"3 WireGuard peers of 2 users end with the network access of their owners, the first at 2026-11-27 " +
+				"20:00 UTC: the owners must renew them at each network access (magrathea wireguard renew -all)",
+		}}
 }
 
 func (g gallery) PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error) {
@@ -133,10 +318,18 @@ func (g gallery) Users(ctx context.Context) ([]*apiv1.User, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, u := range us {
+		if u.GetLogin() == "bob" { // plan 68 §5: the effective limits from the network
+			u.EffectiveIdleMs, u.EffectiveIdleLayer, u.EffectiveConfirmMs, u.EffectiveConfirmLayer = 30*86400_000,
+				"network", 12*3600_000, "network"
+		}
+	}
 	return append(us,
 		&apiv1.User{Id: "usr_carol", Login: "carol.with.a.long.login@example.org", DisplayName: "Carol Example-Longname",
 			State: "active", Roles: []string{"admin", "approver", "debugger"}, Idp: "corp", IdpKey: "00u1abcdefghijklmnop",
-			IdpLapse: "the IdP did not confirm the account for 9 days\nlast login in a browser: 2026-11-18"},
+			IdpLapse:        "the IdP did not confirm the account for 9 days\nlast login in a browser: 2026-11-18",
+			EffectiveIdleMs: 14 * 86400_000, EffectiveIdleLayer: "group:contractors", EffectiveConfirmMs: 4 * 3600_000,
+			EffectiveConfirmLayer: "group:contractors", ConfirmGroups: 2},
 		&apiv1.User{Id: "usr_dave", Login: "dave", State: "disabled", Roles: []string{"viewer"}}), nil
 }
 
@@ -156,7 +349,7 @@ func (g gallery) AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.Aud
 func TestGalleryData(t *testing.T) {
 	e := &env{t: t, now: time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)}
 	e.f = galleryFake(func() time.Time { return e.now })
-	s, err := New(gallery{e.f}, Options{Now: func() time.Time { return e.now }})
+	s, err := New(gallery{fake: e.f}, Options{Now: func() time.Time { return e.now }})
 	if err != nil {
 		t.Fatal(err)
 	}

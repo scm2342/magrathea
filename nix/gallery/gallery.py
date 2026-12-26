@@ -20,7 +20,14 @@ max_height = 16000  # Advanced is long; Chromium can capture up to 16384 px
 
 PAGES = ["/dashboard", "/device", "/account", "/credentials", "/devices", "/users", "/groups", "/invitations",
          "/certificates", "/audit", "/changes", "/policy", "/policy/edit", "/dns", "/routes", "/exits", "/topology",
-         "/profiles", "/settings", "/debug", "/advanced", "/login"]
+         "/profiles", "/settings", "/debug", "/advanced", "/login", "/wireguard",
+         # Plan 68: the network access of this device (gallery-access) and the notice after a login (gallery-login);
+         # TestGallery selects the variant from the query (galleryHandler in internal/gui/gallery_test.go).
+         "/device?gallery-access=info", "/device?gallery-access=warning", "/device?gallery-access=ended",
+         "/device?gallery-access=noanswer", "/device?gallery-access=other", "/device?gallery-access=disconnect",
+         "/account?gallery-access=warning", "/account?gallery-access=ended", "/account?gallery-access=noanswer",
+         "/device?gallery-login=confirmed", "/device?gallery-login=not-necessary", "/device?gallery-login=auth-time",
+         "/device?gallery-login=no-quorum"]
 # The forms that end the session or the device, or that the fake can not show.
 SKIP_ACTIONS = re.compile(r"/(device/forget|devices/left|logout|webauthn/|login$|auth$)")
 
@@ -144,7 +151,7 @@ def page(path):
 n = 0
 for p in PAGES:
     n += 1
-    name = f"{n:02d}-{p.strip('/').replace('/', '-') or 'start'}"
+    name = f"{n:02d}-{re.sub(r'[^A-Za-z0-9]+', '-', p.strip('/')) or 'start'}"
     for w in widths:
         viewport(w)
         page(p)
@@ -152,7 +159,7 @@ for p in PAGES:
     index.append(f"{name}\tGET {p}\t{d.current_url.replace(base, '/')}")
     print("gallery:", name, flush=True)
     # The same page with each <details> open (the actions of the rows, the folded sections).
-    if d.execute_script("return document.querySelectorAll('details:not([open])').length") > 0:
+    if "?" not in p and d.execute_script("return document.querySelectorAll('details:not([open])').length") > 0:
         for w in widths:
             viewport(w)
             page(p)
