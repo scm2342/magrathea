@@ -408,26 +408,38 @@ Check: the alert ends, and the revision of the node is the same as on the other 
 
 ## The wrapping keys of a server node are lost
 
-Signs: `magrathea-server` does not start, and its log has "does not open with the wrapping key" or "is encrypted, and
-the server process has no wrapping key"; or `magrathea-server-key` refuses with "the keys of this node are lost".
-Causes: a cleared or replaced TPM, a new mainboard, a virtual machine that moved without its virtual TPM, or a deleted
-`server-key.cred` or `server-nebula-key.cred` in `/var/lib/magrathea-server`.
+Signs:
+
+- systemd can not open a credential: `systemctl status magrathea-server` (also `magrathea-server-nebula` and
+  `magrathea-server-wgbridge`) shows `status=243/CREDENTIALS`, and `journalctl -u magrathea-server` has "Failed to set
+  up credentials"; the unit starts again every 5 seconds. This is the sign of a cleared or replaced TPM, a new
+  mainboard, a virtual machine without its virtual TPM, or a new `/var/lib/systemd/credential.secret`. The binary does
+  not start, so none of the texts below is in the log.
+- The log of `magrathea-server` has "does not open with the wrapping key" or "is encrypted, and the server process has
+  no wrapping key"; or `magrathea-server-key` refuses with "the keys of this node are lost" (a deleted
+  `server-key.cred` or `server-nebula-key.cred` in `/var/lib/magrathea-server`).
+- OpenBSD and FreeBSD: the service `magrathea_server` refuses with "the keys of this node are lost" in
+  `/var/log/magrathea-server.log` (a file of `/var/db/magrathea-server-keys/` is missing, for example after a restore
+  of the host from a backup without this folder).
 
 The key files of the server process can not be opened without their wrapping keys (refer to
 [The keys of a node](server-nodes.md#the-keys-of-a-node)). Do not delete the encrypted key files to make the node
-start: replace the node.
+start: replace the node. These steps are not tested.
 
 1. When a credential file was deleted or moved by mistake and you still have it, put it back at its place on the same
    host and start the node again. A credential file opens only on the host (and with the TPM) that made it.
-2. Else, with two or more server nodes: remove the node (`magrathea admin node remove [-root-key <file> |
-   -root-detached] <name>`, critical), install the host again and add it as a new node
-   ([Add a node](server-nodes.md#add-a-node)). A new credential node gets the credential key from the share of
-   another credential node.
-3. With one credential node, its credential key is lost with the node: as after a [restore](server-nodes.md#backup),
-   each user sets the credentials again. Recommendation: keep two or more credential nodes, and add a node before a
-   change of the hardware.
-4. With one server node, restore the last backup on a new host (`magrathea server recover -from-backup`; refer to
-   [Backup](server-nodes.md#backup)).
+2. Else, when the other voters still have the quorum (for example 2 of 3 voters) and another credential node is
+   active: remove the node (`magrathea admin node remove [-root-key <file> | -root-detached] <name>`, critical),
+   install the host again and add it as a new node ([Add a node](server-nodes.md#add-a-node)). A new credential node
+   gets the credential key from the share of another credential node.
+3. When the other voters do not have the quorum (for example 1 of 2 voters), first follow
+   [The loss of the quorum](#the-loss-of-the-quorum) on a node that works, then step 2.
+4. When the lost node was the only credential node, its credential key is lost with it. No user can log in (only a
+   credential node checks the credentials), and the network does not remove its last credential node. Restore the
+   last backup on a new host (`magrathea server recover -from-backup`; refer to [Backup](server-nodes.md#backup)),
+   then each user sets the credentials again. Recommendation: keep two or more credential nodes, and add a node
+   before a change of the hardware.
+5. With one server node, restore the last backup on a new host in the same way.
 
 Check: `magrathea admin node list` shows the new node as active, and a credential node when it is a voter.
 

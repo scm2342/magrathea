@@ -3937,11 +3937,14 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   confirmation of the fingerprint after the IdP login and the access request (the code asks first), and
   `doc/admin/edge.md` draws the one-time check of the state after the code exchange (the code checks before). Fix:
   the order of the code. Tests: none (text); the review against `internal/agent/join.go` and `internal/server/oidc.go`.
-- [ ] S-578 (medium, P-DOC; D-03, E-03): the runbook "The wrapping keys of a server node are lost" misses the sign
+- [x] S-578 (medium, P-DOC; D-03, E-03): the runbook "The wrapping keys of a server node are lost" misses the sign
   of the main case (systemd stops the unit before the binary starts: `243/CREDENTIALS`), step 2 does not work without
   the quorum (two voters) or for the only credential node, and the BSD text is missing. Fix: the signs of systemd and
   of the BSD supervisor; step 2 only with the quorum, else "The loss of the quorum"; the only credential node: the
   restore of a backup; the steps marked as not tested. Tests: none (text).
+  Done: the runbook "The wrapping keys of a server node are lost" in `doc/admin/runbooks.md` names the sign of systemd
+  (`243/CREDENTIALS`) and the text of OpenBSD and FreeBSD; step 2 only with the quorum and another credential node; a
+  step for the loss of the quorum; the only credential node: the restore of a backup; the steps marked as not tested.
 - [x] S-579 (medium, P-DOC; D-04): `doc/installation.md` says that the three root units of the wrapping keys have a
   sandbox; `magrathea-signer-key` has none (`contrib/` and `nix/module.nix`). Fix: the unit gets the five sandbox
   lines of `magrathea-server-key`. Test: a test in `contrib/` that each `magrathea-*-key.service` has them; the VM
