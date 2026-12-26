@@ -3682,24 +3682,32 @@ the gaps of the VM tests of plan 68 §7 (D-10, E-07: the upgrade test asserts no
 network access in a VM test); ADR-0099 and the code differ in three points (E-06: they are recorded in plan 68
 §8.3 to §8.5; ADR-0099 is Accepted, so the differences stay in the plan).
 
-- [ ] S-545 (high, P-AUTHZ, A7b; A-01, C-02): a new login through an IdP gives a step-up of 10 minutes without a
+- [x] S-545 (high, P-AUTHZ, A7b; A-01, C-02): a new login through an IdP gives a step-up of 10 minutes without a
   check of `auth_time` (`internal/server/oidc.go`, the session of a new login); only the explicit step-up checks it.
   A thief at an unlocked device with a live IdP session gets a step-up without credentials: a join token for an own
   device (SEC-01), the renewal of WireGuard peers, each medium change set. Fix: a new IdP login gives the step-up only
   when `auth_time` is not older than the begin of the login (as the step-up branch); else the session has no
   step-up. Tests: an API test: an IdP login with an old `auth_time` gives a session without a step-up; a join token
   with that session needs a step-up.
-- [ ] S-546 (medium, P-A; A-02, C-01): an IdP login sends `auth_ms` for each limit, and the state machine takes
+  Done: the session of a new IdP login has the step-up only when `auth_time` is at or after the begin of the flow
+  (`authInFlow`, the same check as the step-up); `doc/user/account.md`, `doc/admin/changes.md`, `doc/admin/devices.md`.
+  Test: `TestOidcLoginStepUpAuthTime` (5151dc13).
+- [x] S-546 (medium, P-A; A-02, C-01): an IdP login sends `auth_ms` for each limit, and the state machine takes
   min(login, `auth_time`) as the confirmation time also for a limit of more than 24 hours. With an old IdP session
   the confirmation changes nothing (an idle device stays idle), but the answer is `confirmed`. Plan 68 §4.3: for
   limits of more than 24 hours the IdP login stays as before. Fix: `auth_ms` only for a short limit; a long limit
   confirms at the time of the login. Tests: an API test with a long limit and an old `auth_time`: the device is
   confirmed at the time of the login.
-- [ ] S-547 (medium, P-AUTHZ, A5; A-03): `SetIdleLimit` with `inherit` on a user or a device has the risk low, also
+  Done: `confirmLogin` sends `auth_ms` only for a short limit after the gate; the state machine has no change;
+  `doc/admin/devices.md`, `doc/admin/users.md`. Test: `TestAccessIdpLongLimit` (a25e8a5f).
+- [x] S-547 (medium, P-AUTHZ, A5; A-03): `SetIdleLimit` with `inherit` on a user or a device has the risk low, also
   when the effective limit gets longer (a user from 8 hours to the network default of 180 days); the comparison of
   the change set counts only changes through a group. Fix: a change set that makes the effective limit of a user
   device longer is high, for each layer. Tests: `internal/fsm`: `inherit` on a user with a short value under a long
   network default is high.
+  Done: `limitTransition` takes the effect for each layer: a longer effective limit of a user device is high, only a
+  change of the network default alone keeps its class; `doc/admin/devices.md`. Test: `TestSessionLimitLongerEffect`
+  (9ff1572f).
 - [ ] S-548 (medium, P-A, A7a; B-01): `RenewNow` has the action `use`: each local user of an active session can call
   it in a loop. Each call stops the running step and asks the node, past the retry of 10 minutes after a refusal; it
   starves the configuration and blocklist updates and uses the rate limit of the device on the node. Fix: the agent
@@ -3715,24 +3723,33 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
   certificate until root removes the file. Fix: a successful login on the device clears the mark also without a
   confirmation result, and the agent ignores the mark when the device has no short limit. Tests: `internal/agent`
   and `internal/devclient`: a login with the limit off clears the mark.
-- [ ] S-551 (medium, P-OPS; D-01): a short limit with `exit.mode required` (the kill switch) locks an IdP user out of
+- [x] S-551 (medium, P-OPS; D-01): a short limit with `exit.mode required` (the kill switch) locks an IdP user out of
   the login on the device after the end of the network access: the kill switch drops all traffic outside the tunnel,
   and the bootstrap certificate reaches only the API of the nodes, so the browser can not reach the IdP. Fix in 0.55:
   the review of a short limit warns when a device of the change has `exit.mode required`, and the docs say it (the
   login with `-device` on another device, or a password). A change of the kill switch for the IdP is a new function:
   IDEA-0065. Tests: `internal/fsm`: the warning in the review.
-- [ ] S-552 (medium, P-OPS; E-01): two alert rules fire falsely with a short limit: `MagratheaFleetValidityLow`
+  Done: the review names the devices of IdP users with `exit.mode required` or the kill switch (`killSwitchWarnings`);
+  `doc/admin/devices.md`, `doc/admin/routing.md`, `doc/user/problems.md`. Test: `TestSessionLimitReviewKillSwitch`
+  (7fe62486).
+- [x] S-552 (medium, P-OPS; E-01): two alert rules fire falsely with a short limit: `MagratheaFleetValidityLow`
   (the capped certificate is under half of the outage budget) and `MagratheaRenewalFailures` (a refusal by the
   limits counts as `failed_precondition`). An admin who silences them loses the alerts for real failures. Fix: the
   fleet metric leaves out the devices whose certificate ends at the end of the network access or whose renewal the
   limits refuse; a refusal by the limits gets its own result label, and the rule excludes it; `doc/admin/monitoring.md`.
   Tests: `internal/server` (the ratio with a short limit), `alerts_test.yml` (no alert for a refusal by the limits).
-- [ ] S-553 (low, P-RES, A5; A-04): two rejection texts of `SetIdleLimit` and `SetNetworkIdle` differ between 0.54 and
+  Done: the fleet metric leaves out a device refused by the limits or with a certificate capped at the end of its
+  network access; the result label `limit`, excluded by `MagratheaRenewalFailures`; `doc/admin/monitoring.md`. Tests:
+  `TestAccessMetrics`, `alerts_test.yml` (9992ed31).
+- [x] S-553 (low, P-RES, A5; A-04): two rejection texts of `SetIdleLimit` and `SetNetworkIdle` differ between 0.54 and
   0.55 before the gate (`limitText` in place of `statemodel.Days`); the texts go into the replicated table
   `command_rejections`. Fix: the old format before the gate. Tests: `internal/fsm`: the text of 0.54 without the gate.
-- [ ] S-554 (low, P-A, A7a; A-05): a renewal that the limits refuse gives its rate token back, so the refusal itself
+  Done: `confirmNotShorter` uses the format of 0.54 before the gate. Test: `TestSessionLimitGateTexts` (bdede87c).
+- [x] S-554 (low, P-A, A7a; A-05): a renewal that the limits refuse gives its rate token back, so the refusal itself
   has no rate limit. Fix: a refusal gives the token back only once in a time window (or a separate small limit).
   Tests: `internal/server`: many refused renewals reach the rate limit.
+  Done: a refusal gives the token back only from a separate bucket of each device (20, then one each 30 s);
+  `doc/admin/monitoring.md`. Test: `TestAccessRefusalRateLimit` (021e37ee).
 - [ ] S-555 (low, P-A, A7a; B-04): a key rotation ignores the mark of `connection.end_session` and installs an
   operational certificate without a login. Fix: the rotation obeys the mark. Tests: `internal/agent`.
 - [ ] S-556 (low, P-DOC; B-05, C-04): "Network access ended, and no server node answers. You can not log in now."
@@ -3743,11 +3760,15 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
 - [ ] S-558 (low, P-AUTHZ, A7c; B-07): each app on the phone can open each screen of the Android app with the extra
   `OPEN` of the exported activity. Fix: the activity accepts only the screens of the notifications and of the
   launcher. Tests: none (the app has no unit tests; the build).
-- [ ] S-559 (low, P-A, A9; C-05): each SCIM write and each IdP refresh computes the limits of all devices of the
+- [x] S-559 (low, P-A, A9; C-05): each SCIM write and each IdP refresh computes the limits of all devices of the
   network two times. Fix: compute only the devices of the user (as the login). Tests: `internal/server`.
-- [ ] S-560 (low, P-OPS; D-02): a WireGuard bridge on a user device stops for all its peers when the network access
+  Done: SCIM computes the limits of the user, or of the members of the group before the request and the named members;
+  the refresh of its users; above 100 users one query of the network. Test: `TestScimLimitScope` (05269a4c).
+- [x] S-560 (low, P-OPS; D-02): a WireGuard bridge on a user device stops for all its peers when the network access
   of its host ends; the review of a short limit does not warn. Fix: the review warns about a bridge (and a gateway or
   an exit node) on a user device with a short limit; `doc/admin/wireguard.md`. Tests: `internal/fsm`.
+  Done: the review names each WireGuard bridge, exit node and subnet gateway on a user device with a short limit
+  (`roleWarnings`); `doc/admin/wireguard.md`, `doc/admin/devices.md`. Test: `TestSessionLimitReviewRoles` (63208358).
 - [ ] S-561 (low, P-DOC; D-03): three pages give a warning time of 14 days for each long limit; the code warns
   min(14 days, limit/4) before the due time. Fix: the pages. Tests: none.
 - [ ] S-562 (low, P-DOC; D-04): "An enrollment through an IdP has the same rules" is wrong about the result: the
@@ -3756,18 +3777,25 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
   `auth_time`; it counts only a missing one. Fix: the runbook. Tests: none.
 - [ ] S-564 (low, P-DOC; D-06): `doc/admin/config.md` does not name the keys `idle` and `confirm` of a group; a
   document without them removes a short limit (the risk is high, so it is reviewed). Fix: the page. Tests: none.
-- [ ] S-565 (low, P-DOC; D-07): `doc/admin/monitoring.md` says that `device.idle` comes at most once a day for each
+- [x] S-565 (low, P-DOC; D-07): `doc/admin/monitoring.md` says that `device.idle` comes at most once a day for each
   device; with a short limit it also comes for `access-ending`, and each confirmation clears the daily mark. Fix: the
   code writes it once for each network access, and the page says so. Tests: `internal/server`.
+  Done: `device.idle` once for each network access of a short limit (other devices: once a day);
+  `doc/admin/monitoring.md`. Test: `TestAccessIdleEventOnce` (4afd17a5).
 - [ ] S-566 (low, P-DOC; D-08): four small wrong statements of the changed pages (the `-state` filter list, "Keycloak
   uses `max_age`" as tested, the platforms that are not tested, the retry only in the CLI). Fix: the pages. Tests:
   none.
-- [ ] S-567 (low, P-ACC, A9; E-02): `device.limit_longer`, `idp.auth_time` and the failed confirmations have a metric
+- [x] S-567 (low, P-ACC, A9; E-02): `device.limit_longer`, `idp.auth_time` and the failed confirmations have a metric
   and an audit event, but no alert rule, no webhook and no count in `magrathea_security_alerts_total`. Fix: an alert
   rule for `magrathea_device_limit_longer_total`, the webhook events, `doc/admin/monitoring.md`. Tests:
   `alerts_test.yml`, the webhook test.
-- [ ] S-568 (low, P-RES; E-03): `admin.ParseDuration` overflows: "106752d" gives a negative duration without an error.
+  Done: the alert rules `MagratheaLimitLonger` and `MagratheaIdpAuthTime`, the webhook events `alert.limit_longer` and
+  `alert.idp_auth_time` (gate `check/session-limit`), the runbook section; `doc/admin/monitoring.md`, `webhooks.md`,
+  `runbooks.md`. Tests: `TestAccessAlerts`, `alerts_test.yml` (2421fd89).
+- [x] S-568 (low, P-RES; E-03): `admin.ParseDuration` overflows: "106752d" gives a negative duration without an error.
   Fix: an error above the maximum; a fuzz target. Tests: `internal/admin`.
+  Done: an error above the maximum of a duration; `FuzzParseDuration` in the check `fuzz` and in `fuzz-long`. Tests:
+  `TestParseDurationOverflow`, `FuzzParseDuration` (5ac0b881).
 - [ ] S-569 (low, P-DOC; E-04): the Android UI of the network access never ran (no unit tests, no emulator, no phone),
   and `check-darwin`, `check-bsd` and `check-windows` did not run for 0.55; the docs do not say it. Fix: the docs
   mark the parts that are not tested; the platform checks run before the tag. Tests: the platform checks.
