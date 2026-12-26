@@ -46,13 +46,21 @@ func (c *Core) LoginResult() string {
 	return c.loginResult
 }
 
+// LoginRenews reports whether the agent renews after the last login (the result confirmed or not-necessary): the app
+// shows "Renewing the network access ..." until the network access is not in the warning or ended (plan 68 section 4.6).
+func (c *Core) LoginRenews() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.loginRenews
+}
+
 // afterLogin keeps the result of the confirmation, and after a confirmation it removes the mark of
 // connection.end_session and lets the agent renew at once (plan 68 section 4.6).
 func (c *Core) afterLogin(cl *admin.Client) {
 	conf := cl.Confirmation
 	text := admin.ConfirmationText(conf, time.Now(), false)
 	c.mu.Lock()
-	c.loginResult = text
+	c.loginResult, c.loginRenews = text, admin.RenewAfterLogin(conf)
 	a := c.a
 	c.mu.Unlock()
 	if !admin.RenewAfterLogin(conf) {
@@ -64,4 +72,15 @@ func (c *Core) afterLogin(cl *admin.Client) {
 	if a != nil {
 		a.RenewNow()
 	}
+}
+
+// DisconnectNote returns the sentence for the question before "Disconnect" for a status (the JSON of Status): with
+// connection.end_session and a confirmation limit of 24 hours or shorter, "You must log in at the next connect.";
+// empty: none (plan 68 section 4.6).
+func DisconnectNote(statusJSON string) string {
+	st := &localv1.GetStatusResponse{}
+	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
+		return ""
+	}
+	return devclient.DisconnectNote(st)
 }
