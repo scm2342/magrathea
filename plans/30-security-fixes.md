@@ -3883,8 +3883,8 @@ The twenty-seventh round with the skill `security-round`, the round of release 0
 Baseline: `43444abe` (the tag v0.55.0); HEAD `bc7675b2`. Five reviewers (areas A to E), with the most attention on
 plan 69: ADR-0100 (the encrypted keys of the server process), the limit of `nebula.log` of `up`, the long-poll
 fallback and `addrErrors`, `serviceid.FileListener`, the diagrams of `doc/`, `release all -ask-passwords` and `-yes`.
-Verdict: **home lab** (no change); the maturity table has no change. Found: no critical, 1 high, 5 medium, 8 low with
-an ID; info without an ID; none rejected (merged: the rotation of the credential key A-01, D-01 and E-01; the BSD
+Verdict: **home lab** (no change); the maturity table has no change. Found: no critical, 1 high, 5 medium, 9 low with
+an ID (S-588 is a find of the check `fuzz` during the full check of the round); info without an ID; none rejected (merged: the rotation of the credential key A-01, D-01 and E-01; the BSD
 key folder A-02, B-01 and D-09; the runbook of the lost wrapping keys D-03 and E-03; the log names of `up` B-03 and
 C-04; the keystore password C-02 and D-06; the plain files that wait A-03 and E-04 item 4). The agent checked the
 code of each finding itself and reproduced S-576 with a test. Only the BSD part of S-575 (`ensureWrappingKey` of
@@ -4000,3 +4000,10 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   Done: the labels in `doc/admin/services.md` (the uid of the process that listens), `routing.md` (the IP forwarding and
   the NAT not in the mode `protect`), `edge.md` (the default of 30 seconds), `service-identity.md` (the table: the
   option or the audience `own`), `kubernetes.md` (the operator sends the Service again without the name).
+- [x] S-588 (low, P-I; a find of the check `fuzz` of the round, `FuzzParse`): the reader of CA certificates
+  (`internal/cacert`, plan 60) took the bytes of a `dNSName` name constraint without a check, so it accepted a
+  certificate that `crypto/x509` refuses (a control character, an empty label, a dot at the end). The rule of the reader
+  is "stricter than `crypto/x509`". The check of the zone refuses most of these names later; a refused name in an
+  excluded subtree was accepted. Fix: the reader refuses such a name. Test: `TestParseDNSConstraintStrict`.
+  Done: `dnsConstraint` (one optional dot at the start, labels that are not empty, printable ASCII without a space).
+  Test: `TestParseDNSConstraintStrict`; `FuzzParse` for 60 s.

@@ -278,3 +278,22 @@ func FuzzParse(f *testing.F) {
 		_ = c.Check(zone, overlays, now)
 	})
 }
+
+// TestParseDNSConstraintStrict (SR-2026-12-26b, S-588, a find of the check fuzz): a dNSName constraint with a control
+// character or an empty label is refused, as crypto/x509 refuses it (the reader is stricter, never more lenient).
+func TestParseDNSConstraintStrict(t *testing.T) {
+	for _, d := range []string{"acme.in\aernal", "acme..internal", "acme.internal.", "ac me.internal"} {
+		tpl := template()
+		tpl.PermittedDNSDomains = []string{d}
+		der := create(t, tpl, nil)
+		if _, err := Parse(der); err == nil {
+			_, xerr := x509.ParseCertificate(der)
+			t.Errorf("%q: accepted (crypto/x509: %v)", d, xerr)
+		}
+	}
+	tpl := template()
+	tpl.ExcludedDNSDomains = []string{".bad.internal"}
+	if _, err := Parse(create(t, tpl, nil)); err != nil {
+		t.Errorf("a leading dot: %v", err)
+	}
+}

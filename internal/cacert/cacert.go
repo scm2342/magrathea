@@ -481,6 +481,9 @@ func (c *Cert) nameConstraints(v cryptobyte.String) error {
 			}
 			switch tag {
 			case cbasn1.Tag(2).ContextSpecific(): // dNSName
+				if !dnsConstraint(string(base)) {
+					return errf("the DNS name %q of the name constraints", string(base))
+				}
 				*dns = append(*dns, string(base))
 			case cbasn1.Tag(7).ContextSpecific(): // iPAddress: the address and the mask
 				p, err := prefix(base)
@@ -497,6 +500,26 @@ func (c *Cert) nameConstraints(v cryptobyte.String) error {
 		return errf("the name constraints")
 	}
 	return nil
+}
+
+// dnsConstraint reports whether d is a DNS name of a name constraint that crypto/x509 also reads (SR-2026-12-26b,
+// S-588): one optional dot at the start, then labels that are not empty, each of printable ASCII without a space.
+func dnsConstraint(d string) bool {
+	d = strings.TrimPrefix(d, ".")
+	if d == "" {
+		return false
+	}
+	for _, l := range strings.Split(d, ".") {
+		if l == "" {
+			return false
+		}
+		for i := 0; i < len(l); i++ {
+			if l[i] < 0x21 || l[i] > 0x7e {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // prefix reads an IP address with its mask; the mask must be contiguous and the address must have no bits after it.

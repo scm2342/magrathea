@@ -2381,6 +2381,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the unit tests, the docs, and a part of the identity VM test of the services with a systemd socket unit.
 
 615. ~~The releases of the findings of SR-2026-12-26b~~ (30, the section of SR-2026-12-26b): **Decision by the agent
-     (auto mode, SR-2026-12-26b):** all findings S-574 to S-587 in release 0.56 (the high finding S-574 is a
+     (auto mode, SR-2026-12-26b):** all findings S-574 to S-588 in release 0.56 (the high finding S-574 is a
      statement that only 0.56 has; the others are medium or low). No patch release. The commands to renew the keys of
      a server node stay in IDEA-0068.

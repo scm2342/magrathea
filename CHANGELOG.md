@@ -46,7 +46,7 @@ again (the new unit `magrathea-server-key`).
   GitHub and Forgejo draw them; `magrathea docs` and MCP show their source text. The check `doc-diagrams` renders each
   one, and a Go test checks their format.
 
-The security round SR-2026-12-26b (plan 30; no critical, 1 high, 5 medium, 8 low; all fixed in 0.56):
+The security round SR-2026-12-26b (plan 30; no critical, 1 high, 5 medium, 9 low; all fixed in 0.56):
 
 - Docs (S-574, high): the upgrade notes said that a new credential key makes an old plain copy of a node useless. It
   does not: the new key is sealed to the share keys of the credential nodes, which stay the same. The notes now say to
@@ -67,6 +67,8 @@ The security round SR-2026-12-26b (plan 30; no critical, 1 high, 5 medium, 8 low
 - Docs (S-577, S-578, S-585, S-586, S-587): the order of two diagrams, the runbook of the lost wrapping keys (the
   sign of systemd, the quorum, the only credential node), the log names of `up`, the relay check of the agent, five
   diagram labels.
+- Fix (S-588, a find of the fuzz check): the reader of CA certificates refuses a DNS name constraint that
+  `crypto/x509` refuses (a control character, an empty label).
 
 ## 0.55.0
 

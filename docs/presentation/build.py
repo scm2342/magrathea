@@ -2078,7 +2078,7 @@ table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.56'], [
 ], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
 add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!Security round SR-2026-12-26b',
-    'No critical; 1 high, 5 medium, 8 low (S-574 to S-587); all fixed in 0.56',
+    'No critical; 1 high, 5 medium, 9 low (S-574 to S-588); all fixed in 0.56',
     '!High',
     'S-574 a new credential key alone does not protect against an old copy: replace each credential node',
     '!Upgrade',
