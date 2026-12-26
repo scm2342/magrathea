@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
@@ -86,6 +87,23 @@ func TestAccessTime(t *testing.T) {
 	} {
 		if got := AccessTime(ms, now); got != want {
 			t.Errorf("AccessTime %v: %q, want %q", time.UnixMilli(ms).UTC(), got, want)
+		}
+	}
+}
+
+// TestLoginClearsMark (S-550): a login on the device ends the mark of connection.end_session after the results
+// confirmed and not-necessary, and also without a confirmation (the confirmation limit is off, or the limits did not
+// start); a failed confirmation keeps it.
+func TestLoginClearsMark(t *testing.T) {
+	for _, c := range []struct {
+		conf *apiv1.DeviceConfirmation
+		want bool
+	}{{nil, true}, {&apiv1.DeviceConfirmation{Result: "confirmed"}, true},
+		{&apiv1.DeviceConfirmation{Result: "not-necessary"}, true},
+		{&apiv1.DeviceConfirmation{Result: "failed", Reason: "not-owner"}, false},
+		{&apiv1.DeviceConfirmation{Result: "failed", Reason: "auth-time"}, false}} {
+		if got := LoginClearsMark(c.conf); got != c.want {
+			t.Errorf("%v: %v, want %v", c.conf, got, c.want)
 		}
 	}
 }

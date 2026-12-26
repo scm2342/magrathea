@@ -66,6 +66,17 @@ func TestAfterLogin(t *testing.T) {
 	if r := c.LoginResult(); !strings.HasPrefix(r, "Network access until") || !c.LoginRenews() {
 		t.Errorf("the result: %q", r)
 	}
+	// S-550: a login without a confirmation (the confirmation limit is off) removes the mark too.
+	if err := os.WriteFile(mark, []byte(`{"since_ms":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.afterLogin(&admin.Client{})
+	if _, err := os.Stat(mark); !os.IsNotExist(err) {
+		t.Errorf("the mark stays after a login without a confirmation: %v", err)
+	}
+	if c.LoginResult() != "" || c.LoginRenews() {
+		t.Errorf("the result without a confirmation: %q, renews %v", c.LoginResult(), c.LoginRenews())
+	}
 }
 
 // TestDisconnectNoteForTheApp (plan 68 §4.6): the question before "Disconnect" says that the next connect needs a

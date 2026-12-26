@@ -171,14 +171,16 @@ func TestEndSession(t *testing.T) {
 		if err := x.a.connectNebula(); err != nil {
 			t.Fatal(err)
 		}
-		// The bootstrap certificate is not due, and the mark stops the operational one: no call.
-		if err := x.a.renew(ctx, nil); err != nil || len(x.calls) != 0 {
+		// The bootstrap certificate is not due, and the mark stops the operational one: only the question for the
+		// limit (S-550), without a certificate; a failed question is no error of the step.
+		if err := x.a.renew(ctx, nil); err != nil || len(x.calls) != 1 || x.calls[0].GetOperational() ||
+			x.calls[0].GetBootstrap() {
 			t.Errorf("%s: a renewal with the mark: %v, %v", c.name, err, x.calls)
 		}
 		// A bootstrap certificate that is due: only the bootstrap certificate.
 		x.now = x.now.Add(50 * 24 * time.Hour)
 		_ = x.a.renew(ctx, nil)
-		if len(x.calls) != 1 || x.calls[0].GetOperational() || !x.calls[0].GetBootstrap() {
+		if len(x.calls) != 2 || x.calls[1].GetOperational() || !x.calls[1].GetBootstrap() {
 			t.Errorf("%s: the renewal of the bootstrap certificate with the mark: %v", c.name, x.calls)
 		}
 		r, err := (&localService{x.a}).RenewNow(self(), connect.NewRequest(&localv1.RenewNowRequest{}))
@@ -189,7 +191,7 @@ func TestEndSession(t *testing.T) {
 			t.Errorf("%s: the mark after RenewNow: %v", c.name, err)
 		}
 		_ = x.a.renew(ctx, nil)
-		if len(x.calls) != 2 || !x.calls[1].GetOperational() {
+		if len(x.calls) != 3 || !x.calls[2].GetOperational() {
 			t.Errorf("%s: the renewal after the login: %v", c.name, x.calls)
 		}
 	}
@@ -242,5 +244,77 @@ func TestRenewNowWindow(t *testing.T) {
 	}
 	if _ = x.a.renew(ctx, nil); len(x.calls) != 3 {
 		t.Errorf("RenewNow after the window: %d renewals, want 2", len(x.calls)-1)
+	}
+}
+
+// TestEndSessionStaleMark (S-550): the mark of connection.end_session applies only with the setting and a short limit.
+// Without the setting, the agent removes the mark and asks for the operational certificate. With the mark, the agent
+// asks the node for its limit at most once an hour (no certificate); when the limit is not short any more (the admin
+// turned the confirmation limit off), the agent removes the mark.
+func TestEndSessionStaleMark(t *testing.T) {
+	unixOnly(t)
+	on := &apiv1.Setting{Key: "connection.end_session", Value: `"on"`, Rule: "locked", Source: "network"}
+	ctx := context.Background()
+	markFile := func(x *accessAgent) string { return filepath.Join(x.a.opt.Dir, accessMarkFile) }
+
+	// The setting is off now: the old mark does not apply.
+	x := newAccessAgent(t)
+	if err := os.WriteFile(markFile(x), []byte(`{"since_ms":1,"by":"alice"}`), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if st := x.a.Status(); st.GetAccessEndedMs() != 0 {
+		t.Errorf("the status shows a mark without the setting: %d", st.GetAccessEndedMs())
+	}
+	_ = x.a.renew(ctx, nil)
+	if len(x.calls) != 1 || !x.calls[0].GetOperational() {
+		t.Errorf("a renewal with a mark without the setting: %v", x.calls)
+	}
+	if _, err := os.Stat(markFile(x)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the mark without the setting stays: %v", err)
+	}
+
+	// The setting is on, the device has the mark; the admin turns the confirmation limit off.
+	x = newAccessAgent(t, on)
+	if err := x.a.disconnectNebula(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.a.connectNebula(); err != nil {
+		t.Fatal(err)
+	}
+	x.reply = func(*apiv1.RenewRequest) (*apiv1.RenewResponse, error) {
+		return &apiv1.RenewResponse{State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, UserDevice: true}, nil
+	}
+	_ = x.a.renew(ctx, nil)
+	if len(x.calls) != 1 || x.calls[0].GetOperational() {
+		t.Fatalf("the question for the limit with the mark: %v", x.calls)
+	}
+	if _ = x.a.renew(ctx, nil); len(x.calls) != 2 || !x.calls[1].GetOperational() {
+		t.Errorf("the renewal after the limit went off: %v", x.calls)
+	}
+	if _, err := os.Stat(markFile(x)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the mark stays without a short limit: %v", err)
+	}
+
+	// The limit stays short: one question an hour, the mark stays.
+	x = newAccessAgent(t, on)
+	if err := x.a.disconnectNebula(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	x.reply = func(*apiv1.RenewRequest) (*apiv1.RenewResponse, error) {
+		return &apiv1.RenewResponse{State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, UserDevice: true,
+			ConfirmLimitMs: (8 * time.Hour).Milliseconds()}, nil
+	}
+	_ = x.a.renew(ctx, nil)
+	x.now = x.now.Add(30 * time.Minute)
+	_ = x.a.renew(ctx, nil)
+	if len(x.calls) != 1 || x.calls[0].GetOperational() {
+		t.Errorf("the questions in the first hour: %v", x.calls)
+	}
+	x.now = x.now.Add(31 * time.Minute)
+	if _ = x.a.renew(ctx, nil); len(x.calls) != 2 || x.calls[1].GetOperational() {
+		t.Errorf("the question after an hour: %v", x.calls)
+	}
+	if x.a.accessEnded() == 0 {
+		t.Error("the mark went with a short limit")
 	}
 }

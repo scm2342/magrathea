@@ -84,6 +84,19 @@ func (a *Agent) accessEnded() int64 {
 	return m.SinceMs
 }
 
+// accessMark returns the time of the mark when it applies (0: none, or it does not apply): only with
+// connection.end_session and a short limit (S-550). A mark that does not apply has no effect, and renew removes it.
+func (a *Agent) accessMark() int64 {
+	if !a.shortLimit() || !a.endSession() {
+		return 0
+	}
+	return a.accessEnded()
+}
+
+// markProbe: with the mark, the agent asks the server nodes for the current limit at most once in this time (a
+// renewal without a certificate), so that a mark goes when the admin removes the short limit (S-550).
+const markProbe = time.Hour
+
 // endAccessAtDisconnect writes the mark at an explicit disconnect of the user, with connection.end_session and a
 // short limit, and removes the operational certificate from the current generation: at the next connect Nebula has
 // the bootstrap certificate (it reaches the server nodes and the login), and the agent asks for no operational

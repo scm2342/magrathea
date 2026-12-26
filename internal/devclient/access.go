@@ -6,6 +6,7 @@ package devclient
 import (
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -143,4 +144,12 @@ func DisconnectNote(st *localv1.GetStatusResponse) string {
 		return "You must log in at the next connect."
 	}
 	return ""
+}
+
+// LoginClearsMark reports whether a login on this device with the confirmation c ends the mark of
+// connection.end_session (the frontends call RenewNow of the agent; the Android core removes the mark): the results
+// confirmed and not-necessary, and a login without a confirmation (nil: the device has no confirmation limit, or the
+// limits did not start; S-550). A failed confirmation keeps the mark.
+func LoginClearsMark(c *apiv1.DeviceConfirmation) bool {
+	return c == nil || c.GetResult() == "confirmed" || c.GetResult() == "not-necessary"
 }

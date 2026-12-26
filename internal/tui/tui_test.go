@@ -1465,3 +1465,14 @@ func TestNetworkAccessTUI(t *testing.T) {
 	keys(t, m, "n", "esc", "3", "j")
 	wantScreen(t, m, "confirmation 8 h (group:dev)")
 }
+
+// TestLoginWithoutConfirmationTUI (S-550): a login whose answer has no confirmation (the confirmation limit is off)
+// lets the agent renew at once (it removes the mark of connection.end_session).
+func TestLoginWithoutConfirmationTUI(t *testing.T) {
+	f := adminFake(t)
+	f.confirmation = nil
+	loggedIn(t, f)
+	if !slices.Contains(f.calls, "renew-now") {
+		t.Errorf("the login without a confirmation did not call RenewNow: %v", f.calls)
+	}
+}
