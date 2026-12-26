@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -263,6 +264,9 @@ func TestSessionLimitCredentials(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(bob.device, -1, -1)), nil)))
 }
 
+// goDuration is a duration in the format of time.Duration.String.
+var goDuration = regexp.MustCompile(`\b\d+h\d+m\d+s\b`)
+
 // TestSessionLimitReview (plan 68 §4.4): the review of a short limit: the effect, the quorum, the devices without a
 // login on the device, the unmanaged devices of the users.
 func TestSessionLimitReview(t *testing.T) {
@@ -275,6 +279,12 @@ func TestSessionLimitReview(t *testing.T) {
 	} {
 		if !warned(rv, want) {
 			t.Errorf("no %q in %v", want, rv.Warnings)
+		}
+	}
+	// Step (f): the operational lifetime in the words of the review ("32 h 3 min"), not in the Go format ("32h3m0s").
+	for _, w := range rv.Warnings {
+		if goDuration.MatchString(w) {
+			t.Errorf("a Go duration in the review: %q", w)
 		}
 	}
 	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,

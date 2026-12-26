@@ -269,6 +269,16 @@ func earliest(a, b int64) int64 {
 	return min(a, b)
 }
 
+// hoursText is a duration in the review in hours and minutes ("32 h 3 min"), as admin.DurationText.
+func hoursText(d time.Duration) string {
+	d = d.Round(time.Minute)
+	h, m := int64(d/time.Hour), int64(d%time.Hour/time.Minute)
+	if m == 0 {
+		return fmt.Sprintf("%d h", h)
+	}
+	return fmt.Sprintf("%d h %d min", h, m)
+}
+
 // timeText is a time in the review (UTC).
 func timeText(ms int64) string { return time.UnixMilli(ms).UTC().Format("2006-01-02 15:04 UTC") }
 
@@ -294,7 +304,7 @@ func (c *changeSet) shortWarnings(ctx context.Context, ch *limitChanges) error {
 	}
 	c.idleWarnings = append(c.idleWarnings,
 		fmt.Sprintf("%d user devices get a confirmation limit of 24 hours or shorter: the limit is in effect for all of "+
-			"them after at most %s (one operational lifetime)", len(ch.short), op.Round(time.Minute)),
+			"them after at most %s (one operational lifetime)", len(ch.short), hoursText(op)),
 		"when the server nodes have no quorum, these users can not start their network access after its end; an "+
 			"admin with credentials is not locked out while the server nodes have a quorum")
 	var never []string
