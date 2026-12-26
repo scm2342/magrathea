@@ -16,9 +16,16 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.virtual_authenticator import VirtualAuthenticatorOptions
-from selenium.common.exceptions import StaleElementReferenceException
+from selenium.common.exceptions import StaleElementReferenceException, WebDriverException
 from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import Select, WebDriverWait
+
+
+def replaced(err):
+    """A navigation replaced the element: Chromium reports it as stale, or (some versions) as a node that does not
+    belong to the document."""
+    return isinstance(err, StaleElementReferenceException) or "does not belong to the document" in str(err)
+
 
 url, password, secret_file, used_code, join_out = sys.argv[1:6]
 used = set(used_code.split(","))  # the codes that the test used already
@@ -71,7 +78,9 @@ def click(css):
         try:
             WebDriverWait(d, 30).until(ec.element_to_be_clickable((By.CSS_SELECTOR, css))).click()
             return
-        except StaleElementReferenceException:
+        except WebDriverException as err:
+            if not replaced(err):
+                raise
             time.sleep(0.5)
     raise RuntimeError("no stable element " + css)
 
@@ -80,7 +89,9 @@ def text_present(t):
     def has(drv):
         try:
             return t in drv.find_element(By.TAG_NAME, "body").text
-        except StaleElementReferenceException:  # the page changed between the find and the text: look again
+        except WebDriverException as err:  # the page changed between the find and the text: look again
+            if not replaced(err):
+                raise
             return False
 
     try:
