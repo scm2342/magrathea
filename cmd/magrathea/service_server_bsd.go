@@ -96,7 +96,7 @@ func serverService(x cmdIO, metrics, firewall string, forwardOther bool) int {
 		want: p.nebulaWanted,
 		// ADR-0100: the wrapping key nebula-key through a pipe (as the credential of the unit of Linux): magrathea
 		// nebula decrypts nebula.key.enc with it.
-		keys: func() ([]byte, error) { return os.ReadFile(nebulaKey) }}
+		keys: func() ([]byte, error) { return readWrappingKey(nebulaKey) }}
 	children := []*serviceChild{signer, server, nebula}
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)

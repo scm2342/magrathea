@@ -123,14 +123,7 @@ func ensureWrappingKey(p serverPaths, uid, gid int) error {
 	if _, err := rand.Read(key); err != nil {
 		return err
 	}
-	if err := generation.WriteFileAtomic(path, key, 0o600); err != nil {
-		return err
-	}
-	if err := os.Lchown(path, uid, gid); err != nil {
-		_ = os.Remove(path)
-		return fmt.Errorf("the owner of %s (%s): %w", path, strconv.Itoa(uid), err)
-	}
-	return nil
+	return writeOwnedKey(path, key, uid, gid)
 }
 
 // ensureServerWrappingKeys makes the two wrapping keys of the server process when they do not exist (the unit
@@ -163,13 +156,46 @@ func ensureServerWrappingKeys(p serverPaths, uid, gid int) error {
 		if _, err := rand.Read(key); err != nil {
 			return err
 		}
-		if err := generation.WriteFileAtomic(path, key, 0o600); err != nil {
+		if err := writeOwnedKey(path, key, uid, gid); err != nil {
 			return err
-		}
-		if err := os.Lchown(path, uid, gid); err != nil {
-			_ = os.Remove(path)
-			return fmt.Errorf("the owner of %s (%s): %w", path, strconv.Itoa(uid), err)
 		}
 	}
 	return nil
+}
+
+// chownKey sets the owner of a new key file on its descriptor (a variable for the tests).
+var chownKey = (*os.File).Chown
+
+// writeOwnedKey writes a key file of root for the user uid into a folder that the user can change (SR-2026-12-26b,
+// S-575): the mode and the owner are set on the descriptor of a new temporary file before the rename, so the user can
+// not put a link to another file at the name between the write and the change of the owner.
+func writeOwnedKey(path string, key []byte, uid, gid int) error {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	err = f.Chmod(0o600)
+	if err == nil {
+		if err = chownKey(f, uid, gid); err != nil {
+			err = fmt.Errorf("the owner of %s (%s): %w", path, strconv.Itoa(uid), err)
+		}
+	}
+	if err == nil {
+		_, err = f.Write(key)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return generation.SyncDir(filepath.Dir(path))
 }

@@ -3910,7 +3910,7 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   do; the complete remedy is a new credential node for each old one (each new node makes a new share key), then the
   rotation, and new secrets where an old copy is a risk (the passwords, TOTP, the client secrets). Tests: none (text);
   the review of the text against `RotateCredentialKey` and `removeNode`.
-- [ ] S-575 (medium, P-AUTHZ, A6; A-02, B-01, D-09; plausible: the race was not run on a BSD): on OpenBSD and
+- [x] S-575 (medium, P-AUTHZ, A6; A-02, B-01, D-09; plausible: the race was not run on a BSD): on OpenBSD and
   FreeBSD the root supervisor writes a wrapping key with `WriteFileAtomic` into a folder of the server user (and of
   the signer user) and then calls `os.Lchown` on the name (`cmd/magrathea/serverservice.go`, `ensureWrappingKey` and
   `ensureServerWrappingKeys`). A compromised server process can put a hard link to a file of root at the name
@@ -3919,6 +3919,10 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   key with `O_NOFOLLOW|O_NONBLOCK`, `fstat` (a regular file of 32 bytes). Tests: the key file has the owner after a
   write through a recorded `fchown` and no change by name; a FIFO and a link at the name of `nebula-key` give an
   error, not a block.
+  Done: the supervisor writes each wrapping key through `writeOwnedKey` (the mode and the owner on the descriptor of a
+  new temporary file, then the rename; no `Lchown` by name), for the signer and the server; it reads `nebula-key`
+  through `readWrappingKey` (`O_NOFOLLOW|O_NONBLOCK`, a regular file of 32 bytes). Tests:
+  `TestWriteOwnedKeyOwnerBeforeName`, `TestReadWrappingKeyHostile`.
 - [x] S-576 (medium, P-OPS; C-01; confirmed with a test): the new flag `-dir` of `magrathea server` (for
   `-make-wrapping-keys`) is parsed before a subcommand and then ignored: `magrathea server -dir /srv/lab recover
   -yes` works on `/var/lib/magrathea-server`. Before 0.56 this was a flag error. Fix: `-dir` without
