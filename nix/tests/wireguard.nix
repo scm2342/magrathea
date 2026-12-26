@@ -300,7 +300,7 @@ in
             alice("admin -yes group members staff alice")
             out = laptop.succeed(as_alice("magrathea admin -yes group idle staff -confirm 1h") + " 2>&1")
             show("group idle staff -confirm 1h", out)
-            assert "2 WireGuard peers of 1 users end with the network access" in out, out
+            assert "2 WireGuard peers of 1 user end with the network access" in out, out
             show("wireguard list", alice("wireguard list"))
             before = access_ends()
             assert set(before) == {"phone", "tablet2"}, before

@@ -292,8 +292,12 @@ func (c *changeSet) groupLimitReview(ctx context.Context, groupID, name string) 
 			"of its users (a device as a member gets no value)", name))
 		return nil
 	}
-	c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%s: the limits apply to the devices of %d users: %s", name,
-		len(users), nameList(users)))
+	who := "users"
+	if len(users) == 1 {
+		who = "user"
+	}
+	c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%s: the limits apply to the devices of %d %s: %s", name,
+		len(users), who, nameList(users)))
 	own, err := column(ctx, c.tx, `SELECT x FROM (
 			SELECT u.login || ' (user)' AS x FROM user_groups ug JOIN users u ON u.id = ug.user_id
 			WHERE ug.group_id = ?1 AND u.deleted_ms IS NULL AND (u.idle_ms IS NOT NULL OR u.confirm_ms IS NOT NULL)

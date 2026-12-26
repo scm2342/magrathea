@@ -85,6 +85,11 @@ func TestSessionLimitGroupLayer(t *testing.T) {
 		return &raftv1.SetGroupMembers{GroupId: g.Id, UserIds: users}
 	}
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(set(a, n.owner.user), set(b, n.owner.user), set(c, n.owner.user)), nil)))
+	// One member: "1 user", not "1 users" (the VM test wireguard found it).
+	if rv := n.preview(ops(limit(a.Id, -1, 6*hour))); !warned(rv, "group:contractors: the limits apply to the "+
+		"devices of 1 user: ") {
+		t.Errorf("a group of one user: %v", rv.Warnings)
+	}
 	d := n.idle(n.owner.device)
 	if d.Confirm != 8*time.Hour || d.ConfirmLayer != "group:contractors" || d.Idle != 14*24*time.Hour ||
 		d.IdleLayer != "group:staff" || !d.Short() {
