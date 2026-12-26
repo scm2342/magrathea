@@ -527,6 +527,7 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 		resp, err = call(ctx, &apiv1.RenewRequest{Bootstrap: true, Features: devfeature.Report()})
 	}
 	a.noteUpdate(err)
+	a.noteRenewTry(err, now)
 	if connect.CodeOf(err) == connect.CodePermissionDenied && !bootDue {
 		return nil // not active; nothing to renew yet
 	}

@@ -334,7 +334,8 @@ type DeviceStatus struct {
 	UserDevice     bool   `json:"user_device,omitempty"`
 	// The network access (plan 68 §4.5, ADR-0099): the state (information, warning or ended; empty: nothing to show)
 	// and its text; the confirmation limit and its layer; the owner; the machine-readable reason of the refusal and its
-	// time; the end of the network access by a disconnect (connection.end_session) and the value of that setting.
+	// time; the end of the network access by a disconnect (connection.end_session) and the value of that setting; the
+	// first renewal try without an answer of a server node since the last answer.
 	NetworkAccess     string `json:"network_access,omitempty"`
 	NetworkAccessText string `json:"network_access_text,omitempty"`
 	ConfirmLimit      string `json:"confirm_limit,omitempty"`
@@ -344,6 +345,7 @@ type DeviceStatus struct {
 	Refused           string `json:"refused,omitempty"`
 	AccessEnded       string `json:"access_ended,omitempty"`
 	EndSession        bool   `json:"end_session,omitempty"`
+	RenewFailed       string `json:"renew_failed,omitempty"`
 	// A configuration failed the dead-man check and was rolled back; the device did not join yet.
 	ConfigFailed bool `json:"config_failed,omitempty"`
 	NotJoined    bool `json:"not_joined,omitempty"`
@@ -472,6 +474,7 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.ConfirmLayer, out.Owner = st.GetConfirmLayer(), st.GetOwnerLogin()
 	out.RefusedReason, out.Refused = st.GetRefusedReason(), timeText(st.GetRefusedMs())
 	out.AccessEnded, out.EndSession = timeText(st.GetAccessEndedMs()), st.GetEndSession()
+	out.RenewFailed = timeText(st.GetRenewFailedMs())                    // S-556
 	if a := devclient.AccessOf(st, t.o.Now().UTC(), ""); a.State != "" { // plan 68 §4.5: the times in UTC
 		out.NetworkAccess, out.NetworkAccessText = a.State, a.Text
 	}

@@ -52,6 +52,22 @@ func (a *Agent) retryLater(now time.Time) bool {
 		now.Before(time.UnixMilli(a.state.RefusedMs).Add(refusalRetry))
 }
 
+// noteRenewTry keeps the time of the first renewal try without an answer of a server node since the last answer
+// (S-556): only with it do the frontends say that no server node answers after the end of the network access.
+func (a *Agent) noteRenewTry(err error, now time.Time) {
+	switch connect.CodeOf(err) {
+	case connect.CodeCanceled: // the agent stopped the step: not a try
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeUnknown:
+		if err != nil {
+			a.renewFailedMs.CompareAndSwap(0, now.UnixMilli())
+			return
+		}
+		a.renewFailedMs.Store(0)
+	default: // an answer: a certificate, a refusal, the rate limit
+		a.renewFailedMs.Store(0)
+	}
+}
+
 // shortLimit reports whether this is a user device with a confirmation limit of 24 hours or shorter (question 598),
 // from the last renewal.
 func (a *Agent) shortLimit() bool {

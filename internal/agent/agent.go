@@ -220,6 +220,9 @@ type Agent struct {
 	lastRenewNow atomic.Int64
 	// markProbeAt is the time of the last question for the limit with the mark of connection.end_session (S-550).
 	markProbeAt time.Time
+	// renewFailedMs is the time of the first renewal try without an answer of a server node since the last answer
+	// (0: the last try got one; S-556, the status).
+	renewFailedMs atomic.Int64
 	// watchCalls counts the long-polls of the configuration (tests: the step after a refused renewal polls).
 	watchCalls atomic.Int64
 	stub       *zone.Stub // the stub resolver of the overlay zone (plans/21)

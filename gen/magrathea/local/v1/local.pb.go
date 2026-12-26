@@ -3524,7 +3524,11 @@ type GetStatusResponse struct {
 	// The effective value of the client setting connection.end_session (with the locks of the device grant).
 	EndSession bool `protobuf:"varint,43,opt,name=end_session,json=endSession,proto3" json:"end_session,omitempty"`
 	// The login of the owner of this user device (from the last renewal; empty: unknown or a service device).
-	OwnerLogin    string `protobuf:"bytes,44,opt,name=owner_login,json=ownerLogin,proto3" json:"owner_login,omitempty"`
+	OwnerLogin string `protobuf:"bytes,44,opt,name=owner_login,json=ownerLogin,proto3" json:"owner_login,omitempty"`
+	// The time of the first renewal try without an answer of a server node since the last answer (local clock; 0: the
+	// last try got an answer, or no try since the start of the agent). After the end of the network access, the
+	// frontends say "no server node answers" only with it.
+	RenewFailedMs int64 `protobuf:"varint,45,opt,name=renew_failed_ms,json=renewFailedMs,proto3" json:"renew_failed_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3865,6 +3869,13 @@ func (x *GetStatusResponse) GetOwnerLogin() string {
 		return x.OwnerLogin
 	}
 	return ""
+}
+
+func (x *GetStatusResponse) GetRenewFailedMs() int64 {
+	if x != nil {
+		return x.RenewFailedMs
+	}
+	return 0
 }
 
 type LocalReportRead struct {
@@ -5941,7 +5952,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
 	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\x12\x1f\n" +
 	"\vserver_node\x18\a \x01(\bR\n" +
-	"serverNode\"\xc1\x0f\n" +
+	"serverNode\"\xe9\x0f\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -5993,7 +6004,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\vend_session\x18+ \x01(\bR\n" +
 	"endSession\x12\x1f\n" +
 	"\vowner_login\x18, \x01(\tR\n" +
-	"ownerLogin\"D\n" +
+	"ownerLogin\x12&\n" +
+	"\x0frenew_failed_ms\x18- \x01(\x03R\rrenewFailedMs\"D\n" +
 	"\x0fLocalReportRead\x12\x17\n" +
 	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x12\x18\n" +
 	"\aclasses\x18\x02 \x03(\tR\aclasses\"\xe9\x01\n" +

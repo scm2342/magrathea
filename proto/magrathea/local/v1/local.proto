@@ -527,6 +527,10 @@ message GetStatusResponse {
   bool end_session = 43;
   // The login of the owner of this user device (from the last renewal; empty: unknown or a service device).
   string owner_login = 44;
+  // The time of the first renewal try without an answer of a server node since the last answer (local clock; 0: the
+  // last try got an answer, or no try since the start of the agent). After the end of the network access, the
+  // frontends say "no server node answers" only with it.
+  int64 renew_failed_ms = 45;
 }
 
 message LocalReportRead {

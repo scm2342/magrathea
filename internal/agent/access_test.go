@@ -345,3 +345,25 @@ func TestRotationObeysMark(t *testing.T) {
 		t.Error("the rotation did not install the new bootstrap certificate")
 	}
 }
+
+// TestRenewFailedInStatus (S-556): the status has the time of the first renewal try without an answer of a server node
+// since the last answer; an answer (also a refusal) clears it.
+func TestRenewFailedInStatus(t *testing.T) {
+	x := newAccessAgent(t)
+	ctx := context.Background()
+	if st := x.a.Status(); st.GetRenewFailedMs() != 0 {
+		t.Fatalf("before a try: %d", st.GetRenewFailedMs())
+	}
+	t0 := x.now
+	_ = x.a.renew(ctx, nil) // no reply: Unavailable
+	x.now = x.now.Add(time.Minute)
+	_ = x.a.renew(ctx, nil)
+	if st := x.a.Status(); st.GetRenewFailedMs() != t0.UnixMilli() || len(x.calls) != 2 {
+		t.Errorf("after two failed tries: %d, want %d (%d calls)", st.GetRenewFailedMs(), t0.UnixMilli(), len(x.calls))
+	}
+	x.reply = refuse
+	_ = x.a.renew(ctx, nil)
+	if st := x.a.Status(); st.GetRenewFailedMs() != 0 {
+		t.Errorf("after a refusal: %d", st.GetRenewFailedMs())
+	}
+}

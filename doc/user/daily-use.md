@@ -84,8 +84,9 @@ for example "log in each work day"). The time from your login to this end is the
 - With the login of your organization (an IdP), the IdP can ask for your password again, also when you logged in there
   a short time before. The network access starts at the time of the login at the IdP.
 - After the end, the tunnels to your other devices and to the services end. The device keeps its bootstrap
-  certificate: it reaches the server nodes, and the login works. When no server node answers after the end, the text
-  is "Network access ended, and no server node answers. You can not log in now. Tell your admin."
+  certificate: it reaches the server nodes, and the login works. When the agent asks the server nodes after the end
+  and no server node answers for 2 minutes, the text is "Network access ended, and no server node answers. You can
+  not log in now. Tell your admin."
 - On a device of another user (for example, you use a computer of a colleague), the text names the owner: "The
   network access of this device ends at 17:30. Its owner bob must log in on it." Your login does not continue it.
 - Your WireGuard peers can end with the network access too: renew them after the login
