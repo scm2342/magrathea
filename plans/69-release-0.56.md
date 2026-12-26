@@ -116,7 +116,8 @@ do). A failed comparison stops the start; the plain file stays.
 
 The field `key_protection` of the node is the weaker one of the signer and the server process, in the order
 `credential` (TPM), `host`, `file`, `none`. The warnings of the review and of `admin node list`
-(`internal/server/nodes.go`, `posturetext.go`) and `doc/admin/server-nodes.md` say "the keys of the node", not "the signer of the node".
+(`internal/server/nodes.go`, `posturetext.go`) and `doc/admin/server-nodes.md`
+say "the keys of the node", not "the signer of the node".
 
 ### 3.7 The documentation (first, before the code)
 
