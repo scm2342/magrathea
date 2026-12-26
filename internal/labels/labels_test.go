@@ -1,6 +1,7 @@
 package labels
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -31,6 +32,11 @@ func TestFrontendsUseTheTable(t *testing.T) {
 		`"owner", "admin", "approver", "viewer"`,
 	}
 	for _, dir := range []string{"../../cmd", "../../internal", "../../mobile"} {
+		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+			// The source of the Windows test (level A) has no mobile: the Linux test reads it.
+			t.Logf("%s is not in this source tree", dir)
+			continue
+		}
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
