@@ -22,7 +22,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   read the encrypted files and stops. A server node does not start without its wrapping keys; `magrathea server run
   -allow-plain-keys` starts with plain files (a lab, an emergency). A node that you installed by hand: run `sudo
   magrathea install -server` again after the update. When the disks or the backups of your server nodes were not
-  encrypted, make a new credential key after the update
+  encrypted, replace each credential node after the update: a new credential key alone does not protect against an old
+  copy, because the share key of the node stays the same
   ([Server nodes](doc/admin/server-nodes.md#the-upgrade-of-a-node-from-055-or-older-the-encrypted-key-files)).
 - `magrathea up` limits `nebula.log` to 5 MB and keeps one old file `nebula.log.1.gz`; after a failed start of
   Nebula, it shows the new lines of the log (S-573).

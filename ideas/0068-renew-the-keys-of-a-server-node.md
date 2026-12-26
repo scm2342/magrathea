@@ -29,4 +29,7 @@ At this time:
 - The new credential key must seal all records again in one change of the state (the method of the rotation that
   exists when a credential node goes away).
 - A network with one credential node can not use the method of today.
+- The order matters (SR-2026-12-26b, S-574): a new credential key is sealed to the share keys of the credential
+  nodes. Without a new share key first, an old copy with the old share key opens the new credential key from a later
+  copy of the state. Thus the command makes the new share keys first, then the new credential key.
 - The doc pages of the upgrade (`doc/admin/server-nodes.md`) tell the method of today.

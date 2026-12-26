@@ -84,6 +84,8 @@ decided the fix for release 0.56; questions 611 to 613 and the design review of 
 - The keys that were plain stay the same keys: old blocks, old snapshots and old backups open the secrets of today.
   The upgrade notes tell the admin of a network whose disks or backups were not protected to rotate the credential
   key and the node keys after all credential nodes run 0.56.
+  Note (SR-2026-12-26b, S-574): a new credential key alone is not enough, because it is sealed to the share keys of
+  the credential nodes, and these do not change; the upgrade notes tell the admin to replace each credential node.
 - The other data of the state (the users, the devices, the policy, the audit log) stays plain
   (`doc/admin/server-nodes.md`).
 - Two more credentials and one more oneshot unit on each server node (`contrib/systemd/`, the NixOS module,

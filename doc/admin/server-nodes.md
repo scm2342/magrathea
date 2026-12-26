@@ -676,13 +676,17 @@ bridges, and removes the plain files. There is no way back: a binary of 0.55 or 
 node and stops. Do not set a server node back to an older release.
 
 The keys stay the same keys. When the disks, the snapshots or the file backups of your server nodes were not
-encrypted, an old copy still opens the secrets of the state. After all credential nodes run 0.56, make a new
-credential key: with two or more credential nodes, take the setting from one credential node and give it back
-(`magrathea admin node credentials n2 off`, then `on`; each change is a critical change set). The network then
-makes a new credential key and seals the secrets of the state to it: the key of an old copy does not open them. With one
-credential node, add a second credential node first. `magrathea admin node rotate-keys` makes a new node key and a
-new vote key in the signer; it does not make a new Nebula key or a new share key of the node. To replace these keys
-too, replace the node: add a new node, then remove the old one.
+encrypted, an old copy still has the plain keys and the secrets of the state of that time. A new credential key alone
+does not make such a copy useless: the copy also has the plain share key of its node (`credential-share.key`), and
+the network seals each new credential key to the share keys of the credential nodes, which do not change. With the
+old share key and a later copy of the state (a file backup, or a node that is not a credential node), the new
+credential key opens again. To make old copies useless, replace each credential node after all server nodes run 0.56:
+add a new credential node, then remove the old node (`magrathea admin node remove`). A new node makes a new share key,
+and each removal of a credential node makes a new credential key, sealed only to the share keys of the credential
+nodes that stay. `magrathea admin node rotate-keys` makes a new node key and a new vote key in the signer; it does not
+make a new Nebula key or a new share key. The secrets in the old copy of the state (the password hashes, the TOTP
+seeds, the client secrets of the IdPs, the secrets of the backup targets and of the webhooks) stay readable for the
+holder of the copy: change them where the copy is a risk.
 
 ### Device features
 

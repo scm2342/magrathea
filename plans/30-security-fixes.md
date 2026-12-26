@@ -3901,7 +3901,7 @@ the flaky tests (E-05: `TestRender2000Devices` keeps the relative rule, because 
 absolute limit of 16 ms flaky; the two lines of plan 14 with 6 builds are corrected); no metric or alert for the key
 protection, and no command to renew the keys of a node (E-06, IDEA-0068).
 
-- [ ] S-574 (high, P-DOC; A-01, D-01, E-01): the upgrade notes of 0.56 (`doc/admin/server-nodes.md`, `CHANGELOG.md`)
+- [x] S-574 (high, P-DOC; A-01, D-01, E-01): the upgrade notes of 0.56 (`doc/admin/server-nodes.md`, `CHANGELOG.md`)
   say that a new credential key (`admin node credentials n2 off`, then `on`) makes an old plain copy useless ("the
   key of an old copy does not open them"). It does not: `RotateCredentialKey` (`internal/server/nodes.go`) seals the
   new key to the share keys of the credential nodes, and these share keys do not change; the old copy has the plain
@@ -3910,6 +3910,10 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   do; the complete remedy is a new credential node for each old one (each new node makes a new share key), then the
   rotation, and new secrets where an old copy is a risk (the passwords, TOTP, the client secrets). Tests: none (text);
   the review of the text against `RotateCredentialKey` and `removeNode`.
+  Done: the upgrade notes of `doc/admin/server-nodes.md` and `CHANGELOG.md` say that a new credential key alone does not
+  protect against an old copy, and give the replacement of each credential node (each removal makes a new credential
+  key, sealed only to the share keys that stay), and that the secrets of an old copy of the state stay readable; a note
+  in ADR-0100; the order in IDEA-0068.
 - [x] S-575 (medium, P-AUTHZ, A6; A-02, B-01, D-09; plausible: the race was not run on a BSD): on OpenBSD and
   FreeBSD the root supervisor writes a wrapping key with `WriteFileAtomic` into a folder of the server user (and of
   the signer user) and then calls `os.Lchown` on the name (`cmd/magrathea/serverservice.go`, `ensureWrappingKey` and
