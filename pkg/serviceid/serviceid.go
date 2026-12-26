@@ -6,7 +6,8 @@
 // node name, the login of the user of the device, and the groups of the caller that the audience of the service
 // names.
 //
-// Listen makes a listener on a unix socket. For each connection, it checks the peer credentials (the uid of the user
+// Listen makes a listener on a unix socket, and FileListener uses a listener that the caller made (for example a
+// socket of systemd). For each connection, the listener checks the peer credentials (the uid of the user
 // magrathea-services) before the first read, and reads the header with a deadline. From gives the identity of a
 // connection. Each error closes the connection: a connection without a valid identity never gets to the backend.
 //

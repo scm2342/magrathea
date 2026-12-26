@@ -7,6 +7,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- `pkg/serviceid`: `FileListener` gives the check of `Listen` to a unix socket listener of the caller, for example a
+  socket of a systemd socket unit. Thus a Go backend that does not run as root can check the identity on a host that
+  root joined. A compatible addition to the API version 0.
 - `magrathea up` limits `nebula.log` to 5 MB and keeps one old file `nebula.log.1.gz`; after a failed start of
   Nebula, it shows the new lines of the log (S-573).
 - The agent: the normal end of a long-poll does not try the next address of the server nodes, and the log of an error

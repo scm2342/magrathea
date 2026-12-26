@@ -131,6 +131,13 @@ agent socket, when that user is not root (also on a device of a profile, and als
 it is the user who sets the backend (root: 0). With a systemd socket unit, systemd makes the socket: the owner is
 root. Such a backend works only on a host that root joined (for example with `sudo magrathea-join`), set as root.
 
+Thus the owner of the listener and the user who joined the host must agree:
+
+- On a host that root joined, a backend that does not run as root uses a systemd socket unit. A Go backend uses
+  `serviceid.FileListener` on that socket (refer to [Go with a socket of systemd](#go-with-a-socket-of-systemd)).
+- On a host that a user joined through the agent socket, the backend runs as that user and makes its own socket, for
+  example with `serviceid.Listen`.
+
 ### A backend without code for the check
 
 A backend that you can not change (for example nginx or a Python server) can not check the peer credentials. Use a
@@ -169,6 +176,9 @@ WantedBy=sockets.target
   `sudo magrathea services backend <service> <port>=unix:/run/myapp/magrathea.sock`. On a host that another user
   joined through the agent socket, the recorded owner is always that user: a socket of systemd does not agree.
 - The backend must still read the header and refuse each connection without a valid header.
+- A Go backend with the check uses the same socket unit with `serviceid.FileListener` (refer to
+  [Go with a socket of systemd](#go-with-a-socket-of-systemd)). The check of the uid then is a third control. The
+  owner of the socket file can also be root (`SocketUser=root`).
 
 ## Go
 
@@ -208,6 +218,38 @@ log.Fatal(srv.Serve(l))
 - `serviceid.From` gives the identity of the connection.
 - `Attributable` is false for the kind `unknown`.
 - `RemoteAddr` of the connection is the overlay address of the caller.
+
+### Go with a socket of systemd
+
+On a host that root joined, a backend that runs as another user gets its socket from a systemd socket unit (refer to
+[A backend without code for the check](#a-backend-without-code-for-the-check)). `serviceid.FileListener` gives that
+listener the same `Accept` as `serviceid.Listen`:
+
+```go
+uid := 993 // id -u magrathea-services
+fl, err := net.FileListener(os.NewFile(3, "magrathea.sock")) // the first socket of systemd
+if err != nil {
+	log.Fatal(err)
+}
+ul, ok := fl.(*net.UnixListener)
+if !ok {
+	log.Fatal("descriptor 3 is not a unix socket")
+}
+l, err := serviceid.FileListener(ul, uid)
+if err != nil {
+	log.Fatal(err)
+}
+// The server as in the example above: srv.Serve(l).
+```
+
+- The service unit of the backend has the name of the socket unit (for example `myapp-magrathea.service`) and
+  `User=` of the application. systemd starts it at the first connection and gives it the socket as the descriptor 3.
+- `serviceid.FileListener` checks the peer credentials in `Accept`, reads the header and closes each connection
+  without a valid header, as `serviceid.Listen` does. `serviceid.From` gives the identity.
+- It does not change the mode of the socket, and `Close` does not remove the socket file: systemd owns them. The
+  mode `0660` and the group `magrathea-services` of the socket unit stay.
+- The backend must not listen on the socket again. The owner of the listener stays root, and the supervisor accepts
+  it when root set the backend.
 
 ## The signed header on a TCP port
 

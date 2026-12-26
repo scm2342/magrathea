@@ -14,7 +14,16 @@
 # S-474 (SR-2026-12-22): the recipe "a backend without code for the check" of doc/admin/service-identity.md, as on the
 # page: the directory of tmpfiles.d, the socket unit (the group magrathea-services, the mode 0660) and a backend
 # without the check of the uid. The caller gets its identity, and a local user can not open the socket.
-{ magratheaModule, magrathea }:
+# Plan 69 §7a (question 614): a Go backend with serviceid.FileListener on a socket of systemd (the owner root, the
+# group magrathea-services, the mode 0660) runs as a system user. The caller gets its identity; the probe of
+# magrathea-serviceid (through a relay as magrathea-services) shows that it refuses false headers, and that the
+# recipe backend without the check does not.
+{
+  magratheaModule,
+  magrathea,
+  serviceid,
+  filelistenerBackend,
+}:
 let
   common = {
     imports = [ magratheaModule ];
@@ -81,6 +90,8 @@ in
         environment.systemPackages = [
           pkgs.curl
           pkgs.python3
+          serviceid # plan 69 §7a: the probe
+          pkgs.socat
         ];
         # The host of the service ident (plan 64): its own rate limit of the key and certificate requests.
         environment.etc."identity-backend.py".source = ./identity-backend.py;
@@ -90,7 +101,10 @@ in
           group = "myapp";
         };
         users.groups.myapp = { };
-        systemd.tmpfiles.rules = [ "d /run/myapp 0750 root magrathea-services -" ];
+        systemd.tmpfiles.rules = [
+          "d /run/myapp 0750 root magrathea-services -"
+          "d /run/goapp 0750 root magrathea-services -" # plan 69 §7a
+        ];
         systemd.sockets.myapp-magrathea = {
           description = "The socket of myapp for the proxy of its Magrathea service";
           wantedBy = [ "sockets.target" ];
@@ -106,6 +120,31 @@ in
           serviceConfig = {
             User = "myapp";
             ExecStart = "${pkgs.python3}/bin/python3 /etc/identity-backend.py recipe";
+          };
+        };
+        # Plan 69 §7a: the Go backend goapp with serviceid.FileListener. The socket of systemd has the owner root;
+        # the directory (tmpfiles.d above) is the second control.
+        users.users.goapp = {
+          isSystemUser = true;
+          group = "goapp";
+        };
+        users.groups.goapp = { };
+        systemd.sockets.goapp-magrathea = {
+          wantedBy = [ "sockets.target" ];
+          listenStreams = [ "/run/goapp/magrathea.sock" ];
+          socketConfig = {
+            SocketUser = "root";
+            SocketGroup = "magrathea-services";
+            SocketMode = "0660";
+            DirectoryMode = "0750";
+          };
+        };
+        systemd.services.goapp-magrathea = {
+          serviceConfig = {
+            User = "goapp";
+            ExecStart = pkgs.writeShellScript "goapp" ''
+              exec ${filelistenerBackend}/bin/serviceid-filelistener "$(${pkgs.coreutils}/bin/id -u magrathea-services)"
+            '';
           };
         };
       };
@@ -459,6 +498,44 @@ in
             _, out = other.execute("journalctl -u myapp-magrathea --no-pager | tail -n 5")
             show("other: the log of the recipe backend", out)
             assert "recipe " in out, out
+
+        with subtest("the identity of the caller: a Go backend with serviceid.FileListener on a socket of systemd"):
+            out = other.succeed("stat -c '%a %U %G' /run/goapp /run/goapp/magrathea.sock")
+            show("other: the directory and the socket of goapp", out)
+            assert out.split("\n")[:2] == ["750 root magrathea-services", "660 root magrathea-services"], out
+            other.succeed("magrathea services backend ident 9443=unix:/run/goapp/magrathea.sock")
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:9443/ | "
+                                       "grep -q '^filelistener .*login.:.alice'", timeout=120)
+            out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:9443/")
+            show("laptop: the identity through FileListener", out)
+            assert out.startswith("filelistener ") and '"device":"laptop"' in out and '"kind":"device"' in out, out
+            _, out = other.execute("systemctl status --no-pager goapp-magrathea.socket goapp-magrathea.service 2>&1")
+            show("other: the units of the Go backend", out)
+            out = other.succeed("pgrep -u goapp -a -f bin/serviceid-filelistener")
+            show("other: the Go backend runs as goapp", out)
+            # Root connects (not the uid of magrathea-services): FileListener closes the connection.
+            other.fail("curl -sf --max-time 3 --unix-socket /run/goapp/magrathea.sock http://x/")
+            # The probe: a relay on TCP as magrathea-services (the probe connects to a TCP port). The uid gets through;
+            # the backend must refuse each false header itself.
+            other.succeed("systemd-run --unit relay-goapp -p User=magrathea-services socat "
+                          "TCP-LISTEN:7443,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/run/goapp/magrathea.sock")
+            other.succeed("systemd-run --unit relay-myapp -p User=magrathea-services socat "
+                          "TCP-LISTEN:7444,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/run/myapp/magrathea.sock")
+            other.wait_for_open_port(7443)
+            other.wait_for_open_port(7444)
+            probe = "magrathea-serviceid probe -network " + "ab" * 32 + " -service ident.other"
+            rc, out = other.execute(probe + " 127.0.0.1:7443 2>&1")
+            show("other: the probe of the Go backend", out)
+            assert rc == 0 and "The backend refused each false header." in out, (rc, out)
+            assert out.count("refused (correct)") == 4 and "ACCEPTED" not in out, out
+            # The control: the recipe backend without code for the check accepts the false headers.
+            rc, out = other.execute(probe + " 127.0.0.1:7444 2>&1")
+            show("other: the probe of the recipe backend (no check)", out)
+            assert rc == 1 and "ACCEPTED" in out, (rc, out)
+            other.succeed("systemctl stop relay-goapp relay-myapp")
+            _, out = other.execute("journalctl -u goapp-magrathea --no-pager | tail -n 5")
+            show("other: the log of the Go backend", out)
+            assert "magrathea-probe" not in out, out
 
         with subtest("the identity of the caller: a group change closes the open connection"):
             laptop.succeed(f"(curl -sN --max-time 600 http://{ip}:443/hold > /tmp/hold.out 2>&1; "

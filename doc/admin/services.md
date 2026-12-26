@@ -327,7 +327,8 @@ sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock          
   through the agent socket, the owner is always that user, also when root sets the backend and also on a device of a
   profile. Else the owner is the user who sets the backend (root: 0). At each connect, the supervisor of the proxies
   compares the uid of the process that listens on the socket with the recorded uid, and refuses a difference.
-  `services list` shows the recorded owner.
+  `services list` shows the recorded owner. On a host that root joined, a backend that does not run as root uses a
+  socket of systemd: refer to [Go with a socket of systemd](service-identity.md#go-with-a-socket-of-systemd).
 - **The path.** No symbolic link in the path; each directory is owned by root or by the owner, and no group or other
   user can write it. The agent refuses a path below `/home`, `/root`, `/run/user`, `/tmp` and `/var/tmp`: the unit
   `magrathea-services` can not see them. Use `/run/<application>/magrathea.sock`.
