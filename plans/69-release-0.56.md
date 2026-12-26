@@ -193,6 +193,11 @@ limit; a symbolic link, a hard link, a FIFO and a directory with each name; the 
 control characters; `down -purge`. The documentation: `doc/user/join.md` (the part of `up`): the file, the limit and
 the old file.
 
+The defaults of the implementation (the agent decided them): the check also runs once at the start of `up`, before
+the first start of Nebula; the copy starts at the first complete line of the last 5 MB; the compression reads at most
+5 MB of `nebula.log.1`; the print takes the last 20 lines of the last 4 KB and escapes also the format characters (for
+example a change of the text direction) and invalid UTF-8; `ensure()` stops its wait when Nebula already ended.
+
 ## 6. Part E: the long-poll and the error of each address
 
 The check of v0.55.0 failed once in `internal/agent` `TestKeyRotation`: "step after the rotation: unavailable: dial
@@ -211,6 +216,10 @@ of the overlay address, not the end of the long-poll. The test has no Nebula, so
    KB for all); `Unwrap()` gives the last error, so `connect.CodeOf`, `errors.Is`, `retryable`, `longPollEnded` and
    `internal/errtext` (the text and the exit code) see the same error as today. One address: its error, unchanged.
 3. The list of the addresses is for the log and the tests; the frontends keep their texts (`errtext`).
+
+The defaults of the implementation (the agent decided them): "near the deadline" is the last second before the
+deadline of the long-poll, and the timer of the agent did not fire; the text starts with "each address failed:";
+`internal/errtext` shows only the text of the last address (the method `LastAddress`).
 
 ## 7. Part D: diagrams in the documentation (IDEA-0067, question 613)
 
@@ -241,7 +250,7 @@ of the overlay address, not the end of the long-poll. The test has no Nebula, so
 |------|---------|
 | a | F: the rotation after the push of v0.55.0 (`VERSION` 0.56.0, the Helm charts, the upgrade test from v0.55.0; the schemas are done: 75873dfb). |
 | b | A: the docs (§3.7), then the code, the units, the module, the BSD files, the tests (§3.8). |
-| c | E (§6), then C (§5) and B (§4). |
+| c | E (§6), then C (§5) and B (§4). E and C done (2026-12-26). |
 | d | D: the rule and the two checks, then group 1, group 2, group 3 (one commit for each page or two). |
 | e | The security round; the full check, `check-bsd`, `check-windows`, `check-darwin`; the release. |
 
