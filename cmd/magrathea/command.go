@@ -463,7 +463,7 @@ func renamedError(path string, args []string, w io.Writer) int {
 }
 
 // commandValues are the completion values of the flags of commands that are not made with a values map (plan 67 B22,
-// CLI-10), by the path below magrathea. addValues adds them; a path that the build does not have is skipped.
+// CLI-10), by the path below magrathea. addValues adds them; a path or a flag that the build does not have is skipped.
 var commandValues = map[string]map[string][]string{
 	"nebula":         {"firewall": {"managed", "protect", "off"}},
 	"service":        {"firewall": {"managed", "protect", "off"}},
@@ -484,13 +484,28 @@ func addValues(root *command) {
 		if c == nil {
 			continue
 		}
-		if c.values == nil {
-			c.values = map[string][]string{}
-		}
+		fs := c.describe()
 		for f, v := range vals {
+			if fs.Lookup(f) == nil {
+				continue // the flag is not in this build (service of Windows has no -firewall)
+			}
+			if c.values == nil {
+				c.values = map[string][]string{}
+			}
 			c.values[f] = v
 		}
 	}
+}
+
+// describe returns the flags of c (for the completion, addValues and the tests): a FlagSet that is not parsed.
+func (c *command) describe() *flag.FlagSet {
+	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	if c.setup != nil {
+		c.setup(fs, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard})
+		registerJSON(c, fs, new(bool))
+	}
+	return fs
 }
 
 // leaf is a command without subcommands.

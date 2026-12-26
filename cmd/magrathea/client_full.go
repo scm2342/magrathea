@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 
@@ -64,17 +63,6 @@ func clientLeaf(name, prefix, usage string, st *clientCtx,
 	c.usage = usage
 	c.interspersed = true
 	return c
-}
-
-// describe returns the flags of c (for the completion and its test): a FlagSet that is not parsed.
-func (c *command) describe() *flag.FlagSet {
-	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	if c.setup != nil {
-		c.setup(fs, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard})
-		registerJSON(c, fs, new(bool))
-	}
-	return fs
 }
 
 // flagKind is the completion of the value of a flag: the name of the value in its usage (`file`, `dir`).

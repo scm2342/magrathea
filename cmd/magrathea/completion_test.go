@@ -571,3 +571,16 @@ func TestCompletionValues(t *testing.T) {
 		}
 	}
 }
+
+// TestAddValuesOnlyKnownFlags: addValues adds the values of a flag only when the command of this build has the flag
+// (the command service of Windows has no -firewall; the Windows level A test found it).
+func TestAddValuesOnlyKnownFlags(t *testing.T) {
+	root := &command{name: "magrathea", subs: []*command{leaf("service", func(fs *flag.FlagSet, _ cmdIO) func() int {
+		fs.String("config", "", "")
+		return nil
+	})}}
+	addValues(root)
+	if v := root.sub("service").values; v["firewall"] != nil {
+		t.Errorf("values for -firewall of a service without the flag: %v", v)
+	}
+}
