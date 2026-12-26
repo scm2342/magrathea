@@ -164,16 +164,21 @@ func (s *Server) collectIdle(ctx context.Context, ch chan<- prometheus.Metric) {
 	if err != nil {
 		return
 	}
-	n := map[string]float64{"user": 0, "service": 0}
+	n := map[string]float64{"user": 0, "service": 0, "access-ended": 0}
 	now := s.cfg.Now()
 	for _, id := range ids {
 		d, err := statemodel.DeviceIdle(ctx, s.cfg.State, id)
 		if err != nil || d.Refusal(now) == "" {
 			continue
 		}
-		if d.UserDevice {
+		switch {
+		case d.UserDevice && d.Confirm > 0 && d.Confirm <= statemodel.ShortLimit &&
+			!(d.IdleAtMs > 0 && now.UnixMilli() >= d.IdleAtMs):
+			// Plan 68 §5 (CON-16, SEC-09): the normal end of a short network access, not an idle device.
+			n["access-ended"]++
+		case d.UserDevice:
 			n["user"]++
-		} else {
+		default:
 			n["service"]++
 		}
 	}

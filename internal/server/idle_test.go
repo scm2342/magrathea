@@ -167,3 +167,25 @@ func TestIdleBridgeRenewal(t *testing.T) {
 		t.Errorf("Renew of the idle host after a certificate of its bridge: %v", err)
 	}
 }
+
+// TestIdleMetricAccessEnded (plan 68 §5, CON-16, SEC-09): an ended network access of a user device with a short limit
+// has its own kind in magrathea_device_idle, not the kind user (the idle devices).
+func TestIdleMetricAccessEnded(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil { // the gates start the limits
+		t.Fatal(err)
+	}
+	shortLimit(t, e, 8*time.Hour)
+	if _, err := owner.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(9 * time.Hour)
+	e.srv.cfg.Now = func() time.Time { return later }
+	text, err := telemetry.Text(e.reg)
+	if err != nil || !strings.Contains(text, `magrathea_device_idle{kind="access-ended"} 1`) ||
+		!strings.Contains(text, `magrathea_device_idle{kind="user"} 0`) {
+		t.Errorf("the metric after the end of the network access: %v\n%s", err, text)
+	}
+}
