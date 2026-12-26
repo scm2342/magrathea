@@ -654,14 +654,18 @@ The decisions (small technical defaults; the owner can say no to each one):
   stays: the device reaches the server nodes and the login.
 - **`RenewNow` clears the mark only for the joiner rule** (the same right as the switch, without polkit). Another
   user of the computer starts the renewal, but the mark stays. The app of Android clears the mark in the state
-  directory (`agent.ClearAccessMark`), also while the VPN is off.
+  directory (`agent.ClearAccessMark`), also while the VPN is off. Changed by SR-2026-12-26 (plan 30): the agent takes
+  at most one `RenewNow` of the socket in 30 seconds and does not stop the running step for it (S-548, S-549); a login
+  without a confirmation result also clears the mark, the mark applies only with the setting and a short limit, and
+  with the mark the agent asks the node for the limit once an hour (S-550); a key rotation obeys the mark (S-555).
 - **The refusal reasons come from the prefixes of the text of the node** (`idle: `, `confirmation due: `,
   `access-ending: `, `access-ended: `). The status of the agent has `refused_reason` and `refused_ms`. The idle limit
   stays the condition "renewal" (the tray, NetworkManager); only the confirmation limit and the mark are the network
   access.
 - **USE-21 without a new call:** after the due time plus the retry time of 10 minutes, without a refusal since the due
   time and without a disconnect, the text says "Network access ended, and no server node answers. You can not log in
-  now. Tell your admin."
+  now. Tell your admin." Changed by S-556 (plan 30): the status has `renew_failed_ms`, and the text needs a renewal try
+  without an answer after the due time and 2 minutes of failed tries.
 - **The texts of a limit in hours:** `LimitText` gives "8 h", "30 days", "off", "inherit" (`DurationText`). The status
   line of `magrathea status` is "Access:" (it was "Confirm:"); the VM test `auto-restricted` checks the new label.
 - **The fresh IdP login is only in the CLI:** when the IdP gives an old `auth_time`, `magrathea login -idp` asks once

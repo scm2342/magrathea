@@ -3700,21 +3700,28 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
   the change set counts only changes through a group. Fix: a change set that makes the effective limit of a user
   device longer is high, for each layer. Tests: `internal/fsm`: `inherit` on a user with a short value under a long
   network default is high.
-- [ ] S-548 (medium, P-A, A7a; B-01): `RenewNow` has the action `use`: each local user of an active session can call
+- [x] S-548 (medium, P-A, A7a; B-01): `RenewNow` has the action `use`: each local user of an active session can call
   it in a loop. Each call stops the running step and asks the node, past the retry of 10 minutes after a refusal; it
   starves the configuration and blocklist updates and uses the rate limit of the device on the node. Fix: the agent
   takes at most one `RenewNow` in a time window and does not stop a running step for it. Tests: `internal/agent`:
-  many calls give one renewal.
-- [ ] S-549 (medium, P-RES; B-02): a `RenewNow` during the dead-man check of a new configuration stops the step;
+  many calls give one renewal. Done: the agent takes at most one `RenewNow` of the socket in 30 seconds
+  (`renewNowWindow`); a call that cleared the mark always counts; the Android core has no window; `TestRenewNowWindow`
+  (e185ba64).
+- [x] S-549 (medium, P-RES; B-02): a `RenewNow` during the dead-man check of a new configuration stops the step;
   `applyConfig` returns before the rollback, and the check does not run again (the next long-poll reports the hash as
   known). A login at that time keeps a configuration that the check did not accept. Fix: `RenewNow` does not cancel
-  the dead-man check. Tests: `internal/agent`: a `RenewNow` during the check; a failing check still rolls back.
-- [ ] S-550 (medium, P-A; B-03): the mark of `connection.end_session` has no exit when the login answer has no
+  the dead-man check. Tests: `internal/agent`: a `RenewNow` during the check; a failing check still rolls back. Done:
+  `RenewNow` ends only the long-poll of the configuration (`pollCancel`), not the step; `TestDeadManRenewNow`
+  (95afc4fd).
+- [x] S-550 (medium, P-A; B-03): the mark of `connection.end_session` has no exit when the login answer has no
   confirmation (the confirmation limit is off, or the limits did not start): the frontends clear it only after
   `confirmed` or `not-necessary`. After an admin removes a short limit, each marked device stays on the bootstrap
   certificate until root removes the file. Fix: a successful login on the device clears the mark also without a
   confirmation result, and the agent ignores the mark when the device has no short limit. Tests: `internal/agent`
-  and `internal/devclient`: a login with the limit off clears the mark.
+  and `internal/devclient`: a login with the limit off clears the mark. Done: `devclient.LoginClearsMark` (also a login
+  without a confirmation) in the CLI, the web GUI (also for the tray), the TUI and the Android core; the agent applies
+  the mark only with the setting and a short limit, else removes it, and asks the node for the limit once an hour with
+  the mark; `doc/admin/client-settings.md` (90bc9c53).
 - [ ] S-551 (medium, P-OPS; D-01): a short limit with `exit.mode required` (the kill switch) locks an IdP user out of
   the login on the device after the end of the network access: the kill switch drops all traffic outside the tunnel,
   and the bootstrap certificate reaches only the API of the nodes, so the browser can not reach the IdP. Fix in 0.55:
@@ -3733,16 +3740,21 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
 - [ ] S-554 (low, P-A, A7a; A-05): a renewal that the limits refuse gives its rate token back, so the refusal itself
   has no rate limit. Fix: a refusal gives the token back only once in a time window (or a separate small limit).
   Tests: `internal/server`: many refused renewals reach the rate limit.
-- [ ] S-555 (low, P-A, A7a; B-04): a key rotation ignores the mark of `connection.end_session` and installs an
-  operational certificate without a login. Fix: the rotation obeys the mark. Tests: `internal/agent`.
-- [ ] S-556 (low, P-DOC; B-05, C-04): "Network access ended, and no server node answers. You can not log in now."
+- [x] S-555 (low, P-A, A7a; B-04): a key rotation ignores the mark of `connection.end_session` and installs an
+  operational certificate without a login. Fix: the rotation obeys the mark. Tests: `internal/agent`. Done:
+  `commitRotation` installs no operational certificate while the mark applies; `TestRotationObeysMark` (9abeaa9e).
+- [x] S-556 (low, P-DOC; B-05, C-04): "Network access ended, and no server node answers. You can not log in now."
   shows before the agent asked a node (after a sleep over the end, or on Android while the VPN is off), and it hides
-  "Log in". Fix: the text only after a failed try of the agent after the end. Tests: `internal/devclient`.
-- [ ] S-557 (low, P-RES; B-06): a refusal time in the future (after a correction of the clock) stops all renewals
-  until the clock passes it. Fix: a refusal time in the future counts as now. Tests: `internal/agent`.
-- [ ] S-558 (low, P-AUTHZ, A7c; B-07): each app on the phone can open each screen of the Android app with the extra
+  "Log in". Fix: the text only after a failed try of the agent after the end. Tests: `internal/devclient`. Done: the
+  status field `renew_failed_ms` (the first try without an answer since the last answer, also in MCP); the text only
+  when it is after the due time and the tries fail for 2 minutes; `doc/user/daily-use.md` (15b34ce1).
+- [x] S-557 (low, P-RES; B-06): a refusal time in the future (after a correction of the clock) stops all renewals
+  until the clock passes it. Fix: a refusal time in the future counts as now. Tests: `internal/agent`. Done:
+  `retryLater` sets a refusal time after now to now; `TestRefusalInTheFuture` (40713c6f).
+- [x] S-558 (low, P-AUTHZ, A7c; B-07): each app on the phone can open each screen of the Android app with the extra
   `OPEN` of the exported activity. Fix: the activity accepts only the screens of the notifications and of the
-  launcher. Tests: none (the app has no unit tests; the build).
+  launcher. Tests: none (the app has no unit tests; the build). Done: `openTarget` accepts only "account"; tested by the
+  build of the APK (715558cb).
 - [ ] S-559 (low, P-A, A9; C-05): each SCIM write and each IdP refresh computes the limits of all devices of the
   network two times. Fix: compute only the devices of the user (as the login). Tests: `internal/server`.
 - [ ] S-560 (low, P-OPS; D-02): a WireGuard bridge on a user device stops for all its peers when the network access
