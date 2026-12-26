@@ -2,6 +2,7 @@ package tray
 
 import (
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -439,5 +440,26 @@ func TestNetworkAccess(t *testing.T) {
 	}
 	if l, _ := Menu(v, false).Find(41); l.Label != attentionMark+"Log in" {
 		t.Errorf("the menu: %q", l.Label)
+	}
+}
+
+// TestPrefsOldConfirm: the event confirm became network-access (plan 68); a saved switch of confirm still applies.
+func TestPrefsOldConfirm(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tray.json")
+	if err := os.WriteFile(path, []byte(`{"notify":{"confirm":false}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := LoadPrefs(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.On("network-access") {
+		t.Error("the old switch confirm=false is lost")
+	}
+	if err := os.WriteFile(path, []byte(`{"notify":{"confirm":false,"network-access":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ = LoadPrefs(path); !p.On("network-access") {
+		t.Error("the new switch must win over the old one")
 	}
 }

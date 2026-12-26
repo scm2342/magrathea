@@ -50,7 +50,17 @@ func LoadPrefs(path string) (Prefs, error) {
 	if err != nil {
 		return p, err
 	}
-	return p, json.Unmarshal(b, &p)
+	if err := json.Unmarshal(b, &p); err != nil {
+		return p, err
+	}
+	// The event confirm became network-access (release 0.55): a saved switch of confirm still applies, until the
+	// next save writes network-access.
+	if v, ok := p.Notify["confirm"]; ok {
+		if _, set := p.Notify["network-access"]; !set {
+			p.Notify["network-access"] = v
+		}
+	}
+	return p, nil
 }
 
 // SavePrefs writes the preferences (mode 0600, the directory 0700), only the known events.
