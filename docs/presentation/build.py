@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-25"
+DATE = "2026-12-26"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.54) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.55) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -754,6 +754,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(2.1), Inches(6.6), Inches(3.2), [
     "The agent renews at 1/4 of the lifetime (up to 5 % earlier, at random).",
     "Fallback 1: bootstrap certificate. Fallback 2: public HTTPS, signed with the device key.",
     "Immediate revocation: pki.blocklist.",
+    "Confirmation limit: at least 1 hour for user devices; no certificate after the due time.",
 ], size=16)
 add_text(s, Inches(7.6), BODY_TOP, Inches(5.1), Inches(0.5), ["!The admin sets the outage budget B"],
          size=18, bullets=False)
@@ -2043,6 +2044,26 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!High',
     'S-520 the pin of the sidecar is literal in the pod template, not from a ConfigMap',
     '!Next',
+    'Release 0.55: the network access limit (plan 68)',
+], size=13)
+
+s = new_slide('Release 0.55: the network access limit', 'plan 68, ADR-0099, questions 590 to 606')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.55'], [
+    ['Short limit', 'the confirmation limit of a user device: at least 1 hour; a layer for groups'],
+    ['Certificate', 'no certificate of a device after the due time; the tunnels end then'],
+    ['Users', '"Network access until 17:30. Log in to continue." in each frontend'],
+    ['IdP', 'a fresh authentication: max_age, prompt=login; the node checks auth_time'],
+    ['WireGuard', 'a peer ends with the network access; "Renew all my peers" with one step-up'],
+    ['Live paths', 'no old relay when a device of the pair reports a direct tunnel'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-26',
+    'No critical; 1 high, 7 medium, 18 low (S-545 to S-570); all fixed in 0.55',
+    '!High',
+    'S-545 a new IdP login gives a step-up only with a fresh auth_time',
+    '!Upgrade',
+    'All server nodes first; the gate check/session-limit starts the new rules',
+    '!Next',
     'Phase 9, hardening (plan 05); post-quantum (plans 62, 63) is parked',
 ], size=13)
 
@@ -2072,7 +2093,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25). Next: Phase 9.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26). Next: Phase 9.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2201,8 +2222,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "605 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0099.",
-    "The last ones, 590 to 605: the network access limit (plan 68, ADR-0099).",
+    "606 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0099.",
+    "The last one, 606: all findings of SR-2026-12-26 go into 0.55.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
@@ -2211,7 +2232,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.54"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.55"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -2228,13 +2249,13 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.42: apt, dnf; 0.43: parity; 0.44: macOS join; 0.45: soft release; 0.46: ghcr.io; 0.47: k8s; 0.48: BSD; 0.49: Windows",
     "0.50: WireGuard bridge; 0.51: k8s names, HTTPS, attachments, services of a device",
     "0.52: the identity of the caller for a service, diagnosis data, the Android local networks",
-    "0.53: the measurement of new tunnels, the reporting grant, the required debug grant",
-    "0.54: the identity of the caller in Kubernetes, the C library, usability round 2",
+    "0.53: new tunnels, the reporting and debug grants; 0.54: the caller in Kubernetes, the C library",
+    "0.55: the network access limit: short confirmation limits for user devices",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=9)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "0.45 was the soft release; 0.49: Windows; 0.52: the identity of the caller; 0.53: required diagnosis data; 0.54: the caller in Kubernetes.",
+    "0.45 was the soft release; 0.49: Windows; 0.52: the identity of the caller; 0.53: required diagnosis data; 0.54: the caller in Kubernetes; 0.55: the network access limit.",
     "Next: Phase 9, hardening (plan 05).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
