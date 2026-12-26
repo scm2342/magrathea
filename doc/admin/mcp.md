@@ -46,7 +46,10 @@ An example configuration of an MCP client:
   - `list_proposals`: `state` (`proposed` by default, `conflict`, `applied`, `rejected` or `expired`), with the
     state and the origin of each change set.
 - `device_status` also has the notice of a device that is not active (with the verification code while it waits)
-  and the fingerprint of the network.
+  and the fingerprint of the network, and the network access of the device: its state (`information`, `warning` or
+  `ended`) and text, the confirmation limit and its layer, the owner, and the reason of a refusal. The times are in
+  UTC. `list_users` gives the effective limits of the user devices of each user with their layers, `list_groups` the
+  limits of each group, and `list_idps` the users whose last login at the IdP had no `auth_time`.
 - The tools of the reports ([Reports](reports.md)): `reports_aggregates` (the statistics), `reports_device` (the
   identified values; first a read ticket and an audit event) and `list_own_report_reads` (who read the values of your
   devices, and who can read them now). `reports_device` and the debug queries (`debug_get_state`,
@@ -63,8 +66,8 @@ An example configuration of an MCP client:
     `propose_device_settings`, and `propose_join_token` (also with `ip4`, more uses, and the validity of the CLI);
   - users, groups and profiles: `propose_user_create` (without a role), `propose_user_disable`,
     `propose_user_enable`, `propose_user_remove`, `propose_user_idp`, `propose_user_remove_credentials`,
-    `propose_user_idle`, `propose_group_create`, `propose_group_users`, `propose_group_idp`, `propose_profile_put`,
-    `propose_profile_idle`;
+    `propose_user_idle`, `propose_group_create`, `propose_group_users`, `propose_group_idp`, `propose_group_idle`,
+    `propose_profile_put`, `propose_profile_idle`;
   - identity providers, the edge and access requests: `propose_idp_put` (without client secrets),
     `propose_idp_remove`, `propose_idp_scim_token_remove`, `propose_idp_scim_hold`, `propose_idp_local_credentials`,
     `propose_idp_membership`, `propose_edge_attach`, `propose_edge_detach`, `propose_access_requests`,

@@ -26,6 +26,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/ids"
 )
 
@@ -471,6 +472,9 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.ConfirmLayer, out.Owner = st.GetConfirmLayer(), st.GetOwnerLogin()
 	out.RefusedReason, out.Refused = st.GetRefusedReason(), timeText(st.GetRefusedMs())
 	out.AccessEnded, out.EndSession = timeText(st.GetAccessEndedMs()), st.GetEndSession()
+	if a := devclient.AccessOf(st, t.o.Now().UTC(), ""); a.State != "" { // plan 68 §4.5: the times in UTC
+		out.NetworkAccess, out.NetworkAccessText = a.State, a.Text
+	}
 	out.ConfigFailed, out.NotJoined = st.GetConfigFailed(), st.GetNotJoined()
 	out.Disconnected, out.DisconnectedBy = timeText(st.GetDisconnectedMs()), st.GetDisconnectedBy()
 	out.DisconnectPermitted = st.GetDisconnectPermitted()
