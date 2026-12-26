@@ -37,9 +37,26 @@ This page explains how Magrathea works and defines the terms of the other pages.
 
 ## Certificates
 
-- Each device has two certificates with the same key: an **operational** certificate with its groups, and a
-  **bootstrap** certificate that can only reach the Magrathea API. The agent uses the bootstrap certificate when the
-  operational certificate expired (for example, after a long time offline).
+Each device has two certificates with the same key. The diagram shows what each certificate can reach.
+
+```mermaid
+flowchart LR
+    K["Key of the device"]
+    O["Operational certificate<br/>the groups of the device"]
+    B["Bootstrap certificate<br/>only the group mg:bootstrap"]
+    API["Server nodes<br/>the port of the Magrathea API"]
+    H["Other hosts and ports<br/>the policy decides"]
+    K --> O
+    K --> B
+    O --> API
+    O --> H
+    B --> API
+    B -. "never: the policy can not select mg:bootstrap" .-x H
+```
+
+- The **operational** certificate has the groups of the device. The policy decides what it can reach.
+- The **bootstrap** certificate can only reach the Magrathea API of the server nodes (default lifetime 90 days). The
+  agent uses it when the operational certificate expired (for example, after a long time offline).
 - **Outage budget B**: the time that the devices operate when no server node is reachable (default 24 hours). The
   certificate lifetime is 4/3 × (B + 2 min). The agent renews after approximately 1/4 of the lifetime.
 - **Revocation**: all certificates of a revoked device go on the blocklist of all hosts. You can not roll back a
@@ -47,20 +64,40 @@ This page explains how Magrathea works and defines the terms of the other pages.
 
 ## Devices and enrollment
 
+A device joins with a token, and the approval mode of the token gives its first state. The diagram shows the states
+of a device and who changes them (an approver: the roles owner, admin and approver; an admin: owner and admin).
+
+```mermaid
+stateDiagram-v2
+    state "active, restricted" as restricted
+    [*] --> active: mode auto
+    [*] --> restricted: mode auto-restricted
+    [*] --> quarantined: mode holding
+    [*] --> pending: mode approval
+    restricted --> active: an approver promotes it
+    restricted --> pending: end of the period (default 7 days)
+    pending --> active: an approver approves
+    quarantined --> active: an approver approves
+    pending --> revoked: an admin rejects, or the pending expiry (default 30 days)
+    quarantined --> revoked: an admin rejects, or the pending expiry
+    active --> suspended: an admin suspends
+    suspended --> active: an admin activates
+    active --> revoked: an admin revokes
+    suspended --> revoked: an admin revokes
+    revoked --> [*]
+```
+
 - **Profile**: the settings of a group of service devices (the outage budget, the groups, the approval mode).
 - **Join token**: an invitation for one or more devices, for a user or a profile. It comes as a join file
   (`.mgjoin`), as `MGJ1:` text, or as a QR code.
-- **Approval mode** of a token:
-  - `auto`: the device is `active` at once.
-  - `auto-restricted`: the device is `active` at once, but restricted until an approver promotes it.
-  - `holding`: the device is `quarantined` until an admin approves it.
-  - `approval`: the device is `pending` until an admin approves it.
-
-  A quarantined or pending device has only the bootstrap certificate: it can reach only the API of the server
-  nodes. Both wait for an admin: `pending` is the usual wait for an approval, `quarantined` is for a device that an
-  admin checks first (for example a service device of a profile). The frontends count both as **waiting devices**.
+- **Approval mode** of a token: `auto`, `auto-restricted`, `holding` or `approval` (the first state is in the
+  diagram). A restricted device has only the group `mg:new-device` (refer to
+  [Restricted devices](admin/devices.md#restricted-devices)).
+- **Waiting devices**: a quarantined or pending device has only the bootstrap certificate: it can reach only the API
+  of the server nodes. `pending` is the usual wait for an approval, `quarantined` is for a device that an admin
+  checks first (for example a service device of a profile). The frontends count both as waiting devices.
 - **Reject, revoke, deny**: an admin *rejects* a waiting device, *revokes* an approved device, and *denies* an access
-  request. A rejection and a revocation both end the device; it must join again.
+  request. A rejection and a revocation both end the device; it must join again. A revocation is final.
 - **Verification code**: a code that the new device shows and the admin sees in the device list. Compare the two
   before you approve.
 
