@@ -211,3 +211,19 @@ func TestUsersLimitsAndPeersAfterLoginGUI(t *testing.T) {
 		t.Error("the page has no link to \"Renew all my peers\"")
 	}
 }
+
+// TestReviewLocalTimesGUI (the gallery review M7): the review shows the UTC times of the warnings of the state
+// machine in the local time.
+func TestReviewLocalTimesGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.warnings = []string{"3 devices of 2 users are over this limit: their network access ends at 2026-12-26 " +
+		"23:30 UTC unless the users log in."}
+	w := e.req("POST", "/limits/grp_dev", url.Values{"idle": {""}, "confirm": {"8h"}, "name": {"dev"}}, nil)
+	body := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String()
+	local := time.Date(2026, 12, 26, 23, 30, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
+	if !strings.Contains(body, "network access ends at "+local+" unless") || strings.Contains(body, " UTC unless") {
+		t.Error("the review does not show the local time")
+	}
+}

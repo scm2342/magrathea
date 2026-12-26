@@ -456,7 +456,10 @@ func reviewLines(e *apiv1.Effects) (lines, warnings []string) {
 	for _, l := range all[1 : len(all)-len(e.GetWarnings())] {
 		lines = append(lines, strings.TrimSpace(l))
 	}
-	return lines, e.GetWarnings()
+	for _, w := range e.GetWarnings() { // the gallery review M7: the local time, as on each page
+		warnings = append(warnings, admin.LocalReviewTimes(w, time.Local))
+	}
+	return lines, warnings
 }
 
 // dangerVerbs are the verbs of a removal or of a step without a way back: their button is red at each risk.

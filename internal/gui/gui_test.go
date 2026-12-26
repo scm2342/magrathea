@@ -80,6 +80,7 @@ type fake struct {
 	closedTunnels []string                  // CloseTunnel (release 0.28)
 	confirmation  *apiv1.DeviceConfirmation // the confirmation of this device at the login (plan 68 §4.6)
 	wgAccessEndMs int64                     // the end of the network access of the WireGuard peer phone of alice
+	warnings      []string                  // the warnings of the review of Prepare
 	bobLapse      string                    // Users: the IdP account of bob lapsed with this reason (GUI review 0.54)
 	halted        bool                      // a staged rollout is halted
 	noCredentials bool                      // WhoAmI: the user has no credentials yet
@@ -805,7 +806,7 @@ func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effe
 	if t := ops[0].GetSetPolicy().GetText(); strings.Contains(t, "SYNTAX") {
 		return nil, nil, errors.New("line 2: unknown word SYNTAX")
 	}
-	e := &apiv1.Effects{RiskClass: f.risk}
+	e := &apiv1.Effects{RiskClass: f.risk, Warnings: f.warnings}
 	if f.approvers > 0 {
 		e.Requirement = &raftv1.ApprovalRequirement{Approvers: f.approvers}
 	}

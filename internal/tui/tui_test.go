@@ -47,6 +47,7 @@ type fake struct {
 	devices       []*apiv1.Device
 	services      *apiv1.ListDeviceServicesResponse // plan 61 §10
 	wireguard     *apiv1.ListWireGuardResponse      // the view of WireGuard (nil: no method WireGuard in effect)
+	warnings      []string                          // the warnings of the review of Prepare
 	changes       []*apiv1.GetChangeSetResponse
 	nodes         *apiv1.ListNodesResponse
 	users         []*apiv1.User
@@ -193,7 +194,7 @@ func (f *fake) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Ef
 	if risk == apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
 		risk = apiv1.RiskClass_RISK_CLASS_MEDIUM
 	}
-	e := &apiv1.Effects{RiskClass: risk, ChangedHosts: []string{"new-phone.carol"}}
+	e := &apiv1.Effects{RiskClass: risk, ChangedHosts: []string{"new-phone.carol"}, Warnings: f.warnings}
 	if f.critApprovers > 0 {
 		e.Requirement = &raftv1.ApprovalRequirement{StepUp: "login", Approvers: f.critApprovers}
 	}
@@ -1508,4 +1509,17 @@ func TestLoginPeersTUI(t *testing.T) {
 		OwnerLogin: "bob", State: "active", AccessEndMs: now.Add(8 * time.Hour).UnixMilli()}}}
 	m := loggedIn(t, f)
 	wantScreen(t, m, "1 of your WireGuard peers ends with the network")
+}
+
+// TestReviewLocalTimesTUI (the gallery review M7): the review shows the UTC times of the warnings of the state
+// machine in the local time.
+func TestReviewLocalTimesTUI(t *testing.T) {
+	f := adminFake(t)
+	f.groups = []*apiv1.Group{{Id: "grp_dev", Name: "dev", IdleMs: -1, ConfirmMs: -1}}
+	f.warnings = []string{"ends at 2026-12-26 23:30 UTC unless"}
+	m := loggedIn(t, f)
+	keys(t, m, "4", "c", "ctrl+u", "inherit 8h", "enter")
+	local := time.Date(2026, 12, 26, 23, 30, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
+	wantScreen(t, m, "ends at "+local+" unless")
+	dontWantScreen(t, m, " UTC unless")
 }
