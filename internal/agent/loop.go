@@ -725,11 +725,12 @@ const longPollMargin = time.Second
 // nodeEndedPoll reports whether the node ended the long-poll wctx normally: it answered deadline_exceeded (at the end
 // of the deadline that it got in the timeout header) before the timer of wctx fired, but near its deadline. Then the
 // agent must not try the next address: that address can fail at once (no route), and its error then hides the normal
-// end. A deadline_exceeded long before the deadline (for example from a proxy) still goes to the next address.
+// end. A deadline_exceeded long before the deadline (for example from a proxy) still goes to the next address, and so
+// does a local timeout (the dialer; SR-2026-12-26b, S-582): only an error that the node sent is its end.
 func nodeEndedPoll(wctx context.Context, err error) bool {
 	dl, ok := wctx.Deadline()
 	return ok && wctx.Err() == nil && connect.CodeOf(err) == connect.CodeDeadlineExceeded &&
-		time.Until(dl) <= longPollMargin
+		connect.IsWireError(err) && time.Until(dl) <= longPollMargin
 }
 
 // longPollEnded reports whether err is the normal end of the long-poll wctx, while the caller's ctx is still valid:

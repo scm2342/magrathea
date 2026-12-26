@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -102,5 +103,15 @@ func TestLongPollEarlyDeadlineNextAddress(t *testing.T) {
 	}
 	if connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("error %v, want the unavailable of the last address", err)
+	}
+}
+
+// TestNodeEndedPollLocalTimeout (SR-2026-12-26b, S-582): a local timeout (the dialer) in the last second of a long-poll
+// is not the end of the node: the agent goes to the next address and does not record this one.
+func TestNodeEndedPollLocalTimeout(t *testing.T) {
+	wctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if nodeEndedPoll(wctx, connect.NewError(connect.CodeDeadlineExceeded, os.ErrDeadlineExceeded)) {
+		t.Error("a local timeout is taken as the end of the node")
 	}
 }
