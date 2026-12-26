@@ -46,6 +46,23 @@ magrathea config export -types policy,groups         # only some object types
   `hosts` are devices of a profile, by name. `max` is necessary. The offer of a group needs a `lifetime`; `own` is
   only for the offer of a group, `zoneNames` only for the offer of a profile. `approval` is `admin` (the default) or
   `none`.
+- A group, a profile and the network option `idle` have the idle limit and the confirmation limit of their layer
+  ([Devices](devices.md#the-idle-limit-and-the-confirmation-limit)):
+
+  ```yaml
+  groups:
+    contractors: {description: External staff, confirm: 8h}
+    trusted: {confirm: 180d}
+  profiles:
+    web: {idle: 30d, confirm: 90d}
+  options:
+    idle: {user: 90d, service: 180d, confirmUser: 12h, confirmService: 360d}
+  ```
+
+  `idle` and `confirm` of a group or a profile are optional: a missing key means "no value of this layer" (the value
+  of the layer above applies), and `0s` means "off". The network option `idle` has all four values; `0s` means "off".
+  The values of a group, the values in hours and a confirmation limit shorter than the idle limit need release 0.55
+  or later on all server nodes (the feature gate `check/session-limit`).
 - Durations have one unit: `d`, `h`, `m`, `s` or `ms`, for example `30d`. `-1ms` means "off" or "unlimited", as the
   setting says.
 
@@ -65,6 +82,11 @@ magrathea config plan -detailed-exitcode home.yaml   # the exit code 0: no chang
   `owner` or `admin`; for the other roles, a warning says that there is no review.
 - The document controls only the object types that it has. An object type with an empty value (for example
   `routes: {}`) deletes all its objects.
+- A group or a profile without `idle` or `confirm` loses the value of its layer. A document from an export before
+  a change of a limit (for example `magrathea admin group idle contractors -confirm 8h` in the CLI), or a document
+  that you wrote by hand, removes that limit. A longer limit is a change of the risk class high, and the review names
+  the users and devices ([Devices](devices.md#the-idle-limit-and-the-confirmation-limit)). Export the document again
+  after each change of a limit in another frontend.
 - Profiles, server nodes and network options that are not in the document stay (they have no deletion). A warning
   names the profiles and the server nodes.
 - A Kubernetes cluster that is not in `k8sClusters` is removed: its Services lose their devices. The profile of a
