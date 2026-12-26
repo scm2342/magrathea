@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/netip"
@@ -316,5 +317,31 @@ func TestEndSessionStaleMark(t *testing.T) {
 	}
 	if x.a.accessEnded() == 0 {
 		t.Error("the mark went with a short limit")
+	}
+}
+
+// TestRotationObeysMark (S-555): a key rotation of a device with the mark of connection.end_session installs only the
+// bootstrap certificate of the answer, not the operational one (it comes only after a login on the device).
+func TestRotationObeysMark(t *testing.T) {
+	unixOnly(t)
+	on := &apiv1.Setting{Key: "connection.end_session", Value: `"on"`, Rule: "locked", Source: "network"}
+	x := newAccessAgent(t, on)
+	if err := x.a.disconnectNebula(context.Background(), "alice"); err != nil {
+		t.Fatal(err)
+	}
+	nebPub, signer, err := x.a.keys.Make(SlotNext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boot, op := x.issue(t, x.now, 90*24*time.Hour), x.issue(t, x.now, 8*time.Hour)
+	if err := x.a.commitRotation(x.a.newClient(), &pendingKeys{epoch: 1, signer: signer, nebulaPub: nebPub},
+		&apiv1.CertBundle{BootstrapCert: boot, OperationalCert: op}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := x.a.gens.Read("operational.crt"); len(got) != 0 {
+		t.Error("the rotation installed the operational certificate with the mark")
+	}
+	if got, _ := x.a.gens.Read("bootstrap.crt"); !bytes.Equal(got, boot) {
+		t.Error("the rotation did not install the new bootstrap certificate")
 	}
 }
