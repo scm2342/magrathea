@@ -280,7 +280,7 @@ but the package has no function for a listener that it did not make (`Accept` an
 | b | A: the docs (§3.7), then the code, the units, the module, the BSD files, the tests (§3.8). |
 | c | E (§6), then C (§5) and B (§4). E and C done (2026-12-26); B done (16d2dd32). |
 | d | D: the rule and the two checks, then group 1, group 2, group 3 (one commit for each page or two). Done: 23 diagrams on 15 pages; the check `doc-diagrams` and `TestMermaidRules`; not tested: the drawn diagrams on the hosts (plan 14). |
-| d2 | G (§7a). |
+| d2 | G (§7a). Done: `serviceid.FileListener`, its unit tests, the part of the VM test `device-services` (a Go backend on a socket of systemd; the probe through a relay as `magrathea-services`), the docs. |
 | e | The security round; the full check, `check-bsd`, `check-windows`, `check-darwin`; the release. |
 
 ## 9. The design review (2026-12-26)
