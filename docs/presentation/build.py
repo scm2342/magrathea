@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.55) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.56) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -2064,6 +2064,26 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!Upgrade',
     'All server nodes first; the gate check/session-limit starts the new rules',
     '!Next',
+    'Release 0.56: the encrypted keys of the server process (plan 69)',
+], size=13)
+
+s = new_slide('Release 0.56: the encrypted server keys', 'plan 69, ADR-0100, questions 607 to 615')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.56'], [
+    ['Server keys', 'the credential key, the share key, nebula.key: encrypted; wrapping keys in systemd credentials'],
+    ['TPM', 'the seal with the TPM when the host has one (credential), else the host key (host); no PCR'],
+    ['No downgrade', 'the first start encrypts the files; a binary of 0.55 or older stops'],
+    ['up', 'nebula.log at most 5 MB, one old file in gzip; the new lines after a failed start'],
+    ['serviceid', 'FileListener: the check on a socket of a systemd socket unit'],
+    ['Diagrams', 'Mermaid in the docs; the check doc-diagrams renders each one'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-26b',
+    'No critical; 1 high, 5 medium, 8 low (S-574 to S-587); all fixed in 0.56',
+    '!High',
+    'S-574 a new credential key alone does not protect against an old copy: replace each credential node',
+    '!Upgrade',
+    'The server nodes one after the other; a backup first; no way back',
+    '!Next',
     'Phase 9, hardening (plan 05); post-quantum (plans 62, 63) is parked',
 ], size=13)
 
@@ -2093,7 +2113,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26). Next: Phase 9.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26; 0.56 ✓ the encrypted keys of the server process, SR-2026-12-26b). Next: Phase 9.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2199,6 +2219,7 @@ rows = [
     ["0097", "The identity of the caller in Kubernetes", "Accepted"],
     ["0098", "cgo only for the C ABI library", "Accepted"],
     ["0099", "The network access limit (user devices)", "Accepted"],
+    ["0100", "The keys of the server process encrypted", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2222,8 +2243,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "606 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0099.",
-    "The last one, 606: all findings of SR-2026-12-26 go into 0.55.",
+    "615 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0100.",
+    "The last one, 615: all findings of SR-2026-12-26b go into 0.56.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",

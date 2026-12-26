@@ -5,7 +5,17 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.56.0
+
+Plan 69 (ADR-0100): the server process encrypts its key files (the credential key, the share key, the Nebula key of
+the node and the keys of its bridges) with wrapping keys in systemd credentials. Also: the size limit of the Nebula log
+of `magrathea up`, a fix of the long-poll of the agent, `serviceid.FileListener`, diagrams in the documentation, and
+two options of the release tool. The fixes of the security round SR-2026-12-26b are at the end.
+
+**Upgrade:** update the server nodes one after the other, then the devices. The first start of 0.56 encrypts the key
+files of a server node: there is **no downgrade** (a binary of 0.55 or older can not read them). Make a backup first.
+No change of the state and no feature gate. A node that you installed by hand needs `sudo magrathea install -server`
+again (the new unit `magrathea-server-key`).
 
 - `pkg/serviceid`: `FileListener` gives the check of `Listen` to a unix socket listener of the caller, for example a
   socket of a systemd socket unit. Thus a Go backend that does not run as root can check the identity on a host that
@@ -35,6 +45,28 @@ state of the server nodes automatically; an older binary refuses a newer state.
   identity of the caller, Kubernetes Services, the trust and the control of the network, and other flows and paths.
   GitHub and Forgejo draw them; `magrathea docs` and MCP show their source text. The check `doc-diagrams` renders each
   one, and a Go test checks their format.
+
+The security round SR-2026-12-26b (plan 30; no critical, 1 high, 5 medium, 8 low; all fixed in 0.56):
+
+- Docs (S-574, high): the upgrade notes said that a new credential key makes an old plain copy of a node useless. It
+  does not: the new key is sealed to the share keys of the credential nodes, which stay the same. The notes now say to
+  replace each credential node, and that the secrets of an old copy of the state stay readable.
+- Security (S-575; OpenBSD and FreeBSD, releases 0.48 to 0.55 for the signer): the root supervisor changed the owner of
+  a new wrapping key by its name, in a folder of the service user. It now sets the owner on the descriptor before the
+  rename, and reads `nebula-key` without a link and without a block.
+- Fix (S-576): `magrathea server -dir <dir> <command>` ignored `-dir` and used the default data directory; it is now a
+  usage error (`-dir` goes after the command).
+- Fix (S-579): the unit `magrathea-signer-key` has the sandbox of the other key units.
+- Fix (S-580): each credential sealed with the TPM binds to no PCR (`--tpm2-pcrs=`); an older systemd bound it to the
+  Secure Boot state by default.
+- Fix (S-581): a node reports the key protection `none` while plain key files wait for its Nebula.
+- Fix (S-582, S-583): a local timeout is not the end of the long-poll of the node; the frontends show the error of the
+  last address, not the list.
+- Fix (S-584): `release all -ask-passwords` gives the keystore password to `keytool` on a pipe, and stops the
+  gpg-agent of the release key at the end.
+- Docs (S-577, S-578, S-585, S-586, S-587): the order of two diagrams, the runbook of the lost wrapping keys (the
+  sign of systemd, the quorum, the only credential node), the log names of `up`, the relay check of the agent, five
+  diagram labels.
 
 ## 0.55.0
 
