@@ -53,6 +53,7 @@ in
   testScript = ''
     import re
     import shlex
+    import time
 
     start_all()
     for m in (server, laptop):
@@ -275,13 +276,21 @@ in
             # A confirmation limit of 1 hour on a group of alice, and connection.end_session: a disconnect in
             # NetworkManager ends the network access. The plugin then reports a failed login (USE-12), the tray gives
             # the notification, and after the login on the device the tray activates the profile again.
+            last_login = [0.0]
+
             def login():
                 global code
+                # S-548: the agent takes at most one RenewNow of the socket in 30 seconds; a second login inside
+                # this window does not renew, so the test waits for its end.
+                wait = last_login[0] + 31 - time.monotonic()
+                if wait > 0:
+                    laptop.sleep(int(wait) + 1)
                 old = code
                 while code == old:
                     laptop.sleep(5)
                     code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
                 out = laptop.succeed(f"echo {code} | " + as_alice("magrathea login -password-file /tmp/pass"))
+                last_login[0] = time.monotonic()
                 show("login", out)
                 return out
 
