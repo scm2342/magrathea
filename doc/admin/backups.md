@@ -110,6 +110,23 @@ can also delete and change the files, so the frontends show a warning. Prefer S3
 
 ## The leader and the second node
 
+The leader sends the backups, and a different voter checks them. The diagram shows one round to a remote target:
+
+```mermaid
+sequenceDiagram
+    participant L as Raft leader
+    participant R as Replicated state
+    participant T as Target (S3 or WebDAV)
+    participant C as A different credential voter
+    Note over L: Each minute: which targets are due?
+    Note over L: Make one file<br/>check: a majority of the voters attested the checkpoint<br/>open the secret of the target with the credential key
+    L->>T: Upload the file
+    L->>R: Record the upload (a good record names a new file)
+    Note over C: Once in each interval
+    C->>T: Does the newest object exist with its size?
+    C->>R: Record the check (a missing object: an alert)
+```
+
 - Each minute, the Raft leader checks the targets. A target is due when its newest good backup is older than the
   interval. The leader makes one file for all due targets, checks that a majority of the voters attested the
   checkpoint, and sends it. After a failure, it tries again after 1 minute, then at intervals of up to 1 hour.
