@@ -303,12 +303,19 @@ type runtime struct {
 	pendingPlain []string
 	// plainWaiting: pendingPlain is not empty (for the report of the key protection from other goroutines; S-581).
 	plainWaiting atomic.Bool
+	// reportNow asks the version report loop for a report at once (the key protection changed).
+	reportNow chan struct{}
 }
 
 // setPendingPlain sets the plain key files that wait for the Nebula of the node.
 func (rt *runtime) setPendingPlain(p []string) {
 	rt.pendingPlain = p
-	rt.plainWaiting.Store(len(p) > 0)
+	if rt.plainWaiting.Swap(len(p) > 0) && len(p) == 0 && rt.reportNow != nil {
+		select { // the report gives the real key protection now, not after up to 5 minutes
+		case rt.reportNow <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // ownProtection is the key protection of the server process: none while plain key files wait for the Nebula of the
@@ -380,7 +387,8 @@ func (nw *network) overlap() time.Duration {
 
 func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *slog.Logger, reg prometheus.Registerer,
 	nw *network) (*runtime, error) {
-	rt := &runtime{dir: dir, cfg: cfg, log: log, gens: generation.Store{Base: filepath.Join(dir, "nebula")}}
+	rt := &runtime{dir: dir, cfg: cfg, log: log, gens: generation.Store{Base: filepath.Join(dir, "nebula")},
+		reportNow: make(chan struct{}, 1)}
 	ok := false
 	defer func() {
 		if !ok {
@@ -1057,6 +1065,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			case <-bctx.Done():
 				return
 			case <-time.After(wait):
+			case <-rt.reportNow:
 			}
 		}
 	})

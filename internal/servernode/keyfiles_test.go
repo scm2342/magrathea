@@ -334,3 +334,20 @@ func TestKeyProtectionPlainWaiting(t *testing.T) {
 		t.Errorf("after the removal: %q", p)
 	}
 }
+
+// TestKeyProtectionReportAfterRemoval (S-581): the removal of the waiting plain files asks for a version report at once.
+func TestKeyProtectionReportAfterRemoval(t *testing.T) {
+	rt := &runtime{files: &keyFiles{protection: signer.ProtectionHost}, reportNow: make(chan struct{}, 1)}
+	rt.setPendingPlain([]string{"nebula.key"})
+	select {
+	case <-rt.reportNow:
+		t.Error("a report while the files wait")
+	default:
+	}
+	rt.setPendingPlain(nil)
+	select {
+	case <-rt.reportNow:
+	default:
+		t.Error("no report after the removal")
+	}
+}
