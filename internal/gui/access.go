@@ -17,6 +17,8 @@ type accessBackend interface {
 	RenewNow(ctx context.Context) (bool, error)
 }
 
+var _ accessBackend = adminBackend{} // the compiler checks the optional interface
+
 // LoginConfirmation is the confirmation of this device at the last login (nil: none).
 func (b adminBackend) LoginConfirmation() *apiv1.DeviceConfirmation { return b.Confirmation }
 

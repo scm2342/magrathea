@@ -151,7 +151,23 @@ func (m *model) deviceView() []string {
 			out = append(out, stWarn.Render("  "+l))
 		}
 	}
-	for _, l := range append(append(append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...),
+	if a := devclient.AccessOf(st, now.Local(), m.data.who.GetLogin()); a.Text != "" { // plan 68 §4.5
+		t := a.Text
+		if a.Login && canLogin(m.data.who) {
+			t += " (L: log in)"
+		}
+		style := stWarn
+		if a.State == devclient.AccessInfo {
+			style = stDim
+		}
+		for i, w := range wrap("Access:     "+t, max(m.w-4, 20)) {
+			if i > 0 {
+				w = "            " + w
+			}
+			out = append(out, style.Render("  "+w))
+		}
+	}
+	for _, l := range append(append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
 		devclient.DocumentNotices(st, m.o.Now())...), append(append(devclient.DebugNotices(st, m.o.Now()),
 		devclient.ReportReadNotices(st, m.o.Now())...), append(devclient.ServiceNotices(st),
 		devclient.OverlapNotices(st)...)...)...) { // plan 47, plan 61 §8, plan 65 §4; q534, q535
@@ -738,6 +754,9 @@ func userPreview(u *apiv1.User) func() []string {
 			}
 			out = append(out, field("IdP", idp))
 		}
+		if l := admin.EffectiveLimitsText(u); l != "" { // plan 68 §5 (USE-14)
+			out = append(out, field("Limits", l))
+		}
 		return append(out, "", chipText([]chip{{"d", "disable"}, {"e", "enable"}, {"R", "remove"}}))
 	}
 }
@@ -755,6 +774,9 @@ func groupPreview(g *apiv1.Group) func() []string {
 				idp += " · each membership is a proposal"
 			}
 			out = append(out, field("IdP", idp))
+		}
+		if l := admin.GroupLimitsText(g); l != "" { // plan 68 §4.1 (admin group idle in the commands)
+			out = append(out, field("Limits", l))
 		}
 		return append(out, "", chipText([]chip{{"u", "users"}}))
 	}

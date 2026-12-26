@@ -77,6 +77,10 @@ type fake struct {
 	onWho    func(context.Context) // runs at each WhoAmI
 	hostsErr error
 	whoErr   error // the error of WhoAmI (plan 67 B8)
+	// Plan 68 §4.5, §4.6: access changes the status of LocalStatus; confirmation is the confirmation of the device at
+	// the login.
+	access       func(*localv1.GetStatusResponse)
+	confirmation *apiv1.DeviceConfirmation
 	// Plan 67 B12: the documents of LocalStatus, and the answer of Forget with the name "home" (nil: no node answers).
 	docsWaiting    uint32
 	docsRestricted bool
@@ -264,7 +268,7 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 	if state == "" {
 		state = "active"
 	}
-	return &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home",
+	st := &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home",
 		DeviceState: state, VerificationCode: f.devCode, NetworkFingerprint: "00112233445566778899aabbccddeeff", NebulaRunning: true,
 		Certificates: []*localv1.LocalCertificate{{Kind: "operational", Addresses: []string{"10.87.0.2"},
 			NotAfterMs: now.Add(30 * time.Hour).UnixMilli(), InUse: true}},
@@ -272,7 +276,19 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 			UnderlayAddress: "192.0.2.1:4242"}},
 		Dns: f.dnsOrSplit(), Exit: f.exit, DisconnectPermitted: f.permitted, DisconnectedMs: f.offSince,
 		DisconnectedBy: "alice", NebulaError: "connection refused", Connects: f.connects,
-		DocumentsWaiting: f.docsWaiting, DocumentsRestricted: f.docsRestricted}, nil
+		DocumentsWaiting: f.docsWaiting, DocumentsRestricted: f.docsRestricted}
+	if f.access != nil {
+		f.access(st)
+	}
+	return st, nil
+}
+
+// LoginConfirmation and RenewNow: the confirmation of this device at the login, and the renewal at once (plan 68).
+func (f *fake) LoginConfirmation() *apiv1.DeviceConfirmation { return f.confirmation }
+
+func (f *fake) RenewNow(context.Context) (bool, error) {
+	f.calls = append(f.calls, "renew-now")
+	return false, nil
 }
 
 func (f *fake) dnsOrSplit() *localv1.LocalDNS {
@@ -1411,4 +1427,30 @@ func TestK8sProxyIdentityRow(t *testing.T) {
 	if len(got) != 2 || !strings.HasSuffix(got[0], ", identity on (active)") || strings.Contains(got[1], "identity") {
 		t.Errorf("the states of the proxies: %q", got)
 	}
+}
+
+// TestNetworkAccessTUI (plan 68 §4.1, §4.5, §4.6): the limits of a group and the effective limits of a user in the
+// previews; This device shows the network access with "L: log in"; a login shows the confirmation and renews at once.
+func TestNetworkAccessTUI(t *testing.T) {
+	f := adminFake(t)
+	f.groups = []*apiv1.Group{{Id: "grp_dev", Name: "dev", Users: []string{"bob"}, IdleMs: -1, ConfirmMs: 8 * 3600_000}}
+	f.users[1].EffectiveIdleMs, f.users[1].EffectiveIdleLayer = 30*86400_000, "network"
+	f.users[1].EffectiveConfirmMs, f.users[1].EffectiveConfirmLayer = 8*3600_000, "group:dev"
+	f.access = func(st *localv1.GetStatusResponse) {
+		st.UserDevice, st.OwnerLogin, st.ConfirmLimitMs = true, "bob", 8*3600_000
+		st.ConfirmDueMs = now.Add(time.Hour).UnixMilli()
+	}
+	f.confirmation = &apiv1.DeviceConfirmation{Result: "confirmed", ConfirmLimitMs: 8 * 3600_000,
+		ConfirmDueMs: now.Add(8 * time.Hour).UnixMilli()}
+	m := loggedIn(t, f)
+	wantScreen(t, m, "Network access until")
+	if !slices.Contains(f.calls, "renew-now") {
+		t.Errorf("the login did not renew at once: %v", f.calls)
+	}
+	keys(t, m, "1")
+	wantScreen(t, m, "Access:", "Log in to continue.", "(L: log in)")
+	keys(t, m, "4")
+	wantScreen(t, m, "confirmation 8 h")
+	keys(t, m, "3", "j")
+	wantScreen(t, m, "confirmation 8 h (group:dev)")
 }
