@@ -131,6 +131,9 @@ func TestMakeServerKeys(t *testing.T) {
 // TestServerDirBeforeSubcommand (SR-2026-12-26b, C-01): -dir of `magrathea server` is only for -make-wrapping-keys. Before
 // a subcommand it is a usage error, not a flag that the command ignores (then the subcommand opened the default dir).
 func TestServerDirBeforeSubcommand(t *testing.T) {
+	if serverNodeUnsupported != "" {
+		t.Skip(serverNodeUnsupported + " is not a server node: magrathea server stops before its flags")
+	}
 	for _, sub := range []string{"revoke-local", "recover", "run", "init"} {
 		var out, errb strings.Builder
 		code := run([]string{"server", "-dir", t.TempDir(), sub, "x"}, &out, &errb)
