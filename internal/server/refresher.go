@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -152,11 +153,18 @@ func (s *Server) RefreshStep(ctx context.Context, leader bool) error {
 	if err != nil {
 		return err
 	}
-	before := s.limitsBefore(ctx, "") // plan 68 §4.1: a refresh evaluates the identity rules again
+	// Plan 68 §4.1: a refresh evaluates the identity rules again; S-559: only for the users of the refresh.
+	users := make([]string, 0, len(results))
+	for _, r := range results {
+		users = append(users, r.GetUserId())
+	}
+	slices.Sort(users)
+	users = slices.Compact(users)
+	before := s.limitsBefore(ctx, users)
 	if err := s.apply(ctx, entry); err != nil {
 		return err
 	}
-	s.limitsLonger(ctx, "idp:refresh", "idp", "", before)
+	s.limitsLonger(ctx, "idp:refresh", "idp", users, before)
 	return nil
 }
 

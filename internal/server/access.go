@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"connectrpc.com/connect"
@@ -74,17 +75,17 @@ func accessOf(ctx context.Context, q statemodel.Querier, deviceID string) (*stat
 	return statemodel.DeviceIdle(ctx, q, deviceID)
 }
 
-// limitsBefore returns the limits of the devices of a user ("": of the network) before a change of the memberships
-// by an IdP (the identity rules or SCIM: not a change set); nil before the gate check/session-limit or on an error.
-func (s *Server) limitsBefore(ctx context.Context, userID string) map[string]*statemodel.Idle {
-	n, err := s.network(ctx)
-	if err != nil {
+// limitsBefore returns the limits of the devices of the users before a change of the memberships by an IdP (the
+// identity rules or SCIM: not a change set); nil before the gate check/session-limit, with an empty list of users, or
+// on an error. S-559: only the users that the change can affect; a nil list: all devices of the network.
+func (s *Server) limitsBefore(ctx context.Context, users []string) map[string]*statemodel.Idle {
+	if users != nil && len(users) == 0 {
 		return nil
 	}
 	if on, err := fsm.FeatureOn(ctx, s.cfg.State, statemodel.FeatureSessionLimit); err != nil || !on {
 		return nil
 	}
-	m, err := statemodel.NetworkIdle(ctx, s.cfg.State, n.id, userID)
+	m, err := s.usersIdle(ctx, users)
 	if err != nil {
 		s.log.Warn("the limits before a change of the IdP", "error", err)
 		return nil
@@ -92,18 +93,47 @@ func (s *Server) limitsBefore(ctx context.Context, userID string) map[string]*st
 	return m
 }
 
+// limitScopeUsers: above this number of users, usersIdle reads the limits of all devices of the network at once (one
+// query), not of each user.
+const limitScopeUsers = 100
+
+// usersIdle returns the limits of the devices of the users (nil: of all devices of the network).
+func (s *Server) usersIdle(ctx context.Context, users []string) (map[string]*statemodel.Idle, error) {
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if users == nil || len(users) > limitScopeUsers {
+		if s.limitScopeHook != nil {
+			s.limitScopeHook("")
+		}
+		return statemodel.NetworkIdle(ctx, s.cfg.State, n.id, "")
+	}
+	out := map[string]*statemodel.Idle{}
+	for _, u := range users {
+		if u == "" {
+			continue
+		}
+		if s.limitScopeHook != nil {
+			s.limitScopeHook(u)
+		}
+		m, err := statemodel.NetworkIdle(ctx, s.cfg.State, n.id, u)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, m)
+	}
+	return out, nil
+}
+
 // limitsLonger compares the limits after a change of the memberships by an IdP with before (plan 68 §4.1, SEC-06):
 // each limit of a user device that got longer is an audit event device.limit_longer and counts in the metric
 // magrathea_device_limit_longer_total. The IdP is trusted for the groups; the admin sees the effect. by: idp or scim.
-func (s *Server) limitsLonger(ctx context.Context, actor, by, userID string, before map[string]*statemodel.Idle) {
+func (s *Server) limitsLonger(ctx context.Context, actor, by string, users []string, before map[string]*statemodel.Idle) {
 	if before == nil {
 		return
 	}
-	n, err := s.network(ctx)
-	if err != nil {
-		return
-	}
-	after, err := statemodel.NetworkIdle(ctx, s.cfg.State, n.id, userID)
+	after, err := s.usersIdle(ctx, users)
 	if err != nil {
 		s.log.Warn("the limits after a change of the IdP", "error", err)
 		return

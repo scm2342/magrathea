@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -274,5 +275,38 @@ func TestScimPaging(t *testing.T) {
 	if r, _ := m["Resources"].([]any); m["totalResults"] != 5.0 || len(r) != 2 || r[0].(map[string]any)["displayName"] != "g3" ||
 		r[0].(map[string]any)["members"] == nil {
 		t.Errorf("/Groups page: %v", m)
+	}
+}
+
+// TestScimLimitScope (S-559, SR-2026-12-26): a SCIM write computes the limits only of the users that it can change
+// (the user of a user request; the members before and after of a group request), not of all devices of the network.
+func TestScimLimitScope(t *testing.T) {
+	e := newScimEnv(t)
+	var mu sync.Mutex
+	var scopes []string
+	e.srv.limitScopeHook = func(user string) { mu.Lock(); scopes = append(scopes, user); mu.Unlock() }
+	took := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		s := slices.Clone(scopes)
+		scopes = nil
+		slices.Sort(s)
+		return slices.Compact(s)
+	}
+	a := e.scimDo(t, http.MethodPost, "/Users", `{"externalId":"oid-a","userName":"ann@corp.example"}`, 201)["id"].(string)
+	b := e.scimDo(t, http.MethodPost, "/Users", `{"externalId":"oid-b","userName":"bob@corp.example"}`, 201)["id"].(string)
+	took()
+	e.scimDo(t, http.MethodPatch, "/Users/"+a, `{"Operations":[{"op":"replace","value":{"displayName":"Ann"}}]}`, 200)
+	if s := took(); !slices.Equal(s, []string{a}) {
+		t.Errorf("a PATCH of a user: the limits of %q, want only %s", s, a)
+	}
+	g := e.scimDo(t, http.MethodPost, "/Groups", `{"displayName":"staff","members":[{"value":"`+a+`"}]}`, 201)["id"].(string)
+	took()
+	e.scimDo(t, http.MethodPatch, "/Groups/"+g, `{"Operations":[{"op":"add","path":"members","value":[{"value":"`+b+
+		`"}]}]}`, 204)
+	want := []string{a, b}
+	slices.Sort(want)
+	if s := took(); !slices.Equal(s, want) {
+		t.Errorf("a PATCH of a group: the limits of %q, want %q", s, want)
 	}
 }
