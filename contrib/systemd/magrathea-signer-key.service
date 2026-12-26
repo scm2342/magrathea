@@ -10,3 +10,8 @@ RemainAfterExit=yes
 # The credential is sealed with the TPM when the host has one, else with the host key of systemd; the seal goes into
 # key-protection (tpm or host), and the signer reports it.
 ExecStart=/usr/local/bin/magrathea signer -dir /var/lib/magrathea-signer -make-wrapping-key
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes

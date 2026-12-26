@@ -796,6 +796,11 @@ in
             Type = "oneshot";
             RemainAfterExit = true;
             ExecStart = "${bin} signer -dir ${signerDir} -make-wrapping-key";
+            ProtectSystem = "full";
+            ProtectHome = true;
+            PrivateTmp = true;
+            PrivateNetwork = true;
+            NoNewPrivileges = true;
           };
         };
         systemd.services.magrathea-signer = {

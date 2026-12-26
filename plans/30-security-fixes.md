@@ -3938,10 +3938,12 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   the quorum (two voters) or for the only credential node, and the BSD text is missing. Fix: the signs of systemd and
   of the BSD supervisor; step 2 only with the quorum, else "The loss of the quorum"; the only credential node: the
   restore of a backup; the steps marked as not tested. Tests: none (text).
-- [ ] S-579 (medium, P-DOC; D-04): `doc/installation.md` says that the three root units of the wrapping keys have a
+- [x] S-579 (medium, P-DOC; D-04): `doc/installation.md` says that the three root units of the wrapping keys have a
   sandbox; `magrathea-signer-key` has none (`contrib/` and `nix/module.nix`). Fix: the unit gets the five sandbox
   lines of `magrathea-server-key`. Test: a test in `contrib/` that each `magrathea-*-key.service` has them; the VM
   tests of the server nodes.
+  Done: `magrathea-signer-key` has the five sandbox lines of `magrathea-server-key` (`contrib/` and `nix/module.nix`).
+  Test: `TestKeyUnitsSandbox` (each key unit, in both places); the VM tests of the server nodes.
 - [x] S-580 (low, P-RES; E-02; plausible): `makeCredential` gives no `--tpm2-pcrs=` to `systemd-creds encrypt`.
   The current systemd binds to no PCR by default; an older systemd (the docs permit 250) can bind to PCR 7, so a
   Secure Boot update makes the credentials unreadable, and from 0.56 that also loses the credential key of the node.
