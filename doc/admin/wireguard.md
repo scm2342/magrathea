@@ -149,8 +149,14 @@ limit. At the end of the network access the bridge stops the peer, and the list 
 peer does not end: a renewal (a step-up) starts a new network access. A peer of a profile has no network access limit.
 The review of a change of a limit gives the number of peers that then end with the network access of their owners.
 With a limit of 24 hours or shorter, the owners must renew their peers at each network access: `magrathea wireguard
-renew -all`, or "Renew all my peers" in the web GUI, renews all peers of the user with one step-up. When this is not
-acceptable for a user, give the user a longer value of their own.
+renew -all` renews all peers of the user with one step-up (the web GUI: "Renew all my peers" on the page WireGuard;
+the TUI: `wireguard renew -all` in the command palette; the tray: "Renew all my WireGuard peers…" opens that page;
+MCP: the action `renew_all` of `propose_wireguard_peer`). After a login, `magrathea login` names the peers that end
+with the network access. A renewal is a change set: it needs the quorum, and in a network with two or more owners
+and admins, the renewal of a user also waits for an approval (below). When this is not acceptable for a user, give
+the user a longer value of their own (`magrathea admin user idle <login> -confirm 30d`, high). Tested in the VM test
+`wireguard` (a group with a confirmation limit of 1 hour, the review, "Renew all my peers"); the removal of a peer at
+the end of its network access is a unit test.
 
 ## Security
 

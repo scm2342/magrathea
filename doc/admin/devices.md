@@ -369,7 +369,8 @@ again:
 
 - **The idle limit:** the device did not renew for longer than this time.
 - **The confirmation limit:** the device had no confirmation for longer than this time, also when it renews all the
-  time (a device that stays on).
+  time (a device that stays on). For a user device, a confirmation is a login of its owner on the device; the users
+  see the time until the confirmation is due as their **network access** ("Network access until 17:30").
 
 At a limit, the server nodes refuse new certificates for the device. Its state stays `active`. At the idle limit, its
 tunnels end when its operational certificate expires (at most about 1.4 days with the default outage budget). At the
@@ -377,16 +378,18 @@ confirmation limit, its tunnels end at the due time: no certificate of the devic
 is valid after the due time, and the server nodes refuse a new operational certificate in the last 10 minutes before
 it. This needs the feature gate `check/session-limit` (all server nodes have the release); before it, the tunnels end
 up to one operational lifetime after the due time. Until then, the agent still applies a new configuration, the
-manifests and the blocklist. To continue without a new join:
+manifests and the blocklist. The device keeps its bootstrap certificate: it reaches the server nodes and the login.
+To continue without a new join:
 
-- **A user device** (with an owner user): the owner logs in on the device (`magrathea login`, the TUI, the web GUI,
-  or the Android app). The login confirms the device; the agent renews within a minute.
+- **A user device** (with an owner user): the owner logs in on the device (`magrathea login`, "Log in" in the TUI,
+  the web GUI, the tray or the Android app). The login confirms the device, and the agent renews at once.
 - **A service device** (of a profile, without a user): an admin or an approver confirms it.
 
 ```sh
 magrathea admin device idle-defaults                             # show the network defaults
 magrathea admin device idle-defaults -user-devices 30d -confirm-user-devices 180d
-magrathea admin user idle bob -idle 60d                          # longer than the network: high
+magrathea admin user idle bob -idle 60d                          # longer than the layer above: high
+magrathea admin group idle contractors -confirm 8h               # the users of the group log in each 8 hours
 magrathea admin profile idle servers -idle 14d -confirm 90d      # a limit for the servers of a profile
 magrathea admin device idle laptop -confirm inherit              # without flags: the values and the effective ones
 magrathea admin device confirm-idle web1                         # an idle service device (medium)
@@ -394,32 +397,121 @@ magrathea admin device confirm-idle web1                         # an idle servi
 
 - The defaults: user devices idle 30 days, confirmation 180 days; service devices off (a server must not stop without
   a person; set a value for a profile only when a person can confirm its devices).
-- The layers: the network default, then the user (a user device) or the profile (a service device), then the device.
-  The most specific value applies; `inherit` takes the value of the layer above. A device with an owner user and a
-  profile is a user device.
-- A value is at least 7 days and two operational lifetimes of the device, and at most 10 years (`off`: no limit). A
-  confirmation limit is not shorter than the idle limit of the same layer.
-- A longer value than the layer above, or `off` under a duration, is high (the network default: critical), with a
-  warning in the review. A shorter value is low (the network default: medium).
+- The layers of a service device: the network default, then the profile, then the device. The layers of a user
+  device: the network default, then the groups of its owner, then the user, then the device. The most specific value
+  applies; `inherit` takes the value of the next layer. A device with an owner user and a profile is a user device.
+- **The group layer** (only for user devices): the active groups of the owner count (the local groups, the groups
+  of the identity rules and of SCIM). A membership that waits for an approver gives no value, and a device as a member
+  of a group gets no value from it. When the user is in more groups with a value, the shortest duration applies;
+  `off` on a group applies only when no other group of the user has a duration. A value of the user or of the device
+  applies before the groups. The idle limit and the confirmation limit are separate. The client settings have a
+  group layer too, but there the group with the highest priority applies ([Client settings](client-settings.md)).
+- A value is at most 10 years (`off`: no limit). The confirmation limit of a user device (on the network, a group, a
+  user or a device) is at least 1 hour, and it can be shorter than the idle limit; then the idle limit has no effect.
+  Each other value is at least 7 days and two operational lifetimes of the device, and the confirmation limit of a
+  profile or a service device is not shorter than its idle limit. The values in hours, the group layer and a
+  confirmation limit shorter than the idle limit need the feature gate `check/session-limit`.
+- **The risk classes:** a value of a user, a group, a profile or a device that is longer than the layer above, or
+  `off` under a duration, is high, with a warning in the review; a shorter value is low. The network default: longer
+  is critical, shorter is medium. A change that makes the limit of a user device longer through the groups (a user
+  comes into a group with a longer value, leaves a group with a shorter value, or a group is removed) is high too. The
+  review of a group value names its users and the users and devices that keep their own values.
 - The limits start when all server nodes have release 0.28 or later (the gate): no device is idle at the update.
 - The approval of a device counts as a confirmation; the end of a lapse or of a suspension of its owner does not.
   These two rules need release 0.30 or later on all server nodes. With older nodes, a login on another device
-  restarts the limits of a lost device.
-- `device list` marks `idle: …`, `confirmation due: …` and a confirmation due in 14 days; `-state waiting` includes
-  the idle devices, but not a user device with a confirmation limit of 24 hours or shorter whose network access ended
-  (`-state short-limit` lists the devices with such a limit). The device itself warns 14 days before its confirmation
-  is due, with such a limit in the last quarter of the limit (`magrathea status`, the TUI, the web GUI, the tray, the
-  Android app).
-- The web GUI: the defaults on the page "Advanced"; the forms "Set the limits" and "Confirm the idle device" in the
-  actions. The TUI: the key `c` (on a device, and on a group for its limits). MCP: `propose_device_confirm`. The
-  metric `magrathea_device_idle{kind}` counts the refused devices: `user`, `service`, and `access-ended` (the end of
-  the network access of a user device with a confirmation limit of 24 hours or shorter).
-- Not included: the server nodes, the unmanaged devices, the devices that are not active.
+  restarts the limits of a lost device. A step-up and a login of another user on the device do not confirm it.
+- `device list` marks `idle: …`, `confirmation due: …` and a confirmation that is due soon; `-state waiting` includes
+  the idle devices, but not a user device with a short limit whose network access ended (`-state short-limit` lists
+  the devices with a short limit). The device itself warns 14 days before its confirmation is due, with a short limit
+  in the last quarter of the limit (`magrathea status`, the TUI, the web GUI, the tray, the Android app).
+- `magrathea admin user list` shows the effective confirmation limit of the devices of each user and its layer (for
+  example `8 h (group:contractors)`); `admin user idle <login>` shows both effective limits, and `admin group list`
+  the values of each group.
+- The web GUI: the defaults on the page "Advanced" ("Idle devices and network access"); the forms "Set the limits"
+  (of a device, a user, a group, a profile) and "Confirm the idle device" in the actions. The TUI: the key `c` (on a
+  device, and on a group for its limits). MCP: `propose_device_confirm`, `propose_group_idle`. The metric
+  `magrathea_device_idle{kind}` counts the refused devices: `user`, `service`, and `access-ended` (the end of the
+  network access of a user device with a short limit; [Monitoring](monitoring.md)).
+- Not included: the server nodes and the devices that are not active. The unmanaged devices have no limits, also
+  when they have an owner user.
 - The server node that renews makes the check (as the state of the device). A compromised server node can renew an
-  idle device; that helps only an attacker who also has the signing key of the device.
+  idle device; that helps only an attacker who also has the signing key of the device. A confirmation is the
+  statement of one credential node.
 - Tested: the unit tests (the state machine, the node, the agent) and the VM test `auto-restricted` (the start, the
-  confirmation by a login, a profile limit, `confirm-idle`). Only the unit tests of the node test the refusal after
-  the idle time (a VM test can not wait 7 days).
+  confirmation by a login, a profile limit, `confirm-idle`, a group with a confirmation limit of 1 hour, the end of
+  the certificate at the due time, `connection.end_session`). Only the unit tests test the refusal after the idle
+  time and after the end of a network access (a VM test can not wait 7 days or 1 hour).
+
+### A short limit: a login each work day
+
+A **short limit** is a confirmation limit of a user device of 24 hours or shorter. With it, the users log in on each
+device again at the end of each network access. A stolen or lost device that nobody revoked loses its network access
+at the end of the limit, not after months. A revocation stops a device at once.
+
+```sh
+magrathea admin group idle contractors -confirm 8h                    # the contractors log in each 8 hours
+magrathea admin device idle-defaults -confirm-user-devices 12h        # all users: one login each work day
+magrathea admin group idle trusted -confirm 180d                      # a longer value for some users (high)
+```
+
+- For one login each work day, use 10 to 12 hours: the network access then ends in the night, not during the work.
+  A value of more than 24 hours is not a short limit: the texts of the network access, the fresh login at the IdP and
+  `connection.end_session` do not apply to it (the review tells it for a value of at most 48 hours).
+- **The fail-closed pattern:** put the short limit on the network default and a longer value on a group of trusted
+  users. A user who leaves the group (also through the IdP or SCIM) then gets the short limit. With the other order
+  (a short limit on a group), a user who leaves the group gets the longer value. The IdP is trusted for the group
+  memberships: a membership change of the identity rules or of SCIM is not a change set. When it makes the limit of a
+  device longer, the node writes the audit event `device.limit_longer` and counts it in
+  `magrathea_device_limit_longer_total` ([Monitoring](monitoring.md)).
+- **The users see** the end of their network access in `magrathea status` ("Access:"), the TUI, the web GUI, the tray
+  and the Android app: "Network access until 17:30" from the start; "Network access until 17:30. Log in to continue."
+  from 1/4 of the limit before the end (2 hours for 8 hours); "Network access ended. Log in to connect again." after
+  the end. The login on the device tells the result ("Network access until …"). A login in the first 1/8 of the
+  limit (at most 1 hour) does not start a new network access. An agent before release 0.55 shows "The
+  confirmation of this device is due on …" for the whole network access.
+- **IdP users:** a login through an IdP starts the network access at the `auth_time` of the IdP, not at the time of
+  the login. With a short limit, Magrathea asks the IdP for a fresh authentication: `max_age` = 1/2 of the limit for
+  the login in the browser on the device, and `prompt=login` with `max_age` for the device grant (`-device`) and the
+  login through the edge (`-web`). An IdP that does not send a fresh `auth_time` can not start a network access: the
+  login works, but the device stays as it was ("Your identity provider did not ask for your login again"). The node
+  then writes the audit event `idp.auth_time` (one for each IdP and day), and `magrathea admin idp list` counts the
+  users whose last login had no `auth_time`. An enrollment through an IdP has the same rules. Refer to
+  [Users and authentication](users.md#the-confirmation-limit-and-the-liveness-of-an-idp) for the differences to the
+  liveness settings of an IdP.
+- **The transition:** a change that makes a limit shorter does not end a network access at once. Each affected device
+  keeps its network access for at least the warning time (1/4 of the new limit, at most 14 days) after the change, but
+  not longer than before. The review tells it: "42 devices of 30 users are over this limit: their network access
+  ends at … unless the users log in." The same applies when a user comes into a group with a shorter value.
+- **The review of a short limit** also lists the decisions that you must make first:
+  - the users without credentials (no password, no passkey, no IdP account): the server nodes refuse the change until
+    each of them has credentials, or until the user or the device has its own value;
+  - the user devices that never had a login of the owner on the device (for example a home server of a user): give
+    such a device its own value (`magrathea admin device idle <device> -confirm 180d`, high), or move it to a profile
+    (then it is a service device);
+  - the IdPs that did not send `auth_time` in the last login of the affected users;
+  - the WireGuard peers that end with the network access of their owners ([WireGuard bridges](wireguard.md));
+  - the unmanaged devices of the affected users: they have no limit;
+  - the effect: the limit applies to all certificates after at most one operational lifetime (about 32 hours with the
+    default outage budget). A server node without contact to the cluster issues with the old limit for up to the
+    outage budget.
+- **A join token** for a user with a short limit needs a step-up (medium), also for an own device: a new device gets a
+  new network access without a login on it.
+- **The disconnect:** the client setting `connection.end_session` ends the network access at an explicit disconnect
+  of the user ([Client settings](client-settings.md)). It is not a control.
+- **Security and resilience:** a short limit needs the server nodes. A new network access needs the Raft quorum, a
+  credential node, and for IdP users the IdP (and the edge for `-web`). There is no queue for a confirmation: without
+  quorum, the login tells the user "The server nodes can not start your network access now (no quorum). Try again
+  later.", and the devices stop at the end of their network access. An admin with credentials is not locked out while
+  the server nodes have a quorum. Tell the users through another channel (for example a status page) when the server
+  nodes have no quorum ([Runbooks](runbooks.md#the-loss-of-the-quorum)). The default (180 days) is the resilient choice.
+- **The bound:** a stolen user device keeps its access for at most the rest of its network access. On an unlocked
+  device with a valid session at the IdP (younger than 1/2 of the limit), the thief can log in through the IdP; the
+  network access then ends at the `auth_time` of that session plus the limit. With `-device` and `-web`, the thief
+  needs the owner to type the credentials at the IdP (a phishing link). A modified client keeps its certificate until
+  the end of its network access, also with `connection.end_session`.
+- **The load:** each user logs in once for each network access, mostly at the start of the work day. Each network
+  access of 8 hours gives about 13 to 14 renewals of each device (the agent renews after 1/4 of the remaining
+  lifetime), with an entry in the issue log for each.
 
 ## Which devices are connected
 

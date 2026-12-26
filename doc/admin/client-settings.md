@@ -51,6 +51,12 @@ feature gate: `punchy` needs release 0.28 or later on all server nodes, `connect
   login on the device. A sleep, a reboot, a loss of the network or a stop by the operating system does not end it.
   It is not a control: a modified client keeps its certificate until the end of the network access. Example:
   `magrathea admin setting set -network -rule locked connection.end_session on`.
+  - The disconnect tells the user "You must log in at the next connect.". After the next connect, the device has
+    only its bootstrap certificate: it reaches the server nodes and the login, and the status shows "Network access
+    ended at the disconnect. Log in to connect again.". A login on the device (the user of the agent, a member of
+    `magrathea-users`, or the user who joined) starts the renewal at once.
+  - With a longer confirmation limit, the setting has no effect. An agent before release 0.55 ignores the key.
+  - Tested in the VM tests `auto-restricted` (the CLI) and `nm-plugin` (the NetworkManager menu).
 - `connection.user_disconnect`: `allow` lets the user disconnect the device (`magrathea disconnect`); `deny` keeps
   it always on. On a device with `exit.mode required` or the kill switch on, the default is `deny`, unless an admin
   sets the key. Example: `magrathea admin setting set -network -rule locked connection.user_disconnect deny`.

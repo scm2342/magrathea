@@ -127,8 +127,9 @@ The TUI operates in a terminal with 80 columns:
 
 - **This device**: for each user who can use the agent socket, also without a role. First the connection: running
   with the number of tunnels, disconnected, or Nebula not reachable. Then the device, its certificates, Nebula and
-  the tunnels, each with the name of the peer and the path (direct or through a relay). At the end, a box shows the
-  recommendations for owners and admins.
+  the tunnels, each with the name of the peer and the path (direct or through a relay). The line "Access:" shows the
+  network access of the device ([Daily use](user/daily-use.md#the-status-of-your-device)), with "(L: log in)" when a
+  login on this device continues it. At the end, a box shows the recommendations for owners and admins.
 - With the role `owner`, `admin`, `approver` or `viewer`, also these views:
   - **Devices**: the pending devices first. The column SEEN shows which devices are connected.
   - **Users**, **Groups** and **Policy**.
@@ -194,7 +195,9 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
     the device stays disconnected also after a reboot, and a session through the overlay (for example SSH) ends.
   - `F` forgets the network. It asks for the name of the network ([Daily use](user/daily-use.md#forget-network)).
 - In Devices, `c` confirms an idle service device
-  ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)).
+  ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)). In Groups, `c` sets the limits of the
+  group: type two words, the idle limit and the confirmation limit (for example `inherit 8h`). The box below the
+  list of Users and of Groups shows the limits ("Limits").
 - In Monitor, `o` shows the recent logs of all server nodes (level `warn` and higher), and `t` the recent traces:
   the newest first, at most 500 lines. `esc` closes them.
 - In Debug, `Q` sends a query to the device of the selected session (role `debugger`). Type the scope (`state`,
@@ -375,6 +378,10 @@ It updates every 15 seconds. It has no actions.
   - the card "Connection" with "Connect" or "Disconnect" (when the setting permits the switch, or when the device is
     disconnected);
   - the certificates, DNS, and the exit node with the selection;
+  - "Network access": the end of the network access of the device, or that it ended, with the button "Log in" when a
+    login on this device continues it, also while your session is valid
+    ([Daily use](user/daily-use.md#the-status-of-your-device)). The page Account shows the same in the warning and
+    after the end;
   - the debug mode: on (with the duration, the scopes and MCP), off, and the queries. A session of an admin under the
     debug grant has "End now", except under a grant without the end by the user: then the page says that only the
     withdrawal ends it. The page "The debug grant of the network" lets you read, accept or withdraw the grant;
@@ -435,10 +442,12 @@ command in brackets; the linked page explains the function.
   "Reject" removes it). Revoke, rename, suspend and activate a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current
   value). "Promote" an auto-restricted device. The page also has the access requests and "Confirm the OIDC device".
 - **Users** ([Users](admin/users.md)): "Add a user" (login, display name, roles; `magrathea admin user create`),
-  disable, enable and remove. Under "Actions": "Set the roles" (`user roles`) and "Set the IdP account" (`user idp`).
-  Then invite the user with a join token for the user. "Also the removed users" shows the removed users with the date
-  of the removal (`magrathea admin user list -removed`).
-- **Groups**: the users of a group, and "Add a group".
+  disable, enable and remove. Under "Actions": "Set the roles" (`user roles`), "Set the IdP account" (`user idp`), and
+  "Set the limits" (`user idle`, with the effective limits of the devices of the user). Then invite the user with a
+  join token for the user. "Also the removed users" shows the removed users with the date of the removal (`magrathea
+  admin user list -removed`).
+- **Groups**: the users and the limits of a group, "Add a group", and under "Actions" "Set the limits" (`admin group
+  idle`).
 - **Policy**: "Edit" opens the policy in a text area, and "Review the change" shows the review. When the node
   refuses the text, the page shows the error with your text, so that you can correct it. "Without the canary phase"
   sends the change to all hosts at once (`magrathea admin policy set -now`).

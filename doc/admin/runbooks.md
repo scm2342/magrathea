@@ -24,7 +24,8 @@ Signs: a user reports it.
    and the address of the old device (refer to [Devices](devices.md#join-tokens)).
 
 Check: `magrathea admin device list -state revoked` shows the device. A device without a revocation loses its access
-at the idle limit (refer to [Devices](devices.md#the-idle-limit-and-the-confirmation-limit)), but do not wait for it.
+at the idle limit or at the end of its network access (the confirmation limit, refer to
+[Devices](devices.md#the-idle-limit-and-the-confirmation-limit)), but do not wait for it.
 
 ## A compromised device
 
@@ -87,6 +88,14 @@ The devices keep their tunnels. The nodes renew from their copy of the state for
 
 Check: `magrathea admin node list` shows a leader, and a change passes (for example `magrathea admin group create
 test`, then remove the group).
+
+With a short confirmation limit (24 hours or shorter, refer to
+[Devices](devices.md#a-short-limit-a-login-each-work-day)), the users can not start a new network access without
+quorum: the login tells them "The server nodes can not start your network access now (no quorum). Try again later.",
+and their devices stop at the end of the network access.
+Tell the users through another channel (for example a status page). When the outage is long, an admin can give the
+affected users a longer value after the quorum is back; without quorum, no change is possible. The counter
+`magrathea_device_confirmations_total{result="failed", reason="no-quorum"}` shows the failed logins.
 
 ## An old voter
 
@@ -185,6 +194,15 @@ leaves none.
 2. When the outage is long, a local admin can make join tokens for urgent devices (`magrathea admin token create`).
    Without a local admin, use the offline root key (refer to
    [The offline root key](server-nodes.md#the-offline-root-key-on-your-own-machine)).
+
+With a short confirmation limit, the users of the IdP can not start a new network access during the outage, and
+their devices stop at the end of the network access. Give these users a longer value for the time of the outage
+(`magrathea admin user idle <login> -confirm 7d`, high; it needs the quorum, not the IdP).
+
+When the users of an IdP log in, but their network access does not start ("Your identity provider did not ask for
+your login again"), the IdP does not send a fresh `auth_time` (the audit event `idp.auth_time`;
+`magrathea admin idp list` counts the users). Configure the IdP so that it uses `max_age` and `prompt=login` and sends
+`auth_time`, or give these users a longer value.
 
 Check: an OIDC login passes.
 

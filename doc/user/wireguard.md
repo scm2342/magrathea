@@ -61,11 +61,17 @@ host, which then gets the traffic of the peer.
 When the admin makes new keys for the bridge, the list shows your peer as outdated: get the configuration again
 (`config`) and import it on the client.
 
-When your admin gives you a confirmation limit, each peer has a network access: it starts at the creation of the peer
-and at each renewal, and it ends after the confirmation limit (for example after 8 hours). Then the bridge stops the
-peer, and the list shows `network access ended`. The peer does not end: renew it, and a new network access starts.
-With a limit of 24 hours or shorter, renew your peers at each network access (`magrathea wireguard renew -all`). When
-this is too frequent for you, ask your admin for a longer limit.
+Each peer also has a network access, as your devices ([Your network access](daily-use.md#your-network-access)): it
+starts at the creation of the peer and at each renewal, and it ends after the confirmation limit of your user (by
+default 180 days, longer than the life of a peer). When it ends before the end of the peer, the list shows
+`network access until 17:30`, and after the end `network access ended at 17:30 (renew it)`. Then the bridge stops the
+peer. The peer does not end: renew it, and a new network access starts.
+
+With a limit of 24 hours or shorter (for example 8 hours), renew your peers at each network access: log in, then
+`magrathea wireguard renew -all` (one step-up for all your peers). `magrathea login` names the peers that end with the
+network access. The web GUI has "Renew all my peers" on the page WireGuard, and the tray opens this page with "Renew
+all my WireGuard peers…". The login on a device does not renew the peers. When this is too frequent for you, ask your
+admin for a longer limit.
 
 ## Names
 
