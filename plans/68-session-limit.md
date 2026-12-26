@@ -497,6 +497,7 @@ The review of a change set that gives devices a short limit, or that makes a lim
 - [ ] (g) A security round before the tag; the web GUI gallery; then the full check; `CHANGELOG.md`, the status of
   `README.md` and AGENTS.md, and the presentation (the lifetimes slide: "at least 1 hour for user devices"; the ADR
   list) in the status commit.
+  The security round: SR-2026-12-26 (plan 30, question 606); the changed statements of this plan are in §8.7.
 
 ### 8.1 Step (b): the decisions of the agent and the open parts
 
@@ -796,6 +797,61 @@ The open parts (with the reason):
 - **The emulator test, the web GUI gallery, `check-darwin`, `check-bsd`, `check-windows`:** step (e) and (g).
 - **The dashboard** (§5: "the dashboard separates the two"): `contrib/monitoring/grafana` has no panel of
   `magrathea_device_idle`, so nothing mixes the two kinds; no new panel.
+
+### 8.7 The fixes of SR-2026-12-26
+
+The security round of step (g) (plan 30, "The security round of 2026-12-26", question 606) changed these statements
+of this plan. The design stays; the plan 30 items have the tests.
+
+- **§4.3, the login through an IdP** (S-545, 5151dc13): a new IdP login gives the step-up of 10 minutes only when
+  `auth_time` is at or after the begin of the flow (`authInFlow`, the same check as the step-up). A login with a live
+  IdP session gives a session without a step-up, so a thief at an unlocked device can not make a join token for a new
+  device without the credentials at the IdP (§6, the bound).
+- **§4.3, a long limit** (S-546, a25e8a5f): `confirmLogin` sends `auth_ms` only for a short limit. A limit of more
+  than 24 hours confirms at the time of the login, as before this plan.
+- **§4.3, an enrollment through an IdP:** without a fresh `auth_time` the state machine refuses the join (not "the
+  device stays as it was"). Only `magrathea login -idp` tries again with `prompt=login`; the join does not (§8.4).
+  `doc/admin/devices.md`, `doc/user/join.md` and `doc/user/problems.md` say it (S-562).
+- **§4.3 and §4.9, the count of an IdP** (S-563): `admin idp list` and the review count only the logins without
+  `auth_time`, not an old `auth_time`. The alert `MagratheaIdpAuthTime`, the audit event `idp.auth_time` and the
+  counter of the confirmations show both cases (`doc/admin/runbooks.md`).
+- **§4.1 and §4.4, the risk classes** (S-547, 9ff1572f): a change that makes the effective limit of a user device
+  longer is high on each layer (also `inherit` on a user or a device under a longer layer), not only through the
+  groups. Only a change of the network default alone keeps its class.
+- **§4.4, the review** (S-551, 7fe62486; S-560, 63208358): the review of a short limit also names the devices of IdP
+  users with `exit.mode required` or the kill switch (the browser can not reach the IdP after the end), and the
+  WireGuard bridges, exit nodes and subnet gateways on the user devices of the change. The change of the kill switch
+  for the IdP is IDEA-0065.
+- **§4.2, no rate token for a refusal** (S-554, 021e37ee): a refusal by the limits gives the token back only from a
+  separate bucket of each device (20, then one each 30 seconds).
+- **§4.5, the warning time:** the device warns `WarningTime(limit)` = min(14 days, limit / 4) before the due time for
+  each limit; `admin device list` keeps 14 days for a long limit. The docs said 14 days for each long limit (S-561).
+- **§4.5, USE-21** (S-556, 15b34ce1): the text "no server node answers" needs a failed renewal try after the due time
+  (`renew_failed_ms`) and 2 minutes of failed tries (§8.4).
+- **§4.6, the agent** (S-548, e185ba64; S-549, 95afc4fd; S-550, 90bc9c53; S-555, 9abeaa9e; S-557, 40713c6f): at
+  most one `RenewNow` of the socket in 30 seconds, and it ends only the long-poll of the configuration, not a running
+  step (the dead-man check); a login without a confirmation result clears the mark; the mark applies only with the
+  setting and a short limit, and with the mark the agent asks for the limit once an hour; a key rotation obeys the
+  mark; a refusal time in the future counts as now.
+- **§4.10, the gate** (S-553, bdede87c): the rejection texts of `SetIdleLimit` and `SetNetworkIdle` keep the format of
+  0.54 before the gate (the replicated table `command_rejections`).
+- **§5, the alerts** (S-552, 9992ed31; S-567, 2421fd89): the fleet metric leaves out the devices that the limits
+  refuse or whose certificate ends at the end of the network access; a refusal by the limits has the result label
+  `limit`, and `MagratheaRenewalFailures` excludes it. New: the alert rules `MagratheaLimitLonger` and
+  `MagratheaIdpAuthTime` and the webhook events `alert.limit_longer` and `alert.idp_auth_time`.
+- **§6, the audit event `device.idle`** (S-565, 4afd17a5): once for each network access of a short limit (other
+  devices: once a day).
+- **§6, the load** (S-559, 05269a4c): SCIM and the IdP refresh compute the limits only of the affected users (above
+  100 users one query of the network).
+- **§6, the quorum** (S-570): without quorum the devices of the admins stop too. `doc/admin/runbooks.md` says to keep
+  a path outside the overlay, has a step that sets the longer values back after the outage, and marks the recovery
+  steps without a test.
+- **§7, the tests** (S-569): the Android UI of the network access did not run (no phone, no emulator test), and
+  `check-darwin`, `check-bsd` and `check-windows` did not run for this code. The docs mark these parts as not tested;
+  the platform checks run before the tag.
+- The other fixes of the round: the Android activity accepts only the screen "account" (S-558, 715558cb); the
+  overflow of `admin.ParseDuration` (S-568, 5ac0b881); the docs of the network document (S-564) and four small
+  statements (S-566).
 
 ## 9. The design review (2026-12-25)
 
