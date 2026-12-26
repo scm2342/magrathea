@@ -17,7 +17,7 @@ flowchart LR
     D["Device<br/>the route in tun.unsafe_routes"]
     subgraph G["Gateway"]
         N["Nebula<br/>check: the certificate of the device<br/>check: a policy rule to route:office (local_cidr)"]
-        F["nftables table magrathea<br/>IP forwarding<br/>NAT (not with -routed or the mode protect)"]
+        F["nftables table magrathea<br/>IP forwarding (not in the mode protect)<br/>NAT (not with -routed or the mode protect)"]
     end
     S["Site network<br/>192.168.2.0/24"]
     D ==>|"Nebula tunnel (encrypted)"| N
@@ -101,7 +101,7 @@ flowchart LR
     D["Device<br/>the default route through Nebula<br/>the kill switch (optional)"]
     subgraph E["Exit node"]
         N["Nebula<br/>check: the certificate of the device<br/>check: a policy rule to exit:eu-1<br/>(local_cidr: the public ranges only)"]
-        F["nftables table magrathea<br/>drop: its private networks and its own addresses<br/>NAT (masquerade)"]
+        F["nftables table magrathea<br/>drop: its private networks and its own addresses<br/>NAT (masquerade; not in the mode protect)"]
     end
     I["Internet"]
     L["Local network of the device"]

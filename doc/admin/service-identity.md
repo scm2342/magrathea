@@ -24,7 +24,7 @@ sequenceDiagram
     Note over P: Find the caller in the table of the callers<br/>Compare the row with the certificate of the tunnel
     alt the certificate confirms the row
         Note over P: kind device or node, the login, the groups
-    else no row, a difference, or a service without the option identity
+    else no row, a difference, or a service without the table (no option identity, no audience own)
         Note over P: kind unknown
     end
     P->>B: Header (TLV 0xE0, v 1)

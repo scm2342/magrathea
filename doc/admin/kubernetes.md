@@ -36,7 +36,7 @@ sequenceDiagram
     O->>M: Log in with the ServiceAccount token (TLS: the pins of the chart)
     Note over M: Check the token against the keys of the cluster object<br/>The signer checks it again
     O->>M: Publish a Service: names, ports, groups
-    Note over M: Not in the scope of the namespace: refuse (a name: the Service without it)<br/>The mode approval, or a name directly in the zone outside the scope: wait for an admin<br/>The voters sign the publication
+    Note over M: Not in the scope of the namespace: refuse (a name: the operator sends the Service again without it)<br/>The mode approval, or a name directly in the zone outside the scope: wait for an admin<br/>The voters sign the publication
     O->>P: Make the proxy with its own ServiceAccount
     P->>M: Enroll: the token and new keys (TLS: the pins of the chart)
     Note over M: The signer checks the token against the cluster object<br/>and the publications that the voters signed

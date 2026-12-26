@@ -62,7 +62,7 @@ flowchart LR
     subgraph H["Host (Linux device)"]
         subgraph U["Unit magrathea-services"]
             P["Proxy of the service<br/>Nebula in user space, certificate of the service<br/>check 1: the certificate of the client<br/>check 2: the policy (Nebula firewall)"]
-            S["Supervisor<br/>check 3: the path of the socket again<br/>check 4: the owner of the socket"]
+            S["Supervisor<br/>check 3: the path of the socket again<br/>check 4: the uid of the process that listens"]
         end
         T["Backend on a TCP port<br/>127.0.0.1:8080"]
         X["Backend on a unix socket<br/>/run/wiki/magrathea.sock<br/>check 5: the peer is magrathea-services"]

@@ -273,7 +273,7 @@ sequenceDiagram
     D->>B: The user opens the link
     B->>I: Log in
     I-->>B: Redirect to the edge: code and state
-    B->>E: Callback (the edge holds it, at most 30 seconds)
+    B->>E: Callback (the edge holds it, default at most 30 seconds)
     N->>E: Poll (signed with the node key)
     E-->>N: The callback
     Note over N: Check: a begun login has this state<br/>Seal the code to the credential key, keep it in the state (10 minutes)

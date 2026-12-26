@@ -3991,6 +3991,9 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   the exact text. Tests: none (text).
   Done: `doc/admin/server-nodes.md` says that the agent accepts a relay only when it is a lighthouse of the same
   configuration, and that the configuration agreement protects the list.
-- [ ] S-587 (low, P-DOC; D-07): five diagram labels leave out a condition or name the wrong object (the uid of the
+- [x] S-587 (low, P-DOC; D-07): five diagram labels leave out a condition or name the wrong object (the uid of the
   process that listens, NAT not in the mode `protect`, the default of 30 seconds, the audience `own`, a short name of
   a Kubernetes Service). Fix: the exact labels. Tests: none (text).
+  Done: the labels in `doc/admin/services.md` (the uid of the process that listens), `routing.md` (the IP forwarding and
+  the NAT not in the mode `protect`), `edge.md` (the default of 30 seconds), `service-identity.md` (the table: the
+  option or the audience `own`), `kubernetes.md` (the operator sends the Service again without the name).
