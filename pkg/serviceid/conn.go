@@ -150,5 +150,24 @@ func Listen(path string, proxyUID int) (net.Listener, error) {
 		_ = l.Close()
 		return nil, err
 	}
+	fl, err := FileListener(l, proxyUID)
+	if err != nil {
+		_ = l.Close()
+		return nil, err
+	}
+	l.SetUnlinkOnClose(true) // Listen made the socket file: Close removes it
+	return fl, nil
+}
+
+// FileListener gives the Accept of Listen to a unix socket listener that the caller made, for example a socket of a
+// systemd socket unit (net.FileListener of the file descriptor 3). Accept returns only connections whose peer has the
+// uid proxyUID, as a *Conn. FileListener does not change the mode of the socket, and Close does not remove the socket
+// file: the maker of the listener owns them. Use it when the listener must have another uid than the backend, for
+// example root on a host that root joined.
+func FileListener(l *net.UnixListener, proxyUID int) (net.Listener, error) {
+	if err := supported(); err != nil {
+		return nil, err
+	}
+	l.SetUnlinkOnClose(false)
 	return &listener{UnixListener: l, uid: proxyUID}, nil
 }

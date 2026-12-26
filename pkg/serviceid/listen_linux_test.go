@@ -232,3 +232,144 @@ func TestPeerUID(t *testing.T) {
 		t.Fatalf("PeerUID: %d, %v (want %d)", uid, err, os.Getuid())
 	}
 }
+
+// fileListener makes a listener of the test (as a socket unit of systemd makes it: another mode than Listen) and wraps
+// it with FileListener.
+func fileListener(t *testing.T, uid int) (net.Listener, string) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "sid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s.sock")
+	ul, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o660); err != nil {
+		t.Fatal(err)
+	}
+	l, err := FileListener(ul, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	return l, path
+}
+
+// TestFileListener (question 614): a listener that the caller made gets the Accept of Listen: the peer with the uid
+// of the proxy gets to the backend, and From gives the identity of the header.
+func TestFileListener(t *testing.T) {
+	l, path := fileListener(t, os.Getuid())
+	go func() {
+		c, err := net.Dial("unix", path)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		h, _ := Header(src, dst, device())
+		_, _ = c.Write(append(h, "hello"...))
+		_, _ = io.Copy(io.Discard, c)
+	}()
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	id, err := From(c)
+	if err != nil || !id.Attributable() || id.Login != "anna" {
+		t.Fatalf("%+v, %v", id, err)
+	}
+	buf := make([]byte, 5)
+	if _, err := io.ReadFull(c, buf); err != nil || string(buf) != "hello" {
+		t.Fatalf("%q, %v", buf, err)
+	}
+}
+
+// TestFileListenerOtherUID: a peer with another uid is closed in Accept.
+func TestFileListenerOtherUID(t *testing.T) {
+	l, path := fileListener(t, os.Getuid()+1)
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, err := l.Accept()
+		if err == nil {
+			accepted <- c
+		}
+	}()
+	c, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h, _ := Header(src, dst, device())
+	_, _ = c.Write(h)
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if n, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the connection of another uid is open: %d, %v", n, err)
+	}
+	select {
+	case <-accepted:
+		t.Fatal("Accept returned the connection of another uid")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// TestFileListenerBadHeader: a wrong header closes the connection.
+func TestFileListenerBadHeader(t *testing.T) {
+	l, path := fileListener(t, os.Getuid())
+	peer := make(chan error, 1)
+	go func() {
+		c, err := net.Dial("unix", path)
+		if err != nil {
+			peer <- err
+			return
+		}
+		defer c.Close()
+		_, _ = c.Write(append(header(0x20, 0x00, nil), "GET / HTTP/1.0\r\n\r\n"...))
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, err = c.Read(make([]byte, 1))
+		peer <- err
+	}()
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := From(c); !errors.Is(err, ErrHeader) {
+		t.Fatalf("From: %v", err)
+	}
+	// EOF, or a reset: the rest of the request was not read before the close.
+	if err := <-peer; !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+		t.Fatalf("the caller after a bad header: %v (want a closed connection)", err)
+	}
+}
+
+// TestFileListenerKeepsSocket: FileListener does not change the mode of the socket, and Close does not remove the
+// socket file (systemd owns it).
+func TestFileListenerKeepsSocket(t *testing.T) {
+	l, path := fileListener(t, os.Getuid())
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o660 {
+		t.Fatalf("the mode of the socket: %s, want 0660", fi.Mode().Perm())
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("the socket file after Close: %v", err)
+	}
+}
+
+// TestListenCloseRemoves: Listen made the socket file, so its Close removes it (Listen uses FileListener).
+func TestListenCloseRemoves(t *testing.T) {
+	l, path := listen(t, os.Getuid())
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the socket file after Close: %v", err)
+	}
+}
