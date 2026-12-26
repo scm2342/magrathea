@@ -38,6 +38,9 @@ message BeginOidcLoginRequest {
   uint32 port = 3; // loopback: the port of the frontend on 127.0.0.1 (redirect http://127.0.0.1:<port>/oidc/callback)
   bool step_up = 4; // a step-up of the session of the request (max_age=0: the IdP asks for the credentials again)
   bytes change_set_hash = 5; // step-up: for this change set (F31)
+  // prompt_login: the IdP asks for the login again (prompt=login; plan 68 §4.3, USE-11: the next try after a
+  // confirmation that failed with auth-time).
+  bool prompt_login = 6;
 }
 
 message BeginOidcLoginResponse {

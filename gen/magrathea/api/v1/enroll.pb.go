@@ -457,10 +457,12 @@ func (x *GetAccessRequestResponse) GetEnrollment() *EnrollResponse {
 type BeginOidcEnrollRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// EnrollBody with idp and without token_hash, signed by the device signing key (purpose "enroll").
-	Body          *v1.Signed `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
-	Flow          string     `protobuf:"bytes,2,opt,name=flow,proto3" json:"flow,omitempty"`         // loopback or device
-	Port          uint32     `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`        // loopback: the port of the agent on 127.0.0.1
-	Features      []string   `protobuf:"bytes,4,rep,name=features,proto3" json:"features,omitempty"` // the device features of the agent (as EnrollRequest)
+	Body     *v1.Signed `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
+	Flow     string     `protobuf:"bytes,2,opt,name=flow,proto3" json:"flow,omitempty"`         // loopback or device
+	Port     uint32     `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`        // loopback: the port of the agent on 127.0.0.1
+	Features []string   `protobuf:"bytes,4,rep,name=features,proto3" json:"features,omitempty"` // the device features of the agent (as EnrollRequest)
+	// prompt_login: the IdP asks for the login again (prompt=login; plan 68 §4.3: after a refusal because of auth_time).
+	PromptLogin   bool `protobuf:"varint,5,opt,name=prompt_login,json=promptLogin,proto3" json:"prompt_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -521,6 +523,13 @@ func (x *BeginOidcEnrollRequest) GetFeatures() []string {
 		return x.Features
 	}
 	return nil
+}
+
+func (x *BeginOidcEnrollRequest) GetPromptLogin() bool {
+	if x != nil {
+		return x.PromptLogin
+	}
+	return false
 }
 
 type BeginOidcEnrollResponse struct {
@@ -3181,12 +3190,13 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12@\n" +
 	"\n" +
 	"enrollment\x18\x02 \x01(\v2 .magrathea.api.v1.EnrollResponseR\n" +
-	"enrollment\"\x8b\x01\n" +
+	"enrollment\"\xae\x01\n" +
 	"\x16BeginOidcEnrollRequest\x12-\n" +
 	"\x04body\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04body\x12\x12\n" +
 	"\x04flow\x18\x02 \x01(\tR\x04flow\x12\x12\n" +
 	"\x04port\x18\x03 \x01(\rR\x04port\x12\x1a\n" +
-	"\bfeatures\x18\x04 \x03(\tR\bfeatures\"Y\n" +
+	"\bfeatures\x18\x04 \x03(\tR\bfeatures\x12!\n" +
+	"\fprompt_login\x18\x05 \x01(\bR\vpromptLogin\"Y\n" +
 	"\x17BeginOidcEnrollResponse\x12>\n" +
 	"\x05begin\x18\x01 \x01(\v2(.magrathea.api.v1.BeginOidcLoginResponseR\x05begin\"\xdf\x01\n" +
 	"\x19CompleteOidcEnrollRequest\x127\n" +

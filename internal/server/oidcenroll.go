@@ -24,6 +24,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"github.com/scm2342/magrathea/internal/tlspin"
 	"google.golang.org/protobuf/proto"
@@ -57,8 +58,19 @@ func (e *enrollService) BeginOidcEnroll(ctx context.Context, req *connect.Reques
 			return err
 		}
 		h := sha256.Sum256(req.Msg.GetBody().GetBody())
-		resp, err = s.beginOidc(ctx, &signv1.OidcChallenge{EnrollBodyHash: h[:]}, body.GetIdp(), req.Msg.GetFlow(),
-			req.Msg.GetPort(), false)
+		// Plan 68 §4.3 (SEC-01): the node does not know the user yet: a fresh authentication for the shortest short
+		// limit of the network; the state machine checks auth_time against the limit of the new device.
+		n, err := s.network(ctx)
+		if err != nil {
+			return err
+		}
+		limit, err := statemodel.ShortestShortLimit(ctx, s.cfg.State, n.id)
+		if err != nil {
+			return err
+		}
+		ch := &signv1.OidcChallenge{EnrollBodyHash: h[:]}
+		freshParameters(ch, req.Msg.GetFlow(), limit, req.Msg.GetPromptLogin())
+		resp, err = s.beginOidc(ctx, ch, body.GetIdp(), req.Msg.GetFlow(), req.Msg.GetPort(), false)
 		return err
 	})
 	if err != nil {
@@ -124,7 +136,8 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 		return nil, err
 	}
 	now := s.cfg.Now()
-	o := &raftv1.EnrollOidcDevice{IdpId: idp.id, IdpKey: id.key}
+	o := &raftv1.EnrollOidcDevice{IdpId: idp.id, IdpKey: id.key, OidcBegunMs: ch.GetBegunMs(),
+		PromptLogin: ch.GetPromptLogin()}
 	var login, kind, state string
 	var deleted sql.NullInt64
 	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, login, kind, state, deleted_ms FROM users WHERE network_id = ?

@@ -1615,6 +1615,11 @@ message EnrollOidcDevice {
   reserved 10; // the groups of a new user: now proof.rules (plan 32 §11.6)
   RecordIdpLogin proof = 11; // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
   string profile_id = 12; // the profile of the enroll rule (question 195): the settings and the groups; empty: none
+  // Plan 68 §4.3 (SEC-01): the begin of the IdP login and whether the node sent prompt=login. After the gate
+  // check/session-limit, a new device with a short confirmation limit needs auth_time (proof.auth_at_ms) at or after
+  // oidc_begun_ms (prompt_login) or oidc_begun_ms − 1/2 of the limit; its network access starts at auth_time.
+  int64 oidc_begun_ms = 13;
+  bool prompt_login = 14;
 }
 
 // RecordAccessRequest (node-signed; plan 32 §5.2): a request of a device without a credential. The node checked the

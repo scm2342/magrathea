@@ -31,6 +31,9 @@ type BeginOidcLoginRequest struct {
 	Port          uint32                 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`                                         // loopback: the port of the frontend on 127.0.0.1 (redirect http://127.0.0.1:<port>/oidc/callback)
 	StepUp        bool                   `protobuf:"varint,4,opt,name=step_up,json=stepUp,proto3" json:"step_up,omitempty"`                       // a step-up of the session of the request (max_age=0: the IdP asks for the credentials again)
 	ChangeSetHash []byte                 `protobuf:"bytes,5,opt,name=change_set_hash,json=changeSetHash,proto3" json:"change_set_hash,omitempty"` // step-up: for this change set (F31)
+	// prompt_login: the IdP asks for the login again (prompt=login; plan 68 §4.3, USE-11: the next try after a
+	// confirmation that failed with auth-time).
+	PromptLogin   bool `protobuf:"varint,6,opt,name=prompt_login,json=promptLogin,proto3" json:"prompt_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -98,6 +101,13 @@ func (x *BeginOidcLoginRequest) GetChangeSetHash() []byte {
 		return x.ChangeSetHash
 	}
 	return nil
+}
+
+func (x *BeginOidcLoginRequest) GetPromptLogin() bool {
+	if x != nil {
+		return x.PromptLogin
+	}
+	return false
 }
 
 type BeginOidcLoginResponse struct {
@@ -1567,13 +1577,14 @@ var File_magrathea_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x1bmagrathea/api/v1/auth.proto\x12\x10magrathea.api.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\x92\x01\n" +
+	"\x1bmagrathea/api/v1/auth.proto\x12\x10magrathea.api.v1\x1a\x1cmagrathea/sign/v1/sign.proto\"\xb5\x01\n" +
 	"\x15BeginOidcLoginRequest\x12\x10\n" +
 	"\x03idp\x18\x01 \x01(\tR\x03idp\x12\x12\n" +
 	"\x04flow\x18\x02 \x01(\tR\x04flow\x12\x12\n" +
 	"\x04port\x18\x03 \x01(\rR\x04port\x12\x17\n" +
 	"\astep_up\x18\x04 \x01(\bR\x06stepUp\x12&\n" +
-	"\x0fchange_set_hash\x18\x05 \x01(\fR\rchangeSetHash\"\xc2\x02\n" +
+	"\x0fchange_set_hash\x18\x05 \x01(\fR\rchangeSetHash\x12!\n" +
+	"\fprompt_login\x18\x06 \x01(\bR\vpromptLogin\"\xc2\x02\n" +
 	"\x16BeginOidcLoginResponse\x127\n" +
 	"\tchallenge\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchallenge\x12+\n" +
 	"\x11authorization_url\x18\x02 \x01(\tR\x10authorizationUrl\x12\x1b\n" +

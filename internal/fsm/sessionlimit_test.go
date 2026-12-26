@@ -329,3 +329,34 @@ func TestSessionLimitTrustedGroup(t *testing.T) {
 		t.Errorf("a user comes into a group with a longer value: %v %v", rv.Risk, rv.Warnings)
 	}
 }
+
+// TestSessionLimitIdpAuthTime (plan 68 §4.3 and §4.4, SEC-15): the state keeps whether the IdP sent auth_time in the
+// last login of a user; the review of a short limit warns about an IdP without it.
+func TestSessionLimitIdpAuthTime(t *testing.T) {
+	n := sessionNet(t)
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}})))
+	user := newID(t, ids.User, n.f.now)
+	o := n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login, o.Email = idp, "sub-carol", user, true, "carol", "c@example.com"
+	})
+	mustApply(t, n.apply(n.enrollOidc(o)))
+	login := func(auth int64) {
+		t.Helper()
+		mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN,
+			&raftv1.RecordIdpLogin{UserId: user, IdpId: idp, ClientKind: "browser", TimeMs: n.now, AuthAtMs: auth})))
+	}
+	short := ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour})
+	const text = "the IdP corp did not send auth_time in the last login of 1 of these users (carol)"
+	login(0)
+	if rv := n.preview(short); !warned(rv, text) {
+		t.Errorf("an IdP without auth_time: %v", rv.Warnings)
+	}
+	login(n.now - 1000)
+	if rv := n.preview(short); warned(rv, "did not send auth_time") {
+		t.Errorf("an IdP with auth_time: %v", rv.Warnings)
+	}
+}

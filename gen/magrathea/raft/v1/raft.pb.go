@@ -12877,18 +12877,23 @@ func (x *EnrollDevice) GetTokenProof() []*v1.Signature {
 // checked the ID token and evaluated the identity rules; the state machine checks the device as EnrollDevice, the IdP,
 // and the user (or makes it: just-in-time, with a free login).
 type EnrollOidcDevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Device        *EnrollDevice          `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"` // without token_hash and token_proof; enroll_body is the signed EnrollBody
-	IdpId         string                 `protobuf:"bytes,2,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
-	IdpKey        string                 `protobuf:"bytes,3,opt,name=idp_key,json=idpKey,proto3" json:"idp_key,omitempty"` // the value of the key claim
-	UserId        string                 `protobuf:"bytes,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // the user of the account, or the ID of the new user
-	NewUser       bool                   `protobuf:"varint,5,opt,name=new_user,json=newUser,proto3" json:"new_user,omitempty"`
-	Login         string                 `protobuf:"bytes,6,opt,name=login,proto3" json:"login,omitempty"` // a new user: the login from the login claim (the state machine adds a suffix when it is in use)
-	DisplayName   string                 `protobuf:"bytes,7,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Email         string                 `protobuf:"bytes,8,opt,name=email,proto3" json:"email,omitempty"`
-	Mode          string                 `protobuf:"bytes,9,opt,name=mode,proto3" json:"mode,omitempty"`                             // of the enroll rule: auto, auto-restricted, approval or holding
-	Proof         *RecordIdpLogin        `protobuf:"bytes,11,opt,name=proof,proto3" json:"proof,omitempty"`                          // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
-	ProfileId     string                 `protobuf:"bytes,12,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"` // the profile of the enroll rule (question 195): the settings and the groups; empty: none
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Device      *EnrollDevice          `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"` // without token_hash and token_proof; enroll_body is the signed EnrollBody
+	IdpId       string                 `protobuf:"bytes,2,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
+	IdpKey      string                 `protobuf:"bytes,3,opt,name=idp_key,json=idpKey,proto3" json:"idp_key,omitempty"` // the value of the key claim
+	UserId      string                 `protobuf:"bytes,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // the user of the account, or the ID of the new user
+	NewUser     bool                   `protobuf:"varint,5,opt,name=new_user,json=newUser,proto3" json:"new_user,omitempty"`
+	Login       string                 `protobuf:"bytes,6,opt,name=login,proto3" json:"login,omitempty"` // a new user: the login from the login claim (the state machine adds a suffix when it is in use)
+	DisplayName string                 `protobuf:"bytes,7,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Email       string                 `protobuf:"bytes,8,opt,name=email,proto3" json:"email,omitempty"`
+	Mode        string                 `protobuf:"bytes,9,opt,name=mode,proto3" json:"mode,omitempty"`                             // of the enroll rule: auto, auto-restricted, approval or holding
+	Proof       *RecordIdpLogin        `protobuf:"bytes,11,opt,name=proof,proto3" json:"proof,omitempty"`                          // release 0.21 (plan 32 §2.2): the IdP proof of this login (user_id as above)
+	ProfileId   string                 `protobuf:"bytes,12,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"` // the profile of the enroll rule (question 195): the settings and the groups; empty: none
+	// Plan 68 §4.3 (SEC-01): the begin of the IdP login and whether the node sent prompt=login. After the gate
+	// check/session-limit, a new device with a short confirmation limit needs auth_time (proof.auth_at_ms) at or after
+	// oidc_begun_ms (prompt_login) or oidc_begun_ms − 1/2 of the limit; its network access starts at auth_time.
+	OidcBegunMs   int64 `protobuf:"varint,13,opt,name=oidc_begun_ms,json=oidcBegunMs,proto3" json:"oidc_begun_ms,omitempty"`
+	PromptLogin   bool  `protobuf:"varint,14,opt,name=prompt_login,json=promptLogin,proto3" json:"prompt_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12998,6 +13003,20 @@ func (x *EnrollOidcDevice) GetProfileId() string {
 		return x.ProfileId
 	}
 	return ""
+}
+
+func (x *EnrollOidcDevice) GetOidcBegunMs() int64 {
+	if x != nil {
+		return x.OidcBegunMs
+	}
+	return 0
+}
+
+func (x *EnrollOidcDevice) GetPromptLogin() bool {
+	if x != nil {
+		return x.PromptLogin
+	}
+	return false
 }
 
 // RecordAccessRequest (node-signed; plan 32 §5.2): a request of a device without a credential. The node checked the
@@ -19017,7 +19036,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"enrollBody\x12=\n" +
 	"\vtoken_proof\x18\n" +
 	" \x03(\v2\x1c.magrathea.sign.v1.SignatureR\n" +
-	"tokenProof\"\xf0\x02\n" +
+	"tokenProof\"\xb7\x03\n" +
 	"\x10EnrollOidcDevice\x127\n" +
 	"\x06device\x18\x01 \x01(\v2\x1f.magrathea.raft.v1.EnrollDeviceR\x06device\x12\x15\n" +
 	"\x06idp_id\x18\x02 \x01(\tR\x05idpId\x12\x17\n" +
@@ -19030,7 +19049,9 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x04mode\x18\t \x01(\tR\x04mode\x127\n" +
 	"\x05proof\x18\v \x01(\v2!.magrathea.raft.v1.RecordIdpLoginR\x05proof\x12\x1d\n" +
 	"\n" +
-	"profile_id\x18\f \x01(\tR\tprofileIdJ\x04\b\n" +
+	"profile_id\x18\f \x01(\tR\tprofileId\x12\"\n" +
+	"\roidc_begun_ms\x18\r \x01(\x03R\voidcBegunMs\x12!\n" +
+	"\fprompt_login\x18\x0e \x01(\bR\vpromptLoginJ\x04\b\n" +
 	"\x10\v\"\xe9\x01\n" +
 	"\x13RecordAccessRequest\x12\x1d\n" +
 	"\n" +

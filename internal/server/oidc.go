@@ -21,6 +21,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -37,6 +38,7 @@ import (
 	"github.com/scm2342/magrathea/internal/identity/rules"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/oauth2"
 	"google.golang.org/protobuf/proto"
@@ -279,6 +281,18 @@ func (a *authService) BeginOidcLogin(ctx context.Context, req *connect.Request[a
 			return nil, invalid("change_set_hash: 32 bytes")
 		}
 		ch.SessionId, ch.ChangeSetHash = sess.GetSessionId(), m.GetChangeSetHash()
+	} else {
+		// Plan 68 §4.3 (questions 594 and 600): a login with a short limit of the device asks for a fresh
+		// authentication.
+		idle, err := statemodel.DeviceIdle(ctx, a.s.cfg.State, d.id)
+		if err != nil {
+			return nil, err
+		}
+		var limit time.Duration
+		if idle.Short() && idle.Session {
+			limit = idle.Confirm
+		}
+		freshParameters(ch, m.GetFlow(), limit, m.GetPromptLogin())
 	}
 	resp, err := a.s.beginOidc(ctx, ch, m.GetIdp(), m.GetFlow(), m.GetPort(), m.GetStepUp())
 	if err != nil {
@@ -340,8 +354,16 @@ func (s *Server) beginOidc(ctx context.Context, ch *signv1.OidcChallenge, idpNam
 		return nil, err
 	}
 	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(sec.GetCodeVerifier())}
-	if stepUp { // the IdP asks for the credentials again (plan 32 §11.1)
+	switch {
+	case stepUp: // the IdP asks for the credentials again (plan 32 §11.1)
 		opts = append(opts, oauth2.SetAuthURLParam("max_age", "0"), oauth2.SetAuthURLParam("prompt", "login"))
+	default: // plan 68 §4.3: a fresh authentication for a short limit (freshParameters)
+		if ms := ch.GetMaxAgeMs(); ms > 0 {
+			opts = append(opts, oauth2.SetAuthURLParam("max_age", strconv.FormatInt(ms/1000, 10)))
+		}
+		if ch.GetPromptLogin() {
+			opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"))
+		}
 	}
 	resp := &apiv1.BeginOidcLoginResponse{}
 	if flow == "loopback" || flow == "web" {
@@ -387,6 +409,33 @@ func (s *Server) beginOidc(ctx context.Context, ch *signv1.OidcChallenge, idpNam
 	}
 	resp.Challenge, resp.ExpiresMs = signed, ch.GetExpiresMs()
 	return resp, nil
+}
+
+// freshParameters sets the parameters of a fresh authentication in the challenge of a login or an enrollment (plan
+// 68 §4.3, questions 594 and 600): with a short confirmation limit, max_age = 1/2 of the limit (the network access
+// starts at auth_time, so it is at least 1/2 of the limit), and prompt=login for the flows web and device (a link or
+// a user code that a thief sends to the owner then needs the credentials of the owner, SEC-04). prompt: the frontend
+// asks for prompt=login (USE-11).
+func freshParameters(ch *signv1.OidcChallenge, flow string, limit time.Duration, prompt bool) {
+	if limit > 0 {
+		ch.MaxAgeMs = (limit / 2).Milliseconds()
+		prompt = prompt || flow != "loopback"
+	}
+	ch.PromptLogin = prompt
+}
+
+// freshAuth reports whether the auth_time of the ID token satisfies the parameters of the challenge (plan 68 §4.3): a
+// challenge without parameters, or an ID token without auth_time, is not a fresh authentication.
+func freshAuth(ch *signv1.OidcChallenge, claims map[string]any) bool {
+	at := authTimeMs(claims)
+	if at == 0 || (ch.GetMaxAgeMs() == 0 && !ch.GetPromptLogin()) {
+		return false
+	}
+	least := ch.GetBegunMs() - oidcAuthTimeSkew.Milliseconds()
+	if !ch.GetPromptLogin() {
+		least -= ch.GetMaxAgeMs()
+	}
+	return at >= least
 }
 
 // checkIdentityRules type-checks the CEL expressions of each SetIdentityRules (plan 32 §7.3): before the change
@@ -761,10 +810,25 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 	a.s.metrics.logins.WithLabelValues("ok").Inc()
 	a.s.log.Info("login", "user", userID, "device", d.id, "session", sid, "idp", idp.name)
 	// Release 0.28 (plan 35); plan 68 §4.3: the network access starts at auth_time (question 599).
-	confirmation := a.s.confirmLogin(ctx, userID, d.id, authTimeMs(claims))
+	confirmation := a.s.confirmLogin(ctx, userID, d.id, authTimeMs(claims), freshAuth(ch, claims))
+	if confirmation.GetReason() == "auth-time" {
+		a.s.idpAuthTimeAudit(ctx, idp)
+	}
 	a.s.audit(ctx, userID, auditLogin, sid, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
 		"factors": factor})
 	return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed, Confirmation: confirmation}), nil
+}
+
+// idpAuthTimeAudit writes once a day for each IdP that a login did not start a network access because the IdP did not
+// ask for the login again (plan 68 §4.3, USE-11).
+func (s *Server) idpAuthTimeAudit(ctx context.Context, idp *idpRow) {
+	now := s.cfg.Now()
+	if last, ok := s.idpAuthSeen.Load(idp.id); ok && now.Sub(last.(time.Time)) < 24*time.Hour {
+		return
+	}
+	s.idpAuthSeen.Store(idp.id, now)
+	s.log.Warn("the IdP did not ask for the login again (auth_time): no network access", "idp", idp.name)
+	s.audit(ctx, "idp:"+idp.name, auditIdpAuthTime, idp.id, map[string]any{"idp": idp.name})
 }
 
 // authTimeMs is the claim auth_time of an ID token in milliseconds (0: none).

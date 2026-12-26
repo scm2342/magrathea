@@ -8,6 +8,8 @@ package fsm
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -277,6 +279,30 @@ func (c *changeSet) shortWarnings(ctx context.Context, ch *limitChanges) error {
 		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%d of these user devices never had a login of the owner "+
 			"on the device: %s; give a device without a person an own value or move it to a profile", len(never),
 			nameList(never)))
+	}
+	// SEC-15 (plan 68 §4.3): the IdPs that did not send auth_time in the last login of these users.
+	noAuth := map[string][]string{}
+	for _, u := range sortedKeys(users) {
+		var idp, login string
+		err := c.tx.QueryRowContext(ctx, `SELECT i.name, u.login FROM idp_proofs p JOIN idps i ON i.id = p.idp_id
+			JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.auth_time_ms = 0`, u).Scan(&idp, &login)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		noAuth[idp] = append(noAuth[idp], login)
+	}
+	idps := make([]string, 0, len(noAuth))
+	for idp := range noAuth {
+		idps = append(idps, idp)
+	}
+	slices.Sort(idps)
+	for _, idp := range idps {
+		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("the IdP %s did not send auth_time in the last login of %d "+
+			"of these users (%s): they can not start their network access until the IdP sends it", idp,
+			len(noAuth[idp]), nameList(noAuth[idp])))
 	}
 	var unmanaged []string
 	for _, u := range sortedKeys(users) {

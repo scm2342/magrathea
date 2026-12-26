@@ -1091,8 +1091,12 @@ type OidcChallenge struct {
 	ChangeSetHash  []byte                 `protobuf:"bytes,11,opt,name=change_set_hash,json=changeSetHash,proto3" json:"change_set_hash,omitempty"`    // a step-up for this change set
 	Sealed         []byte                 `protobuf:"bytes,12,opt,name=sealed,proto3" json:"sealed,omitempty"`                                         // OidcSecret, sealed to the credential key: the frontend can not read it
 	EnrollBodyHash []byte                 `protobuf:"bytes,13,opt,name=enroll_body_hash,json=enrollBodyHash,proto3" json:"enroll_body_hash,omitempty"` // an enrollment (plan 32 §5.3): SHA-256 of the signed EnrollBody; no device yet
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The parameters of a fresh authentication that the node sent to the IdP (plan 68 §4.3, a short confirmation
+	// limit): max_age (0: none) and prompt=login. The node checks auth_time against them.
+	MaxAgeMs      int64 `protobuf:"varint,14,opt,name=max_age_ms,json=maxAgeMs,proto3" json:"max_age_ms,omitempty"`
+	PromptLogin   bool  `protobuf:"varint,15,opt,name=prompt_login,json=promptLogin,proto3" json:"prompt_login,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OidcChallenge) Reset() {
@@ -1214,6 +1218,20 @@ func (x *OidcChallenge) GetEnrollBodyHash() []byte {
 		return x.EnrollBodyHash
 	}
 	return nil
+}
+
+func (x *OidcChallenge) GetMaxAgeMs() int64 {
+	if x != nil {
+		return x.MaxAgeMs
+	}
+	return 0
+}
+
+func (x *OidcChallenge) GetPromptLogin() bool {
+	if x != nil {
+		return x.PromptLogin
+	}
+	return false
 }
 
 // The secret part of an OidcChallenge.
@@ -3995,7 +4013,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x0eissuer_node_id\x18\a \x01(\tR\fissuerNodeId\x12\x1d\n" +
 	"\n" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12\x18\n" +
-	"\asession\x18\t \x01(\fR\asession\"\x96\x03\n" +
+	"\asession\x18\t \x01(\fR\asession\"\xd7\x03\n" +
 	"\rOidcChallenge\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x15\n" +
 	"\x06idp_id\x18\x02 \x01(\tR\x05idpId\x12\x12\n" +
@@ -4012,7 +4030,10 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	" \x01(\tR\tsessionId\x12&\n" +
 	"\x0fchange_set_hash\x18\v \x01(\fR\rchangeSetHash\x12\x16\n" +
 	"\x06sealed\x18\f \x01(\fR\x06sealed\x12(\n" +
-	"\x10enroll_body_hash\x18\r \x01(\fR\x0eenrollBodyHash\"~\n" +
+	"\x10enroll_body_hash\x18\r \x01(\fR\x0eenrollBodyHash\x12\x1c\n" +
+	"\n" +
+	"max_age_ms\x18\x0e \x01(\x03R\bmaxAgeMs\x12!\n" +
+	"\fprompt_login\x18\x0f \x01(\bR\vpromptLogin\"~\n" +
 	"\n" +
 	"OidcSecret\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x14\n" +

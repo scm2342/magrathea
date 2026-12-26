@@ -16,6 +16,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/identity"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -175,9 +176,47 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 		if pr.GetUserId() != o.GetUserId() || pr.GetIdpId() != o.GetIdpId() {
 			return reject("EnrollOidcDevice: the proof is for another user")
 		}
-		return recordIdpLogin(ctx, a, net.id, pr)
+		if err := recordIdpLogin(ctx, a, net.id, pr); err != nil {
+			return err
+		}
 	}
-	return nil
+	return enrollAuthTime(ctx, a, o)
+}
+
+// oidcAuthTimeSkew is the permitted difference of auth_time before the begin of an IdP login (as the node).
+const oidcAuthTimeSkew = 5_000
+
+// enrollAuthTime: a new device with a short confirmation limit needs a fresh authentication at the IdP (plan 68 §4.3,
+// SEC-01): auth_time at or after the begin of the login (prompt=login), or at most 1/2 of the limit before it. Its
+// network access starts at auth_time (question 599), and the enrollment is its first login of the owner on the device
+// (question 605). Only after the gate check/session-limit; the limit of the device is computed after the groups of
+// the identity rules.
+func enrollAuthTime(ctx context.Context, a *apply, o *raftv1.EnrollOidcDevice) error {
+	if on, err := sessionLimit(ctx, a); err != nil || !on {
+		return err
+	}
+	id, at := o.GetDevice().GetDeviceId(), o.GetDevice().GetTimeMs()
+	d, err := statemodel.DeviceIdle(ctx, a.tx, id)
+	if err != nil {
+		return err
+	}
+	if !d.Short() {
+		_, err = a.tx.ExecContext(ctx, `UPDATE devices SET login_confirmed_ms = ? WHERE id = ?`, at, id)
+		return err
+	}
+	auth := o.GetProof().GetAuthAtMs()
+	least := o.GetOidcBegunMs() - oidcAuthTimeSkew
+	if !o.GetPromptLogin() {
+		least -= (d.Confirm / 2).Milliseconds()
+	}
+	if auth <= 0 || o.GetOidcBegunMs() <= 0 || auth < least {
+		return reject("EnrollOidcDevice: the IdP did not ask for the login again (auth_time), and this network gives "+
+			"the device a confirmation limit of %s: start magrathea join again (the IdP must ask for the credentials)",
+			limitText(d.Confirm))
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET access_from_ms = ?, login_confirmed_ms = ? WHERE id = ?`,
+		min(auth, at), at, id)
+	return err
 }
 
 // makeOidcUser makes the user of the first login (just-in-time): kind oidc, active, the first free login, the
@@ -299,6 +338,15 @@ func recordIdpLogin(ctx context.Context, a *apply, networkID string, r *raftv1.R
 			subject = coalesce(excluded.subject, CASE WHEN idp_id = excluded.idp_id THEN subject END)`,
 		r.GetUserId(), r.GetIdpId(), r.GetClientKind(), nullBytes(r.GetSealedRefreshToken()), r.GetTimeMs(), r.GetTimeMs(),
 		authAt, lapse, lapseMs, subject)
+	if err != nil {
+		return err
+	}
+	// SEC-15 (plan 68 §4.3): whether the IdP sent auth_time (after the gate; NULL before it: unknown).
+	if on, err := sessionLimit(ctx, a); err != nil || !on {
+		return err
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE idp_proofs SET auth_time_ms = ? WHERE user_id = ?`, r.GetAuthAtMs(),
+		r.GetUserId())
 	return err
 }
 
