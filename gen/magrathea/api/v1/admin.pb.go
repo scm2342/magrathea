@@ -7648,8 +7648,8 @@ type ServerNode struct {
 	// The state of the guard of the signer (S-08, release 0.24): empty when it can issue, else the reason of its
 	// refusals.
 	SignerState string `protobuf:"bytes,19,opt,name=signer_state,json=signerState,proto3" json:"signer_state,omitempty"`
-	// How the signer of the node keeps the wrapping key of its keys (plan 57 step i): credential, file, none, or empty
-	// (not reported).
+	// How the node keeps the wrapping keys of its keys (plan 57 step i; ADR-0100: the weaker one of the signer and the
+	// server process): credential, host, file, none, or empty (not reported).
 	KeyProtection string `protobuf:"bytes,20,opt,name=key_protection,json=keyProtection,proto3" json:"key_protection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

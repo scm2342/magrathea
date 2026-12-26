@@ -182,7 +182,7 @@
 
               magrathea server init -dir $srv -network home -owner alice -node-name n1 -endpoint 10.0.2.2 \
                 -cidr4 10.87.0.0/16 -no-offline-root -nebula-socket $TMPDIR/neb.sock > init.log 2>&1 || { cat init.log; exit 1; }
-              magrathea server run -dir $srv -metrics-listen "" -dns=false > server.log 2>&1 &
+              magrathea server run -dir $srv -metrics-listen "" -dns=false -allow-plain-keys > server.log 2>&1 &
               for i in $(seq 120); do [ -e $srv/nebula/current/nebula.yml ] && break; sleep 0.5; done
               yq '.tun.disabled = true' $srv/nebula/current/nebula.yml > lighthouse.yml
               magrathea nebula -config lighthouse.yml -resolved=false > lighthouse.log 2>&1 &

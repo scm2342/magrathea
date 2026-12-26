@@ -26,7 +26,8 @@ func TestServerServicePlan(t *testing.T) {
 	}
 	if got := strings.Join(p.serverArgs("127.0.0.1:9464"), " "); got != "server run -dir /var/db/magrathea-server "+
 		"-metrics-listen 127.0.0.1:9464 -signer-socket /var/run/magrathea-signer/signer.sock -backup-spool "+
-		"/var/db/magrathea-backup" {
+		"/var/db/magrathea-backup -wrapping-key /var/db/magrathea-server-keys/server-key -nebula-wrapping-key "+
+		"/var/db/magrathea-server-keys/nebula-key" {
 		t.Errorf("server: %s", got)
 	}
 	args, env := p.nebulaArgs("off", true)
@@ -42,8 +43,9 @@ func TestServerServicePlan(t *testing.T) {
 	base := t.TempDir()
 	q := serverPaths{signerDir: filepath.Join(base, "signer"), serverDir: filepath.Join(base, "server"),
 		backupDir: filepath.Join(base, "backup"), signerRun: filepath.Join(base, "run-signer"),
-		serverRun: filepath.Join(base, "run-server")}
-	for _, d := range []string{q.signerDir, q.serverDir, q.signerRun, filepath.Join(q.serverDir, "nebula", "current")} {
+		serverRun: filepath.Join(base, "run-server"), serverKeysDir: filepath.Join(base, "server-keys")}
+	for _, d := range []string{q.signerDir, q.serverDir, q.signerRun, filepath.Join(q.serverDir, "nebula", "current"),
+		q.serverKeysDir} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -109,5 +111,36 @@ func TestServerServicePlan(t *testing.T) {
 	}
 	if err := ensureWrappingKey(q, uid, gid); err == nil {
 		t.Error("accepted a key of 5 bytes")
+	}
+
+	// ADR-0100: the two wrapping keys of the server process: made once (32 bytes, 0600), kept; refused when the server
+	// process has encrypted key files without them.
+	server, nebula := q.serverWrappingKeys()
+	if err := ensureServerWrappingKeys(q, uid, gid); err != nil {
+		t.Fatal(err)
+	}
+	sk, err1 := os.ReadFile(server)
+	nk, err2 := os.ReadFile(nebula)
+	fi, _ = os.Stat(server)
+	if err1 != nil || err2 != nil || len(sk) != 32 || len(nk) != 32 || string(sk) == string(nk) ||
+		(testplatform.UnixModes() && fi.Mode().Perm() != 0o600) {
+		t.Fatalf("the wrapping keys of the server: %v %v %v", fi.Mode(), err1, err2)
+	}
+	if err := ensureServerWrappingKeys(q, uid, gid); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.ReadFile(server); string(again) != string(sk) {
+		t.Error("a second server key")
+	}
+	_ = os.Remove(nebula)
+	if err := os.MkdirAll(filepath.Join(q.serverDir, "keys"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	touch(filepath.Join(q.serverDir, "keys", "nebula.key.enc"))
+	if err := ensureServerWrappingKeys(q, uid, gid); err == nil || !strings.Contains(err.Error(), "the keys of this node are lost") {
+		t.Errorf("a new key for encrypted key files: %v", err)
+	}
+	if exists(nebula) {
+		t.Error("a key file after the refusal")
 	}
 }

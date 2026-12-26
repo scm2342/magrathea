@@ -393,7 +393,7 @@ func withoutKeyProtection(b []byte) []byte {
 	return bytes.Join(out, nil)
 }
 
-var oneshotUnits = map[bool][]string{true: {"magrathea-signer-key"}, false: {"magrathea-agent-join", "magrathea-agent-key",
+var oneshotUnits = map[bool][]string{true: {"magrathea-signer-key", "magrathea-server-key"}, false: {"magrathea-agent-join", "magrathea-agent-key",
 	"magrathea-hooks"}} // magrathea-hooks (plan 54): installed, not enabled
 
 // joinConfDirs are the directories of the declarative join: of install, and of install -runtime.

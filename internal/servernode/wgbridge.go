@@ -1,8 +1,9 @@
 package servernode
 
 // The WireGuard bridges of a server node (plan 58 §9, question 491): the same host part as on a device
-// (wgbridge.Step, wgbridge.Files), with the server of this node as the API. The keys are plain files in <dir>/keys
-// (0640, as the Nebula key of the node); the unit magrathea-server-wgbridge runs the bridges.
+// (wgbridge.Step, wgbridge.Files), with the server of this node as the API. The keys are files in <dir>/keys (0640),
+// encrypted with the wrapping key nebula-key as the Nebula key of the node (ADR-0100); the unit
+// magrathea-server-wgbridge loads the same credential and runs the bridges.
 
 import (
 	"context"
@@ -37,7 +38,10 @@ type nodeBridges struct {
 }
 
 func (rt *runtime) bridgeKeys() *wgbridge.Keys {
-	return &wgbridge.Keys{Dir: filepath.Join(rt.dir, "keys")}
+	if rt.files == nil {
+		return &wgbridge.Keys{Dir: filepath.Join(rt.dir, "keys")}
+	}
+	return rt.files.bridgeKeys()
 }
 
 // bridgeCert returns the certificate of the identity of a bridge: the new one of this run, else the one of the

@@ -11,6 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/keystore"
 )
 
 // serverService runs `magrathea service -server` (plan 57 §4.2): the root supervisor of a server node on OpenBSD and
@@ -52,6 +54,7 @@ func serverService(x cmdIO, metrics, firewall string, forwardOther bool) int {
 		{p.backupDir, serverUser.Uid, serverUser.Gid, 0o750},
 		{p.signerRun, signerUser.Uid, signerUser.Gid, 0o750},
 		{p.serverRun, 0, serverUser.Gid, 0o750},
+		{p.serverKeysDir, serverUser.Uid, serverUser.Gid, 0o700}, // ADR-0100: not in the data directory
 	} {
 		if err := serviceDir(d.path, d.uid, d.gid, d.mode); err != nil {
 			return fail(err)
@@ -66,6 +69,10 @@ func serverService(x cmdIO, metrics, firewall string, forwardOther bool) int {
 	if err := ensureWrappingKey(p, int(signerUser.Uid), int(signerUser.Gid)); err != nil {
 		return fail(err)
 	}
+	if err := ensureServerWrappingKeys(p, int(serverUser.Uid), int(serverUser.Gid)); err != nil {
+		return fail(err)
+	}
+	_, nebulaKey := p.serverWrappingKeys()
 	env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", serviceParentEnv()}
 	nebulaArgs, nebulaEnv := p.nebulaArgs(firewall, forwardOther)
 	nebulaCred := &syscall.Credential{Uid: 0, Gid: serverUser.Gid}
@@ -86,7 +93,10 @@ func serverService(x cmdIO, metrics, firewall string, forwardOther bool) int {
 		final: 78} // RestartPreventExitStatus=78 of the unit: an error that a restart does not repair
 	nebula := &serviceChild{name: "nebula", self: self, args: nebulaArgs, cred: nebulaCred, dir: p.serverDir,
 		env: append(append(env, "HOME="+p.serverDir), nebulaEnv...), restart: 2 * time.Second, out: out, log: log,
-		want: p.nebulaWanted}
+		want: p.nebulaWanted,
+		// ADR-0100: the wrapping key nebula-key through a pipe (as the credential of the unit of Linux): magrathea
+		// nebula decrypts nebula.key.enc with it.
+		keys: func() ([]byte, error) { return os.ReadFile(nebulaKey) }}
 	children := []*serviceChild{signer, server, nebula}
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
@@ -135,8 +145,9 @@ type serviceChild struct {
 	out        *os.File
 	log        *slog.Logger
 	want       func() bool
-	before     func() error // runs before each start (as root)
-	final      int          // 0: none
+	before     func() error           // runs before each start (as root)
+	keys       func() ([]byte, error) // the keys for the pipe of the child (keystore.PassKeys); nil: none
+	final      int                    // 0: none
 
 	cmd     *exec.Cmd
 	done    chan struct{}
@@ -188,7 +199,20 @@ func (c *serviceChild) start() error {
 	cmd.Env, cmd.Dir = c.env, c.dir
 	cmd.Stdout, cmd.Stderr = c.out, c.out
 	cmd.SysProcAttr = serviceAttr(c.cred, 0)
-	if err := cmd.Start(); err != nil {
+	if c.keys != nil {
+		k, err := c.keys()
+		if err != nil {
+			return fmt.Errorf("the keys of the child: %w", err)
+		}
+		if err := keystore.PassKeys(cmd, k); err != nil {
+			return err
+		}
+	}
+	err := cmd.Start()
+	for _, f := range cmd.ExtraFiles {
+		f.Close() // the child has its copy of the read end of the pipe
+	}
+	if err != nil {
 		return err
 	}
 	c.cmd, c.done = cmd, make(chan struct{})

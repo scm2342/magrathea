@@ -33,10 +33,11 @@ func TestNodeKeyProtection(t *testing.T) {
 		return r.Msg
 	}
 	for _, c := range []struct{ protection, warning string }{
-		{"file", "keeps the wrapping key of its keys in a file"},
-		{"none", "keeps its keys in plain files"},
+		// Plan 69 §3.6: the texts name the keys of the node (the signer and the server process), not only the signer.
+		{"file", "the keys of n1 have their wrapping keys in files"},
+		{"none", "the keys of n1 are plain files"},
 		{"credential", ""},
-		{"host", "seals the wrapping key of its keys only with the host key"}, // S-366
+		{"host", "the wrapping keys of the keys of n1 are sealed only with the host key"}, // S-366
 	} {
 		e.srv.cfg.KeyProtection = func(context.Context) (string, error) { return c.protection, nil }
 		if err := e.srv.ReportVersion(ctx, nil); err != nil {

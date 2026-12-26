@@ -3840,7 +3840,7 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
 Three reports from the inbox of the owner, after the tag v0.55.0 (`43444abe`). The agent checked each one against
 the code. The release of each one is open (the owner decides; refer to the questions of plan 06 after the discussion).
 
-- [ ] S-571 (medium, P-C; confirmed from the code, not reproduced on a node; partly known: plan 62 §PQ-02 records the
+- [x] S-571 (medium, P-C; confirmed from the code, not reproduced on a node; partly known: plan 62 §PQ-02 records the
   plain files, plan 63 encrypts them only with the post-quantum change): the credential key of a credential node is a
   plain PEM file (`keys/credential.key`, `internal/servernode/servernode.go:243`) next to the state whose secrets it
   opens (the TOTP seeds, the password hashes, the data of the recovery codes, the client secrets and refresh tokens of
@@ -3859,6 +3859,11 @@ the code. The release of each one is open (the owner decides; refer to the quest
   keep the plain key. Tests: after the first start `keys/` has no plain credential key (fails first); the migration
   and an interruption in it; a share and a rotation write no plain file; a copy without the credential opens no
   record; a VM test with a software TPM and one without.
+  Done (release 0.56, plan 69 part A, ADR-0100): `internal/servernode/keyfiles.go` (the encrypted files, the
+  migration with the test decryption, the stop without a wrapping key), the unit `magrathea-server-key`, the BSD
+  folder `/var/db/magrathea-server-keys/`, the report of the weaker value; the docs (`server-nodes.md`,
+  `runbooks.md`, `installation.md`); the VM tests `server-keys` and `upgrade-v0_55_0`. A command that renews the keys
+  in old copies is IDEA-0068.
 - [x] S-572 (low, P-DOC): `doc/admin/server-nodes.md`, "Relays", says "a Nebula relay for two devices behind NAT": a
   reader understood two devices behind one other device, and "two" as a limit of the relay. Fix: each of the two
   devices is behind its own NAT, the relay forwards the traffic of one pair, and one relay serves many pairs; a link to

@@ -277,7 +277,7 @@ but the package has no function for a listener that it did not make (`Accept` an
 | Step | Content |
 |------|---------|
 | a | F: the rotation after the push of v0.55.0 (`VERSION` 0.56.0, the Helm charts, the upgrade test from v0.55.0; the schemas are done: 75873dfb). |
-| b | A: the docs (§3.7), then the code, the units, the module, the BSD files, the tests (§3.8). |
+| b | A: the docs (§3.7), then the code, the units, the module, the BSD files, the tests (§3.8). Done (2026-12-26): the changes of the code in §9 (the second table); `bsdLevelBServer` passed on OpenBSD and FreeBSD (the rest of `check-bsd` in step e). |
 | c | E (§6), then C (§5) and B (§4). E and C done (2026-12-26); B done (16d2dd32). |
 | d | D: the rule and the two checks, then group 1, group 2, group 3 (one commit for each page or two). Done: 23 diagrams on 15 pages; the check `doc-diagrams` and `TestMermaidRules`; not tested: the drawn diagrams on the hosts (plan 14). |
 | d2 | G (§7a). Done: `serviceid.FileListener`, its unit tests, the part of the VM test `device-services` (a Go backend on a socket of systemd; the probe through a relay as `magrathea-services`), the docs. |
@@ -313,3 +313,15 @@ agent checked A1 to A4 and E1 against the code.
 | D4 (low to medium) the drafts B, C, D | The corrections (§7). |
 | D5 (low) the line length, the place of the diagram | The rule (§7). |
 | B1 (low) the NAT is an example, not a condition | §4. |
+
+The implementation of part A (step b) changed these points (the conservative option each time):
+
+| Point | Decision in the code |
+|-------|----------------------|
+| The reboot of the upgrade test | The test VM boots the system of v0.55.0, so a reboot gives the old system. The test stops all units, removes their folders in `/run` and starts them again (a cold start) in place of the reboot. The VM test `server-keys` has a real reboot. |
+| `Requires=` | The units `magrathea-server-nebula` and `magrathea-server-wgbridge` also have `Requires=magrathea-server-key` (not only `After=`), as `magrathea-server`. |
+| No wrapping key outside systemd | `server run` stops without wrapping keys also outside systemd (not only under systemd), except with `-allow-plain-keys`. The manual starts of the tests (`netns-matrix`, Android, Darwin level B) use the flag. |
+| The removal of a plain `nebula.key` | After the new generation, the node removes the plain Nebula and bridge keys when the reload of Nebula did not fail (`nebulactl.ErrCommand`) or when Nebula does not run. It does not wait for the supervisor of the bridges: their next start reads the new configuration. |
+| `-make-wrapping-keys` | A flag of `magrathea server` (`magrathea server -dir <dir> -make-wrapping-keys`), as `magrathea signer -make-wrapping-key`. |
+| The BSD folder | The supervisor makes `/var/db/magrathea-server-keys/` and the two files at its start (as the key of the signer), not `install`. `install -purge` removes it. |
+| Step b, the rotation | No command rotates the credential key directly: a new credential key comes only with `admin node credentials <node> off` or the removal of a credential node (two or more credential nodes). `admin node rotate-keys` makes only a new node key and vote key in the signer: no new `nebula.key`, no new share key. The docs say it; a command is IDEA-0068. |

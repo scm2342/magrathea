@@ -85,7 +85,7 @@ in
 
     def stop_node():
         n1.succeed("systemctl stop magrathea-server.path magrathea-server-nebula.path magrathea-signer.path "
-                   "magrathea-server magrathea-server-nebula magrathea-signer magrathea-signer-key")
+                   "magrathea-server magrathea-server-nebula magrathea-signer magrathea-signer-key magrathea-server-key")
 
     n1_ip = ip_of(n1)
     used_codes = []
@@ -178,6 +178,13 @@ in
             n1.wait_for_open_port(4242)
             n1.wait_until_succeeds("! test -e /var/lib/magrathea-server/recover-restore.pb", timeout=60)
             n1.succeed("test -s /var/lib/magrathea-signer/wrapping-key.cred")
+            # ADR-0100: the new host makes the wrapping keys of the server process; the restore wrote plain key
+            # files, and the first start encrypts them.
+            n1.succeed("test -s /var/lib/magrathea-server/server-key.cred")
+            n1.wait_until_succeeds("test -s /var/lib/magrathea-server/keys/nebula.key.enc "
+                                   "&& ! test -e /var/lib/magrathea-server/keys/nebula.key", timeout=120)
+            show("n1 keys after the restore", n1.succeed("ls -la /var/lib/magrathea-server/keys"))
+            n1.fail("ls /var/lib/magrathea-server/keys | grep -E '^(credential|credential-share|nebula)\\.key$'")
 
         with subtest("the devices find the new node and renew with its CA"):
             for m in (web, laptop):

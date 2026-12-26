@@ -1,9 +1,9 @@
 [Unit]
 Description=Magrathea server node
-After=network-online.target magrathea-signer.service
+After=network-online.target magrathea-signer.service magrathea-server-key.service
 Wants=network-online.target
-# The keys are in the signer process (ADR-0049).
-Requires=magrathea-signer.service
+# The keys are in the signer process (ADR-0049); the wrapping keys of the key files of the server process (ADR-0100).
+Requires=magrathea-signer.service magrathea-server-key.service
 # ADR-0063: an old voter (the marker of the stale voter) does not start until `magrathea server rejoin`.
 ConditionPathExists=!/var/lib/magrathea-server/stale-voter
 
@@ -12,6 +12,9 @@ ExecStart=/usr/local/bin/magrathea server run -dir /var/lib/magrathea-server -me
 User=magrathea
 Group=magrathea
 UMask=0027
+# ADR-0100: the credential key and the share key (server-key); the Nebula key and the keys of the bridges (nebula-key).
+LoadCredentialEncrypted=server-key:/var/lib/magrathea-server/server-key.cred
+LoadCredentialEncrypted=nebula-key:/var/lib/magrathea-server/server-nebula-key.cred
 NoNewPrivileges=yes
 # The sandbox (F29 of the security review, ADR-0045); nix/module.nix has the same settings.
 ProtectSystem=strict

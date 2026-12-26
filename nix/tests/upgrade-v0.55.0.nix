@@ -121,7 +121,7 @@ in
     def diagnose():
         for m in (n1, laptop, web):
             for unit in ("magrathea-agent", "magrathea-nebula", "magrathea-server", "magrathea-signer",
-                         "magrathea-server-nebula"):
+                         "magrathea-server-nebula", "magrathea-server-key"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 40")
                 show(f"{m.name} {unit}", out)
         _, out = k3s.execute(KUBE + "k3s kubectl get pods,svc,statefulsets,configmaps -A -o wide; " + KUBE +
@@ -310,6 +310,34 @@ in
             laptop.succeed(as_alice("magrathea admin -yes device groups web upgraded"))
             new_generation(web, before)
             show("web status (old agent, new node)", web.succeed("magrathea status"))
+
+        with subtest("ADR-0100: the node of v0.55.0 encrypts its key files; its Nebula starts again with them"):
+            D = "/var/lib/magrathea-server"
+            n1.wait_until_succeeds(f"test -s {D}/keys/nebula.key.enc && ! test -e {D}/keys/nebula.key", timeout=180)
+            show("n1 keys", n1.succeed(f"ls -la {D} {D}/keys"))
+            n1.fail(f"ls {D}/keys | grep -E '^(credential|credential-share|nebula)\\.key$|\\.tmp-'")
+            n1.succeed(f"test -s {D}/keys/credential.key.enc && test -s {D}/keys/credential-share.key.enc")
+            n1.fail(f"grep -rlE 'PRIVATE KEY|CREDENTIAL KEY|CREDENTIAL SHARE KEY' {D}")
+            key = n1.succeed(f"grep -E '^ +key:' {D}/nebula/current/nebula.yml").strip()
+            assert key == f"key: {D}/keys/nebula.key.enc", key
+            n1.succeed("journalctl -u magrathea-server --no-pager | grep -q 'key files encrypted with the wrapping keys'")
+            # The Nebula of the node starts again with the encrypted key; a handshake of the laptop with the lighthouse.
+            n1.succeed("systemctl restart magrathea-server-nebula")
+            n1.wait_for_unit("magrathea-server-nebula.service")
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=180)
+            # In place of a reboot (a reboot of the test VM boots the system of v0.55.0 again: the specialisation is
+            # not its boot entry): all units of the node stop, /run goes, and the path units start them again.
+            n1.succeed("systemctl stop magrathea-server.path magrathea-server-nebula.path magrathea-signer.path "
+                       "magrathea-server-wgbridge.path magrathea-server magrathea-server-nebula magrathea-signer "
+                       "magrathea-server-wgbridge magrathea-server-key magrathea-signer-key")
+            n1.succeed("rm -rf /run/magrathea-server /run/magrathea-signer")
+            n1.succeed("systemctl start magrathea-server-nebula.path magrathea-signer.path magrathea-server.path "
+                       "magrathea-server-wgbridge.path")
+            n1.wait_for_unit("magrathea-server-nebula.service")
+            n1.wait_for_unit("magrathea-server.service")
+            n1.wait_for_open_port(4242)
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=180)
+            laptop.wait_until_succeeds(f"ping -c 1 -W 2 {web_ip}", timeout=180)
 
         with subtest("the devices switch: the new agent continues with the state of v0.55.0"):
             switch(web, ["magrathea-nebula", "magrathea-agent"])

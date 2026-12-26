@@ -276,6 +276,12 @@ in
                                        timeout=120)
             server.wait_for_unit("magrathea-server-wgbridge.service")
             server.wait_until_succeeds("ss -uln | grep -q ':51821 '", timeout=120)
+            # ADR-0100: the keys of the bridge of the node are encrypted with nebula-key (the bridge unit loads it).
+            keys = server.succeed("ls /var/lib/magrathea-server/keys")
+            show("n1 keys", keys)
+            assert re.search(r"^wgb_\S+\.wireguard\.key\.enc$", keys, re.M), keys
+            assert re.search(r"^wgb_\S+\.nebula\.key\.enc$", keys, re.M), keys
+            assert not re.search(r"\.key$", keys, re.M), keys
             tablet.succeed("umask 077; wg genkey > /tmp/private2")
             public = tablet.succeed("wg pubkey < /tmp/private2").strip()
             login(step_up=True)

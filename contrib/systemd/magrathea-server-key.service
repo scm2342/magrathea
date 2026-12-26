@@ -1,0 +1,19 @@
+[Unit]
+Description=Make the wrapping keys of the Magrathea server process (once; ADR-0100)
+ConditionPathExists=|!/var/lib/magrathea-server/server-key.cred
+ConditionPathExists=|!/var/lib/magrathea-server/server-nebula-key.cred
+ConditionPathExists=|!/var/lib/magrathea-server/key-protection
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Two credentials, sealed with the TPM when the host has one, else with the host key of systemd: server-key (the
+# credential key and the share key) and server-nebula-key.cred with the name nebula-key (the Nebula key and the keys
+# of the bridges). The seal goes into key-protection (tpm or host). It refuses a new key while encrypted key files are
+# there. Root writes each file as a new file into the directory of the user magrathea.
+ExecStart=/usr/local/bin/magrathea server -dir /var/lib/magrathea-server -make-wrapping-keys
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes

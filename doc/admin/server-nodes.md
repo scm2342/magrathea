@@ -307,33 +307,95 @@ This page gives the commands and the protections of Linux. On OpenBSD and FreeBS
 sandbox and access to the network, and the wrapping key is a file: refer to
 [A server node on OpenBSD or FreeBSD](../installation.md#a-server-node-on-openbsd-or-freebsd) and its procedures.
 
-Each node reports how its signer keeps the wrapping key: `credential` (a systemd credential sealed with the TPM and
-the host key), `host` (a systemd credential sealed only with the host key: the host has no TPM, for example a virtual
-server), `file` (a file of the signer user, on OpenBSD and FreeBSD) or `none` (plain key files: a node without the
-signer process). The unit `magrathea-signer-key` writes the seal into `/var/lib/magrathea-signer/key-protection`
-when it makes the credential, and for an older credential at its next start. When all server nodes have the feature
-`check/key-protection`, `admin node list` (and the web GUI and MCP, the field `key_protection`) shows a warning for
-each node with `host`, `file` or `none`: root and a copy of the disk have the keys. Encrypt the disk of such a node.
-The value is the report of the node itself: information, not a control.
+Each node reports how it keeps the wrapping keys of its keys: the weaker value of the signer and of the server
+process (below). The values, from strong to weak: `credential` (a systemd credential sealed with the TPM and the host
+key), `host` (a systemd credential sealed only with the host key: the host has no TPM, for example a virtual
+server), `file` (files of the users of the node, on OpenBSD and FreeBSD) or `none` (plain key files: a node without
+the signer process, or a server process with `-allow-plain-keys`). The units `magrathea-signer-key` and
+`magrathea-server-key` write the seal into `key-protection` next to their credentials (`/var/lib/magrathea-signer/`
+and `/var/lib/magrathea-server/`) when they make them. When the values of the signer and of the server process
+differ, the server process logs both at its start ("key protection of the node"). When all server nodes have the
+feature `check/key-protection`, `admin node list` (and the web GUI and MCP, the field `key_protection`) shows a
+warning for each node with `host`, `file` or `none`: root and a copy of the disk have the keys. Encrypt the disk of
+such a node. The value is the report of the node itself: information, not a control.
 
 At its start, when it has no keys yet, the signer moves the key files of the node into itself
 (`/var/lib/magrathea-server/keys/`: from `server init`, `server join` or an older installation). Key files that
 appear there later stay, and the signer logs a warning: the server process does not write them, so check the node.
 Do not back up the signer; replace a lost node ([recovery](#recovery)).
 
-The state of a node is not encrypted at rest: `/var/lib/magrathea-server` has the replicated state (the users, the
-devices, the policy, the audit log) in plain SQLite files. The secrets in it (the TOTP seeds and the password hashes of
-the users, the data of the recovery codes, the client secrets and refresh tokens of the IdPs, the webhook secret, the
-secrets of the backup targets) are sealed to the credential key. But the keys of the server process are plain files
-in `/var/lib/magrathea-server/keys/` on the same disk: `credential.key` (the credential key, on a credential node),
-`credential-share.key` (it opens the credential key from the share of the node), `nebula.key` and the keys of the
-WireGuard bridges of the node. Only the keys of the signer are encrypted. Thus a copy of `/var/lib/magrathea-server`
-of one credential node (a disk, a snapshot of a virtual machine, a file backup of the host) opens these secrets. Use
-disk encryption on each server node, and do not put `/var/lib/magrathea-server` into a file backup: use
-`magrathea admin backup` (its backups do not contain the credential key). The
-nonces of signed requests (the replay protection) are only in memory: after a restart of the node, a captured request
-can be sent again within its time window of some minutes. The requests that change the state have a time and a seal
-that the state machine checks again.
+The server process has its own keys in `/var/lib/magrathea-server/keys/`. Two wrapping keys in systemd credentials
+encrypt them (AES-256-GCM, the file name in the authenticated data). The diagram shows which process gets which
+wrapping key, and which files each wrapping key opens:
+
+```mermaid
+flowchart LR
+    U["magrathea-server-key (root, once)"] -->|makes| SK["server-key"]
+    U -->|makes| NK["nebula-key"]
+    SK -->|only to| S["magrathea-server"]
+    NK --> S
+    NK --> N["the Nebula and the bridges of the node"]
+    SK -->|opens| CF["credential.key.enc, credential-share.key.enc"]
+    NK -->|opens| NF["nebula.key.enc, the bridge keys"]
+```
+
+The files:
+
+| File | Key | Wrapping key | Readers |
+|------|-----|--------------|---------|
+| `credential.key.enc` (0600) | the credential key (only on a credential node) | `server-key` | the server process |
+| `credential-share.key.enc` (0600) | the key that opens the credential key from the share of the node | `server-key` | the server process |
+| `nebula.key.enc` (0640) | the Nebula key of the node | `nebula-key` | the server process, the Nebula of the node |
+| `<bridge>.nebula.key.enc`, `<bridge>.wireguard.key.enc` (0640) | the keys of the [WireGuard bridges](wireguard.md) of the node | `nebula-key` | the bridges of the node |
+
+The unit `magrathea-server-key` (root, once) makes the credentials `/var/lib/magrathea-server/server-key.cred` and
+`/var/lib/magrathea-server/server-nebula-key.cred` with `magrathea server -make-wrapping-keys`: sealed with the TPM
+and the host key when the host has a TPM, else with the host key only. The units `magrathea-server`,
+`magrathea-server-nebula` and `magrathea-server-wgbridge` load `server-nebula-key.cred` under the name `nebula-key`;
+only `magrathea-server` loads `server-key`. Thus the Nebula process can not open the credential key, and the signer
+can not open the keys of the server process. `magrathea nebula` and the bridges decrypt their key in memory.
+
+`magrathea server init`, `server join` and `server recover -from-backup` run before the unit, without the
+credentials: they write plain key files. At each start, before it uses a key, the server process encrypts each plain
+key file: it writes `<name>.enc`, reads it back and compares the key, and then removes the plain file. For the Nebula
+key it first writes a new configuration of the Nebula of the node with `nebula.key.enc` and waits until Nebula loads
+it. When both files are there and have the same key, the encrypted file is used. When they have different keys, the
+node does not start and names both files ([Runbooks](runbooks.md#two-key-files-with-different-keys)).
+
+The server process does not start without its wrapping keys: a unit without the credentials stops with "no wrapping
+keys". `magrathea server run -allow-plain-keys` starts with plain key files (a lab, an emergency): the node logs a
+warning at each start and reports `none`. An encrypted key file without its wrapping key, or one that the wrapping
+key does not open, always stops the start: the node never makes a new key in its place. `magrathea server
+-make-wrapping-keys` refuses to make a new credential while encrypted key files are there, because a new key can not
+open them. The loss of the TPM or of a credential file is the loss of the node: refer to
+[Runbooks](runbooks.md#the-wrapping-keys-of-a-server-node-are-lost).
+
+The limits:
+
+- Without a TPM, the host key of systemd is a file on the same disk (`/var/lib/systemd/credential.secret`): a copy of
+  the full disk still opens the keys. Use disk encryption on each credential node without a TPM.
+- The seal has no condition on the boot state: a stolen server with its TPM opens the keys when it starts.
+- Root on the running node can read the keys.
+- On OpenBSD and FreeBSD the wrapping keys are files of the server user in `/var/db/magrathea-server-keys/` (0700),
+  not in the data directory. Do not put this folder into a backup of the host.
+- Between `server init`, `server join` or `server recover -from-backup` and the first start of the unit, the key
+  files are plain.
+- `owner.mgjoin` (the one-time invitation of the owner) stays a plain file. Delete it after the owner joined.
+- Old copies keep the old keys: a disk, a snapshot or a file backup of a node from before the encryption opens the
+  secrets of today, because the keys stay the same. Refer to
+  [the upgrade of a node from 0.55 or older](#the-upgrade-of-a-node-from-055-or-older-the-encrypted-key-files).
+
+The other data of the node are not encrypted at rest: `/var/lib/magrathea-server` has the replicated state (the users,
+the devices, the policy, the audit log) in plain SQLite files. The secrets in it (the TOTP seeds and the password
+hashes of the users, the data of the recovery codes, the client secrets and refresh tokens of the IdPs, the webhook
+secret, the secrets of the backup targets) are sealed to the credential key. Without the wrapping keys (the TPM or
+the host), a copy of `/var/lib/magrathea-server` does not open them. Do not use a file backup of
+`/var/lib/magrathea-server` to recover a node: it is of no use without the credentials of the same host. Use
+`magrathea admin backup` (its backups do not contain the credential key).
+
+The nonces of signed requests (the replay protection) are only in memory: after a restart of the node, a captured
+request can be sent again within its time window of some minutes. The requests that change the state have a time and
+a seal that the state machine checks again.
 
 Rotate the keys of a node after a suspected compromise, or when `node list` warns that they are older than 2 years
 (risk high):
@@ -598,6 +660,26 @@ nodes do not have yet. All frontends then show `the server nodes are older than 
 nodes first (<call>)`, not the raw error `unimplemented: 404 Not Found`. On the page Advanced of the web GUI, only the
 sections of the missing calls (the identity providers, the edge) show this note; the other sections load. The page
 Devices hides the access requests.
+
+### The upgrade of a node from 0.55 or older: the encrypted key files
+
+From 0.56, the server process encrypts its key files ([The keys of a node](#the-keys-of-a-node)). The update
+installs the unit `magrathea-server-key` (the packages, `magrathea install -server`, the NixOS module). On a node that
+you installed by hand, run `sudo magrathea install -server` again after the update: a unit without the credentials
+does not start ("no wrapping keys").
+
+At the first start, the node encrypts `credential.key`, `credential-share.key`, `nebula.key` and the keys of its
+bridges, and removes the plain files. There is no way back: a binary of 0.55 or older finds no `nebula.key` on the
+node and stops. Do not set a server node back to an older release.
+
+The keys stay the same keys. When the disks, the snapshots or the file backups of your server nodes were not
+encrypted, an old copy still opens the secrets of the state. After all credential nodes run 0.56, make a new
+credential key: with two or more credential nodes, take the setting from one credential node and give it back
+(`magrathea admin node credentials n2 off`, then `on`; each change is a critical change set). The network then
+makes a new credential key and seals the secrets of the state to it: the key of an old copy does not open them. With one
+credential node, add a second credential node first. `magrathea admin node rotate-keys` makes a new node key and a
+new vote key in the signer; it does not make a new Nebula key or a new share key of the node. To replace these keys
+too, replace the node: add a new node, then remove the old one.
 
 ### Device features
 

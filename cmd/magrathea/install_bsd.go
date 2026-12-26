@@ -346,11 +346,11 @@ func uninstallServer(x cmdIO, binDir string, purge bool) error {
 	}
 	p := bsdServerPaths
 	if !purge {
-		fmt.Fprintf(x.stdout, "the state stays in %s, %s and %s (magrathea uninstall -server -purge removes it)\n",
-			p.signerDir, p.serverDir, p.backupDir)
+		fmt.Fprintf(x.stdout, "the state stays in %s, %s, %s and %s (magrathea uninstall -server -purge removes it)\n",
+			p.signerDir, p.serverDir, p.serverKeysDir, p.backupDir)
 		return nil
 	}
-	for _, d := range []string{p.signerDir, p.serverDir, p.backupDir, p.signerRun, p.serverRun} {
+	for _, d := range []string{p.signerDir, p.serverDir, p.backupDir, p.signerRun, p.serverRun, p.serverKeysDir} {
 		if err := os.RemoveAll(d); err != nil {
 			return err
 		}

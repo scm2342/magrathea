@@ -29,7 +29,9 @@ import (
 // serverCommand is `magrathea server` and its commands.
 func serverCommand() *command {
 	return &command{name: "server",
-		usage: "usage: magrathea server init|prepare-join|join|revoke-local|recover|rejoin|run [flags]",
+		usage: "usage: magrathea server init|prepare-join|join|revoke-local|recover|rejoin|run [flags]\n" +
+			"       magrathea server [-dir <dir>] -make-wrapping-keys   (root; the unit magrathea-server-key)",
+		setup: nodeOnly(serverNodeUnsupported, "server", serverKeysSetup),
 		subs: []*command{
 			leaf("init", nodeOnly(serverNodeUnsupported, "server init", serverInit)),
 			leaf("prepare-join", nodeOnly(serverNodeUnsupported, "server prepare-join", serverPrepareJoin)),
@@ -39,6 +41,27 @@ func serverCommand() *command {
 			leaf("rejoin", nodeOnly(serverNodeUnsupported, "server rejoin", serverRejoin)),
 			{name: "run", setup: nodeOnly(serverNodeUnsupported, "server run", serverRun), values: logValues},
 		}}
+}
+
+// serverKeysSetup is the function of `magrathea server` itself: -make-wrapping-keys (ADR-0100); else the subcommand.
+func serverKeysSetup(fs *flag.FlagSet, x cmdIO) func() int {
+	dir := fs.String("dir", defaultServerDir, "data `dir`ectory of the node (with -make-wrapping-keys)")
+	makeKeys := fs.Bool("make-wrapping-keys", false, "make the credentials of the wrapping keys of the server process "+
+		"(dir/server-key.cred, dir/server-nebula-key.cred, with systemd-creds: the TPM when the host has one) and "+
+		"dir/key-protection, when there are none, then end (as root)")
+	return func() int {
+		if !*makeKeys {
+			return next
+		}
+		if fs.NArg() != 0 {
+			return usageCode
+		}
+		if err := makeServerKeys(*dir); err != nil {
+			fmt.Fprintf(x.stderr, "magrathea server: %v\n", err)
+			return exitCode(err)
+		}
+		return 0
+	}
 }
 
 func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
@@ -193,11 +216,26 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 	oidcPublic := fs.Bool("oidc-public-only", false, "connect to an IdP only at a public address: not to the loopback, "+
 		"private, link-local or shared addresses, and not through a proxy")
 	spool := fs.String("backup-spool", "", "the spool `dir`ectory of the automatic backups (a spool target; empty: none)")
+	wrapFile := fs.String("wrapping-key", "", "`file` with the wrapping key of the credential key and the share key (32 "+
+		"bytes); default: $CREDENTIALS_DIRECTORY/server-key (systemd)")
+	nebulaWrapFile := fs.String("nebula-wrapping-key", "", "`file` with the wrapping key of the Nebula key and the keys "+
+		"of the bridges (32 bytes); default: $CREDENTIALS_DIRECTORY/nebula-key (systemd)")
+	allowPlain := fs.Bool("allow-plain-keys", false, "start without wrapping keys: the key files stay plain (a lab, "+
+		"an emergency); the node reports the protection none. Encrypted key files always need their wrapping keys")
 	return func() int {
 		log, err := logFlags.logger(stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea server run: %v\n", err)
 			return 2
+		}
+		wrap, err := serverWrapKeys(*dir, *wrapFile, *nebulaWrapFile, *allowPlain)
+		if err != nil {
+			log.Error("server not started", "error", err)
+			return 1
+		}
+		if wrap == nil {
+			log.Warn("-allow-plain-keys: the key files of the server process stay plain files; root and a copy of the " +
+				"disk have the credential key and the Nebula key of the node")
 		}
 		token, err := readToken(*tokenFile)
 		if err != nil {
@@ -208,7 +246,8 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 		defer stop()
 		server.Version = Version
 		o := servernode.RunOptions{Logger: log, MetricsListen: *metrics, AuditSyslog: *auditSyslog, SignerSocket: *signerSocket,
-			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort, OidcPublicOnly: *oidcPublic, BackupSpool: *spool}
+			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort, OidcPublicOnly: *oidcPublic, BackupSpool: *spool,
+			WrapKeys: wrap}
 		if err := testCAOptions(&o); err != nil {
 			log.Error("test options", "error", err)
 			return 2

@@ -411,3 +411,19 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 
 // replace renames oldpath over newpath (replacefile: on Windows again while a reader has newpath open).
 func replace(oldpath, newpath string) error { return replacefile.Replace(oldpath, newpath) }
+
+// SyncDir makes the entries of the directory dir durable (a removal or a rename; nothing on Windows).
+func SyncDir(dir string) error { return syncDir(dir) }
+
+// KeyPath returns pki.key of a Nebula configuration (YAML; empty: none or not YAML).
+func KeyPath(nebulaYAML []byte) string {
+	var cfg struct {
+		PKI struct {
+			Key string `yaml:"key"`
+		} `yaml:"pki"`
+	}
+	if yaml.Unmarshal(nebulaYAML, &cfg) != nil {
+		return ""
+	}
+	return cfg.PKI.Key
+}

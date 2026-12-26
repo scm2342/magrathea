@@ -84,6 +84,8 @@ let
   # The signer of a server node (ADR-0049): its data directory and its socket.
   signerDir = "/var/lib/magrathea-signer";
   signerSocket = "/run/magrathea-signer/signer.sock";
+  # ADR-0100: the credential of the wrapping key nebula-key of the server process (the name nebula-key in the file).
+  serverNebulaKey = "${cfg.server.dataDir}/server-nebula-key.cred";
 
   # Nebula of a generation directory: started by a path unit when the first generation exists.
   nebulaUnit = description: base: socketDir: {
@@ -828,14 +830,46 @@ in
           };
         };
         systemd.paths.magrathea-signer = pathUnit "${cfg.server.dataDir}/node.json" "magrathea-signer.service";
-        systemd.services.magrathea-server-nebula =
-          nebulaUnit "Magrathea server node Nebula (lighthouse)" "${cfg.server.dataDir}/nebula"
-            "magrathea-server";
+        # ADR-0100: the two wrapping keys of the server process, once (contrib/systemd/magrathea-server-key.service):
+        # server-key (the credential key and the share key) and server-nebula-key.cred with the name nebula-key (the
+        # Nebula key and the keys of the bridges; the units of the server, of its Nebula and of its bridges load it).
+        systemd.services.magrathea-server-key = {
+          stopIfChanged = false; # question 436 (refer to nebulaUnit)
+          description = "Make the wrapping keys of the Magrathea server process (once; ADR-0100)";
+          environment = helpers;
+          unitConfig.ConditionPathExists = [
+            "|!${cfg.server.dataDir}/server-key.cred"
+            "|!${cfg.server.dataDir}/server-nebula-key.cred"
+            "|!${cfg.server.dataDir}/key-protection"
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${bin} server -dir ${cfg.server.dataDir} -make-wrapping-keys";
+            ProtectSystem = "full";
+            ProtectHome = true;
+            PrivateTmp = true;
+            PrivateNetwork = true;
+            NoNewPrivileges = true;
+          };
+        };
+        systemd.services.magrathea-server-nebula = lib.recursiveUpdate
+          (nebulaUnit "Magrathea server node Nebula (lighthouse)" "${cfg.server.dataDir}/nebula"
+            "magrathea-server")
+          {
+            requires = [ "magrathea-server-key.service" ];
+            after = [ "magrathea-server-key.service" ];
+            serviceConfig.LoadCredentialEncrypted = [ "nebula-key:${serverNebulaKey}" ];
+          };
         systemd.paths.magrathea-server-nebula = pathUnit "${cfg.server.dataDir}/nebula/current/nebula.yml" "magrathea-server-nebula.service";
-        # Plan 58 §9: the WireGuard bridges of the server node (plain key files, as the Nebula key of the node).
-        systemd.services.magrathea-server-wgbridge = wgbridgeUnit
+        # Plan 58 §9: the WireGuard bridges of the server node (the keys encrypted with nebula-key, ADR-0100).
+        systemd.services.magrathea-server-wgbridge = lib.recursiveUpdate (wgbridgeUnit
           "Magrathea WireGuard bridges of this server node (each in its own network namespace)"
-          "-server -dir ${cfg.server.dataDir} -nebula-runtime-dir /run/magrathea-server" "magrathea-server-wgbridge";
+          "-server -dir ${cfg.server.dataDir} -nebula-runtime-dir /run/magrathea-server" "magrathea-server-wgbridge") {
+            requires = [ "magrathea-server-key.service" ];
+            after = [ "magrathea-server-key.service" ];
+            serviceConfig.LoadCredentialEncrypted = [ "nebula-key:${serverNebulaKey}" ];
+          };
         systemd.paths.magrathea-server-wgbridge = {
           wantedBy = [ "multi-user.target" ];
           pathConfig = {
@@ -867,11 +901,19 @@ in
               ++ lib.optional (cfg.server.backupSpool != null) cfg.server.backupSpool;
               # The path unit does not start it again while the marker exists.
               unitConfig.ConditionPathExists = "!${cfg.server.dataDir}/stale-voter";
-              # The keys are in the signer process (ADR-0049).
-              requires = [ "magrathea-signer.service" ];
+              # The keys are in the signer process (ADR-0049); the wrapping keys of the server process (ADR-0100).
+              requires = [
+                "magrathea-signer.service"
+                "magrathea-server-key.service"
+              ];
               after = [
                 "network-online.target"
                 "magrathea-signer.service"
+                "magrathea-server-key.service"
+              ];
+              serviceConfig.LoadCredentialEncrypted = [
+                "server-key:${cfg.server.dataDir}/server-key.cred"
+                "nebula-key:${serverNebulaKey}"
               ];
             };
         # dhcpcd does not manage the Nebula interface of the node (as for the agent; plan 26).

@@ -94,3 +94,6 @@ decided the fix for release 0.56; questions 611 to 613 and the design review of 
 
 IDEA-0007 (a seal with a condition on the boot state) would close the limit of a stolen server with its TPM; it is not
 a condition of this ADR.
+
+IDEA-0068 (a command that renews the credential key and the key files of a server node) would make the plain keys
+in old copies useless without the removal of a credential node; it is not a condition of this ADR.

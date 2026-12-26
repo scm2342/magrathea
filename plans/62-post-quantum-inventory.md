@@ -100,8 +100,9 @@ The table has the items in the order of their weight. "Owner" tells who can make
 - Limits: the sealed data has no version and no algorithm byte. The keys are `*[32]byte` in the code, 32 bytes in
   the schema (`internal/store/schema_state.go:341`, `:344`) and in the protos. All frontends seal to the key, also
   the Android core. A change needs a feature gate and a new seal of all records.
-- The key files `keys/credential.key` and `keys/credential-share.key` are plain PEM files with mode 0600, not in
-  the encrypted key store of the signer (`internal/servernode/servernode.go:1082-1100`).
+- The key files `keys/credential.key` and `keys/credential-share.key` are encrypted at rest (release 0.56, ADR-0100,
+  S-571): AES-256-GCM with the wrapping key `server-key` of the server process (`internal/servernode/keyfiles.go`).
+  This is a classical symmetric layer; the sealed box of the records stays as described above.
 
 ### PQ-03 WireGuard bridge
 

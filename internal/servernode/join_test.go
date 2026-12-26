@@ -15,7 +15,11 @@ func TestPrepareJoinIsNoCredentialNode(t *testing.T) {
 			NebulaSocket: filepath.Join(dir, "neb.sock")}}); err != nil {
 		t.Fatal(err)
 	}
-	pub, priv, err := readCredentialKey(dir)
+	files, err := newKeyFiles(filepath.Join(dir, "keys"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, priv, err := readKey(files, credentialKeyFile, "MAGRATHEA CREDENTIAL KEY")
 	if err != nil || pub != nil || priv != nil {
 		t.Fatalf("a prepared node has a credential key: %v %v", pub != nil, err)
 	}

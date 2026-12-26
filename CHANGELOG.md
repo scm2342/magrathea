@@ -10,6 +10,20 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - `pkg/serviceid`: `FileListener` gives the check of `Listen` to a unix socket listener of the caller, for example a
   socket of a systemd socket unit. Thus a Go backend that does not run as root can check the identity on a host that
   root joined. A compatible addition to the API version 0.
+- **Changed files (server nodes; ADR-0100, S-571):** the server process encrypts its key files with two wrapping keys
+  in systemd credentials: `credential.key`, `credential-share.key`, `nebula.key` and the keys of the WireGuard
+  bridges of the node are now `keys/<name>.enc` in `/var/lib/magrathea-server`. The new unit `magrathea-server-key`
+  (`magrathea server -make-wrapping-keys`, root, once) makes `server-key.cred` and `server-nebula-key.cred` (sealed
+  with the TPM when the host has one); the units `magrathea-server`, `magrathea-server-nebula` and
+  `magrathea-server-wgbridge` load them. The first start encrypts the plain files of an older node and of `server
+  init`, `server join` and `server recover -from-backup`. On OpenBSD and FreeBSD the wrapping keys are files in
+  `/var/db/magrathea-server-keys/`. The node reports the weaker protection of the signer and of the server process,
+  and the warnings of `admin node list` name the keys of the node. **No downgrade:** a binary of 0.55 or older can not
+  read the encrypted files and stops. A server node does not start without its wrapping keys; `magrathea server run
+  -allow-plain-keys` starts with plain files (a lab, an emergency). A node that you installed by hand: run `sudo
+  magrathea install -server` again after the update. When the disks or the backups of your server nodes were not
+  encrypted, make a new credential key after the update
+  ([Server nodes](doc/admin/server-nodes.md#the-upgrade-of-a-node-from-055-or-older-the-encrypted-key-files)).
 - `magrathea up` limits `nebula.log` to 5 MB and keeps one old file `nebula.log.1.gz`; after a failed start of
   Nebula, it shows the new lines of the log (S-573).
 - The agent: the normal end of a long-poll does not try the next address of the server nodes, and the log of an error
