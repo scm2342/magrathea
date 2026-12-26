@@ -342,9 +342,15 @@
               # Release 0.42: a setting with a fixed set of values is a drop-down (connection.user_disconnect: allow,
               # deny), not a text field.
               tap "Client settings"
-              for i in $(seq 8); do
+              # The swipe is from 3/4 to 1/4 of the height of the screen (wm size): a fixed position can be outside
+              # the screen, and then the list does not move.
+              size=$(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)
+              set -- $size
+              sw=$1 sh=$2
+              echo "the screen: $sw x $sh"
+              for i in $(seq 12); do
                 has 'content-desc="Choose the value of connection.user_disconnect"' && break
-                adb shell input swipe 540 1600 540 700
+                adb shell input swipe $(( sw / 2 )) $(( sh * 3 / 4 )) $(( sw / 2 )) $(( sh / 4 )) 300
                 sleep 1
               done
               tap "Choose the value of connection.user_disconnect"
@@ -373,11 +379,7 @@
               # The ports of 127.0.0.1 in the state LISTEN (/proc/net/tcp: 0100007F, state 0A).
               ports() { adb shell cat /proc/net/tcp | awk '$2 ~ /^0100007F:/ && $4 == "0A" { split($2, a, ":"); print strtonum("0x" a[2]) }' | sort -n; }
               ports > before.txt
-              # Two swipes from 3/4 to 1/4 of the height of the screen (the size of the emulator: wm size).
-              size=$(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)
-              set -- $size
-              sw=$1 sh=$2
-              echo "the screen: $sw x $sh"
+              # Two swipes from 3/4 to 1/4 of the height of the screen (sw and sh: the size of the emulator).
               scroll() {
                 for k in 1 2; do adb shell input swipe $(( sw / 2 )) $(( sh * 3 / 4 )) $(( sw / 2 )) $(( sh / 4 )) 300; done
                 sleep 1
