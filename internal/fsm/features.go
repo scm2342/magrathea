@@ -85,7 +85,8 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureBackupKey, featureK8sDevice, featureDocK8s, featureKeyProtection, featureExitPublicRanges,
 	featureDocWireGuard, featureK8sNames, featureLoginNames, featureDNSWildcard, featureDocServices,
 	featureAttachments, featureFixes052, FeatureServiceIdentity, featureAdminSession,
-	featureGrantRequired, featureReporting, FeatureCountWaiting, FeatureK8sIdentity, featureSessionLimit}
+	featureGrantRequired, featureReporting, FeatureCountWaiting, FeatureK8sIdentity, featureSessionLimit,
+	featureEndSession}
 
 // FeatureCountWaiting (release 0.54, plan 67 B7, question 586) is the gate of the read call CountWaiting of the
 // server: a node answers it only when all nodes have it, so that each node gives the same answer.
@@ -94,6 +95,8 @@ const FeatureCountWaiting = "api/count-waiting"
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
 	featureUserDisconnect = "setting/user-disconnect"
+	// featureEndSession: the key connection.end_session of the settings (plan 68 §4.6, ADR-0099, CON-03).
+	featureEndSession = "setting/end-session"
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
 	featurePolicyNode = "policy/node"
 	// featureHostNames: devices and server nodes share the names (plan 26).

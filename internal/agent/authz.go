@@ -79,6 +79,9 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/StopAllServices": actionUse,
 	"/magrathea.local.v1.LocalAgentService/SetServiceAllow": actionService,
 	"/magrathea.local.v1.LocalAgentService/RemoveService":   actionService,
+	// Plan 68 §4.6: a renewal at once after a login; the handler clears the mark of connection.end_session only for
+	// the user who joined the host, root, the user of the agent and the socket group.
+	"/magrathea.local.v1.LocalAgentService/RenewNow": actionUse,
 }
 
 // callErrors writes the refusals of authorizeCalls in the protocol of the request (Connect, gRPC or gRPC-Web).

@@ -6,13 +6,138 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/settings"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
-// RenewNow renews at once after a login on this device (plan 68 §4.6).
-func (l *localService) RenewNow(ctx context.Context, _ *connect.Request[localv1.RenewNowRequest]) (*connect.Response[localv1.RenewNowResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not yet"))
+// refusalRetry: after a refusal by the limits the agent asks again at most once in this time (plan 68 §4.6, SEC-08),
+// and at once after a login on the device (RenewNow).
+const refusalRetry = 10 * time.Minute
+
+// accessMarkFile is the mark "network access ended by a disconnect" in the state directory (connection.end_session).
+const accessMarkFile = "access-ended"
+
+// refusedReason is the machine-readable reason of a refusal by the limits (plan 68 §4.5): the first word of the text
+// of the server node. "": not a refusal by the limits.
+func refusedReason(msg string) string {
+	for _, r := range []struct{ prefix, reason string }{{"idle: ", "idle"}, {"confirmation due: ", "confirmation-due"},
+		{"access-ending: ", "access-ending"}, {"access-ended: ", "access-ended"}} {
+		if strings.HasPrefix(msg, r.prefix) {
+			return r.reason
+		}
+	}
+	return ""
 }
+
+// retryLater reports whether the last refusal by the limits is younger than refusalRetry: the agent does not ask
+// again yet.
+func (a *Agent) retryLater(now time.Time) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.state.RenewalRefused != "" && a.state.RefusedMs > 0 &&
+		now.Before(time.UnixMilli(a.state.RefusedMs).Add(refusalRetry))
+}
+
+// shortLimit reports whether this is a user device with a confirmation limit of 24 hours or shorter (question 598),
+// from the last renewal.
+func (a *Agent) shortLimit() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	l := time.Duration(a.state.ConfirmLimitMs) * time.Millisecond
+	return a.state.UserDevice && l > 0 && l <= statemodel.ShortLimit
+}
+
+// endSession is the effective value of connection.end_session (with the locks of the device grant, plan 47).
+func (a *Agent) endSession() bool {
+	return settings.String(a.effective(a.currentBundle(), a.loadOverrides())["connection.end_session"].Value) == "on"
+}
+
+type accessMark struct {
+	SinceMs int64  `json:"since_ms"`
+	By      string `json:"by"`
+}
+
+// accessEnded returns the time of the mark (0: none).
+func (a *Agent) accessEnded() int64 {
+	b, err := os.ReadFile(a.path(accessMarkFile))
+	if err != nil {
+		return 0
+	}
+	var m accessMark
+	if json.Unmarshal(b, &m) != nil || m.SinceMs == 0 {
+		return 1 // a damaged mark is a mark
+	}
+	return m.SinceMs
+}
+
+// endAccessAtDisconnect writes the mark at an explicit disconnect of the user, with connection.end_session and a
+// short limit, and removes the operational certificate from the current generation: at the next connect Nebula has
+// the bootstrap certificate (it reaches the server nodes and the login), and the agent asks for no operational
+// certificate until a login on this device (RenewNow).
+func (a *Agent) endAccessAtDisconnect(by string) {
+	if !a.shortLimit() || !a.endSession() {
+		return
+	}
+	b, _ := json.Marshal(accessMark{SinceMs: a.opt.Now().UnixMilli(), By: by})
+	if err := generation.WriteFileAtomic(a.path(accessMarkFile), b, 0o640); err != nil {
+		a.log.Warn("the mark of connection.end_session", "error", err)
+		return
+	}
+	a.log.Info("the network access ended at the disconnect (connection.end_session): a login on this device starts it")
+	cur := a.currentCerts()
+	if bnd := a.currentBundle(); bnd != nil && len(cur.operational) > 0 {
+		if _, err := a.writeGeneration(bnd, certs{bootstrap: cur.bootstrap}); err != nil {
+			a.log.Warn("the generation without the operational certificate", "error", err)
+		}
+	}
+}
+
+// clearAccessMark removes the mark; true when there was one.
+func (a *Agent) clearAccessMark() (bool, error) {
+	err := os.Remove(a.path(accessMarkFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// RenewNow lets the loop renew at once, also after a refusal and for a certificate that is not due (plan 68 §4.6): a
+// login on this device started or kept the network access. The app of Android calls it directly.
+func (a *Agent) RenewNow() {
+	a.renewForce.Store(true)
+	a.renewWoken.Store(true)
+	if f := a.stepCancel.Load(); f != nil {
+		(*f)()
+	}
+	a.wake()
+}
+
+// RenewNow is RenewNow for the frontends of the socket. It also clears the mark of connection.end_session (the
+// same right as the switch, without polkit: the mark is not a control).
+func (l *localService) RenewNow(ctx context.Context, _ *connect.Request[localv1.RenewNowRequest]) (*connect.Response[localv1.RenewNowResponse], error) {
+	p, err := peer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &localv1.RenewNowResponse{}
+	if c, ok := ctx.Value(callerKey{}).(caller); ok && l.a.joiner(c) {
+		if out.MarkCleared, err = l.a.clearAccessMark(); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+	}
+	l.a.log.Info("renewal at once after a login (RenewNow)", "caller", p, "mark_cleared", out.MarkCleared)
+	l.a.RenewNow()
+	return connect.NewResponse(out), nil
+}
+
+// ClearAccessMark is the part of RenewNow for the app of Android (no socket): it clears the mark.
+func (a *Agent) ClearAccessMark() (bool, error) { return a.clearAccessMark() }

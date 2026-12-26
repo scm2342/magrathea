@@ -87,6 +87,14 @@ type State struct {
 	RenewalRefused string `json:"renewal_refused,omitempty"`
 	ConfirmDueMs   int64  `json:"confirm_due_ms,omitempty"`
 	UserDevice     bool   `json:"user_device,omitempty"`
+	// Plan 68 §4.5, §4.6 (ADR-0099): the confirmation limit and its layer and the owner from the last renewal; the
+	// machine-readable reason of RenewalRefused and the time of the last refusal (the agent asks again at most each
+	// refusalRetry).
+	ConfirmLimitMs int64  `json:"confirm_limit_ms,omitempty"`
+	ConfirmLayer   string `json:"confirm_layer,omitempty"`
+	OwnerLogin     string `json:"owner_login,omitempty"`
+	RefusedReason  string `json:"refused_reason,omitempty"`
+	RefusedMs      int64  `json:"refused_ms,omitempty"`
 	// Debug is the debug session that this agent signed last (release 0.17), and the permanent MCP consent.
 	Debug DebugState `json:"debug,omitzero"`
 	// Carrier and Locked are the device grants that this device accepted (release 0.40, plan 47 §6.2, §6.3).
@@ -200,6 +208,11 @@ type Agent struct {
 	probe      func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
 	// renewFn is the renewal of Step (tests: a refusal, S-26); nil: renew.
 	renewFn func(context.Context, *client) error
+	// renewRPC is the call Renew of renew (tests: a fake node); nil: the call to a server node.
+	renewRPC func(ctx context.Context, c *client, req *apiv1.RenewRequest) (*apiv1.RenewResponse, error)
+	// renewForce: RenewNow asked for a renewal at once (plan 68 §4.6); renewWoken: the loop starts the next step
+	// without the backoff.
+	renewForce, renewWoken atomic.Bool
 	// watchCalls counts the long-polls of the configuration (tests: the step after a refused renewal polls).
 	watchCalls atomic.Int64
 	stub       *zone.Stub // the stub resolver of the overlay zone (plans/21)

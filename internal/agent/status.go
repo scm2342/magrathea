@@ -39,6 +39,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 		out.DisconnectedMs, out.DisconnectedBy = st.SinceMs, st.By
 	}
 	out.DisconnectPermitted = a.opt.Switcher != nil && a.disconnectPermitted()
+	out.AccessEndedMs, out.EndSession = a.accessEnded(), a.endSession() // plan 68 §4.6
 	out.ServicesOffered, out.ServicesPublished = a.serviceCounts(a.opt.Now()) // plan 61 §8
 	out.RouteOverlaps = localOverlaps(a.hostNetwork())                        // questions 534, 535
 	// Release 0.35 (plan 47 §4.3): the documents of the bundle.
@@ -86,6 +87,8 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	a.mu.RLock()
 	out.UpdateRefused = a.state.UpdateRefused
 	out.RenewalRefused, out.ConfirmDueMs, out.UserDevice = a.state.RenewalRefused, a.state.ConfirmDueMs, a.state.UserDevice
+	out.ConfirmLimitMs, out.ConfirmLayer, out.OwnerLogin = a.state.ConfirmLimitMs, a.state.ConfirmLayer, a.state.OwnerLogin
+	out.RefusedReason, out.RefusedMs = a.state.RefusedReason, a.state.RefusedMs
 	out.ConfigFailed = a.state.FailedConfigHash != "" // release 0.29
 	a.mu.RUnlock()
 	host, _ := os.ReadFile(a.path("current", "host.crt"))
@@ -281,18 +284,30 @@ func (a *Agent) noteIdle(err error) {
 	msg := ""
 	switch {
 	case err == nil:
-	case connect.CodeOf(err) == connect.CodeFailedPrecondition &&
-		(strings.Contains(err.Error(), "idle: ") || strings.Contains(err.Error(), "confirmation due: ")):
+	case connect.CodeOf(err) == connect.CodeFailedPrecondition:
 		msg = err.Error()
 		if ce := new(connect.Error); errors.As(err, &ce) {
 			msg = ce.Message()
+		}
+		if refusedReason(msg) == "" { // plan 68 §4.5: also access-ending and access-ended
+			return
 		}
 	default:
 		return
 	}
 	a.mu.Lock()
 	changed := a.state.RenewalRefused != msg
-	a.state.RenewalRefused = msg
+	a.state.RenewalRefused, a.state.RefusedReason = msg, refusedReason(msg)
+	// Plan 68 §4.6: the time of the last refusal (the agent asks again after refusalRetry).
+	if msg != "" {
+		now := time.Now
+		if a.opt.Now != nil {
+			now = a.opt.Now
+		}
+		a.state.RefusedMs, changed = now().UnixMilli(), true
+	} else {
+		a.state.RefusedMs = 0
+	}
 	a.mu.Unlock()
 	if !changed {
 		return

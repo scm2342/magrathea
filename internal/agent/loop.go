@@ -114,6 +114,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 		}
 		a.m.steps.WithLabelValues(result(err)).Inc()
+		if a.renewWoken.Swap(false) {
+			continue // RenewNow (plan 68 §4.6): the next step at once, without the backoff
+		}
 		if err != nil {
 			a.log.Warn("agent step", "error", err, "retry_in", backoff)
 			// Exponential backoff with a random delay (plans/08 G4).
@@ -166,7 +169,9 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	// S-26 (SR-2026-12-02): a refusal of the nodes (idle, a confirmation due, an update necessary) does not stop the
 	// rest of the step: the configuration, the manifests and the blocklist still change. The step returns the refusal.
 	refused := renew(ctx, c)
-	if refused != nil && connect.CodeOf(refused) != connect.CodeFailedPrecondition {
+	// Plan 68 §4.6: a rate-limited renewal (ResourceExhausted) does not skip the configuration step either.
+	if code := connect.CodeOf(refused); refused != nil && code != connect.CodeFailedPrecondition &&
+		code != connect.CodeResourceExhausted {
 		return refused
 	}
 	// The WireGuard bridges of this host (plan 58 §9): a failure stops only the bridge.
@@ -463,42 +468,61 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 			a.unsafeTry, opDue, unsafeChanged = now, true, true
 		}
 	}
+	// Plan 68 §4.6: RenewNow after a login renews at once; after a refusal by the limits the agent asks at most each
+	// refusalRetry; the mark of connection.end_session stops the operational certificate until a login.
+	force := a.renewForce.Swap(false)
+	marked := a.accessEnded() > 0
+	switch {
+	case marked:
+		opDue = false
+	case force:
+		opDue = true
+	case a.retryLater(now):
+		opDue, bootDue = false, false
+		a.fallbackToBootstrap(cur, now, errors.New("the server nodes refused the renewal"))
+	}
 	if !opDue && !bootDue {
 		return nil
 	}
 	var resp *connect.Response[apiv1.RenewResponse]
-	err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
-		var err error
-		resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true, Bootstrap: bootDue,
-			Features: devfeature.Report()}))
-		if connect.CodeOf(err) == connect.CodePermissionDenied && bootDue {
-			// Not active (pending, quarantined): only the bootstrap certificate.
-			resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true, Features: devfeature.Report()}))
+	call := func(ctx context.Context, req *apiv1.RenewRequest) (*connect.Response[apiv1.RenewResponse], error) {
+		if a.renewRPC != nil {
+			r, err := a.renewRPC(ctx, c, req)
+			if err != nil {
+				return nil, err
+			}
+			return connect.NewResponse(r), nil
 		}
-		return err
-	})
+		var r *connect.Response[apiv1.RenewResponse]
+		err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
+			var err error
+			r, err = s.Renew(ctx, connect.NewRequest(req))
+			return err
+		})
+		return r, err
+	}
+	resp, err := call(ctx, &apiv1.RenewRequest{Operational: !marked, Bootstrap: bootDue, Features: devfeature.Report()})
+	if connect.CodeOf(err) == connect.CodePermissionDenied && bootDue && !marked {
+		// Not active (pending, quarantined): only the bootstrap certificate.
+		resp, err = call(ctx, &apiv1.RenewRequest{Bootstrap: true, Features: devfeature.Report()})
+	}
 	a.noteUpdate(err)
 	if connect.CodeOf(err) == connect.CodePermissionDenied && !bootDue {
 		return nil // not active; nothing to renew yet
 	}
 	a.m.renewals.WithLabelValues(result(err)).Inc()
 	if err != nil {
-		if len(cur.operational) > 0 && !usable(cur.operational, now, bootstrapMargin) {
-			if host, _ := a.gens.Read("host.crt"); !bytes.Equal(host, cur.bootstrap) {
-				a.log.Warn("renewal failed and the operational certificate expires: bootstrap certificate installed", "error", err)
-				a.m.fallbacks.Inc()
-				if b := a.currentBundle(); b != nil {
-					if _, werr := a.writeGeneration(b, cur); werr != nil {
-						return werr
-					}
-				}
-			}
+		if werr := a.fallbackToBootstrap(cur, now, err); werr != nil {
+			return werr
 		}
 		return err
 	}
 	a.checkClock(resp.Msg.GetServerTimeMs())
 	a.mu.Lock() // release 0.28: the confirmation limit for the warning of the status (saved with the state below)
 	a.state.ConfirmDueMs, a.state.UserDevice = resp.Msg.GetConfirmDueMs(), resp.Msg.GetUserDevice()
+	// Plan 68 §4.10: the limit, its layer and the owner (a node before release 0.55 sends none).
+	a.state.ConfirmLimitMs, a.state.ConfirmLayer = resp.Msg.GetConfirmLimitMs(), resp.Msg.GetConfirmLayer()
+	a.state.OwnerLogin = resp.Msg.GetOwnerLogin()
 	a.mu.Unlock()
 	next := cur
 	if b := resp.Msg.GetCerts().GetBootstrapCert(); len(b) > 0 {
@@ -525,6 +549,25 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 		if n := a.closeDeviceTunnels(b); n > 0 {
 			a.log.Info("tunnels to the devices closed: they handshake again with the new networks of the certificate",
 				"tunnels", n)
+		}
+	}
+	return nil
+}
+
+// fallbackToBootstrap installs the bootstrap certificate when the renewal failed (err) and the operational certificate
+// expires (spike two-certs).
+func (a *Agent) fallbackToBootstrap(cur certs, now time.Time, err error) error {
+	if len(cur.operational) == 0 || usable(cur.operational, now, bootstrapMargin) {
+		return nil
+	}
+	if host, _ := a.gens.Read("host.crt"); bytes.Equal(host, cur.bootstrap) {
+		return nil
+	}
+	a.log.Warn("renewal failed and the operational certificate expires: bootstrap certificate installed", "error", err)
+	a.m.fallbacks.Inc()
+	if b := a.currentBundle(); b != nil {
+		if _, werr := a.writeGeneration(b, cur); werr != nil {
+			return werr
 		}
 	}
 	return nil

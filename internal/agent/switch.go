@@ -191,6 +191,7 @@ func (a *Agent) disconnectNebula(ctx context.Context, by string) error {
 		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("agent: Nebula did not stop: %w", err))
 	}
 	a.log.Info("disconnected by the user: Nebula stopped, the agent does not contact the server nodes", "by", by)
+	a.endAccessAtDisconnect(by) // plan 68 §4.6: connection.end_session
 	// The last report, with the state (best effort: an unreachable node does not stop the disconnect).
 	rctx, rcancel := context.WithTimeout(ctx, 10*time.Second)
 	defer rcancel()

@@ -166,6 +166,12 @@ func mtu(raw string) (string, error) {
 
 // Catalogue is the settings of release 0.8 (plans/24, question 105), sorted by key.
 var Catalogue = []Def{
+	// Plan 68 §4.6 (ADR-0099, question 595): with a confirmation limit of 24 hours or shorter, an explicit disconnect of
+	// the user ends the network access on this device until a login on it. Not a control (a modified client keeps its
+	// certificate); the admin can lock it.
+	{Key: "connection.end_session", Default: `"off"`, Rule: Simple, Choices: []string{"on", "off"},
+		Since: "setting/end-session", Doc: "End the network access at a disconnect (on, off). Only with a confirmation " +
+			"limit of 24 hours or shorter. Not a control: a modified client keeps its certificate."},
 	// Release 0.33 (ADR-0066, ADR-0070): the user may disconnect the device (Nebula off, the agent silent); deny keeps
 	// it always on. With exit.mode required or the kill switch on, the default is deny (the agent decides it, P-09).
 	{Key: "connection.user_disconnect", Default: `"allow"`, Rule: Simple, Choices: []string{"allow", "deny"},

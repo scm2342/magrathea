@@ -1,0 +1,196 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/pki"
+	"google.golang.org/protobuf/proto"
+)
+
+// accessAgent is an agent with a bundle (the settings), a bootstrap certificate of 90 days and an operational
+// certificate of 8 hours that started at t0 − 7 hours (due), and a fake node.
+type accessAgent struct {
+	a     *Agent
+	sw    *fakeSwitcher
+	now   time.Time
+	calls []*apiv1.RenewRequest
+	reply func(req *apiv1.RenewRequest) (*apiv1.RenewResponse, error)
+	ca    *pki.CA
+}
+
+func newAccessAgent(t *testing.T, settings ...*apiv1.Setting) *accessAgent {
+	t.Helper()
+	x := &accessAgent{now: time.Unix(1_800_000_000, 0), sw: &fakeSwitcher{}}
+	dir := t.TempDir()
+	x.a = New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, DeadMan: -1,
+		Switcher: x.sw, Now: func() time.Time { return x.now }})
+	x.a.state = &State{DeviceID: "dev_1", DeviceName: "laptop", UserDevice: true,
+		ConfirmLimitMs: (8 * time.Hour).Milliseconds(), ConfirmDueMs: x.now.Add(time.Hour).UnixMilli()}
+	x.a.nebula = downNebula{}
+	x.a.lastReportFn = func(context.Context) {}
+	ca, err := pki.NewCA("ca", 365*24*time.Hour, x.now.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.ca = ca
+	raw, _ := proto.Marshal(&apiv1.ConfigBundle{NebulaConfig: []byte("lighthouse:\n  interval: 60\n"), Settings: settings})
+	if _, err := x.a.gens.Write(map[string][]byte{"bundle.pb": raw,
+		"bootstrap.crt": x.issue(t, x.now.Add(-time.Hour), 90*24*time.Hour),
+		"operational.crt": x.issue(t, x.now.Add(-7*time.Hour), 8*time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	x.a.renewRPC = func(_ context.Context, _ *client, req *apiv1.RenewRequest) (*apiv1.RenewResponse, error) {
+		x.calls = append(x.calls, req)
+		if x.reply == nil {
+			return nil, connect.NewError(connect.CodeUnavailable, errors.New("no reply"))
+		}
+		return x.reply(req)
+	}
+	return x
+}
+
+func (x *accessAgent) issue(t *testing.T, from time.Time, life time.Duration) []byte {
+	t.Helper()
+	pub, _, _ := pki.NewNebulaKey()
+	c, err := x.ca.Issue(pki.HostCertRequest{Name: "laptop", Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.5/16")},
+		PublicKey: pub, Lifetime: life}, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := c.MarshalPEM()
+	return p
+}
+
+// refuse is the answer of a node after the end of the network access.
+func refuse(*apiv1.RenewRequest) (*apiv1.RenewResponse, error) {
+	return nil, connect.NewError(connect.CodeFailedPrecondition,
+		errors.New("confirmation due: no confirmation for 8 hours; the owner must log in on this device"))
+}
+
+// TestAccessRefusalRetry (plan 68 §4.6, SEC-08, USE-06): after a refusal by the limits the agent keeps the reason and
+// its time and asks again at most each 10 minutes; RenewNow (after a login) asks at once, also for a certificate that
+// is not due; a renewal clears the refusal and keeps the limit, its layer and the owner.
+func TestAccessRefusalRetry(t *testing.T) {
+	x := newAccessAgent(t)
+	x.reply = refuse
+	ctx := context.Background()
+	if err := x.a.renew(ctx, nil); connect.CodeOf(err) != connect.CodeFailedPrecondition || len(x.calls) != 1 {
+		t.Fatalf("the first renewal: %v, %d calls", err, len(x.calls))
+	}
+	st := x.a.Status()
+	if st.GetRefusedReason() != "confirmation-due" || st.GetRefusedMs() != x.now.UnixMilli() ||
+		st.GetRenewalRefused() == "" || st.GetConfirmLimitMs() != (8*time.Hour).Milliseconds() {
+		t.Fatalf("the status after the refusal: %v", st)
+	}
+	x.now = x.now.Add(5 * time.Minute)
+	if err := x.a.renew(ctx, nil); err != nil || len(x.calls) != 1 {
+		t.Fatalf("5 minutes after the refusal: %v, %d calls", err, len(x.calls))
+	}
+	x.now = x.now.Add(6 * time.Minute)
+	if _ = x.a.renew(ctx, nil); len(x.calls) != 2 {
+		t.Fatalf("11 minutes after the refusal: %d calls", len(x.calls))
+	}
+	// A login: RenewNow asks at once.
+	x.now = x.now.Add(time.Minute)
+	op := x.issue(t, x.now, 8*time.Hour)
+	x.reply = func(*apiv1.RenewRequest) (*apiv1.RenewResponse, error) {
+		return &apiv1.RenewResponse{Certs: &apiv1.CertBundle{OperationalCert: op}, State: apiv1.DeviceState_DEVICE_STATE_ACTIVE,
+			ConfirmDueMs: x.now.Add(8 * time.Hour).UnixMilli(), UserDevice: true, ConfirmLimitMs: (8 * time.Hour).Milliseconds(),
+			ConfirmLayer: "group:contractors", OwnerLogin: "alice"}, nil
+	}
+	if _, err := (&localService{x.a}).RenewNow(self(), connect.NewRequest(&localv1.RenewNowRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if !x.a.renewWoken.Load() {
+		t.Error("RenewNow did not wake the loop")
+	}
+	if err := x.a.renew(ctx, nil); err != nil || len(x.calls) != 3 || !x.calls[2].GetOperational() {
+		t.Fatalf("after RenewNow: %v, %d calls", err, len(x.calls))
+	}
+	st = x.a.Status()
+	if st.GetRenewalRefused() != "" || st.GetRefusedReason() != "" || st.GetRefusedMs() != 0 ||
+		st.GetConfirmLayer() != "group:contractors" || st.GetOwnerLogin() != "alice" {
+		t.Errorf("the status after the renewal: %v", st)
+	}
+	// RenewNow renews a certificate that is not due (the new network access gives a longer one).
+	if err := x.a.renew(ctx, nil); err != nil || len(x.calls) != 3 {
+		t.Fatalf("a certificate that is not due: %v, %d calls", err, len(x.calls))
+	}
+	x.a.RenewNow()
+	if err := x.a.renew(ctx, nil); err != nil || len(x.calls) != 4 {
+		t.Fatalf("RenewNow with a certificate that is not due: %v, %d calls", err, len(x.calls))
+	}
+}
+
+// TestEndSession (plan 68 §4.6, question 595, CON-01): with connection.end_session and a short limit, a disconnect of
+// the user writes the mark and removes the operational certificate; with the mark the agent asks for no operational
+// certificate; RenewNow (a login) clears the mark. Without the setting, or with a long limit: no mark.
+func TestEndSession(t *testing.T) {
+	unixOnly(t)
+	on := &apiv1.Setting{Key: "connection.end_session", Value: `"on"`, Rule: "locked", Source: "network"}
+	ctx := context.Background()
+	for _, c := range []struct {
+		name    string
+		setting []*apiv1.Setting
+		limit   time.Duration
+		mark    bool
+	}{{"on, 8 hours", []*apiv1.Setting{on}, 8 * time.Hour, true},
+		{"off", nil, 8 * time.Hour, false},
+		{"on, 180 days", []*apiv1.Setting{on}, 180 * 24 * time.Hour, false}} {
+		x := newAccessAgent(t, c.setting...)
+		x.a.state.ConfirmLimitMs = c.limit.Milliseconds()
+		if st := x.a.Status(); st.GetEndSession() != (c.setting != nil) {
+			t.Errorf("%s: end_session in the status: %v", c.name, st.GetEndSession())
+		}
+		if err := x.a.disconnectNebula(ctx, "alice"); err != nil {
+			t.Fatal(err)
+		}
+		st := x.a.Status()
+		if (st.GetAccessEndedMs() != 0) != c.mark {
+			t.Errorf("%s: the mark %d", c.name, st.GetAccessEndedMs())
+		}
+		op, _ := x.a.gens.Read("operational.crt")
+		if (len(op) == 0) != c.mark {
+			t.Errorf("%s: the operational certificate after the disconnect: %d bytes", c.name, len(op))
+		}
+		if !c.mark {
+			continue
+		}
+		if host, _ := x.a.gens.Read("host.crt"); len(host) == 0 {
+			t.Errorf("%s: no host certificate (the bootstrap certificate)", c.name)
+		}
+		if err := x.a.connectNebula(); err != nil {
+			t.Fatal(err)
+		}
+		// The bootstrap certificate is not due, and the mark stops the operational one: no call.
+		if err := x.a.renew(ctx, nil); err != nil || len(x.calls) != 0 {
+			t.Errorf("%s: a renewal with the mark: %v, %v", c.name, err, x.calls)
+		}
+		// A bootstrap certificate that is due: only the bootstrap certificate.
+		x.now = x.now.Add(50 * 24 * time.Hour)
+		_ = x.a.renew(ctx, nil)
+		if len(x.calls) != 1 || x.calls[0].GetOperational() || !x.calls[0].GetBootstrap() {
+			t.Errorf("%s: the renewal of the bootstrap certificate with the mark: %v", c.name, x.calls)
+		}
+		r, err := (&localService{x.a}).RenewNow(self(), connect.NewRequest(&localv1.RenewNowRequest{}))
+		if err != nil || !r.Msg.GetMarkCleared() {
+			t.Fatalf("%s: RenewNow: %v %v", c.name, r, err)
+		}
+		if _, err := os.Stat(filepath.Join(x.a.opt.Dir, accessMarkFile)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: the mark after RenewNow: %v", c.name, err)
+		}
+		_ = x.a.renew(ctx, nil)
+		if len(x.calls) != 2 || !x.calls[1].GetOperational() {
+			t.Errorf("%s: the renewal after the login: %v", c.name, x.calls)
+		}
+	}
+}
