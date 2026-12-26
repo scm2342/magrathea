@@ -301,6 +301,23 @@ type runtime struct {
 	// generation with the encrypted paths (the migration).
 	files        *keyFiles
 	pendingPlain []string
+	// plainWaiting: pendingPlain is not empty (for the report of the key protection from other goroutines; S-581).
+	plainWaiting atomic.Bool
+}
+
+// setPendingPlain sets the plain key files that wait for the Nebula of the node.
+func (rt *runtime) setPendingPlain(p []string) {
+	rt.pendingPlain = p
+	rt.plainWaiting.Store(len(p) > 0)
+}
+
+// ownProtection is the key protection of the server process: none while plain key files wait for the Nebula of the
+// node (SR-2026-12-26b, S-581), else the protection of its wrapping keys.
+func (rt *runtime) ownProtection() string {
+	if rt.plainWaiting.Load() {
+		return signer.ProtectionNone
+	}
+	return rt.files.protection
 }
 
 func (rt *runtime) close() {
@@ -390,7 +407,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
-	rt.pendingPlain = pending
+	rt.setPendingPlain(pending)
 	if len(migrated) > 0 {
 		log.Info("key files encrypted with the wrapping keys", "files", strings.Join(migrated, " "))
 	}
@@ -483,7 +500,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		// S-430: the state of the bridges of this node in its metrics.
 		BridgeStatusDir: cmp.Or(rt.bridges.statusDir, wgbridge.ServerStatusDir),
 		SignerState:     signerState(rt.keys),
-		KeyProtection:   keyProtection(rt.keys, rt.files.protection),
+		KeyProtection:   keyProtection(rt.keys, rt.ownProtection),
 		Fresh:           func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
@@ -617,7 +634,7 @@ func (rt *runtime) nebulaLoaded(reloadErr error) {
 	}
 	rt.log.Info("plain key files removed: the Nebula of the node has the encrypted key", "files",
 		strings.Join(rt.pendingPlain, " "))
-	rt.pendingPlain = nil
+	rt.setPendingPlain(nil)
 }
 
 // nodeDNSFile is the dns.json of the node's own Nebula (plan 26, question 118): the zone view of the node, served by
@@ -1646,9 +1663,9 @@ func signerState(k signer.Keys) func(context.Context) (string, error) {
 }
 
 // keyProtection is how the node keeps the wrapping keys of its keys (plan 57 step i, plan 69 §3.6): the weaker one of
-// the answer of the signer process and own, the protection of the key files of the server process (ADR-0100). Keys
+// the answer of the signer process and own(), the protection of the key files of the server process (ADR-0100). Keys
 // in this process (no signer process) are plain files.
-func keyProtection(k signer.Keys, own string) func(context.Context) (string, error) {
+func keyProtection(k signer.Keys, own func() string) func(context.Context) (string, error) {
 	c, ok := k.(*signer.Client)
 	if !ok {
 		return func(context.Context) (string, error) { return signer.ProtectionNone, nil }
@@ -1659,9 +1676,9 @@ func keyProtection(k signer.Keys, own string) func(context.Context) (string, err
 			return "", err
 		}
 		if p == "" { // a signer without the report: only the server process
-			return own, nil
+			return own(), nil
 		}
-		return weakerProtection(p, own), nil
+		return weakerProtection(p, own()), nil
 	}
 }
 

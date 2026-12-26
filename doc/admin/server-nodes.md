@@ -311,7 +311,8 @@ Each node reports how it keeps the wrapping keys of its keys: the weaker value o
 process (below). The values, from strong to weak: `credential` (a systemd credential sealed with the TPM and the host
 key), `host` (a systemd credential sealed only with the host key: the host has no TPM, for example a virtual
 server), `file` (files of the users of the node, on OpenBSD and FreeBSD) or `none` (plain key files: a node without
-the signer process, or a server process with `-allow-plain-keys`). The units `magrathea-signer-key` and
+the signer process, a server process with `-allow-plain-keys`, or plain key files of the Nebula of the node that wait
+until it accepts the encrypted key). The units `magrathea-signer-key` and
 `magrathea-server-key` write the seal into `key-protection` next to their credentials (`/var/lib/magrathea-signer/`
 and `/var/lib/magrathea-server/`) when they make them. When the values of the signer and of the server process
 differ, the server process logs both at its start ("key protection of the node"). When all server nodes have the

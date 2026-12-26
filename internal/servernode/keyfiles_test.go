@@ -211,7 +211,7 @@ func TestWeakerProtection(t *testing.T) {
 // TestKeyProtectionReport (plan 69 §3.6): without the signer process, the keys are plain (none); the report of a node
 // with a signer is the weaker one (TestWeakerProtection).
 func TestKeyProtectionReport(t *testing.T) {
-	p, err := keyProtection(nil, signer.ProtectionCredential)(context.Background())
+	p, err := keyProtection(nil, func() string { return signer.ProtectionCredential })(context.Background())
 	if err != nil || p != signer.ProtectionNone {
 		t.Fatalf("%q %v", p, err)
 	}
@@ -315,5 +315,22 @@ func TestRunEncryptsKeyFiles(t *testing.T) {
 	}
 	if left, _ := PlainKeyFiles(dir); len(left) > 0 {
 		t.Errorf("plain key files after a start without the wrapping keys: %v", left)
+	}
+}
+
+// TestKeyProtectionPlainWaiting (SR-2026-12-26b, S-581): while plain key files wait for the Nebula of the node (it
+// refused the reload with the encrypted key), the server process reports none, not the protection of its wrapping keys.
+func TestKeyProtectionPlainWaiting(t *testing.T) {
+	rt := &runtime{files: &keyFiles{protection: signer.ProtectionHost}}
+	if p := rt.ownProtection(); p != signer.ProtectionHost {
+		t.Errorf("no file waits: %q", p)
+	}
+	rt.setPendingPlain([]string{"nebula.key"})
+	if p := rt.ownProtection(); p != signer.ProtectionNone {
+		t.Errorf("a plain file waits: %q", p)
+	}
+	rt.setPendingPlain(nil)
+	if p := rt.ownProtection(); p != signer.ProtectionHost {
+		t.Errorf("after the removal: %q", p)
 	}
 }

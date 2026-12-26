@@ -3950,9 +3950,11 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   Done: `credentialArgs` gives `--tpm2-pcrs=` with each seal with the TPM (the agent, the signer, the server);
   `doc/admin/server-nodes.md` names the older credentials. Test: `TestCredentialArgsNoPCR`; the VM tests `server-keys`
   and `device-keys` (the systemd of nixpkgs accepts the argument).
-- [ ] S-581 (low, P-OPS; A-03, E-04): the node reports `credential` or `host` while the plain `nebula.key` and the
+- [x] S-581 (low, P-OPS; A-03, E-04): the node reports `credential` or `host` while the plain `nebula.key` and the
   bridge keys wait because the Nebula of the node refuses the reload with the encrypted key. Fix: the report says
   `none` while plain key files wait. Test: `internal/servernode`, a refused reload.
+  Done: the server process reports `none` while plain key files wait for the Nebula of the node (`ownProtection`, an
+  atomic flag next to `pendingPlain`); `doc/admin/server-nodes.md`. Test: `TestKeyProtectionPlainWaiting`.
 - [x] S-582 (low, P-A, A2; B-02; plausible): `nodeEndedPoll` takes a local connect timeout in the last second of a
   long-poll as the end of the node, and puts the address that did not answer first for one minute. Fix:
   `connect.IsWireError`. Test: `TestNodeEndedPollLocalTimeout`.
