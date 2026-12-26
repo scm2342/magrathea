@@ -3,7 +3,7 @@
 {{/* The limits of a user, a group, a profile or a device (release 0.28, plan 35; the group layer and the hours: plan 68): empty is inherit. */}}
 {{define "idle-form"}}<form method="post" action="{{base}}/limits/{{.ID}}" class="inline"><input type="hidden" name="name" value="{{if index .Fields "name"}}{{index .Fields "name"}}{{else}}{{.Value}}{{end}}">
   <label>Idle limit (for example 60d, off; empty: inherit) <input name="idle" value="{{index .Fields "ownidle"}}" size="8"></label>
-  <label>Confirmation limit (for example 30d, or 8h; 24 hours or shorter: the users see the end of their network access) <input name="confirm" value="{{index .Fields "ownconfirm"}}" size="8"></label>
+  <label>Confirmation limit (for example 30d, or 8h; {{if or (eq .Kind "profile") (index .Checks "service")}}an admin confirms the service devices before the end{{else}}24 hours or shorter: the users see the end of their network access{{end}}) <input name="confirm" value="{{index .Fields "ownconfirm"}}" size="8"></label>
   <button type="submit">Set the limits …</button>{{with index .Fields "limits"}} <span class="dim">Effective: {{.}}</span>{{end}}
 </form>{{end}}
 

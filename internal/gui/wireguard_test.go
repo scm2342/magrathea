@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -197,5 +198,24 @@ func TestWireGuardAdmin(t *testing.T) {
 		if w := e.req("POST", bad.path, bad.form, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
 			t.Errorf("%s %v: %s", bad.path, bad.form, w.Header().Get("Location"))
 		}
+	}
+}
+
+// TestWireGuardPolishGUI (the gallery review L2, L3, L4): the states of the peers are badges as on the page Devices,
+// the page uses the time of the GUI, and the review of "Renew all my peers" names the peers.
+func TestWireGuardPolishGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.wgAccessEndMs = e.now.Add(2 * time.Hour).UnixMilli()
+	body := e.req("GET", "/wireguard", nil, nil).Body.String()
+	at := e.now.Add(2 * time.Hour).Local().Format("15:04")
+	if !strings.Contains(body, `<span class="badge b-ok">active</span> <span class="state-note">network access until `+at) {
+		t.Error("the state of the peer phone is not a badge with the time of the GUI")
+	}
+	w := e.req("POST", "/wireguard/renew-all", url.Values{}, nil)
+	if review := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String(); !strings.Contains(review,
+		"The peers: phone.") {
+		t.Error("the review of Renew all my peers does not name the peers")
 	}
 }

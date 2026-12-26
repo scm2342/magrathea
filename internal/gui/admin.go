@@ -361,7 +361,8 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 					"ownidle": limitField(d.GetOwnIdleMs()), "ownconfirm": limitField(d.GetOwnConfirmMs()),
 					"limits": "idle " + limitLayer(d.GetIdleLimitMs(), d.GetIdleLayer()) + ", confirmation " +
 						limitLayer(d.GetConfirmLimitMs(), d.GetConfirmLayer())},
-				Checks:      map[string]bool{"confirmidle": idle != "" && strings.HasPrefix(d.GetOwner(), "profile:")},
+				Checks: map[string]bool{"confirmidle": idle != "" && strings.HasPrefix(d.GetOwner(), "profile:"),
+					"service": strings.HasPrefix(d.GetOwner(), "profile:")}, // L6: the text of the limit form
 				Unconfirmed: d.GetOidcUnconfirmed()}
 			switch d.GetState() {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:

@@ -56,6 +56,25 @@ type wireguardView struct {
 type wgPeerRow struct {
 	ID, Name, Bridge, Address, Owner, State string
 	Pending, Ended                          bool
+	Word, Note, Class                       string // the state as a badge and its note (the gallery review L2)
+}
+
+// wgPeerBadge is the state of a peer as a badge: the word, the note (the rest of the text of the state) and the class.
+func wgPeerBadge(p *apiv1.WireGuardPeerInfo, text string) (word, note, class string) {
+	word = p.GetState()
+	switch word {
+	case "active":
+		class = "b-ok"
+	case "pending", "idle":
+		class = "b-warn"
+	case "access-ended":
+		word, class = "access ended", "b-err"
+		text = strings.TrimPrefix(text, "network access ended ")
+	default:
+		class = "b-dim"
+	}
+	note = strings.TrimPrefix(strings.TrimPrefix(text, p.GetState()), ",")
+	return word, strings.TrimSpace(note), class
 }
 
 type wgBridgeRow struct {
@@ -84,9 +103,11 @@ func (s *Server) wireguardData(r *http.Request, d *pageData) *wireguardView {
 			if owner == "" {
 				owner = "profile " + x.GetOwnerProfile()
 			}
-			p.Peers = append(p.Peers, wgPeerRow{ID: x.GetId(), Name: x.GetName(), Bridge: x.GetBridge(),
-				Address: dash(x.GetIp4()), Owner: owner, State: admin.WireGuardPeerState(x),
-				Pending: x.GetState() == "pending", Ended: x.GetState() == "ended"})
+			state := admin.WireGuardPeerStateAt(x, s.o.Now().Local()) // L3: the time of the GUI
+			row := wgPeerRow{ID: x.GetId(), Name: x.GetName(), Bridge: x.GetBridge(), Address: dash(x.GetIp4()),
+				Owner: owner, State: state, Pending: x.GetState() == "pending", Ended: x.GetState() == "ended"}
+			row.Word, row.Note, row.Class = wgPeerBadge(x, state)
+			p.Peers = append(p.Peers, row)
 		}
 		_, err = admin.RenewAllWireGuardPeers(v, d.Who.GetLogin())
 		p.RenewAll = err == nil
@@ -352,6 +373,7 @@ func (s *Server) wireguardPeerAction(w http.ResponseWriter, r *http.Request) {
 // wireguardRenewAll renews all own peers in one change set: one step-up (plan 68 §4.7, question 604).
 func (s *Server) wireguardRenewAll(w http.ResponseWriter, r *http.Request) {
 	var ops []*raftv1.Operation
+	var names []string
 	if err := s.do(r, func(ctx context.Context) error {
 		v, err := s.b.WireGuard(ctx)
 		if err != nil {
@@ -362,13 +384,21 @@ func (s *Server) wireguardRenewAll(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		ops, err = admin.RenewAllWireGuardPeers(v, who.GetLogin())
+		for _, op := range ops { // L4: the review names the peers
+			for _, p := range v.GetPeers() {
+				if p.GetId() == op.GetRenewWireGuardPeer().GetId() {
+					names = append(names, p.GetName())
+				}
+			}
+		}
 		return err
 	}); err != nil {
 		fail(w, r, wireguardBack, errText(err)+"; nothing changed.")
 		return
 	}
-	s.change(w, r, wireguardBack, "Renew", "Renew all my WireGuard peers", "Each peer lives to the maximum lifetime of "+
-		"the gate again, and a new network access of each peer starts. One step-up for all peers.", ops...)
+	s.change(w, r, wireguardBack, "Renew", "Renew all my WireGuard peers", "The peers: "+strings.Join(names, ", ")+
+		". Each peer lives to the maximum lifetime of the gate again, and a new network access of each peer starts. "+
+		"One step-up for all peers.", ops...)
 }
 
 // wireguardRanges sets the WireGuard ranges (both or none).

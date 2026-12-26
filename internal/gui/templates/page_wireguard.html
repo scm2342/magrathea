@@ -32,7 +32,7 @@
 <thead><tr><th scope="col">Name</th><th scope="col">Bridge</th><th scope="col">Address</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>
 {{range .Peers}}
-<tr><td>{{.Name}}</td><td>{{.Bridge}}</td><td>{{.Address}}</td><td>{{.Owner}}</td><td>{{.State}}</td>
+<tr><td>{{.Name}}</td><td>{{.Bridge}}</td><td>{{.Address}}</td><td>{{.Owner}}</td><td><span class="badge {{.Class}}">{{.Word}}</span>{{with .Note}} <span class="state-note">{{.}}</span>{{end}}</td>
 <td class="actions">{{if not .Ended}}<details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
   {{if not .Pending}}<p><a class="button secondary" href="{{base}}/wireguard/peers/{{.ID}}/config">Configuration</a></p>
   <form method="post" action="{{base}}/wireguard/peers/{{.ID}}/renew"><button type="submit">Renew …</button></form>

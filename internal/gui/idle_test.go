@@ -227,3 +227,24 @@ func TestReviewLocalTimesGUI(t *testing.T) {
 		t.Error("the review does not show the local time")
 	}
 }
+
+// TestLimitFormsGUI (the gallery review L5, L6): the fields of a group show a limit in the format of the column
+// Limits, and the limit form of a profile or a service device does not talk about the users.
+func TestLimitFormsGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.idleService = true
+	body := e.req("GET", "/groups", nil, nil).Body.String()
+	if !strings.Contains(body, "<dd>8 h</dd>") || strings.Contains(body, "<dd>8h</dd>") {
+		t.Error("the fields of the group dev do not show the confirmation limit as 8 h")
+	}
+	if !strings.Contains(body, "the users see the end of their network access") {
+		t.Error("the limit form of a group has no text for the users")
+	}
+	body = e.req("GET", "/profiles", nil, nil).Body.String()
+	if strings.Contains(body, "the users see the end of their network access") ||
+		!strings.Contains(body, "an admin confirms the service devices") {
+		t.Error("the limit form of a profile talks about the users")
+	}
+}

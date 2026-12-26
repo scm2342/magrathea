@@ -290,9 +290,9 @@ func shortLimitEffects() *apiv1.Effects {
 				"end of the network access the browser on these devices can not reach the IdP: the users must log in " +
 				"before the end, with magrathea login -idp <name> -device (or -web) and a browser on another device, " +
 				"or with a password",
-			"the WireGuard bridge home-dave on gw-home-dave stop at the end of the network access of their owners, " +
-				"for all their users, until the owner logs in on the device: give such a device its own value or move " +
-				"it to a profile",
+			"the WireGuard bridge home-dave on gw-home-dave stops at the end of the network access of the owner of " +
+				"its device, for all its users, until the owner logs in on the device: give such a device its own " +
+				"value or move it to a profile",
 			"3 WireGuard peers of 2 users end with the network access of their owners, the first at 2026-11-27 " +
 				"20:00 UTC: the owners must renew them at each network access (magrathea wireguard renew -all)",
 		}}
