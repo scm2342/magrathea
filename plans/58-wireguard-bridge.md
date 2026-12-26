@@ -206,6 +206,13 @@ the answer of the resolvers of the host (the query leaves from the namespace of 
   of the end and this idle time as the end of the peer: the bridge removes an idle peer itself, and a renewal by the
   owner (the confirmation) brings it back. The day, not the time, so the configuration of the bridge changes at most
   once a day for each peer. The frontends show an idle peer as idle (step e).
+- **The network access** (plan 68 §4.7, ADR-0099, after the gate `check/session-limit`): the idle limit of a peer of
+  a user also has the group layer (the user, the groups, the network). The confirmation limit of the owner gives each
+  peer of a user a network access from its last confirmation (`confirmed_ms`: the creation, the approval, a renewal);
+  the bundle gives the bridge the earliest of the end, the idle time and the end of the network access. The end of the
+  network access does not end the peer (the state stays `active`, the view `access-ended`); a renewal starts a new
+  one. With a short limit the configuration of the bridge changes at each renewal of a peer. "Renew all my peers"
+  renews all own peers with one step-up.
 - **Documents** (plan 47): the owner accepts them in a frontend for the peer; a peer with a missing acceptance is
   stopped as a restricted device.
 - **The audit log and the webhooks:** each operation; the network document (plan 43) has the type `wireguard` (the

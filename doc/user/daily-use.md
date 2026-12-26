@@ -46,16 +46,13 @@ tunnels too. The TUI and the GUI show the device, its certificates and the notic
   shows: tell your admin.
 - `Update:` means that your version of Magrathea is too old for the network. Install the new release before the date
   that it shows, else the device gets no new certificate after that date ("NECESSARY NOW": at once).
-- `Access:` (the TUI: the same text; the web GUI: "Network access" on the page "This device"; the Android app: the card
-  "Confirm this device" or "Network access" on Home) means that the network wants you to log in on this device. This
-  happens after a long time without use (the idle limit, by default 30 days), or at the latest at the end of the
-  confirmation limit (by default 180 days). The text gives the date ("Confirmation due on 2027-01-10. Log in on this
-  device before this date."). When your admin set a confirmation limit of 24 hours or shorter, the line always gives the
-  end of your network access ("Network access until 17:30"); in the last quarter of the limit it adds "Log in to
-  continue.", and after the end it says "Network access ended. Log in to connect again.". Log in on the device
-  (`magrathea login`, or "Log in" in the TUI, the web GUI, the tray or the app; also when your login session is still
-  valid). The login tells the result ("Network access until …") and the device continues at once, without a new join.
-  Before the login, the device gets no new certificate, and its tunnels end when its certificate expires.
+- `Access:` (the TUI: the same text; the web GUI: "Network access" on the page "This device"; the tray: the first
+  line of the menu; the Android app: the card "Confirm this device" or "Network access" on Home) means that the
+  network wants you to log in on this device. This happens after a long time without use (the idle limit, by default
+  30 days), or at the latest at the end of the confirmation limit (by default 180 days). The text gives the date
+  ("Confirmation due on 2027-01-10. Log in on this device before this date."). When your admin set a confirmation
+  limit of 24 hours or shorter, the line always gives the end of your network access: refer to
+  [Your network access](#your-network-access).
 - `Warning:` (the TUI and the web GUI: the same text; the Android app: the card "Routes and the local network")
   names a route of your network that overlaps a local network of the device, for example the route `192.168.0.0/16`
   and the Wi-Fi `192.168.1.0/24`. It tells which part stays on the local network and which part goes into the tunnel
@@ -65,6 +62,43 @@ tunnels too. The TUI and the GUI show the device, its certificates and the notic
 The device continues to operate when no server node is reachable. The agent renews the certificates when a node is
 reachable again. After a long time offline, the device uses its bootstrap certificate to get a new one. For the
 messages, refer to [Messages and problems](problems.md).
+
+### Your network access
+
+Your admin can make you log in on each device again after some hours (a confirmation limit of 24 hours or shorter,
+for example "log in each work day"). The time from your login to this end is the **network access** of the device:
+
+| State | The text | What to do |
+|-------|----------|------------|
+| From the login | "Network access until 17:30" | nothing |
+| In the last quarter of the limit (2 hours of 8 hours) | "Network access until 17:30. Log in to continue." | log in on this device before the end |
+| After the end | "Network access ended. Log in to connect again." | log in on this device |
+
+- Log in on the device: `magrathea login`, or "Log in" in the TUI (`L`), the web GUI, the tray or the Android app.
+  "Log in" shows also when your login session is still valid: only a new login with your credentials continues the
+  network access. A step-up does not continue it.
+- The login tells the result: "Network access until 01:30.", or "The network access did not change (it started less
+  than 1 h ago)." for a login soon after the last one. Then the CLI shows "Renewing the network access …" and "The
+  network access is renewed." when the device has its new certificate. Refer to
+  [Messages and problems](problems.md#the-network-access) for the other results.
+- With the login of your organization (an IdP), the IdP can ask for your password again, also when you logged in there
+  a short time before. The network access starts at the time of the login at the IdP.
+- After the end, the tunnels to your other devices and to the services end. The device keeps its bootstrap
+  certificate: it reaches the server nodes, and the login works. When no server node answers after the end, the text
+  is "Network access ended, and no server node answers. You can not log in now. Tell your admin."
+- On a device of another user (for example, you use a computer of a colleague), the text names the owner: "The
+  network access of this device ends at 17:30. Its owner bob must log in on it." Your login does not continue it.
+- Your WireGuard peers can end with the network access too: renew them after the login
+  ([WireGuard peers](wireguard.md)).
+- After the end, the device can not renew its bootstrap certificate either. When the bootstrap certificate ends
+  before your next login (after some weeks; its life is 90 days by default), the device must join again.
+- An agent before release 0.55 shows "The confirmation of this device is due on …" for the whole network access.
+- Your admin can also end the network access at each disconnect (refer to
+  [Connect and disconnect](#connect-and-disconnect)).
+
+With a longer confirmation limit (for example 180 days), the same rules apply, but the device warns only 14 days
+before the date, and the text gives the date ("Confirmation due on 2027-01-10. Log in on this device before this
+date.").
 
 ### Reconnect a tunnel (`magrathea tunnel close`)
 
@@ -109,6 +143,12 @@ The kill switch of an exit node:
 After a long disconnect, the certificates can be expired: the connect renews them first. After the idle limit of your
 network, log in on the device ([Your account](account.md)).
 
+When your admin turned on the setting `connection.end_session` and your network access is 24 hours or shorter, a
+disconnect also ends your network access: `magrathea disconnect` tells "You must log in at the next connect.". After
+the next connect, the device reaches only the server nodes, and `magrathea status` shows "Network access ended at the
+disconnect. Log in to connect again.". Log in on the device to continue. A sleep, a reboot, the loss of the network or
+a stop by the operating system does not end the network access.
+
 Who can switch: the user who joined the device, root and the members of `magrathea-users`. Another user of the host
 needs the password of an admin (polkit). On a Mac: the user who joined, root and the administrators of the Mac (the
 group `admin`), without a password dialog. On Windows: the user who joined, and the administrators in a shell with "Run
@@ -139,6 +179,8 @@ The network menu of the desktop: with NetworkManager and the package `magrathea`
   `off` into the file `~/.config/magrathea/nm-profile` and does not add the entry again. To get the entry again,
   delete this file. A new join also adds the entry again.
 - NetworkManager does not change the interface of Nebula, its routes or its DNS.
+- After the end of your network access, a connect in the menu fails ("login failed"), and the tray gives the
+  notification "Magrathea: network access". After your login on this device, the tray connects the entry again.
 - When NetworkManager stops the entry itself (before a sleep, when the Wi-Fi or the cable goes away, `nmcli networking
   off`), the switch does not change. Nebula continues, and the tray activates the entry again when the tunnel is up.
 - NetworkManager does not manage the Nebula interface `mg0` (the file `90-magrathea.conf` in

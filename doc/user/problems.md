@@ -73,3 +73,32 @@ The change or the function needs a recent step-up: a new proof with your second 
 
 Your user does not have the role for this function. Ask an owner of the network for the role. `magrathea whoami`
 and the tool `whoami` of MCP show your roles.
+
+## The network access
+
+These messages come after a login on a device whose network has a confirmation limit
+([Your network access](daily-use.md#your-network-access)):
+
+| Message | Meaning and next step |
+|---------|-----------------------|
+| "Network access until 17:30." | The login started a new network access of this device. |
+| "The network access did not change (it started less than 1 h ago)." | The last login on this device was a short time before. The end stays as it was. |
+| "The server nodes can not start your network access now (no quorum). Try again later." | The server nodes have no quorum. The login works, but the end of the network access stays. Try again later; when it stays, tell your admin. |
+| "Your identity provider did not ask for your login again. Tell your admin." | Your IdP did not ask for your credentials again. `magrathea login -idp` tries once more and asks the IdP for a new login. When the message stays, your admin must configure the IdP. |
+| "Your identity provider did not ask for your login again. Log in with the browser on this device (magrathea login -idp <name>, without -device)." | Use the login in the browser on this device. |
+| "This device belongs to another user: its network access did not change." | Only the owner of the device continues its network access. |
+| "The server nodes did not start the network access of this device." | Another refusal of the server nodes. Tell your admin. |
+
+### The connection ends each evening
+
+Your admin set a confirmation limit of 24 hours or shorter, for example 10 hours for one login each work day. At the
+end of the network access, the tunnels of the device end; the device itself stays connected to the server nodes.
+
+1. Look at the state: `magrathea status` shows "Access: Network access ended. Log in to connect again.".
+2. Log in on the device: `magrathea login`, or "Log in" in the TUI, the web GUI, the tray or the Android app.
+3. The tunnels come back in some seconds. Your WireGuard peers need a renewal too
+   (`magrathea wireguard renew -all`).
+
+When the connection ends at each disconnect, your admin turned on `connection.end_session`
+([Daily use](daily-use.md#connect-and-disconnect)). When the end is at a bad time for your work, ask your admin for
+another limit.

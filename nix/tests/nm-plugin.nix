@@ -5,7 +5,9 @@
 # the desktop): the agent follows. A disconnect and a connect by the CLI: the profile follows. bob does not see the
 # profile. The admin locks connection.user_disconnect to deny: a disconnect in NetworkManager is refused, and the tray
 # activates the profile again. "Forget network" removes the profile. ADR-0084: a deactivation by NetworkManager itself
-# (networking off, as a sleep) and a disconnect with vpn.data disconnect=ignore do not switch the agent.
+# (networking off, as a sleep) and a disconnect with vpn.data disconnect=ignore do not switch the agent. Plan 68
+# (ADR-0099): with connection.end_session and a confirmation limit of 1 hour, a disconnect in NetworkManager ends the
+# network access; a connect then fails ("login failed"), and after a login the tray activates the profile again.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -268,6 +270,59 @@ in
             laptop.wait_until_succeeds(f"nmcli -g GENERAL.STATE connection show {profile} | grep -q activated", timeout=90)
             laptop.wait_until_succeeds("grep -q 'stays connected' /tmp/tray.json", timeout=30)
             laptop.succeed("systemctl is-active magrathea-nebula")
+
+        with subtest("plan 68: the network access ends at a disconnect (connection.end_session): login failed; a login"):
+            # A confirmation limit of 1 hour on a group of alice, and connection.end_session: a disconnect in
+            # NetworkManager ends the network access. The plugin then reports a failed login (USE-12), the tray gives
+            # the notification, and after the login on the device the tray activates the profile again.
+            def login():
+                global code
+                old = code
+                while code == old:
+                    laptop.sleep(5)
+                    code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+                out = laptop.succeed(f"echo {code} | " + as_alice("magrathea login -password-file /tmp/pass"))
+                show("login", out)
+                return out
+
+            login()
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes setting clear -network "
+                                                "connection.user_disconnect"), timeout=180)
+            laptop.succeed(as_alice("magrathea admin -yes setting set -network connection.end_session on"))
+            laptop.succeed(as_alice("magrathea admin -yes group create staff"))
+            laptop.succeed(as_alice("magrathea admin -yes group members staff alice"))
+            show("group idle", laptop.succeed(as_alice("magrathea admin -yes group idle staff -confirm 1h") + " 2>&1"))
+            out = login()
+            assert "The network access is renewed." in out, out
+            laptop.wait_until_succeeds("grep -q 'confirm_limit_ms.: 3600000' /var/lib/magrathea/agent.json", timeout=60)
+            laptop.wait_until_succeeds(as_alice("magrathea settings") + " | grep connection.end_session | grep -q on",
+                                       timeout=120)
+            laptop.wait_until_succeeds(as_alice("magrathea settings") + " | grep connection.user_disconnect | grep -q allow",
+                                       timeout=120)
+            laptop.wait_until_succeeds(f"nmcli -g GENERAL.STATE connection show {profile} | grep -q activated", timeout=120)
+            rc, out = laptop.execute(in_session(f"nmcli connection down {profile}") + " 2>&1")
+            show(f"nmcli down (end_session) rc={rc}", out)
+            assert rc == 0, out
+            laptop.wait_until_succeeds("test -e /var/lib/magrathea/access-ended", timeout=60)
+            laptop.succeed("test ! -e /var/lib/magrathea/current/operational.crt")
+            rc, out = laptop.execute(in_session(f"timeout 90 nmcli --wait 60 connection up {profile}") + " 2>&1")
+            show(f"nmcli up after the end rc={rc}", out)
+            assert rc != 0, out
+            show("the plugin", laptop.succeed("journalctl --no-pager | grep 'network access of this device ended' || true"))
+            laptop.succeed("journalctl --no-pager | grep -q 'the network access of this device ended: log in on it'")
+            assert nm_state() != "activated", nm_state()
+            status = laptop.succeed(as_alice("magrathea status"))
+            show("status", status)
+            assert "Network access ended at the disconnect. Log in to connect again." in status, status
+            laptop.wait_until_succeeds("grep -q 'Magrathea: network access' /tmp/tray.json", timeout=60)
+            show("tray.json", laptop.succeed("cat /tmp/tray.json"))
+            laptop.sleep(20)
+            assert nm_state() != "activated", nm_state()  # the tray does not activate it while the access ended
+            out = login()
+            assert "The network access is renewed." in out, out
+            laptop.succeed("test ! -e /var/lib/magrathea/access-ended")
+            laptop.wait_until_succeeds(f"nmcli -g GENERAL.STATE connection show {profile} | grep -q activated", timeout=120)
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
 
         with subtest("Forget network: the tray removes the profile"):
             laptop.succeed(as_alice("magrathea forget -network home"))

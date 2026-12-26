@@ -283,6 +283,39 @@ in
             up(tablet, nconf, "/tmp/private2")
             tablet.wait_until_succeeds(f"curl -sf --max-time 3 http://{nas_ip}/ | grep -q nas", timeout=120)
             tablet.fail(f"curl -sf --max-time 3 http://{nas_ip}:8080/")
+
+        # Plan 68 (ADR-0099, questions 596, 604): a confirmation limit of 1 hour on a group of alice. The peers end with
+        # the network access of their owner; "Renew all my peers" starts a new one with one step-up. A VM test can not
+        # wait one hour: the removal at the end is a unit test (internal/wgbridge, internal/statemodel).
+        def access_ends():
+            ends = {}
+            for line in alice("wireguard list").splitlines():
+                m = re.search(r"network access until ([0-9:\- ]*[0-9])", line)
+                if m and line.split():
+                    ends[line.split()[0]] = m.group(1)
+            return ends
+
+        with subtest("plan 68: a group with -confirm 1h; the peers end with the network access; renew -all"):
+            alice("admin -yes group create staff")
+            alice("admin -yes group members staff alice")
+            out = laptop.succeed(as_alice("magrathea admin -yes group idle staff -confirm 1h") + " 2>&1")
+            show("group idle staff -confirm 1h", out)
+            assert "2 WireGuard peers of 1 users end with the network access" in out, out
+            show("wireguard list", alice("wireguard list"))
+            before = access_ends()
+            assert set(before) == {"phone", "tablet2"}, before
+            laptop.sleep(65)
+            login(step_up=True)
+            out = alice("wireguard renew -all")
+            show("wireguard renew -all", out)
+            show("wireguard list after the renewal", alice("wireguard list"))
+            after = access_ends()
+            assert set(after) == {"phone", "tablet2"} and all(after[p] != before[p] for p in after), (before, after)
+            # The bridge home has new keys since an earlier subtest: the phone gets its configuration again.
+            phone.succeed("umask 077; sed -n 's/^PrivateKey = //p' /etc/wireguard/wg0.conf > /tmp/phone.key")
+            up(phone, alice("wireguard config phone"), "/tmp/phone.key")
+            phone.wait_until_succeeds(f"curl -sf --max-time 3 http://{nas_ip}/ | grep -q nas", timeout=120)
+            tablet.wait_until_succeeds(f"curl -sf --max-time 3 http://{nas_ip}/ | grep -q nas", timeout=120)
     except Exception:
         diagnose()
         raise

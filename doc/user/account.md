@@ -1,7 +1,10 @@
 # Your account
 
-You need an account (a login) for the admin functions, to approve changes and to add your own devices. To only use a
-device, you need no login.
+You need an account (a login) for the admin functions, to approve changes and to add your own devices. To use a
+device, you need a login on it from time to time: after a long time without use, at the latest each 180 days by
+default, and each time when your network access ends, when your admin set a confirmation limit of 24 hours or shorter
+([Your network access](daily-use.md#your-network-access)). Thus set up your credentials after the join. A device of
+your admin without an owner user (a server of a profile) needs no login.
 
 ## The first credentials
 
@@ -19,8 +22,11 @@ magrathea whoami
   columns. Type a code from the app. Then the command shows 10 **recovery codes**. Keep them offline. Each code works
   once (`magrathea login -recovery`).
 - `login` asks for the password and a TOTP code. It starts a 12-hour session for this device and this operating-system
-  user. The CLI, the TUI and the GUI use this session. The default login is the owner of this device; `-user <login>`
-  logs in another user (web GUI: the field "User" of the login page).
+  user. The CLI, the TUI and the GUI use this session. A login of the owner on the device also confirms the device: it
+  continues the network access of the device and tells the result ("Network access until 17:30."). The session and
+  the network access are different: the network access can end while the session is valid, and the reverse. The
+  default login is the owner of this device; `-user <login>` logs in another user (web GUI: the field "User" of the
+  login page).
 - `whoami` shows the user, the roles, the device and the session.
 
 In the web GUI, the login page links **Credentials**: there you set the password, the TOTP secret (a QR code) and the
@@ -45,6 +51,10 @@ magrathea login -idp corp -web         # a link for a browser on any device (wit
 - With `-device`, compare the code of the IdP with the code of the CLI. Type the code only at the address that the CLI
   shows, and only for a login that you started.
 - The session is for 12 hours. The roles come from Magrathea, not from the IdP.
+- With a confirmation limit of 24 hours or shorter, the IdP can ask for your password again, also when you logged in
+  there a short time before: the network access of the device starts at the time of the login at the IdP. With
+  `-device` and `-web`, the IdP always asks again. When the IdP did not ask, `magrathea login -idp` tries once more
+  with a new login at the IdP.
 - When the IdP does not confirm your account any more (for example, a new password, or no login for a long time), your
   devices get the state `lapsed`: they are off the network, and nothing is lost. Log in again (`magrathea login -idp
   corp`, with `-device` on a device without a browser), and all your devices come back.

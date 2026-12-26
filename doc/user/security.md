@@ -85,6 +85,12 @@ other things.
 - Use a passkey for your account when the admins permit it: a passkey protects you against phishing
   ([Your account](account.md)).
 - Keep the clock of your device correct (NTP). A wrong clock can stop the renewal of the certificates.
+- When you lose a device, tell your admin at once: a revocation stops it at once. Without a revocation, the device
+  keeps its access until its next confirmation is due: with a confirmation limit of 24 hours or shorter, until the end
+  of its network access ([Your network access](daily-use.md#your-network-access)). Lock the screen of your devices:
+  on an unlocked device with a valid login at the IdP of your organization, a thief can log in and start a new network
+  access. Log in at the IdP only for a login that you started, and type a code of `magrathea login -device` only at
+  the address that the command shows.
 - On a computer with more persons, the members of the group `magrathea-users` can use the device for Magrathea (for
   example, log in as themselves). With polkit (the default of the installation), each person who is logged in at the
   screen of the computer (the active local session) can do this too: read the status, log in as themselves, use the

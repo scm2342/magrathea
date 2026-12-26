@@ -1,7 +1,8 @@
 # Release 0.21 (plan 32, step e): OIDC with Keycloak (the setup of the spike S7-3). The owner configures the IdP, the
 # identity rules and a join file without a token; a user of the IdP enrolls a device with the loopback flow (the
 # first login makes the user, with the group of the rules); a disable at the IdP makes the device lapsed through the
-# refresher; after the enable, a login with OIDC resumes it.
+# refresher; after the enable, a login with OIDC resumes it. Plan 68 (ADR-0099): with a confirmation limit of 8 hours,
+# the loopback flow sends max_age and the device grant prompt=login; the auth_time of Keycloak confirms the device.
 { magratheaModule, magrathea }:
 let
   admin = "admin-password-1";
@@ -263,6 +264,62 @@ in
             out = laptop.succeed(as_user("dave", f"oidc-gui-driver '{m.group(1)}' corp dave dave-password-1 2>&1"))
             show("oidc-gui-driver", out)
             show("whoami of dave after the GUI login", laptop.succeed(as_user("dave", "magrathea whoami")))
+
+        # Plan 68 (ADR-0099, questions 594, 599, 600): a confirmation limit of 8 hours for the group of dave. The node
+        # asks the IdP for a fresh authentication (max_age = 1/2 of the limit; prompt=login for the device grant), and
+        # checks the auth_time of the ID token of Keycloak.
+        def login_bg(args):
+            laptop.succeed("rm -f /tmp/login.log /tmp/login.rc; setsid sh -c " + shlex.quote(
+                as_user("dave", "magrathea login -idp corp -no-browser " + args) +
+                " > /tmp/login.log 2>&1; echo $? > /tmp/login.rc") + " < /dev/null > /dev/null 2>&1 &")
+
+        def login_done():
+            laptop.wait_until_succeeds("test -s /tmp/login.rc", timeout=120)
+            out = laptop.succeed("cat /tmp/login.log")
+            show("login", out)
+            assert laptop.succeed("cat /tmp/login.rc").strip() == "0", out
+            return out
+
+        with subtest("plan 68: a confirmation limit of 8 hours; the loopback flow sends max_age; auth_time confirms"):
+            out = owner.succeed(as_user("alice", "magrathea admin -yes group idle developers -confirm 8h") + " 2>&1")
+            show("group idle developers -confirm 8h", out)
+            out = owner.succeed(as_user("alice", "magrathea admin -yes user idle dave"))
+            show("user idle dave", out)
+            assert "confirmation 8 h (group:developers)" in out, out
+            login_bg("")
+            browser("/tmp/login.log")
+            out = login_done()
+            url = laptop.succeed("grep -o 'http://idp:8080/[^ ]*' /tmp/login.log | head -n 1").strip()
+            show("the authorization URL", url)
+            assert "max_age=14400" in url and "prompt=login" not in url, url
+            assert "Network access until" in out or "The network access did not change" in out, out
+            assert "did not ask for your login" not in out, out
+            out = owner.succeed(as_user("alice", "magrathea admin -yes idp list"))
+            show("idp list", out)
+            assert "auth_time:" not in out, out  # Keycloak sends auth_time
+
+        with subtest("plan 68: the device grant with prompt=login against Keycloak: auth_time confirms"):
+            login_bg("-device")
+            laptop.wait_until_succeeds("grep -q '(or open http://idp:8080/' /tmp/login.log", timeout=120)
+            url = laptop.succeed("grep -o '(or open http://idp:8080/[^ )]*' /tmp/login.log | head -n 1").strip()[len("(or open "):]
+            show("the verification URL", url)
+            # The cookie jar of the loopback login: Keycloak has a session of dave; prompt=login asks again.
+            laptop.succeed(f"curl -sf -L -c /tmp/cj -b /tmp/cj {shlex.quote(url)} > /tmp/device.html")
+            show("the device page", laptop.succeed("head -c 3000 /tmp/device.html"))
+            action = laptop.succeed("htmlq '#kc-form-login' --attribute action --filename /tmp/device.html").strip()
+            assert action != "", "Keycloak did not ask for the login (prompt=login)"
+            out = laptop.succeed(f"curl -s -L -c /tmp/cj -b /tmp/cj -d username=dave -d password=dave-password-1 "
+                                 f"-d credentialId= {shlex.quote(action)}")
+            show("the page after the device login", out[:3000])
+            consent = laptop.succeed("echo " + shlex.quote(out) + " | htmlq 'form' --attribute action").strip()
+            if "accept" in out and consent:
+                consent = consent.splitlines()[0]
+                if consent.startswith("/"):  # the consent form of Keycloak has a relative action
+                    consent = "http://idp:8080" + consent
+                out = laptop.succeed(f"curl -s -L -c /tmp/cj -b /tmp/cj -d accept=Yes {shlex.quote(consent)}")
+                show("the page after the consent", out[:3000])
+            out = login_done()
+            assert "Network access until" in out or "The network access did not change" in out, out
     except Exception:
         diagnose()
         raise

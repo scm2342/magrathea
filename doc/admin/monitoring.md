@@ -7,12 +7,31 @@ nodes and the agents.
 
 | Endpoint | Default | Content |
 |----------|---------|---------|
-| node `/metrics` | `127.0.0.1:9464` | Raft, certificates, enrollments, renewals, logins, rate limits, audit log, device features (`magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds`; [Server nodes](server-nodes.md#device-features)), the numbered issue logs (`magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines`; [Certificate checks](server-nodes.md#certificate-checks)), the idle devices (`magrathea_device_idle{kind}`; [Devices](devices.md#the-idle-limit-and-the-confirmation-limit)), the devices that the gate of the documents restricted (`magrathea_consent_restricted_devices`; [Documents](consent.md)), the automatic backups (`magrathea_backup_*`; [Backups](backups.md#monitoring)), a lowering of the approval requirements that waits (`magrathea_approvals_lowering_until_timestamp_seconds`, 0: none; [Changes](changes.md#approval-requirements)), the WireGuard bridges and the proxies of the services that do not run (`magrathea_wireguard_bridge_up{bridge}`, `magrathea_service_proxy_up{service, host}`: 1 runs, 0 does not run or no report of the host for two hours; [WireGuard](wireguard.md#the-bridge), [Services of a device](services.md)) |
+| node `/metrics` | `127.0.0.1:9464` | Raft, certificates, enrollments, renewals, logins, rate limits, audit log, device features (`magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds`; [Server nodes](server-nodes.md#device-features)), the numbered issue logs (`magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines`; [Certificate checks](server-nodes.md#certificate-checks)), the idle devices and the confirmations (`magrathea_device_idle{kind}`, `magrathea_device_confirmations_total{result, reason}`, `magrathea_device_limit_longer_total{by}`; [below](#the-limits-of-the-devices)), the devices that the gate of the documents restricted (`magrathea_consent_restricted_devices`; [Documents](consent.md)), the automatic backups (`magrathea_backup_*`; [Backups](backups.md#monitoring)), a lowering of the approval requirements that waits (`magrathea_approvals_lowering_until_timestamp_seconds`, 0: none; [Changes](changes.md#approval-requirements)), the WireGuard bridges and the proxies of the services that do not run (`magrathea_wireguard_bridge_up{bridge}`, `magrathea_service_proxy_up{service, host}`: 1 runs, 0 does not run or no report of the host for two hours; [WireGuard](wireguard.md#the-bridge), [Services of a device](services.md)) |
 | agent `/metrics` | `127.0.0.1:9465` | certificate expiry, renewals, rollbacks, configuration version |
 | `/healthz`, `/readyz` | on both, and on the API port of the node | liveness and readiness |
 
 To require a bearer token for the metrics of the node: `magrathea server run -metrics-token-file <file>`. The logs
 are JSON on stderr (journald). For more detail, use `-log-format text` and `-log-level debug`.
+
+## The limits of the devices
+
+The [idle limit and the confirmation limit](devices.md#the-idle-limit-and-the-confirmation-limit) of the devices:
+
+| Metric or audit event | Content |
+|-----------------------|---------|
+| `magrathea_device_idle{kind}` | the active devices whose renewal the limits refuse now: `user` and `service` (idle, or the confirmation is due), `access-ended` (the end of the network access of a user device with a confirmation limit of 24 hours or shorter; a normal event each day, not a device that waits for an admin) |
+| `magrathea_device_confirmations_total{result, reason}` | the confirmations of devices by a login of the owner on the node: `result` `confirmed`, `not-necessary` (the network access started a short time before) or `failed`, with the `reason` `no-quorum`, `auth-time` (the IdP did not ask for the login again), `not-owner` or `refused` |
+| `magrathea_device_limit_longer_total{by}` | the limits of user devices that a group membership of an IdP made longer: `by` `idp` (the identity rules) or `scim` |
+| the audit event `device.confirmed` | a login of the owner confirmed the device |
+| the audit event `device.idle` | the node refused a renewal because of a limit (at most once a day for each device and node) |
+| the audit event `device.limit_longer` | a membership change of the identity rules or of SCIM made a limit of a device longer: the limit, the old and the new value and layer |
+| the audit event `idp.auth_time` | an IdP did not ask for the login again or sent no `auth_time` (at most once a day for each IdP and node) |
+
+Many `failed` confirmations with `no-quorum` at the start of a work day mean that the users can not start their
+network access: refer to [The loss of the quorum](runbooks.md#the-loss-of-the-quorum). Many with `auth-time`: refer to
+[The IdP does not answer](runbooks.md#the-idp-does-not-answer). An unexpected `device.limit_longer`: examine the
+identity rules and the groups at the IdP ([Devices](devices.md#a-short-limit-a-login-each-work-day)).
 
 ## Limits of the API
 

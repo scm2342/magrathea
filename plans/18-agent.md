@@ -67,7 +67,8 @@ Phase 1 step 7c (`internal/agent`, `magrathea join`, `magrathea agent`):
   renews after (1/4 − 0.05 · u) of the lifetime (bootstrap certificate: 1/2 − 0.05 · u). u in [0, 1) comes from the
   fingerprint of the certificate. Thus, the time is the same at each step and after a restart, and the certificates
   that a node issued at the same time (for example, after an outage) are not renewed at the same time. A later
-  renewal is not permitted: after the renewal at 1/4, the certificate is still valid for the outage budget (08 G4).
+  renewal is not permitted: after the renewal at 1/4, the certificate is still valid for the outage budget (08 G4;
+  the exception: a certificate that ends at the due time of the confirmation, plan 68 §4.2).
   For the same reason, the long-poll ends before the next renewal time and before the time of the bootstrap
   fallback (at least 5 s, at most 70 s). Key rotation: refer to 16. Dead-man check: below.
 
@@ -231,7 +232,8 @@ Phase 1 step 7b (`internal/servernode`, `magrathea server init|run`):
 - **Certificates**: the bootstrap certificate has the device ID as its name and only `mg:bootstrap` (02). The
   operational certificate (only for `active`) has the FQDN (`<device>.<login>.<zone>`, or `<device>.<zone>` for a
   service device) and the groups of `pki.OperationalGroups`. Lifetimes: operational L = 4/3 × (the outage budget of
-  the profile + 2 min) (08 G4; without a profile 1 day, so 32 hours); bootstrap: the bootstrap lifetime of the profile
+  the profile + 2 min) (08 G4; without a profile 1 day, so 32 hours; at most until the due time of the confirmation of
+  the device, plan 68 §4.2); bootstrap: the bootstrap lifetime of the profile
   (without a profile 90 days). A certificate never outlives the node CA. Each certificate goes into the local issue
   log; the node replicates the log with `RecordIssuedCerts` (15).
 - **Renew**: the operational certificate only for an active device; the bootstrap certificate also for pending and

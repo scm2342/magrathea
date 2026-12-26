@@ -166,8 +166,7 @@ func afterLogin(ctx context.Context, c *admin.Client, stdout io.Writer, deviceFl
 			hash := ""
 			for {
 				st, h, err := s.WatchStatus(wctx, hash, 10*time.Second)
-				if err == nil && devclient.OperationalInUse(st, time.Now()) && st.GetRenewalRefused() == "" &&
-					st.GetAccessEndedMs() == 0 {
+				if err == nil && admin.RenewedAfterLogin(st, conf, time.Now()) {
 					fmt.Fprintln(stdout, "The network access is renewed.")
 					break
 				}

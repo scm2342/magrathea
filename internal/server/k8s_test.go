@@ -260,6 +260,31 @@ func TestK8sService(t *testing.T) {
 	if res2, err := enroll(kc.token("magrathea-system", proxySA, "sa-gitlab")); err != nil || res2.Msg.GetDeviceId() != device {
 		t.Errorf("the second enrollment: %v", err)
 	}
+	// Plan 68 §4.2 (SEC-02): a proxy is a service device without a limit by default; a confirmation limit of its profile
+	// caps its certificate at the due time (§8.2: the test of step f).
+	now := time.Now()
+	due := now.Add(30 * time.Minute) // shorter than the operational lifetime of the profile (about 82 minutes)
+	week := 7 * 24 * time.Hour
+	if _, err := e.state.Exec(`UPDATE profiles SET confirm_ms = ? WHERE name = 'k8s-prod'`, week.Milliseconds()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`UPDATE devices SET confirmed_ms = ?1, created_ms = ?1 WHERE id = ?2`,
+		due.Add(-week).UnixMilli(), device); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`UPDATE networks SET idle_start_ms = min(idle_start_ms, ?)`, due.Add(-week).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.cfg.Now = func() time.Time { return now }
+	if res3, err := enroll(kc.token("magrathea-system", proxySA, "sa-gitlab")); err != nil {
+		t.Errorf("an enrollment with a limit of the profile: %v", err)
+	} else {
+		wantNotAfter(t, "the proxy with a limit of its profile", res3.Msg.GetOperationalCert(), due)
+	}
+	e.srv.cfg.Now = time.Now
+	if _, err := e.state.Exec(`UPDATE profiles SET confirm_ms = NULL WHERE name = 'k8s-prod'`); err != nil {
+		t.Fatal(err)
+	}
 
 	// The zone view: the laptop reaches the Service and has its names.
 	if res := e.changeSet(owner, op(&raftv1.SetPolicy{Text: "allow from device:laptop to device:gitlab.tools.prod tcp/443\n"})); res.Rejected() {

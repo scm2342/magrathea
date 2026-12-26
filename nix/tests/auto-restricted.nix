@@ -1,7 +1,8 @@
 # Release 0.17 (plans/29, questions 136, 145): the mode auto-restricted. A kiosk joins with a token of the mode: it
 # is active, but its certificate has only mg:new-device. It reaches the API of the server node, and not the service
 # of the laptop that the policy gives to any. After the promotion (device approve), it has the groups of its
-# profile and reaches the service.
+# profile and reaches the service. Plan 68 (ADR-0099): a group with a confirmation limit of 1 hour, the capped
+# certificate, a login that starts a new network access, and connection.end_session.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -27,6 +28,7 @@ in
         environment.systemPackages = [
           pkgs.oath-toolkit
           pkgs.python3
+          pkgs.nebula
         ];
       };
     kiosk =
@@ -147,6 +149,102 @@ in
             # The kiosk renews as before; the status of the laptop has no warning (the confirmation is in 180 days).
             kiosk.succeed("magrathea status")
             assert "Access:" not in laptop.succeed("magrathea status")
+
+        # Plan 68 (ADR-0099): the network access limit. A VM test can not wait one hour: the refusal after the end is a
+        # unit test (internal/server, internal/agent); here the cap of the certificate, the texts, a login that starts
+        # a new network access, and connection.end_session.
+        used = [laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()]
+
+        def login():
+            code = used[0]
+            while code == used[0]:
+                laptop.sleep(3)
+                code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+            used[0] = code
+            out = laptop.succeed(f"echo {code} | " + as_alice("magrathea login -password-file /tmp/pass"))
+            show("login", out)
+            return out
+
+        def agent_state():
+            import json
+            return json.loads(laptop.succeed("cat /var/lib/magrathea/agent.json"))
+
+        def not_after():
+            import datetime
+            import json
+            c = json.loads(laptop.succeed("nebula-cert print -json -path /var/lib/magrathea/current/operational.crt"))
+            if isinstance(c, list):
+                c = c[0]
+            d = c["details"]
+            t = datetime.datetime.fromisoformat(d["notAfter"].replace("Z", "+00:00"))
+            return int(t.timestamp() * 1000)
+
+        def capped(due):
+            # The operational certificate ends at the due time: whole seconds in the certificate, milliseconds in the
+            # state, and the signer adds the remaining time to its own clock a moment later (at most some seconds).
+            na = not_after()
+            show("the cap", f"notAfter {na} due {due} difference {due - na} ms")
+            assert -3000 <= due - na < 5000, (na, due)
+
+        with subtest("plan 68: a group with -confirm 1h; the effective limit; the capped certificate; the texts"):
+            laptop.succeed(as_alice("magrathea admin -yes group create staff"))
+            laptop.succeed(as_alice("magrathea admin -yes group members staff alice"))
+            out = laptop.succeed(as_alice("magrathea admin -yes group idle staff -confirm 1h") + " 2>&1")
+            show("group idle staff -confirm 1h", out)
+            out = laptop.succeed(as_alice("magrathea admin -yes group list"))
+            show("group list", out)
+            assert "confirmation 1 h" in out, out
+            out = laptop.succeed(as_alice("magrathea admin -yes user idle alice"))
+            show("user idle alice", out)
+            assert "confirmation 1 h (group:staff)" in out, out
+            out = login()
+            assert "Renewing the network access" in out and "The network access is renewed." in out, out
+            assert "Network access until" in out or "The network access did not change" in out, out
+            st = agent_state()
+            show("agent.json", str({k: st.get(k) for k in ("confirm_due_ms", "confirm_limit_ms", "confirm_layer",
+                                                           "user_device", "owner_login")}))
+            assert st["confirm_limit_ms"] == 3600000 and st["user_device"], st
+            first_due = st["confirm_due_ms"]
+            capped(first_due)
+            out = laptop.succeed(as_alice("magrathea status"))
+            show("status", out)
+            assert "Access:      Network access until" in out, out
+
+        with subtest("plan 68: a login after limit/8 starts a new network access; connection.end_session on"):
+            # confirmEvery = min(1 hour, limit / 8) = 7.5 minutes: a login before it does not start a new network access.
+            laptop.succeed(as_alice("magrathea admin -yes setting set -network connection.end_session on"))
+            laptop.sleep(460)
+            out = login()
+            assert "Network access until" in out and "The network access is renewed." in out, out
+            st = agent_state()
+            assert st["confirm_due_ms"] > first_due + 400000, (first_due, st["confirm_due_ms"])
+            capped(st["confirm_due_ms"])
+            out = laptop.succeed(as_alice("magrathea status"))
+            show("status after the second login", out)
+            laptop.wait_until_succeeds(as_alice("magrathea settings") + " | grep connection.end_session | grep -q on",
+                                       timeout=120)
+
+        with subtest("plan 68: a disconnect with connection.end_session ends the network access; a login starts it"):
+            out = laptop.succeed(as_alice("magrathea disconnect"))
+            show("disconnect", out)
+            assert "You must log in at the next connect." in out, out
+            laptop.succeed("test -e /var/lib/magrathea/access-ended")
+            laptop.succeed("test ! -e /var/lib/magrathea/current/operational.crt")
+            show("connect", laptop.succeed(as_alice("magrathea connect")))
+            laptop.wait_until_succeeds("curl -sk --max-time 5 -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
+            laptop.sleep(20)
+            laptop.succeed("test ! -e /var/lib/magrathea/current/operational.crt")  # no renewal without a login
+            out = laptop.succeed(as_alice("magrathea status"))
+            show("status after the disconnect", out)
+            assert "Network access ended at the disconnect. Log in to connect again. (magrathea login)" in out, out
+            out = login()
+            assert "The network access is renewed." in out, out
+            laptop.succeed("test ! -e /var/lib/magrathea/access-ended")
+            laptop.succeed("test -e /var/lib/magrathea/current/operational.crt")
+            capped(agent_state()["confirm_due_ms"])
+            out = laptop.succeed(as_alice("magrathea status"))
+            show("status after the login", out)
+            assert "Access:      Network access until" in out, out
     except Exception:
         diagnose()
         raise

@@ -64,6 +64,12 @@ Each device of a member gets the group in its certificate. Use the group in the 
 to group:servers tcp/22`. A membership of a group that is a source in the policy gives access: it has the risk class
 high.
 
+A group can also have the idle limit and the confirmation limit of the devices of its users
+(`magrathea admin group idle <group> -confirm 8h`): the shortest value of the groups of a user applies, and a value
+of the user or the device applies before it. Refer to
+[Devices](devices.md#the-idle-limit-and-the-confirmation-limit). `magrathea admin user list` shows the effective
+confirmation limit of the devices of each user and its layer (the column `CONFIRMATION`).
+
 ## Authentication methods
 
 ```sh
@@ -172,6 +178,10 @@ magrathea admin idp remove corp          # only without users
   web GUI, the form "Add or change an identity provider" (Advanced) has the same limits (empty: the same), and
   "Actions" of an IdP shows them. The node records the IdP proof of each login (`magrathea admin user list` shows
   "last login at the IdP").
+- **The confirmation limit**: with a confirmation limit of 24 hours or shorter for the devices of a user, a login of
+  the user through the IdP asks for a fresh authentication (`max_age`, and `prompt=login` for `-device` and `-web`),
+  and the network access of the device starts at the `auth_time` of the IdP. Refer to
+  [The confirmation limit and the liveness of an IdP](#the-confirmation-limit-and-the-liveness-of-an-idp).
 - **The refresher**: one credential node at a time (a lease in the state, 5 minutes; the leader first) refreshes the
   token of each user after the refresh interval, at most 100 users each minute. It reads the claims of the new ID
   token again (a `deny` of the identity rules is a lapse `rules`). Without quorum, the refresher stops.
@@ -220,6 +230,28 @@ magrathea admin idp remove corp          # only without users
   existing user (`admin user idp`).
 - Tested: the VM test `oidc` tests the enrollment, the lapse and the resume with a real Keycloak; the unit tests use an
   IdP of the tests.
+
+### The confirmation limit and the liveness of an IdP
+
+The [confirmation limit](devices.md#the-idle-limit-and-the-confirmation-limit) of a device and the liveness settings
+of an IdP are different limits:
+
+| Limit | For | Its end | A login starts it again |
+|-------|-----|---------|-------------------------|
+| The confirmation limit (`-confirm` of `admin device idle-defaults`, `admin group idle`, `admin user idle`, `admin device idle`) | each device of each user, also of a local user | the certificates of the device end at the due time; the device keeps its bootstrap certificate | a login of the owner on this device (also through the IdP, then from its `auth_time`) |
+| `-auth-max-age` of the IdP | each user of the IdP | the user lapses (`max-age`): all devices of the user | a login through the IdP with a newer `auth_time`, on any device |
+| `-browser-max-age` of the IdP | each user of the IdP | the user lapses (`max-age`): all devices of the user | a login through the IdP in the browser, on any device |
+
+- A login through the IdP renews both: the network access of the device and the liveness of the user.
+- The frontends show both: the network access of the device (`magrathea status`, the TUI, the web GUI, the tray, the
+  Android app) and, 3 days before, the due login at the IdP (`magrathea whoami`, the page Account of the web GUI).
+- A lapse needs the quorum (the blocklist). The end of a network access needs no server node: the certificate ends.
+- The node checks the `auth_time` of each login against the parameters that it sent. An IdP that does not ask for
+  the login again (it ignores `max_age` or `prompt=login`), or that sends no `auth_time`, can not start a network
+  access with a confirmation limit of 24 hours or shorter. The login itself works. The node writes the audit event
+  `idp.auth_time` (once for each IdP and day). `magrathea admin idp list` shows for each IdP how many users had no
+  `auth_time` in their last login, and the review of a short limit names the IdP and the users.
+- Keycloak sends `auth_time` and uses `max_age` and `prompt=login`, also in the device grant (the VM test `oidc`).
 
 ## Identity rules
 
