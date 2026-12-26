@@ -16,7 +16,7 @@ import (
 var lastRelease = struct {
 	tag          string
 	state, local int
-}{"v0.54.0", 89, 5}
+}{"v0.55.0", 90, 5}
 
 func (k Kind) released() int {
 	if k == KindState {
