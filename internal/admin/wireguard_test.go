@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"testing"
 	"time"
 
@@ -108,5 +109,48 @@ func TestWireGuardHelpers(t *testing.T) {
 	}
 	if _, _, err := RekeyWireGuardPeerOp("wgp_new", "AAAA"); err == nil {
 		t.Error("a short key")
+	}
+}
+
+// TestRenewAllWireGuardPeers (plan 68 §4.7, question 604): "Renew all my peers" renews the own peers that a renewal can
+// extend (not a peer that waits for an approver, not an ended peer, not a peer of another owner) in one change set,
+// so one step-up is sufficient. The state of a peer shows the end of its network access.
+func TestRenewAllWireGuardPeers(t *testing.T) {
+	v := &apiv1.ListWireGuardResponse{Peers: []*apiv1.WireGuardPeerInfo{
+		{Id: "wgp_1", Name: "phone", OwnerLogin: "bob", State: "active"},
+		{Id: "wgp_2", Name: "tablet", OwnerLogin: "bob", State: "access-ended"},
+		{Id: "wgp_3", Name: "watch", OwnerLogin: "bob", State: "idle"},
+		{Id: "wgp_4", Name: "old", OwnerLogin: "bob", State: "ended"},
+		{Id: "wgp_5", Name: "new", OwnerLogin: "bob", State: "pending"},
+		{Id: "wgp_6", Name: "other", OwnerLogin: "carol", State: "active"},
+		{Id: "wgp_7", Name: "server", OwnerProfile: "servers", State: "active"},
+	}}
+	ops, err := RenewAllWireGuardPeers(v, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, op := range ops {
+		got = append(got, op.GetRenewWireGuardPeer().GetId())
+	}
+	if want := "[wgp_1 wgp_2 wgp_3]"; fmt.Sprint(got) != want {
+		t.Errorf("renew all: %v, want %s", got, want)
+	}
+	if _, err := RenewAllWireGuardPeers(v, "dave"); err == nil {
+		t.Error("renew all without peers: no error")
+	}
+	end := time.Date(2026, 12, 26, 17, 30, 0, 0, time.Local).UnixMilli()
+	for _, c := range []struct {
+		p    *apiv1.WireGuardPeerInfo
+		want string
+	}{
+		{&apiv1.WireGuardPeerInfo{State: "active", EndMs: end + 86_400_000, AccessEndMs: end},
+			"active, network access until 2026-12-26 17:30"},
+		{&apiv1.WireGuardPeerInfo{State: "access-ended", EndMs: end + 86_400_000, AccessEndMs: end},
+			"network access ended at 2026-12-26 17:30 (renew it)"},
+	} {
+		if got := WireGuardPeerState(c.p); got != c.want {
+			t.Errorf("the state: %q, want %q", got, c.want)
+		}
 	}
 }

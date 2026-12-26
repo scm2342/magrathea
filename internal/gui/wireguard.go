@@ -26,6 +26,7 @@ func (s *Server) wireguardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /wireguard/peers/{id}/config", s.wireguardConfig)
 	mux.HandleFunc("GET /wireguard/peers/{id}/download", s.wireguardDownload)
 	mux.HandleFunc("POST /wireguard/peers/{id}/{action}", s.wireguardPeerAction)
+	mux.HandleFunc("POST /wireguard/renew-all", s.wireguardRenewAll)
 	mux.HandleFunc("POST /wireguard/ranges", s.wireguardRanges)
 	mux.HandleFunc("POST /wireguard/gate", s.wireguardGate)
 	mux.HandleFunc("POST /wireguard/bridges", s.wireguardBridgePut)
@@ -37,6 +38,7 @@ func (s *Server) wireguardRoutes(mux *http.ServeMux) {
 type wireguardView struct {
 	Admin    bool // the user can read the network: the admin section
 	Peers    []wgPeerRow
+	RenewAll bool     // the user has own peers that a renewal extends: the action "Renew all my peers"
 	Bridges  []string // the bridges of the form "Add a peer"
 	Offered  []string // the offered bridges of the user (with the approval)
 	Ranges   [2]string
@@ -86,6 +88,8 @@ func (s *Server) wireguardData(r *http.Request, d *pageData) *wireguardView {
 				Address: dash(x.GetIp4()), Owner: owner, State: admin.WireGuardPeerState(x),
 				Pending: x.GetState() == "pending", Ended: x.GetState() == "ended"})
 		}
+		_, err = admin.RenewAllWireGuardPeers(v, d.Who.GetLogin())
+		p.RenewAll = err == nil
 		for _, o := range v.GetOffered() {
 			p.Bridges = append(p.Bridges, o.GetBridge())
 			note := o.GetBridge()
@@ -343,6 +347,28 @@ func (s *Server) wireguardPeerAction(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// wireguardRenewAll renews all own peers in one change set: one step-up (plan 68 §4.7, question 604).
+func (s *Server) wireguardRenewAll(w http.ResponseWriter, r *http.Request) {
+	var ops []*raftv1.Operation
+	if err := s.do(r, func(ctx context.Context) error {
+		v, err := s.b.WireGuard(ctx)
+		if err != nil {
+			return err
+		}
+		who, err := s.b.WhoAmI(ctx)
+		if err != nil {
+			return err
+		}
+		ops, err = admin.RenewAllWireGuardPeers(v, who.GetLogin())
+		return err
+	}); err != nil {
+		fail(w, r, wireguardBack, errText(err)+"; nothing changed.")
+		return
+	}
+	s.change(w, r, wireguardBack, "Renew", "Renew all my WireGuard peers", "Each peer lives to the maximum lifetime of "+
+		"the gate again, and a new network access of each peer starts. One step-up for all peers.", ops...)
 }
 
 // wireguardRanges sets the WireGuard ranges (both or none).

@@ -93,7 +93,7 @@ wireguard create	WireGuard: Add a peer	Commands (:)	propose_wireguard_peer_add (
 wireguard config	WireGuard: Configuration	Commands (:)	get_wireguard_config
 wireguard list	WireGuard	Commands (:)	list_wireguard
 wireguard rekey	WireGuard: Rekey	Commands (:)	propose_wireguard_peer (action rekey, only with -public-key)
-wireguard renew	WireGuard: Renew	Commands (:)	propose_wireguard_peer (action renew)
+wireguard renew	WireGuard: Renew; Renew all my peers (-all)	Commands (:)	propose_wireguard_peer (action renew; -all: action renew_all)
 wireguard revoke	WireGuard: Revoke; Revoke on this node (without quorum)	Commands (:)	propose_wireguard_peer (action revoke; -local: guard rail of MCP, plan 55 §3)
 
 # The session and the credentials

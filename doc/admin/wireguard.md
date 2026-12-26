@@ -136,11 +136,21 @@ The DNS of the bridge answers on the first address of each pool (the configurati
 names of the overlay zone that the peer can reach, and the names of the peers (`<peer>.<login>.<zone>`, or
 `<peer>.<zone>` for a peer of a profile). Each peer can send at most 50 queries a second.
 
-## Presence and the idle limit
+## Presence and the limits
 
 The bridge reports the last handshake of each peer. `magrathea wireguard list` shows it, and the
-[idle limit](devices.md) of the owner applies as to a device: an idle peer stops until its owner renews it. With the
-view of the connected devices off, the state keeps only the day of the last handshake.
+[idle limit](devices.md) of the owner (the user and the groups of the user, or the profile, then the network) applies
+as to a device: an idle peer stops until its owner renews it. With the view of the connected devices off, the state
+keeps only the day of the last handshake.
+
+The [confirmation limit](devices.md) of the owner of a peer (the user, the groups of the user, then the network) gives
+the peer a network access: from the creation, the approval or the last renewal of the peer, for the duration of the
+limit. At the end of the network access the bridge stops the peer, and the list shows the state `access-ended`. The
+peer does not end: a renewal (a step-up) starts a new network access. A peer of a profile has no network access limit.
+The review of a change of a limit gives the number of peers that then end with the network access of their owners.
+With a limit of 24 hours or shorter, the owners must renew their peers at each network access: `magrathea wireguard
+renew -all`, or "Renew all my peers" in the web GUI, renews all peers of the user with one step-up. When this is not
+acceptable for a user, give the user a longer value of their own.
 
 ## Security
 

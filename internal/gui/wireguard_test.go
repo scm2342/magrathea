@@ -103,6 +103,14 @@ func TestWireGuardPage(t *testing.T) {
 	if e.f.lastOp().GetRenewWireGuardPeer().GetId() != "wgp_1" {
 		t.Errorf("renew: %v", e.f.lastOp())
 	}
+	// "Renew all my peers" (plan 68 §4.7, question 604): one change set with the renewals of the own peers.
+	if !strings.Contains(body, "/wireguard/renew-all") || !strings.Contains(body, "Renew all my peers") {
+		t.Error("the page of a user has no action Renew all my peers")
+	}
+	e.apply(e.req("POST", "/wireguard/renew-all", url.Values{}, nil))
+	if e.f.lastOp().GetRenewWireGuardPeer().GetId() != "wgp_1" {
+		t.Errorf("renew all: %v", e.f.lastOp())
+	}
 	e.apply(e.req("POST", "/wireguard/peers/wgp_1/rekey", url.Values{"public_key": {"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="}}, nil))
 	if op := e.f.lastOp().GetRekeyWireGuardPeer(); op.GetId() != "wgp_1" || op.GetKeyByFrontend() {
 		t.Errorf("rekey with a key of the client: %v", e.f.lastOp())

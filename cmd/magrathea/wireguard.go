@@ -39,7 +39,8 @@ has a lifetime: renew it before its end. It needs a login.
                                 and the file has the private key; with -public-key (wg pubkey on the client), the
                                 file has no private key. -user and -profile: an admin makes a peer for another owner
   config [-out <file>] <peer>   the configuration file again (without the private key: add it on the client)
-  renew <peer>                  extend the peer to the maximum lifetime (high: a step-up)
+  renew <peer> | renew -all     extend the peer to the maximum lifetime (high: a step-up); a renewal also starts a
+                                new network access of the peer. -all: all your peers, with one step-up
   rekey [-public-key <key>] [-out <file>] <peer>
                                 a new key of the peer (high: a step-up); the old key stops at once
   revoke [-local] <peer>        end the peer (its key is never used again; its addresses not for 30 days);
@@ -78,8 +79,10 @@ func wireguardCommand() *command {
 func wireguardUser(verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		var name, bridge, user, profile, public, out *string
-		local := new(bool)
+		local, all := new(bool), new(bool)
 		switch verb {
+		case "renew":
+			all = fs.Bool("all", false, "renew all your peers in one change set (one step-up)")
 		case "revoke":
 			local = fs.Bool("local", false, "an admin: revoke on the node that answers, also without quorum (step-up)")
 		case "create":
@@ -124,6 +127,16 @@ func wireguardUser(verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) f
 				}
 				return wireguardFile(ctx, c, x, op.GetId(), private, *out)
 			}
+			if *all { // plan 68 §4.7, question 604: "Renew all my peers"
+				if len(args) != 0 {
+					return errUsage
+				}
+				ops, err := wireguardRenewAll(ctx, c)
+				if err != nil {
+					return err
+				}
+				return applied(c.Submit(ctx, ops...))
+			}
 			if len(args) != 1 {
 				return errUsage
 			}
@@ -161,6 +174,19 @@ func wireguardUser(verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) f
 			return wireguardFile(ctx, c, x, p.GetId(), private, *out)
 		}
 	}
+}
+
+// wireguardRenewAll returns the renewals of all peers of the user of the session (one change set: one step-up).
+func wireguardRenewAll(ctx context.Context, c *admin.Client) ([]*raftv1.Operation, error) {
+	v, err := c.WireGuard(ctx)
+	if err != nil {
+		return nil, err
+	}
+	who, err := c.WhoAmI(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return admin.RenewAllWireGuardPeers(v, who.GetLogin())
 }
 
 // wireguardFile shows the configuration of a peer after a change that applied: in -out (0600), else on the standard

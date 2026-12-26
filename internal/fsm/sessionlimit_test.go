@@ -7,6 +7,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 const hour = int64(3600_000)
@@ -381,4 +382,66 @@ func TestSessionLimitOwnToken(t *testing.T) {
 	}
 	wantReject(t, n.apply(n.changeSetV2(bob, own(), v2{})), "step-up")
 	mustApply(t, n.apply(n.changeSetV2(bob, own(), v2{stepUp: true})))
+}
+
+// TestSessionLimitWireGuardPeers (plan 68 §4.4 and §4.7, questions 596 and 604): the review of a short limit gives the
+// number of WireGuard peers that now end with the network access of their owners. A peer after the end of its
+// network access is not ended in the state: one change set of the owner renews all own peers (high: one step-up) and
+// starts a new network access of each.
+func TestSessionLimitWireGuardPeers(t *testing.T) {
+	n := sessionNet(t)
+	bob := n.addUser("bob")
+	n.password(bob.user)
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	peer := func(name string, key byte) *raftv1.AddWireGuardPeer {
+		return &raftv1.AddWireGuardPeer{Id: newID(t, ids.WireGuardPeer, n.f.now), BridgeId: home.Id, Name: name,
+			OwnerUserId: bob.user, PublicKey: wgKey(key)}
+	}
+	phone, tablet := peer("phone", 1), peer("tablet", 2)
+	g := n.group("contractors")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		&raftv1.SetWireGuardGate{MaxLifetimeMs: 30 * day, PeersPerUser: 3}, home, phone, tablet, g,
+		&raftv1.SetGroupMembers{GroupId: g.Id, UserIds: []string{bob.user}}), nil)))
+	n.exec(`UPDATE wireguard_peers SET confirmed_ms = ?`, n.now-hour)
+	n.exec(`UPDATE networks SET idle_start_ms = 1`) // the limits started before the peers
+
+	rv := n.preview(ops(limit(g.Id, -1, 8*hour)))
+	if !warned(rv, "2 WireGuard peers of 1 users end with the network access of their owners, the first at "+
+		timeText(n.now+7*hour)) || !warned(rv, "magrathea wireguard renew -all") {
+		t.Errorf("the review of a short limit: %v", rv.Warnings)
+	}
+	if rv := n.preview(ops(limit(g.Id, -1, 300*day))); warned(rv, "WireGuard peers") {
+		t.Errorf("a limit after the end of the peers: %v", rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(g.Id, -1, 8*hour)), nil)))
+
+	// The network access of the peers ended 1 hour ago: the peers stay, and the owner renews both in one change set.
+	n.exec(`UPDATE wireguard_peers SET confirmed_ms = ?`, n.now-9*hour)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetPolicy{Text: "allow from any to any icmp\n"}),
+		nil))) // a change set ends the peers after their end (endExpiredPeers)
+	var active int
+	if err := n.db.QueryRow(`SELECT count(*) FROM wireguard_peers WHERE state = 'active'`).Scan(&active); err != nil ||
+		active != 2 {
+		t.Fatalf("the peers after the end of their network access: %d active, %v", active, err)
+	}
+	renew := ops(&raftv1.RenewWireGuardPeer{Id: phone.Id}, &raftv1.RenewWireGuardPeer{Id: tablet.Id})
+	if rv, err := Preview(ctx, n.db, bob.user, renew, n.now); err != nil || rv.Risk != RiskHigh {
+		t.Errorf("renew all: %v %v", rv, err)
+	}
+	mustApply(t, n.apply(n.changeSet(bob, renew, nil)))
+	ends, err := statemodel.PeerAccessEnds(ctx, n.db, n.f.payload.GetNetworkId())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{phone.Id, tablet.Id} {
+		var confirmed int64
+		if err := n.db.QueryRow(`SELECT confirmed_ms FROM wireguard_peers WHERE id = ?`, p).Scan(&confirmed); err != nil {
+			t.Fatal(err)
+		}
+		if e := ends[p]; confirmed < n.now || e.AccessEndMs != confirmed+8*hour {
+			t.Errorf("the network access of %s after the renewal: %+v, want the end %d", p, e, confirmed+8*hour)
+		}
+	}
 }

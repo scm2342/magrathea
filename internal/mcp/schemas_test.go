@@ -93,7 +93,7 @@ func TestInputEnums(t *testing.T) {
 		{"propose_dns_record_add", "type", "A AAAA CNAME"},
 		{"propose_join_token", "mode", "auto auto-restricted holding approval"},
 		{"propose_profile_put", "mode", "auto auto-restricted holding approval"},
-		{"propose_wireguard_peer", "action", "renew rekey revoke approve"},
+		{"propose_wireguard_peer", "action", "renew renew_all rekey revoke approve"},
 		{"propose_service_gate", "mode", "off profiles all"},
 		{"propose_exit_offer", "kill_switch", "default on off"},
 		{"propose_setting", "rule", "simple advanced locked"},

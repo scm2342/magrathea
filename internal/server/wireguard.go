@@ -356,6 +356,13 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 			} else if at > 0 && at < pc.EndMs {
 				pc.EndMs = at
 			}
+			// The network access (plan 68 §4.7, questions 596 and 604): the bridge removes the peer at the end of its
+			// network access; a renewal by the owner (with its step-up) starts a new one.
+			if at, err := statemodel.PeerAccessEnd(ctx, s.cfg.State, peer.ID); err != nil {
+				return nil, err
+			} else if at > 0 && at < pc.EndMs {
+				pc.EndMs = at
+			}
 			c.Peers = append(c.Peers, pc)
 		}
 		// Plan 59 §4: the stub of the bridge serves the views; the agent of its host must read wildcards.
