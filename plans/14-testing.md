@@ -358,7 +358,32 @@ a peer with the key pair of the CLI and a peer whose key stays on the client; th
 policy on the NAS; a peer does not reach another peer; the DNS of the bridge (the names that the peer reaches); the
 reports of the handshakes; new keys of the bridge (the configuration is outdated, then works again); a revocation;
 the server node as a bridge (the node routing on). The other cases of plan 58 §10 are unit tests (`policy`, `fsm`,
-`wgbridge`, `wgconf`, `zone`), listed there.
+`wgbridge`, `wgconf`, `zone`), listed there. Release 0.55 (plan 68): a group with a confirmation limit of 1 hour (the
+review counts the peers that end with the network access) and "Renew all my peers" (`wireguard renew -all`).
+
+## The network access limit (release 0.55, plan 68)
+
+The VM tests (plan 68 §7; a VM test can not wait one hour, so the end itself and the refusal after it are unit tests):
+
+- `auto-restricted`: a group with `-confirm 1h`; `user idle` and `group list` show the limit; the operational
+  certificate ends at the due time (the difference is at most some seconds: the signer adds the remaining time to its
+  own clock); `magrathea status` shows "Access: Network access until …"; a login after limit/8 starts a new network
+  access; `connection.end_session` and a disconnect: the mark, no operational certificate until the login, then the
+  renewal at once.
+- `wireguard`: the review of a group with `-confirm 1h` counts the peers; `wireguard renew -all` starts a new network
+  access of each own peer with one step-up.
+- `oidc`: a confirmation limit of 8 hours for a group of the IdP user; the loopback flow sends `max_age=14400` and no
+  `prompt=login`; the device grant of Keycloak with `prompt=login` asks for the login again; the `auth_time` of
+  Keycloak confirms the device; `admin idp list` has no line without `auth_time`.
+- `nm-plugin`: `connection.end_session` and a disconnect in NetworkManager; the next connect fails ("login failed",
+  the reason in the log of the plugin), the tray gives the notification, and after the login the tray activates the
+  profile again.
+
+The unit tests are in plan 68 §7. The load at the peak (`TestAccessLoadAtPeak` of `internal/server`, one node, the
+test clock, 200 confirmations and 200 capped renewals of one device; 2026-12-26 on the development host): a
+confirmation (one Raft command) about 10 to 12 ms, a capped renewal (a signature and an issue log entry) about 8 ms.
+Thus 2000 logins at the start of the work day need about 25 s of one node in one hour, and 28000 renewals a day
+about 4 minutes. The test does not include the password check (argon2id) of each login and the network.
 
 ## Negative tests of ADR-0027 (Phase 1 step 9g)
 
