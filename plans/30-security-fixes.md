@@ -3942,11 +3942,14 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   sandbox; `magrathea-signer-key` has none (`contrib/` and `nix/module.nix`). Fix: the unit gets the five sandbox
   lines of `magrathea-server-key`. Test: a test in `contrib/` that each `magrathea-*-key.service` has them; the VM
   tests of the server nodes.
-- [ ] S-580 (low, P-RES; E-02; plausible): `makeCredential` gives no `--tpm2-pcrs=` to `systemd-creds encrypt`.
+- [x] S-580 (low, P-RES; E-02; plausible): `makeCredential` gives no `--tpm2-pcrs=` to `systemd-creds encrypt`.
   The current systemd binds to no PCR by default; an older systemd (the docs permit 250) can bind to PCR 7, so a
   Secure Boot update makes the credentials unreadable, and from 0.56 that also loses the credential key of the node.
   Fix: `--tpm2-pcrs=` (empty: no PCR) with each TPM seal, so that the documented behavior does not depend on the
   version. Test: `TestMakeServerKeys` and the tests of the other credentials check the argument.
+  Done: `credentialArgs` gives `--tpm2-pcrs=` with each seal with the TPM (the agent, the signer, the server);
+  `doc/admin/server-nodes.md` names the older credentials. Test: `TestCredentialArgsNoPCR`; the VM tests `server-keys`
+  and `device-keys` (the systemd of nixpkgs accepts the argument).
 - [ ] S-581 (low, P-OPS; A-03, E-04): the node reports `credential` or `host` while the plain `nebula.key` and the
   bridge keys wait because the Nebula of the node refuses the reload with the encrypted key. Fix: the report says
   `none` while plain key files wait. Test: `internal/servernode`, a refused reload.

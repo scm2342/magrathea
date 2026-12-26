@@ -169,11 +169,7 @@ func makeCredential(dir, name, file, withKey string) error {
 	if _, err := rand.Read(key); err != nil {
 		return err
 	}
-	args := []string{"encrypt", "--name=" + name}
-	if withKey != "" {
-		args = append(args, "--with-key="+withKey)
-	}
-	cmd, err := syscmd.Command(context.Background(), "systemd-creds", append(args, "-", "-")...)
+	cmd, err := syscmd.Command(context.Background(), "systemd-creds", credentialArgs(name, withKey)...)
 	if err != nil {
 		return err
 	}
@@ -185,6 +181,21 @@ func makeCredential(dir, name, file, withKey string) error {
 		return fmt.Errorf("systemd-creds encrypt: %w: %s", err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	return writeNoFollow(dir, file, out, 0o600)
+}
+
+// credentialArgs are the arguments of systemd-creds encrypt. A seal with the TPM gets --tpm2-pcrs= (no PCR) explicitly
+// (SR-2026-12-26b, S-580): an older systemd binds a credential to PCR 7 (the Secure Boot state) by default, and then an
+// update of the Secure Boot databases makes it unreadable; the docs say that the seal has no condition on the boot
+// state.
+func credentialArgs(name, withKey string) []string {
+	args := []string{"encrypt", "--name=" + name}
+	if withKey != "" {
+		args = append(args, "--with-key="+withKey)
+	}
+	if strings.Contains(withKey, "tpm2") {
+		args = append(args, "--tpm2-pcrs=")
+	}
+	return append(args, "-", "-")
 }
 
 // writeNoFollow writes the file name in dir as a new file and renames it into place (S-55): root writes into the

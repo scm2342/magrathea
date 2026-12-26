@@ -139,3 +139,15 @@ func TestServerDirBeforeSubcommand(t *testing.T) {
 		}
 	}
 }
+
+// TestCredentialArgsNoPCR (SR-2026-12-26b, S-580): each seal with the TPM binds to no PCR, also with an older systemd
+// (its default was PCR 7).
+func TestCredentialArgsNoPCR(t *testing.T) {
+	got := strings.Join(credentialArgs("server-key", "host+tpm2"), " ")
+	if got != "encrypt --name=server-key --with-key=host+tpm2 --tpm2-pcrs= - -" {
+		t.Errorf("tpm: %q", got)
+	}
+	if got := strings.Join(credentialArgs("nebula-key", "host"), " "); got != "encrypt --name=nebula-key --with-key=host - -" {
+		t.Errorf("host: %q", got)
+	}
+}

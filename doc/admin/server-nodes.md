@@ -375,6 +375,8 @@ The limits:
 - Without a TPM, the host key of systemd is a file on the same disk (`/var/lib/systemd/credential.secret`): a copy of
   the full disk still opens the keys. Use disk encryption on each credential node without a TPM.
 - The seal has no condition on the boot state: a stolen server with its TPM opens the keys when it starts.
+  Magrathea seals with no PCR (`--tpm2-pcrs=`). A credential that a release before 0.56 made with an older systemd
+  can be bound to PCR 7 (the Secure Boot state): an update of the Secure Boot keys then makes it unreadable.
 - Root on the running node can read the keys.
 - On OpenBSD and FreeBSD the wrapping keys are files of the server user in `/var/db/magrathea-server-keys/` (0700),
   not in the data directory. Do not put this folder into a backup of the host.
