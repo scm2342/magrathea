@@ -211,8 +211,14 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 		SigningPubkey: body.GetSigningPubkey(), Ip4: ip4.String(), Ip6: ip6.String(), TimeMs: now.UnixMilli(),
 		EnrollBody: signed.GetBody()}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE, o)
+	var before map[string]*statemodel.Idle
+	if err == nil && !o.NewUser {
+		before = s.limitsBefore(ctx, o.UserId) // plan 68 §4.1: the memberships of the identity rules
+	}
 	if err == nil {
-		err = s.apply(ctx, entry)
+		if err = s.apply(ctx, entry); err == nil {
+			s.limitsLonger(ctx, "idp:"+idp.name, "idp", o.UserId, before)
+		}
 	}
 	// Without quorum (question 210): a new device of a known, active user that is not lapsed goes into the local
 	// queue; it gets only the bootstrap certificate and waits until the cluster has it.

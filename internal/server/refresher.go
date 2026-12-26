@@ -152,7 +152,12 @@ func (s *Server) RefreshStep(ctx context.Context, leader bool) error {
 	if err != nil {
 		return err
 	}
-	return s.apply(ctx, entry)
+	before := s.limitsBefore(ctx, "") // plan 68 §4.1: a refresh evaluates the identity rules again
+	if err := s.apply(ctx, entry); err != nil {
+		return err
+	}
+	s.limitsLonger(ctx, "idp:refresh", "idp", "", before)
+	return nil
 }
 
 // refreshDue refreshes the users whose refresh is due, and checks the ages; it returns the results.

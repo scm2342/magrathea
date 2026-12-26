@@ -560,7 +560,10 @@ func (s *Server) recordLogin(ctx context.Context, id *oidcIdentity, userID strin
 	if err == nil {
 		var entry []byte
 		if entry, err = nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN, r); err == nil {
-			err = s.apply(ctx, entry)
+			before := s.limitsBefore(ctx, userID) // plan 68 §4.1: the memberships of the identity rules
+			if err = s.apply(ctx, entry); err == nil {
+				s.limitsLonger(ctx, "idp:"+id.idp.name, "idp", userID, before)
+			}
 		}
 	}
 	if err != nil {

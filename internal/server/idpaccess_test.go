@@ -10,7 +10,11 @@ import (
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/statemodel"
+	"github.com/scm2342/magrathea/internal/telemetry"
 )
 
 // lastRequest returns the parameters of the last authorization or device request at the fake IdP.
@@ -146,5 +150,31 @@ func TestAccessOidcEnroll(t *testing.T) {
 	d, err := statemodel.DeviceIdle(ctx, e.state, r.GetEnrollment().GetDeviceId())
 	if err != nil || d.ConfirmDueMs != auth.Add(8*time.Hour).UnixMilli() {
 		t.Errorf("the network access of the new device: %+v %v, want from auth_time %v", d, err, auth)
+	}
+}
+
+// TestAccessLimitLonger (plan 68 §4.1, SEC-06): a membership of the identity rules that makes the limit of a device
+// longer (not a change set) gives the audit event device.limit_longer and the metric.
+func TestAccessLimitLonger(t *testing.T) {
+	e := newOidcEnv(t)
+	g := &raftv1.CreateGroup{Id: mustID(ids.Group), Name: "trusted"}
+	if res := e.changeSet(e.owner, op(g), admin.Op(&raftv1.SetIdleLimit{SubjectId: g.Id, IdleMs: -1,
+		ConfirmMs: (180 * 24 * time.Hour).Milliseconds()}), op(&raftv1.SetIdentityRules{Text: "keep corp groups: list(string)\n" +
+		"grant corp if '\"trusted\" in claims.groups' give group:trusted\nenroll corp mode auto\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	shortLimit(t, e.env, 8*time.Hour)
+	e.ip.Claims = map[string]any{"groups": []string{"trusted"}}
+	if _, err := e.oidcLogin(t); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.srv.cfg.Local.QueryRow(`SELECT count(*) FROM local_audit_events
+		WHERE instr(payload, CAST('device.limit_longer' AS BLOB)) > 0`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("the audit event of a longer limit: %d %v", n, err)
+	}
+	if text, err := telemetry.Text(e.reg); err != nil ||
+		!strings.Contains(text, `magrathea_device_limit_longer_total{by="idp"} 1`) {
+		t.Errorf("the metric of a longer limit: %v\n%s", err, text)
 	}
 }

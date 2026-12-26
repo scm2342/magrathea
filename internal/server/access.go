@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/slackhq/nebula/cert"
 
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -71,4 +72,66 @@ func issueCert(ca pki.Issuer, req pki.HostCertRequest, now time.Time, idle *stat
 // accessOf returns the limits of a device from q (the state, or the view with the local queue).
 func accessOf(ctx context.Context, q statemodel.Querier, deviceID string) (*statemodel.Idle, error) {
 	return statemodel.DeviceIdle(ctx, q, deviceID)
+}
+
+// limitsBefore returns the limits of the devices of a user ("": of the network) before a change of the memberships
+// by an IdP (the identity rules or SCIM: not a change set); nil before the gate check/session-limit or on an error.
+func (s *Server) limitsBefore(ctx context.Context, userID string) map[string]*statemodel.Idle {
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil
+	}
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, statemodel.FeatureSessionLimit); err != nil || !on {
+		return nil
+	}
+	m, err := statemodel.NetworkIdle(ctx, s.cfg.State, n.id, userID)
+	if err != nil {
+		s.log.Warn("the limits before a change of the IdP", "error", err)
+		return nil
+	}
+	return m
+}
+
+// limitsLonger compares the limits after a change of the memberships by an IdP with before (plan 68 §4.1, SEC-06):
+// each limit of a user device that got longer is an audit event device.limit_longer and counts in the metric
+// magrathea_device_limit_longer_total. The IdP is trusted for the groups; the admin sees the effect. by: idp or scim.
+func (s *Server) limitsLonger(ctx context.Context, actor, by, userID string, before map[string]*statemodel.Idle) {
+	if before == nil {
+		return
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return
+	}
+	after, err := statemodel.NetworkIdle(ctx, s.cfg.State, n.id, userID)
+	if err != nil {
+		s.log.Warn("the limits after a change of the IdP", "error", err)
+		return
+	}
+	for id, a := range after {
+		b := before[id]
+		if b == nil || !a.UserDevice {
+			continue
+		}
+		for _, l := range []struct {
+			what               string
+			old, now           time.Duration
+			oldLayer, newLayer string
+		}{{"idle", b.Idle, a.Idle, b.IdleLayer, a.IdleLayer},
+			{"confirmation", b.Confirm, a.Confirm, b.ConfirmLayer, a.ConfirmLayer}} {
+			if !limitLonger(l.now, l.old) {
+				continue
+			}
+			s.metrics.limitLonger.WithLabelValues(by).Inc()
+			s.log.Info("a limit of a device got longer through the IdP", "device", id, "limit", l.what, "old", l.old,
+				"new", l.now, "layer", l.newLayer)
+			s.audit(ctx, actor, auditLimitLonger, id, map[string]any{"limit": l.what, "old_ms": l.old.Milliseconds(),
+				"new_ms": l.now.Milliseconds(), "old_layer": l.oldLayer, "new_layer": l.newLayer, "by": by})
+		}
+	}
+}
+
+// limitLonger reports whether the limit now is longer than old (0: off, the longest).
+func limitLonger(now, old time.Duration) bool {
+	return old > 0 && (now == 0 || now > old)
 }

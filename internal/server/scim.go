@@ -215,7 +215,10 @@ func (q *scimReq) apply(o *raftv1.ApplyScim) error {
 	o.IdpId, o.RequestId, o.TimeMs = q.idp, q.r.GetId(), q.s.cfg.Now().UnixMilli()
 	entry, err := nodeCommand(q.s.signer, q.s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_APPLY_SCIM, o)
 	if err == nil {
-		err = q.s.apply(q.ctx, entry)
+		before := q.s.limitsBefore(q.ctx, "") // plan 68 §4.1: a change of SCIM can change many memberships
+		if err = q.s.apply(q.ctx, entry); err == nil {
+			q.s.limitsLonger(q.ctx, "scim:"+q.idpKey, "scim", "", before)
+		}
 	}
 	if err != nil && strings.Contains(err.Error(), fsm.ErrScimDuplicate) {
 		return nil
