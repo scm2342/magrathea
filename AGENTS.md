@@ -249,6 +249,21 @@ These rules come from earlier work with the owner. They are in addition to the r
 - The tutorial `doc/getting-started.md` and the VM test `getting-started` have the same steps: change both
   together. Check other commands against the code (`-h` of each command) or a VM test. Mark parts that are not
   tested (for example, an installation without NixOS) as not tested.
+- Diagrams (IDEA-0067):
+  - A page or a section that explains how two or more parts work together has a diagram. The diagram comes after
+    the first paragraph (`magrathea docs` and MCP show the source text), and the sentence before it says what it shows.
+  - A flow with three or more steps between parts has a sequence diagram. An object with states has a state diagram.
+  - A diagram shows where each check is. It has at most approximately 7 parts; else make two diagrams.
+  - The text near the diagram becomes shorter: do not say the same thing two times. Keep the limits, the defaults
+    and the exceptions in the text.
+  - A security statement is always in the text too. The diagram is an aid, not the only source.
+  - A change of the behavior changes the diagram in the same commit. Compare each diagram with the code, not only
+    with the text.
+  - The format: Mermaid in a fenced block (` ```mermaid `); only `flowchart`, `sequenceDiagram` and
+    `stateDiagram-v2`; no colors (`style`, `classDef`, `linkStyle`, `%%{init`), no links (`click`, `href`), no icons
+    (`fa:`), no `box` (older hosts do not render it). The lines of a Mermaid block can be longer than 120 characters.
+  - The checks: the Go test `TestMermaidRules` (`internal/userdocs`) checks the format; the Nix check
+    `doc-diagrams` renders each block with `mermaid-cli`.
 
 ### Presentation
 
