@@ -193,6 +193,11 @@ func TestUsersLimitsAndPeersAfterLoginGUI(t *testing.T) {
 	if !strings.Contains(body, `<th scope="col">Limits</th>`) || !strings.Contains(body, "<td>idle ") {
 		t.Error("the list Users has no column Limits")
 	}
+	// The column has the short form (the page is narrow at 1024 px); the row panel has the layers.
+	if !strings.Contains(body, "<td>idle 30 days, confirmation 8 h</td>") ||
+		!strings.Contains(body, "idle 30 days (network), confirmation 8 h (group:dev)") {
+		t.Error("the column Limits has no short form, or the panel has no layers")
+	}
 
 	now := e.f.now()
 	e.f.session = false

@@ -90,6 +90,15 @@ func EffectiveLimitsText(u *apiv1.User) string {
 		u.GetEffectiveIdleLayer(), LimitText(u.GetEffectiveConfirmMs()), confirm)
 }
 
+// EffectiveLimitsShort is EffectiveLimitsText without the layers, for a column of a list: "idle 30 days, confirmation
+// 8 h"; "": none.
+func EffectiveLimitsShort(u *apiv1.User) string {
+	if u.GetEffectiveConfirmLayer() == "" {
+		return ""
+	}
+	return "idle " + LimitText(u.GetEffectiveIdleMs()) + ", confirmation " + LimitText(u.GetEffectiveConfirmMs())
+}
+
 // GroupLimitsText is the limits of the group layer of a group: "idle 60 days, confirmation 8 h"; "": no value.
 func GroupLimitsText(g *apiv1.Group) string {
 	var parts []string

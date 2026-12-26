@@ -411,7 +411,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				state += ", IdP account lapsed: " + l
 			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), state,
-				dash(admin.RolesText(u, ", ")), dash(admin.EffectiveLimitsText(u)), dash(u.GetDisplayName())}, Details: msgFields(u, names), Kind: "user", State: u.GetState(),
+				dash(admin.RolesText(u, ", ")), dash(admin.EffectiveLimitsShort(u)), dash(u.GetDisplayName())}, Details: msgFields(u, names), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs()),
 					"limits": admin.EffectiveLimitsText(u)}}) // plan 68 §5 (USE-14)
