@@ -297,7 +297,9 @@ Tested in the VM tests `pkg-server-debian`, `pkg-server-ubuntu` and `pkg-server-
 denial): the installation (the agent of a device stays off), `magrathea-server-init`, the join of a device, an update
 of both packages (the processes restart), the removal and a new installation, the purge (Debian, Ubuntu), the refusal
 of `magrathea install -server`, and the move from `magrathea install -server` to the packages. A second server node on
-a host with the package is not tested.
+a host with the package is not tested. The update installs a second build of the same version: the update from the
+package of 0.55 (the new unit `magrathea-server-key` and the encryption of the key files) is not tested with the
+packages; the VM test `upgrade-v0_55_0` tests it with the NixOS module.
 
 ## macOS
 
