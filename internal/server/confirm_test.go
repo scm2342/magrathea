@@ -163,3 +163,29 @@ func TestAccessLoadAtPeak(t *testing.T) {
 		t.Errorf("too slow: a confirmation %v, a renewal %v", confirm, renew)
 	}
 }
+
+// TestAccessIdpLongLimit (S-546, SR-2026-12-26): with a confirmation limit of more than 24 hours, an IdP login
+// confirms the device at the time of the login, also with an old auth_time (plan 68 §4.3: the IdP login of a long
+// limit stays as before); the old auth_time does not give "confirmed" with a due time in the past.
+func TestAccessIdpLongLimit(t *testing.T) {
+	e := newOidcEnv(t)
+	day := 24 * time.Hour
+	shortLimit(t, e.env, 14*day)
+	device := e.danaDevice(t)
+	now := time.Now()
+	if _, err := e.state.Exec(`UPDATE devices SET created_ms = ?1, confirmed_ms = ?2, login_confirmed_ms = ?2
+		WHERE id = ?3`, now.Add(-30*day).UnixMilli(), now.Add(-15*day).UnixMilli(), device); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`UPDATE networks SET idle_start_ms = ?`, now.Add(-30*day).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	e.ip.AuthTime = now.Add(-20 * day)
+	r, err := e.oidcLogin(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := r.GetConfirmation(); c.GetResult() != "confirmed" || c.GetConfirmDueMs() < now.Add(14*day).UnixMilli() {
+		t.Errorf("a login with an old auth_time: %v, want confirmed until %v", c, now.Add(14*day))
+	}
+}

@@ -72,9 +72,10 @@ func (s *Server) idleRefused(ctx context.Context, deviceID, why string) {
 // confirmLogin records that the owner of the device logged in on it (command 49): the idle time and the confirmation
 // time start again. Only after the gate (the limits started), only for the owner, at most once in confirmEvery (with
 // a confirmation limit: at most 1/8 of it). fresh: the login is a fresh authentication (a password or a passkey, or an
-// IdP login whose auth_time satisfies the parameters of the challenge, freshAuth). authMs is the auth_time of an IdP login (0: none): the network access
-// starts there (question 599). An error does not stop the login: the next login tries again. The result goes into the
-// login answer (plan 68 §4.3; nil: the device has no confirmation limit, or the limits did not start).
+// IdP login whose auth_time satisfies the parameters of the challenge, freshAuth). authMs is the auth_time of an IdP
+// login (0: none): with a short limit, the network access starts there (question 599). An error does not stop the
+// login: the next login tries again. The result goes into the login answer (plan 68 §4.3; nil: the device has no
+// confirmation limit, or the limits did not start).
 func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string, authMs int64,
 	fresh bool) *apiv1.DeviceConfirmation {
 	idle, err := statemodel.DeviceIdle(ctx, s.cfg.State, deviceID)
@@ -102,6 +103,11 @@ func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string, auth
 	// Plan 68 §4.3 (question 600): with a short limit, an IdP login confirms only with a fresh authentication.
 	if idle.Session && idle.Short() && !fresh {
 		return result(confirmFailed, "auth-time", idle.ConfirmDueMs)
+	}
+	// S-546 (plan 68 §4.3): the network access starts at auth_time only with a short limit, where the node asked for
+	// a fresh authentication. A longer limit confirms at the time of the login, as before.
+	if !idle.Session || !idle.Short() {
+		authMs = 0
 	}
 	now := s.cfg.Now()
 	every := confirmEvery

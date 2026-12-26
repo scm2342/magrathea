@@ -469,8 +469,9 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   the end. The login on the device tells the result ("Network access until …"). A login in the first 1/8 of the
   limit (at most 1 hour) does not start a new network access. An agent before release 0.55 shows "The
   confirmation of this device is due on …" for the whole network access.
-- **IdP users:** a login through an IdP starts the network access at the `auth_time` of the IdP, not at the time of
-  the login. With a short limit, Magrathea asks the IdP for a fresh authentication: `max_age` = 1/2 of the limit for
+- **IdP users:** with a short limit, a login through an IdP starts the network access at the `auth_time` of the IdP,
+  not at the time of the login. With a limit of more than 24 hours, the network access starts at the time of the
+  login. With a short limit, Magrathea asks the IdP for a fresh authentication: `max_age` = 1/2 of the limit for
   the login in the browser on the device, and `prompt=login` with `max_age` for the device grant (`-device`) and the
   login through the edge (`-web`). An IdP that does not send a fresh `auth_time` can not start a network access: the
   login works, but the device stays as it was ("Your identity provider did not ask for your login again"). The node
