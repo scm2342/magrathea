@@ -39,7 +39,8 @@ usage:
       a yes in the terminal. -yes: the tool answers yes to each of these questions itself. -ask-passwords: the tool
       asks for the passwords of the three keys (minisign, the APK keystore, GPG) at the start, checks each one, and
       then signs without a question (the passwords stay in the memory of the tool: no file, no environment variable,
-      no command line; not when dist/<tag>/ is signed already). The signature of the tag (git tag -s) and the
+      no command line; at the end the gpg-agent of RELEASE_GPG_HOME forgets it; not when dist/<tag>/ is signed
+      already). The signature of the tag (git tag -s) and the
       credentials of git and gh are not part of it. The keys: RELEASE_MINISIGN_KEY, RELEASE_APK_KEYSTORE, RELEASE_GPG_HOME from the
       environment or from .env in the project root (only these names, RELEASE_GIT_REMOTE and RELEASE_GITHUB_REPO:
       paths and names, no passwords; refer to release/env.example); RELEASE_GIT_REMOTE (default github).
@@ -60,7 +61,16 @@ EOF
 
 die() {
   echo "release: $*" >&2
+  forget_gpg_pass
   exit 1
+}
+
+# forget_gpg_pass: after -ask-passwords, the gpg-agent of RELEASE_GPG_HOME forgets the password (S-584): it keeps it
+# after the check and the signatures of the repositories, so the key could sign without a password after the tool.
+forget_gpg_pass() {
+  if [ -n "${pw_set:-}" ] && [ -n "${RELEASE_GPG_HOME:-}" ]; then
+    GNUPGHOME=$RELEASE_GPG_HOME gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+  fi
 }
 
 # minisign_key: the file must be a minisign secret key (the first line of `minisign -G`).
@@ -795,12 +805,12 @@ gpg_pass() {
   return "$rc"
 }
 
-# apk_pass <keystore>: the password on stdin opens the keystore (keytool -list; the password in the environment of
-# keytool only).
+# apk_pass <keystore>: the password on stdin opens the keystore (keytool -list; S-584: the password through a pipe
+# on descriptor 3, not in the environment or the arguments of keytool).
 apk_pass() {
   local pw
   IFS= read -r pw || return 1
-  MAGRATHEA_KS_PASS=$pw keytool -list -keystore "$1" -storepass:env MAGRATHEA_KS_PASS >/dev/null 2>&1
+  keytool -list -keystore "$1" -storepass:file /dev/fd/3 3< <(printf '%s\n' "$pw") >/dev/null 2>&1
 }
 
 # ask_passwords: -ask-passwords of release all: the three passwords from the terminal, each one checked at once.
@@ -927,6 +937,7 @@ cmd_all() {
   owner=${owner%%/*}
   update_tap "$owner/homebrew-magrathea" "dist/homebrew-$tag/magrathea.rb" Formula/magrathea.rb "$tag"
   update_tap "$owner/scoop-magrathea" "dist/scoop-$tag/magrathea.json" bucket/magrathea.json "$tag"
+  forget_gpg_pass
   echo "release: $tag is done. Next on main: VERSION, the Helm charts and the upgrade test (release/README.md step 4)"
 }
 
@@ -1024,7 +1035,8 @@ check-long-tests)
   long_tests_rule "$2" "the table of $file" <"$file"
   ;;
 # The checks of the passwords of -ask-passwords and the answer of -yes (the check release-tool-rules; the password on
-# stdin): check-minisign-pass <key>, check-gpg-pass <GPG home> <public key>, check-confirm [-yes] <question>.
+# stdin): check-minisign-pass <key>, check-gpg-pass <GPG home> <public key>, check-apk-pass <keystore>,
+# check-confirm [-yes] <question>.
 check-minisign-pass)
   [ $# -eq 1 ] || usage
   minisign_pass "$1"
@@ -1032,6 +1044,10 @@ check-minisign-pass)
 check-gpg-pass)
   [ $# -eq 2 ] || usage
   gpg_pass "$@"
+  ;;
+check-apk-pass)
+  [ $# -eq 1 ] || usage
+  apk_pass "$1"
   ;;
 check-confirm)
   if [ "${1:-}" = -yes ]; then

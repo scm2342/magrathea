@@ -219,8 +219,9 @@ Two options make the run unattended after its start:
   `release/repo-key.asc`) before the first step and checks each one with a signature of a temporary file (the
   keystore: `keytool -list`). A wrong password stops the tool at once. Then `release sign` gets the passwords on
   stdin (`minisign`, `apksigner --ks-pass stdin`, `gpg --passphrase-fd`), not as questions. The passwords stay in
-  variables of the tool: no file, no exported variable, no argument of a command. Not when `dist/<tag>/` is signed
-  already. The signature of the tag (`git tag -s`, gitsign) and the credentials of `git push` and `gh` are not part
+  variables of the tool: no file, no variable in the environment of a command, no argument of a command (`keytool`
+  reads the password from a pipe). At the end, and when the tool stops with an error, the gpg-agent of
+  `RELEASE_GPG_HOME` forgets the password (`gpgconf --kill gpg-agent`). Not when `dist/<tag>/` is signed already. The signature of the tag (`git tag -s`, gitsign) and the credentials of `git push` and `gh` are not part
   of it.
 - `-yes`: the tool answers yes to each of its questions (the tag, the push of `main` and the tag, the push to the tap
   and the bucket) and prints each question with the answer. The pre-push hook still runs `check`.

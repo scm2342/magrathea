@@ -3977,10 +3977,13 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   `internal/agent`, the text of the frontends has no "each address failed".
   Done: `localUnavailable` gives the error of the last address to `GetCredentialKey` and `ListGrants` of the local
   service. Test: `TestLocalUnavailable`.
-- [ ] S-584 (low, P-DOC, A7b; C-02, D-06): `release all -ask-passwords` gives the keystore password to `keytool` in
+- [x] S-584 (low, P-DOC, A7b; C-02, D-06): `release all -ask-passwords` gives the keystore password to `keytool` in
   its environment, and the usage text says "no environment variable"; the gpg-agent of `RELEASE_GPG_HOME` keeps the
   GPG password after the tool. Fix: `keytool -storepass:file` on a pipe; `gpgconf --kill gpg-agent` at the end; the
   texts. Test: `release-tool-rules`, a fake `keytool` fails with the variable in its environment.
+  Done: `apk_pass` gives the password to `keytool -storepass:file` on a pipe (descriptor 3); `forget_gpg_pass` stops the
+  gpg-agent of `RELEASE_GPG_HOME` at the end of `release all` and at an error; the usage text and `release/README.md`.
+  Test: `release-tool-rules`, a fake `keytool` that fails with the password in its environment.
 - [x] S-585 (low, P-DOC; B-03, C-04): `doc/user/join.md` says that `up` does not limit the log for another kind of
   file with one of the log names; that is true only for `nebula.log`. Fix: the exact text. Tests: none (text).
   Done: `doc/user/join.md` says which name stops what: another kind of file at `nebula.log` (no limit until the next

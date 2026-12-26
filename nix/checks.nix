@@ -1212,6 +1212,14 @@
             gpg --armor --export > pass.asc
             if echo wrong | ${tool}/bin/release check-gpg-pass $GNUPGHOME pass.asc; then echo "gpg: a wrong password"; exit 1; fi
             echo secret | ${tool}/bin/release check-gpg-pass $GNUPGHOME pass.asc || { echo "gpg: the right password"; exit 1; }
+            # S-584: keytool gets the password of the keystore from a file (a pipe), not in its environment.
+            mkdir kt
+            printf '%s\n' '#!${pkgs.runtimeShell}' 'env | grep -q MAGRATHEA_KS_PASS && exit 3' \
+              'prev=; f=; for a in "$@"; do [ "$prev" = -storepass:file ] && f=$a; prev=$a; done' \
+              '[ -n "$f" ] && [ "$(cat "$f")" = pw ]' > kt/keytool
+            chmod +x kt/keytool
+            if echo wrong | PATH=$PWD/kt:$PATH ${tool}/bin/release check-apk-pass ks.jks; then echo "keytool: a wrong password"; exit 1; fi
+            echo pw | PATH=$PWD/kt:$PATH ${tool}/bin/release check-apk-pass ks.jks || { echo "keytool: the right password"; exit 1; }
             mkdir -p r/apt/dists/stable r/rpm/repodata
             echo release > r/apt/dists/stable/Release && echo '<repomd/>' > r/rpm/repodata/repomd.xml
             echo secret | MAGRATHEA_REPO_SIGN_PASSPHRASE_STDIN=1 ${config.packages.repo-sign}/bin/magrathea-repo-sign r pass.asc
