@@ -360,3 +360,25 @@ func TestSessionLimitIdpAuthTime(t *testing.T) {
 		t.Errorf("an IdP with auth_time: %v", rv.Warnings)
 	}
 }
+
+// TestSessionLimitOwnToken (plan 68 §4.3, SEC-01): a user with a short limit needs a step-up for a join token of an
+// own new device (the risk class medium), so that a stolen device with a valid login session can not make a new
+// device with a new network access. Without a short limit the token stays low.
+func TestSessionLimitOwnToken(t *testing.T) {
+	n := sessionNet(t)
+	bob := n.addUser("bob")
+	n.password(bob.user)
+	own := func() []*raftv1.Operation { return ops(n.token("t-bob-2", "user", bob.user, "approval", 1)) }
+	if rv, err := Preview(ctx, n.db, bob.user, own(), n.now); err != nil || rv.Risk != RiskLow {
+		t.Fatalf("a long limit: %+v %v", rv, err)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour}),
+		nil)))
+	rv, err := Preview(ctx, n.db, bob.user, own(), n.now)
+	if err != nil || rv.Risk != RiskMedium || rv.Needs != "step-up" ||
+		!warned(rv, "a new device of bob gets a new network access (confirmation limit 8 hours)") {
+		t.Fatalf("a short limit: %+v %v", rv, err)
+	}
+	wantReject(t, n.apply(n.changeSetV2(bob, own(), v2{})), "step-up")
+	mustApply(t, n.apply(n.changeSetV2(bob, own(), v2{stepUp: true})))
+}

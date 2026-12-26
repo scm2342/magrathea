@@ -343,6 +343,27 @@ func notShortWarnings(ops []*raftv1.Operation) []string {
 	return nil
 }
 
+// ownTokenRisk: a join token for a user with a short limit is medium, also for the own user (plan 68 §4.3, SEC-01).
+// A new device gets a new network access without a login on it: without a step-up, a stolen device with a valid login
+// session could make one. Only after the gate check/session-limit.
+func (c *changeSet) ownTokenRisk(ctx context.Context, userID string) error {
+	if on, err := sessionLimit(ctx, c.apply); err != nil || !on {
+		return err
+	}
+	d, err := statemodel.UserDeviceIdle(ctx, c.tx, userID)
+	if err != nil || !d.Short() {
+		return err
+	}
+	var login string
+	if err := c.tx.QueryRowContext(ctx, `SELECT login FROM users WHERE id = ?`, userID).Scan(&login); err != nil {
+		return err
+	}
+	c.idleRisk = max(c.idleRisk, RiskMedium)
+	c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("a new device of %s gets a new network access (confirmation "+
+		"limit %s): the token needs a step-up", login, limitText(d.Confirm)))
+	return nil
+}
+
 // idpLimits runs a change of the memberships of a user by an IdP (the identity rules or SCIM; not a change set): a
 // limit that gets shorter gives the floor of the transition (plan 68 §4.4).
 func idpLimits(ctx context.Context, a *apply, networkID, userID string, now int64, change func() error) error {

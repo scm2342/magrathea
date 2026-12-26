@@ -191,6 +191,26 @@ func floorExpr(g idleGates) string {
 	return "0"
 }
 
+// UserDeviceIdle returns the limits of a new user device of the user (without a device value, not started): the
+// user, the groups of the user, the network. Plan 68 §4.3 (SEC-01): a join token for a user with a short limit.
+func UserDeviceIdle(ctx context.Context, q Querier, userID string) (*Idle, error) {
+	gates, err := loadIdleGates(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	r := idleRow{user: sql.NullString{String: userID, Valid: true}}
+	err = q.QueryRowContext(ctx, `SELECT u.idle_ms, u.confirm_ms, n.idle_user_ms, n.idle_service_ms, n.confirm_user_ms,
+			n.confirm_service_ms FROM users u JOIN networks n ON n.id = u.network_id WHERE u.id = ?`, userID).
+		Scan(&r.userIdle, &r.userConfirm, &r.netIdleUser, &r.netIdleService, &r.netConfirmUser, &r.netConfirm)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resolveIdle(ctx, q, &r, gates, &idleCache{}, false)
+}
+
 // accessExpr is the start of the first network access of a device enrolled through an IdP (auth_time, plan 68
 // §4.3): only after the gate.
 func accessExpr(g idleGates) string {

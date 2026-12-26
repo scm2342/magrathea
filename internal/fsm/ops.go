@@ -811,6 +811,9 @@ func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) erro
 			return err
 		}
 		userID = o.GetUserId()
+		if err := c.ownTokenRisk(ctx, o.GetUserId()); err != nil {
+			return err
+		}
 	case "profile":
 		if o.GetUserId() != "" {
 			return reject("a profile token has no user")
