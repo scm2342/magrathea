@@ -233,11 +233,19 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 	req.Reports = a.dueReports(ctx, a.currentBundle()) // plan 65 §3.4
 	var resp *connect.Response[apiv1.WatchConfigResponse]
 	a.watchCalls.Add(1)
+	ended := false
 	err := c.agentCall(wctx, func(wctx context.Context, s apiv1connect.AgentServiceClient) error {
 		var err error
 		resp, err = s.WatchConfig(wctx, connect.NewRequest(req))
+		if nodeEndedPoll(wctx, err) {
+			ended = true // the node answered: not a reason for the next address (plan 69 E1)
+			return nil
+		}
 		return err
 	})
+	if ended {
+		return nil // the node ended the long-poll without an answer
+	}
 	if err != nil {
 		if longPollEnded(ctx, wctx, err) {
 			return nil // the long-poll ended without an answer
@@ -709,6 +717,19 @@ func (a *Agent) issuerRemoved(pemBytes []byte) bool {
 		}
 	}
 	return true
+}
+
+// longPollMargin: a deadline_exceeded of the node in this time before the deadline of the long-poll is its normal end.
+const longPollMargin = time.Second
+
+// nodeEndedPoll reports whether the node ended the long-poll wctx normally: it answered deadline_exceeded (at the end
+// of the deadline that it got in the timeout header) before the timer of wctx fired, but near its deadline. Then the
+// agent must not try the next address: that address can fail at once (no route), and its error then hides the normal
+// end. A deadline_exceeded long before the deadline (for example from a proxy) still goes to the next address.
+func nodeEndedPoll(wctx context.Context, err error) bool {
+	dl, ok := wctx.Deadline()
+	return ok && wctx.Err() == nil && connect.CodeOf(err) == connect.CodeDeadlineExceeded &&
+		time.Until(dl) <= longPollMargin
 }
 
 // longPollEnded reports whether err is the normal end of the long-poll wctx, while the caller's ctx is still valid:

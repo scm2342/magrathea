@@ -3864,8 +3864,10 @@ the code. The release of each one is open (the owner decides; refer to the quest
   devices is behind its own NAT, the relay forwards the traffic of one pair, and one relay serves many pairs; a link to
   `routing.md` for a network behind a device. Tests: none (docs).
   Done: `doc/admin/server-nodes.md`, "Relays" (release 0.56, question 608).
-- [ ] S-573 (low, P-A; confirmed from the code): `magrathea up` appends the output of Nebula to
+- [x] S-573 (low, P-A; confirmed from the code): `magrathea up` appends the output of Nebula to
   `~/.local/state/magrathea/nebula.log` (`cmd/magrathea/up.go:437`) without a size limit. Nebula logs packets of
   senders without authentication, so other hosts can fill the disk of the user (S-98 was the same problem for the
   OpenRC service of Alpine; the other platforms have a limit). Fix: IDEA-0066 (a copy above 5 MB, the truncation, one
   old file in gzip, all files through `userDir`). Tests: as in IDEA-0066.
+  Done: `cmd/magrathea/uplog_linux.go` and `userDir.openOwned` (release 0.56, plan 69 §5, question 612): the hardened
+  open, the truncation first, one compression goroutine, the new lines after a failed start; `doc/user/join.md`.

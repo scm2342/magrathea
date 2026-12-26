@@ -245,6 +245,62 @@ func (d *userDir) openLog(rel string) (*os.File, error) {
 	return d.create(rel, 0o640, true)
 }
 
+// errNotOwned: a name is not a regular file of the user with one link (a FIFO, a directory, a device, a hard link,
+// a file of another owner).
+var errNotOwned = errors.New("not a regular file of the user with one link")
+
+// openOwned opens rel only when it is a regular file of the user with one link (S-573): without a symbolic link,
+// without a block (O_NONBLOCK: a FIFO of the user must not stop root), and checked with fstat on the descriptor, so
+// that each later operation (the size, a read, the truncation) uses the same file.
+func (d *userDir) openOwned(rel string, flags int) (*os.File, error) {
+	fd, err := d.openat(d.fd, rel, flags|unix.O_NONBLOCK|unix.O_NOCTTY, 0)
+	if err != nil {
+		return nil, err
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		_ = unix.Close(fd)
+		return nil, &os.PathError{Op: "fstat", Path: rel, Err: err}
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || int(st.Uid) != d.uid {
+		_ = unix.Close(fd)
+		return nil, &os.PathError{Op: "open", Path: rel, Err: errNotOwned}
+	}
+	return os.NewFile(uintptr(fd), rel), nil
+}
+
+// exists reports whether rel is there (each kind of file, also a link; a link is not followed). An error other than
+// "no such file" counts as there.
+func (d *userDir) exists(rel string) bool {
+	dirfd, base, err := d.parent(rel)
+	if err != nil {
+		return !errors.Is(err, unix.ENOENT)
+	}
+	defer func() { _ = unix.Close(dirfd) }()
+	var st unix.Stat_t
+	err = unix.Fstatat(dirfd, base, &st, unix.AT_SYMLINK_NOFOLLOW)
+	return !errors.Is(err, unix.ENOENT)
+}
+
+// rename renames oldRel to newRel below the directory (renameat: a link with the new name is replaced, not
+// followed).
+func (d *userDir) rename(oldRel, newRel string) error {
+	ofd, obase, err := d.parent(oldRel)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(ofd) }()
+	nfd, nbase, err := d.parent(newRel)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(nfd) }()
+	if err := unix.Renameat(ofd, obase, nfd, nbase); err != nil {
+		return &os.LinkError{Op: "rename", Old: oldRel, New: newRel, Err: err}
+	}
+	return nil
+}
+
 // signalUserProcess sends sig to pid only when the process is of the user uid (root reads the pid from a file of
 // the user: the user could signal this process anyway). The pidfd keeps the process between the check and the
 // signal.

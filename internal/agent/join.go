@@ -579,7 +579,8 @@ func (c *client) http(t target) *http.Client {
 var callTimeout = 30 * time.Second
 
 // agentCall runs fn with the AgentService of each base until one answers. The next base is tried when the
-// connection failed (also a connect timeout), but not when the caller's context ended or the node answered.
+// connection failed (also a connect timeout), but not when the caller's context ended or the node answered. When each
+// base failed, the error names each base with its error (addrErrors).
 func (c *client) agentCall(ctx context.Context, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
 	err := c.agentCallOnce(ctx, fn)
 	// No node answered with its pin: maybe the nodes have new keys (a restore from a backup, ADR-0046).
@@ -591,6 +592,7 @@ func (c *client) agentCall(ctx context.Context, fn func(context.Context, apiv1co
 
 func (c *client) agentCallOnce(ctx context.Context, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
 	err := errors.New("no address of a server node")
+	var tries addrErrors
 	for _, t := range c.a.targets() {
 		cctx, cancel := ctx, context.CancelFunc(func() {})
 		if _, ok := ctx.Deadline(); !ok {
@@ -605,13 +607,15 @@ func (c *client) agentCallOnce(ctx context.Context, fn func(context.Context, api
 			}
 			return err
 		}
+		tries = append(tries, addrError{t.base, err})
 	}
-	return err
+	return tries.result(err)
 }
 
 // agentCallOn is agentCall with only the addresses of the node id.
 func (c *client) agentCallOn(ctx context.Context, id string, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
 	err := errors.New("no address of the node")
+	var tries addrErrors
 	for _, t := range c.a.targets() {
 		if t.node != id {
 			continue
@@ -620,8 +624,9 @@ func (c *client) agentCallOn(ctx context.Context, id string, fn func(context.Con
 		if !retryable(ctx, err) {
 			return err
 		}
+		tries = append(tries, addrError{t.base, err})
 	}
-	return err
+	return tries.result(err)
 }
 
 // Retryable reports whether a call should try the next address of the node: the connection failed, and the
@@ -651,6 +656,7 @@ func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *h
 	c.osUser, c.session = osUser, session
 	defer c.closeIdle() // a client for each call: no idle connection stays on the node (S-04)
 	var err error
+	var tries addrErrors
 	only := NodeFrom(ctx)
 	for _, t := range a.targets() {
 		if only != "" && t.node != only {
@@ -664,8 +670,9 @@ func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *h
 			}
 			return err
 		}
+		tries = append(tries, addrError{t.base, err})
 	}
-	return err
+	return tries.result(err)
 }
 
 // Identity is the identity of the enrolled device: its signing key, its device ID and the network ID of the
