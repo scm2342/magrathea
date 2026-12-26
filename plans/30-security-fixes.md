@@ -3986,9 +3986,11 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   Done: `doc/user/join.md` says which name stops what: another kind of file at `nebula.log` (no limit until the next
   start of Nebula, then a new file), at `nebula.log.1` (only the copy stops; the truncation at 10 MB), and the three
   names that `up` replaces.
-- [ ] S-586 (low, P-DOC, A6; D-05): "the agent refuses a configuration with another relay": the agent only checks
+- [x] S-586 (low, P-DOC, A6; D-05): "the agent refuses a configuration with another relay": the agent only checks
   that each relay is a lighthouse of the same configuration; the configuration agreement protects the list. Fix:
   the exact text. Tests: none (text).
+  Done: `doc/admin/server-nodes.md` says that the agent accepts a relay only when it is a lighthouse of the same
+  configuration, and that the configuration agreement protects the list.
 - [ ] S-587 (low, P-DOC; D-07): five diagram labels leave out a condition or name the wrong object (the uid of the
   process that listens, NAT not in the mode `protect`, the default of 30 seconds, the audience `own`, a short name of
   a Kubernetes Service). Fix: the exact labels. Tests: none (text).

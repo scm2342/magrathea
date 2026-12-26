@@ -768,8 +768,9 @@ magrathea admin node relay n1 on     # risk high; off: medium (devices behind NA
 magrathea admin node list            # "relay" after the groups
 ```
 
-The devices use the relays only when a direct tunnel is not possible. A device accepts only server nodes of the
-network as relays: the agent refuses a configuration with another relay. The client setting `relay.use off` (rule
+The devices use the relays only when a direct tunnel is not possible. The agent accepts a relay only when it is one
+of the lighthouses of the same configuration; the configuration agreement of the server nodes protects the list of
+the lighthouses. The client setting `relay.use off` (rule
 `advanced`) stops the relays for one device: it does not use them, and the other devices do not reach it through them
 ([Client settings](client-settings.md)). The VM test `relay` tests two clients behind NAT routers that block a direct
 tunnel.
