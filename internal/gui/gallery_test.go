@@ -207,13 +207,13 @@ func (g gallery) Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error) {
 }
 
 // WireGuard adds own peers of alice with the end of the network access (plan 68 §4.7): one in the future, one ended.
-// The times are relative to the clock of the host: the page formats them with time.Now.
+// The times are relative to the clock of the GUI: the page formats them with it.
 func (g gallery) WireGuard(ctx context.Context) (*apiv1.ListWireGuardResponse, error) {
 	v, err := g.fake.WireGuard(ctx)
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
+	now := g.now()
 	v.Peers = append(v.Peers,
 		&apiv1.WireGuardPeerInfo{Id: "wgp_3", Name: "laptop-wg", Bridge: "home", OwnerLogin: "alice", State: "active",
 			Ip4: "10.99.0.3", ConfirmedMs: now.Add(-3 * time.Hour).UnixMilli(), EndMs: now.Add(27 * 24 * time.Hour).UnixMilli(),

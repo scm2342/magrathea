@@ -168,7 +168,7 @@ func TestAccessStylesGUI(t *testing.T) {
 			t.Errorf("%s: This device has no block of the network access in its style", c.class)
 		}
 		ok := strings.Contains(body, `<span class="badge b-ok">connected</span>`)
-		bootstrap := strings.Contains(body, `<span class="badge b-warn">connected (server nodes only)</span>`)
+		bootstrap := strings.Contains(body, `<span class="badge b-warn">connected</span> <span class="state-note">server nodes only</span>`)
 		if ended := c.class == "error"; ok == ended || bootstrap != ended {
 			t.Errorf("%s: the connection badge: ok %v, server nodes only %v", c.class, ok, bootstrap)
 		}

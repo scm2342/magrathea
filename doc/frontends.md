@@ -373,8 +373,8 @@ It updates every 15 seconds. It has no actions.
 
 ### The pages
 
-- **This device**: at the top, the device, its state and the connection ("connected"; "connected (server nodes
-  only)" after the end of the network access; or "disconnected" with who disconnected it and when). Then:
+- **This device**: at the top, the device, its state and the connection ("connected"; after the end of the network
+  access "connected" in yellow with "server nodes only"; or "disconnected" with who disconnected it and when). Then:
   - the card "Connection" with "Connect" or "Disconnect" (when the setting permits the switch, or when the device is
     disconnected);
   - the certificates, DNS, and the exit node with the selection;
