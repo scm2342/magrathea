@@ -385,6 +385,17 @@ confirmation (one Raft command) about 10 to 12 ms, a capped renewal (a signature
 Thus 2000 logins at the start of the work day need about 25 s of one node in one hour, and 28000 renewals a day
 about 4 minutes. The test does not include the password check (argon2id) of each login and the network.
 
+## The diagrams of the documentation (release 0.56, plan 69 §7)
+
+- `TestMermaidRules` (`internal/userdocs`; in `go-test`, so also in the fast checks of GitHub Actions): the format
+  rules of each Mermaid block of `doc/` and `README.md`. `TestMermaidRulesFindBadBlocks` is its negative test.
+- `doc-diagrams` (in `check`, not in GitHub Actions: it needs Chromium): `mermaid-cli` 12.0.0 (Mermaid 12.0.0) with
+  headless Chromium renders each block in the Nix sandbox; a failure names the file and the line. Its self-test: an
+  unclosed block fails the extractor, a bad block must fail, a good block must render.
+- The check proves the syntax for one version of Mermaid only. GitHub and each Forgejo host have their own version.
+  Not tested: the drawn diagrams on GitHub, on a Forgejo host and on a phone, in the light and the dark mode (the
+  owner; a row in "Tests outside check").
+
 ## Negative tests of ADR-0027 (Phase 1 step 9g)
 
 Each item of ADR-0027 that Phase 1 implements has a test that shows the rejection. Items of later phases get
@@ -464,6 +475,7 @@ this table there is no record of the phones, the OS versions and the IdPs.
 | 2026-12-26 | `main` before 0.55 (322ae0c9) | Windows level B (plan 52): the service, the join and a tunnel | Windows 11 Pro (build 26300), amd64, a VM of `check-windows` | Passed |
 | 2026-12-26 | `main` before 0.55 (3df317c0, 0b50f70b) | The full `check` through `check-remote` (nixda, twice the EC2 machines) | NixOS VM tests, the Android emulator | Run 1: 40 min, 1825 builds, failed in `wireguard` (the old text "of 1 users"; fix 0b50f70b). Run 2: 75 min, failed in `android-emulator` (the swipe outside the screen of 320 × 640; fixed). Both tests passed alone after the fix |
 | 2026-12-26 | `main` 0.55 (43444abe, the tag v0.55.0) | `check-darwin` and the full `check` through `check-remote` (nixda) | The Mac of the owner (aarch64-darwin); NixOS VM tests | `check-darwin` passed after the fix 43444abe (the first run: all packages ok, then the C library, which builds only on Linux). Run 3 on 64a8ccfe passed; run 4 on 43444abe: 1502 builds passed, `go-test` failed once in `internal/agent` `TestKeyRotation` under load (the error of the overlay address hid the error of the underlay address) and passed alone |
+| 2026-12-26 | `main` before 0.56 | The drawn diagrams of `doc/` (Mermaid; plan 69 §7): GitHub, a Forgejo host and a phone, in the light and the dark mode | GitHub, Forgejo, a phone | Not tested (the owner) |
 Open for release 0.35 (plan 46 §5.3; the owner, on a phone): the web GUI in the app: the open, the warning, the login
 with the password and the TOTP code, a change with a step-up and a change that becomes a proposal; the layout in
 portrait and landscape, the keyboard over the forms, the dark mode; a download of a join file and of a backup through

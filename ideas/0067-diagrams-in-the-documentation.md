@@ -1,6 +1,6 @@
 # IDEA-0067: Diagrams in the documentation (Mermaid)
 
-- Status: Promoted to release 0.56 (question 610)
+- Status: Promoted to release 0.56 (question 610); done (plan 69 §7, step d)
 - Date: 2026-12-26
 - Related ADRs: ADR-0003 (ASD-STE100: the text stays the reference), ADR-0002 (security first: a diagram shows where
   each check is)

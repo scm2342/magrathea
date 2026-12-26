@@ -9,6 +9,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 - The release tool: `release all -ask-passwords` asks for the passwords of the three release keys at the start and
   checks each one; `release all -yes` answers yes to each question of the tool.
+- The documentation has diagrams (Mermaid) where two or more parts work together: the services of a device, the
+  identity of the caller, Kubernetes Services, the trust and the control of the network, and other flows and paths.
+  GitHub and Forgejo draw them; `magrathea docs` and MCP show their source text. The check `doc-diagrams` renders each
+  one, and a Go test checks their format.
 
 ## 0.55.0
 
