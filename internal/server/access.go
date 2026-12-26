@@ -127,6 +127,7 @@ func (s *Server) limitsLonger(ctx context.Context, actor, by, userID string, bef
 				"new", l.now, "layer", l.newLayer)
 			s.audit(ctx, actor, auditLimitLonger, id, map[string]any{"limit": l.what, "old_ms": l.old.Milliseconds(),
 				"new_ms": l.now.Milliseconds(), "old_layer": l.oldLayer, "new_layer": l.newLayer, "by": by})
+			s.recordAlertAsync(fsm.EventLimitLonger, id) // S-567
 		}
 	}
 }

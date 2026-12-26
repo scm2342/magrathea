@@ -838,6 +838,7 @@ func (s *Server) idpAuthTimeAudit(ctx context.Context, idp *idpRow) {
 	s.idpAuthSeen.Store(idp.id, now)
 	s.log.Warn("the IdP did not ask for the login again (auth_time): no network access", "idp", idp.name)
 	s.audit(ctx, "idp:"+idp.name, auditIdpAuthTime, idp.id, map[string]any{"idp": idp.name})
+	s.recordAlertAsync(fsm.EventIdpAuthTime, idp.id) // S-567
 }
 
 // authInFlow reports whether the IdP asked for the credentials in this flow: auth_time is at or after the begin of

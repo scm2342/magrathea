@@ -73,11 +73,13 @@ sender logs it and counts it (`magrathea_webhook_deliveries_total{result="secret
 | `alert.old_voter` | a server node is an old voter and stops its Raft ([Runbooks](runbooks.md#an-old-voter)) | the node |
 | `alert.signer_refused` | the signer of a server node starts to refuse | the node |
 | `alert.config_rollback` | a device reports a rollback of its configuration | the node that got the report, and the device |
+| `alert.limit_longer` | a group membership of the IdP (the identity rules or SCIM) made the idle limit or the confirmation limit of a user device longer; the webhook can select the kinds of the network access limit only when all server nodes have the feature `check/session-limit` | the node and the device |
+| `alert.idp_auth_time` | an IdP did not ask for the login again (no fresh `auth_time`) in a login of a user with a confirmation limit of 24 hours or shorter: no network access started (at most once a day for each IdP and node) | the node and the IdP |
 | `alert.reports_missing` | a device that accepted the reporting grant was connected for more than 3 intervals of the grant and sent no report in that time; the leader sends the devices of a UTC day after its end; only with the view of the connected devices on ([Reports](reports.md#missing-reports)) | the leader and the device |
 
-The alerts of one node (`alert.log_diverged`, `alert.old_voter`, `alert.config_rollback`) go into the state through
-the cluster, so a node without quorum can not send them. Each node sends an alert of one kind and object at most once
-an hour. The [Runbooks](runbooks.md) have the steps for each alert (the table "The alerts").
+The alerts of one node (`alert.log_diverged`, `alert.old_voter`, `alert.config_rollback`, `alert.limit_longer`,
+`alert.idp_auth_time`) go into the state through the cluster, so a node without quorum can not send them. Each node
+sends an alert of one kind and object at most once an hour. The [Runbooks](runbooks.md) have the steps for each alert (the table "The alerts").
 
 ## The body
 

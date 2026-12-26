@@ -13,6 +13,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/telemetry"
@@ -199,4 +200,54 @@ func TestAccessLimitLonger(t *testing.T) {
 		!strings.Contains(text, `magrathea_device_limit_longer_total{by="idp"} 1`) {
 		t.Errorf("the metric of a longer limit: %v\n%s", err, text)
 	}
+}
+
+// TestAccessAlerts (S-567, SR-2026-12-26): a limit that got longer through the IdP and an IdP login without a fresh
+// auth_time with a short limit are webhook events (alert.limit_longer, alert.idp_auth_time), not only an audit event.
+func TestAccessAlerts(t *testing.T) {
+	e := newOidcEnv(t)
+	sec, _ := credential.SealBytes(e.srv.cfg.CredentialPub, []byte("the secret of the receiver"))
+	u, _ := credential.SealBytes(e.srv.cfg.CredentialPub, []byte("https://example.com/hook"))
+	g := &raftv1.CreateGroup{Id: mustID(ids.Group), Name: "trusted"}
+	if res := e.changeSet(e.owner, op(&raftv1.SetWebhook{Url: "https://example.com", SealedSecret: sec, SealedUrl: u}),
+		op(g), admin.Op(&raftv1.SetIdleLimit{SubjectId: g.Id, IdleMs: -1,
+			ConfirmMs: (180 * 24 * time.Hour).Milliseconds()}), op(&raftv1.SetIdentityRules{Text: "keep corp groups: list(string)\n" +
+			"grant corp if '\"trusted\" in claims.groups' give group:trusted\nenroll corp mode auto\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	shortLimit(t, e.env, 8*time.Hour)
+	e.ip.Claims = map[string]any{"groups": []string{"trusted"}}
+	if _, err := e.oidcLogin(t); err != nil { // the user gets 180 days through the group
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`DELETE FROM rule_memberships`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`DELETE FROM user_groups`); err != nil { // back to the short limit
+		t.Fatal(err)
+	}
+	e.ip.Claims, e.ip.AuthTime = nil, time.Now().Add(-time.Hour)
+	if r, err := e.oidcLogin(t); err != nil || r.GetConfirmation().GetReason() != "auth-time" {
+		t.Fatalf("a login with an old auth_time: %v %v", r.GetConfirmation(), err)
+	}
+	want := map[string]bool{"alert.limit_longer": false, "alert.idp_auth_time": false}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		rows, err := e.state.Query(`SELECT kind FROM webhook_events`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var k string
+			if rows.Scan(&k) == nil {
+				if _, ok := want[k]; ok {
+					want[k] = true
+				}
+			}
+		}
+		rows.Close()
+		if want["alert.limit_longer"] && want["alert.idp_auth_time"] {
+			return
+		}
+	}
+	t.Errorf("the webhook events: %v", want)
 }

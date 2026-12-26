@@ -39,6 +39,9 @@ const (
 	// EventConsentRestricted: the gate of the documents restricted devices (S-116).
 	EventConsentRestricted = hookevent.ConsentRestricted
 	EventRoleLapsed        = hookevent.RoleLapsed
+	// S-567: the network access limit (plan 68).
+	EventLimitLonger = hookevent.LimitLonger
+	EventIdpAuthTime = hookevent.IdpAuthTime
 )
 
 const (
@@ -64,11 +67,11 @@ var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035,
 	EventBackupFailed: featureBackupEvents, EventBackupStale: featureBackupEvents, EventBackupMissing: featureBackupEvents,
 	EventApprovalsLoweringPending: featureApprovals, EventApprovalsLoweringActive: featureApprovals,
 	EventApprovalsLoweringCancelled: featureApprovals, EventRoleLapsed: featureRoleAttestation,
-	EventReportsMissing: FeatureReportRead}
+	EventReportsMissing: FeatureReportRead, EventLimitLonger: featureSessionLimit, EventIdpAuthTime: featureSessionLimit}
 
 // alertKinds are the kinds of RecordAlert.
 var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused, EventBackupStale,
-	EventReportsMissing}
+	EventReportsMissing, EventLimitLonger, EventIdpAuthTime}
 
 // WebhookObject is an object of an event: its type, ID and name. A name that a person chose without a check (the
 // claimed name of an access request) has Verified false (P-05).
@@ -334,6 +337,8 @@ func applyRecordAlert(ctx context.Context, a *apply) error {
 		switch {
 		case strings.HasPrefix(id, "nod_"):
 			t = "node"
+		case p.GetKind() == EventIdpAuthTime: // S-567 (behind the gate of the kind)
+			t = "idp"
 		case strings.HasPrefix(id, "bkt_"):
 			// S-151: the type of release 0.37 only with its gate (a node of 0.36 writes device).
 			if on, err := gateOpen(ctx, a, featureBackupEvents); err != nil {

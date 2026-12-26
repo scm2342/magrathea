@@ -200,11 +200,29 @@ their devices stop at the end of the network access. Give these users a longer v
 (`magrathea admin user idle <login> -confirm 7d`, high; it needs the quorum, not the IdP).
 
 When the users of an IdP log in, but their network access does not start ("Your identity provider did not ask for
-your login again"), the IdP does not send a fresh `auth_time` (the audit event `idp.auth_time`;
-`magrathea admin idp list` counts the users). Configure the IdP so that it uses `max_age` and `prompt=login` and sends
-`auth_time`, or give these users a longer value.
+your login again"), the IdP does not send a fresh `auth_time` (the alert `MagratheaIdpAuthTime`, the webhook event
+`alert.idp_auth_time`, the audit event `idp.auth_time`; `magrathea admin idp list` counts the users). Configure the
+IdP so that it uses `max_age` and `prompt=login` and sends `auth_time`, or give these users a longer value.
 
 Check: an OIDC login passes.
+
+## A limit got longer through the IdP
+
+Signs: the alert `MagratheaLimitLonger`, the webhook event `alert.limit_longer`, the audit event
+`device.limit_longer`.
+
+A group membership of the IdP (the identity rules or SCIM) made the idle limit or the confirmation limit of a user
+device longer, for example a user left a group with a short limit at the IdP. This is the only way to make a limit
+longer without a change set of the risk class high.
+
+1. Read the event: `magrathea admin audit list -since 24h` shows the device, the limit, and the old and the new value
+   and layer.
+2. Compare the groups of the user at the IdP and in Magrathea (`magrathea admin group list`), and the identity
+   rules (`magrathea admin idp rules show`).
+3. When the change was not intended, put the user back into the group at the IdP, or give the user an own value
+   (`magrathea admin user idle <login> -confirm 8h`).
+
+Check: `magrathea admin device list -state short-limit` lists the device again.
 
 ## A full disk
 
@@ -395,6 +413,8 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaIssueAnomaly`, `MagratheaIssueLogSilent` | [A compromised server node](#a-compromised-server-node), [Certificate checks](server-nodes.md#certificate-checks) |
 | `MagratheaLocalRevocationOpen` | a revocation without quorum waits: revoke the device in the cluster too ([Without quorum](server-nodes.md#without-quorum)) |
 | `MagratheaRolloutHalted` | the staged rollout of a policy stopped: `magrathea admin rollout status`, then `rollout continue` or a fix (refer to [Policy](policy.md)) |
+| `MagratheaLimitLonger`, the webhook event `alert.limit_longer` | [A limit got longer through the IdP](#a-limit-got-longer-through-the-idp) |
+| `MagratheaIdpAuthTime`, the webhook event `alert.idp_auth_time` | [The IdP does not answer](#the-idp-does-not-answer) |
 | `MagratheaSecurityAlert` | [A compromised server node](#a-compromised-server-node), [A compromised device](#a-compromised-device) |
 | `MagratheaBackupTooOld`, the webhook events `backup.failed`, `alert.backup_stale` | [A backup is too old](#a-backup-is-too-old) |
 | `MagratheaBackupTargetPending`, the webhook event `backup.target_pending` | [An unknown backup target waits](#an-unknown-backup-target-waits) |

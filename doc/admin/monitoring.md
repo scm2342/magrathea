@@ -35,6 +35,11 @@ network access: refer to [The loss of the quorum](runbooks.md#the-loss-of-the-qu
 [The IdP does not answer](runbooks.md#the-idp-does-not-answer). An unexpected `device.limit_longer`: examine the
 identity rules and the groups at the IdP ([Devices](devices.md#a-short-limit-a-login-each-work-day)).
 
+The alert rules have two alerts for these events: `MagratheaLimitLonger` (a membership of the IdP made a limit of a
+device longer, at once) and `MagratheaIdpAuthTime` (logins through an IdP failed with `auth-time` and no login
+confirmed a device in 30 minutes). The webhook has the events `alert.limit_longer` and `alert.idp_auth_time`
+([Webhooks](webhooks.md)). The steps are in the [Runbooks](runbooks.md#the-alerts).
+
 ## Limits of the API
 
 The API port of a server node has limits against an overload. `magrathea_rate_limited_total` counts the refused

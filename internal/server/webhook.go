@@ -357,6 +357,15 @@ func (s *Server) RecordAlert(ctx context.Context, kind, objectID string) {
 	}
 }
 
+// recordAlertAsync is RecordAlert in the background (best effort): the request does not wait for the quorum.
+func (s *Server) recordAlertAsync(kind, objectID string) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		s.RecordAlert(ctx, kind, objectID)
+	}()
+}
+
 // GetWebhook shows the webhook of the network (never the secret) and its waiting events.
 func (a *adminService) GetWebhook(ctx context.Context, _ *connect.Request[apiv1.GetWebhookRequest]) (*connect.Response[apiv1.GetWebhookResponse], error) {
 	s := a.s

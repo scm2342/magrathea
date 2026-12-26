@@ -13,6 +13,10 @@ const (
 	OldVoter        = "alert.old_voter"            // a voter with an old state (ADR-0063)
 	SignerRefused   = "alert.signer_refused"       // a signer refuses to sign (S-08)
 	ConfigRollback  = "alert.config_rollback"      // a device reports a rollback of its configuration
+	// The network access limit (release 0.55, plan 68; S-567): a membership of the IdP (the identity rules or SCIM)
+	// made a limit of a device longer; an IdP did not ask for the login again (no fresh auth_time) with a short limit.
+	LimitLonger = "alert.limit_longer"
+	IdpAuthTime = "alert.idp_auth_time"
 	// ReportsMissing (release 0.53, plan 65 §3.4): a connected device sent no report for more than 3 intervals; the
 	// leader records the devices of a day after its end. A hint, not a proof (one node can make it false).
 	ReportsMissing = "alert.reports_missing"
@@ -35,7 +39,7 @@ const (
 )
 
 // Kinds are all kinds, sorted.
-var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, LogDiverged, OldVoter, ReportsMissing,
-	SignerRefused,
+var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, IdpAuthTime, LimitLonger, LogDiverged,
+	OldVoter, ReportsMissing, SignerRefused,
 	UnloggedCert, ApprovalsLoweringActive, ApprovalsLoweringCancelled, ApprovalsLoweringPending, BackupDisabled, BackupFailed, BackupTargetActive, BackupTargetCancelled, BackupTargetPending,
 	ChangeProposed, ConsentRestricted, DevicePending, RoleLapsed, ScimHeld}
