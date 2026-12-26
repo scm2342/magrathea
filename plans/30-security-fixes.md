@@ -3859,10 +3859,11 @@ the code. The release of each one is open (the owner decides; refer to the quest
   keep the plain key. Tests: after the first start `keys/` has no plain credential key (fails first); the migration
   and an interruption in it; a share and a rotation write no plain file; a copy without the credential opens no
   record; a VM test with a software TPM and one without.
-- [ ] S-572 (low, P-DOC): `doc/admin/server-nodes.md`, "Relays", says "a Nebula relay for two devices behind NAT": a
+- [x] S-572 (low, P-DOC): `doc/admin/server-nodes.md`, "Relays", says "a Nebula relay for two devices behind NAT": a
   reader understood two devices behind one other device, and "two" as a limit of the relay. Fix: each of the two
   devices is behind its own NAT, the relay forwards the traffic of one pair, and one relay serves many pairs; a link to
   `routing.md` for a network behind a device. Tests: none (docs).
+  Done: `doc/admin/server-nodes.md`, "Relays" (release 0.56, question 608).
 - [ ] S-573 (low, P-A; confirmed from the code): `magrathea up` appends the output of Nebula to
   `~/.local/state/magrathea/nebula.log` (`cmd/magrathea/up.go:437`) without a size limit. Nebula logs packets of
   senders without authentication, so other hosts can fill the disk of the user (S-98 was the same problem for the

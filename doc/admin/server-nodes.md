@@ -287,8 +287,15 @@ appear there later stay, and the signer logs a warning: the server process does 
 Do not back up the signer; replace a lost node ([recovery](#recovery)).
 
 The state of a node is not encrypted at rest: `/var/lib/magrathea-server` has the replicated state (the users, the
-devices, the policy, the audit log) in plain SQLite files. The secrets in it (the credentials of the users, the
-refresh tokens of the IdPs) are sealed to the credential key. Use disk encryption on the host for the rest. The
+devices, the policy, the audit log) in plain SQLite files. The secrets in it (the TOTP seeds and the password hashes of
+the users, the data of the recovery codes, the client secrets and refresh tokens of the IdPs, the webhook secret, the
+secrets of the backup targets) are sealed to the credential key. But the keys of the server process are plain files
+in `/var/lib/magrathea-server/keys/` on the same disk: `credential.key` (the credential key, on a credential node),
+`credential-share.key` (it opens the credential key from the share of the node), `nebula.key` and the keys of the
+WireGuard bridges of the node. Only the keys of the signer are encrypted. Thus a copy of `/var/lib/magrathea-server`
+of one credential node (a disk, a snapshot of a virtual machine, a file backup of the host) opens these secrets. Use
+disk encryption on each server node, and do not put `/var/lib/magrathea-server` into a file backup: use
+`magrathea admin backup` (its backups do not contain the credential key). The
 nonces of signed requests (the replay protection) are only in memory: after a restart of the node, a captured request
 can be sent again within its time window of some minutes. The requests that change the state have a time and a seal
 that the state machine checks again.
@@ -590,8 +597,10 @@ root, the page shows the command with `-root-key`.
 
 ## Relays
 
-A server node can be a Nebula relay for two devices behind NAT that can not make a direct tunnel (for example a
-phone behind a carrier NAT and a host behind a home router). The relay forwards only
+Sometimes two devices can not make a direct tunnel, for example because each device is behind its own NAT (a phone
+behind a carrier NAT and a host behind a home router). Then a server node can be a Nebula relay: it forwards the
+traffic of the tunnel between the two devices. One relay serves many pairs of devices. For a network behind a device
+(for example a printer in a home network), refer to [Routing](routing.md). The relay forwards only
 encrypted packets, but it carries the traffic and sees which devices talk to each other. Thus no node is a relay by
 default. Select the nodes:
 
