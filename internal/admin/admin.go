@@ -40,6 +40,9 @@ type Client struct {
 	proposerID string
 	OSUser     string         // operating-system user of this frontend (plans/13)
 	Session    *signv1.Signed // the session, after Login (or loaded by the caller)
+	// Confirmation is the result of the confirmation of this device by the last login (plan 68 §4.3; nil: none, for
+	// example a node before release 0.55 or a device without a confirmation limit). ConfirmationText has its text.
+	Confirmation *apiv1.DeviceConfirmation
 	// SessionFile is the file of the session of this OS user ("" none): Forget deletes it (S-76).
 	SessionFile string
 	Now         func() time.Time
@@ -134,6 +137,21 @@ func (c *Client) SendLeave(ctx context.Context, text string) (alreadyRevoked boo
 // SetConnected connects or disconnects this device (release 0.33, ADR-0066).
 func (c *Client) SetConnected(ctx context.Context, connected bool) error {
 	return c.dev.SetConnected(ctx, connected)
+}
+
+// renewDevice is a device that can renew at once (the agent socket; plan 68 §4.6).
+type renewDevice interface {
+	RenewNow(ctx context.Context) (bool, error)
+}
+
+// RenewNow lets the agent renew at once after a login on this device (plan 68 §4.6); cleared: the agent removed the
+// mark of connection.end_session.
+func (c *Client) RenewNow(ctx context.Context) (cleared bool, err error) {
+	d, ok := c.dev.(renewDevice)
+	if !ok {
+		return false, errors.New("this device can not renew at once")
+	}
+	return d.RenewNow(ctx)
 }
 
 // LocalDebug returns the debug session of this device and the queries (release 0.17).

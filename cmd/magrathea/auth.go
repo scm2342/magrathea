@@ -24,6 +24,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/localcred"
 	"github.com/scm2342/magrathea/internal/qrtext"
@@ -127,12 +128,70 @@ func oidcLogin(c *admin.Client, idp string, stepUp, device, web, noBrowser bool,
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
 		return exitCode(err)
 	}
+	// Plan 68 §4.3 (USE-11): the IdP did not ask for the login again; the browser flow once more with prompt=login.
+	if !stepUp && !device && !web && admin.FreshIdpLogin(c.Confirmation) {
+		fmt.Fprintln(stdout, "Your identity provider did not ask for your login: once more, with a login at the IdP.")
+		o.PromptLogin = true
+		if err := c.LoginOidc(ctx, o); err != nil {
+			fmt.Fprintf(stderr, "magrathea login: %v\n", err)
+			return exitCode(err)
+		}
+	}
 	if err := saveSession(c); err != nil {
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
 		return exitCode(err)
 	}
 	fmt.Fprintln(stdout, "Logged in.")
+	if !stepUp {
+		afterLogin(ctx, c, stdout, device)
+	}
 	return 0
+}
+
+// afterLogin shows the result of the confirmation of this device (plan 68 §4.3), lets the agent renew at once (§4.6:
+// "Renewing the network access …" until the operational certificate is in use, at most 20 s), and names the own
+// WireGuard peers that end with the network access (§4.7, question 604).
+func afterLogin(ctx context.Context, c *admin.Client, stdout io.Writer, deviceFlow bool) {
+	conf := c.Confirmation
+	if t := admin.ConfirmationText(conf, time.Now(), deviceFlow); t != "" {
+		fmt.Fprintln(stdout, t)
+	}
+	if !admin.RenewAfterLogin(conf) {
+		return
+	}
+	if s, err := devclient.DialSocket(ctx, frontendSocket("")); err == nil {
+		if _, err := s.RenewNow(ctx); err == nil {
+			fmt.Fprintln(stdout, "Renewing the network access …")
+			wctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			hash := ""
+			for {
+				st, h, err := s.WatchStatus(wctx, hash, 10*time.Second)
+				if err == nil && devclient.OperationalInUse(st, time.Now()) && st.GetRenewalRefused() == "" &&
+					st.GetAccessEndedMs() == 0 {
+					fmt.Fprintln(stdout, "The network access is renewed.")
+					break
+				}
+				if wctx.Err() != nil {
+					fmt.Fprintln(stdout, "The agent continues the renewal (magrathea status).")
+					break
+				}
+				hash = h
+			}
+			cancel()
+		}
+	}
+	if conf.GetResult() != "confirmed" {
+		return
+	}
+	who, err := c.WhoAmI(ctx)
+	if err != nil {
+		return
+	}
+	if v, err := c.WireGuard(ctx); err == nil {
+		if t := admin.PeersLoginText(v, who.GetLogin()); t != "" {
+			fmt.Fprintln(stdout, t)
+		}
+	}
 }
 
 // printTOTP shows the TOTP account for the authenticator app: in a terminal (tty) also as a QR code; a script or a
@@ -348,6 +407,9 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 				return fail(err)
 			}
 			fmt.Fprintln(stdout, "Logged in.")
+			if !*stepUp {
+				afterLogin(ctx, c, stdout, false)
+			}
 			return 0
 		case "credential":
 			if fs.NArg() != 1 {

@@ -52,7 +52,7 @@ func (c *Client) LoginWebAuthn(ctx context.Context, challenge *signv1.Signed, re
 	if err != nil {
 		return err
 	}
-	c.Session, c.userID = resp.Msg.GetSession(), ""
+	c.Session, c.userID, c.Confirmation = resp.Msg.GetSession(), "", resp.Msg.GetConfirmation()
 	return nil
 }
 

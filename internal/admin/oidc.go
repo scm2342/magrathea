@@ -232,7 +232,7 @@ func (c *Client) CompleteOidc(ctx context.Context, req *apiv1.CompleteOidcLoginR
 	if resp.Msg.GetPending() {
 		return true, nil
 	}
-	c.Session, c.userID = resp.Msg.GetSession(), ""
+	c.Session, c.userID, c.Confirmation = resp.Msg.GetSession(), "", resp.Msg.GetConfirmation()
 	return false, nil
 }
 
@@ -251,12 +251,16 @@ type OidcOptions struct {
 	// browser (the web GUI saves the session); Redirect, when set, is the page of the answer (a redirect).
 	OnSuccess func() error
 	Redirect  string
+	// PromptLogin asks the IdP for a login also with a valid IdP session (plan 68 §4.3, USE-11): the second try after
+	// a login without a confirmation (failed: auth-time).
+	PromptLogin bool
 }
 
 // LoginOidc logs in with the IdP: the loopback flow (a listener on 127.0.0.1 with a random port gets the redirect)
 // or the device grant. It keeps the session in c.Session.
 func (c *Client) LoginOidc(ctx context.Context, o OidcOptions) error {
-	req := &apiv1.BeginOidcLoginRequest{Idp: o.Idp, StepUp: o.StepUp, ChangeSetHash: o.ChangeSetHash}
+	req := &apiv1.BeginOidcLoginRequest{Idp: o.Idp, StepUp: o.StepUp, ChangeSetHash: o.ChangeSetHash,
+		PromptLogin: o.PromptLogin}
 	begin := func(ctx context.Context, flow string, port uint32) (*apiv1.BeginOidcLoginResponse, error) {
 		req.Flow, req.Port = flow, port
 		return c.BeginOidc(ctx, req)
@@ -276,6 +280,9 @@ func IdpText(i *apiv1.Idp) string {
 		i.GetName(), i.GetIssuer(), i.GetKeyClaim(), i.GetLoginClaim(), i.GetCoupling(), i.GetUsers())
 	if i.GetInsecureHttp() {
 		b.WriteString("WARNING:     plain HTTP to the IdP (only for tests)\n")
+	}
+	if t := IdpAuthTimeText(i); t != "" { // plan 68 §4.3 (SEC-15)
+		fmt.Fprintf(&b, "auth_time:   %s\n", t)
 	}
 	for _, cl := range i.GetClients() {
 		secret := ""

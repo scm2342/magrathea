@@ -16,9 +16,10 @@ import (
 
 // DeviceStateFilters are the values of the state filter: "current" (all but the revoked devices; the default),
 // "waiting" (the devices that wait for a person), each state, "service" (the proxies of the Kubernetes Services that
-// are not revoked, release 0.47), and "all".
+// are not revoked, release 0.47), "short-limit" (the user devices with a confirmation limit of 24 hours or shorter
+// that are not revoked, plan 68 §5), and "all".
 var DeviceStateFilters = []string{"current", "waiting", "active", "pending", "quarantined", "suspended", "requested",
-	"lapsed", "revoked", "service", "all"}
+	"lapsed", "revoked", "service", "short-limit", "all"}
 
 // DeviceStateName is the state of a device in lower case ("active", "revoked", ...).
 func DeviceStateName(s apiv1.DeviceState) string { return labels.State(s) }
@@ -45,10 +46,14 @@ func MatchDeviceState(d *apiv1.Device, filter string) bool {
 		return true
 	case "service":
 		return d.GetK8SService() != "" && st != apiv1.DeviceState_DEVICE_STATE_REVOKED
+	case "short-limit":
+		return ShortLimitDevice(d) && st != apiv1.DeviceState_DEVICE_STATE_REVOKED
 	case "waiting": // an approval, a promotion, the confirmation of an OIDC device (S-16), or of an idle device (0.28)
+		// Plan 68 §5 (CON-16): the ended network access of a short limit waits for the login of its owner, not for an
+		// admin.
 		return st == apiv1.DeviceState_DEVICE_STATE_PENDING || st == apiv1.DeviceState_DEVICE_STATE_QUARANTINED ||
 			st == apiv1.DeviceState_DEVICE_STATE_REQUESTED || d.GetRestrictedUntilMs() > 0 || d.GetOidcUnconfirmed() ||
-			d.GetIdleReason() != ""
+			d.GetIdleReason() != "" && !(ShortLimitDevice(d) && !strings.HasPrefix(d.GetIdleReason(), "idle"))
 	}
 	if !slices.Contains(DeviceStateFilters, filter) {
 		return true

@@ -66,6 +66,9 @@ func idpAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 					}
 					fmt.Fprintf(stdout, "%-16s %s (clients %s, coupling %s, %d users)\n", i.GetName(), i.GetIssuer(),
 						strings.Join(kinds, ","), i.GetCoupling(), i.GetUsers())
+					if n := i.GetLoginsWithoutAuthTime(); n > 0 { // plan 68 §4.3 (SEC-15)
+						fmt.Fprintf(stdout, "%-16s auth_time: %s\n", "", admin.IdpAuthTimeText(i))
+					}
 				}
 				return nil
 			case "show", "remove":

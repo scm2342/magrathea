@@ -328,6 +328,27 @@ func ConnectionText(st *localv1.GetStatusResponse) string {
 		time.UnixMilli(st.GetDisconnectedMs()).Local().Format(time.DateTime) + " (magrathea connect)"
 }
 
+// RenewNow lets the agent renew at once after a login on this device (plan 68 §4.6); cleared: the agent removed the
+// mark of connection.end_session.
+func (s *Socket) RenewNow(ctx context.Context) (cleared bool, err error) {
+	resp, err := s.local.RenewNow(ctx, connect.NewRequest(&localv1.RenewNowRequest{}))
+	if err != nil {
+		return false, err
+	}
+	return resp.Msg.GetMarkCleared(), nil
+}
+
+// OperationalInUse reports whether the operational certificate of the status is in use and valid after now (plan 68
+// §4.6: the end of "Renewing the network access …").
+func OperationalInUse(st *localv1.GetStatusResponse, now time.Time) bool {
+	for _, c := range st.GetCertificates() {
+		if c.GetKind() == "operational" && c.GetInUse() && c.GetNotAfterMs() > now.UnixMilli() {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Socket) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
 	resp, err := s.local.GetStatus(ctx, connect.NewRequest(&localv1.GetStatusRequest{}))
 	if err != nil {

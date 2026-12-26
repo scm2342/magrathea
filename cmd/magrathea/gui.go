@@ -109,6 +109,7 @@ func webauthnLogin(c *admin.Client, noBrowser bool, stdout, stderr io.Writer) in
 		return 1
 	}
 	fmt.Fprintln(stdout, "Logged in.")
+	afterLogin(ctx, c, stdout, false) // plan 68 §4.3, §4.6
 	return 0
 }
 

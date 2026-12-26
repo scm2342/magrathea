@@ -33,8 +33,12 @@ func switchMain(on bool) func(fs *flag.FlagSet, x cmdIO) func() int {
 				fmt.Fprintf(x.stderr, "magrathea %s: %v\n", name, socketErr(*socket, err))
 				return exitCode(err)
 			}
+			note := ""
 			if !on {
 				fmt.Fprintln(x.stdout, "Disconnecting: Nebula stops, and the agent sends its last report (up to 10 s)…")
+				if st, err := s.Status(ctx); err == nil {
+					note = devclient.DisconnectNote(st) // plan 68 §4.6: connection.end_session
+				}
 			}
 			if err := s.SetConnected(ctx, on); err != nil {
 				fmt.Fprintf(x.stderr, "magrathea %s: %s\n", name, errtext.Text(err, errtext.CLI))
@@ -43,6 +47,9 @@ func switchMain(on bool) func(fs *flag.FlagSet, x cmdIO) func() int {
 			if !on {
 				fmt.Fprintln(x.stdout, "Disconnected: Nebula stopped; the agent does not contact the network until "+
 					"magrathea connect (also after a reboot).")
+				if note != "" {
+					fmt.Fprintln(x.stdout, note+" (magrathea login)")
+				}
 				return 0
 			}
 			fmt.Fprintf(x.stdout, "Connecting: the agent renews and gets the configuration, then Nebula starts "+
