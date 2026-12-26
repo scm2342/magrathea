@@ -240,7 +240,7 @@ admin feature setting	Advanced: Device features	Commands (:)	propose_feature_set
 
 # Admin: groups
 admin group create	Groups: Add	Commands (:)	propose_group_create
-admin group idle	Groups: Set the limits	Commands (:)	propose_group_idle
+admin group idle	Groups: Set the limits	Groups: c	propose_group_idle
 admin group idp	Groups: IdP	Commands (:)	propose_group_idp
 admin group list	Groups	Groups tab	list_groups
 admin group members	Groups: Members	Groups: u	propose_group_users

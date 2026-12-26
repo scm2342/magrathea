@@ -775,10 +775,10 @@ func groupPreview(g *apiv1.Group) func() []string {
 			}
 			out = append(out, field("IdP", idp))
 		}
-		if l := admin.GroupLimitsText(g); l != "" { // plan 68 §4.1 (admin group idle in the commands)
+		if l := admin.GroupLimitsText(g); l != "" { // plan 68 §4.1
 			out = append(out, field("Limits", l))
 		}
-		return append(out, "", chipText([]chip{{"u", "users"}}))
+		return append(out, "", chipText([]chip{{"u", "users"}, {"c", "limits"}}))
 	}
 }
 

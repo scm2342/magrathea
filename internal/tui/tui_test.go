@@ -1450,7 +1450,18 @@ func TestNetworkAccessTUI(t *testing.T) {
 	keys(t, m, "1")
 	wantScreen(t, m, "Access:", "Log in to continue.", "(L: log in)")
 	keys(t, m, "4")
-	wantScreen(t, m, "confirmation 8 h")
-	keys(t, m, "3", "j")
+	wantScreen(t, m, "confirmation 8 h", "c limits")
+	keys(t, m, "c")
+	wantScreen(t, m, "Limits of the group dev", "inherit 8h")
+	keys(t, m, "enter") // the old values stay valid
+	if op := f.prepared[len(f.prepared)-1].GetSetIdleLimit(); op.GetConfirmMs() != 8*3600_000 {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	keys(t, m, "n", "esc", "c", "ctrl+u", "inherit 12h", "enter")
+	if op := f.prepared[len(f.prepared)-1].GetSetIdleLimit(); op.GetSubjectId() != "grp_dev" || op.GetIdleMs() != -1 ||
+		op.GetConfirmMs() != 12*3600_000 {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	keys(t, m, "n", "esc", "3", "j")
 	wantScreen(t, m, "confirmation 8 h (group:dev)")
 }

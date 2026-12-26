@@ -1249,7 +1249,7 @@ func (m *model) helpSections() []helpSection {
 			{"d / e", "disable / enable a user"},
 			{"R", "remove a user (the login is free again)"},
 		}},
-		{"Groups", []tab{tabGroups}, []helpKey{{"u", "set the users of a group"}}},
+		{"Groups", []tab{tabGroups}, []helpKey{{"u", "set the users of a group"}, {"c", "set the limits of a group"}}},
 		{"Policy", []tab{tabPolicy}, []helpKey{{"e", "edit in $VISUAL or $EDITOR (default vi), then the review"}}},
 		{"Changes", []tab{tabChanges}, []helpKey{{"a / x", "approve / reject a proposal of another user"}}},
 		{"Paths", []tab{tabPaths}, []helpKey{{"0", "the live paths (the web GUI shows them on the page Topology)"}}},

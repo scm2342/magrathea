@@ -612,8 +612,28 @@ func (m *model) action(key string) tea.Cmd {
 		return m.decide(d, key == "a")
 	case tabGroups:
 		g := m.selectedGroup()
-		if g == nil || key != "u" {
+		if g == nil || (key != "u" && key != "c") {
 			return nil
+		}
+		if key == "c" { // plan 68 §4.1: the limits of the group layer (admin group idle)
+			return m.openPrompt(g.GetName(), "Limits of the group "+g.GetName()+": idle and confirmation (for example "+
+				"inherit 8h; a duration, off or inherit)", limitWord(g.GetIdleMs())+" "+limitWord(g.GetConfirmMs()),
+				func(string) string { return "The limits of the group " + g.GetName() },
+				func(v string) []*raftv1.Operation {
+					f := strings.Fields(v)
+					if len(f) != 2 {
+						m.notice = "Two values: the idle limit and the confirmation limit; nothing changed."
+						return nil
+					}
+					idle, err1 := admin.ParseLimit(f[0], true)
+					confirm, err2 := admin.ParseLimit(f[1], true)
+					if err1 != nil || err2 != nil {
+						m.notice = "The limits: a duration (for example 60d, or 8h), off or inherit; nothing changed."
+						return nil
+					}
+					return []*raftv1.Operation{admin.Op(&raftv1.SetIdleLimit{SubjectId: g.GetId(), IdleMs: idle,
+						ConfirmMs: confirm})}
+				})
 		}
 		return m.openPrompt(g.GetName(), "Users of the group "+g.GetName()+" (logins, separated by spaces; - for none)",
 			listValue(g.GetUsers()), func(string) string { return "Users of the group " + g.GetName() },
@@ -1153,4 +1173,19 @@ func changeSetFor(d *admin.Decoded, approve, eachChange bool) []byte {
 	}
 	h := sha256.Sum256(d.GetChangeSet().GetBody())
 	return h[:]
+}
+
+// limitWord is a limit as one word for a prompt: inherit, off, 30d, 8h or 90m.
+func limitWord(ms int64) string {
+	switch {
+	case ms < 0:
+		return "inherit"
+	case ms == 0:
+		return "off"
+	case ms%86400_000 == 0:
+		return fmt.Sprintf("%dd", ms/86400_000)
+	case ms%3600_000 == 0:
+		return fmt.Sprintf("%dh", ms/3600_000)
+	}
+	return fmt.Sprintf("%dm", ms/60_000)
 }
