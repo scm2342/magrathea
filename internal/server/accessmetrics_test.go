@@ -105,3 +105,46 @@ func TestAccessRefusalRateLimit(t *testing.T) {
 	}
 	t.Error("100 refused renewals without the rate limit")
 }
+
+// TestAccessIdleEventOnce (S-565, SR-2026-12-26): with a short limit, the audit event device.idle comes once for each
+// network access: at the first refusal (access-ending), not again a day later for the same network access, and again
+// for the next network access.
+func TestAccessIdleEventOnce(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	e.srv.cfg.Now = func() time.Time { return now }
+	shortLimit(t, e, 8*time.Hour)
+	if _, err := e.state.Exec(`UPDATE networks SET idle_start_ms = ?`, now.Add(-time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	events := func() int {
+		t.Helper()
+		var n int
+		if err := e.srv.cfg.Local.QueryRow(`SELECT count(*) FROM local_audit_events
+			WHERE instr(payload, CAST('device.idle' AS BLOB)) > 0`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	renewAt := func(at time.Time) {
+		t.Helper()
+		e.srv.cfg.Now = func() time.Time { return at }
+		e.srv.limits.renew.Refund(laptop.id)
+		if _, err := laptop.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); connect.CodeOf(err) !=
+			connect.CodeFailedPrecondition {
+			t.Fatalf("the renewal at %v: %v", at, err)
+		}
+	}
+	end := now.Add(8 * time.Hour)
+	renewAt(end.Add(-5 * time.Minute)) // access-ending
+	renewAt(end.Add(time.Hour))
+	renewAt(end.Add(25 * time.Hour)) // the same network access, a day later
+	if n := events(); n != 1 {
+		t.Errorf("%d events device.idle for one network access", n)
+	}
+}

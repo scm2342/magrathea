@@ -117,7 +117,8 @@ type Config struct {
 
 // Server implements EnrollService and AgentService.
 type Server struct {
-	// idleSeen: the devices whose refused renewal (release 0.28) is in the audit log, and when (once a day).
+	// idleSeen: the devices whose refused renewal (release 0.28) is in the audit log, and when (once a day; S-565: once
+	// for each network access of a short limit); idleSeenMark.
 	idleSeen sync.Map
 	// idpAuthSeen is the last audit event of an IdP without a fresh authentication (plan 68 §4.3): IdP ID → time.
 	idpAuthSeen sync.Map

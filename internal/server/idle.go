@@ -51,20 +51,35 @@ func (s *Server) checkIdle(ctx context.Context, q statemodel.Querier, d *deviceI
 			}
 		}
 		if why != "" {
-			s.idleRefused(ctx, d.id, why)
+			s.idleRefused(ctx, d.id, why, idle)
 			return nil, idleError(why)
 		}
 	}
 	return idle, nil
 }
 
-// idleRefused writes a refused renewal into the audit log, once a day for each device.
-func (s *Server) idleRefused(ctx context.Context, deviceID, why string) {
+// idleSeenMark is the entry of a device in idleSeen: the time of the event, and the end of the network access of a
+// user device with a short limit (0: none).
+type idleSeenMark struct {
+	at  time.Time
+	end int64
+}
+
+// idleRefused writes a refused renewal into the audit log, once a day for each device; for a user device with a short
+// limit once for each network access (S-565: the end of a short network access is a normal event each day).
+func (s *Server) idleRefused(ctx context.Context, deviceID, why string, idle *statemodel.Idle) {
 	now := s.cfg.Now()
-	if last, ok := s.idleSeen.Load(deviceID); ok && now.Sub(last.(time.Time)) < 24*time.Hour {
-		return
+	var end int64
+	if idle.Short() {
+		end = idle.AccessEndMs()
 	}
-	s.idleSeen.Store(deviceID, now)
+	if v, ok := s.idleSeen.Load(deviceID); ok {
+		last := v.(idleSeenMark)
+		if (end > 0 && last.end == end) || (end == 0 && now.Sub(last.at) < 24*time.Hour) {
+			return
+		}
+	}
+	s.idleSeen.Store(deviceID, idleSeenMark{at: now, end: end})
 	s.log.Info("renewal refused", "device", deviceID, "reason", why)
 	s.audit(ctx, deviceID, auditDeviceIdle, deviceID, map[string]any{"reason": why})
 }

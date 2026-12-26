@@ -26,7 +26,7 @@ The [idle limit and the confirmation limit](devices.md#the-idle-limit-and-the-co
 | `magrathea_fleet_min_validity_budget_ratio` | the shortest remaining validity of the operational certificate of an active device, in relation to its outage budget (the alert `MagratheaFleetValidityLow` below 0.5). It leaves out a device whose renewal a limit refuses, and a device whose certificate ends at the end of its network access (a short limit caps the certificate there) |
 | `magrathea_device_limit_longer_total{by}` | the limits of user devices that a group membership of an IdP made longer: `by` `idp` (the identity rules) or `scim` |
 | the audit event `device.confirmed` | a login of the owner confirmed the device |
-| the audit event `device.idle` | the node refused a renewal because of a limit (at most once a day for each device and node) |
+| the audit event `device.idle` | the node refused a renewal because of a limit, with the `reason` (at most once a day for each device and node). For a user device with a confirmation limit of 24 hours or shorter: once for each network access and node, also with the reason `access-ending` in the last 10 minutes; this is a normal event each day, so filter on the `reason` in an alert |
 | the audit event `device.limit_longer` | a membership change of the identity rules or of SCIM made a limit of a device longer: the limit, the old and the new value and layer |
 | the audit event `idp.auth_time` | an IdP did not ask for the login again or sent no `auth_time` (at most once a day for each IdP and node) |
 
