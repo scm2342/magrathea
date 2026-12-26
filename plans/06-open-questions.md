@@ -2345,3 +2345,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      new concept; the review of a limit of 24 hours or shorter lists the affected user devices that never had a login
      on the device, and the docs tell the admin to give them a device value or to move them to a profile (a service
      device).
+
+606. ~~The releases of the findings of SR-2026-12-26~~ (30, the section of SR-2026-12-26): **Decision by the agent
+     (auto mode, SR-2026-12-26):** all findings S-545 to S-570 in release 0.55 (S-545 is in code since 0.21, but 0.55
+     is the next release and the finding is high, not critical; the others are in code of 0.55 only). No patch
+     release. The change of the kill switch for the login through an IdP (S-551) is a new function: IDEA-0065.
