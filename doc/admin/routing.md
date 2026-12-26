@@ -120,6 +120,9 @@ tunnel, except Nebula, DHCP and the local network.
   reachable. On Linux, the DNS falls back too: names outside the zone go to the resolver of the local network (so a
   captive portal still answers), and `magrathea status` says it. The Android app has no fallback.
 - With it, the traffic and the DNS stay on the exit node.
+- With it, a device whose network access ended (a confirmation limit of 24 hours or shorter) can not reach an IdP:
+  its user logs in through the IdP with a browser on another device (`magrathea login -idp <name> -device` or
+  `-web`), or with a password ([Devices](devices.md)).
 - It stays when Nebula stops (a disconnect, a stop of the unit): the device fails closed until the next reboot.
   Nothing makes it at boot: after a reboot of a disconnected device, and at each boot until Nebula runs, the traffic
   goes directly.

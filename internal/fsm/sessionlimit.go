@@ -16,6 +16,7 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -138,6 +139,7 @@ func (c *changeSet) limitsAfter(ctx context.Context, ops []*raftv1.Operation) er
 	if err != nil || ch == nil {
 		return err
 	}
+	c.shortDevices = ch.short
 	if err := c.withoutCredentials(ctx, ch); err != nil {
 		return err
 	}
@@ -378,6 +380,49 @@ func (c *changeSet) shortWarnings(ctx context.Context, ch *limitChanges) error {
 			"confirmation limit: %s", nameList(unmanaged)))
 	}
 	return nil
+}
+
+// killSwitchWarnings (S-551, SR-2026-12-26): the user devices of the IdP users that get a short limit and have
+// exit.mode required or the kill switch. After the end of the network access the device has only its bootstrap
+// certificate, and the kill switch drops all traffic outside the tunnel: the browser on the device can not reach the
+// IdP. after is the compiled state after the operations (the groups of the devices).
+func (c *changeSet) killSwitchWarnings(ctx context.Context, after *compiled) ([]string, error) {
+	if len(c.shortDevices) == 0 {
+		return nil, nil
+	}
+	src, err := statemodel.LoadSettings(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, err
+	}
+	groups := map[string][]string{}
+	for _, h := range after.model.Hosts {
+		groups[h.ID] = h.Groups
+	}
+	var kill []string
+	for _, id := range c.shortDevices {
+		var name, login string
+		var idp bool
+		if err := c.tx.QueryRowContext(ctx, `SELECT d.name, u.login, u.idp_id IS NOT NULL FROM devices d
+			JOIN users u ON u.id = d.owner_user_id WHERE d.id = ?`, id).Scan(&name, &login, &idp); err != nil {
+			return nil, err
+		}
+		if !idp {
+			continue // a password or a passkey: the login goes to the server nodes
+		}
+		eff, _ := settings.Resolve(src.Entries(id, "", groups[id])) // a user device has no profile
+		mode, k := settings.String(eff["exit.mode"].Value), settings.String(eff["exit.kill_switch"].Value)
+		if mode == "required" || (mode != "" && mode != "off" && k == "on") {
+			kill = append(kill, fmt.Sprintf("%s (%s)", name, login))
+		}
+	}
+	if len(kill) == 0 {
+		return nil, nil
+	}
+	slices.Sort(kill)
+	return []string{fmt.Sprintf("%d devices of IdP users have exit.mode required or the kill switch: %s; after the "+
+		"end of the network access the browser on these devices can not reach the IdP: the users must log in before "+
+		"the end, with magrathea login -idp <name> -device (or -web) and a browser on another device, or with a "+
+		"password", len(kill), nameList(kill))}, nil
 }
 
 // notShortWarnings: a confirmation limit of more than 24 hours and at most 48 hours is not a short limit (plan 68

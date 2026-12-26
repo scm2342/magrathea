@@ -483,3 +483,26 @@ func TestSessionLimitLongerEffect(t *testing.T) {
 		t.Errorf("a longer network default: %v %v", rv.Risk, rv.Warnings)
 	}
 }
+
+// TestSessionLimitReviewKillSwitch (S-551, SR-2026-12-26): the review of a short limit warns when a device of an IdP
+// user has exit.mode required (the kill switch): after the end of the network access, the browser on the device can
+// not reach the IdP.
+func TestSessionLimitReviewKillSwitch(t *testing.T) {
+	n := sessionNet(t)
+	bob := n.addUser("bob")
+	n.password(bob.user)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetSetting{Layer: "device", TargetId: bob.device,
+		Key: "exit.mode", Value: `"required"`, Rule: "locked"}), nil)))
+	short := ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour})
+	if rv := n.preview(short); warned(rv, "kill switch") {
+		t.Errorf("a user without an IdP: %v", rv.Warnings)
+	}
+	n.exec(`INSERT INTO idps (id, network_id, name, issuer, key_claim, login_claim, coupling, insecure_http, created_ms)
+		VALUES ('idp_x', ?, 'corp', 'https://idp', 'sub', 'sub', 'account', 0, 0)`,
+		n.netID())
+	n.exec(`UPDATE users SET idp_id = 'idp_x', idp_key = 'bob' WHERE id = ?`, bob.user)
+	if rv := n.preview(short); !warned(rv, "the kill switch") || !warned(rv, "bob-pc (bob)") ||
+		!warned(rv, "-device") {
+		t.Errorf("an IdP user with exit.mode required: %v", rv.Warnings)
+	}
+}
