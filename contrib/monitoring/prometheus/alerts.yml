@@ -73,7 +73,7 @@ groups:
           summary: "A device has less than 50 % of its outage budget of certificate validity left (ratio {{ $value }})."
           runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
       - alert: MagratheaRenewalFailures
-        expr: sum without (result) (rate(magrathea_renewals_total{result!~"ok|rate_limited"}[15m])) > 0.05
+        expr: sum without (result) (rate(magrathea_renewals_total{result!~"ok|rate_limited|limit"}[15m])) > 0.05
         for: 15m
         labels: {severity: warning}
         annotations:

@@ -242,3 +242,19 @@ tests:
             exp_annotations:
               summary: "The proxy of the service wiki on web1 does not run: magrathea admin service list shows why."
               runbook_url: "doc/admin/runbooks.md#the-proxy-of-a-service-does-not-run"
+  # S-552: a renewal that the limits of the device refuse (result="limit", the end of a network access) does not alert;
+  # another refusal does.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_renewals_total{node="n1",result="limit"}'
+        values: '0+10x40'
+      - series: 'magrathea_renewals_total{node="n2",result="failed_precondition"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: MagratheaRenewalFailures
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n2}
+            exp_annotations:
+              summary: "Renewals fail on n2 (0.16666666666666666 each second)."
+              runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
