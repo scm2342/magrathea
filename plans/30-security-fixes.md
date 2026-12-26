@@ -3876,3 +3876,90 @@ the code. The release of each one is open (the owner decides; refer to the quest
   old file in gzip, all files through `userDir`). Tests: as in IDEA-0066.
   Done: `cmd/magrathea/uplog_linux.go` and `userDir.openOwned` (release 0.56, plan 69 §5, question 612): the hardened
   open, the truncation first, one compression goroutine, the new lines after a failed start; `doc/user/join.md`.
+
+## The security round of 2026-12-26b (SR-2026-12-26b; question 615)
+
+The twenty-seventh round with the skill `security-round`, the round of release 0.56 before the tag (auto mode).
+Baseline: `43444abe` (the tag v0.55.0); HEAD `bc7675b2`. Five reviewers (areas A to E), with the most attention on
+plan 69: ADR-0100 (the encrypted keys of the server process), the limit of `nebula.log` of `up`, the long-poll
+fallback and `addrErrors`, `serviceid.FileListener`, the diagrams of `doc/`, `release all -ask-passwords` and `-yes`.
+Verdict: **home lab** (no change); the maturity table has no change. Found: no critical, 1 high, 5 medium, 8 low with
+an ID; info without an ID; none rejected (merged: the rotation of the credential key A-01, D-01 and E-01; the BSD
+key folder A-02, B-01 and D-09; the runbook of the lost wrapping keys D-03 and E-03; the log names of `up` B-03 and
+C-04; the keystore password C-02 and D-06; the plain files that wait A-03 and E-04 item 4). The agent checked the
+code of each finding itself and reproduced S-576 with a test. Only the BSD part of S-575 (`ensureWrappingKey` of
+the signer, since 0.48) and S-586 are in code of an older release; all other findings are in code or text that only
+0.56 has. No finding is critical, and the high finding is a statement that only 0.56 has, so all fixes go into 0.56
+(§6); no patch release. Decision by the agent (auto mode, SR-2026-12-26b), question 615. The report stays in
+`.cache/security-round/SR-2026-12-26b/`. Info without an ID: the TUI shows no warnings of the server nodes (C-05, not
+new); the diagram checks test the format, not the statements, and no test compares the server units of `contrib/`
+and the module (D-08); three points of D-09 without a defect (the one-time record of the OIDC state is in the
+memory of one node: the IdP code is also one-time; the bootstrap certificate at a limit has its end of 90 days; the
+check of the automatic backups after a change of the leader); the test gaps of part A (E-04: no reboot of a node with
+a TPM seal, no package update from 0.55, no bridge in the upgrade test, no VM test of `admin node credentials`);
+the flaky tests (E-05: `TestRender2000Devices` keeps the relative rule, because the load of `check` makes an
+absolute limit of 16 ms flaky; the two lines of plan 14 with 6 builds are corrected); no metric or alert for the key
+protection, and no command to renew the keys of a node (E-06, IDEA-0068).
+
+- [ ] S-574 (high, P-DOC; A-01, D-01, E-01): the upgrade notes of 0.56 (`doc/admin/server-nodes.md`, `CHANGELOG.md`)
+  say that a new credential key (`admin node credentials n2 off`, then `on`) makes an old plain copy useless ("the
+  key of an old copy does not open them"). It does not: `RotateCredentialKey` (`internal/server/nodes.go`) seals the
+  new key to the share keys of the credential nodes, and these share keys do not change; the old copy has the plain
+  `credential-share.key`, which opens the new key from the shares of each later copy of the state. And the secrets of
+  the old copy of the state stay the same secrets. Fix: the text says what the rotation does and what it does not
+  do; the complete remedy is a new credential node for each old one (each new node makes a new share key), then the
+  rotation, and new secrets where an old copy is a risk (the passwords, TOTP, the client secrets). Tests: none (text);
+  the review of the text against `RotateCredentialKey` and `removeNode`.
+- [ ] S-575 (medium, P-AUTHZ, A6; A-02, B-01, D-09; plausible: the race was not run on a BSD): on OpenBSD and
+  FreeBSD the root supervisor writes a wrapping key with `WriteFileAtomic` into a folder of the server user (and of
+  the signer user) and then calls `os.Lchown` on the name (`cmd/magrathea/serverservice.go`, `ensureWrappingKey` and
+  `ensureServerWrappingKeys`). A compromised server process can put a hard link to a file of root at the name
+  between the two calls and get that file. Root also reads `nebula-key` with `os.ReadFile` in its only goroutine (a
+  FIFO stops the supervisor). Fix: the owner changes on the descriptor before the rename (`fchown`), and root reads a
+  key with `O_NOFOLLOW|O_NONBLOCK`, `fstat` (a regular file of 32 bytes). Tests: the key file has the owner after a
+  write through a recorded `fchown` and no change by name; a FIFO and a link at the name of `nebula-key` give an
+  error, not a block.
+- [ ] S-576 (medium, P-OPS; C-01; confirmed with a test): the new flag `-dir` of `magrathea server` (for
+  `-make-wrapping-keys`) is parsed before a subcommand and then ignored: `magrathea server -dir /srv/lab recover
+  -yes` works on `/var/lib/magrathea-server`. Before 0.56 this was a flag error. Fix: `-dir` without
+  `-make-wrapping-keys` is a usage error that says where `-dir` goes. Test: `TestServerDirBeforeSubcommand`.
+- [ ] S-577 (medium, P-DOC; D-02): two diagrams show a check at the wrong place: `doc/user/join.md` draws the
+  confirmation of the fingerprint after the IdP login and the access request (the code asks first), and
+  `doc/admin/edge.md` draws the one-time check of the state after the code exchange (the code checks before). Fix:
+  the order of the code. Tests: none (text); the review against `internal/agent/join.go` and `internal/server/oidc.go`.
+- [ ] S-578 (medium, P-DOC; D-03, E-03): the runbook "The wrapping keys of a server node are lost" misses the sign
+  of the main case (systemd stops the unit before the binary starts: `243/CREDENTIALS`), step 2 does not work without
+  the quorum (two voters) or for the only credential node, and the BSD text is missing. Fix: the signs of systemd and
+  of the BSD supervisor; step 2 only with the quorum, else "The loss of the quorum"; the only credential node: the
+  restore of a backup; the steps marked as not tested. Tests: none (text).
+- [ ] S-579 (medium, P-DOC; D-04): `doc/installation.md` says that the three root units of the wrapping keys have a
+  sandbox; `magrathea-signer-key` has none (`contrib/` and `nix/module.nix`). Fix: the unit gets the five sandbox
+  lines of `magrathea-server-key`. Test: a test in `contrib/` that each `magrathea-*-key.service` has them; the VM
+  tests of the server nodes.
+- [ ] S-580 (low, P-RES; E-02; plausible): `makeCredential` gives no `--tpm2-pcrs=` to `systemd-creds encrypt`.
+  The current systemd binds to no PCR by default; an older systemd (the docs permit 250) can bind to PCR 7, so a
+  Secure Boot update makes the credentials unreadable, and from 0.56 that also loses the credential key of the node.
+  Fix: `--tpm2-pcrs=` (empty: no PCR) with each TPM seal, so that the documented behavior does not depend on the
+  version. Test: `TestMakeServerKeys` and the tests of the other credentials check the argument.
+- [ ] S-581 (low, P-OPS; A-03, E-04): the node reports `credential` or `host` while the plain `nebula.key` and the
+  bridge keys wait because the Nebula of the node refuses the reload with the encrypted key. Fix: the report says
+  `none` while plain key files wait. Test: `internal/servernode`, a refused reload.
+- [ ] S-582 (low, P-A, A2; B-02; plausible): `nodeEndedPoll` takes a local connect timeout in the last second of a
+  long-poll as the end of the node, and puts the address that did not answer first for one minute. Fix:
+  `connect.IsWireError`. Test: `TestNodeEndedPollLocalTimeout`.
+- [ ] S-583 (low, P-C; C-03): two handlers of the local service (`credkey.go`, `grant.go`) wrap the error with
+  the list of `addrErrors` in a new Connect error, so the GUI, the TUI and MCP show up to 1 KB of addresses, not the
+  text of plan 69 §6. Fix: the local service gives the error of the last address; the agent logs the list. Test:
+  `internal/agent`, the text of the frontends has no "each address failed".
+- [ ] S-584 (low, P-DOC, A7b; C-02, D-06): `release all -ask-passwords` gives the keystore password to `keytool` in
+  its environment, and the usage text says "no environment variable"; the gpg-agent of `RELEASE_GPG_HOME` keeps the
+  GPG password after the tool. Fix: `keytool -storepass:file` on a pipe; `gpgconf --kill gpg-agent` at the end; the
+  texts. Test: `release-tool-rules`, a fake `keytool` fails with the variable in its environment.
+- [ ] S-585 (low, P-DOC; B-03, C-04): `doc/user/join.md` says that `up` does not limit the log for another kind of
+  file with one of the log names; that is true only for `nebula.log`. Fix: the exact text. Tests: none (text).
+- [ ] S-586 (low, P-DOC, A6; D-05): "the agent refuses a configuration with another relay": the agent only checks
+  that each relay is a lighthouse of the same configuration; the configuration agreement protects the list. Fix:
+  the exact text. Tests: none (text).
+- [ ] S-587 (low, P-DOC; D-07): five diagram labels leave out a condition or name the wrong object (the uid of the
+  process that listens, NAT not in the mode `protect`, the default of 30 seconds, the audience `own`, a short name of
+  a Kubernetes Service). Fix: the exact labels. Tests: none (text).
