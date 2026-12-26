@@ -522,7 +522,9 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   quorum, the login tells the user "The server nodes can not start your network access now (no quorum). Try again
   later.", and the devices stop at the end of their network access. An admin with credentials is not locked out while
   the server nodes have a quorum. Tell the users through another channel (for example a status page) when the server
-  nodes have no quorum ([Runbooks](runbooks.md#the-loss-of-the-quorum)). The default (180 days) is the resilient choice.
+  nodes have no quorum ([Runbooks](runbooks.md#the-loss-of-the-quorum)). The devices of the admins stop too: keep a
+  path to the server nodes outside the overlay, or give the devices that you use for a repair a long value of their
+  own. The default (180 days) is the resilient choice.
 - **The bound:** a stolen user device keeps its access for at most the rest of its network access. On an unlocked
   device with a valid session at the IdP (younger than 1/2 of the limit), the thief can log in through the IdP; the
   network access then ends at the `auth_time` of that session plus the limit. That login gives no step-up, so a join
