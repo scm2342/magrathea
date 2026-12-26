@@ -2376,3 +2376,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 613. ~~The check of the Mermaid blocks~~ (69 §7, the design review D1, D2): **Decision of the owner (2026-12-26):**
      `check` renders each block (`doc-diagrams`: mermaid-cli with headless Chromium in the Nix sandbox, the source
      only `doc/`, a negative self-test), and a Go rule test checks the format rules.
+614. ~~`serviceid` on a socket of systemd~~ (69 §7a, a report of 2026-12-26): **Decision of the owner (2026-12-26):**
+     release 0.56: `serviceid.FileListener` (a listener that the caller did not make, with the `Accept` of `Listen`),
+     the unit tests, the docs, and a part of the identity VM test of the services with a systemd socket unit.

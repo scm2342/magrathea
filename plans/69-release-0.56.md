@@ -1,6 +1,6 @@
 # 69. Release 0.56: the keys of the server process, the log of `up`, diagrams in the documentation
 
-Status: design done (2026-12-26), release 0.56; questions 607 to 613 decided by the owner; revised after the design
+Status: design done (2026-12-26), release 0.56; questions 607 to 614 decided by the owner; revised after the design
 review of 2026-12-26 (§9).
 Related: ADR-0100 (the keys of the server process), ADR-0049 (the signer), ADR-0062 (the keys of a device), plan 30
 (S-571, S-572, S-573), IDEA-0066 (the log of `up`), IDEA-0067 (diagrams), plan 57 step i (the wrapping keys on
@@ -16,6 +16,7 @@ output of Nebula), ADR-0002, ADR-0003.
 | C | A size limit for `nebula.log` of `magrathea up` | S-573, questions 609 and 612, IDEA-0066 |
 | D | Diagrams in the documentation: the rule, three groups, the checks | IDEA-0067, questions 610 and 613 |
 | E | The long-poll of the agent: no next address after its normal end; the error of each address | the check of v0.55.0, the design review E1 |
+| G | `serviceid.FileListener`: the identity of the caller for a Go backend on a socket of systemd | question 614, a report of 2026-12-26 |
 | F | The rotation after v0.55.0: `VERSION`, the Helm charts, the upgrade test, the frozen schemas | `release/README.md` step 4 |
 
 Not in the scope: the additions of IDEA-0066 (the warnings of Nebula in the terminal of `up`, journald), IDEA-0007
@@ -244,6 +245,32 @@ deadline of the long-poll, and the timer of the agent did not fire; the text sta
 - `magrathea docs` and MCP show the source text of a block; the web GUI does not show the documentation.
 - The owner checks the drawn diagrams on GitHub, Forgejo and a phone (light and dark); the plan 14 row marks it.
 
+## 7a. Part G: `serviceid` on a socket of systemd (question 614)
+
+A Go backend of a service with the option `identity` can not use `pkg/serviceid` on a host that root joined when the
+backend does not run as root: the supervisor wants a listener with the recorded uid (root), and `serviceid.Listen`
+makes the socket itself (the listener then has the uid of the backend). A systemd socket unit gives a listener of root,
+but the package has no function for a listener that it did not make (`Accept` and `Conn` are not exported;
+`serviceid.From` works only with its own connections). A copy of the code (about 40 lines) does not get later fixes
+(S-477) and `From` does not work with it. The C library has no gap: it accepts on a listener of the application.
+
+- `FileListener(l *net.UnixListener, proxyUID int) (net.Listener, error)`: the `Accept` of `Listen` (the check of the
+  peer uid, a `*Conn`, the deadlines of the header and the close after a bad header). It does not change the mode of
+  the socket, and it does not remove the socket file at `Close` (`SetUnlinkOnClose(false)`). The same `supported()`
+  check as `Listen` (Linux only). `Listen` calls it after `ListenUnix` and `Chmod`: one `Accept`.
+- No systemd code in the package: the caller makes the listener (`net.FileListener` of fd 3, or a library).
+- A compatible addition to the API version 0; `CHANGELOG.md`.
+- Tests: a listener of the test wrapped with `FileListener`: the proxy uid gets through and `From` gives the identity;
+  another uid is closed; a bad header closes the connection; `Close` keeps the socket file; the mode does not change.
+  The VM test of the identity of the services of a device: a systemd socket unit (`SocketUser=` root,
+  `SocketGroup=magrathea-services`, `SocketMode=0660`), a small Go backend with `FileListener` as a system user, root
+  sets the backend `unix:`; a connection through the proxy gives the identity, and `magrathea-serviceid probe` shows
+  that the backend refuses false headers.
+- Docs: `doc/admin/service-identity.md` (Go: a second example with a socket of systemd; the rule "a host that root
+  joined: a socket unit and `FileListener`; a host that a user joined: `Listen` as that user"; "A backend without code
+  for the check": a Go backend with the check uses `FileListener` with the same socket unit);
+  `doc/admin/services.md`, "The owner of the socket": a link to the example.
+
 ## 8. The steps
 
 | Step | Content |
@@ -252,6 +279,7 @@ deadline of the long-poll, and the timer of the agent did not fire; the text sta
 | b | A: the docs (§3.7), then the code, the units, the module, the BSD files, the tests (§3.8). |
 | c | E (§6), then C (§5) and B (§4). E and C done (2026-12-26); B done (16d2dd32). |
 | d | D: the rule and the two checks, then group 1, group 2, group 3 (one commit for each page or two). Done: 23 diagrams on 15 pages; the check `doc-diagrams` and `TestMermaidRules`; not tested: the drawn diagrams on the hosts (plan 14). |
+| d2 | G (§7a). |
 | e | The security round; the full check, `check-bsd`, `check-windows`, `check-darwin`; the release. |
 
 ## 9. The design review (2026-12-26)
