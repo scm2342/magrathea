@@ -367,3 +367,20 @@ func TestRenewFailedInStatus(t *testing.T) {
 		t.Errorf("after a refusal: %d", st.GetRenewFailedMs())
 	}
 }
+
+// TestRefusalInTheFuture (S-557): a refusal time after now (the clock went back, for example a correction by NTP)
+// counts as now: the agent asks again refusalRetry after now, not when the clock passes the old time of the refusal.
+func TestRefusalInTheFuture(t *testing.T) {
+	x := newAccessAgent(t)
+	x.reply = refuse
+	ctx := context.Background()
+	_ = x.a.renew(ctx, nil)
+	x.now = x.now.Add(-3 * time.Hour) // the clock was 3 hours ahead at the refusal
+	if _ = x.a.renew(ctx, nil); len(x.calls) != 1 {
+		t.Errorf("at once after the correction of the clock: %d calls, want 1", len(x.calls))
+	}
+	x.now = x.now.Add(refusalRetry + time.Minute)
+	if _ = x.a.renew(ctx, nil); len(x.calls) != 2 {
+		t.Errorf("11 minutes after the correction of the clock: %d calls, want 2", len(x.calls))
+	}
+}

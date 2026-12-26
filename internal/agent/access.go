@@ -44,12 +44,18 @@ func refusedReason(msg string) string {
 }
 
 // retryLater reports whether the last refusal by the limits is younger than refusalRetry: the agent does not ask
-// again yet.
+// again yet. A refusal time after now (the clock went back) counts as now (S-557): the agent asks again after
+// refusalRetry, not when the clock passes the old time.
 func (a *Agent) retryLater(now time.Time) bool {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.state.RenewalRefused != "" && a.state.RefusedMs > 0 &&
-		now.Before(time.UnixMilli(a.state.RefusedMs).Add(refusalRetry))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.state.RenewalRefused == "" || a.state.RefusedMs <= 0 {
+		return false
+	}
+	if now.UnixMilli() < a.state.RefusedMs {
+		a.state.RefusedMs = now.UnixMilli()
+	}
+	return now.Before(time.UnixMilli(a.state.RefusedMs).Add(refusalRetry))
 }
 
 // noteRenewTry keeps the time of the first renewal try without an answer of a server node since the last answer
