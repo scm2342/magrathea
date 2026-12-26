@@ -68,21 +68,22 @@ type fake struct {
 	stepUpAuth    []string                    // the factors of the last step-up
 	methods       []string                    // auth.methods (default with webauthn)
 	recommend     bool
-	offlineRoot   bool                  // the network has an offline root (Advanced)
-	unmanaged     bool                  // Hosts has the unmanaged device router
-	restricted    bool                  // the laptop is auto-restricted
-	phoneVpn      *apiv1.AndroidVpn     // the kill switch of Android of the phone (release 0.35)
-	phoneFirewall *apiv1.HostFirewall   // the firewall of the phone as a gateway (release 0.41)
-	phoneOverlaps []*apiv1.RouteOverlap // the routes that overlap a local network of the phone (questions 534, 535)
-	revoked       bool                  // Hosts has the revoked device old-tablet (release 0.27: the state filter)
-	readOnly      string                // WhoAmI: the read-only reason (release 0.27: a login on a device of another user)
-	idleService   bool                  // Hosts has the idle service device srv-1 (release 0.28)
-	closedTunnels []string              // CloseTunnel (release 0.28)
-	bobLapse      string                // Users: the IdP account of bob lapsed with this reason (GUI review 0.54)
-	halted        bool                  // a staged rollout is halted
-	noCredentials bool                  // WhoAmI: the user has no credentials yet
-	refusedIdp    string                // WhoAmI: an IdP account, and oidc.local_credentials refused
-	permittedIdp  string                // WhoAmI: an IdP account without a password, and oidc.local_credentials permitted
+	offlineRoot   bool                      // the network has an offline root (Advanced)
+	unmanaged     bool                      // Hosts has the unmanaged device router
+	restricted    bool                      // the laptop is auto-restricted
+	phoneVpn      *apiv1.AndroidVpn         // the kill switch of Android of the phone (release 0.35)
+	phoneFirewall *apiv1.HostFirewall       // the firewall of the phone as a gateway (release 0.41)
+	phoneOverlaps []*apiv1.RouteOverlap     // the routes that overlap a local network of the phone (questions 534, 535)
+	revoked       bool                      // Hosts has the revoked device old-tablet (release 0.27: the state filter)
+	readOnly      string                    // WhoAmI: the read-only reason (release 0.27: a login on a device of another user)
+	idleService   bool                      // Hosts has the idle service device srv-1 (release 0.28)
+	closedTunnels []string                  // CloseTunnel (release 0.28)
+	confirmation  *apiv1.DeviceConfirmation // the confirmation of this device at the login (plan 68 §4.6)
+	bobLapse      string                    // Users: the IdP account of bob lapsed with this reason (GUI review 0.54)
+	halted        bool                      // a staged rollout is halted
+	noCredentials bool                      // WhoAmI: the user has no credentials yet
+	refusedIdp    string                    // WhoAmI: an IdP account, and oidc.local_credentials refused
+	permittedIdp  string                    // WhoAmI: an IdP account without a password, and oidc.local_credentials permitted
 	creds         []admin.Credentials
 	idps          []*apiv1.Idp           // release 0.21
 	olderServer   bool                   // the server node is release 0.20: no OIDC, edge and access calls
@@ -635,12 +636,23 @@ func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
 	if f.bobLapse != "" {
 		bob.Idp, bob.IdpKey, bob.IdpLapse = "corp", "bob-key", f.bobLapse
 	}
-	return []*apiv1.User{{Id: "usr_alice", Login: "alice", State: "active", Roles: []string{"owner"}}, bob}, nil
+	return []*apiv1.User{{Id: "usr_alice", Login: "alice", State: "active", Roles: []string{"owner"},
+		EffectiveIdleMs: 30 * 86400_000, EffectiveIdleLayer: "network", EffectiveConfirmMs: 8 * 3600_000,
+		EffectiveConfirmLayer: "group:dev", ConfirmGroups: 1}, bob}, nil
 }
 
 func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) {
-	return []*apiv1.Group{{Id: "grp_dev", Name: "dev", Users: []string{"alice"}, Devices: []string{"phone"}, MemberCount: 2},
-		{Id: "grp_db", Name: "db"}}, nil
+	return []*apiv1.Group{{Id: "grp_dev", Name: "dev", Users: []string{"alice"}, Devices: []string{"phone"}, MemberCount: 2,
+		IdleMs: -1, ConfirmMs: 8 * 3600_000}, {Id: "grp_db", Name: "db", IdleMs: -1, ConfirmMs: -1}}, nil
+}
+
+// LoginConfirmation and RenewNow: the confirmation of this device at the last login, and the renewal at once (plan
+// 68 §4.6).
+func (f *fake) LoginConfirmation() *apiv1.DeviceConfirmation { return f.confirmation }
+
+func (f *fake) RenewNow(context.Context) (bool, error) {
+	f.record("renew-now")
+	return false, nil
 }
 
 func (f *fake) AllUsers(ctx context.Context) ([]*apiv1.User, error) {

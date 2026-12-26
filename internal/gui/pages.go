@@ -537,7 +537,8 @@ type devicePage struct {
 	Forget    *forgetView // release 0.33: the second confirmation of "Forget network"
 	ForgetAsk bool        // the form of "Forget network" is open (the tray)
 	Status    *localv1.GetStatusResponse
-	Updates   []string // the device features that this agent lacks (question 174)
+	Access    devclient.Access // the network access of this device (plan 68 §4.5)
+	Updates   []string         // the device features that this agent lacks (question 174)
 	Certs     []certRow
 	Exit      *exitView
 	Debug     *debugLocal // the debug mode (release 0.17)
@@ -579,10 +580,14 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 	if err := s.local(r, func(ctx context.Context) (err error) { st, err = s.b.LocalStatus(ctx); return err }); err != nil {
 		d.Error = addErr(d.Error, "status", err)
 	}
-	p := &devicePage{Status: st, Updates: append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
-		append(append(admin.IdleNotices(st, s.o.Now()), devclient.DocumentNotices(st, s.o.Now())...),
-			append(append(devclient.DebugNotices(st, s.o.Now()), devclient.ReportReadNotices(st, s.o.Now())...),
-				append(devclient.ServiceNotices(st), devclient.OverlapNotices(st)...)...)...)...)} // plan 47, 61, 65; q534, q535
+	s.whoMu.Lock()
+	viewer := s.who.GetLogin()
+	s.whoMu.Unlock()
+	p := &devicePage{Status: st, Access: devclient.AccessOf(st, s.o.Now().Local(), viewer), // plan 68 §4.5
+		Updates: append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
+			append(devclient.DocumentNotices(st, s.o.Now()),
+				append(append(devclient.DebugNotices(st, s.o.Now()), devclient.ReportReadNotices(st, s.o.Now())...),
+					append(devclient.ServiceNotices(st), devclient.OverlapNotices(st)...)...)...)...)} // plan 47, 61, 65; q534, q535
 	now := s.o.Now()
 	for _, c := range st.GetCertificates() {
 		until := time.UnixMilli(c.GetNotAfterMs())
@@ -775,6 +780,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	password, code := r.PostFormValue("password"), r.PostFormValue("code")
 	recovery := r.PostFormValue("recovery") == "1"
 	user := strings.TrimSpace(r.PostFormValue("user")) // another user on this device (login -user; plan 55 §6)
+	notice := "Logged in."
 	err := s.do(r, func(ctx context.Context) error {
 		who, err := s.b.WhoAmI(ctx)
 		if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -791,6 +797,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			s.loggedIn(ctx)
+			notice = s.loginNotice(ctx) // plan 68 §4.6
 		}
 		if err == nil && s.o.OnLogin != nil {
 			err = s.o.OnLogin()
@@ -809,7 +816,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		s.pages.renderStatus(w, r, "login", d, http.StatusUnauthorized)
 		return
 	}
-	redirect(w, r, next, "Logged in.")
+	redirect(w, r, next, notice)
 }
 
 // safeNext permits only a local path of the GUI (no open redirect).

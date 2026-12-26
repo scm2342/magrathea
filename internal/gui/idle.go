@@ -1,7 +1,8 @@
 package gui
 
 // The idle limit and the confirmation limit of devices (release 0.28, plan 35, ADR-0059): the network defaults on the
-// page Advanced, the limits of a user, a profile or a device (as admin user|profile|device idle), and the confirmation
+// page Advanced, the limits of a user, a group, a profile or a device (as admin user|group|profile|device idle; the
+// group layer: plan 68 §4.1), and the confirmation
 // of a service device (as admin device confirm-idle, on the page Devices).
 
 import (
@@ -43,8 +44,10 @@ func (s *Server) idleDefaults(w http.ResponseWriter, r *http.Request) {
 }
 
 // inheritNote explains "inherit" on the review of the limits.
-const inheritNote = "inherit: a device uses the limit of its user or profile; a user or a profile without its own " +
-	"limit, and a device that inherits from it, use the limit of the network."
+const inheritNote = "inherit: a device uses the limit of its user or profile; a user without its own limit uses the " +
+	"shortest limit of its groups; a group, a profile or a user without a limit, and a device that inherits from it, " +
+	"use the limit of the network. A confirmation limit of 24 hours or shorter: the users see the end of their " +
+	"network access and log in again."
 
 // idleLimit sets the limits of a user, a profile or a device (as admin user|profile|device idle; longer than the
 // layer above: high).
@@ -56,11 +59,13 @@ func (s *Server) idleLimit(w http.ResponseWriter, r *http.Request) {
 		back, what = "/users", "user"
 	case strings.HasPrefix(id, "prf_"):
 		back, what = "/profiles", "profile"
+	case strings.HasPrefix(id, "grp_"): // plan 68 §4.1: the group layer of the user devices
+		back, what = "/groups", "group"
 	}
 	idle, err1 := admin.ParseLimit(r.PostFormValue("idle"), true)
 	confirm, err2 := admin.ParseLimit(r.PostFormValue("confirm"), true)
 	if err1 != nil || err2 != nil {
-		fail(w, r, back, "The limits: a duration (for example 60d), off, or empty (inherit); nothing changed.")
+		fail(w, r, back, "The limits: a duration (for example 60d, or 8h), off, or empty (inherit); nothing changed.")
 		return
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))

@@ -321,8 +321,9 @@ waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}
 {{template "section" index .Sections "idle"}}
 <p class="dim">A device that did not renew for longer than its idle limit, or had no confirmation for longer than its
 confirmation limit, gets no certificate until its owner logs in on it (a service device: until an admin confirms it
-on the page Devices). A limit is at least 7 days. A user, a profile or a device can have its own values (their
-actions). Longer values or off are critical.{{if not .IdleStarted}} The limits start when all server nodes have
+on the page Devices). A limit is at least 7 days; the confirmation limit of a user device is at least 1 hour (24 hours
+or shorter: the users see the end of their network access and log in again). A user, a group, a profile or a device
+can have its own values (their actions). Longer values or off are critical.{{if not .IdleStarted}} The limits start when all server nodes have
 release 0.28.{{end}}</p>
 <form method="post" action="{{base}}/advanced/idle" class="panel">
   <label>Idle limit of the user devices <input name="idleuser" value="{{.IdleUser}}"></label>
