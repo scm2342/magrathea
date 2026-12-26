@@ -374,6 +374,20 @@ again:
   time (a device that stays on). For a user device, a confirmation is a login of its owner on the device; the users
   see the time until the confirmation is due as their **network access** ("Network access until 17:30").
 
+The diagram shows the states of the certificates of an active device and who changes them:
+
+```mermaid
+stateDiagram-v2
+    Renews: The device renews its certificates
+    Refused: Limit reached<br/>the server nodes refuse new certificates
+    Bootstrap: Only the bootstrap certificate<br/>it reaches the server nodes and the login
+    [*] --> Renews
+    Renews --> Refused: idle limit or confirmation limit
+    Refused --> Bootstrap: the operational certificate ends<br/>(confirmation limit: at the due time)
+    Refused --> Renews: confirmed
+    Bootstrap --> Renews: confirmed: a login of the owner on the device,<br/>or an admin or an approver (a service device)
+```
+
 At a limit, the server nodes refuse new certificates for the device. Its state stays `active`. At the idle limit, its
 tunnels end when its operational certificate expires (at most about 1.4 days with the default outage budget). At the
 confirmation limit, its tunnels end at the due time: no certificate of the device (also of its bridges and services)
