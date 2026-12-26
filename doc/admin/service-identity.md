@@ -5,6 +5,34 @@ backend is on a unix socket, the proxy also gives the identity of the caller: th
 login of the user of the device, and the groups of the caller that the audience of the service names. A backend can
 then make a decision by user or by group, and write the user into its log, without a login of its own.
 
+The diagram shows one connection to a backend on a unix socket, and where each check is:
+
+```mermaid
+sequenceDiagram
+    participant C as Client device
+    participant P as Proxy of the service
+    participant S as Supervisor
+    participant B as Backend (unix socket)
+    C->>P: Nebula tunnel and TCP connection
+    Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)
+    P->>S: Request a connection to the backend of the port
+    Note over S: Check the path again: no symbolic link, the owners of the directories
+    S->>B: Connect
+    Note over S: Check: the listener has the recorded uid
+    S-->>P: Give the connection
+    Note over B: Check: the peer has the uid of magrathea-services
+    Note over P: Find the caller in the table of the callers<br/>Compare the row with the certificate of the tunnel
+    alt the certificate confirms the row
+        Note over P: kind device or node, the login, the groups
+    else no row, a difference, or a service without the option identity
+        Note over P: kind unknown
+    end
+    P->>B: Header (TLV 0xE0, v 1)
+    Note over B: Check: the header obeys the rules of a reader<br/>Decide by user or by group
+    C->>B: Data, through the proxy
+    B-->>C: Data, through the proxy
+```
+
 This page is the format for the authors of a backend. The Go package `github.com/scm2342/magrathea/pkg/serviceid`
 reads and checks it. For other languages, use the C library
 [libmagrathea-serviceid](service-identity-library.md), or the rules of this page. A backend on a TCP port can not use
@@ -236,6 +264,19 @@ The reader of the signed header needs these settings:
   `magrathea.sign.v1.ManifestChain` in base64; blanks and line ends are permitted. The reader verifies the chain from
   the pin. A person who can change the chain file can only cause a refusal, or give an older chain.
 - The **permitted source prefixes** (optional): the addresses of a NAT between the proxy and the backend.
+
+The diagram shows the chain of trust from the pin to the header:
+
+```mermaid
+flowchart TD
+    F["Network fingerprint: the pin<br/>(in the policy of the reader)"]
+    M["Chain of the signed manifests<br/>check (when the reader loads the chain):<br/>the first manifest has the pin, each next one follows it"]
+    N["Server nodes of the newest manifest<br/>(their node keys)"]
+    S["Statement of a server node<br/>check: a node of the newest manifest signed it<br/>it has the signing key of the proxy and a lifetime"]
+    K["Signing key of the proxy"]
+    H["Signed header of a connection<br/>check: the signature with that key, the hashes,<br/>the network, the service, the time, the source"]
+    F --> M --> N --> S --> K --> H
+```
 
 ### The checks of the reader
 
