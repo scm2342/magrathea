@@ -52,6 +52,9 @@ requests by the limit (for example `login`, `enroll`, `renew`, `manifests`):
 - At most 2 parallel long-polls of one device; a third one ends the oldest.
 - The manifest chain (open, without a signature): 60 requests of one address at once, then one each second.
 - Logins: increasing delays for each user and each source address after 3 failures; no lockout.
+- Renewals (the limit `renew`): 10 of one device at once, then one each 6 minutes. A renewal that a limit of the
+  device refuses (idle, the confirmation is due, the end of a network access) does not count, for at most 20 such
+  refusals at once, then one each 30 seconds. A device that asks more often in a loop reaches the limit.
 - Change sets and approvals: 120 of one user at once, then one each second (the limit `change`). A script that makes
   many changes waits for the time in the answer (`Retry-After`).
 

@@ -92,7 +92,7 @@ func (a *agentService) Renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	}
 	resp, err := a.renew(ctx, req)
 	if isIdleRefusal(err) { // plan 68 §4.6 (SEC-08): a refusal by the limits takes no token
-		s.limits.renew.Refund(deviceFrom(ctx).id)
+		s.refundRefusal(deviceFrom(ctx).id)
 	}
 	s.metrics.renewals.WithLabelValues(result(err)).Inc()
 	return resp, err
@@ -178,7 +178,7 @@ func (a *agentService) RotateKeys(ctx context.Context, req *connect.Request[apiv
 	if before, err := loadDevice(ctx, s.cfg.State, dev.id); err != nil {
 		return nil, err
 	} else if _, err := s.checkIdle(ctx, s.cfg.State, before); err != nil {
-		s.limits.renew.Refund(dev.id) // plan 68 §4.6: no token for the refusal
+		s.refundRefusal(dev.id) // plan 68 §4.6: no token for the refusal
 		return nil, err
 	}
 	payload, err := proto.Marshal(&raftv1.RotateDeviceKeys{Rotation: req.Msg.GetRotation(), TimeMs: s.cfg.Now().UnixMilli()})

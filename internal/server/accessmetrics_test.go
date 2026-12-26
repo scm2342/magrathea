@@ -76,3 +76,32 @@ func grepLines(text, part string) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+// TestAccessRefusalRateLimit (S-554, SR-2026-12-26): a refusal by the limits gives its token of the rate limit back
+// only a few times (a separate small bucket); a device that asks in a loop after the end of its network access
+// reaches the rate limit.
+func TestAccessRefusalRateLimit(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	now := time.Now()
+	due := dueIn(t, e, laptop.id, now, -time.Hour) // the confirmation was due an hour ago
+	e.srv.cfg.Now = func() time.Time { return due.Add(time.Hour) }
+	for i := range 100 {
+		_, err := laptop.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+		switch connect.CodeOf(err) {
+		case connect.CodeFailedPrecondition:
+			continue
+		case connect.CodeResourceExhausted:
+			if i < e.srv.limits.cfg.RenewBurst {
+				t.Errorf("the rate limit after %d refusals", i)
+			}
+			return
+		}
+		t.Fatalf("renewal %d: %v", i, err)
+	}
+	t.Error("100 refused renewals without the rate limit")
+}
