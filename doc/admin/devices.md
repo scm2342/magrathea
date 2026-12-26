@@ -424,8 +424,10 @@ magrathea admin device confirm-idle web1                         # an idle servi
   restarts the limits of a lost device. A step-up and a login of another user on the device do not confirm it.
 - `device list` marks `idle: …`, `confirmation due: …` and a confirmation that is due soon; `-state waiting` includes
   the idle devices, but not a user device with a short limit whose network access ended (`-state short-limit` lists
-  the devices with a short limit). The device itself warns 14 days before its confirmation is due, with a short limit
-  in the last quarter of the limit (`magrathea status`, the TUI, the web GUI, the tray, the Android app).
+  the devices with a short limit). The device itself warns in the last quarter of the limit, at most 14 days before
+  its confirmation is due (`magrathea status`, the TUI, the web GUI, the tray, the Android app). For example, a limit
+  of 7 days warns 42 hours before. `device list` marks a confirmation that is due soon from 14 days before, with a
+  short limit from the last quarter of the limit.
 - `magrathea admin user list` shows the effective confirmation limit of the devices of each user and its layer (for
   example `8 h (group:contractors)`); `admin user idle <login>` shows both effective limits, and `admin group list`
   the values of each group.
