@@ -1639,6 +1639,23 @@
           import ./tests/device-services.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea-nodocs;
+            serviceid = config.packages.magrathea-serviceid;
+            # Plan 69 §7a (question 614): a Go backend with serviceid.FileListener on a socket of systemd. A module of
+            # its own with only pkg/serviceid (the standard library only): no vendor directory.
+            filelistenerBackend =
+              pkgs.runCommand "serviceid-filelistener-backend" { nativeBuildInputs = [ pkgs.goMagrathea ]; }
+                ''
+                  export HOME=$TMPDIR GOCACHE=$TMPDIR/cache GOPATH=$TMPDIR/gopath GOFLAGS=-mod=mod GOPROXY=off
+                  export GOWORK=off GOTOOLCHAIN=local CGO_ENABLED=0
+                  mkdir -p m/magrathea/pkg/serviceid && cd m
+                  find ${../pkg/serviceid} -maxdepth 1 -name '*.go' ! -name '*_test.go' \
+                    -exec cp {} magrathea/pkg/serviceid/ \;
+                  printf 'module github.com/scm2342/magrathea\n\ngo 1.27\n' > magrathea/go.mod
+                  cp ${./tests/testdata/serviceid-filelistener/main.go} main.go
+                  printf '%s\n' 'module filelistener' 'go 1.27' 'require github.com/scm2342/magrathea v0.0.0' \
+                    'replace github.com/scm2342/magrathea => ./magrathea' > go.mod
+                  go build -trimpath -o $out/bin/serviceid-filelistener .
+                '';
           }
         );
         # Release 0.9.5 (plan 27): a server node as a gateway and as an exit node, behind a gate.
