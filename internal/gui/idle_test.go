@@ -84,6 +84,10 @@ func TestNetworkAccessGUI(t *testing.T) {
 			t.Errorf("This device has no %q", want)
 		}
 	}
+	if body := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(body, "Log in to continue.") ||
+		!strings.Contains(body, `href="/login?next=/device"`) {
+		t.Error("the page Account has no network access")
+	}
 	e.f.status = nil
 	if body := e.req("GET", "/device", nil, nil).Body.String(); strings.Contains(body, `href="/login?next=/device"`) {
 		t.Error("This device offers a login without a limit")

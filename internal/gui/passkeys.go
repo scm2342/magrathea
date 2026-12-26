@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devclient"
 )
 
 // ceremonyLife is the time of a passkey ceremony in the GUI (the token of the node is valid for 5 minutes).
@@ -214,6 +215,8 @@ type accountView struct {
 	Idps        []string // a step-up with an identity provider (release 0.21)
 	IdpNotice   string   // a lapse, or a browser login at the IdP that is due (plan 32 §2.3)
 	Idp         string   // the IdP of the account of the user
+	// Access is the network access of this device in the warning or ended, with "Log in" (plan 68 §4.5, §4.8).
+	Access devclient.Access
 }
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
@@ -252,6 +255,12 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 	} else if due := d.Who.GetIdpLoginDueMs(); due > 0 && time.UnixMilli(due).Sub(now) < 3*24*time.Hour {
 		v.IdpNotice = "A login at the IdP " + d.Who.GetIdp() + " is due before " +
 			time.UnixMilli(due).Local().Format(time.DateTime) + "."
+	}
+	if st, err := s.b.LocalStatus(r.Context()); err == nil { // plan 68 §5: the state also on Account
+		if a := devclient.AccessOf(st, now.Local(), d.Who.GetLogin()); a.State == devclient.AccessWarning ||
+			a.State == devclient.AccessEnded {
+			v.Access = a
+		}
 	}
 	d.Page = v
 	s.withBadge(r, d)
