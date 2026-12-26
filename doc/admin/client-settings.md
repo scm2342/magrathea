@@ -60,7 +60,9 @@ feature gate: `punchy` needs release 0.28 or later on all server nodes, `connect
   - When an admin turns the setting off, or removes the short limit, the agent removes the mark of an earlier
     disconnect. With the mark, the agent asks the server nodes for the current limit once an hour, without a
     certificate.
-  - Tested in the VM tests `auto-restricted` (the CLI) and `nm-plugin` (the NetworkManager menu).
+  - Tested in the VM tests `auto-restricted` (the CLI) and `nm-plugin` (the NetworkManager menu). Not tested: the
+    disconnect in the TUI, the tray, the web GUI and the Android app, and the devices on macOS, Windows, OpenBSD and
+    FreeBSD.
 - `connection.user_disconnect`: `allow` lets the user disconnect the device (`magrathea disconnect`); `deny` keeps
   it always on. On a device with `exit.mode required` or the kill switch on, the default is `deny`, unless an admin
   sets the key. Example: `magrathea admin setting set -network -rule locked connection.user_disconnect deny`.

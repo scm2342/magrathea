@@ -3781,22 +3781,34 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
   an exit node) on a user device with a short limit; `doc/admin/wireguard.md`. Tests: `internal/fsm`.
   Done: the review names each WireGuard bridge, exit node and subnet gateway on a user device with a short limit
   (`roleWarnings`); `doc/admin/wireguard.md`, `doc/admin/devices.md`. Test: `TestSessionLimitReviewRoles` (63208358).
-- [ ] S-561 (low, P-DOC; D-03): three pages give a warning time of 14 days for each long limit; the code warns
+- [x] S-561 (low, P-DOC; D-03): three pages give a warning time of 14 days for each long limit; the code warns
   min(14 days, limit/4) before the due time. Fix: the pages. Tests: none.
-- [ ] S-562 (low, P-DOC; D-04): "An enrollment through an IdP has the same rules" is wrong about the result: the
+  Done: "in the last quarter of the limit, at most 14 days before" in `doc/admin/devices.md` (also: `device list`
+  marks a long limit from 14 days before), `doc/user/daily-use.md`, `doc/frontends.md` and the comment of
+  `mobile.NetworkAccess` (b5bd026e).
+- [x] S-562 (low, P-DOC; D-04): "An enrollment through an IdP has the same rules" is wrong about the result: the
   enrollment is refused without a fresh `auth_time`. Fix: the page. Tests: none.
-- [ ] S-563 (low, P-DOC; C-03, D-05): the runbook says that `admin idp list` counts the users of an IdP with an old
+  Done: `doc/admin/devices.md` (the refusal; the join does not try again, `-device` and `-web` send `prompt=login`),
+  `doc/user/join.md` and a row of `doc/user/problems.md` with the message and the next step (d6c80671).
+- [x] S-563 (low, P-DOC; C-03, D-05): the runbook says that `admin idp list` counts the users of an IdP with an old
   `auth_time`; it counts only a missing one. Fix: the runbook. Tests: none.
-- [ ] S-564 (low, P-DOC; D-06): `doc/admin/config.md` does not name the keys `idle` and `confirm` of a group; a
+  Done: the runbook "The IdP does not answer" names the signs of both cases (the alert, the webhook event, the audit
+  event, the counter) and the refused join; `idp list` counts only a missing `auth_time` (fc23cd8b).
+- [x] S-564 (low, P-DOC; D-06): `doc/admin/config.md` does not name the keys `idle` and `confirm` of a group; a
   document without them removes a short limit (the risk is high, so it is reviewed). Fix: the page. Tests: none.
+  Done: `doc/admin/config.md` names `idle` and `confirm` of a group and a profile and the network option `idle` (an
+  example, a missing key, `0s`, the gate), and the removal by a document without the keys (705852ff).
 - [x] S-565 (low, P-DOC; D-07): `doc/admin/monitoring.md` says that `device.idle` comes at most once a day for each
   device; with a short limit it also comes for `access-ending`, and each confirmation clears the daily mark. Fix: the
   code writes it once for each network access, and the page says so. Tests: `internal/server`.
   Done: `device.idle` once for each network access of a short limit (other devices: once a day);
   `doc/admin/monitoring.md`. Test: `TestAccessIdleEventOnce` (4afd17a5).
-- [ ] S-566 (low, P-DOC; D-08): four small wrong statements of the changed pages (the `-state` filter list, "Keycloak
+- [x] S-566 (low, P-DOC; D-08): four small wrong statements of the changed pages (the `-state` filter list, "Keycloak
   uses `max_age`" as tested, the platforms that are not tested, the retry only in the CLI). Fix: the pages. Tests:
   none.
+  Done: the `-state` list (`current`, `short-limit`, the idle devices in `waiting`, the filters of the TUI),
+  Keycloak and `max_age` not tested, the retry only in the CLI (16013a0e); the parts that are not tested with S-569
+  (d3eaaed9).
 - [x] S-567 (low, P-ACC, A9; E-02): `device.limit_longer`, `idp.auth_time` and the failed confirmations have a metric
   and an audit event, but no alert rule, no webhook and no count in `magrathea_security_alerts_total`. Fix: an alert
   rule for `magrathea_device_limit_longer_total`, the webhook events, `doc/admin/monitoring.md`. Tests:
@@ -3808,9 +3820,17 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
   Fix: an error above the maximum; a fuzz target. Tests: `internal/admin`.
   Done: an error above the maximum of a duration; `FuzzParseDuration` in the check `fuzz` and in `fuzz-long`. Tests:
   `TestParseDurationOverflow`, `FuzzParseDuration` (5ac0b881).
-- [ ] S-569 (low, P-DOC; E-04): the Android UI of the network access never ran (no unit tests, no emulator, no phone),
+- [x] S-569 (low, P-DOC; E-04): the Android UI of the network access never ran (no unit tests, no emulator, no phone),
   and `check-darwin`, `check-bsd` and `check-windows` did not run for 0.55; the docs do not say it. Fix: the docs
   mark the parts that are not tested; the platform checks run before the tag. Tests: the platform checks.
-- [ ] S-570 (low, P-RES; E-05): the runbook parts for "all users lose their access" (no quorum, IdP down) have steps
+  Done: `doc/user/android.md` (the network access in the app: not tested at all), `doc/user/daily-use.md`,
+  `doc/admin/devices.md` and `doc/admin/client-settings.md` (the TUI, the web GUI, the tray, the app, and macOS,
+  Windows, OpenBSD and FreeBSD: not tested) (d3eaaed9). Open for step (g) of plan 68: `check-darwin`, `check-bsd`
+  and `check-windows` before the tag.
+- [x] S-570 (low, P-RES; E-05): the runbook parts for "all users lose their access" (no quorum, IdP down) have steps
   without a test, no step that removes the longer values after the outage, and no warning that the devices of the
   admins stop too. Fix: the runbook. Tests: none.
+  Done: "The loss of the quorum": the devices of the admins (a path outside the overlay, a long device value before
+  an outage), the longer values where the short limit is, a step that sets the old values again (`inherit`; the
+  layer `(user)` in `admin user list`), the steps without a test marked; "The IdP does not answer" links to them;
+  `doc/admin/devices.md` (43f601ae). The plans 32, 39 and 68 (§8.7) for the fixes of the round (4c8a81fc).

@@ -232,10 +232,12 @@ magrathea admin device approve db
   is not a device: it has no actions of a device. The filters `current`, `all` and `service` show each identity of a
   service that is not removed; `waiting` and `pending` the identities of a waiting service; `active` the identities
   in the overlay; the other filters none.
-- `-state` filters: `all`, `revoked`, `waiting` (the devices that wait for a person: pending, quarantined, an access
-  request, auto-restricted, an OIDC device without a confirmation), `service` (the proxies of
-  [Kubernetes Services](kubernetes.md)), or one state, for example `active`. The web GUI (pages Devices and
-  Certificates) and the TUI (key `s`) have the same filter.
+- `-state` filters: `current` (the default: all but the revoked devices), `all`, `revoked`, `waiting` (the devices
+  that wait for a person: pending, quarantined, an access request, auto-restricted, an OIDC device without a
+  confirmation, an idle device; not a user device with a short limit whose network access ended), `service` (the
+  proxies of [Kubernetes Services](kubernetes.md)), `short-limit` (the user devices with a confirmation limit of 24
+  hours or shorter), or one state, for example `active`. The web GUI (pages Devices and Certificates) has the same
+  filter. The TUI (key `s`) has only `current`, `waiting`, `revoked`, `service` and `all`.
 - More filters, also together: `-owner alice` (a login, or `profile:<name>`), `-group <group>` (a group of the owner
   or of the device), `-name build-` (the names that start with the text). MCP `list_devices` has the same filters. An
   identity of a service has no owner: `-owner` hides the identities.
@@ -424,8 +426,10 @@ magrathea admin device confirm-idle web1                         # an idle servi
   restarts the limits of a lost device. A step-up and a login of another user on the device do not confirm it.
 - `device list` marks `idle: …`, `confirmation due: …` and a confirmation that is due soon; `-state waiting` includes
   the idle devices, but not a user device with a short limit whose network access ended (`-state short-limit` lists
-  the devices with a short limit). The device itself warns 14 days before its confirmation is due, with a short limit
-  in the last quarter of the limit (`magrathea status`, the TUI, the web GUI, the tray, the Android app).
+  the devices with a short limit). The device itself warns in the last quarter of the limit, at most 14 days before
+  its confirmation is due (`magrathea status`, the TUI, the web GUI, the tray, the Android app). For example, a limit
+  of 7 days warns 42 hours before. `device list` marks a confirmation that is due soon from 14 days before, with a
+  short limit from the last quarter of the limit.
 - `magrathea admin user list` shows the effective confirmation limit of the devices of each user and its layer (for
   example `8 h (group:contractors)`); `admin user idle <login>` shows both effective limits, and `admin group list`
   the values of each group.
@@ -442,7 +446,9 @@ magrathea admin device confirm-idle web1                         # an idle servi
 - Tested: the unit tests (the state machine, the node, the agent) and the VM test `auto-restricted` (the start, the
   confirmation by a login, a profile limit, `confirm-idle`, a group with a confirmation limit of 1 hour, the end of
   the certificate at the due time, `connection.end_session`). Only the unit tests test the refusal after the idle
-  time and after the end of a network access (a VM test can not wait 7 days or 1 hour).
+  time and after the end of a network access (a VM test can not wait 7 days or 1 hour). Not tested with a short limit:
+  the texts and the login in the TUI, the web GUI and the tray (only unit tests), the Android app (only the unit tests
+  of its Go core), and the devices on macOS, Windows, OpenBSD and FreeBSD.
 
 ### A short limit: a login each work day
 
@@ -478,7 +484,10 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   login through the edge (`-web`). An IdP that does not send a fresh `auth_time` can not start a network access: the
   login works, but the device stays as it was ("Your identity provider did not ask for your login again"). The node
   then writes the audit event `idp.auth_time` (one for each IdP and day), and `magrathea admin idp list` counts the
-  users whose last login had no `auth_time`. An enrollment through an IdP has the same rules. Refer to
+  users whose last login had no `auth_time`. An enrollment through an IdP needs the same fresh authentication, but
+  the result is different: without it, the server nodes refuse the join ("the IdP did not ask for the login again
+  (auth_time) …"), and no device is made. `magrathea join` and `magrathea up` do not try again with a new login at
+  the IdP; with `-device` or `-web`, they ask the IdP for `prompt=login`. Refer to
   [Users and authentication](users.md#the-confirmation-limit-and-the-liveness-of-an-idp) for the differences to the
   liveness settings of an IdP.
 - **The transition:** a change that makes a limit shorter does not end a network access at once. Each affected device
@@ -513,7 +522,9 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   quorum, the login tells the user "The server nodes can not start your network access now (no quorum). Try again
   later.", and the devices stop at the end of their network access. An admin with credentials is not locked out while
   the server nodes have a quorum. Tell the users through another channel (for example a status page) when the server
-  nodes have no quorum ([Runbooks](runbooks.md#the-loss-of-the-quorum)). The default (180 days) is the resilient choice.
+  nodes have no quorum ([Runbooks](runbooks.md#the-loss-of-the-quorum)). The devices of the admins stop too: keep a
+  path to the server nodes outside the overlay, or give the devices that you use for a repair a long value of their
+  own. The default (180 days) is the resilient choice.
 - **The bound:** a stolen user device keeps its access for at most the rest of its network access. On an unlocked
   device with a valid session at the IdP (younger than 1/2 of the limit), the thief can log in through the IdP; the
   network access then ends at the `auth_time` of that session plus the limit. That login gives no step-up, so a join

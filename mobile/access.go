@@ -25,7 +25,7 @@ type networkAccess struct {
 
 // NetworkAccess returns the network access of this phone for a status (the JSON of Status): the JSON
 // {"state","short","dueMs","text","login"}. The state is information (a short limit: the end), warning (the last
-// quarter of a short limit, or 14 days before the due time) or ended; empty: nothing to show. The app shows "Log in"
+// quarter of the limit, at most 14 days before the due time) or ended; empty: nothing to show. The app shows "Log in"
 // with login, also while the login session is valid (plan 68 section 4.8).
 func NetworkAccess(statusJSON string) string {
 	st := &localv1.GetStatusResponse{}

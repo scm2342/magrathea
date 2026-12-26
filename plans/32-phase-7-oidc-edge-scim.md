@@ -304,17 +304,18 @@ browser).
 network of an older release; `InitNetwork.local_credentials`, from `server init`: `refused`), the operations
 `SetOidcLocalCredentials` (82) and `RemoveLocalCredentials` (83; gates `op/82`, `op/83`). Technical defaults (the
 agent): the first credential of a user of an IdP with `refused` can be a passkey, with a session with a step-up (the
-login with the IdP), else the rule "the first credentials need a password and TOTP" makes the step-up of question
-351 impossible; `RemoveLocalCredentials` only for a user with an IdP account (a local user needs the password); the
-credential nodes refuse inside the limits of the login (as a wrong factor, no test of the logins without the
-limits); `WhoAmI` has `local_credentials`, `idp_account` (from `users.idp_id`: `idp` needs a login with the IdP) and
-`has_local_credentials` (`has_credentials` also counts passkeys); `ListIdps` has the setting and the number of the
-users of an IdP with local credentials; the TUI offers the login also to a user with an IdP account and without
-credentials. The recommendation of `refused` for a network of an older release is in the web GUI (Advanced) and in the
-documentation, not in the review of each change set (the review warns at the change of the setting). The values and
-the error text are in `internal/localcred` (the CLI on MIPS has no SQLite, `TestNoSQLiteOnMIPS`). Tests:
-`TestLocalCredentials`, `TestLocalCredentialsInit` (fsm), `TestLocalCredentialsRefused` (admin, through the API),
-`TestCredentialsRefused` (gui).
+login with the IdP; after S-545 of SR-2026-12-26 only a login in which the IdP asked for the credentials, or an explicit
+step-up with the IdP), else the rule "the first credentials need a password and TOTP" makes the step-up of question 351
+impossible; `RemoveLocalCredentials` only for a user with an IdP account (a local user needs the password); the
+credential nodes refuse inside the limits of the login (as a wrong factor, no test of the logins without the limits);
+`WhoAmI` has `local_credentials`, `idp_account` (from `users.idp_id`: `idp` needs a login with the IdP) and
+`has_local_credentials` (`has_credentials` also counts passkeys); `ListIdps` has the setting and the number of the users
+of an IdP with local credentials; the TUI offers the login also to a user with an IdP account and without credentials.
+The recommendation of `refused` for a network of an older release is in the web GUI (Advanced) and in the documentation,
+not in the review of each change set (the review warns at the change of the setting). The values and the error text are
+in `internal/localcred` (the CLI on MIPS has no SQLite, `TestNoSQLiteOnMIPS`). Tests: `TestLocalCredentials`,
+`TestLocalCredentialsInit` (fsm), `TestLocalCredentialsRefused` (admin, through the API), `TestCredentialsRefused`
+(gui).
 
 **Done (2026-12-05): the app** (questions 350 and 352). `Core.LoginIdp` (the loopback flow of `magrathea login -idp`
 on the phone; the listener opens the link) and `CancelIdpLogin`; the Account screen: "Log in with <IdP>" in a Custom
@@ -921,7 +922,10 @@ each new operation and command behind the feature gate (plan 23):
   The redirect URI is `http://127.0.0.1:<port>/oidc/callback`; the frontend completes the login in the handler of
   the redirect and shows the result in the browser. `WhoAmI` gives the names of the IdPs.
 - **The session**: as a password login, with the method `oidc:<idp>`; a step-up is a new OIDC login with `max_age=0`
-  (`auth_time` must be newer than the request). The roles come only from Magrathea (plan 32 §7.4).
+  (`auth_time` must be newer than the request). The roles come only from Magrathea (plan 32 §7.4). Changed by S-545
+  of SR-2026-12-26 (plan 30): a new login through an IdP gives the step-up of 10 minutes only when `auth_time` is at
+  or after the begin of the flow (the same check as the step-up, `authInFlow`); a login with a live IdP session and an
+  older `auth_time` gives a session without a step-up.
 - **The frontends**: `magrathea login -idp <name>` (the loopback flow: the CLI listens on `127.0.0.1` on a random port
   and opens the URL, or prints it with `-no-browser`; `-device` for the device grant); the TUI and the local web GUI
   offer the same; MCP over stdio uses the session of the CLI. `magrathea admin idp put|list|show|remove`,

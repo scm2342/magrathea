@@ -666,8 +666,8 @@ computer" and "Quit the tray".
   - `connection`: the connection is lost (after 60 seconds), or it is back;
   - `bootstrap`: only the bootstrap certificate is in use;
   - `renewal`: the server nodes refuse new certificates;
-  - `network-access`: the network access ends soon (a confirmation limit of 24 hours or shorter: in the last quarter
-    of the limit; else in 14 days or less), or it ended; one notification, not the loss of the connection;
+  - `network-access`: the network access ends soon (in the last quarter of the confirmation limit, at most 14 days
+    before the end), or it ended; one notification, not the loss of the connection;
   - `documents`: a document waits for your acceptance;
   - `debug`: an admin started a debug session on this device;
   - `debug-grant`: the debug grant of this device ends in 14 days or less;

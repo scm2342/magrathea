@@ -92,10 +92,28 @@ test`, then remove the group).
 With a short confirmation limit (24 hours or shorter, refer to
 [Devices](devices.md#a-short-limit-a-login-each-work-day)), the users can not start a new network access without
 quorum: the login tells them "The server nodes can not start your network access now (no quorum). Try again later.",
-and their devices stop at the end of the network access.
-Tell the users through another channel (for example a status page). When the outage is long, an admin can give the
-affected users a longer value after the quorum is back; without quorum, no change is possible. The counter
+and their devices stop at the end of the network access. The devices of the admins stop too: an admin who reaches
+the server nodes only through the overlay (for example SSH on an overlay address) loses this path after at most one
+limit, and no login can start a new network access without the quorum. Before an outage, keep a path to the server
+nodes outside the overlay (SSH on the underlay, a console), or give the devices that you use for the repair a long
+value of their own (`magrathea admin device idle <device> -confirm 30d`, high). Tell the users through another
+channel (for example a status page). The counter
 `magrathea_device_confirmations_total{result="failed", reason="no-quorum"}` shows the failed logins.
+
+When the outage is long, give the affected users a longer value after the quorum is back; without quorum, no change
+is possible:
+
+1. Make the value longer where the short limit is: `magrathea admin group idle contractors -confirm 7d` for a group,
+   or `magrathea admin device idle-defaults -confirm-user-devices 7d` for the network default (critical). For single
+   users: `magrathea admin user idle <login> -confirm 7d` (high). A longer group value does not help a user who is in
+   a group with a shorter value: the shortest value of the groups wins.
+2. After the outage, set the old values again: the same commands with the old value, and
+   `magrathea admin user idle <login> -confirm inherit` for each user value. A user value wins over the groups and
+   stays until you remove it. `magrathea admin user list` shows the layer of the effective limit of each user:
+   `(user)` is a value of the user.
+
+Not tested: that a device after the end of its network access renews without a login after a longer value, and
+the loss of the quorum with a short limit in a cluster (only unit tests with one server node).
 
 ## An old voter
 
@@ -196,13 +214,20 @@ leaves none.
    [The offline root key](server-nodes.md#the-offline-root-key-on-your-own-machine)).
 
 With a short confirmation limit, the users of the IdP can not start a new network access during the outage, and
-their devices stop at the end of the network access. Give these users a longer value for the time of the outage
-(`magrathea admin user idle <login> -confirm 7d`, high; it needs the quorum, not the IdP).
+their devices stop at the end of the network access. Give these users a longer value for the time of the outage,
+and set the old values again after it (the steps in [The loss of the quorum](#the-loss-of-the-quorum); they need
+the quorum, not the IdP). The admins who log in through the IdP lose their network access too: keep a local admin
+with a password or a passkey. Not tested: the renewal without a login after a longer value.
 
 When the users of an IdP log in, but their network access does not start ("Your identity provider did not ask for
-your login again"), the IdP does not send a fresh `auth_time` (the alert `MagratheaIdpAuthTime`, the webhook event
-`alert.idp_auth_time`, the audit event `idp.auth_time`; `magrathea admin idp list` counts the users). Configure the
-IdP so that it uses `max_age` and `prompt=login` and sends `auth_time`, or give these users a longer value.
+your login again"), or a join through the IdP stops with "the IdP did not ask for the login again (auth_time)", the
+IdP does not send a fresh `auth_time`. The signs: the alert `MagratheaIdpAuthTime`, the webhook event
+`alert.idp_auth_time`, the audit event `idp.auth_time` and the counter
+`magrathea_device_confirmations_total{result="failed", reason="auth-time"}`. `magrathea admin idp list` counts only
+the users whose last login had no `auth_time`. An IdP that sends an old `auth_time` (it keeps its session and ignores
+`max_age` or `prompt=login`) does not show there: `magrathea admin idp show` then says "sent in the last login of …
+users". Configure the IdP so that it uses `max_age` and `prompt=login` and sends `auth_time`, or give these users a
+longer value.
 
 Check: an OIDC login passes.
 
