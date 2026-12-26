@@ -482,12 +482,16 @@ The review of a change set that gives devices a short limit, or that makes a lim
   GUI), 20774489 and aead07c8 (the TUI), 60d99c7b (NetworkManager), f655a9ab (the tray), ea233cc7 (the Go core of
   the Android app), d41159d6 (the metric `kind="access-ended"`). Open: the Kotlin UI of the Android app, and the
   checks of the other platforms (§8.4).
-- [ ] (f) The documentation: `doc/admin/devices.md`, `doc/admin/users.md`, `doc/admin/client-settings.md`,
+- [x] (f) The documentation: `doc/admin/devices.md`, `doc/admin/users.md`, `doc/admin/client-settings.md`,
   `doc/admin/wireguard.md`, `doc/admin/runbooks.md`, `doc/user/account.md`, `doc/user/daily-use.md`,
   `doc/user/wireguard.md`, `doc/user/security.md`, `doc/user/problems.md` ("the connection ends each evening"),
   `doc/frontends.md` (also the tray events), the `-h` of each new command; the tutorial `doc/getting-started.md`
   needs no change (the default does not change). Plan 39. Plans 35, 58, 08, 18, 15 and 24 where they state the old
-  behavior (CON-17). The VM tests of §7.
+  behavior (CON-17). The VM tests of §7. Done: 209cba44 and f168baeb (two findings of the VM tests: the review text
+  of the lifetime, the text "renewed" of `magrathea login`), 01975ee9 (the load at the peak, the Kubernetes proxy),
+  d47f246b (plans 39, 08, 15, 18, 24, 35, 58), 8e49c2a4 (the VM tests `auto-restricted`, `wireguard`, `oidc`,
+  `nm-plugin`; plan 14), b6264bbf (`doc/`). The `-h` of the commands of step (e) was already correct. The decisions
+  of the agent and the open parts: §8.6.
 - [ ] (g) A security round before the tag; the web GUI gallery; then the full check; `CHANGELOG.md`, the status of
   `README.md` and AGENTS.md, and the presentation (the lifetimes slide: "at least 1 hour for user devices"; the ADR
   list) in the status commit.
@@ -690,6 +694,59 @@ The open parts (with the reason):
   `auth_time`.
 - The full documentation: step (f). Step (e) changed only the statements that became wrong (`doc/frontends.md`,
   `doc/user/daily-use.md`, `doc/admin/devices.md`, `doc/admin/client-settings.md`, `doc/admin/mcp.md`).
+
+### 8.6 Step (f): the decisions of the agent and the open parts
+
+The decisions (small technical defaults; the owner can say no to each one):
+
+- **One topic, one page.** The admin topic is in `doc/admin/devices.md` (the section of the limits and a new
+  subsection "A short limit: a login each work day": the group layer, the fail-closed pattern, the transition, the
+  review, IdP users, the quorum, the bound, the load). The user topic is in `doc/user/daily-use.md` (a new subsection
+  "Your network access" with the three states). The other pages link to them: `doc/admin/users.md` (the table of the
+  confirmation limit and the liveness of an IdP, §4.9), `doc/admin/monitoring.md` (a new section with the metrics and
+  the audit events), `doc/admin/runbooks.md` (the quorum and the IdP), `doc/admin/client-settings.md`,
+  `doc/admin/wireguard.md`, `doc/user/account.md` (USE-03: a device needs a login from time to time),
+  `doc/user/problems.md` (the results of a login and "The connection ends each evening"), `doc/user/wireguard.md`,
+  `doc/frontends.md` (the TUI, the web GUI; the tray events were already in step e), `doc/user/security.md` (a lost
+  device, the lock of the screen, the phishing case of §6).
+- **The version 0.55 stays** in two statements of `doc/`: an older agent shows the old text, and an older agent
+  ignores `connection.end_session` (the reader compares it with the agents of the own network).
+- **The VM tests** extend the tests of §7 (no new test): `auto-restricted`, `wireguard`, `oidc` and `nm-plugin`
+  (§7 names the state after the end: the test uses the end at a disconnect with `connection.end_session`, because a VM
+  test can not wait one hour; the same code path in the plugin and the tray). `plans/14-testing.md` has a section.
+- **The cap of a certificate in the VM test:** the certificate ends up to about 1.5 s after the due time. The node
+  computes `due − now` and the signer adds it to its own clock a moment later, and the certificate has whole seconds.
+  Accepted (§6: "the clock of the node that renews does not extend a certificate" is true up to the time between the
+  node and its signer); the test accepts 3 s.
+- **Two findings of the VM tests, fixed in this step** (each with a failing unit test first):
+  - the review of a short limit gave the operational lifetime in the format of Go ("after at most 32h3m0s"); now
+    "32 h 3 min" (`internal/fsm`, `hoursText`);
+  - `magrathea login` printed "The network access is renewed." while the old certificate of the last network access
+    was still in use; now only when the agent has the due time and the limit of the confirmation
+    (`admin.RenewedAfterLogin`; a new group limit with the result not-necessary comes to the agent only with its
+    renewal).
+- **The load at the peak** (§6): `TestAccessLoadAtPeak` of `internal/server` measures a confirmation and a capped
+  renewal on one node; plan 14 has the result. The test fails only above 1 s for each operation (a guard, not a
+  benchmark).
+- **The Kubernetes proxy with a limit of its profile** (the open part of §8.2): a unit test in `TestK8sService` (an
+  enrollment of the proxy after its confirmation is due in 30 minutes: the certificate ends at the due time).
+
+The open parts (with the reason):
+
+- **CON-05 (one due time for the user, §4.5 and §4.9) is not in the code:** the frontends show the network access
+  of the device and, separately, the due login at the IdP (`magrathea whoami`, the page Account). `doc/admin/users.md`
+  describes this. It is a change of the frontends: step (g) or a later release (the owner decides).
+- **The VM test `upgrade-v0.54.0`** (§7: an old node keeps the gate closed; an old agent with a capped certificate):
+  not extended. The test has one server node, so it can not have an old node beside a new one; the gate needs all
+  nodes, and `internal/fsm` tests the gate. An old agent with a capped certificate needs a renewal of the old agent
+  after the change, and the old agent renews only after 1/4 of the lifetime (no `RenewNow`); the cap is in the
+  certificate, and Nebula of each version checks `NotAfter`. The cost of a second server node in the heaviest VM
+  test is higher than the value.
+- **The Android app** (the Kotlin UI, another agent): `doc/user/daily-use.md` keeps the name of the card "Confirm
+  this device" and `doc/user/android.md` does not change; the agent of the Android UI corrects them with its texts.
+- **The emulator test, the web GUI gallery, `check-darwin`, `check-bsd`, `check-windows`:** step (e) and (g).
+- **The dashboard** (§5: "the dashboard separates the two"): `contrib/monitoring/grafana` has no panel of
+  `magrathea_device_idle`, so nothing mixes the two kinds; no new panel.
 
 ## 9. The design review (2026-12-25)
 
