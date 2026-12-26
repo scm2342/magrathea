@@ -5,6 +5,11 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- The release tool: `release all -ask-passwords` asks for the passwords of the three release keys at the start and
+  checks each one; `release all -yes` answers yes to each question of the tool.
+
 ## 0.55.0
 
 Plan 68 (ADR-0099): the network access limit. An admin can make the users log in again after some hours: the
