@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"html"
 	"net/url"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 )
 
 // TestIdleLimitsGUI (release 0.28, plan 35): the network defaults on the page Advanced, the limits of a user, and the
@@ -119,5 +121,28 @@ func TestLoginWithoutConfirmationGUI(t *testing.T) {
 	}
 	if !e.f.called("renew-now") {
 		t.Error("the login without a confirmation did not call RenewNow")
+	}
+}
+
+// TestLoginFailedConfirmationGUI (gallery review H1): a failed confirmation of this device after a login is a
+// warning apart from the green notice "Logged in.".
+func TestLoginFailedConfirmationGUI(t *testing.T) {
+	for _, reason := range []string{"no-quorum", "auth-time", "not-owner", "refused"} {
+		e := newEnv(t)
+		e.login()
+		e.f.session = false
+		e.f.confirmation = &apiv1.DeviceConfirmation{Result: "failed", Reason: reason, ConfirmLimitMs: 8 * 3600_000}
+		w := e.req("POST", "/login", url.Values{"password": {"pw"}, "next": {"/device"}}, nil)
+		u, _ := url.Parse(w.Header().Get("Location"))
+		want := admin.ConfirmationText(e.f.confirmation, time.Now(), false)
+		if u.Query().Get("notice") != "Logged in." || u.Query().Get("warn") != want {
+			t.Errorf("%s: %q", reason, u)
+		}
+		e.f.session = true
+		body := e.req("GET", u.RequestURI(), nil, nil).Body.String()
+		if !strings.Contains(body, `<p class="warn" role="status">`+html.EscapeString(want)) ||
+			strings.Contains(body, `<p class="notice" role="status">Logged in. `) {
+			t.Errorf("%s: the failure is not a warning", reason)
+		}
 	}
 }

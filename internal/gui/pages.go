@@ -780,7 +780,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	password, code := r.PostFormValue("password"), r.PostFormValue("code")
 	recovery := r.PostFormValue("recovery") == "1"
 	user := strings.TrimSpace(r.PostFormValue("user")) // another user on this device (login -user; plan 55 §6)
-	notice := "Logged in."
+	notice, warn := "Logged in.", ""
 	err := s.do(r, func(ctx context.Context) error {
 		who, err := s.b.WhoAmI(ctx)
 		if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -797,7 +797,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			s.loggedIn(ctx)
-			notice = s.loginNotice(ctx) // plan 68 §4.6
+			notice, warn = s.loginNotice(ctx) // plan 68 §4.6
 		}
 		if err == nil && s.o.OnLogin != nil {
 			err = s.o.OnLogin()
@@ -816,7 +816,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		s.pages.renderStatus(w, r, "login", d, http.StatusUnauthorized)
 		return
 	}
-	redirect(w, r, next, notice)
+	redirect(w, r, withWarn(next, warn), notice)
 }
 
 // safeNext permits only a local path of the GUI (no open redirect).

@@ -1476,3 +1476,18 @@ func TestLoginWithoutConfirmationTUI(t *testing.T) {
 		t.Errorf("the login without a confirmation did not call RenewNow: %v", f.calls)
 	}
 }
+
+// TestLoginFailedConfirmationTUI (gallery review H1): a failed confirmation of this device after a login is a
+// warning in the status line, apart from "Logged in.".
+func TestLoginFailedConfirmationTUI(t *testing.T) {
+	f := adminFake(t)
+	f.confirmation = &apiv1.DeviceConfirmation{Result: "failed", Reason: "no-quorum", ConfirmLimitMs: 8 * 3600_000}
+	m := loggedIn(t, f)
+	wantScreen(t, m, "Logged in. ⚠ The server nodes can not start your network access now")
+	if m.notice == "" || m.warnNotice != m.notice {
+		t.Errorf("the failure is not a warning: %q", m.notice)
+	}
+	if slices.Contains(f.calls, "renew-now") {
+		t.Errorf("a renewal after a failed confirmation: %v", f.calls)
+	}
+}

@@ -77,7 +77,8 @@ and the tool `whoami` of MCP show your roles.
 ## The network access
 
 These messages come after a login or a join on a device whose network has a confirmation limit
-([Your network access](daily-use.md#your-network-access)):
+([Your network access](daily-use.md#your-network-access)). The web GUI and the TUI show a message of a
+failure of a login as a warning, apart from "Logged in.":
 
 | Message | Meaning and next step |
 |---------|-----------------------|
