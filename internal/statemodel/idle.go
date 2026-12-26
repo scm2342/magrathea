@@ -51,7 +51,9 @@ type Idle struct {
 	IdleLayer    string        // network, user, profile, device or group:<name>
 	Confirm      time.Duration // the effective confirmation limit (0: off)
 	ConfirmLayer string
-	Started      bool  // the gate switched on (networks.idle_start_ms): before it, no limit applies
+	Started      bool // the gate switched on (networks.idle_start_ms): before it, no limit applies
+	// Session: the gate check/session-limit is on (plan 68): the certificates of the device end at the due time.
+	Session      bool
 	IdleAtMs     int64 // the device is idle from this time (0: off or not started)
 	ConfirmDueMs int64 // the confirmation is due at this time (0: off or not started), with the floor
 	// FloorMs is the floor of the transition (question 602): the due time is at least this time (0: none).
@@ -124,7 +126,7 @@ type idleRow struct {
 	devIdle, devConfirm, userIdle, userConfirm              sql.NullInt64
 	profIdle, profConfirm                                   sql.NullInt64
 	netIdleUser, netIdleService, netConfirmUser, netConfirm int64
-	start, created, since, confirmed, floor                 int64
+	start, created, since, confirmed, floor, accessFrom     int64
 	unmanaged                                               bool
 	lastRenewal                                             int64
 }
@@ -132,15 +134,15 @@ type idleRow struct {
 // qIdleRows selects the rows of the devices; %s is the expression of the last renewal, the condition follows.
 const qIdleRows = `SELECT d.id, d.owner_user_id, d.owner_profile_id, d.idle_ms, d.confirm_ms, u.idle_ms,
 		u.confirm_ms, p.idle_ms, p.confirm_ms, n.idle_user_ms, n.idle_service_ms, n.confirm_user_ms,
-		n.confirm_service_ms, n.idle_start_ms, d.created_ms, d.state_since_ms, d.confirmed_ms, %s,
-		EXISTS (SELECT 1 FROM unmanaged_devices m WHERE m.device_id = d.id), %s
+		n.confirm_service_ms, n.idle_start_ms, d.created_ms, d.state_since_ms, d.confirmed_ms, %[1]s, %[2]s,
+		EXISTS (SELECT 1 FROM unmanaged_devices m WHERE m.device_id = d.id), %[3]s
 	FROM devices d JOIN networks n ON n.id = d.network_id
 	LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id `
 
 func scanIdleRow(s interface{ Scan(...any) error }, r *idleRow) error {
 	return s.Scan(&r.id, &r.user, &r.profile, &r.devIdle, &r.devConfirm, &r.userIdle, &r.userConfirm, &r.profIdle,
 		&r.profConfirm, &r.netIdleUser, &r.netIdleService, &r.netConfirmUser, &r.netConfirm, &r.start, &r.created,
-		&r.since, &r.confirmed, &r.floor, &r.unmanaged, &r.lastRenewal)
+		&r.since, &r.confirmed, &r.floor, &r.accessFrom, &r.unmanaged, &r.lastRenewal)
 }
 
 // idleGates are the gates that change the computation of the limits.
@@ -166,7 +168,7 @@ func DeviceIdle(ctx context.Context, q Querier, deviceID string) (*Idle, error) 
 		return nil, err
 	}
 	var r idleRow
-	err = scanIdleRow(q.QueryRowContext(ctx, fmt.Sprintf(qIdleRows, floorExpr(gates), `
+	err = scanIdleRow(q.QueryRowContext(ctx, fmt.Sprintf(qIdleRows, floorExpr(gates), accessExpr(gates), `
 			coalesce((SELECT max(c.not_before_ms) FROM issued_certs c WHERE c.device_id = d.id
 				AND NOT EXISTS (SELECT 1 FROM issued_cert_groups g WHERE g.fingerprint = c.fingerprint
 					AND g.group_name IN ('mg:wireguard-bridge', 'mg:device-service'))), 0)`)+`WHERE d.id = ?`,
@@ -189,6 +191,35 @@ func floorExpr(g idleGates) string {
 	return "0"
 }
 
+// UserDeviceIdle returns the limits of a new user device of the user (without a device value, not started): the
+// user, the groups of the user, the network. Plan 68 §4.3 (SEC-01): a join token for a user with a short limit.
+func UserDeviceIdle(ctx context.Context, q Querier, userID string) (*Idle, error) {
+	gates, err := loadIdleGates(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	r := idleRow{user: sql.NullString{String: userID, Valid: true}}
+	err = q.QueryRowContext(ctx, `SELECT u.idle_ms, u.confirm_ms, n.idle_user_ms, n.idle_service_ms, n.confirm_user_ms,
+			n.confirm_service_ms FROM users u JOIN networks n ON n.id = u.network_id WHERE u.id = ?`, userID).
+		Scan(&r.userIdle, &r.userConfirm, &r.netIdleUser, &r.netIdleService, &r.netConfirmUser, &r.netConfirm)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resolveIdle(ctx, q, &r, gates, &idleCache{}, false)
+}
+
+// accessExpr is the start of the first network access of a device enrolled through an IdP (auth_time, plan 68
+// §4.3): only after the gate.
+func accessExpr(g idleGates) string {
+	if g.session {
+		return "d.access_from_ms"
+	}
+	return "0"
+}
+
 // NetworkIdle returns the limits of the managed devices of a network that are not revoked (userID not empty: only the
 // devices of this user), by device ID. IdleAtMs is not computed (0): it needs the issue log of each device. The state
 // machine compares the limits before and after a change (plan 68 §4.1, §4.4).
@@ -197,7 +228,7 @@ func NetworkIdle(ctx context.Context, q Querier, networkID, userID string) (map[
 	if err != nil {
 		return nil, err
 	}
-	query := fmt.Sprintf(qIdleRows, floorExpr(gates), "0") + `WHERE d.network_id = ? AND d.state <> 'revoked'`
+	query := fmt.Sprintf(qIdleRows, floorExpr(gates), accessExpr(gates), "0") + `WHERE d.network_id = ? AND d.state <> 'revoked'`
 	args := []any{networkID}
 	if userID != "" {
 		query += ` AND d.owner_user_id = ?`
@@ -245,7 +276,8 @@ func resolveIdle(ctx context.Context, q Querier, r *idleRow, gates idleGates, ca
 	if cache.lifetimes == nil {
 		cache.lifetimes, cache.groups = map[string]time.Duration{}, map[string][2]GroupLimit{}
 	}
-	d := &Idle{UserDevice: r.user.Valid, Started: r.start > 0, Owner: r.user.String, Profile: r.profile.String}
+	d := &Idle{UserDevice: r.user.Valid, Started: r.start > 0, Session: gates.session, Owner: r.user.String,
+		Profile: r.profile.String}
 	// The layers: the device, then the user (a user device) or the profile (a service device), then (after the gate,
 	// a user device) the groups of the user, then the network.
 	group, groupIdle, groupConfirm, netIdle, netConfirm := "profile", r.profIdle, r.profConfirm, r.netIdleService, r.netConfirm
@@ -309,7 +341,11 @@ func resolveIdle(ctx context.Context, q Querier, r *idleRow, gates idleGates, ca
 	if gates.fixes030 {
 		since = 0
 	}
-	confirmedFrom := max(r.confirmed, r.created, since, r.start)
+	created := r.created
+	if gates.session && r.accessFrom > 0 { // question 599: the network access of an IdP enrollment starts at auth_time
+		created = min(created, r.accessFrom)
+	}
+	confirmedFrom := max(r.confirmed, created, since, r.start)
 	d.ConfirmFromMs = confirmedFrom
 	if d.Idle > 0 && idleAt {
 		d.IdleAtMs = max(r.lastRenewal, confirmedFrom) + d.Idle.Milliseconds()
@@ -319,6 +355,39 @@ func resolveIdle(ctx context.Context, q Querier, r *idleRow, gates idleGates, ca
 		d.ConfirmDueMs = max(confirmedFrom+d.Confirm.Milliseconds(), r.floor)
 	}
 	return d, nil
+}
+
+// AccessEndMs is the end of the network access of the device (plan 68 §4.2, question 593): after the gate
+// check/session-limit, no certificate of the device is valid after the due time of its confirmation. 0: no end (no
+// confirmation limit, the limits did not start, or before the gate).
+func (d *Idle) AccessEndMs() int64 {
+	if d == nil || !d.Session || !d.Started {
+		return 0
+	}
+	return d.ConfirmDueMs
+}
+
+// ShortestShortLimit returns the shortest short confirmation limit of the user devices of a network on any layer (the
+// network, a user, a group), at least ConfirmMinimumUser; 0: none. An enrollment through an IdP asks the IdP for a
+// fresh authentication for it (plan 68 §4.3, SEC-01): the node does not know the user at the begin. Only after the
+// gate check/session-limit.
+func ShortestShortLimit(ctx context.Context, q Querier, networkID string) (time.Duration, error) {
+	gates, err := loadIdleGates(ctx, q)
+	if err != nil || !gates.session {
+		return 0, err
+	}
+	var ms sql.NullInt64
+	if err := q.QueryRowContext(ctx, `SELECT min(v) FROM (
+			SELECT confirm_user_ms AS v FROM networks WHERE id = ?1
+			UNION ALL SELECT confirm_ms FROM users WHERE network_id = ?1 AND deleted_ms IS NULL
+			UNION ALL SELECT confirm_ms FROM groups WHERE network_id = ?1 AND deleted_ms IS NULL)
+		WHERE v > 0 AND v <= ?2`, networkID, ShortLimit.Milliseconds()).Scan(&ms); err != nil {
+		return 0, err
+	}
+	if !ms.Valid {
+		return 0, nil
+	}
+	return max(time.Duration(ms.Int64)*time.Millisecond, ConfirmMinimumUser), nil
 }
 
 // Refusal is the reason why the node does not renew the certificates at now ("": it renews them).

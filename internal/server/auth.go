@@ -436,10 +436,10 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 		return nil, err
 	}
 	a.s.log.Info("login", "user", userID, "device", d.id, "session", id) // the operating-system user: in the audit log
-	a.s.confirmLogin(ctx, userID, d.id)                                  // release 0.28 (plan 35)
+	confirmation := a.s.confirmLogin(ctx, userID, d.id, 0, true)         // release 0.28 (plan 35), plan 68 §4.3
 	a.s.audit(ctx, userID, auditLogin, id, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
 		"factors": auth})
-	return connect.NewResponse(&apiv1.LoginResponse{Session: signed}), nil
+	return connect.NewResponse(&apiv1.LoginResponse{Session: signed, Confirmation: confirmation}), nil
 }
 
 // loginRE is the form of a login (a DNS label, plans/15).

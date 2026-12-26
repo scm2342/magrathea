@@ -231,6 +231,13 @@ func TestSessionLimitConfirmTime(t *testing.T) {
 	if _, again := times(); again != first {
 		t.Errorf("the first login changed: %d %d", again, first)
 	}
+	// Question 599: an IdP login starts at auth_time.
+	n.exec(`UPDATE devices SET confirmed_ms = 0 WHERE id = ?`, n.owner.device)
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,
+		&raftv1.ConfirmDeviceLogin{DeviceId: n.owner.device, UserId: n.owner.user, TimeMs: n.now, AuthMs: hwm - hour})))
+	if confirmed, _ := times(); confirmed != hwm-hour {
+		t.Errorf("the confirmation of an IdP login: %d, want auth_time %d", confirmed, hwm-hour)
+	}
 }
 
 // TestSessionLimitCredentials (question 603): a change set that gives a short limit to a user without credentials is
@@ -321,4 +328,57 @@ func TestSessionLimitTrustedGroup(t *testing.T) {
 	if rv.Risk != RiskHigh || !warned(rv, "gets the confirmation limit of 180 days of group:trusted (before: 10 hours)") {
 		t.Errorf("a user comes into a group with a longer value: %v %v", rv.Risk, rv.Warnings)
 	}
+}
+
+// TestSessionLimitIdpAuthTime (plan 68 §4.3 and §4.4, SEC-15): the state keeps whether the IdP sent auth_time in the
+// last login of a user; the review of a short limit warns about an IdP without it.
+func TestSessionLimitIdpAuthTime(t *testing.T) {
+	n := sessionNet(t)
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}})))
+	user := newID(t, ids.User, n.f.now)
+	o := n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login, o.Email = idp, "sub-carol", user, true, "carol", "c@example.com"
+	})
+	mustApply(t, n.apply(n.enrollOidc(o)))
+	login := func(auth int64) {
+		t.Helper()
+		mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_IDP_LOGIN,
+			&raftv1.RecordIdpLogin{UserId: user, IdpId: idp, ClientKind: "browser", TimeMs: n.now, AuthAtMs: auth})))
+	}
+	short := ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour})
+	const text = "the IdP corp did not send auth_time in the last login of 1 of these users (carol)"
+	login(0)
+	if rv := n.preview(short); !warned(rv, text) {
+		t.Errorf("an IdP without auth_time: %v", rv.Warnings)
+	}
+	login(n.now - 1000)
+	if rv := n.preview(short); warned(rv, "did not send auth_time") {
+		t.Errorf("an IdP with auth_time: %v", rv.Warnings)
+	}
+}
+
+// TestSessionLimitOwnToken (plan 68 §4.3, SEC-01): a user with a short limit needs a step-up for a join token of an
+// own new device (the risk class medium), so that a stolen device with a valid login session can not make a new
+// device with a new network access. Without a short limit the token stays low.
+func TestSessionLimitOwnToken(t *testing.T) {
+	n := sessionNet(t)
+	bob := n.addUser("bob")
+	n.password(bob.user)
+	own := func() []*raftv1.Operation { return ops(n.token("t-bob-2", "user", bob.user, "approval", 1)) }
+	if rv, err := Preview(ctx, n.db, bob.user, own(), n.now); err != nil || rv.Risk != RiskLow {
+		t.Fatalf("a long limit: %+v %v", rv, err)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour}),
+		nil)))
+	rv, err := Preview(ctx, n.db, bob.user, own(), n.now)
+	if err != nil || rv.Risk != RiskMedium || rv.Needs != "step-up" ||
+		!warned(rv, "a new device of bob gets a new network access (confirmation limit 8 hours)") {
+		t.Fatalf("a short limit: %+v %v", rv, err)
+	}
+	wantReject(t, n.apply(n.changeSetV2(bob, own(), v2{})), "step-up")
+	mustApply(t, n.apply(n.changeSetV2(bob, own(), v2{stepUp: true})))
 }

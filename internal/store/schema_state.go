@@ -1732,12 +1732,16 @@ var stateMigrations = []Migration{
 	)},
 	// Release 0.55 (plan 68 §4.10, ADR-0099): the limits of the group layer (NULL: no value); the floor of the
 	// transition of a device (question 602; 0: none); the time of the first confirmation by a login of the owner on
-	// the device (question 605; 0: never).
+	// the device (question 605; 0: never); the start of the first network access of a device enrolled through an IdP
+	// (auth_time, question 599; 0: its creation); the auth_time of the last IdP login of a user (SEC-15; NULL: a login
+	// before the gate, 0: the IdP sent none).
 	{Version: 90, Name: "session limit", Up: execAll(
 		`ALTER TABLE groups ADD COLUMN idle_ms INTEGER CHECK (idle_ms >= 0)`,
 		`ALTER TABLE groups ADD COLUMN confirm_ms INTEGER CHECK (confirm_ms >= 0)`,
 		`ALTER TABLE devices ADD COLUMN confirm_floor_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_floor_ms >= 0)`,
 		`ALTER TABLE devices ADD COLUMN login_confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (login_confirmed_ms >= 0)`,
+		`ALTER TABLE devices ADD COLUMN access_from_ms INTEGER NOT NULL DEFAULT 0 CHECK (access_from_ms >= 0)`,
+		`ALTER TABLE idp_proofs ADD COLUMN auth_time_ms INTEGER CHECK (auth_time_ms >= 0)`,
 	)},
 }
 

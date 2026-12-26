@@ -78,6 +78,8 @@ message BeginOidcEnrollRequest {
   string flow = 2; // loopback or device
   uint32 port = 3; // loopback: the port of the agent on 127.0.0.1
   repeated string features = 4; // the device features of the agent (as EnrollRequest)
+  // prompt_login: the IdP asks for the login again (prompt=login; plan 68 §4.3: after a refusal because of auth_time).
+  bool prompt_login = 5;
 }
 
 message BeginOidcEnrollResponse {

@@ -156,7 +156,24 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 	if err != nil {
 		return nil, err
 	}
+	// Plan 68 §4.2: the operational certificate ends at the end of the network access; the limits from the view (a
+	// device of the local queue has the limits of its owner, plan 68 SEC-13). The bootstrap certificate is not capped:
+	// with it, the device reaches the server nodes and its owner logs in.
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	idle, err := accessOf(ctx, view, d.id)
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range reqs {
+		limits := idle
+		if r.kind == "bootstrap" {
+			limits = nil
+		} else if _, ok := capLifetime(idle, r.lifetime, now); !ok {
+			continue // less than a minute: only the bootstrap certificate (checkIdle refuses before this)
+		}
 		// A certificate can not outlive its CA (pki.ErrBeyondCA): shorten it.
 		lifetime := min(r.lifetime, ca.Certificate().NotAfter().Sub(now)-time.Minute)
 		proof, err := s.proof(ctx, r.kind, d.id) // ADR-0052: the input of the guard of the signer
@@ -171,7 +188,7 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 				return nil, err
 			}
 		}
-		c, err := ca.Issue(req, now)
+		c, err := issueCert(ca, req, now, limits)
 		if err != nil {
 			s.metrics.certs.WithLabelValues(r.kind, "error").Inc()
 			return nil, fmt.Errorf("issue %s certificate of %s: %w", r.kind, d.id, err)

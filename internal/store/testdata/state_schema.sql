@@ -297,7 +297,7 @@ CREATE TABLE devices (
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
-			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0, service_reporting_ms INTEGER, confirm_floor_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_floor_ms >= 0), login_confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (login_confirmed_ms >= 0),
+			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0, service_reporting_ms INTEGER, confirm_floor_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_floor_ms >= 0), login_confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (login_confirmed_ms >= 0), access_from_ms INTEGER NOT NULL DEFAULT 0 CHECK (access_from_ms >= 0),
 			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 
@@ -486,7 +486,7 @@ CREATE TABLE idp_proofs (
 			auth_at_ms     INTEGER NOT NULL,
 			lapse_reason   TEXT CHECK (lapse_reason IN ('refused', 'logout', 'max-age', 'rules', 'scim', 'restore', 'unreachable')),
 			lapse_ms       INTEGER
-		, subject TEXT) STRICT, WITHOUT ROWID;
+		, subject TEXT, auth_time_ms INTEGER CHECK (auth_time_ms >= 0)) STRICT, WITHOUT ROWID;
 
 -- index idp_proofs_subject
 CREATE INDEX idp_proofs_subject ON idp_proofs (idp_id, subject) WHERE subject IS NOT NULL;

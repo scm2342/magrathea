@@ -46,6 +46,8 @@ const (
 	auditServiceRequest      = "service.request"       // release 0.51 (plan 61 §4.3): a host published, changed or removed a service
 	auditDeviceIdle          = "device.idle"           // release 0.28: a renewal refused by the idle or confirmation limit
 	auditDeviceConfirmed     = "device.confirmed"      // release 0.28: a login of the owner confirmed the device
+	auditIdpAuthTime         = "idp.auth_time"         // plan 68 §4.3: an IdP did not ask for the login again (a day)
+	auditLimitLonger         = "device.limit_longer"   // plan 68 §4.1: a membership of an IdP made a limit longer
 	auditConfigRollback      = "agent.config_rollback"
 	auditUnmanagedCert       = "device.unmanaged_certificate"
 	auditAlertLogins         = "alert.login_failures"

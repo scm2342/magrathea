@@ -6,7 +6,7 @@ package server
 import (
 	"context"
 	"database/sql"
-	"errors"
+	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
@@ -19,8 +19,16 @@ import (
 )
 
 // confirmEvery: a login confirms its device at most once in this time (a command in the log for each login is
-// not necessary; the limits are days).
+// not necessary). With a confirmation limit after the gate check/session-limit: at most 1/8 of the limit (plan 68
+// §4.3).
 const confirmEvery = time.Hour
+
+// The results of a confirmation by a login (apiv1.DeviceConfirmation, plan 68 §4.3).
+const (
+	confirmConfirmed    = "confirmed"
+	confirmNotNecessary = "not-necessary"
+	confirmFailed       = "failed"
+)
 
 // checkIdle refuses an operational certificate to an active device that is idle or whose confirmation is due
 // (ADR-0059). Each path that issues one calls it: Renew, GetEnrollmentStatus and RotateKeys (S-23, SR-2026-12-02: the
@@ -31,9 +39,20 @@ func (s *Server) checkIdle(ctx context.Context, q statemodel.Querier, d *deviceI
 		return nil, err
 	}
 	if d.state == "active" {
-		if why := idle.Refusal(s.cfg.Now()); why != "" {
+		now := s.cfg.Now()
+		why := idle.Refusal(now)
+		// Plan 68 §4.2 (SEC-10): no operational certificate in the last minutes of the network access.
+		if end := idle.AccessEndMs(); why == "" && end > 0 && time.UnixMilli(end).Sub(now) < accessMargin {
+			why = fmt.Sprintf("access-ending: the network access of this device ends at %s; the owner must log in on "+
+				"this device", time.UnixMilli(end).UTC().Format("2006-01-02 15:04 UTC"))
+			if !idle.UserDevice {
+				why = fmt.Sprintf("access-ending: the confirmation of this device is due at %s; an admin must confirm "+
+					"it (magrathea admin device confirm-idle)", time.UnixMilli(end).UTC().Format("2006-01-02 15:04 UTC"))
+			}
+		}
+		if why != "" {
 			s.idleRefused(ctx, d.id, why)
-			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(why))
+			return nil, idleError(why)
 		}
 	}
 	return idle, nil
@@ -51,24 +70,64 @@ func (s *Server) idleRefused(ctx context.Context, deviceID, why string) {
 }
 
 // confirmLogin records that the owner of the device logged in on it (command 49): the idle time and the confirmation
-// time start again. Only after the gate (the limits started), only for the owner, at most once in confirmEvery. An
-// error does not stop the login: the next login tries again.
-func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string) {
+// time start again. Only after the gate (the limits started), only for the owner, at most once in confirmEvery (with
+// a confirmation limit: at most 1/8 of it). fresh: the login is a fresh authentication (a password or a passkey, or an
+// IdP login whose auth_time satisfies the parameters of the challenge, freshAuth). authMs is the auth_time of an IdP login (0: none): the network access
+// starts there (question 599). An error does not stop the login: the next login tries again. The result goes into the
+// login answer (plan 68 §4.3; nil: the device has no confirmation limit, or the limits did not start).
+func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string, authMs int64,
+	fresh bool) *apiv1.DeviceConfirmation {
+	idle, err := statemodel.DeviceIdle(ctx, s.cfg.State, deviceID)
+	if err != nil || idle == nil || !idle.Started {
+		return nil
+	}
 	var owner sql.NullString
-	var confirmed, start int64
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT d.owner_user_id, d.confirmed_ms, n.idle_start_ms FROM devices d
-		JOIN networks n ON n.id = d.network_id WHERE d.id = ? AND d.state = 'active'`, deviceID).Scan(&owner, &confirmed, &start)
+	var confirmed, first int64
+	var state string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT owner_user_id, confirmed_ms, login_confirmed_ms, state
+		FROM devices WHERE id = ?`, deviceID).Scan(&owner, &confirmed, &first, &state); err != nil || state != "active" {
+		return nil
+	}
+	result := func(r, reason string, due int64) *apiv1.DeviceConfirmation {
+		s.metrics.confirmations.WithLabelValues(r, reason).Inc()
+		if idle.Confirm <= 0 {
+			return nil
+		}
+		return &apiv1.DeviceConfirmation{Result: r, Reason: reason, ConfirmDueMs: due,
+			ConfirmLimitMs: idle.Confirm.Milliseconds()}
+	}
+	if !owner.Valid || owner.String != userID {
+		return result(confirmFailed, "not-owner", idle.ConfirmDueMs)
+	}
+	// Plan 68 §4.3 (question 600): with a short limit, an IdP login confirms only with a fresh authentication.
+	if idle.Session && idle.Short() && !fresh {
+		return result(confirmFailed, "auth-time", idle.ConfirmDueMs)
+	}
 	now := s.cfg.Now()
-	if err != nil || start == 0 || !owner.Valid || owner.String != userID || now.Sub(time.UnixMilli(confirmed)) < confirmEvery {
-		return
+	every := confirmEvery
+	if idle.Session && idle.Confirm > 0 {
+		every = min(confirmEvery, idle.Confirm/8)
+	}
+	// The first login on the device always confirms it (question 605: devices.login_confirmed_ms).
+	if now.Sub(time.UnixMilli(confirmed)) < every && (first > 0 || !idle.Session) {
+		return result(confirmNotNecessary, "", idle.ConfirmDueMs)
 	}
 	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN, &raftv1.ConfirmDeviceLogin{
-		DeviceId: deviceID, UserId: userID, TimeMs: now.UnixMilli()}); err != nil {
+		DeviceId: deviceID, UserId: userID, TimeMs: now.UnixMilli(), AuthMs: authMs}); err != nil {
 		s.log.Warn("the confirmation of the device by the login", "device", deviceID, "error", err)
-		return
+		reason := "refused"
+		if connect.CodeOf(err) == connect.CodeUnavailable { // question 601: no local queue for a confirmation
+			reason = "no-quorum"
+		}
+		return result(confirmFailed, reason, idle.ConfirmDueMs)
 	}
 	s.idleSeen.Delete(deviceID)
 	s.audit(ctx, userID, auditDeviceConfirmed, deviceID, map[string]any{"by": "login"})
+	due := idle.ConfirmDueMs
+	if after, err := statemodel.DeviceIdle(ctx, s.cfg.State, deviceID); err == nil && after != nil {
+		due = after.ConfirmDueMs
+	}
+	return result(confirmConfirmed, "", due)
 }
 
 // deviceIdle fills the limits of a device in the admin list (release 0.28).

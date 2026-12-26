@@ -70,8 +70,8 @@ func TestIdleRenewal(t *testing.T) {
 		t.Errorf("the refusal in the audit log: %d %v", n, err)
 	}
 	// The login of the owner confirms it.
-	e.srv.confirmLogin(ctx, "usr_other", owner.id) // not the owner: nothing
-	e.srv.confirmLogin(ctx, user, owner.id)
+	e.srv.confirmLogin(ctx, "usr_other", owner.id, 0, true) // not the owner: nothing
+	e.srv.confirmLogin(ctx, user, owner.id, 0, true)
 	if _, err := owner.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err != nil {
 		t.Fatalf("the renewal after the login of the owner: %v", err)
 	}

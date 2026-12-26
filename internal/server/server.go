@@ -119,10 +119,12 @@ type Config struct {
 type Server struct {
 	// idleSeen: the devices whose refused renewal (release 0.28) is in the audit log, and when (once a day).
 	idleSeen sync.Map
-	cfg      Config
-	signer   sign.Signer
-	verifier *sign.RequestVerifier
-	log      *slog.Logger
+	// idpAuthSeen is the last audit event of an IdP without a fresh authentication (plan 68 §4.3): IdP ID → time.
+	idpAuthSeen sync.Map
+	cfg         Config
+	signer      sign.Signer
+	verifier    *sign.RequestVerifier
+	log         *slog.Logger
 	// freshness is the source of the newest freshness statement (SetFreshness; nil: none).
 	freshness atomic.Pointer[func() *signv1.Signed]
 	// credStatement is the source of the newest statement of the credential key (SetCredentialStatement, ADR-0078).

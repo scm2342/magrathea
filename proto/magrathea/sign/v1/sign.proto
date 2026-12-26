@@ -158,6 +158,10 @@ message OidcChallenge {
   bytes change_set_hash = 11; // a step-up for this change set
   bytes sealed = 12; // OidcSecret, sealed to the credential key: the frontend can not read it
   bytes enroll_body_hash = 13; // an enrollment (plan 32 §5.3): SHA-256 of the signed EnrollBody; no device yet
+  // The parameters of a fresh authentication that the node sent to the IdP (plan 68 §4.3, a short confirmation
+  // limit): max_age (0: none) and prompt=login. The node checks auth_time against them.
+  int64 max_age_ms = 14;
+  bool prompt_login = 15;
 }
 
 // The secret part of an OidcChallenge.

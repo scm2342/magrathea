@@ -8,6 +8,8 @@ package fsm
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -278,6 +280,30 @@ func (c *changeSet) shortWarnings(ctx context.Context, ch *limitChanges) error {
 			"on the device: %s; give a device without a person an own value or move it to a profile", len(never),
 			nameList(never)))
 	}
+	// SEC-15 (plan 68 §4.3): the IdPs that did not send auth_time in the last login of these users.
+	noAuth := map[string][]string{}
+	for _, u := range sortedKeys(users) {
+		var idp, login string
+		err := c.tx.QueryRowContext(ctx, `SELECT i.name, u.login FROM idp_proofs p JOIN idps i ON i.id = p.idp_id
+			JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.auth_time_ms = 0`, u).Scan(&idp, &login)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		noAuth[idp] = append(noAuth[idp], login)
+	}
+	idps := make([]string, 0, len(noAuth))
+	for idp := range noAuth {
+		idps = append(idps, idp)
+	}
+	slices.Sort(idps)
+	for _, idp := range idps {
+		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("the IdP %s did not send auth_time in the last login of %d "+
+			"of these users (%s): they can not start their network access until the IdP sends it", idp,
+			len(noAuth[idp]), nameList(noAuth[idp])))
+	}
 	var unmanaged []string
 	for _, u := range sortedKeys(users) {
 		names, err := column(ctx, c.tx, `SELECT d.name FROM devices d JOIN unmanaged_devices m ON m.device_id = d.id
@@ -314,6 +340,27 @@ func notShortWarnings(ops []*raftv1.Operation) []string {
 				"24h")}
 		}
 	}
+	return nil
+}
+
+// ownTokenRisk: a join token for a user with a short limit is medium, also for the own user (plan 68 §4.3, SEC-01).
+// A new device gets a new network access without a login on it: without a step-up, a stolen device with a valid login
+// session could make one. Only after the gate check/session-limit.
+func (c *changeSet) ownTokenRisk(ctx context.Context, userID string) error {
+	if on, err := sessionLimit(ctx, c.apply); err != nil || !on {
+		return err
+	}
+	d, err := statemodel.UserDeviceIdle(ctx, c.tx, userID)
+	if err != nil || !d.Short() {
+		return err
+	}
+	var login string
+	if err := c.tx.QueryRowContext(ctx, `SELECT login FROM users WHERE id = ?`, userID).Scan(&login); err != nil {
+		return err
+	}
+	c.idleRisk = max(c.idleRisk, RiskMedium)
+	c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("a new device of %s gets a new network access (confirmation "+
+		"limit %s): the token needs a step-up", login, limitText(d.Confirm)))
 	return nil
 }
 
