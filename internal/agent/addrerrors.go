@@ -1,8 +1,11 @@
 package agent
 
 import (
+	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"connectrpc.com/connect"
 )
 
 // The limits of the text of addrErrors (plan 69 §6): each error, and the full text.
@@ -59,6 +62,17 @@ func (e addrErrors) Unwrap() error { return e[len(e)-1].err }
 
 // LastAddress gives the error of the last address: internal/errtext shows its text, as before.
 func (e addrErrors) LastAddress() error { return e[len(e)-1].err }
+
+// localUnavailable is the error unavailable of the local service for the error of a call to the server nodes
+// (SR-2026-12-26b, S-583): the frontends get the error of the last address, as errtext shows it, not the list of
+// addrErrors (that list is for the log of the agent).
+func localUnavailable(err error) error {
+	var l interface{ LastAddress() error }
+	if errors.As(err, &l) {
+		err = l.LastAddress()
+	}
+	return connect.NewError(connect.CodeUnavailable, err)
+}
 
 // result is the error of a call after the tries e; last is the error of the call (no try: no address). One try:
 // its error without a change.

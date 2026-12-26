@@ -3955,10 +3955,12 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   `connect.IsWireError`. Test: `TestNodeEndedPollLocalTimeout`.
   Done: `nodeEndedPoll` also needs `connect.IsWireError`: a local timeout goes to the next address. Test:
   `TestNodeEndedPollLocalTimeout`.
-- [ ] S-583 (low, P-C; C-03): two handlers of the local service (`credkey.go`, `grant.go`) wrap the error with
+- [x] S-583 (low, P-C; C-03): two handlers of the local service (`credkey.go`, `grant.go`) wrap the error with
   the list of `addrErrors` in a new Connect error, so the GUI, the TUI and MCP show up to 1 KB of addresses, not the
   text of plan 69 §6. Fix: the local service gives the error of the last address; the agent logs the list. Test:
   `internal/agent`, the text of the frontends has no "each address failed".
+  Done: `localUnavailable` gives the error of the last address to `GetCredentialKey` and `ListGrants` of the local
+  service. Test: `TestLocalUnavailable`.
 - [ ] S-584 (low, P-DOC, A7b; C-02, D-06): `release all -ask-passwords` gives the keystore password to `keytool` in
   its environment, and the usage text says "no environment variable"; the gpg-agent of `RELEASE_GPG_HOME` keeps the
   GPG password after the tool. Fix: `keytool -storepass:file` on a pipe; `gpgconf --kill gpg-agent` at the end; the

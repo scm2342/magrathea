@@ -524,7 +524,7 @@ func (l *localService) ListGrants(ctx context.Context, _ *connect.Request[localv
 	}
 	gs, err := l.a.ListGrants(ctx)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		return nil, localUnavailable(err)
 	}
 	return connect.NewResponse(&localv1.ListGrantsResponse{Grants: gs}), nil
 }

@@ -100,3 +100,18 @@ func TestCallEachAddressError(t *testing.T) {
 	}
 	t.Logf("error of the call: %v", err)
 }
+
+// TestLocalUnavailable (SR-2026-12-26b, S-583): the local service gives the frontends the error of the last address,
+// not the list of addrErrors.
+func TestLocalUnavailable(t *testing.T) {
+	last := connect.NewError(connect.CodeUnavailable, errors.New("dial tcp 10.87.0.1:8443: connect: network is unreachable"))
+	err := localUnavailable(addrErrors{{"https://n1:8443", errors.New("connection refused")}, {"https://10.87.0.1:8443", last}})
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeUnavailable || strings.Contains(ce.Message(), "each address") ||
+		!strings.Contains(ce.Message(), "network is unreachable") {
+		t.Errorf("%v", err)
+	}
+	if err := localUnavailable(errors.New("x")); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Errorf("one error: %v", err)
+	}
+}

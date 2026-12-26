@@ -137,7 +137,7 @@ func (l *localService) GetCredentialKey(ctx context.Context, _ *connect.Request[
 		if errors.Is(err, credkey.ErrNoStatement) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 		}
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		return nil, localUnavailable(err)
 	}
 	return connect.NewResponse(&localv1.GetCredentialKeyResponse{PublicKey: key[:]}), nil
 }
