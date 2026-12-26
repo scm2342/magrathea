@@ -44,7 +44,7 @@ func newAccessAgent(t *testing.T, settings ...*apiv1.Setting) *accessAgent {
 	x.ca = ca
 	raw, _ := proto.Marshal(&apiv1.ConfigBundle{NebulaConfig: []byte("lighthouse:\n  interval: 60\n"), Settings: settings})
 	if _, err := x.a.gens.Write(map[string][]byte{"bundle.pb": raw,
-		"bootstrap.crt": x.issue(t, x.now.Add(-time.Hour), 90*24*time.Hour),
+		"bootstrap.crt":   x.issue(t, x.now.Add(-time.Hour), 90*24*time.Hour),
 		"operational.crt": x.issue(t, x.now.Add(-7*time.Hour), 8*time.Hour)}); err != nil {
 		t.Fatal(err)
 	}

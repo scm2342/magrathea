@@ -479,7 +479,9 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 		opDue = true
 	case a.retryLater(now):
 		opDue, bootDue = false, false
-		a.fallbackToBootstrap(cur, now, errors.New("the server nodes refused the renewal"))
+		if err := a.fallbackToBootstrap(cur, now, errors.New("the server nodes refused the renewal")); err != nil {
+			return err
+		}
 	}
 	if !opDue && !bootDue {
 		return nil
