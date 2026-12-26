@@ -146,3 +146,38 @@ func TestLoginFailedConfirmationGUI(t *testing.T) {
 		}
 	}
 }
+
+// TestAccessStylesGUI (gallery review M1, M2, M3): the state of the network access is a block in the style of its
+// state (information, warning, ended: the error style), and the connection after the end is not a green
+// "connected".
+func TestAccessStylesGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	now := e.f.now()
+	for _, c := range []struct {
+		due   time.Duration
+		class string
+	}{{7 * time.Hour, "info"}, {time.Hour, "warn"}, {-time.Hour, "error"}} {
+		e.f.status = func(st *localv1.GetStatusResponse) {
+			st.ConfirmLimitMs, st.OwnerLogin, st.UserDevice = 8*3600_000, "alice", true
+			st.ConfirmDueMs = now.Add(c.due).UnixMilli()
+		}
+		body := e.req("GET", "/device", nil, nil).Body.String()
+		if !strings.Contains(body, `<p class="access `+c.class+`">Network access`) {
+			t.Errorf("%s: This device has no block of the network access in its style", c.class)
+		}
+		ok := strings.Contains(body, `<span class="badge b-ok">connected</span>`)
+		bootstrap := strings.Contains(body, `<span class="badge b-warn">connected (server nodes only)</span>`)
+		if ended := c.class == "error"; ok == ended || bootstrap != ended {
+			t.Errorf("%s: the connection badge: ok %v, server nodes only %v", c.class, ok, bootstrap)
+		}
+		if c.class == "info" {
+			continue
+		}
+		if body := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(body,
+			`<p class="access `+c.class+`">Network access`) {
+			t.Errorf("%s: Account has no block of the network access in its style", c.class)
+		}
+	}
+}

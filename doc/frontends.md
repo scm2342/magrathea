@@ -373,15 +373,15 @@ It updates every 15 seconds. It has no actions.
 
 ### The pages
 
-- **This device**: at the top, the device, its state and the connection ("connected", or "disconnected" with who
-  disconnected it and when). Then:
+- **This device**: at the top, the device, its state and the connection ("connected"; "connected (server nodes
+  only)" after the end of the network access; or "disconnected" with who disconnected it and when). Then:
   - the card "Connection" with "Connect" or "Disconnect" (when the setting permits the switch, or when the device is
     disconnected);
   - the certificates, DNS, and the exit node with the selection;
   - "Network access": the end of the network access of the device, or that it ended, with the button "Log in" when a
     login on this device continues it, also while your session is valid
-    ([Daily use](user/daily-use.md#the-status-of-your-device)). The page Account shows the same in the warning and
-    after the end;
+    ([Daily use](user/daily-use.md#the-status-of-your-device)). The end is information, the warning is yellow, and
+    the ended network access is red. The page Account shows the same in the warning and after the end;
   - the debug mode: on (with the duration, the scopes and MCP), off, and the queries. A session of an admin under the
     debug grant has "End now", except under a grant without the end by the user: then the page says that only the
     withdrawal ends it. The page "The debug grant of the network" lets you read, accept or withdraw the grant;

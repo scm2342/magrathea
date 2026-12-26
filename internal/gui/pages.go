@@ -43,6 +43,7 @@ var funcs = template.FuncMap{
 	"int":         func(v uint32) int { return int(v) },
 	"time":        localTime,
 	"stateClass":  stateClass,
+	"accessClass": accessClass,        // the gallery review M1
 	"stateNotice": labels.StateNotice, // plan 67 B11
 	// The new tunnels of this device (plan 65 step a): the newest 20, the texts of status -peers.
 	"connects": func(cs []*localv1.LocalConnect) []*localv1.LocalConnect { return cs[:min(len(cs), 20)] },
@@ -73,6 +74,18 @@ var funcs = template.FuncMap{
 }
 
 // stateClass is the class of the badge of a state (the first word of the text): the word stays, the color helps.
+// accessClass is the style of the state of the network access of this device (the gallery review M1): the ended
+// network access is an error, not a warning.
+func accessClass(state string) string {
+	switch state {
+	case devclient.AccessEnded:
+		return "error"
+	case devclient.AccessWarning:
+		return "warn"
+	}
+	return "info"
+}
+
 func stateClass(state string) string {
 	word, _, _ := strings.Cut(strings.TrimSpace(state), ",")
 	word, _, _ = strings.Cut(word, " ")
