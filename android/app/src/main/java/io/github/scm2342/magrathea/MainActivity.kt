@@ -39,11 +39,14 @@ class MainActivity : ComponentActivity() {
     private var shared by mutableStateOf("")
     private var sharedUri by mutableStateOf<Uri?>(null) // a join file from "open with": read off the UI thread (S-12)
     private val model: AppModel by viewModels()
+    // A screen of the tab Settings from a notification (plan 68: "Log in" of the network access opens Account).
+    private var openScreen by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         shared = sharedText(intent)
+        openScreen = intent?.getStringExtra(EXTRA_OPEN) ?: ""
         val app = application as MagratheaApp
         // ANDROID-02 (plan 67 R6): the polls of the status and of the user only while the app is on the screen.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.poll() } }
@@ -76,7 +79,7 @@ class MainActivity : ComponentActivity() {
                         JoinScreen(app, shared) { model.enrolled = true; model.refresh(); model.refreshWho() }
                     }
                 } else {
-                    MainScreen(app, model)
+                    MainScreen(app, model, openScreen) { openScreen = "" }
                 }
             }
         }
@@ -85,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         sharedText(intent).takeIf { it.isNotEmpty() }?.let { shared = it }
+        intent.getStringExtra(EXTRA_OPEN)?.let { openScreen = it }
     }
 
     /** A join text from "share" (an MGJ1: text) or from "open with" (a join file). */
@@ -95,6 +99,11 @@ class MainActivity : ComponentActivity() {
             ""
         }
         else -> ""
+    }
+
+    companion object {
+        /** The extra of an intent with a screen of the tab Settings to open (for example "account"). */
+        const val EXTRA_OPEN = "io.github.scm2342.magrathea.OPEN"
     }
 }
 
@@ -107,13 +116,20 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun MainScreen(app: MagratheaApp, model: AppModel) {
+fun MainScreen(app: MagratheaApp, model: AppModel, open: String = "", opened: () -> Unit = {}) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     // The screen of the Settings tab ("" is the list): here, so that a card on Home can open a screen (ANDROID-17).
     var sub by rememberSaveable { mutableStateOf("") }
     val tabs = Tab.entries.filter { it != Tab.ADMIN || model.admin }
     // The roles can change (or the server nodes do not answer yet): then the Admin tab is not there.
     LaunchedEffect(tabs) { if (tab !in tabs) tab = Tab.HOME }
+    LaunchedEffect(open) {
+        if (open.isNotEmpty()) {
+            tab = Tab.SETTINGS
+            sub = open
+            opened()
+        }
+    }
     Scaffold(
         bottomBar = {
             NavigationBar {

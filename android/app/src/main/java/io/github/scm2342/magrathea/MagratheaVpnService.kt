@@ -95,7 +95,8 @@ class MagratheaVpnService : VpnService() {
 
     /**
      * S-199 (plan 47 §6.1): a notification when an admin starts a debug session under the debug grant, with "End
-     * now". No name of the admin (the lock screen can show it); the tab Settings, "Debug mode" has it.
+     * now". No name of the admin (the lock screen can show it); the tab Settings, "Debug mode" has it. Also the
+     * notifications of the reads of the identified values (plan 65) and of the network access (plan 68).
      */
     private fun watchDebug() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
@@ -103,6 +104,9 @@ class MagratheaVpnService : VpnService() {
             NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(REPORTS_CHANNEL, "Reads of the identified values of this phone",
             NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(ACCESS_CHANNEL, "The network access of this phone",
+            NotificationManager.IMPORTANCE_HIGH))
+        val accessPrefs = getSharedPreferences("access", MODE_PRIVATE)
         val gen = generation
         Thread {
             var shown = ""
@@ -138,6 +142,7 @@ class MagratheaVpnService : VpnService() {
                     nm.cancel(REPORTS_NOTIFICATION)
                     shownReads = ""
                 }
+                notifyAccess(nm, NetworkAccess.of(raw), accessPrefs)
                 val until = st.optString("debugAdminUntilMs").toLongOrNull() ?: 0L
                 val now = System.currentTimeMillis()
                 // Plan 65 §5 (question 562): a new notification each day of a long session.
@@ -174,6 +179,38 @@ class MagratheaVpnService : VpnService() {
             }
             if (gen == generation) nm.cancel(DEBUG_NOTIFICATION)
         }.start()
+    }
+
+    /**
+     * Plan 68 §5 (USE-07): one notification at the start of the warning of the network access, and one at its end;
+     * as the event network-access of the tray. The last state and due time are in the preferences: a new start of the
+     * VPN does not notify again. "Log in" opens Account.
+     */
+    private fun notifyAccess(nm: NotificationManager, a: NetworkAccess, prefs: android.content.SharedPreferences) {
+        val last = prefs.getString("notified", "") ?: ""
+        if (!a.urgent) {
+            if (last.isNotEmpty()) {
+                nm.cancel(ACCESS_NOTIFICATION)
+                prefs.edit().remove("notified").apply()
+            }
+            return
+        }
+        val key = "${a.state}/${a.dueMs}"
+        if (key == last) return
+        val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (a.login) i.putExtra(MainActivity.EXTRA_OPEN, "account")
+        val open = PendingIntent.getActivity(this, ACCESS_NOTIFICATION, i,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = Notification.Builder(this, ACCESS_CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Magrathea: network access")
+            .setContentText(a.text)
+            .setStyle(Notification.BigTextStyle().bigText(a.text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        if (a.login) b.addAction(Notification.Action.Builder(null, "Log in", open).build())
+        nm.notify(ACCESS_NOTIFICATION, b.build())
+        prefs.edit().putString("notified", key).apply()
     }
 
     /** A new TUN after a change of the routes (Android can not change the routes of a running VPN). */
@@ -272,6 +309,8 @@ class MagratheaVpnService : VpnService() {
         private const val DEBUG_NOTIFICATION = 40
         private const val REPORTS_CHANNEL = "reports"
         private const val REPORTS_NOTIFICATION = 41
+        private const val ACCESS_CHANNEL = "access"
+        private const val ACCESS_NOTIFICATION = 42
 
         /** The error of the last start, for the UI. */
         @Volatile

@@ -55,7 +55,7 @@ func TestAfterLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.afterLogin(&admin.Client{Confirmation: &apiv1.DeviceConfirmation{Result: "failed", Reason: "no-quorum"}})
-	if _, err := os.Stat(mark); err != nil || c.LoginResult() == "" {
+	if _, err := os.Stat(mark); err != nil || c.LoginResult() == "" || c.LoginRenews() {
 		t.Fatalf("a failed confirmation: the mark %v, the result %q", err, c.LoginResult())
 	}
 	c.afterLogin(&admin.Client{Confirmation: &apiv1.DeviceConfirmation{Result: "confirmed", ConfirmLimitMs: 8 * 3600_000,
@@ -63,7 +63,25 @@ func TestAfterLogin(t *testing.T) {
 	if _, err := os.Stat(mark); !os.IsNotExist(err) {
 		t.Errorf("the mark stays after a confirmation: %v", err)
 	}
-	if r := c.LoginResult(); !strings.HasPrefix(r, "Network access until") {
+	if r := c.LoginResult(); !strings.HasPrefix(r, "Network access until") || !c.LoginRenews() {
 		t.Errorf("the result: %q", r)
+	}
+}
+
+// TestDisconnectNoteForTheApp (plan 68 §4.6): the question before "Disconnect" says that the next connect needs a
+// login, only with connection.end_session and a confirmation limit of 24 hours or shorter of a user device.
+func TestDisconnectNoteForTheApp(t *testing.T) {
+	for _, tc := range []struct {
+		status, want string
+	}{
+		{`{"endSession":true,"confirmLimitMs":"28800000","userDevice":true}`, "You must log in at the next connect."},
+		{`{"endSession":true,"confirmLimitMs":"2592000000","userDevice":true}`, ""},
+		{`{"confirmLimitMs":"28800000","userDevice":true}`, ""},
+		{`{"endSession":true,"confirmLimitMs":"28800000"}`, ""},
+		{`not json`, ""},
+	} {
+		if got := DisconnectNote(tc.status); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.status, got, tc.want)
+		}
 	}
 }

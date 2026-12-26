@@ -183,6 +183,23 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var adminVerb by mutableStateOf("")
     var adminResult by mutableStateOf<JSONObject?>(null)
 
+    /** Plan 68 §4.6: the result of the confirmation of this phone at the last login (empty: no text). */
+    var loginResult by mutableStateOf("")
+        private set
+
+    /** Plan 68 §4.6: the agent renews after the login: "Renewing the network access …" until the warning or the end goes. */
+    var renewing by mutableStateOf(false)
+        private set
+    private var renewingSince = 0L
+
+    /** After Login and LoginIdp (on the IO dispatcher): the result of the confirmation, then the status again. */
+    fun afterLogin() {
+        loginResult = app.core.loginResult()
+        renewing = app.core.loginRenews()
+        renewingSince = SystemClock.elapsedRealtime()
+        refresh()
+    }
+
     /** Read the user again (after the login or the logout). */
     fun refreshWho() {
         tick++
@@ -202,6 +219,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             status = JSONObject(raw)
             vpn = JSONObject(app.core.vpnConfig())
             notices = Notices.of(raw)
+            // The renewal is done when the network access is not in the warning or ended; after 2 minutes without it,
+            // the card shows "Log in" again.
+            if (renewing && (!notices.access.urgent || SystemClock.elapsedRealtime() - renewingSince > RENEWING_MAX)) {
+                renewing = false
+            }
             error = MagratheaVpnService.lastError
             true
         } catch (e: Exception) {
@@ -235,17 +257,22 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private const val STATUS_SLOW = 10_000L
         private const val WHO_RETRY = 2_000L
         private const val MAX_INTERVAL = 60_000L
+        private const val RENEWING_MAX = 120_000L
     }
 }
 
-/** The texts of the core for one status (each one empty: none); connects: the lines of "New tunnels". */
+/**
+ * The texts of the core for one status (each one empty: none); connects: the lines of "New tunnels"; access: the
+ * network access (plan 68); disconnect: the sentence for the question before "Disconnect".
+ */
 class Notices(
     val state: String = "",
     val update: String = "",
     val overlap: String = "",
     val documents: String = "",
     val debug: String = "",
-    val idle: String = "",
+    val access: NetworkAccess = NetworkAccess(),
+    val disconnect: String = "",
     val connects: List<String> = emptyList(),
 ) {
     companion object {
@@ -255,7 +282,8 @@ class Notices(
             overlap = Mobile.overlapNotices(raw),
             documents = Mobile.documentNotices(raw),
             debug = Mobile.debugNotices(raw),
-            idle = Mobile.idleNotices(raw),
+            access = NetworkAccess.of(raw), // plan 68 §4.5
+            disconnect = Mobile.disconnectNote(raw), // plan 68 §4.6
             connects = Mobile.connectLines(raw).lines().filter { it.isNotEmpty() },
         )
     }

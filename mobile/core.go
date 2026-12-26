@@ -63,6 +63,7 @@ type Core struct {
 	idpCancel context.CancelFunc
 	// loginResult is the result of the confirmation of this phone at the last login (plan 68 §4.6). Under mu.
 	loginResult string
+	loginRenews bool // the agent renews after the last login (LoginRenews). Under mu.
 	// factory makes the device of a TUN file descriptor (tests: a device without a kernel TUN).
 	factory func(fd int) overlay.DeviceFactory
 	change  pendingChange // the change of the last review of the admin functions (release 0.17)
