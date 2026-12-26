@@ -3834,3 +3834,37 @@ network access in a VM test); ADR-0099 and the code differ in three points (E-06
   an outage), the longer values where the short limit is, a step that sets the old values again (`inherit`; the
   layer `(user)` in `admin user list`), the steps without a test marked; "The IdP does not answer" links to them;
   `doc/admin/devices.md` (43f601ae). The plans 32, 39 and 68 (§8.7) for the fixes of the round (4c8a81fc).
+
+## The reports of 2026-12-26 (the inbox of the owner)
+
+Three reports from the inbox of the owner, after the tag v0.55.0 (`43444abe`). The agent checked each one against
+the code. The release of each one is open (the owner decides; refer to the questions of plan 06 after the discussion).
+
+- [ ] S-571 (medium, P-C; confirmed from the code, not reproduced on a node; partly known: plan 62 §PQ-02 records the
+  plain files, plan 63 encrypts them only with the post-quantum change): the credential key of a credential node is a
+  plain PEM file (`keys/credential.key`, `internal/servernode/servernode.go:243`) next to the state whose secrets it
+  opens (the TOTP seeds, the password hashes, the data of the recovery codes, the client secrets and refresh tokens of
+  the IdPs, the webhook secret, the secrets of the backup targets). `keys/credential-share.key` (`servernode.go:395`,
+  `join.go:133`) opens the credential key from the share of the node. The signer does not take them (`keyFiles`,
+  `internal/signer/import.go:11`). Thus one copy of `/var/lib/magrathea-server` of one voter (a disk, a VM snapshot, a
+  file backup) gives all these secrets. `doc/admin/server-nodes.md` ("The state of a node is not encrypted at rest")
+  does not say that the key is a plain file on the same disk. Fix (proposed): a wrapping key of the server process in
+  a systemd credential `server-key` (the method of ADR-0049; not the wrapping key of the signer); both files in
+  AES-256-GCM with the file name as additional data; all writers (the first start, the join, the share, the rotation)
+  write only the encrypted form; the migration at the first start (remove a plain file only after a test decryption);
+  `nebula.key` of the node with the encrypted key of ADR-0062; the NixOS module and `contrib/systemd/` equal; a
+  downgrade can not read the files (the release notes). The documentation first: which keys are plain, and that a
+  credential node needs disk encryption. Limits: without a TPM the host key is on the same disk (a copy of the full
+  disk still opens it); root on the running node; OpenBSD and FreeBSD keep the wrapping key in a file; old copies
+  keep the plain key. Tests: after the first start `keys/` has no plain credential key (fails first); the migration
+  and an interruption in it; a share and a rotation write no plain file; a copy without the credential opens no
+  record; a VM test with a software TPM and one without.
+- [ ] S-572 (low, P-DOC): `doc/admin/server-nodes.md`, "Relays", says "a Nebula relay for two devices behind NAT": a
+  reader understood two devices behind one other device, and "two" as a limit of the relay. Fix: each of the two
+  devices is behind its own NAT, the relay forwards the traffic of one pair, and one relay serves many pairs; a link to
+  `routing.md` for a network behind a device. Tests: none (docs).
+- [ ] S-573 (low, P-A; confirmed from the code): `magrathea up` appends the output of Nebula to
+  `~/.local/state/magrathea/nebula.log` (`cmd/magrathea/up.go:437`) without a size limit. Nebula logs packets of
+  senders without authentication, so other hosts can fill the disk of the user (S-98 was the same problem for the
+  OpenRC service of Alpine; the other platforms have a limit). Fix: IDEA-0066 (a copy above 5 MB, the truncation, one
+  old file in gzip, all files through `userDir`). Tests: as in IDEA-0066.

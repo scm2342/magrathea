@@ -69,6 +69,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0063](0063-subsets-of-the-mcp-tools.md) | Subsets of the MCP tools (`-tools`, `-read-only`) and progress notifications | New | ADR-0020 |
 | [IDEA-0064](0064-a-session-limit-for-user-devices.md) | A session limit for user devices (a login again after some hours) | Promoted to ADR-0099, plan 68 | ADR-0002, ADR-0014, ADR-0059 |
 | [IDEA-0065](0065-the-idp-through-the-kill-switch.md) | The IdP through the kill switch after the end of the network access | New | ADR-0099, ADR-0014 |
+| [IDEA-0066](0066-a-size-limit-for-the-nebula-log-of-magrathea-up.md) | A size limit for the Nebula log of `magrathea up` (a copy, then gzip; one old file) | New | ADR-0009, ADR-0023, ADR-0002 |
+| [IDEA-0067](0067-diagrams-in-the-documentation.md) | Diagrams in the documentation (Mermaid; a rule in `AGENTS.md`, the drafts of four diagrams) | New | ADR-0003, ADR-0002 |
 
 ## Rules (ADR-0031)
 
