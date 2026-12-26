@@ -152,7 +152,7 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := safeNext(in.Next)
-	notice, warn := "", ""
+	notice, res := "", loginResult{}
 	if c.kind == "approve" {
 		s.finishApproval(w, c, in.Response, next)
 		return
@@ -166,7 +166,8 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			s.loggedIn(ctx)
-			notice, warn = s.loginNotice(ctx) // plan 68 §4.6
+			res = s.loginNotice(ctx) // plan 68 §4.6
+			notice = res.notice
 		default:
 			var rv *review
 			if c.review != "" {
@@ -198,7 +199,7 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 		next = withQuery(next, "notice="+urlQuery(notice))
 	}
 	if !s.o.LoginOnly || c.kind != "login" {
-		next = withWarn(next, warn)
+		next = res.path(next)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"next": s.url(next)})
 }

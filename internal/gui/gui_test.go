@@ -79,6 +79,7 @@ type fake struct {
 	idleService   bool                      // Hosts has the idle service device srv-1 (release 0.28)
 	closedTunnels []string                  // CloseTunnel (release 0.28)
 	confirmation  *apiv1.DeviceConfirmation // the confirmation of this device at the login (plan 68 §4.6)
+	wgAccessEndMs int64                     // the end of the network access of the WireGuard peer phone of alice
 	bobLapse      string                    // Users: the IdP account of bob lapsed with this reason (GUI review 0.54)
 	halted        bool                      // a staged rollout is halted
 	noCredentials bool                      // WhoAmI: the user has no credentials yet

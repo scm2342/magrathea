@@ -46,6 +46,7 @@ type fake struct {
 	logins        int
 	devices       []*apiv1.Device
 	services      *apiv1.ListDeviceServicesResponse // plan 61 §10
+	wireguard     *apiv1.ListWireGuardResponse      // the view of WireGuard (nil: no method WireGuard in effect)
 	changes       []*apiv1.GetChangeSetResponse
 	nodes         *apiv1.ListNodesResponse
 	users         []*apiv1.User
@@ -281,6 +282,11 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 		f.access(st)
 	}
 	return st, nil
+}
+
+// WireGuard is the view of the WireGuard peers of the user (the gallery review M6).
+func (f *fake) WireGuard(context.Context) (*apiv1.ListWireGuardResponse, error) {
+	return f.wireguard, nil
 }
 
 // LoginConfirmation and RenewNow: the confirmation of this device at the login, and the renewal at once (plan 68).
@@ -1490,4 +1496,16 @@ func TestLoginFailedConfirmationTUI(t *testing.T) {
 	if slices.Contains(f.calls, "renew-now") {
 		t.Errorf("a renewal after a failed confirmation: %v", f.calls)
 	}
+}
+
+// TestLoginPeersTUI (gallery review M6): a login that confirmed this device tells about the WireGuard peers that end
+// with the network access, as the CLI does.
+func TestLoginPeersTUI(t *testing.T) {
+	f := adminFake(t)
+	f.confirmation = &apiv1.DeviceConfirmation{Result: "confirmed", ConfirmLimitMs: 8 * 3600_000,
+		ConfirmDueMs: now.Add(8 * time.Hour).UnixMilli()}
+	f.wireguard = &apiv1.ListWireGuardResponse{Peers: []*apiv1.WireGuardPeerInfo{{Id: "wgp_1", Name: "phone",
+		OwnerLogin: "bob", State: "active", AccessEndMs: now.Add(8 * time.Hour).UnixMilli()}}}
+	m := loggedIn(t, f)
+	wantScreen(t, m, "1 of your WireGuard peers ends with the network")
 }

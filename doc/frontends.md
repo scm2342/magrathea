@@ -441,8 +441,8 @@ command in brackets; the linked page explains the function.
 - **Devices**: approve or reject a pending device with its verification code (a pending device has no "Revoke":
   "Reject" removes it). Revoke, rename, suspend and activate a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current
   value). "Promote" an auto-restricted device. The page also has the access requests and "Confirm the OIDC device".
-- **Users** ([Users](admin/users.md)): "Add a user" (login, display name, roles; `magrathea admin user create`),
-  disable, enable and remove. Under "Actions": "Set the roles" (`user roles`), "Set the IdP account" (`user idp`), and
+- **Users** ([Users](admin/users.md)): the column Limits shows the effective limits of each user. "Add a user"
+  (login, display name, roles; `magrathea admin user create`), disable, enable and remove. Under "Actions": "Set the roles" (`user roles`), "Set the IdP account" (`user idp`), and
   "Set the limits" (`user idle`, with the effective limits of the devices of the user). Then invite the user with a
   join token for the user. "Also the removed users" shows the removed users with the date of the removal (`magrathea
   admin user list -removed`).

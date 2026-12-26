@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -102,13 +103,16 @@ func galleryHandler(s *Server, g gallery) http.Handler {
 			}
 			mu.Lock()
 			g.conf.Store(c)
-			n, warn := s.loginNotice(r.Context())
+			res := s.loginNotice(r.Context())
 			g.conf.Store(nil)
 			mu.Unlock()
 			q.Del("gallery-login")
-			q.Set("notice", n)
-			if warn != "" {
-				q.Set("warn", warn)
+			q.Set("notice", res.notice)
+			if res.warn != "" {
+				q.Set("warn", res.warn)
+			}
+			if res.peers > 0 {
+				q.Set("peers", strconv.Itoa(res.peers))
 			}
 			r.URL.RawQuery = q.Encode()
 		}

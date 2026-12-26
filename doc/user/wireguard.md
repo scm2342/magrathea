@@ -68,9 +68,10 @@ default 180 days, longer than the life of a peer). When it ends before the end o
 peer. The peer does not end: renew it, and a new network access starts.
 
 With a limit of 24 hours or shorter (for example 8 hours), renew your peers at each network access: log in, then
-`magrathea wireguard renew -all` (one step-up for all your peers). `magrathea login` names the peers that end with the
-network access. The web GUI has "Renew all my peers" on the page WireGuard, and the tray opens this page with "Renew
-all my WireGuard peers…". The login on a device does not renew the peers. When this is too frequent for you, ask your
+`magrathea wireguard renew -all` (one step-up for all your peers). `magrathea login`, the login of the web GUI and
+the login of the TUI tell the number of the peers that end with the network access. The web GUI has "Renew all my
+peers" on the page WireGuard (the login links to it), and the tray opens this page with "Renew all my WireGuard
+peers…". The login on a device does not renew the peers. When this is too frequent for you, ask your
 admin for a longer limit.
 
 ## Names

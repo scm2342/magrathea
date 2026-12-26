@@ -181,3 +181,33 @@ func TestAccessStylesGUI(t *testing.T) {
 		}
 	}
 }
+
+// TestUsersLimitsAndPeersAfterLoginGUI (gallery review M5, M6): the list Users has the column Limits with the
+// effective limits; a login that confirmed this device offers "Renew all my peers" on the page WireGuard, as the CLI
+// does.
+func TestUsersLimitsAndPeersAfterLoginGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/users", nil, nil).Body.String()
+	if !strings.Contains(body, `<th scope="col">Limits</th>`) || !strings.Contains(body, "<td>idle ") {
+		t.Error("the list Users has no column Limits")
+	}
+
+	now := e.f.now()
+	e.f.session = false
+	e.f.wgAccessEndMs = now.Add(8 * time.Hour).UnixMilli()
+	e.f.confirmation = &apiv1.DeviceConfirmation{Result: "confirmed", ConfirmLimitMs: 8 * 3600_000,
+		ConfirmDueMs: now.Add(8 * time.Hour).UnixMilli()}
+	w := e.req("POST", "/login", url.Values{"password": {"pw"}, "next": {"/device"}}, nil)
+	u, _ := url.Parse(w.Header().Get("Location"))
+	if u.Query().Get("peers") != "1" {
+		t.Fatalf("the login does not offer the renewal of the peers: %q", u)
+	}
+	e.f.session = true
+	body = e.req("GET", u.RequestURI(), nil, nil).Body.String()
+	if !strings.Contains(body, "1 of your WireGuard peers ends with the network access") ||
+		!strings.Contains(body, `href="/wireguard"`) {
+		t.Error("the page has no link to \"Renew all my peers\"")
+	}
+}

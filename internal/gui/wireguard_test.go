@@ -17,7 +17,7 @@ import (
 func (f *fake) WireGuard(context.Context) (*apiv1.ListWireGuardResponse, error) {
 	v := &apiv1.ListWireGuardResponse{
 		Peers: []*apiv1.WireGuardPeerInfo{{Id: "wgp_1", Name: "phone", Bridge: "home", OwnerLogin: "alice",
-			State: "active", Ip4: "10.99.0.2", EndMs: 1_800_000_000_000}},
+			State: "active", Ip4: "10.99.0.2", EndMs: 1_800_000_000_000, AccessEndMs: f.wgAccessEndMs}},
 		Offered: []*apiv1.WireGuardOffered{{Bridge: "home", Approval: "admin"}}}
 	if canRead(f.roles) || f.roles == nil {
 		v.Range4, v.Range6, v.MaxLifetimeMs, v.PeersPerUser = "10.99.0.0/16", "fd99::/48", 30*86_400_000, 3

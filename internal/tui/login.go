@@ -170,7 +170,18 @@ func loginNotice(ctx context.Context, b Backend, now time.Time, deviceFlow bool)
 			n = strings.TrimSpace(n + " The agent renews the network access now.")
 		}
 	}
+	if wb, ok := b.(wireguardBackend); ok && c.GetResult() == "confirmed" { // as the CLI (the gallery review M6)
+		who, err := b.WhoAmI(ctx)
+		if v, err2 := wb.WireGuard(ctx); err == nil && err2 == nil {
+			n = strings.TrimSpace(n + " " + admin.PeersLoginText(v, who.GetLogin()))
+		}
+	}
 	return n, false
+}
+
+// wireguardBackend is a Backend that reads the WireGuard peers of the user (the admin client).
+type wireguardBackend interface {
+	WireGuard(ctx context.Context) (*apiv1.ListWireGuardResponse, error)
 }
 
 func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {

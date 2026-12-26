@@ -82,6 +82,11 @@ func FreshIdpLogin(c *apiv1.DeviceConfirmation) bool {
 // PeersLoginText is the line of a login about the WireGuard peers of the user login that end with the network access
 // (plan 68 §4.7, question 604): the login offers "Renew all my peers". "": none.
 func PeersLoginText(v *apiv1.ListWireGuardResponse, login string) string {
+	return PeersRenewText(PeersToRenew(v, login), "magrathea wireguard renew -all, or \"Renew all my peers\"")
+}
+
+// PeersToRenew is the number of the WireGuard peers of the user login that end with the network access.
+func PeersToRenew(v *apiv1.ListWireGuardResponse, login string) int {
 	n := 0
 	for _, p := range v.GetPeers() {
 		if p.GetOwnerLogin() == login && login != "" && p.GetAccessEndMs() > 0 &&
@@ -89,15 +94,19 @@ func PeersLoginText(v *apiv1.ListWireGuardResponse, login string) string {
 			n++
 		}
 	}
+	return n
+}
+
+// PeersRenewText is the line about n WireGuard peers that end with the network access; how is the action of the
+// frontend. "": none.
+func PeersRenewText(n int, how string) string {
 	switch n {
 	case 0:
 		return ""
 	case 1:
-		return "1 of your WireGuard peers ends with the network access: renew it (magrathea wireguard renew -all, or " +
-			"\"Renew all my peers\")."
+		return "1 of your WireGuard peers ends with the network access: renew it (" + how + ")."
 	}
-	return fmt.Sprintf("%d of your WireGuard peers end with the network access: renew them (magrathea wireguard "+
-		"renew -all, or \"Renew all my peers\").", n)
+	return fmt.Sprintf("%d of your WireGuard peers end with the network access: renew them (%s).", n, how)
 }
 
 // IdpAuthTimeText is whether the IdP sent auth_time in the last IdP logins of its users (plan 68 §4.3, SEC-15). "": no

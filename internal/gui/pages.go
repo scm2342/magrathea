@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,6 +45,7 @@ var funcs = template.FuncMap{
 	"time":        localTime,
 	"stateClass":  stateClass,
 	"accessClass": accessClass,        // the gallery review M1
+	"peersText":   peersText,          // the gallery review M6
 	"stateNotice": labels.StateNotice, // plan 67 B11
 	// The new tunnels of this device (plan 65 step a): the newest 20, the texts of status -peers.
 	"connects": func(cs []*localv1.LocalConnect) []*localv1.LocalConnect { return cs[:min(len(cs), 20)] },
@@ -201,6 +203,7 @@ type pageData struct {
 	Warn     string // a warning after a redirect: the change needs a step outside the GUI
 	Managed  string // the object types of the page are managed by a file (plan 43 §9)
 	Cmd      string // the command of Warn, shown apart (a copy and no line break inside an option)
+	Peers    int    // after a login: the own WireGuard peers that end with the network access (a link to WireGuard)
 	Refresh  int    // gui.js updates the main part after this number of seconds (0: no updates; plan 67 B5)
 	Page     any
 }
@@ -377,6 +380,9 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	q := r.URL.Query()
 	d := &pageData{Title: title, Tab: tab, Notice: q.Get("notice"), Info: q.Get("info"), Error: q.Get("error"), Warn: q.Get("warn"),
 		Cmd: q.Get("cmd")}
+	if n, err := strconv.Atoi(q.Get("peers")); err == nil && n > 0 && n < 1000 {
+		d.Peers = n // the gallery review M6
+	}
 	who, stale, err := s.whoAmI(r, tab == "device")
 	if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
 		d.Error = joinErr(d.Error, "Identity: "+errText(err))
@@ -793,7 +799,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	password, code := r.PostFormValue("password"), r.PostFormValue("code")
 	recovery := r.PostFormValue("recovery") == "1"
 	user := strings.TrimSpace(r.PostFormValue("user")) // another user on this device (login -user; plan 55 §6)
-	notice, warn := "Logged in.", ""
+	res := loginResult{notice: "Logged in."}
 	err := s.do(r, func(ctx context.Context) error {
 		who, err := s.b.WhoAmI(ctx)
 		if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -810,7 +816,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			s.loggedIn(ctx)
-			notice, warn = s.loginNotice(ctx) // plan 68 §4.6
+			res = s.loginNotice(ctx) // plan 68 §4.6
 		}
 		if err == nil && s.o.OnLogin != nil {
 			err = s.o.OnLogin()
@@ -829,7 +835,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		s.pages.renderStatus(w, r, "login", d, http.StatusUnauthorized)
 		return
 	}
-	redirect(w, r, withWarn(next, warn), notice)
+	redirect(w, r, res.path(next), res.notice)
 }
 
 // safeNext permits only a local path of the GUI (no open redirect).
