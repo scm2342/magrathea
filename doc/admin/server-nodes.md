@@ -325,7 +325,21 @@ appear there later stay, and the signer logs a warning: the server process does 
 Do not back up the signer; replace a lost node ([recovery](#recovery)).
 
 The server process has its own keys in `/var/lib/magrathea-server/keys/`. Two wrapping keys in systemd credentials
-encrypt them (AES-256-GCM, the file name in the authenticated data):
+encrypt them (AES-256-GCM, the file name in the authenticated data). The diagram shows which process gets which
+wrapping key, and which files each wrapping key opens:
+
+```mermaid
+flowchart LR
+    U["magrathea-server-key (root, once)"] -->|makes| SK["server-key"]
+    U -->|makes| NK["nebula-key"]
+    SK -->|only to| S["magrathea-server"]
+    NK --> S
+    NK --> N["the Nebula and the bridges of the node"]
+    SK -->|opens| CF["credential.key.enc, credential-share.key.enc"]
+    NK -->|opens| NF["nebula.key.enc, the bridge keys"]
+```
+
+The files:
 
 | File | Key | Wrapping key | Readers |
 |------|-----|--------------|---------|
@@ -368,7 +382,8 @@ The limits:
   files are plain.
 - `owner.mgjoin` (the one-time invitation of the owner) stays a plain file. Delete it after the owner joined.
 - Old copies keep the old keys: a disk, a snapshot or a file backup of a node from before the encryption opens the
-  secrets of today, because the keys stay the same. Refer to the [Upgrade](#upgrade) for the rotation.
+  secrets of today, because the keys stay the same. Refer to
+  [the upgrade of a node from 0.55 or older](#the-upgrade-of-a-node-from-055-or-older-the-encrypted-key-files).
 
 The other data of the node are not encrypted at rest: `/var/lib/magrathea-server` has the replicated state (the users,
 the devices, the policy, the audit log) in plain SQLite files. The secrets in it (the TOTP seeds and the password
