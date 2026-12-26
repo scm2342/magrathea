@@ -44,6 +44,8 @@ type changeSet struct {
 	idleWarnings []string
 	// limits: the limits of the devices before the operations (plan 68, after the gate check/session-limit; else nil).
 	limits map[string]*statemodel.Idle
+	// peerAccess: the network access of the WireGuard peers before the operations (plan 68 §4.4, §4.7).
+	peerAccess map[string]statemodel.PeerAccess
 	// The risk and the warnings of an operation that depend on the state before it (release 0.36:
 	// oidc.local_credentials, plan 32 §2.11).
 	extraRisk     Risk

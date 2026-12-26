@@ -424,31 +424,120 @@ func Days(d time.Duration) string {
 }
 
 // PeerIdleAt returns the time from which a WireGuard peer is idle (plan 58 §6, ADR-0059): the idle limit of its
-// owner (the user or the profile, then the network; at least IdleMinimum) after the day of its last contact, its last
-// confirmation or the start of the limits (the latest). The day, not the time: the configuration of the bridge
-// changes at most once a day for each peer. 0: no limit (off, or the limits did not start).
+// owner (the user or the profile; after the gate check/session-limit the groups of a user; then the network; at least
+// IdleMinimum) after the day of its last contact, its last confirmation or the start of the limits (the latest). The
+// day, not the time: the configuration of the bridge changes at most once a day for each peer. 0: no limit (off, or
+// the limits did not start).
 func PeerIdleAt(ctx context.Context, q Querier, peerID string) (int64, error) {
-	var user bool
-	var group sql.NullInt64
+	var user sql.NullString
+	var own sql.NullInt64
 	var seen, confirmed, netUser, netService, start int64
-	err := q.QueryRowContext(ctx, `SELECT p.owner_user_id IS NOT NULL, coalesce(u.idle_ms, r.idle_ms), p.seen_ms,
+	err := q.QueryRowContext(ctx, `SELECT p.owner_user_id, coalesce(u.idle_ms, r.idle_ms), p.seen_ms,
 			p.confirmed_ms, n.idle_user_ms, n.idle_service_ms, n.idle_start_ms
 		FROM wireguard_peers p JOIN networks n ON n.id = p.network_id
 		LEFT JOIN users u ON u.id = p.owner_user_id LEFT JOIN profiles r ON r.id = p.owner_profile_id
-		WHERE p.id = ?`, peerID).Scan(&user, &group, &seen, &confirmed, &netUser, &netService, &start)
+		WHERE p.id = ?`, peerID).Scan(&user, &own, &seen, &confirmed, &netUser, &netService, &start)
 	if err != nil || start == 0 {
 		return 0, err
 	}
 	idle := netService
-	if user {
+	if user.Valid {
 		idle = netUser
 	}
-	if group.Valid {
-		idle = group.Int64
+	switch {
+	case own.Valid:
+		idle = own.Int64
+	case user.Valid: // the group layer (plan 68 §4.7, question 592)
+		gates, err := loadIdleGates(ctx, q)
+		if err != nil {
+			return 0, err
+		}
+		if gates.session {
+			g, _, err := UserGroupLimits(ctx, q, user.String)
+			if err != nil {
+				return 0, err
+			}
+			if g.Valid {
+				idle = g.Ms
+			}
+		}
 	}
 	if idle <= 0 {
 		return 0, nil
 	}
 	const day = int64(24 * time.Hour / time.Millisecond)
 	return max(seen/day*day, confirmed, start) + max(idle, IdleMinimum.Milliseconds()), nil
+}
+
+// PeerAccess is the end of a WireGuard peer of a user (plan 68 §4.7, questions 596 and 604).
+type PeerAccess struct {
+	Owner string // the owner user
+	EndMs int64  // the end of the lifetime of the peer (end_ms): then it ends
+	// AccessEndMs is the end of the network access of the peer: its last confirmation (the creation, the approval or a
+	// renewal; at least the start of the limits) plus the effective confirmation limit of its owner (the user, the
+	// groups of the user, the network). After it the bridge removes the peer; the peer does not end, and a renewal
+	// starts a new network access. 0: no end.
+	AccessEndMs int64
+}
+
+// PeerAccessEnds returns the end of the network access of each active WireGuard peer of a user in the network that has
+// one (only after the gate check/session-limit and the start of the limits). A peer of a profile has none: it is a
+// service. A change of a limit or of a group needs no write: the node computes it when it builds the configuration of
+// the bridge.
+func PeerAccessEnds(ctx context.Context, q Querier, networkID string) (map[string]PeerAccess, error) {
+	return peerAccess(ctx, q, `p.network_id = ?`, networkID)
+}
+
+// PeerAccessEnd returns the end of the network access of one WireGuard peer (0: none).
+func PeerAccessEnd(ctx context.Context, q Querier, peerID string) (int64, error) {
+	m, err := peerAccess(ctx, q, `p.id = ?`, peerID)
+	return m[peerID].AccessEndMs, err
+}
+
+func peerAccess(ctx context.Context, q Querier, cond string, arg any) (map[string]PeerAccess, error) {
+	gates, err := loadIdleGates(ctx, q)
+	if err != nil || !gates.session {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT p.id, p.owner_user_id, p.confirmed_ms, p.end_ms, n.idle_start_ms
+		FROM wireguard_peers p JOIN networks n ON n.id = p.network_id
+		WHERE `+cond+` AND p.state = 'active' AND p.owner_user_id IS NOT NULL AND n.idle_start_ms > 0
+		ORDER BY p.id`, arg)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		id, user                string
+		confirmed, end, started int64
+	}
+	var list []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.user, &r.confirmed, &r.end, &r.started); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := map[string]PeerAccess{}
+	limits := map[string]*Idle{}
+	for _, r := range list {
+		d, ok := limits[r.user]
+		if !ok {
+			if d, err = UserDeviceIdle(ctx, q, r.user); err != nil {
+				return nil, err
+			}
+			limits[r.user] = d
+		}
+		if d == nil || d.Confirm <= 0 {
+			continue
+		}
+		out[r.id] = PeerAccess{Owner: r.user, EndMs: r.end,
+			AccessEndMs: max(r.confirmed, r.started) + d.Confirm.Milliseconds()}
+	}
+	return out, nil
 }

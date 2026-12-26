@@ -52,13 +52,20 @@ host, which then gets the traffic of the peer.
 - `magrathea wireguard config [-out <file>] <peer>`: the configuration again, without the private key.
 - `magrathea wireguard renew <peer>`: a peer has a lifetime that your admin sets. Renew it before its end; the
   lifetime then starts again. An idle limit can stop a peer that does not connect for some time; a renewal starts it
-  again.
+  again. `magrathea wireguard renew -all` renews all your peers with one step-up ("Renew all my peers" in the web
+  GUI).
 - `magrathea wireguard rekey [-public-key <key>] <peer>`: a new key, for example when you lose the phone and get a new
   one. Each configuration with the old key stops.
 - `magrathea wireguard revoke <peer>`: the peer stops at once.
 
 When the admin makes new keys for the bridge, the list shows your peer as outdated: get the configuration again
 (`config`) and import it on the client.
+
+When your admin gives you a confirmation limit, each peer has a network access: it starts at the creation of the peer
+and at each renewal, and it ends after the confirmation limit (for example after 8 hours). Then the bridge stops the
+peer, and the list shows `network access ended`. The peer does not end: renew it, and a new network access starts.
+With a limit of 24 hours or shorter, renew your peers at each network access (`magrathea wireguard renew -all`). When
+this is too frequent for you, ask your admin for a longer limit.
 
 ## Names
 

@@ -1765,7 +1765,7 @@ type WireGuardPeerInfo struct {
 	Bridge        string                 `protobuf:"bytes,3,opt,name=bridge,proto3" json:"bridge,omitempty"`
 	OwnerLogin    string                 `protobuf:"bytes,4,opt,name=owner_login,json=ownerLogin,proto3" json:"owner_login,omitempty"` // empty for a peer of a profile
 	OwnerProfile  string                 `protobuf:"bytes,5,opt,name=owner_profile,json=ownerProfile,proto3" json:"owner_profile,omitempty"`
-	State         string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"` // pending, active, idle, stopped or ended
+	State         string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"` // pending, active, idle, access-ended, stopped or ended
 	CreatedMs     int64                  `protobuf:"varint,7,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
 	ConfirmedMs   int64                  `protobuf:"varint,8,opt,name=confirmed_ms,json=confirmedMs,proto3" json:"confirmed_ms,omitempty"`
 	EndMs         int64                  `protobuf:"varint,9,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`
@@ -1778,6 +1778,9 @@ type WireGuardPeerInfo struct {
 	KeyByFrontend bool                   `protobuf:"varint,16,opt,name=key_by_frontend,json=keyByFrontend,proto3" json:"key_by_frontend,omitempty"`
 	Outdated      bool                   `protobuf:"varint,17,opt,name=outdated,proto3" json:"outdated,omitempty"` // the bridge has a newer key than the last configuration of the owner
 	Groups        string                 `protobuf:"bytes,18,opt,name=groups,proto3" json:"groups,omitempty"`      // none or inherit
+	// The end of the network access of the peer: its last confirmation plus the confirmation limit of its owner (0: no
+	// end). After it the bridge removes the peer, and a renewal starts a new network access.
+	AccessEndMs   int64 `protobuf:"varint,19,opt,name=access_end_ms,json=accessEndMs,proto3" json:"access_end_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1936,6 +1939,13 @@ func (x *WireGuardPeerInfo) GetGroups() string {
 		return x.Groups
 	}
 	return ""
+}
+
+func (x *WireGuardPeerInfo) GetAccessEndMs() int64 {
+	if x != nil {
+		return x.AccessEndMs
+	}
+	return 0
 }
 
 type GetWireGuardPeerConfigRequest struct {
@@ -10071,7 +10081,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x10WireGuardOffered\x12\x16\n" +
 	"\x06bridge\x18\x01 \x01(\tR\x06bridge\x12\x16\n" +
 	"\x06groups\x18\x02 \x01(\tR\x06groups\x12\x1a\n" +
-	"\bapproval\x18\x03 \x01(\tR\bapproval\"\xf5\x03\n" +
+	"\bapproval\x18\x03 \x01(\tR\bapproval\"\x99\x04\n" +
 	"\x11WireGuardPeerInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -10095,7 +10105,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"public_key\x18\x0f \x01(\tR\tpublicKey\x12&\n" +
 	"\x0fkey_by_frontend\x18\x10 \x01(\bR\rkeyByFrontend\x12\x1a\n" +
 	"\boutdated\x18\x11 \x01(\bR\boutdated\x12\x16\n" +
-	"\x06groups\x18\x12 \x01(\tR\x06groups\"8\n" +
+	"\x06groups\x18\x12 \x01(\tR\x06groups\x12\"\n" +
+	"\raccess_end_ms\x18\x13 \x01(\x03R\vaccessEndMs\"8\n" +
 	"\x1dGetWireGuardPeerConfigRequest\x12\x17\n" +
 	"\apeer_id\x18\x01 \x01(\tR\x06peerId\"\xcd\x02\n" +
 	"\x1eGetWireGuardPeerConfigResponse\x12\x1b\n" +

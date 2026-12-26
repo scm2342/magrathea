@@ -301,7 +301,7 @@ message WireGuardPeerInfo {
   string bridge = 3;
   string owner_login = 4; // empty for a peer of a profile
   string owner_profile = 5;
-  string state = 6; // pending, active, idle, stopped or ended
+  string state = 6; // pending, active, idle, access-ended, stopped or ended
   int64 created_ms = 7;
   int64 confirmed_ms = 8;
   int64 end_ms = 9;
@@ -314,6 +314,9 @@ message WireGuardPeerInfo {
   bool key_by_frontend = 16;
   bool outdated = 17; // the bridge has a newer key than the last configuration of the owner
   string groups = 18; // none or inherit
+  // The end of the network access of the peer: its last confirmation plus the confirmation limit of its owner (0: no
+  // end). After it the bridge removes the peer, and a renewal starts a new network access.
+  int64 access_end_ms = 19;
 }
 
 message GetWireGuardPeerConfigRequest {

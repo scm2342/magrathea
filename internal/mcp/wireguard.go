@@ -54,7 +54,8 @@ func addWireGuard(s *mcp.Server, t *tools) {
 		" (wg pubkey; never a private key). Without owner: the user of the session; an admin can give a user or a"+
 		" profile. Risk high."+proposeNote, false, t.proposeWireGuardPeerAdd)
 	addPropose(s, t, "propose_wireguard_peer", "Propose an action on a WireGuard peer: renew (to the maximum"+
-		" lifetime), rekey (a new public key of the client), revoke (end it) or approve (a peer that waits). Risk"+
+		" lifetime; it also starts a new network access of the peer), renew_all (all own peers in one change set:"+
+		" one step-up; no peer), rekey (a new public key of the client), revoke (end it) or approve (a peer that waits). Risk"+
 		" high; revoke low."+proposeNote, false, t.proposeWireGuardPeer)
 }
 
@@ -113,6 +114,7 @@ type WireGuardPeer struct {
 	Created   string `json:"created"`
 	End       string `json:"end,omitempty"`
 	IdleAt    string `json:"idle_at,omitempty"`
+	AccessEnd string `json:"access_end,omitempty"` // the end of the network access of the peer (plan 68 §4.7)
 	LastSeen  string `json:"last_handshake,omitempty"`
 	Address4  string `json:"address4,omitempty"`
 	Address6  string `json:"address6,omitempty"`
@@ -165,7 +167,8 @@ func (t *tools) listWireGuard(ctx context.Context, _ struct{}) (WireGuardList, e
 		}
 		out.Peers = append(out.Peers, WireGuardPeer{Name: p.GetName(), Bridge: p.GetBridge(), Owner: owner,
 			State: p.GetState(), Summary: admin.WireGuardPeerState(p), Created: ms(p.GetCreatedMs()),
-			End: ms(p.GetEndMs()), IdleAt: ms(p.GetIdleAtMs()), LastSeen: ms(p.GetSeenMs()), Address4: p.GetIp4(),
+			End: ms(p.GetEndMs()), IdleAt: ms(p.GetIdleAtMs()), AccessEnd: ms(p.GetAccessEndMs()),
+			LastSeen: ms(p.GetSeenMs()), Address4: p.GetIp4(),
 			Address6: p.GetIp6(), PublicKey: p.GetPublicKey(), Groups: p.GetGroups(), Outdated: p.GetOutdated()})
 	}
 	for _, o := range v.GetOffered() {
@@ -368,12 +371,26 @@ func (t *tools) proposeWireGuardPeerAdd(ctx context.Context, in WireGuardPeerInp
 
 // WireGuardPeerActionInput is the input of propose_wireguard_peer.
 type WireGuardPeerActionInput struct {
-	Peer      string `json:"peer" jsonschema:"the name of the peer"`
-	Action    string `json:"action" jsonschema:"renew, rekey, revoke or approve" enum:"renew,rekey,revoke,approve"`
+	Peer      string `json:"peer,omitempty" jsonschema:"the name of the peer (not with renew_all)"`
+	Action    string `json:"action" jsonschema:"renew, renew_all (all own peers in one change set), rekey, revoke or approve" enum:"renew,renew_all,rekey,revoke,approve"`
 	PublicKey string `json:"public_key,omitempty" jsonschema:"rekey: the new public key of the client (wg pubkey)"`
 }
 
 func (t *tools) proposeWireGuardPeer(ctx context.Context, in WireGuardPeerActionInput) ([]*raftv1.Operation, error) {
+	if in.Action == "renew_all" { // plan 68 §4.7, question 604: "Renew all my peers", one step-up
+		if in.Peer != "" {
+			return nil, errors.New("renew_all renews all own peers: give no peer")
+		}
+		v, err := t.b.WireGuard(ctx)
+		if err != nil {
+			return nil, err
+		}
+		who, err := t.b.WhoAmI(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return admin.RenewAllWireGuardPeers(v, who.GetLogin())
+	}
 	p, err := t.peerByName(ctx, in.Peer)
 	if err != nil {
 		return nil, err
@@ -395,5 +412,5 @@ func (t *tools) proposeWireGuardPeer(ctx context.Context, in WireGuardPeerAction
 		}
 		return []*raftv1.Operation{admin.Op(op)}, nil
 	}
-	return nil, fmt.Errorf("action %q: renew, rekey, revoke or approve", in.Action)
+	return nil, fmt.Errorf("action %q: renew, renew_all, rekey, revoke or approve", in.Action)
 }

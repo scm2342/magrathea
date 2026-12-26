@@ -124,6 +124,10 @@ func (s *Server) wireGuardView(ctx context.Context, user string, full bool) (*ap
 		return nil, err
 	}
 	now := s.cfg.Now().UnixMilli()
+	access, err := statemodel.PeerAccessEnds(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return nil, err
+	}
 	bridgeIDs := map[string]bool{}
 	for _, r := range peers {
 		p := r.info
@@ -137,11 +141,16 @@ func (s *Server) wireGuardView(ctx context.Context, user string, full bool) (*ap
 		if p.IdleAtMs, err = statemodel.PeerIdleAt(ctx, s.cfg.State, p.Id); err != nil {
 			return nil, err
 		}
+		if a, ok := access[p.Id]; ok && a.AccessEndMs < p.EndMs { // plan 68 §4.7
+			p.AccessEndMs = a.AccessEndMs
+		}
 		switch {
 		case p.State == "active" && p.EndMs <= now:
 			p.State = "ended"
 		case p.State == "active" && !inModel[p.Id]:
 			p.State = "stopped"
+		case p.State == "active" && p.AccessEndMs > 0 && now >= p.AccessEndMs:
+			p.State = "access-ended"
 		case p.State == "active" && p.IdleAtMs > 0 && now >= p.IdleAtMs:
 			p.State = "idle"
 		}

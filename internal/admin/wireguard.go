@@ -201,12 +201,20 @@ func WireGuardBridgeRuns(b *apiv1.WireGuardBridgeInfo) bool {
 func WireGuardPeerState(p *apiv1.WireGuardPeerInfo) string {
 	s := p.GetState()
 	day := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02") }
+	minute := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02 15:04") }
 	switch s {
 	case "active":
-		s += ", until " + day(p.GetEndMs())
-		if at := p.GetIdleAtMs(); at > 0 && at < p.GetEndMs() {
+		end := p.GetEndMs()
+		if a := p.GetAccessEndMs(); a > 0 && a < end { // plan 68 §4.7: the end of the network access of the peer
+			s, end = s+", network access until "+minute(a), a
+		} else {
+			s += ", until " + day(end)
+		}
+		if at := p.GetIdleAtMs(); at > 0 && at < end {
 			s += ", idle from " + day(at)
 		}
+	case "access-ended":
+		s = "network access ended at " + minute(p.GetAccessEndMs()) + " (renew it)"
 	case "idle":
 		s += " since " + day(p.GetIdleAtMs()) + " (renew it)"
 	case "ended":
@@ -221,4 +229,21 @@ func WireGuardPeerState(p *apiv1.WireGuardPeerInfo) string {
 		s += ", configuration outdated (the bridge has a new key: get the configuration again)"
 	}
 	return s
+}
+
+// RenewAllWireGuardPeers returns the renewals of all peers of the user login that a renewal can extend: not a peer
+// that waits for an approver, not an ended peer (plan 68 §4.7, question 604: "Renew all my peers"). The frontends
+// submit them in one change set: one step-up for all peers. Each renewal starts a new network access of the peer.
+func RenewAllWireGuardPeers(v *apiv1.ListWireGuardResponse, login string) ([]*raftv1.Operation, error) {
+	var ops []*raftv1.Operation
+	for _, p := range v.GetPeers() {
+		if p.GetOwnerLogin() == "" || p.GetOwnerLogin() != login || p.GetState() == "pending" || p.GetState() == "ended" {
+			continue
+		}
+		ops = append(ops, Op(&raftv1.RenewWireGuardPeer{Id: p.GetId()}))
+	}
+	if len(ops) == 0 {
+		return nil, errors.New("you have no WireGuard peer to renew")
+	}
+	return ops, nil
 }

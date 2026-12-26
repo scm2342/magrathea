@@ -18,7 +18,7 @@ func (f *fake) WireGuard(context.Context) (*apiv1.ListWireGuardResponse, error) 
 		PeersPerUser: 7, Bridges: []*apiv1.WireGuardBridgeInfo{{Id: "wgb_1", Name: "home", HostName: "db", Hosted: true,
 			Endpoint: "vpn.example.org:51820", Pool4: "10.99.0.0/24", Pool6: "fd99::/64", PublicKey: "AAAA"}},
 		Peers: []*apiv1.WireGuardPeerInfo{{Id: "wgp_1", Name: "phone", Bridge: "home", OwnerLogin: "alice",
-			State: "active", EndMs: 1, Ip4: "10.99.0.2", Outdated: true}},
+			State: "active", EndMs: 1, AccessEndMs: 1_798_300_000_000, Ip4: "10.99.0.2", Outdated: true}},
 		Offered: []*apiv1.WireGuardOffered{{Bridge: "home", Groups: "none", Approval: "admin"}}}, f.auth()
 }
 
@@ -47,6 +47,7 @@ func TestWireGuard(t *testing.T) {
 		t.Fatal(out)
 	}
 	for _, w := range []string{`"max_lifetime":"30d"`, `"name":"home"`, `"name":"phone"`, `"outdated":true`,
+		`"access_end":"2026-12-26T15:46:40Z"`,
 		`"offered":[{"approval":"admin","bridge":"home"`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("list_wireguard: no %s in %s", w, out)
@@ -83,5 +84,8 @@ func TestWireGuard(t *testing.T) {
 			`"rekeyWireGuardPeer":{"id":"wgp_1","publicKey":"` + key + `"}`},
 		{"propose_wireguard_peer", map[string]any{"peer": "phone", "action": "rekey"}, ""},
 		{"propose_wireguard_peer", map[string]any{"peer": "nope", "action": "renew"}, ""},
+		// "Renew all my peers" (plan 68 §4.7, question 604): one change set, without a peer.
+		{"propose_wireguard_peer", map[string]any{"action": "renew_all"}, `"renewWireGuardPeer":{"id":"wgp_1"}`},
+		{"propose_wireguard_peer", map[string]any{"action": "renew"}, ""},
 	})
 }

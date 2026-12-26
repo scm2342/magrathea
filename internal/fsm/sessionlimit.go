@@ -118,7 +118,10 @@ func limitTransition(ctx context.Context, a *apply, networkID, userID string, be
 // limitsBefore takes the snapshot of the limits before the operations of a change set (after the gate).
 func (c *changeSet) limitsBefore(ctx context.Context) error {
 	var err error
-	c.limits, err = limitsSnapshot(ctx, c.apply, c.net.id, "")
+	if c.limits, err = limitsSnapshot(ctx, c.apply, c.net.id, ""); err != nil || c.limits == nil {
+		return err
+	}
+	c.peerAccess, err = statemodel.PeerAccessEnds(ctx, c.tx, c.net.id)
 	return err
 }
 
@@ -141,7 +144,39 @@ func (c *changeSet) limitsAfter(ctx context.Context, ops []*raftv1.Operation) er
 	if err := c.shortWarnings(ctx, ch); err != nil {
 		return err
 	}
+	if err := c.peerWarnings(ctx); err != nil {
+		return err
+	}
 	c.idleWarnings = append(c.idleWarnings, notShortWarnings(ops)...)
+	return nil
+}
+
+// peerWarnings: the WireGuard peers whose network access ends earlier after the change set (plan 68 §4.4, question
+// 604), only when it ends before the end of the peer. The peers do not get a floor of the transition: a peer is not
+// ended after the end of its network access, and the owner renews it.
+func (c *changeSet) peerWarnings(ctx context.Context) error {
+	after, err := statemodel.PeerAccessEnds(ctx, c.tx, c.net.id)
+	if err != nil {
+		return err
+	}
+	var count int
+	var first int64
+	users := map[string]bool{}
+	for id, a := range after {
+		b, ok := c.peerAccess[id]
+		if a.AccessEndMs >= a.EndMs || a.EndMs <= c.now || (ok && b.AccessEndMs > 0 && b.AccessEndMs <= a.AccessEndMs &&
+			b.AccessEndMs < b.EndMs) {
+			continue
+		}
+		count++
+		users[a.Owner] = true
+		first = earliest(first, max(a.AccessEndMs, c.now))
+	}
+	if count > 0 {
+		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%d WireGuard peers of %d users end with the network "+
+			"access of their owners, the first at %s: the owners must renew them at each network access (magrathea "+
+			"wireguard renew -all)", count, len(users), timeText(first)))
+	}
 	return nil
 }
 

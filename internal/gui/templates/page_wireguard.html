@@ -49,6 +49,8 @@
 </div></details>{{end}}</td></tr>
 {{end}}
 </tbody></table></div>
+{{if .RenewAll}}<form method="post" action="{{base}}/wireguard/renew-all" class="inline"><button type="submit">Renew all my peers …</button>
+<span class="small dim">One step-up for all your peers. A renewal also starts a new network access of the peer.</span></form>{{end}}
 {{else}}<p class="dim">No WireGuard peers.</p>{{end}}
 
 {{if .Admin}}
