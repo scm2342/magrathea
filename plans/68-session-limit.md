@@ -474,7 +474,14 @@ The review of a change set that gives devices a short limit, or that makes a lim
 - [ ] (e) The agent and the frontends: the three states and the texts, the formats, the "Log in" action, `RenewNow`,
   the agent after a refusal, `connection.end_session` and its mark, the locked settings of plan 47, the group
   commands in the CLI, the web GUI, the TUI, MCP; the tray, NetworkManager and the Android app (the time zone);
-  the platforms Linux, macOS, Windows, OpenBSD and FreeBSD (`check-darwin`, `check-bsd`, `check-windows`).
+  the platforms Linux, macOS, Windows, OpenBSD and FreeBSD (`check-darwin`, `check-bsd`, `check-windows`). Done (the
+  Go part): d9cacd59 (the API: the limit in the renewal and the status, `RenewNow`, the group limits, the effective
+  limits of a user, the IdPs without `auth_time`), 0356ff00 and 8c65494e (the agent: `RenewNow`, the refusal at most
+  each 10 minutes, `connection.end_session` and its mark), e815e8f8 (the texts of §4.5 in `devclient`, the CLI:
+  `status`, `login`, `disconnect`, `admin group idle`, the lists), ec0fb0e1 (MCP), 8c9e7a98 and 48c00124 (the web
+  GUI), 20774489 and aead07c8 (the TUI), 60d99c7b (NetworkManager), f655a9ab (the tray), ea233cc7 (the Go core of
+  the Android app), d41159d6 (the metric `kind="access-ended"`). Open: the Kotlin UI of the Android app, and the
+  checks of the other platforms (§8.4).
 - [ ] (f) The documentation: `doc/admin/devices.md`, `doc/admin/users.md`, `doc/admin/client-settings.md`,
   `doc/admin/wireguard.md`, `doc/admin/runbooks.md`, `doc/user/account.md`, `doc/user/daily-use.md`,
   `doc/user/wireguard.md`, `doc/user/security.md`, `doc/user/problems.md` ("the connection ends each evening"),
@@ -630,6 +637,59 @@ The open parts (with the reason):
 - The VM test `wireguard` (§7: the end of a peer of a user with a short limit, "Renew all my peers"): step (f).
 - A unit test of the CLI command `wireguard renew -all` itself: not done (it needs a client); the helper
   `admin.RenewAllWireGuardPeers` and the server have the tests, and the TUI catalog reads the flag from the CLI.
+
+### 8.4 Step (e): the decisions of the agent and the open parts
+
+The decisions (small technical defaults; the owner can say no to each one):
+
+- **The mark removes the operational certificate** (§4.6). At a disconnect with `connection.end_session` and a short
+  limit, the agent writes the mark and a new generation without the operational certificate. Else the next connect
+  uses the old certificate until its end, and the network access continues without a login. The bootstrap certificate
+  stays: the device reaches the server nodes and the login.
+- **`RenewNow` clears the mark only for the joiner rule** (the same right as the switch, without polkit). Another
+  user of the computer starts the renewal, but the mark stays. The app of Android clears the mark in the state
+  directory (`agent.ClearAccessMark`), also while the VPN is off.
+- **The refusal reasons come from the prefixes of the text of the node** (`idle: `, `confirmation due: `,
+  `access-ending: `, `access-ended: `). The status of the agent has `refused_reason` and `refused_ms`. The idle limit
+  stays the condition "renewal" (the tray, NetworkManager); only the confirmation limit and the mark are the network
+  access.
+- **USE-21 without a new call:** after the due time plus the retry time of 10 minutes, without a refusal since the due
+  time and without a disconnect, the text says "Network access ended, and no server node answers. You can not log in
+  now. Tell your admin."
+- **The texts of a limit in hours:** `LimitText` gives "8 h", "30 days", "off", "inherit" (`DurationText`). The status
+  line of `magrathea status` is "Access:" (it was "Confirm:"); the VM test `auto-restricted` checks the new label.
+- **The fresh IdP login is only in the CLI:** when the IdP gives an old `auth_time`, `magrathea login -idp` asks once
+  again with `prompt=login`. The web GUI, the TUI and the app show the text of the result (`auth-time`); a second
+  browser window in these frontends is more confusing than the text.
+- **The effective limits of a user do not need the start of the limits:** `list_users`, the web GUI and the TUI show
+  them also before the gate (the values that apply after the start).
+- **The TUI shows the effective limits in the preview of a user**, not in a column of the list (the list has no room).
+  The key `c` on a group opens a prompt with two words (the idle limit and the confirmation limit).
+- **The tray event `network-access` replaces `confirm`** (a saved switch of `confirm` does not apply). The item
+  "Renew all my WireGuard peers…" opens the page WireGuard: the renewal needs a step-up, and the menu has no actions
+  with a step-up (ADR-0061). The item is always in the menu (question 428: a stable structure).
+- **NetworkManager:** `nmplugin.AccessEnded` (the confirmation limit or the mark, not the idle limit) gives
+  `FailureLoginFailed`; the tray does not activate the profile while the network access ended, and activates it
+  again after the login.
+- **The locked settings of plan 47** need no change: the lock of `connection.end_session` is a normal lock of a
+  setting (the generated text of `consent.LockedText` and the effective settings of the agent).
+
+The open parts (with the reason):
+
+- The Kotlin UI of the Android app: the Go core gives `NetworkAccess(status)` (the state, the due time in
+  milliseconds, the text, "Log in"), `LoginResult()` after `Login` and `LoginIdp`, and the texts of `IdleNotices`.
+  The app needs the Home card and the notifications as the tray (the event at the start of the warning and at the
+  end), the time in the local time zone with Kotlin (USE-08), the login in the native Account screen also with a
+  valid session, the client setting `connection.end_session` in the settings screen, and the text of USE-03. It
+  needs a person with the Android build and a phone: not done by the agent.
+- `check-darwin`, `check-bsd` and `check-windows`: not run by the agent (the caller asked for `go vet` with GOOS
+  darwin, windows, openbsd and freebsd; they pass). The code of these platforms has no own part: the agent and the
+  CLI are the same code.
+- The warning of question 603 on the device (a user without credentials and an IdP that does not give `auth_time`):
+  not done. The device does not know if its user has credentials; `magrathea admin idp list` names the logins without
+  `auth_time`.
+- The full documentation: step (f). Step (e) changed only the statements that became wrong (`doc/frontends.md`,
+  `doc/user/daily-use.md`, `doc/admin/devices.md`, `doc/admin/client-settings.md`, `doc/admin/mcp.md`).
 
 ## 9. The design review (2026-12-25)
 
