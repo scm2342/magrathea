@@ -9,7 +9,22 @@ network requires it (a new network does). Service devices and server nodes need 
 ## Subnet gateways
 
 A **route** makes a site network (for example the office LAN) reachable through **gateways**: devices with an agent
-in the overlay and in the site network. Tested on NixOS (VM test `routing`), not on other distributions.
+in the overlay and in the site network. Tested on NixOS (VM test `routing`), not on other distributions. The diagram
+shows the path of a packet to the site and the place of each check:
+
+```mermaid
+flowchart LR
+    D["Device<br/>the route in tun.unsafe_routes"]
+    subgraph G["Gateway"]
+        N["Nebula<br/>check: the certificate of the device<br/>check: a policy rule to route:office (local_cidr)"]
+        F["nftables table magrathea<br/>IP forwarding<br/>NAT (not with -routed or the mode protect)"]
+    end
+    S["Site network<br/>192.168.2.0/24"]
+    D ==>|"Nebula tunnel (encrypted)"| N
+    N -->|"decrypted"| F
+    F --> S
+    S -.-x|"a new connection into the overlay:<br/>blocked (not with -site-connections)"| F
+```
 
 ```sh
 magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1,gw2:3   # high: step-up, four-eyes
@@ -26,9 +41,9 @@ magrathea admin route remove office
 - A policy rule with `route:<name>` puts the route into the Nebula configuration of the device
   (`tun.unsafe_routes`), through all gateways. `:3` is the weight of the gateway (its part of the flows).
 - The gateways enforce the rules (`local_cidr`). A rule to a route gives no access to the gateway itself.
-- On the gateway, `magrathea nebula` sets IP forwarding and the nftables table `magrathea`: NAT (masquerade) to the
-  site (without `-routed`), and a block of new connections from the site into the overlay. Replies always pass.
-  Without routes, it removes the table and turns forwarding off if it turned it on.
+- On the gateway, `magrathea nebula` sets the IP forwarding and the nftables table `magrathea`: the NAT (masquerade)
+  to the site, and a block of new connections from the site into the overlay. Replies always pass. Without routes,
+  it removes the table and turns the forwarding off if it turned it on.
 - IPv6 networks turn on IPv6 forwarding. Then Linux ignores router advertisements on the gateway; set `accept_ra = 2`
   if necessary.
 - A firewall of the host, Docker, libvirt or LXD: refer to
@@ -78,7 +93,23 @@ warning with the path of the addresses of the smaller of the two:
 ## Exit nodes
 
 An **exit node** sends the internet traffic of other devices (a full tunnel). The admin offers exit nodes to a
-profile or a group; the user selects one. Tested on NixOS (VM test `routing`; Linux only).
+profile or a group; the user selects one. Tested on NixOS (VM test `routing`; Linux only). The diagram shows the path
+of a packet to the internet and the place of each check:
+
+```mermaid
+flowchart LR
+    D["Device<br/>the default route through Nebula<br/>the kill switch (optional)"]
+    subgraph E["Exit node"]
+        N["Nebula<br/>check: the certificate of the device<br/>check: a policy rule to exit:eu-1<br/>(local_cidr: the public ranges only)"]
+        F["nftables table magrathea<br/>drop: its private networks and its own addresses<br/>NAT (masquerade)"]
+    end
+    I["Internet"]
+    L["Local network of the device"]
+    D ==>|"Nebula tunnel (encrypted)"| N
+    N -->|"decrypted"| F
+    F --> I
+    D -->|"directly (not with -block-local-network)"| L
+```
 
 ```sh
 magrathea admin exit put -name eu-1 -device exit1                              # high

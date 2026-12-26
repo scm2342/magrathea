@@ -3,7 +3,23 @@
 A WireGuard bridge gives a device with a standard WireGuard client access to the overlay: the WireGuard app on iOS,
 iPadOS, Android, macOS, Windows and ChromeOS, or `wg-quick` on Linux and on routers. The device (a "peer") has no
 software of Magrathea. Use a bridge for a platform without a client of Magrathea, for a device where the user can
-not install software, or for a guest.
+not install software, or for a guest. The diagram shows the path of a packet from a peer to a host of the overlay,
+the place of each check, and where the traffic is decrypted:
+
+```mermaid
+flowchart LR
+    P["Peer<br/>a WireGuard client"]
+    subgraph B["Bridge: a network namespace on its host"]
+        W["WireGuard device<br/>check: the key of the peer and its addresses<br/>the traffic is decrypted here"]
+        F["nftables<br/>only into the overlay and to the DNS of the bridge<br/>nothing between two peers"]
+        N["Nebula<br/>the identity of the bridge"]
+    end
+    H["Host of the overlay<br/>check: a policy rule for the peer"]
+    P ==>|"WireGuard tunnel (encrypted), UDP"| W
+    W --> F
+    F --> N
+    N ==>|"Nebula tunnel (encrypted)"| H
+```
 
 A peer has weaker guarantees than a device with the agent (refer to [Security](#security)). The function is off until
 an admin turns on the gate.
