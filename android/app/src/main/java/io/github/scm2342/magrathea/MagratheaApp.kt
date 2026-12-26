@@ -50,11 +50,35 @@ class MagratheaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // Go on Android has no local time zone: without the zone of the phone, the texts of the core show UTC.
-        runCatching { Mobile.setTimeZone(java.util.TimeZone.getDefault().id) }
+        setTimeZone()
         core = Core(File(filesDir, "magrathea").path, KeystorePlatform(this) { vpn?.rebuild() })
         val (known, alwaysOn, block) = killSwitch
         if (known) core.setKillSwitch(alwaysOn, block) // release 0.35: the last read, until the VPN runs
         watchPowerSave()
+        watchTimeZone()
+    }
+
+    /** The time zone of the phone for the core; an unknown zone keeps the current one. */
+    private fun setTimeZone() {
+        try {
+            Mobile.setTimeZone(java.util.TimeZone.getDefault().id)
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Plan 68 (USE-08): a new time zone of the phone goes to the core at once, so that the times in its texts (the end
+     * of the network access) are the local time of the phone.
+     */
+    private fun watchTimeZone() {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
+                setTimeZone()
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(this, receiver,
+            android.content.IntentFilter(android.content.Intent.ACTION_TIMEZONE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     /** Release 0.53 (plan 65 §3.4): no report of the reporting grant while the battery saver is on. */

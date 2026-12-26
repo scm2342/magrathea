@@ -27,6 +27,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,11 +63,12 @@ fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
         if (r.resultCode == android.app.Activity.RESULT_OK) start() else app.starting = false
         model.refresh()
     }
-    // Release 0.34: the question before "Disconnect" when "Block connections without VPN" is on.
+    // Release 0.34: the question before "Disconnect" when "Block connections without VPN" is on, and plan 68 §4.6.
     var confirmOff by remember { mutableStateOf(false) }
     fun vpnSettings() = context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
     fun connect(on: Boolean, confirmed: Boolean = false) {
-        if (!on && !confirmed && model.running && model.block) {
+        // Plan 68 §4.6: also with connection.end_session and a short limit (the next connect needs a login).
+        if (!on && !confirmed && model.running && (model.block || model.notices.disconnect.isNotEmpty())) {
             confirmOff = true
             return
         }
@@ -90,11 +92,14 @@ fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text("Disconnect?") },
-            text = { ScrollText(Mobile.disconnectNotice(true)) },
+            text = {
+                ScrollText(listOf(Mobile.disconnectNotice(model.block), model.notices.disconnect)
+                    .filter { it.isNotEmpty() }.joinToString("\n\n"))
+            },
             confirmButton = { TextButton(onClick = { confirmOff = false; connect(false, confirmed = true) }) { Text("Disconnect") } },
             dismissButton = {
                 WrapRow(spacing = 0.dp) {
-                    TextButton(onClick = { confirmOff = false; vpnSettings() }) { Text("VPN settings") }
+                    if (model.block) TextButton(onClick = { confirmOff = false; vpnSettings() }) { Text("VPN settings") }
                     TextButton(onClick = { confirmOff = false }) { Text("Cancel") }
                 }
             },
@@ -158,12 +163,27 @@ fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
                 OutlinedButton(onClick = { open("debug") }) { Text("Open Debug mode") }
             }
         }
-        // Release 0.28: the idle limit and the confirmation limit (a login of the owner on this device).
-        n.idle.takeIf { it.isNotEmpty() }?.let { notices ->
-            WarningCard("Confirm this device") {
-                notices.lines().forEach { Text(it) }
-                OutlinedButton(onClick = { open("account") }) { Text("Log in") }
+        // Plan 68 §4.5: the network access (a confirmation limit of 24 hours or shorter: also its end before the
+        // warning) and the confirmation limit. "Log in" opens Account, also while the login session is valid (§4.8).
+        val a = n.access
+        // The notifications of the network access need the permission of Android: ask for it with a short limit.
+        LaunchedEffect(a.short) {
+            if (a.short && context.checkSelfPermission(
+                    android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                (context as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 41)
             }
+        }
+        if (a.urgent) {
+            WarningCard(if (a.short || a.state == NetworkAccess.ENDED) "Network access" else "Confirm this device") {
+                Text(a.text)
+                if (model.renewing) {
+                    Busy("Renewing the network access …")
+                } else if (a.login) {
+                    OutlinedButton(onClick = { open("account") }) { Text("Log in") }
+                }
+            }
+        } else if (a.state == NetworkAccess.INFORMATION && a.text.isNotEmpty()) {
+            StatusLine(Icons.Info, a.text)
         }
         // Release 0.34: the switches of Android, read from the running VPN (the app can not set them).
         if (running && model.switchesKnown) {

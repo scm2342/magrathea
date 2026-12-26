@@ -117,7 +117,16 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
         val idp = w.optString("idpAccount")
         val refused = idp.isNotEmpty() && w.optString("localCredentials") == "refused"
         val roles = w.optJSONArray("roles")?.length() ?: 0
-        if (session == null && idp.isNotEmpty()) {
+        // Plan 68 §4.8: "Log in" also while the login session is valid, when the network access is in the warning or
+        // ended. A full login confirms this device; the result shows below the button.
+        val access = model.notices.access
+        val again = session != null && access.login
+        if (again) {
+            WarningCard(if (access.short || access.state == NetworkAccess.ENDED) "Network access" else "Confirm this device") {
+                Text(access.text)
+            }
+        }
+        if ((session == null || again) && idp.isNotEmpty()) {
             Button(enabled = !busy, onClick = {
                 val listener = object : IdpLoginListener {
                     override fun open(url: String) {
@@ -129,12 +138,36 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
                         }
                     }
                 }
-                run { app.core.loginIdp(idp, listener) }
+                run { app.core.loginIdp(idp, listener); model.afterLogin() }
             }) { Text("Log in with $idp") }
             if (busy) {
                 OutlinedButton(onClick = { app.core.cancelIdpLogin() }) { Text("Cancel the login") }
             }
         }
+        val loginForm = @Composable {
+            passwordField("Password")
+            if (recovery) {
+                OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("Recovery code") }, singleLine = true)
+            } else {
+                CodeField(code) { code = it }
+            }
+            WrapRow {
+                Button(enabled = !busy && password.isNotEmpty() && code.isNotEmpty(), onClick = {
+                    val p = password
+                    val c = code
+                    val r = recovery
+                    run {
+                        if (r) app.core.login(p, "", c) else app.core.login(p, c, "")
+                        model.afterLogin() // plan 68 §4.6: the result of the confirmation
+                    }
+                }) { Text("Log in") }
+                OutlinedButton(onClick = { recovery = !recovery; code = "" }) {
+                    Text(if (recovery) "Use a TOTP code" else "Use a recovery code")
+                }
+            }
+        }
+        if (model.loginResult.isNotEmpty()) NoticeText(model.loginResult, color = MaterialTheme.colorScheme.primary)
+        if (model.renewing) Busy("Renewing the network access …")
         when {
             refused && session == null -> {
                 Text("This network accepts no password and TOTP of Magrathea for a user of $idp: log in with $idp.")
@@ -144,9 +177,10 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
                 Text("Logged in with $idp until $until.")
                 OutlinedButton(enabled = !busy, onClick = { run { app.core.logout() } }) { Text("Log out") }
             }
-            !w.optBoolean("hasCredentials") && roles == 0 && !setupAnyway -> {
-                Text("This device needs no login: you have no role in the network, and the device works without a " +
-                    "session. A login is only for the admin functions.")
+            !w.optBoolean("hasCredentials") && roles == 0 && !access.short && !setupAnyway -> {
+                // Plan 68 §5 (USE-03): a confirmation limit of 24 hours or shorter needs a login on this device.
+                Text("You have no role in the network. You need a login for the admin functions, and when your " +
+                    "network has a confirmation limit of 24 hours or shorter.")
                 OutlinedButton(onClick = { setupAnyway = true }) { Text("Set up a login anyway") }
             }
             !w.optBoolean("hasCredentials") -> {
@@ -192,25 +226,13 @@ fun AccountScreen(app: MagratheaApp, model: AppModel, onChange: () -> Unit = {},
             }
             session == null -> {
                 Text("Log in with your password and a TOTP code.")
-                passwordField("Password")
-                if (recovery) {
-                    OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("Recovery code") }, singleLine = true)
-                } else {
-                    CodeField(code) { code = it }
-                }
-                WrapRow {
-                    Button(enabled = !busy && password.isNotEmpty() && code.isNotEmpty(), onClick = {
-                        val p = password
-                        val c = code
-                        val r = recovery
-                        run { if (r) app.core.login(p, "", c) else app.core.login(p, c, "") }
-                    }) { Text("Log in") }
-                    OutlinedButton(onClick = { recovery = !recovery; code = "" }) {
-                        Text(if (recovery) "Use a TOTP code" else "Use a recovery code")
-                    }
-                }
+                loginForm()
             }
             else -> {
+                if (again) {
+                    Text("Log in again with your password and a TOTP code.")
+                    loginForm()
+                }
                 val until = DateFormat.getDateTimeInstance().format(Date(session.optString("expiresMs").toLongOrNull() ?: 0))
                 Text("Logged in until $until.")
                 OutlinedButton(enabled = !busy, onClick = { run { app.core.logout() } }) { Text("Log out") }

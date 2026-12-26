@@ -156,8 +156,11 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
     the IdP sends it back to the app.
   - With `oidc.local_credentials refused`, the network accepts no password and TOTP of Magrathea for the users of an
     IdP, and the screen offers only the login with the IdP.
-  - A user without a role sees "This device needs no login" first: the device works without a session. "Set up a login
-    anyway" shows the setup.
+  - A user without a role sees first that a login is necessary only for the admin functions and when the network has a
+    confirmation limit of 24 hours or shorter. "Set up a login anyway" shows the setup. With such a limit, the screen
+    shows the setup at once.
+  - When the network access of the phone ends soon or ended, Account shows the login (also while the login is still
+    valid) and, after the login, its result (for example "Network access until 17:30.").
 - **Admin** (the tab "Admin"):
   - "Devices" lists the devices that wait: approve (or promote an auto-restricted device) or reject a device, with its
     verification code.
@@ -217,7 +220,10 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
   example to leave a relay when a direct path is possible;
   [Daily use](daily-use.md#reconnect-a-tunnel-magrathea-tunnel-close)). Disconnect and Connect close all tunnels.
 - The card "Confirm this device" on Home asks you to log in ("Log in" opens Account) after a long time without use
-  or at the latest every 180 days ([Daily use](daily-use.md#the-status-of-your-device)).
+  or at the latest every 180 days ([Daily use](daily-use.md#the-status-of-your-device)). With a confirmation limit of
+  24 hours or shorter, Home shows the end of the network access in the local time of the phone; the card "Network
+  access" and a notification show at the start of the last quarter of the limit and at the end. With the client
+  setting `connection.end_session`, the question before "Disconnect" says that the next connect needs a login.
 
 ## Tested
 
