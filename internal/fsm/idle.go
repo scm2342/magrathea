@@ -98,11 +98,12 @@ func (c *changeSet) setNetworkIdle(ctx context.Context, o *raftv1.SetNetworkIdle
 		}
 	}
 	if !session { // plan 68 §4.1: after the gate, the confirmation limit of user devices can be shorter
-		if err := confirmNotShorter("SetNetworkIdle: the user devices", o.GetIdleUserMs(), o.GetConfirmUserMs()); err != nil {
+		if err := confirmNotShorter("SetNetworkIdle: the user devices", o.GetIdleUserMs(), o.GetConfirmUserMs(), session); err != nil {
 			return err
 		}
 	}
-	if err := confirmNotShorter("SetNetworkIdle: the service devices", o.GetIdleServiceMs(), o.GetConfirmServiceMs()); err != nil {
+	if err := confirmNotShorter("SetNetworkIdle: the service devices", o.GetIdleServiceMs(), o.GetConfirmServiceMs(),
+		session); err != nil {
 		return err
 	}
 	var old [4]int64
@@ -122,10 +123,15 @@ func (c *changeSet) setNetworkIdle(ctx context.Context, o *raftv1.SetNetworkIdle
 		o.GetConfirmServiceMs(), c.net.id)
 }
 
-// confirmNotShorter: in one layer, a confirmation limit is not shorter than the idle limit.
-func confirmNotShorter(what string, idle, confirm int64) error {
+// confirmNotShorter: in one layer, a confirmation limit is not shorter than the idle limit. The text goes into the
+// replicated table command_rejections: before the gate check/session-limit it has the format of 0.54 (S-553).
+func confirmNotShorter(what string, idle, confirm int64, session bool) error {
 	if idle > 0 && confirm > 0 && confirm < idle {
-		return reject("%s: the confirmation limit %s is shorter than the idle limit %s", what, days(confirm), days(idle))
+		text := days
+		if !session {
+			text = func(ms int64) string { return statemodel.Days(time.Duration(ms) * time.Millisecond) }
+		}
+		return reject("%s: the confirmation limit %s is shorter than the idle limit %s", what, text(confirm), text(idle))
 	}
 	return nil
 }
@@ -183,7 +189,7 @@ func (c *changeSet) setIdleLimit(ctx context.Context, o *raftv1.SetIdleLimit) er
 		}
 	}
 	if !session || !userLayer {
-		if err := confirmNotShorter("SetIdleLimit", o.GetIdleMs(), o.GetConfirmMs()); err != nil {
+		if err := confirmNotShorter("SetIdleLimit", o.GetIdleMs(), o.GetConfirmMs(), session); err != nil {
 			return err
 		}
 	}

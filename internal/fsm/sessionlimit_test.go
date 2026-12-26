@@ -524,3 +524,23 @@ func TestSessionLimitReviewRoles(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionLimitGateTexts (S-553, SR-2026-12-26): before the gate check/session-limit, the rejection texts of
+// SetIdleLimit and SetNetworkIdle are the texts of 0.54 (the table command_rejections is replicated).
+func TestSessionLimitGateTexts(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	n.exec(`DELETE FROM enabled_features WHERE feature = ?`, featureSessionLimit)
+	n.oldNode(featureSessionLimit)
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, 240*hour, 200*hour)), nil)),
+		"SetIdleLimit: the confirmation limit 200h0m0s is shorter than the idle limit 10 days")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 240 * hour, ConfirmUserMs: 200 * hour,
+		IdleServiceMs: 30 * day, ConfirmServiceMs: 30 * day}), nil)),
+		"SetNetworkIdle: the user devices: the confirmation limit 200h0m0s is shorter than the idle limit 10 days")
+	// After the gate, the texts of the review ("200 hours").
+	m := sessionNet(t)
+	prf := m.profile("srv")
+	mustApply(t, m.apply(m.changeSet(m.owner, ops(prf), nil)))
+	wantReject(t, m.apply(m.changeSet(m.owner, ops(limit(prf.Id, 240*hour, 200*hour)), nil)),
+		"the confirmation limit 200 hours is shorter than the idle limit 10 days")
+}
