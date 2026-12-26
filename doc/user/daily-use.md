@@ -99,8 +99,11 @@ for example "log in each work day"). The time from your login to this end is the
 
 With a longer confirmation limit (for example 180 days), the same rules apply, but the device warns in the last
 quarter of the limit, at most 14 days before the date (with 180 days: 14 days; with 7 days: 42 hours). The text gives
-the date ("Confirmation due on 2027-01-10. Log in on this device before this
-date.").
+the date ("Confirmation due on 2027-01-10. Log in on this device before this date.").
+
+Tested with the CLI in the VM test `auto-restricted`, and with NetworkManager in the VM test `nm-plugin`. Not tested:
+the TUI, the web GUI and the tray (only unit tests), the Android app, and the devices on macOS, Windows, OpenBSD and
+FreeBSD.
 
 ### Reconnect a tunnel (`magrathea tunnel close`)
 

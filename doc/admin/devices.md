@@ -446,7 +446,9 @@ magrathea admin device confirm-idle web1                         # an idle servi
 - Tested: the unit tests (the state machine, the node, the agent) and the VM test `auto-restricted` (the start, the
   confirmation by a login, a profile limit, `confirm-idle`, a group with a confirmation limit of 1 hour, the end of
   the certificate at the due time, `connection.end_session`). Only the unit tests test the refusal after the idle
-  time and after the end of a network access (a VM test can not wait 7 days or 1 hour).
+  time and after the end of a network access (a VM test can not wait 7 days or 1 hour). Not tested with a short limit:
+  the texts and the login in the TUI, the web GUI and the tray (only unit tests), the Android app (only the unit tests
+  of its Go core), and the devices on macOS, Windows, OpenBSD and FreeBSD.
 
 ### A short limit: a login each work day
 

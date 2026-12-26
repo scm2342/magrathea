@@ -246,3 +246,7 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
 - Not tested on a phone yet: the login at an IdP, an access request and the domain in the app; the scan of a QR code,
   the renewal, the account, the settings, the debug mode, the admin screen and the tabs; in the web GUI, the login and
   the changes, the file picker of a download and of a file field, and the stop in the background.
+- Not tested at all (no phone, no emulator test, no unit test of the app): the network access with a confirmation
+  limit of 24 hours or shorter, that is the card "Network access" on Home, its two notifications, the login on
+  Account with a valid session and its result, the time in the local time of the phone, and the question before
+  "Disconnect" with `connection.end_session`. The Go core of these functions has unit tests.
