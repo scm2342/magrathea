@@ -760,10 +760,19 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 	}
 	a.s.metrics.logins.WithLabelValues("ok").Inc()
 	a.s.log.Info("login", "user", userID, "device", d.id, "session", sid, "idp", idp.name)
-	a.s.confirmLogin(ctx, userID, d.id) // release 0.28 (plan 35)
+	// Release 0.28 (plan 35); plan 68 §4.3: the network access starts at auth_time (question 599).
+	confirmation := a.s.confirmLogin(ctx, userID, d.id, authTimeMs(claims))
 	a.s.audit(ctx, userID, auditLogin, sid, map[string]any{"device": d.id, "os_user": d.osUser, "source": req.Peer().Addr,
 		"factors": factor})
-	return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed}), nil
+	return connect.NewResponse(&apiv1.CompleteOidcLoginResponse{Session: signed, Confirmation: confirmation}), nil
+}
+
+// authTimeMs is the claim auth_time of an ID token in milliseconds (0: none).
+func authTimeMs(claims map[string]any) int64 {
+	if at, ok := claims["auth_time"].(float64); ok && at > 0 {
+		return int64(at) * 1000
+	}
+	return 0
 }
 
 func truncate(s string, n int) string {

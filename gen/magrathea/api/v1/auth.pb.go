@@ -263,7 +263,8 @@ func (x *CompleteOidcLoginRequest) GetError() string {
 type CompleteOidcLoginResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Session       *v1.Signed             `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	Pending       bool                   `protobuf:"varint,2,opt,name=pending,proto3" json:"pending,omitempty"` // device: the user did not confirm yet; call again after interval_ms
+	Pending       bool                   `protobuf:"varint,2,opt,name=pending,proto3" json:"pending,omitempty"`          // device: the user did not confirm yet; call again after interval_ms
+	Confirmation  *DeviceConfirmation    `protobuf:"bytes,3,opt,name=confirmation,proto3" json:"confirmation,omitempty"` // the confirmation of the device by this login (plan 68 §4.3; not for a step-up)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -312,6 +313,83 @@ func (x *CompleteOidcLoginResponse) GetPending() bool {
 	return false
 }
 
+func (x *CompleteOidcLoginResponse) GetConfirmation() *DeviceConfirmation {
+	if x != nil {
+		return x.Confirmation
+	}
+	return nil
+}
+
+// DeviceConfirmation is the result of the confirmation of the device by a login of its owner on it (plan 68 §4.3).
+// Not set when the device has no confirmation limit or the limits did not start.
+type DeviceConfirmation struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Result         string                 `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`                                          // confirmed, not-necessary (the network access started less than the confirmation interval ago) or failed
+	Reason         string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`                                          // failed: no-quorum, auth-time (the IdP did not ask for the login again), not-owner or refused
+	ConfirmDueMs   int64                  `protobuf:"varint,3,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`       // the due time of the confirmation after the login (the end of the network access)
+	ConfirmLimitMs int64                  `protobuf:"varint,4,opt,name=confirm_limit_ms,json=confirmLimitMs,proto3" json:"confirm_limit_ms,omitempty"` // the confirmation limit of the device
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DeviceConfirmation) Reset() {
+	*x = DeviceConfirmation{}
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceConfirmation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceConfirmation) ProtoMessage() {}
+
+func (x *DeviceConfirmation) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceConfirmation.ProtoReflect.Descriptor instead.
+func (*DeviceConfirmation) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DeviceConfirmation) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *DeviceConfirmation) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *DeviceConfirmation) GetConfirmDueMs() int64 {
+	if x != nil {
+		return x.ConfirmDueMs
+	}
+	return 0
+}
+
+func (x *DeviceConfirmation) GetConfirmLimitMs() int64 {
+	if x != nil {
+		return x.ConfirmLimitMs
+	}
+	return 0
+}
+
 type BeginWebAuthnRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`     // register, login or step-up
@@ -323,7 +401,7 @@ type BeginWebAuthnRequest struct {
 
 func (x *BeginWebAuthnRequest) Reset() {
 	*x = BeginWebAuthnRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[4]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -335,7 +413,7 @@ func (x *BeginWebAuthnRequest) String() string {
 func (*BeginWebAuthnRequest) ProtoMessage() {}
 
 func (x *BeginWebAuthnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[4]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -348,7 +426,7 @@ func (x *BeginWebAuthnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginWebAuthnRequest.ProtoReflect.Descriptor instead.
 func (*BeginWebAuthnRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{4}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *BeginWebAuthnRequest) GetKind() string {
@@ -382,7 +460,7 @@ type BeginWebAuthnResponse struct {
 
 func (x *BeginWebAuthnResponse) Reset() {
 	*x = BeginWebAuthnResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[5]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -394,7 +472,7 @@ func (x *BeginWebAuthnResponse) String() string {
 func (*BeginWebAuthnResponse) ProtoMessage() {}
 
 func (x *BeginWebAuthnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[5]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -407,7 +485,7 @@ func (x *BeginWebAuthnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginWebAuthnResponse.ProtoReflect.Descriptor instead.
 func (*BeginWebAuthnResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{5}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *BeginWebAuthnResponse) GetOptions() []byte {
@@ -435,7 +513,7 @@ type WebAuthnResult struct {
 
 func (x *WebAuthnResult) Reset() {
 	*x = WebAuthnResult{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[6]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -447,7 +525,7 @@ func (x *WebAuthnResult) String() string {
 func (*WebAuthnResult) ProtoMessage() {}
 
 func (x *WebAuthnResult) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[6]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -460,7 +538,7 @@ func (x *WebAuthnResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebAuthnResult.ProtoReflect.Descriptor instead.
 func (*WebAuthnResult) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{6}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *WebAuthnResult) GetChallenge() *v1.Signed {
@@ -485,7 +563,7 @@ type ListOwnCredentialsRequest struct {
 
 func (x *ListOwnCredentialsRequest) Reset() {
 	*x = ListOwnCredentialsRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[7]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -497,7 +575,7 @@ func (x *ListOwnCredentialsRequest) String() string {
 func (*ListOwnCredentialsRequest) ProtoMessage() {}
 
 func (x *ListOwnCredentialsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[7]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -510,7 +588,7 @@ func (x *ListOwnCredentialsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOwnCredentialsRequest.ProtoReflect.Descriptor instead.
 func (*ListOwnCredentialsRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{7}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{8}
 }
 
 type ListOwnCredentialsResponse struct {
@@ -522,7 +600,7 @@ type ListOwnCredentialsResponse struct {
 
 func (x *ListOwnCredentialsResponse) Reset() {
 	*x = ListOwnCredentialsResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[8]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +612,7 @@ func (x *ListOwnCredentialsResponse) String() string {
 func (*ListOwnCredentialsResponse) ProtoMessage() {}
 
 func (x *ListOwnCredentialsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[8]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +625,7 @@ func (x *ListOwnCredentialsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOwnCredentialsResponse.ProtoReflect.Descriptor instead.
 func (*ListOwnCredentialsResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{8}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListOwnCredentialsResponse) GetCredentials() []*OwnCredential {
@@ -569,7 +647,7 @@ type OwnCredential struct {
 
 func (x *OwnCredential) Reset() {
 	*x = OwnCredential{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -581,7 +659,7 @@ func (x *OwnCredential) String() string {
 func (*OwnCredential) ProtoMessage() {}
 
 func (x *OwnCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -594,7 +672,7 @@ func (x *OwnCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OwnCredential.ProtoReflect.Descriptor instead.
 func (*OwnCredential) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{9}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *OwnCredential) GetId() string {
@@ -633,7 +711,7 @@ type GetCredentialKeyRequest struct {
 
 func (x *GetCredentialKeyRequest) Reset() {
 	*x = GetCredentialKeyRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -645,7 +723,7 @@ func (x *GetCredentialKeyRequest) String() string {
 func (*GetCredentialKeyRequest) ProtoMessage() {}
 
 func (x *GetCredentialKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -658,7 +736,7 @@ func (x *GetCredentialKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCredentialKeyRequest.ProtoReflect.Descriptor instead.
 func (*GetCredentialKeyRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{10}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{11}
 }
 
 type GetCredentialKeyResponse struct {
@@ -673,7 +751,7 @@ type GetCredentialKeyResponse struct {
 
 func (x *GetCredentialKeyResponse) Reset() {
 	*x = GetCredentialKeyResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[11]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -685,7 +763,7 @@ func (x *GetCredentialKeyResponse) String() string {
 func (*GetCredentialKeyResponse) ProtoMessage() {}
 
 func (x *GetCredentialKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[11]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -698,7 +776,7 @@ func (x *GetCredentialKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCredentialKeyResponse.ProtoReflect.Descriptor instead.
 func (*GetCredentialKeyResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{11}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetCredentialKeyResponse) GetPublicKey() []byte {
@@ -723,7 +801,7 @@ type GetAttachmentStatementRequest struct {
 
 func (x *GetAttachmentStatementRequest) Reset() {
 	*x = GetAttachmentStatementRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[12]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -735,7 +813,7 @@ func (x *GetAttachmentStatementRequest) String() string {
 func (*GetAttachmentStatementRequest) ProtoMessage() {}
 
 func (x *GetAttachmentStatementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[12]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -748,7 +826,7 @@ func (x *GetAttachmentStatementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAttachmentStatementRequest.ProtoReflect.Descriptor instead.
 func (*GetAttachmentStatementRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{12}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{13}
 }
 
 type GetAttachmentStatementResponse struct {
@@ -762,7 +840,7 @@ type GetAttachmentStatementResponse struct {
 
 func (x *GetAttachmentStatementResponse) Reset() {
 	*x = GetAttachmentStatementResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[13]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -774,7 +852,7 @@ func (x *GetAttachmentStatementResponse) String() string {
 func (*GetAttachmentStatementResponse) ProtoMessage() {}
 
 func (x *GetAttachmentStatementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[13]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -787,7 +865,7 @@ func (x *GetAttachmentStatementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAttachmentStatementResponse.ProtoReflect.Descriptor instead.
 func (*GetAttachmentStatementResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{13}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetAttachmentStatementResponse) GetStatement() *v1.Signed {
@@ -817,7 +895,7 @@ type LoginRequest struct {
 
 func (x *LoginRequest) Reset() {
 	*x = LoginRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[14]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -829,7 +907,7 @@ func (x *LoginRequest) String() string {
 func (*LoginRequest) ProtoMessage() {}
 
 func (x *LoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[14]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -842,7 +920,7 @@ func (x *LoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginRequest.ProtoReflect.Descriptor instead.
 func (*LoginRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{14}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *LoginRequest) GetLogin() string {
@@ -883,13 +961,14 @@ func (x *LoginRequest) GetWebauthn() *WebAuthnResult {
 type LoginResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Session       *v1.Signed             `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	Confirmation  *DeviceConfirmation    `protobuf:"bytes,2,opt,name=confirmation,proto3" json:"confirmation,omitempty"` // the confirmation of the device by this login (plan 68 §4.3)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LoginResponse) Reset() {
 	*x = LoginResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[15]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -901,7 +980,7 @@ func (x *LoginResponse) String() string {
 func (*LoginResponse) ProtoMessage() {}
 
 func (x *LoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[15]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -914,12 +993,19 @@ func (x *LoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginResponse.ProtoReflect.Descriptor instead.
 func (*LoginResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{15}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *LoginResponse) GetSession() *v1.Signed {
 	if x != nil {
 		return x.Session
+	}
+	return nil
+}
+
+func (x *LoginResponse) GetConfirmation() *DeviceConfirmation {
+	if x != nil {
+		return x.Confirmation
 	}
 	return nil
 }
@@ -937,7 +1023,7 @@ type StepUpRequest struct {
 
 func (x *StepUpRequest) Reset() {
 	*x = StepUpRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[16]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -949,7 +1035,7 @@ func (x *StepUpRequest) String() string {
 func (*StepUpRequest) ProtoMessage() {}
 
 func (x *StepUpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[16]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -962,7 +1048,7 @@ func (x *StepUpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepUpRequest.ProtoReflect.Descriptor instead.
 func (*StepUpRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{16}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *StepUpRequest) GetPassword() string {
@@ -1002,7 +1088,7 @@ type StepUpResponse struct {
 
 func (x *StepUpResponse) Reset() {
 	*x = StepUpResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[17]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1014,7 +1100,7 @@ func (x *StepUpResponse) String() string {
 func (*StepUpResponse) ProtoMessage() {}
 
 func (x *StepUpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[17]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1027,7 +1113,7 @@ func (x *StepUpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepUpResponse.ProtoReflect.Descriptor instead.
 func (*StepUpResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{17}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *StepUpResponse) GetSession() *v1.Signed {
@@ -1046,7 +1132,7 @@ type LogoutRequest struct {
 
 func (x *LogoutRequest) Reset() {
 	*x = LogoutRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[18]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1058,7 +1144,7 @@ func (x *LogoutRequest) String() string {
 func (*LogoutRequest) ProtoMessage() {}
 
 func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[18]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1071,7 +1157,7 @@ func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
 func (*LogoutRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{18}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *LogoutRequest) GetRevocation() *v1.Signed {
@@ -1089,7 +1175,7 @@ type LogoutResponse struct {
 
 func (x *LogoutResponse) Reset() {
 	*x = LogoutResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[19]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1101,7 +1187,7 @@ func (x *LogoutResponse) String() string {
 func (*LogoutResponse) ProtoMessage() {}
 
 func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[19]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1114,7 +1200,7 @@ func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
 func (*LogoutResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{19}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{20}
 }
 
 type SetOwnCredentialRequest struct {
@@ -1130,7 +1216,7 @@ type SetOwnCredentialRequest struct {
 
 func (x *SetOwnCredentialRequest) Reset() {
 	*x = SetOwnCredentialRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[20]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1142,7 +1228,7 @@ func (x *SetOwnCredentialRequest) String() string {
 func (*SetOwnCredentialRequest) ProtoMessage() {}
 
 func (x *SetOwnCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[20]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1155,7 +1241,7 @@ func (x *SetOwnCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOwnCredentialRequest.ProtoReflect.Descriptor instead.
 func (*SetOwnCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{20}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SetOwnCredentialRequest) GetChange() *v1.Signed {
@@ -1187,7 +1273,7 @@ type SetOwnCredentialResponse struct {
 
 func (x *SetOwnCredentialResponse) Reset() {
 	*x = SetOwnCredentialResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[21]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1199,7 +1285,7 @@ func (x *SetOwnCredentialResponse) String() string {
 func (*SetOwnCredentialResponse) ProtoMessage() {}
 
 func (x *SetOwnCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[21]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1212,7 +1298,7 @@ func (x *SetOwnCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOwnCredentialResponse.ProtoReflect.Descriptor instead.
 func (*SetOwnCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{21}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{22}
 }
 
 type WhoAmIRequest struct {
@@ -1223,7 +1309,7 @@ type WhoAmIRequest struct {
 
 func (x *WhoAmIRequest) Reset() {
 	*x = WhoAmIRequest{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[22]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1235,7 +1321,7 @@ func (x *WhoAmIRequest) String() string {
 func (*WhoAmIRequest) ProtoMessage() {}
 
 func (x *WhoAmIRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[22]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1248,7 +1334,7 @@ func (x *WhoAmIRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoAmIRequest.ProtoReflect.Descriptor instead.
 func (*WhoAmIRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{22}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{23}
 }
 
 type WhoAmIResponse struct {
@@ -1295,7 +1381,7 @@ type WhoAmIResponse struct {
 
 func (x *WhoAmIResponse) Reset() {
 	*x = WhoAmIResponse{}
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[23]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1307,7 +1393,7 @@ func (x *WhoAmIResponse) String() string {
 func (*WhoAmIResponse) ProtoMessage() {}
 
 func (x *WhoAmIResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_auth_proto_msgTypes[23]
+	mi := &file_magrathea_api_v1_auth_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1320,7 +1406,7 @@ func (x *WhoAmIResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoAmIResponse.ProtoReflect.Descriptor instead.
 func (*WhoAmIResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{23}
+	return file_magrathea_api_v1_auth_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *WhoAmIResponse) GetUserId() string {
@@ -1502,10 +1588,16 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\tchallenge\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchallenge\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x12\n" +
 	"\x04code\x18\x03 \x01(\tR\x04code\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"j\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\xb4\x01\n" +
 	"\x19CompleteOidcLoginResponse\x123\n" +
 	"\asession\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\x12\x18\n" +
-	"\apending\x18\x02 \x01(\bR\apending\"X\n" +
+	"\apending\x18\x02 \x01(\bR\apending\x12H\n" +
+	"\fconfirmation\x18\x03 \x01(\v2$.magrathea.api.v1.DeviceConfirmationR\fconfirmation\"\x94\x01\n" +
+	"\x12DeviceConfirmation\x12\x16\n" +
+	"\x06result\x18\x01 \x01(\tR\x06result\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12$\n" +
+	"\x0econfirm_due_ms\x18\x03 \x01(\x03R\fconfirmDueMs\x12(\n" +
+	"\x10confirm_limit_ms\x18\x04 \x01(\x03R\x0econfirmLimitMs\"X\n" +
 	"\x14BeginWebAuthnRequest\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x16\n" +
@@ -1539,9 +1631,10 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x1b\n" +
 	"\ttotp_code\x18\x03 \x01(\tR\btotpCode\x12#\n" +
 	"\rrecovery_code\x18\x04 \x01(\tR\frecoveryCode\x12<\n" +
-	"\bwebauthn\x18\x05 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\bwebauthn\"D\n" +
+	"\bwebauthn\x18\x05 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\bwebauthn\"\x8e\x01\n" +
 	"\rLoginResponse\x123\n" +
-	"\asession\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\"\xae\x01\n" +
+	"\asession\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\x12H\n" +
+	"\fconfirmation\x18\x02 \x01(\v2$.magrathea.api.v1.DeviceConfirmationR\fconfirmation\"\xae\x01\n" +
 	"\rStepUpRequest\x12\x1a\n" +
 	"\bpassword\x18\x01 \x01(\tR\bpassword\x12\x1b\n" +
 	"\ttotp_code\x18\x02 \x01(\tR\btotpCode\x12<\n" +
@@ -1610,79 +1703,82 @@ func file_magrathea_api_v1_auth_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_auth_proto_rawDescData
 }
 
-var file_magrathea_api_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_magrathea_api_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_magrathea_api_v1_auth_proto_goTypes = []any{
 	(*BeginOidcLoginRequest)(nil),          // 0: magrathea.api.v1.BeginOidcLoginRequest
 	(*BeginOidcLoginResponse)(nil),         // 1: magrathea.api.v1.BeginOidcLoginResponse
 	(*CompleteOidcLoginRequest)(nil),       // 2: magrathea.api.v1.CompleteOidcLoginRequest
 	(*CompleteOidcLoginResponse)(nil),      // 3: magrathea.api.v1.CompleteOidcLoginResponse
-	(*BeginWebAuthnRequest)(nil),           // 4: magrathea.api.v1.BeginWebAuthnRequest
-	(*BeginWebAuthnResponse)(nil),          // 5: magrathea.api.v1.BeginWebAuthnResponse
-	(*WebAuthnResult)(nil),                 // 6: magrathea.api.v1.WebAuthnResult
-	(*ListOwnCredentialsRequest)(nil),      // 7: magrathea.api.v1.ListOwnCredentialsRequest
-	(*ListOwnCredentialsResponse)(nil),     // 8: magrathea.api.v1.ListOwnCredentialsResponse
-	(*OwnCredential)(nil),                  // 9: magrathea.api.v1.OwnCredential
-	(*GetCredentialKeyRequest)(nil),        // 10: magrathea.api.v1.GetCredentialKeyRequest
-	(*GetCredentialKeyResponse)(nil),       // 11: magrathea.api.v1.GetCredentialKeyResponse
-	(*GetAttachmentStatementRequest)(nil),  // 12: magrathea.api.v1.GetAttachmentStatementRequest
-	(*GetAttachmentStatementResponse)(nil), // 13: magrathea.api.v1.GetAttachmentStatementResponse
-	(*LoginRequest)(nil),                   // 14: magrathea.api.v1.LoginRequest
-	(*LoginResponse)(nil),                  // 15: magrathea.api.v1.LoginResponse
-	(*StepUpRequest)(nil),                  // 16: magrathea.api.v1.StepUpRequest
-	(*StepUpResponse)(nil),                 // 17: magrathea.api.v1.StepUpResponse
-	(*LogoutRequest)(nil),                  // 18: magrathea.api.v1.LogoutRequest
-	(*LogoutResponse)(nil),                 // 19: magrathea.api.v1.LogoutResponse
-	(*SetOwnCredentialRequest)(nil),        // 20: magrathea.api.v1.SetOwnCredentialRequest
-	(*SetOwnCredentialResponse)(nil),       // 21: magrathea.api.v1.SetOwnCredentialResponse
-	(*WhoAmIRequest)(nil),                  // 22: magrathea.api.v1.WhoAmIRequest
-	(*WhoAmIResponse)(nil),                 // 23: magrathea.api.v1.WhoAmIResponse
-	(*v1.Signed)(nil),                      // 24: magrathea.sign.v1.Signed
-	(*v1.Session)(nil),                     // 25: magrathea.sign.v1.Session
+	(*DeviceConfirmation)(nil),             // 4: magrathea.api.v1.DeviceConfirmation
+	(*BeginWebAuthnRequest)(nil),           // 5: magrathea.api.v1.BeginWebAuthnRequest
+	(*BeginWebAuthnResponse)(nil),          // 6: magrathea.api.v1.BeginWebAuthnResponse
+	(*WebAuthnResult)(nil),                 // 7: magrathea.api.v1.WebAuthnResult
+	(*ListOwnCredentialsRequest)(nil),      // 8: magrathea.api.v1.ListOwnCredentialsRequest
+	(*ListOwnCredentialsResponse)(nil),     // 9: magrathea.api.v1.ListOwnCredentialsResponse
+	(*OwnCredential)(nil),                  // 10: magrathea.api.v1.OwnCredential
+	(*GetCredentialKeyRequest)(nil),        // 11: magrathea.api.v1.GetCredentialKeyRequest
+	(*GetCredentialKeyResponse)(nil),       // 12: magrathea.api.v1.GetCredentialKeyResponse
+	(*GetAttachmentStatementRequest)(nil),  // 13: magrathea.api.v1.GetAttachmentStatementRequest
+	(*GetAttachmentStatementResponse)(nil), // 14: magrathea.api.v1.GetAttachmentStatementResponse
+	(*LoginRequest)(nil),                   // 15: magrathea.api.v1.LoginRequest
+	(*LoginResponse)(nil),                  // 16: magrathea.api.v1.LoginResponse
+	(*StepUpRequest)(nil),                  // 17: magrathea.api.v1.StepUpRequest
+	(*StepUpResponse)(nil),                 // 18: magrathea.api.v1.StepUpResponse
+	(*LogoutRequest)(nil),                  // 19: magrathea.api.v1.LogoutRequest
+	(*LogoutResponse)(nil),                 // 20: magrathea.api.v1.LogoutResponse
+	(*SetOwnCredentialRequest)(nil),        // 21: magrathea.api.v1.SetOwnCredentialRequest
+	(*SetOwnCredentialResponse)(nil),       // 22: magrathea.api.v1.SetOwnCredentialResponse
+	(*WhoAmIRequest)(nil),                  // 23: magrathea.api.v1.WhoAmIRequest
+	(*WhoAmIResponse)(nil),                 // 24: magrathea.api.v1.WhoAmIResponse
+	(*v1.Signed)(nil),                      // 25: magrathea.sign.v1.Signed
+	(*v1.Session)(nil),                     // 26: magrathea.sign.v1.Session
 }
 var file_magrathea_api_v1_auth_proto_depIdxs = []int32{
-	24, // 0: magrathea.api.v1.BeginOidcLoginResponse.challenge:type_name -> magrathea.sign.v1.Signed
-	24, // 1: magrathea.api.v1.CompleteOidcLoginRequest.challenge:type_name -> magrathea.sign.v1.Signed
-	24, // 2: magrathea.api.v1.CompleteOidcLoginResponse.session:type_name -> magrathea.sign.v1.Signed
-	24, // 3: magrathea.api.v1.BeginWebAuthnResponse.challenge:type_name -> magrathea.sign.v1.Signed
-	24, // 4: magrathea.api.v1.WebAuthnResult.challenge:type_name -> magrathea.sign.v1.Signed
-	9,  // 5: magrathea.api.v1.ListOwnCredentialsResponse.credentials:type_name -> magrathea.api.v1.OwnCredential
-	24, // 6: magrathea.api.v1.GetCredentialKeyResponse.statement:type_name -> magrathea.sign.v1.Signed
-	24, // 7: magrathea.api.v1.GetAttachmentStatementResponse.statement:type_name -> magrathea.sign.v1.Signed
-	6,  // 8: magrathea.api.v1.LoginRequest.webauthn:type_name -> magrathea.api.v1.WebAuthnResult
-	24, // 9: magrathea.api.v1.LoginResponse.session:type_name -> magrathea.sign.v1.Signed
-	6,  // 10: magrathea.api.v1.StepUpRequest.webauthn:type_name -> magrathea.api.v1.WebAuthnResult
-	24, // 11: magrathea.api.v1.StepUpResponse.session:type_name -> magrathea.sign.v1.Signed
-	24, // 12: magrathea.api.v1.LogoutRequest.revocation:type_name -> magrathea.sign.v1.Signed
-	24, // 13: magrathea.api.v1.SetOwnCredentialRequest.change:type_name -> magrathea.sign.v1.Signed
-	6,  // 14: magrathea.api.v1.SetOwnCredentialRequest.webauthn_registration:type_name -> magrathea.api.v1.WebAuthnResult
-	25, // 15: magrathea.api.v1.WhoAmIResponse.session:type_name -> magrathea.sign.v1.Session
-	10, // 16: magrathea.api.v1.AuthService.GetCredentialKey:input_type -> magrathea.api.v1.GetCredentialKeyRequest
-	12, // 17: magrathea.api.v1.AuthService.GetAttachmentStatement:input_type -> magrathea.api.v1.GetAttachmentStatementRequest
-	14, // 18: magrathea.api.v1.AuthService.Login:input_type -> magrathea.api.v1.LoginRequest
-	16, // 19: magrathea.api.v1.AuthService.StepUp:input_type -> magrathea.api.v1.StepUpRequest
-	18, // 20: magrathea.api.v1.AuthService.Logout:input_type -> magrathea.api.v1.LogoutRequest
-	20, // 21: magrathea.api.v1.AuthService.SetOwnCredential:input_type -> magrathea.api.v1.SetOwnCredentialRequest
-	22, // 22: magrathea.api.v1.AuthService.WhoAmI:input_type -> magrathea.api.v1.WhoAmIRequest
-	4,  // 23: magrathea.api.v1.AuthService.BeginWebAuthn:input_type -> magrathea.api.v1.BeginWebAuthnRequest
-	7,  // 24: magrathea.api.v1.AuthService.ListOwnCredentials:input_type -> magrathea.api.v1.ListOwnCredentialsRequest
-	0,  // 25: magrathea.api.v1.AuthService.BeginOidcLogin:input_type -> magrathea.api.v1.BeginOidcLoginRequest
-	2,  // 26: magrathea.api.v1.AuthService.CompleteOidcLogin:input_type -> magrathea.api.v1.CompleteOidcLoginRequest
-	11, // 27: magrathea.api.v1.AuthService.GetCredentialKey:output_type -> magrathea.api.v1.GetCredentialKeyResponse
-	13, // 28: magrathea.api.v1.AuthService.GetAttachmentStatement:output_type -> magrathea.api.v1.GetAttachmentStatementResponse
-	15, // 29: magrathea.api.v1.AuthService.Login:output_type -> magrathea.api.v1.LoginResponse
-	17, // 30: magrathea.api.v1.AuthService.StepUp:output_type -> magrathea.api.v1.StepUpResponse
-	19, // 31: magrathea.api.v1.AuthService.Logout:output_type -> magrathea.api.v1.LogoutResponse
-	21, // 32: magrathea.api.v1.AuthService.SetOwnCredential:output_type -> magrathea.api.v1.SetOwnCredentialResponse
-	23, // 33: magrathea.api.v1.AuthService.WhoAmI:output_type -> magrathea.api.v1.WhoAmIResponse
-	5,  // 34: magrathea.api.v1.AuthService.BeginWebAuthn:output_type -> magrathea.api.v1.BeginWebAuthnResponse
-	8,  // 35: magrathea.api.v1.AuthService.ListOwnCredentials:output_type -> magrathea.api.v1.ListOwnCredentialsResponse
-	1,  // 36: magrathea.api.v1.AuthService.BeginOidcLogin:output_type -> magrathea.api.v1.BeginOidcLoginResponse
-	3,  // 37: magrathea.api.v1.AuthService.CompleteOidcLogin:output_type -> magrathea.api.v1.CompleteOidcLoginResponse
-	27, // [27:38] is the sub-list for method output_type
-	16, // [16:27] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	25, // 0: magrathea.api.v1.BeginOidcLoginResponse.challenge:type_name -> magrathea.sign.v1.Signed
+	25, // 1: magrathea.api.v1.CompleteOidcLoginRequest.challenge:type_name -> magrathea.sign.v1.Signed
+	25, // 2: magrathea.api.v1.CompleteOidcLoginResponse.session:type_name -> magrathea.sign.v1.Signed
+	4,  // 3: magrathea.api.v1.CompleteOidcLoginResponse.confirmation:type_name -> magrathea.api.v1.DeviceConfirmation
+	25, // 4: magrathea.api.v1.BeginWebAuthnResponse.challenge:type_name -> magrathea.sign.v1.Signed
+	25, // 5: magrathea.api.v1.WebAuthnResult.challenge:type_name -> magrathea.sign.v1.Signed
+	10, // 6: magrathea.api.v1.ListOwnCredentialsResponse.credentials:type_name -> magrathea.api.v1.OwnCredential
+	25, // 7: magrathea.api.v1.GetCredentialKeyResponse.statement:type_name -> magrathea.sign.v1.Signed
+	25, // 8: magrathea.api.v1.GetAttachmentStatementResponse.statement:type_name -> magrathea.sign.v1.Signed
+	7,  // 9: magrathea.api.v1.LoginRequest.webauthn:type_name -> magrathea.api.v1.WebAuthnResult
+	25, // 10: magrathea.api.v1.LoginResponse.session:type_name -> magrathea.sign.v1.Signed
+	4,  // 11: magrathea.api.v1.LoginResponse.confirmation:type_name -> magrathea.api.v1.DeviceConfirmation
+	7,  // 12: magrathea.api.v1.StepUpRequest.webauthn:type_name -> magrathea.api.v1.WebAuthnResult
+	25, // 13: magrathea.api.v1.StepUpResponse.session:type_name -> magrathea.sign.v1.Signed
+	25, // 14: magrathea.api.v1.LogoutRequest.revocation:type_name -> magrathea.sign.v1.Signed
+	25, // 15: magrathea.api.v1.SetOwnCredentialRequest.change:type_name -> magrathea.sign.v1.Signed
+	7,  // 16: magrathea.api.v1.SetOwnCredentialRequest.webauthn_registration:type_name -> magrathea.api.v1.WebAuthnResult
+	26, // 17: magrathea.api.v1.WhoAmIResponse.session:type_name -> magrathea.sign.v1.Session
+	11, // 18: magrathea.api.v1.AuthService.GetCredentialKey:input_type -> magrathea.api.v1.GetCredentialKeyRequest
+	13, // 19: magrathea.api.v1.AuthService.GetAttachmentStatement:input_type -> magrathea.api.v1.GetAttachmentStatementRequest
+	15, // 20: magrathea.api.v1.AuthService.Login:input_type -> magrathea.api.v1.LoginRequest
+	17, // 21: magrathea.api.v1.AuthService.StepUp:input_type -> magrathea.api.v1.StepUpRequest
+	19, // 22: magrathea.api.v1.AuthService.Logout:input_type -> magrathea.api.v1.LogoutRequest
+	21, // 23: magrathea.api.v1.AuthService.SetOwnCredential:input_type -> magrathea.api.v1.SetOwnCredentialRequest
+	23, // 24: magrathea.api.v1.AuthService.WhoAmI:input_type -> magrathea.api.v1.WhoAmIRequest
+	5,  // 25: magrathea.api.v1.AuthService.BeginWebAuthn:input_type -> magrathea.api.v1.BeginWebAuthnRequest
+	8,  // 26: magrathea.api.v1.AuthService.ListOwnCredentials:input_type -> magrathea.api.v1.ListOwnCredentialsRequest
+	0,  // 27: magrathea.api.v1.AuthService.BeginOidcLogin:input_type -> magrathea.api.v1.BeginOidcLoginRequest
+	2,  // 28: magrathea.api.v1.AuthService.CompleteOidcLogin:input_type -> magrathea.api.v1.CompleteOidcLoginRequest
+	12, // 29: magrathea.api.v1.AuthService.GetCredentialKey:output_type -> magrathea.api.v1.GetCredentialKeyResponse
+	14, // 30: magrathea.api.v1.AuthService.GetAttachmentStatement:output_type -> magrathea.api.v1.GetAttachmentStatementResponse
+	16, // 31: magrathea.api.v1.AuthService.Login:output_type -> magrathea.api.v1.LoginResponse
+	18, // 32: magrathea.api.v1.AuthService.StepUp:output_type -> magrathea.api.v1.StepUpResponse
+	20, // 33: magrathea.api.v1.AuthService.Logout:output_type -> magrathea.api.v1.LogoutResponse
+	22, // 34: magrathea.api.v1.AuthService.SetOwnCredential:output_type -> magrathea.api.v1.SetOwnCredentialResponse
+	24, // 35: magrathea.api.v1.AuthService.WhoAmI:output_type -> magrathea.api.v1.WhoAmIResponse
+	6,  // 36: magrathea.api.v1.AuthService.BeginWebAuthn:output_type -> magrathea.api.v1.BeginWebAuthnResponse
+	9,  // 37: magrathea.api.v1.AuthService.ListOwnCredentials:output_type -> magrathea.api.v1.ListOwnCredentialsResponse
+	1,  // 38: magrathea.api.v1.AuthService.BeginOidcLogin:output_type -> magrathea.api.v1.BeginOidcLoginResponse
+	3,  // 39: magrathea.api.v1.AuthService.CompleteOidcLogin:output_type -> magrathea.api.v1.CompleteOidcLoginResponse
+	29, // [29:40] is the sub-list for method output_type
+	18, // [18:29] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_auth_proto_init() }
@@ -1696,7 +1792,7 @@ func file_magrathea_api_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_auth_proto_rawDesc), len(file_magrathea_api_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

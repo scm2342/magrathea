@@ -18,23 +18,25 @@ import (
 // metrics are the server metrics of plans/12 (Phase 1 basics). Labels have no names of users or devices, and no
 // secrets (plans/12).
 type metrics struct {
-	requests   *prometheus.CounterVec   // procedure, code (HTTP status)
-	duration   *prometheus.HistogramVec // procedure
-	certs      *prometheus.CounterVec   // kind (bootstrap, operational, node), result
-	enrolls    *prometheus.CounterVec   // result
-	renewals   *prometheus.CounterVec   // result
-	queued     prometheus.Counter       // enrollments without quorum (question 100)
-	logins     *prometheus.CounterVec   // result
-	limited    *prometheus.CounterVec   // limit
-	alerts     *prometheus.CounterVec   // kind
-	k8sRefused *prometheus.CounterVec   // cluster: the refused ServiceAccount tokens (S-341)
-	webhooks   *prometheus.CounterVec   // result: ok, error (a post), failed (events), secret
-	issueLog   *prometheus.CounterVec   // result
-	reports    *prometheus.CounterVec   // result: taken, refused, store-full (plan 65 §3.6; no device label)
-	auditLog   *prometheus.CounterVec   // result
-	postureLog *prometheus.CounterVec   // result
-	audit      *prometheus.CounterVec   // result of the local write (ok, error)
-	exported   *prometheus.CounterVec   // sink, result: audit events exported (ok), failed sends (error)
+	requests *prometheus.CounterVec   // procedure, code (HTTP status)
+	duration *prometheus.HistogramVec // procedure
+	certs    *prometheus.CounterVec   // kind (bootstrap, operational, node), result
+	enrolls  *prometheus.CounterVec   // result
+	renewals *prometheus.CounterVec   // result
+	queued   prometheus.Counter       // enrollments without quorum (question 100)
+	logins   *prometheus.CounterVec   // result
+	// confirmations are the confirmations of devices by a login (plan 68 §4.3, SEC-07): result, reason of a failure.
+	confirmations *prometheus.CounterVec
+	limited       *prometheus.CounterVec // limit
+	alerts        *prometheus.CounterVec // kind
+	k8sRefused    *prometheus.CounterVec // cluster: the refused ServiceAccount tokens (S-341)
+	webhooks      *prometheus.CounterVec // result: ok, error (a post), failed (events), secret
+	issueLog      *prometheus.CounterVec // result
+	reports       *prometheus.CounterVec // result: taken, refused, store-full (plan 65 §3.6; no device label)
+	auditLog      *prometheus.CounterVec // result
+	postureLog    *prometheus.CounterVec // result
+	audit         *prometheus.CounterVec // result of the local write (ok, error)
+	exported      *prometheus.CounterVec // sink, result: audit events exported (ok), failed sends (error)
 	// The automatic backups of the leader (plan 44 §3.8): uploads by target and result, the size of the last file.
 	backupUploads *prometheus.CounterVec
 	backupSize    *prometheus.GaugeVec
@@ -85,10 +87,13 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 		backupSize: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "magrathea_backup_size_bytes",
 			Help: "The size of the last good backup file of this node, by target."}, []string{"target"}),
 	}
+	m.confirmations = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_device_confirmations_total",
+		Help: "Confirmations of devices by a login of the owner: confirmed, not-necessary, failed (by reason)."},
+		[]string{"result", "reason"})
 	m.reports = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_device_reports_total",
 		Help: "Reports of the devices under the reporting grant, by result (taken, refused, store-full)."},
 		[]string{"result"})
-	reg.MustRegister(m.backupUploads, m.backupSize, m.reports)
+	reg.MustRegister(m.backupUploads, m.backupSize, m.reports, m.confirmations)
 	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.k8sRefused, m.webhooks, m.issueLog,
 		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m

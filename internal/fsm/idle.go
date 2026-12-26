@@ -394,6 +394,9 @@ func applyConfirmDeviceLogin(ctx context.Context, a *apply) error {
 	if a.sealed {
 		at = min(at, max(a.hwm, a.env.GetSubmittedMs()-timeToleranceMs))
 	}
+	if auth := r.GetAuthMs(); auth > 0 { // question 599: the network access of an IdP login starts at auth_time
+		at = min(at, auth)
+	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET confirmed_ms = max(confirmed_ms, ?1), confirm_floor_ms = 0,
 		login_confirmed_ms = CASE WHEN login_confirmed_ms = 0 THEN ?1 ELSE login_confirmed_ms END WHERE id = ?2`, at,
 		r.GetDeviceId())

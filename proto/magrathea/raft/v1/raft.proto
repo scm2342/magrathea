@@ -506,6 +506,9 @@ message ConfirmDeviceLogin {
   string device_id = 1;
   string user_id = 2;
   int64 time_ms = 3;
+  // auth_ms: the auth_time of an IdP login (plan 68 §4.3, question 599; 0: no IdP login). After the gate
+  // check/session-limit the confirmation time is min(auth_ms, time_ms, the time of the state machine).
+  int64 auth_ms = 4;
 }
 
 // SetOidcRoleDevice sets the limit for a new OIDC device of a user with a role (S-16, question 229, ADR-0057):

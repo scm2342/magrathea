@@ -231,6 +231,13 @@ func TestSessionLimitConfirmTime(t *testing.T) {
 	if _, again := times(); again != first {
 		t.Errorf("the first login changed: %d %d", again, first)
 	}
+	// Question 599: an IdP login starts at auth_time.
+	n.exec(`UPDATE devices SET confirmed_ms = 0 WHERE id = ?`, n.owner.device)
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN,
+		&raftv1.ConfirmDeviceLogin{DeviceId: n.owner.device, UserId: n.owner.user, TimeMs: n.now, AuthMs: hwm - hour})))
+	if confirmed, _ := times(); confirmed != hwm-hour {
+		t.Errorf("the confirmation of an IdP login: %d, want auth_time %d", confirmed, hwm-hour)
+	}
 }
 
 // TestSessionLimitCredentials (question 603): a change set that gives a short limit to a user without credentials is

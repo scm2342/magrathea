@@ -60,6 +60,16 @@ message CompleteOidcLoginRequest {
 message CompleteOidcLoginResponse {
   magrathea.sign.v1.Signed session = 1;
   bool pending = 2; // device: the user did not confirm yet; call again after interval_ms
+  DeviceConfirmation confirmation = 3; // the confirmation of the device by this login (plan 68 §4.3; not for a step-up)
+}
+
+// DeviceConfirmation is the result of the confirmation of the device by a login of its owner on it (plan 68 §4.3).
+// Not set when the device has no confirmation limit or the limits did not start.
+message DeviceConfirmation {
+  string result = 1; // confirmed, not-necessary (the network access started less than the confirmation interval ago) or failed
+  string reason = 2; // failed: no-quorum, auth-time (the IdP did not ask for the login again), not-owner or refused
+  int64 confirm_due_ms = 3; // the due time of the confirmation after the login (the end of the network access)
+  int64 confirm_limit_ms = 4; // the confirmation limit of the device
 }
 
 message BeginWebAuthnRequest {
@@ -119,6 +129,7 @@ message LoginRequest {
 
 message LoginResponse {
   magrathea.sign.v1.Signed session = 1;
+  DeviceConfirmation confirmation = 2; // the confirmation of the device by this login (plan 68 §4.3)
 }
 
 // Needs the session (header Magrathea-Session).

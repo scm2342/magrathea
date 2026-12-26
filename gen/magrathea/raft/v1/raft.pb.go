@@ -4369,10 +4369,13 @@ func (x *ConfirmDevice) GetDeviceId() string {
 // ConfirmDeviceLogin (signed by a credential node, plan 35): the owner of the device logged in on it; the idle time
 // and the confirmation time start again.
 type ConfirmDeviceLogin struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	TimeMs        int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	UserId   string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	TimeMs   int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	// auth_ms: the auth_time of an IdP login (plan 68 §4.3, question 599; 0: no IdP login). After the gate
+	// check/session-limit the confirmation time is min(auth_ms, time_ms, the time of the state machine).
+	AuthMs        int64 `protobuf:"varint,4,opt,name=auth_ms,json=authMs,proto3" json:"auth_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4424,6 +4427,13 @@ func (x *ConfirmDeviceLogin) GetUserId() string {
 func (x *ConfirmDeviceLogin) GetTimeMs() int64 {
 	if x != nil {
 		return x.TimeMs
+	}
+	return 0
+}
+
+func (x *ConfirmDeviceLogin) GetAuthMs() int64 {
+	if x != nil {
+		return x.AuthMs
 	}
 	return 0
 }
@@ -18343,11 +18353,12 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\n" +
 	"sealed_url\x18\x05 \x01(\fR\tsealedUrl\",\n" +
 	"\rConfirmDevice\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"c\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"|\n" +
 	"\x12ConfirmDeviceLogin\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x17\n" +
-	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\"'\n" +
+	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\x12\x17\n" +
+	"\aauth_ms\x18\x04 \x01(\x03R\x06authMs\"'\n" +
 	"\x11SetOidcRoleDevice\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\"-\n" +
 	"\x17SetOidcLocalCredentials\x12\x12\n" +
