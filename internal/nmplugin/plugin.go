@@ -17,6 +17,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/devclient"
 )
 
 // The states of NMVpnServiceState.
@@ -56,6 +57,16 @@ type Signals interface {
 // Up reports whether the tunnel of the agent is up: joined, Nebula runs, and no disconnect by a user.
 func Up(st *localv1.GetStatusResponse) bool {
 	return st != nil && !st.GetNotJoined() && st.GetNebulaRunning() && st.GetDisconnectedMs() == 0
+}
+
+// AccessEnded reports whether the network access of this user device ended by its confirmation limit or at a
+// disconnect (plan 68 §4.5): Nebula can run with the bootstrap certificate, but only a login on the device connects it
+// again (USE-12). The idle limit is not part of it (the refusal of the renewal, as before).
+func AccessEnded(st *localv1.GetStatusResponse, now time.Time) bool {
+	if st.GetRefusedReason() == "idle" || st.GetRefusedReason() == "" && st.GetRenewalRefused() != "" {
+		return false
+	}
+	return st.GetUserDevice() && devclient.AccessOf(st, now, "").State == devclient.AccessEnded
 }
 
 // Config is the configuration of the plugin: no TUN, no IP configuration, the gateway 127.0.0.1.
@@ -223,6 +234,10 @@ func (p *Plugin) run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		if err == nil && AccessEnded(st, time.Now()) {
+			fail(FailureLoginFailed, "the network access of this device ended: log in on it", nil)
+			return
+		}
 		if err == nil && Up(st) {
 			hash = h
 			break
@@ -253,6 +268,10 @@ func (p *Plugin) run(ctx context.Context) {
 			continue
 		}
 		hash = h
+		if AccessEnded(st, time.Now()) { // plan 68 §5 (USE-12): not connected, the reason for the tray
+			fail(FailureLoginFailed, "the network access of this device ended: log in on it", nil)
+			return
+		}
 		if !Up(st) {
 			p.log.Info("the tunnel of the agent is down")
 			p.stop()
