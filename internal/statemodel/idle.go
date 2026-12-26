@@ -51,7 +51,9 @@ type Idle struct {
 	IdleLayer    string        // network, user, profile, device or group:<name>
 	Confirm      time.Duration // the effective confirmation limit (0: off)
 	ConfirmLayer string
-	Started      bool  // the gate switched on (networks.idle_start_ms): before it, no limit applies
+	Started      bool // the gate switched on (networks.idle_start_ms): before it, no limit applies
+	// Session: the gate check/session-limit is on (plan 68): the certificates of the device end at the due time.
+	Session      bool
 	IdleAtMs     int64 // the device is idle from this time (0: off or not started)
 	ConfirmDueMs int64 // the confirmation is due at this time (0: off or not started), with the floor
 	// FloorMs is the floor of the transition (question 602): the due time is at least this time (0: none).
@@ -245,7 +247,8 @@ func resolveIdle(ctx context.Context, q Querier, r *idleRow, gates idleGates, ca
 	if cache.lifetimes == nil {
 		cache.lifetimes, cache.groups = map[string]time.Duration{}, map[string][2]GroupLimit{}
 	}
-	d := &Idle{UserDevice: r.user.Valid, Started: r.start > 0, Owner: r.user.String, Profile: r.profile.String}
+	d := &Idle{UserDevice: r.user.Valid, Started: r.start > 0, Session: gates.session, Owner: r.user.String,
+		Profile: r.profile.String}
 	// The layers: the device, then the user (a user device) or the profile (a service device), then (after the gate,
 	// a user device) the groups of the user, then the network.
 	group, groupIdle, groupConfirm, netIdle, netConfirm := "profile", r.profIdle, r.profConfirm, r.netIdleService, r.netConfirm
@@ -319,6 +322,16 @@ func resolveIdle(ctx context.Context, q Querier, r *idleRow, gates idleGates, ca
 		d.ConfirmDueMs = max(confirmedFrom+d.Confirm.Milliseconds(), r.floor)
 	}
 	return d, nil
+}
+
+// AccessEndMs is the end of the network access of the device (plan 68 §4.2, question 593): after the gate
+// check/session-limit, no certificate of the device is valid after the due time of its confirmation. 0: no end (no
+// confirmation limit, the limits did not start, or before the gate).
+func (d *Idle) AccessEndMs() int64 {
+	if d == nil || !d.Session || !d.Started {
+		return 0
+	}
+	return d.ConfirmDueMs
 }
 
 // Refusal is the reason why the node does not renew the certificates at now ("": it renews them).

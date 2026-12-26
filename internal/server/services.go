@@ -124,6 +124,7 @@ func (a *agentService) RenewService(ctx context.Context,
 		return nil, err
 	}
 	if _, err := s.checkIdle(ctx, view, d); err != nil {
+		s.limits.renew.Refund(id) // plan 68 §4.6: no token for the refusal
 		return nil, err
 	}
 	pem, err := s.serviceCert(ctx, id, d.keyEpoch, req.Msg.GetIdentityId())
@@ -237,12 +238,20 @@ func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, ide
 	if lifetime < time.Minute {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the service ends"))
 	}
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	idle, err := accessOf(ctx, view, host) // plan 68 §4.2: not after the end of the network access of the host
+	if err != nil {
+		return nil, err
+	}
 	proof, err := s.proof(ctx, "operational", identity)
 	if err != nil {
 		return nil, err
 	}
-	c, err := ca.Issue(pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(),
-		PublicKey: e.GetNebulaPubkey(), Lifetime: lifetime, Proof: proof}, now)
+	c, err := issueCert(ca, pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(),
+		PublicKey: e.GetNebulaPubkey(), Lifetime: lifetime, Proof: proof}, now, idle)
 	if err != nil {
 		s.metrics.certs.WithLabelValues("operational", "error").Inc()
 		return nil, fmt.Errorf("issue the certificate of the service identity %s: %w", identity, err)

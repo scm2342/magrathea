@@ -371,9 +371,13 @@ again:
 - **The confirmation limit:** the device had no confirmation for longer than this time, also when it renews all the
   time (a device that stays on).
 
-At a limit, the server nodes refuse new certificates for the device. Its state stays `active`, and its tunnels end
-when its operational certificate expires (at most about 1.4 days with the default outage budget). Until then, the
-agent still applies a new configuration, the manifests and the blocklist. To continue without a new join:
+At a limit, the server nodes refuse new certificates for the device. Its state stays `active`. At the idle limit, its
+tunnels end when its operational certificate expires (at most about 1.4 days with the default outage budget). At the
+confirmation limit, its tunnels end at the due time: no certificate of the device (also of its bridges and services)
+is valid after the due time, and the server nodes refuse a new operational certificate in the last 10 minutes before
+it. This needs the feature gate `check/session-limit` (all server nodes have the release); before it, the tunnels end
+up to one operational lifetime after the due time. Until then, the agent still applies a new configuration, the
+manifests and the blocklist. To continue without a new join:
 
 - **A user device** (with an owner user): the owner logs in on the device (`magrathea login`, the TUI, the web GUI,
   or the Android app). The login confirms the device; the agent renews within a minute.

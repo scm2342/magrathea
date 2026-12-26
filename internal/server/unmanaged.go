@@ -73,9 +73,10 @@ func (a *adminService) IssueUnmanagedCertificate(ctx context.Context, req *conne
 	if err != nil {
 		return nil, err
 	}
-	c, err := ca.Issue(pki.HostCertRequest{Name: d.certName(n.zone),
+	// An unmanaged device has no limits (plan 68 §4.1, SEC-14): no cap.
+	c, err := issueCert(ca, pki.HostCertRequest{Name: d.certName(n.zone),
 		Networks:       []netip.Prefix{netip.PrefixFrom(d.ip4, n.cidr4.Bits()), netip.PrefixFrom(d.ip6, n.cidr6.Bits())},
-		UnsafeNetworks: unsafe, Groups: d.groups, PublicKey: d.nebulaPub, Lifetime: lifetime, Proof: proof}, now)
+		UnsafeNetworks: unsafe, Groups: d.groups, PublicKey: d.nebulaPub, Lifetime: lifetime, Proof: proof}, now, nil)
 	if err != nil {
 		s.metrics.certs.WithLabelValues("unmanaged", "error").Inc()
 		return nil, err

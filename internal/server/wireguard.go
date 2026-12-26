@@ -83,6 +83,7 @@ func (a *agentService) RenewWireGuardBridge(ctx context.Context,
 		return nil, err
 	}
 	if _, err := s.checkIdle(ctx, view, d); err != nil {
+		s.limits.renew.Refund(id) // plan 68 §4.6: no token for the refusal
 		return nil, err
 	}
 	pem, err := s.bridgeCert(ctx, id, req.Msg.GetBridgeId())
@@ -153,8 +154,19 @@ func (s *Server) bridgeCert(ctx context.Context, host, bridge string) ([]byte, e
 		return nil, err
 	}
 	lifetime := min(time.Duration(e.GetMaxLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
-	c, err := ca.Issue(pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(),
-		UnsafeNetworks: unsafe, PublicKey: e.GetNebulaPubkey(), Lifetime: lifetime, Proof: proof}, now)
+	// Plan 68 §4.2: not after the end of the network access of the host device (a node has no limits).
+	var idle *statemodel.Idle
+	if host != s.cfg.NodeID {
+		view, err := s.view(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if idle, err = accessOf(ctx, view, host); err != nil {
+			return nil, err
+		}
+	}
+	c, err := issueCert(ca, pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(),
+		UnsafeNetworks: unsafe, PublicKey: e.GetNebulaPubkey(), Lifetime: lifetime, Proof: proof}, now, idle)
 	if err != nil {
 		s.metrics.certs.WithLabelValues("operational", "error").Inc()
 		return nil, fmt.Errorf("issue the certificate of the bridge identity %s: %w", bridge, err)

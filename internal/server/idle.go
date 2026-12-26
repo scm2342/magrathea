@@ -6,10 +6,8 @@ package server
 import (
 	"context"
 	"database/sql"
-	"errors"
+	"fmt"
 	"time"
-
-	"connectrpc.com/connect"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -31,9 +29,20 @@ func (s *Server) checkIdle(ctx context.Context, q statemodel.Querier, d *deviceI
 		return nil, err
 	}
 	if d.state == "active" {
-		if why := idle.Refusal(s.cfg.Now()); why != "" {
+		now := s.cfg.Now()
+		why := idle.Refusal(now)
+		// Plan 68 §4.2 (SEC-10): no operational certificate in the last minutes of the network access.
+		if end := idle.AccessEndMs(); why == "" && end > 0 && time.UnixMilli(end).Sub(now) < accessMargin {
+			why = fmt.Sprintf("access-ending: the network access of this device ends at %s; the owner must log in on "+
+				"this device", time.UnixMilli(end).UTC().Format("2006-01-02 15:04 UTC"))
+			if !idle.UserDevice {
+				why = fmt.Sprintf("access-ending: the confirmation of this device is due at %s; an admin must confirm "+
+					"it (magrathea admin device confirm-idle)", time.UnixMilli(end).UTC().Format("2006-01-02 15:04 UTC"))
+			}
+		}
+		if why != "" {
 			s.idleRefused(ctx, d.id, why)
-			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(why))
+			return nil, idleError(why)
 		}
 	}
 	return idle, nil

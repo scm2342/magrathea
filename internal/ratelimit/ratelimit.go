@@ -198,6 +198,16 @@ func (b *Bucket) Allow(key string, now time.Time) time.Duration {
 	return 0
 }
 
+// Refund gives back the token of a request that did not count (for example, a renewal that the node refused because
+// the confirmation of the device is due: plan 68 §4.6). The bucket stays at most full.
+func (b *Bucket) Refund(key string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if e, ok := b.m[key]; ok {
+		e.tokens = min(float64(b.Burst), e.tokens+1)
+	}
+}
+
 // Sem limits parallel work (for example, argon2id: plans/02).
 type Sem chan struct{}
 

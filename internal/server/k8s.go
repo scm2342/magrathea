@@ -680,19 +680,24 @@ func (s *Server) issueK8sProxy(ctx context.Context, pub, device string, key, sig
 	}
 	proof.ServiceID = &pki.ServiceIDRequest{SigningPubkey: signing, Service: service, PublicationID: pub}
 	lifetime := min(time.Duration(e.GetMaxLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
-	c, err := ca.Issue(pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(), PublicKey: key,
-		Lifetime: lifetime, Proof: proof}, now)
+	// The view: the key epoch of the device (also with the queued keys), and its limits (plan 68 §4.2: a proxy is a
+	// service device without a limit by default; a limit of its profile caps the certificate).
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	idle, err := accessOf(ctx, view, device)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := issueCert(ca, pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(), PublicKey: key,
+		Lifetime: lifetime, Proof: proof}, now, idle)
 	if err != nil {
 		s.metrics.certs.WithLabelValues("operational", "error").Inc()
 		return nil, nil, fmt.Errorf("issue the certificate of the proxy of %s: %w", pub, err)
 	}
 	s.metrics.certs.WithLabelValues("operational", "ok").Inc()
 	pem, err := c.MarshalPEM()
-	if err != nil {
-		return nil, nil, err
-	}
-	// The key epoch of the device in the view (also with the queued keys).
-	view, err := s.view(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
