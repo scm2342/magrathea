@@ -2350,3 +2350,17 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (auto mode, SR-2026-12-26):** all findings S-545 to S-570 in release 0.55 (S-545 is in code since 0.21, but 0.55
      is the next release and the finding is high, not critical; the others are in code of 0.55 only). No patch
      release. The change of the kill switch for the login through an IdP (S-551) is a new function: IDEA-0065.
+
+607. ~~The release of S-571 (the plain credential key on the disk of a node)~~ (30, the reports of 2026-12-26):
+     **Decision of the owner (2026-12-26):** release 0.56, as proposed: the docs first, then the wrapping key of the
+     server process in a systemd credential, both credential files encrypted, the migration, `nebula.key` of the node
+     with the encrypted key of ADR-0062. The limits stay and the docs say them: without a TPM a copy of the full disk
+     opens the key; no condition on the boot state (IDEA-0007); OpenBSD and FreeBSD keep the wrapping key in a file;
+     old copies keep the plain key.
+608. ~~The release of S-572 (the wording of the relays)~~ (30): **Decision of the owner (2026-12-26):** release 0.56.
+609. ~~The release of S-573 (the size limit of `nebula.log` of `magrathea up`)~~ (30, IDEA-0066): **Decision of the
+     owner (2026-12-26):** release 0.56 with the fix of IDEA-0066. The additions of IDEA-0066 (the warnings of Nebula
+     in the terminal, journald) stay in the idea.
+610. ~~IDEA-0067, diagrams in the documentation~~ (IDEA-0067): **Decision of the owner (2026-12-26):** release 0.56,
+     all of it: the rule in `AGENTS.md`, the diagrams of the three groups, and a check that parses each Mermaid block.
+     The check of the drawn diagrams on GitHub, Forgejo and a phone is for the owner (the agent can not render them).

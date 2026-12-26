@@ -1,6 +1,6 @@
 # IDEA-0066: A size limit for the Nebula log of `magrathea up`
 
-- Status: New
+- Status: Promoted to release 0.56 (S-573, question 609)
 - Date: 2026-12-26
 - Related ADRs: ADR-0009 (the output of Nebula goes to journald or to a file, never through a pipe: this idea keeps
   the file), ADR-0023 (monitoring with Prometheus, logs and OpenTelemetry), ADR-0002 (security and resilience first)
