@@ -3981,8 +3981,11 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   its environment, and the usage text says "no environment variable"; the gpg-agent of `RELEASE_GPG_HOME` keeps the
   GPG password after the tool. Fix: `keytool -storepass:file` on a pipe; `gpgconf --kill gpg-agent` at the end; the
   texts. Test: `release-tool-rules`, a fake `keytool` fails with the variable in its environment.
-- [ ] S-585 (low, P-DOC; B-03, C-04): `doc/user/join.md` says that `up` does not limit the log for another kind of
+- [x] S-585 (low, P-DOC; B-03, C-04): `doc/user/join.md` says that `up` does not limit the log for another kind of
   file with one of the log names; that is true only for `nebula.log`. Fix: the exact text. Tests: none (text).
+  Done: `doc/user/join.md` says which name stops what: another kind of file at `nebula.log` (no limit until the next
+  start of Nebula, then a new file), at `nebula.log.1` (only the copy stops; the truncation at 10 MB), and the three
+  names that `up` replaces.
 - [ ] S-586 (low, P-DOC, A6; D-05): "the agent refuses a configuration with another relay": the agent only checks
   that each relay is a lighthouse of the same configuration; the configuration agreement protects the list. Fix:
   the exact text. Tests: none (text).
