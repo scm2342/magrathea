@@ -413,9 +413,11 @@ magrathea admin device confirm-idle web1                         # an idle servi
   confirmation limit shorter than the idle limit need the feature gate `check/session-limit`.
 - **The risk classes:** a value of a user, a group, a profile or a device that is longer than the layer above, or
   `off` under a duration, is high, with a warning in the review; a shorter value is low. The network default: longer
-  is critical, shorter is medium. A change that makes the limit of a user device longer through the groups (a user
-  comes into a group with a longer value, leaves a group with a shorter value, or a group is removed) is high too. The
-  review of a group value names its users and the users and devices that keep their own values.
+  is critical, shorter is medium. A change that makes the effective limit of a user device longer is high too, on
+  each layer: through the groups (a user comes into a group with a longer value, leaves a group with a shorter value,
+  or a group is removed), and through a value of the user or of the device (`inherit` under a longer layer, or a
+  longer value that is still shorter than the layer above). These rules need the feature gate `check/session-limit`.
+  The review of a group value names its users and the users and devices that keep their own values.
 - The limits start when all server nodes have release 0.28 or later (the gate): no device is idle at the update.
 - The approval of a device counts as a confirmation; the end of a lapse or of a suspension of its owner does not.
   These two rules need release 0.30 or later on all server nodes. With older nodes, a login on another device

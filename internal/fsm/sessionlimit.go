@@ -26,9 +26,10 @@ type limitFloor struct {
 	at     int64 // the floor
 }
 
-// limitLonger is a limit of a user that gets longer through the groups.
+// limitLonger is a limit of a user device that gets longer (not only through the network default).
 type limitLonger struct {
 	user, what, oldLayer, newLayer string
+	device                         string // only for a change of the device layer
 	old, now                       time.Duration
 }
 
@@ -78,12 +79,17 @@ func limitTransition(ctx context.Context, a *apply, networkID, userID string, be
 				oldLayer, newLayer string
 			}{{"idle limit", b.Idle, n.Idle, b.IdleLayer, n.IdleLayer},
 				{"confirmation limit", b.Confirm, n.Confirm, b.ConfirmLayer, n.ConfirmLayer}} {
-				// A value of the user or of the device: the operation that set it has the risk (setIdleLimit).
-				groups := strings.HasPrefix(l.oldLayer, "group:") || strings.HasPrefix(l.newLayer, "group:")
-				if groups && l.newLayer != "user" && l.newLayer != "device" &&
-					longer(l.now.Milliseconds(), l.old.Milliseconds()) {
+				// S-547: the effect counts, for each layer (inherit on a user or a device, a longer value of a
+				// user under a longer layer above, the groups). Only the network default keeps its own class
+				// (setNetworkIdle: critical).
+				network := l.oldLayer == "network" && l.newLayer == "network"
+				if !network && longer(l.now.Milliseconds(), l.old.Milliseconds()) {
+					d := ""
+					if l.oldLayer == "device" || l.newLayer == "device" {
+						d = id
+					}
 					ch.longer = append(ch.longer, limitLonger{user: n.Owner, what: l.what, oldLayer: l.oldLayer,
-						newLayer: l.newLayer, old: l.old, now: l.now})
+						newLayer: l.newLayer, device: d, old: l.old, now: l.now})
 				}
 			}
 			if n.Short() && (b.Confirm == 0 || n.Confirm < b.Confirm) {
@@ -211,8 +217,9 @@ func (c *changeSet) withoutCredentials(ctx context.Context, ch *limitChanges) er
 		"give them or their devices an own value", nameList(without))
 }
 
-// longerWarnings: a limit of a user device that gets longer through the groups (a user leaves a group, a group is
-// deleted, a group value gets longer) is high (plan 68 §4.1, CON-07).
+// longerWarnings: a limit of a user device that gets longer is high (plan 68 §4.1, CON-07): through the groups (a user
+// leaves a group, a group is deleted, a group value gets longer), and (S-547) through a value of the user or of the
+// device (inherit, or a longer value).
 func (c *changeSet) longerWarnings(ctx context.Context, ch *limitChanges) error {
 	seen := map[limitLonger]bool{}
 	for _, l := range ch.longer {
@@ -223,6 +230,13 @@ func (c *changeSet) longerWarnings(ctx context.Context, ch *limitChanges) error 
 		var login string
 		if err := c.tx.QueryRowContext(ctx, `SELECT login FROM users WHERE id = ?`, l.user).Scan(&login); err != nil {
 			return err
+		}
+		if l.device != "" {
+			var name string
+			if err := c.tx.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ?`, l.device).Scan(&name); err != nil {
+				return err
+			}
+			login = fmt.Sprintf("the device %s of %s", name, login)
 		}
 		c.idleRisk = max(c.idleRisk, RiskHigh)
 		if !strings.HasPrefix(l.oldLayer, "group:") { // the user comes into a group with a longer value

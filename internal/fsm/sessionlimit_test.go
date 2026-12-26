@@ -455,3 +455,31 @@ func TestSessionLimitWireGuardPeers(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionLimitLongerEffect (S-547, SR-2026-12-26): a change set that makes the effective limit of a user device
+// longer is high for each layer: inherit on a user or a device, or a longer value under a longer layer above. The
+// network default keeps its own class.
+func TestSessionLimitLongerEffect(t *testing.T) {
+	n := sessionNet(t)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, -1, 8*hour)), nil)))
+	if rv := n.preview(ops(limit(n.owner.user, -1, -1))); rv.Risk != RiskHigh ||
+		!warned(rv, "gets the confirmation limit of 180 days of network (before: 8 hours)") {
+		t.Errorf("inherit on a user: %v %v", rv.Risk, rv.Warnings)
+	}
+	if rv := n.preview(ops(limit(n.owner.user, -1, 7*day))); rv.Risk != RiskHigh {
+		t.Errorf("a longer user value under a longer network default: %v %v", rv.Risk, rv.Warnings)
+	}
+	if rv := n.preview(ops(limit(n.owner.user, -1, 4*hour))); rv.Risk != RiskLow {
+		t.Errorf("a shorter user value: %v %v", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, -1, -1), limit(n.owner.device, -1, 8*hour)), nil)))
+	if rv := n.preview(ops(limit(n.owner.device, -1, -1))); rv.Risk != RiskHigh {
+		t.Errorf("inherit on a device: %v %v", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.device, -1, -1),
+		&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 10 * hour}), nil)))
+	if rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 20 * hour})); rv.Risk != RiskCritical ||
+		warned(rv, "gets the confirmation limit") {
+		t.Errorf("a longer network default: %v %v", rv.Risk, rv.Warnings)
+	}
+}
