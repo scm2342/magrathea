@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -102,8 +103,12 @@ func (a *Agent) endAccessAtDisconnect(by string) {
 }
 
 // clearAccessMark removes the mark; true when there was one.
-func (a *Agent) clearAccessMark() (bool, error) {
-	err := os.Remove(a.path(accessMarkFile))
+func (a *Agent) clearAccessMark() (bool, error) { return ClearAccessMark(a.opt.Dir) }
+
+// ClearAccessMark removes the mark of connection.end_session in the state directory dir; true when there was one. The
+// app of Android calls it after a login, also while the agent does not run (no socket).
+func ClearAccessMark(dir string) (bool, error) {
+	err := os.Remove(filepath.Join(dir, accessMarkFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -138,6 +143,3 @@ func (l *localService) RenewNow(ctx context.Context, _ *connect.Request[localv1.
 	l.a.RenewNow()
 	return connect.NewResponse(out), nil
 }
-
-// ClearAccessMark is the part of RenewNow for the app of Android (no socket): it clears the mark.
-func (a *Agent) ClearAccessMark() (bool, error) { return a.clearAccessMark() }
