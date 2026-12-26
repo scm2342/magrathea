@@ -373,15 +373,15 @@ It updates every 15 seconds. It has no actions.
 
 ### The pages
 
-- **This device**: at the top, the device, its state and the connection ("connected", or "disconnected" with who
-  disconnected it and when). Then:
+- **This device**: at the top, the device, its state and the connection ("connected"; after the end of the network
+  access "connected" in yellow with "server nodes only"; or "disconnected" with who disconnected it and when). Then:
   - the card "Connection" with "Connect" or "Disconnect" (when the setting permits the switch, or when the device is
     disconnected);
   - the certificates, DNS, and the exit node with the selection;
   - "Network access": the end of the network access of the device, or that it ended, with the button "Log in" when a
     login on this device continues it, also while your session is valid
-    ([Daily use](user/daily-use.md#the-status-of-your-device)). The page Account shows the same in the warning and
-    after the end;
+    ([Daily use](user/daily-use.md#the-status-of-your-device)). The end is information, the warning is yellow, and
+    the ended network access is red. The page Account shows the same in the warning and after the end;
   - the debug mode: on (with the duration, the scopes and MCP), off, and the queries. A session of an admin under the
     debug grant has "End now", except under a grant without the end by the user: then the page says that only the
     withdrawal ends it. The page "The debug grant of the network" lets you read, accept or withdraw the grant;
@@ -441,8 +441,8 @@ command in brackets; the linked page explains the function.
 - **Devices**: approve or reject a pending device with its verification code (a pending device has no "Revoke":
   "Reject" removes it). Revoke, rename, suspend and activate a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current
   value). "Promote" an auto-restricted device. The page also has the access requests and "Confirm the OIDC device".
-- **Users** ([Users](admin/users.md)): "Add a user" (login, display name, roles; `magrathea admin user create`),
-  disable, enable and remove. Under "Actions": "Set the roles" (`user roles`), "Set the IdP account" (`user idp`), and
+- **Users** ([Users](admin/users.md)): the column Limits shows the effective limits of each user. "Add a user"
+  (login, display name, roles; `magrathea admin user create`), disable, enable and remove. Under "Actions": "Set the roles" (`user roles`), "Set the IdP account" (`user idp`), and
   "Set the limits" (`user idle`, with the effective limits of the devices of the user). Then invite the user with a
   join token for the user. "Also the removed users" shows the removed users with the date of the removal (`magrathea
   admin user list -removed`).

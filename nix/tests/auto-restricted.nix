@@ -236,7 +236,7 @@ in
             laptop.succeed("test ! -e /var/lib/magrathea/current/operational.crt")  # no renewal without a login
             out = laptop.succeed(as_alice("magrathea status"))
             show("status after the disconnect", out)
-            assert "Network access ended at the disconnect. Log in to connect again. (magrathea login)" in out, out
+            assert "Network access ended at the disconnect. Log in to start it again. (magrathea login)" in out, out
             out = login()
             assert "The network access is renewed." in out, out
             laptop.succeed("test ! -e /var/lib/magrathea/access-ended")

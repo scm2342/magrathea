@@ -96,6 +96,7 @@ type model struct {
 	ask        *yesNo  // a question with y or n (the debug mode on)
 	choice     *choice // a list of values (the exit node; plan 67 B23)
 	notice     string  // the result of the last action
+	warnNotice string  // the notice is a warning while it is equal to notice (a failed confirmation of a login)
 	pol        *policyEdit
 	keptPolicy string     // the file of a cancelled policy edit: the next e continues it (plan 67 B12, TUI-07)
 	add        *added     // the join text of a new token
@@ -1028,6 +1029,9 @@ func (m *model) statusLines() []string {
 		}
 	case m.notice != "":
 		msg = m.notice
+		if m.notice == m.warnNotice {
+			style = stWarn
+		}
 	case m.rev != nil && m.rev.stepUp != nil:
 		msg, style = "● step-up needed for this change · nothing is sent before the step-up", stWarn
 	case m.loading:

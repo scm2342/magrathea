@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"html"
 	"net/url"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 )
 
 // TestIdleLimitsGUI (release 0.28, plan 35): the network defaults on the page Advanced, the limits of a user, and the
@@ -119,5 +121,130 @@ func TestLoginWithoutConfirmationGUI(t *testing.T) {
 	}
 	if !e.f.called("renew-now") {
 		t.Error("the login without a confirmation did not call RenewNow")
+	}
+}
+
+// TestLoginFailedConfirmationGUI (gallery review H1): a failed confirmation of this device after a login is a
+// warning apart from the green notice "Logged in.".
+func TestLoginFailedConfirmationGUI(t *testing.T) {
+	for _, reason := range []string{"no-quorum", "auth-time", "not-owner", "refused"} {
+		e := newEnv(t)
+		e.login()
+		e.f.session = false
+		e.f.confirmation = &apiv1.DeviceConfirmation{Result: "failed", Reason: reason, ConfirmLimitMs: 8 * 3600_000}
+		w := e.req("POST", "/login", url.Values{"password": {"pw"}, "next": {"/device"}}, nil)
+		u, _ := url.Parse(w.Header().Get("Location"))
+		want := admin.ConfirmationText(e.f.confirmation, time.Now(), false)
+		if u.Query().Get("notice") != "Logged in." || u.Query().Get("warn") != want {
+			t.Errorf("%s: %q", reason, u)
+		}
+		e.f.session = true
+		body := e.req("GET", u.RequestURI(), nil, nil).Body.String()
+		if !strings.Contains(body, `<p class="warn" role="status">`+html.EscapeString(want)) ||
+			strings.Contains(body, `<p class="notice" role="status">Logged in. `) {
+			t.Errorf("%s: the failure is not a warning", reason)
+		}
+	}
+}
+
+// TestAccessStylesGUI (gallery review M1, M2, M3): the state of the network access is a block in the style of its
+// state (information, warning, ended: the error style), and the connection after the end is not a green
+// "connected".
+func TestAccessStylesGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	now := e.f.now()
+	for _, c := range []struct {
+		due   time.Duration
+		class string
+	}{{7 * time.Hour, "info"}, {time.Hour, "warn"}, {-time.Hour, "error"}} {
+		e.f.status = func(st *localv1.GetStatusResponse) {
+			st.ConfirmLimitMs, st.OwnerLogin, st.UserDevice = 8*3600_000, "alice", true
+			st.ConfirmDueMs = now.Add(c.due).UnixMilli()
+		}
+		body := e.req("GET", "/device", nil, nil).Body.String()
+		if !strings.Contains(body, `<p class="access `+c.class+`">Network access`) {
+			t.Errorf("%s: This device has no block of the network access in its style", c.class)
+		}
+		ok := strings.Contains(body, `<span class="badge b-ok">connected</span>`)
+		bootstrap := strings.Contains(body, `<span class="badge b-warn">connected</span> <span class="state-note">server nodes only</span>`)
+		if ended := c.class == "error"; ok == ended || bootstrap != ended {
+			t.Errorf("%s: the connection badge: ok %v, server nodes only %v", c.class, ok, bootstrap)
+		}
+		if c.class == "info" {
+			continue
+		}
+		if body := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(body,
+			`<p class="access `+c.class+`">Network access`) {
+			t.Errorf("%s: Account has no block of the network access in its style", c.class)
+		}
+	}
+}
+
+// TestUsersLimitsAndPeersAfterLoginGUI (gallery review M5, M6): the list Users has the column Limits with the
+// effective limits; a login that confirmed this device offers "Renew all my peers" on the page WireGuard, as the CLI
+// does.
+func TestUsersLimitsAndPeersAfterLoginGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/users", nil, nil).Body.String()
+	if !strings.Contains(body, `<th scope="col">Limits</th>`) || !strings.Contains(body, "<td>idle ") {
+		t.Error("the list Users has no column Limits")
+	}
+
+	now := e.f.now()
+	e.f.session = false
+	e.f.wgAccessEndMs = now.Add(8 * time.Hour).UnixMilli()
+	e.f.confirmation = &apiv1.DeviceConfirmation{Result: "confirmed", ConfirmLimitMs: 8 * 3600_000,
+		ConfirmDueMs: now.Add(8 * time.Hour).UnixMilli()}
+	w := e.req("POST", "/login", url.Values{"password": {"pw"}, "next": {"/device"}}, nil)
+	u, _ := url.Parse(w.Header().Get("Location"))
+	if u.Query().Get("peers") != "1" {
+		t.Fatalf("the login does not offer the renewal of the peers: %q", u)
+	}
+	e.f.session = true
+	body = e.req("GET", u.RequestURI(), nil, nil).Body.String()
+	if !strings.Contains(body, "1 of your WireGuard peers ends with the network access") ||
+		!strings.Contains(body, `href="/wireguard"`) {
+		t.Error("the page has no link to \"Renew all my peers\"")
+	}
+}
+
+// TestReviewLocalTimesGUI (the gallery review M7): the review shows the UTC times of the warnings of the state
+// machine in the local time.
+func TestReviewLocalTimesGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.warnings = []string{"3 devices of 2 users are over this limit: their network access ends at 2026-12-26 " +
+		"23:30 UTC unless the users log in."}
+	w := e.req("POST", "/limits/grp_dev", url.Values{"idle": {""}, "confirm": {"8h"}, "name": {"dev"}}, nil)
+	body := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String()
+	local := time.Date(2026, 12, 26, 23, 30, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
+	if !strings.Contains(body, "network access ends at "+local+" unless") || strings.Contains(body, " UTC unless") {
+		t.Error("the review does not show the local time")
+	}
+}
+
+// TestLimitFormsGUI (the gallery review L5, L6): the fields of a group show a limit in the format of the column
+// Limits, and the limit form of a profile or a service device does not talk about the users.
+func TestLimitFormsGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.idleService = true
+	body := e.req("GET", "/groups", nil, nil).Body.String()
+	if !strings.Contains(body, "<dd>8 h</dd>") || strings.Contains(body, "<dd>8h</dd>") {
+		t.Error("the fields of the group dev do not show the confirmation limit as 8 h")
+	}
+	if !strings.Contains(body, "the users see the end of their network access") {
+		t.Error("the limit form of a group has no text for the users")
+	}
+	body = e.req("GET", "/profiles", nil, nil).Body.String()
+	if strings.Contains(body, "the users see the end of their network access") ||
+		!strings.Contains(body, "an admin confirms the service devices") {
+		t.Error("the limit form of a profile talks about the users")
 	}
 }

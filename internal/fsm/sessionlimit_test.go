@@ -171,8 +171,8 @@ func TestSessionLimitFloor(t *testing.T) {
 		UserIds: []string{n.owner.user, bob.user}}), nil)))
 	set := ops(limit(g.Id, -1, 8*hour))
 	rv := n.preview(set)
-	if rv.Risk != RiskLow || !warned(rv, "1 devices of 1 users are over this limit: their network access ends at "+
-		timeText(n.now+2*hour)+" unless the users log in") {
+	if rv.Risk != RiskLow || !warned(rv, "1 device of 1 user is over this limit: its network access ends at "+
+		timeText(n.now+2*hour)+" unless the user logs in") {
 		t.Errorf("the review of the floor: %v %v", rv.Risk, rv.Warnings)
 	}
 	mustApply(t, n.apply(n.changeSet(n.owner, set, nil)))
@@ -418,7 +418,7 @@ func TestSessionLimitWireGuardPeers(t *testing.T) {
 	n.exec(`UPDATE networks SET idle_start_ms = 1`) // the limits started before the peers
 
 	rv := n.preview(ops(limit(g.Id, -1, 8*hour)))
-	if !warned(rv, "2 WireGuard peers of 1 users end with the network access of their owners, the first at "+
+	if !warned(rv, "2 WireGuard peers of 1 user end with the network access of their owners, the first at "+
 		timeText(n.now+7*hour)) || !warned(rv, "magrathea wireguard renew -all") {
 		t.Errorf("the review of a short limit: %v", rv.Warnings)
 	}
@@ -518,9 +518,33 @@ func TestSessionLimitReviewRoles(t *testing.T) {
 		home, eu), nil)))
 	rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour}))
 	for _, want := range []string{"the WireGuard bridge home on owner-laptop", "the exit node eu-1 on owner-laptop",
-		"stop at the end of the network access of their owners"} {
+		"stop at the end of the network access of the owners of their devices"} {
 		if !warned(rv, want) {
 			t.Errorf("no %q in %v", want, rv.Warnings)
+		}
+	}
+}
+
+// TestSessionLimitReviewGrammar (the gallery review L1): the warnings of a short limit for one and for more.
+func TestSessionLimitReviewGrammar(t *testing.T) {
+	for _, c := range []struct{ got, want string }{
+		{roleText([]string{"the WireGuard bridge home on gw"}), "the WireGuard bridge home on gw stops at the end of " +
+			"the network access of the owner of its device, for all its users, until the owner logs in on the " +
+			"device: give such a device its own value or move it to a profile"},
+		{roleText([]string{"a", "b"}), "a, b stop at the end of the network access of the owners of their " +
+			"devices, for all their users, until the owner logs in on the device: give such a device its own value " +
+			"or move it to a profile"},
+		{floorText(1, 1, 0), "1 device of 1 user is over this limit: its network access ends at " +
+			"1970-01-01 00:00 UTC unless the user logs in"},
+		{floorText(3, 2, 0), "3 devices of 2 users are over this limit: their network access ends at " +
+			"1970-01-01 00:00 UTC unless the users log in"},
+		{serviceFloorText(1, 0), "1 service device is over this limit: its confirmation is due at " +
+			"1970-01-01 00:00 UTC unless an admin confirms it"},
+		{peerText(1, 1, 0), "1 WireGuard peer of 1 user ends with the network access of its owner, the first at " +
+			"1970-01-01 00:00 UTC: the owner must renew it at each network access (magrathea wireguard renew -all)"},
+	} {
+		if c.got != c.want {
+			t.Errorf("got  %q\nwant %q", c.got, c.want)
 		}
 	}
 }

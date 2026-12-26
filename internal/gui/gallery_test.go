@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -102,11 +103,17 @@ func galleryHandler(s *Server, g gallery) http.Handler {
 			}
 			mu.Lock()
 			g.conf.Store(c)
-			n := s.loginNotice(r.Context())
+			res := s.loginNotice(r.Context())
 			g.conf.Store(nil)
 			mu.Unlock()
 			q.Del("gallery-login")
-			q.Set("notice", n)
+			q.Set("notice", res.notice)
+			if res.warn != "" {
+				q.Set("warn", res.warn)
+			}
+			if res.peers > 0 {
+				q.Set("peers", strconv.Itoa(res.peers))
+			}
 			r.URL.RawQuery = q.Encode()
 		}
 		h.ServeHTTP(w, r)
@@ -200,13 +207,13 @@ func (g gallery) Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error) {
 }
 
 // WireGuard adds own peers of alice with the end of the network access (plan 68 §4.7): one in the future, one ended.
-// The times are relative to the clock of the host: the page formats them with time.Now.
+// The times are relative to the clock of the GUI: the page formats them with it.
 func (g gallery) WireGuard(ctx context.Context) (*apiv1.ListWireGuardResponse, error) {
 	v, err := g.fake.WireGuard(ctx)
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
+	now := g.now()
 	v.Peers = append(v.Peers,
 		&apiv1.WireGuardPeerInfo{Id: "wgp_3", Name: "laptop-wg", Bridge: "home", OwnerLogin: "alice", State: "active",
 			Ip4: "10.99.0.3", ConfirmedMs: now.Add(-3 * time.Hour).UnixMilli(), EndMs: now.Add(27 * 24 * time.Hour).UnixMilli(),
@@ -283,9 +290,9 @@ func shortLimitEffects() *apiv1.Effects {
 				"end of the network access the browser on these devices can not reach the IdP: the users must log in " +
 				"before the end, with magrathea login -idp <name> -device (or -web) and a browser on another device, " +
 				"or with a password",
-			"the WireGuard bridge home-dave on gw-home-dave stop at the end of the network access of their owners, " +
-				"for all their users, until the owner logs in on the device: give such a device its own value or move " +
-				"it to a profile",
+			"the WireGuard bridge home-dave on gw-home-dave stops at the end of the network access of the owner of " +
+				"its device, for all its users, until the owner logs in on the device: give such a device its own " +
+				"value or move it to a profile",
 			"3 WireGuard peers of 2 users end with the network access of their owners, the first at 2026-11-27 " +
 				"20:00 UTC: the owners must renew them at each network access (magrathea wireguard renew -all)",
 		}}

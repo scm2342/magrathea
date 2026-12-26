@@ -59,10 +59,15 @@ func AccessOf(st *localv1.GetStatusResponse, now time.Time, viewer string) Acces
 	switch {
 	case st.GetAccessEndedMs() > 0 && st.GetUserDevice():
 		a.State = AccessEnded
-		if other {
+		switch {
+		case other:
 			a.Text = "The network access of this device ended at a disconnect. Its owner " + owner + " must log in on it."
-		} else {
-			a.Text, a.Login = "Network access ended at the disconnect. Log in to connect again.", true
+		case st.GetDisconnectedMs() > 0:
+			// The gallery review M4: a login does not connect, and while the device is disconnected the agent
+			// does not contact the network: first the connect, then the login.
+			a.Text = "Network access ended at the disconnect. Connect, then log in on this device to start it again."
+		default:
+			a.Text, a.Login = "Network access ended at the disconnect. Log in to start it again.", true
 		}
 		return a
 	case a.DueMs == 0:

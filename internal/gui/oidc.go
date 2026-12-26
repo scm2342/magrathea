@@ -131,13 +131,13 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		callbackPage(w, "The state of the redirect does not match the login that waits (an old tab?).")
 		return
 	}
-	notice := "Logged in."
+	login := loginResult{notice: "Logged in."}
 	err := s.do(r, func(ctx context.Context) error {
 		_, err := s.b.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: p.challenge, State: q.Get("state"),
 			Code: q.Get("code"), Error: q.Get("error")})
 		if err == nil {
 			s.loggedIn(ctx)
-			notice = s.loginNotice(ctx) // plan 68 §4.6
+			login = s.loginNotice(ctx) // plan 68 §4.6
 		}
 		if err == nil && s.o.OnLogin != nil {
 			err = s.o.OnLogin()
@@ -152,7 +152,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	if s.o.LoginOnly {
 		next = "/done"
 	}
-	http.Redirect(w, r, s.landingURL(next, notice), http.StatusSeeOther)
+	http.Redirect(w, r, s.landingURL(login.path(next), login.notice), http.StatusSeeOther)
 }
 
 // landingPath is the landing page after the redirect of the IdP, below the base.

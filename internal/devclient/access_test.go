@@ -59,7 +59,11 @@ func TestAccessStates(t *testing.T) {
 			"The network access of this device ended. Its owner alice must log in on it.", false},
 		{"short, ended by a disconnect", &localv1.GetStatusResponse{UserDevice: true, ConfirmLimitMs: short,
 			ConfirmDueMs: h(3), AccessEndedMs: h(-0.2)}, "", AccessEnded,
-			"Network access ended at the disconnect. Log in to connect again.", true},
+			"Network access ended at the disconnect. Log in to start it again.", true},
+		// The gallery review M4: while the device is disconnected, a login can not start the network access.
+		{"short, ended by a disconnect, still disconnected", &localv1.GetStatusResponse{UserDevice: true,
+			ConfirmLimitMs: short, ConfirmDueMs: h(3), AccessEndedMs: h(-0.2), DisconnectedMs: h(-0.2)}, "", AccessEnded,
+			"Network access ended at the disconnect. Connect, then log in on this device to start it again.", false},
 		{"long, nothing", &localv1.GetStatusResponse{UserDevice: true, ConfirmLimitMs: long, ConfirmDueMs: h(24 * 20)}, "",
 			"", "", false},
 		{"long, warning", &localv1.GetStatusResponse{UserDevice: true, ConfirmLimitMs: long, ConfirmDueMs: h(24 * 10)}, "",

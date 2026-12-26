@@ -165,10 +165,10 @@ func scalar(fd protoreflect.FieldDescriptor, v protoreflect.Value, names admin.N
 			return "inherit", false // -1: the limit of the next layer (GUI review 0.54)
 		case strings.HasSuffix(string(fd.Name()), "_ms") && n >= msEpoch:
 			return date(time.UnixMilli(n)), false
-		case strings.HasSuffix(string(fd.Name()), "_ms"):
-			return duration(n), false
+		case strings.HasSuffix(string(fd.Name()), "_ms"): // the gallery review L5: the format of the lists
+			return durText(n), false
 		case strings.HasSuffix(string(fd.Name()), "_s"):
-			return duration(n * 1000), false
+			return durText(n * 1000), false
 		}
 		return strconv.FormatInt(n, 10), false
 	}

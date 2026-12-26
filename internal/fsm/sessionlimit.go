@@ -181,11 +181,29 @@ func (c *changeSet) peerWarnings(ctx context.Context) error {
 		first = earliest(first, max(a.AccessEndMs, c.now))
 	}
 	if count > 0 {
-		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%d WireGuard peers of %d users end with the network "+
-			"access of their owners, the first at %s: the owners must renew them at each network access (magrathea "+
-			"wireguard renew -all)", count, len(users), timeText(first)))
+		c.idleWarnings = append(c.idleWarnings, peerText(count, len(users), first))
 	}
 	return nil
+}
+
+// peerText is the warning about count WireGuard peers of users users that end with the network access of their
+// owners (the gallery review L1: one and more). The texts of the review are not in the replicated state.
+func peerText(count, users int, first int64) string {
+	if count == 1 {
+		return fmt.Sprintf("1 WireGuard peer of 1 user ends with the network access of its owner, the first at %s: "+
+			"the owner must renew it at each network access (magrathea wireguard renew -all)", timeText(first))
+	}
+	return fmt.Sprintf("%d WireGuard peers of %s end with the network access of their owners, the first at %s: the "+
+		"owners must renew them at each network access (magrathea wireguard renew -all)", count,
+		countText(users, "user", "users"), timeText(first))
+}
+
+// countText is "1 user" or "2 users".
+func countText(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 // withoutCredentials refuses a change set that gives a short limit to a user without credentials (no password, no
@@ -268,14 +286,37 @@ func (c *changeSet) floorWarnings(ctx context.Context, ch *limitChanges) error {
 		}
 	}
 	if userDevices > 0 {
-		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%d devices of %d users are over this limit: their "+
-			"network access ends at %s unless the users log in", userDevices, len(users), timeText(first)))
+		c.idleWarnings = append(c.idleWarnings, floorText(userDevices, len(users), first))
 	}
 	if services > 0 {
-		c.idleWarnings = append(c.idleWarnings, fmt.Sprintf("%d service devices are over this limit: their "+
-			"confirmation is due at %s unless an admin confirms them", services, timeText(firstService)))
+		c.idleWarnings = append(c.idleWarnings, serviceFloorText(services, firstService))
 	}
 	return nil
+}
+
+// floorText is the warning about the user devices that get the floor of the transition (one and more: the gallery
+// review L1).
+func floorText(devices, users int, first int64) string {
+	if devices == 1 {
+		return fmt.Sprintf("1 device of 1 user is over this limit: its network access ends at %s unless the user "+
+			"logs in", timeText(first))
+	}
+	if users == 1 {
+		return fmt.Sprintf("%d devices of 1 user are over this limit: their network access ends at %s unless the "+
+			"user logs in", devices, timeText(first))
+	}
+	return fmt.Sprintf("%d devices of %d users are over this limit: their network access ends at %s unless the users "+
+		"log in", devices, users, timeText(first))
+}
+
+// serviceFloorText is the warning about the service devices that get the floor of the transition.
+func serviceFloorText(services int, first int64) string {
+	if services == 1 {
+		return fmt.Sprintf("1 service device is over this limit: its confirmation is due at %s unless an admin "+
+			"confirms it", timeText(first))
+	}
+	return fmt.Sprintf("%d service devices are over this limit: their confirmation is due at %s unless an admin "+
+		"confirms them", services, timeText(first))
 }
 
 func earliest(a, b int64) int64 {
@@ -450,9 +491,17 @@ func (c *changeSet) roleWarnings(ctx context.Context) ([]string, error) {
 		return nil, nil
 	}
 	slices.Sort(roles)
-	return []string{fmt.Sprintf("%s stop at the end of the network access of their owners, for all their users, until "+
-		"the owner logs in on the device: give such a device its own value or move it to a profile",
-		nameList(roles))}, nil
+	return []string{roleText(roles)}, nil
+}
+
+// roleText is the warning about the roles on user devices with a short limit (one and more: the gallery review L1).
+func roleText(roles []string) string {
+	if len(roles) == 1 {
+		return roles[0] + " stops at the end of the network access of the owner of its device, for all its users, " +
+			"until the owner logs in on the device: give such a device its own value or move it to a profile"
+	}
+	return nameList(roles) + " stop at the end of the network access of the owners of their devices, for all their " +
+		"users, until the owner logs in on the device: give such a device its own value or move it to a profile"
 }
 
 // notShortWarnings: a confirmation limit of more than 24 hours and at most 48 hours is not a short limit (plan 68

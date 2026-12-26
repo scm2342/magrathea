@@ -79,7 +79,8 @@ func effectSections(e *apiv1.Effects, w int) []string {
 	if ws := e.GetWarnings(); len(ws) > 0 {
 		out = append(out, "", section("WARNINGS"))
 		for _, wl := range ws {
-			for i, p := range wrap(textsafe.Clean(wl), w-6) {
+			// The gallery review M7: the local time, as in the other views of the TUI.
+			for i, p := range wrap(textsafe.Clean(admin.LocalReviewTimes(wl, time.Local)), w-6) {
 				prefix := "  ! "
 				if i > 0 {
 					prefix = "    "

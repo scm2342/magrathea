@@ -27,7 +27,7 @@ func TestNetworkAccessForTheApp(t *testing.T) {
 		{"warning", `{"confirmDueMs":"` + soon + `","confirmLimitMs":"28800000","userDevice":true}`, "warning",
 			"Log in to continue.", true, true},
 		{"ended at a disconnect", `{"accessEndedMs":"1","confirmLimitMs":"28800000","userDevice":true}`, "ended",
-			"Network access ended at the disconnect. Log in to connect again.", true, true},
+			"Network access ended at the disconnect. Log in to start it again.", true, true},
 		{"service device", `{"confirmDueMs":"` + soon + `"}`, "warning", "an admin must confirm this device.", false, false},
 		{"nothing", `{"userDevice":true}`, "", "", false, false},
 	} {

@@ -111,6 +111,8 @@ main:focus { outline: none; }
 :not(tr).error { background: var(--err-bg); color: var(--err); white-space: pre-line; }
 :not(tr).warn { background: var(--warn-bg); color: var(--warn); }
 strong.warn { display: inline; padding: 0 var(--s1); border-left: 0; }
+dd > p.access { margin: 0; }
+p.access .button { margin-left: var(--s2); }
 #passkey-status:empty, #start:empty { display: none; }
 
 /* ---- Badges: always a word, never only a color. */

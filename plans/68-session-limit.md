@@ -852,6 +852,8 @@ of this plan. The design stays; the plan 30 items have the tests.
 - The other fixes of the round: the Android activity accepts only the screen "account" (S-558, 715558cb); the
   overflow of `admin.ParseDuration` (S-568, 5ac0b881); the docs of the network document (S-564) and four small
   statements (S-566).
+- **§4.4, the times of the review** (the GUI review of 2026-12-26, M7, a decision of the owner): the warnings keep UTC
+  (`timeText`; the CLI and MCP show them so); the web GUI and the TUI show these times in the local time.
 
 ## 9. The design review (2026-12-25)
 

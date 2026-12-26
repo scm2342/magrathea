@@ -142,6 +142,7 @@ func pad(s string, n int) string {
 type loginDoneMsg struct {
 	err    error
 	notice string
+	warn   bool // the notice is a warning (loginNotice)
 }
 
 // accessBackend is a Backend that knows the confirmation of this device at the last login and can let the agent renew
@@ -152,20 +153,35 @@ type accessBackend interface {
 }
 
 // loginNotice is the result of the confirmation of this device after a login, and the renewal at once (plan 68 §4.6).
-// deviceFlow: the login was the device grant of an IdP.
-func loginNotice(ctx context.Context, b Backend, now time.Time, deviceFlow bool) string {
+// deviceFlow: the login was the device grant of an IdP. warn: the confirmation failed; the status line shows the
+// notice as a warning, apart from "Logged in." (the gallery review H1).
+func loginNotice(ctx context.Context, b Backend, now time.Time, deviceFlow bool) (notice string, warn bool) {
 	ab, ok := b.(accessBackend)
 	if !ok {
-		return ""
+		return "", false
 	}
 	c := ab.LoginConfirmation()
 	n := admin.ConfirmationText(c, now.Local(), deviceFlow)
+	if c.GetResult() == "failed" && n != "" {
+		return "Logged in. ⚠ " + n, true
+	}
 	if devclient.LoginClearsMark(c) { // S-550: also without a confirmation (the mark of connection.end_session)
 		if _, err := ab.RenewNow(ctx); err == nil && admin.RenewAfterLogin(c) {
 			n = strings.TrimSpace(n + " The agent renews the network access now.")
 		}
 	}
-	return n
+	if wb, ok := b.(wireguardBackend); ok && c.GetResult() == "confirmed" { // as the CLI (the gallery review M6)
+		who, err := b.WhoAmI(ctx)
+		if v, err2 := wb.WireGuard(ctx); err == nil && err2 == nil {
+			n = strings.TrimSpace(n + " " + admin.PeersLoginText(v, who.GetLogin()))
+		}
+	}
+	return n, false
+}
+
+// wireguardBackend is a Backend that reads the WireGuard peers of the user (the admin client).
+type wireguardBackend interface {
+	WireGuard(ctx context.Context) (*apiv1.ListWireGuardResponse, error)
 }
 
 func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -191,14 +207,14 @@ func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 				} else {
 					err = b.Login(ctx, login, password, code, "")
 				}
-				notice := ""
+				notice, warn := "", false
 				if err == nil {
-					notice = loginNotice(ctx, b, now(), false)
+					notice, warn = loginNotice(ctx, b, now(), false)
 				}
 				if err == nil && onLogin != nil {
 					err = onLogin()
 				}
-				return loginDoneMsg{err, notice}
+				return loginDoneMsg{err, notice, warn}
 			}
 		default:
 			return m.formKey(f, k)
@@ -223,6 +239,9 @@ func (m *model) loginDone(msg loginDoneMsg) (tea.Model, tea.Cmd) {
 	m.login, m.noAuth = nil, false
 	if msg.notice != "" {
 		m.errLine, m.notice = "", msg.notice
+		if msg.warn {
+			m.warnNotice = msg.notice
+		}
 	}
 	return m, m.refresh()
 }
@@ -292,15 +311,15 @@ func (m *model) oidcBegun(msg oidcBegunMsg) (tea.Model, tea.Cmd) {
 				return done(err)
 			}
 			if !pending {
-				notice := ""
+				notice, warn := "", false
 				if !f.stepUp {
-					notice = loginNotice(ctx, b, now(), true) // plan 68 §4.6
+					notice, warn = loginNotice(ctx, b, now(), true) // plan 68 §4.6
 				}
 				if onLogin != nil {
 					err = onLogin()
 				}
 				if err == nil && notice != "" {
-					return loginDoneMsg{notice: notice}
+					return loginDoneMsg{notice: notice, warn: warn}
 				}
 				return done(err)
 			}

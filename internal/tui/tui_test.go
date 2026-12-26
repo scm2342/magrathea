@@ -46,6 +46,8 @@ type fake struct {
 	logins        int
 	devices       []*apiv1.Device
 	services      *apiv1.ListDeviceServicesResponse // plan 61 §10
+	wireguard     *apiv1.ListWireGuardResponse      // the view of WireGuard (nil: no method WireGuard in effect)
+	warnings      []string                          // the warnings of the review of Prepare
 	changes       []*apiv1.GetChangeSetResponse
 	nodes         *apiv1.ListNodesResponse
 	users         []*apiv1.User
@@ -192,7 +194,7 @@ func (f *fake) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Ef
 	if risk == apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
 		risk = apiv1.RiskClass_RISK_CLASS_MEDIUM
 	}
-	e := &apiv1.Effects{RiskClass: risk, ChangedHosts: []string{"new-phone.carol"}}
+	e := &apiv1.Effects{RiskClass: risk, ChangedHosts: []string{"new-phone.carol"}, Warnings: f.warnings}
 	if f.critApprovers > 0 {
 		e.Requirement = &raftv1.ApprovalRequirement{StepUp: "login", Approvers: f.critApprovers}
 	}
@@ -281,6 +283,11 @@ func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) 
 		f.access(st)
 	}
 	return st, nil
+}
+
+// WireGuard is the view of the WireGuard peers of the user (the gallery review M6).
+func (f *fake) WireGuard(context.Context) (*apiv1.ListWireGuardResponse, error) {
+	return f.wireguard, nil
 }
 
 // LoginConfirmation and RenewNow: the confirmation of this device at the login, and the renewal at once (plan 68).
@@ -1475,4 +1482,44 @@ func TestLoginWithoutConfirmationTUI(t *testing.T) {
 	if !slices.Contains(f.calls, "renew-now") {
 		t.Errorf("the login without a confirmation did not call RenewNow: %v", f.calls)
 	}
+}
+
+// TestLoginFailedConfirmationTUI (gallery review H1): a failed confirmation of this device after a login is a
+// warning in the status line, apart from "Logged in.".
+func TestLoginFailedConfirmationTUI(t *testing.T) {
+	f := adminFake(t)
+	f.confirmation = &apiv1.DeviceConfirmation{Result: "failed", Reason: "no-quorum", ConfirmLimitMs: 8 * 3600_000}
+	m := loggedIn(t, f)
+	wantScreen(t, m, "Logged in. ⚠ The server nodes can not start your network access now")
+	if m.notice == "" || m.warnNotice != m.notice {
+		t.Errorf("the failure is not a warning: %q", m.notice)
+	}
+	if slices.Contains(f.calls, "renew-now") {
+		t.Errorf("a renewal after a failed confirmation: %v", f.calls)
+	}
+}
+
+// TestLoginPeersTUI (gallery review M6): a login that confirmed this device tells about the WireGuard peers that end
+// with the network access, as the CLI does.
+func TestLoginPeersTUI(t *testing.T) {
+	f := adminFake(t)
+	f.confirmation = &apiv1.DeviceConfirmation{Result: "confirmed", ConfirmLimitMs: 8 * 3600_000,
+		ConfirmDueMs: now.Add(8 * time.Hour).UnixMilli()}
+	f.wireguard = &apiv1.ListWireGuardResponse{Peers: []*apiv1.WireGuardPeerInfo{{Id: "wgp_1", Name: "phone",
+		OwnerLogin: "bob", State: "active", AccessEndMs: now.Add(8 * time.Hour).UnixMilli()}}}
+	m := loggedIn(t, f)
+	wantScreen(t, m, "1 of your WireGuard peers ends with the network")
+}
+
+// TestReviewLocalTimesTUI (the gallery review M7): the review shows the UTC times of the warnings of the state
+// machine in the local time.
+func TestReviewLocalTimesTUI(t *testing.T) {
+	f := adminFake(t)
+	f.groups = []*apiv1.Group{{Id: "grp_dev", Name: "dev", IdleMs: -1, ConfirmMs: -1}}
+	f.warnings = []string{"ends at 2026-12-26 23:30 UTC unless"}
+	m := loggedIn(t, f)
+	keys(t, m, "4", "c", "ctrl+u", "inherit 8h", "enter")
+	local := time.Date(2026, 12, 26, 23, 30, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
+	wantScreen(t, m, "ends at "+local+" unless")
+	dontWantScreen(t, m, " UTC unless")
 }

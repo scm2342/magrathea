@@ -361,7 +361,8 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 					"ownidle": limitField(d.GetOwnIdleMs()), "ownconfirm": limitField(d.GetOwnConfirmMs()),
 					"limits": "idle " + limitLayer(d.GetIdleLimitMs(), d.GetIdleLayer()) + ", confirmation " +
 						limitLayer(d.GetConfirmLimitMs(), d.GetConfirmLayer())},
-				Checks:      map[string]bool{"confirmidle": idle != "" && strings.HasPrefix(d.GetOwner(), "profile:")},
+				Checks: map[string]bool{"confirmidle": idle != "" && strings.HasPrefix(d.GetOwner(), "profile:"),
+					"service": strings.HasPrefix(d.GetOwner(), "profile:")}, // L6: the text of the limit form
 				Unconfirmed: d.GetOidcUnconfirmed()}
 			switch d.GetState() {
 			case apiv1.DeviceState_DEVICE_STATE_PENDING, apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
@@ -396,7 +397,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				Cells: []string{i.Name, i.StateText(), dash(i.IP4), "-", i.Host, dash(strings.Join(i.Groups, ", ")), "-"}})
 		}
 	case "users":
-		v.Columns, v.Empty = []string{"Login", "State", "Roles", "Name"}, "No users."
+		v.Columns, v.Empty = []string{"Login", "State", "Roles", "Limits", "Name"}, "No users."
 		for _, u := range l.users {
 			checks := map[string]bool{}
 			for _, r := range u.GetRoles() {
@@ -410,7 +411,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				state += ", IdP account lapsed: " + l
 			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), state,
-				dash(admin.RolesText(u, ", ")), dash(u.GetDisplayName())}, Details: msgFields(u, names), Kind: "user", State: u.GetState(),
+				dash(admin.RolesText(u, ", ")), dash(admin.EffectiveLimitsText(u)), dash(u.GetDisplayName())}, Details: msgFields(u, names), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs()),
 					"limits": admin.EffectiveLimitsText(u)}}) // plan 68 §5 (USE-14)

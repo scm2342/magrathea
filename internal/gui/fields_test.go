@@ -85,7 +85,7 @@ func TestReviewValues(t *testing.T) {
 	if f := find(op.Fields, "nebula pubkey"); f.Value != base64.StdEncoding.EncodeToString(pub) {
 		t.Errorf("the key in the review: %q (%+v)", f.Value, op.Fields)
 	}
-	if f := find(op.Fields, "lifetime"); f.Value != "30m" {
+	if f := find(op.Fields, "lifetime"); f.Value != "30 min" { // the gallery review L5: the format of the lists
 		t.Errorf("the lifetime in the review: %q", f.Value)
 	}
 }
