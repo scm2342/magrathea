@@ -50,6 +50,12 @@ fallback started 2 minutes before the end of B.
 
 The admin can change B for each profile (ADR-0007). The values above are the defaults.
 
+**An exception (plan 68, ADR-0099):** no certificate of a device with a confirmation limit is valid after the due
+time of its confirmation. In the last operational lifetime before the due time, a renewed certificate is valid for
+less than B (until the due time), and from 10 minutes before the due time the server nodes refuse the operational
+certificate. With a confirmation limit of 24 hours or shorter (a user device), this applies to each renewal. The
+bootstrap certificate does not get the cap.
+
 Notes:
 - Magrathea sets `notBefore` to 1 hour before the time of issue. This prevents problems from small clock errors.
 - At each renewal, the agent compares its clock with the server clock. If the difference is large, the agent

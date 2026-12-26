@@ -5,6 +5,12 @@ was off; fixed in release 0.27, IDEA-0027) started a discussion with the owner: 
 time, and when must its owner confirm it again? This plan has the answer: the idle limit and the confirmation
 limit. ADR-0059 has the decision. Questions 238 to 243.
 
+**Amended by plan 68 (ADR-0099, release 0.55, after the gate `check/session-limit`):** the confirmation limit of a
+user device is at least 1 hour and can be shorter than the idle limit; a group layer for user devices (the shortest
+value of the groups of the owner); no certificate of a device is valid after its due time (the tunnels end at the due
+time, not up to L later); the floor of the transition; the refusal of a short limit for users without credentials. The
+sections below describe release 0.28; plan 68 has the changes.
+
 ## 1. The facts today
 
 - The certificate is not the credential of a device; the device signing key is (ADR-0027). A renewal is a request
@@ -68,7 +74,9 @@ The most specific value applies:
 
 The two limits have separate values in each layer. Each layer under the network has the value `inherit` (the
 default), a duration, or `off`. The risk classes and the minimum below apply to both limits; the confirmation limit
-is at least as long as the idle limit of the same layer (else the state machine refuses it).
+is at least as long as the idle limit of the same layer (else the state machine refuses it; after the gate of plan 68
+only for service devices). After the gate of plan 68, a user device has the group layer between the network and the
+user (plan 68 §4.1).
 
 - **The risk class (question 239):** a value that is longer than the effective value of the layer above, or `off`
   under a layer with a duration, is a change of the risk class high (the step-up; with two or more owners and
@@ -77,7 +85,8 @@ is at least as long as the idle limit of the same layer (else the state machine 
   `off` under a duration.
 - **The minimum (question 240):** the effective value must be at least 2 × the operational lifetime of the device
   (of its outage budget), and at least 7 days. The state machine refuses a smaller value; for a profile, it uses the
-  outage budget of the profile.
+  outage budget of the profile. After the gate of plan 68: the confirmation limit of a user device is at least 1
+  hour (question 591).
 - **The defaults (questions 241 and 243):** idle: user devices 30 days, service devices `off`; confirmation: user
   devices 180 days, service devices `off`. ADR-0002: the user devices get the
   secure default; with the start of §2 it has no conflict with the resilience. A server must not stop without a
@@ -90,7 +99,8 @@ is at least as long as the idle limit of the same layer (else the state machine 
   the node refuses the renewal of the operational and the bootstrap certificate with a clear code and reason
   (`idle: the owner must log in on this device` or `idle: an admin must confirm this device`). The state of the
   device stays `active`; the lists show "idle". The certificates of the device expire as normal: an idle device
-  loses its tunnels after at most L.
+  loses its tunnels after at most L. After the gate of plan 68, a device whose confirmation is due loses them at the
+  due time (the certificates end there, plan 68 §4.2).
 - **A user device:** a login of its owner on this device confirms it (a default by the agent): the node that
   makes the session writes the confirmation of the device into the state (the same record as `confirm-idle`). The
   agent does not need the session (on Linux the agent is a system service without the session of the user); it

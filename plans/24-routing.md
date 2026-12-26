@@ -201,6 +201,9 @@ The rules come from 10 (client settings and user overrides) and ADR-0017. Decisi
   bundle has the effective settings with their rules and sources. The review warns about a conflict (the same
   priority, different values), and about a device in the mode `full` without a policy rule to a DNS server.
   Changed from 0.7: the exit nodes of a device come from the offer that wins, not from the union of all offers.
+  The group layer of the idle limit and the confirmation limit (plan 68 §4.1) has another rule: the shortest value
+  of the groups of the user, without a priority. The key `connection.end_session` (plan 68 §4.6) is a setting of this
+  catalogue with the gate `setting/end-session`.
 - **Device**: `overrides.json` next to `agent.json` (the advanced mode and the values). The agent uses an override
   when the rule is `simple`, or `advanced` with the advanced mode; it removes the overrides of `locked` keys.
   `exit.selection` is the selection of 0.7. `magrathea settings` shows the effective settings, `magrathea settings

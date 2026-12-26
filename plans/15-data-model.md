@@ -61,6 +61,14 @@ credential key); the refresher lease; the new device state `lapsed` (as quaranti
 attachments of the edge. A device of a user with a profile has two fields: the user stays the owner, the profile
 gives the settings and its groups (question 195).
 
+The limits of devices (35, 68): `idle_ms` and `confirm_ms` on the network (one pair for user devices, one for
+service devices), the users, the profiles, the devices and (plan 68, migration 90) the groups; for each device the
+times of the last confirmation (`confirmed_ms`), the floor of the transition (`confirm_floor_ms`), the first login of
+the owner on the device (`login_confirmed_ms`) and the start of the network access of an IdP enrollment
+(`access_from_ms`); for each IdP proof the `auth_time` of the last login (`auth_time_ms`). The effective limits are
+computed (`statemodel.DeviceIdle`), not stored: a change of a group or a limit needs no write of the devices, except
+the floor.
+
 ## IP allocation
 
 - `cidr4` and `cidr6` are set at `server init` (see *Network defaults*).
