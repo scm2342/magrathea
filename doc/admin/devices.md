@@ -480,7 +480,10 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   login through the edge (`-web`). An IdP that does not send a fresh `auth_time` can not start a network access: the
   login works, but the device stays as it was ("Your identity provider did not ask for your login again"). The node
   then writes the audit event `idp.auth_time` (one for each IdP and day), and `magrathea admin idp list` counts the
-  users whose last login had no `auth_time`. An enrollment through an IdP has the same rules. Refer to
+  users whose last login had no `auth_time`. An enrollment through an IdP needs the same fresh authentication, but
+  the result is different: without it, the server nodes refuse the join ("the IdP did not ask for the login again
+  (auth_time) …"), and no device is made. `magrathea join` and `magrathea up` do not try again with a new login at
+  the IdP; with `-device` or `-web`, they ask the IdP for `prompt=login`. Refer to
   [Users and authentication](users.md#the-confirmation-limit-and-the-liveness-of-an-idp) for the differences to the
   liveness settings of an IdP.
 - **The transition:** a change that makes a limit shorter does not end a network access at once. Each affected device

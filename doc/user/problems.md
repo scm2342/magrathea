@@ -76,7 +76,7 @@ and the tool `whoami` of MCP show your roles.
 
 ## The network access
 
-These messages come after a login on a device whose network has a confirmation limit
+These messages come after a login or a join on a device whose network has a confirmation limit
 ([Your network access](daily-use.md#your-network-access)):
 
 | Message | Meaning and next step |
@@ -86,6 +86,7 @@ These messages come after a login on a device whose network has a confirmation l
 | "The server nodes can not start your network access now (no quorum). Try again later." | The server nodes have no quorum. The login works, but the end of the network access stays. Try again later; when it stays, tell your admin. |
 | "Your identity provider did not ask for your login again. Tell your admin." | Your IdP did not ask for your credentials again. `magrathea login -idp` tries once more and asks the IdP for a new login. When the message stays, your admin must configure the IdP. |
 | "Your identity provider did not ask for your login again. Log in with the browser on this device (magrathea login -idp <name>, without -device)." | Use the login in the browser on this device. |
+| "… the IdP did not ask for the login again (auth_time), and this network gives the device a confirmation limit of 8 hours: start magrathea join again (the IdP must ask for the credentials)" | A join through the IdP stopped: the IdP did not ask for your credentials again. No device was made. Start the join again with `-device` or `-web` (then the IdP must ask), or log out at the IdP first ([Join a network](join.md#with-the-account-of-your-organization-oidc)). When the message stays, tell your admin. |
 | "This device belongs to another user: its network access did not change." | Only the owner of the device continues its network access. |
 | "The server nodes did not start the network access of this device." | Another refusal of the server nodes. Tell your admin. |
 

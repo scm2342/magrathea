@@ -154,6 +154,10 @@ sudo magrathea up -name server -device corp.mgjoin      # a code to type in a br
   `dave-smith`). It needs a cluster with quorum; without quorum, it ends with an error: try again later. A later
   device of the same account belongs to the same user.
 - With `-device`, type the code only at the address that the command shows, and only for a join that you started.
+- When your network has a confirmation limit of 24 hours or shorter, the IdP must ask for your credentials again. When
+  it did not ask (for example, you logged in at the IdP some hours before), the join stops with "the IdP did not ask
+  for the login again (auth_time) …", and no device is made. Start the join again with `-device` or `-web`: then the
+  command asks the IdP for a new login. Or log out at the IdP first. When the message stays, tell your admin.
 
 ## With an access request (no token, no account)
 
