@@ -25,14 +25,13 @@ or `example.org/prod` for one network). The command selects the way to join, as 
 ```mermaid
 flowchart TD
     IN["Your input"] --> K{"Which input?"}
-    K -->|"MGJ1 text, join link or join file with a token"| TK["Join with the token"]
-    K -->|"the same without a token"| O["Login at the IdP of your organization"]
+    K -->|"MGJ1 text, join link or join file with a token"| C["Confirmation: compare the fingerprint, then type y"]
+    K -->|"the same without a token"| C
     K -->|"a domain, or an invitation link of the edge"| D["Ask the domain<br/>more than one network: select one"]
-    D -->|"the network offers a login"| O
-    D -->|"the network offers access requests"| R["Access request<br/>your admin decides"]
-    TK --> C["Confirmation: compare the fingerprint, then type y"]
-    O --> C
-    R --> C
+    D -->|"a login or an access request"| C
+    C -->|"a token"| TK["Join with the token"]
+    C -->|"a login"| O["Login at the IdP of your organization"]
+    C -->|"an access request"| R["Access request<br/>your admin decides"]
 ```
 
 When the network offers both a login and access requests, the command asks (the login first). An invitation without

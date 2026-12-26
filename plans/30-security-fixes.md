@@ -3933,10 +3933,12 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   `-make-wrapping-keys` is a usage error that says where `-dir` goes. Test: `TestServerDirBeforeSubcommand`.
   Done: `magrathea server` refuses `-dir` without `-make-wrapping-keys` with a usage error that says where `-dir` goes.
   Test: `TestServerDirBeforeSubcommand`.
-- [ ] S-577 (medium, P-DOC; D-02): two diagrams show a check at the wrong place: `doc/user/join.md` draws the
+- [x] S-577 (medium, P-DOC; D-02): two diagrams show a check at the wrong place: `doc/user/join.md` draws the
   confirmation of the fingerprint after the IdP login and the access request (the code asks first), and
   `doc/admin/edge.md` draws the one-time check of the state after the code exchange (the code checks before). Fix:
   the order of the code. Tests: none (text); the review against `internal/agent/join.go` and `internal/server/oidc.go`.
+  Done: the diagram of `doc/user/join.md` has the confirmation before the token join, the login and the access request;
+  the diagram of the web flow in `doc/admin/edge.md` has the one-time check of the state before the code exchange.
 - [x] S-578 (medium, P-DOC; D-03, E-03): the runbook "The wrapping keys of a server node are lost" misses the sign
   of the main case (systemd stops the unit before the binary starts: `243/CREDENTIALS`), step 2 does not work without
   the quorum (two voters) or for the only credential node, and the BSD text is missing. Fix: the signs of systemd and

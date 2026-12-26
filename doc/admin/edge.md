@@ -279,8 +279,9 @@ sequenceDiagram
     Note over N: Check: a begun login has this state<br/>Seal the code to the credential key, keep it in the state (10 minutes)
     N-->>B: Page "the login continues on your device" (through the edge)
     D->>N: Complete the login with the challenge (each 2 seconds)
+    Note over N: Check: the state is used only one time
     N->>I: Exchange the code (PKCE)
-    Note over N: Check the ID token: signature, nonce, audience, key claim<br/>Check: the state is used only one time
+    Note over N: Check the ID token: signature, nonce, audience, key claim
     N-->>D: Session or certificate
 ```
 
