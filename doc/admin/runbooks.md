@@ -200,9 +200,14 @@ their devices stop at the end of the network access. Give these users a longer v
 (`magrathea admin user idle <login> -confirm 7d`, high; it needs the quorum, not the IdP).
 
 When the users of an IdP log in, but their network access does not start ("Your identity provider did not ask for
-your login again"), the IdP does not send a fresh `auth_time` (the alert `MagratheaIdpAuthTime`, the webhook event
-`alert.idp_auth_time`, the audit event `idp.auth_time`; `magrathea admin idp list` counts the users). Configure the
-IdP so that it uses `max_age` and `prompt=login` and sends `auth_time`, or give these users a longer value.
+your login again"), or a join through the IdP stops with "the IdP did not ask for the login again (auth_time)", the
+IdP does not send a fresh `auth_time`. The signs: the alert `MagratheaIdpAuthTime`, the webhook event
+`alert.idp_auth_time`, the audit event `idp.auth_time` and the counter
+`magrathea_device_confirmations_total{result="failed", reason="auth-time"}`. `magrathea admin idp list` counts only
+the users whose last login had no `auth_time`. An IdP that sends an old `auth_time` (it keeps its session and ignores
+`max_age` or `prompt=login`) does not show there: `magrathea admin idp show` then says "sent in the last login of …
+users". Configure the IdP so that it uses `max_age` and `prompt=login` and sends `auth_time`, or give these users a
+longer value.
 
 Check: an OIDC login passes.
 
