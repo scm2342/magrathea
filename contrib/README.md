@@ -23,7 +23,7 @@ kernel module `wireguard`) and `magrathea-services.path` (the services of the de
 `magrathea-services.service` when the device has a service). Server node: enable
 `magrathea-server-nebula.path`, `magrathea-signer.path`, `magrathea-server.path` and `magrathea-server-wgbridge.path`
 (the WireGuard bridges of the node, as on a device; `magrathea-signer-key.service` makes the wrapping key of the signer
-once, ADR-0049). A path unit starts its service when the first
+once, ADR-0049; `magrathea-server-key.service` makes the two wrapping keys of the server process once, ADR-0100). A path unit starts its service when the first
 configuration exists (after `magrathea-join`, `magrathea-server-init` or `magrathea-server-join complete`). The
 units make their directories (`StateDirectory=`, `RuntimeDirectory=`); the commands make the state directory
 before the first join.

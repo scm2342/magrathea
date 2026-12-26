@@ -5,7 +5,8 @@
 //	<dir>/keys/node.key         node key (Ed25519, PKCS#8 PEM), 0600
 //	<dir>/keys/vote.key         vote key (ADR-0048; Ed25519, PKCS#8 PEM), 0600; not in nodes from before 0.14
 //	<dir>/keys/ca.crt, ca.key   node CA (Nebula PEM); the key 0600, it never leaves the node (plans/02)
-//	<dir>/keys/nebula.key       Nebula key of the node's own Nebula (X25519), 0640
+//	<dir>/keys/nebula.key.enc   Nebula key of the node's own Nebula (X25519), 0640, encrypted (ADR-0100; keyfiles.go)
+//	<dir>/keys/credential.key.enc, credential-share.key.enc   the credential key and the share key, 0600, encrypted
 //	<dir>/keys/node-cert.pb     NodeCert of the offline root (only with a root)
 //	<dir>/state.db, local.db    replicated state and node-local data (plans/07)
 //	<dir>/raft/                 Raft log and snapshots
@@ -296,6 +297,10 @@ type runtime struct {
 	dnsCh chan struct{}
 	// The WireGuard bridges of the node (plan 58 §9; wgbridge.go).
 	bridges nodeBridges
+	// The key files of the server process (ADR-0100), and the plain key files of nebula-key that wait for a
+	// generation with the encrypted paths (the migration).
+	files        *keyFiles
+	pendingPlain []string
 }
 
 func (rt *runtime) close() {
@@ -339,6 +344,14 @@ type network struct {
 	oidcPublicOnly  bool               // RunOptions.OidcPublicOnly
 	backupSpool     string             // RunOptions.BackupSpool
 	keys            signer.Keys        // the keys of the node, opened by RunWith
+	wrap            *WrapKeys          // RunOptions.WrapKeys
+}
+
+func (nw *network) wrapKeys() *WrapKeys {
+	if nw == nil {
+		return nil
+	}
+	return nw.wrap
 }
 
 func (nw *network) overlap() time.Duration {
@@ -369,9 +382,28 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if err != nil {
 		return nil, err
 	}
-	nebKey, err := os.ReadFile(filepath.Join(dir, "keys", "nebula.key"))
+	// ADR-0100: the key files of the server process, encrypted before the first use of a key.
+	if rt.files, err = newKeyFiles(filepath.Join(dir, "keys"), nw.wrapKeys()); err != nil {
+		return nil, err
+	}
+	pending, migrated, err := rt.files.migrate()
 	if err != nil {
 		return nil, err
+	}
+	rt.pendingPlain = pending
+	if len(migrated) > 0 {
+		log.Info("key files encrypted with the wrapping keys", "files", strings.Join(migrated, " "))
+	}
+	if !rt.files.sealed() && nw != nil {
+		log.Warn("the key files of the server process are plain files (no wrapping key, -allow-plain-keys): root and " +
+			"a copy of the disk have the credential key and the Nebula key of the node")
+	}
+	nebKey, err := rt.files.read(nebulaKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	if nebKey == nil {
+		return nil, fmt.Errorf("servernode: keys/%s: %w", nebulaKeyFile, os.ErrNotExist)
 	}
 	priv, _, curve, err := cert.UnmarshalPrivateKeyFromPEM(nebKey)
 	if err != nil || curve != cert.Curve_CURVE25519 {
@@ -380,11 +412,11 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 	if rt.nebPub, err = x25519Public(priv); err != nil {
 		return nil, err
 	}
-	credPub, credPriv, err := readCredentialKey(dir)
+	credPub, credPriv, err := readKey(rt.files, credentialKeyFile, "MAGRATHEA CREDENTIAL KEY")
 	if err != nil {
 		return nil, err
 	}
-	if rt.sharePub, rt.sharePriv, err = readKey(dir, "credential-share.key", "MAGRATHEA CREDENTIAL SHARE KEY"); err != nil {
+	if rt.sharePub, rt.sharePriv, err = readKey(rt.files, shareKeyFile, "MAGRATHEA CREDENTIAL SHARE KEY"); err != nil {
 		return nil, err
 	}
 	if rt.sharePriv == nil { // the first node, or a node before 0.6: a share key for later credential keys
@@ -392,8 +424,8 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		if err != nil {
 			return nil, err
 		}
-		if err := generation.WriteFileAtomic(filepath.Join(dir, "keys", "credential-share.key"), pem.EncodeToMemory(
-			&pem.Block{Type: "MAGRATHEA CREDENTIAL SHARE KEY", Bytes: priv[:]}), 0o600); err != nil {
+		if err := rt.files.write(shareKeyFile, pem.EncodeToMemory(
+			&pem.Block{Type: "MAGRATHEA CREDENTIAL SHARE KEY", Bytes: priv[:]})); err != nil {
 			return nil, err
 		}
 		rt.sharePub, rt.sharePriv = pub, priv
@@ -451,7 +483,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		// S-430: the state of the bridges of this node in its metrics.
 		BridgeStatusDir: cmp.Or(rt.bridges.statusDir, wgbridge.ServerStatusDir),
 		SignerState:     signerState(rt.keys),
-		KeyProtection:   keyProtection(rt.keys),
+		KeyProtection:   keyProtection(rt.keys, rt.files.protection),
 		Fresh:           func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
@@ -508,12 +540,20 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 	}
 	oldHash, _ := rt.gens.Read("bundle.hash")
 	changed := hex.EncodeToString(b.GetConfigHash()) != string(oldHash)
+	// ADR-0100: a configuration that names another path of the Nebula key (the migration to nebula.key.enc) gets a
+	// new generation; the key path is not in the hash of the bundle.
+	if cur, err := rt.gens.Read("nebula.yml"); err == nil && generation.KeyPath(cur) != rt.files.nebulaKeyPath() {
+		force = true
+	}
 	// The WireGuard bridges of the node (plan 58 §9): a new certificate of an identity needs a new generation.
 	bridgesChanged, err := rt.bridgeStep(ctx, b)
 	if err != nil {
 		rt.log.Warn("the WireGuard bridges of this node", "error", err)
 	}
 	if !force && !renew && !changed && !bridgesChanged {
+		if len(rt.pendingPlain) > 0 { // a reload that failed before: try again
+			rt.nebulaLoaded(nebulactl.New(rt.cfg.NebulaSocket, 5*time.Second).Reload())
+		}
 		return nil
 	}
 	if renew {
@@ -523,7 +563,7 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 	}
 	yml, err := generation.Complete(b.GetNebulaConfig(), generation.Local{
 		CA: rt.gens.CurrentPath("ca.crt"), Cert: rt.gens.CurrentPath("host.crt"),
-		Key: filepath.Join(rt.dir, "keys", "nebula.key"), ControlSocket: rt.cfg.NebulaSocket,
+		Key: rt.files.nebulaKeyPath(), ControlSocket: rt.cfg.NebulaSocket,
 		ControlGroup: rt.cfg.NebulaGroup, TunDev: rt.cfg.TunDev, LogLevel: rt.cfg.LogLevel})
 	if err != nil {
 		return err
@@ -545,10 +585,39 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 	}
 	rt.log.Info("node nebula generation written", "generation", n, "renewed_cert", renew, "config_changed", changed)
 	cl := nebulactl.New(rt.cfg.NebulaSocket, 5*time.Second)
-	if err := cl.Reload(); err != nil {
+	err = cl.Reload()
+	if err != nil {
 		rt.log.Info("node nebula not reloaded (not running?)", "error", err)
 	}
+	rt.nebulaLoaded(err)
 	return nil
+}
+
+// nebulaLoaded removes the plain key files of nebula-key after the migration (ADR-0100) when the Nebula of the node
+// has the current generation with the encrypted paths: the reload had no error (reloadErr), or no Nebula answers (it
+// reads the current generation at its start). A Nebula that refused the reload (for example a unit without the
+// credential nebula-key) keeps them; the next round tries again.
+func (rt *runtime) nebulaLoaded(reloadErr error) {
+	if len(rt.pendingPlain) == 0 {
+		return
+	}
+	if cur, err := rt.gens.Read("nebula.yml"); err != nil || generation.KeyPath(cur) != rt.files.nebulaKeyPath() {
+		return
+	}
+	if errors.Is(reloadErr, nebulactl.ErrCommand) {
+		rt.log.Warn("the Nebula of the node refused the configuration with the encrypted key; the plain key files "+
+			"stay until it loads it (does its unit load the credential nebula-key?)", "error", reloadErr)
+		return
+	}
+	for _, name := range rt.pendingPlain {
+		if err := rt.files.removePlain(name); err != nil {
+			rt.log.Error("remove a plain key file", "file", name, "error", err)
+			return
+		}
+	}
+	rt.log.Info("plain key files removed: the Nebula of the node has the encrypted key", "files",
+		strings.Join(rt.pendingPlain, " "))
+	rt.pendingPlain = nil
 }
 
 // nodeDNSFile is the dns.json of the node's own Nebula (plan 26, question 118): the zone view of the node, served by
@@ -656,6 +725,9 @@ type RunOptions struct {
 	CARotateBefore, CALifetime, CAOverlap time.Duration
 	// GuardEvery is the interval of the guard against old voters while the node runs (ADR-0063; 0: 5 minutes; tests).
 	GuardEvery time.Duration
+	// WrapKeys are the wrapping keys of the key files of the server process (ADR-0100); nil: plain key files (the
+	// command refuses this without -allow-plain-keys).
+	WrapKeys *WrapKeys
 }
 
 // logRingSize: the recent log records that a node keeps in memory (plans/12).
@@ -739,7 +811,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits, guarded: o.SignerSocket != "", oidcPublicOnly: o.OidcPublicOnly, backupSpool: o.BackupSpool,
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits, guarded: o.SignerSocket != "", oidcPublicOnly: o.OidcPublicOnly, backupSpool: o.BackupSpool, wrap: o.WrapKeys,
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {
@@ -751,6 +823,13 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 		return err
 	}
 	rt.srv.SetTelemetry(reg, ring, spans, tp)
+	// Plan 69 §3.6: the node reports the weaker protection of the signer and of the server process; the log says which.
+	if c, ok := keys.(*signer.Client); ok {
+		if p, err := c.KeyProtection(ctx); err == nil && p != rt.files.protection {
+			log.Info("key protection of the node", "signer", p, "server_process", rt.files.protection,
+				"reported", weakerProtection(p, rt.files.protection))
+		}
+	}
 	rt.export = export
 	rt.caOpts = caOptions{rotateBefore: o.CARotateBefore, lifetime: o.CALifetime}
 	rt.restart = func() { restart(errRestart) }
@@ -1107,19 +1186,15 @@ func x25519Public(priv []byte) ([]byte, error) {
 	return k.PublicKey().Bytes(), nil
 }
 
-// readCredentialKey reads keys/credential.key; a node without it is not a credential node (nil keys).
-func readCredentialKey(dir string) (*[32]byte, *[32]byte, error) {
-	return readKey(dir, "credential.key", "MAGRATHEA CREDENTIAL KEY")
-}
-
-// readKey reads an X25519 key of keys/ (nil keys when the file does not exist).
-func readKey(dir, file, pemType string) (*[32]byte, *[32]byte, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "keys", file))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil
-	}
+// readKey reads an X25519 key of keys/ (nil keys when the file does not exist; an encrypted file without its
+// wrapping key is an error, ADR-0100). A node without keys/credential.key is not a credential node.
+func readKey(files *keyFiles, file, pemType string) (*[32]byte, *[32]byte, error) {
+	b, err := files.read(file)
 	if err != nil {
 		return nil, nil, err
+	}
+	if b == nil {
+		return nil, nil, nil
 	}
 	blk, _ := pem.Decode(b)
 	if blk == nil || blk.Type != pemType || len(blk.Bytes) != 32 {
@@ -1349,10 +1424,9 @@ func (rt *runtime) reconcileMembers() {
 func (rt *runtime) credentialShares(ctx context.Context) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	keyFile := filepath.Join(rt.dir, "keys", "credential.key")
 	store := func(priv *[32]byte) {
-		if err := generation.WriteFileAtomic(keyFile, pem.EncodeToMemory(&pem.Block{Type: "MAGRATHEA CREDENTIAL KEY",
-			Bytes: priv[:]}), 0o600); err != nil {
+		if err := rt.files.write(credentialKeyFile, pem.EncodeToMemory(&pem.Block{Type: "MAGRATHEA CREDENTIAL KEY",
+			Bytes: priv[:]})); err != nil {
 			rt.log.Error("store the credential key", "error", err)
 		}
 	}
@@ -1365,7 +1439,7 @@ func (rt *runtime) credentialShares(ctx context.Context) {
 	if dropped, err := rt.srv.DropStaleCredentialKey(cctx); err != nil {
 		rt.log.Warn("credential key", "error", err)
 	} else if dropped {
-		if err := os.Remove(keyFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := rt.files.remove(credentialKeyFile); err != nil {
 			rt.log.Error("delete the credential key", "error", err)
 		}
 	}
@@ -1571,13 +1645,24 @@ func signerState(k signer.Keys) func(context.Context) (string, error) {
 	return nil
 }
 
-// keyProtection is how the signer keeps the wrapping key (plan 57 step i): the answer of the signer process; the keys
-// in this process are plain files.
-func keyProtection(k signer.Keys) func(context.Context) (string, error) {
-	if c, ok := k.(*signer.Client); ok {
-		return c.KeyProtection
+// keyProtection is how the node keeps the wrapping keys of its keys (plan 57 step i, plan 69 §3.6): the weaker one of
+// the answer of the signer process and own, the protection of the key files of the server process (ADR-0100). Keys
+// in this process (no signer process) are plain files.
+func keyProtection(k signer.Keys, own string) func(context.Context) (string, error) {
+	c, ok := k.(*signer.Client)
+	if !ok {
+		return func(context.Context) (string, error) { return signer.ProtectionNone, nil }
 	}
-	return func(context.Context) (string, error) { return signer.ProtectionNone, nil }
+	return func(ctx context.Context) (string, error) {
+		p, err := c.KeyProtection(ctx)
+		if err != nil {
+			return "", err
+		}
+		if p == "" { // a signer without the report: only the server process
+			return own, nil
+		}
+		return weakerProtection(p, own), nil
+	}
 }
 
 // spool is the spool folder of the backups (nil: none).

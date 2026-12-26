@@ -22,17 +22,27 @@ const (
 	rcServerName  = "magrathea_server"
 )
 
-// serverPaths are the folders of a server node: the state folders of the users and the folders of the sockets.
-type serverPaths struct{ signerDir, serverDir, backupDir, signerRun, serverRun string }
+// serverPaths are the folders of a server node: the state folders of the users, the folders of the sockets, and the
+// folder of the wrapping keys of the server process (ADR-0100; not in its data directory: a backup of the host must
+// not take it).
+type serverPaths struct{ signerDir, serverDir, backupDir, signerRun, serverRun, serverKeysDir string }
 
 // bsdServerPaths are the folders of a server node on OpenBSD and FreeBSD (the places of the BSDs for /var/lib and
 // /run of Linux).
 var bsdServerPaths = serverPaths{signerDir: "/var/db/magrathea-signer", serverDir: "/var/db/magrathea-server",
-	backupDir: "/var/db/magrathea-backup", signerRun: "/var/run/magrathea-signer", serverRun: "/var/run/magrathea-server"}
+	backupDir: "/var/db/magrathea-backup", signerRun: "/var/run/magrathea-signer", serverRun: "/var/run/magrathea-server",
+	serverKeysDir: "/var/db/magrathea-server-keys"}
 
 // wrappingKey is the file of the wrapping key of the signer (32 bytes, mode 0600, the signer user): no systemd
 // credential on the BSDs (the protection "file").
 func (p serverPaths) wrappingKey() string { return filepath.Join(p.signerDir, "wrapping-key") }
+
+// serverWrappingKeys are the files of the two wrapping keys of the server process (ADR-0100; 32 bytes each, mode
+// 0600, the server user; the protection "file"): server-key (the credential key and the share key) and nebula-key
+// (the Nebula key of the node; the supervisor gives it to the Nebula of the node through a pipe).
+func (p serverPaths) serverWrappingKeys() (server, nebula string) {
+	return filepath.Join(p.serverKeysDir, "server-key"), filepath.Join(p.serverKeysDir, "nebula-key")
+}
 
 func (p serverPaths) signerSocket() string { return filepath.Join(p.signerRun, "signer.sock") }
 
@@ -54,8 +64,9 @@ func (p serverPaths) signerArgs() []string {
 // serverArgs are the arguments of server run (the unit magrathea-server). The stub resolver uses the default port of
 // the system (zone.StubPort: 15353 on the BSDs; the unbound keeper of the Nebula of the node forwards the zone to it).
 func (p serverPaths) serverArgs(metrics string) []string {
+	server, nebula := p.serverWrappingKeys()
 	return []string{"server", "run", "-dir", p.serverDir, "-metrics-listen", metrics, "-signer-socket",
-		p.signerSocket(), "-backup-spool", p.backupDir}
+		p.signerSocket(), "-backup-spool", p.backupDir, "-wrapping-key", server, "-nebula-wrapping-key", nebula}
 }
 
 // nebulaArgs are the arguments of the Nebula of the node and its environment (the unit magrathea-server-nebula):
@@ -118,6 +129,47 @@ func ensureWrappingKey(p serverPaths, uid, gid int) error {
 	if err := os.Lchown(path, uid, gid); err != nil {
 		_ = os.Remove(path)
 		return fmt.Errorf("the owner of %s (%s): %w", path, strconv.Itoa(uid), err)
+	}
+	return nil
+}
+
+// ensureServerWrappingKeys makes the two wrapping keys of the server process when they do not exist (the unit
+// magrathea-server-key of Linux; ADR-0100): 32 random bytes each, mode 0600, the user uid. It refuses when the
+// server process has encrypted key files: a new key can not decrypt them.
+func ensureServerWrappingKeys(p serverPaths, uid, gid int) error {
+	server, nebula := p.serverWrappingKeys()
+	var missing []string
+	for _, path := range []string{server, nebula} {
+		if fi, err := os.Lstat(path); err == nil {
+			if !fi.Mode().IsRegular() || fi.Size() != 32 {
+				return fmt.Errorf("%s: not a file of 32 bytes", path)
+			}
+		} else if errors.Is(err, os.ErrNotExist) {
+			missing = append(missing, path)
+		} else {
+			return err
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	if enc, _ := filepath.Glob(filepath.Join(p.serverDir, "keys", "*.enc")); len(enc) > 0 {
+		return fmt.Errorf("%s does not exist, but the server process has encrypted key files in %s: the keys of "+
+			"this node are lost (a new wrapping key can not decrypt them); replace the node (the recovery of the "+
+			"server nodes)", missing[0], filepath.Join(p.serverDir, "keys"))
+	}
+	for _, path := range missing {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			return err
+		}
+		if err := generation.WriteFileAtomic(path, key, 0o600); err != nil {
+			return err
+		}
+		if err := os.Lchown(path, uid, gid); err != nil {
+			_ = os.Remove(path)
+			return fmt.Errorf("the owner of %s (%s): %w", path, strconv.Itoa(uid), err)
+		}
 	}
 	return nil
 }

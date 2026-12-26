@@ -77,7 +77,7 @@ if magrathea server init -dir "$T/node" -network "$NET" -owner owner -node-name 
 else
   fail "server init"; cat "$T/init.out"; exit 1
 fi
-magrathea server run -dir "$T/node" -dns=false -metrics-listen 127.0.0.1:19464 >"$T/server.log" 2>&1 &
+magrathea server run -dir "$T/node" -dns=false -allow-plain-keys -metrics-listen 127.0.0.1:19464 >"$T/server.log" 2>&1 &
 pids+=($!)
 if wait_for 60 curl -sfk https://127.0.0.1:4242/healthz; then pass "server run"; else
   fail "server run"; tail -n 30 "$T/server.log"; exit 1

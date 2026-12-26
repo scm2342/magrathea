@@ -56,7 +56,7 @@
                                  "-nebula-socket /run/srv/neb.sock"))
         show("server init", out)
         machine.succeed("mkdir -p /run/srv")
-        run_unit("mg-srv", "srv", "magrathea server run -dir /var/lib/srv -metrics-listen 127.0.0.1:9464")
+        run_unit("mg-srv", "srv", "magrathea server run -dir /var/lib/srv -metrics-listen 127.0.0.1:9464 -allow-plain-keys")
         run_unit("neb-srv", "srv", "magrathea nebula -config /var/lib/srv/nebula/current/nebula.yml")
         machine.wait_until_succeeds(ns("srv", "curl -skf https://10.0.0.1:4242/readyz"), timeout=60)
 

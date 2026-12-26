@@ -46,8 +46,8 @@ host; `magrathea up` refuses to start when the systemd units run.
 
 No daemon runs as root. Nebula has only `CAP_NET_ADMIN`; the agent and the node have only `CAP_NET_BIND_SERVICE` (the
 overlay DNS on port 53); the signer of a node has no privileges. Only the one-time units that make the wrapping keys
-(`magrathea-agent-key`, `magrathea-signer-key`) run as root, for `systemd-creds`. They write each file as a new file
-and have a sandbox. The exceptions:
+(`magrathea-agent-key`, `magrathea-signer-key`, `magrathea-server-key`) run as root, for `systemd-creds`. They write
+each file as a new file and have a sandbox. The exceptions:
 
 - Without systemd, a root process starts the two processes and stays: `magrathea up`, and the supervisor
   `magrathea service` on Alpine, macOS, OpenBSD and FreeBSD (below). On macOS, OpenBSD and FreeBSD, Nebula runs as
@@ -268,9 +268,9 @@ removal and "Forget network".
 
 ### A server node (the package `magrathea-server`)
 
-The package `magrathea-server` has the units of a server node (the server, the signer, the key of the signer and the
-Nebula of the server) and the commands `magrathea-server-init` and `magrathea-server-join`. It has no binary: it needs
-the package `magrathea` of the same version. Install and update both together:
+The package `magrathea-server` has the units of a server node (the server, the signer, the keys of the signer and of the
+server, and the Nebula of the server) and the commands `magrathea-server-init` and `magrathea-server-join`. It has no
+binary: it needs the package `magrathea` of the same version. Install and update both together:
 
 ```sh
 sudo apt install ./magrathea_<version>_amd64.deb ./magrathea-server_<version>_all.deb
@@ -286,7 +286,8 @@ Give both files at an update too, else apt removes `magrathea-server`.
 - An update restarts the signer, the server and the Nebula of the server: the lighthouse is not available for some
   seconds. Update the server nodes one after the other, and check each one (`curl -sk https://127.0.0.1:4242/healthz`
   on the node, `magrathea admin node list`) before the next. Make a backup first: a node cannot go back to an older
-  release (the binary refuses a newer state), and the only way back is the restore of a backup.
+  release (the binary refuses a newer state, and a binary of 0.55 or older can not read the encrypted key files), and
+  the only way back is the restore of a backup.
 - The removal and the purge: refer to [Remove Magrathea](#remove-magrathea). On the last server node, the purge
   deletes the network: make a backup first.
 - To move a server node of `magrathea install -server` to the packages, run `sudo magrathea uninstall -server` (it
@@ -529,6 +530,10 @@ magrathea-server-join prepare -name n2 -endpoint n2.example.org                 
   and the list of the nodes shows a warning ([Server nodes](admin/server-nodes.md)). Encrypt the disk. Do not back
   up the folder of the signer: the wrapping key and the key files in it are all keys of the node. When the wrapping
   key is lost, the node is lost: remove it and join it again ([Recovery](admin/server-nodes.md#recovery)).
+- **The wrapping keys of the server process are files** too (`/var/db/magrathea-server-keys/server-key` and
+  `nebula-key`, mode 0600, the server user; the folder 0700), outside the data directory of the node. The service
+  makes them at its first start and gives `nebula-key` to the Nebula of the node through a pipe. Do not back up this
+  folder; when the keys are lost, the node is lost ([The keys of a node](admin/server-nodes.md#the-keys-of-a-node)).
 - The stub resolver of the node uses the port 15353, and the zone goes to unbound as on a device.
 - `pledge` and `unveil` are only for the agent of a device, not for the server and the signer. On these systems the
   signer and the server have no sandbox: only their users separate them. The signer has access to the network
@@ -544,6 +549,7 @@ the uninstall.
 |-------|---------------------|
 | the users `magrathea`, `magrathea-signer` | `_magrathea_server`, `_magrathea_signer` |
 | `/var/lib/magrathea-server`, `/var/lib/magrathea-signer`, `/var/lib/magrathea-backup` | `/var/db/magrathea-server`, `/var/db/magrathea-signer`, `/var/db/magrathea-backup` |
+| `/var/lib/magrathea-server/server-key.cred`, `server-nebula-key.cred` (systemd credentials) | `/var/db/magrathea-server-keys/server-key`, `nebula-key` (files) |
 | `sudo -u magrathea magrathea server …` | OpenBSD: `chroot -u _magrathea_server / /usr/local/sbin/magrathea server …`; FreeBSD: `chroot -u _magrathea_server -g _magrathea_server -G _magrathea_server / /usr/local/sbin/magrathea server …` (as root) |
 | `systemctl stop magrathea-signer`, `systemctl stop magrathea-server` | `rcctl stop magrathea_server` (OpenBSD), `service magrathea_server stop` (FreeBSD): the service stops the signer, the server and Nebula together |
 | `systemctl reset-failed …`, `systemctl restart …` | `rcctl restart magrathea_server`, `service magrathea_server restart` |
@@ -586,10 +592,12 @@ sudo ./magrathea install -server
 ```
 
 This copies the binary to `/usr/local/bin`; makes the users `magrathea`, `magrathea-nebula` and `magrathea-signer`;
-installs the units `magrathea-server`, `magrathea-server-nebula`, `magrathea-signer`, `magrathea-signer-key` and
-`magrathea-server-wgbridge` (only with a [WireGuard bridge](admin/wireguard.md) on the node) and the commands `magrathea-server-init` and `magrathea-server-join`; makes the spool folder of the automatic backups
-(`/var/lib/magrathea-backup`, the group `magrathea-backup`; [Backups](admin/backups.md)); and enables the units. The
-units wait until the network exists. Open TCP and UDP 4242 in your firewall. The keys of the node are in the signer
+installs the units `magrathea-server`, `magrathea-server-nebula`, `magrathea-signer`, `magrathea-signer-key`,
+`magrathea-server-key` (the wrapping keys of the server process, once) and `magrathea-server-wgbridge` (only with a
+[WireGuard bridge](admin/wireguard.md) on the node) and the commands `magrathea-server-init` and
+`magrathea-server-join`; makes the spool folder of the automatic backups (`/var/lib/magrathea-backup`, the group
+`magrathea-backup`; [Backups](admin/backups.md)); and enables the units. The units wait until the network exists. Open
+TCP and UDP 4242 in your firewall. The keys of the node are in the signer and, encrypted, in the data directory
 ([the keys of a node](admin/server-nodes.md#the-keys-of-a-node)).
 
 The units have a systemd sandbox (also with the NixOS module): the file system is read-only except the data directory,

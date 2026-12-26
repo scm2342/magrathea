@@ -406,6 +406,49 @@ Another node has a newer release. Upgrade this node to the release of the others
 
 Check: the alert ends, and the revision of the node is the same as on the other nodes.
 
+## The wrapping keys of a server node are lost
+
+Signs: `magrathea-server` does not start, and its log has "does not open with the wrapping key" or "is encrypted, and
+the server process has no wrapping key"; or `magrathea-server-key` refuses with "the keys of this node are lost".
+Causes: a cleared or replaced TPM, a new mainboard, a virtual machine that moved without its virtual TPM, or a deleted
+`server-key.cred` or `server-nebula-key.cred` in `/var/lib/magrathea-server`.
+
+The key files of the server process can not be opened without their wrapping keys (refer to
+[The keys of a node](server-nodes.md#the-keys-of-a-node)). Do not delete the encrypted key files to make the node
+start: replace the node.
+
+1. When a credential file was deleted or moved by mistake and you still have it, put it back at its place on the same
+   host and start the node again. A credential file opens only on the host (and with the TPM) that made it.
+2. Else, with two or more server nodes: remove the node (`magrathea admin node remove [-root-key <file> |
+   -root-detached] <name>`, critical), install the host again and add it as a new node
+   ([Add a node](server-nodes.md#add-a-node)). A new credential node gets the credential key from the share of
+   another credential node.
+3. With one credential node, its credential key is lost with the node: as after a [restore](server-nodes.md#backup),
+   each user sets the credentials again. Recommendation: keep two or more credential nodes, and add a node before a
+   change of the hardware.
+4. With one server node, restore the last backup on a new host (`magrathea server recover -from-backup`; refer to
+   [Backup](server-nodes.md#backup)).
+
+Check: `magrathea admin node list` shows the new node as active, and a credential node when it is a voter.
+
+## Two key files with different keys
+
+Signs: `magrathea-server` does not start, and its log has "keys/<name> and keys/<name>.enc have different keys".
+
+The node has a plain key file and an encrypted key file with the same name and different keys, for example after a
+copy of old files into `/var/lib/magrathea-server/keys/`. The node does not select one.
+
+1. Find the cause: which file is new (`ls -la --time-style=full-iso /var/lib/magrathea-server/keys/`), and who wrote
+   it. A file that you did not put there: follow [A compromised server node](#a-compromised-server-node).
+2. The encrypted file is the key of the running node. When you copied the plain file by mistake, remove the plain
+   file and start the node: `sudo rm /var/lib/magrathea-server/keys/<name>`, then
+   `sudo systemctl restart magrathea-server`.
+3. When you are not sure, replace the node as in
+   [The wrapping keys of a server node are lost](#the-wrapping-keys-of-a-server-node-are-lost).
+
+Check: the node starts, and `ls /var/lib/magrathea-server/keys/` has no plain `credential.key`,
+`credential-share.key` or `nebula.key`.
+
 ## A log that differs, a signer that refuses, a rollback
 
 Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert.config_rollback` (refer to

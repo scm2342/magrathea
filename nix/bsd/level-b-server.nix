@@ -171,13 +171,14 @@ in
                                  f"https://{ips['n1']}:4242"))
             laptop.wait_until_succeeds(as_alice("magrathea admin -yes node list") + " | grep -E '^bsd +voter +raft voter'",
                                        timeout=300)
-            # Plan 57 step i: the signer of the BSD keeps its wrapping key in a file; the list warns. The key
-            # protection comes with the first version report of the node, some seconds after it is a voter: wait.
+            # Plan 57 step i, ADR-0100: the signer and the server process of the BSD keep their wrapping keys in
+            # files; the list warns. The key protection comes with the first version report of the node, some
+            # seconds after it is a voter: wait.
             laptop.wait_until_succeeds(as_alice("magrathea admin -yes node list") +
-                                       " | grep -q 'the signer of bsd keeps the wrapping key'", timeout=120)
+                                       " | grep -q 'the keys of bsd have their wrapping keys in files'", timeout=120)
             out = node_list()
-            assert "the signer of bsd keeps the wrapping key of its keys in a file" in out, out
-            assert "the signer of n1 keeps" not in out, out
+            assert "the keys of bsd have their wrapping keys in files" in out, out
+            assert "the keys of n1 " not in out and "keys of n1 are" not in out, out
             # The three processes with their users (ADR-0049).
             # ps cuts long user names: the UIDs.
             signer_uid, server_uid = bsd("id -u _magrathea_signer; id -u _magrathea_server").split()

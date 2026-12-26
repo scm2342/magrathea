@@ -25,6 +25,7 @@ import (
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -34,9 +35,13 @@ import (
 // TestAddServerNode (plans/23, step 0.6c): a second server node joins a network with an offline root: it makes its
 // keys and request, the owner adds it with the root key, the node gets the manifest chain and the state, and the
 // leader makes it a voter.
+//
+// ADR-0100: both nodes run with the wrapping keys. The credential key from the share, the new credential key of the
+// rotation and its removal on n2 use only encrypted files: no plain key file of the server process is written.
 func TestAddServerNode(t *testing.T) {
 	_, root, _ := ed25519.GenerateKey(rand.Reader)
-	first := ownerNode(t, sign.NewEd25519Signer(root))
+	w1, w2 := testWrapKeys(), testWrapKeys()
+	first := ownerNodeOpts(t, sign.NewEd25519Signer(root), func(o *servernode.RunOptions) { o.WrapKeys = w1 })
 	alice := first.c
 	ctx := context.Background()
 	setupLogin(t, alice, "alice")
@@ -71,7 +76,7 @@ func TestAddServerNode(t *testing.T) {
 	}
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
-	go func() { done <- servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet}) }()
+	go func() { done <- servernode.RunWith(rctx, dir, servernode.RunOptions{Logger: quiet, WrapKeys: w2}) }()
 	t.Cleanup(func() { cancel(); <-done })
 
 	// The leader adds n2 as a non-voter, then promotes it.
@@ -113,12 +118,12 @@ func TestAddServerNode(t *testing.T) {
 		t.Errorf("users on n2: %d %v", users, err)
 	}
 	// n2 is a voter, thus a credential node: n1 shares the credential key with it (step 0.6d5).
-	want, err := os.ReadFile(filepath.Join(first.dir, "keys", "credential.key"))
+	want, err := sealedKey(first.dir, w1, "credential.key")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
-		got, err := os.ReadFile(filepath.Join(dir, "keys", "credential.key"))
+		got, err := sealedKey(dir, w2, "credential.key")
 		if err == nil && bytes.Equal(got, want) {
 			break
 		}
@@ -132,14 +137,20 @@ func TestAddServerNode(t *testing.T) {
 		t.Fatalf("credentials off: %v", err)
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
-		got, err := os.ReadFile(filepath.Join(first.dir, "keys", "credential.key"))
-		_, gone := os.Stat(filepath.Join(dir, "keys", "credential.key"))
+		got, err := sealedKey(first.dir, w1, "credential.key")
+		_, gone := os.Stat(filepath.Join(dir, "keys", "credential.key.enc"))
 		if err == nil && !bytes.Equal(got, want) && os.IsNotExist(gone) {
 			checkRecords(t, first.dir, got)
 			break
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("no new credential key on n1, or n2 has a key: %v %v", err, gone)
+		}
+	}
+	// ADR-0100: no plain key file of the server process on either node.
+	for _, d := range []string{first.dir, dir} {
+		if left, err := servernode.PlainKeyFiles(d); err != nil || len(left) > 0 {
+			t.Errorf("plain key files in %s: %v %v", d, left, err)
 		}
 	}
 	// A change through the leader reaches n2.
@@ -610,4 +621,22 @@ func TestNodeEndpoints(t *testing.T) {
 	if strings.Join(d.GetEndpoints(), " ") != "https://198.51.100.7:4242" {
 		t.Errorf("join descriptor endpoints %v", d.GetEndpoints())
 	}
+}
+
+// testWrapKeys returns new wrapping keys of a server process (ADR-0100).
+func testWrapKeys() *servernode.WrapKeys {
+	w := &servernode.WrapKeys{Server: make([]byte, 32), Nebula: make([]byte, 32), Protection: "credential"}
+	_, _ = rand.Read(w.Server)
+	_, _ = rand.Read(w.Nebula)
+	return w
+}
+
+// sealedKey decrypts the key file name of the server process of the data directory dir with the wrapping key
+// server-key of w.
+func sealedKey(dir string, w *servernode.WrapKeys, name string) ([]byte, error) {
+	ks, err := keystore.New(filepath.Join(dir, "keys"), w.Server)
+	if err != nil {
+		return nil, err
+	}
+	return ks.Read(name + ".enc")
 }

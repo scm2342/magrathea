@@ -1,8 +1,9 @@
 [Unit]
 Description=Magrathea WireGuard bridges of this server node (each in its own network namespace)
-After=network-online.target
+After=network-online.target magrathea-server-key.service
 Wants=network-online.target
-# Plan 58 §9: the keys of a bridge of a server node are plain files (0640), as the Nebula key of the node.
+# ADR-0100: the keys of a bridge of a server node are encrypted with nebula-key, as the Nebula key of the node.
+Requires=magrathea-server-key.service
 
 [Service]
 Type=simple
@@ -10,6 +11,7 @@ ExecStart=/usr/local/bin/magrathea wgbridge supervise -server -dir /var/lib/magr
 User=magrathea-nebula
 Group=magrathea
 SupplementaryGroups=magrathea-nebula
+LoadCredentialEncrypted=nebula-key:/var/lib/magrathea-server/server-nebula-key.cred
 # CAP_SYS_ADMIN only for the network namespace of each bridge: each bridge process drops it before it reads data
 # from the network. CAP_NET_BIND_SERVICE: the DNS of the bridge on port 53 in its namespace.
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_SYS_ADMIN

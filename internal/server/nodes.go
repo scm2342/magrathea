@@ -262,18 +262,19 @@ func signerWarnings(nodes []*apiv1.ServerNode, voters int) []string {
 			out = append(out, fmt.Sprintf("the signer of %s refuses certificates: %s (refer to the repair of the "+
 				"signer in the documentation of the server nodes)", n.GetName(), n.GetSignerState()))
 		}
-		// Plan 57 step i: a wrapping key in a file (OpenBSD and FreeBSD), or plain key files.
+		// Plan 57 step i, plan 69 §3.6: the weaker protection of the keys of the signer and of the server process
+		// (ADR-0100): wrapping keys in files (OpenBSD and FreeBSD), sealed only with the host key, or plain key files.
 		switch n.GetKeyProtection() {
 		case "file":
-			out = append(out, fmt.Sprintf("the signer of %s keeps the wrapping key of its keys in a file (no TPM): root "+
-				"and a copy of the disk have the keys; encrypt the disk", n.GetName()))
+			out = append(out, fmt.Sprintf("the keys of %s have their wrapping keys in files (no TPM): root and a copy "+
+				"of the disk have the keys; encrypt the disk", n.GetName()))
 		case "host":
 			// S-366: a systemd credential without a TPM: the host key is a file on the same disk.
-			out = append(out, fmt.Sprintf("the signer of %s seals the wrapping key of its keys only with the host key "+
-				"(no TPM): root and a copy of the disk have the keys; encrypt the disk", n.GetName()))
+			out = append(out, fmt.Sprintf("the wrapping keys of the keys of %s are sealed only with the host key (no "+
+				"TPM): root and a copy of the disk have the keys; encrypt the disk", n.GetName()))
 		case "none":
-			out = append(out, fmt.Sprintf("the signer of %s keeps its keys in plain files (no wrapping key): root and "+
-				"a copy of the disk have the keys", n.GetName()))
+			out = append(out, fmt.Sprintf("the keys of %s are plain files (no wrapping key): root and a copy of the "+
+				"disk have the keys", n.GetName()))
 		}
 	}
 	return out

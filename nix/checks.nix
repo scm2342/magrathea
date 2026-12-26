@@ -1613,6 +1613,13 @@
             magrathea = config.packages.magrathea-nodocs;
           }
         );
+        # Release 0.56 (ADR-0100, plan 69 §3): the keys of the server process encrypted with wrapping keys.
+        server-keys = pkgs.testers.runNixOSTest (
+          import ./tests/server-keys.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea-nodocs;
+          }
+        );
         settings = pkgs.testers.runNixOSTest (
           import ./tests/settings.nix {
             magratheaModule = ./module.nix;
