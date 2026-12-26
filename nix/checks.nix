@@ -1255,6 +1255,66 @@
           HOME=$TMPDIR buf build -o /dev/null
           touch $out
         '';
+        # The diagrams of the documentation (AGENTS.md, "User documentation"; question 613): mermaid-cli with headless
+        # Chromium renders each Mermaid block of doc/ and README.md; a failure names the file and the line. The source
+        # is only the documentation, so the cache answers after other changes. The Go test TestMermaidRules checks the
+        # format rules. The self-test: a known bad block must fail, a known good block must render.
+        doc-diagrams =
+          pkgs.runCommand "doc-diagrams"
+            {
+              src = lib.fileset.toSource {
+                root = ../.;
+                fileset = lib.fileset.unions [
+                  ../doc
+                  ../README.md
+                ];
+              };
+              nativeBuildInputs = [
+                pkgs.mermaid-cli
+                pkgs.python3
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              export FONTCONFIG_FILE=${
+                pkgs.makeFontsConf {
+                  fontDirectories = [
+                    pkgs.dejavu_fonts
+                    pkgs.liberation_ttf
+                  ];
+                }
+              }
+              echo '{"args": ["--no-sandbox", "--disable-gpu"]}' > puppeteer.json
+              render() { mmdc -q -p puppeteer.json -i "$1" -o "$2" > render.log 2>&1; }
+              # The self-test of the extractor and of the renderer.
+              mkdir -p self/doc
+              printf '# Good\n\n```mermaid\nflowchart LR\n    A["a"] --> B["b"]\n```\n' > self/doc/good.md
+              printf '# Bad\n\n```mermaid\nsequenceDiagram\n    A->>: no target\n    alt\n```\n' > self/doc/bad.md
+              printf '# Open\n\n```mermaid\nflowchart LR\n    A --> B\n' > self/doc/open.md
+              if python3 -I ${./doc-diagrams.py} self self-out; then
+                echo "self-test: the extractor accepted an unclosed block"; exit 1
+              fi
+              grep -q '^001 doc/bad.md:3$' self-out/index.txt || { cat self-out/index.txt; exit 1; }
+              grep -q '^002 doc/good.md:3$' self-out/index.txt || { cat self-out/index.txt; exit 1; }
+              if render self-out/001.mmd self-out/001.svg; then
+                echo "self-test: a bad block rendered"; cat render.log; exit 1
+              fi
+              render self-out/002.mmd self-out/002.svg || { echo "self-test: a good block failed"; cat render.log; exit 1; }
+              grep -q '<svg' self-out/002.svg || { echo "self-test: no SVG"; exit 1; }
+              # The blocks of the documentation.
+              python3 -I ${./doc-diagrams.py} $src blocks
+              failed=0
+              while read -r n where; do
+                if render blocks/$n.mmd blocks/$n.svg && grep -q '<svg' blocks/$n.svg; then
+                  echo "ok $where"
+                else
+                  echo "FAIL $where: the Mermaid block does not render"; head -n 6 render.log | sed 's/^/  /'; failed=1
+                fi
+              done < blocks/index.txt
+              [ $failed -eq 0 ] || exit 1
+              mkdir -p $out && cp blocks/*.svg $out/ 2>/dev/null || true
+              cp blocks/index.txt $out/
+            '';
       }
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         netns-smoke = pkgs.testers.runNixOSTest (
