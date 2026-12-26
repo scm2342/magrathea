@@ -85,6 +85,16 @@ The state is in `~/.local/state/magrathea`.
 - `magrathea down -purge` stops it and deletes the state of the device (after a question). Then an admin revokes the
   device.
 
+The output of Nebula goes into `~/.local/state/magrathea/nebula.log`. When Nebula does not start, `up` shows the new
+lines of this file (at most 20). The file has a size limit of 5 MB: `up` examines the size each 5 seconds or later.
+Above the limit, `up` keeps the newest 5 MB as the old file `nebula.log.1.gz` (gzip; `zcat` shows it), and `nebula.log`
+starts again empty. There is only one old file: the next one replaces it. Some lines between the copy and the start
+of the empty file are lost. When `up` can not keep the old file (for example, the disk is full), it empties
+`nebula.log` without a copy and logs a warning. While the compression of the old file fails, `nebula.log` can become
+10 MB before `up` empties it. All sizes can be larger by the growth between two checks. `up` changes only regular
+files of your user with one link; for another kind of file with one of these names, it logs a warning and does not
+limit the log. While `up` does not run, a Nebula that continues has no limit.
+
 `up` also operates on a host with the systemd or NixOS installation that did not join yet (for example, to make the
 first device of the owner before the host joins). The commands of the user (`status`, `login`, `admin`, the TUI, the
 GUI, MCP) use the running `up` of this user first. To select it yourself, give its state directory or socket:

@@ -261,13 +261,19 @@ func TestUserDirRemoveAll(t *testing.T) {
 	}
 }
 
-// TestDownPurge: down -purge deletes the state of up after a confirmation (here no up runs).
+// TestDownPurge: down -purge deletes the state of up after a confirmation (here no up runs), also the log and its
+// old files (S-573).
 func TestDownPurge(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	state := filepath.Join(home, upStateDir)
 	if err := os.MkdirAll(filepath.Join(state, "keys"), 0o700); err != nil {
 		t.Fatal(err)
+	}
+	for _, f := range []string{"nebula.log", "nebula.log.1", "nebula.log.1.gz", "nebula.log.1.gz.tmp"} {
+		if err := os.WriteFile(filepath.Join(state, f), []byte("log\n"), 0o640); err != nil {
+			t.Fatal(err)
+		}
 	}
 	saved := stdin
 	defer func() { stdin = saved }()

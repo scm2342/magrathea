@@ -7,6 +7,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- `magrathea up` limits `nebula.log` to 5 MB and keeps one old file `nebula.log.1.gz`; after a failed start of
+  Nebula, it shows the new lines of the log (S-573).
 - The agent: the normal end of a long-poll does not try the next address of the server nodes, and the log of an error
   names the error of each address.
 - The release tool: `release all -ask-passwords` asks for the passwords of the three release keys at the start and

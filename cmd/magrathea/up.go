@@ -297,7 +297,12 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		defer func() { _ = d.remove(p.rel(p.upPid)) }()
 
-		n := &upNebula{p: p, d: d, self: self, cred: u.cred, env: env, log: log}
+		// The size limit of nebula.log (S-573): the check at each supervision of Nebula; the compression stops before
+		// the directory closes (this defer runs before d.close).
+		rot := newLogRotator(d, p.rel(p.nebulaLog), log)
+		defer rot.stop()
+		rot.check()
+		n := &upNebula{p: p, d: d, self: self, cred: u.cred, env: env, log: log, out: stderr}
 		if err := n.ensure(); err != nil {
 			return fail(err)
 		}
@@ -373,6 +378,7 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 					return 1
 				}
 			case <-health.C:
+				rot.check()
 				if err := n.ensure(); err != nil {
 					log.Error("nebula", "error", err)
 				}
@@ -391,9 +397,11 @@ type upNebula struct {
 	cred *syscall.Credential
 	env  []string
 	log  *slog.Logger
+	out  io.Writer     // the terminal of up: the new lines of the log after a failed start
 	done chan struct{} // closed when our child exits; nil for a re-adopted Nebula
 
 	adopted bool
+	printed bool // the lines of the current series of failed starts are printed
 }
 
 func (n *upNebula) answers() bool {
@@ -418,6 +426,7 @@ func (n *upNebula) ensure() error {
 		return nil
 	}
 	if n.answers() {
+		n.printed = false
 		if n.done == nil && !n.adopted {
 			pid, _ := n.d.alive(n.p.rel(n.p.nebulaPid))
 			n.log.Info("nebula re-adopted", "pid", pid)
@@ -439,6 +448,10 @@ func (n *upNebula) ensure() error {
 		return err
 	}
 	defer func() { _ = logf.Close() }()
+	var from int64 // the size before the start: only the new lines after a failure
+	if st, err := logf.Stat(); err == nil {
+		from = st.Size()
+	}
 	// The root parent sets systemd-resolved (question 86): Nebula runs as the user, without the polkit rule.
 	c := exec.Command(n.self, "nebula", "-config", n.p.config, "-resolved=false")
 	c.Env, c.Dir = n.env, n.p.dir
@@ -453,13 +466,36 @@ func (n *upNebula) ensure() error {
 	n.done = make(chan struct{})
 	go func(done chan struct{}) { _ = c.Wait(); close(done) }(n.done)
 	n.log.Info("nebula started", "pid", c.Process.Pid, "log", n.p.nebulaLog)
+wait:
 	for i := 0; i < 50; i++ {
 		if n.answers() {
+			n.printed = false
 			return nil
 		}
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-n.done: // Nebula ended: it does not answer
+			break wait
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
+	n.printNewLines(from)
 	return fmt.Errorf("nebula does not answer on %s; refer to %s", n.p.nebulaSock, n.p.nebulaLog)
+}
+
+// printNewLines prints the lines that Nebula wrote after the offset from, once for each series of failed starts.
+func (n *upNebula) printNewLines(from int64) {
+	if n.printed || n.out == nil {
+		return
+	}
+	n.printed = true
+	lines := n.d.newLogLines(n.p.rel(n.p.nebulaLog), from)
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Fprintf(n.out, "Nebula did not start. Its last lines in %s:\n", n.p.nebulaLog)
+	for _, l := range lines {
+		fmt.Fprintf(n.out, "  nebula.log: %s\n", l)
+	}
 }
 
 // stop ends Nebula (our child or the re-adopted process).
