@@ -459,10 +459,13 @@ The review of a change set that gives devices a short limit, or that makes a lim
   layer, the floor, the risk classes, 603, the review texts, migration 90), 66062308 (the confirmation time, the first
   login on a device), fbfb2c66 (the group limits in the network document). The decisions of the agent and the parts
   for the next steps: §8.1.
-- [ ] (c) The server: the cap helper on all paths and the local queue, the margin in `checkIdle`, no rate token for
+- [x] (c) The server: the cap helper on all paths and the local queue, the margin in `checkIdle`, no rate token for
   the refusal, `confirmEvery`, the result of the confirmation, `max_age`, `prompt=login` and `auth_time` for the
   login and the enrollment through an IdP, the record of `auth_time` for each IdP; the check of the join token path
-  (SEC-01).
+  (SEC-01). Done: 2c981d28 (the cap, the margin, no rate token, the local queue), b374be52 (the result of the
+  confirmation, `confirmEvery`, no quorum, `auth_ms`), ced535d9 (`max_age`, `prompt=login`, `auth_time` for the login
+  and the enrollment, SEC-15), 8d98a847 (SEC-01: the join token), e94a67b0 (the audit event of a longer limit through
+  an IdP). The decisions of the agent and the parts for the next steps: §8.2.
 - [ ] (d) WireGuard peers: the computed end with the group layer, "Renew all my peers".
 - [ ] (e) The agent and the frontends: the three states and the texts, the formats, the "Log in" action, `RenewNow`,
   the agent after a refusal, `connection.end_session` and its mark, the locked settings of plan 47, the group
@@ -515,13 +518,71 @@ The open parts (with the reason):
 - The audit event `device.limit-longer` and the metric of a longer limit through a membership of an IdP (§4.1,
   SEC-06): the state machine does not write audit events (the nodes write them with `RecordAuditEvents`). Step (c):
   the node that submits `RecordIdpLogin` or `ApplyScim` compares the limits (`statemodel.NetworkIdle` of the user).
+  Done in step (c) (§8.2).
 - The warning about an IdP without `auth_time` (§4.4): the state does not have the data (`idp_proofs.auth_at_ms` is
   the time of the login when the IdP sends no `auth_time`). Step (c) keeps it (SEC-15), then the review gets the
-  warning.
+  warning. Done in step (c) (§8.2).
 - The number of WireGuard peers that end with the network access (§4.4) and the group layer of `PeerIdleAt`: step
   (d) (the peers end with the network access only after it).
 - `apiv1.Group` with the two limits, the effective limit in the admin user list, MCP: step (e). No API field changed
   in this step (`TestParity` passes).
+
+### 8.2 Step (c): the decisions of the agent and the open parts
+
+The decisions (small technical defaults):
+
+- **One helper.** `issueCert` (`internal/server/access.go`) is the only call of the CA for a device. Each issue
+  function reads the limits itself from the view with the local queue (`issue`, `serviceCert`, `bridgeCert`,
+  `issueK8sProxy`), so that no caller can forget them. `TestAccessCapOnePath` fails when another function of the
+  package calls `Issue` of a CA; the only exception is the certificate of the server node. An unmanaged device goes
+  through the helper without limits (SEC-14).
+- **The bootstrap certificate** is not capped. When less than 1 minute of the network access remains, `issue` gives
+  only the bootstrap certificate; the other paths refuse with `access-ended`.
+- **The refusal texts** start with a machine-readable word: `idle`, `confirmation due` (as before), `access-ending`
+  (the margin of 10 minutes) and `access-ended`. The reason field of the agent status is step (e).
+- **No rate token** for a refusal by the limits: the node gives the token back (`ratelimit.Bucket.Refund`) on
+  `Renew`, `RotateKeys`, `RenewService` and `RenewWireGuardBridge`.
+- **`confirmEvery`** compares with `devices.confirmed_ms`. The first login on a device always confirms it, so that
+  `devices.login_confirmed_ms` is set (question 605).
+- **The result of the confirmation** (`DeviceConfirmation`) is not set when the device has no confirmation limit or
+  the limits did not start. The reasons of `failed`: `no-quorum`, `auth-time`, `not-owner` and `refused` (another
+  refusal of the state machine). The metric is `magrathea_device_confirmations_total{result, reason}`.
+- **The parameters of the IdP:** `max_age` = 1/2 of the limit for all flows; `prompt=login` also for `web` and
+  `device`, and for `loopback` when the frontend asks for it (`prompt_login` in `BeginOidcLoginRequest` and
+  `BeginOidcEnrollRequest`, USE-11). The signed challenge keeps the parameters (`max_age_ms`, `prompt_login`), and
+  the node checks `auth_time` against them. A device with a short limit and a challenge without parameters does not
+  confirm. The audit event is `idp.auth_time`.
+- **The enrollment through an IdP:** the state machine checks `auth_time`, because only it knows the limit of the new
+  device after the groups of the identity rules. `EnrollOidcDevice` gets `oidc_begun_ms` and `prompt_login`. The
+  network access of the new device starts at `auth_time` (`devices.access_from_ms`, migration 90). Each enrollment
+  through an IdP after the gate is the first login on the device (`devices.login_confirmed_ms`).
+- **SEC-15:** `idp_proofs.auth_time_ms` keeps the `auth_time` of the last IdP login of a user (0: the IdP sent none;
+  NULL: a login before the gate). The review of a short limit names the IdP and its users.
+- **SEC-01, the join token:** a login session could make a single-use join token for the own user without a step-up
+  (the risk class low). After the gate, a user token for a user whose new device gets a short limit is medium (a
+  step-up), with a review text. A token in the mode `approval` is also medium: the approval starts a new network
+  access without a login of the user.
+- **The audit event of a longer limit** is `device.limit_longer` (the names of the audit events of the code use `_`),
+  with the metric `magrathea_device_limit_longer_total{by}`. The node compares the limits before and after
+  `RecordIdpLogin`, `EnrollOidcDevice`, `RecordIdpRefresh` (the identity rules) and `ApplyScim` (of the network). A
+  change set that the cluster applies at the same time can give an event too; it is an audit event only.
+- **The confirmation time of a leader** (the follow-up of §8.1): not changed. When the credential node is the leader,
+  the seal has its own clock, and a confirmation can be up to "its clock minus 10 minutes" ahead (as S-195). The only
+  other time is the time of the state, which can be hours old in a quiet cluster: then each network access would
+  start too early. The accepted error: the network access ends later by the error of the clock of that node, minus
+  10 minutes. A node with a wrong clock also has the other errors of S-195.
+
+The open parts (with the reason):
+
+- `RenewResponse` and `GetStatusResponse` with the limit and its layer, the reason field of the agent status,
+  `RenewNow`, and the agent after a refusal (at most each 10 minutes): step (e), the agent uses them. The server
+  refuses each operational certificate after the due time, also when the agent has none (CON-01).
+- `magrathea admin idp` shows the IdPs without `auth_time`: step (e) (a frontend).
+- A test of a Kubernetes proxy with a limit of its profile through the API: not done (a second enrollment of a proxy
+  with a new token in the test). `TestAccessCapOnePath` and the code path of `issueK8sProxy` cover it; step (f) adds
+  it to the VM test `k8s` or to a unit test.
+- The load at the peak (§6, the unit test with a fake clock, plan 14): step (f), with the tests of §7.
+- The new metrics and audit events in `doc/admin/monitoring.md` and `doc/admin/users.md`: step (f).
 
 ## 9. The design review (2026-12-25)
 
