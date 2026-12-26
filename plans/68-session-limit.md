@@ -480,8 +480,10 @@ The review of a change set that gives devices a short limit, or that makes a lim
   each 10 minutes, `connection.end_session` and its mark), e815e8f8 (the texts of §4.5 in `devclient`, the CLI:
   `status`, `login`, `disconnect`, `admin group idle`, the lists), ec0fb0e1 (MCP), 8c9e7a98 and 48c00124 (the web
   GUI), 20774489 and aead07c8 (the TUI), 60d99c7b (NetworkManager), f655a9ab (the tray), ea233cc7 (the Go core of
-  the Android app), d41159d6 (the metric `kind="access-ended"`). Open: the Kotlin UI of the Android app, and the
-  checks of the other platforms (§8.4).
+  the Android app), d41159d6 (the metric `kind="access-ended"`). The Android app: bc0bcb81 (the Go core:
+  `DisconnectNote`, `LoginRenews`), cc97fc03 (the Kotlin UI: the Home card, the notifications, the login on Account,
+  the result, the disconnect question, USE-03, USE-08). Open: the checks of the other platforms (§8.4), the
+  emulator test and a phone (§8.5).
 - [ ] (f) The documentation: `doc/admin/devices.md`, `doc/admin/users.md`, `doc/admin/client-settings.md`,
   `doc/admin/wireguard.md`, `doc/admin/runbooks.md`, `doc/user/account.md`, `doc/user/daily-use.md`,
   `doc/user/wireguard.md`, `doc/user/security.md`, `doc/user/problems.md` ("the connection ends each evening"),
@@ -690,6 +692,50 @@ The open parts (with the reason):
   `auth_time`.
 - The full documentation: step (f). Step (e) changed only the statements that became wrong (`doc/frontends.md`,
   `doc/user/daily-use.md`, `doc/admin/devices.md`, `doc/admin/client-settings.md`, `doc/admin/mcp.md`).
+
+### 8.5 Step (e), the Android app: the decisions of the agent and the open parts
+
+The decisions (small technical defaults; the owner can say no to each one):
+
+- **USE-08, the time of the phone.** The app sets the time zone of the core at the start and now also at each change
+  of the time zone of the phone (`ACTION_TIMEZONE_CHANGED`). The app then puts the time of `dueMs` in the format of
+  the phone (`DateFormat.SHORT`, for example "5:30 PM") in place of the time of the core in the text ("until 17:30",
+  "ends at tomorrow 02:30"; `localTimes` in `Access.kt`). The texts stay the texts of `devclient` (one text in all
+  frontends); when the text does not have the time of the core, it stays as it is. The date of a long limit
+  ("Confirmation due on 2027-01-08") and the result of the login (`LoginResult`) keep the format of the core.
+- **The Home card** replaces the card "Confirm this device" of `IdleNotices` (it gave the same text): the warning
+  and the end are a card with "Log in" (it opens Account); its title is "Network access" for a short limit and for
+  the end, else "Confirm this device"; the information state of a short limit is a line without a warning mark
+  (USE-19). After a login that renews, the card shows "Renewing the network access …" instead of "Log in", until
+  the warning or the end goes, at most 2 minutes.
+- **The notifications** (the channel "The network access of this phone"): one at the start of the warning and one at
+  the end, as the tray. The key is the state and the due time, in the preferences of the app: a new start of the VPN
+  does not notify again, and a new confirmation (a new due time) notifies again at its warning. A state without a
+  warning closes the notification. "Log in" of the notification opens Account. The watcher of the service makes
+  them, so only while the VPN runs (also after the end: the bootstrap certificate keeps the VPN). The app asks for
+  the permission of the notifications when the phone has a short limit.
+- **Account:** with a valid login session and a network access in the warning or ended, Account shows the card of
+  the network access and the login again (the password and TOTP, and "Log in with <IdP>"). The result of the
+  confirmation (`LoginResult`) shows after each login, with "Renewing the network access …" while the agent renews.
+- **USE-03:** a user without a role and without credentials reads "You have no role in the network. You need a login
+  for the admin functions, and when your network has a confirmation limit of 24 hours or shorter." With a short limit
+  on the phone, Account shows the setup of the credentials at once (part of the warning of question 603 on the
+  phone).
+- **The disconnect question** shows also with `connection.end_session` and a short limit, with "You must log in at the
+  next connect." (`DisconnectNote` of the core); "VPN settings" shows only when "Block connections without VPN" is on.
+- **`connection.end_session` in the settings screen** needs no code of the app: the screen lists the catalogue of the
+  core with the rule of each setting, and a locked setting has no input, as the other settings.
+
+The open parts (with the reason):
+
+- The emulator test `android-emulator` and a test on a phone: not run by the agent (KVM and an emulator; the caller
+  asked for the build only). The emulator test does not check the new texts yet: a network with a short limit needs
+  a change set with the gate `check/session-limit` in the test. The app has no unit tests (no JUnit in the
+  dependencies of Gradle), so `localTimes` has no test of its own.
+- "Renew all my peers" (§4.7) is not in the native app: the app has no WireGuard screen; the web GUI in the app (plan
+  46) has the page WireGuard for the users with a role of the web GUI.
+- The fresh IdP login after an old `auth_time` (§8.4): the app shows the text of the result, as the web GUI and the
+  TUI.
 
 ## 9. The design review (2026-12-25)
 
