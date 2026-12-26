@@ -127,3 +127,15 @@ func TestMakeServerKeys(t *testing.T) {
 		t.Errorf("a lost credential: %v %v", made, err)
 	}
 }
+
+// TestServerDirBeforeSubcommand (SR-2026-12-26b, C-01): -dir of `magrathea server` is only for -make-wrapping-keys. Before
+// a subcommand it is a usage error, not a flag that the command ignores (then the subcommand opened the default dir).
+func TestServerDirBeforeSubcommand(t *testing.T) {
+	for _, sub := range []string{"revoke-local", "recover", "run", "init"} {
+		var out, errb strings.Builder
+		code := run([]string{"server", "-dir", t.TempDir(), sub, "x"}, &out, &errb)
+		if code != 2 || !strings.Contains(errb.String(), "-dir after the command") {
+			t.Errorf("%s: code %d, stderr %q", sub, code, errb.String())
+		}
+	}
+}

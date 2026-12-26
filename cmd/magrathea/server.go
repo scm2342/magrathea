@@ -51,6 +51,14 @@ func serverKeysSetup(fs *flag.FlagSet, x cmdIO) func() int {
 		"dir/key-protection, when there are none, then end (as root)")
 	return func() int {
 		if !*makeKeys {
+			dirSet := false
+			fs.Visit(func(f *flag.Flag) { dirSet = dirSet || f.Name == "dir" })
+			if dirSet {
+				// SR-2026-12-26b C-01: else the subcommand ignores it and opens the default dir.
+				fmt.Fprintln(x.stderr, "magrathea server: -dir here is only for -make-wrapping-keys; "+
+					"give -dir after the command (magrathea server <command> -dir <dir>)")
+				return usageCode
+			}
 			return next
 		}
 		if fs.NArg() != 0 {

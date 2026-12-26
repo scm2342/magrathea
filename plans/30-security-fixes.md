@@ -3919,10 +3919,12 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   key with `O_NOFOLLOW|O_NONBLOCK`, `fstat` (a regular file of 32 bytes). Tests: the key file has the owner after a
   write through a recorded `fchown` and no change by name; a FIFO and a link at the name of `nebula-key` give an
   error, not a block.
-- [ ] S-576 (medium, P-OPS; C-01; confirmed with a test): the new flag `-dir` of `magrathea server` (for
+- [x] S-576 (medium, P-OPS; C-01; confirmed with a test): the new flag `-dir` of `magrathea server` (for
   `-make-wrapping-keys`) is parsed before a subcommand and then ignored: `magrathea server -dir /srv/lab recover
   -yes` works on `/var/lib/magrathea-server`. Before 0.56 this was a flag error. Fix: `-dir` without
   `-make-wrapping-keys` is a usage error that says where `-dir` goes. Test: `TestServerDirBeforeSubcommand`.
+  Done: `magrathea server` refuses `-dir` without `-make-wrapping-keys` with a usage error that says where `-dir` goes.
+  Test: `TestServerDirBeforeSubcommand`.
 - [ ] S-577 (medium, P-DOC; D-02): two diagrams show a check at the wrong place: `doc/user/join.md` draws the
   confirmation of the fingerprint after the IdP login and the access request (the code asks first), and
   `doc/admin/edge.md` draws the one-time check of the state after the code exchange (the code checks before). Fix:
