@@ -26,6 +26,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/ids"
 )
 
@@ -331,6 +332,18 @@ type DeviceStatus struct {
 	RenewalRefused string `json:"renewal_refused,omitempty"`
 	ConfirmDue     string `json:"confirm_due,omitempty"`
 	UserDevice     bool   `json:"user_device,omitempty"`
+	// The network access (plan 68 §4.5, ADR-0099): the state (information, warning or ended; empty: nothing to show)
+	// and its text; the confirmation limit and its layer; the owner; the machine-readable reason of the refusal and its
+	// time; the end of the network access by a disconnect (connection.end_session) and the value of that setting.
+	NetworkAccess     string `json:"network_access,omitempty"`
+	NetworkAccessText string `json:"network_access_text,omitempty"`
+	ConfirmLimit      string `json:"confirm_limit,omitempty"`
+	ConfirmLayer      string `json:"confirm_layer,omitempty"`
+	Owner             string `json:"owner,omitempty"`
+	RefusedReason     string `json:"refused_reason,omitempty"`
+	Refused           string `json:"refused,omitempty"`
+	AccessEnded       string `json:"access_ended,omitempty"`
+	EndSession        bool   `json:"end_session,omitempty"`
 	// A configuration failed the dead-man check and was rolled back; the device did not join yet.
 	ConfigFailed bool `json:"config_failed,omitempty"`
 	NotJoined    bool `json:"not_joined,omitempty"`
@@ -453,6 +466,15 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.CustomSettings, out.ManifestConfirmed = st.GetCustomSettings(), timeText(st.GetManifestConfirmedMs())
 	out.UpdateRefused, out.RenewalRefused = st.GetUpdateRefused(), st.GetRenewalRefused()
 	out.ConfirmDue, out.UserDevice = timeText(st.GetConfirmDueMs()), st.GetUserDevice()
+	if l := st.GetConfirmLimitMs(); l > 0 {
+		out.ConfirmLimit = admin.DurationText(time.Duration(l) * time.Millisecond)
+	}
+	out.ConfirmLayer, out.Owner = st.GetConfirmLayer(), st.GetOwnerLogin()
+	out.RefusedReason, out.Refused = st.GetRefusedReason(), timeText(st.GetRefusedMs())
+	out.AccessEnded, out.EndSession = timeText(st.GetAccessEndedMs()), st.GetEndSession()
+	if a := devclient.AccessOf(st, t.o.Now().UTC(), ""); a.State != "" { // plan 68 §4.5: the times in UTC
+		out.NetworkAccess, out.NetworkAccessText = a.State, a.Text
+	}
 	out.ConfigFailed, out.NotJoined = st.GetConfigFailed(), st.GetNotJoined()
 	out.Disconnected, out.DisconnectedBy = timeText(st.GetDisconnectedMs()), st.GetDisconnectedBy()
 	out.DisconnectPermitted = st.GetDisconnectPermitted()
@@ -750,6 +772,13 @@ type User struct {
 	// The own limits of the user (release 0.28): inherit, off or a duration.
 	IdleLimit    string `json:"idle_limit,omitempty"`
 	ConfirmLimit string `json:"confirm_limit,omitempty"`
+	// The effective limits of the user devices of the user (plan 68 §5, USE-14) with their layers (network, user or
+	// group:<name>), and the number of groups of the user with a confirmation limit.
+	EffectiveIdleLimit    string `json:"effective_idle_limit,omitempty"`
+	EffectiveIdleLayer    string `json:"effective_idle_layer,omitempty"`
+	EffectiveConfirmLimit string `json:"effective_confirm_limit,omitempty"`
+	EffectiveConfirmLayer string `json:"effective_confirm_layer,omitempty"`
+	ConfirmGroups         uint32 `json:"confirm_groups,omitempty"`
 	// The roles that do not act (release 0.40, plan 47 §7): pending, lapsed or review.
 	RoleStates map[string]string `json:"role_states,omitempty"`
 }
@@ -788,7 +817,14 @@ func (t *tools) listUsers(ctx context.Context, in NameListIn) (UserList, error) 
 			Removed: timeText(u.GetRemovedMs()), Idp: u.GetIdp(),
 			IdpAccountAt: timeText(u.GetIdpAccountAtMs()), IdpSeenAt: timeText(u.GetIdpSeenAtMs()), IdpLapse: u.GetIdpLapse(),
 			IdpRefresh: u.GetIdpRefresh(), IdleLimit: ownLimit(u.GetIdleMs()), ConfirmLimit: ownLimit(u.GetConfirmMs()),
-			RoleStates: u.GetRoleStates()}
+			RoleStates: u.GetRoleStates(), EffectiveIdleLayer: u.GetEffectiveIdleLayer(),
+			EffectiveConfirmLayer: u.GetEffectiveConfirmLayer(), ConfirmGroups: u.GetConfirmGroups()}
+		if user.EffectiveIdleLayer != "" {
+			user.EffectiveIdleLimit = ownLimit(u.GetEffectiveIdleMs())
+		}
+		if user.EffectiveConfirmLayer != "" {
+			user.EffectiveConfirmLimit = ownLimit(u.GetEffectiveConfirmMs())
+		}
 		if t.o.Show["names"] {
 			user.DisplayName = u.GetDisplayName()
 		}
@@ -812,6 +848,10 @@ type Group struct {
 	Idp        string `json:"idp,omitempty"`
 	IdpValue   string `json:"idp_value,omitempty"`
 	IdpApprove bool   `json:"idp_approve,omitempty"`
+	// The limits of the group layer for the user devices of its users (plan 68 §4.1): inherit (no value), off or a
+	// duration.
+	IdleLimit    string `json:"idle_limit"`
+	ConfirmLimit string `json:"confirm_limit"`
 }
 
 type GroupList struct {
@@ -840,7 +880,8 @@ func (t *tools) listGroups(ctx context.Context, in NameListIn) (GroupList, error
 		}
 		out.Groups = append(out.Groups, Group{Name: g.GetName(), ID: g.GetId(), Members: g.GetMemberCount(),
 			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Nodes: nonNil(g.GetNodes()), Description: g.GetDescription(),
-			Idp: g.GetIdp(), IdpValue: g.GetIdpValue(), IdpApprove: g.GetIdpApprove()})
+			Idp: g.GetIdp(), IdpValue: g.GetIdpValue(), IdpApprove: g.GetIdpApprove(), IdleLimit: ownLimit(g.GetIdleMs()),
+			ConfirmLimit: ownLimit(g.GetConfirmMs())})
 	}
 	return out, nil
 }

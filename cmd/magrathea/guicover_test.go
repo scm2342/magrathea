@@ -72,6 +72,7 @@ var (
 		"device confirm-oidc":  "Devices: Confirm the OIDC device",
 		"device idle-defaults": "Advanced: Idle devices", "device idle": "Devices: Set the limits",
 		"device confirm-idle": "Devices: Confirm the idle device", "user idle": "Users: Set the limits",
+		"group idle":  "Groups: Set the limits", // plan 68 §4.1
 		"device left": "Devices: The self-revocation of a device",
 		"webhook put": "Advanced: Webhook", "webhook show": "Advanced: Webhook",
 		"webhook remove": "Advanced: Webhook, Remove the webhook",

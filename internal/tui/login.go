@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/localcred"
 )
 
@@ -135,7 +137,35 @@ func pad(s string, n int) string {
 	return s
 }
 
-type loginDoneMsg struct{ err error }
+// loginDoneMsg ends a login; notice: the result of the confirmation of this device (plan 68 §4.6).
+type loginDoneMsg struct {
+	err    error
+	notice string
+}
+
+// accessBackend is a Backend that knows the confirmation of this device at the last login and can let the agent renew
+// at once (plan 68 §4.6; the client library). A backend without it gives no notice.
+type accessBackend interface {
+	LoginConfirmation() *apiv1.DeviceConfirmation
+	RenewNow(ctx context.Context) (bool, error)
+}
+
+// loginNotice is the result of the confirmation of this device after a login, and the renewal at once (plan 68 §4.6).
+// deviceFlow: the login was the device grant of an IdP.
+func loginNotice(ctx context.Context, b Backend, now time.Time, deviceFlow bool) string {
+	ab, ok := b.(accessBackend)
+	if !ok {
+		return ""
+	}
+	c := ab.LoginConfirmation()
+	n := admin.ConfirmationText(c, now.Local(), deviceFlow)
+	if admin.RenewAfterLogin(c) {
+		if _, err := ab.RenewNow(ctx); err == nil {
+			n = strings.TrimSpace(n + " The agent renews the network access now.")
+		}
+	}
+	return n
+}
 
 func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 	f := m.login
@@ -149,7 +179,7 @@ func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case k.String() == "enter" && f.focus == 1:
 			f.busy, f.err = true, ""
-			b, ctx, timeout, onLogin := m.b, m.ctx, m.o.Timeout, m.o.OnLogin
+			b, ctx, timeout, onLogin, now := m.b, m.ctx, m.o.Timeout, m.o.OnLogin, m.o.Now
 			login, password, code, recovery := f.login, f.fields[0].Value(), f.fields[1].Value(), f.recovery
 			return m, func() tea.Msg {
 				ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -160,10 +190,14 @@ func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 				} else {
 					err = b.Login(ctx, login, password, code, "")
 				}
+				notice := ""
+				if err == nil {
+					notice = loginNotice(ctx, b, now(), false)
+				}
 				if err == nil && onLogin != nil {
 					err = onLogin()
 				}
-				return loginDoneMsg{err}
+				return loginDoneMsg{err, notice}
 			}
 		default:
 			return m.formKey(f, k)
@@ -186,6 +220,9 @@ func (m *model) loginDone(msg loginDoneMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.login, m.noAuth = nil, false
+	if msg.notice != "" {
+		m.errLine, m.notice = "", msg.notice
+	}
 	return m, m.refresh()
 }
 
@@ -226,7 +263,7 @@ func (m *model) oidcBegun(msg oidcBegunMsg) (tea.Model, tea.Cmd) {
 		if f.stepUp {
 			return stepUpDoneMsg{err}
 		}
-		return loginDoneMsg{err}
+		return loginDoneMsg{err: err}
 	}
 	if msg.err != nil {
 		f.cancel()
@@ -234,7 +271,7 @@ func (m *model) oidcBegun(msg oidcBegunMsg) (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return done(msg.err) }
 	}
 	f.userCode, f.verify = msg.begin.GetUserCode(), msg.begin.GetVerificationUri()
-	b, onLogin, cancel := m.b, m.o.OnLogin, f.cancel
+	b, onLogin, cancel, now := m.b, m.o.OnLogin, f.cancel, m.o.Now
 	ctx := m.ctx
 	begin := msg.begin
 	return m, func() tea.Msg {
@@ -254,8 +291,15 @@ func (m *model) oidcBegun(msg oidcBegunMsg) (tea.Model, tea.Cmd) {
 				return done(err)
 			}
 			if !pending {
+				notice := ""
+				if !f.stepUp {
+					notice = loginNotice(ctx, b, now(), true) // plan 68 §4.6
+				}
 				if onLogin != nil {
 					err = onLogin()
+				}
+				if err == nil && notice != "" {
+					return loginDoneMsg{notice: notice}
 				}
 				return done(err)
 			}

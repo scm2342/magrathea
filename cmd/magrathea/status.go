@@ -128,6 +128,10 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			RenewalRefused      string `json:"renewal_refused"` // release 0.28 (plan 35)
 			ConfirmDueMs        int64  `json:"confirm_due_ms"`
 			UserDevice          bool   `json:"user_device"`
+			ConfirmLimitMs      int64  `json:"confirm_limit_ms"` // plan 68 §4.5
+			OwnerLogin          string `json:"owner_login"`
+			RefusedReason       string `json:"refused_reason"`
+			RefusedMs           int64  `json:"refused_ms"`
 		}
 		if err := json.Unmarshal(b, &st); err != nil {
 			fmt.Fprintf(stderr, "magrathea status: %v\n", err)
@@ -156,9 +160,14 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		for _, l := range devfeature.Notices(devfeature.Lacking(bundle), st.UpdateRefused) {
 			fmt.Fprintf(stdout, "Update:      %s\n", strings.TrimPrefix(l, "Update "))
 		}
-		for _, l := range devclient.IdleNotices(&localv1.GetStatusResponse{RenewalRefused: st.RenewalRefused,
-			ConfirmDueMs: st.ConfirmDueMs, UserDevice: st.UserDevice}, now) {
-			fmt.Fprintf(stdout, "Confirm:     %s\n", l)
+		local := &localv1.GetStatusResponse{RenewalRefused: st.RenewalRefused, ConfirmDueMs: st.ConfirmDueMs,
+			UserDevice: st.UserDevice, ConfirmLimitMs: st.ConfirmLimitMs, OwnerLogin: st.OwnerLogin,
+			RefusedReason: st.RefusedReason, RefusedMs: st.RefusedMs}
+		if _, err := os.Stat(filepath.Join(*dir, "access-ended")); err == nil { // plan 68 §4.6: the mark of the agent
+			local.AccessEndedMs = 1
+		}
+		if a := devclient.AccessOf(local, now, ""); a.Text != "" {
+			fmt.Fprintf(stdout, "Access:      %s%s\n", a.Text, loginHint(a))
 		}
 		docs := &localv1.GetStatusResponse{} // release 0.35 (plan 47 §4.3)
 		consent.SetDocuments(docs, bundle.GetDocuments())
@@ -357,8 +366,8 @@ func printSocketStatus(stdout io.Writer, st *localv1.GetStatusResponse, path str
 	for _, l := range devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()) {
 		fmt.Fprintf(stdout, "Update:      %s\n", strings.TrimPrefix(l, "Update "))
 	}
-	for _, l := range devclient.IdleNotices(st, now) {
-		fmt.Fprintf(stdout, "Confirm:     %s\n", l)
+	if a := devclient.AccessOf(st, now, ""); a.Text != "" { // plan 68 §4.5: the state of the network access
+		fmt.Fprintf(stdout, "Access:      %s%s\n", a.Text, loginHint(a))
 	}
 	for _, l := range devclient.DocumentNotices(st, now) { // release 0.35 (plan 47 §4.3)
 		fmt.Fprintf(stdout, "Documents:   %s\n", l)
@@ -615,4 +624,12 @@ func hostFirewallMode() string {
 		return ""
 	}
 	return s.Mode
+}
+
+// loginHint is the command of the action "Log in" of the network access (plan 68 §4.8) for the CLI.
+func loginHint(a devclient.Access) string {
+	if a.Login {
+		return " (magrathea login)"
+	}
+	return ""
 }

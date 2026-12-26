@@ -918,7 +918,11 @@ func (a *adminService) ListIdps(ctx context.Context, _ *connect.Request[apiv1.Li
 		return nil, err
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT i.id, i.name, i.issuer, i.key_claim, i.login_claim, i.coupling,
-			i.insecure_http, (SELECT count(*) FROM users u WHERE u.idp_id = i.id)
+			i.insecure_http, (SELECT count(*) FROM users u WHERE u.idp_id = i.id),
+			(SELECT count(*) FROM users u JOIN idp_proofs p ON p.user_id = u.id
+				WHERE u.idp_id = i.id AND u.deleted_ms IS NULL AND p.auth_time_ms = 0),
+			(SELECT count(*) FROM users u JOIN idp_proofs p ON p.user_id = u.id
+				WHERE u.idp_id = i.id AND u.deleted_ms IS NULL AND p.auth_time_ms > 0)
 		FROM idps i WHERE i.network_id = ? ORDER BY i.name`, n.id)
 	if err != nil {
 		return nil, err
@@ -926,7 +930,8 @@ func (a *adminService) ListIdps(ctx context.Context, _ *connect.Request[apiv1.Li
 	resp := &apiv1.ListIdpsResponse{}
 	for rows.Next() {
 		i := &apiv1.Idp{}
-		if err := rows.Scan(&i.Id, &i.Name, &i.Issuer, &i.KeyClaim, &i.LoginClaim, &i.Coupling, &i.InsecureHttp, &i.Users); err != nil {
+		if err := rows.Scan(&i.Id, &i.Name, &i.Issuer, &i.KeyClaim, &i.LoginClaim, &i.Coupling, &i.InsecureHttp, &i.Users,
+			&i.LoginsWithoutAuthTime, &i.LoginsWithAuthTime); err != nil {
 			rows.Close()
 			return nil, err
 		}

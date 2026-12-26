@@ -68,6 +68,12 @@ func (s *ProfileSync) Event(ev VPNEvent, st *localv1.GetStatusResponse) {
 	}
 	body := "Open Magrathea for the details; the log of the system has the reason (" + nmLogHint + ")."
 	// The reason first (for example refused certificates), then the state of the connection itself.
+	if nmplugin.AccessEnded(st, now) { // plan 68 §5 (USE-12): only a login connects again
+		a := accessOf(Snapshot{Status: st}, now)
+		s.Notify(Notification{Key: "nm-failed", Title: "Magrathea: network access", Body: a.Text, Page: "login",
+			Urgency: 2})
+		return
+	}
 	reason := ""
 	for _, c := range conditions(Snapshot{Status: st}, now) {
 		if c.Attention && (reason == "" || c.Key != "connection") {
@@ -218,7 +224,9 @@ func (s *ProfileSync) Step(ctx context.Context, st *localv1.GetStatusResponse) {
 		return
 	}
 	now := s.now()
-	if active || !nmplugin.Up(st) {
+	// Plan 68 §5 (USE-12): after the end of the network access the plugin reports a failed login; the tray activates
+	// the profile again after a login on the device.
+	if active || !nmplugin.Up(st) || nmplugin.AccessEnded(st, now) {
 		s.inactiveSince = time.Time{}
 		s.wasActive = active
 		return
@@ -233,7 +241,7 @@ func (s *ProfileSync) Step(ctx context.Context, st *localv1.GetStatusResponse) {
 		return
 	}
 	fresh, err := s.Status(ctx)
-	if err != nil || !nmplugin.Up(fresh) {
+	if err != nil || !nmplugin.Up(fresh) || nmplugin.AccessEnded(fresh, now) {
 		return
 	}
 	s.lastActivate = now

@@ -406,11 +406,14 @@ magrathea admin device confirm-idle web1                         # an idle servi
   These two rules need release 0.30 or later on all server nodes. With older nodes, a login on another device
   restarts the limits of a lost device.
 - `device list` marks `idle: …`, `confirmation due: …` and a confirmation due in 14 days; `-state waiting` includes
-  the idle devices. The device itself warns 14 days before its confirmation is due (`magrathea status`, the TUI, the
-  web GUI, the Android app).
+  the idle devices, but not a user device with a confirmation limit of 24 hours or shorter whose network access ended
+  (`-state short-limit` lists the devices with such a limit). The device itself warns 14 days before its confirmation
+  is due, with such a limit in the last quarter of the limit (`magrathea status`, the TUI, the web GUI, the tray, the
+  Android app).
 - The web GUI: the defaults on the page "Advanced"; the forms "Set the limits" and "Confirm the idle device" in the
-  actions. The TUI: the key `c`. MCP: `propose_device_confirm`. The metric `magrathea_device_idle{kind}` counts the
-  refused devices.
+  actions. The TUI: the key `c` (on a device, and on a group for its limits). MCP: `propose_device_confirm`. The
+  metric `magrathea_device_idle{kind}` counts the refused devices: `user`, `service`, and `access-ended` (the end of
+  the network access of a user device with a confirmation limit of 24 hours or shorter).
 - Not included: the server nodes, the unmanaged devices, the devices that are not active.
 - The server node that renews makes the check (as the state of the device). A compromised server node can renew an
   idle device; that helps only an attacker who also has the signing key of the device.

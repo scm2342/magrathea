@@ -15,9 +15,9 @@ func TestNoticesForTheApp(t *testing.T) {
 		name, got, want string
 	}{
 		{"idle refused", IdleNotices(`{"renewalRefused":"idle","userDevice":true}`),
-			"The server nodes refuse new certificates: idle. To continue, log in on this device."},
-		{"idle due", IdleNotices(`{"confirmDueMs":"` + soon + `","userDevice":true}`), "log in on this device, else"},
-		{"idle admin", IdleNotices(`{"renewalRefused":"idle"}`), "To continue, an admin must confirm it."},
+			"The server nodes refuse new certificates: idle. Log in on this device to connect again."},
+		{"idle due", IdleNotices(`{"confirmDueMs":"` + soon + `","userDevice":true}`), "Log in on this device before this date."},
+		{"idle admin", IdleNotices(`{"renewalRefused":"idle"}`), "An admin must confirm this device."},
 		{"documents", DocumentNotices(`{"documentsWaiting":2}`), "2 documents to read."},
 		{"restricted", DocumentNotices(`{"documentsWaiting":1,"documentsRestricted":true}`), "This device is restricted"},
 		{"deadline", DocumentNotices(`{"documentsWaiting":1,"documentsDeadlineMs":"1"}`), "1 document to accept now: the deadline passed."},

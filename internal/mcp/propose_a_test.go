@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/joindesc"
@@ -17,7 +18,7 @@ import (
 // areaATools are the tools of plan 55 step d, area A (devices, users, groups, profiles, tokens, invitations).
 var areaATools = []string{"get_invitation", "propose_device_activate", "propose_device_confirm_oidc",
 	"propose_device_idle", "propose_device_presence", "propose_device_settings", "propose_device_suspend",
-	"propose_group_create", "propose_group_idp", "propose_idle_defaults", "propose_profile_idle", "propose_profile_put",
+	"propose_group_create", "propose_group_idle", "propose_group_idp", "propose_idle_defaults", "propose_profile_idle", "propose_profile_put",
 	"propose_user_create", "propose_user_disable", "propose_user_enable", "propose_user_idle", "propose_user_idp",
 	"propose_user_remove", "propose_user_remove_credentials"}
 
@@ -66,7 +67,7 @@ func (f *fake) proposedJSON(t *testing.T) string {
 // TestProposeAreaA (plan 55 §7): the proposals of devices, users, groups and profiles give the operations of the CLI;
 // a user with a role is refused (§3: the roles are a guard rail).
 func TestProposeAreaA(t *testing.T) {
-	f := &fake{}
+	f := &fake{groups: []*apiv1.Group{{Id: "grp_web", Name: "web", IdleMs: -1, ConfirmMs: -1}}}
 	cs := connect2(t, f, Options{})
 	for _, c := range []struct {
 		tool string
@@ -80,6 +81,8 @@ func TestProposeAreaA(t *testing.T) {
 			[]string{`"subject_id":"dev_2"`, `"idle_ms":"5184000000"`}},
 		{"propose_user_idle", map[string]any{"user": "alice", "confirm": "inherit"},
 			[]string{`"subject_id":"usr_alice"`, `"confirm_ms":"-1"`}},
+		{"propose_group_idle", map[string]any{"group": "web", "confirm": "8h"},
+			[]string{`"subject_id":"grp_web"`, `"confirm_ms":"28800000"`, `"idle_ms":"-1"`}},
 		{"propose_profile_idle", map[string]any{"profile": "servers", "idle": "inherit"},
 			[]string{`"subject_id":"prf_servers"`}},
 		{"propose_idle_defaults", map[string]any{"user_devices": "30d"},

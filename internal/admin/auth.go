@@ -43,7 +43,7 @@ func (c *Client) Login(ctx context.Context, login, password, totpCode, recoveryC
 	if err != nil {
 		return err
 	}
-	c.Session, c.userID = resp.Msg.GetSession(), ""
+	c.Session, c.userID, c.Confirmation = resp.Msg.GetSession(), "", resp.Msg.GetConfirmation()
 	return nil
 }
 

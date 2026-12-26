@@ -81,6 +81,16 @@ service LocalAgentService {
   // of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
   // saves an attachment only after this check.
   rpc CheckAttachment(CheckAttachmentRequest) returns (CheckAttachmentResponse);
+  // Plan 68 §4.6 (ADR-0099): a login on this device started (or kept) the network access: the agent renews at once,
+  // also after a refusal, and clears the mark of connection.end_session. The frontends call it after a login with the
+  // result confirmed or not-necessary. It is not a control: the server nodes decide the renewal.
+  rpc RenewNow(RenewNowRequest) returns (RenewNowResponse);
+}
+
+message RenewNowRequest {}
+
+message RenewNowResponse {
+  bool mark_cleared = 1; // the mark of connection.end_session was there and the agent removed it
 }
 
 message ListServicesRequest {}
@@ -503,6 +513,20 @@ message GetStatusResponse {
   string verification_code = 36;
   // Plan 67 B11: the fingerprint of the network (hex), which an admin gives with an invitation.
   string network_fingerprint = 37;
+  // Plan 68 §4.5, §4.10 (ADR-0099): the confirmation limit of this device from the last renewal (0: off or unknown, for
+  // example a node before release 0.55) and its layer; the machine-readable reason of renewal_refused (idle,
+  // confirmation-due, access-ending, access-ended; empty: none); the time of the refusal (local clock).
+  int64 confirm_limit_ms = 38;
+  string confirm_layer = 39;
+  string refused_reason = 40;
+  int64 refused_ms = 41;
+  // Plan 68 §4.6: the network access ended at a disconnect of the user (the client setting connection.end_session):
+  // the agent asks for no operational certificate until a login on this device (RenewNow). The time of the mark.
+  int64 access_ended_ms = 42;
+  // The effective value of the client setting connection.end_session (with the locks of the device grant).
+  bool end_session = 43;
+  // The login of the owner of this user device (from the last renewal; empty: unknown or a service device).
+  string owner_login = 44;
 }
 
 message LocalReportRead {

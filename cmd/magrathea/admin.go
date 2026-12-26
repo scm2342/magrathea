@@ -116,7 +116,11 @@ applies at once or waits for approvals: magrathea admin approval show):
   profile idle <name> [-idle 60d|off|inherit] [-confirm 365d|off|inherit]
                                       the limits of the devices of a profile (as device idle)
   group create <name>
-  group list                          the groups with their users and devices
+  group list                          the groups with their users, devices and limits
+  group idle <group> [-idle 60d|off|inherit] [-confirm 8h|off|inherit]
+                                      the limits of the user devices of the users of the group (-confirm 8h: the
+                                      users log in again after 8 hours); the shortest value of the groups of a
+                                      user wins; a value of the user or the device wins over the groups
   group members <group> [<login> …]   the users of the group (the complete list); their devices get the group
   group idp [-approve] <group> [<idp> <value>]
                                       an IdP-managed group: its users are the users of the IdP with the value
@@ -133,8 +137,9 @@ applies at once or waits for approvals: magrathea admin approval show):
                                       sub); without <idp>: no account (critical)
   user remove-credentials <login>     remove the password, the TOTP secret and the recovery codes of a user of an
                                       IdP (medium); the passkeys stay; also the user itself
-  user idle <login> [-idle 60d|off|inherit] [-confirm 365d|off|inherit]
-                                      the limits of the devices of a user (as device idle)
+  user idle <login> [-idle 60d|off|inherit] [-confirm 8h|off|inherit]
+                                      the limits of the devices of a user (as device idle; -confirm 8h: the user
+                                      logs in again after 8 hours); without flags: also the effective limits
   idp list                            the OIDC identity providers
   idp show <name>                     its settings and clients, and the redirect URI to register at the IdP
   idp put -name <name> [-issuer <https URL>] [-key-claim sub] [-login-claim preferred_username]
@@ -209,10 +214,12 @@ applies at once or waits for approvals: magrathea admin approval show):
   device idle-defaults [-user-devices 30d|off] [-service-devices off] [-confirm-user-devices 180d|off]
                       [-confirm-service-devices off]
                                       the network defaults of the idle limit and the confirmation limit (longer
-                                      or off: critical; without flags: show them)
+                                      or off: critical; without flags: show them; -confirm-user-devices 8h: the
+                                      users log in again after 8 hours)
   device idle <name> [-idle 60d|off|inherit] [-confirm 365d|off|inherit]
                                       the idle limit and the confirmation limit of a device (longer than the
-                                      layer above: high; without flags: show them)
+                                      layer above: high; without flags: show them; -confirm 8h: the user logs in
+                                      again after 8 hours)
   device confirm-idle <name>          an admin confirms an idle service device, or one with a confirmation due
   device setting [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
                                       auto-restricted and the expiry of pending devices (high; without flags:
@@ -494,6 +501,7 @@ func adminLeaves() []adminLeaf {
 		{path: "profile put", setup: noVerb(profilePut), values: map[string][]string{"mode": {"auto", "auto-restricted", "holding", "approval"}}},
 		{path: "group create", setup: adminGroupCreate},
 		{path: "group list", setup: adminGroupList},
+		{path: "group idle", setup: adminIdleLimit, values: idleValues}, // plan 68 §4.1
 		{path: "group members", setup: adminGroupMembers},
 		{path: "user create", setup: adminUserCreate, values: map[string][]string{"roles": labels.RoleNames()}},
 		{path: "user list", setup: adminUserList},
@@ -1019,9 +1027,13 @@ func adminGroupList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 				j.set("groups", protoJSON(gs))
 				return nil
 			}
-			t := newTable(stdout, "GROUP", "USERS", "DEVICES", "SERVER-NODES")
+			t := newTable(stdout, "GROUP", "USERS", "DEVICES", "SERVER-NODES", "LIMITS")
 			for _, g := range gs {
-				t.row(g.GetName(), dashList(g.GetUsers()), dashList(g.GetDevices()), dashList(g.GetNodes()))
+				limits := admin.GroupLimitsText(g) // plan 68 §4.1
+				if limits == "" {
+					limits = "-"
+				}
+				t.row(g.GetName(), dashList(g.GetUsers()), dashList(g.GetDevices()), dashList(g.GetNodes()), limits)
 			}
 			t.flush()
 			return nil
@@ -1098,7 +1110,7 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				j.set("users", protoJSON(users))
 				return nil
 			}
-			t := newTable(stdout, "LOGIN", "STATE", "ROLES", "NAME")
+			t := newTable(stdout, "LOGIN", "STATE", "ROLES", "CONFIRMATION", "NAME")
 			defer t.flush()
 			for _, u := range users {
 				roles := strings.ReplaceAll(admin.RolesText(u, ","), " ", "") // plan 47 §7: admin(lapsed)
@@ -1120,7 +1132,11 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 					}
 					idp += ")"
 				}
-				t.row(u.GetLogin(), state, roles, strings.TrimSpace(textsafe.Clean(u.GetDisplayName())+idp))
+				confirm := "-" // plan 68 §5 (USE-14): the effective confirmation limit of the user devices and its layer
+				if l := u.GetEffectiveConfirmLayer(); l != "" {
+					confirm = admin.LimitText(u.GetEffectiveConfirmMs()) + " (" + l + ")"
+				}
+				t.row(u.GetLogin(), state, roles, confirm, strings.TrimSpace(textsafe.Clean(u.GetDisplayName())+idp))
 			}
 			return nil
 		}

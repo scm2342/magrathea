@@ -52,7 +52,10 @@ func (f *fakeAgent) WatchStatus(ctx context.Context, known string, wait time.Dur
 	hash := func() string {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		if Up(f.status) {
+		switch {
+		case AccessEnded(f.status, time.Now()):
+			return "ended"
+		case Up(f.status):
 			return "up"
 		}
 		return "down"
@@ -398,5 +401,38 @@ func TestDisconnectModeChanged(t *testing.T) {
 	}
 	if !slices.Equal(a.switches, []bool{true}) {
 		t.Errorf("switches %v", a.switches)
+	}
+}
+
+// TestAccessEnded (plan 68 §5, USE-12): after the end of the network access the plugin reports a failed login and
+// stops (Nebula runs with the bootstrap certificate); a connect after the end fails at once with the same reason.
+func TestAccessEnded(t *testing.T) {
+	a, s := newAgent(up), &fakeSignals{}
+	p := newPlugin(a, s)
+	if err := p.Connect(profile("alice")); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, p, StateStarted)
+	a.set(&localv1.GetStatusResponse{NebulaRunning: true, UserDevice: true, ConfirmLimitMs: 8 * 3600_000,
+		ConfirmDueMs: time.Now().Add(-time.Minute).UnixMilli()})
+	if !ended(p) {
+		t.Fatal("the network access ended: the plugin did not stop")
+	}
+	if _, _, f := s.snapshot(); !slices.Equal(f, []uint32{FailureLoginFailed}) {
+		t.Errorf("failures %v", f)
+	}
+
+	marked := &localv1.GetStatusResponse{NebulaRunning: true, UserDevice: true, AccessEndedMs: 1}
+	a, s = newAgent(marked), &fakeSignals{}
+	p = newPlugin(a, s)
+	p.UpTimeout = 5 * time.Second
+	if err := p.Connect(profile("alice")); err != nil {
+		t.Fatal(err)
+	}
+	if !ended(p) {
+		t.Fatal("a connect after the end: the plugin waited")
+	}
+	if _, _, f := s.snapshot(); !slices.Equal(f, []uint32{FailureLoginFailed}) {
+		t.Errorf("failures %v", f)
 	}
 }

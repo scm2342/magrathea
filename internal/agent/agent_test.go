@@ -348,6 +348,15 @@ func TestStepAfterRefusedRenewal(t *testing.T) {
 	if n := a.watchCalls.Load() - polls; n != 1 {
 		t.Errorf("%d long-polls of the configuration after the refusal, want 1", n)
 	}
+	// Plan 68 §4.6: a rate-limited renewal does not skip the configuration step either.
+	a.renewFn = func(context.Context, *client) error {
+		return connect.NewError(connect.CodeResourceExhausted, errors.New("too many renewals"))
+	}
+	polls = a.watchCalls.Load()
+	if err := a.Step(ctx, a.newClient(), 700*time.Millisecond); connect.CodeOf(err) != connect.CodeResourceExhausted ||
+		a.watchCalls.Load()-polls != 1 {
+		t.Errorf("a rate-limited renewal: %v, %d long-polls", err, a.watchCalls.Load()-polls)
+	}
 	a.renewFn = func(context.Context, *client) error {
 		return connect.NewError(connect.CodeUnavailable, errors.New("down"))
 	}

@@ -355,3 +355,28 @@ func TestProfileConnectFailed(t *testing.T) {
 		t.Errorf("a notification for an activation by the tray: %+v", f.notes[2:])
 	}
 }
+
+// TestProfileAccessEnded (plan 68 §5, USE-12): after the end of the network access the plugin reports a failed login;
+// the tray does not activate the profile while Nebula runs with the bootstrap certificate, its notification opens the
+// login, and after the login the tray activates the profile again.
+func TestProfileAccessEnded(t *testing.T) {
+	f := newSync(t)
+	ended := status(true, true)
+	ended.UserDevice, ended.ConfirmLimitMs, ended.AccessEndedMs = true, 8*3600_000, 1
+	f.step(time.Second, status(false, true)) // added
+	for range 3 {
+		f.step(5*time.Second, ended)
+	}
+	if f.nm.activates != 0 {
+		t.Fatal("activated after the end of the network access")
+	}
+	f.s.Event(VPNEvent{Failed: true}, ended)
+	if len(f.notes) != 1 || f.notes[0].Page != "login" || !strings.HasPrefix(f.notes[0].Body, "Network access ended") {
+		t.Fatalf("the notification: %+v", f.notes)
+	}
+	f.step(time.Second, status(true, true)) // the login: the access continues
+	f.step(5*time.Second, status(true, true))
+	if f.nm.activates != 1 {
+		t.Fatalf("activates %d after the login", f.nm.activates)
+	}
+}

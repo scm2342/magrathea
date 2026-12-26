@@ -3498,19 +3498,23 @@ func (x *ListAccessRequestsResponse) GetRequests() []*AccessRequest {
 }
 
 type Idp struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Issuer        string                 `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
-	KeyClaim      string                 `protobuf:"bytes,4,opt,name=key_claim,json=keyClaim,proto3" json:"key_claim,omitempty"`
-	LoginClaim    string                 `protobuf:"bytes,5,opt,name=login_claim,json=loginClaim,proto3" json:"login_claim,omitempty"`
-	Coupling      string                 `protobuf:"bytes,6,opt,name=coupling,proto3" json:"coupling,omitempty"`
-	InsecureHttp  bool                   `protobuf:"varint,7,opt,name=insecure_http,json=insecureHttp,proto3" json:"insecure_http,omitempty"`
-	Clients       []*IdpClientInfo       `protobuf:"bytes,8,rep,name=clients,proto3" json:"clients,omitempty"`    // sorted by kind
-	Users         uint32                 `protobuf:"varint,9,opt,name=users,proto3" json:"users,omitempty"`       // the users with an account of this IdP
-	Settings      *v1.IdpSettings        `protobuf:"bytes,10,opt,name=settings,proto3" json:"settings,omitempty"` // the liveness settings with the defaults (plan 32 §2.9)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name         string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Issuer       string                 `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	KeyClaim     string                 `protobuf:"bytes,4,opt,name=key_claim,json=keyClaim,proto3" json:"key_claim,omitempty"`
+	LoginClaim   string                 `protobuf:"bytes,5,opt,name=login_claim,json=loginClaim,proto3" json:"login_claim,omitempty"`
+	Coupling     string                 `protobuf:"bytes,6,opt,name=coupling,proto3" json:"coupling,omitempty"`
+	InsecureHttp bool                   `protobuf:"varint,7,opt,name=insecure_http,json=insecureHttp,proto3" json:"insecure_http,omitempty"`
+	Clients      []*IdpClientInfo       `protobuf:"bytes,8,rep,name=clients,proto3" json:"clients,omitempty"`    // sorted by kind
+	Users        uint32                 `protobuf:"varint,9,opt,name=users,proto3" json:"users,omitempty"`       // the users with an account of this IdP
+	Settings     *v1.IdpSettings        `protobuf:"bytes,10,opt,name=settings,proto3" json:"settings,omitempty"` // the liveness settings with the defaults (plan 32 §2.9)
+	// Plan 68 §4.3 (SEC-15): the users of this IdP whose last IdP login had no auth_time (they can not start a network
+	// access with a short limit), and the users whose last login had it. A login before release 0.55 counts in neither.
+	LoginsWithoutAuthTime uint32 `protobuf:"varint,11,opt,name=logins_without_auth_time,json=loginsWithoutAuthTime,proto3" json:"logins_without_auth_time,omitempty"`
+	LoginsWithAuthTime    uint32 `protobuf:"varint,12,opt,name=logins_with_auth_time,json=loginsWithAuthTime,proto3" json:"logins_with_auth_time,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Idp) Reset() {
@@ -3611,6 +3615,20 @@ func (x *Idp) GetSettings() *v1.IdpSettings {
 		return x.Settings
 	}
 	return nil
+}
+
+func (x *Idp) GetLoginsWithoutAuthTime() uint32 {
+	if x != nil {
+		return x.LoginsWithoutAuthTime
+	}
+	return 0
+}
+
+func (x *Idp) GetLoginsWithAuthTime() uint32 {
+	if x != nil {
+		return x.LoginsWithAuthTime
+	}
+	return 0
 }
 
 type IdpClientInfo struct {
@@ -5288,9 +5306,17 @@ type User struct {
 	ConfirmMs      int64  `protobuf:"varint,14,opt,name=confirm_ms,json=confirmMs,proto3" json:"confirm_ms,omitempty"` // release 0.28: the confirmation limit of the user (-1: inherit, 0: off)
 	// Release 0.40 (plan 47 §7): the roles that do not act, with their state: pending (the attestation is missing),
 	// lapsed (the attestation of a new version is missing), review (an access review did not confirm it).
-	RoleStates    map[string]string `protobuf:"bytes,15,rep,name=role_states,json=roleStates,proto3" json:"role_states,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RoleStates map[string]string `protobuf:"bytes,15,rep,name=role_states,json=roleStates,proto3" json:"role_states,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Plan 68 §5 (USE-14): the effective limits of the user devices of this user (0: off) and their layers (network,
+	// user or group:<name>), and the number of groups of the user with a value of the limit ("the shortest of 2
+	// groups"). Empty layers: a removed user.
+	EffectiveIdleMs       int64  `protobuf:"varint,16,opt,name=effective_idle_ms,json=effectiveIdleMs,proto3" json:"effective_idle_ms,omitempty"`
+	EffectiveIdleLayer    string `protobuf:"bytes,17,opt,name=effective_idle_layer,json=effectiveIdleLayer,proto3" json:"effective_idle_layer,omitempty"`
+	EffectiveConfirmMs    int64  `protobuf:"varint,18,opt,name=effective_confirm_ms,json=effectiveConfirmMs,proto3" json:"effective_confirm_ms,omitempty"`
+	EffectiveConfirmLayer string `protobuf:"bytes,19,opt,name=effective_confirm_layer,json=effectiveConfirmLayer,proto3" json:"effective_confirm_layer,omitempty"`
+	ConfirmGroups         uint32 `protobuf:"varint,20,opt,name=confirm_groups,json=confirmGroups,proto3" json:"confirm_groups,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *User) Reset() {
@@ -5428,6 +5454,41 @@ func (x *User) GetRoleStates() map[string]string {
 	return nil
 }
 
+func (x *User) GetEffectiveIdleMs() int64 {
+	if x != nil {
+		return x.EffectiveIdleMs
+	}
+	return 0
+}
+
+func (x *User) GetEffectiveIdleLayer() string {
+	if x != nil {
+		return x.EffectiveIdleLayer
+	}
+	return ""
+}
+
+func (x *User) GetEffectiveConfirmMs() int64 {
+	if x != nil {
+		return x.EffectiveConfirmMs
+	}
+	return 0
+}
+
+func (x *User) GetEffectiveConfirmLayer() string {
+	if x != nil {
+		return x.EffectiveConfirmLayer
+	}
+	return ""
+}
+
+func (x *User) GetConfirmGroups() uint32 {
+	if x != nil {
+		return x.ConfirmGroups
+	}
+	return 0
+}
+
 type ListUsersRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	PageToken      string                 `protobuf:"bytes,1,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
@@ -5541,17 +5602,20 @@ func (x *ListUsersResponse) GetNextPageToken() string {
 }
 
 type Group struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	MemberCount   uint32                 `protobuf:"varint,4,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
-	Users         []string               `protobuf:"bytes,5,rep,name=users,proto3" json:"users,omitempty"`     // the logins of the user members (their devices have the group), sorted
-	Devices       []string               `protobuf:"bytes,6,rep,name=devices,proto3" json:"devices,omitempty"` // the names of the device members (not revoked), sorted
-	Nodes         []string               `protobuf:"bytes,7,rep,name=nodes,proto3" json:"nodes,omitempty"`     // the names of the server node members (plan 26), sorted
-	Idp           string                 `protobuf:"bytes,8,opt,name=idp,proto3" json:"idp,omitempty"`         // release 0.21: an IdP-managed group: the name of the IdP and its value
-	IdpValue      string                 `protobuf:"bytes,9,opt,name=idp_value,json=idpValue,proto3" json:"idp_value,omitempty"`
-	IdpApprove    bool                   `protobuf:"varint,10,opt,name=idp_approve,json=idpApprove,proto3" json:"idp_approve,omitempty"` // release 0.23: each membership from the IdP is a proposal (critical access)
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name        string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	MemberCount uint32                 `protobuf:"varint,4,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
+	Users       []string               `protobuf:"bytes,5,rep,name=users,proto3" json:"users,omitempty"`     // the logins of the user members (their devices have the group), sorted
+	Devices     []string               `protobuf:"bytes,6,rep,name=devices,proto3" json:"devices,omitempty"` // the names of the device members (not revoked), sorted
+	Nodes       []string               `protobuf:"bytes,7,rep,name=nodes,proto3" json:"nodes,omitempty"`     // the names of the server node members (plan 26), sorted
+	Idp         string                 `protobuf:"bytes,8,opt,name=idp,proto3" json:"idp,omitempty"`         // release 0.21: an IdP-managed group: the name of the IdP and its value
+	IdpValue    string                 `protobuf:"bytes,9,opt,name=idp_value,json=idpValue,proto3" json:"idp_value,omitempty"`
+	IdpApprove  bool                   `protobuf:"varint,10,opt,name=idp_approve,json=idpApprove,proto3" json:"idp_approve,omitempty"` // release 0.23: each membership from the IdP is a proposal (critical access)
+	// Plan 68 §4.1 (ADR-0099): the limits of the group layer for the user devices of its users (-1: no value, 0: off).
+	IdleMs        int64 `protobuf:"varint,11,opt,name=idle_ms,json=idleMs,proto3" json:"idle_ms,omitempty"`
+	ConfirmMs     int64 `protobuf:"varint,12,opt,name=confirm_ms,json=confirmMs,proto3" json:"confirm_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5654,6 +5718,20 @@ func (x *Group) GetIdpApprove() bool {
 		return x.IdpApprove
 	}
 	return false
+}
+
+func (x *Group) GetIdleMs() int64 {
+	if x != nil {
+		return x.IdleMs
+	}
+	return 0
+}
+
+func (x *Group) GetConfirmMs() int64 {
+	if x != nil {
+		return x.ConfirmMs
+	}
+	return 0
 }
 
 type ListGroupsRequest struct {
@@ -10240,7 +10318,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x12accepted_documents\x18\v \x03(\tR\x11acceptedDocuments\"\x80\x01\n" +
 	"\x1aListAccessRequestsResponse\x12%\n" +
 	"\x0erequest_access\x18\x01 \x01(\bR\rrequestAccess\x12;\n" +
-	"\brequests\x18\x02 \x03(\v2\x1f.magrathea.api.v1.AccessRequestR\brequests\"\xcd\x02\n" +
+	"\brequests\x18\x02 \x03(\v2\x1f.magrathea.api.v1.AccessRequestR\brequests\"\xb9\x03\n" +
 	"\x03Idp\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -10253,7 +10331,9 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\aclients\x18\b \x03(\v2\x1f.magrathea.api.v1.IdpClientInfoR\aclients\x12\x14\n" +
 	"\x05users\x18\t \x01(\rR\x05users\x12:\n" +
 	"\bsettings\x18\n" +
-	" \x01(\v2\x1e.magrathea.raft.v1.IdpSettingsR\bsettings\"\x98\x01\n" +
+	" \x01(\v2\x1e.magrathea.raft.v1.IdpSettingsR\bsettings\x127\n" +
+	"\x18logins_without_auth_time\x18\v \x01(\rR\x15loginsWithoutAuthTime\x121\n" +
+	"\x15logins_with_auth_time\x18\f \x01(\rR\x12loginsWithAuthTime\"\x98\x01\n" +
 	"\rIdpClientInfo\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1b\n" +
 	"\tclient_id\x18\x02 \x01(\tR\bclientId\x12\x12\n" +
@@ -10394,7 +10474,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x13CountWaitingRequest\"k\n" +
 	"\x14CountWaitingResponse\x12'\n" +
 	"\x0fwaiting_devices\x18\x01 \x01(\rR\x0ewaitingDevices\x12*\n" +
-	"\x11proposals_for_you\x18\x02 \x01(\rR\x0fproposalsForYou\"\x93\x04\n" +
+	"\x11proposals_for_you\x18\x02 \x01(\rR\x0fproposalsForYou\"\x82\x06\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12!\n" +
@@ -10415,7 +10495,12 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\n" +
 	"confirm_ms\x18\x0e \x01(\x03R\tconfirmMs\x12G\n" +
 	"\vrole_states\x18\x0f \x03(\v2&.magrathea.api.v1.User.RoleStatesEntryR\n" +
-	"roleStates\x1a=\n" +
+	"roleStates\x12*\n" +
+	"\x11effective_idle_ms\x18\x10 \x01(\x03R\x0feffectiveIdleMs\x120\n" +
+	"\x14effective_idle_layer\x18\x11 \x01(\tR\x12effectiveIdleLayer\x120\n" +
+	"\x14effective_confirm_ms\x18\x12 \x01(\x03R\x12effectiveConfirmMs\x126\n" +
+	"\x17effective_confirm_layer\x18\x13 \x01(\tR\x15effectiveConfirmLayer\x12%\n" +
+	"\x0econfirm_groups\x18\x14 \x01(\rR\rconfirmGroups\x1a=\n" +
 	"\x0fRoleStatesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"w\n" +
@@ -10426,7 +10511,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0finclude_removed\x18\x03 \x01(\bR\x0eincludeRemoved\"i\n" +
 	"\x11ListUsersResponse\x12,\n" +
 	"\x05users\x18\x01 \x03(\v2\x16.magrathea.api.v1.UserR\x05users\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x86\x02\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xbe\x02\n" +
 	"\x05Group\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -10439,7 +10524,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\tidp_value\x18\t \x01(\tR\bidpValue\x12\x1f\n" +
 	"\vidp_approve\x18\n" +
 	" \x01(\bR\n" +
-	"idpApprove\"\x13\n" +
+	"idpApprove\x12\x17\n" +
+	"\aidle_ms\x18\v \x01(\x03R\x06idleMs\x12\x1d\n" +
+	"\n" +
+	"confirm_ms\x18\f \x01(\x03R\tconfirmMs\"\x13\n" +
 	"\x11ListGroupsRequest\"E\n" +
 	"\x12ListGroupsResponse\x12/\n" +
 	"\x06groups\x18\x01 \x03(\v2\x17.magrathea.api.v1.GroupR\x06groups\".\n" +

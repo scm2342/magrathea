@@ -14,7 +14,9 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/wgconf"
 )
 
@@ -199,9 +201,20 @@ func WireGuardBridgeRuns(b *apiv1.WireGuardBridgeInfo) bool {
 // WireGuardPeerState is the state of a peer for a frontend: the state, the end, the idle time, the last handshake and
 // the outdated configuration.
 func WireGuardPeerState(p *apiv1.WireGuardPeerInfo) string {
+	return WireGuardPeerStateAt(p, time.Now())
+}
+
+// WireGuardPeerStateAt is WireGuardPeerState at now (its time zone): the end of the network access of the peer has the
+// time of day when it is today or tomorrow (plan 68 §4.5), else the date.
+func WireGuardPeerStateAt(p *apiv1.WireGuardPeerInfo, now time.Time) string {
 	s := p.GetState()
-	day := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02") }
-	minute := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02 15:04") }
+	day := func(ms int64) string { return time.UnixMilli(ms).In(now.Location()).Format("2006-01-02") }
+	minute := func(ms int64) string {
+		if t := time.UnixMilli(ms); t.Sub(now) > statemodel.ShortLimit+12*time.Hour || now.Sub(t) > statemodel.ShortLimit {
+			return day(ms)
+		}
+		return devclient.AccessTime(ms, now)
+	}
 	switch s {
 	case "active":
 		end := p.GetEndMs()

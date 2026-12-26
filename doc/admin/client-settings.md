@@ -16,6 +16,7 @@ magrathea admin setting clear -group remote tun.mtu
 
 | Key | Default | Values | Rule | Meaning |
 |-----|---------|--------|------|---------|
+| `connection.end_session` | `off` | `on`, `off` | simple | End the network access at a disconnect: only with a confirmation limit of 24 hours or shorter (the next items). Not a control. |
 | `connection.user_disconnect` | `allow` | `allow`, `deny` | simple | The user may disconnect the device; `deny` keeps it always on (the next items). |
 | `dns.mode` | `split` | `split`, `full`, `off` | advanced | `split`: only the overlay zone; `full`: all names to `dns.servers`; `off`: Magrathea does not change the DNS. |
 | `dns.search` | `[]` | up to 8 DNS names | advanced | The search domains of the overlay link. |
@@ -39,10 +40,17 @@ magrathea admin setting clear -group remote tun.mtu
 
 The column "Rule" is the default override rule (refer to "Override rules" below). In the command, separate the
 items of a list (`[]`) with commas (`magrathea admin setting set -network dns.servers 192.0.2.53,192.0.2.54`). The
-feature gate: `punchy` needs release 0.28 or later on all server nodes, `connection.user_disconnect` 0.33 or later.
+feature gate: `punchy` needs release 0.28 or later on all server nodes, `connection.user_disconnect` 0.33 or later,
+`connection.end_session` 0.55 or later.
 
 ## The details
 
+- `connection.end_session`: with `on` and a confirmation limit of 24 hours or shorter on the device, an explicit
+  disconnect of the user (the CLI, the TUI, the tray, the web GUI, the NetworkManager menu, the Android app) ends the
+  network access on this device: the agent removes the operational certificate and asks for a new one only after a
+  login on the device. A sleep, a reboot, a loss of the network or a stop by the operating system does not end it.
+  It is not a control: a modified client keeps its certificate until the end of the network access. Example:
+  `magrathea admin setting set -network -rule locked connection.end_session on`.
 - `connection.user_disconnect`: `allow` lets the user disconnect the device (`magrathea disconnect`); `deny` keeps
   it always on. On a device with `exit.mode required` or the kill switch on, the default is `deny`, unless an admin
   sets the key. Example: `magrathea admin setting set -network -rule locked connection.user_disconnect deny`.

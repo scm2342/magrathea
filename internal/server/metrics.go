@@ -182,7 +182,8 @@ type stateCollector struct{ s *Server }
 var (
 	devicesDesc = prometheus.NewDesc("magrathea_devices", "Devices by state.", []string{"state"}, nil)
 	idleDesc    = prometheus.NewDesc("magrathea_device_idle", "Active devices that get no certificate until a "+
-		"confirmation (release 0.28: idle, or the confirmation is due), by kind (user or service).", []string{"kind"}, nil)
+		"confirmation (release 0.28: idle, or the confirmation is due), by kind (user or service; access-ended: the end "+
+		"of the network access of a user device with a confirmation limit of 24 hours or shorter).", []string{"kind"}, nil)
 	revisionDesc  = prometheus.NewDesc("magrathea_revision", "Number of the newest revision.", nil, nil)
 	caExpiryDesc  = prometheus.NewDesc("magrathea_ca_expiry_seconds", "Seconds until the newest CA of this node expires (ADR-0047: the next CA during a rotation).", nil, nil)
 	caWaitingDesc = prometheus.NewDesc("magrathea_ca_rotations_waiting",

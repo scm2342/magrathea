@@ -4,6 +4,10 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
 // TestIdleLimitsGUI (release 0.28, plan 35): the network defaults on the page Advanced, the limits of a user, and the
@@ -14,7 +18,7 @@ func TestIdleLimitsGUI(t *testing.T) {
 	e.login()
 	e.f.session = true
 	e.f.idleService = true
-	if body := e.req("GET", "/advanced", nil, nil).Body.String(); !strings.Contains(body, "<h2>Idle devices</h2>") ||
+	if body := e.req("GET", "/advanced", nil, nil).Body.String(); !strings.Contains(body, "<h2>Idle devices and network access</h2>") ||
 		!strings.Contains(body, `action="/advanced/idle"`) {
 		t.Error("the page Advanced has no form of the limits")
 	}
@@ -44,5 +48,60 @@ func TestIdleLimitsGUI(t *testing.T) {
 	e.apply(e.req("POST", "/devices/dev_srv/confirm-idle", url.Values{}, nil))
 	if op := e.f.lastOp().GetConfirmDevice(); op.GetDeviceId() != "dev_srv" {
 		t.Fatalf("confirm-idle: %v", e.f.lastOp())
+	}
+}
+
+// TestNetworkAccessGUI (plan 68 §4.1, §4.5, §4.6, §4.8): the limits of a group, the effective limits of a user, the
+// state of the network access on This device with "Log in", and the confirmation and the renewal after a login.
+func TestNetworkAccessGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/groups", nil, nil).Body.String()
+	for _, want := range []string{"confirmation 8 h", `action="/limits/grp_dev"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page Groups has no %q", want)
+		}
+	}
+	e.apply(e.req("POST", "/limits/grp_dev", url.Values{"idle": {""}, "confirm": {"8h"}, "name": {"dev"}}, nil))
+	if op := e.f.lastOp().GetSetIdleLimit(); op.GetSubjectId() != "grp_dev" || op.GetIdleMs() != -1 ||
+		op.GetConfirmMs() != 8*3600_000 {
+		t.Fatalf("the limits of a group: %v", e.f.lastOp())
+	}
+	if body := e.req("GET", "/users", nil, nil).Body.String(); !strings.Contains(body,
+		"confirmation 8 h (group:dev)") {
+		t.Error("the page Users has no effective limits")
+	}
+
+	now := e.f.now()
+	e.f.status = func(st *localv1.GetStatusResponse) {
+		st.ConfirmLimitMs, st.ConfirmLayer, st.OwnerLogin, st.UserDevice = 8*3600_000, "group:dev", "alice", true
+		st.ConfirmDueMs = now.Add(time.Hour).UnixMilli()
+	}
+	body = e.req("GET", "/device", nil, nil).Body.String()
+	for _, want := range []string{"Network access", "Log in to continue.", `href="/login?next=/device"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("This device has no %q", want)
+		}
+	}
+	if body := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(body, "Log in to continue.") ||
+		!strings.Contains(body, `href="/login?next=/device"`) {
+		t.Error("the page Account has no network access")
+	}
+	e.f.status = nil
+	if body := e.req("GET", "/device", nil, nil).Body.String(); strings.Contains(body, `href="/login?next=/device"`) {
+		t.Error("This device offers a login without a limit")
+	}
+
+	e.f.session = false
+	e.f.confirmation = &apiv1.DeviceConfirmation{Result: "confirmed", ConfirmLimitMs: 8 * 3600_000,
+		ConfirmDueMs: now.Add(8 * time.Hour).UnixMilli()}
+	w := e.req("POST", "/login", url.Values{"password": {"pw"}, "next": {"/device"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "Network+access+until") &&
+		!strings.Contains(loc, "Network%20access%20until") {
+		t.Errorf("the login has no confirmation: %q", loc)
+	}
+	if !e.f.called("renew-now") {
+		t.Error("the login did not renew at once")
 	}
 }

@@ -28,6 +28,15 @@ func (b tuiBackend) Login(ctx context.Context, login, password, code, recovery s
 	return b.Client.Login(ctx, login, password, code, recovery)
 }
 
+// LoginConfirmation is the confirmation of this device at the last login (plan 68 §4.6; RenewNow is of admin.Client).
+func (b tuiBackend) LoginConfirmation() *apiv1.DeviceConfirmation { return b.Confirmation }
+
+// The TUI uses both through an optional interface: the compiler checks them here.
+var _ interface {
+	LoginConfirmation() *apiv1.DeviceConfirmation
+	RenewNow(context.Context) (bool, error)
+} = tuiBackend{}
+
 func (b tuiBackend) Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, tui.Pending, error) {
 	p, err := b.Client.Prepare(ctx, ops...)
 	if err != nil {

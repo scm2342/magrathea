@@ -3,7 +3,7 @@
 package main
 
 // The idle limit and the confirmation limit of devices (release 0.28, plan 35, ADR-0059): admin device
-// idle-defaults, admin user|profile|device idle, admin device confirm-idle.
+// idle-defaults, admin user|group|profile|device idle (the group layer: plan 68 §4.1), admin device confirm-idle.
 
 import (
 	"flag"
@@ -24,7 +24,8 @@ func adminIdleDefaults(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		idleUser := fs.String("user-devices", "", "the idle limit of the user devices (for example 30d, or off)")
 		idleService := fs.String("service-devices", "", "the idle limit of the service devices")
-		confirmUser := fs.String("confirm-user-devices", "", "the confirmation limit of the user devices (for example 180d)")
+		confirmUser := fs.String("confirm-user-devices", "", "the confirmation limit of the user devices (for example "+
+			"180d, or 8h: the users log in again after 8 hours)")
 		confirmService := fs.String("confirm-service-devices", "", "the confirmation limit of the service devices")
 		return func() error {
 			if fs.NArg() != 0 {
@@ -63,11 +64,12 @@ func adminIdleDefaults(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 	}
 }
 
-// adminIdleLimit is admin user|profile|device idle <name>: the limits of the layer (no flag: show them).
+// adminIdleLimit is admin user|group|profile|device idle <name>: the limits of the layer (no flag: show them).
 func adminIdleLimit(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		idle := fs.String("idle", "", "the idle limit: a duration (for example 60d), off, or inherit")
-		confirm := fs.String("confirm", "", "the confirmation limit: a duration (for example 365d), off, or inherit")
+		confirm := fs.String("confirm", "", "the confirmation limit: a duration (for example 365d, or 8h for a user "+
+			"device: the user logs in again after 8 hours), off, or inherit")
 		return func() error {
 			if fs.NArg() < 1 {
 				return errUsage
@@ -89,10 +91,26 @@ func adminIdleLimit(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 				for _, u := range users {
 					if u.GetLogin() == name {
 						op.SubjectId, op.IdleMs, op.ConfirmMs = u.GetId(), u.GetIdleMs(), u.GetConfirmMs()
+						if t := admin.EffectiveLimitsText(u); t != "" { // plan 68 §5 (USE-14)
+							show = "; effective: " + t
+						}
 					}
 				}
 				if op.SubjectId == "" {
 					return fmt.Errorf("no user %q", name)
+				}
+			case "group": // plan 68 §4.1: the group layer of the user devices of its users
+				groups, err := st.c.Groups(st.ctx)
+				if err != nil {
+					return err
+				}
+				for _, g := range groups {
+					if g.GetName() == name {
+						op.SubjectId, op.IdleMs, op.ConfirmMs = g.GetId(), g.GetIdleMs(), g.GetConfirmMs()
+					}
+				}
+				if op.SubjectId == "" {
+					return fmt.Errorf("no group %q", name)
 				}
 			case "profile":
 				p, err := st.c.Profile(st.ctx, name)

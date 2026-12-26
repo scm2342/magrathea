@@ -46,11 +46,16 @@ tunnels too. The TUI and the GUI show the device, its certificates and the notic
   shows: tell your admin.
 - `Update:` means that your version of Magrathea is too old for the network. Install the new release before the date
   that it shows, else the device gets no new certificate after that date ("NECESSARY NOW": at once).
-- `Confirm:` (the TUI and the web GUI: the same text; the Android app: the card "Confirm this device") means that the
-  network wants you to log in on this device. This happens after a long time without use (the idle limit, by default
-  30 days), or at the latest every 180 days (the confirmation limit). Log in on the device (`magrathea login`, or the
-  login of the TUI, the web GUI or the app). The device continues at once, without a new join. Before the login, the
-  device gets no new certificate, and its tunnels end when its certificate expires.
+- `Access:` (the TUI: the same text; the web GUI: "Network access" on the page "This device"; the Android app: the
+  card "Confirm this device") means that the network wants you to log in on this device. This happens after a long
+  time without use (the idle limit, by default 30 days), or at the latest at the end of the confirmation limit (by
+  default 180 days). The text gives the date ("Confirmation due on 2027-01-10. Log in on this device before this
+  date."). When your admin set a confirmation limit of 24 hours or shorter, the line always gives the end of your
+  network access ("Network access until 17:30"); in the last quarter of the limit it adds "Log in to continue.", and
+  after the end it says "Network access ended. Log in to connect again.". Log in on the device (`magrathea login`, or
+  "Log in" in the TUI, the web GUI, the tray or the app; also when your login session is still valid). The login
+  tells the result ("Network access until …") and the device continues at once, without a new join. Before the
+  login, the device gets no new certificate, and its tunnels end when its certificate expires.
 - `Warning:` (the TUI and the web GUI: the same text; the Android app: the card "Routes and the local network")
   names a route of your network that overlaps a local network of the device, for example the route `192.168.0.0/16`
   and the Wi-Fi `192.168.1.0/24`. It tells which part stays on the local network and which part goes into the tunnel

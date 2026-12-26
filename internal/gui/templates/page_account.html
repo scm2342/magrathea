@@ -2,6 +2,7 @@
 {{template "flash" .}}
 {{with .Page}}
 <h1>Account</h1>
+{{with .Access}}{{if .Text}}<p class="warn">{{.Text}}{{if .Login}} <a class="button" href="{{base}}/login?next=/device">Log in</a>{{end}}</p>{{end}}{{end}}
 {{if .IdpNotice}}<p class="warn">{{.IdpNotice}}{{if not inapp}} <a href="{{base}}/login/oidc?idp={{.Idp}}&amp;next=/account">Log in with the IdP</a>{{end}}</p>{{end}}
 <form method="post" action="{{base}}/logout" class="inline local"><button type="submit" class="secondary">Log out on this device</button></form>
 <h2>Passkeys</h2>

@@ -43,6 +43,10 @@ func addAreaA(s *mcp.Server, t *tools) {
 		" duration (for example 60d), off, or inherit."+proposeNote, false, t.deviceIdle)
 	addPropose(s, t, "propose_user_idle", "Propose the idle limit and the confirmation limit of the devices of a user:"+
 		" a duration (for example 60d), off, or inherit."+proposeNote, false, t.userIdle)
+	addPropose(s, t, "propose_group_idle", "Propose the idle limit and the confirmation limit of the user devices of the"+
+		" users of a group (the group layer: the shortest value of the groups of a user wins; a value of the user or the"+
+		" device wins over the groups): a duration (for example 60d, or 8h: the users log in again after 8 hours), off,"+
+		" or inherit."+proposeNote, false, t.groupIdle)
 	addPropose(s, t, "propose_profile_idle", "Propose the idle limit and the confirmation limit of the devices of a"+
 		" profile: a duration (for example 60d), off, or inherit."+proposeNote, false, t.profileIdle)
 	addPropose(s, t, "propose_idle_defaults", "Propose the network defaults of the idle limit and the confirmation"+
@@ -161,6 +165,12 @@ type UserIdleIn struct {
 	Confirm string `json:"confirm,omitempty" jsonschema:"the confirmation limit: a duration (for example 365d), off, or inherit; empty: it stays"`
 }
 
+type GroupIdleIn struct {
+	Group   string `json:"group" jsonschema:"the name of the group"`
+	Idle    string `json:"idle,omitempty" jsonschema:"the idle limit: a duration (for example 60d), off, or inherit; empty: it stays"`
+	Confirm string `json:"confirm,omitempty" jsonschema:"the confirmation limit: a duration (for example 8h: the users log in again after 8 hours), off, or inherit; empty: it stays"`
+}
+
 type ProfileIdleIn struct {
 	Profile string `json:"profile" jsonschema:"the name of the profile"`
 	Idle    string `json:"idle,omitempty" jsonschema:"the idle limit: a duration (for example 60d), off, or inherit; empty: it stays"`
@@ -178,11 +188,15 @@ func (t *tools) userIdle(ctx context.Context, in UserIdleIn) ([]*raftv1.Operatio
 	return t.idleLimit(ctx, "user", idleIn{in.User, in.Idle, in.Confirm})
 }
 
+func (t *tools) groupIdle(ctx context.Context, in GroupIdleIn) ([]*raftv1.Operation, error) {
+	return t.idleLimit(ctx, "group", idleIn{in.Group, in.Idle, in.Confirm})
+}
+
 func (t *tools) profileIdle(ctx context.Context, in ProfileIdleIn) ([]*raftv1.Operation, error) {
 	return t.idleLimit(ctx, "profile", idleIn{in.Profile, in.Idle, in.Confirm})
 }
 
-// idleLimit is admin user|profile|device idle -idle -confirm: the limits of one layer.
+// idleLimit is admin user|group|profile|device idle -idle -confirm: the limits of one layer.
 func (t *tools) idleLimit(ctx context.Context, kind string, in idleIn) ([]*raftv1.Operation, error) {
 	if in.idle == "" && in.confirm == "" {
 		return nil, errors.New("give idle, confirm or both (a duration, off or inherit)")
@@ -201,6 +215,19 @@ func (t *tools) idleLimit(ctx context.Context, kind string, in idleIn) ([]*raftv
 		}
 		if op.SubjectId == "" {
 			return nil, notFound("user", in.subject, "list_users", "users")
+		}
+	case "group": // plan 68 §4.1
+		groups, err := t.b.Groups(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range groups {
+			if g.GetName() == in.subject {
+				op.SubjectId, op.IdleMs, op.ConfirmMs = g.GetId(), g.GetIdleMs(), g.GetConfirmMs()
+			}
+		}
+		if op.SubjectId == "" {
+			return nil, notFound("group", in.subject, "list_groups", "groups")
 		}
 	case "profile":
 		p, err := t.b.Profile(ctx, in.subject)

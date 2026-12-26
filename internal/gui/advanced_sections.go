@@ -20,7 +20,7 @@ type attentionItem struct{ ID, Text string }
 var advancedSectionIDs = []struct{ id, title string }{
 	{"nodes", "Server nodes"}, {"cluster", "Cluster"}, {"auth", "Authentication"}, {"idps", "Identity providers (OIDC)"},
 	{"edge", "The edge"}, {"versions", "Versions and the feature gate"}, {"features", "Device features"},
-	{"backup", "Backup"}, {"approvals", "Approvals"}, {"webhook", "Webhook"}, {"idle", "Idle devices"},
+	{"backup", "Backup"}, {"approvals", "Approvals"}, {"webhook", "Webhook"}, {"idle", "Idle devices and network access"},
 	{"new-devices", "New devices"}, {"unmanaged", "Unmanaged devices"},
 }
 

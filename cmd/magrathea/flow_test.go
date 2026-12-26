@@ -414,6 +414,20 @@ func TestCLIFlow(t *testing.T) {
 	if l := groupLine(); strings.Contains(l, "alice") || !strings.Contains(l, "laptop") {
 		t.Errorf("group list without users: %q", l)
 	}
+	// Plan 68 §4.1: the limits of the group layer (a group without users: only a warning of the review).
+	if out := adm("group", "idle", "admins", "-confirm", "8h"); !strings.Contains(out, "Applied") {
+		t.Errorf("group idle -confirm 8h:\n%s", out)
+	}
+	if l := groupLine(); !strings.Contains(l, "confirmation 8 h") {
+		t.Errorf("group list with the limits: %q", l)
+	}
+	if out := adm("group", "idle", "admins"); !strings.Contains(out, "group admins: idle inherit, confirmation 8 h") {
+		t.Errorf("group idle:\n%s", out)
+	}
+	if out := adm("user", "idle", "alice"); !strings.Contains(out, "effective: idle 30 days (network), confirmation "+
+		"180 days (network)") {
+		t.Errorf("user idle, the effective limits:\n%s", out)
+	}
 	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "group", "members", "nope", "alice"); !strings.Contains(errOut, `no group "nope"`) {
 		t.Errorf("members of a missing group: %s", errOut)
 	}

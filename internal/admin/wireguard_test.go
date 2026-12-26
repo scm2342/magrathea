@@ -142,14 +142,15 @@ func TestRenewAllWireGuardPeers(t *testing.T) {
 	end := time.Date(2026, 12, 26, 17, 30, 0, 0, time.Local).UnixMilli()
 	for _, c := range []struct {
 		p    *apiv1.WireGuardPeerInfo
+		now  time.Time
 		want string
 	}{
 		{&apiv1.WireGuardPeerInfo{State: "active", EndMs: end + 86_400_000, AccessEndMs: end},
-			"active, network access until 2026-12-26 17:30"},
+			time.UnixMilli(end).Add(-10 * 24 * time.Hour), "active, network access until 2026-12-26"},
 		{&apiv1.WireGuardPeerInfo{State: "access-ended", EndMs: end + 86_400_000, AccessEndMs: end},
-			"network access ended at 2026-12-26 17:30 (renew it)"},
+			time.UnixMilli(end).Add(10 * 24 * time.Hour), "network access ended at 2026-12-26 (renew it)"},
 	} {
-		if got := WireGuardPeerState(c.p); got != c.want {
+		if got := WireGuardPeerStateAt(c.p, c.now); got != c.want {
 			t.Errorf("the state: %q, want %q", got, c.want)
 		}
 	}

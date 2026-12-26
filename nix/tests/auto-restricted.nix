@@ -136,7 +136,7 @@ in
             # The laptop is confirmed: by the login of its owner (setup; the audit record device.confirmed), or, when the
             # gate of release 0.30 opened before that login, by its approval (S-25: confirmed_ms = state_since_ms; a
             # login within confirmEvery adds no confirmation). Which one comes first is a race of the gates, so the test
-            # checks the result (no "Confirm:" in the status, below); the unit tests of idle.go cover the login.
+            # checks the result (no "Access:" in the status, below); the unit tests of idle.go cover the login.
             show("audit", laptop.succeed(as_alice("magrathea admin -yes audit list")))
             laptop.succeed(as_alice("magrathea admin -yes profile idle kiosk -idle 14d"))  # shorter than off: low
             out = laptop.succeed(as_alice("magrathea admin -yes device idle kiosk"))
@@ -146,7 +146,7 @@ in
             laptop.fail(as_alice("magrathea admin -yes device confirm-idle laptop"))  # a user device: a login confirms it
             # The kiosk renews as before; the status of the laptop has no warning (the confirmation is in 180 days).
             kiosk.succeed("magrathea status")
-            assert "Confirm:" not in laptop.succeed("magrathea status")
+            assert "Access:" not in laptop.succeed("magrathea status")
     except Exception:
         diagnose()
         raise

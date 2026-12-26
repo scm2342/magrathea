@@ -488,6 +488,10 @@ message Idp {
   repeated IdpClientInfo clients = 8; // sorted by kind
   uint32 users = 9; // the users with an account of this IdP
   magrathea.raft.v1.IdpSettings settings = 10; // the liveness settings with the defaults (plan 32 §2.9)
+  // Plan 68 §4.3 (SEC-15): the users of this IdP whose last IdP login had no auth_time (they can not start a network
+  // access with a short limit), and the users whose last login had it. A login before release 0.55 counts in neither.
+  uint32 logins_without_auth_time = 11;
+  uint32 logins_with_auth_time = 12;
 }
 
 message IdpClientInfo {
@@ -701,6 +705,14 @@ message User {
   // Release 0.40 (plan 47 §7): the roles that do not act, with their state: pending (the attestation is missing),
   // lapsed (the attestation of a new version is missing), review (an access review did not confirm it).
   map<string, string> role_states = 15;
+  // Plan 68 §5 (USE-14): the effective limits of the user devices of this user (0: off) and their layers (network,
+  // user or group:<name>), and the number of groups of the user with a value of the limit ("the shortest of 2
+  // groups"). Empty layers: a removed user.
+  int64 effective_idle_ms = 16;
+  string effective_idle_layer = 17;
+  int64 effective_confirm_ms = 18;
+  string effective_confirm_layer = 19;
+  uint32 confirm_groups = 20;
 }
 
 message ListUsersRequest {
@@ -725,6 +737,9 @@ message Group {
   string idp = 8; // release 0.21: an IdP-managed group: the name of the IdP and its value
   string idp_value = 9;
   bool idp_approve = 10; // release 0.23: each membership from the IdP is a proposal (critical access)
+  // Plan 68 §4.1 (ADR-0099): the limits of the group layer for the user devices of its users (-1: no value, 0: off).
+  int64 idle_ms = 11;
+  int64 confirm_ms = 12;
 }
 
 message ListGroupsRequest {}

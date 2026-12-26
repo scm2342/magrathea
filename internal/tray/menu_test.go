@@ -51,6 +51,10 @@ func TestMenu(t *testing.T) {
 			t.Errorf("an action %q in the menu: only actions without a step-up", k)
 		}
 	}
+	// Plan 68 §4.7 (question 604): the renewal needs a step-up: the item opens the page WireGuard with the button.
+	if w, ok := m.Find(28); !ok || w.Action != (Action{"open", "wireguard"}) {
+		t.Errorf("Renew all my WireGuard peers: %+v", w)
+	}
 	if f, ok := m.Find(25); !ok || f.Action != (Action{"open", "device/forget"}) { // release 0.33
 		t.Errorf("Forget network: %+v", f)
 	}
@@ -303,7 +307,7 @@ func TestMenuOrder(t *testing.T) {
 	}
 	want := []string{"Connected", "⚠ Log in on this device", "|", "Disconnect", "Exit node", "Reconnect all tunnels",
 		"No debug session", "Stop all services", "|", "Open Magrathea", "Log in", "Changes", "Add a device…",
-		"Desktop settings…", "|",
+		"Renew all my WireGuard peers…", "Desktop settings…", "|",
 		"Forget network…", "|", "Quit the tray"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the menu:\n%q\nwant\n%q", got, want)

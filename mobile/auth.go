@@ -97,6 +97,7 @@ func (c *Core) Login(password, totpCode, recoveryCode string) error {
 	if err := cl.Login(ctx, who.GetLogin(), password, totpCode, recoveryCode); err != nil {
 		return err
 	}
+	c.afterLogin(cl) // plan 68 §4.6
 	return c.saveSession(cl)
 }
 
@@ -130,6 +131,7 @@ func (c *Core) LoginIdp(idp string, l IdpLoginListener) error {
 	}}); err != nil {
 		return err
 	}
+	c.afterLogin(cl) // plan 68 §4.6
 	return c.saveSession(cl)
 }
 

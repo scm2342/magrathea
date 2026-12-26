@@ -74,6 +74,7 @@ func TestInputTypes(t *testing.T) {
 		{"propose_device_idle", "confirm device idle", "device"},
 		{"propose_user_idle", "confirm idle user", "user"},
 		{"propose_profile_idle", "confirm idle profile", "profile"},
+		{"propose_group_idle", "confirm group idle", "group"},
 	} {
 		if got := strings.Join(schemaProps(s[c.tool]), " "); got != c.props {
 			t.Errorf("%s: the fields %q, want %q", c.tool, got, c.props)
