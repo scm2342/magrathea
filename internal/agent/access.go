@@ -120,7 +120,9 @@ func ClearAccessMark(dir string) (bool, error) {
 func (a *Agent) RenewNow() {
 	a.renewForce.Store(true)
 	a.renewWoken.Store(true)
-	if f := a.stepCancel.Load(); f != nil {
+	// S-549: only the long-poll of the configuration ends, not the step: a running renewal, a key rotation and the
+	// dead-man check of a new configuration complete (a check that fails still rolls back).
+	if f := a.pollCancel.Load(); f != nil {
 		(*f)()
 	}
 	a.wake()

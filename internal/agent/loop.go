@@ -205,8 +205,13 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 	if a.pending != nil && wait > agreeRetry {
 		wait = agreeRetry // ask the other nodes again soon (ADR-0043)
 	}
+	if a.renewWoken.Load() && wait > time.Second {
+		wait = time.Second // RenewNow before the long-poll: the next step (the renewal) soon
+	}
 	wctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
+	a.pollCancel.Store(&cancel)
+	defer a.pollCancel.Store(nil)
 	req := &apiv1.WatchConfigRequest{KnownManifestVersion: a.state.ManifestVersion, KnownDebugQueries: a.knownDebugQueries()}
 	if b := a.currentBundle(); b != nil {
 		req.KnownVersion, req.KnownHash = b.GetConfigVersion(), b.GetConfigHash()

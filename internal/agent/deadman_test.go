@@ -84,3 +84,49 @@ func TestDeadManRollback(t *testing.T) {
 		t.Errorf("good configuration: generation %d, failed %q", g, a.state.FailedConfigHash)
 	}
 }
+
+// TestDeadManRenewNow (S-549): a RenewNow (a login on the device, or a call of another local user) during the
+// dead-man check of a new configuration does not stop the check: a failing check still rolls back and marks the
+// configuration as failed.
+func TestDeadManRenewNow(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	if _, err := newAgent(dir, nil).Join(context.Background(), n.joinText, "laptop", "linux",
+		func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet, DeadMan: 600 * time.Millisecond})
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	probing := make(chan struct{}, 1)
+	a.probe = func(context.Context, *client) error {
+		select {
+		case probing <- struct{}{}:
+		default:
+		}
+		return errors.New("no tunnel to a lighthouse")
+	}
+	b := proto.Clone(a.currentBundle()).(*apiv1.ConfigBundle)
+	b.NebulaConfig = append(b.NebulaConfig, []byte("\n# bad\n")...)
+	h := sha256.Sum256(b.NebulaConfig)
+	b.ConfigHash, b.ConfigVersion = h[:], b.ConfigVersion+1
+	start, _ := a.gens.Current()
+	// The step of the loop: its context and its cancel, as in Run.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.stepCancel.Store(&cancel)
+	go func() {
+		<-probing
+		a.RenewNow()
+	}()
+	if err := a.applyConfig(ctx, a.newClient(), b); err != nil {
+		t.Fatalf("applyConfig after a RenewNow during the check: %v", err)
+	}
+	if g, _ := a.gens.Current(); g != start {
+		t.Errorf("generation %d after the failed check with a RenewNow, want %d", g, start)
+	}
+	if a.state.FailedConfigHash == "" {
+		t.Error("the failed configuration is not marked")
+	}
+}
