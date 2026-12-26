@@ -1,0 +1,28 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: Magrathea
+Label: Magrathea
+Suite: stable
+Codename: stable
+Date: Sat, 26 Dec 2026 10:03:26 +0000
+Architectures: amd64 arm64 armhf riscv64
+Components: main
+Description: The packages of Magrathea (https://github.com/scm2342/magrathea)
+SHA256:
+ 9077a778d11086cadc2dde4130d741dde811e8072e8b77bbec16cb528e620cc0 3796 main/binary-amd64/Packages
+ 18bb35e518d74c8880eec65a00f4a428549b848c7c1736061b07c217d12bde5c 3796 main/binary-arm64/Packages
+ ebf6baa74efce033b1734858af70ce77b65e05d3ae630dab72ecd2b9ea73c581 2340 main/binary-armhf/Packages
+ e4b3f3948b35cf33e561191c993efe1155b2a8577f1992db1ab09cad431f55d4 2348 main/binary-riscv64/Packages
+ aea731bfcd43daf6f31307d2722740043be279ccf2639a7834e47ac8ab8157e1 1294 main/binary-amd64/Packages.gz
+ 88ea0414ae4d09842be9576850fcaaf33b1404b0854303681cc5a06713d13f92 1294 main/binary-arm64/Packages.gz
+ 98f45858e9b67ba55250ca829e9a71a0937a791b89f8f8d99813ca10a79728fe 897 main/binary-armhf/Packages.gz
+ 6306f952e8cbba712e686ec5fea5f39de92e31f06263c47539deaf17b95b42af 906 main/binary-riscv64/Packages.gz
+
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQQcqzLlWcLrXWvVKsfRfzHMtkUKRAUCay+mDgAKCRDRfzHMtkUK
+RGboAPwOEEAdWa0A072Xr5hUPmSkME1OgKiP5bZ8Kf8SAgRX2QEAtgPyb1cgczT1
+g3etlfkalZ4I84wJ/mKXWLmbTctTqgs=
+=Dlc6
+-----END PGP SIGNATURE-----
