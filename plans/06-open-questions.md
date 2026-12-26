@@ -2364,3 +2364,15 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 610. ~~IDEA-0067, diagrams in the documentation~~ (IDEA-0067): **Decision of the owner (2026-12-26):** release 0.56,
      all of it: the rule in `AGENTS.md`, the diagrams of the three groups, and a check that parses each Mermaid block.
      The check of the drawn diagrams on GitHub, Forgejo and a phone is for the owner (the agent can not render them).
+611. ~~A server node under systemd without its wrapping key~~ (69 §3.4, the design review A5; ADR-0100):
+     **Decision of the owner (2026-12-26):** the server refuses to start when the unit has no credential, as the
+     signer does; the flag `-allow-plain-keys` lets the admin start with plain key files (the node then reports the
+     protection `none`). Encrypted key files without a wrapping key always stop the start (A4). The conflict of
+     security and resilience is written in ADR-0100 (ADR-0002).
+612. ~~The process that limits `nebula.log` of `magrathea up`~~ (69 §5, the design review C1 to C3): **Decision of the
+     owner (2026-12-26):** `up` itself (IDEA-0066), with hardened file operations in the folder of the user (only a
+     regular file of the user with one link, opened without a block; one descriptor for the copy and the truncation)
+     and the truncation first when the disk is full or the file is very large.
+613. ~~The check of the Mermaid blocks~~ (69 §7, the design review D1, D2): **Decision of the owner (2026-12-26):**
+     `check` renders each block (`doc-diagrams`: mermaid-cli with headless Chromium in the Nix sandbox, the source
+     only `doc/`, a negative self-test), and a Go rule test checks the format rules.
