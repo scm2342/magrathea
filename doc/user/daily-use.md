@@ -151,8 +151,9 @@ network, log in on the device ([Your account](account.md)).
 When your admin turned on the setting `connection.end_session` and your network access is 24 hours or shorter, a
 disconnect also ends your network access: `magrathea disconnect` tells "You must log in at the next connect.". After
 the next connect, the device reaches only the server nodes, and `magrathea status` shows "Network access ended at the
-disconnect. Log in to connect again.". Log in on the device to continue. A sleep, a reboot, the loss of the network or
-a stop by the operating system does not end the network access.
+disconnect. Log in to start it again.". Log in on the device to continue. A login before the connect does not start
+the network access: connect first. A sleep, a reboot, the loss of the network or a stop by the operating system does
+not end the network access.
 
 Who can switch: the user who joined the device, root and the members of `magrathea-users`. Another user of the host
 needs the password of an admin (polkit). On a Mac: the user who joined, root and the administrators of the Mac (the

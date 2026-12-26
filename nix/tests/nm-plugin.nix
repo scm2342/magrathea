@@ -313,7 +313,8 @@ in
             assert nm_state() != "activated", nm_state()
             status = laptop.succeed(as_alice("magrathea status"))
             show("status", status)
-            assert "Network access ended at the disconnect. Log in to connect again." in status, status
+            # The text after the failure in NetworkManager: the agent can be connected or not.
+            assert "Network access ended at the disconnect." in status, status
             laptop.wait_until_succeeds("grep -q 'Magrathea: network access' /tmp/tray.json", timeout=60)
             show("tray.json", laptop.succeed("cat /tmp/tray.json"))
             laptop.sleep(20)
