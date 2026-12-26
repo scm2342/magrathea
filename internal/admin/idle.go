@@ -11,7 +11,7 @@ import (
 )
 
 // IdleText is the state of the limits of a device for the lists (release 0.28): the refusal ("idle: …"), or the date
-// of a confirmation that is due in 14 days; empty: nothing to do.
+// of a confirmation that is due within the warning time (min(14 days, limit/4)); empty: nothing to do.
 func IdleText(d *apiv1.Device, now time.Time) string {
 	if r := d.GetIdleReason(); r != "" {
 		return r
@@ -27,7 +27,11 @@ func IdleText(d *apiv1.Device, now time.Time) string {
 		}
 		return ""
 	}
-	if now.Add(statemodel.IdleWarning).UnixMilli() >= due {
+	warn := statemodel.IdleWarning // a device of an older node without the limit: 14 days
+	if limit := time.Duration(d.GetConfirmLimitMs()) * time.Millisecond; limit > 0 {
+		warn = statemodel.WarningTime(limit) // as the device warns (S-561)
+	}
+	if now.Add(warn).UnixMilli() >= due {
 		return "confirmation due on " + time.UnixMilli(due).In(now.Location()).Format("2006-01-02")
 	}
 	return ""
