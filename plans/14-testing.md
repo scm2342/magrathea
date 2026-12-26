@@ -53,7 +53,7 @@ all levels except the interactive test cluster:
 
 ```
 nix build -L .#checks.x86_64-linux.<test>       # one test, with the log
-check                                            # all checks (nix flake check -L --keep-going; at most 6 builds)
+check                                            # all checks (nix flake check -L --keep-going; at most 4 builds)
 check-status                                     # the progress of the running or last check
 nix log <derivation>                             # log of an earlier run
 ```
@@ -103,7 +103,7 @@ the cost of one run, and the Android emulator test on the service.
 
 ### The duration of the check (the base for a comparison with `check-remote`)
 
-The local full `check` (the machine of the maintainer, at most 6 builds at the same time). The start and the end
+The local full `check` (the machine of the maintainer, at most 4 builds at the same time). The start and the end
 are from `check-status`; the number of builds is the count of `nix` (all derivations, also the small ones). A change
 of `README.md`, `doc/` or `mobile/` changes the source of all VM tests, so each of these runs built all of them.
 
