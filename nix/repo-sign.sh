@@ -3,6 +3,8 @@
 # asks for the password in the terminal: the pinentry mode loopback, so that no pinentry program is necessary), verify
 # the signatures with the public key alone (gpgv), and put the public key into the repositories as magrathea-repo.asc.
 # `release sign` runs it; the tests run it with a test key.
+# MAGRATHEA_REPO_SIGN_PASSPHRASE_STDIN=1 (`release all -ask-passwords`): the password is the first line of stdin, not a
+# question in the terminal.
 
 [ $# -eq 2 ] || {
   echo "usage: magrathea-repo-sign <repository directory> <public key>" >&2
@@ -26,10 +28,17 @@ gpg --dearmor <"$pub" >"$tmp/key.gpg"
 
 rel="$dir/apt/dists/stable/Release"
 rm -f "$rel.gpg" "$dir/apt/dists/stable/InRelease" "$dir/rpm/repodata/repomd.xml.asc"
+if [ "${MAGRATHEA_REPO_SIGN_PASSPHRASE_STDIN:-}" = 1 ]; then
+  IFS= read -r pass || die "no password on stdin"
+  # The password goes to gpg through a file descriptor, not through the command line.
+  sign() { gpg --batch --pinentry-mode loopback --passphrase-fd 3 "$@" 3<<<"$pass"; }
+else
+  sign() { gpg --pinentry-mode loopback "$@"; }
+fi
 echo "magrathea-repo-sign: sign with the key $fpr"
-gpg --pinentry-mode loopback --local-user "$fpr!" --armor --detach-sign --output "$rel.gpg" "$rel"
-gpg --pinentry-mode loopback --local-user "$fpr!" --clearsign --output "$dir/apt/dists/stable/InRelease" "$rel"
-gpg --pinentry-mode loopback --local-user "$fpr!" --armor --detach-sign --output "$dir/rpm/repodata/repomd.xml.asc" "$dir/rpm/repodata/repomd.xml"
+sign --local-user "$fpr!" --armor --detach-sign --output "$rel.gpg" "$rel"
+sign --local-user "$fpr!" --clearsign --output "$dir/apt/dists/stable/InRelease" "$rel"
+sign --local-user "$fpr!" --armor --detach-sign --output "$dir/rpm/repodata/repomd.xml.asc" "$dir/rpm/repodata/repomd.xml"
 
 # The verification with the public key alone: a wrong secret key (another key of the keyring) stops here.
 gpgv --keyring "$tmp/key.gpg" "$rel.gpg" "$rel" 2>/dev/null || die "Release.gpg does not verify with $pub"

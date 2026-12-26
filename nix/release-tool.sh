@@ -5,7 +5,8 @@
 #                                                       files, verify them: dist/<tag>/
 #   release homebrew <dist/<tag>> [base URL]            the Homebrew formula of the macOS tarballs (plan 51)
 #   release scoop <dist/<tag>> [base URL]               the Scoop manifest of the Windows zips (plan 52 step j)
-#   release all [-commit <commit>] [tag]                all steps: the tag, sign, the push, publish, Homebrew, Scoop
+#   release all [-yes] [-ask-passwords] [-commit <commit>] [tag]
+#                                                       all steps: the tag, sign, the push, publish, Homebrew, Scoop
 #   release notes [tag]                                 the section of the tag in CHANGELOG.md
 #   release publish [tag]                               the GitHub release of dist/<tag>/, the images (edge, k8s) on
 #                                                       ghcr.io, and the package repositories of dist/repo-<tag>/ on
@@ -31,11 +32,15 @@ usage:
   release scoop <dist/<tag>> [base URL]
       write the Scoop manifest magrathea.json for the Windows zips of the release to stdout (the base URL as for
       release homebrew)
-  release all [-commit <commit>] [tag, default v<VERSION>]
+  release all [-yes] [-ask-passwords] [-commit <commit>] [tag, default v<VERSION>]
       all steps of a release in one command (release/README.md steps 2 to 6): the signed tag on the commit (default
       HEAD) with the message of .cache/tag-<tag>.txt, release sign, the push of main and the tag, release publish,
       and the Homebrew tap and the Scoop bucket. A step that is done already is skipped; the tag and each push need
-      a yes in the terminal. The keys: RELEASE_MINISIGN_KEY, RELEASE_APK_KEYSTORE, RELEASE_GPG_HOME from the
+      a yes in the terminal. -yes: the tool answers yes to each of these questions itself. -ask-passwords: the tool
+      asks for the passwords of the three keys (minisign, the APK keystore, GPG) at the start, checks each one, and
+      then signs without a question (the passwords stay in the memory of the tool: no file, no environment variable,
+      no command line; not when dist/<tag>/ is signed already). The signature of the tag (git tag -s) and the
+      credentials of git and gh are not part of it. The keys: RELEASE_MINISIGN_KEY, RELEASE_APK_KEYSTORE, RELEASE_GPG_HOME from the
       environment or from .env in the project root (only these names, RELEASE_GIT_REMOTE and RELEASE_GITHUB_REPO:
       paths and names, no passwords; refer to release/env.example); RELEASE_GIT_REMOTE (default github).
   release notes [tag, default v<VERSION>]
@@ -395,7 +400,9 @@ cmd_sign() {
   dist_rule "$out" "$v"
 
   echo "release: sign the APK with the APK key (the password of the keystore)"
-  "$bt/apksigner" sign --ks "$ks" --out "$out/magrathea-$v.apk" "$apk/magrathea-$v-unsigned.apk"
+  local kp=()
+  [ -z "$pw_set" ] || kp=(--ks-pass stdin)
+  with_pw "$pw_apk" "$bt/apksigner" sign --ks "$ks" "${kp[@]}" --out "$out/magrathea-$v.apk" "$apk/magrathea-$v-unsigned.apk"
   rm -f "$out/magrathea-$v.apk.idsig"
   "$bt/apksigner" verify --print-certs "$out/magrathea-$v.apk" | grep -E 'SHA-256|DN'
   (cd "$out" && sha256sum "magrathea-$v.apk" >>SHA256SUMS)
@@ -413,7 +420,7 @@ cmd_sign() {
   done
 
   echo "release: sign all files with minisign (the password of the minisign key)"
-  minisign -S -s "$key" -t "timestamp:$(date +%s) tag:$tag commit:$(git rev-parse "$tag^{commit}")" \
+  with_pw "$pw_minisign" minisign -S -s "$key" -t "timestamp:$(date +%s) tag:$tag commit:$(git rev-parse "$tag^{commit}")" \
     -m "$out"/*.tar.gz "$out"/*.zip "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out"/*.digest \
     "$out/SHA256SUMS"
   # (*.tar.gz includes the images; *.apk includes the Android app and the packages of Alpine)
@@ -443,7 +450,11 @@ cmd_sign() {
   local rtmp="dist/.repo-$tag.tmp"
   rm -rf "$rdir" "$rtmp" && cp -r "$repo" "$rtmp" && chmod -R u+w "$rtmp"
   repo_rule "$rtmp" "$out"
-  GNUPGHOME=$gh GPG_TTY=$(tty 2>/dev/null || true) magrathea-repo-sign "$rtmp" "$repokey"
+  if [ -n "$pw_set" ]; then
+    GNUPGHOME=$gh MAGRATHEA_REPO_SIGN_PASSPHRASE_STDIN=1 magrathea-repo-sign "$rtmp" "$repokey" <<<"$pw_gpg"
+  else
+    GNUPGHOME=$gh GPG_TTY=$(tty 2>/dev/null || true) magrathea-repo-sign "$rtmp" "$repokey"
+  fi
   mv "$rtmp" "$rdir"
 }
 
@@ -728,12 +739,90 @@ load_env() {
   done <"$f"
 }
 
-# confirm <question>: yes only with the answer y or yes from the terminal.
+# The options of release all: -yes (yes_all) and -ask-passwords (pw_set and the passwords; only in variables of this
+# shell, not exported).
+yes_all=
+pw_set=
+pw_minisign=
+pw_apk=
+pw_gpg=
+
+# confirm <question>: yes only with the answer y or yes from the terminal, or with -yes.
 confirm() {
   local a
+  if [ -n "$yes_all" ]; then
+    echo "$1 [y/N] yes (-yes)"
+    return 0
+  fi
   printf '%s [y/N] ' "$1" >/dev/tty
   read -r a </dev/tty || return 1
   case "$a" in y | Y | yes) return 0 ;; *) return 1 ;; esac
+}
+
+# with_pw <password> <command…>: with -ask-passwords, the command gets the password as the first line of stdin; else
+# it asks in the terminal.
+with_pw() {
+  local pw=$1
+  shift
+  if [ -n "$pw_set" ]; then
+    "$@" <<<"$pw"
+  else
+    "$@"
+  fi
+}
+
+# minisign_pass <secret key>: the password on stdin opens the minisign key (a signature of a temporary file).
+minisign_pass() {
+  local d rc=0
+  d=$(mktemp -d)
+  echo test >"$d/f"
+  minisign -S -s "$1" -m "$d/f" -x "$d/f.minisig" >/dev/null 2>&1 || rc=1
+  rm -rf "$d"
+  return "$rc"
+}
+
+# gpg_pass <GPG home> <public key>: the password on stdin opens the secret key of the public key (a signature of a
+# temporary file; gpg-agent can keep the password for the signatures of the repositories).
+gpg_pass() {
+  local d fpr rc=0
+  fpr=$(gpg --with-colons --import-options show-only --import <"$2" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
+  [ -n "$fpr" ] || return 1
+  d=$(mktemp -d)
+  echo test >"$d/f"
+  GNUPGHOME=$1 gpg --batch --pinentry-mode loopback --passphrase-fd 0 --local-user "$fpr!" --detach-sign \
+    --output "$d/f.sig" "$d/f" >/dev/null 2>&1 || rc=1
+  rm -rf "$d"
+  return "$rc"
+}
+
+# apk_pass <keystore>: the password on stdin opens the keystore (keytool -list; the password in the environment of
+# keytool only).
+apk_pass() {
+  local pw
+  IFS= read -r pw || return 1
+  MAGRATHEA_KS_PASS=$pw keytool -list -keystore "$1" -storepass:env MAGRATHEA_KS_PASS >/dev/null 2>&1
+}
+
+# ask_passwords: -ask-passwords of release all: the three passwords from the terminal, each one checked at once.
+ask_passwords() {
+  local p
+  read_pw() {
+    printf '%s: ' "$1" >/dev/tty
+    IFS= read -rs p </dev/tty || die "no password"
+    echo >/dev/tty
+  }
+  read_pw "release: the password of the minisign key $RELEASE_MINISIGN_KEY"
+  minisign_pass "$RELEASE_MINISIGN_KEY" <<<"$p" || die "the password of the minisign key is wrong"
+  pw_minisign=$p
+  read_pw "release: the password of the APK keystore $RELEASE_APK_KEYSTORE"
+  apk_pass "$RELEASE_APK_KEYSTORE" <<<"$p" || die "the password of the APK keystore is wrong"
+  pw_apk=$p
+  read_pw "release: the password of the GPG key of release/repo-key.asc in $RELEASE_GPG_HOME"
+  gpg_pass "$RELEASE_GPG_HOME" "$PRJ_ROOT/release/repo-key.asc" <<<"$p" || die "the password of the GPG key is wrong"
+  pw_gpg=$p
+  p=
+  pw_set=1
+  echo "release: the three passwords are correct"
 }
 
 # update_tap <repository> <file> <path in the repository> <tag>: commit the file to the repository (the Homebrew tap,
@@ -763,18 +852,36 @@ update_tap() {
 # cmd_all: all steps of release/README.md (2 to 6) in one command; each step that is done already is skipped, and
 # each push needs a yes. The keys come from the environment or from .env (load_env).
 cmd_all() {
-  local commit=HEAD
-  if [ "${1:-}" = -commit ]; then
-    [ $# -ge 2 ] || usage
-    commit=$2
-    shift 2
-  fi
+  local commit=HEAD ask=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+    -commit)
+      [ $# -ge 2 ] || usage
+      commit=$2
+      shift 2
+      ;;
+    -yes)
+      yes_all=1
+      shift
+      ;;
+    -ask-passwords)
+      ask=1
+      shift
+      ;;
+    -*) usage ;;
+    *) break ;;
+    esac
+  done
   [ $# -le 1 ] || usage
   cd "$PRJ_ROOT"
   load_env "$PRJ_ROOT/.env"
   local tag=${1:-v$(cat VERSION)} remote=${RELEASE_GIT_REMOTE:-github} msg owner
   [ -n "${RELEASE_MINISIGN_KEY:-}" ] && [ -n "${RELEASE_APK_KEYSTORE:-}" ] && [ -n "${RELEASE_GPG_HOME:-}" ] ||
     die "set RELEASE_MINISIGN_KEY, RELEASE_APK_KEYSTORE and RELEASE_GPG_HOME (in .env; refer to release/env.example)"
+  # -ask-passwords: all passwords before the first step, so that the rest runs without a question.
+  if [ -n "$ask" ] && ! signed_rule "$tag"; then
+    ask_passwords
+  fi
   # 1. The signed tag with the message of .cache/tag-<tag>.txt.
   if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     echo "release: the tag $tag exists ($(git rev-parse --short "$tag^{commit}"))"
@@ -915,6 +1022,24 @@ check-long-tests)
   [ $# -eq 2 ] || usage
   file=$1
   long_tests_rule "$2" "the table of $file" <"$file"
+  ;;
+# The checks of the passwords of -ask-passwords and the answer of -yes (the check release-tool-rules; the password on
+# stdin): check-minisign-pass <key>, check-gpg-pass <GPG home> <public key>, check-confirm [-yes] <question>.
+check-minisign-pass)
+  [ $# -eq 1 ] || usage
+  minisign_pass "$1"
+  ;;
+check-gpg-pass)
+  [ $# -eq 2 ] || usage
+  gpg_pass "$@"
+  ;;
+check-confirm)
+  if [ "${1:-}" = -yes ]; then
+    yes_all=1
+    shift
+  fi
+  [ $# -eq 1 ] || usage
+  confirm "$1"
   ;;
 sign) cmd_sign "$@" ;;
 homebrew) cmd_homebrew "$@" ;;

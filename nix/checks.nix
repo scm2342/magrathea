@@ -1201,6 +1201,26 @@
             if grep -qE '^(LD_PRELOAD=|PATH=/evil$|RELEASE_GPG_PASSPHRASE=|RELEASE_MINISIGN_KEY=)' rc.out; then
               echo ".envrc took other lines: $(grep -E 'LD_PRELOAD|evil|RELEASE_' rc.out)"; exit 1
             fi
+            # release all -ask-passwords: a wrong password stops at the start; the right one opens each key; the
+            # repositories get their signatures with the password on stdin. A wrong password first: gpg-agent keeps
+            # a right one.
+            printf 'pw\npw\n' | ${pkgs.minisign}/bin/minisign -G -p ms.pub -s ms.key -f >/dev/null
+            if echo wrong | ${tool}/bin/release check-minisign-pass ms.key; then echo "minisign: a wrong password"; exit 1; fi
+            echo pw | ${tool}/bin/release check-minisign-pass ms.key || { echo "minisign: the right password"; exit 1; }
+            export GNUPGHOME=$TMPDIR/pass && mkdir -m 0700 $GNUPGHOME
+            gpg --batch --passphrase secret --quick-gen-key "A key with a password" ed25519 sign never
+            gpg --armor --export > pass.asc
+            if echo wrong | ${tool}/bin/release check-gpg-pass $GNUPGHOME pass.asc; then echo "gpg: a wrong password"; exit 1; fi
+            echo secret | ${tool}/bin/release check-gpg-pass $GNUPGHOME pass.asc || { echo "gpg: the right password"; exit 1; }
+            mkdir -p r/apt/dists/stable r/rpm/repodata
+            echo release > r/apt/dists/stable/Release && echo '<repomd/>' > r/rpm/repodata/repomd.xml
+            echo secret | MAGRATHEA_REPO_SIGN_PASSPHRASE_STDIN=1 ${config.packages.repo-sign}/bin/magrathea-repo-sign r pass.asc
+            [ -s r/apt/dists/stable/InRelease ] && [ -s r/rpm/repodata/repomd.xml.asc ] ||
+              { echo "repo-sign: no signatures with the password on stdin"; exit 1; }
+            # -yes answers each question; without it, no terminal is no.
+            ${tool}/bin/release check-confirm -yes "push?" | grep -qx 'push? \[y/N\] yes (-yes)' ||
+              { echo "confirm: -yes did not answer yes"; exit 1; }
+            if ${tool}/bin/release check-confirm "push?" </dev/null 2>/dev/null; then echo "confirm: yes without a terminal"; exit 1; fi
             touch $out
           '';
         # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the

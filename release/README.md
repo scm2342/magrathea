@@ -186,7 +186,8 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    magrathea-edge-image-<VERSION>.tar.gz` and pushes it. The first push of `magrathea-k8s` makes a private package:
    set it to public as the package of the edge.
 
-**All steps in one command.** `release all [-commit <commit>] [tag]` does steps 2 to 6 for a tag (default
+**All steps in one command.** `release all [-yes] [-ask-passwords] [-commit <commit>] [tag]` does steps 2 to 6 for a
+tag (default
 `v<VERSION>`), in this order, and skips each step that is done already (a second run continues after a failure):
 
 1. The signed tag (`git tag -s <tag> <commit> -F .cache/tag-<tag>.txt`; the default commit is `HEAD`). The message
@@ -212,6 +213,18 @@ it) and set the paths. The file has only paths and names, no passwords: the pass
 tool reads `.env` itself and runs no code of it; each line with another name is an error (S-483). A variable that
 is set in the environment wins. direnv exports the same names from `.env` into the devshell (`.envrc`), and no other
 line: the values reach each tool of the devshell, thus never put a secret into `.env`.
+Two options make the run unattended after its start:
+
+- `-ask-passwords`: the tool asks for the passwords of the three keys (minisign, the APK keystore, the GPG key of
+  `release/repo-key.asc`) before the first step and checks each one with a signature of a temporary file (the
+  keystore: `keytool -list`). A wrong password stops the tool at once. Then `release sign` gets the passwords on
+  stdin (`minisign`, `apksigner --ks-pass stdin`, `gpg --passphrase-fd`), not as questions. The passwords stay in
+  variables of the tool: no file, no exported variable, no argument of a command. Not when `dist/<tag>/` is signed
+  already. The signature of the tag (`git tag -s`, gitsign) and the credentials of `git push` and `gh` are not part
+  of it.
+- `-yes`: the tool answers yes to each of its questions (the tag, the push of `main` and the tag, the push to the tap
+  and the bucket) and prints each question with the answer. The pre-push hook still runs `check`.
+
 After `release all`, the next version on `main` (step 4) is a commit of the agent.
 
 A reported vulnerability: the steps of `SECURITY.md` ("How a report is handled"); its fix follows the rules of the
