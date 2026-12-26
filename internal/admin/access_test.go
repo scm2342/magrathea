@@ -6,6 +6,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
 // TestConfirmationText (plan 68 §4.3, CON-08, USE-06, USE-11, USE-18): the texts of the result of the confirmation in
@@ -158,5 +159,45 @@ func TestIdpAuthTimeText(t *testing.T) {
 	}
 	if !strings.Contains(IdpText(&apiv1.Idp{LoginsWithoutAuthTime: 1}), "auth_time:   no auth_time") {
 		t.Errorf("IdpText: %s", IdpText(&apiv1.Idp{LoginsWithoutAuthTime: 1}))
+	}
+}
+
+// TestRenewedAfterLogin (plan 68 §4.6, step f: the VM test auto-restricted): "The network access is renewed." only
+// when the agent has the due time of the confirmation, not already when the old certificate is still in use.
+func TestRenewedAfterLogin(t *testing.T) {
+	now := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	due := now.Add(time.Hour).UnixMilli()
+	st := func(confirmDue int64) *localv1.GetStatusResponse {
+		return &localv1.GetStatusResponse{ConfirmDueMs: confirmDue, Certificates: []*localv1.LocalCertificate{{
+			Kind: "operational", InUse: true, NotAfterMs: now.Add(30 * time.Minute).UnixMilli()}}}
+	}
+	confirmed := &apiv1.DeviceConfirmation{Result: "confirmed", ConfirmDueMs: due}
+	if RenewedAfterLogin(st(due-600_000), confirmed, now) {
+		t.Error("renewed with the old due time")
+	}
+	if !RenewedAfterLogin(st(due), confirmed, now) {
+		t.Error("not renewed with the new due time")
+	}
+	if !RenewedAfterLogin(st(due-600_000), &apiv1.DeviceConfirmation{Result: "not-necessary"}, now) {
+		t.Error("not-necessary: the certificate in use is sufficient")
+	}
+	if RenewedAfterLogin(&localv1.GetStatusResponse{ConfirmDueMs: due}, confirmed, now) {
+		t.Error("renewed without an operational certificate")
+	}
+	// A new limit (a group limit) with the result not-necessary: the agent has the new limit only after its renewal.
+	hour := time.Hour.Milliseconds()
+	old := st(due)
+	old.ConfirmLimitMs = 180 * 24 * hour
+	if RenewedAfterLogin(old, &apiv1.DeviceConfirmation{Result: "not-necessary", ConfirmLimitMs: hour}, now) {
+		t.Error("renewed with the old confirmation limit")
+	}
+	old.ConfirmLimitMs = hour
+	if !RenewedAfterLogin(old, &apiv1.DeviceConfirmation{Result: "not-necessary", ConfirmLimitMs: hour}, now) {
+		t.Error("not renewed with the new confirmation limit")
+	}
+	ended := st(due)
+	ended.AccessEndedMs = 1
+	if RenewedAfterLogin(ended, confirmed, now) {
+		t.Error("renewed with the mark of connection.end_session")
 	}
 }

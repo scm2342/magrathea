@@ -7,6 +7,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -56,6 +57,20 @@ func ConfirmationText(c *apiv1.DeviceConfirmation, now time.Time, deviceFlow boo
 // confirmed or not-necessary.
 func RenewAfterLogin(c *apiv1.DeviceConfirmation) bool {
 	return c.GetResult() == "confirmed" || c.GetResult() == "not-necessary"
+}
+
+// RenewedAfterLogin reports whether the agent renewed the network access after a login with the result c (plan 68
+// §4.6): an operational certificate is in use, no refusal and no mark, and after a confirmation the agent has its due
+// time (else the old certificate of the last network access is still in use). The agent has the limit of c too: a new
+// limit (for example of a group) with the result not-necessary comes to the agent only with its renewal.
+func RenewedAfterLogin(st *localv1.GetStatusResponse, c *apiv1.DeviceConfirmation, now time.Time) bool {
+	if !devclient.OperationalInUse(st, now) || st.GetRenewalRefused() != "" || st.GetAccessEndedMs() != 0 {
+		return false
+	}
+	if c.GetConfirmLimitMs() > 0 && st.GetConfirmLimitMs() != c.GetConfirmLimitMs() {
+		return false
+	}
+	return c.GetResult() != "confirmed" || st.GetConfirmDueMs() >= c.GetConfirmDueMs()
 }
 
 // FreshIdpLogin reports whether the IdP did not ask for the login again (failed: auth-time): the frontend starts the
