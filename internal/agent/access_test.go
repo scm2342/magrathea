@@ -194,3 +194,53 @@ func TestEndSession(t *testing.T) {
 		}
 	}
 }
+
+// TestRenewNowWindow (S-548): RenewNow has the action use, so each local user of an active session can call it. Many
+// calls in a time window give one forced renewal; the next window gives one more. A call does not stop the running
+// step, only the long-poll of the configuration.
+func TestRenewNowWindow(t *testing.T) {
+	x := newAccessAgent(t)
+	x.reply = func(*apiv1.RenewRequest) (*apiv1.RenewResponse, error) {
+		return &apiv1.RenewResponse{Certs: &apiv1.CertBundle{OperationalCert: x.issue(t, x.now, 8*time.Hour)},
+			State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, UserDevice: true,
+			ConfirmLimitMs: (8 * time.Hour).Milliseconds(), ConfirmDueMs: x.now.Add(8 * time.Hour).UnixMilli()}, nil
+	}
+	ctx := context.Background()
+	if err := x.a.renew(ctx, nil); err != nil || len(x.calls) != 1 {
+		t.Fatalf("the first renewal (due): %v, %d calls", err, len(x.calls))
+	}
+	stepCtx, stepCancel := context.WithCancel(ctx)
+	defer stepCancel()
+	x.a.stepCancel.Store(&stepCancel)
+	mallory := context.WithValue(withPeer(ctx, "mallory", unixUser(4242)), callerKey{},
+		caller{localUser: unixUser(4242), pid: 2, start: 2})
+	l := &localService{x.a}
+	for i := range 20 {
+		x.now = x.now.Add(time.Second)
+		pollCtx, pollCancel := context.WithCancel(ctx)
+		x.a.pollCancel.Store(&pollCancel)
+		if _, err := l.RenewNow(mallory, connect.NewRequest(&localv1.RenewNowRequest{})); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && pollCtx.Err() == nil {
+			t.Error("the first RenewNow did not end the long-poll")
+		}
+		pollCancel()
+		if err := x.a.renew(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if stepCtx.Err() != nil {
+		t.Error("RenewNow stopped the running step")
+	}
+	if len(x.calls) != 2 {
+		t.Errorf("20 calls of RenewNow in 20 seconds: %d renewals, want 1", len(x.calls)-1)
+	}
+	x.now = x.now.Add(renewNowWindow)
+	if _, err := l.RenewNow(mallory, connect.NewRequest(&localv1.RenewNowRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if _ = x.a.renew(ctx, nil); len(x.calls) != 3 {
+		t.Errorf("RenewNow after the window: %d renewals, want 2", len(x.calls)-1)
+	}
+}

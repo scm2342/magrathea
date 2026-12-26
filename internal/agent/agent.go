@@ -216,6 +216,8 @@ type Agent struct {
 	// pollCancel ends the running long-poll of the configuration (RenewNow, S-549: not the step, so that a renewal,
 	// a key rotation and the dead-man check of a new configuration always complete).
 	pollCancel atomic.Pointer[context.CancelFunc]
+	// lastRenewNow is the time (ms) of the last RenewNow with an effect (S-548: at most one in renewNowWindow).
+	lastRenewNow atomic.Int64
 	// watchCalls counts the long-polls of the configuration (tests: the step after a refused renewal polls).
 	watchCalls atomic.Int64
 	stub       *zone.Stub // the stub resolver of the overlay zone (plans/21)
