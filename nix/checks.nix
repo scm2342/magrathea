@@ -443,8 +443,11 @@
             go test -p 4 -timeout 30m ./...
             # Plan 66 §10, ADR-0098: the C ABI library is the only package with cgo (besides mobile/): its own run,
             # because the build sets CGO_ENABLED=0 (the package has the build tag cgo). The C compiler of stdenv.
-            CGO_ENABLED=1 go vet ./cmd/libmagrathea-serviceid
-            CGO_ENABLED=1 go test ./cmd/libmagrathea-serviceid
+            # Only on Linux (the build tag linux): on the Mac (check-darwin), go refuses a package without files.
+            if [ "$(go env GOOS)" = linux ]; then
+              CGO_ENABLED=1 go vet ./cmd/libmagrathea-serviceid
+              CGO_ENABLED=1 go test ./cmd/libmagrathea-serviceid
+            fi
             runHook postCheck
           '';
           installPhase = "touch $out";
