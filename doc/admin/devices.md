@@ -232,10 +232,12 @@ magrathea admin device approve db
   is not a device: it has no actions of a device. The filters `current`, `all` and `service` show each identity of a
   service that is not removed; `waiting` and `pending` the identities of a waiting service; `active` the identities
   in the overlay; the other filters none.
-- `-state` filters: `all`, `revoked`, `waiting` (the devices that wait for a person: pending, quarantined, an access
-  request, auto-restricted, an OIDC device without a confirmation), `service` (the proxies of
-  [Kubernetes Services](kubernetes.md)), or one state, for example `active`. The web GUI (pages Devices and
-  Certificates) and the TUI (key `s`) have the same filter.
+- `-state` filters: `current` (the default: all but the revoked devices), `all`, `revoked`, `waiting` (the devices
+  that wait for a person: pending, quarantined, an access request, auto-restricted, an OIDC device without a
+  confirmation, an idle device; not a user device with a short limit whose network access ended), `service` (the
+  proxies of [Kubernetes Services](kubernetes.md)), `short-limit` (the user devices with a confirmation limit of 24
+  hours or shorter), or one state, for example `active`. The web GUI (pages Devices and Certificates) has the same
+  filter. The TUI (key `s`) has only `current`, `waiting`, `revoked`, `service` and `all`.
 - More filters, also together: `-owner alice` (a login, or `profile:<name>`), `-group <group>` (a group of the owner
   or of the device), `-name build-` (the names that start with the text). MCP `list_devices` has the same filters. An
   identity of a service has no owner: `-owner` hides the identities.

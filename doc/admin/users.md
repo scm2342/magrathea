@@ -251,7 +251,8 @@ of an IdP are different limits:
   access with a confirmation limit of 24 hours or shorter. The login itself works. The node writes the audit event
   `idp.auth_time` (once for each IdP and day). `magrathea admin idp list` shows for each IdP how many users had no
   `auth_time` in their last login, and the review of a short limit names the IdP and the users.
-- Keycloak sends `auth_time` and uses `max_age` and `prompt=login`, also in the device grant (the VM test `oidc`).
+- Keycloak sends `auth_time` and uses `prompt=login`, also in the device grant (the VM test `oidc`). That Keycloak
+  uses `max_age` is not tested: the test shows only that the node sends it.
 
 ## Identity rules
 

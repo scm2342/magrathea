@@ -53,8 +53,9 @@ magrathea login -idp corp -web         # a link for a browser on any device (wit
 - The session is for 12 hours. The roles come from Magrathea, not from the IdP.
 - With a confirmation limit of 24 hours or shorter, the IdP can ask for your password again, also when you logged in
   there a short time before: the network access of the device starts at the time of the login at the IdP. With
-  `-device` and `-web`, the IdP always asks again. When the IdP did not ask, `magrathea login -idp` tries once more
-  with a new login at the IdP.
+  `-device` and `-web`, the IdP always asks again. When the IdP did not ask, `magrathea login -idp` (in the browser
+  on this device) tries once more with a new login at the IdP. The web GUI, the TUI and the Android app do not try
+  again: use `magrathea login -idp`, or log out at the IdP and then log in again.
 - When the IdP does not confirm your account any more (for example, a new password, or no login for a long time), your
   devices get the state `lapsed`: they are off the network, and nothing is lost. Log in again (`magrathea login -idp
   corp`, with `-device` on a device without a browser), and all your devices come back.
