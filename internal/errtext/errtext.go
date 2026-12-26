@@ -86,12 +86,12 @@ func Text(err error, f Frontend) string {
 		return strings.Join(lines, "\n")
 	}
 	if errors.Is(err, ErrAgent) {
-		return AgentText + " (details: " + clean(err.Error()) + ")"
+		return AgentText + " (details: " + clean(message(err)) + ")"
 	}
 	if noServer(err) {
 		return serverText(err, f)
 	}
-	text := err.Error()
+	text := message(err)
 	var ce *connect.Error
 	if !errors.As(err, &ce) {
 		return clean(text)
@@ -132,6 +132,23 @@ func noServer(err error) bool {
 		return ce.Code() == connect.CodeUnavailable || ce.Code() == connect.CodeDeadlineExceeded
 	}
 	return errors.Is(err, context.DeadlineExceeded)
+}
+
+// lastAddress is an error of each address of a call (internal/agent): its text names each address.
+type lastAddress interface {
+	error
+	LastAddress() error
+}
+
+// message is the text of err; the text of an error of each address is only the error of the last address (a person
+// gets the same text as before; the log has the full list).
+func message(err error) string {
+	text := err.Error()
+	var l lastAddress
+	if errors.As(err, &l) {
+		text = strings.Replace(text, l.Error(), l.LastAddress().Error(), 1)
+	}
+	return text
 }
 
 func serverText(err error, f Frontend) string {

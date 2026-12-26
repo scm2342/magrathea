@@ -7,6 +7,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- The agent: the normal end of a long-poll does not try the next address of the server nodes, and the log of an error
+  names the error of each address.
 - The release tool: `release all -ask-passwords` asks for the passwords of the three release keys at the start and
   checks each one; `release all -yes` answers yes to each question of the tool.
 
