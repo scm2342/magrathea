@@ -132,6 +132,9 @@ const (
 	// LocalAgentServiceCheckAttachmentProcedure is the fully-qualified name of the LocalAgentService's
 	// CheckAttachment RPC.
 	LocalAgentServiceCheckAttachmentProcedure = "/magrathea.local.v1.LocalAgentService/CheckAttachment"
+	// LocalAgentServiceRenewNowProcedure is the fully-qualified name of the LocalAgentService's
+	// RenewNow RPC.
+	LocalAgentServiceRenewNowProcedure = "/magrathea.local.v1.LocalAgentService/RenewNow"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -206,6 +209,10 @@ type LocalAgentServiceClient interface {
 	// of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
 	// saves an attachment only after this check.
 	CheckAttachment(context.Context, *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error)
+	// Plan 68 §4.6 (ADR-0099): a login on this device started (or kept) the network access: the agent renews at once,
+	// also after a refusal, and clears the mark of connection.end_session. The frontends call it after a login with the
+	// result confirmed or not-necessary. It is not a control: the server nodes decide the renewal.
+	RenewNow(context.Context, *connect.Request[v1.RenewNowRequest]) (*connect.Response[v1.RenewNowResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -411,6 +418,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("CheckAttachment")),
 			connect.WithClientOptions(opts...),
 		),
+		renewNow: connect.NewClient[v1.RenewNowRequest, v1.RenewNowResponse](
+			httpClient,
+			baseURL+LocalAgentServiceRenewNowProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("RenewNow")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -448,6 +461,7 @@ type localAgentServiceClient struct {
 	startService      *connect.Client[v1.StartServiceRequest, v1.StartServiceResponse]
 	setServiceAllow   *connect.Client[v1.SetServiceAllowRequest, v1.SetServiceAllowResponse]
 	checkAttachment   *connect.Client[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse]
+	renewNow          *connect.Client[v1.RenewNowRequest, v1.RenewNowResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -610,6 +624,11 @@ func (c *localAgentServiceClient) CheckAttachment(ctx context.Context, req *conn
 	return c.checkAttachment.CallUnary(ctx, req)
 }
 
+// RenewNow calls magrathea.local.v1.LocalAgentService.RenewNow.
+func (c *localAgentServiceClient) RenewNow(ctx context.Context, req *connect.Request[v1.RenewNowRequest]) (*connect.Response[v1.RenewNowResponse], error) {
+	return c.renewNow.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -683,6 +702,10 @@ type LocalAgentServiceHandler interface {
 	// of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
 	// saves an attachment only after this check.
 	CheckAttachment(context.Context, *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error)
+	// Plan 68 §4.6 (ADR-0099): a login on this device started (or kept) the network access: the agent renews at once,
+	// also after a refusal, and clears the mark of connection.end_session. The frontends call it after a login with the
+	// result confirmed or not-necessary. It is not a control: the server nodes decide the renewal.
+	RenewNow(context.Context, *connect.Request[v1.RenewNowRequest]) (*connect.Response[v1.RenewNowResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -884,6 +907,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("CheckAttachment")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceRenewNowHandler := connect.NewUnaryHandler(
+		LocalAgentServiceRenewNowProcedure,
+		svc.RenewNow,
+		connect.WithSchema(localAgentServiceMethods.ByName("RenewNow")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -950,6 +979,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceSetServiceAllowHandler.ServeHTTP(w, r)
 		case LocalAgentServiceCheckAttachmentProcedure:
 			localAgentServiceCheckAttachmentHandler.ServeHTTP(w, r)
+		case LocalAgentServiceRenewNowProcedure:
+			localAgentServiceRenewNowHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1085,4 +1116,8 @@ func (UnimplementedLocalAgentServiceHandler) SetServiceAllow(context.Context, *c
 
 func (UnimplementedLocalAgentServiceHandler) CheckAttachment(context.Context, *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.CheckAttachment is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) RenewNow(context.Context, *connect.Request[v1.RenewNowRequest]) (*connect.Response[v1.RenewNowResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.RenewNow is not implemented"))
 }

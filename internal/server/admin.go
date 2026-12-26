@@ -279,8 +279,32 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 			u.RoleStates[role] = state
 		}
 		states.Close()
+		if u.RemovedMs == 0 {
+			if err := userLimits(ctx, s.cfg.State, u); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// userLimits sets the effective limits of the user devices of u (plan 68 §5, USE-14): the user, the groups, the
+// network.
+func userLimits(ctx context.Context, q statemodel.Querier, u *apiv1.User) error {
+	d, err := statemodel.UserDeviceIdle(ctx, q, u.GetId())
+	if err != nil || d == nil {
+		return err
+	}
+	u.EffectiveIdleMs, u.EffectiveIdleLayer = d.Idle.Milliseconds(), d.IdleLayer
+	u.EffectiveConfirmMs, u.EffectiveConfirmLayer = d.Confirm.Milliseconds(), d.ConfirmLayer
+	if strings.HasPrefix(d.ConfirmLayer, "group:") {
+		_, confirm, err := statemodel.UserGroupLimits(ctx, q, u.GetId())
+		if err != nil {
+			return err
+		}
+		u.ConfirmGroups = uint32(confirm.Count)
+	}
+	return nil
 }
 
 func (a *adminService) ListGroups(ctx context.Context, _ *connect.Request[apiv1.ListGroupsRequest]) (*connect.Response[apiv1.ListGroupsResponse], error) {
@@ -291,7 +315,7 @@ func (a *adminService) ListGroups(ctx context.Context, _ *connect.Request[apiv1.
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT g.id, g.name, g.description,
 			(SELECT count(*) FROM user_groups WHERE group_id = g.id) + (SELECT count(*) FROM device_groups WHERE group_id = g.id)
 			+ (SELECT count(*) FROM node_groups WHERE group_id = g.id), coalesce(i.name, ''), coalesce(g.idp_value, ''),
-			g.idp_approve
+			g.idp_approve, coalesce(g.idle_ms, -1), coalesce(g.confirm_ms, -1)
 		FROM groups g LEFT JOIN idps i ON i.id = g.idp_id WHERE g.deleted_ms IS NULL ORDER BY g.name`)
 	if err != nil {
 		return nil, err
@@ -300,7 +324,8 @@ func (a *adminService) ListGroups(ctx context.Context, _ *connect.Request[apiv1.
 	resp := &apiv1.ListGroupsResponse{}
 	for rows.Next() {
 		g := &apiv1.Group{}
-		if err := rows.Scan(&g.Id, &g.Name, &g.Description, &g.MemberCount, &g.Idp, &g.IdpValue, &g.IdpApprove); err != nil {
+		if err := rows.Scan(&g.Id, &g.Name, &g.Description, &g.MemberCount, &g.Idp, &g.IdpValue, &g.IdpApprove,
+			&g.IdleMs, &g.ConfirmMs); err != nil {
 			return nil, err
 		}
 		resp.Groups = append(resp.Groups, g)

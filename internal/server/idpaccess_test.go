@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -98,12 +99,33 @@ func TestAccessIdpAuthTime(t *testing.T) {
 	if v := authTime(); fmt.Sprint(v) != "0" {
 		t.Errorf("the record of a login without auth_time: %v", v)
 	}
+	// magrathea admin idp shows it (plan 68 §4.3, SEC-15).
+	idpCounts := func() (without, with uint32) {
+		t.Helper()
+		var owner string
+		if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, e.owner.id).Scan(&owner); err != nil {
+			t.Fatal(err)
+		}
+		sctx := context.WithValue(context.Background(), sessionKey{}, &signv1.Session{UserId: owner,
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+		r, err := (&adminService{e.srv}).ListIdps(sctx, connect.NewRequest(&apiv1.ListIdpsRequest{}))
+		if err != nil || len(r.Msg.GetIdps()) != 1 {
+			t.Fatalf("ListIdps: %v %v", r, err)
+		}
+		return r.Msg.GetIdps()[0].GetLoginsWithoutAuthTime(), r.Msg.GetIdps()[0].GetLoginsWithAuthTime()
+	}
+	if without, with := idpCounts(); without != 1 || with != 0 {
+		t.Errorf("the IdP without auth_time: %d %d", without, with)
+	}
 	e.ip.AuthTime, e.ip.Claims = time.Time{}, nil
 	if r, err := e.oidcLogin(t); err != nil || r.GetConfirmation().GetResult() != "confirmed" {
 		t.Fatalf("a fresh login: %v %v", r.GetConfirmation(), err)
 	}
 	if v, ok := authTime().(int64); !ok || v <= 0 {
 		t.Errorf("the record of a login with auth_time: %v", v)
+	}
+	if without, with := idpCounts(); without != 0 || with != 1 {
+		t.Errorf("the IdP with auth_time: %d %d", without, with)
 	}
 }
 

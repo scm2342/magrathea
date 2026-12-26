@@ -45,6 +45,11 @@ func TestIdleRenewal(t *testing.T) {
 	if !r.Msg.GetUserDevice() || r.Msg.GetIdleAtMs() == 0 || r.Msg.GetConfirmDueMs() == 0 {
 		t.Fatalf("the times of the limits: %v", r.Msg)
 	}
+	// Plan 68 §4.10: the limit, its layer and the owner for the texts of the agent.
+	if r.Msg.GetConfirmLimitMs() != 180*24*3600_000 || r.Msg.GetConfirmLayer() != "network" ||
+		r.Msg.GetOwnerLogin() == "" {
+		t.Errorf("the confirmation limit in the renewal: %v", r.Msg)
+	}
 	// The admin list has the limits of the device (release 0.28).
 	dev := &apiv1.Device{Id: owner.id, State: apiv1.DeviceState_DEVICE_STATE_ACTIVE}
 	if err := e.srv.deviceIdle(ctx, dev); err != nil || dev.GetIdleLimitMs() != 30*24*3600_000 ||

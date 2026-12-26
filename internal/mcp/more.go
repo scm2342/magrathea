@@ -143,6 +143,10 @@ type Idp struct {
 	Clients      []IdpClient `json:"clients"`
 	// The liveness settings with the defaults (plan 32 §2.9), as JSON.
 	Settings map[string]any `json:"settings,omitempty"`
+	// Plan 68 §4.3 (SEC-15): the users whose last IdP login had no auth_time (they can not start a network access with
+	// a confirmation limit of 24 hours or shorter), and the users whose last login had it.
+	LoginsWithoutAuthTime uint32 `json:"logins_without_auth_time"`
+	LoginsWithAuthTime    uint32 `json:"logins_with_auth_time"`
 }
 
 // IdpClient is a client of an IdP; the secret stays sealed to the credential key (has_secret only).
@@ -172,7 +176,8 @@ func (t *tools) listIdps(ctx context.Context, _ none) (IdpList, error) {
 	for _, i := range r.GetIdps() {
 		idp := Idp{ID: i.GetId(), Name: i.GetName(), Issuer: i.GetIssuer(), KeyClaim: i.GetKeyClaim(),
 			LoginClaim: i.GetLoginClaim(), Coupling: i.GetCoupling(), InsecureHTTP: i.GetInsecureHttp(), Users: i.GetUsers(),
-			Clients: []IdpClient{}}
+			Clients: []IdpClient{}, LoginsWithoutAuthTime: i.GetLoginsWithoutAuthTime(),
+			LoginsWithAuthTime: i.GetLoginsWithAuthTime()}
 		for _, c := range i.GetClients() {
 			idp.Clients = append(idp.Clients, IdpClient{Kind: c.GetKind(), ClientID: c.GetClientId(), Auth: c.GetAuth(),
 				HasSecret: c.GetHasSecret()})

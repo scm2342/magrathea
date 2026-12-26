@@ -135,6 +135,13 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 		ServiceidKey: d.serviceIDKey}
 	if idle != nil {
 		resp.IdleAtMs, resp.ConfirmDueMs, resp.UserDevice = idle.IdleAtMs, idle.ConfirmDueMs, idle.UserDevice
+		// Plan 68 §4.10: the limit and its layer for the texts of the agent, and the owner (USE-18).
+		if idle.Started {
+			resp.ConfirmLimitMs, resp.ConfirmLayer = idle.Confirm.Milliseconds(), idle.ConfirmLayer
+		}
+		if idle.UserDevice {
+			_ = view.QueryRowContext(ctx, `SELECT login FROM users WHERE id = ?`, idle.Owner).Scan(&resp.OwnerLogin)
+		}
 	}
 	return connect.NewResponse(resp), nil
 }

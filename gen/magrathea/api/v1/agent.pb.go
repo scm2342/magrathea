@@ -1449,7 +1449,14 @@ type RenewResponse struct {
 	UserDevice   bool  `protobuf:"varint,6,opt,name=user_device,json=userDevice,proto3" json:"user_device,omitempty"`
 	// Release 0.54 (plan 66 §5): the proxy of a Kubernetes publication: the statement ServiceIdKey of its signing key for
 	// the new certificate (absent: none, for example before the gate k8s/identity).
-	ServiceidKey  *v1.Signed `protobuf:"bytes,7,opt,name=serviceid_key,json=serviceidKey,proto3" json:"serviceid_key,omitempty"`
+	ServiceidKey *v1.Signed `protobuf:"bytes,7,opt,name=serviceid_key,json=serviceidKey,proto3" json:"serviceid_key,omitempty"`
+	// Plan 68 §4.10 (ADR-0099): the effective confirmation limit of the device (0: off) and its layer (network, user,
+	// profile, device or group:<name>). The agent needs the limit for the texts of the network access, the warning time
+	// and the client setting connection.end_session.
+	ConfirmLimitMs int64  `protobuf:"varint,8,opt,name=confirm_limit_ms,json=confirmLimitMs,proto3" json:"confirm_limit_ms,omitempty"`
+	ConfirmLayer   string `protobuf:"bytes,9,opt,name=confirm_layer,json=confirmLayer,proto3" json:"confirm_layer,omitempty"`
+	// The login of the owner of a user device (plan 68 §4.5, USE-18: "Its owner <login> must log in on it").
+	OwnerLogin    string `protobuf:"bytes,10,opt,name=owner_login,json=ownerLogin,proto3" json:"owner_login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1531,6 +1538,27 @@ func (x *RenewResponse) GetServiceidKey() *v1.Signed {
 		return x.ServiceidKey
 	}
 	return nil
+}
+
+func (x *RenewResponse) GetConfirmLimitMs() int64 {
+	if x != nil {
+		return x.ConfirmLimitMs
+	}
+	return 0
+}
+
+func (x *RenewResponse) GetConfirmLayer() string {
+	if x != nil {
+		return x.ConfirmLayer
+	}
+	return ""
+}
+
+func (x *RenewResponse) GetOwnerLogin() string {
+	if x != nil {
+		return x.OwnerLogin
+	}
+	return ""
 }
 
 type GetManifestsRequest struct {
@@ -2185,7 +2213,7 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\fRenewRequest\x12 \n" +
 	"\voperational\x18\x01 \x01(\bR\voperational\x12\x1c\n" +
 	"\tbootstrap\x18\x02 \x01(\bR\tbootstrap\x12\x1a\n" +
-	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"\xc3\x02\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\"\xb3\x03\n" +
 	"\rRenewResponse\x122\n" +
 	"\x05certs\x18\x01 \x01(\v2\x1c.magrathea.api.v1.CertBundleR\x05certs\x123\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12$\n" +
@@ -2195,7 +2223,12 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x0econfirm_due_ms\x18\x05 \x01(\x03R\fconfirmDueMs\x12\x1f\n" +
 	"\vuser_device\x18\x06 \x01(\bR\n" +
 	"userDevice\x12>\n" +
-	"\rserviceid_key\x18\a \x01(\v2\x19.magrathea.sign.v1.SignedR\fserviceidKey\":\n" +
+	"\rserviceid_key\x18\a \x01(\v2\x19.magrathea.sign.v1.SignedR\fserviceidKey\x12(\n" +
+	"\x10confirm_limit_ms\x18\b \x01(\x03R\x0econfirmLimitMs\x12#\n" +
+	"\rconfirm_layer\x18\t \x01(\tR\fconfirmLayer\x12\x1f\n" +
+	"\vowner_login\x18\n" +
+	" \x01(\tR\n" +
+	"ownerLogin\":\n" +
 	"\x13GetManifestsRequest\x12#\n" +
 	"\rsince_version\x18\x01 \x01(\x04R\fsinceVersion\"\x88\x01\n" +
 	"\x14GetManifestsResponse\x127\n" +

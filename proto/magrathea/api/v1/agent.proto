@@ -197,6 +197,13 @@ message RenewResponse {
   // Release 0.54 (plan 66 §5): the proxy of a Kubernetes publication: the statement ServiceIdKey of its signing key for
   // the new certificate (absent: none, for example before the gate k8s/identity).
   magrathea.sign.v1.Signed serviceid_key = 7;
+  // Plan 68 §4.10 (ADR-0099): the effective confirmation limit of the device (0: off) and its layer (network, user,
+  // profile, device or group:<name>). The agent needs the limit for the texts of the network access, the warning time
+  // and the client setting connection.end_session.
+  int64 confirm_limit_ms = 8;
+  string confirm_layer = 9;
+  // The login of the owner of a user device (plan 68 §4.5, USE-18: "Its owner <login> must log in on it").
+  string owner_login = 10;
 }
 
 message GetManifestsRequest {
