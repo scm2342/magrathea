@@ -540,8 +540,8 @@ command in brackets; the linked page explains the function.
     group "Change the requirements of a risk class" with a form for each class and its current values, and the cancel
     of a lowering.
   - **Webhook** ([Webhooks](admin/webhooks.md)): the URL, the events and the secret.
-  - **Idle devices** ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)): the idle limit and the
-    confirmation limit of the user devices and of the service devices.
+  - **Idle devices and network access** ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)): the
+    idle limit and the confirmation limit of the user devices and of the service devices.
   - **New devices**: the mode `auto-restricted` and the pending expiry.
   - **Unmanaged devices** ([Unmanaged devices](admin/unmanaged-clients.md)): the gate, and add with the public key in
     PEM. Under "Actions": renew, and "Get the certificate" after an approval. The result has `host.crt`, `ca.crt` and `nebula.yml`
@@ -619,7 +619,9 @@ computer" and "Quit the tray".
 
 - **The menu.** The tooltip and the first line of the menu give the state in words and the number of items that
   need your attention (for example "Connected to home – 1 item needs attention"). After a disconnect, the state is
-  "Disconnected (by you)", or "Disconnected (by <user>)" when another user of the computer disconnected. The menu
+  "Disconnected (by you)", or "Disconnected (by <user>)" when another user of the computer disconnected. With a
+  confirmation limit of 24 hours or shorter, the first line also gives the end of the network access (for example
+  "Connected to home · network access until 17:00"), and "Network access ended" after the end. The menu
   has these groups, with a separator between them. The items are always in the menu; an item that is not possible
   now is disabled. While an action runs, its item shows a busy text (for example "Disconnecting…") and is disabled;
   the icon and the other items continue to follow the state. An action has a time limit: 70 seconds for "Connect"
@@ -643,9 +645,11 @@ computer" and "Quit the tray".
        for each one. It is disabled when the device published no active service. The line "This device offers N
        services in the network" is in the first group while a service of the device is in the overlay.
   3. Magrathea:
-     - "Open Magrathea" (the web GUI) and "Log in".
+     - "Open Magrathea" (the web GUI) and "Log in". "Log in" starts with "⚠" when the network access ends soon or
+       ended: the login on this device continues it, also when your login session is still valid.
      - "Changes": only for admins with a session, else disabled.
      - "Add a device…": opens the page "This device" with "Add a device" (a QR code for a new device of yours).
+     - "Renew all my WireGuard peers…": opens the page WireGuard. Its button "Renew all my peers" needs a step-up.
      - "Desktop settings…": opens the page "Desktop".
   4. "Forget network…": opens the page "This device", where you type the name of the network.
   5. "Quit the tray": stops only the tray, not the agent.
@@ -653,7 +657,8 @@ computer" and "Quit the tray".
   - `connection`: the connection is lost (after 60 seconds), or it is back;
   - `bootstrap`: only the bootstrap certificate is in use;
   - `renewal`: the server nodes refuse new certificates;
-  - `confirm`: the confirmation of the device is due in 14 days or less;
+  - `network-access`: the network access ends soon (a confirmation limit of 24 hours or shorter: in the last quarter
+    of the limit; else in 14 days or less), or it ended; one notification, not the loss of the connection;
   - `documents`: a document waits for your acceptance;
   - `debug`: an admin started a debug session on this device;
   - `debug-grant`: the debug grant of this device ends in 14 days or less;
@@ -666,11 +671,12 @@ computer" and "Quit the tray".
   - `proposals`: proposals or new devices wait for you (for admins with a session);
   - `session` (off by default): the session ends in 30 minutes or less, or it ended.
 
-  Each notification comes once, until its condition ends or its text changes. The confirmation, the documents and the
+  Each notification comes once, until its condition ends or its text changes. The network access, the documents and the
   debug session of an admin come again each day. A notification of a read does not name the reader; a new reader
   gives a new notification. The title gives the event (for example "Magrathea: connection lost"). A new notification
   of the same event replaces the old one: "connected again" replaces "connection lost". When a condition ends, its
-  notification closes. A lost connection and refused certificates have the urgency "critical". When the agent does
+  notification closes. A lost connection, refused certificates and the end of the network access have the urgency
+  "critical". When the agent does
   not answer, the text tells how to start it, and the error is in the log of the tray. A click opens the page.
 
   The page "Desktop" of the web GUI (only from the tray) has a switch for each event. The switches are in
@@ -683,6 +689,8 @@ computer" and "Quit the tray".
   get the entry again, delete the file; a new join also adds it again. A sleep or a lost network device does not
   switch the agent off. With the choice "The network menu" on the page "Desktop", a disconnect in the network menu
   disconnects the device (the default) or only stops the entry. The preference is `nm_disconnect` in `tray.json`.
+  After the end of the network access the entry is not connected ("login failed"), and its notification opens the
+  login. After the login on this device, the tray connects the entry again.
 - **The window.** When you open the window, the tray runs the web GUI in its own process, with the protections of
   `magrathea gui`. The tray stops the GUI after 30 minutes without use (text that you type into a field counts as a
   use). After the stop, open it again with "Open Magrathea". Each "Open" makes a new single-use link, through a file

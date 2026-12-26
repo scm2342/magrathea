@@ -11,7 +11,6 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/hint"
-	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // Event is a kind of event of plan 37 §3.3 (question 254): its key in the preferences, its text for the page
@@ -26,7 +25,7 @@ var Events = []Event{
 	{"connection", "The connection is lost, or it is back", true},
 	{"bootstrap", "Only the bootstrap certificate is in use", true},
 	{"renewal", "The server nodes refuse new certificates (log in on this device)", true},
-	{"confirm", "The confirmation of this device is due soon", true},
+	{"network-access", "The network access ends soon, or it ended (log in on this device)", true},
 	{"documents", "A document waits for your acceptance", true},
 	{"debug", "An admin started a debug session on this device", true},
 	{"debug-grant", "The debug grant of this device ends in 14 days or less", true},
@@ -93,6 +92,11 @@ func Connected(st *localv1.GetStatusResponse) bool {
 	return false
 }
 
+// accessOf is the network access of the device of the snapshot in the local time (plan 68 §4.5).
+func accessOf(s Snapshot, now time.Time) devclient.Access {
+	return devclient.AccessOf(s.Status, now.Local(), s.User)
+}
+
 // conditions are the active items of a snapshot (without the time rules of the connection).
 func conditions(s Snapshot, now time.Time) []Condition {
 	var out []Condition
@@ -117,15 +121,31 @@ func conditions(s Snapshot, now time.Time) []Condition {
 				"server nodes", "device", true})
 		}
 	}
-	if r := st.GetRenewalRefused(); r != "" {
+	// Plan 68 §4.5, §5 (USE-07): the network access in the warning or ended is one condition network-access; at the
+	// end it replaces the conditions connection, bootstrap and renewal. The idle limit stays the condition renewal.
+	idle := st.GetRefusedReason() == "idle" || st.GetRefusedReason() == "" && st.GetRenewalRefused() != ""
+	if a := accessOf(s, now); !idle && (a.State == devclient.AccessWarning || a.State == devclient.AccessEnded) {
+		page := "login"
+		if !a.Login {
+			page = "device"
+		}
+		c := Condition{"network-access", a.Text, page, true}
+		if a.State == devclient.AccessEnded {
+			kept := out[:0]
+			for _, o := range out {
+				if o.Key != "connection" && o.Key != "bootstrap" {
+					kept = append(kept, o)
+				}
+			}
+			out = kept
+		}
+		out = append(out, c)
+	} else if r := st.GetRenewalRefused(); r != "" {
 		text := "Log in on this device: the server nodes refuse new certificates"
 		if !st.GetUserDevice() {
 			text = "An admin must confirm this device: the server nodes refuse new certificates"
 		}
 		out = append(out, Condition{"renewal", text, "account", true})
-	} else if due := st.GetConfirmDueMs(); due > 0 && now.Add(statemodel.IdleWarning).UnixMilli() >= due {
-		out = append(out, Condition{"confirm", "Log in on this device before " +
-			time.UnixMilli(due).Local().Format("2006-01-02"), "account", true})
 	}
 	if len(st.GetUpdates()) > 0 || st.GetUpdateRefused() != "" {
 		out = append(out, Condition{"update", "Install the new release of Magrathea", "device", true})
@@ -226,21 +246,21 @@ type Notification struct {
 
 // titles are the titles of the notifications of the conditions (U05): the title says the event.
 var titles = map[string]string{
-	"connection":  "Magrathea: connection lost",
-	"bootstrap":   "Magrathea: only the bootstrap certificate",
-	"renewal":     "Magrathea: log in on this device",
-	"confirm":     "Magrathea: log in on this device",
-	"documents":   "Magrathea: a document waits",
-	"debug":       "Magrathea: debug session of an admin",
-	"debug-grant": "Magrathea: the debug grant ends soon",
-	"reports":     "Magrathea: a person read the identified values",
-	"update":      "Magrathea: update necessary",
-	"config":      "Magrathea: configuration rolled back",
-	"manifest":    "Magrathea: old list of server nodes",
-	"exit":        "Magrathea: exit node not reachable",
-	"relay":       "Magrathea: a tunnel through a relay",
-	"proposals":   "Magrathea: approvals wait for you",
-	"session":     "Magrathea: the session ends",
+	"connection":     "Magrathea: connection lost",
+	"bootstrap":      "Magrathea: only the bootstrap certificate",
+	"renewal":        "Magrathea: log in on this device",
+	"network-access": "Magrathea: network access",
+	"documents":      "Magrathea: a document waits",
+	"debug":          "Magrathea: debug session of an admin",
+	"debug-grant":    "Magrathea: the debug grant ends soon",
+	"reports":        "Magrathea: a person read the identified values",
+	"update":         "Magrathea: update necessary",
+	"config":         "Magrathea: configuration rolled back",
+	"manifest":       "Magrathea: old list of server nodes",
+	"exit":           "Magrathea: exit node not reachable",
+	"relay":          "Magrathea: a tunnel through a relay",
+	"proposals":      "Magrathea: approvals wait for you",
+	"session":        "Magrathea: the session ends",
 }
 
 func notifyTitle(key string) string {
@@ -256,6 +276,14 @@ func urgency(key string) byte {
 		return 2
 	}
 	return 1
+}
+
+// conditionUrgency is the urgency of a condition: critical also for the end of the network access (plan 68 §5).
+func conditionUrgency(c Condition) byte {
+	if c.Key == "network-access" && strings.HasPrefix(c.Text, "Network access ended") {
+		return 2
+	}
+	return urgency(c.Key)
 }
 
 // View is the state for the icon, the tooltip and the menu.
@@ -277,6 +305,7 @@ type View struct {
 	DebugAdmin       bool   // release 0.40: a session of an admin under the debug grant: the menu has "End now"
 	DebugNoUserEnd   bool   // plan 65 §5: only the withdrawal of the grant ends it: no "End now"
 	ServicesActive   bool   // plan 61 §8: this device published an active service: "Stop all services" is enabled
+	LoginNeeded      bool   // plan 68 §4.8: the network access is in the warning or ended: "Log in" has the mark
 	// Busy are the actions that run (TRAY-01): the busy key (switch, exit, reconnect, end-debug, stop-services, open)
 	// and the kind of the action. Their items show a busy text and are disabled.
 	Busy map[string]string
@@ -356,6 +385,14 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	default:
 		v.Title = "Not connected"
 	}
+	a := accessOf(s, now)
+	v.LoginNeeded = a.Login && s.Status != nil
+	switch { // plan 68 §5: the state of the network access in the first line of the menu
+	case a.State == devclient.AccessEnded && a.Short && !v.UserDisconnected:
+		v.Title = "Network access ended"
+	case a.Short && (a.State == devclient.AccessInfo || a.State == devclient.AccessWarning):
+		v.Title += " · network access until " + devclient.AccessTime(a.DueMs, now.Local())
+	}
 	if v.ExitActive != "" {
 		v.Title += ", exit node " + v.ExitActive
 	}
@@ -384,10 +421,10 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	for key, c := range cur {
 		old, was := t.active[key]
 		// Plan 65 §5 (question 562): a session of an admin longer than a day gives a notification each day.
-		again := (key == "confirm" || key == "documents" || key == "debug") && now.Sub(t.notified[key]) >= 24*time.Hour
+		again := (key == "network-access" || key == "documents" || key == "debug") && now.Sub(t.notified[key]) >= 24*time.Hour
 		if (!was || old.Text != c.Text || again) && prefs.On(key) {
 			out = append(out, Notification{Key: key, Title: notifyTitle(key), Body: c.Text, Page: c.Page,
-				Urgency: urgency(key)})
+				Urgency: conditionUrgency(c)})
 			t.notified[key] = now
 		}
 	}

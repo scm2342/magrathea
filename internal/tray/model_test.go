@@ -392,3 +392,52 @@ func TestKeepSessionEnd(t *testing.T) {
 		t.Error("no condition \"The session ended\"")
 	}
 }
+
+// TestNetworkAccess (plan 68 §5, USE-07): a short limit shows the end of the network access in the first line; one
+// notification at the start of the warning and one at the end; at the end one condition (not connection, bootstrap
+// and renewal); the menu marks "Log in".
+func TestNetworkAccess(t *testing.T) {
+	var tr Tracker
+	now := time.Date(2026, 12, 26, 9, 0, 0, 0, time.Local)
+	due := now.Add(8 * time.Hour)
+	st := func(at time.Time, ended bool) Snapshot {
+		s := connected()
+		s.NetworkName, s.UserDevice, s.OwnerLogin, s.ConfirmLimitMs = "home", true, "alice", 8*3600_000
+		s.ConfirmDueMs = due.UnixMilli()
+		if ended { // the operational certificate ended with the network access: only the bootstrap certificate
+			s.Certificates = []*localv1.LocalCertificate{{Kind: "bootstrap", InUse: true}}
+			s.Tunnels[0].Path = "none"
+			s.RenewalRefused, s.RefusedReason, s.RefusedMs = "confirmation due: log in", "confirmation-due", at.UnixMilli()
+		}
+		return Snapshot{Status: s, User: "alice"}
+	}
+	v, n := tr.Step(st(now, false), Prefs{}, now)
+	if v.Title != "Connected to home · network access until 17:00" || len(shown(n)) != 0 || v.LoginNeeded {
+		t.Fatalf("information: %q %v %v", v.Title, shown(n), v.LoginNeeded)
+	}
+	warn := due.Add(-time.Hour)
+	v, n = tr.Step(st(warn, false), Prefs{}, warn)
+	if n = shown(n); len(n) != 1 || n[0].Key != "network-access" || n[0].Body != "Network access until 17:00. Log in to "+
+		"continue." || n[0].Page != "login" || !v.LoginNeeded {
+		t.Fatalf("warning: %v %v", n, v.LoginNeeded)
+	}
+	if _, n = tr.Step(st(warn.Add(time.Minute), false), Prefs{}, warn.Add(time.Minute)); len(shown(n)) != 0 {
+		t.Fatalf("the warning again: %v", shown(n))
+	}
+	end := due.Add(time.Minute)
+	_, n = tr.Step(st(end, true), Prefs{}, end)
+	if n = shown(n); len(n) != 1 || n[0].Key != "network-access" || n[0].Urgency != 2 ||
+		!strings.HasPrefix(n[0].Body, "Network access ended") {
+		t.Fatalf("the end: %v", n)
+	}
+	v, n = tr.Step(st(end, true), Prefs{}, end.Add(2*lostGrace)) // after the grace of the connection: no other one
+	if len(shown(n)) != 0 {
+		t.Fatalf("after the end: %v", shown(n))
+	}
+	if len(v.Attention) != 1 || v.Title != "Network access ended – 1 item needs attention" || !v.LoginNeeded {
+		t.Fatalf("the end: %q %v", v.Title, v.Attention)
+	}
+	if l, _ := Menu(v, false).Find(41); l.Label != attentionMark+"Log in" {
+		t.Errorf("the menu: %q", l.Label)
+	}
+}
