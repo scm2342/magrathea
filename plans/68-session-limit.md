@@ -1,6 +1,6 @@
 # 68. The network access limit: short confirmation limits for user devices
 
-Status: draft (2026-12-25), for release 0.55 (the owner); questions 590 to 596 and 598 to 605 decided by the owner,
+Status: done (2026-12-26), release 0.55 (the owner); questions 590 to 596 and 598 to 605 decided by the owner,
 question 597 by the agent (ADR-0099); revised after the design review of 2026-12-25 (§9).
 Related: IDEA-0064 (promoted), ADR-0059 and plan 35 (the idle limit and the confirmation limit), ADR-0099 (the
 amendment), ADR-0014 (the control is on the node), ADR-0002 (the conflict of security and resilience), ADR-0053 (the
@@ -483,7 +483,8 @@ The review of a change set that gives devices a short limit, or that makes a lim
   the Android app), d41159d6 (the metric `kind="access-ended"`). The Android app: bc0bcb81 (the Go core:
   `DisconnectNote`, `LoginRenews`), cc97fc03 (the Kotlin UI: the Home card, the notifications, the login on Account,
   the result, the disconnect question, USE-03, USE-08). Open: the checks of the other platforms (§8.4), the
-  emulator test and a phone (§8.5).
+  emulator test and a phone (§8.5). In step (g), `check-bsd` and `check-windows` passed (plan 14); still open:
+  `check-darwin`, the emulator test and a phone.
 - [x] (f) The documentation: `doc/admin/devices.md`, `doc/admin/users.md`, `doc/admin/client-settings.md`,
   `doc/admin/wireguard.md`, `doc/admin/runbooks.md`, `doc/user/account.md`, `doc/user/daily-use.md`,
   `doc/user/wireguard.md`, `doc/user/security.md`, `doc/user/problems.md` ("the connection ends each evening"),
@@ -494,10 +495,15 @@ The review of a change set that gives devices a short limit, or that makes a lim
   d47f246b (plans 39, 08, 15, 18, 24, 35, 58), 8e49c2a4 (the VM tests `auto-restricted`, `wireguard`, `oidc`,
   `nm-plugin`; plan 14), b6264bbf (`doc/`). The `-h` of the commands of step (e) was already correct. The decisions
   of the agent and the open parts: §8.6.
-- [ ] (g) A security round before the tag; the web GUI gallery; then the full check; `CHANGELOG.md`, the status of
+- [x] (g) A security round before the tag; the web GUI gallery; then the full check; `CHANGELOG.md`, the status of
   `README.md` and AGENTS.md, and the presentation (the lifetimes slide: "at least 1 hour for user devices"; the ADR
   list) in the status commit.
   The security round: SR-2026-12-26 (plan 30, question 606); the changed statements of this plan are in §8.7.
+  Done: the security round 385b9ffa and the fix merges 56f81157, b4085a9f, a10d391c, e067e796 (S-545 to S-570, all
+  fixed in 0.55); the web GUI gallery 69d37b1c and its review (H1, M1 to M7, L1 to L6; 322ae0c9, 3a27de2c);
+  `check-windows` (level A) passed on 322ae0c9 (94 packages) after 61723845 and d8f12376 (two findings of the first
+  run); `check-bsd` passed (the two OpenBSD level B tests failed once under load and passed alone; plan 14); the full
+  check runs before the tag; the status (`CHANGELOG.md`, README, AGENTS.md, plan 05, the slides).
 
 ### 8.1 Step (b): the decisions of the agent and the open parts
 

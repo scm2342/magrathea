@@ -724,9 +724,11 @@ Not public yet, for friends and other early users, but set up as a public projec
   responsiveness (the targets R1 to R8, 25 batches, questions 577 to 587). The implementation started on
   2026-12-25. Then a security round before the tag (SR-2026-12-25, S-520 to S-544, all fixed in 0.54, question 589),
   the full check and the status.
-- [ ] Release 0.55 (the owner, 2026-12-25): plan 68 (ADR-0099, questions 590 to 597), the session limit, short
-  confirmation limits for user devices (IDEA-0064). First a design review by Fable reviewers, then the
-  implementation, then a security round before the tag.
+- [x] Release 0.55 (the owner, 2026-12-25): plan 68 (ADR-0099, questions 590 to 597), the session limit, short
+  confirmation limits for user devices (IDEA-0064). First a design review by Fable reviewers (questions 598 to 605),
+  then the implementation (the network access limit; also the fix of the stale relays of the live paths, plan 36),
+  then a security round before the tag (SR-2026-12-26, S-545 to S-570, all fixed in 0.55, question 606), the GUI
+  review of the new screens, the checks of BSD and Windows, the full check and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43

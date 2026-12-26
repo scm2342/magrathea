@@ -5,14 +5,121 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.55.0
 
+Plan 68 (ADR-0099): the network access limit. An admin can make the users log in again after some hours: the
+confirmation limit of a user device can be as short as 1 hour, also on a group. The server nodes give no certificate
+of a device after the due time of its confirmation, so a lost device that nobody revoked loses its network access at
+the end of the limit. The users see the end of their network access in each frontend. Also a fix of the live paths
+(old relays). The fixes of the security round SR-2026-12-26 are at the end.
+
+**Upgrade:** update all server nodes first, then the devices. The new state needs release 0.55 on all server nodes
+(**changed state:** migration 90; an older binary refuses the new state). The new rules of the limits start with the
+feature gate `check/session-limit`, when all server nodes have release 0.55 (`magrathea admin feature list`, the web
+GUI, the TUI, MCP). Before the gate, the limits keep the rules of 0.54. An older agent works with a short limit (the
+end is in the certificate), but it shows only the old texts and ignores `connection.end_session`. The defaults do not
+change (user devices: idle 30 days, confirmation 180 days).
+
+- **Changed (all confirmation limits):** after the gate, no certificate of a device is valid after the due time of
+  its confirmation: the operational certificate, and the certificates of the bridges and services of the device and
+  of a Kubernetes proxy with a limit of its profile. The tunnels end at the due time, not up to one operational
+  lifetime later. The server nodes refuse a new operational certificate in the last 10 minutes before the due time.
+  The bootstrap certificate stays: the device reaches the server nodes and the login.
+- **Changed (the minimum):** the confirmation limit of a user device (on the network, a group, a user or a device) is
+  at least 1 hour (was 7 days and two operational lifetimes), and it can be shorter than the idle limit; then the idle
+  limit has no effect. Service devices keep the old minimum and rules. The values accept hours (`-confirm 8h`).
+- The group layer for user devices: `magrathea admin group idle <group> [-idle <d>] [-confirm <d>]`, the form "Set
+  the limits" on the group page of the web GUI, the key `c` on a group in the TUI, the MCP tool `propose_group_idle`,
+  the keys `idle` and `confirm` of a group in the network document. The layers of a user device: the device, the user,
+  the groups of the owner, the network. Only the active memberships count; of more groups, the shortest duration
+  applies. `admin group list`, `admin user idle`, the user list of the web GUI, the TUI and MCP show the effective
+  limits and their layer.
+- The review of a change of a limit: a change that makes the effective limit of a user device longer is high on each
+  layer (also through the groups); the review names the effect after one operational lifetime, the dependency on the
+  quorum, the user devices without a login on the device, the unmanaged devices of the users, the IdPs without
+  `auth_time`, the devices of IdP users with the kill switch, and the WireGuard bridges, exit nodes and gateways on the
+  user devices. A change that makes a due time earlier gives each device at least the warning time (1/4 of the limit,
+  at most 14 days). A short limit (24 hours or shorter) for a user without a password, a passkey or an IdP account is
+  refused, unless the user or the device has an own value.
+- The texts for users say "network access" for a limit of 24 hours or shorter: "Network access until 17:30. Log in
+  to continue." and "Network access ended. Log in to connect again." `magrathea status`, the TUI, the web GUI (Account,
+  "This device", the device page), the tray, NetworkManager and the Android app (the Home card, the notifications,
+  the login on Account) show the state and "Log in", also while the login session is valid. The device warns in the
+  last quarter of the limit, at most 14 days before the due time. **Changed output:** the line of `magrathea status`
+  is "Access:" (was "Confirm:").
+- A login on the device gives the result of the confirmation (`confirmed`, `not-necessary` or `failed` with the
+  reason, for example "no quorum") and renews at once (the local call `RenewNow`). A confirmation needs the Raft
+  quorum. After a refusal, the agent asks again at most each 10 minutes, and at once after a login.
+- **Changed (IdP logins):** with a short limit, a login through an IdP asks the IdP for a fresh authentication
+  (`max_age`; the flows `web` and `device` also `prompt=login`), and the node checks `auth_time`. The network access
+  starts at `auth_time`. An IdP that does not give a fresh `auth_time` can not confirm; `magrathea login -idp` asks
+  once again with `prompt=login`. A join through an IdP with a short limit needs a fresh `auth_time` too, else the
+  server nodes refuse it. `admin idp list` names the users whose IdP sent no `auth_time`. A join token for a user
+  with a short limit needs a step-up.
+- The client setting `connection.end_session` (default `off`, the admin can lock it): with a short limit, an explicit
+  disconnect ends the network access, and the next connect needs a login. It is not a control: a modified client
+  keeps its certificate until the due time.
+- **Changed (WireGuard peers):** after the gate, an active peer of a user ends with the network access of its owner
+  (its last creation, approval or renewal plus the effective confirmation limit). A renewal starts it again: "Renew
+  all my peers" (`magrathea wireguard renew -all`, the web GUI, the TUI, MCP `propose_wireguard_peer` with
+  `renew_all`) with one step-up. A peer of a profile has no network access limit.
+- **Changed (the tray):** the event `network-access` replaces `confirm`; a saved switch of `confirm` applies to
+  `network-access`. The first line of the menu shows the network access; "Renew all my WireGuard peers…" opens the
+  page WireGuard.
+- Monitoring: `magrathea_device_idle{kind="access-ended"}`, `magrathea_device_confirmations_total{result, reason}`,
+  `magrathea_device_limit_longer_total{by}`, the result `limit` of `magrathea_renewals_total`; the audit events
+  `device.limit_longer` and `idp.auth_time`, and `device.idle` once for each network access of a short limit; the
+  alert rules `MagratheaLimitLonger` and `MagratheaIdpAuthTime`; the webhook events `alert.limit_longer` and
+  `alert.idp_auth_time`. `admin device list -state short-limit` lists the devices with a short limit;
+  `-state waiting` does not count an ended network access.
+- **Changed API:** `RenewResponse` (`confirm_limit_ms`, `confirm_layer`, `owner_login`), the local
+  `GetStatusResponse` (the limit, its layer, the reason and time of a refusal, the mark of `connection.end_session`),
+  the local call `RenewNow`, `apiv1.Group` (`idle_ms`, `confirm_ms`), `apiv1.User` (the effective limits),
+  `apiv1.Idp` (the users without `auth_time`), the result of the confirmation in `LoginResponse` and
+  `CompleteOidcLoginResponse`, `BeginOidcLoginRequest.prompt_login`, `BeginOidcEnrollRequest.prompt_login`;
+  **changed Raft commands:** `SetIdleLimit` with a group subject (after the gate), `ConfirmDeviceLogin.auth_ms`,
+  `EnrollOidcDevice` with `oidc_begun_ms` and `prompt_login`.
+- The documentation: "A short limit: a login each work day" in `doc/admin/devices.md`, "Your network access" in
+  `doc/user/daily-use.md`, the runbooks for the loss of the quorum and an IdP that does not answer. The network
+  access in the Android app, the TUI, the web GUI, the tray, and on macOS, Windows, OpenBSD and FreeBSD is not tested
+  with a real end (the docs mark these parts).
 - Fix: the web GUI (Advanced, and "Set the limits" of a device, a user or a profile) refused its own values of the
   idle and confirmation limits ("30 days"); a change of one limit failed. The limits now also accept "30 days" and
   "2 days 3 h" in the CLI and MCP.
 - Fix: the live paths showed a pair as "via <server node> (should be direct)" after the pair made a direct tunnel
   (Nebula keeps the relay entry). When a device of the pair reports a direct tunnel, the list and the graph do not
   show the old relay. A device does not show "relay for 1 peers" in `status -peers` any more.
+- Fix (release 0.54): the completion of the CLI on Windows gave values of flags that the command does not have there;
+  a test of the labels failed in a source tree without `mobile/`. The Windows test found both.
+- The web GUI review of the new screens: a failed confirmation after a login is a warning; the network access of this
+  device in the style of its state; the effective limits in Users; the times of a review in the local time (the CLI
+  and MCP keep UTC); a short form of the limits in the user list.
+
+The security round SR-2026-12-26 (plan 30; no critical, 1 high, 7 medium, 18 low; all fixed in 0.55):
+
+- Security (S-545, high; releases 0.21 to 0.54): a new login through an IdP gave a step-up of 10 minutes without a
+  check of `auth_time`. A person at an unlocked device with a live IdP session got a step-up without credentials (for
+  example a join token for an own device). **Changed:** a new IdP login gives the step-up only with a fresh
+  `auth_time` (at or after the begin of the login), as the explicit step-up; an IdP without `auth_time` gives no
+  step-up.
+- Fix (S-546): with a limit of more than 24 hours, an IdP login confirms at the time of the login, as before.
+- Fix (S-547): `inherit` on a user or a device under a longer layer is high when the effective limit gets longer.
+- Fix (S-548, S-549, S-550, S-555, S-557): the agent takes at most one `RenewNow` of the socket in 30 seconds and does
+  not stop the check of a new configuration for it; a login without a confirmation result clears the mark of
+  `connection.end_session`, and the mark applies only with the setting and a short limit; a key rotation obeys the
+  mark; a refusal time in the future counts as now.
+- Fix (S-551, S-560): the review of a short limit names the devices of IdP users with the kill switch (the browser can
+  not reach the IdP after the end) and the bridges, exit nodes and gateways on user devices.
+- Fix (S-552, S-567): `MagratheaFleetValidityLow` and `MagratheaRenewalFailures` do not fire for a refusal by the
+  limits or a capped certificate; the new alert rules and webhook events above.
+- Fix (S-553, S-554, S-556, S-559, S-565, S-568): the rejection texts before the gate are the texts of 0.54; a
+  refusal by the limits has its own rate limit for each device; "no server node answers" only after failed tries
+  after the end; SCIM and the IdP refresh compute the limits only of the affected users; `device.idle` once for each
+  network access; `ParseDuration` refuses a value above the maximum.
+- Security (S-558): the Android app opens only the screen Account from another app.
+- Docs (S-561 to S-564, S-566, S-569, S-570): the warning time, the refused IdP join, the count of `admin idp list`,
+  the keys `idle` and `confirm` in the network document, the parts that are not tested, the runbooks for "all users
+  lose their access" (keep a path outside the overlay; the way back after the outage).
 
 ## 0.54.0
 
