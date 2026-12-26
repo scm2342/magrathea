@@ -53,6 +53,14 @@ func DefaultLimits() Limits {
 	}
 }
 
+// refundRefusal gives back the renewal token of a refusal by the limits (plan 68 §4.6), at most the refunds of the
+// bucket refusals (S-554).
+func (s *Server) refundRefusal(device string) {
+	if s.limits.refusals.Allow(device, s.cfg.Now()) == 0 {
+		s.limits.renew.Refund(device)
+	}
+}
+
 // forget is the time after which the limiters forget a key without attempts.
 const forget = time.Hour
 
@@ -60,6 +68,7 @@ type limiters struct {
 	cfg                                  Limits
 	loginUser, loginSource, enrollSource *ratelimit.Backoff
 	enroll, token, renew, report         *ratelimit.Bucket
+	refusals                             *ratelimit.Bucket // the refunds of a refusal by the limits (S-554)
 	requests                             *ratelimit.Bucket // the service requests of a host (S-465)
 	requestsSafe                         *ratelimit.Bucket // the stops and removals of a host (S-475)
 	debugSession, debugQuery             *ratelimit.Bucket // release 0.17: for each device, for each debugger
@@ -84,7 +93,11 @@ func newLimiters(l Limits) *limiters {
 		enroll:       &ratelimit.Bucket{Burst: l.EnrollBurst, Every: l.EnrollEvery},
 		token:        &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
 		renew:        &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
-		report:       &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
+		// S-554 (SR-2026-12-26): a refusal by the limits gives the token of the renewal back (plan 68 §4.6, SEC-08),
+		// but only from this bucket (two bursts, one each 30 seconds by default): a device that asks in a loop after
+		// the end of its network access reaches the rate limit. The agent asks at most each 10 minutes.
+		refusals: &ratelimit.Bucket{Burst: 2 * l.RenewBurst, Every: l.RenewEvery / 12},
+		report:   &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		// S-465: the requests of the user on a host (publish, start, stop) have their own budget: the automatic
 		// renewals do not use it. The state machine also limits the rate of the requests (plan 61 §4.3).
 		requests: &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},

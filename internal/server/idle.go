@@ -51,20 +51,35 @@ func (s *Server) checkIdle(ctx context.Context, q statemodel.Querier, d *deviceI
 			}
 		}
 		if why != "" {
-			s.idleRefused(ctx, d.id, why)
+			s.idleRefused(ctx, d.id, why, idle)
 			return nil, idleError(why)
 		}
 	}
 	return idle, nil
 }
 
-// idleRefused writes a refused renewal into the audit log, once a day for each device.
-func (s *Server) idleRefused(ctx context.Context, deviceID, why string) {
+// idleSeenMark is the entry of a device in idleSeen: the time of the event, and the end of the network access of a
+// user device with a short limit (0: none).
+type idleSeenMark struct {
+	at  time.Time
+	end int64
+}
+
+// idleRefused writes a refused renewal into the audit log, once a day for each device; for a user device with a short
+// limit once for each network access (S-565: the end of a short network access is a normal event each day).
+func (s *Server) idleRefused(ctx context.Context, deviceID, why string, idle *statemodel.Idle) {
 	now := s.cfg.Now()
-	if last, ok := s.idleSeen.Load(deviceID); ok && now.Sub(last.(time.Time)) < 24*time.Hour {
-		return
+	var end int64
+	if idle.Short() {
+		end = idle.AccessEndMs()
 	}
-	s.idleSeen.Store(deviceID, now)
+	if v, ok := s.idleSeen.Load(deviceID); ok {
+		last := v.(idleSeenMark)
+		if (end > 0 && last.end == end) || (end == 0 && now.Sub(last.at) < 24*time.Hour) {
+			return
+		}
+	}
+	s.idleSeen.Store(deviceID, idleSeenMark{at: now, end: end})
 	s.log.Info("renewal refused", "device", deviceID, "reason", why)
 	s.audit(ctx, deviceID, auditDeviceIdle, deviceID, map[string]any{"reason": why})
 }
@@ -72,9 +87,10 @@ func (s *Server) idleRefused(ctx context.Context, deviceID, why string) {
 // confirmLogin records that the owner of the device logged in on it (command 49): the idle time and the confirmation
 // time start again. Only after the gate (the limits started), only for the owner, at most once in confirmEvery (with
 // a confirmation limit: at most 1/8 of it). fresh: the login is a fresh authentication (a password or a passkey, or an
-// IdP login whose auth_time satisfies the parameters of the challenge, freshAuth). authMs is the auth_time of an IdP login (0: none): the network access
-// starts there (question 599). An error does not stop the login: the next login tries again. The result goes into the
-// login answer (plan 68 §4.3; nil: the device has no confirmation limit, or the limits did not start).
+// IdP login whose auth_time satisfies the parameters of the challenge, freshAuth). authMs is the auth_time of an IdP
+// login (0: none): with a short limit, the network access starts there (question 599). An error does not stop the
+// login: the next login tries again. The result goes into the login answer (plan 68 §4.3; nil: the device has no
+// confirmation limit, or the limits did not start).
 func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string, authMs int64,
 	fresh bool) *apiv1.DeviceConfirmation {
 	idle, err := statemodel.DeviceIdle(ctx, s.cfg.State, deviceID)
@@ -102,6 +118,11 @@ func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string, auth
 	// Plan 68 §4.3 (question 600): with a short limit, an IdP login confirms only with a fresh authentication.
 	if idle.Session && idle.Short() && !fresh {
 		return result(confirmFailed, "auth-time", idle.ConfirmDueMs)
+	}
+	// S-546 (plan 68 §4.3): the network access starts at auth_time only with a short limit, where the node asked for
+	// a fresh authentication. A longer limit confirms at the time of the login, as before.
+	if !idle.Session || !idle.Short() {
+		authMs = 0
 	}
 	now := s.cfg.Now()
 	every := confirmEvery

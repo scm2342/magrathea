@@ -413,9 +413,11 @@ magrathea admin device confirm-idle web1                         # an idle servi
   confirmation limit shorter than the idle limit need the feature gate `check/session-limit`.
 - **The risk classes:** a value of a user, a group, a profile or a device that is longer than the layer above, or
   `off` under a duration, is high, with a warning in the review; a shorter value is low. The network default: longer
-  is critical, shorter is medium. A change that makes the limit of a user device longer through the groups (a user
-  comes into a group with a longer value, leaves a group with a shorter value, or a group is removed) is high too. The
-  review of a group value names its users and the users and devices that keep their own values.
+  is critical, shorter is medium. A change that makes the effective limit of a user device longer is high too, on
+  each layer: through the groups (a user comes into a group with a longer value, leaves a group with a shorter value,
+  or a group is removed), and through a value of the user or of the device (`inherit` under a longer layer, or a
+  longer value that is still shorter than the layer above). These rules need the feature gate `check/session-limit`.
+  The review of a group value names its users and the users and devices that keep their own values.
 - The limits start when all server nodes have release 0.28 or later (the gate): no device is idle at the update.
 - The approval of a device counts as a confirmation; the end of a lapse or of a suspension of its owner does not.
   These two rules need release 0.30 or later on all server nodes. With older nodes, a login on another device
@@ -469,8 +471,9 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   the end. The login on the device tells the result ("Network access until …"). A login in the first 1/8 of the
   limit (at most 1 hour) does not start a new network access. An agent before release 0.55 shows "The
   confirmation of this device is due on …" for the whole network access.
-- **IdP users:** a login through an IdP starts the network access at the `auth_time` of the IdP, not at the time of
-  the login. With a short limit, Magrathea asks the IdP for a fresh authentication: `max_age` = 1/2 of the limit for
+- **IdP users:** with a short limit, a login through an IdP starts the network access at the `auth_time` of the IdP,
+  not at the time of the login. With a limit of more than 24 hours, the network access starts at the time of the
+  login. With a short limit, Magrathea asks the IdP for a fresh authentication: `max_age` = 1/2 of the limit for
   the login in the browser on the device, and `prompt=login` with `max_age` for the device grant (`-device`) and the
   login through the edge (`-web`). An IdP that does not send a fresh `auth_time` can not start a network access: the
   login works, but the device stays as it was ("Your identity provider did not ask for your login again"). The node
@@ -490,6 +493,13 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
     (then it is a service device);
   - the IdPs that did not send `auth_time` in the last login of the affected users;
   - the WireGuard peers that end with the network access of their owners ([WireGuard bridges](wireguard.md));
+  - the WireGuard bridges, the exit nodes and the subnet gateways on the affected user devices: they stop for all their
+    users at the end of the network access of the owner of the host; give the host its own value or move it to a
+    profile;
+  - the devices of IdP users with `exit.mode required` or the kill switch: after the end of the network access, the
+    kill switch blocks all traffic outside the tunnel, so the browser on the device can not reach the IdP. These users
+    must log in before the end, or with `magrathea login -idp <name> -device` (or `-web`) and a browser on another
+    device, or with a password where the network permits it;
   - the unmanaged devices of the affected users: they have no limit;
   - the effect: the limit applies to all certificates after at most one operational lifetime (about 32 hours with the
     default outage budget). A server node without contact to the cluster issues with the old limit for up to the
@@ -506,7 +516,8 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   nodes have no quorum ([Runbooks](runbooks.md#the-loss-of-the-quorum)). The default (180 days) is the resilient choice.
 - **The bound:** a stolen user device keeps its access for at most the rest of its network access. On an unlocked
   device with a valid session at the IdP (younger than 1/2 of the limit), the thief can log in through the IdP; the
-  network access then ends at the `auth_time` of that session plus the limit. With `-device` and `-web`, the thief
+  network access then ends at the `auth_time` of that session plus the limit. That login gives no step-up, so a join
+  token for a new device and each other change need the credentials at the IdP. With `-device` and `-web`, the thief
   needs the owner to type the credentials at the IdP (a phishing link). A modified client keeps its certificate until
   the end of its network access, also with `connection.end_session`.
 - **The load:** each user logs in once for each network access, mostly at the start of the work day. Each network

@@ -56,8 +56,9 @@ The exit codes of a CLI command that makes a change set (all exit codes: [Fronte
 The class of a policy comes from its effects. The review shows the class before you confirm.
 
 - **Step-up**: a login with the password and the TOTP code (or a passkey) in the last 10 minutes. Renew it with
-  `magrathea login -step-up`. The settings of [Users and authentication](users.md#step-up-policies) can make it
-  stronger.
+  `magrathea login -step-up`. A login through an IdP is a step-up only when the IdP asked for the credentials in
+  this login (`auth_time`); a session of the IdP in the browser is not a step-up. The settings of
+  [Users and authentication](users.md#step-up-policies) can make it stronger.
 - **Four-eyes**: a change that needs a second owner or admin becomes a **proposal**. The second one reviews and
   approves it:
 

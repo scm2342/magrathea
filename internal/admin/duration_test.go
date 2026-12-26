@@ -60,3 +60,40 @@ func TestParseDuration(t *testing.T) {
 		}
 	}
 }
+
+// TestParseDurationOverflow (S-568, SR-2026-12-26): a value that does not fit into a time.Duration is an error, not a
+// negative or a short duration.
+func TestParseDurationOverflow(t *testing.T) {
+	for _, s := range []string{"106752d", "106751d24h", "213504d", "213505d", "9999999999999999999d", "106751d2562047h"} {
+		if d, err := ParseDuration(s); err == nil {
+			t.Errorf("ParseDuration(%q) = %v without an error", s, d)
+		}
+	}
+	if _, err := ParseLimit("213505d", true); err == nil {
+		t.Error("ParseLimit(213505d) without an error")
+	}
+	if d, err := ParseDuration("106751d"); err != nil || d != 106751*24*time.Hour {
+		t.Errorf("ParseDuration(106751d) = %v, %v", d, err)
+	}
+}
+
+// FuzzParseDuration (S-568): ParseDuration never returns a negative duration without an error, and it reads the value
+// of DurationInput again.
+func FuzzParseDuration(f *testing.F) {
+	for _, s := range []string{"1d", "30d", "1d12h", "2 days 3 h", "1 h 30 min", "40 s", "106751d", "106752d", "-1d",
+		"9223372036854775807ns", "1d2562047h"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		d, err := ParseDuration(s)
+		if err != nil {
+			return
+		}
+		if d < 0 {
+			t.Fatalf("ParseDuration(%q) = %v", s, d)
+		}
+		if back, err := ParseDuration(DurationInput(d)); err != nil || back != d {
+			t.Fatalf("ParseDuration(DurationInput(%v)) = %v, %v", d, back, err)
+		}
+	})
+}

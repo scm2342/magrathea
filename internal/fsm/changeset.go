@@ -46,6 +46,9 @@ type changeSet struct {
 	limits map[string]*statemodel.Idle
 	// peerAccess: the network access of the WireGuard peers before the operations (plan 68 §4.4, §4.7).
 	peerAccess map[string]statemodel.PeerAccess
+	// shortDevices: the user devices that get a short limit or a shorter short limit in the change set (the review
+	// of S-551 and S-560 after the compilation of the state).
+	shortDevices []string
 	// The risk and the warnings of an operation that depend on the state before it (release 0.36:
 	// oidc.local_credentials, plan 32 §2.11).
 	extraRisk     Risk

@@ -455,3 +455,92 @@ func TestSessionLimitWireGuardPeers(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionLimitLongerEffect (S-547, SR-2026-12-26): a change set that makes the effective limit of a user device
+// longer is high for each layer: inherit on a user or a device, or a longer value under a longer layer above. The
+// network default keeps its own class.
+func TestSessionLimitLongerEffect(t *testing.T) {
+	n := sessionNet(t)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, -1, 8*hour)), nil)))
+	if rv := n.preview(ops(limit(n.owner.user, -1, -1))); rv.Risk != RiskHigh ||
+		!warned(rv, "gets the confirmation limit of 180 days of network (before: 8 hours)") {
+		t.Errorf("inherit on a user: %v %v", rv.Risk, rv.Warnings)
+	}
+	if rv := n.preview(ops(limit(n.owner.user, -1, 7*day))); rv.Risk != RiskHigh {
+		t.Errorf("a longer user value under a longer network default: %v %v", rv.Risk, rv.Warnings)
+	}
+	if rv := n.preview(ops(limit(n.owner.user, -1, 4*hour))); rv.Risk != RiskLow {
+		t.Errorf("a shorter user value: %v %v", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, -1, -1), limit(n.owner.device, -1, 8*hour)), nil)))
+	if rv := n.preview(ops(limit(n.owner.device, -1, -1))); rv.Risk != RiskHigh {
+		t.Errorf("inherit on a device: %v %v", rv.Risk, rv.Warnings)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.device, -1, -1),
+		&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 10 * hour}), nil)))
+	if rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 20 * hour})); rv.Risk != RiskCritical ||
+		warned(rv, "gets the confirmation limit") {
+		t.Errorf("a longer network default: %v %v", rv.Risk, rv.Warnings)
+	}
+}
+
+// TestSessionLimitReviewKillSwitch (S-551, SR-2026-12-26): the review of a short limit warns when a device of an IdP
+// user has exit.mode required (the kill switch): after the end of the network access, the browser on the device can
+// not reach the IdP.
+func TestSessionLimitReviewKillSwitch(t *testing.T) {
+	n := sessionNet(t)
+	bob := n.addUser("bob")
+	n.password(bob.user)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetSetting{Layer: "device", TargetId: bob.device,
+		Key: "exit.mode", Value: `"required"`, Rule: "locked"}), nil)))
+	short := ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour})
+	if rv := n.preview(short); warned(rv, "kill switch") {
+		t.Errorf("a user without an IdP: %v", rv.Warnings)
+	}
+	n.exec(`INSERT INTO idps (id, network_id, name, issuer, key_claim, login_claim, coupling, insecure_http, created_ms)
+		VALUES ('idp_x', ?, 'corp', 'https://idp', 'sub', 'sub', 'account', 0, 0)`,
+		n.netID())
+	n.exec(`UPDATE users SET idp_id = 'idp_x', idp_key = 'bob' WHERE id = ?`, bob.user)
+	if rv := n.preview(short); !warned(rv, "the kill switch") || !warned(rv, "bob-pc (bob)") ||
+		!warned(rv, "-device") {
+		t.Errorf("an IdP user with exit.mode required: %v", rv.Warnings)
+	}
+}
+
+// TestSessionLimitReviewRoles (S-560, SR-2026-12-26): the review of a short limit warns about a WireGuard bridge, an
+// exit node or a subnet gateway on a user device: it stops with the network access of the owner.
+func TestSessionLimitReviewRoles(t *testing.T) {
+	n := sessionNet(t)
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	eu := &raftv1.PutExitNode{Id: newID(t, ids.ExitNode, n.f.now), Name: "eu-1", DeviceId: n.owner.device}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		home, eu), nil)))
+	rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour}))
+	for _, want := range []string{"the WireGuard bridge home on owner-laptop", "the exit node eu-1 on owner-laptop",
+		"stop at the end of the network access of their owners"} {
+		if !warned(rv, want) {
+			t.Errorf("no %q in %v", want, rv.Warnings)
+		}
+	}
+}
+
+// TestSessionLimitGateTexts (S-553, SR-2026-12-26): before the gate check/session-limit, the rejection texts of
+// SetIdleLimit and SetNetworkIdle are the texts of 0.54 (the table command_rejections is replicated).
+func TestSessionLimitGateTexts(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	n.exec(`DELETE FROM enabled_features WHERE feature = ?`, featureSessionLimit)
+	n.oldNode(featureSessionLimit)
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(limit(n.owner.user, 240*hour, 200*hour)), nil)),
+		"SetIdleLimit: the confirmation limit 200h0m0s is shorter than the idle limit 10 days")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetNetworkIdle{IdleUserMs: 240 * hour, ConfirmUserMs: 200 * hour,
+		IdleServiceMs: 30 * day, ConfirmServiceMs: 30 * day}), nil)),
+		"SetNetworkIdle: the user devices: the confirmation limit 200h0m0s is shorter than the idle limit 10 days")
+	// After the gate, the texts of the review ("200 hours").
+	m := sessionNet(t)
+	prf := m.profile("srv")
+	mustApply(t, m.apply(m.changeSet(m.owner, ops(prf), nil)))
+	wantReject(t, m.apply(m.changeSet(m.owner, ops(limit(prf.Id, 240*hour, 200*hour)), nil)),
+		"the confirmation limit 200 hours is shorter than the idle limit 10 days")
+}

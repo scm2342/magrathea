@@ -16,6 +16,7 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -26,9 +27,10 @@ type limitFloor struct {
 	at     int64 // the floor
 }
 
-// limitLonger is a limit of a user that gets longer through the groups.
+// limitLonger is a limit of a user device that gets longer (not only through the network default).
 type limitLonger struct {
 	user, what, oldLayer, newLayer string
+	device                         string // only for a change of the device layer
 	old, now                       time.Duration
 }
 
@@ -78,12 +80,17 @@ func limitTransition(ctx context.Context, a *apply, networkID, userID string, be
 				oldLayer, newLayer string
 			}{{"idle limit", b.Idle, n.Idle, b.IdleLayer, n.IdleLayer},
 				{"confirmation limit", b.Confirm, n.Confirm, b.ConfirmLayer, n.ConfirmLayer}} {
-				// A value of the user or of the device: the operation that set it has the risk (setIdleLimit).
-				groups := strings.HasPrefix(l.oldLayer, "group:") || strings.HasPrefix(l.newLayer, "group:")
-				if groups && l.newLayer != "user" && l.newLayer != "device" &&
-					longer(l.now.Milliseconds(), l.old.Milliseconds()) {
+				// S-547: the effect counts, for each layer (inherit on a user or a device, a longer value of a
+				// user under a longer layer above, the groups). Only the network default keeps its own class
+				// (setNetworkIdle: critical).
+				network := l.oldLayer == "network" && l.newLayer == "network"
+				if !network && longer(l.now.Milliseconds(), l.old.Milliseconds()) {
+					d := ""
+					if l.oldLayer == "device" || l.newLayer == "device" {
+						d = id
+					}
 					ch.longer = append(ch.longer, limitLonger{user: n.Owner, what: l.what, oldLayer: l.oldLayer,
-						newLayer: l.newLayer, old: l.old, now: l.now})
+						newLayer: l.newLayer, device: d, old: l.old, now: l.now})
 				}
 			}
 			if n.Short() && (b.Confirm == 0 || n.Confirm < b.Confirm) {
@@ -132,6 +139,7 @@ func (c *changeSet) limitsAfter(ctx context.Context, ops []*raftv1.Operation) er
 	if err != nil || ch == nil {
 		return err
 	}
+	c.shortDevices = ch.short
 	if err := c.withoutCredentials(ctx, ch); err != nil {
 		return err
 	}
@@ -211,8 +219,9 @@ func (c *changeSet) withoutCredentials(ctx context.Context, ch *limitChanges) er
 		"give them or their devices an own value", nameList(without))
 }
 
-// longerWarnings: a limit of a user device that gets longer through the groups (a user leaves a group, a group is
-// deleted, a group value gets longer) is high (plan 68 §4.1, CON-07).
+// longerWarnings: a limit of a user device that gets longer is high (plan 68 §4.1, CON-07): through the groups (a user
+// leaves a group, a group is deleted, a group value gets longer), and (S-547) through a value of the user or of the
+// device (inherit, or a longer value).
 func (c *changeSet) longerWarnings(ctx context.Context, ch *limitChanges) error {
 	seen := map[limitLonger]bool{}
 	for _, l := range ch.longer {
@@ -223,6 +232,13 @@ func (c *changeSet) longerWarnings(ctx context.Context, ch *limitChanges) error 
 		var login string
 		if err := c.tx.QueryRowContext(ctx, `SELECT login FROM users WHERE id = ?`, l.user).Scan(&login); err != nil {
 			return err
+		}
+		if l.device != "" {
+			var name string
+			if err := c.tx.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ?`, l.device).Scan(&name); err != nil {
+				return err
+			}
+			login = fmt.Sprintf("the device %s of %s", name, login)
 		}
 		c.idleRisk = max(c.idleRisk, RiskHigh)
 		if !strings.HasPrefix(l.oldLayer, "group:") { // the user comes into a group with a longer value
@@ -364,6 +380,79 @@ func (c *changeSet) shortWarnings(ctx context.Context, ch *limitChanges) error {
 			"confirmation limit: %s", nameList(unmanaged)))
 	}
 	return nil
+}
+
+// killSwitchWarnings (S-551, SR-2026-12-26): the user devices of the IdP users that get a short limit and have
+// exit.mode required or the kill switch. After the end of the network access the device has only its bootstrap
+// certificate, and the kill switch drops all traffic outside the tunnel: the browser on the device can not reach the
+// IdP. after is the compiled state after the operations (the groups of the devices).
+func (c *changeSet) killSwitchWarnings(ctx context.Context, after *compiled) ([]string, error) {
+	if len(c.shortDevices) == 0 {
+		return nil, nil
+	}
+	src, err := statemodel.LoadSettings(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, err
+	}
+	groups := map[string][]string{}
+	for _, h := range after.model.Hosts {
+		groups[h.ID] = h.Groups
+	}
+	var kill []string
+	for _, id := range c.shortDevices {
+		var name, login string
+		var idp bool
+		if err := c.tx.QueryRowContext(ctx, `SELECT d.name, u.login, u.idp_id IS NOT NULL FROM devices d
+			JOIN users u ON u.id = d.owner_user_id WHERE d.id = ?`, id).Scan(&name, &login, &idp); err != nil {
+			return nil, err
+		}
+		if !idp {
+			continue // a password or a passkey: the login goes to the server nodes
+		}
+		eff, _ := settings.Resolve(src.Entries(id, "", groups[id])) // a user device has no profile
+		mode, k := settings.String(eff["exit.mode"].Value), settings.String(eff["exit.kill_switch"].Value)
+		if mode == "required" || (mode != "" && mode != "off" && k == "on") {
+			kill = append(kill, fmt.Sprintf("%s (%s)", name, login))
+		}
+	}
+	if len(kill) == 0 {
+		return nil, nil
+	}
+	slices.Sort(kill)
+	return []string{fmt.Sprintf("%d devices of IdP users have exit.mode required or the kill switch: %s; after the "+
+		"end of the network access the browser on these devices can not reach the IdP: the users must log in before "+
+		"the end, with magrathea login -idp <name> -device (or -web) and a browser on another device, or with a "+
+		"password", len(kill), nameList(kill))}, nil
+}
+
+// roleWarnings (S-560, SR-2026-12-26): the WireGuard bridges, the exit nodes and the subnet gateways on the user
+// devices that get a short limit. They stop for all their users at the end of the network access of the owner of the
+// host, until the owner logs in on it.
+func (c *changeSet) roleWarnings(ctx context.Context) ([]string, error) {
+	var roles []string
+	for _, id := range c.shortDevices {
+		rs, err := column(ctx, c.tx, `SELECT x FROM (
+				SELECT 'the WireGuard bridge ' || b.name || ' on ' || d.name AS x FROM wireguard_bridges b
+				JOIN devices d ON d.id = b.device_id WHERE b.device_id = ?1 AND b.deleted_ms IS NULL
+				UNION ALL
+				SELECT 'the exit node ' || e.name || ' on ' || d.name FROM exit_nodes e JOIN devices d ON d.id = e.device_id
+				WHERE e.device_id = ?1
+				UNION ALL
+				SELECT 'the subnet gateway of the route ' || r.name || ' on ' || d.name FROM route_gateways g
+				JOIN routes r ON r.id = g.route_id JOIN devices d ON d.id = g.device_id WHERE g.device_id = ?1)
+			ORDER BY x`, id)
+		if err != nil {
+			return nil, err
+		}
+		roles = append(roles, rs...)
+	}
+	if len(roles) == 0 {
+		return nil, nil
+	}
+	slices.Sort(roles)
+	return []string{fmt.Sprintf("%s stop at the end of the network access of their owners, for all their users, until "+
+		"the owner logs in on the device: give such a device its own value or move it to a profile",
+		nameList(roles))}, nil
 }
 
 // notShortWarnings: a confirmation limit of more than 24 hours and at most 48 hours is not a short limit (plan 68

@@ -210,14 +210,42 @@ func (q *scimReq) listParams() (attr, value string, start, count int, bad *edgev
 	return attr, value, start, count, nil
 }
 
+// scimUsers are the users whose memberships a SCIM change can change (S-559): the user of a user request; the members
+// of the group before the request and each member that the request names (a rename changes the value of all members).
+func (q *scimReq) scimUsers(o *raftv1.ApplyScim) []string {
+	if u := o.GetUser(); u != nil {
+		return []string{u.GetUserId()}
+	}
+	g := o.GetGroup()
+	if g == nil {
+		return []string{}
+	}
+	members, err := column(q.ctx, q.s.cfg.State, `SELECT user_id FROM scim_members WHERE group_id = ?`, g.GetGroupId())
+	if err != nil {
+		q.s.log.Warn("the members of a SCIM group", "error", err)
+		return nil // all devices of the network
+	}
+	users := append([]string{}, members...)
+	users = append(users, g.GetMembers()...)
+	users = append(users, g.GetAddMembers()...)
+	users = append(users, g.GetRemoveMembers()...)
+	for _, op := range g.GetMemberOps() {
+		users = append(users, op.GetMembers()...)
+	}
+	slices.Sort(users)
+	return slices.Compact(users)
+}
+
 // apply applies one change as node command 47. A request ID that was applied already is a success.
 func (q *scimReq) apply(o *raftv1.ApplyScim) error {
 	o.IdpId, o.RequestId, o.TimeMs = q.idp, q.r.GetId(), q.s.cfg.Now().UnixMilli()
 	entry, err := nodeCommand(q.s.signer, q.s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_APPLY_SCIM, o)
 	if err == nil {
-		before := q.s.limitsBefore(q.ctx, "") // plan 68 §4.1: a change of SCIM can change many memberships
+		// Plan 68 §4.1: a change of SCIM can change many memberships; S-559: only of the users that it can affect.
+		users := q.scimUsers(o)
+		before := q.s.limitsBefore(q.ctx, users)
 		if err = q.s.apply(q.ctx, entry); err == nil {
-			q.s.limitsLonger(q.ctx, "scim:"+q.idpKey, "scim", "", before)
+			q.s.limitsLonger(q.ctx, "scim:"+q.idpKey, "scim", users, before)
 		}
 	}
 	if err != nil && strings.Contains(err.Error(), fsm.ErrScimDuplicate) {

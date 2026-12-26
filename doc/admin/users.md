@@ -238,7 +238,7 @@ of an IdP are different limits:
 
 | Limit | For | Its end | A login starts it again |
 |-------|-----|---------|-------------------------|
-| The confirmation limit (`-confirm` of `admin device idle-defaults`, `admin group idle`, `admin user idle`, `admin device idle`) | each device of each user, also of a local user | the certificates of the device end at the due time; the device keeps its bootstrap certificate | a login of the owner on this device (also through the IdP, then from its `auth_time`) |
+| The confirmation limit (`-confirm` of `admin device idle-defaults`, `admin group idle`, `admin user idle`, `admin device idle`) | each device of each user, also of a local user | the certificates of the device end at the due time; the device keeps its bootstrap certificate | a login of the owner on this device (also through the IdP; with a limit of 24 hours or shorter, from its `auth_time`, else from the time of the login) |
 | `-auth-max-age` of the IdP | each user of the IdP | the user lapses (`max-age`): all devices of the user | a login through the IdP with a newer `auth_time`, on any device |
 | `-browser-max-age` of the IdP | each user of the IdP | the user lapses (`max-age`): all devices of the user | a login through the IdP in the browser, on any device |
 

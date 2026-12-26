@@ -242,3 +242,48 @@ tests:
             exp_annotations:
               summary: "The proxy of the service wiki on web1 does not run: magrathea admin service list shows why."
               runbook_url: "doc/admin/runbooks.md#the-proxy-of-a-service-does-not-run"
+  # S-552: a renewal that the limits of the device refuse (result="limit", the end of a network access) does not alert;
+  # another refusal does.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_renewals_total{node="n1",result="limit"}'
+        values: '0+10x40'
+      - series: 'magrathea_renewals_total{node="n2",result="failed_precondition"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: MagratheaRenewalFailures
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n2}
+            exp_annotations:
+              summary: "Renewals fail on n2 (0.16666666666666666 each second)."
+              runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
+  # S-567: a limit of a device that got longer through the IdP alerts at once; logins through an IdP without a fresh
+  # auth_time alert when no login confirms a device in 30 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_device_limit_longer_total{node="n1",by="scim"}'
+        values: '0 0 1 1 1'
+      - series: 'magrathea_device_confirmations_total{node="n1",result="failed",reason="auth-time"}'
+        values: '0+1x60'
+      - series: 'magrathea_device_confirmations_total{node="n2",result="failed",reason="auth-time"}'
+        values: '0+1x60'
+      - series: 'magrathea_device_confirmations_total{node="n2",result="confirmed",reason=""}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: MagratheaLimitLonger
+      - eval_time: 3m
+        alertname: MagratheaLimitLonger
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1, by: scim}
+            exp_annotations:
+              summary: "A group membership of the IdP (scim) made the limit of a device longer: read the audit events device.limit_longer (magrathea admin audit list -since 24h)."
+              runbook_url: "doc/admin/runbooks.md#a-limit-got-longer-through-the-idp"
+      - eval_time: 40m
+        alertname: MagratheaIdpAuthTime
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1}
+            exp_annotations:
+              summary: "Logins through an IdP start no network access on n1: the IdP does not send a fresh auth_time (the audit event idp.auth_time; magrathea admin idp list)."
+              runbook_url: "doc/admin/runbooks.md#the-idp-does-not-answer"

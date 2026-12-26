@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
@@ -111,10 +112,13 @@ func (m *metrics) report(result string) {
 	}
 }
 
-// result is the label of an error: ok, or the Connect code.
+// result is the label of an error: ok, limit (a refusal by the limits of the device, S-552), or the Connect code.
 func result(err error) string {
-	if err == nil {
+	switch {
+	case err == nil:
 		return "ok"
+	case isIdleRefusal(err):
+		return "limit"
 	}
 	return connect.CodeOf(err).String()
 }
@@ -338,23 +342,40 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 // the outage budget, the free addresses of the IP pool lease, and the age of the oldest proposal.
 func (s *Server) collectFleet(ctx context.Context, ch chan<- prometheus.Metric) {
 	now := s.cfg.Now().UnixMilli()
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT max(c.not_after_ms), coalesce(p.outage_budget_ms, ?)
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT d.id, max(c.not_after_ms), coalesce(p.outage_budget_ms, ?)
 		FROM devices d JOIN issued_certs c ON c.device_id = d.id AND c.kind = 'operational'
 		LEFT JOIN profiles p ON p.id = d.owner_profile_id
 		WHERE d.state = 'active' GROUP BY d.id`, defaultOutageBudget.Milliseconds())
 	if err == nil {
-		minRatio, found := 0.0, false
+		type fleetRow struct {
+			id               string
+			notAfter, budget int64
+		}
+		var all []fleetRow
 		for rows.Next() {
-			var notAfter, budget int64
-			if rows.Scan(&notAfter, &budget) != nil || budget <= 0 {
-				continue
+			var r fleetRow
+			if rows.Scan(&r.id, &r.notAfter, &r.budget) == nil && r.budget > 0 {
+				all = append(all, r)
 			}
-			r := float64(notAfter-now) / float64(budget)
+		}
+		rows.Close()
+		minRatio, found := 0.0, false
+		for _, f := range all {
+			// S-552 (SR-2026-12-26): a device whose renewal the limits refuse, or whose certificate ends at the end of
+			// its network access (plan 68 §4.2), is not a failure of the renewals (magrathea_device_idle counts it).
+			if d, err := statemodel.DeviceIdle(ctx, s.cfg.State, f.id); err == nil && d != nil {
+				if d.Refusal(s.cfg.Now()) != "" {
+					continue
+				}
+				if end := d.AccessEndMs(); end > 0 && f.notAfter >= end-time.Minute.Milliseconds() {
+					continue
+				}
+			}
+			r := float64(f.notAfter-now) / float64(f.budget)
 			if !found || r < minRatio {
 				minRatio, found = r, true
 			}
 		}
-		rows.Close()
 		if found {
 			ch <- prometheus.MustNewConstMetric(fleetValidityDesc, prometheus.GaugeValue, minRatio)
 		}

@@ -99,6 +99,10 @@ end of the network access, the tunnels of the device end; the device itself stay
 3. The tunnels come back in some seconds. Your WireGuard peers need a renewal too
    (`magrathea wireguard renew -all`).
 
+When the device uses an exit node with the kill switch (`magrathea status` shows it), the browser on the device can
+not reach your identity provider after the end. Log in with a browser on another device: `magrathea login -idp
+<name> -device` shows a code for it (or `-web`, a link). Log in before the end to avoid this.
+
 When the connection ends at each disconnect, your admin turned on `connection.end_session`
 ([Daily use](daily-use.md#connect-and-disconnect)). When the end is at a bad time for your work, ask your admin for
 another limit.

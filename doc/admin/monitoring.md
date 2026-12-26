@@ -22,9 +22,11 @@ The [idle limit and the confirmation limit](devices.md#the-idle-limit-and-the-co
 |-----------------------|---------|
 | `magrathea_device_idle{kind}` | the active devices whose renewal the limits refuse now: `user` and `service` (idle, or the confirmation is due), `access-ended` (the end of the network access of a user device with a confirmation limit of 24 hours or shorter; a normal event each day, not a device that waits for an admin) |
 | `magrathea_device_confirmations_total{result, reason}` | the confirmations of devices by a login of the owner on the node: `result` `confirmed`, `not-necessary` (the network access started a short time before) or `failed`, with the `reason` `no-quorum`, `auth-time` (the IdP did not ask for the login again), `not-owner` or `refused` |
+| `magrathea_renewals_total{result}` | the renewals by result: `ok`, `rate_limited`, `limit` (a limit of the device refused the renewal: idle, the confirmation is due, or the end of a network access), or the code of another error. The alert `MagratheaRenewalFailures` does not count `limit` |
+| `magrathea_fleet_min_validity_budget_ratio` | the shortest remaining validity of the operational certificate of an active device, in relation to its outage budget (the alert `MagratheaFleetValidityLow` below 0.5). It leaves out a device whose renewal a limit refuses, and a device whose certificate ends at the end of its network access (a short limit caps the certificate there) |
 | `magrathea_device_limit_longer_total{by}` | the limits of user devices that a group membership of an IdP made longer: `by` `idp` (the identity rules) or `scim` |
 | the audit event `device.confirmed` | a login of the owner confirmed the device |
-| the audit event `device.idle` | the node refused a renewal because of a limit (at most once a day for each device and node) |
+| the audit event `device.idle` | the node refused a renewal because of a limit, with the `reason` (at most once a day for each device and node). For a user device with a confirmation limit of 24 hours or shorter: once for each network access and node, also with the reason `access-ending` in the last 10 minutes; this is a normal event each day, so filter on the `reason` in an alert |
 | the audit event `device.limit_longer` | a membership change of the identity rules or of SCIM made a limit of a device longer: the limit, the old and the new value and layer |
 | the audit event `idp.auth_time` | an IdP did not ask for the login again or sent no `auth_time` (at most once a day for each IdP and node) |
 
@@ -32,6 +34,11 @@ Many `failed` confirmations with `no-quorum` at the start of a work day mean tha
 network access: refer to [The loss of the quorum](runbooks.md#the-loss-of-the-quorum). Many with `auth-time`: refer to
 [The IdP does not answer](runbooks.md#the-idp-does-not-answer). An unexpected `device.limit_longer`: examine the
 identity rules and the groups at the IdP ([Devices](devices.md#a-short-limit-a-login-each-work-day)).
+
+The alert rules have two alerts for these events: `MagratheaLimitLonger` (a membership of the IdP made a limit of a
+device longer, at once) and `MagratheaIdpAuthTime` (logins through an IdP failed with `auth-time` and no login
+confirmed a device in 30 minutes). The webhook has the events `alert.limit_longer` and `alert.idp_auth_time`
+([Webhooks](webhooks.md)). The steps are in the [Runbooks](runbooks.md#the-alerts).
 
 ## Limits of the API
 
@@ -45,6 +52,9 @@ requests by the limit (for example `login`, `enroll`, `renew`, `manifests`):
 - At most 2 parallel long-polls of one device; a third one ends the oldest.
 - The manifest chain (open, without a signature): 60 requests of one address at once, then one each second.
 - Logins: increasing delays for each user and each source address after 3 failures; no lockout.
+- Renewals (the limit `renew`): 10 of one device at once, then one each 6 minutes. A renewal that a limit of the
+  device refuses (idle, the confirmation is due, the end of a network access) does not count, for at most 20 such
+  refusals at once, then one each 30 seconds. A device that asks more often in a loop reaches the limit.
 - Change sets and approvals: 120 of one user at once, then one each second (the limit `change`). A script that makes
   many changes waits for the time in the answer (`Retry-After`).
 

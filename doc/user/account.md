@@ -74,6 +74,10 @@ magrathea login -idp corp -web         # a link for a browser on any device (wit
 A change of the risk class medium or higher needs a **step-up**: a login with the password and TOTP in the last 10
 minutes. Renew it with `magrathea login -step-up`. The TUI and the GUI ask for it when necessary.
 
+A login through an IdP is a step-up only when the IdP asked for your credentials in this login (its `auth_time` is
+not older than the start of the login). When the IdP used a session of the browser without a question, the login
+gives a session without a step-up: then use `magrathea login -idp corp -step-up`.
+
 ## Change the credentials, log out
 
 ```sh

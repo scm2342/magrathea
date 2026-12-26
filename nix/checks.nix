@@ -542,6 +542,8 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./pkg/serviceid/signed
             # Plan 65 §10: the check of a report of a device (an input of a client).
             go test -run XXX -parallel 2 -fuzz "^FuzzCheck$" -fuzztime 5s ./internal/reports
+            # S-568: the reader of the durations and limits of the frontends (an input of an admin or an MCP client).
+            go test -run XXX -parallel 2 -fuzz "^FuzzParseDuration$" -fuzztime 5s ./internal/admin
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done

@@ -6,6 +6,7 @@ package admin
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -51,7 +52,8 @@ func DurationInput(d time.Duration) string {
 var errDuration = errors.New("a duration such as 90m, 24h or 30d")
 
 // ParseDuration reads a duration field: a Go duration ("24h", "90m"), days ("1d", "30d", "1d12h"), or the display
-// format of DurationText ("2 days 3 h", "1 h 30 min"). A negative value is an error.
+// format of DurationText ("2 days 3 h", "1 h 30 min"). A negative value, and a value above the maximum of a
+// time.Duration (about 106751 days), is an error (S-568).
 func ParseDuration(s string) (time.Duration, error) {
 	s = strings.ToLower(strings.Join(strings.Fields(s), ""))
 	for _, r := range []struct{ old, new string }{{"days", "d"}, {"day", "d"}, {"min", "m"}} {
@@ -63,7 +65,7 @@ func ParseDuration(s string) (time.Duration, error) {
 	var days time.Duration
 	if n, rest, ok := strings.Cut(s, "d"); ok {
 		v, err := strconv.Atoi(n)
-		if err != nil || v < 0 || strings.Contains(rest, "d") {
+		if err != nil || v < 0 || int64(v) > math.MaxInt64/int64(24*time.Hour) || strings.Contains(rest, "d") {
 			return 0, errDuration
 		}
 		days, s = time.Duration(v)*24*time.Hour, rest
@@ -72,7 +74,7 @@ func ParseDuration(s string) (time.Duration, error) {
 		}
 	}
 	d, err := time.ParseDuration(s)
-	if err != nil || d < 0 {
+	if err != nil || d < 0 || d > math.MaxInt64-days {
 		return 0, errDuration
 	}
 	return days + d, nil

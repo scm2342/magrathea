@@ -83,7 +83,7 @@ func (a *agentService) RenewWireGuardBridge(ctx context.Context,
 		return nil, err
 	}
 	if _, err := s.checkIdle(ctx, view, d); err != nil {
-		s.limits.renew.Refund(id) // plan 68 §4.6: no token for the refusal
+		s.refundRefusal(id) // plan 68 §4.6: no token for the refusal
 		return nil, err
 	}
 	pem, err := s.bridgeCert(ctx, id, req.Msg.GetBridgeId())

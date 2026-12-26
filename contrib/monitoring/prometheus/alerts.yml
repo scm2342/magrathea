@@ -73,7 +73,7 @@ groups:
           summary: "A device has less than 50 % of its outage budget of certificate validity left (ratio {{ $value }})."
           runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
       - alert: MagratheaRenewalFailures
-        expr: sum without (result) (rate(magrathea_renewals_total{result!~"ok|rate_limited"}[15m])) > 0.05
+        expr: sum without (result) (rate(magrathea_renewals_total{result!~"ok|rate_limited|limit"}[15m])) > 0.05
         for: 15m
         labels: {severity: warning}
         annotations:
@@ -122,6 +122,23 @@ groups:
         annotations:
           summary: "A staged rollout stopped: magrathea admin rollout status."
           runbook_url: "doc/admin/runbooks.md#the-alerts"
+      # S-567 (plan 68 §4.1, SEC-06): a group membership of the IdP (the identity rules or SCIM) made the limit of a
+      # user device longer: the one path that makes a limit longer without a change set of the risk class high.
+      - alert: MagratheaLimitLonger
+        expr: increase(magrathea_device_limit_longer_total[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "A group membership of the IdP ({{ $labels.by }}) made the limit of a device longer: read the audit events device.limit_longer (magrathea admin audit list -since 24h)."
+          runbook_url: "doc/admin/runbooks.md#a-limit-got-longer-through-the-idp"
+      # S-567 (plan 68 §4.3, SEC-15): logins through an IdP fail to confirm (no fresh auth_time) and no login of the node
+      # confirms a device: the IdP ignores max_age and prompt=login, and no network access starts.
+      - alert: MagratheaIdpAuthTime
+        expr: sum without (result, reason) (increase(magrathea_device_confirmations_total{result="failed",reason="auth-time"}[30m])) > 0 unless sum without (result, reason) (increase(magrathea_device_confirmations_total{result="confirmed"}[30m])) > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Logins through an IdP start no network access on {{ $labels.node }}{{ $labels.instance }}: the IdP does not send a fresh auth_time (the audit event idp.auth_time; magrathea admin idp list)."
+          runbook_url: "doc/admin/runbooks.md#the-idp-does-not-answer"
       - alert: MagratheaSecurityAlert
         expr: increase(magrathea_security_alerts_total{kind!="rollout_halted"}[15m]) > 0
         labels: {severity: warning}
