@@ -493,6 +493,9 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
     (then it is a service device);
   - the IdPs that did not send `auth_time` in the last login of the affected users;
   - the WireGuard peers that end with the network access of their owners ([WireGuard bridges](wireguard.md));
+  - the WireGuard bridges, the exit nodes and the subnet gateways on the affected user devices: they stop for all their
+    users at the end of the network access of the owner of the host; give the host its own value or move it to a
+    profile;
   - the devices of IdP users with `exit.mode required` or the kill switch: after the end of the network access, the
     kill switch blocks all traffic outside the tunnel, so the browser on the device can not reach the IdP. These users
     must log in before the end, or with `magrathea login -idp <name> -device` (or `-web`) and a browser on another

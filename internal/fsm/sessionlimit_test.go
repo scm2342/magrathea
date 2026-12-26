@@ -506,3 +506,21 @@ func TestSessionLimitReviewKillSwitch(t *testing.T) {
 		t.Errorf("an IdP user with exit.mode required: %v", rv.Warnings)
 	}
 }
+
+// TestSessionLimitReviewRoles (S-560, SR-2026-12-26): the review of a short limit warns about a WireGuard bridge, an
+// exit node or a subnet gateway on a user device: it stops with the network access of the owner.
+func TestSessionLimitReviewRoles(t *testing.T) {
+	n := sessionNet(t)
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	eu := &raftv1.PutExitNode{Id: newID(t, ids.ExitNode, n.f.now), Name: "eu-1", DeviceId: n.owner.device}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		home, eu), nil)))
+	rv := n.preview(ops(&raftv1.SetNetworkIdle{IdleUserMs: 30 * day, ConfirmUserMs: 8 * hour}))
+	for _, want := range []string{"the WireGuard bridge home on owner-laptop", "the exit node eu-1 on owner-laptop",
+		"stop at the end of the network access of their owners"} {
+		if !warned(rv, want) {
+			t.Errorf("no %q in %v", want, rv.Warnings)
+		}
+	}
+}

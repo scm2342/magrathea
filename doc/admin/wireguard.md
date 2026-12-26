@@ -158,6 +158,12 @@ the user a longer value of their own (`magrathea admin user idle <login> -confir
 `wireguard` (a group with a confirmation limit of 1 hour, the review, "Renew all my peers"); the removal of a peer at
 the end of its network access is a unit test.
 
+The confirmation limit of the host applies to the bridge too. When the host is a device of a user, the certificate of
+the bridge ends with the network access of that user: the bridge stops for all its peers until the user logs in on
+the host. The review of a limit of 24 hours or shorter names such a bridge (and an exit node or a subnet gateway on a
+user device). Give the host its own value (`magrathea admin device idle <device> -confirm 180d`, high), or use a
+service device of a profile or a server node as the host.
+
 ## Security
 
 - The bridge decrypts the traffic of its peers. Root on the host of the bridge can read this traffic and send as each

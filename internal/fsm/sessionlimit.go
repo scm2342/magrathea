@@ -425,6 +425,36 @@ func (c *changeSet) killSwitchWarnings(ctx context.Context, after *compiled) ([]
 		"password", len(kill), nameList(kill))}, nil
 }
 
+// roleWarnings (S-560, SR-2026-12-26): the WireGuard bridges, the exit nodes and the subnet gateways on the user
+// devices that get a short limit. They stop for all their users at the end of the network access of the owner of the
+// host, until the owner logs in on it.
+func (c *changeSet) roleWarnings(ctx context.Context) ([]string, error) {
+	var roles []string
+	for _, id := range c.shortDevices {
+		rs, err := column(ctx, c.tx, `SELECT x FROM (
+				SELECT 'the WireGuard bridge ' || b.name || ' on ' || d.name AS x FROM wireguard_bridges b
+				JOIN devices d ON d.id = b.device_id WHERE b.device_id = ?1 AND b.deleted_ms IS NULL
+				UNION ALL
+				SELECT 'the exit node ' || e.name || ' on ' || d.name FROM exit_nodes e JOIN devices d ON d.id = e.device_id
+				WHERE e.device_id = ?1
+				UNION ALL
+				SELECT 'the subnet gateway of the route ' || r.name || ' on ' || d.name FROM route_gateways g
+				JOIN routes r ON r.id = g.route_id JOIN devices d ON d.id = g.device_id WHERE g.device_id = ?1)
+			ORDER BY x`, id)
+		if err != nil {
+			return nil, err
+		}
+		roles = append(roles, rs...)
+	}
+	if len(roles) == 0 {
+		return nil, nil
+	}
+	slices.Sort(roles)
+	return []string{fmt.Sprintf("%s stop at the end of the network access of their owners, for all their users, until "+
+		"the owner logs in on the device: give such a device its own value or move it to a profile",
+		nameList(roles))}, nil
+}
+
 // notShortWarnings: a confirmation limit of more than 24 hours and at most 48 hours is not a short limit (plan 68
 // §4.4, USE-10).
 func notShortWarnings(ops []*raftv1.Operation) []string {

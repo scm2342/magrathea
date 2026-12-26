@@ -273,6 +273,11 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		return nil, nil, false, err
 	}
 	warnings = append(warnings, kw...)
+	rw, err := c.roleWarnings(ctx) // S-560
+	if err != nil {
+		return nil, nil, false, err
+	}
+	warnings = append(warnings, rw...)
 	warnings = append(warnings, codes...)
 	warnings = append(warnings, roleDeviceWarnings(ops)...)
 	warnings = append(warnings, unmanagedWarnings(ops)...)
