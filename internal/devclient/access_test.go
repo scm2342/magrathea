@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
@@ -38,8 +39,18 @@ func TestAccessStates(t *testing.T) {
 			RefusedReason: "confirmation-due", RefusedMs: h(-0.5)}, "", AccessEnded,
 			"Network access ended. Log in to connect again.", true},
 		{"short, ended, no server node", &localv1.GetStatusResponse{UserDevice: true, ConfirmLimitMs: short,
-			ConfirmDueMs: h(-1), RefusedMs: h(-2)}, "", AccessEnded,
+			ConfirmDueMs: h(-1), RefusedMs: h(-2), RenewFailedMs: h(-0.5)}, "", AccessEnded,
 			"Network access ended, and no server node answers. You can not log in now. Tell your admin.", false},
+		// S-556: the agent did not ask after the end (a sleep over the end; the app while the VPN is off), or its
+		// first try failed less than 2 minutes ago: the login can work.
+		{"short, ended, no try yet", &localv1.GetStatusResponse{UserDevice: true, ConfirmLimitMs: short,
+			ConfirmDueMs: h(-1), RefusedMs: h(-2)}, "", AccessEnded, "Network access ended. Log in to connect again.", true},
+		{"short, ended, a failed try before the end", &localv1.GetStatusResponse{UserDevice: true, ConfirmLimitMs: short,
+			ConfirmDueMs: h(-1), RenewFailedMs: h(-1.5)}, "", AccessEnded, "Network access ended. Log in to connect again.",
+			true},
+		{"short, ended, the first try failed just now", &localv1.GetStatusResponse{UserDevice: true,
+			ConfirmLimitMs: short, ConfirmDueMs: h(-8), RenewFailedMs: h(-0.01)}, "", AccessEnded,
+			"Network access ended. Log in to connect again.", true},
 		{"short, another user", &localv1.GetStatusResponse{UserDevice: true, ConfirmLimitMs: short, ConfirmDueMs: h(1.5),
 			OwnerLogin: "alice"}, "bob", AccessWarning,
 			"The network access of this device ends at 15:30. Its owner alice must log in on it.", false},
@@ -86,6 +97,23 @@ func TestAccessTime(t *testing.T) {
 	} {
 		if got := AccessTime(ms, now); got != want {
 			t.Errorf("AccessTime %v: %q, want %q", time.UnixMilli(ms).UTC(), got, want)
+		}
+	}
+}
+
+// TestLoginClearsMark (S-550): a login on the device ends the mark of connection.end_session after the results
+// confirmed and not-necessary, and also without a confirmation (the confirmation limit is off, or the limits did not
+// start); a failed confirmation keeps it.
+func TestLoginClearsMark(t *testing.T) {
+	for _, c := range []struct {
+		conf *apiv1.DeviceConfirmation
+		want bool
+	}{{nil, true}, {&apiv1.DeviceConfirmation{Result: "confirmed"}, true},
+		{&apiv1.DeviceConfirmation{Result: "not-necessary"}, true},
+		{&apiv1.DeviceConfirmation{Result: "failed", Reason: "not-owner"}, false},
+		{&apiv1.DeviceConfirmation{Result: "failed", Reason: "auth-time"}, false}} {
+		if got := LoginClearsMark(c.conf); got != c.want {
+			t.Errorf("%v: %v, want %v", c.conf, got, c.want)
 		}
 	}
 }

@@ -205,8 +205,13 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 	if a.pending != nil && wait > agreeRetry {
 		wait = agreeRetry // ask the other nodes again soon (ADR-0043)
 	}
+	if a.renewWoken.Load() && wait > time.Second {
+		wait = time.Second // RenewNow before the long-poll: the next step (the renewal) soon
+	}
 	wctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
+	a.pollCancel.Store(&cancel)
+	defer a.pollCancel.Store(nil)
 	req := &apiv1.WatchConfigRequest{KnownManifestVersion: a.state.ManifestVersion, KnownDebugQueries: a.knownDebugQueries()}
 	if b := a.currentBundle(); b != nil {
 		req.KnownVersion, req.KnownHash = b.GetConfigVersion(), b.GetConfigHash()
@@ -472,9 +477,22 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	// refusalRetry; the mark of connection.end_session stops the operational certificate until a login.
 	force := a.renewForce.Swap(false)
 	marked := a.accessEnded() > 0
+	if marked && a.accessMark() == 0 {
+		// S-550: no connection.end_session or no short limit (any more): the mark does not apply.
+		if _, err := a.clearAccessMark(); err != nil {
+			a.log.Warn("the mark of connection.end_session", "error", err)
+		} else {
+			a.log.Info("the mark of connection.end_session removed: the setting is off, or the limit is not short")
+		}
+		marked = false
+	}
+	probe := false // S-550: with the mark, a renewal without a certificate gives the current limit
 	switch {
 	case marked:
 		opDue = false
+		if probe = now.Sub(a.markProbeAt) >= markProbe || now.Before(a.markProbeAt); probe {
+			a.markProbeAt = now
+		}
 	case force:
 		opDue = true
 	case a.retryLater(now):
@@ -483,7 +501,7 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 			return err
 		}
 	}
-	if !opDue && !bootDue {
+	if !opDue && !bootDue && !probe {
 		return nil
 	}
 	var resp *connect.Response[apiv1.RenewResponse]
@@ -509,10 +527,15 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 		resp, err = call(ctx, &apiv1.RenewRequest{Bootstrap: true, Features: devfeature.Report()})
 	}
 	a.noteUpdate(err)
+	a.noteRenewTry(err, now)
 	if connect.CodeOf(err) == connect.CodePermissionDenied && !bootDue {
 		return nil // not active; nothing to renew yet
 	}
 	a.m.renewals.WithLabelValues(result(err)).Inc()
+	if err != nil && !bootDue && !opDue {
+		a.log.Info("the question for the limit with the mark of connection.end_session", "error", err)
+		return nil // only the question for the limit: no certificate is due
+	}
 	if err != nil {
 		if werr := a.fallbackToBootstrap(cur, now, err); werr != nil {
 			return werr
@@ -536,6 +559,9 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	a.state.DeviceState = storedState(resp.Msg.GetState())
 	if err := a.saveState(); err != nil {
 		return err
+	}
+	if marked && a.accessMark() == 0 {
+		a.renewWoken.Store(true) // S-550: the limit is not short any more; the next step removes the mark and renews
 	}
 	if bytes.Equal(next.bootstrap, cur.bootstrap) && bytes.Equal(next.operational, cur.operational) {
 		return nil

@@ -24,6 +24,10 @@ import (
 // and at once after a login on the device (RenewNow).
 const refusalRetry = 10 * time.Minute
 
+// renewNowWindow: the agent takes at most one RenewNow in this time (S-548): each local user of an active session can
+// call it, and each call asks a server node and uses the rate limit of the device there.
+const renewNowWindow = 30 * time.Second
+
 // accessMarkFile is the mark "network access ended by a disconnect" in the state directory (connection.end_session).
 const accessMarkFile = "access-ended"
 
@@ -40,12 +44,34 @@ func refusedReason(msg string) string {
 }
 
 // retryLater reports whether the last refusal by the limits is younger than refusalRetry: the agent does not ask
-// again yet.
+// again yet. A refusal time after now (the clock went back) counts as now (S-557): the agent asks again after
+// refusalRetry, not when the clock passes the old time.
 func (a *Agent) retryLater(now time.Time) bool {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.state.RenewalRefused != "" && a.state.RefusedMs > 0 &&
-		now.Before(time.UnixMilli(a.state.RefusedMs).Add(refusalRetry))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.state.RenewalRefused == "" || a.state.RefusedMs <= 0 {
+		return false
+	}
+	if now.UnixMilli() < a.state.RefusedMs {
+		a.state.RefusedMs = now.UnixMilli()
+	}
+	return now.Before(time.UnixMilli(a.state.RefusedMs).Add(refusalRetry))
+}
+
+// noteRenewTry keeps the time of the first renewal try without an answer of a server node since the last answer
+// (S-556): only with it do the frontends say that no server node answers after the end of the network access.
+func (a *Agent) noteRenewTry(err error, now time.Time) {
+	switch connect.CodeOf(err) {
+	case connect.CodeCanceled: // the agent stopped the step: not a try
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeUnknown:
+		if err != nil {
+			a.renewFailedMs.CompareAndSwap(0, now.UnixMilli())
+			return
+		}
+		a.renewFailedMs.Store(0)
+	default: // an answer: a certificate, a refusal, the rate limit
+		a.renewFailedMs.Store(0)
+	}
 }
 
 // shortLimit reports whether this is a user device with a confirmation limit of 24 hours or shorter (question 598),
@@ -79,6 +105,19 @@ func (a *Agent) accessEnded() int64 {
 	}
 	return m.SinceMs
 }
+
+// accessMark returns the time of the mark when it applies (0: none, or it does not apply): only with
+// connection.end_session and a short limit (S-550). A mark that does not apply has no effect, and renew removes it.
+func (a *Agent) accessMark() int64 {
+	if !a.shortLimit() || !a.endSession() {
+		return 0
+	}
+	return a.accessEnded()
+}
+
+// markProbe: with the mark, the agent asks the server nodes for the current limit at most once in this time (a
+// renewal without a certificate), so that a mark goes when the admin removes the short limit (S-550).
+const markProbe = time.Hour
 
 // endAccessAtDisconnect writes the mark at an explicit disconnect of the user, with connection.end_session and a
 // short limit, and removes the operational certificate from the current generation: at the next connect Nebula has
@@ -116,14 +155,34 @@ func ClearAccessMark(dir string) (bool, error) {
 }
 
 // RenewNow lets the loop renew at once, also after a refusal and for a certificate that is not due (plan 68 §4.6): a
-// login on this device started or kept the network access. The app of Android calls it directly.
-func (a *Agent) RenewNow() {
+// login on this device started or kept the network access. The app of Android calls it directly (no other user calls
+// it, so no window).
+func (a *Agent) RenewNow() { a.renewNow(true) }
+
+// renewNow is RenewNow. Without always, the agent takes at most one call in renewNowWindow (S-548: the socket, where
+// each local user of an active session can call it); false: the call had no effect. always: also inside the window
+// (the Android core, or a login cleared the mark of connection.end_session).
+func (a *Agent) renewNow(always bool) bool {
+	now := a.opt.Now().UnixMilli()
+	for {
+		last := a.lastRenewNow.Load()
+		// A clock that went back (now < last) does not stop the call.
+		if !always && last != 0 && now >= last && now < last+renewNowWindow.Milliseconds() {
+			return false
+		}
+		if a.lastRenewNow.CompareAndSwap(last, now) {
+			break
+		}
+	}
 	a.renewForce.Store(true)
 	a.renewWoken.Store(true)
-	if f := a.stepCancel.Load(); f != nil {
+	// S-549: only the long-poll of the configuration ends, not the step: a running renewal, a key rotation and the
+	// dead-man check of a new configuration complete (a check that fails still rolls back).
+	if f := a.pollCancel.Load(); f != nil {
 		(*f)()
 	}
 	a.wake()
+	return true
 }
 
 // RenewNow is RenewNow for the frontends of the socket. It also clears the mark of connection.end_session (the
@@ -139,7 +198,10 @@ func (l *localService) RenewNow(ctx context.Context, _ *connect.Request[localv1.
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 	}
+	if !l.a.renewNow(out.MarkCleared) {
+		l.a.log.Debug("RenewNow inside the window of the last one: no effect", "caller", p)
+		return connect.NewResponse(out), nil
+	}
 	l.a.log.Info("renewal at once after a login (RenewNow)", "caller", p, "mark_cleared", out.MarkCleared)
-	l.a.RenewNow()
 	return connect.NewResponse(out), nil
 }

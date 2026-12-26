@@ -8,6 +8,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devclient"
 )
 
 // accessBackend is a Backend that knows the confirmation of this device at the last login and can let the agent renew
@@ -34,8 +35,8 @@ func (s *Server) loginNotice(ctx context.Context) string {
 	if t := admin.ConfirmationText(c, s.o.Now().Local(), false); t != "" {
 		n += " " + t
 	}
-	if admin.RenewAfterLogin(c) {
-		if _, err := ab.RenewNow(ctx); err == nil {
+	if devclient.LoginClearsMark(c) { // S-550: also without a confirmation (the mark of connection.end_session)
+		if _, err := ab.RenewNow(ctx); err == nil && admin.RenewAfterLogin(c) {
 			n += " The agent renews the network access now."
 		}
 	}

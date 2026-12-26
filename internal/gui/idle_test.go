@@ -105,3 +105,19 @@ func TestNetworkAccessGUI(t *testing.T) {
 		t.Error("the login did not renew at once")
 	}
 }
+
+// TestLoginWithoutConfirmationGUI (S-550): a login whose answer has no confirmation (the confirmation limit is off)
+// lets the agent renew at once (it removes the mark of connection.end_session), without a text of the network access.
+func TestLoginWithoutConfirmationGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = false
+	e.f.confirmation = nil
+	w := e.req("POST", "/login", url.Values{"password": {"pw"}, "next": {"/device"}}, nil)
+	if loc := w.Header().Get("Location"); strings.Contains(loc, "renews") {
+		t.Errorf("a text of the renewal without a confirmation: %q", loc)
+	}
+	if !e.f.called("renew-now") {
+		t.Error("the login without a confirmation did not call RenewNow")
+	}
+}

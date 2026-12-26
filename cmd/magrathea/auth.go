@@ -156,7 +156,13 @@ func afterLogin(ctx context.Context, c *admin.Client, stdout io.Writer, deviceFl
 	if t := admin.ConfirmationText(conf, time.Now(), deviceFlow); t != "" {
 		fmt.Fprintln(stdout, t)
 	}
-	if !admin.RenewAfterLogin(conf) {
+	if !devclient.LoginClearsMark(conf) {
+		return
+	}
+	if conf == nil { // S-550: no confirmation (no confirmation limit): the agent removes the mark of end_session
+		if s, err := devclient.DialSocket(ctx, frontendSocket("")); err == nil {
+			_, _ = s.RenewNow(ctx)
+		}
 		return
 	}
 	if s, err := devclient.DialSocket(ctx, frontendSocket("")); err == nil {

@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         shared = sharedText(intent)
-        openScreen = intent?.getStringExtra(EXTRA_OPEN) ?: ""
+        openScreen = openTarget(intent?.getStringExtra(EXTRA_OPEN))
         val app = application as MagratheaApp
         // ANDROID-02 (plan 67 R6): the polls of the status and of the user only while the app is on the screen.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.poll() } }
@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         sharedText(intent).takeIf { it.isNotEmpty() }?.let { shared = it }
-        intent.getStringExtra(EXTRA_OPEN)?.let { openScreen = it }
+        openTarget(intent.getStringExtra(EXTRA_OPEN)).takeIf { it.isNotEmpty() }?.let { openScreen = it }
     }
 
     /** A join text from "share" (an MGJ1: text) or from "open with" (a join file). */
@@ -104,6 +104,16 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** The extra of an intent with a screen of the tab Settings to open (for example "account"). */
         const val EXTRA_OPEN = "io.github.scm2342.magrathea.OPEN"
+
+        /**
+         * The screens that an intent can open (S-558): the activity is exported (the launcher, "share", "open with"),
+         * so each app on the phone can send the extra. Only the screen of the notifications (Account); the launcher
+         * sends no extra.
+         */
+        private val OPEN_SCREENS = setOf("account")
+
+        /** The screen of the extra [EXTRA_OPEN] when it is in [OPEN_SCREENS]; else "" (the screen does not change). */
+        fun openTarget(extra: String?): String = if (extra != null && extra in OPEN_SCREENS) extra else ""
     }
 }
 

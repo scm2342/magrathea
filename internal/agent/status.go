@@ -39,7 +39,8 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 		out.DisconnectedMs, out.DisconnectedBy = st.SinceMs, st.By
 	}
 	out.DisconnectPermitted = a.opt.Switcher != nil && a.disconnectPermitted()
-	out.AccessEndedMs, out.EndSession = a.accessEnded(), a.endSession()       // plan 68 §4.6
+	out.AccessEndedMs, out.EndSession = a.accessMark(), a.endSession()        // plan 68 §4.6, S-550
+	out.RenewFailedMs = a.renewFailedMs.Load()                                // S-556
 	out.ServicesOffered, out.ServicesPublished = a.serviceCounts(a.opt.Now()) // plan 61 §8
 	out.RouteOverlaps = localOverlaps(a.hostNetwork())                        // questions 534, 535
 	// Release 0.35 (plan 47 §4.3): the documents of the bundle.

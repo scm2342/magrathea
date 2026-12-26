@@ -148,7 +148,7 @@ func (a *Agent) rotateKeys(ctx context.Context, c *client) error {
 		err := tmp.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 			var err error
 			resp, err = s.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Bootstrap: true,
-				Operational: a.state.DeviceState == "active", Features: devfeature.Report()}))
+				Operational: a.state.DeviceState == "active" && a.accessMark() == 0, Features: devfeature.Report()}))
 			return err
 		})
 		if err == nil {
@@ -201,7 +201,12 @@ func (a *Agent) commitRotation(c *client, p *pendingKeys, certs *apiv1.CertBundl
 	a.m.rotations.WithLabelValues("ok").Inc()
 	a.log.Info("keys rotated", "key_epoch", p.epoch)
 	if b := a.currentBundle(); b != nil {
-		if _, err := a.writeGeneration(b, certsOf(certs)); err != nil {
+		next := certsOf(certs)
+		if a.accessMark() > 0 {
+			// S-555: the mark of connection.end_session: the operational certificate only after a login on the device.
+			next.operational = nil
+		}
+		if _, err := a.writeGeneration(b, next); err != nil {
 			return err
 		}
 	}

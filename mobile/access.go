@@ -54,8 +54,8 @@ func (c *Core) LoginRenews() bool {
 	return c.loginRenews
 }
 
-// afterLogin keeps the result of the confirmation, and after a confirmation it removes the mark of
-// connection.end_session and lets the agent renew at once (plan 68 section 4.6).
+// afterLogin keeps the result of the confirmation, and after a confirmation (or a login without a confirmation, S-550)
+// it removes the mark of connection.end_session and lets the agent renew at once (plan 68 section 4.6).
 func (c *Core) afterLogin(cl *admin.Client) {
 	conf := cl.Confirmation
 	text := admin.ConfirmationText(conf, time.Now(), false)
@@ -63,7 +63,7 @@ func (c *Core) afterLogin(cl *admin.Client) {
 	c.loginResult, c.loginRenews = text, admin.RenewAfterLogin(conf)
 	a := c.a
 	c.mu.Unlock()
-	if !admin.RenewAfterLogin(conf) {
+	if !devclient.LoginClearsMark(conf) { // S-550: also without a confirmation
 		return
 	}
 	if _, err := agent.ClearAccessMark(c.dir); err != nil {

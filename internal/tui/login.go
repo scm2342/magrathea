@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/localcred"
 )
 
@@ -159,8 +160,8 @@ func loginNotice(ctx context.Context, b Backend, now time.Time, deviceFlow bool)
 	}
 	c := ab.LoginConfirmation()
 	n := admin.ConfirmationText(c, now.Local(), deviceFlow)
-	if admin.RenewAfterLogin(c) {
-		if _, err := ab.RenewNow(ctx); err == nil {
+	if devclient.LoginClearsMark(c) { // S-550: also without a confirmation (the mark of connection.end_session)
+		if _, err := ab.RenewNow(ctx); err == nil && admin.RenewAfterLogin(c) {
 			n = strings.TrimSpace(n + " The agent renews the network access now.")
 		}
 	}

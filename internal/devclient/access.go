@@ -6,6 +6,7 @@ package devclient
 import (
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -17,9 +18,9 @@ const (
 	AccessEnded   = "ended"       // after the due time, after a refusal, or after a disconnect with connection.end_session
 )
 
-// refusalRetry is the time after which the agent asks the server nodes again after a refusal (internal/agent): an end
-// without a refusal after it means that no server node answers.
-const refusalRetry = 10 * time.Minute
+// noAnswerGrace: the renewal tries of the agent after the end of the network access fail for this time before the text
+// says that no server node answers (S-556: after a wake-up the network of the host can need some time).
+const noAnswerGrace = 2 * time.Minute
 
 // Access is the state of the network access of this device for a frontend.
 type Access struct {
@@ -81,9 +82,10 @@ func AccessOf(st *localv1.GetStatusResponse, now time.Time, viewer string) Acces
 		switch {
 		case other:
 			a.Text = "The network access of this device ended. Its owner " + owner + " must log in on it."
-		case st.GetDisconnectedMs() == 0 && st.GetRefusedMs() < a.DueMs &&
-			now.After(time.UnixMilli(a.DueMs).Add(refusalRetry)):
-			// USE-21: no refusal since the end: no server node answers, and a login can not work now.
+		case st.GetDisconnectedMs() == 0 && st.GetRefusedMs() < a.DueMs && st.GetRenewFailedMs() >= a.DueMs &&
+			now.After(time.UnixMilli(st.GetRenewFailedMs()).Add(noAnswerGrace)):
+			// USE-21: the agent asked after the end, and no server node answers since then (S-556: only after a
+			// failed try, not before the first try), so a login can not work now.
 			a.Text = "Network access ended, and no server node answers. You can not log in now. Tell your admin."
 		default:
 			a.Text, a.Login = "Network access ended. Log in to connect again.", true
@@ -143,4 +145,12 @@ func DisconnectNote(st *localv1.GetStatusResponse) string {
 		return "You must log in at the next connect."
 	}
 	return ""
+}
+
+// LoginClearsMark reports whether a login on this device with the confirmation c ends the mark of
+// connection.end_session (the frontends call RenewNow of the agent; the Android core removes the mark): the results
+// confirmed and not-necessary, and a login without a confirmation (nil: the device has no confirmation limit, or the
+// limits did not start; S-550). A failed confirmation keeps the mark.
+func LoginClearsMark(c *apiv1.DeviceConfirmation) bool {
+	return c == nil || c.GetResult() == "confirmed" || c.GetResult() == "not-necessary"
 }
