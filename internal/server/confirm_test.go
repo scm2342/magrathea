@@ -106,3 +106,60 @@ func TestAccessConfirmation(t *testing.T) {
 		t.Errorf("the metric of the failed confirmations: %v\n%s", err, text)
 	}
 }
+
+// TestAccessLoadAtPeak (plan 68 §6, SEC-09, CON-13): the load of a short limit on one node. At the start of a work day
+// each user logs in once: a confirmation is one Raft command. Each network access of 8 hours gives about 13 to 14
+// capped renewals: each one is a signature and an entry of the issue log. The test measures both on one node (the
+// clock of the test, no network) and logs the result; plan 14 records it. It fails only when an operation takes more
+// than 1 s on average: 2000 users in one hour need less than 1.8 s for each confirmation.
+func TestAccessLoadAtPeak(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a measurement")
+	}
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	shortLimit(t, e, 8*time.Hour)
+	if _, err := e.state.Exec(`UPDATE networks SET idle_start_ms = ?`, time.Now().Add(-3*time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.limits.renew.Burst = 1 << 20 // the test renews one device many times
+	const n = 200
+	start := time.Now()
+	for i := range n {
+		// Each login is more than limit/8 (1 hour) after the last confirmation: each one is a Raft command.
+		back := time.Now().Add(-2 * time.Hour).UnixMilli()
+		if _, err := e.state.Exec(`UPDATE devices SET confirmed_ms = ?1, created_ms = min(created_ms, ?1) WHERE id = ?2`,
+			back, laptop.id); err != nil {
+			t.Fatal(err)
+		}
+		if c := e.srv.confirmLogin(ctx, user, laptop.id, 0, true); c.GetResult() != "confirmed" {
+			t.Fatalf("confirmation %d: %v", i, c)
+		}
+	}
+	confirm := time.Since(start) / n
+	start = time.Now()
+	for i := range n {
+		r, err := laptop.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+		if err != nil || len(r.Msg.GetCerts().GetOperationalCert()) == 0 {
+			t.Fatalf("renewal %d: %v", i, err)
+		}
+		if end := parseCert(t, r.Msg.GetCerts().GetOperationalCert()).NotAfter(); end.After(time.Now().Add(8 * time.Hour)) {
+			t.Fatalf("renewal %d: not capped, the end %v", i, end)
+		}
+	}
+	renew := time.Since(start) / n
+	t.Logf("one node: a confirmation %v, a capped renewal %v; the peak of 2000 logins in one hour: %v of %v; "+
+		"2000 users × 14 renewals a day: %v", confirm.Round(time.Microsecond), renew.Round(time.Microsecond),
+		(2000 * confirm).Round(time.Second), time.Hour, (28000 * renew).Round(time.Second))
+	if confirm > time.Second || renew > time.Second {
+		t.Errorf("too slow: a confirmation %v, a renewal %v", confirm, renew)
+	}
+}
