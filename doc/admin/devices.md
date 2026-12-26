@@ -506,7 +506,8 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   nodes have no quorum ([Runbooks](runbooks.md#the-loss-of-the-quorum)). The default (180 days) is the resilient choice.
 - **The bound:** a stolen user device keeps its access for at most the rest of its network access. On an unlocked
   device with a valid session at the IdP (younger than 1/2 of the limit), the thief can log in through the IdP; the
-  network access then ends at the `auth_time` of that session plus the limit. With `-device` and `-web`, the thief
+  network access then ends at the `auth_time` of that session plus the limit. That login gives no step-up, so a join
+  token for a new device and each other change need the credentials at the IdP. With `-device` and `-web`, the thief
   needs the owner to type the credentials at the IdP (a phishing link). A modified client keeps its certificate until
   the end of its network access, also with `connection.end_session`.
 - **The load:** each user logs in once for each network access, mostly at the start of the work day. Each network

@@ -785,7 +785,7 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 		if sess.GetSessionId() != ch.GetSessionId() || sess.GetUserId() != userID {
 			return nil, fail(idp.name, "the account of the IdP is not the user of the session")
 		}
-		if at, _ := claims["auth_time"].(float64); time.Unix(int64(at), 0).Before(time.UnixMilli(ch.GetBegunMs()).Add(-oidcAuthTimeSkew)) {
+		if !authInFlow(ch, claims) {
 			return nil, fail(idp.name, "the IdP did not ask for the credentials again (auth_time)")
 		}
 		next := proto.Clone(sess).(*signv1.Session)
@@ -804,9 +804,15 @@ func (a *authService) CompleteOidcLogin(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
-	signed, err := a.issue(&signv1.Session{Version: 1, SessionId: sid, UserId: userID, DeviceId: d.id, OsUser: d.osUser,
+	session := &signv1.Session{Version: 1, SessionId: sid, UserId: userID, DeviceId: d.id, OsUser: d.osUser,
 		IssuerNodeId: a.s.cfg.NodeID, IssuedMs: now.UnixMilli(), ExpiresMs: now.Add(SessionLifetime).UnixMilli(),
-		Auth: factor, StepUpUntilMs: now.Add(StepUpLifetime).UnixMilli(), StepUpAuth: factor})
+		Auth: factor}
+	// S-545: the login is a step-up only when the IdP asked for the credentials in this flow (as the step-up above);
+	// a live IdP session in the browser is no step-up.
+	if authInFlow(ch, claims) {
+		session.StepUpUntilMs, session.StepUpAuth = now.Add(StepUpLifetime).UnixMilli(), factor
+	}
+	signed, err := a.issue(session)
 	if err != nil {
 		return nil, err
 	}
@@ -832,6 +838,13 @@ func (s *Server) idpAuthTimeAudit(ctx context.Context, idp *idpRow) {
 	s.idpAuthSeen.Store(idp.id, now)
 	s.log.Warn("the IdP did not ask for the login again (auth_time): no network access", "idp", idp.name)
 	s.audit(ctx, "idp:"+idp.name, auditIdpAuthTime, idp.id, map[string]any{"idp": idp.name})
+}
+
+// authInFlow reports whether the IdP asked for the credentials in this flow: auth_time is at or after the begin of
+// the flow (with the skew of the clocks). No auth_time is not in the flow.
+func authInFlow(ch *signv1.OidcChallenge, claims map[string]any) bool {
+	at := authTimeMs(claims)
+	return at > 0 && at >= ch.GetBegunMs()-oidcAuthTimeSkew.Milliseconds()
 }
 
 // authTimeMs is the claim auth_time of an ID token in milliseconds (0: none).
