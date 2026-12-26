@@ -52,6 +52,28 @@ magrathea admin service remove gitlab                       # low
 
 ## How a service runs
 
+The diagram shows the parts of a service on its host, the two types of backend, and where each check of a connection
+is. The backend on a unix socket gets the identity of the caller (refer to
+[The identity of the caller](#the-identity-of-the-caller)).
+
+```mermaid
+flowchart LR
+    C["Client device<br/>Nebula certificate of the client"]
+    subgraph H["Host (Linux device)"]
+        subgraph U["Unit magrathea-services"]
+            P["Proxy of the service<br/>Nebula in user space, certificate of the service<br/>check 1: the certificate of the client<br/>check 2: the policy (Nebula firewall)"]
+            S["Supervisor<br/>check 3: the path of the socket again<br/>check 4: the owner of the socket"]
+        end
+        T["Backend on a TCP port<br/>127.0.0.1:8080"]
+        X["Backend on a unix socket<br/>/run/wiki/magrathea.sock<br/>check 5: the peer is magrathea-services"]
+    end
+    C ==>|"Nebula tunnel (encrypted)"| P
+    P -->|"TCP, no identity"| T
+    P -.->|"asks for a connection"| S
+    S -->|"connects, gives the connection to the proxy"| X
+    P -->|"header with the identity, then the data"| X
+```
+
 - Each service has one identity for each device that runs it (its host): the name `<service>.<host>`, an address of
   the overlay, and the groups of the service and `mg:device-service`. The selector `any` of the policy does not
   select an identity: a rule must name a group of the service, or `device:<service>.<host>`.
@@ -103,6 +125,27 @@ offer sets:
 - the longest time until the end of a service (or no end);
 - the names directly in the zone that a service can get (names or patterns, for example `wiki` or `web*`);
 - if each new service waits for an approver (`admin`) or not (`none`).
+
+The diagram shows how a service that the device publishes gets into the overlay, and where each check is:
+
+```mermaid
+sequenceDiagram
+    participant R as Root on the device
+    participant A as Agent of the device
+    participant M as Server nodes
+    participant V as Approver
+    R->>A: services publish
+    Note over A: Check the right to use the agent<br/>(polkit, or the pre-approval)
+    A->>M: The request, signed with the device key
+    Note over M: Check the signature, the time and the limits<br/>Check the request against the offer of the profile
+    alt the offer requires an approver, or a name is outside the offer
+        Note over M: The service waits
+        V->>M: service approve (each name is checked again)
+    end
+    Note over M: The service is active
+    A->>M: The Nebula key of the service, signed with the device key
+    M-->>A: The certificate of the service
+```
 
 Root on the device publishes, changes and removes the services of the device:
 

@@ -257,15 +257,40 @@ magrathea admin edge detach https://join.example.org/n/prod
 
 ## OIDC through the edge
 
+A login or an enrollment with the flow `web` goes through the edge: the browser can be on any device. The edge only
+holds the redirect until a credential node takes it. The diagram shows the steps and where each check is:
+
+```mermaid
+sequenceDiagram
+    participant D as Device (magrathea login -web)
+    participant N as Credential node
+    participant B as Browser
+    participant I as IdP
+    participant E as Edge
+    D->>N: Begin the login
+    Note over N: Record the hash of the state (at most 1000 open logins, 10 minutes)
+    N-->>D: Link to the IdP, signed challenge
+    D->>B: The user opens the link
+    B->>I: Log in
+    I-->>B: Redirect to the edge: code and state
+    B->>E: Callback (the edge holds it, at most 30 seconds)
+    N->>E: Poll (signed with the node key)
+    E-->>N: The callback
+    Note over N: Check: a begun login has this state<br/>Seal the code to the credential key, keep it in the state (10 minutes)
+    N-->>B: Page "the login continues on your device" (through the edge)
+    D->>N: Complete the login with the challenge (each 2 seconds)
+    N->>I: Exchange the code (PKCE)
+    Note over N: Check the ID token: signature, nonce, audience, key claim<br/>Check: the state is used only one time
+    N-->>D: Session or certificate
+```
+
 - **The flow `web`**: a login or an enrollment with a link for a browser on any device (`magrathea login -idp corp
   -web`, `magrathea join -web`).
   - It needs the client `web` of the IdP (`magrathea admin idp put … -web-client <ID>`), with the redirect URI
     `https://<host>[<prefix>]/n/<network>/oidc/callback` (the first attachment of the network). Keep
     `paths.oidc_callback` at its default.
-  - The edge relays the redirect to a credential node. The node keeps the code (sealed, 10 minutes) in the state, and
-    the command on the device completes the login.
-  - The node that begins a web login records the hash of its state first. A callback without a begun login writes
-    nothing (HTTP 400). At most 1000 web logins are open at one time.
+  - A callback without a begun login writes nothing (HTTP 400). At most 1000 web logins are open at one time; a
+    begun login and its code stay 10 minutes.
 - **Back-channel logout**: register `https://<host>[<prefix>]/n/<network>/oidc/backchannel-logout` at the IdP.
   - The node checks the logout token: the signature of the IdP of its issuer, the audience, the event, the time, and
     the `jti` (one time only).

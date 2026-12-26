@@ -23,6 +23,27 @@ users reach it. The pods of the cluster do not join the overlay.
   the same configuration, and never an older version (refer to [Server nodes](server-nodes.md)). A proxy has at most
   1024 open connections (all ports together). A connection without data in both directions for 30 minutes ends.
 
+The diagram shows how a Service gets into the overlay, and where each check is:
+
+```mermaid
+sequenceDiagram
+    participant A as Admin
+    participant M as Server nodes (with the signers)
+    participant O as Operator
+    participant P as Proxy pod
+    A->>M: Cluster object: public signing keys, scope, profile
+    Note over M: The voters sign the cluster object
+    O->>M: Log in with the ServiceAccount token (TLS: the pins of the chart)
+    Note over M: Check the token against the keys of the cluster object<br/>The signer checks it again
+    O->>M: Publish a Service: names, ports, groups
+    Note over M: Not in the scope of the namespace: refuse (a name: the Service without it)<br/>The mode approval, or a name directly in the zone outside the scope: wait for an admin<br/>The voters sign the publication
+    O->>P: Make the proxy with its own ServiceAccount
+    P->>M: Enroll: the token and new keys (TLS: the pins of the chart)
+    Note over M: The signer checks the token against the cluster object<br/>and the publications that the voters signed
+    M-->>P: Certificate, configuration, manifest chain<br/>(with the identity of the caller: the statement of the signing key)
+    Note over P: Verify the manifest chain from the network fingerprint<br/>Apply a configuration only when a second server node gives the same
+```
+
 The operator and the proxies authenticate with ServiceAccount tokens of the cluster. They have no long-lived secret of
 Magrathea.
 
@@ -540,6 +561,33 @@ The proxy writes the signed header of [the format page](service-identity.md#the-
 `0xE0` with `"v":2` and the signature `0xE1`. A backend must verify it. Each pod and each node of the cluster can
 connect to the backend and write a header.
 
+The diagram shows one connection through the sidecar (the default), and where each check is:
+
+```mermaid
+sequenceDiagram
+    participant C as Client device
+    participant P as Proxy pod
+    participant S as Sidecar (pod of the backend)
+    participant B as Backend (pod of the backend)
+    Note over S: At the load of the chain file (each 10 s):<br/>verify the chain from the pinned fingerprint
+    C->>P: Nebula tunnel and TCP connection
+    Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)
+    P->>S: TCP connection through the Kubernetes Service
+    Note over P: Compare the certificate with the table of the callers
+    P->>S: Signed header (0xE0 v 2, 0xE1)<br/>without the table or a valid statement: only the addresses
+    Note over S: Statement: signed by a server node of the newest manifest<br/>Signature: made with the key of the statement<br/>Network, service, time and source address agree
+    alt a check fails (also a header with only the addresses)
+        S--xP: Close the connection (reason code in the log)
+    else all checks pass
+        S->>B: Connect to the unix socket
+        Note over S: Check: the listener has the uid of the backend
+        Note over B: Check: the peer has the uid of the sidecar
+        S->>B: Header (0xE0 v 1)
+        Note over B: Decide by user or by group
+        C->>B: Data, through the proxy and the sidecar
+    end
+```
+
 | The backend | Use |
 |-------------|-----|
 | Each backend that can read the header on a unix socket (Go, C, Python, Rust) | the sidecar `magrathea-serviceid` in the pod of the backend (the default) |
@@ -582,11 +630,10 @@ the proxies, `/bin/magrathea-serviceid`). The image is only for `linux/amd64`, a
 `nodeSelector: { kubernetes.io/arch: amd64 }` in the pod template). It runs in the pod of the backend:
 
 - It listens on the TCP port that the Service sends to (the `targetPort`).
-- For each connection, it reads the signed header and verifies it. A header that is not valid closes the connection:
-  the backend does not get it.
-- After all checks pass, it connects to the backend on a unix socket. It checks that the uid of the listener (the
-  peer credentials) is `-backend-uid`, and writes the header of the version 1 (`"v":1`) with the identity. Then it
-  copies the data in both directions.
+- For each connection, it verifies the signed header. A header that is not valid closes the connection: the backend
+  does not get it. After all checks pass, it connects to the unix socket of the backend, checks that the uid of the
+  listener (the peer credentials) is `-backend-uid`, writes the header of the version 1 (`"v":1`) with the identity,
+  and copies the data in both directions.
 - The backend reads the header as on a host (refer to
   [The check of the sender](service-identity.md#the-check-of-the-sender)). It admits only the uid of the sidecar.
 - The sidecar does not start when its own uid is the uid of the backend: the backend could not tell the sidecar from

@@ -3,6 +3,26 @@
 Each change of the network is a **change set**: a list of operations that the device of the author signs. An applied
 change set becomes a **revision**; the revisions form a hash chain.
 
+The diagram shows the states of a change set. The sections below give the rules of each step.
+
+```mermaid
+stateDiagram-v2
+    state "the review in the frontend" as review
+    state "applied: a new revision" as applied
+    state "approved: waits for the voters" as approved
+    [*] --> review: the author makes a change
+    review --> [*]: not confirmed, or refused by the nodes (nothing changes)
+    review --> applied: signed, and the approval of the author is sufficient
+    review --> proposed: signed, but more approvals are necessary
+    review --> approved: signed and sufficient, with a change of the cluster manifest
+    proposed --> applied: the approvals are sufficient, or break-glass
+    proposed --> approved: sufficient, with a change of the cluster manifest
+    approved --> applied: the voters sign the manifest
+    proposed --> rejected: another user rejects, or the author withdraws
+    proposed --> expired: the expiry (also a proposal in conflict that nobody rebased)
+    applied --> [*]
+```
+
 A change set and an approval need an active device of the author: the state machine accepts only the signature of
 such a device. A login on a device of another user, of a profile or of a server node can only read. On such a device,
 the node refuses the review at once ("this device belongs to …"). Make the change on your own device (for example

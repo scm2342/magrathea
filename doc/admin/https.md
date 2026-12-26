@@ -18,7 +18,23 @@ site that is only in the overlay. Two ways operate:
 ## The private CA
 
 The key of a CA in a Kubernetes cluster is in a Secret, and many tools and persons can read Secrets. Thus the root
-is not in a cluster.
+is not in a cluster. The diagram shows the CAs, who signs what, and where the limits are checked:
+
+```mermaid
+flowchart TB
+    R["Root CA<br/>offline, on your computer<br/>limits: the zone, the overlay ranges"]
+    A["Announcement with the root certificate<br/>check: the server nodes and the agent check the limits"]
+    I["Intermediate CA of the cluster<br/>a Secret in the namespace of the Gateway<br/>limits: the names of the cluster, no IP addresses"]
+    C["Issuer of the type CA<br/>(cert-manager, in the same namespace)"]
+    G["Gateway<br/>the certificate of *.apps.prod.home.internal"]
+    U["Browser on a device<br/>trusts the root<br/>check: the chain and the limits"]
+    R -->|"signs"| I
+    I -->|"its key and its certificate"| C
+    C -->|"issues"| G
+    R -->|"the root certificate"| A
+    A -->|"the user installs it"| U
+    U ==>|"HTTPS through the overlay"| G
+```
 
 1. **The root.** Make it on your own computer, with the limits of the zone and of the overlay ranges. The command is
    in [A CA certificate for the web sites](consent.md#a-ca-certificate-for-the-web-sites). Keep the key of the root

@@ -8,6 +8,25 @@ local networks and the DNS servers of the local network, and the addresses in th
 level `debug` (the client setting `log.level`), the lines of Nebula also have the addresses and the ports of dropped
 packets.
 
+The diagram shows a session and one query, and the place of each check:
+
+```mermaid
+sequenceDiagram
+    participant U as User of the device
+    participant A as Agent
+    participant N as Server nodes
+    participant D as Debugger
+    U->>A: magrathea debug on (time, scopes)
+    A->>N: The session, signed with the device key
+    Note over N: Check the signature, record the session
+    D->>N: A query for one scope
+    Note over N: Check: the role debugger, an open session,<br/>the scope, the consent for MCP
+    N-->>A: The query, in the long-poll
+    Note over A: Check: a session of its user or the debug grant,<br/>the scope, the consent for MCP
+    A->>N: The answer, signed with the device key
+    D->>N: Read the answer (data of the device: not trusted)
+```
+
 - The device side is in the CLI, the TUI ("This device", key `D`), the web GUI ("This device") and the Android app
   (the tab "Settings", "Debug mode"; refer to [Android](../user/android.md)).
 - The debugger side is in the CLI, the web GUI (the page "Debug") and MCP.

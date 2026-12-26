@@ -83,7 +83,25 @@ has its own CA, its own lighthouse and a copy of the state (Raft). The devices u
 reachable, they use the next one.
 
 **Configuration agreement.** With two or more server nodes, a device applies a new configuration only when a second
-node gives the same configuration. Thus one compromised node can not change the firewall of its devices.
+node gives the same configuration. Thus one compromised node can not change the firewall of its devices. The diagram
+shows the steps on the device:
+
+```mermaid
+sequenceDiagram
+    participant A as Server node A
+    participant D as Device (agent)
+    participant B as Other server node
+    A->>D: New configuration
+    Note over D: Check: not older than the applied configuration<br/>Check: a valid configuration for a device
+    D->>B: Ask for the configuration of this device
+    B-->>D: Configuration
+    Note over D: Compare the two (without the version, the CA bundle and the blocklist)
+    alt equal
+        Note over D: Apply it, with the blocklists of both nodes
+    else different, or no other node answers
+        Note over D: Keep the current configuration (the tunnels continue)<br/>Ask the other nodes again after 30 seconds
+    end
+```
 
 - A new device applies the first configuration from the node that it joins, without a second node.
 - When only one node is reachable, the devices keep their configuration (the tunnels continue) until a second node
@@ -229,7 +247,23 @@ is no review.
 
 ## The rotation of the CA of a node
 
-The CA of a server node is valid for 2 years. The node rotates it:
+The CA of a server node is valid for 2 years. The node rotates it. The diagram shows the steps; the list below has
+the details:
+
+```mermaid
+sequenceDiagram
+    participant N as Server node
+    participant V as Voters, or the offline root
+    participant S as State of the network
+    participant D as Devices
+    Note over N: 6 months before the end of its newest CA
+    N->>S: Make a new CA, and propose the next manifest with it
+    V->>S: Sign the manifest: the voters automatically, or the offline root (admin node rotate-ca)
+    S-->>D: The manifest: the CA bundle has the old and the new CA of the node
+    Note over N: Overlap: the longest certificate lifetime in the network<br/>The node signs with the old CA
+    N->>D: After the overlap: certificates from the new CA
+    Note over N,S: 18 months later, the next rotation removes the old (expired) CA
+```
 
 1. 6 months before the end of its newest CA, the node makes a new CA on its host (`keys/ca-proposed.key`) and
    proposes the next manifest with it.
@@ -242,8 +276,9 @@ The CA of a server node is valid for 2 years. The node rotates it:
    ```
 
 3. The devices get both CAs of the node in their CA bundle (`node list`: "next CA until …"). The node signs with the
-   new CA only after the overlap: the longest certificate lifetime in the network (at least the 30 days of the node
-   certificates), from the acceptance of the manifest. Then each device in use has the new CA.
+   new CA only after the overlap: the longest certificate lifetime in the network (the profiles, the unmanaged
+   devices, the node certificates; at least the 90 days of the bootstrap certificates), from the acceptance of the
+   manifest. Then each device in use has the new CA.
 4. The next rotation, 18 months later, removes the old CA (expired by then) from the manifest. Until then, the
    expired CA can stay in the bundle; Nebula logs a warning for it.
 
@@ -322,11 +357,33 @@ Without this protection, the signer issues each certificate that its server proc
 controls `magrathea server` on one node can get a certificate for each device, address and group. With it, the signer
 issues only with an **entitlement**: the name, the addresses, the groups and the Nebula key of the device or node,
 signed by a majority of the voters. A compromised server process can then only ask for what the state already gives.
+The diagram shows who signs and where the signer checks:
 
-- The voters sign the entitlements some seconds after each change. A new device, or a device with new groups, waits
-  for them. A renewal uses the existing entitlement and needs no quorum. A signature is valid for
-  1.5 × `max_replica_staleness` (by default the outage budget; at most 30 days); the voters sign again when less than
-  1.25 × is left. Thus a node without quorum renews until its state is stale.
+```mermaid
+sequenceDiagram
+    participant A as Admin
+    participant V as Voters (each server node with a vote key)
+    participant S as Server process of a node
+    participant G as Signer of the node
+    participant D as Device
+    A->>V: Signed change (for example a new device or new groups)
+    Note over V: Some seconds later: each voter signs the entitlement<br/>(name, addresses, groups, Nebula key, longest lifetime)
+    D->>S: Request a certificate (enrollment or renewal)
+    S->>G: Request, entitlements, manifest chain
+    Note over G: Check: the manifest chain from the pinned network fingerprint<br/>Check: a majority of the voters of the newest manifest signed the same entitlement<br/>Check: the request is equal to the entitlement, and its lifetime is not longer
+    alt a check fails
+        G-->>S: Refuse: no certificate
+    else all checks pass
+        Note over G: The certificate gets the time of the clock of the signer<br/>and a line in the issue log
+        G-->>S: Certificate
+        S-->>D: Certificate
+    end
+```
+
+- A new device, or a device with new groups, waits for the signatures of the voters. A renewal uses the existing
+  entitlement and needs no quorum. A signature is valid for 1.5 × `max_replica_staleness` (by default the outage
+  budget; at most 30 days); the voters sign again when less than 1.25 × is left. Thus a node without quorum renews
+  until its state is stale.
 - The switch is in the cluster manifest, because the signer trusts only the manifest, not its server. A new network
   (`server init`) has it on. In a network from a release before 0.18, upgrade all server nodes, then turn it on
   (critical; with an offline root, with the root key):
@@ -599,19 +656,32 @@ root, the page shows the command with `-root-key`.
 
 Sometimes two devices can not make a direct tunnel, for example because each device is behind its own NAT (a phone
 behind a carrier NAT and a host behind a home router). Then a server node can be a Nebula relay: it forwards the
-traffic of the tunnel between the two devices. One relay serves many pairs of devices. For a network behind a device
-(for example a printer in a home network), refer to [Routing](routing.md). The relay forwards only
-encrypted packets, but it carries the traffic and sees which devices talk to each other. Thus no node is a relay by
-default. Select the nodes:
+traffic of the tunnel between the two devices. The diagram shows the two paths:
+
+```mermaid
+flowchart LR
+    A["Device A<br/>behind a NAT"]
+    B["Device B<br/>behind a NAT"]
+    L["Lighthouse<br/>(each server node)"]
+    R["Relay<br/>a server node with relay on"]
+    A -.->|"1. where is B?"| L
+    A <-->|"2. direct tunnel, when possible"| B
+    A <-->|"3. else: the tunnel through the relay<br/>(encrypted from A to B)"| R
+    R <--> B
+```
+
+One relay serves many pairs of devices. For a network behind a device (for example a printer in a home network),
+refer to [Routing](routing.md). The relay forwards only encrypted packets, but it carries the traffic and sees which
+devices talk to each other. Thus no node is a relay by default. Select the nodes:
 
 ```sh
 magrathea admin node relay n1 on     # risk high; off: medium (devices behind NAT can lose their connection)
 magrathea admin node list            # "relay" after the groups
 ```
 
-The devices use the relays only when a direct tunnel is not possible, and accept only server nodes of the network
-as relays. The client setting `relay.use off` (rule `advanced`) stops the relays for
-one device: it does not use them, and the other devices do not reach it through them
+The devices use the relays only when a direct tunnel is not possible. A device accepts only server nodes of the
+network as relays: the agent refuses a configuration with another relay. The client setting `relay.use off` (rule
+`advanced`) stops the relays for one device: it does not use them, and the other devices do not reach it through them
 ([Client settings](client-settings.md)). The VM test `relay` tests two clients behind NAT routers that block a direct
 tunnel.
 

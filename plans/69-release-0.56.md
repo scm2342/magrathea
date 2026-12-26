@@ -242,7 +242,7 @@ of the overlay address, not the end of the long-poll. The test has no Nebula, so
 | a | F: the rotation after the push of v0.55.0 (`VERSION` 0.56.0, the Helm charts, the upgrade test from v0.55.0; the schemas are done: 75873dfb). |
 | b | A: the docs (§3.7), then the code, the units, the module, the BSD files, the tests (§3.8). |
 | c | E (§6), then C (§5) and B (§4). |
-| d | D: the rule and the two checks, then group 1, group 2, group 3 (one commit for each page or two). |
+| d | D: the rule and the two checks, then group 1, group 2, group 3 (one commit for each page or two). Done: 23 diagrams on 15 pages; the check `doc-diagrams` and `TestMermaidRules`; not tested: the drawn diagrams on the hosts (plan 14). |
 | e | The security round; the full check, `check-bsd`, `check-windows`, `check-darwin`; the release. |
 
 ## 9. The design review (2026-12-26)

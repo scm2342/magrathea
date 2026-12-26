@@ -20,12 +20,23 @@ On Windows, run `magrathea join` in a PowerShell with "Run as administrator" (af
 [Windows](../installation.md#windows)). The Windows user who joined can then use the device without elevation.
 
 Give the `MGJ1:` text, the join link, the name of the join file, or the domain of your organization (`example.org`,
-or `example.org/prod` for one network). The command selects the way to join:
+or `example.org/prod` for one network). The command selects the way to join, as the diagram shows:
 
-- an invitation with a token: the join with the token;
-- an invitation without a token, or a domain: the login at the identity provider (IdP) of your organization, or an
-  access request. When the network offers both, it asks (the login first);
-- a domain with more than one network: it asks for the network.
+```mermaid
+flowchart TD
+    IN["Your input"] --> K{"Which input?"}
+    K -->|"MGJ1 text, join link or join file with a token"| TK["Join with the token"]
+    K -->|"the same without a token"| O["Login at the IdP of your organization"]
+    K -->|"a domain, or an invitation link of the edge"| D["Ask the domain<br/>more than one network: select one"]
+    D -->|"the network offers a login"| O
+    D -->|"the network offers access requests"| R["Access request<br/>your admin decides"]
+    TK --> C["Confirmation: compare the fingerprint, then type y"]
+    O --> C
+    R --> C
+```
+
+When the network offers both a login and access requests, the command asks (the login first). An invitation without
+a token and without an identity provider (IdP) gives an error: ask your admin.
 
 Then it asks for the name of the device (default: the host name). For an access request, it also asks for your name
 and e-mail address for the admin (not verified; both can be empty).
