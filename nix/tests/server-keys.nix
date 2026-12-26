@@ -185,6 +185,16 @@ in
             if n2_ip is not None:
                 laptop.wait_until_succeeds(f"curl -skf -o /dev/null https://{n2_ip.group(1)}:4242/healthz", timeout=180)
 
+        with subtest("a reboot of n1: the credentials sealed with the TPM open again (SR-2026-12-26b, E-04)"):
+            n1.shutdown()
+            n1.start()
+            n1.wait_for_unit("magrathea-server.service")
+            n1.wait_for_unit("magrathea-server-nebula.service")
+            n1.wait_for_open_port(4242)
+            no_plain_key(n1)
+            assert n1.succeed(f"cat {D}/key-protection").strip() == "tpm"
+            laptop.wait_until_succeeds(f"curl -skf -o /dev/null https://{ips['n1']}:4242/healthz", timeout=120)
+
         with subtest("without the credentials the server does not start; -make-wrapping-keys refuses a new key"):
             n2.succeed("systemctl stop magrathea-server.path magrathea-server")
             cmd = ("runuser -u magrathea -- magrathea server run -dir /var/lib/magrathea-server "
