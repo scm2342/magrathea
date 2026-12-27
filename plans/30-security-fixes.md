@@ -4007,3 +4007,144 @@ protection, and no command to renew the keys of a node (E-06, IDEA-0068).
   excluded subtree was accepted. Fix: the reader refuses such a name. Test: `TestParseDNSConstraintStrict`.
   Done: `dnsConstraint` (one optional dot at the start, labels that are not empty, printable ASCII without a space).
   Test: `TestParseDNSConstraintStrict`; `FuzzParse` for 60 s.
+
+## The external assessment of 2026-12-27 (EA-2026-12-27; questions 616 to 618)
+
+An external static assessment of the commit `4b063d6e` (the tag v0.56.0 and one fix of the release tool), made with
+another model (eight area reviewers and a refutation pass; the report and its JSON are untracked files of the owner,
+`security-assessment-magrathea-2026-12-27-4b063d6.*`). It gives 29 findings (SEC-1 to SEC-29: 3 high, 7 medium, 19
+low) and the verdict "go with conditions". The agent checked SEC-1 to SEC-10 against the code itself; a Fable agent
+checked SEC-11 to SEC-29, and the agent checked two of its statements again (S-332 in `internal/fsm/k8sproxy.go`,
+Landlock in `internal/devservice/runner/run_linux.go`). The ratings below are those of the classification of the
+skill `security-round` (§3), not those of the assessment. Result: 18 findings with an ID (1 high, 5 medium, 12 low),
+11 rejected or merged. The release of each finding is open (questions 616 to 618); the plan of release 0.57 is plan
+70. No fix is made before the decision of the owner (2026-12-27).
+
+Rejected (the reason; the owner can disagree):
+- SEC-8 (the edge keeps the waiting requests without a limit): wrong. `e.place` (`internal/edge/edge.go:421`) refuses
+  a request above `limits.waiting` with HTTP 503.
+- SEC-16 (the code of the backup key: 40 bits, SHA-256 without a key): only the holder of the key can attest
+  (`internal/fsm/backupkey.go:75`), so a forger must be the holder; plan 39 says that the check proves a lost key, not
+  a compromised node. An HMAC key would be in the same state. The 8 characters are a decision (plan 47).
+- SEC-18 (Windows: the joined user forgets and grants without a password): a decision (plan 52); the joined user is an
+  administrator.
+- SEC-19 (the services unit reads a plain `nebula.key`): only in the fallback without credentials, and each proxy
+  closes its file access with Landlock before Nebula starts; only the supervisor can read the key.
+- SEC-23, the part "the features are what the device says": a decision (plan 23, ADR-0014: a device that lies breaks
+  only itself). The comments are in S-605.
+- SEC-24 (`android-sdk` of the signed release from the working tree): the signing step itself runs from the working
+  tree with the keys, so the working tree is trusted already.
+- SEC-26 (`.envrc` exports the paths of the release keys): accepted (S-483); each devshell process can read `.env`.
+- SEC-27 (the netlink fork in a grouped Renovate update): `go.sum` pins a tag as well as a pseudo-version; each update
+  gets a review.
+- SEC-28 (the SBOM): the Nebula part is there (`go:replace`, M-05); a component for the SQLite
+  of `modernc.org/sqlite` needs a version that the build can not derive.
+- SEC-29 (no `Valid-Until` in the apt and dnf data): accepted (S-271, question 446).
+- SEC-10 (the passkey origin is any port of `localhost`): accepted (plan 13, "Passkeys with the RP ID `localhost`");
+  the comment that claims more is in S-605.
+
+- [ ] S-589 (high, P-A, A1; SEC-1; confirmed from the code): the API listener of a server node (TCP 4242, open on the
+  internet by default) has no limit on the read of a request body and no limit of all connections. `http.Server` has
+  only `ReadHeaderTimeout` and `IdleTimeout` (`internal/servernode/servernode.go:976`); `authenticate` reads up to
+  1 MiB with `io.ReadAll` before the signature check (`internal/server/server.go:365`); the limit of 256 connections
+  is for each exact address (`sourceOf`, `internal/cluster/limits.go:40`), not for an IPv6 /64 as
+  `ratelimit.SourceKey`; HTTP/2 permits 250 streams on each connection. Thus one client without credentials holds
+  many slow requests, each with a goroutine and up to 1 MiB, until the memory or the file descriptors of the node are
+  used; the same on two of three voters stops the quorum while it continues. The comment of `limits.go` says that
+  open connections can not do this. Fix: a deadline for the read of the body; a budget of all body bytes before the
+  authentication (a request waits a short time for its part, else HTTP 503); a limit of all connections that the
+  peers of the cluster do not share with the clients (or that is high enough for them); the source key of an IPv6
+  address is its /64; fewer HTTP/2 streams on each connection; the comment says what the limits do. Tests: a slow
+  body ends at the deadline (fails first); the budget refuses above its limit; 257 connections from two addresses of
+  one /64 fail; the long-poll of the agent still works (its answer, not its request, is long).
+- [ ] S-590 (medium, P-ACC, A1; SEC-9; confirmed from the code): the log line of a refused signed request contains
+  `r.URL.Path` without a limit (`internal/server/server.go:372`), and `MaxHeaderBytes` is the default of Go (1 MiB). A
+  client without credentials writes about 1 MiB into the journal of the node with each request, without a rate
+  limit; journald then removes the older entries, also the records of the agent and of the local hooks. Fix: the log
+  line has the procedure name, or the path cut to 256 bytes; a small `MaxHeaderBytes`; a rate limit of the log
+  lines of refused requests for each source and a counter of the refused requests. Tests: a path of 64 KiB gives a
+  log line of at most 256 bytes of path (fails first); the rate limit of the log line.
+- [ ] S-591 (medium, P-A; SEC-6; confirmed from the code, the trigger is the environment): `staleness()` is
+  `max(now - freshAt, 0)` with the wall clock (`internal/server/agent.go:262`; `freshAt` is a Unix time,
+  `internal/servernode/servernode.go:1584`). When the clock of a stale node goes back, the node is "fresh" and renews
+  certificates from a state without the later revocations until the clock is at `freshAt` again. Fix: `now <
+  freshAt` counts as stale (above each limit), with a warning in the log. Test: a clock before `freshAt` refuses the
+  renewal (fails first).
+- [ ] S-592 (medium, P-RES; SEC-3; confirmed from the code): nothing removes rows from `issued_certs` (only inserts,
+  `internal/fsm/issued.go:76`): approximately three rows for each device and day, in each voter, with its groups in
+  `issued_cert_groups`. The state, the two checkpoints, the snapshots and the backups grow without a limit. A full
+  disk stops the state machine (`SQLITE_FULL` in `halts`, `internal/fsm/fsm.go:294`), on all voters in the same time
+  window. The stop itself is correct: a voter must not skip an entry. No metric shows the free disk space or the size
+  of the state, and the runbooks have no "the disk is full". Fix: the state machine removes the rows of certificates
+  whose end is longer ago than a margin (the time of the entry, not of the node), and keeps the newest row of each
+  device and each node (the idle limit and the observation check read them); with the feature gate
+  `check/fixes-0.57`; a metric of the free space of the state folder and of the size of the state; an alert rule; a
+  runbook "The disk of a server node is full". Tests: the removal is the same on each node (fails first); the newest
+  row of a device stays; the blocklist of a revoked device that has a certificate that did not end stays the same; the
+  gate.
+- [ ] S-593 (medium, P-RES; SEC-2; plausible: the duration at a large state is not measured): the checkpoint
+  (ADR-0042) calculates the state hash of all tables and copies the full database with `VACUUM INTO` in the goroutine
+  of the state machine (`internal/raftnode/adapter.go:66`), each 1024 entries. No entry applies in that time; a
+  follower that forwards a write stops its wait after 10 s, although the entry can commit later. At the scale of a home
+  lab this is short; the limit of the scale is not in the docs, and no metric shows the duration. (The statement of the
+  assessment that each Raft snapshot makes a second full copy of the database is partly wrong: a snapshot is the last
+  checkpoint and the entries after it.) Fix: refer to question 618. Tests: a benchmark of the checkpoint at a stated
+  size; the metric of the duration.
+- [ ] S-594 (medium, P-DOC; SEC-5; confirmed from the code): a restore from a backup (`server recover
+  -from-backup`) gives the state of the backup; the revocations, the removals of users, the suspensions and the ends
+  of unmanaged devices after the time of the backup are not in it. `doc/admin/server-nodes.md` lists what a restore
+  loses (the keys, the credentials, the secrets of the IdPs), but not this. Fix: the docs and the runbook say it, and
+  tell the admin to do these actions again (the audit export of a sink has them); the restore shows the time of the
+  backup with this warning. Tests: none for the text; the output of `recover` has the warning.
+- [ ] S-595 (low, P-I; SEC-4; confirmed from the code): `guard.kept` (`internal/signer/guard.go:112`) reads the kept
+  manifest of the signer and does not verify it, although its comment says that a manifest that does not verify from
+  the pin is an error. The signer keeps only the newest signed manifest, not the chain. Only root or the signer user
+  can write the file, and both can use the CA key, so this is defense in depth (a corrupt copy, a restore of the wrong
+  folder). Fix: the signer keeps the chain and verifies it from the pin at each read; a kept file of the old format
+  gives only a lower limit of the version, until the next verified chain. Tests: a kept manifest with a good format
+  and a wrong signature is refused (fails first); the old format.
+- [ ] S-596 (low, P-DOC; SEC-7): the docs explain the signer and its guard, but not the time that the network has when
+  the signer of a node stops (the certificate of the node, approximately 30 days with renewal after a quarter; the
+  operational certificates of the devices, the outage budget; then only the bootstrap certificate). The design (no
+  local key, ADR-0057) stays. Fix: the deadlines in `doc/admin/server-nodes.md`; a runbook "The signer of a node does
+  not run"; a metric of the time to the end of the certificate of the node. Tests: the metric.
+- [ ] S-597 (low, P-C; SEC-11): `/readyz` on the API port (without authentication) gives the text of the error, also
+  the version of the binary (`internal/telemetry/telemetry.go:61`, `internal/server/server.go:298`). Fix: a fixed
+  text on the API port; the cause in the log. Test: the answer of a node that is not ready has no error text (fails
+  first).
+- [ ] S-598 (low, P-I; SEC-13): MCP (`internal/mcp/mcp.go:832,885`) and the TUI (`internal/tui/views.go`) show the
+  display names of users and the descriptions of groups without `textsafe.Clean`; the CLI cleans them. The statement
+  of plan 30 that the outputs of the CLI, the TUI and MCP are clean is thus wrong. Fix: `textsafe.Clean` in both; the
+  test of the MCP texts. Tests: a description with control characters (fails first).
+- [ ] S-599 (low, P-C, A5; SEC-14): the Nebula of a server node runs with `Group=magrathea` (for its control socket)
+  and can read the state database (folder 0750, file 0640). Fix: `InaccessiblePaths=` of the state files in the unit
+  of the Nebula of the node (`contrib/systemd/` and `nix/module.nix`), if Nebula needs none of them; else its own
+  group for the socket. Tests: `TestKeyUnitsSandbox` style test of the unit text; the VM tests of the server nodes.
+- [ ] S-600 (low, P-ACC; SEC-15): the agent socket does not log a refused call (`internal/agent/authz.go:149`). Fix: a
+  log line with the call, the user and the action, with a rate limit for each user. Test: a refused call gives one
+  log line, many give few.
+- [ ] S-601 (low, P-OPS; SEC-21): a failed checkpoint is only a log line (`internal/raftnode/adapter.go:70`); no
+  metric shows the newest checkpoint, so a node that can not send a snapshot looks healthy until a backup is missing.
+  Fix: a metric of the index and the time of the newest checkpoint and a counter of failures; an alert rule;
+  `doc/admin/monitoring.md`. Test: a failed checkpoint changes the metric.
+- [ ] S-602 (low, P-OPS; SEC-20): an older node that receives a snapshot of a newer schema refuses it with a log line
+  at Error, but no metric or clear text says "upgrade this node". Fix: the log line says it; a metric of refused
+  snapshots. Test: the text of the refusal.
+- [ ] S-603 (low, P-DOC; SEC-12): outside Kubernetes the peer port of the edge listens on all interfaces by default
+  (`internal/edge/peer.go:466`), and `doc/admin/edge.md` does not say to close it with a firewall or to set its
+  address. The shared key and the pinned TLS are the design (ADR-0064). Fix: the text. Tests: none (text).
+- [ ] S-604 (low, P-SUPPLY; SEC-25): the devshell makes the link `third_party/nebula` with `ln -sfn`
+  (`nix/devshells.nix:90`); when a real folder is there (a copy of `android/build-core.sh` outside Nix), the link goes
+  into that folder, and the local builds use the old copy. `third_party/README.md` says that the devshell makes the
+  link at each start. Fix: the devshell replaces a copy that `build-core.sh` made (with its mark), and warns about
+  another folder. Test: a shell test of the startup with a folder.
+- [ ] S-605 (low, P-DOC; SEC-10, SEC-17, SEC-23 and the inventory of the assessment): code comments claim more than
+  the code: `internal/server/webauthn.go:3` ("the origin is bound to the device": the local caller selects it);
+  `internal/signer/guard.go:416` ("one time": in memory, until a restart; the state machine refuses a used token,
+  S-332); `internal/server/features.go:30` and `proto/.../agent.proto` (a refusal for a device without a feature:
+  `GetEnrollmentStatus` does not check, and the device reports its features itself); `internal/server/server.go:249`
+  ("all calls except Enroll and GetNetworkManifests are signed": twelve procedures are open, each with its own
+  credential). Fix: the comments. Tests: none.
+- [ ] S-606 (low, P-A, A4; SEC-22; confirmed): no limit of the number of devices of a user. A user who can enroll
+  alone (for example through an IdP) can enroll devices until the IP pool is full. The pending devices end, the audit
+  log has each enrollment, and an admin can revoke. A limit is a new setting (in all frontends). Refer to question 617.

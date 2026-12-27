@@ -1,0 +1,143 @@
+# 70. Release 0.57: the fixes of the external assessment of 2026-12-27
+
+Status: draft (2026-12-27); questions 616 to 618 are open. Do not start the implementation before the decision of the
+owner.
+Related: plan 30 (the section EA-2026-12-27, S-589 to S-606), ADR-0042 (the checkpoints), ADR-0049 (the signer),
+ADR-0057 (no local key), ADR-0064 (the peers of the edge), plan 13 (passkeys), plan 23 (the feature gate), plan 39
+(the threat model), `release/README.md` (the rotation), ADR-0002, ADR-0003.
+
+## 1. The scope
+
+| Part | What | Findings |
+|------|------|----------|
+| A | The limits of the API listener before the authentication, and the log of refused requests | S-589 (high), S-590 |
+| B | The staleness after a clock that goes back | S-591 |
+| C | The size of the state: the removal of old rows of `issued_certs`, the disk metrics, the runbook | S-592 |
+| D | The duration of the checkpoint: a benchmark, a metric, the limit of the scale | S-593 (question 618) |
+| E | The signer keeps and verifies the manifest chain | S-595 |
+| F | The operations: the checkpoint metric, the snapshot refusal, the end of the node certificate | S-596, S-601, S-602 |
+| G | Small hardening: `/readyz`, clean texts in MCP and the TUI, the Nebula unit of a node, the agent socket log, the devshell link | S-597, S-598, S-599, S-600, S-604 |
+| H | The text: the restore, the signer deadlines, the peer port of the edge, the code comments | S-594, S-596, S-603, S-605 |
+| R | The rotation after v0.56.0: `VERSION`, the Helm charts, the flake input and the upgrade test from v0.56.0, the frozen schemas, `doc/installation.md`, plan 14, `CHANGELOG.md` | `release/README.md` step 4 |
+
+Not in the scope: S-606 (question 617; recommendation: an idea). If the owner selects the patch release 0.56.1
+(question 616), part A goes first on the branch `release-0.56` and then on `main`.
+
+## 2. The decisions
+
+| Question | Decision |
+|----------|----------|
+| 616 The releases | Open. Recommendation: 0.56.1 with S-589 and S-590; the rest in 0.57. |
+| 617 A device limit for each user | Open. Recommendation: an idea, not in 0.57. |
+| 618 The checkpoint | Open. Recommendation: measure first; the change of the goroutine only above 1 s. |
+
+The defaults that the agent decided (the owner can change each one):
+
+- **The body deadline** (S-589): 30 s for the read of the request (`ReadTimeout` of `http.Server`; HTTP/2 uses it for
+  each stream). The long-poll of the agent is not affected: its answer is long, not its request. A larger upload
+  (a backup restore through the API) gets its own deadline in its handler if it needs more.
+- **The budget before the authentication** (S-589): a weighted semaphore of 64 MiB for the bodies of all requests
+  before the signature check. A request waits at most 5 s for its part, then HTTP 503 (the agent tries the next
+  node). The open procedures (enrollment, Kubernetes) use the same budget.
+- **The connection limits** (S-589): 256 for each source as now, but the source of an IPv6 address is its /64
+  (`ratelimit.SourceKey`); 4096 for all sources. The peers of the cluster (Raft, the forward, by ALPN after TLS)
+  are not known at accept: the total limit is high enough for them, and a pinned peer does not count against the
+  limit of its source after the handshake. HTTP/2: 64 streams on each connection.
+- **The log of refused requests** (S-590): the procedure name, or the first 256 bytes of the path; `MaxHeaderBytes`
+  64 KiB on the API listener; one log line each 10 s for each source, and the counter
+  `magrathea_api_refused_total{reason}`.
+- **The staleness** (S-591): `now < freshAt` gives a staleness above each limit, and a Warn line once for each step.
+- **The removal of rows** (S-592): rows of `issued_certs` (and their groups) whose `not_after_ms` is more than 7
+  days before the time of the entry; the newest row of each device and of each node stays. The removal runs in the
+  entry of the issue-log batch, so each node does it at the same index. The feature gate `check/fixes-0.57`. The
+  audit table keeps its rule (the age and the statement of a voter majority); no size limit.
+- **The disk metrics** (S-592): `magrathea_state_bytes` (the database, the checkpoints, the snapshots, the Raft log)
+  and `magrathea_state_free_bytes` (the file system of the state folder); an example alert at 10 % free.
+- **The kept chain of the signer** (S-595): the file `manifest-chain.pb` (all signed manifests from the first);
+  `manifest.pb` of an older release stays only as a lower limit of the version until the first verified chain, then
+  the signer removes it.
+
+## 3. Part A: the API listener (S-589, S-590)
+
+1. The failing tests first (`internal/cluster`, `internal/server`, `internal/servernode`): a body that comes slowly
+   ends at the deadline; the budget refuses above its limit; 257 connections from two addresses of one /64 fail; a
+   path of 64 KiB gives a short log line.
+2. `internal/cluster/limits.go`: the /64 key, the total limit, the corrected comment.
+3. `internal/servernode/servernode.go`: `ReadTimeout`, `MaxHeaderBytes`, the HTTP/2 stream limit (`http.Server.HTTP2`
+   or `golang.org/x/net/http2.ConfigureServer`, whichever the Go version of the module supports).
+4. `internal/server/server.go`: the budget around `io.ReadAll` in `authenticate` and for the open procedures; the
+   short log line with its rate limit; the counter.
+5. The docs: `doc/admin/server-nodes.md` (the limits of the API port), `doc/admin/monitoring.md` (the counter).
+6. Tests: the unit tests above; the VM tests `cluster` and `getting-started` (the long-poll and the enrollment still
+   work).
+
+## 4. Part B: the staleness (S-591)
+
+`staleness()` in `internal/server/agent.go`. Test: a clock before `freshAt` refuses the renewal (fails first); a
+clock after it works as before. The docs (`server-nodes.md`, the staleness limit) get one sentence.
+
+## 5. Part C: the size of the state (S-592)
+
+1. The failing test in `internal/fsm`: after a batch at a time T, no row ends before T minus 7 days, except the newest
+   of each device and node; two state machines give the same state hash.
+2. The removal in the batch handler, behind `check/fixes-0.57`; the cascade removes `issued_cert_groups`.
+3. Check each reader of `issued_certs` (`lifecycle.go`, `ops.go`, `services.go`, `issued.go` the observation check,
+   the blocklist): each reads the newest row or rows that did not end. Write the result into this plan.
+4. The metrics in `internal/servernode`; the alert example and the runbook "The disk of a server node is full"
+   (`doc/admin/runbooks.md`: the stop of the state machine is correct; make space, restart; the order on several
+   voters).
+5. Tests: the unit tests; the upgrade test from v0.56.0 (the gate); the frozen schema has no change.
+
+## 6. Part D: the checkpoint (S-593, question 618)
+
+1. A benchmark in `internal/raftnode` with a generated state: 5000 devices, the rows of one year after part C, the
+   audit of one year. Write the result (size, duration of the hash, of the copy) into this section.
+2. The metric `magrathea_raft_checkpoint_seconds`.
+3. The docs: the limit of the scale in `doc/admin/server-nodes.md`.
+4. Only after the decision of question 618: the copy outside the goroutine.
+
+## 7. Part E: the kept chain of the signer (S-595)
+
+`internal/signer/guard.go`: `kept` verifies the chain from `fp` (as `newest` does for a chain of a request); the write
+keeps the full chain; the old file as a lower limit. Tests: a kept chain with a good format and a wrong signature is
+refused (fails first); the old file; a chain of a different network. The docs: none (the signer folder is internal);
+ADR-0049 gets a note.
+
+## 8. Part F: the operations (S-596, S-601, S-602)
+
+- S-601: `magrathea_raft_checkpoint_index`, `magrathea_raft_checkpoint_time_seconds`,
+  `magrathea_raft_checkpoint_failures_total`; the alert example; `monitoring.md`.
+- S-602: the text of the refused snapshot says "this node is older than the leader: upgrade it";
+  `magrathea_raft_snapshot_refused_total`.
+- S-596: `magrathea_node_cert_expiry_seconds`; the runbook "The signer of a node does not run" with the deadlines.
+
+## 9. Part G: small hardening
+
+- S-597: a fixed text on `/readyz` of the API port; the cause in the log (at most each minute).
+- S-598: `textsafe.Clean` in `internal/mcp` (users, groups) and `internal/tui`; the test of the MCP texts.
+- S-599: first check which files of the state folder the Nebula of the node reads; then `InaccessiblePaths=` in
+  `contrib/systemd/magrathea-server-nebula.service` and `nix/module.nix`, and a test of the unit text like
+  `TestKeyUnitsSandbox`.
+- S-600: a log line for a refused call on the agent socket, at most one each 10 s for each user.
+- S-604: `android/build-core.sh` puts a mark into its copy; the devshell replaces a folder with the mark and warns
+  about a folder without it.
+
+## 10. Part H: the text
+
+- S-594: `doc/admin/server-nodes.md` (the restore) and `doc/admin/runbooks.md`: the actions after the time of the
+  backup are not in the restored state; do them again from the audit export. `server recover -from-backup` shows the
+  warning with the time of the backup.
+- S-596: the deadlines in `server-nodes.md` (with part F).
+- S-603: `doc/admin/edge.md`: outside Kubernetes, close the peer port with a firewall or set its address.
+- S-605: the four comments.
+
+## 11. The steps
+
+| Step | Content |
+|------|---------|
+| a | R: the rotation after v0.56.0 is public. |
+| b | The decisions of questions 616 to 618. If 0.56.1: part A on the branch `release-0.56` (a worktree under `.cache/`), its checks, the patch release; then on `main`. |
+| c | A (if not in step b), B, C. |
+| d | D (the measurement), E, F. |
+| e | G, H. |
+| f | The security round of 0.57; the full check, `check-bsd`, `check-windows`, `check-darwin`; the status commit; the release. |
