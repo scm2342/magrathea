@@ -5,6 +5,10 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
+
 ## 0.56.0
 
 Plan 69 (ADR-0100): the server process encrypts its key files (the credential key, the share key, the Nebula key of
