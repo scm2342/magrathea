@@ -258,12 +258,26 @@ func (s *Server) postureAccepted(ctx context.Context, device string) bool {
 	return proxy == 0 || gate == 1
 }
 
-// staleness returns the time since the state of this node was confirmed current (plans/08 G3).
+const (
+	// clockTolerance is the largest step back of the clock of the node that does not count: a correction of the time
+	// server, or a confirmation between two reads of the clock.
+	clockTolerance = 10 * time.Second
+	// unknownStaleness is the staleness of a node whose clock is before the last confirmation: above each limit.
+	unknownStaleness = 100 * 365 * 24 * time.Hour
+)
+
+// staleness returns the time since the state of this node was confirmed current (plans/08 G3). When the clock of the
+// node went back before that confirmation, the time is not known: unknownStaleness (S-591; not 0: else the node renews
+// from an old state until its clock is at the confirmation again).
 func (s *Server) staleness() time.Duration {
 	if s.cfg.Fresh == nil {
 		return 0
 	}
-	return max(s.cfg.Now().Sub(s.cfg.Fresh()), 0)
+	st := s.cfg.Now().Sub(s.cfg.Fresh())
+	if st < -clockTolerance {
+		return unknownStaleness
+	}
+	return max(st, 0)
 }
 
 // checkStaleness refuses a device certificate when the state of this node is older than max_replica_staleness
@@ -281,6 +295,12 @@ func (s *Server) checkStaleness(ctx context.Context, outageBudget time.Duration)
 		limit = outageBudget
 	}
 	if st := s.staleness(); st > limit && (s.cfg.Recheck == nil || !s.cfg.Recheck()) {
+		if st == unknownStaleness {
+			s.log.Warn("renewal refused: the clock of this node is before the last confirmation of its state",
+				"confirmed", s.cfg.Fresh().UTC().Format(time.RFC3339))
+			return connect.NewError(connect.CodeUnavailable, errors.New("the clock of this server node went back, and its "+
+				"state is not confirmed since then: try another node"))
+		}
 		s.log.Warn("renewal refused: the state of this node is stale", "staleness", st.Round(time.Second), "limit", limit)
 		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("the state of this server node is stale "+
 			"(not confirmed for %s, limit %s): try another node", st.Round(time.Second), limit))

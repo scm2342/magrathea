@@ -225,9 +225,10 @@ the start. Web GUI: Advanced, Cluster, "Credential nodes in the manifest".
 
 The nodes renew device certificates from their copy of the state. A node whose copy was not confirmed for longer than
 `max_replica_staleness` (default: the outage budget of the profile) stops these renewals, because it can not know the
-newest revocations. The devices then use a different node. Without quorum, a new device can join only with a profile
-token: the node uses its own address range and its part of the token uses, and sends the enrollment to the cluster
-when quorum returns. A user token needs quorum. To change the staleness limit (high risk):
+newest revocations. It also stops them when its clock is more than 10 seconds before the last confirmation, until
+the other nodes confirm its state again. The devices then use a different node. Without quorum, a new device can join
+only with a profile token: the node uses its own address range and its part of the token uses, and sends the
+enrollment to the cluster when quorum returns. A user token needs quorum. To change the staleness limit (high risk):
 
 ```sh
 magrathea admin node setting -max-staleness 48h     # or: budget, off

@@ -7,6 +7,7 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Security (S-591): a server node whose clock went back does not renew certificates from an old state.
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
 
 ## 0.56.0

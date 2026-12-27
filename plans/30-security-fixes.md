@@ -4063,7 +4063,7 @@ Rejected (the reason; the owner can disagree):
   line has the procedure name, or the path cut to 256 bytes; a small `MaxHeaderBytes`; a rate limit of the log
   lines of refused requests for each source and a counter of the refused requests. Tests: a path of 64 KiB gives a
   log line of at most 256 bytes of path (fails first); the rate limit of the log line.
-- [ ] S-591 (medium, P-A; SEC-6; confirmed from the code, the trigger is the environment): `staleness()` is
+- [x] S-591 (medium, P-A; SEC-6; confirmed from the code, the trigger is the environment): `staleness()` is
   `max(now - freshAt, 0)` with the wall clock (`internal/server/agent.go:262`; `freshAt` is a Unix time,
   `internal/servernode/servernode.go:1584`). When the clock of a stale node goes back, the node is "fresh" and renews
   certificates from a state without the later revocations until the clock is at `freshAt` again. Fix: `now <

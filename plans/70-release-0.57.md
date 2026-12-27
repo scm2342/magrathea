@@ -50,7 +50,9 @@ The defaults that the agent decided (the owner can change each one):
 - **The log of refused requests** (S-590): the procedure name, or the first 256 bytes of the path; `MaxHeaderBytes`
   64 KiB on the API listener; one log line each 10 s for each source, and the counter
   `magrathea_api_refused_total{reason}`.
-- **The staleness** (S-591): `now < freshAt` gives a staleness above each limit, and a Warn line once for each step.
+- **The staleness** (S-591): a clock more than 10 s before `freshAt` gives a staleness above each limit (100 years in
+  the metric), and a Warn line for each refused renewal. The 10 s are for a correction of the time server, and for a
+  confirmation between two reads of the clock.
 - **The removal of rows** (S-592): rows of `issued_certs` (and their groups) whose `not_after_ms` is more than 7
   days before the time of the entry; the newest row of each device and of each node stays. The removal runs in the
   entry of the issue-log batch, so each node does it at the same index. The feature gate `check/fixes-0.57`. The
