@@ -1,6 +1,6 @@
 # ADR-0101: The signed identity of the caller for a TCP backend of a device service
 
-- Status: Proposed (questions 619 and 620; the design review of plan 71 is open)
+- Status: Proposed (questions 619 and 620 are decided; the design review of plan 71 is open)
 - Date: 2026-12-27
 
 ## Context

@@ -4017,8 +4017,7 @@ low) and the verdict "go with conditions". The agent checked SEC-1 to SEC-10 aga
 checked SEC-11 to SEC-29, and the agent checked two of its statements again (S-332 in `internal/fsm/k8sproxy.go`,
 Landlock in `internal/devservice/runner/run_linux.go`). The ratings below are those of the classification of the
 skill `security-round` (§3), not those of the assessment. Result: 18 findings with an ID (1 high, 5 medium, 12 low),
-11 rejected or merged. The release of each finding is open (questions 616 to 618); the plan of release 0.57 is plan
-70. No fix is made before the decision of the owner (2026-12-27).
+11 rejected or merged. All findings go into release 0.57, plan 70 (question 616, the owner, 2026-12-27; no 0.56.1).
 
 Rejected (the reason; the owner can disagree):
 - SEC-8 (the edge keeps the waiting requests without a limit): wrong. `e.place` (`internal/edge/edge.go:421`) refuses
@@ -4147,4 +4146,5 @@ Rejected (the reason; the owner can disagree):
   credential). Fix: the comments. Tests: none.
 - [ ] S-606 (low, P-A, A4; SEC-22; confirmed): no limit of the number of devices of a user. A user who can enroll
   alone (for example through an IdP) can enroll devices until the IP pool is full. The pending devices end, the audit
-  log has each enrollment, and an admin can revoke. A limit is a new setting (in all frontends). Refer to question 617.
+  log has each enrollment, and an admin can revoke. A limit is a new setting (in all frontends). In release 0.57
+  (question 617; 70 §10a).

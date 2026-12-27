@@ -1,7 +1,7 @@
 # 70. Release 0.57: the fixes of the external assessment of 2026-12-27, and the signed identity on a device
 
-Status: draft (2026-12-27); questions 616 to 620 are open. Do not start the implementation before the decision of the
-owner.
+Status: draft (2026-12-27); questions 616, 617, 619 and 620 are decided; 618 and 621 are open. Do not start
+parts D and T before their decision.
 Related: plan 30 (the section EA-2026-12-27, S-589 to S-606), ADR-0042 (the checkpoints), ADR-0049 (the signer),
 ADR-0057 (no local key), ADR-0064 (the peers of the edge), plan 13 (passkeys), plan 23 (the feature gate), plan 39
 (the threat model), `release/README.md` (the rotation), ADR-0002, ADR-0003.
@@ -19,20 +19,21 @@ ADR-0057 (no local key), ADR-0064 (the peers of the edge), plan 13 (passkeys), p
 | G | Small hardening: `/readyz`, clean texts in MCP and the TUI, the Nebula unit of a node, the agent socket log, the devshell link | S-597, S-598, S-599, S-600, S-604 |
 | H | The text: the restore, the signer deadlines, the peer port of the edge, the code comments | S-594, S-596, S-603, S-605 |
 | S | The signed identity of the caller for a TCP backend of a device service, as an option (the owner, 2026-12-27) | plan 71, ADR-0101 (questions 619, 620) |
+| T | A limit of the number of devices of a user (§10a) | S-606 (questions 617, 621) |
 | R | The rotation after v0.56.0: `VERSION`, the Helm charts, the flake input and the upgrade test from v0.56.0, the frozen schemas, `doc/installation.md`, plan 14, `CHANGELOG.md` | `release/README.md` step 4 |
 
-Not in the scope: S-606 (question 617; recommendation: an idea). If the owner selects the patch release 0.56.1
-(question 616), part A goes first on the branch `release-0.56` and then on `main`.
+There is no patch release 0.56.1 (question 616): part A, with the high finding S-589, is the first part of the work.
 
 ## 2. The decisions
 
 | Question | Decision |
 |----------|----------|
-| 616 The releases | Open. Recommendation: 0.56.1 with S-589 and S-590; the rest in 0.57. |
-| 617 A device limit for each user | Open. Recommendation: an idea, not in 0.57. |
-| 618 The checkpoint | Open. Recommendation: measure first; the change of the goroutine only above 1 s. |
-| 619 The signing key of a service identity | Open. Recommendation: an own key for each identity, only for the purpose `serviceid`. |
-| 620 The permission of the signed TCP backend | Open. Recommendation: the option `identity` that is there. |
+| 616 The releases | All in 0.57; no 0.56.1 (the owner, 2026-12-27). |
+| 617 A device limit for each user | In 0.57 (the owner, 2026-12-27), §10a. |
+| 618 The checkpoint | Open. Measured: 2.0 s at 5000 devices (§6). Recommendation: the hash from the copy, outside the goroutine. |
+| 619 The signing key of a service identity | An own key for each identity, only for the purpose `serviceid` (the owner, 2026-12-27). |
+| 620 The permission of the signed TCP backend | The option `identity` that is there (the owner, 2026-12-27). |
+| 621 The default and the exceptions of the device limit | Open. Recommendation: 20, and an own value for one user. |
 
 The defaults that the agent decided (the owner can change each one):
 
@@ -97,7 +98,21 @@ clock after it works as before. The docs (`server-nodes.md`, the staleness limit
    audit of one year. Write the result (size, duration of the hash, of the copy) into this section.
 2. The metric `magrathea_raft_checkpoint_seconds`.
 3. The docs: the limit of the scale in `doc/admin/server-nodes.md`.
-4. Only after the decision of question 618: the copy outside the goroutine.
+4. After the decision of question 618: the hash from the copy, outside the goroutine. A checkpoint is complete only with
+   its hash; the next checkpoint waits for the hash before it; a snapshot uses the last complete checkpoint.
+
+A first measurement (2026-12-27; a throwaway test with `StateHash` and `VACUUM INTO`, only the tables `issued_certs`,
+`issued_cert_groups` and `audit_events` filled; a development host with 20 CPU threads; a small server is slower):
+
+| State | Size | Hash | Copy | Sum |
+|-------|------|------|------|-----|
+| 50 devices, with the removal of S-592, 20,000 audit events | 12 MiB | 0.09 s | 0.06 s | 0.15 s |
+| 500 devices, with the removal, 50,000 audit events | 35 MiB | 0.28 s | 0.13 s | 0.4 s |
+| 5000 devices, with the removal, 200,000 audit events | 189 MiB | 1.51 s | 0.47 s | 2.0 s |
+| 5000 devices, with the removal, 1,000,000 audit events | 598 MiB | 5.26 s | 1.22 s | 6.5 s |
+| 5000 devices, 60 days without the removal, 200,000 audit events | 718 MiB | 5.78 s | 2.49 s | 8.3 s |
+
+The numbers of audit events are assumptions, not data of a network. The benchmark of point 1 replaces this table.
 
 ## 7. Part E: the kept chain of the signer (S-595)
 
@@ -134,14 +149,30 @@ ADR-0049 gets a note.
 - S-603: `doc/admin/edge.md`: outside Kubernetes, close the peer port with a firewall or set its address.
 - S-605: the four comments.
 
+## 10a. Part T: the limit of the devices of a user (S-606)
+
+- The state machine checks the limit at each new device of a user (a token, OIDC, an access request, an unmanaged
+  device): the server nodes enforce it, not the client. It counts all devices of the user that are not revoked, also
+  the pending ones. A device that replaces a revoked one counts as each other device.
+- The devices of a profile have no limit here: the uses of the token limit them.
+- The refusal says the limit and what the user can do: revoke an old device, or ask an admin.
+- The setting (question 621) is in all frontends and in the network document (plans 43, 55); the user list shows the
+  count and the limit. The own page of a user shows a notice from 80 % of the limit.
+- The gate `check/device-limit`: before it, no node refuses.
+- An offline enrollment (a queue of a node without quorum) can go above the limit; the state machine refuses it when the
+  quorum is back, as each other refused entry of the queue.
+- Tests first: the device after the last permitted one is refused, for each way; two nodes give the same result; a
+  revoked device frees a place; the devices above a new lower limit stay; before the gate, no refusal.
+- The docs: `doc/admin/` (the setting) and `doc/user/` (the message).
+
 ## 11. The steps
 
 | Step | Content |
 |------|---------|
 | a | R: the rotation after v0.56.0 is public. |
-| b | The decisions of questions 616 to 618. If 0.56.1: part A on the branch `release-0.56` (a worktree under `.cache/`), its checks, the patch release; then on `main`. |
-| c | A (if not in step b), B, C. |
+| b | A: the high finding first. |
+| c | B, C. The decision of questions 618 and 621. |
 | d | D (the measurement), E, F. |
-| e | G, H. |
-| f | S: the steps a to f of plan 71 (its step a, the design review, can start before c). |
+| e | G, H, T. |
+| f | S: the steps a to f of plan 71 (its step a, the design review, can start before b). |
 | g | The security round of 0.57; the full check, `check-bsd`, `check-windows`, `check-darwin`; the status commit; the release. |

@@ -2384,19 +2384,21 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (auto mode, SR-2026-12-26b):** all findings S-574 to S-588 in release 0.56 (the high finding S-574 is a
      statement that only 0.56 has; the others are medium or low). No patch release. The commands to renew the keys of
      a server node stay in IDEA-0068.
-616. The releases of the findings of the external assessment of 2026-12-27 (30, the section EA-2026-12-27; 70): the
+616. ~~The releases of the findings of the external assessment of 2026-12-27~~ (30, the section EA-2026-12-27; 70): the
      high finding S-589 (no read deadline and no total limit on the API listener before the authentication) and S-590
      (the log line of a refused request without a size limit) need no change of the state or of a wire format.
      **Recommendation** (the rules of the security round, §6: a high finding gets a patch release): the patch release
      0.56.1 on the branch `release-0.56` with S-589 and S-590, and the same commits on `main`; all other findings
      (S-591 to S-605) in release 0.57 (plan 70). Alternative: all in 0.57, if 0.57 comes soon and no network is on
      the internet now. **Note (2026-12-27):** 0.57 now also has plan 71 (a change of the state) and comes later: one
-     more reason for 0.56.1.
-617. A limit of the number of devices of a user (30, S-606; the assessment SEC-22): a user who can enroll alone (for
+     more reason for 0.56.1. **Decision (2026-12-27, the owner):** the alternative: all in 0.57;
+     no patch release 0.56.1.
+617. ~~A limit of the number of devices of a user~~ (30, S-606; the assessment SEC-22): a user who can enroll alone (for
      example through an IdP) can enroll devices until the IP pool is full; the pending devices end, the audit log
      has each enrollment, an admin can revoke. A limit is a new setting in all frontends (the parity, plan 55).
      **Recommendation:** an idea in `ideas/` (a limit for each user with a default, the count in the device list, a
      notice before the refusal), not in 0.57; S-606 stays open in plan 30 with this reason.
+     **Decision (2026-12-27, the owner):** build it in 0.57 (70 §10a). Question 621 has the default and the exceptions.
 618. The checkpoint of the state in the goroutine of the state machine (30, S-593; ADR-0042): the hash and the copy
      of the full database stop the apply for their duration. A copy outside the goroutine (a read transaction at the
      index and the backup API of SQLite on another connection) is possible, but it changes the core of the
@@ -2404,13 +2406,26 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      with the removal of S-592) and a metric of its duration; the docs state the limit of the scale. The change of
      the goroutine only when the benchmark is above 1 s; else S-593 is done with the measurement and the docs.
      Alternative: the change of the goroutine in 0.57.
-619. The signing key of a service identity (71 §3; changes a statement of ADR-0093): the owner wants the signed
+     **Measured (2026-12-27; 70 §6), the decision is open:** 2.0 s at 5000 devices with the removal of S-592, on a fast
+     development host; the hash is 3/4 of it. This is above 1 s. **New recommendation:** the copy stays in the
+     goroutine, and the hash is calculated from the copy outside it. This is a small change: no other connection, no
+     read at an index. The full change (also the copy outside) only when the copy alone is above 1 s at the stated
+     scale.
+619. ~~The signing key of a service identity~~ (71 §3; changes a statement of ADR-0093): the owner wants the signed
      identity of the caller for a TCP backend of a device service in 0.57 (2026-12-27), as an option; the unix socket
      stays the default. The proxy needs a key to sign, and ADR-0093 says that a service identity has no signing key.
      **Recommendation:** an own Ed25519 key for each identity that uses the option. It signs only the purpose
      `serviceid`, the state machine accepts no signature of it, and the host records it with its device key. Thus no
      key of a service can sign for a user, as before. Not recommended: the device key of the host in the proxy.
-620. The permission of the signed TCP backend (71 §5, §7): the supervisor can not check the owner of a TCP port, so a
-     local process that takes the port of a stopped backend gets the identities of the callers. **Recommendation:**
+     **Decision (2026-12-27, the owner):** the recommendation.
+620. ~~The permission of the signed TCP backend~~ (71 §5, §7): the supervisor can not check the owner of a TCP port,
+     so a local process that takes the port of a stopped backend gets the identities of the callers. **Recommendation:**
      the option `identity` that an admin sets now is sufficient; the host selects the form, as `unix:`, and the
      frontends show the limit. Alternative: a second permission of the admin for the TCP form (in all frontends).
+     **Decision (2026-12-27, the owner):** the recommendation.
+621. The default and the exceptions of the device limit of a user (question 617; 70 §10a): **Recommendation:** a network
+     setting `devices.max_per_user` with the default 20, also for a network that is there now, and an own value for one
+     user (higher or lower; 0: no limit). The devices that exist stay, also above the limit; only a new one is refused.
+     Alternatives: the default "no limit" (the admin must know the setting; S-606 stays open until then); an exception
+     for each group in place of each user (as the confirmation limit of plan 68; more rules when a user has many
+     groups).

@@ -1,7 +1,7 @@
 # 71. The signed identity of the caller for a TCP backend of a device service
 
-Status: draft (2026-12-27), for release 0.57 (the owner; plan 70, part S). Questions 619 and 620 are open. Do not
-start the implementation before their decision and the design review (§9, step a).
+Status: draft (2026-12-27), for release 0.57 (the owner; plan 70, part S). Questions 619 and 620 are
+decided (the recommendations, 2026-12-27). Do not start the implementation before the design review (§9, step a).
 This plan is part 2 of IDEA-0062. It adds to plan 61 (ADR-0093), plan 64 (ADR-0095) and plan 66 (ADR-0097).
 Related: ADR-0101 (Proposed), ADR-0052 (the entitlements), plan 23 (the feature gate), plan 39 (the threat model).
 
@@ -134,7 +134,7 @@ Missing:
 
 | Step | Content |
 |------|---------|
-| a | The decision of questions 619 and 620; the design review (trust, integration); ADR-0101 Accepted. |
+| a | The design review (trust, integration); ADR-0101 Accepted. |
 | b | The state: `ServiceKeys` version 2, the migration, the entitlement, the gate. Tests first: a signature of a server node or of another host is refused; before the gate, version 2 is refused; the key has no right in the state machine. |
 | c | The signer and `RenewService`: the guard of the kind `device-service`, the statement. Tests: each field that does not agree gives no statement, but the certificate. |
 | d | The host: the key, the statement in the generation, the supervisor, the form `signed:`, the states, the chain file, `services identity`. Tests: a header of host B with the label of host A gives `wrong-service`; a new statement is no restart; no statement gives no identity. |
