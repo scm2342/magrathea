@@ -1,28 +1,36 @@
 package cluster
 
-// The limits of the listener (S-04 of the review of 2026-11-29): an attacker on the internet must not use all memory
-// and file descriptors of a server node with open connections or slow TLS handshakes. The defaults leave room for many
-// devices behind one NAT (the Android app reaches the nodes on their public endpoints).
+// The limits of the listener (S-04 of the review of 2026-11-29, S-589): the open connections and the TLS handshakes in
+// progress of each source (an IPv4 address or an IPv6 /64) and of all sources. They limit the file descriptors and the
+// memory of the connections, not the memory of the requests in them: internal/server/body.go limits those. The defaults
+// leave room for many devices behind one NAT (the Android app reaches the nodes on their public endpoints). Many
+// sources together can still use all connections of the clients; the nodes of the manifest then keep their own.
 
 import (
 	"net"
+	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/ratelimit"
 )
 
 var (
-	maxConnsPerSource      = 256  // open connections of one source address
-	maxHandshakesPerSource = 16   // TLS handshakes in progress of one source address
+	maxConnsPerSource      = 256  // open connections of one source
+	maxConns               = 4096 // open connections of all sources, without the ones of the nodes of the manifest
+	reservedConns          = 256  // connections above maxConns, only for the handshake of a node of the manifest
+	maxHandshakesPerSource = 16   // TLS handshakes in progress of one source
 	maxHandshakes          = 1024 // TLS handshakes in progress of all sources
 	// handshakeWait: a connection waits this long for a free handshake slot (a burst of one client, or of many
 	// devices behind one NAT after a restart), then it closes. The waiting connections count as open connections.
 	handshakeWait = 10 * time.Second
 )
 
-// sourceLimits counts the connections and the handshakes of each source address.
+// sourceLimits counts the connections and the handshakes of each source.
 type sourceLimits struct {
 	mu     sync.Mutex
 	conns  map[string]int
+	total  int // the sum of conns
 	shakes map[string]*slots
 	all    chan struct{} // the handshake slots of all sources
 }
@@ -37,9 +45,10 @@ func newSourceLimits() *sourceLimits {
 	return &sourceLimits{conns: map[string]int{}, shakes: map[string]*slots{}, all: make(chan struct{}, maxHandshakes)}
 }
 
+// sourceOf is the key of a source: an IPv4 address or the /64 of an IPv6 address (as the rate limits).
 func sourceOf(a net.Addr) string {
-	if host, _, err := net.SplitHostPort(a.String()); err == nil {
-		return host
+	if ap, err := netip.ParseAddrPort(a.String()); err == nil {
+		return ratelimit.SourceKey(ap.Addr())
 	}
 	return a.String()
 }
@@ -87,7 +96,8 @@ func (s *sourceLimits) handshake(src string) (done func(), ok bool) {
 	}, true
 }
 
-// limitedListener closes a new connection of a source that has maxConnsPerSource open connections.
+// limitedListener closes a new connection of a source that has maxConnsPerSource open connections. Above maxConns, it
+// takes reservedConns more: only the handshake shows whether the client is a node of the manifest (Mux.route).
 type limitedListener struct {
 	net.Listener
 	s *sourceLimits
@@ -101,34 +111,43 @@ func (l *limitedListener) Accept() (net.Conn, error) {
 		}
 		src := sourceOf(c.RemoteAddr())
 		l.s.mu.Lock()
-		full := l.s.conns[src] >= maxConnsPerSource
+		full := l.s.conns[src] >= maxConnsPerSource || l.s.total >= maxConns+reservedConns
+		over := l.s.total >= maxConns
 		if !full {
 			l.s.conns[src]++
+			l.s.total++
 		}
 		l.s.mu.Unlock()
 		if full {
 			c.Close()
 			continue
 		}
-		return &countedConn{Conn: c, s: l.s, src: src}, nil
+		return &countedConn{Conn: c, s: l.s, src: src, over: over}, nil
 	}
 }
 
-// countedConn frees its count at the first Close.
+// countedConn frees its count at the first Close or uncount.
 type countedConn struct {
 	net.Conn
 	s    *sourceLimits
 	src  string
+	over bool // taken above maxConns: only for a node of the manifest
 	once sync.Once
 }
 
 func (c *countedConn) Close() error {
+	c.uncount()
+	return c.Conn.Close()
+}
+
+// uncount frees the count: the connection of a node of the manifest does not use the limits of the clients.
+func (c *countedConn) uncount() {
 	c.once.Do(func() {
 		c.s.mu.Lock()
+		c.s.total--
 		if c.s.conns[c.src]--; c.s.conns[c.src] <= 0 {
 			delete(c.s.conns, c.src)
 		}
 		c.s.mu.Unlock()
 	})
-	return c.Conn.Close()
 }

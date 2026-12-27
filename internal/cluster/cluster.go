@@ -77,7 +77,7 @@ type Mux struct {
 	admin   chan net.Conn
 	report  chan net.Conn
 	http    *chanListener
-	limits  *sourceLimits // S-04: connections and handshakes of each source address
+	limits  *sourceLimits // S-04, S-589: connections and handshakes of each source and of all sources
 }
 
 // Listen wraps l with TLS. cfg is the TLS configuration of the API; Listen adds the ALPN protocols and asks for a
@@ -146,8 +146,13 @@ func (m *Mux) route(c *tls.Conn) {
 	}
 	_ = c.SetDeadline(time.Time{})
 	proto := c.ConnectionState().NegotiatedProtocol
+	counted, _ := c.NetConn().(*countedConn)
 	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest && proto != ALPNFresh && proto != ALPNCredKey &&
 		proto != ALPNAttach && proto != ALPNAdminSession && proto != ALPNReport {
+		if counted != nil && counted.over { // S-589: above the limit of all sources
+			c.Close()
+			return
+		}
 		select {
 		case m.http.ch <- c:
 		case <-m.http.closed:
@@ -175,6 +180,9 @@ func (m *Mux) route(c *tls.Conn) {
 		m.log.Warn("cluster connection refused", "remote", c.RemoteAddr().String(), "protocol", proto, "error", err)
 		c.Close()
 		return
+	}
+	if counted != nil {
+		counted.uncount()
 	}
 	ch := m.raft
 	switch proto {

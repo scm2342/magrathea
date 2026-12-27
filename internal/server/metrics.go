@@ -31,6 +31,7 @@ type metrics struct {
 	// limitLonger counts the limits of devices that a membership of an IdP made longer (plan 68 §4.1, SEC-06): by.
 	limitLonger *prometheus.CounterVec
 	limited     *prometheus.CounterVec // limit
+	apiRefused  *prometheus.CounterVec // reason (S-590)
 	alerts      *prometheus.CounterVec // kind
 	k8sRefused  *prometheus.CounterVec // cluster: the refused ServiceAccount tokens (S-341)
 	webhooks    *prometheus.CounterVec // result: ok, error (a post), failed (events), secret
@@ -65,6 +66,9 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			[]string{"cluster"}),
 		logins: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_logins_total",
 			Help: "Login and step-up attempts by result."}, []string{"result"}),
+		apiRefused: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_api_refused_total",
+			Help: "Requests refused before or at the authentication: signature, slow-body, too-large, overload, body."},
+			[]string{"reason"}),
 		limited: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_rate_limited_total",
 			Help: "Requests refused by a rate limit."}, []string{"limit"}),
 		webhooks: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_webhook_deliveries_total",
@@ -100,7 +104,7 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 		Help: "Reports of the devices under the reporting grant, by result (taken, refused, store-full)."},
 		[]string{"result"})
 	reg.MustRegister(m.backupUploads, m.backupSize, m.reports, m.confirmations, m.limitLonger)
-	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.k8sRefused, m.webhooks, m.issueLog,
+	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.apiRefused, m.alerts, m.k8sRefused, m.webhooks, m.issueLog,
 		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m
 }

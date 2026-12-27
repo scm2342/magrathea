@@ -54,12 +54,23 @@ certificate of each device and node. The audit log stays in the state.
 ## Limits of the API
 
 The API port of a server node has limits against an overload. `magrathea_rate_limited_total` counts the refused
-requests by the limit (for example `login`, `enroll`, `renew`, `manifests`):
+requests by the limit (for example `login`, `enroll`, `renew`, `manifests`). `magrathea_api_refused_total` counts the
+requests that the API refuses before or at the authentication, by the reason: `signature`, `slow-body`, `too-large`,
+`overload` or `body` (another error of the body). The log has at most one line "request refused" each 10 seconds for
+one source, thus the counter shows an attack, not the number of log lines.
 
-- At most 256 open connections of one source address; a connection over the limit closes immediately. At most 16 TLS
-  handshakes in progress of one source address and 1024 of all sources; a further connection waits up to 10 seconds
-  for a free slot, then closes. Many devices behind one NAT share one address (for example, the Android app reaches
-  the nodes on their public endpoints).
+The limits:
+
+- A source is an IPv4 address or an IPv6 /64 network. Many devices behind one NAT are one source (for example, the
+  Android app reaches the nodes on their public endpoints).
+- At most 256 open connections of one source and 4096 of all sources; a connection over the limit closes. The
+  connections of the other server nodes do not count and have their own reserve. At most 16 TLS handshakes in progress
+  of one source and 1024 of all sources; a further connection waits up to 10 seconds for a free slot, then closes.
+- The body of a request must come in 30 seconds (HTTP 408), with at most 1 MiB (HTTP 413). The headers have at most
+  64 KiB.
+- The requests that are not authenticated yet use at most 64 MiB of memory together, and 8 MiB for one source. A
+  request over the limit gets HTTP 503, and the agent tries the next node. The requests through the overlay have
+  their own 64 MiB: a flood from the internet does not stop them.
 - At most 2 parallel long-polls of one device; a third one ends the oldest.
 - The manifest chain (open, without a signature): 60 requests of one address at once, then one each second.
 - Logins: increasing delays for each user and each source address after 3 failures; no lockout.

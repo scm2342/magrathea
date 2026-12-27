@@ -977,8 +977,8 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	})
 	// The requests end with ctx: a long-poll does not delay the stop. The mux did the TLS handshake (HTTP/2 by ALPN).
 	hs := &http.Server{Addr: cfg.Listen, Handler: rt.srv.Handler(), TLSConfig: identity.ServerConfig(),
-		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
-		BaseContext: func(net.Listener) context.Context { return outer }}
+		ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return outer }}
+	server.LimitHTTP(hs)
 	errc := make(chan error, 1)
 	go func() { errc <- mux.ServeHTTP(hs) }()
 	reported := make(chan struct{}) // the version report is in the state: the node accepts the features

@@ -7,6 +7,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Security (S-589, high): a client without credentials could hold many slow requests on the API port, until the memory
+  or the file descriptors of a server node were used. Now the body of a request has a deadline, the requests before the
+  authentication have a memory limit (also for each source), and the connections have a limit for all sources that
+  does not stop the other server nodes. An IPv6 /64 network is one source.
+- Security (S-590): the log lines of refused requests are short and at most one each 10 seconds for one source; the new
+  counter `magrathea_api_refused_total` counts them.
 - Security (S-591): a server node whose clock went back does not renew certificates from an old state.
 - Security (S-592): the state keeps a certificate in the issue log for only 7 days after its end (the newest of each
   device and node stays), when all server nodes have this release. New metrics show the size of the data directory and

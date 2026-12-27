@@ -4042,7 +4042,7 @@ Rejected (the reason; the owner can disagree):
 - SEC-10 (the passkey origin is any port of `localhost`): accepted (plan 13, "Passkeys with the RP ID `localhost`");
   the comment that claims more is in S-605.
 
-- [ ] S-589 (high, P-A, A1; SEC-1; confirmed from the code): the API listener of a server node (TCP 4242, open on the
+- [x] S-589 (high, P-A, A1; SEC-1; confirmed from the code): the API listener of a server node (TCP 4242, open on the
   internet by default) has no limit on the read of a request body and no limit of all connections. `http.Server` has
   only `ReadHeaderTimeout` and `IdleTimeout` (`internal/servernode/servernode.go:976`); `authenticate` reads up to
   1 MiB with `io.ReadAll` before the signature check (`internal/server/server.go:365`); the limit of 256 connections
@@ -4056,7 +4056,7 @@ Rejected (the reason; the owner can disagree):
   address is its /64; fewer HTTP/2 streams on each connection; the comment says what the limits do. Tests: a slow
   body ends at the deadline (fails first); the budget refuses above its limit; 257 connections from two addresses of
   one /64 fail; the long-poll of the agent still works (its answer, not its request, is long).
-- [ ] S-590 (medium, P-ACC, A1; SEC-9; confirmed from the code): the log line of a refused signed request contains
+- [x] S-590 (medium, P-ACC, A1; SEC-9; confirmed from the code): the log line of a refused signed request contains
   `r.URL.Path` without a limit (`internal/server/server.go:372`), and `MaxHeaderBytes` is the default of Go (1 MiB). A
   client without credentials writes about 1 MiB into the journal of the node with each request, without a rate
   limit; journald then removes the older entries, also the records of the agent and of the local hooks. Fix: the log

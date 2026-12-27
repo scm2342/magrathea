@@ -75,6 +75,7 @@ type limiters struct {
 	reportRead                           *ratelimit.Bucket // release 0.53 (plan 65 §4): the reads of each reader
 	reportStats                          *ratelimit.Bucket // the reads of the statistics of each reader (S-504)
 	manifests                            *ratelimit.Bucket // the open GetNetworkManifests, for each source (S-04)
+	refusedLog                           *ratelimit.Bucket // the log lines of refused requests, for each source (S-590)
 	changes                              *ratelimit.Bucket // change sets and approvals, for each user (S-316)
 	// Kubernetes (plan 56 §5.2): the refused calls of each source address (S-340: only the refused ones); the calls of
 	// the operator of each cluster and the enrollments of each publication.
@@ -91,6 +92,7 @@ func newLimiters(l Limits) *limiters {
 		loginSource:  &ratelimit.Backoff{Free: l.LoginFree, Base: l.LoginBase, Max: l.LoginMax, Forget: forget},
 		enrollSource: &ratelimit.Backoff{Free: l.EnrollFree, Base: l.EnrollBase, Max: l.EnrollMax, Forget: forget},
 		enroll:       &ratelimit.Bucket{Burst: l.EnrollBurst, Every: l.EnrollEvery},
+		refusedLog:   &ratelimit.Bucket{Burst: 1, Every: refusedLogEvery},
 		token:        &ratelimit.Bucket{Burst: l.TokenBurst, Every: l.TokenEvery},
 		renew:        &ratelimit.Bucket{Burst: l.RenewBurst, Every: l.RenewEvery},
 		// S-554 (SR-2026-12-26): a refusal by the limits gives the token of the renewal back (plan 68 §4.6, SEC-08),

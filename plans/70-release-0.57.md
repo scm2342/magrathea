@@ -37,17 +37,18 @@ There is no patch release 0.56.1 (question 616): part A, with the high finding S
 
 The defaults that the agent decided (the owner can change each one):
 
-- **The body deadline** (S-589): 30 s for the read of the request (`ReadTimeout` of `http.Server`; HTTP/2 uses it for
-  each stream). The long-poll of the agent is not affected: its answer is long, not its request. A larger upload
-  (a backup restore through the API) gets its own deadline in its handler if it needs more.
-- **The budget before the authentication** (S-589): a weighted semaphore of 64 MiB for the bodies of all requests
-  before the signature check. A request waits at most 5 s for its part, then HTTP 503 (the agent tries the next
-  node). The open procedures (enrollment, Kubernetes) use the same budget.
+- **The body deadline** (S-589): 30 s for the body of each request, set by the handler (`internal/server/body.go`).
+  Not `ReadTimeout` of `http.Server`: with HTTP/1.1, that deadline also ends a long-poll.
+- **The budget before the authentication** (S-589): 64 MiB for all requests before the signature check, and 8 MiB of
+  it for one source: else one client could use the budget and stop all others. A request reserves only the bytes that
+  came, not the length that it claims, and 8 KiB with its headers. A source above its part gets HTTP 503 at once; at
+  the limit of all sources, at most 256 requests wait at most 5 s. The sources in the overlay have their own budget
+  of the same size. The open procedures (enrollment, Kubernetes) use the same budgets.
 - **The connection limits** (S-589): 256 for each source as now, but the source of an IPv6 address is its /64
   (`ratelimit.SourceKey`); 4096 for all sources. The peers of the cluster (Raft, the forward, by ALPN after TLS)
-  are not known at accept: the total limit is high enough for them, and a pinned peer does not count against the
-  limit of its source after the handshake. HTTP/2: 64 streams on each connection.
-- **The log of refused requests** (S-590): the procedure name, or the first 256 bytes of the path; `MaxHeaderBytes`
+  are not known at accept: 256 more connections are only for a handshake that shows a node of the manifest, and a
+  node does not count after its handshake. HTTP/2: 64 streams and a receive window of 64 KiB on each connection.
+- **The log of refused requests** (S-590): the first 256 bytes of the path; `MaxHeaderBytes`
   64 KiB on the API listener; one log line each 10 s for each source, and the counter
   `magrathea_api_refused_total{reason}`.
 - **The staleness** (S-591): a clock more than 10 s before `freshAt` gives a staleness above each limit (100 years in

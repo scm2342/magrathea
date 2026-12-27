@@ -129,6 +129,7 @@ type Server struct {
 	cfg         Config
 	signer      sign.Signer
 	verifier    *sign.RequestVerifier
+	bodies      *bodies // the budgets of the requests before the authentication (S-589)
 	log         *slog.Logger
 	// freshness is the source of the newest freshness statement (SetFreshness; nil: none).
 	freshness atomic.Pointer[func() *signv1.Signed]
@@ -224,7 +225,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Limits != nil {
 		limits = *cfg.Limits
 	}
-	s := &Server{cfg: cfg, signer: cfg.NodeSigner, verifier: v, log: cfg.Logger,
+	s := &Server{cfg: cfg, signer: cfg.NodeSigner, verifier: v, bodies: newBodies(), log: cfg.Logger,
 		totpSteps: map[string]uint64{}, limits: newLimiters(limits), logKick: make(chan struct{}, 1),
 		previews: make(chan struct{}, maxPreviews)}
 	reg := cfg.Registry
@@ -283,7 +284,7 @@ func (s *Server) Handler() http.Handler {
 	health := telemetry.HealthHandler(s.Ready)
 	mux.Handle("GET /healthz", health)
 	mux.Handle("GET /readyz", health)
-	return s.metrics.instrument(http.MaxBytesHandler(mux, maxRequestBody))
+	return s.metrics.instrument(http.MaxBytesHandler(s.limitBody(mux), maxRequestBody))
 }
 
 // Ready reports whether the node can serve renewals (plans/12 /readyz): the state has a network, the state
@@ -362,20 +363,22 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 				return
 			}
 		}
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, "request body", http.StatusRequestEntityTooLarge)
+		rb, ok := r.Body.(*readyBody) // limitBody read it (S-589)
+		if !ok {
+			http.Error(w, "request body", http.StatusInternalServerError)
 			return
 		}
+		body := rb.bytes
 		d, prop, err := s.verifyRequest(r, body)
 		if err != nil {
-			s.log.Info("signed request refused", "path", r.URL.Path, "remote", r.RemoteAddr, "error", err)
+			s.refuse(r, "signature", err)
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
+		rb.release()     // authenticated: the budget is for the requests before this point
 		if prop != nil { // plan 43 §6.2: a proposer calls only its procedures (fail closed)
 			if !proposerProcedures[r.URL.Path] {
-				s.log.Info("request of a proposer refused", "path", r.URL.Path, "proposer", prop.name)
+				s.log.Info("request of a proposer refused", "path", short(r.URL.Path), "proposer", prop.name)
 				http.Error(w, "a proposer can not call this procedure", http.StatusForbidden)
 				return
 			}
@@ -384,7 +387,7 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 			return
 		}
 		if d.state != "active" && !inactiveAllowed(r.URL.Path) && !(d.state == "lapsed" && lapsedAllowed(r.URL.Path)) {
-			s.log.Info("request of an inactive device refused", "path", r.URL.Path, "device", d.id, "state", d.state)
+			s.log.Info("request of an inactive device refused", "path", short(r.URL.Path), "device", d.id, "state", d.state)
 			http.Error(w, "the device is "+d.state+": only the agent service", http.StatusForbidden)
 			return
 		}
@@ -395,7 +398,7 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 			// The request of the device is valid; the session is not (another device, another network, expired):
 			// the request goes on without a session (as without the header), and a procedure that needs a session
 			// gives the reason (a bug of release 0.16: a bare 401 for all requests, also whoami and logout).
-			s.log.Info("session ignored", "path", r.URL.Path, "device", d.id, "error", err)
+			s.log.Info("session ignored", "path", short(r.URL.Path), "device", d.id, "error", err)
 			sess, ctx = nil, context.WithValue(ctx, sessionRefusedKey{}, err.Error())
 		}
 		if sess != nil {
