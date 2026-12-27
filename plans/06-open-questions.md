@@ -2390,7 +2390,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Recommendation** (the rules of the security round, §6: a high finding gets a patch release): the patch release
      0.56.1 on the branch `release-0.56` with S-589 and S-590, and the same commits on `main`; all other findings
      (S-591 to S-605) in release 0.57 (plan 70). Alternative: all in 0.57, if 0.57 comes soon and no network is on
-     the internet now.
+     the internet now. **Note (2026-12-27):** 0.57 now also has plan 71 (a change of the state) and comes later: one
+     more reason for 0.56.1.
 617. A limit of the number of devices of a user (30, S-606; the assessment SEC-22): a user who can enroll alone (for
      example through an IdP) can enroll devices until the IP pool is full; the pending devices end, the audit log
      has each enrollment, an admin can revoke. A limit is a new setting in all frontends (the parity, plan 55).
@@ -2403,3 +2404,13 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      with the removal of S-592) and a metric of its duration; the docs state the limit of the scale. The change of
      the goroutine only when the benchmark is above 1 s; else S-593 is done with the measurement and the docs.
      Alternative: the change of the goroutine in 0.57.
+619. The signing key of a service identity (71 §3; changes a statement of ADR-0093): the owner wants the signed
+     identity of the caller for a TCP backend of a device service in 0.57 (2026-12-27), as an option; the unix socket
+     stays the default. The proxy needs a key to sign, and ADR-0093 says that a service identity has no signing key.
+     **Recommendation:** an own Ed25519 key for each identity that uses the option. It signs only the purpose
+     `serviceid`, the state machine accepts no signature of it, and the host records it with its device key. Thus no
+     key of a service can sign for a user, as before. Not recommended: the device key of the host in the proxy.
+620. The permission of the signed TCP backend (71 §5, §7): the supervisor can not check the owner of a TCP port, so a
+     local process that takes the port of a stopped backend gets the identities of the callers. **Recommendation:**
+     the option `identity` that an admin sets now is sufficient; the host selects the form, as `unix:`, and the
+     frontends show the limit. Alternative: a second permission of the admin for the TCP form (in all frontends).

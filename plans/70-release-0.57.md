@@ -1,6 +1,6 @@
-# 70. Release 0.57: the fixes of the external assessment of 2026-12-27
+# 70. Release 0.57: the fixes of the external assessment of 2026-12-27, and the signed identity on a device
 
-Status: draft (2026-12-27); questions 616 to 618 are open. Do not start the implementation before the decision of the
+Status: draft (2026-12-27); questions 616 to 620 are open. Do not start the implementation before the decision of the
 owner.
 Related: plan 30 (the section EA-2026-12-27, S-589 to S-606), ADR-0042 (the checkpoints), ADR-0049 (the signer),
 ADR-0057 (no local key), ADR-0064 (the peers of the edge), plan 13 (passkeys), plan 23 (the feature gate), plan 39
@@ -18,6 +18,7 @@ ADR-0057 (no local key), ADR-0064 (the peers of the edge), plan 13 (passkeys), p
 | F | The operations: the checkpoint metric, the snapshot refusal, the end of the node certificate | S-596, S-601, S-602 |
 | G | Small hardening: `/readyz`, clean texts in MCP and the TUI, the Nebula unit of a node, the agent socket log, the devshell link | S-597, S-598, S-599, S-600, S-604 |
 | H | The text: the restore, the signer deadlines, the peer port of the edge, the code comments | S-594, S-596, S-603, S-605 |
+| S | The signed identity of the caller for a TCP backend of a device service, as an option (the owner, 2026-12-27) | plan 71, ADR-0101 (questions 619, 620) |
 | R | The rotation after v0.56.0: `VERSION`, the Helm charts, the flake input and the upgrade test from v0.56.0, the frozen schemas, `doc/installation.md`, plan 14, `CHANGELOG.md` | `release/README.md` step 4 |
 
 Not in the scope: S-606 (question 617; recommendation: an idea). If the owner selects the patch release 0.56.1
@@ -30,6 +31,8 @@ Not in the scope: S-606 (question 617; recommendation: an idea). If the owner se
 | 616 The releases | Open. Recommendation: 0.56.1 with S-589 and S-590; the rest in 0.57. |
 | 617 A device limit for each user | Open. Recommendation: an idea, not in 0.57. |
 | 618 The checkpoint | Open. Recommendation: measure first; the change of the goroutine only above 1 s. |
+| 619 The signing key of a service identity | Open. Recommendation: an own key for each identity, only for the purpose `serviceid`. |
+| 620 The permission of the signed TCP backend | Open. Recommendation: the option `identity` that is there. |
 
 The defaults that the agent decided (the owner can change each one):
 
@@ -140,4 +143,5 @@ ADR-0049 gets a note.
 | c | A (if not in step b), B, C. |
 | d | D (the measurement), E, F. |
 | e | G, H. |
-| f | The security round of 0.57; the full check, `check-bsd`, `check-windows`, `check-darwin`; the status commit; the release. |
+| f | S: the steps a to f of plan 71 (its step a, the design review, can start before c). |
+| g | The security round of 0.57; the full check, `check-bsd`, `check-windows`, `check-darwin`; the status commit; the release. |
