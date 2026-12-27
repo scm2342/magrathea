@@ -72,6 +72,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0066](0066-a-size-limit-for-the-nebula-log-of-magrathea-up.md) | A size limit for the Nebula log of `magrathea up` (a copy, then gzip; one old file) | Promoted to release 0.56 (S-573, question 609) | ADR-0009, ADR-0023, ADR-0002 |
 | [IDEA-0067](0067-diagrams-in-the-documentation.md) | Diagrams in the documentation (Mermaid; a rule in `AGENTS.md`, the drafts of four diagrams) | Promoted to release 0.56 (question 610); done (plan 69 step d) | ADR-0003, ADR-0002 |
 | [IDEA-0068](0068-renew-the-keys-of-a-server-node.md) | A command that renews the credential key and the key files of a server node | New | ADR-0100, ADR-0049, ADR-0078 |
+| [IDEA-0069](0069-the-checkpoint-copy-outside-the-state-machine.md) | The copy of the checkpoint outside the goroutine of the state machine (option B of question 618) | New | ADR-0042 |
 
 ## Rules (ADR-0031)
 

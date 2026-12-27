@@ -1,7 +1,7 @@
 # 70. Release 0.57: the fixes of the external assessment of 2026-12-27, and the signed identity on a device
 
-Status: draft (2026-12-27); questions 616, 617, 619 and 620 are decided; 618 and 621 are open. Do not start
-parts D and T before their decision.
+Status: decided (2026-12-27); questions 616 to 621 are decided. Part S starts
+after the design review of plan 71.
 Related: plan 30 (the section EA-2026-12-27, S-589 to S-606), ADR-0042 (the checkpoints), ADR-0049 (the signer),
 ADR-0057 (no local key), ADR-0064 (the peers of the edge), plan 13 (passkeys), plan 23 (the feature gate), plan 39
 (the threat model), `release/README.md` (the rotation), ADR-0002, ADR-0003.
@@ -13,7 +13,7 @@ ADR-0057 (no local key), ADR-0064 (the peers of the edge), plan 13 (passkeys), p
 | A | The limits of the API listener before the authentication, and the log of refused requests | S-589 (high), S-590 |
 | B | The staleness after a clock that goes back | S-591 |
 | C | The size of the state: the removal of old rows of `issued_certs`, the disk metrics, the runbook | S-592 |
-| D | The duration of the checkpoint: a benchmark, a metric, the limit of the scale | S-593 (question 618) |
+| D | The duration of the checkpoint: a benchmark, a metric, the hash outside the goroutine, the limit of the scale | S-593 (question 618) |
 | E | The signer keeps and verifies the manifest chain | S-595 |
 | F | The operations: the checkpoint metric, the snapshot refusal, the end of the node certificate | S-596, S-601, S-602 |
 | G | Small hardening: `/readyz`, clean texts in MCP and the TUI, the Nebula unit of a node, the agent socket log, the devshell link | S-597, S-598, S-599, S-600, S-604 |
@@ -30,10 +30,10 @@ There is no patch release 0.56.1 (question 616): part A, with the high finding S
 |----------|----------|
 | 616 The releases | All in 0.57; no 0.56.1 (the owner, 2026-12-27). |
 | 617 A device limit for each user | In 0.57 (the owner, 2026-12-27), §10a. |
-| 618 The checkpoint | Open. Measured: 2.0 s at 5000 devices (§6). Recommendation: the hash from the copy, outside the goroutine. |
+| 618 The checkpoint | Measured: 2.0 s at 5000 devices (§6). The hash from the copy, outside the goroutine (option A; the owner, 2026-12-27). Option B, also the copy outside, is IDEA-0069. |
 | 619 The signing key of a service identity | An own key for each identity, only for the purpose `serviceid` (the owner, 2026-12-27). |
 | 620 The permission of the signed TCP backend | The option `identity` that is there (the owner, 2026-12-27). |
-| 621 The default and the exceptions of the device limit | Open. Recommendation: 20, and an own value for one user. |
+| 621 The default and the exceptions of the device limit | `devices.max_per_user`: 20, also for a network that is there now, and an own value for one user (the owner, 2026-12-27). |
 
 The defaults that the agent decided (the owner can change each one):
 
@@ -98,8 +98,11 @@ clock after it works as before. The docs (`server-nodes.md`, the staleness limit
    audit of one year. Write the result (size, duration of the hash, of the copy) into this section.
 2. The metric `magrathea_raft_checkpoint_seconds`.
 3. The docs: the limit of the scale in `doc/admin/server-nodes.md`.
-4. After the decision of question 618: the hash from the copy, outside the goroutine. A checkpoint is complete only with
+4. The hash from the copy, outside the goroutine. A checkpoint is complete only with
    its hash; the next checkpoint waits for the hash before it; a snapshot uses the last complete checkpoint.
+   **Note, option B:** the copy still stops the state machine (0.5 s at 5000 devices, 1.2 s with 1,000,000 audit
+   events). To move also the copy is IDEA-0069: more risk in the core of the replication. Examine it when the metric
+   of point 2 or the benchmark shows a copy above 1 s.
 
 A first measurement (2026-12-27; a throwaway test with `StateHash` and `VACUUM INTO`, only the tables `issued_certs`,
 `issued_cert_groups` and `audit_events` filled; a development host with 20 CPU threads; a small server is slower):
@@ -156,8 +159,9 @@ ADR-0049 gets a note.
   the pending ones. A device that replaces a revoked one counts as each other device.
 - The devices of a profile have no limit here: the uses of the token limit them.
 - The refusal says the limit and what the user can do: revoke an old device, or ask an admin.
-- The setting (question 621) is in all frontends and in the network document (plans 43, 55); the user list shows the
-  count and the limit. The own page of a user shows a notice from 80 % of the limit.
+- The setting `devices.max_per_user` (default 20; 0: no limit) and the own value of a user (question 621) are in all
+  frontends and in the network document (plans 43, 55); the user list shows the count and the limit. The own page of a
+  user shows a notice from 80 % of the limit.
 - The gate `check/device-limit`: before it, no node refuses.
 - An offline enrollment (a queue of a node without quorum) can go above the limit; the state machine refuses it when the
   quorum is back, as each other refused entry of the queue.
@@ -171,8 +175,8 @@ ADR-0049 gets a note.
 |------|---------|
 | a | R: the rotation after v0.56.0 is public. |
 | b | A: the high finding first. |
-| c | B, C. The decision of questions 618 and 621. |
-| d | D (the measurement), E, F. |
+| c | B, C. |
+| d | D, E, F. |
 | e | G, H, T. |
 | f | S: the steps a to f of plan 71 (its step a, the design review, can start before b). |
 | g | The security round of 0.57; the full check, `check-bsd`, `check-windows`, `check-darwin`; the status commit; the release. |

@@ -2399,7 +2399,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Recommendation:** an idea in `ideas/` (a limit for each user with a default, the count in the device list, a
      notice before the refusal), not in 0.57; S-606 stays open in plan 30 with this reason.
      **Decision (2026-12-27, the owner):** build it in 0.57 (70 §10a). Question 621 has the default and the exceptions.
-618. The checkpoint of the state in the goroutine of the state machine (30, S-593; ADR-0042): the hash and the copy
+618. ~~The checkpoint of the state in the goroutine of the state machine~~ (30, S-593; ADR-0042): the hash and the copy
      of the full database stop the apply for their duration. A copy outside the goroutine (a read transaction at the
      index and the backup API of SQLite on another connection) is possible, but it changes the core of the
      replication. **Recommendation:** in 0.57 a benchmark of the checkpoint at a stated size (5000 devices, one year,
@@ -2410,7 +2410,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      development host; the hash is 3/4 of it. This is above 1 s. **New recommendation:** the copy stays in the
      goroutine, and the hash is calculated from the copy outside it. This is a small change: no other connection, no
      read at an index. The full change (also the copy outside) only when the copy alone is above 1 s at the stated
-     scale.
+     scale. **Decision (2026-12-27, the owner):** the new recommendation (option A) for now; the full change (option B)
+     is IDEA-0069.
 619. ~~The signing key of a service identity~~ (71 §3; changes a statement of ADR-0093): the owner wants the signed
      identity of the caller for a TCP backend of a device service in 0.57 (2026-12-27), as an option; the unix socket
      stays the default. The proxy needs a key to sign, and ADR-0093 says that a service identity has no signing key.
@@ -2423,9 +2424,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the option `identity` that an admin sets now is sufficient; the host selects the form, as `unix:`, and the
      frontends show the limit. Alternative: a second permission of the admin for the TCP form (in all frontends).
      **Decision (2026-12-27, the owner):** the recommendation.
-621. The default and the exceptions of the device limit of a user (question 617; 70 §10a): **Recommendation:** a network
-     setting `devices.max_per_user` with the default 20, also for a network that is there now, and an own value for one
-     user (higher or lower; 0: no limit). The devices that exist stay, also above the limit; only a new one is refused.
-     Alternatives: the default "no limit" (the admin must know the setting; S-606 stays open until then); an exception
-     for each group in place of each user (as the confirmation limit of plan 68; more rules when a user has many
-     groups).
+621. ~~The default and the exceptions of the device limit of a user~~ (question 617; 70 §10a): **Recommendation:** a
+     network setting `devices.max_per_user` with the default 20, also for a network that is there now, and an own
+     value for one user (higher or lower; 0: no limit). The devices that exist stay, also above the limit; only a new
+     one is refused. Alternatives: the default "no limit" (the admin must know the setting; S-606 stays open until
+     then); an exception for each group in place of each user (as the confirmation limit of plan 68; more rules when a
+     user has many groups). **Decision (2026-12-27, the owner):** the recommendation.
