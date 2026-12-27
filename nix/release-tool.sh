@@ -542,7 +542,15 @@ cmd_publish() {
   for name in $images; do image_prepare "$tag" "$out" "$name"; done
   echo "release: the GitHub release $tag of $(github_repo)"
   # S-277: a second run after a failed push of gh-pages: the release exists; only the repositories follow.
-  if gh release view "$tag" --repo "$(github_repo)" >/dev/null 2>&1; then
+  # A draft is the rest of an interrupted gh release create (the files are uploaded before the release becomes
+  # public): it is not the release, so the tool removes it (not the tag) and makes the release again.
+  local draft
+  draft=$(gh release view "$tag" --repo "$(github_repo)" --json isDraft --jq .isDraft 2>/dev/null || true)
+  if [ "$draft" = true ]; then
+    echo "release: the GitHub release $tag is a draft of an interrupted run: removed, made again"
+    gh release delete "$tag" --repo "$(github_repo)" --yes
+  fi
+  if [ "$draft" = false ]; then
     echo "release: the GitHub release $tag exists; not changed (only the package repositories follow)"
   else
     gh release create "$tag" "$out"/* "$pubdir/minisign.pub" --repo "$(github_repo)" --verify-tag \
