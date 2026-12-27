@@ -24,6 +24,14 @@ groups:
         annotations:
           summary: "The state machine of {{ $labels.node }}{{ $labels.instance }} stopped (an unknown command: upgrade the node)."
           runbook_url: "doc/admin/runbooks.md#the-state-machine-stopped"
+      # S-592 of plan 30: a full disk stops the state machine, on all server nodes at approximately the same time.
+      - alert: MagratheaStateDiskLow
+        expr: magrathea_state_free_bytes / magrathea_state_disk_bytes < 0.1 or magrathea_state_free_bytes < 2 * magrathea_state_bytes
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "The disk of the data directory of {{ $labels.node }}{{ $labels.instance }} is nearly full: a full disk stops the node."
+          runbook_url: "doc/admin/runbooks.md#a-full-disk"
       - alert: MagratheaReplicaStale
         expr: magrathea_replica_staleness_seconds > 3600
         for: 5m

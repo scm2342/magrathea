@@ -8,6 +8,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 ## Unreleased
 
 - Security (S-591): a server node whose clock went back does not renew certificates from an old state.
+- Security (S-592): the state keeps a certificate in the issue log for only 7 days after its end (the newest of each
+  device and node stays), when all server nodes have this release. New metrics show the size of the data directory and
+  the free space (`magrathea_state_bytes`, `magrathea_state_free_bytes`, `magrathea_state_disk_bytes`), with the alert
+  `MagratheaStateDiskLow`.
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
 
 ## 0.56.0

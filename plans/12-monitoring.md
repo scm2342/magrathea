@@ -97,7 +97,8 @@ tunnels, handshakes, lighthouse and relay state, DNS stub cache hits.
   release).
   `/readyz` of the agent: the host certificate of the current generation is valid now.
 - Server metrics: `magrathea_raft_*` (leader, quorum, term, indexes, voters, last contact),
-  `magrathea_fsm_stopped`, `magrathea_revision`, `magrathea_devices{state}`, `magrathea_ca_expiry_seconds`,
+  `magrathea_fsm_stopped`, `magrathea_state_bytes`, `magrathea_state_free_bytes`, `magrathea_state_disk_bytes`
+  (S-592), `magrathea_revision`, `magrathea_devices{state}`, `magrathea_ca_expiry_seconds`,
   `magrathea_certs_issued_total{kind,result}`, `magrathea_enrollments_total{result}`,
   `magrathea_renewals_total{result}`, `magrathea_logins_total{result}`, `magrathea_rate_limited_total{limit}`,
   `magrathea_security_alerts_total{kind}`, `magrathea_issue_log_unreplicated`,

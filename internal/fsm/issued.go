@@ -20,6 +20,9 @@ import (
 // MaxIssuedCertsBatch is the largest batch of RecordIssuedCerts.
 const MaxIssuedCertsBatch = 1000
 
+// maxRemovedCerts is the largest number of old certificates that one batch removes (S-592): more than a batch can add.
+const maxRemovedCerts = 2 * MaxIssuedCertsBatch
+
 // applyRecordIssuedCerts records a batch of the local issue log of the signing node (plans/02, plans/15). The
 // batch is asynchronous: a certificate that is already known is ignored. A node reports only its own
 // certificates. If the device was revoked and its address is released, a later not_after makes reuse_after_ms
@@ -44,6 +47,13 @@ func applyRecordIssuedCerts(ctx context.Context, a *apply) error {
 	if err4 != nil || err6 != nil {
 		return reject("network prefixes")
 	}
+	removes, err := gateOpen(ctx, a, featureFixes057)
+	if err != nil {
+		return err
+	}
+	// The time of the state, not the time of the sender: one node with a time ahead does not remove certificates that
+	// the blocklist needs (S-592).
+	cutoff := a.hwm - issuedCertKeep.Milliseconds()
 	for i, c := range p.GetCerts() {
 		switch {
 		case len(c.GetFingerprint()) != 32:
@@ -67,6 +77,13 @@ func applyRecordIssuedCerts(ctx context.Context, a *apply) error {
 					return reject("certificate %d: unknown device %s", i, c.GetDeviceId())
 				}
 				return err
+			}
+		}
+		if removes && c.GetNotAfterMs() < cutoff {
+			if again, err := lineCameBefore(ctx, a, c); err != nil {
+				return err
+			} else if again {
+				continue // its row was removed
 			}
 		}
 		var subject any // plan 61 §5: only the certificate of a service identity has it
@@ -121,6 +138,45 @@ func applyRecordIssuedCerts(ctx context.Context, a *apply) error {
 			WHERE network_id = ? AND host_number = ? AND device_id IS NULL AND node_id IS NULL`, reuse, net.id, n); err != nil {
 			return err
 		}
+	}
+	if !removes {
+		return nil
+	}
+	return removeOldCerts(ctx, a, net.id, cutoff)
+}
+
+// issuedCertKeep: a certificate stays in the state this long after its end (S-592).
+const issuedCertKeep = 7 * 24 * time.Hour
+
+// removeOldCerts removes the certificates that ended before cutoff, with their groups, at most maxRemovedCerts, the
+// oldest first (S-592: the table had no limit). The newest certificate stays, by its end (the hold of the address of a
+// revoked device or identity, the views) and by its start (the idle limit), of each device or node, kind, identity, and
+// WireGuard bridge (its certificate has the device of its host).
+func removeOldCerts(ctx context.Context, a *apply, networkID string, cutoff int64) error {
+	const bridge = `EXISTS (SELECT 1 FROM issued_cert_groups g WHERE g.fingerprint = %s.fingerprint AND g.group_name = ?3)`
+	same := `n.kind = c.kind AND n.subject_id IS c.subject_id AND ` + fmt.Sprintf(bridge, "n") + ` = ` + fmt.Sprintf(bridge, "c")
+	left := int64(maxRemovedCerts)
+	// Two statements: "=" uses the index of the devices, "IS" does not.
+	for _, host := range []string{`n.device_id = c.device_id`, `n.device_id IS NULL AND n.node_id = c.node_id`} {
+		of := `c.device_id IS NOT NULL`
+		if strings.Contains(host, "node_id") {
+			of = `c.device_id IS NULL`
+		}
+		res, err := a.tx.ExecContext(ctx, `DELETE FROM issued_certs WHERE fingerprint IN (SELECT c.fingerprint
+			FROM issued_certs c WHERE c.network_id = ?1 AND c.not_after_ms < ?2 AND `+of+`
+				AND EXISTS (SELECT 1 FROM issued_certs n WHERE `+host+`
+					AND (n.not_after_ms, n.fingerprint) > (c.not_after_ms, c.fingerprint) AND `+same+`)
+				AND EXISTS (SELECT 1 FROM issued_certs n WHERE `+host+`
+					AND (n.not_before_ms, n.fingerprint) > (c.not_before_ms, c.fingerprint) AND `+same+`)
+			ORDER BY c.not_after_ms, c.fingerprint LIMIT ?4)`, networkID, cutoff, policy.GroupWireGuardBridge, left)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		left -= n
 	}
 	return nil
 }

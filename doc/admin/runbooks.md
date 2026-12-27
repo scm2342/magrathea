@@ -251,12 +251,19 @@ Check: `magrathea admin device list -state short-limit` lists the device again.
 
 ## A full disk
 
-Signs: a node or a device logs write errors; a node stops; the alert `MagratheaNodeDown`.
+Signs: the alert `MagratheaStateDiskLow` (before the disk is full); a node or a device logs write errors; a node stops;
+the alert `MagratheaNodeDown`.
+
+A server node stops when it can not write its state: this is correct, because a node must not skip a change. It
+continues at the same change after the restart. All server nodes have a state of approximately the same size: when one
+disk is full, examine the disks of the other nodes at once.
 
 1. Free space on the host (old logs, other programs). Do not delete files in the data directories of Magrathea
    (`/var/lib/magrathea-server`, `/var/lib/magrathea-signer`, `/var/lib/magrathea`).
 2. Restart the services of the node or of the device (`systemctl restart magrathea-server` or
    `magrathea-agent`).
+3. If more than one server node stopped: make space on each of them, and restart one after the other. The network has
+   quorum again when a majority of the voters runs. The tunnels of the devices continue in this time.
 
 Check: `magrathea admin node list` shows the node, and its revision is the same as on the other nodes.
 
@@ -482,6 +489,7 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 |-------|---------|
 | `MagratheaNoQuorum` | [The loss of the quorum](#the-loss-of-the-quorum) |
 | `MagratheaNodeDown` | [A full disk](#a-full-disk), [The loss of the quorum](#the-loss-of-the-quorum) |
+| `MagratheaStateDiskLow` | [A full disk](#a-full-disk) |
 | `MagratheaFSMStopped` | [The state machine stopped](#the-state-machine-stopped) |
 | `MagratheaReplicaStale` | [The renewals fail](#the-renewals-fail) |
 | `MagratheaCAExpiresSoon`, `MagratheaCARotationWaiting`, `MagratheaCAExpiresVerySoon` | [The expiry of a CA](#the-expiry-of-a-ca) |

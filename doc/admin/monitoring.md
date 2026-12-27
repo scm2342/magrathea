@@ -40,6 +40,17 @@ device longer, at once) and `MagratheaIdpAuthTime` (logins through an IdP failed
 confirmed a device in 30 minutes). The webhook has the events `alert.limit_longer` and `alert.idp_auth_time`
 ([Webhooks](webhooks.md)). The steps are in the [Runbooks](runbooks.md#the-alerts).
 
+## The disk of a server node
+
+A full disk stops a server node. `magrathea_state_bytes` is the size of the data directory (the state, its
+checkpoints and the Raft log), `magrathea_state_free_bytes` the free space of its file system, and
+`magrathea_state_disk_bytes` the size of the file system. The alert `MagratheaStateDiskLow` comes when less than 10 %
+is free, or less than two times the size of the data directory. The steps are in the
+[Runbooks](runbooks.md#a-full-disk).
+
+The state keeps a certificate in its issue log for 7 days after the end of the certificate, and always the newest
+certificate of each device and node. The audit log stays in the state.
+
 ## Limits of the API
 
 The API port of a server node has limits against an overload. `magrathea_rate_limited_total` counts the refused

@@ -533,6 +533,9 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		if err := reg.Register(rt.raft.Collector()); err != nil {
 			return nil, err
 		}
+		if err := reg.Register(&diskCollector{dir: dir, log: log}); err != nil {
+			return nil, err
+		}
 	}
 	ok = true
 	return rt, nil

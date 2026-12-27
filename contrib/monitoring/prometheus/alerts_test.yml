@@ -33,7 +33,39 @@ tests:
         values: '0+6x60'
       - series: 'magrathea_audit_exported_total{node="n1",sink="syslog tls://siem:6514",result="ok"}'
         values: '5+1x20 25x40'
+      - series: 'magrathea_state_free_bytes{node="n1"}'
+        values: '5000x60'
+      - series: 'magrathea_state_disk_bytes{node="n1"}'
+        values: '100000x60'
+      - series: 'magrathea_state_bytes{node="n1"}'
+        values: '100x60'
+      - series: 'magrathea_state_free_bytes{node="n2"}'
+        values: '50000x60'
+      - series: 'magrathea_state_disk_bytes{node="n2"}'
+        values: '100000x60'
+      - series: 'magrathea_state_bytes{node="n2"}'
+        values: '30000x60'
+      - series: 'magrathea_state_free_bytes{node="n3"}'
+        values: '50000x60'
+      - series: 'magrathea_state_disk_bytes{node="n3"}'
+        values: '100000x60'
+      - series: 'magrathea_state_bytes{node="n3"}'
+        values: '20000x60'
     alert_rule_test:
+      # S-592: less than 10 % free (n1), or less than two times the size of the state (n2); n3 has space.
+      - eval_time: 10m
+        alertname: MagratheaStateDiskLow
+      - eval_time: 20m
+        alertname: MagratheaStateDiskLow
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1}
+            exp_annotations:
+              summary: "The disk of the data directory of n1 is nearly full: a full disk stops the node."
+              runbook_url: "doc/admin/runbooks.md#a-full-disk"
+          - exp_labels: {severity: warning, node: n2}
+            exp_annotations:
+              summary: "The disk of the data directory of n2 is nearly full: a full disk stops the node."
+              runbook_url: "doc/admin/runbooks.md#a-full-disk"
       # S-01a: one alert for the silent issuer (not one for each node that reports it), after an hour.
       - eval_time: 30m
         alertname: MagratheaIssueLogSilent

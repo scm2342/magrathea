@@ -4069,7 +4069,7 @@ Rejected (the reason; the owner can disagree):
   certificates from a state without the later revocations until the clock is at `freshAt` again. Fix: `now <
   freshAt` counts as stale (above each limit), with a warning in the log. Test: a clock before `freshAt` refuses the
   renewal (fails first).
-- [ ] S-592 (medium, P-RES; SEC-3; confirmed from the code): nothing removes rows from `issued_certs` (only inserts,
+- [x] S-592 (medium, P-RES; SEC-3; confirmed from the code): nothing removes rows from `issued_certs` (only inserts,
   `internal/fsm/issued.go:76`): approximately three rows for each device and day, in each voter, with its groups in
   `issued_cert_groups`. The state, the two checkpoints, the snapshots and the backups grow without a limit. A full
   disk stops the state machine (`SQLITE_FULL` in `halts`, `internal/fsm/fsm.go:294`), on all voters in the same time

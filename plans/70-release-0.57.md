@@ -54,7 +54,7 @@ The defaults that the agent decided (the owner can change each one):
   the metric), and a Warn line for each refused renewal. The 10 s are for a correction of the time server, and for a
   confirmation between two reads of the clock.
 - **The removal of rows** (S-592): rows of `issued_certs` (and their groups) whose `not_after_ms` is more than 7
-  days before the time of the entry; the newest row of each device and of each node stays. The removal runs in the
+  days before the time of the state; the newest row of each device and of each node stays. The removal runs in the
   entry of the issue-log batch, so each node does it at the same index. The feature gate `check/fixes-0.57`. The
   audit table keeps its rule (the age and the statement of a voter majority); no size limit.
 - **The disk metrics** (S-592): `magrathea_state_bytes` (the database, the checkpoints, the snapshots, the Raft log)
@@ -93,6 +93,23 @@ clock after it works as before. The docs (`server-nodes.md`, the staleness limit
    (`doc/admin/runbooks.md`: the stop of the state machine is correct; make space, restart; the order on several
    voters).
 5. Tests: the unit tests; the upgrade test from v0.56.0 (the gate); the frozen schema has no change.
+
+**The result (2026-12-28).** The time is the time of the state (S-177: a majority of the nodes reached it), not the
+time of the sender: one node with a time ahead must not remove certificates that the blocklist needs. One batch
+removes at most 2000 rows, the oldest first. The readers of `issued_certs`:
+
+| Reader | Reads | Result |
+|--------|-------|--------|
+| `lifecycle.go`, `ops.go` (the hold of an address) | the last end for each device | the row with the last end stays |
+| `services.go` (the hold of an identity) | the last end for each identity | the row with the last end of each `subject_id` stays |
+| `idle.go` (the last contact) | the last start for each device, without bridges and identities | the row with the last start stays; the bridges are their own class |
+| `admin.go`, `metrics.go` (views, fleet) | the last end for each device or node and kind | the row with the last end stays |
+| `config.go` (the blocklists) | only certificates that did not end | no change |
+| `issued.go`, `nodes.go` (the observation check) | the fingerprint of a live tunnel | Nebula closes a tunnel with an ended certificate |
+| `issued.go` (a batch that comes again) | the fingerprint | a line whose number came before is ignored, else it is a false anomaly |
+
+Measured with 300,000 rows: 0.2 to 0.8 s for each of the first entries that remove 2000 rows, then approximately 10 ms
+for an entry (a development host).
 
 ## 6. Part D: the checkpoint (S-593, question 618)
 

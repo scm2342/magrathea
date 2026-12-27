@@ -135,6 +135,20 @@ func recordLine(ctx context.Context, a *apply, networkID string, c *raftv1.Issue
 	return reasons, nil
 }
 
+// lineCameBefore reports whether the number of the line of c came before and is not missing (S-592): a node that sends
+// an old batch again, after the state machine removed its rows. The signature is not checked: the caller asks only for
+// a certificate that ended long ago.
+func lineCameBefore(ctx context.Context, a *apply, c *raftv1.IssuedCert) (bool, error) {
+	line := &raftv1.IssueLine{}
+	if c.GetLine() == nil || proto.Unmarshal(c.GetLine().GetBody(), line) != nil ||
+		!bytes.Equal(line.GetFingerprint(), c.GetFingerprint()) || line.GetSeq() == 0 || line.GetSeq() > 1<<62 {
+		return false, nil
+	}
+	return existsTx(ctx, a, `SELECT 1 FROM issue_log_nodes WHERE node_id = ?1 AND ?2 < next_seq AND NOT EXISTS (
+		SELECT 1 FROM issue_log_gaps WHERE node_id = ?1 AND from_seq <= ?2 AND to_seq >= ?2)`, c.GetNodeId(),
+		int64(line.GetSeq()))
+}
+
 // advance moves the next number of the node over the lines that came before it. A missing number before a line that
 // is older than IssueLogGrace (from the newest line) becomes an anomaly, and the count goes on after it.
 func advance(ctx context.Context, a *apply, networkID, node string, next, lastTime int64) (int64, error) {
