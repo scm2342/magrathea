@@ -343,10 +343,17 @@ func ServiceDetailLines(s *apiv1.DeviceServiceInfo) []string {
 	}
 	out := []string{line}
 	for _, i := range s.GetIdentities() {
-		out = append(out, fmt.Sprintf("  %s %s on %s: %s", i.GetName(), i.GetIp4(), i.GetHostName(), IdentityState(i)))
+		l := fmt.Sprintf("  %s %s on %s: %s", i.GetName(), i.GetIp4(), i.GetHostName(), IdentityState(i))
+		if i.GetSigningKey() {
+			l += "; " + SigningKeyText
+		}
+		out = append(out, l)
 	}
 	return out
 }
+
+// SigningKeyText says in the lists that an identity has a signing key (plan 71 §8).
+const SigningKeyText = "it has a signing key (the signed identity of the caller for a TCP backend)"
 
 // IdentityState is the state of a service identity for the lists: the capability, the key and the overlay, then the
 // proxy that the host reports (S-430). "runs": in the overlay, and the proxy runs (or the host does not report it).

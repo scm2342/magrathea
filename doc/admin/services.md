@@ -282,8 +282,13 @@ sudo magrathea services backend gitlab 443=          # no backend: the port is c
   agent need no check. Refer to [Who can join a host](devices.md#who-can-join-a-host) for the polkit actions.
 - The proxy of the service gets the new backend at once (the agent writes a new generation).
 
-A backend can also be a unix socket of the device: `unix:<path>`, with an absolute path (refer to [The identity of
-the caller](#the-identity-of-the-caller)).
+A backend has one of three forms:
+
+| Form | The backend gets |
+|------|------------------|
+| `127.0.0.1:8443` | the connection, without the identity of the caller |
+| `unix:/run/wiki/magrathea.sock` | the connection and [the identity of the caller](#the-identity-of-the-caller), on a unix socket with an absolute path. This is the recommended form for the identity |
+| `signed:127.0.0.1:8080` | the connection and the identity with a signature, on a loopback TCP port. For a backend that can not use the unix socket, for example in a container ([A backend on a TCP port](#a-backend-on-a-tcp-port)) |
 
 **A backend on a TCP port sees each connection from a loopback address.** A program that trusts local connections (a
 database with `trust` for `127.0.0.1`, an admin page for the local host) then trusts each client that the policy
@@ -292,8 +297,8 @@ connections.
 
 ## The identity of the caller
 
-A backend on a unix socket gets the identity of the caller at the start of each connection: the device or the server
-node, the login of the user of the device, and the groups of the caller that the rules of the service name. The
+A backend on a unix socket, or on a TCP port with the form `signed:`, gets the identity of the caller at the start of
+each connection: the device or the server node, the login of the user of the device, and the groups of the caller that the rules of the service name. The
 backend can then decide by user or by group without a login of its own. The format, the checks of a backend, a
 systemd socket unit as an example and the Go package are on the page [The identity of the caller: the format for a
 backend](service-identity.md).
@@ -320,8 +325,8 @@ sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock          
 - **The gate.** The option needs all server nodes with the feature `services/identity`. The host must report the
   capability `device/service-identity` (a Linux device on amd64, arm64 or riscv64; the proxy refuses unix sockets with
   a seccomp filter). An older agent refuses the backend `unix:`.
-- **Only the host sets a unix socket.** `magrathea services backend` and the local web GUI set it; the admin
-  frontends and the network document can not. Each `unix:` backend needs the polkit action
+- **Only the host sets the form.** `magrathea services backend` and the local web GUI set `unix:` and `signed:`; the
+  admin frontends and the network document can not. Each such backend needs the polkit action
   `org.magrathea.agent.service` (or `service-other`), also inside the pre-approval.
 - **The owner of the socket.** The host records the uid of the owner. When a user other than root joined the host
   through the agent socket, the owner is always that user, also when root sets the backend and also on a device of a
@@ -339,12 +344,66 @@ sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock          
 - **A change closes the connection.** With each new configuration of the host, the proxy computes the identity of
   each open connection again. When it changed (a group, the login, the device), the proxy closes the connection. A new
   certificate with the same values closes nothing.
-- **A backend on a TCP port gets no identity**: each local process can connect to a loopback port and write a false
-  header.
+- **A TCP backend without `signed:` gets no identity**: each local process can connect to a loopback port and write a
+  false header.
 - **The limits.** The identity is as strong as the host: root on the host can write each identity to its backends.
   A source behind a subnet gateway or a WireGuard bridge, or on a routed address, is not a caller with an identity.
   The close after a change is as late as the next configuration of the host. A change of a group that many callers
   have closes all their connections at once.
+
+### A backend on a TCP port
+
+The form `signed:<address>` is for a backend that can not check the user of a unix socket: a container (the user ID of
+the sender is a different one there), or a program that also runs in Kubernetes. Use a unix socket when you can.
+
+```sh
+sudo magrathea services backend wiki 443=signed:127.0.0.1:8080
+magrathea services identity wiki      # the values for the verifier of the backend
+```
+
+The diagram shows the parts, and where each check is:
+
+```mermaid
+sequenceDiagram
+    participant A as Agent of the host
+    participant N as Server node
+    participant P as Proxy of the service
+    participant B as Backend (TCP port)
+    A->>N: Record the signing key of the service
+    Note over N: Check: the host signed the record,<br/>the service is on this host
+    A->>N: Request a certificate
+    Note over N: Check: the permission for the identity
+    N-->>A: Certificate and statement of the signing key
+    Note over A: Check: a server node of the manifest signed the statement
+    A->>P: Signing key and statement
+    P->>B: Header with the identity and the signature
+    Note over B: Check: the signature, the service, the destination,<br/>the time, the source, no copy
+```
+
+- **The backend must verify the signature.** Each local process can connect to the port. A backend that reads the
+  header and does not verify it accepts false identities. The verifier is in the Go package and in the C library; the
+  settings and the checks are on the page
+  [The signed header on a TCP port](service-identity.md#a-backend-on-the-host-of-the-proxy).
+- **The permission** is the same as for a unix socket: the option `identity` of the service or of the offer, or the
+  audience `own`.
+- **The gate.** It needs all server nodes with the feature `services/identity-signed`, and a host with the capability
+  `device/service-identity-tcp`.
+- `services list` shows the state of the identity of each such port:
+
+  | State | Meaning |
+  |-------|---------|
+  | `ready` | the proxy signs the header of each connection |
+  | `waits: gate` | a server node has an older release |
+  | `waits: identity off` | the service has no option `identity` and no audience `own` |
+  | `waits: statement` | the host has no valid statement of a server node yet |
+
+  In each state `waits`, the header has only the overlay addresses and no signature: the verifier of the backend
+  refuses the connection.
+- **Nobody checks the owner of the port.** When the backend does not run, another local process can take its port. It
+  then gets the connections and the identities of the callers. With a unix socket, the supervisor refuses this.
+- `admin service list` shows which hosts of a service have a signing key.
+- **Before a downgrade** of the host to a release without this form, set the port to another backend. An older agent
+  closes the port, and an older supervisor does not start the service, also not its other ports.
 
 ## Security
 

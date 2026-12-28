@@ -42,6 +42,7 @@ wgbridge run	no: a command of the host (the wgbridge service)	no: a command of t
 wgbridge supervise	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)
 services allow	This device: Services, Pre-approval	Commands (:)	no: local function of a device (plan 61 §10, question 515)
 services backend	This device: Services, Set (a port)	Commands (:)	no: local function of a device (plan 61 §10, question 515)
+services identity	This device: Services	Commands (:)	no: local function of a device (plan 61 §10, question 515)
 services list	This device: Services	Commands (:)	device_status (services_offered, services_published)
 services publish	This device: Services, Publish	Commands (:)	no: local function of a device (plan 61 §10, question 515)
 services remove	This device: Services, Remove	Commands (:)	no: local function of a device (plan 61 §10, question 515)

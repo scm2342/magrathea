@@ -21,7 +21,7 @@ func (f *fake) DeviceServices(context.Context, bool) (*apiv1.ListDeviceServicesR
 		Services: []*apiv1.DeviceServiceInfo{
 			{Id: "dsv_git", Name: "gitlab", Source: "admin", State: "active", Ports: []uint32{443},
 				Identities: []*apiv1.ServiceIdentityInfo{{Name: "gitlab.db.home.internal", HostName: "db", Ip4: "10.87.0.40",
-					Key: true, Capable: true, Runs: true, HostState: "active"}}},
+					Key: true, SigningKey: true, Capable: true, Runs: true, HostState: "active"}}},
 			{Id: "dsv_wiki", Name: "wiki", Source: "device", State: "pending", Ports: []uint32{8443},
 				GroupIds: []string{"grp_family"}, ZoneNames: []string{"wiki"},
 				Identities: []*apiv1.ServiceIdentityInfo{{Name: "wiki.db.home.internal", HostName: "db"}}},
@@ -38,7 +38,7 @@ func TestServices(t *testing.T) {
 		t.Fatal(out)
 	}
 	for _, w := range []string{`"gate":"profiles"`, `"target":"profile servers"`, `"lifetime":"1h0m0s"`,
-		`"name":"gitlab.db.home.internal"`, `"runs":true`, `"summary":"pending (waits for an approver)"`} {
+		`"name":"gitlab.db.home.internal"`, `"runs":true`, `"signing_key":true`, `"summary":"pending (waits for an approver)"`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("list_services: no %s in %s", w, out)
 		}

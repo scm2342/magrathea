@@ -26,7 +26,8 @@ kernel module `wireguard`) and `magrathea-services.path` (the services of the de
 once, ADR-0049; `magrathea-server-key.service` makes the two wrapping keys of the server process once, ADR-0100). A path unit starts its service when the first
 configuration exists (after `magrathea-join`, `magrathea-server-init` or `magrathea-server-join complete`). The
 units make their directories (`StateDirectory=`, `RuntimeDirectory=`); the commands make the state directory
-before the first join.
+before the first join. `/var/lib/magrathea-identity` has the manifest chain for the backends with the signed identity
+of the caller (plan 71 §6; mode 0755, no secrets).
 
 A declarative join (release 0.15): `magrathea-agent-join.service` joins once while the device has no state. It
 needs `/etc/magrathea/join.mgjoin` (the join file, root only, mode 0600) and `/etc/magrathea/join.env`

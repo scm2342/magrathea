@@ -1045,8 +1045,10 @@ type ServiceIdentityInfo struct {
 	ProxyState      string `protobuf:"bytes,11,opt,name=proxy_state,json=proxyState,proto3" json:"proxy_state,omitempty"`
 	ProxyReason     string `protobuf:"bytes,12,opt,name=proxy_reason,json=proxyReason,proto3" json:"proxy_reason,omitempty"`
 	ProxyReportedMs int64  `protobuf:"varint,13,opt,name=proxy_reported_ms,json=proxyReportedMs,proto3" json:"proxy_reported_ms,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Plan 71 §8: the host recorded a signing key: a backend on a TCP port gets the signed identity of the caller.
+	SigningKey    bool `protobuf:"varint,14,opt,name=signing_key,json=signingKey,proto3" json:"signing_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ServiceIdentityInfo) Reset() {
@@ -1168,6 +1170,13 @@ func (x *ServiceIdentityInfo) GetProxyReportedMs() int64 {
 		return x.ProxyReportedMs
 	}
 	return 0
+}
+
+func (x *ServiceIdentityInfo) GetSigningKey() bool {
+	if x != nil {
+		return x.SigningKey
+	}
+	return false
 }
 
 // ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).
@@ -10112,7 +10121,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x03own\x18\f \x01(\bR\x03own\x12\x1f\n" +
 	"\vlifetime_ms\x18\r \x01(\x03R\n" +
 	"lifetimeMs\x12\x1a\n" +
-	"\bidentity\x18\x14 \x01(\bR\bidentity\"\xe2\x02\n" +
+	"\bidentity\x18\x14 \x01(\bR\bidentity\"\x83\x03\n" +
 	"\x13ServiceIdentityInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12\x1b\n" +
@@ -10129,7 +10138,9 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\vproxy_state\x18\v \x01(\tR\n" +
 	"proxyState\x12!\n" +
 	"\fproxy_reason\x18\f \x01(\tR\vproxyReason\x12*\n" +
-	"\x11proxy_reported_ms\x18\r \x01(\x03R\x0fproxyReportedMs\"\xa5\x02\n" +
+	"\x11proxy_reported_ms\x18\r \x01(\x03R\x0fproxyReportedMs\x12\x1f\n" +
+	"\vsigning_key\x18\x0e \x01(\bR\n" +
+	"signingKey\"\xa5\x02\n" +
 	"\x10ServiceOfferInfo\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +

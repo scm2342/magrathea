@@ -20,7 +20,8 @@ magrathea services list
 - `-name` is a DNS label. The name of the service in the network is `<service>.<device>.<login>.<zone>`, for example
   `preview.laptop.alice.home.internal`.
 - `-port` is a list of TCP ports. `<port>=<backend>` sends the port to another local address: `127.0.0.0/8` or
-  `::1` with a port. Without it, the port goes to the same port on `127.0.0.1`.
+  `::1` with a port. Without it, the port goes to the same port on `127.0.0.1`. A backend that needs to know the
+  caller has another form (refer to [The local backends](../admin/services.md#the-local-backends)).
 - `-to` is the audience: `own` (your other devices) and the groups of the offer.
 - `-for` is the time until the end (`30m`, `8h`, `7d`), at most the time of the offer. Without `-for`, the service
   gets the time of the offer.

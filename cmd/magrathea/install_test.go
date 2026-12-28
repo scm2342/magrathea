@@ -102,3 +102,14 @@ func TestInstallRefusesPackageRoles(t *testing.T) {
 	refused("the package", "install", "-edge")
 	refused("the package", "uninstall", "-edge")
 }
+
+// TestPurgeFolders (plan 71 §6): uninstall -purge of a device also deletes the folder of the manifest chain, and a server
+// node deletes the keys of its signer, not the folder of a device on the same host.
+func TestPurgeFolders(t *testing.T) {
+	if got := strings.Join(purgeFolders("/s", false), " "); got != "/s /var/lib/magrathea-identity" {
+		t.Errorf("a device: %s", got)
+	}
+	if got := strings.Join(purgeFolders("/s", true), " "); got != "/s /var/lib/magrathea-signer" {
+		t.Errorf("a server node: %s", got)
+	}
+}

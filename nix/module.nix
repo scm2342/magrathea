@@ -624,7 +624,7 @@ in
         systemd.services.magrathea-agent =
           lib.recursiveUpdate
             (magratheaUnit "Magrathea agent"
-              ("${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -nebula-unit magrathea-nebula.service${lib.optionalString cfg.agent.polkit " -polkit"} -metrics-listen '${cfg.agent.metricsListen}'"
+              ("${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -nebula-unit magrathea-nebula.service${lib.optionalString cfg.agent.polkit " -polkit"} -metrics-listen '${cfg.agent.metricsListen}' -identity-dir /var/lib/magrathea-identity"
                 + lib.optionalString (cfg.agent.nebulaPort != null) " -listen-port ${toString cfg.agent.nebulaPort}"
                 # "Forget network" names the join file, so that the admin removes it (plan 41 §2.2, P-07).
                 + lib.optionalString (cfg.agent.joinFile != null) " -join-file ${lib.escapeShellArg (toString cfg.agent.joinFile)}")
@@ -638,6 +638,10 @@ in
               # Plan 40 (ADR-0065): the agent also runs before the join (the mode "not joined": the guided onboarding
               # on its socket for the members of magrathea-users).
               wantedBy = [ "multi-user.target" ];
+              # Plan 71 §6: the manifest chain for the backends of services (no secret); not below /run: a container
+              # would keep a mount of a deleted folder.
+              serviceConfig.StateDirectory = "magrathea-identity";
+              serviceConfig.StateDirectoryMode = "0755";
             };
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
         # Plan 54: the local hooks of the host admin, as root (off by default).

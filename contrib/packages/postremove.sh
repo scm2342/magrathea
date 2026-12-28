@@ -10,7 +10,7 @@ purge)
     { [ -f /etc/systemd/system/magrathea-agent.service ] && [ ! -L /etc/systemd/system/magrathea-agent.service ]; }; then
     echo "magrathea: another installation uses /var/lib/magrathea; purge keeps it." >&2
   else
-    rm -rf /var/lib/magrathea
+    rm -rf /var/lib/magrathea /var/lib/magrathea-identity
     rm -f /etc/magrathea/join.mgjoin /etc/magrathea/join.env
     rmdir /etc/magrathea 2>/dev/null || true
   fi

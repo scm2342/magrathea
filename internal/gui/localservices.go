@@ -20,7 +20,13 @@ type localServicesPage struct {
 	Active    []localServiceRow
 	Published []publishedRow
 	Allow     string // the pre-approval in words ("" none)
+	// The values for the verifiers of the backends with the signed identity (plan 71 §6).
+	Network, Chain string
+	Anchors        []anchorRow
 }
+
+// anchorRow is a port with a signed backend: the name of the service, the field service and the destination.
+type anchorRow struct{ Name, Service, Destination string }
 
 type localServiceRow struct {
 	Name, CertName, Address, State, End string
@@ -33,7 +39,10 @@ type localPortRow struct {
 	NoBackend bool
 	Unix      bool   // a unix socket: the backend gets the identity of the caller (plan 64 §4)
 	Owner     uint32 // the recorded owner of the socket
-	Name      string // the service of the port (the form)
+	Signed    bool   // a TCP backend with the signed identity (plan 71 §5), and its state
+	// SignedState is ready or the reason of the wait.
+	SignedState string
+	Name        string // the service of the port (the form)
 }
 
 type publishedRow struct {
@@ -67,13 +76,18 @@ func (s *Server) localServicesGet(w http.ResponseWriter, r *http.Request) {
 	if err := s.local(r, func(ctx context.Context) (err error) { m, err = s.b.LocalServices(ctx); return err }); err != nil {
 		d.Error = addErr(d.Error, "services", err)
 	}
-	p := &localServicesPage{}
+	p := &localServicesPage{Network: m.GetNetworkFingerprint(), Chain: m.GetIdentityChain()}
 	for _, sv := range m.GetServices() {
 		row := localServiceRow{Name: sv.GetName(), CertName: sv.GetCertName(), Address: sv.GetIp4(), State: sv.GetState(),
 			End: endWords(sv.GetEndMs())}
 		for _, pt := range sv.GetPorts() {
 			row.Ports = append(row.Ports, localPortRow{Port: pt.GetPort(), Backend: pt.GetBackend(),
-				NoBackend: pt.GetNoBackend(), Unix: pt.GetUnix(), Owner: pt.GetOwnerUid(), Name: sv.GetName()})
+				NoBackend: pt.GetNoBackend(), Unix: pt.GetUnix(), Owner: pt.GetOwnerUid(), Name: sv.GetName(),
+				Signed: pt.GetSigned(), SignedState: pt.GetSignedState()})
+			if pt.GetSigned() {
+				p.Anchors = append(p.Anchors, anchorRow{Name: sv.GetName(), Service: sv.GetSignedService(),
+					Destination: devservice.Address(pt.GetBackend())})
+			}
 		}
 		p.Active = append(p.Active, row)
 	}
@@ -147,6 +161,8 @@ func (s *Server) localServicesPost(w http.ResponseWriter, r *http.Request) {
 		done = fmt.Sprintf("The backend of port %d of %s is set", port, name)
 		if devservice.IsUnix(backend) {
 			done += unixBackendNote
+		} else if devservice.IsSigned(backend) {
+			done += signedBackendNote
 		}
 	case "allow":
 		ar, err := devservice.AllowRequest(false, r.PostFormValue("ports"), r.PostFormValue("to"),
@@ -183,6 +199,11 @@ func (s *Server) localServicesPost(w http.ResponseWriter, r *http.Request) {
 	}
 	redirect(w, r, page, done+".")
 }
+
+// signedBackendNote is the note of the CLI for a TCP backend with the signed identity (plan 71 §5).
+const signedBackendNote = ". The backend gets the PROXY protocol header with the signed identity of the caller. Each " +
+	"local program can connect to the port: the backend must verify the signature, the destination and the time of its " +
+	"start"
 
 // unixBackendNote is the note of the CLI for a backend on a unix socket (S-480, SR-2026-12-22): the backend gets a
 // header with the identity of the caller, and it must check the sender.

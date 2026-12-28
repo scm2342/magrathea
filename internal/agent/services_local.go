@@ -25,7 +25,12 @@ import (
 func (l *localService) ListServices(context.Context,
 	*connect.Request[localv1.ListServicesRequest]) (*connect.Response[localv1.ListServicesResponse], error) {
 	a := l.a
-	out := &localv1.ListServicesResponse{}
+	out := &localv1.ListServicesResponse{IdentityChain: a.identityChainPath()}
+	a.mu.RLock()
+	if a.state != nil {
+		out.NetworkFingerprint = a.state.Fingerprint
+	}
+	a.mu.RUnlock()
 	al, err := a.serviceAllow()
 	if err != nil {
 		return nil, err

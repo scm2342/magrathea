@@ -88,7 +88,8 @@ magrathea_serviceid_policy *magrathea_serviceid_policy_dup(const magrathea_servi
 int magrathea_serviceid_policy_set_mode(magrathea_serviceid_policy *p, int mode);
 /* The pinned network fingerprint (64 hex digits). Required. */
 int magrathea_serviceid_policy_set_network(magrathea_serviceid_policy *p, const char *fingerprint);
-/* The field service: the name of the service of a device, or <service>.<namespace>.<cluster>. Required. */
+/* The field service. Mode TCP: <service>.<device> (a service of a device) or <service>.<namespace>.<cluster>. Mode
+ * UNIX: the name of the service of a device. Required. */
 int magrathea_serviceid_policy_set_service(magrathea_serviceid_policy *p, const char *service);
 /* The chain file (the key chain of the ConfigMap magrathea-identity). Required in the mode TCP. After the first use,
  * a new chain replaces the old one only when it is valid. */

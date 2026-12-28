@@ -140,6 +140,9 @@ type Options struct {
 	// JoinFile is the join file of the declarative join (magrathea-agent-join); "Forget network" names it, so that
 	// root can delete it (P-07). Empty: none.
 	JoinFile string
+	// IdentityDir is the folder of the manifest chain for the verifiers of the signed identity on this host (plan 71 §6;
+	// empty: none). Each user can read it.
+	IdentityDir string
 	// Polkit: polkit decides the calls of the users that are not root, the user of the agent or a member of the
 	// groups; the socket then has the mode 0666 (ADR-0069). False: the groups only (mode 0660).
 	Polkit   bool
@@ -241,6 +244,7 @@ type Agent struct {
 	serviceStatements sync.Map
 	serviceEarly      devservice.Early
 	earlyNode         atomic.Int64
+	identityChainAt   uint64                                      // the version of the manifest of the written chain file (identitychain.go)
 	serviceKeysSent   sync.Map                                    // service identity ID → the key that this run recorded (plan 61; services.go)
 	backendsMu        sync.Mutex                                  // the file of the local backends of the services (services_local.go)
 	bridgeSent        sync.Map                                    // peer ID → the last reported handshake in ms (plan 58 §6; wgbridge.go)

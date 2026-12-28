@@ -52,6 +52,24 @@ func TestServiceSignedIdentity(t *testing.T) {
 	if _, err := web.client.RecordServiceKeys(ctx, connect.NewRequest(&apiv1.RecordServiceKeysRequest{Keys: s})); err != nil {
 		t.Fatal(err)
 	}
+	// Plan 71 §8: the admin frontends show whether the identity has a signing key.
+	var user string
+	if err := e.state.QueryRow(`SELECT id FROM users LIMIT 1`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	hasKey := func() bool {
+		t.Helper()
+		sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user,
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+		l, err := (&adminService{e.srv}).ListDeviceServices(sctx, connect.NewRequest(&apiv1.ListDeviceServicesRequest{}))
+		if err != nil || len(l.Msg.GetServices()) != 1 || len(l.Msg.GetServices()[0].GetIdentities()) != 1 {
+			t.Fatalf("ListDeviceServices: %v %v", l, err)
+		}
+		return l.Msg.GetServices()[0].GetIdentities()[0].GetSigningKey()
+	}
+	if !hasKey() {
+		t.Error("the list of the services has no signing key")
+	}
 	renew := func() *signv1.Signed {
 		t.Helper()
 		r, err := web.client.RenewService(ctx, connect.NewRequest(&apiv1.RenewServiceRequest{IdentityId: identity}))
@@ -116,5 +134,11 @@ func TestServiceSignedIdentity(t *testing.T) {
 	check("without the gate", "", nil)
 	if st := renew(); st != nil {
 		t.Error("a statement without the gate")
+	}
+	if _, err := e.state.Exec(`UPDATE service_identities SET signing_pubkey = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if hasKey() {
+		t.Error("the list shows a signing key that is not recorded")
 	}
 }

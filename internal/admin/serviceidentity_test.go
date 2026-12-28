@@ -41,6 +41,20 @@ func TestServiceIdentities(t *testing.T) {
 	if got := ServiceIdentities(v, "")[2].StateText(); got != "active, service wiki of nas, the proxy fails: the start fails: x" {
 		t.Errorf("the state with the proxy: %q", got)
 	}
+	// Plan 71 §8: an identity with a signing key says it in both lists; one without it says nothing.
+	v.Services[0].Identities[1].SigningKey = true
+	if got := ServiceIdentities(v, "")[1]; !got.SigningKey || !strings.HasSuffix(got.StateText(), ", signing key") {
+		t.Errorf("the signing key: %+v %q", got, got.StateText())
+	}
+	var with []string
+	for _, l := range ServiceLines(v) {
+		if strings.Contains(l, SigningKeyText) {
+			with = append(with, strings.Fields(l)[0])
+		}
+	}
+	if strings.Join(with, ",") != "wiki.backup" || strings.Contains(ServiceIdentities(v, "")[2].StateText(), "signing key") {
+		t.Errorf("the identities with a signing key: %v", with)
+	}
 	for _, code := range []connect.Code{connect.CodeUnimplemented, connect.CodePermissionDenied} {
 		if ids, err := ServiceIdentitiesOf(nil, connect.NewError(code, errors.New("x")), ""); err != nil || ids != nil {
 			t.Errorf("%v: %v %v", code, ids, err)

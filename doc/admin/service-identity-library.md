@@ -7,6 +7,7 @@ backend in C, Python, Rust or another language with a C interface. It uses the c
 | The backend | Use |
 |-------------|-----|
 | One process (threads or an event loop) on the TCP port of a [Kubernetes Service](kubernetes.md#how-a-backend-gets-the-identity) | the library in the mode TCP: it verifies the signed header |
+| One process on a loopback TCP port, behind the proxy of a [service of a device](services.md#a-backend-on-a-tcp-port) with the form `signed:` | the library in the mode TCP, with the destination and the start (refer to [A backend on the host of the proxy](service-identity.md#a-backend-on-the-host-of-the-proxy)) |
 | One process on a unix socket, behind the proxy of a [service of a device](services.md) or behind [the sidecar](kubernetes.md#the-sidecar) | the library in the mode UNIX, with the check of the sender |
 | A server that forks workers (gunicorn, uWSGI, PHP-FPM, a prefork server) | the sidecar, and do not load the library before the fork (refer to [The rules of the process](#the-rules-of-the-process)) |
 | A Go backend | the Go packages, not the library (refer to [Go](service-identity.md#go)) |
@@ -84,7 +85,7 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
    |----------|---------|
    | `policy_set_mode` | `MAGRATHEA_SERVICEID_MODE_TCP` (the default: the signed header) or `MAGRATHEA_SERVICEID_MODE_UNIX` (the header of a unix socket, `"v":1`) |
    | `policy_set_network` | the pinned network fingerprint (64 hex digits), necessary |
-   | `policy_set_service` | the field `service`, necessary: the name of the service of a device, or `<service>.<namespace>.<cluster>` |
+   | `policy_set_service` | the field `service`, necessary: in the mode TCP `<service>.<device>` or `<service>.<namespace>.<cluster>`; in the mode UNIX, for a service of a device, `<service>` |
    | `policy_set_chain` | the content of the chain file, necessary in the mode TCP |
    | `policy_add_prefix` | a permitted source prefix behind a NAT (optional; with a prefix, a header is valid once at each replica, refer to [The checks of the reader](service-identity.md#the-checks-of-the-reader)) |
    | `policy_add_destination` | an address that the proxy connects to, for example `127.0.0.1:8080` (necessary for a backend on the host of the proxy) |
@@ -97,7 +98,7 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
 2. `magrathea_serviceid_policy_check` completes the policy and gives an error of the configuration, for example of the
    chain, before the first connection. After the first use, the policy can not change, except the chain:
    `policy_set_chain` replaces the chain only with a valid chain. Read the chain file again each few seconds: the
-   kubelet changes the file of a ConfigMap volume.
+   kubelet changes the file of a ConfigMap volume, and the agent of a host replaces its file.
 3. For each connection:
    - `magrathea_serviceid_accept(fd, policy, &identity)` reads exactly the header from the socket, in at most 10
      seconds, and gets the remote address itself. The data after the header stays in the socket.

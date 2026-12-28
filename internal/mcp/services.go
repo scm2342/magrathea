@@ -88,6 +88,8 @@ type ServiceIdentity struct {
 	Key       bool   `json:"key"`
 	Capable   bool   `json:"capable"` // the host reports device/service-proxy
 	Runs      bool   `json:"runs"`    // the identity is in the overlay
+	// Plan 71: the host recorded a signing key: a TCP backend gets the signed identity of the caller.
+	SigningKey bool `json:"signing_key,omitempty"`
 	// S-430: the proxy that the host reports (runs, starts, fails, stopped, unknown; empty: not reported), why it does
 	// not run, the time of the report, and the summary of the lists.
 	ProxyState    string `json:"proxy_state,omitempty"`
@@ -123,7 +125,7 @@ func (t *tools) listServices(ctx context.Context, in ServiceListInput) (ServiceL
 		for _, i := range s.GetIdentities() {
 			x.Identities = append(x.Identities, ServiceIdentity{Name: i.GetName(), Host: i.GetHostName(),
 				HostState: i.GetHostState(), Address4: i.GetIp4(), Address6: i.GetIp6(), Key: i.GetKey(),
-				Capable: i.GetCapable(), Runs: i.GetRuns(), ProxyState: i.GetProxyState(),
+				Capable: i.GetCapable(), Runs: i.GetRuns(), SigningKey: i.GetSigningKey(), ProxyState: i.GetProxyState(),
 				ProxyReason: i.GetProxyReason(), ProxyReported: ms(i.GetProxyReportedMs()), Summary: admin.IdentityState(i)})
 		}
 		out.Services = append(out.Services, x)

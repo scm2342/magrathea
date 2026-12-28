@@ -144,12 +144,16 @@ func (*ListServicesRequest) Descriptor() ([]byte, []int) {
 }
 
 type ListServicesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Services      []*LocalService        `protobuf:"bytes,1,rep,name=services,proto3" json:"services,omitempty"`   // sorted by name: the services of the current configuration
-	Allow         *ServiceAllow          `protobuf:"bytes,2,opt,name=allow,proto3" json:"allow,omitempty"`         // the pre-approval of this device (empty: none)
-	Published     []*PublishedService    `protobuf:"bytes,3,rep,name=published,proto3" json:"published,omitempty"` // sorted by name: the services that this device published (also stopped)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Services  []*LocalService        `protobuf:"bytes,1,rep,name=services,proto3" json:"services,omitempty"`   // sorted by name: the services of the current configuration
+	Allow     *ServiceAllow          `protobuf:"bytes,2,opt,name=allow,proto3" json:"allow,omitempty"`         // the pre-approval of this device (empty: none)
+	Published []*PublishedService    `protobuf:"bytes,3,rep,name=published,proto3" json:"published,omitempty"` // sorted by name: the services that this device published (also stopped)
+	// The anchor of a backend with the signed identity (plan 71 §6): the fingerprint of the network (hex), and the path of
+	// the file with the manifest chain that the agent verified (empty: the agent writes none).
+	NetworkFingerprint string `protobuf:"bytes,4,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"`
+	IdentityChain      string `protobuf:"bytes,5,opt,name=identity_chain,json=identityChain,proto3" json:"identity_chain,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListServicesResponse) Reset() {
@@ -201,6 +205,20 @@ func (x *ListServicesResponse) GetPublished() []*PublishedService {
 		return x.Published
 	}
 	return nil
+}
+
+func (x *ListServicesResponse) GetNetworkFingerprint() string {
+	if x != nil {
+		return x.NetworkFingerprint
+	}
+	return ""
+}
+
+func (x *ListServicesResponse) GetIdentityChain() string {
+	if x != nil {
+		return x.IdentityChain
+	}
+	return ""
 }
 
 // PublishedService is the last request of this device for a service (the agent keeps it for a start).
@@ -5728,11 +5746,13 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x0fRenewNowRequest\"5\n" +
 	"\x10RenewNowResponse\x12!\n" +
 	"\fmark_cleared\x18\x01 \x01(\bR\vmarkCleared\"\x15\n" +
-	"\x13ListServicesRequest\"\xd0\x01\n" +
+	"\x13ListServicesRequest\"\xa8\x02\n" +
 	"\x14ListServicesResponse\x12<\n" +
 	"\bservices\x18\x01 \x03(\v2 .magrathea.local.v1.LocalServiceR\bservices\x126\n" +
 	"\x05allow\x18\x02 \x01(\v2 .magrathea.local.v1.ServiceAllowR\x05allow\x12B\n" +
-	"\tpublished\x18\x03 \x03(\v2$.magrathea.local.v1.PublishedServiceR\tpublished\"\xd3\x01\n" +
+	"\tpublished\x18\x03 \x03(\v2$.magrathea.local.v1.PublishedServiceR\tpublished\x12/\n" +
+	"\x13network_fingerprint\x18\x04 \x01(\tR\x12networkFingerprint\x12%\n" +
+	"\x0eidentity_chain\x18\x05 \x01(\tR\ridentityChain\"\xd3\x01\n" +
 	"\x10PublishedService\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05ports\x18\x02 \x03(\rR\x05ports\x12\x16\n" +

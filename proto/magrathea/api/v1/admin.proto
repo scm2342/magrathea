@@ -226,6 +226,8 @@ message ServiceIdentityInfo {
   string proxy_state = 11;
   string proxy_reason = 12;
   int64 proxy_reported_ms = 13;
+  // Plan 71 §8: the host recorded a signing key: a backend on a TCP port gets the signed identity of the caller.
+  bool signing_key = 14;
 }
 
 // ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).

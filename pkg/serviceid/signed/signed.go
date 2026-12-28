@@ -147,8 +147,8 @@ func fail(r Reason, format string, args ...any) *Error {
 type Policy struct {
 	// Network is the pinned network fingerprint (64 hex digits): the field network of 0xE0.
 	Network string
-	// Service is the field service of the statement and of 0xE0: the device name of the proxy,
-	// <service>.<namespace>.<cluster>.
+	// Service is the field service of the statement and of 0xE0: <service>.<namespace>.<cluster> for a Kubernetes
+	// Service, <service>.<device> for a service of a device.
 	Service string
 	// Chain is the chain file: base64 of the message ManifestChain (blanks and line ends are permitted).
 	Chain []byte

@@ -3,7 +3,8 @@
 The proxy of a [service of a device](services.md) sends each connection from the overlay to a local backend. When the
 backend is on a unix socket, the proxy also gives the identity of the caller: the device or the server node, the
 login of the user of the device, and the groups of the caller that the audience of the service names. A backend can
-then make a decision by user or by group, and write the user into its log, without a login of its own.
+then make a decision by user or by group, and write the user into its log, without a login of its own. A backend on a
+TCP port gets the identity only in [the signed header](#the-signed-header-on-a-tcp-port).
 
 The diagram shows one connection to a backend on a unix socket, and where each check is:
 
@@ -43,8 +44,17 @@ The API and the format have the version 0: there is no promise of compatibility 
 
 ## When the backend gets the identity
 
-- Only a backend on a unix socket gets the identity. A backend on a loopback TCP port gets no identity: each local
-  process can connect to a loopback port and write a false header.
+The form of the backend selects what it gets (refer to [The local backends](services.md#the-local-backends)):
+
+| The backend | The backend gets | The check of the backend |
+|-------------|------------------|--------------------------|
+| a unix socket (`unix:<path>`): recommended | this header, `"v":1` | the uid of the sender (below) |
+| a loopback TCP port with the form `signed:<address>` | [the signed header](#the-signed-header-on-a-tcp-port), `"v":2` | the signature, the destination and the start |
+| a loopback TCP port without `signed:` | no header and no identity | none |
+| a Kubernetes Service with the option `identity=` | the signed header | the signature ([Kubernetes Services](kubernetes.md#the-identity-of-the-caller)) |
+
+- Each local process can connect to a loopback port and write a false header. Thus a header on a TCP port without a
+  verified signature proves nothing.
 - A backend on a unix socket gets the header at the start of **each** connection, also when the proxy can not confirm
   the caller. Then the kind is `unknown`. A connection without the header is never a connection of the proxy.
 - The supervisor of the proxies (the user `magrathea-services`) connects to the socket. The proxy of the service
@@ -79,7 +89,7 @@ The value of the TLV `0xE0` is a JSON object in UTF-8, at most 8192 bytes:
 |-------|---------|
 | `v` | The version of the value: `1`. |
 | `network` | The fingerprint of the network. |
-| `service` | The name of the service. |
+| `service` | The name of the service. In the signed header, it is longer ([The signed header](#the-signed-header-on-a-tcp-port)). |
 | `kind` | `device`, `node` or `unknown`. |
 | `device` | The device name of the caller. Only for the kind `device`. |
 | `node` | The name of the server node. Only for the kind `node`. The certificate of a server node has its ID, not its name: the name comes from the table of the network. |
@@ -254,7 +264,7 @@ if err != nil {
 ## The signed header on a TCP port
 
 A backend on a TCP port can get a connection from each process that can connect to the port, for example each pod of
-a Kubernetes cluster. The check of the sender is not possible there. The signed header proves that the proxy wrote
+a Kubernetes cluster or each process of a host. The check of the sender is not possible there. The signed header proves that the proxy wrote
 it: the proxy has a signing key, and a server node signed a statement for that key.
 
 The signed header is the header of this page with two changes:
@@ -292,9 +302,18 @@ after that:
 | `addresses` | The SHA-256 of the address block of the header (the overlay addresses of the caller), in base64. |
 | `statement` | The SHA-256 of the statement (the bytes after the base64 decoding), in base64. |
 
-The statement has these fields: the network ID, the ID of the server node that signed it, `service` (the device name
-of the proxy, `<service>.<namespace>.<cluster>`), the Ed25519 signing key of the proxy, its Nebula key, and the start
+The statement has these fields: the network ID, the ID of the server node that signed it, `service`, the Ed25519 signing key of the proxy, its Nebula key, and the start
 and the end of the certificate of the proxy.
+
+The field `service` has the place of the proxy in it, in the statement and in the TLV `0xE0` of the signed header:
+
+| The service | The field `service` |
+|-------------|---------------------|
+| a service of a device | `<service>.<device>`, for example `gitlab.web1` or `preview.laptop.alice`. On a unix socket, the field is only `<service>` |
+| a Kubernetes Service | `<service>.<namespace>.<cluster>` |
+
+Two hosts can have a service with the same name. The device in the field prevents that one host signs for the backend
+of the other host.
 
 ### The policy of the reader
 
@@ -358,6 +377,51 @@ a reason code:
   NAT, and use the sidecar in the pod of the backend when you can: the sidecar has no prefix.
 - An error never has a field of the value of `0xE0`.
 
+### A backend on the host of the proxy
+
+This section is for a backend of a [service of a device](services.md#a-backend-on-a-tcp-port) with the form `signed:`.
+`magrathea services identity <service>` prints the values for the policy (`-json` for a program):
+
+```text
+network      3f9a…
+service      wiki.web1
+chain        /var/lib/magrathea-identity/chain
+destination  127.0.0.1:8080 (port 443 of the service; identity: ready)
+```
+
+Obey these rules:
+
+- **Set the destinations and the start.** They are necessary here (refer to
+  [The policy of the reader](#the-policy-of-the-reader)). Set the start to the time after the backend opened its port.
+- **Only one process verifies.** The replay cache is in one process. With two processes that verify (for example
+  two workers), a local process can send a copied header one time to the other process.
+- **Copy the network and the service into the configuration of the backend.** Do not read the pin from the host at each
+  start.
+- **Load the chain file again**, for example each 10 seconds, and give it to the verifier (`SetChain`). The agent
+  replaces the file after each new manifest. A verifier with the old chain accepts a server node that an admin
+  removed, and refuses a statement of a new one (`bad-chain`).
+- After `magrathea admin node rotate-keys`, or the removal of the server node that signed the statement, the verifier
+  refuses the connections (`bad-chain`) until the host has a new statement. The agent asks for it at once. When many
+  services of the host need one, or no server node gives one, the agent waits between the requests.
+
+#### A container
+
+- Mount the folder `/var/lib/magrathea-identity`, read-only. Do not mount the file `chain`: the container would keep
+  the old file after the agent replaces it.
+- With the network of the host (`--network=host`), no more settings are necessary: the backend sees the address of
+  the proxy.
+- With a published port, the backend sees another source address, and the verifier refuses the connection with
+  `src-mismatch`. The address depends on the container engine and on its network mode. Find it, and permit only it:
+  1. Give the container network a fixed subnet, so that the address does not change.
+  2. Publish the port only on the loopback address: `-p 127.0.0.1:8080:8080`.
+  3. Connect one time to the service. The error of the verifier has the remote address.
+  4. Set this address as the permitted source prefix (`/32`, or `/128` for IPv6).
+- The destination stays the address on the host (`127.0.0.1:8080`), not the address in the container: the proxy signs
+  the address that it connects to.
+- **A published port is weaker.** The permitted address is the same for each process of the host. A process that holds
+  the port on the host can send a header that it just got to the container, and then its own data. Use a mounted unix
+  socket when the user IDs of the container permit it, or the network of the host.
+
 ### Go
 
 ```go
@@ -365,6 +429,8 @@ v, err := signed.New(signed.Policy{
 	Network: "3f9a…", // the network fingerprint
 	Service: "web.shop.prod",
 	Chain:   chain, // the content of the chain file
+	// Necessary for a backend on the host of the proxy; start is the time after net.Listen:
+	// Destinations: []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:8080")}, Start: start,
 })
 if err != nil {
 	log.Fatal(err)
@@ -400,6 +466,10 @@ network into files, and `magrathea-serviceid probe` shows whether a backend refu
   device of a user, the user (root) can write a false identity only to the own backends.
 - The signature of the signed header proves the header, not the data after it. A process on the path between the
   proxy and the backend can change the data after the header.
+- Nobody checks the owner of a TCP port on a host. When the backend does not run, another local process can take the
+  port and get the connections and the identities of the callers. It can not write a valid header.
+- There is no revocation of a statement before its end (the end of the certificate of the proxy). A person who was
+  root on the host and copied the signing key can sign for the backends of this service on the host until then.
 - The header on a unix socket has no signature. The backend trusts its host and the check of the sender.
 - A source behind a subnet gateway or a WireGuard bridge, or on a routed address, is not a caller with an identity.
 - The proxy closes an open connection when the identity of its caller changes (for example, a group is removed). The

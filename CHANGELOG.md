@@ -18,14 +18,20 @@ state of the server nodes automatically; an older binary refuses a newer state.
   device and node stays), when all server nodes have this release. New metrics show the size of the data directory and
   the free space (`magrathea_state_bytes`, `magrathea_state_free_bytes`, `magrathea_state_disk_bytes`), with the alert
   `MagratheaStateDiskLow`.
-- Security (S-606): a user can have at most 20 devices (`devices.max_per_user`). **This applies also to a network
-  that is there now**, when all server nodes have this release: the devices that are there stay, and a new device of a
-  user with 20 or more devices is refused. `magrathea admin device limit <number>|off` changes the default, and `magrathea admin
-  user device-limit <login> <number>|off|inherit` sets the value of one user (also in the web GUI, the TUI and MCP; the
-  default is in the network document, `maxDevicesPerUser`).
-- The verifier of the signed identity (`pkg/serviceid/signed`, the C library) has two new optional checks, for a backend on
-  the host of the proxy: the destinations of the header and the start of the backend. A header from a loopback address
-  is valid only once.
+- Security (S-606): a user can have at most 20 devices (`devices.max_per_user`). **This applies also to a network that
+  is there now**, when all server nodes have this release: the devices that are there stay, and a new device of a user
+  with 20 or more devices is refused. `magrathea admin device limit <number>|off` changes the default, and `magrathea
+  admin user device-limit <login> <number>|off|inherit` sets the value of one user (also in the web GUI, the TUI and
+  MCP; the default is in the network document, `maxDevicesPerUser`).
+- The identity of the caller for a backend on a TCP port of a service of a device: `magrathea services backend
+  <service> <port>=signed:127.0.0.1:<port>` gives the backend the signed header that Kubernetes Services have. It is
+  for a backend that can not use a unix socket, for example in a container; the backend must verify the signature.
+  `magrathea services identity <service>` prints the values for the verifier, and the agent writes the manifest chain
+  to `/var/lib/magrathea-identity`. It needs all server nodes with this release. Before a downgrade of a host, set
+  such a port to another backend.
+- The verifier of the signed identity (`pkg/serviceid/signed`, the C library) has two new optional checks, for a
+  backend on the host of the proxy: the destinations of the header and the start of the backend. A header from a
+  loopback address is valid only once.
 - S-593: a server node applies changes during the calculation of the state hash of a checkpoint; only the copy of the
   state stops them. The new metric `magrathea_raft_checkpoint_seconds{part}` shows both times.
 - Security (S-595): the signer keeps the full manifest chain (`manifest-chain.pb`) and verifies it from the network

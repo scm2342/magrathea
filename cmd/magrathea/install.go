@@ -558,11 +558,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 				"remove them with: sudo magrathea uninstall -purge%s).\n", stateDir, map[bool]string{true: " -server"}[*server])
 			return 0
 		}
-		purged := []string{stateDir}
-		if *server {
-			purged = append(purged, "/var/lib/magrathea-signer") // the keys of the node (ADR-0049)
-		}
-		for _, d := range purged {
+		for _, d := range purgeFolders(stateDir, *server) {
 			if err := os.RemoveAll(d); err != nil {
 				return fail(err)
 			}
@@ -587,6 +583,14 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		return 0
 	}
+}
+
+// purgeFolders are the folders that uninstall -purge deletes on Linux.
+func purgeFolders(stateDir string, server bool) []string {
+	if server {
+		return []string{stateDir, "/var/lib/magrathea-signer"} // the keys of the node (ADR-0049)
+	}
+	return []string{stateDir, "/var/lib/magrathea-identity"} // the manifest chain for the backends (plan 71 §6)
 }
 
 // installEdge installs the unit of the edge (release 0.22, plan 32 §12.5): the user magrathea-edge and the unit

@@ -244,7 +244,7 @@ func (a *Agent) removeNetworkFiles() error {
 	if err != nil {
 		return err
 	}
-	var errs []error
+	errs := []error{a.removeIdentityChain()}
 	for _, e := range entries {
 		if !keptAtForget(e.Name()) {
 			errs = append(errs, os.RemoveAll(a.path(e.Name())))

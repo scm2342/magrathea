@@ -118,7 +118,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 			slices.Sort(sv.ZoneNames)
 		}
 		irows, err := q.QueryContext(ctx, `SELECT i.id, i.device_id, d.name, i.name, i.host_number,
-				i.nebula_pubkey IS NOT NULL, d.state, coalesce((SELECT features FROM device_postures p
+				i.nebula_pubkey IS NOT NULL, i.signing_pubkey IS NOT NULL, d.state, coalesce((SELECT features FROM device_postures p
 					WHERE p.device_id = i.device_id), '')
 			FROM service_identities i JOIN devices d ON d.id = i.device_id
 			WHERE i.service_id = ? AND i.removed_ms IS NULL ORDER BY d.name`, sv.Id)
@@ -129,8 +129,8 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 			id := &apiv1.ServiceIdentityInfo{}
 			var host uint32
 			var features string
-			if err := irows.Scan(&id.Id, &id.HostId, &id.HostName, &id.Name, &host, &id.Key, &id.HostState,
-				&features); err != nil {
+			if err := irows.Scan(&id.Id, &id.HostId, &id.HostName, &id.Name, &host, &id.Key, &id.SigningKey,
+				&id.HostState, &features); err != nil {
 				irows.Close()
 				return nil, err
 			}

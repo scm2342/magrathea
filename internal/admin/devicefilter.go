@@ -111,6 +111,8 @@ type ServiceIdentity struct {
 	IP6     string   `json:"ip6,omitempty"`
 	Groups  []string `json:"groups,omitempty"`
 	Proxy   string   `json:"proxy,omitempty"` // S-430: the state of the proxy when it does not run (RunStateText)
+	// SigningKey: the host recorded a signing key: a TCP backend gets the signed identity of the caller (plan 71 §8).
+	SigningKey bool `json:"signing_key,omitempty"`
 }
 
 // ServiceIdentities are the identities of the services for a state filter of the device lists ("" is current):
@@ -125,7 +127,8 @@ func ServiceIdentities(v *apiv1.ListDeviceServicesResponse, filter string) []Ser
 		for _, id := range s.GetIdentities() {
 			i := ServiceIdentity{Name: id.GetName(), Host: id.GetHostName(), Service: s.GetName(), State: s.GetState(),
 				Runs: id.GetRuns(), IP4: id.GetIp4(), IP6: id.GetIp6(), Groups: s.GetGroups(),
-				Proxy: RunStateText(id.GetProxyState(), id.GetProxyReason(), id.GetProxyReportedMs())}
+				Proxy:      RunStateText(id.GetProxyState(), id.GetProxyReason(), id.GetProxyReportedMs()),
+				SigningKey: id.GetSigningKey()}
 			switch filter {
 			case "", "current", "all", "service":
 			case "waiting", "pending":
@@ -155,6 +158,9 @@ func (i ServiceIdentity) StateText() string {
 		t += ", not in the overlay"
 	case i.State == "active" && i.Proxy != "":
 		t += ", the proxy " + i.Proxy
+	}
+	if i.SigningKey {
+		t += ", signing key"
 	}
 	return t
 }

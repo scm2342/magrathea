@@ -19,7 +19,7 @@ models. Plan 66 makes the identity of the caller one concept. Three later steps:
 2. **The signed proof for a TCP backend of a device service** (size M, a decision of the owner on ADR-0095 decision 2
    and on the signing key of ADR-0093): a container on a host that can not use a unix socket gets `0xE1` as in
    Kubernetes. The format of plan 66 §5 uses the generic field `service` for this reason.
-   **Planned for release 0.57 (the owner, 2026-12-27):** plan 71, ADR-0101 (Proposed).
+   **Planned for release 0.57 (the owner, 2026-12-27):** plan 71, ADR-0101. Implemented on 2026-12-28.
 3. **One object model** (size L, a decision of the owner on ADR-0085 and ADR-0093): a Kubernetes publication is a
    service whose publisher is a cluster; a namespace entry is an offer; one command tree `admin service`. The real
    differences stay: the proxy is a device with a signing key. An equal meaning of `any` is an incompatible change of

@@ -351,6 +351,8 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		"user can disconnect and connect the device; the agent writes the file disconnected and waits")
 	usePolkit := fs.Bool("polkit", false, "polkit decides the socket calls of other users (the socket gets the mode 0666); "+
 		"without polkit or its policy file, only root and the groups")
+	identityDir := fs.String("identity-dir", "", "the `folder` for the manifest chain that a backend with the signed "+
+		"identity of the caller needs; each user can read it (empty: none)")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	deadMan := durationFlag(fs, "dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
@@ -376,7 +378,7 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		opts := agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaRunDir: nebulaRunDir(*socket), NebulaGroup: *group, TunDev: *tun, Log: log,
 			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Polkit: *usePolkit,
 			Registry: reg, DeadMan: *deadMan, NoDNS: !*dns,
-			ListenPort: *listenPort, JoinFile: *joinFile}
+			ListenPort: *listenPort, JoinFile: *joinFile, IdentityDir: *identityDir}
 		switch {
 		case (*nebulaUnit != "") && *nebulaPid != "", (*nebulaUnit != "" || *nebulaPid != "") && *nebulaSupervised:
 			fmt.Fprintln(stderr, "magrathea agent: -nebula-unit, -nebula-pid and -nebula-supervised exclude each other")

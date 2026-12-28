@@ -118,6 +118,9 @@ func serviceRows(l *lists, v *listView) {
 				st = word + ", the proxy " + admin.RunStateText(i.GetProxyState(), i.GetProxyReason(),
 					i.GetProxyReportedMs())
 			}
+			if i.GetSigningKey() {
+				st += "; " + admin.SigningKeyText
+			}
 			addr := dash(i.GetIp4())
 			if i.GetIp6() != "" {
 				addr += ", " + i.GetIp6()

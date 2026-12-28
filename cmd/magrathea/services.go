@@ -29,21 +29,24 @@ import (
 func servicesCommand() *command {
 	c := group("services", leaf("list", servicesListMain), leaf("publish", servicesPublishMain),
 		leaf("stop", servicesStopMain), leaf("start", servicesStartMain), leaf("remove", servicesRemoveMain),
-		leaf("backend", servicesBackendMain), leaf("allow", servicesAllowMain),
+		leaf("backend", servicesBackendMain), leaf("allow", servicesAllowMain), leaf("identity", servicesIdentityMain),
 		leaf("supervise", servicesSuperviseMain), leaf("run", servicesRunMain))
 	c.usage = "usage: magrathea services list | publish -name <service> -port <ports> -to <audience> [-for <time>] " +
 		"[-zone <names>] | stop <service> | start [-for <time>] <service> | remove <service> | " +
 		"backend <service> <port>=<backend> | allow -ports <ranges> -to <audience> -until <time> | allow -clear | " +
-		"supervise | run\n" +
+		"identity <service> | supervise | run\n" +
 		"  list       the services of this device, their ports with the local backends, and their state; the " +
 		"pre-approval\n" +
 		"  publish    publish or change a service of this device inside the offer\n" +
 		"  stop       stop a service of this device (its name and its address stay reserved)\n" +
 		"  start      start a stopped service again, with a new end\n" +
 		"  remove     remove a service of this device\n" +
-		"  backend    set the local backend of a port of a service (127.0.0.0/8 or ::1 with a port, or " +
-		"unix:<path>: a unix socket that gets the identity of the caller); <port>= removes it (the port is closed)\n" +
+		"  backend    set the local backend of a port of a service (127.0.0.0/8 or ::1 with a port, " +
+		"unix:<path>: a unix socket that gets the identity of the caller, or signed:<address>: a TCP address that gets " +
+		"the signed identity); <port>= removes it (the port is closed)\n" +
 		"  allow      the pre-approval: inside it, publish and start do not ask for the password\n" +
+		"  identity   what the verifier of a backend with the signed identity needs: the network, the service, the " +
+		"file of the manifest chain and the destinations\n" +
 		"  supervise  run the proxies of the services of this device: one process for each service (the unit " +
 		"magrathea-services)\n" +
 		"  run        run the proxy of one service (supervise starts it and gives it the configuration)\n"
@@ -124,6 +127,11 @@ const unixBackendNote = "note: the backend on the unix socket gets the PROXY pro
 	"caller. It must admit only connections of the user magrathea-services (id -u magrathea-services), and the " +
 	"listener of the socket must be the recorded owner (magrathea services list).\n"
 
+// signedBackendNote is the note of plan 71 §5 for a TCP backend with the signed identity.
+const signedBackendNote = "note: the backend gets the PROXY protocol header with the signed identity of the caller. " +
+	"Each local program can connect to the port: the backend must verify the signature, the destination and the time " +
+	"of its start (magrathea services identity %s prints the values).\n"
+
 // servicesSocket dials the agent socket for a local command of the services.
 func servicesSocket(ctx context.Context, flagValue string, x cmdIO, verb string) (*devclient.Socket, bool) {
 	path := frontendSocket(flagValue)
@@ -171,6 +179,8 @@ func servicesListMain(fs *flag.FlagSet, x cmdIO) func() int {
 					be = "(no backend: the port is closed)"
 				} else if p.GetUnix() {
 					be += fmt.Sprintf(" (owner uid %d)", p.GetOwnerUid())
+				} else if p.GetSigned() {
+					be += " (identity: " + p.GetSignedState() + ")"
 				}
 				ports = append(ports, fmt.Sprintf("%d→%s", p.GetPort(), be))
 			}
@@ -217,8 +227,10 @@ func servicesBackendMain(fs *flag.FlagSet, x cmdIO) func() int {
 		} else {
 			fmt.Fprintf(x.stdout, "Port %d of %s goes to %s.\n", p, fs.Arg(0), backend)
 		}
-		if strings.HasPrefix(backend, "unix:") {
+		if devservice.IsUnix(backend) {
 			fmt.Fprint(x.stderr, unixBackendNote)
+		} else if devservice.IsSigned(backend) {
+			fmt.Fprintf(x.stderr, signedBackendNote, fs.Arg(0))
 		} else {
 			fmt.Fprint(x.stderr, backendWarning)
 		}

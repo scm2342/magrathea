@@ -165,10 +165,10 @@
                 guest_succeed(host, "mkdir -p /etc/magrathea && echo edge > /etc/magrathea/edge.yaml")
                 rc, out = pm("purge", "magrathea")
                 assert rc == 0, out
-                guest_succeed(host, "test ! -e /var/lib/magrathea")
+                guest_succeed(host, "test ! -e /var/lib/magrathea && test ! -e /var/lib/magrathea-identity")
                 guest_succeed(host, "test -f /etc/magrathea/edge.yaml && rm -rf /etc/magrathea")
             else:
-                guest_succeed(host, "rm -rf /var/lib/magrathea")
+                guest_succeed(host, "rm -rf /var/lib/magrathea /var/lib/magrathea-identity")
 
         with subtest("the minimal package"):
             rc, out = pm("install", "/tmp/magrathea-agent.${format}")

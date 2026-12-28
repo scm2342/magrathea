@@ -1399,10 +1399,10 @@ func TestServiceIdentityRows(t *testing.T) {
 	f := adminFake(t)
 	f.services = &apiv1.ListDeviceServicesResponse{Services: []*apiv1.DeviceServiceInfo{{Name: "wiki", State: "active",
 		Groups: []string{"family"}, Identities: []*apiv1.ServiceIdentityInfo{{Name: "wiki.nas", HostName: "nas",
-			Ip4: "10.87.0.40", Runs: true}}}}}
+			Ip4: "10.87.0.40", Runs: true, SigningKey: true}}}}}
 	m := loggedIn(t, f)
 	keys(t, m, "2")
-	wantScreen(t, m, "wiki.nas", "active, service wiki of nas", "10.87.0.40")
+	wantScreen(t, m, "wiki.nas", "active, service wiki of nas, signing key", "10.87.0.40")
 	keys(t, m, "G") // the last row: the identity
 	if d := m.selectedDevice(); d != nil {
 		t.Fatalf("the identity is a device: %v", d)
