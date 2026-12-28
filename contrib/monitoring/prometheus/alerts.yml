@@ -32,6 +32,13 @@ groups:
         annotations:
           summary: "The disk of the data directory of {{ $labels.node }}{{ $labels.instance }} is nearly full: a full disk stops the node."
           runbook_url: "doc/admin/runbooks.md#a-full-disk"
+      # S-589, S-608 of plan 30: one client over its own limit gives few refusals; an attack gives many.
+      - alert: MagratheaApiOverload
+        expr: increase(magrathea_api_refused_total{reason="overload"}[10m]) > 100
+        labels: {severity: warning}
+        annotations:
+          summary: "The API of {{ $labels.node }}{{ $labels.instance }} refuses many requests before the authentication (its memory limit): perhaps an attack from the internet."
+          runbook_url: "doc/admin/runbooks.md#the-api-refuses-many-requests"
       # S-601, S-602 of plan 30: without a new checkpoint, a node can not send a snapshot or make a backup from a new state.
       - alert: MagratheaCheckpointFailed
         expr: increase(magrathea_raft_checkpoint_failures_total[6h]) > 0

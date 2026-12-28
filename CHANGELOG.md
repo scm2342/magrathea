@@ -12,7 +12,7 @@ state of the server nodes automatically; an older binary refuses a newer state.
   authentication have a memory limit (also for each source), and the connections have a limit for all sources that
   does not stop the other server nodes and the devices in the overlay (S-608). An IPv6 /64 network is one source.
 - Security (S-590): the log lines of refused requests are short and at most one each 10 seconds for one source; the new
-  counter `magrathea_api_refused_total` counts them.
+  counter `magrathea_api_refused_total` counts them, with the alert `MagratheaApiOverload`.
 - Security (S-591): a server node whose clock went back does not renew certificates from an old state.
 - Security (S-592): the state keeps a certificate in the issue log for only 7 days after its end (the newest of each
   device and node stays), when all server nodes have this release. New metrics show the size of the data directory and
@@ -30,9 +30,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `magrathea services identity <service>` prints the values for the verifier, and the agent writes the manifest chain
   to `/var/lib/magrathea-identity`. It needs all server nodes with this release. Before a downgrade of a host, set
   such a port to another backend.
-- The verifier of the signed identity (`pkg/serviceid/signed`, the C library) has two new optional checks, for a
-  backend on the host of the proxy: the destinations of the header and the start of the backend. A header from a
-  loopback address is valid only once.
+- The verifier of the signed identity (`pkg/serviceid/signed`, the C library) has two new checks, for a backend on the
+  host of the proxy: the destinations of the header and the start of the backend. For a source on a loopback address,
+  both are necessary: the verifier refuses a header without them (S-615), and a header is valid only once. A policy for
+  Kubernetes does not change. The sidecar `magrathea-serviceid` sets both itself when it listens on a loopback address
+  (S-613).
 - S-593: a server node applies changes during the calculation of the state hash of a checkpoint; only the copy of the
   state stops them. The new metric `magrathea_raft_checkpoint_seconds{part}` shows both times.
 - Security (S-595): the signer keeps the full manifest chain (`manifest-chain.pb`) and verifies it from the network
@@ -42,7 +44,7 @@ state of the server nodes automatically; an older binary refuses a newer state.
   release says "upgrade this node". A runbook for a signer that does not run, with the time until the certificates end.
 - Security hardening: `/readyz` on the API port gives no reason (S-597); MCP cleans the names of users and the
   descriptions of groups (S-598); only the user of the server process can read the databases of a server node (S-599);
-  the agent logs a refused call on its socket (S-600); the devshell replaces an old copy of Nebula (S-604).
+  the agent logs a refused call on its socket (S-600, S-614); the devshell replaces an old copy of Nebula (S-604).
 - S-607: after a rotation of the keys of a server node, a Kubernetes proxy that got no answer tries again after 1
   minute, not after 10 minutes, for the new statement of its signing key; until then, the backends with the identity of
   the caller refuse the connections.

@@ -321,6 +321,8 @@ The restored state has the time of the backup. Do these steps before you tell th
 
 Check: `magrathea admin device list` and `magrathea admin user list` show no device and no user that you removed.
 
+These steps are not tested.
+
 ## An unknown backup target waits
 
 Signs: the alert `MagratheaBackupTargetPending`; the webhook event `backup.target_pending`; the notice in `magrathea
@@ -450,6 +452,26 @@ checkpoint of another node as a snapshot, and backups use it too.
 
 Check: `magrathea_raft_checkpoint_index` goes up, and the revision of the node is the same as on the other nodes.
 
+These steps are not tested.
+
+## The API refuses many requests
+
+Signs: the alert `MagratheaApiOverload`; the log of the node has "request refused" with the reason "overload".
+
+The requests that are not authenticated yet use all the memory that they can have, together or from one source (refer
+to [Limits of the API](monitoring.md#limits-of-the-api)). The requests through the overlay have their own limit, so the
+devices with a tunnel continue. A new device and a device without a tunnel can fail at this node.
+
+1. Find the sources: the lines "request refused" in `journalctl -u magrathea-server` (at most one line each 10 seconds
+   for one source).
+2. One source that you know, for example many devices behind one NAT: find the cause there.
+3. Other sources: block them in the firewall of the host or at your provider. The other server nodes have their own
+   limits, and the agents try the next node.
+
+Check: `magrathea_api_refused_total{reason="overload"}` does not go up.
+
+These steps are not tested.
+
 ## The signer of a node does not run
 
 Signs: `magrathea admin node list` shows "the signer does not answer"; the alerts `MagratheaNodeCertNotRenewed` and
@@ -475,6 +497,8 @@ renewal.
 
 Check: `magrathea admin node list` shows no warning about the signer, and `magrathea_node_cert_expiry_seconds` is
 above 22 days after some minutes.
+
+These steps are not tested.
 
 ## The wrapping keys of a server node are lost
 
@@ -555,6 +579,7 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaStateDiskLow` | [A full disk](#a-full-disk) |
 | `MagratheaCheckpointFailed`, `MagratheaSnapshotRefused` | [A checkpoint fails or a snapshot is refused](#a-checkpoint-fails-or-a-snapshot-is-refused) |
 | `MagratheaNodeCertNotRenewed` | [The signer of a node does not run](#the-signer-of-a-node-does-not-run) |
+| `MagratheaApiOverload` | [The API refuses many requests](#the-api-refuses-many-requests) |
 | `MagratheaFSMStopped` | [The state machine stopped](#the-state-machine-stopped) |
 | `MagratheaReplicaStale` | [The renewals fail](#the-renewals-fail) |
 | `MagratheaCAExpiresSoon`, `MagratheaCARotationWaiting`, `MagratheaCAExpiresVerySoon` | [The expiry of a CA](#the-expiry-of-a-ca) |

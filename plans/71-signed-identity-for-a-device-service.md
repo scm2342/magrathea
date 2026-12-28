@@ -153,8 +153,10 @@ The verifier (the Go package, the C library, the sidecar where it applies) gets 
 - **The replay cache is always on** for a loopback source, not only for a prefix. A backend with more than one process
   has one cache for each process: only one process may verify, or attack 2 is possible between them.
 
-The first two are optional fields, so that the present users in Kubernetes have no change. `magrathea services
-identity` prints a policy that has the destination, and the page says that both are necessary on a host.
+The first two are optional fields, so that the present users in Kubernetes have no change. For a source on a loopback
+address, the verifier refuses a header when one of them is not set (S-615). `magrathea services identity` prints a
+policy that has the destination, and the page says that both are necessary on a host. The sidecar sets both itself
+when it listens on a loopback address (S-613).
 
 ## 7. Limits and threats
 

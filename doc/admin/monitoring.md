@@ -77,7 +77,9 @@ The API port of a server node has limits against an overload. `magrathea_rate_li
 requests by the limit (for example `login`, `enroll`, `renew`, `manifests`). `magrathea_api_refused_total` counts the
 requests that the API refuses before or at the authentication, by the reason: `signature`, `slow-body`, `too-large`,
 `overload` or `body` (another error of the body). The log has at most one line "request refused" each 10 seconds for
-one source, thus the counter shows an attack, not the number of log lines.
+one source, thus the counter shows an attack, not the number of log lines. The alert
+`MagratheaApiOverload` comes after more than 100 refusals with the reason `overload` in 10 minutes
+([Runbooks](runbooks.md#the-api-refuses-many-requests)).
 
 The limits:
 

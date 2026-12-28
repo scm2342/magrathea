@@ -61,7 +61,21 @@ tests:
         values: '0x30'
       - series: 'magrathea_raft_snapshot_refused_total{node="n2"}'
         values: '0x5 3x20'
+      - series: 'magrathea_api_refused_total{node="n1",reason="overload"}'
+        values: '0+60x20'
+      - series: 'magrathea_api_refused_total{node="n1",reason="signature"}'
+        values: '0+600x20'
+      - series: 'magrathea_api_refused_total{node="n2",reason="overload"}'
+        values: '0+2x20'
     alert_rule_test:
+      # Only the overload, and only the node with many refusals.
+      - eval_time: 15m
+        alertname: MagratheaApiOverload
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1, reason: overload}
+            exp_annotations:
+              summary: "The API of n1 refuses many requests before the authentication (its memory limit): perhaps an attack from the internet."
+              runbook_url: "doc/admin/runbooks.md#the-api-refuses-many-requests"
       # S-596: 15 days left (n1), 23 days left (n2: normal).
       - eval_time: 90m
         alertname: MagratheaNodeCertNotRenewed
