@@ -8,7 +8,9 @@
 to a local backend. A backend on 127.0.0.1 or ::1 sees each connection from a loopback address: use a backend that
 requires its own authentication. A backend on a unix socket (unix:&lt;path&gt;) gets the identity of the caller: it
 must admit only connections of the user magrathea-services, else each local user can send a false identity. A backend
-with signed:&lt;address&gt; (for example signed:127.0.0.1:8080) gets the signed identity: it must verify it.</p>
+with signed:&lt;address&gt; (for example signed:127.0.0.1:8080) gets the signed identity: it must verify it. Nobody
+checks the owner of such a port: while the backend does not run, another local program can take the port and gets the
+connections and the identities of the callers.</p>
 {{if not .Active}}<p>This device offers no service in the network.</p>{{else}}
 <div class="tablewrap"><table>
 <thead><tr><th scope="col">Service</th><th scope="col">Name</th><th scope="col">Address</th><th scope="col">State</th><th scope="col">End</th><th scope="col">Ports and backends</th></tr></thead>
@@ -17,10 +19,11 @@ with signed:&lt;address&gt; (for example signed:127.0.0.1:8080) gets the signed 
 <label>{{.Port}} → <input name="backend" value="{{.Backend}}" placeholder="{{if .NoBackend}}none: the port is closed{{end}}" size="18" aria-label="the backend of port {{.Port}} (empty: none, the port is closed)"></label>{{if .Signed}} <small>(signed identity: {{.SignedState}})</small>{{end}}{{if .Unix}} <small>(owner uid {{.Owner}}; the backend gets the identity of the caller)</small>{{end}} <button type="submit" class="secondary">Set</button></form>{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{end}}
 {{if .Anchors}}<h3>For the backends with the signed identity</h3>
-<p class="dim">The verifier of a backend needs these values.</p>
+<p class="dim">The verifier of a backend needs these values, and the start: the time after the backend opened its
+port. The backend sets the start itself.</p>
 <dl class="facts"><dt>Network</dt><dd><code>{{.Network}}</code></dd>
 <dt>Manifest chain</dt><dd>{{if .Chain}}<code>{{.Chain}}</code>{{else}}the agent writes no file{{end}}</dd>
-{{range .Anchors}}<dt>{{.Name}}</dt><dd>service <code>{{or .Service "(waits)"}}</code>, destination <code>{{.Destination}}</code></dd>{{end}}</dl>{{end}}
+{{range .Anchors}}<dt>{{.Name}}</dt><dd>service <code>{{or .Service "(waits)"}}</code>, destination <code>{{.Destination}}</code> (port {{.Port}}: {{.State}})</dd>{{end}}</dl>{{end}}
 </section>
 <section class="card" aria-labelledby="h-svc-published">
 <h2 id="h-svc-published">Published by this device</h2>

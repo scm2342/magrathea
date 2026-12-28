@@ -41,3 +41,12 @@ func TestServicesIdentity(t *testing.T) {
 		}
 	}
 }
+
+// TestSignedBackendNote (S-617): the note of the form signed: names the limit that the signature does not remove.
+func TestSignedBackendNote(t *testing.T) {
+	for _, want := range []string{"must verify the signature", "can take the port", "unix socket"} {
+		if !strings.Contains(signedBackendNote, want) {
+			t.Errorf("no %q in: %s", want, signedBackendNote)
+		}
+	}
+}

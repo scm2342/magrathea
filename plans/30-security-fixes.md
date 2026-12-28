@@ -4212,10 +4212,13 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   Done: the field `device_limit_waits` of `WhoAmI`, `ListUsers` and `ListNodes`; no notice of a refusal before the
   gate, and "(waits)" in the lists, the page Advanced, `admin device limit` and MCP. Tests: `TestDeviceLimitTexts`,
   the test of the limits in the lists (`internal/server`).
-- [ ] S-613 (medium, P-AUTHN, A7a; D-01): the sidecar `magrathea-serviceid` checks no destination and no start, but the
+- [x] S-613 (medium, P-AUTHN, A7a; D-01): the sidecar `magrathea-serviceid` checks no destination and no start, but the
   docs send a prefork backend on a host to it. A local user can send a copied header after a restart. Fix: the start is
   the time of its listener on a loopback address; the flag `-destination`, necessary there; the docs. Tests: both
   attacks at the sidecar (fail first).
+  Done: the sidecar on a loopback address takes its own address as the destination and the time after its `net.Listen`
+  as the start (`onHost`); no flag is necessary, and a sidecar in a pod does not change. The counters have both
+  reasons. The docs say how to use it on a host, and that this use has only unit tests. Test: `TestSidecarOnHost`.
 - [ ] S-614 (low, P-ACC, A7a; B-02; the rest of S-600): five refusals in the handlers of the agent socket have no log
   line (the `-other` actions and `service`). Fix: one helper for all. Test: a refused `Forget` of another user.
 - [x] S-615 (low, P-OPS, A7a; B-03, C-03): the verifier accepts a header with a loopback source when its policy has no
@@ -4229,8 +4232,9 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
 - [ ] S-616 (low, P-SUPPLY, A10; D-02; plausible: the cache of gpg-agent was not shown): the release tool keeps the
   GPG password in the gpg-agent when it stops through `errexit` or Ctrl-C. Fix: one trap for the end. Test: a false
   `gpgconf` in `release-tool-rules`.
-- [ ] S-617 (low, P-DOC; B-04): the note of `services backend` for `signed:` does not say that a local program can take
+- [x] S-617 (low, P-DOC; B-04): the note of `services backend` for `signed:` does not say that a local program can take
   the port of a stopped backend. Fix: the sentence in the CLI and the web GUI. Test: the text.
+  Done: the sentence in the note of the CLI and on the page Services of the web GUI. Test: the text of the note.
 - [ ] S-618 (low, P-DOC; D-03): the overview "How a service runs" (`doc/admin/services.md`) and the keys of a device
   (`doc/admin/devices.md`) do not have the form `signed:` and its key. Fix: the text and the diagram.
 - [ ] S-619 (low, P-DOC; D-04, E-02): `doc/installation.md` names the VM test `upgrade-v0_55_0`, which is not there

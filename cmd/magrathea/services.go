@@ -130,7 +130,9 @@ const unixBackendNote = "note: the backend on the unix socket gets the PROXY pro
 // signedBackendNote is the note of plan 71 §5 for a TCP backend with the signed identity.
 const signedBackendNote = "note: the backend gets the PROXY protocol header with the signed identity of the caller. " +
 	"Each local program can connect to the port: the backend must verify the signature, the destination and the time " +
-	"of its start (magrathea services identity %s prints the values).\n"
+	"of its start (magrathea services identity %s prints the values). Nobody checks the owner of the port: while the " +
+	"backend does not run, another local program can take the port and gets the connections and the identities of " +
+	"the callers. A unix socket does not have this problem.\n"
 
 // servicesSocket dials the agent socket for a local command of the services.
 func servicesSocket(ctx context.Context, flagValue string, x cmdIO, verb string) (*devclient.Socket, bool) {
