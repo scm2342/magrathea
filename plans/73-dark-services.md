@@ -3,7 +3,7 @@
 Status: draft (2026-12-28); questions 625 to 630 are decided (the owner, 2026-12-28). Step a (the spike) is done
 (`plans/spikes/dark-service.md`). Release: 0.58, all steps (question 630, changed after the spike). Step b: ADR-0102
 (Proposed), A12 in plan 39 and the design review (§11; questions 631 and 632) are done. Next: step c.
-No implementation before the ADR and the design review.
+No implementation before the ADR and the design review. Plan 74 (one format of the identity) comes before step c.
 Related: IDEA-0057 (variant E, the embedded SDK; this plan promotes its part for a listener), ADR-0085 (a Kubernetes
 Service as a device: the model of this plan), ADR-0093 (services of a device), ADR-0095 and ADR-0097 (the identity of
 the caller), ADR-0098 (cgo only for a C ABI library), ADR-0040 (the patches of Nebula), ADR-0007 (the lifetimes),
