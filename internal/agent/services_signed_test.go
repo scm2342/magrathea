@@ -292,6 +292,62 @@ func TestServiceEarlyRenewal(t *testing.T) {
 	}
 }
 
+// TestServiceEarlyUnavailable: after a rotation of the node keys, the first early renewal comes while the server node
+// starts again with its new keys. No answer is no refusal: the host tries again after 15 seconds with a double delay up
+// to 10 minutes, the long-poll ends in time for it, and the tries do not use the limit of the early calls. An answer
+// "unavailable" (for example no leader) uses the limit; another refusal waits 10 minutes.
+func TestServiceEarlyUnavailable(t *testing.T) {
+	start := func(err error) *signedHost {
+		h := newSignedHost(t)
+		h.step() // the record
+		h.api.err, h.by = err, nil
+		h.step() // the first certificate, without a statement
+		if e := h.a.serviceStep(context.Background(), h.api); e == nil || h.api.early != 1 {
+			t.Fatalf("the first early renewal: %v, %d", e, h.api.early)
+		}
+		return h
+	}
+	early := func(h *signedHost, after time.Duration, want int) {
+		t.Helper()
+		h.now = h.now.Add(after)
+		_ = h.a.serviceStep(context.Background(), h.api)
+		if h.api.early != want {
+			t.Fatalf("%v later: %d early renewals, want %d", after, h.api.early, want)
+		}
+	}
+	noAnswer := connect.NewError(connect.CodeUnavailable, errors.New("tlspin: the server key does not match a pin"))
+
+	h := start(noAnswer)
+	if w := h.a.pollWait(h.now); w > 17*time.Second {
+		t.Errorf("the long-poll takes %v, the next try is after 15 s", w)
+	}
+	early(h, 14*time.Second, 1)
+	early(h, time.Second, 2)
+	early(h, 29*time.Second, 2)
+	early(h, time.Second, 3)
+	for i, d := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 10 * time.Minute,
+		10 * time.Minute, 10 * time.Minute} {
+		early(h, d, 4+i)
+	}
+	h.api.err, h.by = nil, signedtest.NodeKey()
+	h.now = h.now.Add(10 * time.Minute)
+	h.step()
+	if len(h.statement()) == 0 {
+		t.Error("no statement after the server node answers again")
+	}
+
+	// The node answered: the limit of 4 early calls holds.
+	h = start(connect.NewWireError(connect.CodeUnavailable, errors.New("no leader")))
+	early(h, 15*time.Second, 2)
+	early(h, 30*time.Second, 3)
+	early(h, time.Minute, 4)
+	early(h, 2*time.Minute, 4)
+
+	h = start(connect.NewWireError(connect.CodePermissionDenied, errors.New("no")))
+	early(h, 9*time.Minute, 1)
+	early(h, time.Minute, 2)
+}
+
 // TestServiceStatementEnds (plan 71 §4): a statement that ended leaves the generation in the next step, also when the
 // host makes no call for a new one (its own renewal is due).
 func TestServiceStatementEnds(t *testing.T) {

@@ -34,6 +34,7 @@ type fakeServiceAPI struct {
 	name    string // the name in the certificate
 	early   int    // the renewals only for the statement
 	host    []byte // the certificate of the host (services_signed_test.go)
+	err     error  // the error of the renewals only for the statement
 	// statement gives the statement of the signing key (nil: none).
 	statement func(id string, k *signv1.ServiceKeys) *signv1.Signed
 }
@@ -51,6 +52,9 @@ func (f *fakeServiceAPI) Renew(_ context.Context, id string, early bool) ([]byte
 	f.renews++
 	if early {
 		f.early++
+		if f.err != nil {
+			return nil, nil, f.err
+		}
 	}
 	c, err := f.ca.Issue(pki.HostCertRequest{Name: f.name, Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.41/16")},
 		Groups: []string{"mg:device-service", "share-git"}, PublicKey: f.records[len(f.records)-1].GetNebulaPubkey(),

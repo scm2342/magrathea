@@ -415,7 +415,9 @@ shows its old TLS identity, so that devices with the old pin connect and get the
 node issued end: log in again (`magrathea login`).
 
 A Kubernetes Service with the identity of the caller stops for some minutes after the rotation or the removal of a
-node: refer to [The identity of the caller](kubernetes.md#the-identity-of-the-caller).
+node: refer to [The identity of the caller](kubernetes.md#the-identity-of-the-caller). The same is true for a TCP
+backend with the signed identity on a host ([A backend on the host of the
+proxy](service-identity.md#a-backend-on-the-host-of-the-proxy)).
 
 ### Entitlements: one compromised node can not mint certificates
 

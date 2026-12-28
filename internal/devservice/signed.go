@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/generation"
 )
@@ -158,16 +159,21 @@ const (
 	earlyRefill   = 12 * time.Minute
 	earlyRetry    = 10 * time.Minute
 	earlyMaxRetry = 2 * time.Hour
+	// No server node can serve the call (for example, it starts again after a rotation of its keys): the next try is
+	// soon, with a double delay up to earlyRetry.
+	earlySoon = 15 * time.Second
 )
 
 // Early limits the calls of the step that only the signed identity needs: the record of a signing key for a Nebula key
 // that is recorded, and a renewal only for the statement. One for the host, not for each service: at once when the
 // input changed (the state of a service, a recorded key, a new manifest), then after 10 minutes with a double delay up
-// to 2 hours; and never more than the half of the budget of the host.
+// to 2 hours; and never more than the half of the budget of the host. When no server node can serve the call, the next
+// one comes after 15 seconds with a double delay up to 10 minutes; a call without an answer does not count.
 type Early struct {
 	mark   string
 	next   time.Time
 	delay  time.Duration
+	soon   time.Duration // the delay after a call that no server node could serve (0: the last call had an answer)
 	tokens float64
 	last   time.Time
 }
@@ -188,6 +194,16 @@ type earlyStep struct {
 	e             *Early
 	off           bool
 	used, failure bool
+	unavailable   bool
+}
+
+// Next is the time of the next early call after one that no server node could serve (zero: none waits). The long-poll
+// of the host ends in time for it.
+func (e *Early) Next() time.Time {
+	if e.soon == 0 {
+		return time.Time{}
+	}
+	return e.next
 }
 
 func (e *Early) begin(mark string, now time.Time, off bool) *earlyStep {
@@ -202,7 +218,7 @@ func (e *Early) begin(mark string, now time.Time, off bool) *earlyStep {
 	}
 	e.last = now
 	if mark != e.mark {
-		e.mark, e.next, e.delay = mark, now, earlyRetry
+		e.mark, e.next, e.delay, e.soon = mark, now, earlyRetry, 0
 	}
 	return &earlyStep{e: e, off: off || now.Before(e.next)}
 }
@@ -217,13 +233,29 @@ func (s *earlyStep) allow() bool {
 	return true
 }
 
-// failed ends the early calls of this step: the next one after the delay.
-func (s *earlyStep) failed() { s.failure = true }
+// failed ends the early calls of this step: the next one after the delay. err is the error of the call (nil: it had an
+// answer of no use).
+func (s *earlyStep) failed(err error) {
+	s.failure = true
+	if err == nil || connect.CodeOf(err) != connect.CodeUnavailable {
+		return
+	}
+	s.unavailable = true
+	if !connect.IsWireError(err) { // no connection: the call did not use the budget of the host on a server node
+		s.e.tokens++
+	}
+}
 
 func (s *earlyStep) end(now time.Time) {
 	if !s.used {
 		return
 	}
+	if s.unavailable {
+		s.e.soon = min(max(2*s.e.soon, earlySoon), earlyRetry)
+		s.e.next = now.Add(s.e.soon)
+		return
+	}
+	s.e.soon = 0
 	s.e.next = now.Add(s.e.delay)
 	if s.failure {
 		s.e.delay = min(2*s.e.delay, earlyMaxRetry)

@@ -92,6 +92,9 @@ Missing:
   then with a double delay up to 2 hours; the next node each time; never when the own renewal of the host is due. The
   host and its services share one budget (10 calls, one more each 6 minutes): two services with an own timer would use
   the budget that the host needs for its own certificate.
+  When no server node can serve the call (the code `unavailable`), the next one comes after 15 seconds, with a double
+  delay up to 10 minutes: after a rotation of the node keys, the first call comes while the server node starts again (a
+  finding of the VM test of step f; without this, the backends refused all callers for 10 minutes).
 
 ## 5. The backend and the permission (question 620)
 
@@ -202,7 +205,7 @@ identity` prints a policy that has the destination, and the page says that both 
 | c | Done (2026-12-28). The signer and `RenewService`: the guard of the kind `device-service`, the statement. Tests: each field that does not agree gives no statement, but the certificate. |
 | d | Done (2026-12-28). The host: the key, the statement in the generation, the supervisor, the form `signed:`, the states, the chain file, `services identity`. Tests: a header of host B with the label of host A gives `wrong-service`; a new statement is no restart; no statement gives no identity; two services without a statement do not use the budget of the host; a new manifest without the signer gives an early renewal; a pre-approval does not cover `signed:`; Landlock permits the port; `Prune` removes the key. |
 | e | Done (2026-12-28). The frontends and the parity; `doc/admin/services.md`, `doc/admin/service-identity.md` and the diagrams; the rows of plan 39. |
-| f | The VM test of the services: a verified identity on a loopback port; a local process with its own header and with a copied header is refused; a container with a published port (Podman as root and without root) and a restart of the agent while it runs; a rotation of the node keys; the group change closes the connection. |
+| f | Done (2026-12-28), the VM test `signed-identity` and the test `upgrade-v0.56.0`. The VM test of the services: a verified identity on a loopback port; a local process with its own header and with a copied header is refused; a container with a published port (Podman as root and without root) and a restart of the agent while it runs; a rotation of the node keys; the group change closes the connection. |
 
 Sentences in `doc/` that step e changes: "Only a backend on a unix socket gets the identity"
 (`doc/admin/service-identity.md`) and "A backend on a TCP port gets no identity" (`doc/admin/services.md`).

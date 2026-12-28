@@ -1687,6 +1687,23 @@
                 '';
           }
         );
+        # Release 0.57 (plan 71, ADR-0101): the signed identity of the caller for a TCP backend, also in containers.
+        signed-identity = pkgs.testers.runNixOSTest (
+          import ./tests/signed-identity.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea-nodocs;
+            serviceid = config.packages.magrathea-serviceid;
+            signedBackend = config.packages.magrathea-serviceid.overrideAttrs (old: {
+              pname = "signed-backend";
+              subPackages = [ "cmd/signed-backend" ];
+              postPatch = old.postPatch + ''
+                mkdir cmd/signed-backend
+                cp ${./tests/testdata/signed-backend/main.go} cmd/signed-backend/main.go
+              '';
+              doCheck = false;
+            });
+          }
+        );
         # Release 0.9.5 (plan 27): a server node as a gateway and as an exit node, behind a gate.
         node-routing = pkgs.testers.runNixOSTest (
           import ./tests/node-routing.nix {

@@ -8,6 +8,8 @@
 # old proxies operate with the new server node and renew after the gate k8s/identity; the proxies of v0.56.0 have
 # the capability, so the identity of the caller is active with them and the old proxy writes the signed header. After
 # the update of the chart and the image, the new proxy keeps the identity active and writes the signed header too.
+# Plan 71 §8: a service of the device web with a backend on a unix socket (with the identity of the caller) and one on
+# TCP. Both continue after the switch of the server node and of the device; then the TCP port gets the signed identity.
 {
   magratheaModule,
   magrathea,
@@ -74,10 +76,14 @@ in
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [ pkgs.oath-toolkit ];
       };
-    web = {
-      imports = [ common ];
-      services.magrathea.agent.enable = true;
-    };
+    web =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        environment.systemPackages = [ pkgs.python3 ];
+        environment.etc."identity-backend.py".source = ./identity-backend.py; # plan 71 §8: the backends of the service
+      };
     k3s =
       { pkgs, ... }:
       {
@@ -120,7 +126,7 @@ in
 
     def diagnose():
         for m in (n1, laptop, web):
-            for unit in ("magrathea-agent", "magrathea-nebula", "magrathea-server", "magrathea-signer",
+            for unit in ("magrathea-agent", "magrathea-nebula", "magrathea-server", "magrathea-signer", "magrathea-services",
                          "magrathea-server-nebula", "magrathea-server-key"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 40")
                 show(f"{m.name} {unit}", out)
@@ -191,6 +197,14 @@ in
     def new_generation(m, before, timeout=240):
         m.wait_until_succeeds(f"test \"$(readlink /var/lib/magrathea/current)\" != {before}", timeout=timeout)
 
+    def service_answers():
+        # The service app of web: the unix socket gives the identity, the TCP backend has no header.
+        laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{app_ip}:443/ | grep -q 'login.:.alice'", timeout=240)
+        laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{app_ip}:8443/ | grep -q 'tcp plain'", timeout=120)
+        show("web services", web.succeed("magrathea services list"))
+
+    APP_RULE = "allow from user:alice to group:share-app tcp/443,8443\\n"
+
     n1_ip = ip_of(n1)
     used_codes = []
     secret = "/home/alice/totp.secret"
@@ -239,6 +253,26 @@ in
             laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy"))
             laptop.wait_until_succeeds(f"ping -c 1 -W 2 {web_ip}", timeout=120)
 
+        with subtest("v0.56.0: a service of web with a backend on a unix socket and one on TCP"):
+            login(step_up=True)
+            alice("admin -yes group create share-app")
+            laptop.succeed(as_alice("printf 'allow from user:alice to device:web icmp\\n" + APP_RULE + "' > policy.mgpolicy"))
+            alice("admin -yes policy set policy.mgpolicy")
+            alice("admin -yes service gate profiles")
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes service put -name app -hosts web -port 443,8443 "
+                                                "-to share-app -identity"), timeout=120)
+            web.succeed("mkdir -m 0755 -p /run/idb && touch /run/idb/log")
+            web.succeed("systemd-run --unit idb-good python3 /etc/identity-backend.py good")
+            web.wait_for_file("/run/idb/magrathea.sock")
+            web.wait_until_succeeds("magrathea services list | grep -q '^app '", timeout=120)
+            web.succeed("magrathea services backend app 443=unix:/run/idb/magrathea.sock")
+            web.succeed("magrathea services backend app 8443=127.0.0.1:8090")
+            web.wait_until_succeeds("magrathea services list | grep -E '^app .* ready '", timeout=180)
+            found = re.search(r"(\d+\.\d+\.\d+\.\d+) on web:", alice("admin -yes service show app"))
+            assert found is not None
+            app_ip = found.group(1)
+            service_answers()
+
         with subtest("v0.56.0: a Kubernetes cluster with the chart and the image of v0.56.0, two published Services"):
             k3s.wait_for_unit("k3s.service")
             k3s.wait_until_succeeds(KUBE + "k3s kubectl get nodes | grep -q ' Ready'", timeout=300)
@@ -249,7 +283,7 @@ in
             # A short outage budget: the proxies renew often, also between the steps of the upgrade.
             alice("admin -yes profile put -name k8s -groups k8s -strict-outbound -outage-budget 3m")
             alice(f"admin -yes k8s cluster put -name prod -issuer {issuer} -jwks-file jwks.json -profile k8s -namespace apps")
-            laptop.succeed(as_alice("printf 'allow from user:alice to device:web icmp\\n"
+            laptop.succeed(as_alice("printf 'allow from user:alice to device:web icmp\\n" + APP_RULE +
                                     "allow from user:alice to group:k8s tcp/80\\n' > policy.mgpolicy"))
             alice("admin -yes policy set policy.mgpolicy")
             # The pods are behind the NAT of k3s: a relay carries the tunnels.
@@ -310,6 +344,7 @@ in
             laptop.succeed(as_alice("magrathea admin -yes device groups web upgraded"))
             new_generation(web, before)
             show("web status (old agent, new node)", web.succeed("magrathea status"))
+            service_answers()
 
         with subtest("ADR-0100: the node continues with the encrypted key files of v0.56.0; its Nebula starts with them"):
             D = "/var/lib/magrathea-server"
@@ -350,7 +385,7 @@ in
             before = generation(web)
             laptop.succeed(as_alice(
                 "printf 'allow from user:alice to device:web icmp\\nallow from user:alice to group:upgraded tcp/22\\n"
-                "allow from user:alice to group:k8s tcp/80\\n' > policy.mgpolicy"))
+                + APP_RULE + "allow from user:alice to group:k8s tcp/80\\n' > policy.mgpolicy"))
             show("policy set (new)", laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy")))
             new_generation(web, before)
             out = web.succeed("magrathea status")
@@ -359,6 +394,18 @@ in
             show("device list (new)", laptop.succeed(as_alice("magrathea admin -yes device list")))
             state = json.loads(web.succeed("cat /var/lib/magrathea/agent.json"))
             show("web agent state", json.dumps(state, indent=2))
+
+        with subtest("plan 71: the service of v0.56.0 continues, then its TCP port gets the signed identity"):
+            exe = web.succeed("readlink /proc/$(systemctl show -p MainPID --value magrathea-services)/exe").strip()
+            assert exe.startswith("${magrathea}/"), exe
+            service_answers()
+            assert "signing key" not in alice("admin -yes service list")
+            web.succeed("magrathea services backend app 8443=signed:127.0.0.1:8090")
+            web.wait_until_succeeds("magrathea services list | grep -qF 'signed:127.0.0.1:8090 (identity: ready)'", timeout=240)
+            show("web services identity", web.succeed("magrathea services identity app"))
+            # The TCP backend now gets a header (it does not verify it: the VM test signed-identity does).
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{app_ip}:8443/ | grep -q 'tcp proxy'", timeout=120)
+            laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{app_ip}:443/ | grep -q 'login.:.alice'", timeout=120)
 
         with subtest("the old proxies with the new server node: the identity is active; renewals; the signed header"):
             # The gate k8s/identity: one node, and it has the new release. The proxies of v0.56.0 have the

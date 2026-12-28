@@ -529,7 +529,7 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 		if err == nil && !bytes.Equal(s.GetSigningPubkey(), signing) && early.allow() {
 			// The certificate stays: the Nebula key is the same. The configuration then has the new key.
 			if err := o.API.RecordKeys(ctx, id, neb, signing); err != nil {
-				early.failed()
+				early.failed(err)
 				errs = append(errs, fmt.Errorf("record the signing key of service %s: %w", s.GetCertName(), err))
 			} else {
 				o.Log("the signing key of a service is recorded", "identity", id, "name", s.GetCertName(),
@@ -548,7 +548,7 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 		pem, statement, err := o.API.Renew(ctx, id, onlyStatement)
 		if err != nil {
 			if onlyStatement {
-				early.failed()
+				early.failed(err)
 			}
 			errs = append(errs, fmt.Errorf("the certificate of service %s: %w", s.GetCertName(), err))
 			continue
@@ -564,7 +564,7 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 			o.SetStatement(id, statement)
 		}
 		if onlyStatement && !o.Statement(s) {
-			early.failed()
+			early.failed(nil)
 			o.Log("no valid statement of the signing key of a service yet", "identity", id, "name", s.GetCertName())
 		}
 	}

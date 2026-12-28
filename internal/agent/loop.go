@@ -185,6 +185,9 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if err := a.serviceStep(ctx, clientServiceAPI{c}); err != nil && !errors.Is(err, errNoServiceKeys) {
 		a.log.Warn("the services of this host", "error", err)
 	}
+	if !a.serviceEarly.Next().IsZero() { // the service step can set it: the long-poll of this step ends in time for it
+		wait = min(wait, a.pollWait(a.opt.Now()))
+	}
 	if err := a.configStep(ctx, c, wait); err != nil {
 		return err
 	}
@@ -402,6 +405,9 @@ func (a *Agent) pollWait(now time.Time) time.Duration {
 	}
 	if c, _, err := cert.UnmarshalCertificateFromPEM(cur.operational); err == nil {
 		times = append(times, c.NotAfter().Add(-bootstrapMargin))
+	}
+	if t := a.serviceEarly.Next(); !t.IsZero() { // plan 71 §4: no server node could serve the last call
+		times = append(times, t)
 	}
 	for _, t := range times {
 		if d := t.Sub(now); d > 0 { // a time in the past was handled in this step
