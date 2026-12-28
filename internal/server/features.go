@@ -28,7 +28,8 @@ import (
 var ErrUpdateNecessary = errors.New("update necessary")
 
 // checkDeviceFeatures refuses a certificate for a device that lacks an enabled device feature: the server nodes do
-// not make the old format any more (FailedPrecondition; the agent tells its user to update).
+// not make the old format any more (FailedPrecondition; the agent tells its user to update). The device reports its
+// features itself, and GetEnrollmentStatus does not check them: this is for compatibility, not a security control.
 func (s *Server) checkDeviceFeatures(ctx context.Context, have []string) error {
 	active, err := fsm.ActiveDeviceFeatures(ctx, s.cfg.State)
 	if err != nil {

@@ -165,5 +165,8 @@ To check a file (also without the age key) and to restore it, refer to [Server n
 magrathea backup verify -fingerprint 033bc0c0… home-20261204T020000Z-r812-i90311.mgbackup
 ```
 
+The changes after the time of the backup, also the revocations, are not in the restored state: refer to
+[the runbook](runbooks.md#after-a-restore-from-a-backup).
+
 After a restore, the remote targets have the state `credentials-missing`: set their secrets again (no waiting time).
 The spool target continues immediately.

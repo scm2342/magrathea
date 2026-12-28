@@ -2,7 +2,8 @@ package server
 
 // Passkeys (plans/29, release 0.12; questions 138 to 140): the challenge of a ceremony, the registration, the login
 // and the step-up with WebAuthn. The RP ID is localhost and the origin is http://localhost:<port> of the local web
-// GUI (plans/13): the device signs each request, thus the origin is bound to the device.
+// GUI (plans/13). The device signs each request, but the local caller selects the port: the origin does not show which
+// program on the device made the request.
 
 import (
 	"bytes"

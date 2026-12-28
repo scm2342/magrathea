@@ -469,6 +469,16 @@ type restoreArgs struct {
 }
 
 // restoreMain is server recover -from-backup (ADR-0046, ADR-0050): a new node from a backup, signed by the root.
+// restoreText is the text before the question of a restore. S-594: the changes after the backup are not in the restored
+// state; a device that was revoked after it is active again.
+func restoreText(a restoreArgs, summary string) string {
+	return fmt.Sprintf("Restore of a lost network from %s into a new node %s in %s. The backup: %s. The credentials of "+
+		"all users go: each user sets them again; the owner gets a new invitation.\n"+
+		"WARNING: the changes after the time of the backup are not in it. A device that was revoked or suspended after it is "+
+		"active again, and a user that was removed or disabled after it is back. Do these actions again at once: the audit "+
+		"events of an external target (syslog, OTLP) show them.\n", a.file, a.name, a.dir, summary)
+}
+
 func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 	stdout, stderr := x.stdout, x.stderr
 	fail := func(err error) int {
@@ -531,8 +541,7 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 	if err != nil {
 		return fail(err)
 	}
-	fmt.Fprintf(stdout, "Restore of a lost network from %s into a new node %s in %s. The backup: %s. The credentials of "+
-		"all users go: each user sets them again; the owner gets a new invitation.\n", a.file, a.name, a.dir, summary)
+	fmt.Fprint(stdout, restoreText(a, summary))
 	if !a.yes {
 		fmt.Fprint(stderr, "Type yes to continue: ")
 		line, _ := askLine(x.stdin)

@@ -181,7 +181,8 @@ message RenewRequest {
   bool operational = 1;
   bool bootstrap = 2;
   // The device features of the agent (plans/23, question 174), sorted. A device that lacks an enabled feature gets
-  // FailedPrecondition. Before release 0.16: none.
+  // FailedPrecondition at the renewal (not in GetEnrollmentStatus); the device reports them itself, so this is not a
+  // security control. Before release 0.16: none.
   repeated string features = 3;
 }
 

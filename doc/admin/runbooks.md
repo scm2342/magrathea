@@ -301,6 +301,26 @@ backup show` shows "the last upload failed" with a reason.
 
 Check: `magrathea admin backup show` shows a new good backup of the target.
 
+## After a restore from a backup
+
+Signs: `magrathea server recover -from-backup` made a new node.
+
+The restored state has the time of the backup. Do these steps before you tell the users that the network is back:
+
+1. Find the changes after the time of the backup. The lost nodes had the audit log, so only a copy outside of them has
+   the events: the syslog or the OTLP target of the audit log ([Monitoring](monitoring.md)). Without a copy, ask the
+   admins.
+2. Do these actions again:
+   - the revocations and the suspensions of devices: `magrathea admin device revoke`, `magrathea admin device suspend`;
+   - the removals and the disables of users: `magrathea admin user remove`, `magrathea admin user disable`;
+   - the ends of unmanaged devices;
+   - the changes of the policy and of the groups that took access away.
+3. Compare the devices with your list: `magrathea admin device list`. Revoke each device that you do not know.
+4. The credentials, the secrets of the IdPs and the targets of the backups: refer to
+   [Backup](server-nodes.md#backup).
+
+Check: `magrathea admin device list` and `magrathea admin user list` show no device and no user that you removed.
+
 ## An unknown backup target waits
 
 Signs: the alert `MagratheaBackupTargetPending`; the webhook event `backup.target_pending`; the notice in `magrathea

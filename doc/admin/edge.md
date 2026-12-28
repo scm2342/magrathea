@@ -210,7 +210,9 @@ or more random bytes in `key`, and set `peers.existingSecret` to its name.
 - The loss of a replica loses only the requests that wait in it. The clients try again (a login again; the IdP sends
   SCIM again).
 - Outside Kubernetes: use the section `peers` of the configuration, with a list of the other replicas and a key file
-  (mode 0600) on each host.
+  (mode 0600) on each host. The peer port (default 8444) listens on all addresses of the host. Only the replicas need
+  it: set `peers.listen` to the address of the internal network, or close the port for all other hosts with a firewall.
+  The chart does this with its NetworkPolicy.
 - `GET /readyz` (on the public listener, for any host name) answers 200 when the replica has a bundle of each attached
   network, else 503. A new replica gets the bundles from its peers in some seconds. With peers, a replica is also
   ready after 20 seconds (the first replica, or a network that no node publishes); without peers, at once. The

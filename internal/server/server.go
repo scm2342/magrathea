@@ -248,8 +248,9 @@ func (s *Server) TLSConfig() (*tls.Config, error) {
 // StateDB returns the replicated state database (read only for the caller; the cluster peers, plans/23).
 func (s *Server) StateDB() *sql.DB { return s.cfg.State }
 
-// Handler returns the HTTP handler of the API. All calls except Enroll and GetNetworkManifests must be signed
-// requests of a device.
+// Handler returns the HTTP handler of the API. All calls must be signed requests of a device, except the procedures in
+// the calls of authenticate below: each of them has its own credential (a token, a request key, a ServiceAccount token),
+// or gives only public data (the manifests).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	// A span for each API call (plans/12); the context of the caller is not trusted (a new trace with a link).

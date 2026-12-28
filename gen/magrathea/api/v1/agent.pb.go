@@ -1380,7 +1380,8 @@ type RenewRequest struct {
 	Operational bool                   `protobuf:"varint,1,opt,name=operational,proto3" json:"operational,omitempty"`
 	Bootstrap   bool                   `protobuf:"varint,2,opt,name=bootstrap,proto3" json:"bootstrap,omitempty"`
 	// The device features of the agent (plans/23, question 174), sorted. A device that lacks an enabled feature gets
-	// FailedPrecondition. Before release 0.16: none.
+	// FailedPrecondition at the renewal (not in GetEnrollmentStatus); the device reports them itself, so this is not a
+	// security control. Before release 0.16: none.
 	Features      []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

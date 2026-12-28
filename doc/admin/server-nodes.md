@@ -571,6 +571,10 @@ Before it changes anything, the restore shows the network, the time, the revisio
 asks for `yes` (`-yes` for a script): do not restore an old backup by mistake. When the header differs from the
 encrypted content, the restore stops.
 
+**The changes after the time of the backup are not in the restored state.** A device that was revoked or suspended after
+it is active again, a removed or disabled user is back, and an unmanaged device whose end was after it works again. Do
+these actions again directly after the restore: refer to [the runbook](runbooks.md#after-a-restore-from-a-backup).
+
 The new node gets the state of the backup and new keys. The root signs the manifest with the new node as the only
 voter, and its NodeCert. The old nodes stay as non-voters: remove them later (`magrathea admin node remove`). A lost
 node with the name of the new node gets the name `<name>-lost`. The credentials of all users are lost: each user sets

@@ -4089,7 +4089,7 @@ Rejected (the reason; the owner can disagree):
   assessment that each Raft snapshot makes a second full copy of the database is partly wrong: a snapshot is the last
   checkpoint and the entries after it.) Fix: refer to question 618. Tests: a benchmark of the checkpoint at a stated
   size; the metric of the duration.
-- [ ] S-594 (medium, P-DOC; SEC-5; confirmed from the code): a restore from a backup (`server recover
+- [x] S-594 (medium, P-DOC; SEC-5; confirmed from the code): a restore from a backup (`server recover
   -from-backup`) gives the state of the backup; the revocations, the removals of users, the suspensions and the ends
   of unmanaged devices after the time of the backup are not in it. `doc/admin/server-nodes.md` lists what a restore
   loses (the keys, the credentials, the secrets of the IdPs), but not this. Fix: the docs and the runbook say it, and
@@ -4129,7 +4129,7 @@ Rejected (the reason; the owner can disagree):
 - [x] S-602 (low, P-OPS; SEC-20): an older node that receives a snapshot of a newer schema refuses it with a log line
   at Error, but no metric or clear text says "upgrade this node". Fix: the log line says it; a metric of refused
   snapshots. Test: the text of the refusal.
-- [ ] S-603 (low, P-DOC; SEC-12): outside Kubernetes the peer port of the edge listens on all interfaces by default
+- [x] S-603 (low, P-DOC; SEC-12): outside Kubernetes the peer port of the edge listens on all interfaces by default
   (`internal/edge/peer.go:466`), and `doc/admin/edge.md` does not say to close it with a firewall or to set its
   address. The shared key and the pinned TLS are the design (ADR-0064). Fix: the text. Tests: none (text).
 - [x] S-604 (low, P-SUPPLY; SEC-25): the devshell makes the link `third_party/nebula` with `ln -sfn`
@@ -4137,7 +4137,7 @@ Rejected (the reason; the owner can disagree):
   into that folder, and the local builds use the old copy. `third_party/README.md` says that the devshell makes the
   link at each start. Fix: the devshell replaces a copy that `build-core.sh` made (with its mark), and warns about
   another folder. Test: a shell test of the startup with a folder.
-- [ ] S-605 (low, P-DOC; SEC-10, SEC-17, SEC-23 and the inventory of the assessment): code comments claim more than
+- [x] S-605 (low, P-DOC; SEC-10, SEC-17, SEC-23 and the inventory of the assessment): code comments claim more than
   the code: `internal/server/webauthn.go:3` ("the origin is bound to the device": the local caller selects it);
   `internal/signer/guard.go:416` ("one time": in memory, until a restart; the state machine refuses a used token,
   S-332); `internal/server/features.go:30` and `proto/.../agent.proto` (a refusal for a device without a feature:

@@ -464,7 +464,8 @@ func (g *guard) self(m *signv1.Manifest) string {
 // checkK8sProxy checks the certificate of the proxy of a Kubernetes Service (plan 56 §5.5): a majority of the voters
 // on the entitlement of its publication, the certificate of that entitlement for each key, and a valid ServiceAccount
 // token of the publication (checked against the signed issuer, audience and keys at the clock of the signer). The
-// signer uses each token one time. It needs no new signature for a new key: a restart of a proxy without quorum.
+// signer uses each token one time (in memory, until a restart; the state machine refuses a used token too, S-332). It
+// needs no new signature for a new key: a restart of a proxy without quorum.
 func (g *guard) checkK8sProxy(r *signerv1.IssueRequest, m *signv1.Manifest, keys map[string][]byte, now int64) error {
 	refuse := func(why string) error { return fmt.Errorf("%w: a Kubernetes proxy: %s", errNoEntitlement, why) }
 	e := agreed(r.GetEntitlements(), keys, m.GetNetworkId(), r.GetSubjectId(), now)
