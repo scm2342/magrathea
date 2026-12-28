@@ -26,7 +26,10 @@ type localServicesPage struct {
 }
 
 // anchorRow is a port with a signed backend: the name of the service, the field service and the destination.
-type anchorRow struct{ Name, Service, Destination string }
+type anchorRow struct {
+	Name, Service, Destination, State string
+	Port                              uint32
+}
 
 type localServiceRow struct {
 	Name, CertName, Address, State, End string
@@ -86,7 +89,7 @@ func (s *Server) localServicesGet(w http.ResponseWriter, r *http.Request) {
 				Signed: pt.GetSigned(), SignedState: pt.GetSignedState()})
 			if pt.GetSigned() {
 				p.Anchors = append(p.Anchors, anchorRow{Name: sv.GetName(), Service: sv.GetSignedService(),
-					Destination: devservice.Address(pt.GetBackend())})
+					Destination: devservice.Address(pt.GetBackend()), Port: pt.GetPort(), State: pt.GetSignedState()})
 			}
 		}
 		p.Active = append(p.Active, row)

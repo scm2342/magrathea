@@ -62,6 +62,7 @@ func (p *identityPolicy) print(w io.Writer) {
 		j.set("service", p.Service)
 		j.set("chain", p.Chain)
 		j.set("ports", p.Ports)
+		j.set("start", identityStart)
 	}
 	chain := p.Chain
 	if chain == "" {
@@ -71,7 +72,11 @@ func (p *identityPolicy) print(w io.Writer) {
 	for _, port := range p.Ports {
 		fmt.Fprintf(w, "destination  %s (port %d of the service; identity: %s)\n", port.Destination, port.Port, port.State)
 	}
+	fmt.Fprintf(w, "start        %s\n", identityStart)
 }
+
+// identityStart says that the policy also needs the start: only the backend knows it (S-615).
+const identityStart = "the backend sets it: the time after it opened its port"
 
 func servicesIdentityMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", socketHelpUp)

@@ -26,7 +26,8 @@ func TestServicesIdentity(t *testing.T) {
 	var b bytes.Buffer
 	p.print(&b)
 	for _, want := range []string{"ab12", "gitlab.web1", "/var/lib/magrathea-identity/chain",
-		"127.0.0.1:8080 (port 443 of the service; identity: ready)", "[::1]:8081 (port 80 of the service; identity: waits: statement)"} {
+		"127.0.0.1:8080 (port 443 of the service; identity: ready)", "[::1]:8081 (port 80 of the service; identity: waits: statement)",
+		"start        the backend sets it: the time after it opened its port"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %q in:\n%s", want, b.String())
 		}

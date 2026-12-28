@@ -99,10 +99,12 @@ int magrathea_serviceid_policy_set_chain(magrathea_serviceid_policy *p, const ui
 int magrathea_serviceid_policy_add_prefix(magrathea_serviceid_policy *p, const char *prefix);
 /* An address that the proxy connects to ("127.0.0.1:8080"); more than one is possible. With it, a header for another
  * address is refused. A backend on the host of the proxy needs it and set_start: all processes of a host have the same
- * source address. Behind a published port, it is the published address. */
+ * source address, and without them, a header with a loopback source is refused. Behind a published port, it is the
+ * published address. */
 int magrathea_serviceid_policy_add_destination(magrathea_serviceid_policy *p, const char *address);
 /* The time after the backend opened its port, in Unix seconds (time(NULL) after listen()). A header of this second or
- * before it is refused: another local process could have the port before the backend. 0: no check. */
+ * before it is refused: another local process could have the port before the backend. 0: no check (a header with a
+ * loopback source is refused). */
 int magrathea_serviceid_policy_set_start(magrathea_serviceid_policy *p, int64_t seconds);
 /* 1: accept the test network of magrathea-serviceid testheader (its keys are public). Only for tests. */
 int magrathea_serviceid_policy_set_test_anchor(magrathea_serviceid_policy *p, int on);

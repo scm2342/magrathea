@@ -421,7 +421,58 @@ var (
 	loopDst = netip.MustParseAddrPort("127.0.0.1:8080")
 )
 
-func loopHeader(t *testing.T, at time.Time) []byte {
+// hostPolicy is the policy of a backend on the host of the proxy that started a minute before now.
+func hostPolicy(now time.Time) signed.Policy {
+	p := signedtest.Policy()
+	p.Destinations, p.Start = []netip.AddrPort{loopDst}, now.Add(-time.Minute)
+	return p
+}
+
+// TestHostPolicyNecessary (S-615): a header with a loopback source is refused when the policy has no start or no
+// destination: else a local process could send a copied header after a restart of the backend.
+func TestHostPolicyNecessary(t *testing.T) {
+	now := time.Now()
+	for want, edit := range map[signed.Reason]func(*signed.Policy){
+		signed.ReasonBeforeStart:      func(p *signed.Policy) { p.Start = time.Time{} },
+		signed.ReasonWrongDestination: func(p *signed.Policy) { p.Destinations = nil },
+		"":                            func(*signed.Policy) {},
+	} {
+		p := hostPolicy(now)
+		edit(&p)
+		if _, err := read(verifier(t, p), loopHeader(t, now), loopSrc); signed.ReasonOf(err) != want {
+			t.Errorf("%v, want %q", err, want)
+		}
+	}
+}
+
+// FuzzVerifyHost: the policy of a backend on the host of the proxy. An accepted header is for the destination, after
+// the start, and is refused a second time.
+func FuzzVerifyHost(f *testing.F) {
+	now := time.Now()
+	f.Add(loopHeader(f, now), int64(0))
+	f.Add(loopHeader(f, now), int64(-60))
+	f.Add(loopHeader(f, now.Add(-20*time.Second)), int64(-10))
+	for _, c := range signedtest.Cases(now) {
+		f.Add(c.Header, int64(-60))
+	}
+	f.Fuzz(func(t *testing.T, b []byte, start int64) {
+		p := hostPolicy(now)
+		p.Start = now.Add(time.Duration(start%3600) * time.Second)
+		v := verifier(t, p)
+		id, err := read(v, b, loopSrc)
+		if err != nil {
+			return
+		}
+		if id.Service != signedtest.Service || start%3600 >= 0 {
+			t.Fatalf("accepted with the start %d: %+v", start, id)
+		}
+		if _, err := read(v, b, loopSrc); signed.ReasonOf(err) != signed.ReasonReplay {
+			t.Fatalf("accepted a second time: %v", err)
+		}
+	})
+}
+
+func loopHeader(t testing.TB, at time.Time) []byte {
 	t.Helper()
 	c := signedtest.Conn(at)
 	c.Src, c.Dst = loopSrc, loopDst
@@ -435,7 +486,7 @@ func loopHeader(t *testing.T, at time.Time) []byte {
 // TestLoopbackReplay (plan 71 §6a): all processes of a host have the loopback address, and one of them can use the
 // source port again. The same header is refused a second time without a permitted prefix.
 func TestLoopbackReplay(t *testing.T) {
-	v, h := verifier(t, signedtest.Policy()), loopHeader(t, time.Now())
+	v, h := verifier(t, hostPolicy(time.Now())), loopHeader(t, time.Now())
 	if _, err := read(v, h, loopSrc); err != nil {
 		t.Fatal(err)
 	}
@@ -451,9 +502,9 @@ func TestStart(t *testing.T) {
 	for _, tc := range []struct {
 		start time.Time
 		want  signed.Reason
-	}{{time.Time{}, ""}, {now.Add(-time.Second), ""}, {now.Add(-time.Millisecond), ""}, {now, signed.ReasonBeforeStart},
+	}{{now.Add(-time.Second), ""}, {now.Add(-time.Millisecond), ""}, {now, signed.ReasonBeforeStart},
 		{now.Add(900 * time.Millisecond), signed.ReasonBeforeStart}, {now.Add(5 * time.Second), signed.ReasonBeforeStart}} {
-		p := signedtest.Policy()
+		p := hostPolicy(now)
 		p.Start = tc.start
 		v := verifier(t, p)
 		signed.SetNow(v, func() time.Time { return now.Add(6 * time.Second) })
@@ -466,7 +517,7 @@ func TestStart(t *testing.T) {
 // TestDestination (plan 71 §6a, attack 2): the backend of one port sends a header that it got to the port of another
 // backend of the same service. The signed destination must be in the policy; also behind a published port.
 func TestDestination(t *testing.T) {
-	p := signedtest.Policy()
+	p := hostPolicy(time.Now())
 	p.Prefixes = []netip.Prefix{netip.MustParsePrefix("10.88.0.1/32")}
 	for _, tc := range []struct {
 		dst  string

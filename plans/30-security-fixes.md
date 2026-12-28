@@ -4218,9 +4218,14 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   attacks at the sidecar (fail first).
 - [ ] S-614 (low, P-ACC, A7a; B-02; the rest of S-600): five refusals in the handlers of the agent socket have no log
   line (the `-other` actions and `service`). Fix: one helper for all. Test: a refused `Forget` of another user.
-- [ ] S-615 (low, P-OPS, A7a; B-03, C-03): the verifier accepts a header with a loopback source when its policy has no
+- [x] S-615 (low, P-OPS, A7a; B-03, C-03): the verifier accepts a header with a loopback source when its policy has no
   destination or no start, and `magrathea services identity` does not name the start. Fix: such a header is refused; the
   output and the web GUI name the start; the example of the docs has both. Tests: a policy without them (fails first).
+  Done: the verifier refuses a signed loopback source without a start (`before-start`) or without a destination
+  (`wrong-destination`); `services identity` and the web GUI name the start, and the web GUI shows the state of each
+  port; the Go example of the docs has both. Also: the agent sets the mode of the folder of the chain file before it
+  reads the manifests (C-02), and `Prune` with a signing key has a test (E-03). Tests: `TestHostPolicyNecessary`,
+  `FuzzVerifyHost`, `TestServicesIdentity`, `TestKeys`.
 - [ ] S-616 (low, P-SUPPLY, A10; D-02; plausible: the cache of gpg-agent was not shown): the release tool keeps the
   GPG password in the gpg-agent when it stops through `errexit` or Ctrl-C. Fix: one trap for the end. Test: a false
   `gpgconf` in `release-tool-rules`.

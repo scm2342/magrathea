@@ -89,9 +89,11 @@ const (
 	// ReasonReplay: the signed bytes came already through a permitted source prefix or from the loopback address in the
 	// last ReplayWindow.
 	ReasonReplay Reason = "replay"
-	// ReasonWrongDestination: the signed destination is not in the policy: the header is for another port.
+	// ReasonWrongDestination: the signed destination is not in the policy: the header is for another port. Also: the
+	// signed source is a loopback address, and the policy has no destination.
 	ReasonWrongDestination Reason = "wrong-destination"
-	// ReasonBeforeStart: the time of the signed bytes is not after the start of the backend.
+	// ReasonBeforeStart: the time of the signed bytes is not after the start of the backend. Also: the signed source is a
+	// loopback address, and the policy has no start.
 	ReasonBeforeStart Reason = "before-start"
 	// ReasonOldReader: the header has a version that this reader does not know: update the reader.
 	ReasonOldReader Reason = "old-reader"
@@ -158,9 +160,11 @@ type Policy struct {
 	// Destinations are the addresses that the proxy connects to (the field dst of the signed bytes); empty: no check. A
 	// backend on the host of the proxy sets it: all processes of a host have the same source address, and the backend of
 	// another port could send a header that it got (plan 71 §6a). Behind a published port, it is the published address.
+	// Without it, a header with a signed loopback source is refused.
 	Destinations []netip.AddrPort
 	// Start is the time after the backend opened its port; zero: no check. A header of this second or before it is
 	// refused: another local process could have the port before the backend. A backend on the host of the proxy sets it.
+	// Without it, a header with a signed loopback source is refused.
 	Start time.Time
 	// TestAnchor permits the pin TestNetwork (only for tests: its keys are public).
 	TestAnchor bool
@@ -404,21 +408,27 @@ func (v *Verifier) Verify(raw *serviceid.Raw, remote netip.AddrPort) (*serviceid
 	if skew := time.Unix(b.Time, 0).Sub(now.Truncate(time.Second)); skew > Window || skew < -Window {
 		return nil, &Error{Reason: ReasonClock, Detail: "the time of the header is not near the clock", Skew: skew}
 	}
-	if !v.start.IsZero() && b.Time <= v.start.Unix() {
-		return nil, fail(ReasonBeforeStart, "the time %s of the header is not after the start of the backend",
-			time.Unix(b.Time, 0).UTC().Format(time.RFC3339))
-	}
 	src, err1 := netip.ParseAddrPort(b.Src)
 	dst, err2 := netip.ParseAddrPort(b.Dst)
 	if err1 != nil || err2 != nil {
 		return nil, fail(ReasonBadHeader, "the signed addresses")
 	}
 	src, remote = unmap(src), unmap(remote)
+	// A loopback source: the proxy is on the host of the backend. The source does not separate the processes of a host,
+	// so the policy must have the start and the destinations (S-615), and each header is valid once.
+	once := src.Addr().IsLoopback()
+	switch {
+	case once && v.start.IsZero():
+		return nil, fail(ReasonBeforeStart, "the policy has no start: it is necessary for a proxy on the same host")
+	case !v.start.IsZero() && b.Time <= v.start.Unix():
+		return nil, fail(ReasonBeforeStart, "the time %s of the header is not after the start of the backend",
+			time.Unix(b.Time, 0).UTC().Format(time.RFC3339))
+	case once && len(v.dsts) == 0:
+		return nil, fail(ReasonWrongDestination, "the policy has no destination: it is necessary for a proxy on the same host")
+	}
 	if len(v.dsts) > 0 && !slices.Contains(v.dsts, unmap(dst)) {
 		return nil, fail(ReasonWrongDestination, "the header is for the destination %v", unmap(dst))
 	}
-	// On the loopback address, the source does not separate the processes of the host: each header is valid once.
-	once := src.Addr().IsLoopback()
 	if !remote.IsValid() || src != remote {
 		if !v.permitted(remote.Addr()) {
 			return nil, &Error{Reason: ReasonSrcMismatch, Detail: "the signed source is not the remote address",

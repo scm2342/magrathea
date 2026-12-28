@@ -40,19 +40,20 @@ func (a *Agent) writeIdentityChain() error {
 	if path == "" || version == 0 || version == a.identityChainAt {
 		return nil
 	}
+	// The unit has UMask=0027 and StateDirectoryMode=0750: both modes explicitly. The folder first: systemd sets its mode
+	// at each start of the agent, and the file of the last run stays valid when the manifests do not read.
+	if err := os.MkdirAll(a.opt.IdentityDir, 0o755); err != nil {
+		return err
+	}
+	if err := os.Chmod(a.opt.IdentityDir, 0o755); err != nil {
+		return err
+	}
 	ms, err := a.storedManifests(version)
 	if err != nil {
 		return err
 	}
 	b, err := signed.ChainFile(ms)
 	if err != nil {
-		return err
-	}
-	// The unit has UMask=0027 and StateDirectoryMode=0750: both modes explicitly.
-	if err := os.MkdirAll(a.opt.IdentityDir, 0o755); err != nil {
-		return err
-	}
-	if err := os.Chmod(a.opt.IdentityDir, 0o755); err != nil {
 		return err
 	}
 	if err := generation.WriteFileAtomic(path, b, 0o644); err != nil {

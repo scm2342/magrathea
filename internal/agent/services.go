@@ -246,7 +246,7 @@ func (a *Agent) serviceStep(ctx context.Context, api serviceAPI) error {
 				a.serviceKeysSent.Store(id, neb)
 			}
 		},
-		Log:         a.log.Info})
+		Log: a.log.Info})
 	if changed || a.statementsChanged(k, b, hasSigned) {
 		if _, werr := a.writeGeneration(b, a.currentCerts()); werr != nil {
 			err = errors.Join(err, werr)

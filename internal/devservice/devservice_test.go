@@ -71,6 +71,9 @@ func TestKeys(t *testing.T) {
 	if _, err := other.Read(id + KeyExt + SealedExt); err == nil {
 		t.Error("the key opens with another wrapping key")
 	}
+	if _, err := k.signingPublic(id); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now()
 	if gone, err := k.Prune(map[string]bool{}, now); err != nil || len(gone) != 0 {
 		t.Fatalf("the first prune: %v %v", gone, err)
@@ -80,5 +83,8 @@ func TestKeys(t *testing.T) {
 	}
 	if _, err := k.Read(id); !os.IsNotExist(err) {
 		t.Errorf("the key after the prune: %v", err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, id+"*")); len(files) != 0 {
+		t.Errorf("files of the identity after the prune: %v", files)
 	}
 }
