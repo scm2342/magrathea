@@ -115,8 +115,9 @@ The core of `internal/k8sproxy` without the forward to a ClusterIP:
 
 - For each accepted connection, the library looks up the caller in the caller table of its bundle and confirms it with
   the certificate of the peer (`Control.GetCertByVpnIp`), as the proxy of plan 64 (`callertable.Lookup`; DR-6). It gives
-  the identity in the format of `pkg/serviceid` (`"v":1`, the kind, the device or the node, the login, the groups of
-  the audience of the class, `service` = the name of the class, `network`), as JSON.
+  the identity in the format of `pkg/serviceid` (the one version of plan 74, question 634; the kind, the device or the
+  node, the login, the groups of the audience of the class, `service` = the name of the class (question 633),
+  `network`), as JSON (question 636).
 - Only with the option `identity` of the class (§2): the server sends the caller table only then. Without it, the kind
   is `unknown`. The option is a control of the honest path only: Nebula is in the process of the application, so a
   compromised application (A12) gets the certificate (name, login, all groups) and the underlay address of each caller,

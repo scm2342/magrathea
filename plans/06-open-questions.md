@@ -2511,22 +2511,26 @@ library first.
 
 #### One format of the identity of the caller (74; a review of 2026-12-28; the owner: breaking changes are possible)
 
-633. The meaning of the field `service` (74 §3 step b, ID-1): it is the label (`gitlab`) on a unix socket,
+633. ~~The meaning of the field `service`~~ (74 §3 step b, ID-1): it is the label (`gitlab`) on a unix socket,
      `<svc>.<device>` on a signed TCP port, `<svc>.<ns>.<cluster>` in Kubernetes, and the class name in plan 73.
      **Recommendation:** the name of the service in the overlay without the zone, on each transport (`gitlab.web1`,
      `web.shop.prod`, the class name). Breaking for the backends on a unix socket and the C mode UNIX: they change one
      string. Alternative: keep the four meanings and document them.
-634. One version of the identity value (74 §3 step c, ID-2): `"v"` is 1 on a unix socket and 2 in a signed header with
-     the same fields. **Recommendation:** one `v` for all transports (the schema); the TLV 0xE1 is the proof of a signed
-     header; the reader of a unix socket refuses a header with 0xE1. Breaking (the wire format); the readers accept both
-     values for one release. Alternative: keep two values; plan 73 then needs its own value, and the docs do not bind
-     `"v":1` to the check of the uid.
-635. Readers that fail closed (74 §3 step d, ID-3): the C mode UNIX does not require the check of the peer, and the Go
-     `Listen` does not check `network` and `service`. **Recommendation:** both languages require all three: in C the
+     **Decision (2026-12-28, the owner):** the recommendation.
+634. ~~One version of the identity value~~ (74 §3 step c, ID-2): `"v"` is 1 on a unix socket and 2 in a signed header
+     with the same fields. **Recommendation:** one `v` for all transports (the schema); the TLV 0xE1 is the proof of a
+     signed header; the reader of a unix socket refuses a header with 0xE1. Breaking (the wire format); the readers
+     accept both values for one release. Alternative: keep two values; plan 73 then needs its own value, and the docs do
+     not bind `"v":1` to the check of the uid.
+     **Decision (2026-12-28, the owner):** the recommendation.
+635. ~~Readers that fail closed~~ (74 §3 step d, ID-3): the C mode UNIX does not require the check of the peer, and the
+     Go `Listen` does not check `network` and `service`. **Recommendation:** both languages require all three: in C the
      uid of the peer is part of the policy (`accept` refuses without it); in Go `Listen` and `FileListener` take the
      network and the service; also a Go listener for the signed header. Breaking (the Go API, the C behavior).
      Alternative: only the docs.
-636. The form of the identity in the C libraries (74 §3 step e, ID-10): plan 73 gives a JSON string;
+     **Decision (2026-12-28, the owner):** the recommendation.
+636. ~~The form of the identity in the C libraries~~ (74 §3 step e, ID-10): plan 73 gives a JSON string;
      `libmagrathea-serviceid` gives an object with access functions. **Recommendation:** the JSON of the identity value
      is the form for the exchange: `libmagrathea-embed` gives it, and `libmagrathea-serviceid` gets
      `magrathea_serviceid_identity_json` (an addition). Alternative: access functions in `libmagrathea-embed` too.
+     **Decision (2026-12-28, the owner):** the recommendation.
