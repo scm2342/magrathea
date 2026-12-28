@@ -268,6 +268,8 @@ magrathea exit use eu-1        # or: use off, use default
 - `use off` is not possible when the admin set the mode `required`.
 - The local network does not go through the exit node, unless the admin blocks it.
 - With the kill switch of the admin, all traffic outside the tunnel is blocked when the exit node is not reachable.
+- Without the kill switch, your traffic goes directly after 30 seconds without the exit node, until it is reachable
+  again. `magrathea exit` and `magrathea status` then say "not reachable: the traffic goes directly".
 
 ## Settings
 

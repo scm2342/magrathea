@@ -82,6 +82,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	if m := a.hostFirewall().GetMode(); m != "" && m != gateway.ModeManaged {
 		out.Exit.FirewallMode = m // S-248: with off, Magrathea does not enforce the kill switch
 	}
+	out.Exit.FallBack = out.Exit.Active != "" && a.exitFallBack() == out.Exit.Active
 	out.CustomSettings = a.customSettings(b)
 	out.ManifestConfirmedMs = a.state.ManifestConfirmedMs
 	out.Updates = devfeature.Lacking(b)

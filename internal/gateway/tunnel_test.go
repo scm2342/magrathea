@@ -33,7 +33,7 @@ func TestFullTunnel(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	sys := &fakeSystem{sysctls: map[string]string{Forward4: "0", Forward6: "0"}}
 	tun := &fakeTunnels{up: true}
-	k := &Keeper{Path: path, Sys: sys, Tunnels: tun, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	k := &Keeper{Path: path, StatusPath: filepath.Join(t.TempDir(), StatusFile), Sys: sys, Tunnels: tun, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	write := func(f *File) {
 		if err := os.WriteFile(path, f.Marshal(), 0o644); err != nil {
 			t.Fatal(err)
@@ -78,6 +78,10 @@ func TestFullTunnel(t *testing.T) {
 	if !k.FallBack() {
 		t.Error("no fall back reported")
 	}
+	// Plan 72: the status file for the agent names the exit node.
+	if s, _, err := ReadStatus(k.StatusPath, time.Now()); err != nil || s.FallBack != "eu-1" {
+		t.Errorf("the status in the fallback: %+v %v", s, err)
+	}
 	if first := slices.IndexFunc(sys.calls, func(c string) bool { return strings.Contains(c, "rule del pref") }); first < 0 ||
 		!strings.HasSuffix(sys.calls[first], "pref 5209") {
 		t.Errorf("the mark rule is not removed first: %q", sys.calls)
@@ -91,6 +95,9 @@ func TestFullTunnel(t *testing.T) {
 	}
 	if k.FallBack() {
 		t.Error("the fall back stays with the tunnel")
+	}
+	if s, _, err := ReadStatus(k.StatusPath, time.Now()); err != nil || s.FallBack != "" {
+		t.Errorf("the status after the fallback: %+v %v", s, err)
 	}
 
 	// The kill switch: an output chain; the rules stay without a tunnel.

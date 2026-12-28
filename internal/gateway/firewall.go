@@ -77,6 +77,7 @@ const otherForwardingWindow = 10 * time.Minute
 type Status struct {
 	Mode     string    `json:"mode"`
 	Warnings []string  `json:"warnings,omitempty"`
+	FallBack string    `json:"fall_back,omitempty"` // the exit node without a tunnel: the traffic goes directly (plan 72)
 	Time     time.Time `json:"time"`
 }
 
@@ -240,6 +241,9 @@ func (k *Keeper) status(ctx context.Context, f *File) error {
 	}
 	now := k.clock()
 	s := Status{Mode: k.mode(), Time: now.UTC()}
+	if k.FallBack() && f.FullTunnel != nil {
+		s.FallBack = f.FullTunnel.Exit
+	}
 	if len(f.Routes) > 0 || f.Exit {
 		out, err := k.Sys.Nft(ctx, "", "-j", "list", "ruleset")
 		var rs *ruleset
@@ -386,6 +390,9 @@ func KillSwitchText(on bool, firewallMode string) string {
 	}
 	return "kill switch on"
 }
+
+// FallBackText is the text of all frontends for an exit node in use without a tunnel and without a kill switch (plan 72).
+const FallBackText = "not reachable: the traffic goes directly"
 
 // HostRulesStayText is the notice of all frontends when "Forget network" could not remove the rules of the host
 // (S-283): magrathea nebula did not run.

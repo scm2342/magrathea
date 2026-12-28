@@ -79,6 +79,9 @@ func exitLines(e *localv1.LocalExit) []string {
 	active := "none"
 	if e.GetActive() != "" {
 		active = e.GetActive()
+		if e.GetFallBack() {
+			active += " (" + gateway.FallBackText + ")"
+		}
 	} else if e.GetReason() != "" {
 		active += " (" + e.GetReason() + ")"
 	}

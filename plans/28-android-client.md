@@ -106,16 +106,7 @@ that does not start with the new TUN left the VPN without a reader (fixed in 0.5
 fallback when the exit node does not answer. A log of the phone ("Share the logs") shows which path failed: "Nebula did
 not start with the new TUN", or the failures of the path `tunnel` or `underlay` of the resolver.
 
-The fallback comes in release 0.58 (question 623, option A), with the rule of `gateway.Keeper` on Linux:
-
-- The core watches the tunnel to the exit node while one is in use, and starts it when it is not there. After 30 seconds
-  without the tunnel and without the kill switch, `vpnSettings` has no default routes, the names outside the zone go to
-  the resolver of the network (`exit_full`), and the app makes a new TUN. With the tunnel, both come back.
-- With the kill switch, or with "Block connections without VPN" of Android, no change: the traffic stops.
-- A new TUN starts all tunnels again: the core must not count this restart as a loss of the exit node (no flapping).
-- The tab Home, the status and the diagnosis data say that the traffic goes directly.
-- Tests: the core with a false exit node (the loss, the return, the kill switch, a restart), `android-emulator` if it
-  can stop an exit node, and a test on a phone. `doc/admin/routing.md` and `doc/user/android.md` change with it.
+The fallback is in release 0.58 (question 623, option A; plan 72), with the rule of `gateway.Keeper` on Linux.
 
 ### No DNS on a new Wi-Fi without the exit node (2026-12-21; questions 534 and 535)
 

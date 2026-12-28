@@ -430,6 +430,9 @@ message LocalExit {
   // The firewall mode of the host when it is not managed (release 0.41, S-248): with off, Magrathea does not enforce
   // the kill switch (the host admin does).
   string firewall_mode = 8;
+  // The active exit node has no tunnel and there is no kill switch: the traffic goes directly until the tunnel is back
+  // (plan 72). Linux and Android.
+  bool fall_back = 9;
 }
 
 message GetStatusRequest {}

@@ -54,3 +54,34 @@ func TestPostureHostFirewall(t *testing.T) {
 		t.Errorf("an old status: %v", p.GetHostFirewall())
 	}
 }
+
+// TestExitFallBackStatus (plan 72): the exit node of the fallback comes from a current status file of magrathea nebula,
+// or from the platform (Android).
+func TestExitFallBackStatus(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	a := &Agent{opt: Options{NebulaRunDir: dir, Now: func() time.Time { return now }}}
+	if got := a.exitFallBack(); got != "" {
+		t.Errorf("without a file: %q", got)
+	}
+	write := func(at time.Time) {
+		b, err := json.Marshal(gateway.Status{Mode: gateway.ModeManaged, FallBack: "eu-1", Time: at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, gateway.StatusFile), b, 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(now)
+	if got := a.exitFallBack(); got != "eu-1" {
+		t.Errorf("the fallback: %q", got)
+	}
+	write(now.Add(-time.Hour))
+	if got := a.exitFallBack(); got != "" {
+		t.Errorf("an old file: %q", got)
+	}
+	a.opt.ExitFallBack = func() string { return "us-1" }
+	if got := a.exitFallBack(); got != "us-1" {
+		t.Errorf("the platform: %q", got)
+	}
+}

@@ -401,6 +401,8 @@ type LocalExit struct {
 	// FirewallMode: the firewall mode of the host when it is not managed; off: Magrathea does not enforce the kill
 	// switch (S-248).
 	FirewallMode string `json:"firewall_mode,omitempty"`
+	// FallBack: the active exit node has no tunnel and there is no kill switch: the traffic goes directly (plan 72).
+	FallBack bool `json:"fall_back,omitempty"`
 }
 
 type LocalUpdate struct {
@@ -459,7 +461,7 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	if e := st.GetExit(); e != nil {
 		out.Exit = &LocalExit{Mode: e.GetMode(), ExitNodes: nonNil(e.GetExitNodes()), Selection: e.GetSelection(),
 			Active: e.GetActive(), KillSwitch: e.GetKillSwitch(), BlockLocalNetwork: e.GetBlockLocalNetwork(),
-			Reason: e.GetReason(), FirewallMode: e.GetFirewallMode()}
+			Reason: e.GetReason(), FirewallMode: e.GetFirewallMode(), FallBack: e.GetFallBack()}
 	}
 	for _, u := range st.GetUpdates() {
 		out.Updates = append(out.Updates, LocalUpdate{Feature: u.GetFeature(), Phase: u.GetPhase(),

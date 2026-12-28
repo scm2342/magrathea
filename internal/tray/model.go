@@ -10,6 +10,7 @@ import (
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/hint"
 )
 
@@ -189,6 +190,8 @@ func conditions(s Snapshot, now time.Time) []Condition {
 	}
 	if e := st.GetExit(); e.GetActive() == "" && e.GetSelection() != "" && e.GetSelection() != "off" {
 		out = append(out, Condition{"exit", "The exit node " + e.GetSelection() + " is not reachable", "device", true})
+	} else if e.GetFallBack() { // plan 72
+		out = append(out, Condition{"exit", "The exit node " + e.GetActive() + " is " + gateway.FallBackText, "device", true})
 	}
 	relayed := 0 // the number, not the names: a notification has no names of other users (the lock screen)
 	for _, t := range st.GetTunnels() {

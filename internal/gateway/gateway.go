@@ -438,10 +438,11 @@ func (k *Keeper) Step(ctx context.Context) error {
 	if err := k.table(ctx, f); err != nil {
 		return err
 	}
-	if err := k.status(ctx, f); err != nil {
+	terr := k.tunnel(ctx, f)
+	if err := k.status(ctx, f); err != nil { // after the tunnel: the status has its fallback
 		k.Log.Warn("gateway: the status file not written", "error", err)
 	}
-	return k.tunnel(ctx, f)
+	return terr
 }
 
 // killSwitch reports whether the file needs the output chain of the kill switch.

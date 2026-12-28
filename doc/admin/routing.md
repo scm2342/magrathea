@@ -148,8 +148,11 @@ node or a route with such a device as the gateway shows a warning.
 tunnel, except Nebula, DHCP and the local network.
 
 - Without it, the traffic goes directly after 30 seconds without the exit node, and back through it when it is
-  reachable. On Linux, the DNS falls back too: names outside the zone go to the resolver of the local network (so a
-  captive portal still answers), and `magrathea status` says it. The Android app has no fallback.
+  reachable, on Linux and Android. The DNS falls back too: names outside the zone go to the resolver of the local
+  network (so a captive portal still answers). `magrathea status`, the other frontends and the app say it. A network
+  that blocks the exit node thus moves the traffic out of the tunnel: when this must not occur, use the kill switch.
+- The Android app makes a new VPN interface for the fallback and for the return: all its tunnels start again, and open
+  connections can end. The app does not fall back when "Block connections without VPN" of Android is on.
 - With it, the traffic and the DNS stay on the exit node.
 - With it, a device whose network access ended (a confirmation limit of 24 hours or shorter) can not reach an IdP:
   its user logs in through the IdP with a browser on another device (`magrathea login -idp <name> -device` or

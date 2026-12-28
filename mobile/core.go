@@ -25,6 +25,7 @@ import (
 	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/labels"
 	"github.com/scm2342/magrathea/internal/nebulactl"
@@ -74,6 +75,9 @@ type Core struct {
 	// The web GUI of the app (plan 46); nil: none runs.
 	guiMu sync.Mutex
 	gui   *webGUI
+	// fellBack is the exit node whose traffic goes directly (plan 72, exitwatch.go); empty: none. Under vpnMu.
+	fellBack    string
+	exitTunnels gateway.Tunnels // the tunnel to the exit node: neb
 	// conns are the new tunnels of this device (plan 65 §2), from the log of the Nebula of the core.
 	conns *connstat.Recorder
 }
@@ -96,6 +100,7 @@ func NewCore(dir string, p Platform) *Core {
 	c.conns = connstat.New(connstat.Options{})
 	c.neb = &inproc{dir: dir, keys: keys, conns: c.conns, log: slog.New(c.conns.Handler(levelFloor{Handler: nh, min: slog.LevelInfo})),
 		version: Version}
+	c.exitTunnels = c.neb
 	// The agent reports this version to the server nodes (release 0.19, plan 33); the CLI sets it in "agent".
 	agent.Version = Version
 	return c
@@ -105,6 +110,7 @@ func NewCore(dir string, p Platform) *Core {
 func (c *Core) options() agent.Options {
 	return agent.Options{Dir: c.dir, Log: c.log, LogRing: c.ring, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true,
 		Switcher: (*coreSwitch)(c), AndroidVpn: c.vpnSwitches.Load, HostNetwork: c.hostNetwork,
+		ExitFallBack: c.exitFallBack,
 		// Plan 65 step b: the new tunnels from the recorder of the core, and a registry of the metrics only for the
 		// scope metrics of the debug mode (not exported).
 		Connects: c.connects, PowerSave: c.powerSave.Load, Registry: prometheus.NewRegistry()}
@@ -185,8 +191,11 @@ func (c *Core) vpnSettings() (*vpnSettings, error) {
 		return nil, err
 	}
 	c.vpnMu.Lock()
-	connected := c.connected
+	connected, fellBack := c.connected, c.fellBack
 	c.vpnMu.Unlock()
+	if v.Exit != "" && v.Exit == fellBack && !c.exitBlocked(v.KillSwitch) {
+		v.fallBack()
+	}
 	v.excludeConnected(connected)
 	return v, nil
 }
@@ -245,6 +254,7 @@ func (c *Core) Start(fd int) (err error) {
 			c.log.Error("agent loop", "error", err)
 		}
 	}()
+	go c.watchExit(ctx) // plan 72
 	return nil
 }
 
@@ -291,9 +301,12 @@ func (c *Core) Stop() {
 	c.mu.Lock()
 	cancel, done := c.cancel, c.done
 	c.a, c.cancel, c.done = nil, nil, nil
+	if cancel != nil {
+		cancel() // under the lock: no step of watchExit after it
+	}
+	c.setExitFallBack("") // the next start tries the exit node again
 	c.mu.Unlock()
 	if cancel != nil {
-		cancel()
 		select {
 		case <-done:
 		case <-time.After(10 * time.Second):
@@ -652,10 +665,18 @@ func (c *Core) SetUnderlayNetworks(prefixes string) {
 // refresh reads the zone view and the VPN configuration of the current generation; changed tells the app about a
 // new VPN configuration.
 func (c *Core) refresh(notify bool) {
+	if c.reload() && notify {
+		c.log.Info("the vpn configuration changed")
+		c.p.Changed()
+	}
+}
+
+// reload is refresh without the call of the app; it reports whether the VPN configuration changed.
+func (c *Core) reload() bool {
 	v, err := c.vpnSettings()
 	if err != nil {
 		c.log.Warn("vpn configuration", "error", err)
-		return
+		return false
 	}
 	var addrs []netip.Addr
 	for _, s := range v.DNS {
@@ -663,16 +684,13 @@ func (c *Core) refresh(notify bool) {
 			addrs = append(addrs, a)
 		}
 	}
-	c.res.set(dnsFile(c.dir), addrs, v.inTunnel)
+	c.res.set(v.dnsFile(c.dir), addrs, v.inTunnel)
 	j := v.json()
 	c.vpnMu.Lock()
 	changed := c.lastVPN != "" && c.lastVPN != j
 	c.lastVPN = j
 	c.vpnMu.Unlock()
-	if changed && notify {
-		c.log.Info("the vpn configuration changed")
-		c.p.Changed()
-	}
+	return changed
 }
 
 // coreNebula is the agent.Nebula of the core: the in-process Nebula, and after each reload the DNS and the VPN

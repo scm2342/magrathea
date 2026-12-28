@@ -622,6 +622,8 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 			if e.GetReason() != "" {
 				v.InUse += " (" + e.GetReason() + ")"
 			}
+		} else if e.GetFallBack() {
+			v.InUse += " (" + gateway.FallBackText + ")"
 		}
 		if v.Selection == "" {
 			v.Selection = "default"

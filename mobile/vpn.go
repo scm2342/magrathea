@@ -28,6 +28,8 @@ type vpnSettings struct {
 	// connections without VPN" of Android (the app can not turn it on itself).
 	Exit       string `json:"exit,omitempty"`
 	KillSwitch bool   `json:"kill_switch,omitempty"`
+	// FallBack is the exit node without a tunnel: the traffic goes directly (plan 72); Exit is then empty.
+	FallBack string `json:"fall_back,omitempty"`
 
 	unsafe []netip.Prefix // the unsafe routes of nebula.yml (a part of Routes)
 	forced []netip.Prefix // the unsafe routes of the client setting routes.forced (a part of unsafe; S-473)
@@ -137,6 +139,27 @@ func dnsFile(dir string) *zone.File {
 	return f
 }
 
+// fallBack makes the VPN of "No exit node" (plan 72): no default routes and no excluded networks of the full tunnel.
+func (v *vpnSettings) fallBack() {
+	v.FallBack, v.Exit = v.Exit, ""
+	isDefault := func(p netip.Prefix) bool { return p.Bits() == 0 }
+	v.Routes = slices.DeleteFunc(v.Routes, func(s string) bool {
+		p, err := netip.ParsePrefix(s)
+		return err == nil && isDefault(p)
+	})
+	v.unsafe, v.forced = slices.DeleteFunc(v.unsafe, isDefault), slices.DeleteFunc(v.forced, isDefault)
+	v.Excluded = nil
+}
+
+// dnsFile is dnsFile for this VPN: in the fallback, the mode full of the exit node (exit.dns) is the mode split.
+func (v *vpnSettings) dnsFile(dir string) *zone.File {
+	f := dnsFile(dir)
+	if f != nil && f.ExitFull && v.FallBack != "" {
+		f.Mode, f.Servers = zone.ModeSplit, nil
+	}
+	return f
+}
+
 // excludeConnected applies question 534: without a full tunnel, a connected network of the underlay that is more
 // specific than an unsafe route stays on the underlay (the rule of Linux: the longer prefix wins). Thus the DNS
 // server and the other hosts of the local network stay reachable. A network that is equal to the route or shorter
@@ -241,7 +264,8 @@ func (v *vpnSettings) inTunnel(a netip.Addr) bool {
 // settings of the VpnService, the connected networks and the DNS servers of the underlay (from the app), the overlaps
 // and the counters of the resolver of the core.
 func hostReport(v *vpnSettings, f *zone.File, connected []netip.Prefix, upstream []string, counters any) *hostnet.Report {
-	c := &hostnet.Config{Addresses: slices.Clone(v.Addresses), Excluded: slices.Clone(v.Excluded), Exit: v.Exit}
+	c := &hostnet.Config{Addresses: slices.Clone(v.Addresses), Excluded: slices.Clone(v.Excluded), Exit: v.Exit,
+		FallBack: v.FallBack}
 	for _, s := range v.Routes {
 		r := hostnet.Route{Network: s, Kind: hostnet.KindOverlay, Installed: true}
 		if p, err := netip.ParsePrefix(s); err == nil && slices.Contains(v.unsafe, p) {
@@ -276,5 +300,5 @@ func (c *Core) hostNetwork() *hostnet.Report {
 	c.vpnMu.Lock()
 	connected := slices.Clone(c.connected)
 	c.vpnMu.Unlock()
-	return hostReport(v, dnsFile(c.dir), connected, c.res.upstreamServers(), c.res.diag.snapshot())
+	return hostReport(v, v.dnsFile(c.dir), connected, c.res.upstreamServers(), c.res.diag.snapshot())
 }

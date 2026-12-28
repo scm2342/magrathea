@@ -64,8 +64,9 @@ type Config struct {
 	Interface string   `json:"interface,omitempty"`
 	Addresses []string `json:"addresses,omitempty"`
 	Routes    []Route  `json:"routes,omitempty"`
-	Excluded  []string `json:"excluded,omitempty"` // the networks that do not go through the exit node
-	Exit      string   `json:"exit,omitempty"`     // the exit node of the full tunnel
+	Excluded  []string `json:"excluded,omitempty"`  // the networks that do not go through the exit node
+	Exit      string   `json:"exit,omitempty"`      // the exit node of the full tunnel
+	FallBack  string   `json:"fall_back,omitempty"` // the exit node without a tunnel: the traffic goes directly (Android)
 	DNS       *DNS     `json:"dns,omitempty"`
 }
 

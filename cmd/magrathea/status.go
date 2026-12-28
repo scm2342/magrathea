@@ -244,7 +244,11 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if f, err := gateway.Parse(b); err == nil {
 				if ft := f.FullTunnel; ft != nil {
 					line := "Exit node:   " + ft.Exit + " (the full tunnel; magrathea exit shows the offer"
-					if k := killSwitchText(ft.KillSwitch, hostFirewallMode()); k != "" {
+					host := hostGatewayStatus()
+					if host.FallBack == ft.Exit {
+						line = "Exit node:   " + ft.Exit + " (" + gateway.FallBackText + "; magrathea exit shows the offer"
+					}
+					if k := killSwitchText(ft.KillSwitch, host.Mode); k != "" {
 						line += ", " + k
 					}
 					fmt.Fprintln(stdout, line+")")
@@ -617,13 +621,13 @@ func socketDNSLine(d *localv1.LocalDNS) string {
 	return d.GetMode()
 }
 
-// hostFirewallMode is the firewall mode in the status file of magrathea nebula ("" without one; S-248).
-func hostFirewallMode() string {
+// hostGatewayStatus is the status file of magrathea nebula (empty without a current one; S-248).
+func hostGatewayStatus() gateway.Status {
 	s, current, err := gateway.ReadStatus(filepath.Join(filepath.Dir(defaultNebulaSocket), gateway.StatusFile), time.Now())
 	if err != nil || !current { // S-274: an old status is not the current mode
-		return ""
+		return gateway.Status{}
 	}
-	return s.Mode
+	return *s
 }
 
 // loginHint is the command of the action "Log in" of the network access (plan 68 §4.8) for the CLI.

@@ -7,7 +7,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
-(No changes yet.)
+- Android: when the exit node is not reachable for 30 seconds and there is no kill switch, the traffic and the names go
+  directly, as on Linux. They go through the exit node again when it is reachable. The tab "Home" says it.
+- The status of all frontends says when the traffic goes directly because the exit node is not reachable (Linux and
+  Android).
 
 ## 0.57.0
 

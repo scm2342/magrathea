@@ -115,6 +115,22 @@ func (n *inproc) running() bool {
 	return n.ctrl != nil
 }
 
+// Up reports whether there is a tunnel to the overlay address (gateway.Tunnels).
+func (n *inproc) Up(addr netip.Addr) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.ctrl != nil && n.ctrl.GetHostInfoByVpnAddr(addr, false) != nil
+}
+
+// Connect starts a tunnel to the overlay address (gateway.Tunnels).
+func (n *inproc) Connect(addr netip.Addr) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ctrl != nil {
+		n.ctrl.CreateTunnel(addr)
+	}
+}
+
 // Reload gives Nebula the configuration of the current generation.
 func (n *inproc) Reload() error {
 	n.mu.Lock()

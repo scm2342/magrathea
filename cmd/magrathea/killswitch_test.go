@@ -23,3 +23,11 @@ func TestExitLinesFirewallOff(t *testing.T) {
 		t.Errorf("the status from the files: %s", s)
 	}
 }
+
+// TestExitLinesFallBack (plan 72): an exit node in use without a tunnel does not look like a working one.
+func TestExitLinesFallBack(t *testing.T) {
+	e := &localv1.LocalExit{Mode: "default-on", ExitNodes: []string{"eu-1"}, Active: "eu-1", FallBack: true}
+	if got := exitLines(e)[0]; got != "Exit node:   eu-1 (not reachable: the traffic goes directly)" {
+		t.Errorf("%q", got)
+	}
+}

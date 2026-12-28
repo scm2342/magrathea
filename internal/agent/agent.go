@@ -137,6 +137,9 @@ type Options struct {
 	// AndroidVpn gives the kill switch of Android for the posture report (release 0.35, plan 28); nil: not Android.
 	// The function returns nil until the app read the switches.
 	AndroidVpn func() *apiv1.AndroidVpn
+	// ExitFallBack gives the exit node whose traffic goes directly (plan 72; the Android core); nil: the status file of
+	// magrathea nebula in NebulaRunDir.
+	ExitFallBack func() string
 	// JoinFile is the join file of the declarative join (magrathea-agent-join); "Forget network" names it, so that
 	// root can delete it (P-07). Empty: none.
 	JoinFile string

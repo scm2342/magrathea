@@ -218,6 +218,8 @@ func (m *model) deviceView() []string {
 		active := e.GetActive()
 		if active == "" {
 			active = "none: " + e.GetReason()
+		} else if e.GetFallBack() {
+			active += "  " + stWarn.Render(gateway.FallBackText)
 		}
 		sel := e.GetSelection()
 		if sel == "" {

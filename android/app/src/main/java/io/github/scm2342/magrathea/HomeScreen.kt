@@ -235,6 +235,8 @@ fun TunnelSummary(st: JSONObject, conn: Conn) {
     st.optJSONObject("exit")?.let { e ->
         val active = e.optString("active")
         when {
+            // Plan 72: the exit node has no tunnel, and there is no kill switch.
+            e.optBoolean("fallBack") -> StatusLine(Icons.Exit, "Exit node $active is not reachable: direct traffic")
             active.isNotEmpty() -> StatusLine(Icons.Exit, "Exit node: $active")
             e.list("exitNodes").isNotEmpty() -> StatusLine(Icons.Exit, "No exit node (only the overlay)")
         }
@@ -255,6 +257,10 @@ fun ExitSection(app: MagratheaApp, e: JSONObject, running: Boolean, onChange: ()
     var error by remember { mutableStateOf<String?>(null) }
     SectionCard("Exit node", Icons.Exit) {
         Text("Mode: ${Mobile.label("exit-mode", e.optString("mode"))}. In use: ${e.optString("active").ifEmpty { "none" }}")
+        if (e.optBoolean("fallBack")) {
+            Text("${e.optString("active")} is not reachable. Your internet traffic and names go directly, not through the " +
+                "exit node, until it is reachable again.")
+        }
         e.optString("reason").takeIf { it.isNotEmpty() && e.optString("active").isEmpty() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall)
         }

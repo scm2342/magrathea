@@ -25,6 +25,19 @@ func (a *Agent) hostFirewall() *apiv1.HostFirewall {
 	return &apiv1.HostFirewall{Mode: s.Mode, Warnings: slices.Clone(s.Warnings)}
 }
 
+// exitFallBack is the exit node whose traffic goes directly now, because it has no tunnel and there is no kill switch
+// (plan 72); empty: none. Android: from the core; else from the status of the gateway keeper.
+func (a *Agent) exitFallBack() string {
+	if a.opt.ExitFallBack != nil {
+		return a.opt.ExitFallBack()
+	}
+	s, current, err := gateway.ReadStatus(filepath.Join(a.opt.NebulaRunDir, gateway.StatusFile), a.opt.Now())
+	if err != nil || !current {
+		return ""
+	}
+	return s.FallBack
+}
+
 func hostFirewallKey(f *apiv1.HostFirewall) string {
 	if f == nil {
 		return ""

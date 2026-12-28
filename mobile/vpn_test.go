@@ -141,27 +141,7 @@ func TestS473ForcedRouteKeepsConnected(t *testing.T) {
 	if err := os.MkdirAll(cur, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	caPub, caKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	ca, err := (&cert.TBSCertificate{Version: cert.Version2, Name: "test CA", IsCA: true, Curve: cert.Curve_CURVE25519,
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), PublicKey: caPub}).Sign(nil, cert.Curve_CURVE25519, caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := (&cert.TBSCertificate{Version: cert.Version2, Name: "phone", Curve: cert.Curve_CURVE25519,
-		Networks:  []netip.Prefix{netip.MustParsePrefix("10.87.0.16/16")},
-		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Minute), PublicKey: make([]byte, 32)}).Sign(ca,
-		cert.Curve_CURVE25519, caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pemBytes, err := c.MarshalPEM()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pemBytes := testHostCert(t)
 	yml := fmt.Sprintf(`tun:
   unsafe_routes:
     - route: 10.0.0.0/8
@@ -188,4 +168,31 @@ func TestS473ForcedRouteKeepsConnected(t *testing.T) {
 			t.Errorf("inTunnel(%s) = %v", addr, got)
 		}
 	}
+}
+
+// testHostCert is a host certificate with the overlay address 10.87.0.16/16 (PEM).
+func testHostCert(t *testing.T) []byte {
+	t.Helper()
+	caPub, caKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	ca, err := (&cert.TBSCertificate{Version: cert.Version2, Name: "test CA", IsCA: true, Curve: cert.Curve_CURVE25519,
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour), PublicKey: caPub}).Sign(nil, cert.Curve_CURVE25519, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := (&cert.TBSCertificate{Version: cert.Version2, Name: "phone", Curve: cert.Curve_CURVE25519,
+		Networks:  []netip.Prefix{netip.MustParsePrefix("10.87.0.16/16")},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Minute), PublicKey: make([]byte, 32)}).Sign(ca,
+		cert.Curve_CURVE25519, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes, err := c.MarshalPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pemBytes
 }
