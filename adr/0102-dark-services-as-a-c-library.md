@@ -1,6 +1,6 @@
 # ADR-0102: Dark services: Nebula and an agent core in an application, as a C library
 
-- Status: Proposed
+- Status: Accepted (2026-12-28, the owner, after the design review of plan 73 §11)
 - Date: 2026-12-28
 
 ## Context
