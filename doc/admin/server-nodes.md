@@ -168,7 +168,9 @@ magrathea admin node promote n2
 magrathea admin node remove n2
 ```
 
-You can not demote or remove the last voter. After `remove`, stop the removed node and remove its data directory.
+You can not demote or remove the last voter. After `remove`, stop the removed node and remove its data directory. The
+directory can have identified values of devices ([Reports](reports.md)): a removed node deletes them only when it learns
+of its removal before it leaves the cluster.
 Devices with a certificate of its CA get a new certificate from a different node. `node list` warns about 2 voters
 (no fault tolerance) and about an even number of voters.
 

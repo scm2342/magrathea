@@ -510,6 +510,20 @@ func (s *Server) missingStep(ctx context.Context, now time.Time) error {
 // version does not have at the level identified. A node runs it at the start too, before it answers.
 func (s *Server) PruneReports(ctx context.Context) error {
 	now := s.cfg.Now()
+	// S-513: a removed node keeps no values (its state has its removal, when the command came before it left Raft).
+	var state string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT state FROM nodes WHERE id = ?`, s.cfg.NodeID).
+		Scan(&state); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if state == "removed" {
+		for _, q := range []string{`DELETE FROM local_reports`, `DELETE FROM local_report_seq`} {
+			if _, err := s.cfg.Local.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	if _, err := s.cfg.Local.ExecContext(ctx, `DELETE FROM local_reports WHERE received_ms + retention_ms <= ?`,
 		now.UnixMilli()); err != nil {
 		return err

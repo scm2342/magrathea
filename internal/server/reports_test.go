@@ -539,3 +539,32 @@ func TestReportHostsOfThePolicy(t *testing.T) {
 		t.Error("another bundle than release 0.57 before the gate")
 	}
 }
+
+// TestRemovedNodeReports (S-513, SR-2026-12-23): a server node that sees its removal deletes the identified values.
+func TestRemovedNodeReports(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassHealth, Level: consent.LevelIdentified}}})
+	ctx := context.Background()
+	if n := r.srv.takeReports(ctx, r.laptop.id, r.build(1, someConnects)); n != 1 {
+		t.Fatalf("%d taken", n)
+	}
+	rows := func() (n int) {
+		t.Helper()
+		if err := r.srv.PruneReports(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.local.QueryRow(`SELECT count(*) FROM local_reports`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := rows(); n != 1 {
+		t.Fatalf("%d rows of an active node", n)
+	}
+	if _, err := r.state.Exec(`UPDATE nodes SET state = 'removed' WHERE id = ?`, r.net.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	if n := rows(); n != 0 {
+		t.Errorf("%d rows after the removal of the node", n)
+	}
+}
