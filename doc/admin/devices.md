@@ -156,7 +156,8 @@ are encrypted:
 - The agent loads both and encrypts the keys (`keys/signing.key.enc`, `keys/nebula.key.enc`). Nebula loads only the
   wrapping key of its own key and decrypts that key in memory.
 - The keys of the services of the device are in `services/`, encrypted with `services-key`. The agent makes them; the
-  unit `magrathea-services` loads only `services-key`, and each proxy process gets only the key of its own service.
+  unit `magrathea-services` loads only `services-key`, and each proxy process gets only the keys of its own service (the
+  Nebula key, and the signing key when a port has a `signed:` backend).
   Without the credentials (no systemd-creds), these keys are plain files, and the Nebula key of the host is a plain
   file that the group `magrathea` can read: the unit `magrathea-services` can then read it too (the proxy processes
   can not: Landlock closes their file access).

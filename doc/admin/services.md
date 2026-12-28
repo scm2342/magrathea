@@ -52,9 +52,9 @@ magrathea admin service remove gitlab                       # low
 
 ## How a service runs
 
-The diagram shows the parts of a service on its host, the two types of backend, and where each check of a connection
-is. The backend on a unix socket gets the identity of the caller (refer to
-[The identity of the caller](#the-identity-of-the-caller)).
+The diagram shows the parts of a service on its host, the types of backend, and where each check of a connection is.
+A backend on a unix socket gets the identity of the caller, and a backend on a TCP port gets it only with the form
+`signed:` (refer to [The identity of the caller](#the-identity-of-the-caller)).
 
 ```mermaid
 flowchart LR
@@ -64,11 +64,11 @@ flowchart LR
             P["Proxy of the service<br/>Nebula in user space, certificate of the service<br/>check 1: the certificate of the client<br/>check 2: the policy (Nebula firewall)"]
             S["Supervisor<br/>check 3: the path of the socket again<br/>check 4: the uid of the process that listens"]
         end
-        T["Backend on a TCP port<br/>127.0.0.1:8080"]
+        T["Backend on a TCP port<br/>127.0.0.1:8080<br/>signed: check 5: the signature"]
         X["Backend on a unix socket<br/>/run/wiki/magrathea.sock<br/>check 5: the peer is magrathea-services"]
     end
     C ==>|"Nebula tunnel (encrypted)"| P
-    P -->|"TCP, no identity"| T
+    P -->|"TCP; with the form signed: the header with the identity and a signature"| T
     P -.->|"asks for a connection"| S
     S -->|"connects, gives the connection to the proxy"| X
     P -->|"header with the identity, then the data"| X
@@ -80,7 +80,8 @@ flowchart LR
 - The agent of the host makes a Nebula key for each identity, records it with a statement that the device key signs,
   and gets the certificate of the identity. The certificate has the lifetime of the certificates of the host, and it
   ends never after the end of the service. A new device key of the host ends the keys of its services: the agent
-  makes new keys.
+  makes new keys. For a port with a `signed:` backend, the identity also has a signing key (Ed25519): it signs only
+  the header for this backend.
 - The unit `magrathea-services` runs one proxy process for each service: Nebula in user space with a listener for
   each port. The proxy connects each connection to the local backend of its port. The unit starts when the device has
   a service with a key and a certificate. Refer to [Installation](../installation.md) for its user and its sandbox,
@@ -410,7 +411,7 @@ sequenceDiagram
 - With the credentials of systemd, the keys of the services are encrypted with their own wrapping key
   (`services-key`): Nebula of the host can not open them, and the unit `magrathea-services` can not open the keys of
   the device.
-- Each proxy process gets only the key of its own service. Before Nebula starts, the process closes its file access
+- Each proxy process gets only the keys of its own service. Before Nebula starts, the process closes its file access
   with Landlock: it can read only below `/etc`, `/run/systemd/resolve`, `/usr/share/zoneinfo` and `/nix/store` (the
   name resolution, the time zone and the program files; the file modes apply too), and it can write no file. With
   Linux 6.7 or later, its TCP connections go only to the ports of its backends and to port 53, on each address; UDP

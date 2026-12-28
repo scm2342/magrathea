@@ -4237,7 +4237,9 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
 - [x] S-617 (low, P-DOC; B-04): the note of `services backend` for `signed:` does not say that a local program can take
   the port of a stopped backend. Fix: the sentence in the CLI and the web GUI. Test: the text.
   Done: the sentence in the note of the CLI and on the page Services of the web GUI. Test: the text of the note.
-- [ ] S-618 (low, P-DOC; D-03): the overview "How a service runs" (`doc/admin/services.md`) and the keys of a device
+- [x] S-618 (low, P-DOC; D-03): the overview "How a service runs" (`doc/admin/services.md`) and the keys of a device
   (`doc/admin/devices.md`) do not have the form `signed:` and its key. Fix: the text and the diagram.
+  Done: the overview names the types of backend, the header with the signature and the signing key; the list of the
+  keys of a device names both keys of a service.
 - [ ] S-619 (low, P-DOC; D-04, E-02): `doc/installation.md` names the VM test `upgrade-v0_55_0`, which is not there
   since the rotation. Fix: the text; a check of the names of the VM tests in `doc/`. Test: this check (fails first).
