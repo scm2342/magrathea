@@ -127,6 +127,13 @@ func TestLogRotation(t *testing.T) {
 	close(stop)
 	wg.Wait()
 	r.waitIdle(t)
+	// On a slow host, the log can pass 2 × the limit before the compression ends: then this warning is correct.
+	for line := range strings.Lines(warnings.String()) {
+		if !strings.Contains(line, "truncated without a copy: the old file is still there") {
+			t.Errorf("warning: %s", line)
+		}
+	}
+	warnings.Reset()
 	// The last state: only new lines above the limit, no old file.
 	must(t, os.Truncate(log, 0))
 	fill(t, log, 3*4096, "last")
