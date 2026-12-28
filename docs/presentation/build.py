@@ -2266,8 +2266,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "622 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0101.",
-    "The last one, 622: all findings of SR-2026-12-28 go into 0.57.",
+    "623 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0101.",
+    "The last one, 623: the fallback of the exit node on Android, in 0.58.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",

@@ -86,7 +86,7 @@ the live paths; questions 590 to 606; the fixes of SR-2026-12-26); release 0.56 
 keys of the server process; the size limit of the Nebula log of `up`; `serviceid.FileListener`; diagrams in `doc/`;
 questions 607 to 615; the fixes of SR-2026-12-26b); release 0.57 (plan 70: the fixes of the external assessment of
 2026-12-27, the limits of the API, the device limit; plan 71, ADR-0101: the signed identity for a TCP backend of a
-device service; questions 616 to 622; the fixes of SR-2026-12-28)**
+device service; questions 616 to 623; the fixes of SR-2026-12-28)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
