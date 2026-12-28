@@ -129,7 +129,8 @@ type Server struct {
 	cfg         Config
 	signer      sign.Signer
 	verifier    *sign.RequestVerifier
-	bodies      *bodies // the budgets of the requests before the authentication (S-589)
+	bodies      *bodies                         // the budgets of the requests before the authentication (S-589)
+	overlayNets atomic.Pointer[[2]netip.Prefix] // InOverlay
 	log         *slog.Logger
 	// freshness is the source of the newest freshness statement (SetFreshness; nil: none).
 	freshness atomic.Pointer[func() *signv1.Signed]

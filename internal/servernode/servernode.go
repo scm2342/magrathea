@@ -854,6 +854,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 		return err
 	}
 	rt.srv.SetTelemetry(reg, ring, spans, tp)
+	mux.SetOverlay(rt.srv.InOverlay)
 	// Plan 69 §3.6: the node reports the weaker protection of the signer and of the server process; the log says which.
 	if c, ok := keys.(*signer.Client); ok {
 		if p, err := c.KeyProtection(ctx); err == nil && p != rt.files.protection {

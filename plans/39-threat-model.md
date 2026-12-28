@@ -62,8 +62,9 @@ of plan 30, or the limits of the documentation).
   only, the proof with its key, F21), an IdP login or an approved access request; rate limits and handshake limits
   (S-04); the edge keeps no secret and makes no decision; fuzz targets of the parsers of untrusted text (the join
   text, the node request, the root request, the policy, the manifests, the signatures; E-04).
-- **Stays:** the availability of a public endpoint under a flood (rate limits only); the web PKI is the only proof of
-  a domain without a fingerprint from the admin (question 63; the confirmation says "not verified").
+- **Stays:** the availability of a public endpoint under a flood: the limits stop one source, but 16 sources use all
+  connections of the internet; the nodes and the sources in the overlay keep their own part (S-608); the web PKI is the
+  only proof of a domain without a fingerprint from the admin (question 63; the confirmation says "not verified").
 
 ### A2 – Underlay network attacker
 

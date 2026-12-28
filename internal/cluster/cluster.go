@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -114,6 +115,9 @@ func (m *Mux) ServeHTTP(srv *http.Server) error {
 	return srv.Serve(m.http)
 }
 
+// SetOverlay sets the test of an address of the overlay: these sources have their own limit of connections (S-608).
+func (m *Mux) SetOverlay(f func(netip.Addr) bool) { m.limits.overlay.Store(&f) }
+
 // Close stops the listener.
 func (m *Mux) Close() error {
 	m.http.Close()
@@ -132,12 +136,17 @@ func (m *Mux) serve() {
 }
 
 func (m *Mux) route(c *tls.Conn) {
-	done, ok := m.limits.handshake(sourceOf(c.RemoteAddr()))
-	if !ok {
-		c.Close() // S-04: too many handshakes in progress of this source, or of all sources
-		return
+	counted, _ := c.NetConn().(*countedConn)
+	done, wait := func() {}, reserveTime
+	if counted == nil || !counted.over { // the reserve has its own limit: no slot of the clients (S-608)
+		var ok bool
+		if done, ok = m.limits.handshake(sourceOf(c.RemoteAddr())); !ok {
+			c.Close() // S-04: too many handshakes in progress of this source, or of all sources
+			return
+		}
+		wait = handshakeTime
 	}
-	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(wait))
 	err := c.Handshake()
 	done()
 	if err != nil {
@@ -146,7 +155,6 @@ func (m *Mux) route(c *tls.Conn) {
 	}
 	_ = c.SetDeadline(time.Time{})
 	proto := c.ConnectionState().NegotiatedProtocol
-	counted, _ := c.NetConn().(*countedConn)
 	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest && proto != ALPNFresh && proto != ALPNCredKey &&
 		proto != ALPNAttach && proto != ALPNAdminSession && proto != ALPNReport {
 		if counted != nil && counted.over { // S-589: above the limit of all sources

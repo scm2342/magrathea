@@ -83,14 +83,19 @@ The limits:
 
 - A source is an IPv4 address or an IPv6 /64 network. Many devices behind one NAT are one source (for example, the
   Android app reaches the nodes on their public endpoints).
-- At most 256 open connections of one source and 4096 of all sources; a connection over the limit closes. The
-  connections of the other server nodes do not count and have their own reserve. At most 16 TLS handshakes in progress
-  of one source and 1024 of all sources; a further connection waits up to 10 seconds for a free slot, then closes.
+- At most 256 open connections of one source, and 4096 of all sources on the internet; a connection over the limit
+  closes. The sources in the overlay have their own 4096. The connections of the other server nodes do not count: above
+  the limit, 256 more connections can do their TLS handshake, and only a server node stays connected. When these places
+  are full, the source with the most of them loses its oldest one. At most 16 TLS handshakes in progress of one source
+  and 1024 of all sources; a further connection waits up to 10 seconds for a free slot, then closes.
 - The body of a request must come in 30 seconds (HTTP 408), with at most 1 MiB (HTTP 413). The headers have at most
   64 KiB.
-- The requests that are not authenticated yet use at most 64 MiB of memory together, and 8 MiB for one source. A
+- The requests that are not authenticated yet use at most 64 MiB of memory together, and 2 MiB for one source. A
   request over the limit gets HTTP 503, and the agent tries the next node. The requests through the overlay have
   their own 64 MiB: a flood from the internet does not stop them.
+- These limits stop one source, not many: 16 sources together can use all connections of the internet on a node. Then a
+  device can reach the API only through the overlay, and a new device can not join, until the flood ends. A filter
+  before the node (the firewall of the provider) can limit a flood of many sources.
 - At most 2 parallel long-polls of one device; a third one ends the oldest.
 - The manifest chain (open, without a signature): 60 requests of one address at once, then one each second.
 - Logins: increasing delays for each user and each source address after 3 failures; no lockout.

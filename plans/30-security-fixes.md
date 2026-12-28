@@ -4170,7 +4170,7 @@ of the folder of the chain file at the start of the agent (C-02, fixed with S-61
 signing key, the fuzz target of the verifier without the checks of a host, no VM test of the device limit); runbooks
 without a test or a mark (E-04); the remarks of the last round that stay (E-05).
 
-- [ ] S-608 (high, P-A, A1; A-01, E-01): the reserve of 256 connections for the server nodes (S-589) takes each
+- [x] S-608 (high, P-A, A1; A-01, E-01): the reserve of 256 connections for the server nodes (S-589) takes each
   connection above the limit of 4096 before its TLS handshake (`internal/cluster/limits.go`). 17 sources without
   credentials fill it with idle connections; then a node gets no new connection to another node (forward, freshness,
   attestation, Raft), and a device gets none through the overlay. The budget of the bodies has the same form: 8 sources
@@ -4179,6 +4179,11 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   handshake slot of the clients; a source has 2 MiB of the body budget. The docs say what many sources can still do.
   Tests: a node connects while clients hold the reserve; an overlay address connects while the internet limit is full;
   8 sources do not fill the body budget (all fail first).
+  Done: the overlay has its own 4096 connections (`Mux.SetOverlay`); the reserve is a queue of handshakes
+  (`sourceLimits.victim`), with 5 s for a handshake and without a slot of the clients; 2 MiB of the body budget for
+  one source. The docs and plan 39 say that 16 sources can still use all connections of the internet. Tests:
+  `TestReserveWithoutHandshake`, `TestReserveNoSlot`, `TestReserveVictim`, `TestOverlayConnLimit`,
+  `TestBudgetManySources`, `TestInOverlay`.
 - [ ] S-609 (high, P-A, A4; A-02; the rest of S-606): the device limit does not count a revoked device, but the address
   of a revoked device stays held until the end of its last certificate (90 days for the bootstrap certificate). A user
   who enrolls and uses "Forget network" in a loop fills the pool. Fix: the state machine also refuses a new device when

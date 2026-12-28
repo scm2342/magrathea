@@ -39,7 +39,7 @@ The defaults that the agent decided (the owner can change each one):
 
 - **The body deadline** (S-589): 30 s for the body of each request, set by the handler (`internal/server/body.go`).
   Not `ReadTimeout` of `http.Server`: with HTTP/1.1, that deadline also ends a long-poll.
-- **The budget before the authentication** (S-589): 64 MiB for all requests before the signature check, and 8 MiB of
+- **The budget before the authentication** (S-589): 64 MiB for all requests before the signature check, and 2 MiB of
   it for one source: else one client could use the budget and stop all others. A request reserves only the bytes that
   came, not the length that it claims, and 8 KiB with its headers. A source above its part gets HTTP 503 at once; at
   the limit of all sources, at most 256 requests wait at most 5 s. The sources in the overlay have their own budget
@@ -47,7 +47,9 @@ The defaults that the agent decided (the owner can change each one):
 - **The connection limits** (S-589): 256 for each source as now, but the source of an IPv6 address is its /64
   (`ratelimit.SourceKey`); 4096 for all sources. The peers of the cluster (Raft, the forward, by ALPN after TLS)
   are not known at accept: 256 more connections are only for a handshake that shows a node of the manifest, and a
-  node does not count after its handshake. HTTP/2: 64 streams and a receive window of 64 KiB on each connection.
+  node does not count after its handshake. S-608: the overlay has its own 4096, a full reserve closes a connection of
+  the source that has the most of them, and 2 MiB of the body budget for one source (it was 8 MiB). HTTP/2: 64 streams
+  and a receive window of 64 KiB on each connection.
 - **The log of refused requests** (S-590): the first 256 bytes of the path; `MaxHeaderBytes`
   64 KiB on the API listener; one log line each 10 s for each source, and the counter
   `magrathea_api_refused_total{reason}`.

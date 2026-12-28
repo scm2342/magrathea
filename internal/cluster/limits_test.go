@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"runtime"
 	"testing"
 	"time"
 
@@ -150,5 +151,115 @@ func TestTotalConnLimit(t *testing.T) {
 	}
 	if r, err := d.Forward(ctx, "nod_1", []byte("x")); err != nil || r.Index != 7 {
 		t.Fatalf("a node of the manifest gets no connection at the limit: %+v, %v", r, err)
+	}
+}
+
+// dialFrom opens a TCP connection without a TLS handshake from a loopback address.
+func dialFrom(t *testing.T, from, to string) net.Conn {
+	t.Helper()
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(from)}}
+	c, err := d.Dial("tcp", to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+// TestReserveWithoutHandshake (S-608): clients that open connections and send nothing do not take the reserve of the
+// nodes: a full reserve closes a connection of the source that has the most of them.
+func TestReserveWithoutHandshake(t *testing.T) {
+	defer func(n, r int) { maxConns, reservedConns = n, r }(maxConns, reservedConns)
+	maxConns, reservedConns = 3, 2
+	p := staticPeers{}
+	m1, _ := node(t, p, "nod_1")
+	_, cert2 := node(t, p, "nod_2")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	go m1.ServeForward(ctx, func(context.Context, []byte) Result { return Result{Index: 7} })
+	for range 8 {
+		dialFrom(t, "127.0.0.1", p["nod_1"][1])
+	}
+	time.Sleep(200 * time.Millisecond)
+	d := &Dialer{Cert: cert2, Peers: p}
+	for range 3 {
+		if r, err := d.Forward(ctx, "nod_1", []byte("x")); err != nil || r.Index != 7 {
+			t.Fatalf("a node of the manifest gets no connection while clients hold the reserve: %+v, %v", r, err)
+		}
+	}
+}
+
+// TestReserveNoSlot (S-608): the handshake slots of the clients are all in use: a connection of the reserve does not
+// wait for one.
+func TestReserveNoSlot(t *testing.T) {
+	defer func(n, h int) { maxConns, maxHandshakes = n, h }(maxConns, maxHandshakes)
+	maxConns, maxHandshakes = 2, 2
+	p := staticPeers{}
+	m1, _ := node(t, p, "nod_1")
+	_, cert2 := node(t, p, "nod_2")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go m1.ServeForward(ctx, func(context.Context, []byte) Result { return Result{Index: 7} })
+	for range 2 {
+		dialFrom(t, "127.0.0.1", p["nod_1"][1])
+	}
+	time.Sleep(200 * time.Millisecond)
+	d := &Dialer{Cert: cert2, Peers: p}
+	if r, err := d.Forward(ctx, "nod_1", []byte("x")); err != nil || r.Index != 7 {
+		t.Fatalf("a node waits for a handshake slot of the clients: %+v, %v", r, err)
+	}
+}
+
+// TestReserveVictim (S-608): the source with the most connections in the reserve loses its oldest one; with equal
+// numbers, the oldest of all.
+func TestReserveVictim(t *testing.T) {
+	s := newSourceLimits()
+	add := func(src string) *countedConn {
+		c := &countedConn{s: s, src: src, over: true}
+		s.reserve = append(s.reserve, c)
+		return c
+	}
+	node := add("node")
+	a1 := add("a")
+	b1 := add("b")
+	add("a")
+	if v := s.victim(); v != a1 {
+		t.Errorf("the victim is of %s, want the oldest of a", v.src)
+	}
+	add("b")
+	add("b")
+	if v := s.victim(); v != b1 {
+		t.Errorf("the victim is of %s, want the oldest of b", v.src)
+	}
+	s.reserve = s.reserve[:1]
+	add("c")
+	if v := s.victim(); v != node {
+		t.Errorf("the victim is of %s, want the oldest of all", v.src)
+	}
+}
+
+// TestOverlayConnLimit (S-608): the connections from the internet do not use the limit of the overlay.
+func TestOverlayConnLimit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("127.0.0.2 is an address of the host only on Linux")
+	}
+	defer func(n int) { maxConns = n }(maxConns)
+	maxConns = 2
+	p := staticPeers{}
+	m1, _ := node(t, p, "nod_1")
+	m1.SetOverlay(func(a netip.Addr) bool { return a == netip.MustParseAddr("127.0.0.2") })
+	go func() { _ = m1.ServeHTTP(&http.Server{Handler: http.NotFoundHandler()}) }()
+	for range 4 {
+		dialFrom(t, "127.0.0.1", p["nod_1"][1])
+	}
+	time.Sleep(200 * time.Millisecond)
+	cfg := tlspin.ClientConfig([][]byte{[]byte(p["nod_1"][0])})
+	cfg.NextProtos = append([]string{"http/1.1"}, cfg.NextProtos...)
+	for i := range 3 {
+		c := tls.Client(dialFrom(t, "127.0.0.2", p["nod_1"][1]), cfg)
+		err := c.Handshake()
+		if closed := err != nil || closedSoon(c, 300*time.Millisecond); closed != (i == 2) {
+			t.Errorf("connection %d of the overlay: closed %v (%v)", i, closed, err)
+		}
 	}
 }

@@ -2,12 +2,14 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -171,5 +173,36 @@ func TestLimitHTTP(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
 		t.Errorf("headers of 100 KiB: %s, want 431", resp.Status)
+	}
+}
+
+// TestBudgetManySources (S-608): 16 sources, which use all connections of the internet (internal/cluster/limits.go),
+// can not hold the budget of the bodies; one source has room for the largest request.
+func TestBudgetManySources(t *testing.T) {
+	b := newBodies()
+	for i := range 16 {
+		for b.underlay.take(fmt.Sprint(i), requestCost, 0) == nil {
+		}
+	}
+	if err := b.underlay.take("other", requestCost, 0); err != nil {
+		t.Errorf("a request of another source: %v", err)
+	}
+	if err := b.overlay.take("one", maxRequestBody+maxHeaderBytes+requestCost, 0); err != nil {
+		t.Errorf("the largest request: %v", err)
+	}
+}
+
+// TestInOverlay: the addresses of the overlay have their own limits.
+func TestInOverlay(t *testing.T) {
+	e := newEnv(t, 0)
+	n, err := e.srv.network(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for a, want := range map[string]bool{n.cidr4.Addr().Next().String(): true, "::ffff:" + n.cidr4.Addr().Next().String(): true,
+		n.cidr6.Addr().Next().String(): true, "192.0.2.1": false, "2001:db8::1": false} {
+		if got := e.srv.InOverlay(netip.MustParseAddr(a)); got != want {
+			t.Errorf("%s: %v", a, got)
+		}
 	}
 }

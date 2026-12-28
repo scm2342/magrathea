@@ -5,10 +5,10 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -25,9 +25,11 @@ const (
 	// node.
 	bodyWait = 5 * time.Second
 	// budgetAll and budgetSource are the bytes of all requests that are not authenticated yet, and of the ones of one
-	// source (ratelimit.SourceKey): one source can not use the budget of the others.
+	// source (ratelimit.SourceKey): one source can not use the budget of the others. The part of a source has room for one
+	// request of the largest size and many small ones; it takes more sources to fill the budget than to use all
+	// connections (internal/cluster/limits.go; S-608).
 	budgetAll    = 64 << 20
-	budgetSource = 8 << 20
+	budgetSource = 2 << 20
 	// budgetWaiters is the largest number of requests that wait for the budget; a further one gets HTTP 503 at once.
 	budgetWaiters = 256
 	// requestCost is the part of the budget of each request, with its headers: its goroutine and its buffers.
@@ -241,16 +243,24 @@ func readBody(r io.Reader, take func(int64) error) ([]byte, error) {
 
 // fromOverlay reports whether the source of the request is an address of the overlay.
 func (s *Server) fromOverlay(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return false
+	ap, err := netip.ParseAddrPort(r.RemoteAddr)
+	return err == nil && s.InOverlay(ap.Addr())
+}
+
+// InOverlay reports whether an address is in the overlay (false before the node has the network). The networks do not
+// change, so the server reads them once: the listener asks for each connection, also in a flood.
+func (s *Server) InOverlay(a netip.Addr) bool {
+	nets := s.overlayNets.Load()
+	if nets == nil {
+		n, err := s.network(context.Background())
+		if err != nil {
+			return false
+		}
+		nets = &[2]netip.Prefix{n.cidr4, n.cidr6}
+		s.overlayNets.Store(nets)
 	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return false
-	}
-	n, err := s.network(r.Context())
-	return err == nil && (n.cidr4.Contains(addr.Unmap()) || n.cidr6.Contains(addr.Unmap()))
+	a = a.Unmap().WithZone("")
+	return nets[0].Contains(a) || nets[1].Contains(a)
 }
 
 // refuse counts a refused request and logs it: at most one line each refusedLogEvery for each source, with short texts
