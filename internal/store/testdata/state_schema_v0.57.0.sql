@@ -823,7 +823,7 @@ CREATE TABLE networks (
 			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0, backup_run_ms INTEGER NOT NULL DEFAULT 0, credential_pubkey BLOB, approval_requirements BLOB, wireguard_cidr4 TEXT NOT NULL DEFAULT '', wireguard_cidr6 TEXT NOT NULL DEFAULT '', wireguard_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (wireguard_max_lifetime_ms BETWEEN 0 AND 7776000000), wireguard_peers_per_user INTEGER NOT NULL DEFAULT 3
 			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100), device_services TEXT NOT NULL DEFAULT 'off'
-			CHECK (device_services IN ('off', 'profiles', 'all'))) STRICT;
+			CHECK (device_services IN ('off', 'profiles', 'all')), device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0)) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -1180,7 +1180,7 @@ CREATE TABLE service_identities (
 			nebula_key_ms INTEGER NOT NULL DEFAULT 0, -- the record of the current key: older certificates are blocked
 			created_ms    INTEGER NOT NULL,
 			removed_ms    INTEGER
-		) STRICT;
+		, signing_pubkey BLOB CHECK (length(signing_pubkey) = 32)) STRICT;
 
 -- index service_identities_device
 CREATE INDEX service_identities_device ON service_identities (device_id);
@@ -1341,7 +1341,7 @@ CREATE TABLE users (
 			email        TEXT,
 			kind         TEXT NOT NULL CHECK (kind IN ('local', 'oidc')),
 			state        TEXT NOT NULL CHECK (state IN ('invited', 'active', 'disabled')),
-			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT, idp_id TEXT REFERENCES idps (id), idp_key TEXT, sessions_after_ms INTEGER NOT NULL DEFAULT 0, idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0),
+			created_ms   INTEGER NOT NULL, deleted_ms INTEGER, removed_login TEXT, idp_id TEXT REFERENCES idps (id), idp_key TEXT, sessions_after_ms INTEGER NOT NULL DEFAULT 0, idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), device_limit INTEGER CHECK (device_limit >= 0),
 			UNIQUE (network_id, login)
 		) STRICT;
 

@@ -5,6 +5,10 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+(No changes yet.)
+
 ## 0.57.0
 
 Plan 70: the fixes of the external assessment of 2026-12-27 (S-589 to S-607), with new limits of the API and a limit of
