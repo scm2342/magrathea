@@ -654,6 +654,8 @@ the proxies, `/bin/magrathea-serviceid`). The image is only for `linux/amd64`, a
 - Each 10 seconds, and at once after a refusal with `bad-chain` (at most once in 2 seconds), the sidecar reads the
   chain file again. When the file changed, it verifies the new chain from the pin. A chain that is not valid does not
   replace the old chain: the log has the error.
+- With a loopback address in `-listen` (a sidecar [on the host of the proxy](service-identity.md#the-sidecar)), the
+  sidecar also refuses a header for another address and a header from before its start.
 - The sidecar has no setting for permitted source prefixes: in the pod, the source of the connection is the proxy
   pod.
 - The log line of a refused connection has the reason code (refer to

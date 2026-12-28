@@ -325,12 +325,14 @@ The reader of the signed header needs these settings:
   `magrathea.sign.v1.ManifestChain` in base64; blanks and line ends are permitted. The reader verifies the chain from
   the pin. A person who can change the chain file can only cause a refusal, or give an older chain.
 - The **permitted source prefixes** (optional): the addresses of a NAT between the proxy and the backend.
-- The **destinations** (optional): the addresses that the proxy connects to, for example `127.0.0.1:8080`.
-- The **start** (optional): the time after the backend opened its port.
+- The **destinations** (optional; necessary for a proxy on the same host): the addresses that the proxy connects to,
+  for example `127.0.0.1:8080`.
+- The **start** (optional; necessary for a proxy on the same host): the time after the backend opened its port.
 
 A backend on the same host as the proxy needs the destinations and the start. All processes of a host have the same
 source address. Without the start, a local process that had the port before the backend can send a header that it got.
-Without the destinations, the backend of another port of the service can do this.
+Without the destinations, the backend of another port of the service can do this. Thus the reader refuses a header
+with a loopback address in `src` when the policy has no destination or no start.
 
 The diagram shows the chain of trust from the pin to the header:
 
@@ -361,8 +363,8 @@ a reason code:
 | `wrong-service` | The field `service` of the statement and of the TLV `0xE0` is the service of the policy. |
 | `clock` | `time` is not more than 30 seconds before or after the clock of the backend. Check the NTP of the node. |
 | `src-mismatch` | `src` (the address and the port) is the remote address of the TCP connection, or the remote address is in a permitted source prefix. The reader compares parsed addresses: an IPv4-mapped IPv6 address is the IPv4 address. |
-| `wrong-destination` | `dst` is one of the destinations of the policy, when the policy has destinations. |
-| `before-start` | `time` is after the second of the start of the policy, when the policy has a start. The client connects again. |
+| `wrong-destination` | `dst` is one of the destinations of the policy, when the policy has destinations. It must have them when `src` is a loopback address. |
+| `before-start` | `time` is after the second of the start of the policy, when the policy has a start. The client connects again. It must have a start when `src` is a loopback address. |
 | `replay` | Through a permitted source prefix, or when `src` is a loopback address, the same signed bytes did not come before. The reader keeps them until the check of the time refuses them (at most 61 seconds). |
 | `old-reader` | The reader knows the version of the TLV `0xE1`, of the TLV `0xE0` and of the statement. Update the reader. |
 
@@ -387,11 +389,12 @@ network      3f9a…
 service      wiki.web1
 chain        /var/lib/magrathea-identity/chain
 destination  127.0.0.1:8080 (port 443 of the service; identity: ready)
+start        the backend sets it: the time after it opened its port
 ```
 
 Obey these rules:
 
-- **Set the destinations and the start.** They are necessary here (refer to
+- **Set the destinations and the start.** Without them, the verifier refuses each header (refer to
   [The policy of the reader](#the-policy-of-the-reader)). Set the start to the time after the backend opened its port.
 - **Only one process verifies.** The replay cache is in one process. With two processes that verify (for example
   two workers), a local process can send a copied header one time to the other process.
@@ -424,17 +427,26 @@ Obey these rules:
 
 ### Go
 
+A backend on the host of the proxy (a service of a device):
+
 ```go
-v, err := signed.New(signed.Policy{
-	Network: "3f9a…", // the network fingerprint
-	Service: "web.shop.prod",
-	Chain:   chain, // the content of the chain file
-	// Necessary for a backend on the host of the proxy; start is the time after net.Listen:
-	// Destinations: []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:8080")}, Start: start,
-})
+ln, err := net.Listen("tcp", "127.0.0.1:8080")
 if err != nil {
 	log.Fatal(err)
 }
+v, err := signed.New(signed.Policy{
+	Network:      "3f9a…", // the network fingerprint
+	Service:      "wiki.web1",
+	Chain:        chain, // the content of the chain file
+	Destinations: []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:8080")},
+	Start:        time.Now(), // after net.Listen
+})
+```
+
+A backend in Kubernetes needs only the network, the service (`web.shop.prod`) and the chain. Then, for each
+connection:
+
+```go
 // c is a *net.TCPConn: read the header with a time limit, before the first byte of the application.
 _ = c.SetReadDeadline(time.Now().Add(serviceid.HeaderTimeout))
 id, err := v.ReadHeader(c, c.RemoteAddr().(*net.TCPAddr).AddrPort())
@@ -457,8 +469,16 @@ _ = c.SetReadDeadline(time.Time{})
 A backend that can not verify the signature can use the sidecar `magrathea-serviceid` in its pod. The sidecar
 verifies the signed header, and gives the header of the version 1 to the backend on a unix socket. The backend then
 checks the sender as on a host. The flags, the counters and a Deployment are in
-[Kubernetes Services](kubernetes.md#the-sidecar). `magrathea-serviceid testheader` writes the headers of the test
-network into files, and `magrathea-serviceid probe` shows whether a backend refuses false headers.
+[Kubernetes Services](kubernetes.md#the-sidecar).
+
+The sidecar can also run on the host of the proxy, for a backend with the form `signed:` that forks workers. Then
+`-listen` must be the loopback address of the backend of the port (for example `127.0.0.1:8080`): only then the sidecar
+also checks the destination and its own start. In a container, use the network of the host: the sidecar has no setting
+for a published port. This use on a host has only unit tests. When the backend can listen on a unix socket for the
+sidecar, it can usually also use the form `unix:` without the sidecar.
+
+`magrathea-serviceid testheader` writes the headers of the test network into files, and `magrathea-serviceid probe`
+shows whether a backend refuses false headers.
 
 ## Limits
 

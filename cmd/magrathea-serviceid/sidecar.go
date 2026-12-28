@@ -34,6 +34,9 @@ to the backend on the unix socket, checks that the uid of the listener is -backe
 identity ("v":1) and copies the data in both directions. Each other connection is closed: the log and the counters
 have its reason code. The backend checks that the sender has the uid of the sidecar.
 
+On the host of the proxy (a service of a device), the sidecar must listen on a loopback address: then a header must be
+for this address and must come after the start of the sidecar.
+
 The sidecar does not start when its own uid is the uid of the backend. It reads the chain file again each 10 seconds,
 and after a refusal with bad-chain (at most once in 2 seconds); a chain that is not valid keeps the old chain.
 
@@ -69,7 +72,8 @@ const (
 var results = []string{resultAccepted, string(signed.ReasonBadHeader), string(signed.ReasonNoSignature),
 	string(signed.ReasonBadSignature), string(signed.ReasonBadChain), string(signed.ReasonStatementExpired),
 	string(signed.ReasonWrongNetwork), string(signed.ReasonWrongService), string(signed.ReasonClock),
-	string(signed.ReasonSrcMismatch), string(signed.ReasonReplay), string(signed.ReasonOldReader), resultLimit,
+	string(signed.ReasonSrcMismatch), string(signed.ReasonReplay), string(signed.ReasonWrongDestination),
+	string(signed.ReasonBeforeStart), string(signed.ReasonOldReader), resultLimit,
 	resultBackend, resultBackendUID, resultChainRefuse}
 
 // sidecarConfig is the configuration of the sidecar (its flags).
@@ -82,8 +86,20 @@ type sidecarConfig struct {
 	MaxPending int
 	// Prefixes are the permitted source prefixes of the policy (no flag: the sidecar in the pod has no NAT).
 	Prefixes []netip.Prefix
+	// Destinations and Start are the checks for a proxy on the same host (onHost; no flag).
+	Destinations []netip.AddrPort
+	Start        time.Time
 	// testAnchor permits the test network (only in the tests of this package).
 	testAnchor bool
+}
+
+// onHost sets the checks that a proxy on the same host needs (S-613), when the sidecar listens on a loopback address:
+// all processes of a host have the same source address, so the header must be for this address and after now, the time
+// after the start of the listener. In a pod, the sidecar listens on the address of the pod: no change.
+func (c *sidecarConfig) onHost(listen net.Addr, now time.Time) {
+	if a := addrPort(listen); a.Addr().IsLoopback() {
+		c.Destinations, c.Start = []netip.AddrPort{a}, now
+	}
 }
 
 // sidecar is the verifying sidecar.
@@ -138,7 +154,7 @@ func newSidecar(cfg sidecarConfig, ownUID int, log *slog.Logger) (*sidecar, erro
 		return nil, err
 	}
 	v, err := signed.New(signed.Policy{Network: cfg.Network, Service: cfg.Service, Chain: chain,
-		Prefixes: cfg.Prefixes, TestAnchor: cfg.testAnchor})
+		Prefixes: cfg.Prefixes, Destinations: cfg.Destinations, Start: cfg.Start, TestAnchor: cfg.testAnchor})
 	if err != nil {
 		return nil, err
 	}
@@ -513,21 +529,25 @@ func runSidecar(args []string, stderr io.Writer) int {
 		return 2
 	}
 	log := slog.New(slog.NewTextHandler(stderr, nil))
-	s, err := newSidecar(sidecarConfig{Backend: *backend, BackendUID: *backendUID, Network: *network,
-		Service: *service, ChainFile: *chain, MaxPending: *maxPending}, os.Getuid(), log)
-	if err == nil && *listen == "" {
-		err = errors.New("-listen: the TCP address is necessary")
-	}
-	if err != nil {
-		fmt.Fprintf(stderr, "magrathea-serviceid sidecar: %v\n", err)
+	if *listen == "" {
+		fmt.Fprintln(stderr, "magrathea-serviceid sidecar: -listen: the TCP address is necessary")
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ln, err := net.Listen("tcp", *listen)
+	ln, err := net.Listen("tcp", *listen) // before the policy: the start is the time after it
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea-serviceid sidecar: %v\n", err)
 		return 1
+	}
+	defer ln.Close()
+	cfg := sidecarConfig{Backend: *backend, BackendUID: *backendUID, Network: *network, Service: *service,
+		ChainFile: *chain, MaxPending: *maxPending}
+	cfg.onHost(ln.Addr(), time.Now())
+	s, err := newSidecar(cfg, os.Getuid(), log)
+	if err != nil {
+		fmt.Fprintf(stderr, "magrathea-serviceid sidecar: %v\n", err)
+		return 2
 	}
 	if *health != "" {
 		hl, err := net.Listen("tcp", *health)

@@ -9,7 +9,7 @@ backend in C, Python, Rust or another language with a C interface. It uses the c
 | One process (threads or an event loop) on the TCP port of a [Kubernetes Service](kubernetes.md#how-a-backend-gets-the-identity) | the library in the mode TCP: it verifies the signed header |
 | One process on a loopback TCP port, behind the proxy of a [service of a device](services.md#a-backend-on-a-tcp-port) with the form `signed:` | the library in the mode TCP, with the destination and the start (refer to [A backend on the host of the proxy](service-identity.md#a-backend-on-the-host-of-the-proxy)) |
 | One process on a unix socket, behind the proxy of a [service of a device](services.md) or behind [the sidecar](kubernetes.md#the-sidecar) | the library in the mode UNIX, with the check of the sender |
-| A server that forks workers (gunicorn, uWSGI, PHP-FPM, a prefork server) | the sidecar, and do not load the library before the fork (refer to [The rules of the process](#the-rules-of-the-process)) |
+| A server that forks workers (gunicorn, uWSGI, PHP-FPM, a prefork server) | the sidecar, and do not load the library before the fork (refer to [The rules of the process](#the-rules-of-the-process)). For a [service of a device](services.md), a unix socket behind the proxy is simpler (`unix:`) |
 | A Go backend | the Go packages, not the library (refer to [Go](service-identity.md#go)) |
 
 The API and the ABI have the version 0. An incompatible change gets a new soname (`.so.1`), also before Magrathea 1.0.

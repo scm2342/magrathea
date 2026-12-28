@@ -82,6 +82,11 @@ func startSidecar(t *testing.T, edit func(*sidecarConfig), tune func(*sidecar)) 
 	}
 	cfg := sidecarConfig{Backend: "unix:" + sock, BackendUID: os.Getuid(), Network: signed.TestNetwork,
 		Service: signedtest.Service, ChainFile: chain, MaxPending: 64, testAnchor: true}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.onHost(ln.Addr(), time.Now().Add(-2*time.Second)) // the tests do not wait for the next second
 	if edit != nil {
 		edit(&cfg)
 	}
@@ -92,10 +97,6 @@ func startSidecar(t *testing.T, edit func(*sidecarConfig), tune func(*sidecar)) 
 	}
 	if tune != nil {
 		tune(s)
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -212,6 +213,7 @@ func TestSidecarRefuses(t *testing.T) {
 	// checks, and the reason replay is possible.
 	ts := startSidecar(t, func(c *sidecarConfig) {
 		c.Prefixes = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+		c.Destinations, c.Start = nil, time.Time{} // the headers of a proxy in another pod
 	}, nil)
 	want := map[signed.Reason]uint64{}
 	now := time.Now()
@@ -243,7 +245,7 @@ func TestSidecarRefuses(t *testing.T) {
 	ts.noBackend(t)
 
 	// Without a prefix: the header of another source.
-	ts2 := startSidecar(t, nil, nil)
+	ts2 := startSidecar(t, func(c *sidecarConfig) { c.Destinations, c.Start = nil, time.Time{} }, nil)
 	c, _ = ts2.dial(t)
 	_, _ = c.Write(good)
 	if !closed(t, c) {
@@ -572,5 +574,33 @@ func TestSidecarConfig(t *testing.T) {
 		if _, err := newSidecar(c, 1001, slog.New(slog.DiscardHandler)); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// TestSidecarOnHost (S-613): on a loopback address, the sidecar refuses a header from before its start and a header for
+// another port: a local process could copy it (plan 71 §6a).
+func TestSidecarOnHost(t *testing.T) {
+	ts := startSidecar(t, nil, nil)
+	for reason, edit := range map[signed.Reason]func(*signed.Conn){
+		signed.ReasonBeforeStart:      func(c *signed.Conn) { c.Time = c.Time.Add(-10 * time.Second) },
+		signed.ReasonWrongDestination: func(c *signed.Conn) { c.Dst = netip.AddrPortFrom(c.Dst.Addr(), c.Dst.Port()-1) },
+	} {
+		c, conn := ts.dial(t)
+		edit(&conn)
+		_, _ = c.Write(header(t, conn, nil))
+		if !closed(t, c) {
+			t.Errorf("%s: the connection stays open", reason)
+		}
+		if n := ts.s.stats.get(string(reason)); n != 1 {
+			t.Errorf("%s: %d", reason, n)
+		}
+	}
+	c, conn := ts.dial(t)
+	_, _ = c.Write(header(t, conn, nil))
+	ts.passes(t, c)
+	var pod sidecarConfig
+	pod.onHost(&net.TCPAddr{IP: net.IPv4zero, Port: 8080}, time.Now())
+	if len(pod.Destinations) != 0 || !pod.Start.IsZero() {
+		t.Errorf("a sidecar in a pod: %+v", pod)
 	}
 }
