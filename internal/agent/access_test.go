@@ -334,9 +334,13 @@ func TestRotationObeysMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	boot, op := x.issue(t, x.now, 90*24*time.Hour), x.issue(t, x.now, 8*time.Hour)
+	x.a.serviceKeysSent.Store("sid", []byte("the key of a service with the old device key"))
 	if err := x.a.commitRotation(x.a.newClient(), &pendingKeys{epoch: 1, signer: signer, nebulaPub: nebPub},
 		&apiv1.CertBundle{BootstrapCert: boot, OperationalCert: op}); err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := x.a.serviceKeysSent.Load("sid"); ok {
+		t.Error("a record of a service key before the rotation still counts (S-611)")
 	}
 	if got, _ := x.a.gens.Read("operational.crt"); len(got) != 0 {
 		t.Error("the rotation installed the operational certificate with the mark")

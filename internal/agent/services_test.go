@@ -121,6 +121,12 @@ func TestServiceStep(t *testing.T) {
 		t.Fatal("service files without the recorded key")
 	}
 
+	// The bundle does not have the recorded key yet: the same key again, not a new one.
+	if err := a.serviceStep(ctx, api); err != nil || len(api.records) != 2 ||
+		!bytes.Equal(api.records[1].GetNebulaPubkey(), rec.GetNebulaPubkey()) {
+		t.Fatalf("a record of the recorded key: %v, %d records", err, len(api.records))
+	}
+
 	// 2. The bundle has the recorded key: the certificate and the files, with the local backend of port 443.
 	if err := os.WriteFile(filepath.Join(dir, devservice.BackendsFile),
 		[]byte(`{"gitlab": {"443": "127.0.0.1:8443"}, "other": {"80": "10.0.0.1:80"}}`), 0o640); err != nil {
@@ -133,7 +139,7 @@ func TestServiceStep(t *testing.T) {
 	if err := a.serviceStep(ctx, api); err != nil {
 		t.Fatal(err)
 	}
-	if len(api.records) != 1 || api.renews != 1 {
+	if len(api.records) != 2 || api.renews != 1 {
 		t.Fatalf("records %d renews %d", len(api.records), api.renews)
 	}
 	r, err := devservice.ReadRunFile(filepath.Join(dir, "current", id+devservice.RunExt))
@@ -159,22 +165,16 @@ func TestServiceStep(t *testing.T) {
 	}
 
 	// 3. A valid certificate: no call.
-	if err := a.serviceStep(ctx, api); err != nil || api.renews != 1 || len(api.records) != 1 {
+	if err := a.serviceStep(ctx, api); err != nil || api.renews != 1 || len(api.records) != 2 {
 		t.Fatalf("a second step: %v, renews %d", err, api.renews)
 	}
 
-	// 4. The state has no key (until the new bundle, this run recorded it): no new key.
+	// 4. R-07, S-611: the state ended the key (a new device key of the host), in the same run of the agent: a new key,
+	// and the old certificate is not used again.
 	svc.NebulaPubkey = nil
 	if _, err := a.writeGeneration(bundle, certs{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.serviceStep(ctx, api); err != nil || len(api.records) != 2 ||
-		!bytes.Equal(api.records[1].GetNebulaPubkey(), rec.GetNebulaPubkey()) {
-		t.Fatalf("a record of the recorded key: %v, %d records", err, len(api.records))
-	}
-	// R-07: the state ended the key (a new device key of the host; a new run of the agent): a new key, and the old
-	// certificate is not used again.
-	a.serviceKeysSent.Clear()
 	if err := a.serviceStep(ctx, api); err != nil || len(api.records) != 3 ||
 		bytes.Equal(api.records[2].GetNebulaPubkey(), rec.GetNebulaPubkey()) {
 		t.Fatalf("a new key after the end of the key: %v, %d records", err, len(api.records))

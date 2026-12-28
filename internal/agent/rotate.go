@@ -197,6 +197,8 @@ func (a *Agent) commitRotation(c *client, p *pendingKeys, certs *apiv1.CertBundl
 	if err := a.discardNext(); err != nil {
 		return err
 	}
+	// The state ended the keys of the services with the old device key: a record before it does not count (S-611).
+	a.serviceKeysSent.Clear()
 	c.reset()
 	a.m.rotations.WithLabelValues("ok").Inc()
 	a.log.Info("keys rotated", "key_epoch", p.epoch)

@@ -46,6 +46,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - S-607: after a rotation of the keys of a server node, a Kubernetes proxy that got no answer tries again after 1
   minute, not after 10 minutes, for the new statement of its signing key; until then, the backends with the identity of
   the caller refuse the connections.
+- Security (S-611): after a new device key of a host, the agent makes new keys for the services of the host also when it
+  did not start again since the last record. Before, it could record the old Nebula key again. After the
+  update, the next key rotation of the host gives new keys to its services.
 - S-594: `magrathea server recover -from-backup` warns that the revocations after the time of the backup are not in the
   restored state; a runbook has the steps after a restore. S-603: the docs say how to close the peer port of the edge.
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.

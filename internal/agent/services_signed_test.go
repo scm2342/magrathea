@@ -167,8 +167,8 @@ func TestServiceSignedStep(t *testing.T) {
 		t.Errorf("calls without a need: %d renewals, %d records", h.api.renews, len(h.api.records))
 	}
 
-	// The state ended the keys (a new device key of the host): both keys are new.
-	h.a.serviceKeysSent.Delete(signedID)
+	// The state ended the keys (a new device key of the host): both keys are new, also in the same run of the agent
+	// (S-611).
 	h.svc.NebulaPubkey, h.svc.SigningPubkey = nil, nil
 	h.write()
 	h.step()

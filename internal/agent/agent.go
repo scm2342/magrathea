@@ -245,7 +245,7 @@ type Agent struct {
 	serviceEarly      devservice.Early
 	earlyNode         atomic.Int64
 	identityChainAt   uint64                                      // the version of the manifest of the written chain file (identitychain.go)
-	serviceKeysSent   sync.Map                                    // service identity ID → the key that this run recorded (plan 61; services.go)
+	serviceKeysSent   sync.Map                                    // service identity ID → the key that this run recorded, until the configuration has it (plan 61; services.go)
 	backendsMu        sync.Mutex                                  // the file of the local backends of the services (services_local.go)
 	bridgeSent        sync.Map                                    // peer ID → the last reported handshake in ms (plan 58 §6; wgbridge.go)
 	unsafeTry         time.Time                                   // the last renewal for the unsafe networks of a gateway (plans/24)

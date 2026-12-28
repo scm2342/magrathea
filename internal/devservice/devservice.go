@@ -465,7 +465,8 @@ type StepOptions struct {
 	Now     time.Time
 	Cert    func(id string) []byte      // the current certificate of an identity
 	SetCert func(id string, pem []byte) // a new certificate (nil: none)
-	// Recorded returns the key of an identity that this run recorded (nil: none); SetRecorded sets it.
+	// Recorded returns the key of an identity that this run recorded and that the configuration did not have yet (nil:
+	// none); SetRecorded sets it.
 	Recorded    func(id string) []byte
 	SetRecorded func(id string, neb []byte)
 	Log         func(msg string, args ...any)
@@ -483,8 +484,8 @@ type StepOptions struct {
 
 // Step keeps the keys and the certificates of the service identities of a host: a new key is recorded first; the
 // certificate follows when the bundle has the recorded key (a renewal after 1/4 of its lifetime); the key of an
-// identity that left the bundle is deleted after KeysGrace. When the state has no key for an identity, and this run
-// did not record the key of the host, the host makes a new key (R-07 of plan 61: the state ends the keys of the
+// identity that left the bundle is deleted after KeysGrace. When the state has no key for an identity, and no record of
+// this run is on its way, the host makes a new key (R-07 of plan 61: the state ends the keys of the
 // services after a new device key of the host; a person with the old device key could have the old service key).
 // changed: a certificate changed (the host writes a new generation).
 func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
@@ -516,7 +517,10 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 			errs = append(errs, fmt.Errorf("the signing key of service %s: %w", s.GetCertName(), err))
 			signing = nil
 		}
-		if !bytes.Equal(s.GetNebulaPubkey(), neb) {
+		if bytes.Equal(s.GetNebulaPubkey(), neb) {
+			// The configuration has the key: when the state has none later, it ended the key (S-611).
+			o.SetRecorded(id, nil)
+		} else {
 			o.SetCert(id, nil) // a certificate of another key: blocked or of no use
 			if err := o.API.RecordKeys(ctx, id, neb, signing); err != nil {
 				errs = append(errs, fmt.Errorf("record the key of service %s: %w", s.GetCertName(), err))
