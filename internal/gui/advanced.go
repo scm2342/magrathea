@@ -100,6 +100,7 @@ type advancedView struct {
 	IdleStarted                                        bool
 	RestrictedForUsers                                 bool
 	DeviceLimit                                        string // devices.max_per_user (plan 70 §10a)
+	DeviceLimitWait                                    string // the limit does not apply yet
 	Unmanaged                                          []unmanagedRow
 	UnmanagedMax                                       string       // the gate: off, or the maximum lifetime (30d)
 	Idps                                               []*apiv1.Idp // the identity providers (release 0.21, plan 32)
@@ -314,6 +315,9 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	v.ConfirmUser, v.ConfirmService = admin.LimitText(nodes.GetConfirmUserMs()), admin.LimitText(nodes.GetConfirmServiceMs())
 	v.IdleStarted = nodes.GetIdleStarted()
 	v.DeviceLimit = admin.DeviceLimitText(nodes.GetDeviceLimit())
+	if nodes.GetDeviceLimitWaits() {
+		v.DeviceLimitWait = admin.DeviceLimitWait
+	}
 	if ms := nodes.GetUnmanagedMaxLifetimeMs(); ms > 0 {
 		v.UnmanagedMax = duration(ms)
 	} else {

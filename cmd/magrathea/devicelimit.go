@@ -23,7 +23,7 @@ func adminDeviceLimit(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(x.stdout, "devices of each user (devices.max_per_user): %s\n", admin.DeviceLimitText(cur.GetDeviceLimit()))
+				fmt.Fprintf(x.stdout, "devices of each user (devices.max_per_user): %s\n", admin.NetworkDeviceLimitText(cur))
 				return nil
 			case 1:
 				n, err := admin.ParseDeviceLimit(fs.Arg(0), false)

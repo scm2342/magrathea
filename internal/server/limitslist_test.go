@@ -85,4 +85,22 @@ func TestLimitsInLists(t *testing.T) {
 	if who.Msg.GetDeviceCount() != 1 || who.Msg.GetDeviceLimit() != 5 {
 		t.Errorf("whoami: %d of %d devices", who.Msg.GetDeviceCount(), who.Msg.GetDeviceLimit())
 	}
+	if who.Msg.GetDeviceLimitWaits() || u.GetDeviceLimitWaits() {
+		t.Error("the limit waits with the gate open")
+	}
+	// S-612: without the gate, no node refuses a device; the frontends must not say that it is refused.
+	if _, err := e.state.Exec(`DELETE FROM enabled_features WHERE feature = 'check/device-limit'`); err != nil {
+		t.Fatal(err)
+	}
+	if who, err = (&authService{e.srv}).WhoAmI(context.WithValue(sctx, deviceKey{}, &device{id: owner.id}),
+		connect.NewRequest(&apiv1.WhoAmIRequest{})); err != nil || !who.Msg.GetDeviceLimitWaits() {
+		t.Errorf("whoami before the gate: waits %v, %v", who.Msg.GetDeviceLimitWaits(), err)
+	}
+	if us, err = a.ListUsers(sctx, connect.NewRequest(&apiv1.ListUsersRequest{})); err != nil ||
+		!us.Msg.GetUsers()[0].GetDeviceLimitWaits() {
+		t.Errorf("the users before the gate: %v, %v", us, err)
+	}
+	if ns, err := a.ListNodes(sctx, connect.NewRequest(&apiv1.ListNodesRequest{})); err != nil || !ns.Msg.GetDeviceLimitWaits() {
+		t.Errorf("the nodes before the gate: %v", err)
+	}
 }

@@ -32,4 +32,15 @@ func TestDeviceLimitTexts(t *testing.T) {
 		"|" + UserDevicesText(&apiv1.User{RemovedMs: 1}); got != "3 of 20|3|" {
 		t.Errorf("the texts of the list: %s", got)
 	}
+	// S-612: before the gate, no server node refuses a device: no notice, and the lists say it.
+	if got := DeviceLimitNotice(&apiv1.WhoAmIResponse{DeviceCount: 25, DeviceLimit: 20, DeviceLimitWaits: true}); got != "" {
+		t.Errorf("a notice of a limit that does not apply: %q", got)
+	}
+	if got := UserDevicesText(&apiv1.User{DeviceCount: 25, DeviceLimit: 20, DeviceLimitWaits: true}) + "|" +
+		NetworkDeviceLimitText(&apiv1.ListNodesResponse{DeviceLimit: 20, DeviceLimitWaits: true}) + "|" +
+		NetworkDeviceLimitText(&apiv1.ListNodesResponse{DeviceLimit: 20}) + "|" +
+		NetworkDeviceLimitText(&apiv1.ListNodesResponse{DeviceLimitWaits: true}); got !=
+		"25 of 20 (waits)|20 ("+DeviceLimitWait+")|20|off" {
+		t.Errorf("the texts of a limit that waits: %s", got)
+	}
 }

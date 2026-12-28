@@ -540,6 +540,8 @@ type Whoami struct {
 	// Plan 70 §10a: the devices of the user (not revoked) and the limit (a number or off).
 	DeviceCount int64  `json:"device_count"`
 	DeviceLimit string `json:"device_limit"`
+	// DeviceLimitWaits: no server node refuses a device yet (the gate check/device-limit).
+	DeviceLimitWaits bool `json:"device_limit_waits,omitempty"`
 }
 
 func (t *tools) whoami(ctx context.Context, _ none) (Whoami, error) {
@@ -558,7 +560,8 @@ func (t *tools) whoami(ctx context.Context, _ none) (Whoami, error) {
 		RecommendPasskeyStepUp: w.GetRecommendPasskeyStepUp(), RecommendEachChange: w.GetRecommendEachChange(),
 		Idps: w.GetIdps(), Idp: w.GetIdp(), IdpLoginDue: timeText(w.GetIdpLoginDueMs()), IdpLapse: w.GetIdpLapse(),
 		LocalCredentials: w.GetLocalCredentials(), IdpAccount: w.GetIdpAccount(), HasLocalCredentials: w.GetHasLocalCredentials(),
-		DeviceCount: w.GetDeviceCount(), DeviceLimit: admin.DeviceLimitText(w.GetDeviceLimit())}, nil
+		DeviceCount: w.GetDeviceCount(), DeviceLimit: admin.DeviceLimitText(w.GetDeviceLimit()),
+		DeviceLimitWaits: w.GetDeviceLimitWaits()}, nil
 }
 
 func nonNil(s []string) []string {
@@ -791,6 +794,8 @@ type User struct {
 	DeviceCount    int64  `json:"device_count"`
 	DeviceLimit    string `json:"device_limit"`
 	OwnDeviceLimit string `json:"own_device_limit"`
+	// DeviceLimitWaits: no server node refuses a device yet (the gate check/device-limit).
+	DeviceLimitWaits bool `json:"device_limit_waits,omitempty"`
 	// The roles that do not act (release 0.40, plan 47 §7): pending, lapsed or review.
 	RoleStates map[string]string `json:"role_states,omitempty"`
 }
@@ -832,7 +837,7 @@ func (t *tools) listUsers(ctx context.Context, in NameListIn) (UserList, error) 
 			RoleStates: u.GetRoleStates(), EffectiveIdleLayer: u.GetEffectiveIdleLayer(),
 			EffectiveConfirmLayer: u.GetEffectiveConfirmLayer(), ConfirmGroups: u.GetConfirmGroups(),
 			DeviceCount: u.GetDeviceCount(), DeviceLimit: admin.DeviceLimitText(u.GetDeviceLimit()),
-			OwnDeviceLimit: admin.DeviceLimitText(u.GetOwnDeviceLimit())}
+			OwnDeviceLimit: admin.DeviceLimitText(u.GetOwnDeviceLimit()), DeviceLimitWaits: u.GetDeviceLimitWaits()}
 		if user.EffectiveIdleLayer != "" {
 			user.EffectiveIdleLimit = ownLimit(u.GetEffectiveIdleMs())
 		}
@@ -1337,7 +1342,8 @@ type ServerNodes struct {
 	ConfirmUser         string   `json:"confirm_user,omitempty"`
 	ConfirmService      string   `json:"confirm_service,omitempty"`
 	IdleStarted         bool     `json:"idle_started,omitempty"`
-	DeviceLimit         string   `json:"device_limit"` // devices.max_per_user: a number or off
+	DeviceLimit         string   `json:"device_limit"`                 // devices.max_per_user: a number or off
+	DeviceLimitWaits    bool     `json:"device_limit_waits,omitempty"` // no server node refuses a device yet
 }
 
 func (t *tools) serverNodes(ctx context.Context, _ none) (ServerNodes, error) {
@@ -1354,7 +1360,8 @@ func (t *tools) serverNodes(ctx context.Context, _ none) (ServerNodes, error) {
 		BackupRecipients: r.GetBackupRecipients(), AuditRetention: limitText(r.GetAuditRetentionMs()),
 		Presence: r.GetPresence(), IdleUser: limitText(r.GetIdleUserMs()), IdleService: limitText(r.GetIdleServiceMs()),
 		ConfirmUser: limitText(r.GetConfirmUserMs()), ConfirmService: limitText(r.GetConfirmServiceMs()),
-		IdleStarted: r.GetIdleStarted(), DeviceLimit: admin.DeviceLimitText(r.GetDeviceLimit())}
+		IdleStarted: r.GetIdleStarted(), DeviceLimit: admin.DeviceLimitText(r.GetDeviceLimit()),
+		DeviceLimitWaits: r.GetDeviceLimitWaits()}
 	switch ms := r.GetMaxReplicaStalenessMs(); {
 	case ms == 0:
 		out.MaxReplicaStaleness = "the outage budget of the profile"

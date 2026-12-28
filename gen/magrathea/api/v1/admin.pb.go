@@ -5326,11 +5326,12 @@ type User struct {
 	ConfirmGroups         uint32 `protobuf:"varint,20,opt,name=confirm_groups,json=confirmGroups,proto3" json:"confirm_groups,omitempty"`
 	// Release 0.57 (plan 70 §10a): the devices of the user that are not revoked (also the pending ones), the limit that
 	// applies (0: no limit), and the own value of the user (-1: inherit the network default, 0: no limit).
-	DeviceCount    int64 `protobuf:"varint,21,opt,name=device_count,json=deviceCount,proto3" json:"device_count,omitempty"`
-	DeviceLimit    int64 `protobuf:"varint,22,opt,name=device_limit,json=deviceLimit,proto3" json:"device_limit,omitempty"`
-	OwnDeviceLimit int64 `protobuf:"varint,23,opt,name=own_device_limit,json=ownDeviceLimit,proto3" json:"own_device_limit,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	DeviceCount      int64 `protobuf:"varint,21,opt,name=device_count,json=deviceCount,proto3" json:"device_count,omitempty"`
+	DeviceLimit      int64 `protobuf:"varint,22,opt,name=device_limit,json=deviceLimit,proto3" json:"device_limit,omitempty"`
+	OwnDeviceLimit   int64 `protobuf:"varint,23,opt,name=own_device_limit,json=ownDeviceLimit,proto3" json:"own_device_limit,omitempty"`
+	DeviceLimitWaits bool  `protobuf:"varint,24,opt,name=device_limit_waits,json=deviceLimitWaits,proto3" json:"device_limit_waits,omitempty"` // the limit does not apply yet: the gate check/device-limit
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *User) Reset() {
@@ -5522,6 +5523,13 @@ func (x *User) GetOwnDeviceLimit() int64 {
 		return x.OwnDeviceLimit
 	}
 	return 0
+}
+
+func (x *User) GetDeviceLimitWaits() bool {
+	if x != nil {
+		return x.DeviceLimitWaits
+	}
+	return false
 }
 
 type ListUsersRequest struct {
@@ -8300,7 +8308,8 @@ type ListNodesResponse struct {
 	ConfirmUserMs    int64 `protobuf:"varint,23,opt,name=confirm_user_ms,json=confirmUserMs,proto3" json:"confirm_user_ms,omitempty"`
 	ConfirmServiceMs int64 `protobuf:"varint,24,opt,name=confirm_service_ms,json=confirmServiceMs,proto3" json:"confirm_service_ms,omitempty"`
 	IdleStarted      bool  `protobuf:"varint,25,opt,name=idle_started,json=idleStarted,proto3" json:"idle_started,omitempty"`
-	DeviceLimit      int64 `protobuf:"varint,26,opt,name=device_limit,json=deviceLimit,proto3" json:"device_limit,omitempty"` // release 0.57: devices.max_per_user, the network default (0: no limit)
+	DeviceLimit      int64 `protobuf:"varint,26,opt,name=device_limit,json=deviceLimit,proto3" json:"device_limit,omitempty"`                  // release 0.57: devices.max_per_user, the network default (0: no limit)
+	DeviceLimitWaits bool  `protobuf:"varint,27,opt,name=device_limit_waits,json=deviceLimitWaits,proto3" json:"device_limit_waits,omitempty"` // the limit does not apply yet: the gate check/device-limit
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -8515,6 +8524,13 @@ func (x *ListNodesResponse) GetDeviceLimit() int64 {
 		return x.DeviceLimit
 	}
 	return 0
+}
+
+func (x *ListNodesResponse) GetDeviceLimitWaits() bool {
+	if x != nil {
+		return x.DeviceLimitWaits
+	}
+	return false
 }
 
 type VoterRecommendation struct {
@@ -10519,7 +10535,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x13CountWaitingRequest\"k\n" +
 	"\x14CountWaitingResponse\x12'\n" +
 	"\x0fwaiting_devices\x18\x01 \x01(\rR\x0ewaitingDevices\x12*\n" +
-	"\x11proposals_for_you\x18\x02 \x01(\rR\x0fproposalsForYou\"\xf2\x06\n" +
+	"\x11proposals_for_you\x18\x02 \x01(\rR\x0fproposalsForYou\"\xa0\a\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12!\n" +
@@ -10548,7 +10564,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0econfirm_groups\x18\x14 \x01(\rR\rconfirmGroups\x12!\n" +
 	"\fdevice_count\x18\x15 \x01(\x03R\vdeviceCount\x12!\n" +
 	"\fdevice_limit\x18\x16 \x01(\x03R\vdeviceLimit\x12(\n" +
-	"\x10own_device_limit\x18\x17 \x01(\x03R\x0eownDeviceLimit\x1a=\n" +
+	"\x10own_device_limit\x18\x17 \x01(\x03R\x0eownDeviceLimit\x12,\n" +
+	"\x12device_limit_waits\x18\x18 \x01(\bR\x10deviceLimitWaits\x1a=\n" +
 	"\x0fRoleStatesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"w\n" +
@@ -10777,7 +10794,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x06Canary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\"\x12\n" +
-	"\x10ListNodesRequest\"\xd4\b\n" +
+	"\x10ListNodesRequest\"\x82\t\n" +
 	"\x11ListNodesResponse\x122\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1c.magrathea.api.v1.ServerNodeR\x05nodes\x12)\n" +
 	"\x10manifest_version\x18\x02 \x01(\x04R\x0fmanifestVersion\x12!\n" +
@@ -10807,7 +10824,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0fconfirm_user_ms\x18\x17 \x01(\x03R\rconfirmUserMs\x12,\n" +
 	"\x12confirm_service_ms\x18\x18 \x01(\x03R\x10confirmServiceMs\x12!\n" +
 	"\fidle_started\x18\x19 \x01(\bR\vidleStarted\x12!\n" +
-	"\fdevice_limit\x18\x1a \x01(\x03R\vdeviceLimit\"G\n" +
+	"\fdevice_limit\x18\x1a \x01(\x03R\vdeviceLimit\x12,\n" +
+	"\x12device_limit_waits\x18\x1b \x01(\bR\x10deviceLimitWaits\"G\n" +
 	"\x13VoterRecommendation\x12\x18\n" +
 	"\apromote\x18\x01 \x01(\tR\apromote\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x15\n" +

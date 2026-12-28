@@ -259,6 +259,10 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	waits, err := fsm.DeviceLimitWaits(ctx, s.cfg.State)
+	if err != nil {
+		return nil, err
+	}
 	for _, u := range resp.Users {
 		if u.Roles, err = column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ? ORDER BY role`, u.Id); err != nil {
 			return nil, err
@@ -287,7 +291,7 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 			if err != nil {
 				return nil, err
 			}
-			u.DeviceCount, u.DeviceLimit, u.OwnDeviceLimit = d.Count, d.Limit, d.Own
+			u.DeviceCount, u.DeviceLimit, u.OwnDeviceLimit, u.DeviceLimitWaits = d.Count, d.Limit, d.Own, waits
 		}
 	}
 	return connect.NewResponse(resp), nil

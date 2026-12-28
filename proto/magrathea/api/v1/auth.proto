@@ -205,4 +205,6 @@ message WhoAmIResponse {
   // Release 0.57 (plan 70 §10a): the devices of the user that are not revoked, and the limit (0: no limit).
   int64 device_count = 23;
   int64 device_limit = 24;
+  // The limit does not apply yet: a server node has no feature check/device-limit (an older release).
+  bool device_limit_waits = 25;
 }

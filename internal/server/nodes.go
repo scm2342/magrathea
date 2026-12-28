@@ -170,6 +170,11 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 		return err
 	}
 	resp.IdleStarted = start > 0
+	waits, err := fsm.DeviceLimitWaits(ctx, s.cfg.State)
+	if err != nil {
+		return err
+	}
+	resp.DeviceLimitWaits = waits
 	recipients, err := fsm.BackupRecipients(ctx, s.cfg.State)
 	if err != nil {
 		return err

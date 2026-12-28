@@ -28,6 +28,13 @@ type UserDevices struct {
 	Own   int64 // the own value of the user; -1: inherit the network default
 }
 
+// DeviceLimitWaits reports whether the gate of the limit is not open: no node refuses a device yet (S-612).
+func DeviceLimitWaits(ctx context.Context, q querier) (bool, error) {
+	var open bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM enabled_features WHERE feature = ?)`, featureDeviceLimit).Scan(&open)
+	return !open, err
+}
+
 // ReadUserDevices reads the devices and the limit of a user (sql.ErrNoRows: no such user).
 func ReadUserDevices(ctx context.Context, q querier, userID string) (UserDevices, error) {
 	var d UserDevices

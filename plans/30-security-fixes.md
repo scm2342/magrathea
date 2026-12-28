@@ -4206,9 +4206,12 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   Done: the entry of a recorded key ends when the configuration has the key (`devservice.Step`) and with the key
   rotation of the host (`commitRotation`). `TestServiceStep` and `TestServiceSignedStep` had the wrong behavior or
   removed the entry by hand. Tests: both, and `TestRotationObeysMark`.
-- [ ] S-612 (medium, P-DOC, A4; C-01; only 0.57): all frontends say that a new device above the limit is refused, also
+- [x] S-612 (medium, P-DOC, A4; C-01; only 0.57): all frontends say that a new device above the limit is refused, also
   when the gate `check/device-limit` is closed and no node refuses. Fix: the API says that the limit waits, and the
   frontends show it. Tests: no notice of a refusal before the gate (fails first).
+  Done: the field `device_limit_waits` of `WhoAmI`, `ListUsers` and `ListNodes`; no notice of a refusal before the
+  gate, and "(waits)" in the lists, the page Advanced, `admin device limit` and MCP. Tests: `TestDeviceLimitTexts`,
+  the test of the limits in the lists (`internal/server`).
 - [ ] S-613 (medium, P-AUTHN, A7a; D-01): the sidecar `magrathea-serviceid` checks no destination and no start, but the
   docs send a prefork backend on a host to it. A local user can send a copied header after a restart. Fix: the start is
   the time of its listener on a loopback address; the flag `-destination`, necessary there; the docs. Tests: both

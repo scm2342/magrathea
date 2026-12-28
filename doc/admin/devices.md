@@ -574,7 +574,8 @@ magrathea admin user device-limit bob inherit     # the network default again
   user. From 80 % of the limit, the user sees a notice (`magrathea whoami`, the page Account, This device in the TUI).
 - A server node without quorum can still enroll a device from its queue. When the quorum is back, the server nodes
   refuse this device if the user is at the limit.
-- The limit applies when all server nodes have the feature gate `check/device-limit`.
+- The limit applies when all server nodes have the feature gate `check/device-limit`. Before that, no server node
+  refuses a device, and the frontends show "waits" at the limit.
 
 ## Which devices are connected
 

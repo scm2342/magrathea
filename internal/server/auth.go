@@ -646,6 +646,9 @@ func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAm
 			return nil, err
 		}
 		resp.DeviceCount, resp.DeviceLimit = devices.Count, devices.Limit
+		if resp.DeviceLimitWaits, err = fsm.DeviceLimitWaits(ctx, a.s.cfg.State); err != nil {
+			return nil, err
+		}
 		// Release 0.36 (plan 32 §2.11): the IdP of the account, and the password, TOTP or recovery codes.
 		idpAccount, err := fsm.UserIdp(ctx, a.s.cfg.State, user)
 		if err != nil {
