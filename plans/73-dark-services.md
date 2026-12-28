@@ -1,6 +1,7 @@
 # 73. Dark services: Nebula and an agent core in the process of an application (a C library)
 
-Status: draft (2026-12-28); questions 625 to 630 are decided (the owner, 2026-12-28). Next: the spike (§9 step a).
+Status: draft (2026-12-28); questions 625 to 630 are decided (the owner, 2026-12-28). Step a (the spike) is done
+(`plans/spikes/dark-service.md`). Next: step b.
 No implementation before the ADR and the design review.
 Related: IDEA-0057 (variant E, the embedded SDK; this plan promotes its part for a listener), ADR-0085 (a Kubernetes
 Service as a device: the model of this plan), ADR-0093 (services of a device), ADR-0095 and ADR-0097 (the identity of
@@ -101,8 +102,9 @@ The core of `internal/k8sproxy` without the forward to a ClusterIP:
   anyway, because the repository builds it). The traffic to the lighthouses and relays does not go through the
   firewall.
 - `listen.port: 0` (a random UDP port; the instance reaches the lighthouses and relays from inside) and
-  `listen.send_recv_error: never`: Nebula then sends no answer to a packet with an unknown index. To verify in the spike
-  (§9 step a): Nebula answers no packet without a valid certificate.
+  `listen.send_recv_error: never`: Nebula then sends no answer to a packet with an unknown index. The spike (§9 step a)
+  shows it: with `never`, Nebula answers no packet without a valid certificate of its CA; with the default `always`, a
+  header with an unknown index gets a RecvError of 16 bytes.
 - `punchy` and relays as on a device behind a NAT.
 - **The close after a change**, as the proxy of plan 64: after each new configuration, the library closes the open
   connections of a caller whose access or identity changed.
@@ -162,7 +164,7 @@ The order and the release: question 630.
 
 | Step | Content |
 |------|---------|
-| a | The spike (`spikes/`, not part of Magrathea): the user-space Nebula in a C program through `c-shared`, without root; the silence of an instance (a scan of its UDP port with packets without a certificate, with `send_recv_error: never`); the size of the library; the stop of a flow after the removal of its rule without outbound rules on upstream Nebula; the socket pair and its throughput. |
+| a | The spike (`spikes/`, not part of Magrathea): the user-space Nebula in a C program through `c-shared`, without root; the silence of an instance (a scan of its UDP port with packets without a certificate, with `send_recv_error: never`); the size of the library; the stop of a flow after the removal of its rule without outbound rules on upstream Nebula; the socket pair and its throughput. **Done** (2026-12-28): all positive; 19 MiB stripped; approximately 45 MiB/s for one connection, also through the socket pair (`plans/spikes/dark-service.md`). |
 | b | The ADR (Proposed), the design review, plan 39 (A12). |
 | c | The state: the workload class, its tokens, the entitlement, the feature gate; all frontends and the network document (plan 55: each function in the CLI, the web GUI, the TUI and MCP). |
 | d | The core from `internal/k8sproxy` (a shared package for the proxy and the library), the enrollment of §3. |
