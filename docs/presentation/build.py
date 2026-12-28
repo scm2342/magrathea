@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-26"
+DATE = "2026-12-28"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.56) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.57) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -2084,6 +2084,28 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!Upgrade',
     'The server nodes one after the other; a backup first; no way back',
     '!Next',
+    'Release 0.57: the fixes of the external assessment (plan 70)',
+], size=13)
+
+s = new_slide('Release 0.57: limits, and the signed identity', 'plans 70 and 71, ADR-0101, questions 616 to 622')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.57'], [
+    ['API limits', 'a deadline for the body, a memory limit before the authentication, limits of the connections; the overlay has its own'],
+    ['State', 'a certificate leaves the issue log 7 days after its end; metrics and alerts for the disk'],
+    ['Devices', 'at most 20 devices for each user (default), also in a network that is there now'],
+    ['Signed identity', 'a backend on a loopback TCP port gets the signed header, as in Kubernetes (signed:127.0.0.1:<port>)'],
+    ['Verifier', 'the destination and the start are necessary for a loopback source; a header is valid once'],
+    ['Operation', 'alerts and runbooks for the signer, the checkpoints and the overload of the API'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={i: TEAL_LIGHT for i in range(7)})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!External assessment of 2026-12-27',
+    'S-589 (high): slow requests without credentials could use all the memory of a node',
+    '!Security round SR-2026-12-28',
+    'No critical; 2 high, 4 medium, 6 low (S-608 to S-619); all fixed in 0.57',
+    '!High',
+    'S-608 the connection limit could stop the other server nodes; S-609 revoked devices kept addresses',
+    '!Upgrade',
+    'All server nodes first; the gate check/fixes-0.57 starts the new rules',
+    '!Next',
     'Phase 9, hardening (plan 05); post-quantum (plans 62, 63) is parked',
 ], size=13)
 
@@ -2113,7 +2135,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26; 0.56 ✓ the encrypted keys of the server process, SR-2026-12-26b). Next: Phase 9.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26; 0.56 ✓ the encrypted keys of the server process, SR-2026-12-26b; 0.57 ✓ the limits and the signed identity, SR-2026-12-28). Next: Phase 9.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2220,6 +2242,7 @@ rows = [
     ["0098", "cgo only for the C ABI library", "Accepted"],
     ["0099", "The network access limit (user devices)", "Accepted"],
     ["0100", "The keys of the server process encrypted", "Accepted"],
+    ["0101", "The signed identity for a device service", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2243,8 +2266,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "615 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0100.",
-    "The last one, 615: all findings of SR-2026-12-26b go into 0.56.",
+    "622 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0101.",
+    "The last one, 622: all findings of SR-2026-12-28 go into 0.57.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",

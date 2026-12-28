@@ -1,7 +1,7 @@
 # 70. Release 0.57: the fixes of the external assessment of 2026-12-27, and the signed identity on a device
 
-Status: decided (2026-12-27); questions 616 to 621 are decided. Part S starts
-after the design review of plan 71.
+Status: implemented (2026-12-28); questions 616 to 622 are decided. The security round of the release:
+SR-2026-12-28 (plan 30, S-608 to S-619).
 Related: plan 30 (the section EA-2026-12-27, S-589 to S-606), ADR-0042 (the checkpoints), ADR-0049 (the signer),
 ADR-0057 (no local key), ADR-0064 (the peers of the edge), plan 13 (passkeys), plan 23 (the feature gate), plan 39
 (the threat model), `release/README.md` (the rotation), ADR-0002, ADR-0003.

@@ -84,7 +84,9 @@ in Kubernetes, the C ABI library `libmagrathea-serviceid`; plan 67, the second u
 the fixes of SR-2026-12-25, question 589); release 0.55 (plan 68, ADR-0099: the network access limit; the stale relays of
 the live paths; questions 590 to 606; the fixes of SR-2026-12-26); release 0.56 (plan 69, ADR-0100: the encrypted
 keys of the server process; the size limit of the Nebula log of `up`; `serviceid.FileListener`; diagrams in `doc/`;
-questions 607 to 615; the fixes of SR-2026-12-26b)**
+questions 607 to 615; the fixes of SR-2026-12-26b); release 0.57 (plan 70: the fixes of the external assessment of
+2026-12-27, the limits of the API, the device limit; plan 71, ADR-0101: the signed identity for a TCP backend of a
+device service; questions 616 to 622; the fixes of SR-2026-12-28)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.

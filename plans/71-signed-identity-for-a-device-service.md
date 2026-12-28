@@ -1,6 +1,6 @@
 # 71. The signed identity of the caller for a TCP backend of a device service
 
-Status: the design is complete (2026-12-28), for release 0.57 (the owner; plan 70, part S). Questions 619 and 620 are
+Status: implemented (2026-12-28), in release 0.57 (the owner; plan 70, part S). Questions 619 and 620 are
 decided (the recommendations, 2026-12-27). The design review (trust, integration) is done; §10 has its findings.
 This plan is part 2 of IDEA-0062. It adds to plan 61 (ADR-0093), plan 64 (ADR-0095) and plan 66 (ADR-0097).
 Related: ADR-0101, ADR-0052 (the entitlements), plan 23 (the feature gate), plan 39 (the threat model).

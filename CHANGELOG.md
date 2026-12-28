@@ -5,7 +5,15 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.57.0
+
+Plan 70: the fixes of the external assessment of 2026-12-27 (S-589 to S-607), with new limits of the API and a limit of
+the devices of a user. Plan 71 (ADR-0101): the signed identity of the caller for a TCP backend of a service of a
+device. The fixes of the security round SR-2026-12-28 (S-608 to S-619: 2 high, 4 medium, 6 low) are in the lines below.
+
+**Upgrade:** update all server nodes first, one after the other, then the devices. The migration of the state has no way
+back: a binary of 0.56 refuses the new state. Make a backup first. Look for users with 20 or more devices before the
+update (`magrathea admin device list`): they get no new device until you change their limit.
 
 - Security (S-589, high): a client without credentials could hold many slow requests on the API port, until the memory
   or the file descriptors of a server node were used. Now the body of a request has a deadline, the requests before the
