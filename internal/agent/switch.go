@@ -86,7 +86,7 @@ func (a *Agent) joinerRight(ctx context.Context, interactive bool, other string)
 	if a.joiner(c) {
 		return nil
 	}
-	return a.authorize(ctx, other, interactive)
+	return a.authorizeCall(ctx, other, interactive)
 }
 
 // joiner is the rule of joinerRight without polkit: root, the user of the agent, the members of the socket group and

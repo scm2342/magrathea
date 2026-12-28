@@ -149,8 +149,8 @@ func (a *Agent) authorizeCalls(h http.Handler) http.Handler {
 			http.Error(w, "agent: an unknown call", http.StatusNotFound)
 			return
 		}
-		if err := a.authorize(r.Context(), action, r.Header.Get(InteractiveHeader) == "1"); err != nil {
-			a.logRefused(r.Context(), r.URL.Path, action, err)
+		r = r.WithContext(context.WithValue(r.Context(), callKey{}, r.URL.Path))
+		if err := a.authorizeCall(r.Context(), action, r.Header.Get(InteractiveHeader) == "1"); err != nil {
 			// A Connect error: the frontend shows the reason (not only "403 Forbidden").
 			_ = callErrors.Write(w, r, connect.NewError(connect.CodePermissionDenied, err))
 			return
@@ -159,9 +159,23 @@ func (a *Agent) authorizeCalls(h http.Handler) http.Handler {
 	})
 }
 
+// callKey is the context key of the path of the call.
+type callKey struct{}
+
+// authorizeCall is authorize with a log line for a refusal. Each check of a call uses it: the first one for the action of
+// the call, and the ones of the handlers for a second action (S-614: service, and the actions for another user).
+func (a *Agent) authorizeCall(ctx context.Context, action string, interactive bool) error {
+	err := a.authorize(ctx, action, interactive)
+	if err != nil {
+		a.logRefused(ctx, action, err)
+	}
+	return err
+}
+
 // logRefused logs a refused call of the socket (S-600), at most one line each 10 seconds for each user: a local user must
 // not fill the journal.
-func (a *Agent) logRefused(ctx context.Context, path, action string, err error) {
+func (a *Agent) logRefused(ctx context.Context, action string, err error) {
+	path, _ := ctx.Value(callKey{}).(string)
 	c, _ := ctx.Value(callerKey{}).(caller)
 	if a.authz.refused.Allow(c.id, a.authz.now()) > 0 {
 		return

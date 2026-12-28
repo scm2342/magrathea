@@ -556,7 +556,7 @@ func (a *Agent) grantRight(ctx context.Context, interactive bool) error {
 	if a.privileged(c.localUser) || a.joinedBy(c.localUser) {
 		return nil
 	}
-	return a.authorize(ctx, actionGrantOther, interactive)
+	return a.authorizeCall(ctx, actionGrantOther, interactive)
 }
 
 // EndDebug ends the debug session of this device (the session of the user or of an admin): the safe direction, thus

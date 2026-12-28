@@ -195,7 +195,7 @@ func backendsInside(al *localv1.ServiceAllow, given, old map[uint32]string) bool
 // needs service-other.
 func (a *Agent) publishConsent(ctx context.Context, interactive, inside bool) error {
 	if !inside && !granted(ctx, actionService) {
-		if err := a.authorize(ctx, actionService, interactive); err != nil {
+		if err := a.authorizeCall(ctx, actionService, interactive); err != nil {
 			return err
 		}
 	}

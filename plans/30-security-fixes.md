@@ -4219,8 +4219,10 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   Done: the sidecar on a loopback address takes its own address as the destination and the time after its `net.Listen`
   as the start (`onHost`); no flag is necessary, and a sidecar in a pod does not change. The counters have both
   reasons. The docs say how to use it on a host, and that this use has only unit tests. Test: `TestSidecarOnHost`.
-- [ ] S-614 (low, P-ACC, A7a; B-02; the rest of S-600): five refusals in the handlers of the agent socket have no log
+- [x] S-614 (low, P-ACC, A7a; B-02; the rest of S-600): five refusals in the handlers of the agent socket have no log
   line (the `-other` actions and `service`). Fix: one helper for all. Test: a refused `Forget` of another user.
+  Done: each handler of the agent socket refuses through `authorizeCall`, which writes the refusal into the log with
+  the call and the user of the caller. Test: `TestS614RefusedInHandlerLogged`.
 - [x] S-615 (low, P-OPS, A7a; B-03, C-03): the verifier accepts a header with a loopback source when its policy has no
   destination or no start, and `magrathea services identity` does not name the start. Fix: such a header is refused; the
   output and the web GUI name the start; the example of the docs has both. Tests: a policy without them (fails first).

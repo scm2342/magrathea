@@ -203,7 +203,7 @@ func (l *localService) PublishService(ctx context.Context,
 	// caller with only the action use learns nothing about a path.
 	if slices.ContainsFunc(slices.Collect(maps.Values(m.GetBackends())), devservice.GetsIdentity) &&
 		!granted(ctx, actionService) {
-		if err := a.authorize(ctx, actionService, interactive); err != nil {
+		if err := a.authorizeCall(ctx, actionService, interactive); err != nil {
 			return nil, connect.NewError(connect.CodePermissionDenied, err)
 		}
 		ctx = context.WithValue(ctx, grantedKey{}, actionService)
@@ -325,5 +325,5 @@ func (a *Agent) otherRight(ctx context.Context, other string, interactive bool) 
 	if a.privileged(c.localUser) || a.joinedBy(c.localUser) {
 		return nil
 	}
-	return a.authorize(ctx, other, interactive)
+	return a.authorizeCall(ctx, other, interactive)
 }

@@ -288,3 +288,27 @@ func TestS600RefusedCallLogged(t *testing.T) {
 		t.Errorf("after 11 seconds: %d lines, want 3", lines())
 	}
 }
+
+// TestS614RefusedInHandlerLogged (S-614): the refusal of a second check in a handler (an action for another user) also
+// gives a log line, with the call of the socket.
+func TestS614RefusedInHandlerLogged(t *testing.T) {
+	a := testAuthz(t, nil)
+	var buf bytes.Buffer
+	a.log = slog.New(slog.NewTextHandler(&buf, nil))
+	for i, right := range []func(ctx context.Context) error{
+		func(ctx context.Context) error { return a.joinerRight(ctx, false, actionForgetOther) },
+		func(ctx context.Context) error { return a.otherRight(ctx, actionServiceOther, false) },
+		func(ctx context.Context) error { return a.grantRight(ctx, false) },
+		func(ctx context.Context) error { return a.publishConsent(ctx, false, false) },
+	} {
+		buf.Reset()
+		ctx := context.WithValue(stranger(uint32(90+i), 100, 77), callKey{}, "/magrathea.local.v1.LocalAgentService/Forget")
+		if err := right(ctx); err == nil {
+			t.Fatalf("%d: a stranger is permitted", i)
+		}
+		if out := buf.String(); strings.Count(out, "\n") != 1 || !strings.Contains(out, "call=Forget") ||
+			!strings.Contains(out, "action=") {
+			t.Errorf("%d: the log of the refusal: %q", i, out)
+		}
+	}
+}
