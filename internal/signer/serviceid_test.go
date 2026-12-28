@@ -17,6 +17,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 	"google.golang.org/protobuf/proto"
@@ -162,6 +163,56 @@ func TestServiceIDKey(t *testing.T) {
 			t.Errorf("%s: %v, %v, %q", name, err, p.ServiceIDKey, p.ServiceIDRefused)
 		}
 	}
+
+	// Plan 71 §3: the same for the identity of a service of a device (kind device-service, publication dsi_…). Each
+	// field that does not agree with the entitlement: the certificate, no statement.
+	const hostService = "gitlab.web1"
+	forService := func(change func(*raftv1.Entitlement)) []*signv1.Signed {
+		t.Helper()
+		var out []*signv1.Signed
+		for _, v := range vs[:2] {
+			e := &raftv1.Entitlement{Version: 1, NetworkId: "net_1", SubjectId: "dsi_1", Name: hostService,
+				Kind: statemodel.KindDeviceService, Networks: []string{"10.87.0.17/16"}, Groups: []string{"mg:device-service"},
+				NebulaPubkey: nebula, Operational: true, SigningPubkey: signingPub, K8SService: hostService,
+				K8SPublicationId: "dsi_1", VoterId: v.id, TimeMs: now.UnixMilli(),
+				ValidUntilMs: now.Add(time.Hour).UnixMilli()}
+			change(e)
+			s, err := sign.SignMessage(sign.PurposeEntitlement, e, v.s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	same := func(*raftv1.Entitlement) {}
+	for _, c := range []struct {
+		name             string
+		change           func(*raftv1.Entitlement)
+		service, publicn string
+		signing          []byte
+		want             bool
+	}{
+		{"all agree", same, hostService, "dsi_1", signingPub, true},
+		{"the service of another host", same, "gitlab.web2", "dsi_1", signingPub, false},
+		{"only the label", same, "gitlab", "dsi_1", signingPub, false},
+		{"another identity", same, hostService, "dsi_2", signingPub, false},
+		{"another signing key", same, hostService, "dsi_1", otherPub, false},
+		{"no signing key signed", func(e *raftv1.Entitlement) { e.SigningPubkey = nil }, hostService, "dsi_1", signingPub, false},
+		{"the ID of a publication", func(e *raftv1.Entitlement) { e.K8SPublicationId = "k8p_1" }, hostService, "k8p_1", signingPub, false},
+		{"another kind", func(e *raftv1.Entitlement) { e.Kind = statemodel.KindK8sProxy }, hostService, "dsi_1", signingPub, false},
+	} {
+		p := &pki.Proof{Kind: "operational", SubjectID: "dsi_1", Manifests: required, Entitlements: forService(c.change),
+			ServiceID: &pki.ServiceIDRequest{SigningPubkey: c.signing, Service: c.service, PublicationID: c.publicn}}
+		_, err := cur.Issue(pki.HostCertRequest{Name: hostService,
+			Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.17/16")}, Groups: []string{"mg:device-service"},
+			PublicKey: nebula, Lifetime: time.Hour, Proof: p}, now)
+		if err != nil || (p.ServiceIDKey != nil) != c.want {
+			t.Errorf("the service of a device, %s: %v, a statement %v, %q", c.name, err, p.ServiceIDKey != nil,
+				p.ServiceIDRefused)
+		}
+	}
+
 	// One voter: no certificate and no statement.
 	if p, err := issue(entitlement(signingPub, vs[:1]), signingPub); err == nil || p.ServiceIDKey != nil {
 		t.Errorf("one voter: %v", err)

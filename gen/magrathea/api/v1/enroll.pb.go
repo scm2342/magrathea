@@ -1703,8 +1703,14 @@ type ServiceConfig struct {
 	EndMs        int64                  `protobuf:"varint,10,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"` // the end of the service (0: none)
 	// The identity of the caller for the backend (plan 64 §6): the sources that a rule of the identity admits, only
 	// when the service has the identity and the host reports device/service-identity (the gate services/identity).
-	Identity      bool             `protobuf:"varint,20,opt,name=identity,proto3" json:"identity,omitempty"`
-	Callers       []*ServiceCaller `protobuf:"bytes,21,rep,name=callers,proto3" json:"callers,omitempty"` // sorted by ip4
+	Identity bool             `protobuf:"varint,20,opt,name=identity,proto3" json:"identity,omitempty"`
+	Callers  []*ServiceCaller `protobuf:"bytes,21,rep,name=callers,proto3" json:"callers,omitempty"` // sorted by ip4
+	// The signed identity for a TCP backend (plan 71 §5), only after the gate services/identity-signed: the recorded
+	// signing key (empty: none), the field service (the device name of the identity: <service>.<host>), and the state:
+	// possible, or identity-off (the service has no option identity and not the audience own). Empty: no gate.
+	SigningPubkey []byte `protobuf:"bytes,22,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
+	SignedService string `protobuf:"bytes,23,opt,name=signed_service,json=signedService,proto3" json:"signed_service,omitempty"`
+	SignedState   string `protobuf:"bytes,24,opt,name=signed_state,json=signedState,proto3" json:"signed_state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1821,6 +1827,27 @@ func (x *ServiceConfig) GetCallers() []*ServiceCaller {
 		return x.Callers
 	}
 	return nil
+}
+
+func (x *ServiceConfig) GetSigningPubkey() []byte {
+	if x != nil {
+		return x.SigningPubkey
+	}
+	return nil
+}
+
+func (x *ServiceConfig) GetSignedService() string {
+	if x != nil {
+		return x.SignedService
+	}
+	return ""
+}
+
+func (x *ServiceConfig) GetSignedState() string {
+	if x != nil {
+		return x.SignedState
+	}
+	return ""
 }
 
 // ServiceCaller is one source of a service with the identity (plan 64 §6): the certificate of the tunnel must confirm
@@ -3293,7 +3320,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"ReportHost\x12\x10\n" +
 	"\x03ip4\x18\x01 \x01(\tR\x03ip4\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\tR\x02id\"\xf2\x02\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\"\xe3\x03\n" +
 	"\rServiceConfig\x12\x1f\n" +
 	"\videntity_id\x18\x01 \x01(\tR\n" +
 	"identityId\x12\x1d\n" +
@@ -3309,7 +3336,10 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x06end_ms\x18\n" +
 	" \x01(\x03R\x05endMs\x12\x1a\n" +
 	"\bidentity\x18\x14 \x01(\bR\bidentity\x129\n" +
-	"\acallers\x18\x15 \x03(\v2\x1f.magrathea.api.v1.ServiceCallerR\acallers\"\xcb\x01\n" +
+	"\acallers\x18\x15 \x03(\v2\x1f.magrathea.api.v1.ServiceCallerR\acallers\x12%\n" +
+	"\x0esigning_pubkey\x18\x16 \x01(\fR\rsigningPubkey\x12%\n" +
+	"\x0esigned_service\x18\x17 \x01(\tR\rsignedService\x12!\n" +
+	"\fsigned_state\x18\x18 \x01(\tR\vsignedState\"\xcb\x01\n" +
 	"\rServiceCaller\x12\x10\n" +
 	"\x03ip4\x18\x01 \x01(\tR\x03ip4\x12\x10\n" +
 	"\x03ip6\x18\x02 \x01(\tR\x03ip6\x12\x12\n" +

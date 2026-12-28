@@ -57,6 +57,9 @@ message RenewServiceRequest {
 
 message RenewServiceResponse {
   bytes cert = 1; // PEM: the certificate of the service identity, for the Nebula key of the recorded keys
+  // The statement ServiceIdKey (purpose "serviceid-key", plan 71 §3): the recorded signing key of the identity speaks
+  // for its field service until the end of the certificate. Absent: no signing key, or the service has no identity.
+  magrathea.sign.v1.Signed serviceid_key = 2;
 }
 
 message ReportWireGuardContactsRequest {

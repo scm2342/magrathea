@@ -60,7 +60,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 	}
 	// Plan 64 §7: the identity of the caller; for a service of a device, the option of its offer, or own.
 	rows, err := q.QueryContext(ctx, `SELECT id, name, source, ports, state, created_ms, end_ms, own, lifetime_ms,
-			coalesce((SELECT `+qServiceIdentityOn+` OR (s.source = 'device' AND s.own = 1) FROM service_identities i
+			coalesce((SELECT `+qServiceIdentityPermitted+` FROM service_identities i
 				WHERE i.service_id = s.id ORDER BY i.removed_ms IS NULL DESC LIMIT 1), s.identity = 1)
 		FROM services s WHERE network_id = ?`+filter+` ORDER BY name, id`, n.id)
 	if err != nil {

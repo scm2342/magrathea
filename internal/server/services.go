@@ -127,11 +127,11 @@ func (a *agentService) RenewService(ctx context.Context,
 		s.refundRefusal(id) // plan 68 §4.6: no token for the refusal
 		return nil, err
 	}
-	pem, err := s.serviceCert(ctx, id, d.keyEpoch, req.Msg.GetIdentityId())
+	pem, statement, err := s.serviceCert(ctx, id, d.keyEpoch, req.Msg.GetIdentityId())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.RenewServiceResponse{Cert: pem}), nil
+	return connect.NewResponse(&apiv1.RenewServiceResponse{Cert: pem, ServiceidKey: statement}), nil
 }
 
 // keyRecord returns the time of the record of the Nebula key pub of a service identity or a bridge identity (query:
@@ -187,85 +187,90 @@ func (s *Server) issueAfter(ctx context.Context, keyMs int64) (time.Time, error)
 var testHookKeyRead func()
 
 // serviceCert issues the certificate of a service identity of the device host. The lifetime is the lifetime of the
-// certificates of the host (the entitlement), and never after the end of the service (plan 61 §5).
-func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, identity string) ([]byte, error) {
+// certificates of the host (the entitlement), and never after the end of the service (plan 61 §5). With it, the
+// statement of the signing key of the identity (plan 71 §3; nil: none).
+func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, identity string) ([]byte,
+	*signv1.Signed, error) {
 	var device string
 	var endMs int64
 	err := s.cfg.State.QueryRowContext(ctx, `SELECT i.device_id, s.end_ms FROM service_identities i
 		JOIN services s ON s.id = i.service_id WHERE i.id = ? AND i.removed_ms IS NULL`, identity).
 		Scan(&device, &endMs)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && device != host) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this device is not the host of the service"))
+		return nil, nil, connect.NewError(connect.CodePermissionDenied, errors.New("this device is not the host of the service"))
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if testHookKeyRead != nil {
 		testHookKeyRead()
 	}
 	e, err := statemodel.Entitlement(ctx, s.cfg.State, identity)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if e == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the service identity has no key, or "+
+		return nil, nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the service identity has no key, or "+
 			"the service or its host is not active"))
 	}
 	keyMs, err := keyRecord(ctx, s.cfg.State, `SELECT nebula_key_ms, nebula_pubkey FROM service_identities WHERE id = ?`,
 		identity, e.GetNebulaPubkey())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var networks []netip.Prefix
 	for _, p := range e.GetNetworks() {
 		pr, err := netip.ParsePrefix(p)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		networks = append(networks, pr)
 	}
 	ca, err := s.signingCA(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	now, err := s.issueAfter(ctx, keyMs) // as S-415
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	lifetime := min(time.Duration(e.GetMaxLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
 	if endMs > 0 {
 		lifetime = min(lifetime, time.UnixMilli(endMs).Sub(now))
 	}
 	if lifetime < time.Minute {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the service ends"))
+		return nil, nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the service ends"))
 	}
 	view, err := s.view(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	idle, err := accessOf(ctx, view, host) // plan 68 §4.2: not after the end of the network access of the host
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	proof, err := s.proof(ctx, "operational", identity)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if proof.ServiceID, err = s.deviceServiceIDRequest(ctx, identity, e); err != nil {
+		return nil, nil, err
 	}
 	c, err := issueCert(ca, pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(),
 		PublicKey: e.GetNebulaPubkey(), Lifetime: lifetime, Proof: proof}, now, idle)
 	if err != nil {
 		s.metrics.certs.WithLabelValues("operational", "error").Inc()
-		return nil, fmt.Errorf("issue the certificate of the service identity %s: %w", identity, err)
+		return nil, nil, fmt.Errorf("issue the certificate of the service identity %s: %w", identity, err)
 	}
 	s.metrics.certs.WithLabelValues("operational", "ok").Inc()
 	pem, err := c.MarshalPEM()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := s.recordIssuedSubject(ctx, host, identity, epoch, "operational", e.GetGroups(), proof.Line,
 		c.Fingerprint, c.NotBefore(), c.NotAfter(), now); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return pem, nil
+	return pem, s.serviceIDKey(ctx, proof, c, e.GetNebulaPubkey()), nil
 }
 
 // serviceConfigs returns the service identities of each host (by host ID) that are in the model (plan 61 §5, R-07):
@@ -278,6 +283,10 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		fsm.FeatureServiceIdentity).Scan(&gate); err != nil {
 		return nil, err
 	}
+	signed, err := s.identitySignedOpen(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	res := map[string][]*apiv1.ServiceConfig{}
 	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
 	for _, h := range model.Hosts {
@@ -287,12 +296,15 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		c := &apiv1.ServiceConfig{IdentityId: h.ID, ServiceId: h.Service, CertName: h.CertName, Ip4: h.IP4.String(),
 			Ip6: h.IP6.String()}
 		var host, ports, features string
-		var identity bool
+		var identity, permitted bool
+		var label string
+		var signing []byte
 		if err := q.QueryRowContext(ctx, `SELECT i.device_id, i.nebula_pubkey, s.name, s.ports, s.end_ms,
 				coalesce((SELECT p.features FROM device_postures p WHERE p.device_id = i.device_id), ''),
-				`+qServiceIdentityOn+`
+				`+qServiceIdentityOn+`, `+qServiceIdentityPermitted+`, i.name, i.signing_pubkey
 			FROM service_identities i JOIN services s ON s.id = i.service_id WHERE i.id = ?`, h.ID).
-			Scan(&host, &c.NebulaPubkey, &c.Name, &ports, &c.EndMs, &features, &identity); err != nil {
+			Scan(&host, &c.NebulaPubkey, &c.Name, &ports, &c.EndMs, &features, &identity, &permitted,
+				&label, &signing); err != nil {
 			return nil, err
 		}
 		for _, l := range strings.Split(ports, "\n") {
@@ -307,10 +319,16 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 			return nil, err
 		}
 		c.NebulaConfig = yml
-		// Plan 64 §7, §9: the table only with the gate, the capability of the host, and the option (or the audience
-		// own of a device of a user: only the devices of the same user).
-		if gate > 0 && slices.Contains(strings.Split(features, "\n"), devfeature.ServiceIdentity) &&
-			(identity || h.OwnUser != "") {
+		if signed {
+			c.SigningPubkey, c.SignedService, c.SignedState = signing, label, signedStateOff
+			if permitted {
+				c.SignedState = signedStatePossible
+			}
+		}
+		// Plan 64 §7, §9: the table only with the gate, a capability of the host (a unix socket or TCP), and the option
+		// (or the audience own of a device of a user: only the devices of the same user).
+		if caps := strings.Split(features, "\n"); gate > 0 && permitted &&
+			(slices.Contains(caps, devfeature.ServiceIdentity) || slices.Contains(caps, devfeature.ServiceIdentityTCP)) {
 			c.Identity = true
 			only := ""
 			if !identity {
@@ -327,6 +345,42 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 	}
 	return res, nil
 }
+
+// The states of the signed identity of a service for its host (plan 71 §5).
+const (
+	signedStatePossible = "possible"
+	signedStateOff      = "identity-off"
+)
+
+// identitySignedOpen reports whether the gate of the signed identity for a TCP backend is enabled (plan 71 §5).
+func (s *Server) identitySignedOpen(ctx context.Context, q querier) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`,
+		fsm.FeatureServiceIdentitySigned).Scan(&n)
+	return n > 0, err
+}
+
+// deviceServiceIDRequest returns the request of the statement for the certificate of a service identity (plan 71 §3):
+// nil when it has no signing key, the gate is not enabled, or the service does not give the identity to its backend.
+func (s *Server) deviceServiceIDRequest(ctx context.Context, identity string, e *raftv1.Entitlement) (*pki.ServiceIDRequest, error) {
+	if len(e.GetSigningPubkey()) == 0 {
+		return nil, nil
+	}
+	if open, err := s.identitySignedOpen(ctx, s.cfg.State); err != nil || !open {
+		return nil, err
+	}
+	var permitted bool
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT `+qServiceIdentityPermitted+` FROM service_identities i
+		JOIN services s ON s.id = i.service_id WHERE i.id = ?`, identity).Scan(&permitted); err != nil || !permitted {
+		return nil, err
+	}
+	return &pki.ServiceIDRequest{SigningPubkey: e.GetSigningPubkey(), Service: e.GetK8SService(),
+		PublicationID: e.GetK8SPublicationId()}, nil
+}
+
+// qServiceIdentityPermitted is the one condition of the identity of the caller for the service s of the identity i: the
+// option, or the audience own. The table of the callers, the statement of the signing key and the state use it.
+const qServiceIdentityPermitted = `(` + qServiceIdentityOn + ` OR (s.source = 'device' AND s.own = 1))`
 
 // qServiceIdentityOn is the option identity of the service s of the identity i (plan 64 §7): the option of a service
 // of an admin; for a service of a device, the option of the offer of its profile, or for a device of a user (S-470):

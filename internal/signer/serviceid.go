@@ -4,7 +4,8 @@ package signer
 // the signer signs with the node key (purpose serviceid-key) that the signing key of the proxy speaks for the field
 // service until the end of that certificate. Only under the guard of the certificate (ADR-0052): the entitlement that
 // the voters signed has the Nebula key and the signing key (the device of the proxy, a renewal), or the token of the
-// enrollment was used for this Nebula key and this signing key (the publication, kind k8s-proxy).
+// enrollment was used for this Nebula key and this signing key (the publication, kind k8s-proxy). The same statement
+// goes with the certificate of a service of a device that has a signing key (plan 71 §3, kind device-service).
 
 import (
 	"bytes"
@@ -68,11 +69,14 @@ func (g *guard) serviceID(r *signerv1.IssueRequest, notBefore, notAfter time.Tim
 				return nil, refuse("the entitlement of the publication has not this field service")
 			}
 		default:
-			if e.GetKind() != "" || !e.GetOperational() || !bytes.Equal(e.GetNebulaPubkey(), r.GetPublicKey()) ||
+			// The device of a proxy (plan 66), or the identity of a service of a device (plan 71 §3): the statement names
+			// this identity. The field service of the entitlement has the name of the host.
+			if e.GetKind() != "" && (e.GetKind() != statemodel.KindDeviceService ||
+				sr.GetPublicationId() != r.GetSubjectId()) || !e.GetOperational() || !bytes.Equal(e.GetNebulaPubkey(), r.GetPublicKey()) ||
 				!bytes.Equal(e.GetSigningPubkey(), sr.GetSigningPubkey()) || e.GetK8SService() != sr.GetService() ||
 				e.GetK8SPublicationId() != sr.GetPublicationId() {
 				return nil, refuse("the entitlement of the device has not these keys, this field service and this " +
-					"publication")
+					"publication or identity")
 			}
 		}
 	}
