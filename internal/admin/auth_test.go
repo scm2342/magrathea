@@ -105,6 +105,7 @@ func ownerNodeOpts(t *testing.T, root sign.Signer, edit func(*servernode.RunOpti
 	select {
 	case <-leader:
 	case err := <-done:
+		done <- err // stop reads it again
 		t.Fatalf("server: %v", err)
 	case <-time.After(3 * time.Minute): // E-05: an election under the load of check
 		t.Fatal("the server node did not become the leader")
