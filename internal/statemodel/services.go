@@ -37,7 +37,7 @@ func Services(ctx context.Context, q Querier, networkID, zone string, model *pol
 	}
 	rows, err := q.QueryContext(ctx, `SELECT i.id, i.name, i.service_id, i.device_id, i.host_number, s.ports,
 			coalesce((SELECT u.login FROM devices d JOIN users u ON u.id = d.owner_user_id WHERE d.id = i.device_id
-				AND s.own = 1 AND `+serviceOwnRule+`), '')
+				AND s.own = 1 AND `+ServiceOwnRule+`), '')
 		FROM service_identities i JOIN services s ON s.id = i.service_id
 		WHERE i.network_id = ? AND i.removed_ms IS NULL AND s.state = 'active' AND `+serviceOfferRule+`
 		ORDER BY i.id`, networkID)
@@ -122,9 +122,9 @@ const serviceOfferRule = `(s.source = 'admin' OR s.source = 'device' AND (EXISTS
 		JOIN devices od ON od.owner_user_id = oug.user_id WHERE o.network_id = s.network_id AND o.target_kind = 'group'
 		AND od.id = i.device_id)))`
 
-// serviceOwnRule is the rule of the audience own (plan 61 §7.2) for the device d of a user: a group of the user has an
+// ServiceOwnRule is the rule of the audience own (plan 61 §7.2) for the device d of a user: a group of the user has an
 // offer with own.
-const serviceOwnRule = `EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id
+const ServiceOwnRule = `EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id
 	AND og.deleted_ms IS NULL JOIN user_groups oug ON oug.group_id = o.target_id
 	WHERE o.network_id = d.network_id AND o.target_kind = 'group' AND o.own = 1 AND oug.user_id = d.owner_user_id)`
 

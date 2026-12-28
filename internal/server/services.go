@@ -327,7 +327,8 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		}
 		// Plan 64 §7, §9: the table only with the gate, a capability of the host (a unix socket or TCP), and the option
 		// (or the audience own of a device of a user: only the devices of the same user).
-		if caps := strings.Split(features, "\n"); gate > 0 && permitted &&
+		// Without the option and without the user of the audience own, there is no filter: no table (S-610).
+		if caps := strings.Split(features, "\n"); gate > 0 && permitted && (identity || h.OwnUser != "") &&
 			(slices.Contains(caps, devfeature.ServiceIdentity) || slices.Contains(caps, devfeature.ServiceIdentityTCP)) {
 			c.Identity = true
 			only := ""
@@ -379,8 +380,10 @@ func (s *Server) deviceServiceIDRequest(ctx context.Context, identity string, e 
 }
 
 // qServiceIdentityPermitted is the one condition of the identity of the caller for the service s of the identity i: the
-// option, or the audience own. The table of the callers, the statement of the signing key and the state use it.
-const qServiceIdentityPermitted = `(` + qServiceIdentityOn + ` OR (s.source = 'device' AND s.own = 1))`
+// option, or the audience own with its rule: the flag alone stays when the offer loses own or the user leaves the group
+// (S-610). The table of the callers, the statement of the signing key and the state use it.
+const qServiceIdentityPermitted = `(` + qServiceIdentityOn + ` OR (s.source = 'device' AND s.own = 1 AND EXISTS (SELECT 1
+	FROM devices d WHERE d.id = i.device_id AND ` + statemodel.ServiceOwnRule + `)))`
 
 // qServiceIdentityOn is the option identity of the service s of the identity i (plan 64 §7): the option of a service
 // of an admin; for a service of a device, the option of the offer of its profile, or for a device of a user (S-470):

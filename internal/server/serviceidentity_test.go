@@ -195,3 +195,71 @@ func TestServiceIdentityFollowsTheGroups(t *testing.T) {
 		t.Errorf("the service of the offer without the identity: %v", y)
 	}
 }
+
+// TestServiceIdentityOwnRule (S-610): the audience own gives the identity of the caller without the option, but only for
+// the devices of the same user, and only while an offer has own. The flag of the service stays when the offer loses
+// own: the host then gets no table, the state identity-off and no statement, not the table of all callers.
+func TestServiceIdentityOwnRule(t *testing.T) {
+	e, laptop, _, _ := serviceEnv(t)
+	ctx := context.Background()
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	gx, sx := mustID(ids.Group), mustID(ids.Group)
+	offer := func(own bool) *raftv1.PutServiceOffer {
+		return &raftv1.PutServiceOffer{TargetKind: "group", TargetId: gx, Groups: []string{sx}, Max: 2, Approval: "none",
+			LifetimeMs: time.Hour.Milliseconds(), Own: own}
+	}
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: gx, Name: "eng"}),
+		op(&raftv1.CreateGroup{Id: sx, Name: "share-eng"}),
+		op(&raftv1.SetGroupMembers{GroupId: gx, UserIds: []string{user}}),
+		op(&raftv1.SetDeviceServices{Mode: fsm.ServicesAll}), op(offer(true)),
+		op(&raftv1.SetPolicy{Text: "allow from any to group:share-eng tcp/443\nallow from any to any icmp\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := e.state.Exec(`INSERT INTO device_postures (device_id, network_id, node_id, reported_ms, custom_settings,
+		posture, features) SELECT ?, network_id, id, 1, 0, x'', ? FROM nodes LIMIT 1`, laptop.id,
+		devfeature.ServiceProxy+"\n"+devfeature.ServiceIdentity+"\n"+devfeature.ServiceIdentityTCP); err != nil {
+		t.Fatal(err)
+	}
+	r, err := sign.SignMessage(sign.PurposeServiceRequest, &signv1.DeviceServiceRequest{Version: 1,
+		NetworkId: e.net.NetworkID, TimeMs: time.Now().UnixMilli(), DeviceId: laptop.id, Name: "preview",
+		Ports: []uint32{443}, Groups: []string{"share-eng"}, Own: true}, laptop.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := laptop.client.RequestService(ctx, connect.NewRequest(&apiv1.RequestServiceRequest{Request: r})); err != nil {
+		t.Fatal(err)
+	}
+	c := snapService(t, e, laptop.id)
+	if !c.GetIdentity() || c.GetSignedState() != "possible" {
+		t.Fatalf("with own: %v %q", c.GetIdentity(), c.GetSignedState())
+	}
+	for _, x := range c.GetCallers() {
+		if x.GetName() == "web1" {
+			t.Errorf("a device of another owner in the table of own: %v", x)
+		}
+	}
+	permitted := func() (ok bool) {
+		t.Helper()
+		if err := e.state.QueryRow(`SELECT `+qServiceIdentityPermitted+` FROM service_identities i JOIN services s
+			ON s.id = i.service_id WHERE i.id = ?`, c.GetIdentityId()).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !permitted() {
+		t.Error("with own: no statement")
+	}
+	if res := e.changeSet(laptop, op(offer(false))); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	c = snapService(t, e, laptop.id)
+	if c.GetIdentity() || len(c.GetCallers()) != 0 || c.GetSignedState() != "identity-off" {
+		t.Errorf("the offer lost own: identity %v, %d callers, state %q", c.GetIdentity(), len(c.GetCallers()), c.GetSignedState())
+	}
+	if permitted() {
+		t.Error("the offer lost own: still a statement of the signing key")
+	}
+}

@@ -4192,11 +4192,13 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   Done: the state machine counts the revoked devices of the user that have a certificate that did not end
   (`checkDeviceLimit`): at most 40, or two times the limit; no limit when the admin sets 0. The same gate
   `check/device-limit` (no release has it yet). Test: `TestDeviceLimitHeldAddresses`.
-- [ ] S-610 (medium, P-PRIV, A4; A-03; only 0.57): the condition of the identity of the callers reads the stored flag
+- [x] S-610 (medium, P-PRIV, A4; A-03; only 0.57): the condition of the identity of the callers reads the stored flag
   `own` of a service, not the rule of the audience own (`qServiceIdentityPermitted`). When the offer loses `own`, the
   host gets the table of all callers without the option `identity`. Fix: one condition with the rule; no table without
   a filter when the option is off. Tests: an offer that loses `own` gives no table, no statement and the state
   `identity-off` (fails first).
+  Done: the condition has the rule of the audience own (`statemodel.ServiceOwnRule`), and the server node makes no
+  table without the option when no user of the audience own is there. Test: `TestServiceIdentityOwnRule`.
 - [ ] S-611 (medium, P-CRYPTO, A3; B-01; the Nebula key since 0.51): after a new device key of the host, a running agent
   can record the old keys of its services again (`serviceKeysSent` keeps its entries). A stolen copy of the keys stays
   useful. Fix: the entry ends with the rotation and when the configuration has the key. Tests: a rotation in one run of
