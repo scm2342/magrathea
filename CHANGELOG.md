@@ -20,6 +20,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `MagratheaStateDiskLow`.
 - S-593: a server node applies changes during the calculation of the state hash of a checkpoint; only the copy of the
   state stops them. The new metric `magrathea_raft_checkpoint_seconds{part}` shows both times.
+- Security (S-595): the signer keeps the full manifest chain (`manifest-chain.pb`) and verifies it from the network
+  fingerprint at each use. It removes the file `manifest.pb` of an older release after the first verified chain.
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
 
 ## 0.56.0

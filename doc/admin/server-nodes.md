@@ -491,8 +491,10 @@ sudo magrathea signer -repair-fingerprint 033bc0c0…   # the network fingerprin
 sudo systemctl start magrathea-signer
 ```
 
-There is no way back to the legacy mode. When the signer can not read its kept manifest, remove
-`/var/lib/magrathea-signer/manifest.pb`; the next certificate brings the chain again (the mark stays).
+There is no way back to the legacy mode. The signer keeps the newest manifest chain and verifies it from the
+network fingerprint at each use. When its refusal names the file `manifest-chain.pb` (or `manifest.pb`, the file of an
+older release), remove this file in `/var/lib/magrathea-signer`; the next certificate brings the chain again (the mark
+stays).
 
 ## Certificate checks
 

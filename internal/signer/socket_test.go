@@ -159,6 +159,9 @@ func TestSocket(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, FingerprintFile), []byte(hex.EncodeToString(fp)), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(filepath.Join(dir, chainFile)); err != nil { // the chain of the other network (S-595)
+		t.Fatal(err)
+	}
 	req := pki.HostCertRequest{Name: "laptop.home", Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.5/16")},
 		Groups: []string{"mg:member"}, PublicKey: x, Lifetime: time.Hour,
 		Proof: &pki.Proof{Kind: "operational", SubjectID: "dev_1", Manifests: required}}

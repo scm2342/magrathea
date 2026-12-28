@@ -4095,7 +4095,7 @@ Rejected (the reason; the owner can disagree):
   loses (the keys, the credentials, the secrets of the IdPs), but not this. Fix: the docs and the runbook say it, and
   tell the admin to do these actions again (the audit export of a sink has them); the restore shows the time of the
   backup with this warning. Tests: none for the text; the output of `recover` has the warning.
-- [ ] S-595 (low, P-I; SEC-4; confirmed from the code): `guard.kept` (`internal/signer/guard.go:112`) reads the kept
+- [x] S-595 (low, P-I; SEC-4; confirmed from the code): `guard.kept` (`internal/signer/guard.go:112`) reads the kept
   manifest of the signer and does not verify it, although its comment says that a manifest that does not verify from
   the pin is an error. The signer keeps only the newest signed manifest, not the chain. Only root or the signer user
   can write the file, and both can use the CA key, so this is defense in depth (a corrupt copy, a restore of the wrong

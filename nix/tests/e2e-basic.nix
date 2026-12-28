@@ -277,12 +277,12 @@ in
             assert "PrivateNetwork=yes" in props and "User=magrathea-signer" in props, props
             show("signer security", server.succeed("systemd-analyze security magrathea-signer | tail -n 1"))
             # Release 0.18 (ADR-0052, question 179): the signer pinned the network fingerprint of node.json at its first
-            # start and keeps the newest verified manifest (a new network requires the entitlements).
+            # start and keeps the newest verified manifest chain (a new network requires the entitlements).
             pinned = server.succeed("cat /var/lib/magrathea-signer/network-fingerprint").strip()
             node_fp = server.succeed("grep -o '\"network_fingerprint\": *\"[0-9a-f]*' "
                                      "/var/lib/magrathea-server/node.json | grep -o '[0-9a-f]*$'").strip()
             assert pinned and pinned == node_fp, (pinned, node_fp)
-            server.succeed("test -s /var/lib/magrathea-signer/manifest.pb")
+            server.succeed("test -s /var/lib/magrathea-signer/manifest-chain.pb")
 
         with subtest("which devices are connected, the versions and the feature gate (release 0.19, plan 33)"):
             # The laptop has a tunnel to the server node and an open long-poll: "online via" the node.

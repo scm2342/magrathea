@@ -62,7 +62,8 @@ The defaults that the agent decided (the owner can change each one):
   and `magrathea_state_free_bytes` (the file system of the state folder); an example alert at 10 % free.
 - **The kept chain of the signer** (S-595): the file `manifest-chain.pb` (all signed manifests from the first);
   `manifest.pb` of an older release stays only as a lower limit of the version until the first verified chain, then
-  the signer removes it.
+  the signer removes it. When the chain of the server is one version behind, the old manifest is its next link and must
+  verify as this link; so an update of a node that is behind does not stop its signer.
 
 ## 3. Part A: the API listener (S-589, S-590)
 

@@ -35,7 +35,8 @@ import (
 // The files of the guard in the directory of the signer.
 const (
 	FingerprintFile = "network-fingerprint" // hex; root writes it (server init/join, magrathea install)
-	manifestFile    = "manifest.pb"         // the newest verified manifest (signed)
+	chainFile       = "manifest-chain.pb"   // the newest verified manifest chain, from version 1
+	manifestFile    = "manifest.pb"         // older releases: the newest manifest without its chain (S-595)
 	// requiredFile is the mark (S-08, ADR-0057): a verified manifest required the entitlements. It stays, also when
 	// the kept manifest is lost.
 	requiredFile = "entitlements-required"
@@ -74,7 +75,7 @@ func (g *guard) fingerprint() ([]byte, error) {
 	return hex.DecodeString(strings.TrimSpace(string(b)))
 }
 
-// newest returns the newest verified manifest: the chain of the request, verified from fp, or the kept one.
+// newest returns the newest verified manifest: of the chain of the request, verified from fp, or of the kept chain.
 func (g *guard) newest(fp []byte, chain []*signv1.Signed) (*signv1.Manifest, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -82,49 +83,97 @@ func (g *guard) newest(fp []byte, chain []*signv1.Signed) (*signv1.Manifest, err
 	if err != nil {
 		return nil, err
 	}
-	if len(chain) == 0 {
-		return kept, nil
-	}
-	c, err := manifest.New(chain[0], fp)
-	if err == nil {
-		for _, next := range chain[1:] {
-			if err = c.Append(next); err != nil {
-				break
-			}
-		}
-	}
-	if err != nil || (kept != nil && kept.GetNetworkId() != c.Current().GetNetworkId()) {
-		return kept, nil // a chain that does not verify: the kept manifest stays
-	}
-	if kept != nil && c.Current().GetVersion() <= kept.GetVersion() {
-		return kept, nil
-	}
-	raw, err := proto.Marshal(c.Signed(c.Current().GetVersion() - 1)[0])
+	old, limit, err := g.oldFile()
 	if err != nil {
 		return nil, err
 	}
-	if err := generation.WriteFileAtomic(filepath.Join(g.dir, manifestFile), raw, 0o600); err != nil {
-		return nil, err
+	best := kept
+	// A chain that does not verify: the kept one stays.
+	if c, err := verifyChain(chain, fp); err == nil && (kept == nil ||
+		kept.Current().GetNetworkId() == c.Current().GetNetworkId() && c.Current().GetVersion() > kept.Current().GetVersion()) {
+		best = c
 	}
-	return c.Current(), nil
+	if best == nil {
+		return nil, nil
+	}
+	if old != nil && limit > best.Current().GetVersion() {
+		// The server can be one version behind: the old manifest is then the next one of the chain.
+		if best, err = verifyChain(append(slices.Clone(best.Signed(0)), old), fp); err != nil {
+			return nil, fmt.Errorf("%w: the manifest chain is older than the kept manifest %s (version %d)", errGuard,
+				manifestFile, limit)
+		}
+	}
+	if best != kept {
+		raw, err := proto.Marshal(&signv1.ManifestChain{Manifests: best.Signed(0)})
+		if err != nil {
+			return nil, err
+		}
+		if err := generation.WriteFileAtomic(filepath.Join(g.dir, chainFile), raw, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	if old != nil {
+		if err := os.Remove(filepath.Join(g.dir, manifestFile)); err != nil {
+			return nil, err
+		}
+	}
+	return best.Current(), nil
 }
 
-// kept returns the kept manifest (nil: none). S-08: a kept manifest that the signer can not read, or that does not
-// verify from the pin, is an error (a refusal), not "none".
-func (g *guard) kept(fp []byte) (*signv1.Manifest, error) {
-	raw, err := os.ReadFile(filepath.Join(g.dir, manifestFile))
+// verifyChain verifies a manifest chain from version 1 with the network fingerprint.
+func verifyChain(chain []*signv1.Signed, fp []byte) (*manifest.Chain, error) {
+	if len(chain) == 0 {
+		return nil, errors.New("no manifest chain")
+	}
+	c, err := manifest.New(chain[0], fp)
+	if err != nil {
+		return nil, err
+	}
+	for _, next := range chain[1:] {
+		if err := c.Append(next); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// kept returns the kept chain (nil: none), verified from the pin at each read (S-595). S-08: a kept chain that the
+// signer can not read, or that does not verify, is an error (a refusal), not "none".
+func (g *guard) kept(fp []byte) (*manifest.Chain, error) {
+	raw, err := os.ReadFile(filepath.Join(g.dir, chainFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: the kept manifest: %v", errGuard, err)
+		return nil, fmt.Errorf("%w: the kept manifest chain: %v", errGuard, err)
+	}
+	m := &signv1.ManifestChain{}
+	if err = proto.Unmarshal(raw, m); err == nil {
+		var c *manifest.Chain
+		if c, err = verifyChain(m.GetManifests(), fp); err == nil {
+			return c, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: the kept manifest chain does not verify from the network fingerprint: %v (remove %s; the "+
+		"server sends the chain again)", errGuard, err, chainFile)
+}
+
+// oldFile returns the kept manifest of an older release and its version (nil: none). It has no chain, so the signer can
+// not verify it alone: it is only a lower limit of the version, until the first verified chain (S-595).
+func (g *guard) oldFile() (*signv1.Signed, uint64, error) {
+	raw, err := os.ReadFile(filepath.Join(g.dir, manifestFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("%w: the kept manifest: %v", errGuard, err)
 	}
 	s, m := &signv1.Signed{}, &signv1.Manifest{}
 	if proto.Unmarshal(raw, s) != nil || proto.Unmarshal(s.GetBody(), m) != nil {
-		return nil, fmt.Errorf("%w: the kept manifest can not be read (remove %s; the server sends the chain again)",
+		return nil, 0, fmt.Errorf("%w: the kept manifest can not be read (remove %s; the server sends the chain again)",
 			errGuard, manifestFile)
 	}
-	return m, nil
+	return s, m.GetVersion(), nil
 }
 
 // required reports whether the mark of the requirement is there.
@@ -157,7 +206,9 @@ func (g *guard) status() string {
 		return err.Error()
 	}
 	g.mu.Lock()
-	_, err = g.kept(fp)
+	if _, err = g.kept(fp); err == nil {
+		_, _, err = g.oldFile()
+	}
 	g.mu.Unlock()
 	if err != nil {
 		return err.Error()
