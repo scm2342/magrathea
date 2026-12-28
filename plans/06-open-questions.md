@@ -2430,3 +2430,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      one is refused. Alternatives: the default "no limit" (the admin must know the setting; S-606 stays open until
      then); an exception for each group in place of each user (as the confirmation limit of plan 68; more rules when a
      user has many groups). **Decision (2026-12-27, the owner):** the recommendation.
+622. ~~The releases of the findings of SR-2026-12-28~~ (30, the section of SR-2026-12-28): **Decision by the agent
+     (auto mode, SR-2026-12-28):** all findings S-608 to S-619 in release 0.57. The high findings S-608 and S-609 are in
+     the fixes of plan 70 (S-589, S-606), which the owner put into 0.57 without a patch release (questions 616, 617).

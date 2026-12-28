@@ -4154,3 +4154,63 @@ Rejected (the reason; the owner can disagree):
   without an answer as a try and waited 10 minutes; the backends with the identity refused all callers in this time
   (fail closed). Now the proxy tries again at the next check, each minute (`renewalFailed`; `TestStatementUnavailable`).
   The new code of plan 71 had the same defect (`TestServiceEarlyUnavailable`).
+
+## The security round of 2026-12-28 (SR-2026-12-28; question 622)
+
+The twenty-eighth round with the skill `security-round`, the round of release 0.57 before the tag (auto mode).
+Baseline: `bc7675b2` (the end of the last round); HEAD `7d765052`. Five reviewers (areas A to E), with the most
+attention on plan 70 (the fixes of the assessment of 2026-12-27) and plan 71 (the signed identity for a TCP backend).
+Verdict: **home lab** (no change); the maturity table has no change. Found: no critical, 2 high, 4 medium, 6 low; none
+rejected (merged: the body budget E-01 into A-01, the values without the start C-03 into B-03, the name of the
+upgrade test E-02 into D-04). The agent checked the code of each finding itself and reproduced S-611 with a test. Both
+high findings are in fixes of plan 70 that have no release yet: S-608 is new code, and S-609 is the part of S-606 that
+its fix leaves. All fixes go into 0.57 (§6 of the standard); no patch release. Decision by the agent (auto mode,
+SR-2026-12-28), question 622. The report stays in `.cache/security-round/SR-2026-12-28/`. Info without an ID: the mode
+of the folder of the chain file at the start of the agent (C-02, fixed with S-615); test gaps (E-03: `Prune` of a
+signing key, the fuzz target of the verifier without the checks of a host, no VM test of the device limit); runbooks
+without a test or a mark (E-04); the remarks of the last round that stay (E-05).
+
+- [ ] S-608 (high, P-A, A1; A-01, E-01): the reserve of 256 connections for the server nodes (S-589) takes each
+  connection above the limit of 4096 before its TLS handshake (`internal/cluster/limits.go`). 17 sources without
+  credentials fill it with idle connections; then a node gets no new connection to another node (forward, freshness,
+  attestation, Raft), and a device gets none through the overlay. The budget of the bodies has the same form: 8 sources
+  hold all of it. Fix: the overlay has its own limit; a full reserve closes a connection without a finished handshake
+  of the source that has the most of them; a connection of the reserve has a short handshake time and needs no
+  handshake slot of the clients; a source has 2 MiB of the body budget. The docs say what many sources can still do.
+  Tests: a node connects while clients hold the reserve; an overlay address connects while the internet limit is full;
+  8 sources do not fill the body budget (all fail first).
+- [ ] S-609 (high, P-A, A4; A-02; the rest of S-606): the device limit does not count a revoked device, but the address
+  of a revoked device stays held until the end of its last certificate (90 days for the bootstrap certificate). A user
+  who enrolls and uses "Forget network" in a loop fills the pool. Fix: the state machine also refuses a new device when
+  the user has too many revoked devices with a certificate that did not end (40, or two times the limit when that is
+  more). Tests: the loop is refused; the end of the certificates frees the places; the gate.
+- [ ] S-610 (medium, P-PRIV, A4; A-03; only 0.57): the condition of the identity of the callers reads the stored flag
+  `own` of a service, not the rule of the audience own (`qServiceIdentityPermitted`). When the offer loses `own`, the
+  host gets the table of all callers without the option `identity`. Fix: one condition with the rule; no table without
+  a filter when the option is off. Tests: an offer that loses `own` gives no table, no statement and the state
+  `identity-off` (fails first).
+- [ ] S-611 (medium, P-CRYPTO, A3; B-01; the Nebula key since 0.51): after a new device key of the host, a running agent
+  can record the old keys of its services again (`serviceKeysSent` keeps its entries). A stolen copy of the keys stays
+  useful. Fix: the entry ends with the rotation and when the configuration has the key. Tests: a rotation in one run of
+  the agent gives a new Nebula key and a new signing key (fails first).
+- [ ] S-612 (medium, P-DOC, A4; C-01; only 0.57): all frontends say that a new device above the limit is refused, also
+  when the gate `check/device-limit` is closed and no node refuses. Fix: the API says that the limit waits, and the
+  frontends show it. Tests: no notice of a refusal before the gate (fails first).
+- [ ] S-613 (medium, P-AUTHN, A7a; D-01): the sidecar `magrathea-serviceid` checks no destination and no start, but the
+  docs send a prefork backend on a host to it. A local user can send a copied header after a restart. Fix: the start is
+  the time of its listener on a loopback address; the flag `-destination`, necessary there; the docs. Tests: both
+  attacks at the sidecar (fail first).
+- [ ] S-614 (low, P-ACC, A7a; B-02; the rest of S-600): five refusals in the handlers of the agent socket have no log
+  line (the `-other` actions and `service`). Fix: one helper for all. Test: a refused `Forget` of another user.
+- [ ] S-615 (low, P-OPS, A7a; B-03, C-03): the verifier accepts a header with a loopback source when its policy has no
+  destination or no start, and `magrathea services identity` does not name the start. Fix: such a header is refused; the
+  output and the web GUI name the start; the example of the docs has both. Tests: a policy without them (fails first).
+- [ ] S-616 (low, P-SUPPLY, A10; D-02; plausible: the cache of gpg-agent was not shown): the release tool keeps the
+  GPG password in the gpg-agent when it stops through `errexit` or Ctrl-C. Fix: one trap for the end. Test: a false
+  `gpgconf` in `release-tool-rules`.
+- [ ] S-617 (low, P-DOC; B-04): the note of `services backend` for `signed:` does not say that a local program can take
+  the port of a stopped backend. Fix: the sentence in the CLI and the web GUI. Test: the text.
+- [ ] S-618 (low, P-DOC; D-03): the overview "How a service runs" (`doc/admin/services.md`) and the keys of a device
+  (`doc/admin/devices.md`) do not have the form `signed:` and its key. Fix: the text and the diagram.
+- [ ] S-619 (low, P-DOC; D-04, E-02): `doc/installation.md` names the VM test `upgrade-v0_55_0`, which is not there
+  since the rotation. Fix: the text; a check of the names of the VM tests in `doc/`. Test: this check (fails first).
