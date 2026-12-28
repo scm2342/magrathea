@@ -9,7 +9,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 Plan 70: the fixes of the external assessment of 2026-12-27 (S-589 to S-607), with new limits of the API and a limit of
 the devices of a user. Plan 71 (ADR-0101): the signed identity of the caller for a TCP backend of a service of a
-device. The fixes of the security round SR-2026-12-28 (S-608 to S-619: 2 high, 4 medium, 6 low) are in the lines below.
+device. The fixes of the security round SR-2026-12-28 (S-608 to S-619: 2 high, 4 medium, 6 low) are in the lines below,
+also S-620.
 
 **Upgrade:** update all server nodes first, one after the other, then the devices. The migration of the state has no way
 back: a binary of 0.56 refuses the new state. Make a backup first. Look for users with 20 or more devices before the
@@ -61,6 +62,8 @@ update (`magrathea admin device list`): they get no new device until you change 
   update, the next key rotation of the host gives new keys to its services.
 - S-594: `magrathea server recover -from-backup` warns that the revocations after the time of the backup are not in the
   restored state; a runbook has the steps after a restore. S-603: the docs say how to close the peer port of the edge.
+- S-620 (Android): when Nebula does not start after a change of the VPN configuration, the app stops the VPN and shows
+  the error. Before, it showed "connected", and no name resolved.
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
 
 ## 0.56.0

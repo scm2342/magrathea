@@ -226,7 +226,7 @@ func (c *Core) Start(fd int) (err error) {
 	if err != nil {
 		return err
 	}
-	owned = false // Nebula has it from here
+	owned = false // startNebula has it from here
 	if err := c.startNebula(fd); err != nil {
 		return err
 	}
@@ -248,10 +248,18 @@ func (c *Core) Start(fd int) (err error) {
 	return nil
 }
 
-// startNebula starts Nebula with the TUN and sets the DNS of the core.
-func (c *Core) startNebula(fd int) error {
+// startNebula starts Nebula with the TUN and sets the DNS of the core. It owns the descriptor: Nebula closes the TUN
+// after an error, but only when it took it. An error before that (the configuration, the PKI) closes it here (S-620).
+func (c *Core) startNebula(fd int) (err error) {
 	inner := c.factory(fd)
+	taken := false
+	defer func() {
+		if err != nil && !taken {
+			_ = syscall.Close(fd)
+		}
+	}()
 	factory := func(cfg *config.C, l *slog.Logger, nets []netip.Prefix, routines int) (overlay.Device, error) {
+		taken = true
 		d, err := inner(cfg, l, nets, routines)
 		if err != nil {
 			return nil, err
@@ -265,7 +273,8 @@ func (c *Core) startNebula(fd int) error {
 	return nil
 }
 
-// Restart gives Nebula a new TUN (after Changed: Android can not change the routes of a running VpnService).
+// Restart gives Nebula a new TUN (after Changed: Android can not change the routes of a running VpnService). After an
+// error, Nebula does not run and the TUN is closed: the app must stop the VPN.
 func (c *Core) Restart(fd int) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

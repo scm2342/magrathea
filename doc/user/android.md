@@ -108,8 +108,12 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
   - The app reports both switches to the admins of the network: they see when a switch is off
     ([Devices](../admin/devices.md#the-kill-switch-of-android)). An agent of an app older than 0.35 does not report
     them.
-- **Exit node**: the tab "Home" lists the exit nodes of the offer. The choice is the same as `magrathea exit`. With the
-  full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
+- **"The VPN stopped"** on the tab "Home": the app could not start Nebula after a change of its settings. The message
+  has the reason. Other apps use the network directly until you connect again, or have no internet with "Block
+  connections without VPN" on.
+- **Exit node**: the tab "Home" lists the exit nodes of the offer. When the exit node does not answer, other apps have
+  no internet and no names: select another exit node or "No exit node". The choice is the same as `magrathea exit`.
+  With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
 - **Client settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced after a
   warning). A setting with a fixed set of values (for example `dns.mode` or `log.level`) has a list. A list of values
   (for example `routes.excluded`) is text, separated by commas. "Save" applies the value; the card of the setting

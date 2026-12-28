@@ -4247,3 +4247,10 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   since the rotation. Fix: the text; a check of the names of the VM tests in `doc/`. Test: this check (fails first).
   Done: the page names the present VM test and says that the encryption of the key files of 0.55 has only unit tests.
   `TestVMTestsOfTheDocsExist` compares the VM tests that `doc/` names with the checks.
+- [x] S-620 (low, P-OPS; a field report of 2026-12-28, after the round; Android only): when Nebula does not start with
+  the new TUN after a change of the VPN configuration, the app shows "connected" without a tunnel. When the error comes
+  before Nebula takes the TUN (the configuration, the PKI), the descriptor also stays open: Android sends the DNS and
+  the routes into a TUN without a reader. `Start` had the same leak after its preparation (the rest of S-36).
+  Done: `startNebula` closes a TUN that Nebula did not take; the app stops the VPN and shows the error on the tab Home.
+  When Android refuses the new TUN, the old one continues, with a message. Test: `TestStartClosesTheTUN` (failed
+  first). The part of the app has no test: the emulator test does not have a generation that Nebula refuses.

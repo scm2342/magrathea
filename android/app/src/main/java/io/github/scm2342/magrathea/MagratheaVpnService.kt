@@ -217,11 +217,24 @@ class MagratheaVpnService : VpnService() {
     @Synchronized
     fun rebuild() {
         if (!running) return
-        try {
-            app.core.restart(establish().toLong())
+        val fd = try {
+            establish()
         } catch (e: Exception) {
+            // Nebula continues with the old TUN.
             Log.e(KeystorePlatform.TAG, "the new TUN failed", e)
-            lastError = e.message
+            lastError = "The VPN runs with its old settings: ${e.message}"
+            return
+        }
+        try {
+            app.core.restart(fd.toLong())
+            lastError = null
+        } catch (e: Exception) {
+            // S-620: the core stopped the old Nebula, and the new one does not run. Without this stop, the app shows
+            // "connected" and no traffic passes. On an own thread: the caller can be the agent loop, which the stop
+            // waits for.
+            Log.e(KeystorePlatform.TAG, "Nebula did not start with the new TUN: the VPN stops", e)
+            lastError = "The VPN stopped: ${e.message}. Connect again."
+            stopAsync { stopSelf() }
         }
     }
 

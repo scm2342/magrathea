@@ -99,6 +99,13 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
 
 ## Field findings
 
+### "Connected" without names (the report of 2026-12-27; S-620, question 623)
+
+Two reports of 2026-12-28 from the code; none of them is confirmed as the cause of the field report. S-620: a Nebula
+that does not start with the new TUN left the VPN without a reader (fixed in 0.57). Question 623: the app has no
+fallback when the exit node does not answer. A log of the phone ("Share the logs") shows which path failed: "the new TUN failed", or
+the failures of the path `tunnel` or `underlay` of the resolver.
+
 ### No DNS on a new Wi-Fi without the exit node (2026-12-21; questions 534 and 535)
 
 The owner's phone, the app of release 0.51. Not reproduced, the cause is not confirmed.

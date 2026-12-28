@@ -5,6 +5,7 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/oidctest"
 	"io"
 	"log/slog"
@@ -443,6 +444,19 @@ func TestStartClosesTheTUN(t *testing.T) {
 	if !closed(fd) {
 		t.Error("the failed Restart did not close the TUN")
 		_ = syscall.Close(fd)
+	}
+	// S-620: the core runs, and Nebula fails before it takes the TUN (here: no nebula.yml in the generation).
+	c.a = agent.New(c.options())
+	fd = tun()
+	if err := c.Restart(fd); err == nil {
+		t.Fatal("Restart without a nebula.yml")
+	}
+	if !closed(fd) {
+		t.Error("Restart with a Nebula that did not start did not close the TUN")
+		_ = syscall.Close(fd)
+	}
+	if c.neb.running() {
+		t.Error("Nebula runs after the failed Restart")
 	}
 }
 
