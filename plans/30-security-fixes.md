@@ -3467,7 +3467,9 @@ The backlog of SR-2026-12-23 (low; not in 0.53):
 - [x] S-514 (low, plausible; A-08): the keeper of the statements of the sessions of an admin asks the voters in
   sequence; one voter that does not answer can delay all statements. Fix: parallel requests.
   Done (0.58): the keeper asks the voters in parallel. Tests: `TestKeeperAsksInParallel`.
-- [ ] S-515 (low; A-09): `lastReport` scans all devices for each device of a presence report. Fix: a map.
+- [x] S-515 (low; A-09): `lastReport` scans all devices for each device of a presence report. Fix: a map.
+  Done (0.58): `lastReports` reads the map one time. Tests: `TestDeviceReports`, `TestPresence` (no change of the
+  result).
 - [ ] S-516 (low; B-06): each device gets all hosts that are not user devices (`report_hosts`). Fix: only the hosts
   that its policy permits.
 - [ ] S-517 (low; B-07): a copy of the agent and the state that differ can leave the reporting grant stuck. Fix: the

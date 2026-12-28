@@ -74,13 +74,14 @@ func (s *Server) ReportPresence(ctx context.Context, tunnels []netip.Addr) (int,
 		batch = &raftv1.ReportPresence{}
 		return nil
 	}
+	reports := s.lastReports()
 	for _, id := range ids {
 		var last, lastReport int64
 		_ = s.cfg.State.QueryRowContext(ctx, `SELECT seen_ms, report_ms FROM device_presence WHERE device_id = ?
 			AND node_id = ?`, id, s.cfg.NodeID).Scan(&last, &lastReport)
 		var report int64
 		if reportOn {
-			report = s.lastReport(id)
+			report = reports[id]
 		}
 		if now.UnixMilli()-last < presenceFresh.Milliseconds() && report <= lastReport {
 			continue
@@ -101,15 +102,14 @@ func (s *Server) ReportPresence(ctx context.Context, tunnels []netip.Addr) (int,
 	return sent, err
 }
 
-// lastReport returns the time of the last report that this node took from the device (0: none since the start).
-func (s *Server) lastReport(device string) int64 {
+// lastReports returns the time of the last report that this node took from each device since its start (S-515).
+func (s *Server) lastReports() map[string]int64 {
 	s.reports.mu.Lock()
 	defer s.reports.mu.Unlock()
-	var out int64
+	out := map[string]int64{}
 	for k, t := range s.reports.last {
-		if d, _, _ := strings.Cut(k, "|"); d == device && t.UnixMilli() > out {
-			out = t.UnixMilli()
-		}
+		d, _, _ := strings.Cut(k, "|")
+		out[d] = max(out[d], t.UnixMilli())
 	}
 	return out
 }
