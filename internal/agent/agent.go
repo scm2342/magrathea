@@ -42,6 +42,7 @@ import (
 	"github.com/scm2342/magrathea/internal/hostnet"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/polkit"
+	"github.com/scm2342/magrathea/internal/ratelimit"
 	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -340,7 +341,7 @@ func New(opt Options) *Agent {
 		log: log, stub: zone.NewStub(), dnsCh: make(chan struct{}, 1),
 		own: ownUser(), logs: ring, debug: debugRun{known: map[string]bool{}}, keysErr: keysErr}
 	a.switchCh = make(chan struct{}, 1)
-	a.authz = authz{procStart: polkit.ProcStartTime, cache: map[string]time.Time{}, busy: map[string]int{}, now: opt.Now,
+	a.authz = authz{refused: &ratelimit.Bucket{Burst: 1, Every: 10 * time.Second}, procStart: polkit.ProcStartTime, cache: map[string]time.Time{}, busy: map[string]int{}, now: opt.Now,
 		joinedRule: joinedUserRule}
 	if opt.Polkit {
 		a.authz.pk = &polkit.Checker{}

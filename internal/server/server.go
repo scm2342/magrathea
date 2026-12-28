@@ -281,10 +281,23 @@ func (s *Server) Handler() http.Handler {
 	path, h = apiv1connect.NewK8SServiceHandler(&k8sService{s}, opts...)
 	mux.Handle(path, s.authenticate(h, apiv1connect.K8SServiceLoginProcedure, apiv1connect.K8SServiceGetClusterProcedure,
 		apiv1connect.K8SServiceSubmitProcedure, apiv1connect.K8SServiceEnrollProxyProcedure))
-	health := telemetry.HealthHandler(s.Ready)
+	health := telemetry.HealthHandler(s.publicReady)
 	mux.Handle("GET /healthz", health)
 	mux.Handle("GET /readyz", health)
 	return s.metrics.instrument(http.MaxBytesHandler(s.limitBody(mux), maxRequestBody))
+}
+
+// publicReady is Ready for the API port: no authentication, so the answer has no reason (S-597). The log has it, at most
+// once each minute.
+func (s *Server) publicReady(ctx context.Context) error {
+	err := s.Ready(ctx)
+	if err == nil {
+		return nil
+	}
+	if s.limits.notReadyLog.Allow("", s.cfg.Now()) == 0 {
+		s.log.Warn("the node is not ready", "error", err)
+	}
+	return errors.New("the log of the node has the reason")
 }
 
 // Ready reports whether the node can serve renewals (plans/12 /readyz): the state has a network, the state

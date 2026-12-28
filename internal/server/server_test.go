@@ -916,6 +916,16 @@ func TestMetricsAndHealth(t *testing.T) {
 	if err := e.reg.Register(e.node.Collector()); err != nil {
 		t.Fatal(err)
 	}
+	// S-597: without authentication, the answer has no reason (here: the version of the binary); the log has it.
+	resp, err := apiclient.New([][]byte{e.net.TLSPin}, nil, "").Get(e.url + "/readyz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable || string(body) != "not ready: the log of the node has the reason\n" {
+		t.Errorf("/readyz of a node that is not ready: %d %q", resp.StatusCode, body)
+	}
 	if err := e.srv.ReportVersion(ctx, nil); err != nil { // /readyz needs it
 		t.Fatal(err)
 	}

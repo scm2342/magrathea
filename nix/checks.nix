@@ -1267,6 +1267,20 @@
         # Chromium renders each Mermaid block of doc/ and README.md; a failure names the file and the line. The source
         # is only the documentation, so the cache answers after other changes. The Go test TestMermaidRules checks the
         # format rules. The self-test: a known bad block must fail, a known good block must render.
+        # S-604: the devshell replaces a copy of android/build-core.sh by its link and does not touch another folder.
+        link-nebula = pkgs.runCommand "link-nebula" { } ''
+          grep -q 'touch third_party/nebula/.magrathea-copy' ${../android/build-core.sh}
+          link() { sh ${./link-nebula.sh} "$PWD/new" "$PWD/nebula" 2> err; }
+          mkdir new old && ln -s old nebula
+          link && [ "$(readlink nebula)" = "$PWD/new" ] && [ ! -s err ] || { echo "an older link: not replaced"; exit 1; }
+          rm nebula && mkdir -p nebula/sub && touch nebula/.magrathea-copy
+          link && [ "$(readlink nebula)" = "$PWD/new" ] && [ ! -s err ] || { echo "a copy with the mark: not replaced"; exit 1; }
+          rm nebula && mkdir nebula && touch nebula/own-file
+          link && [ ! -L nebula ] && [ -e nebula/own-file ] && [ ! -e nebula/new ] && grep -q warning err ||
+            { echo "another folder: changed, or no warning"; ls -la nebula; cat err; exit 1; }
+          touch $out
+        '';
+
         doc-diagrams =
           pkgs.runCommand "doc-diagrams"
             {

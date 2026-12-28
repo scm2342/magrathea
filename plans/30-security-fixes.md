@@ -4107,19 +4107,19 @@ Rejected (the reason; the owner can disagree):
   operational certificates of the devices, the outage budget; then only the bootstrap certificate). The design (no
   local key, ADR-0057) stays. Fix: the deadlines in `doc/admin/server-nodes.md`; a runbook "The signer of a node does
   not run"; a metric of the time to the end of the certificate of the node. Tests: the metric.
-- [ ] S-597 (low, P-C; SEC-11): `/readyz` on the API port (without authentication) gives the text of the error, also
+- [x] S-597 (low, P-C; SEC-11): `/readyz` on the API port (without authentication) gives the text of the error, also
   the version of the binary (`internal/telemetry/telemetry.go:61`, `internal/server/server.go:298`). Fix: a fixed
   text on the API port; the cause in the log. Test: the answer of a node that is not ready has no error text (fails
   first).
-- [ ] S-598 (low, P-I; SEC-13): MCP (`internal/mcp/mcp.go:832,885`) and the TUI (`internal/tui/views.go`) show the
+- [x] S-598 (low, P-I; SEC-13): MCP (`internal/mcp/mcp.go:832,885`) and the TUI (`internal/tui/views.go`) show the
   display names of users and the descriptions of groups without `textsafe.Clean`; the CLI cleans them. The statement
   of plan 30 that the outputs of the CLI, the TUI and MCP are clean is thus wrong. Fix: `textsafe.Clean` in both; the
   test of the MCP texts. Tests: a description with control characters (fails first).
-- [ ] S-599 (low, P-C, A5; SEC-14): the Nebula of a server node runs with `Group=magrathea` (for its control socket)
+- [x] S-599 (low, P-C, A5; SEC-14): the Nebula of a server node runs with `Group=magrathea` (for its control socket)
   and can read the state database (folder 0750, file 0640). Fix: `InaccessiblePaths=` of the state files in the unit
   of the Nebula of the node (`contrib/systemd/` and `nix/module.nix`), if Nebula needs none of them; else its own
   group for the socket. Tests: `TestKeyUnitsSandbox` style test of the unit text; the VM tests of the server nodes.
-- [ ] S-600 (low, P-ACC; SEC-15): the agent socket does not log a refused call (`internal/agent/authz.go:149`). Fix: a
+- [x] S-600 (low, P-ACC; SEC-15): the agent socket does not log a refused call (`internal/agent/authz.go:149`). Fix: a
   log line with the call, the user and the action, with a rate limit for each user. Test: a refused call gives one
   log line, many give few.
 - [x] S-601 (low, P-OPS; SEC-21): a failed checkpoint is only a log line (`internal/raftnode/adapter.go:70`); no
@@ -4132,7 +4132,7 @@ Rejected (the reason; the owner can disagree):
 - [ ] S-603 (low, P-DOC; SEC-12): outside Kubernetes the peer port of the edge listens on all interfaces by default
   (`internal/edge/peer.go:466`), and `doc/admin/edge.md` does not say to close it with a firewall or to set its
   address. The shared key and the pinned TLS are the design (ADR-0064). Fix: the text. Tests: none (text).
-- [ ] S-604 (low, P-SUPPLY; SEC-25): the devshell makes the link `third_party/nebula` with `ln -sfn`
+- [x] S-604 (low, P-SUPPLY; SEC-25): the devshell makes the link `third_party/nebula` with `ln -sfn`
   (`nix/devshells.nix:90`); when a real folder is there (a copy of `android/build-core.sh` outside Nix), the link goes
   into that folder, and the local builds use the old copy. `third_party/README.md` says that the devshell makes the
   link at each start. Fix: the devshell replaces a copy that `build-core.sh` made (with its mark), and warns about

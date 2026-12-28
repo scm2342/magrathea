@@ -87,7 +87,7 @@
         '';
         # go.mod replaces Nebula with ./third_party/nebula: a link to the patched source (ADR-0040; git ignores it).
         devshell.startup.nebula-src.text = ''
-          ln -sfn ${config.packages.nebula.src} "$PRJ_ROOT/third_party/nebula"
+          sh ${./link-nebula.sh} ${config.packages.nebula.src} "$PRJ_ROOT/third_party/nebula"
         '';
         commands = [
           {

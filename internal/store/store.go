@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 
 	_ "modernc.org/sqlite" // driver "sqlite", no cgo (spike cross-sqlite)
 )
@@ -83,6 +84,9 @@ func Open(ctx context.Context, path string, kind Kind) (*sql.DB, error) {
 		q.Add("_pragma", p)
 	}
 	q.Set("_txlock", "immediate")
+	if err := ownerOnly(path); err != nil {
+		return nil, fmt.Errorf("store: %s database %s: %w", kind, path, err)
+	}
 	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, err
@@ -92,6 +96,24 @@ func Open(ctx context.Context, path string, kind Kind) (*sql.DB, error) {
 		return nil, fmt.Errorf("store: %s database %s: %w", kind, path, err)
 	}
 	return db, nil
+}
+
+// ownerOnly makes the database and the files next to it readable only for their user (S-599): the Nebula of a server
+// node has the group of the server process. SQLite gives new files the mode of the database.
+func ownerOnly(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	for _, s := range []string{"", "-wal", "-shm"} {
+		if err := os.Chmod(path+s, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // Migration changes the schema from version Version-1 to Version. Up runs in one transaction with the change of

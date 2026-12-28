@@ -829,10 +829,10 @@ func (t *tools) listUsers(ctx context.Context, in NameListIn) (UserList, error) 
 			user.EffectiveConfirmLimit = ownLimit(u.GetEffectiveConfirmMs())
 		}
 		if t.o.Show["names"] {
-			user.DisplayName = u.GetDisplayName()
+			user.DisplayName = textsafe.Clean(u.GetDisplayName())
 		}
 		if t.o.Show["email"] { // S-140 (SR-2026-12-05): the key can be an e-mail address
-			user.IdpKey = u.GetIdpKey()
+			user.IdpKey = textsafe.Clean(u.GetIdpKey())
 		}
 		out.Users = append(out.Users, user)
 	}
@@ -882,8 +882,8 @@ func (t *tools) listGroups(ctx context.Context, in NameListIn) (GroupList, error
 			continue
 		}
 		out.Groups = append(out.Groups, Group{Name: g.GetName(), ID: g.GetId(), Members: g.GetMemberCount(),
-			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Nodes: nonNil(g.GetNodes()), Description: g.GetDescription(),
-			Idp: g.GetIdp(), IdpValue: g.GetIdpValue(), IdpApprove: g.GetIdpApprove(), IdleLimit: ownLimit(g.GetIdleMs()),
+			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Nodes: nonNil(g.GetNodes()), Description: textsafe.Clean(g.GetDescription()),
+			Idp: g.GetIdp(), IdpValue: textsafe.Clean(g.GetIdpValue()), IdpApprove: g.GetIdpApprove(), IdleLimit: ownLimit(g.GetIdleMs()),
 			ConfirmLimit: ownLimit(g.GetConfirmMs())})
 	}
 	return out, nil
@@ -1917,7 +1917,7 @@ func (t *tools) getTraces(ctx context.Context, in TracesIn) (Traces, error) {
 	out := Traces{Node: name, Spans: []SpanLine{}}
 	err = t.b.NodeSpans(ctx, id, &apiv1.StreamSpansRequest{Operation: in.Prefix}, func(e *apiv1.SpanEntry) {
 		out.Spans = append(out.Spans, SpanLine{Name: e.GetName(), Start: time.UnixMilli(e.GetStartMs()).UTC().Format(time.RFC3339Nano),
-			Millis: float64(e.GetDurationUs()) / 1000, TraceID: e.GetTraceId(), ParentID: e.GetParentId(), Error: e.GetError()})
+			Millis: float64(e.GetDurationUs()) / 1000, TraceID: e.GetTraceId(), ParentID: e.GetParentId(), Error: textsafe.Clean(e.GetError())})
 	})
 	if len(out.Spans) > n {
 		out.Spans = out.Spans[len(out.Spans)-n:]
@@ -2104,13 +2104,14 @@ type Attachment struct {
 // Without that check (no agent socket, an older agent, a refusal) only the type, the label and the reason.
 func (t *tools) attachment(ctx context.Context, d *apiv1.Document, index int) Attachment {
 	a := d.GetAttachments()[index]
-	out := Attachment{Type: a.GetType(), Label: a.GetLabel()}
+	out := Attachment{Type: a.GetType(), Label: textsafe.Clean(a.GetLabel())}
 	c, err := t.b.CheckAttachment(ctx, d, index)
 	if err != nil {
 		out.Error = "not shown without the check of the agent of this device: " + err.Error()
 		return out
 	}
-	out.Subject, out.Fingerprint, out.Root, out.Notice = c.GetSubject(), c.GetFingerprint(), c.GetSelfSigned(), c.GetNotice()
+	out.Subject, out.Fingerprint, out.Root, out.Notice = textsafe.Clean(c.GetSubject()), c.GetFingerprint(), c.GetSelfSigned(),
+		textsafe.Clean(c.GetNotice())
 	out.ValidFrom, out.ValidUntil = timeText(c.GetNotBeforeMs()), timeText(c.GetNotAfterMs())
 	out.WebSites, out.Addresses = c.GetPermittedNames(), c.GetPermittedAddresses()
 	return out
@@ -2145,7 +2146,7 @@ type ReportingClass struct {
 
 // document is the Document of the API without the counts.
 func (t *tools) document(ctx context.Context, d *apiv1.Document) Document {
-	out := Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(), Version: d.GetVersion(),
+	out := Document{ID: d.GetId(), Type: d.GetType(), Title: textsafe.Clean(d.GetTitle()), Version: d.GetVersion(),
 		Required: d.GetRequired(), Retired: d.GetRetiredMs() > 0, Hash: hex.EncodeToString(d.GetHash()),
 		Published: timeText(d.GetPublishedMs()), Grace: limitText(d.GetGraceMs()),
 		AcceptValid: limitText(d.GetAcceptValidMs()), Generator: d.GetGenerator(), OwnText: d.GetOwnText(),

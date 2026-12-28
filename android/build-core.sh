@@ -24,6 +24,8 @@ if [ ! -e third_party/nebula ]; then
   for p in third_party/patches/nebula/*.patch; do
     patch -d third_party/nebula -p1 --no-backup-if-mismatch < "$p"
   done
+  # The devshell replaces a copy with this mark by its link (nix/link-nebula.sh).
+  touch third_party/nebula/.magrathea-copy
 fi
 # gomobile and gobind are tools of go.mod: the pinned version.
 go build -o "$bin/" golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind

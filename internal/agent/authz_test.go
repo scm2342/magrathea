@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -246,5 +249,42 @@ func TestSignConsent(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// TestS600RefusedCallLogged (S-600): a refused call on the agent socket gives a log line with the call, the user and the
+// action, at most one each 10 seconds for each user.
+func TestS600RefusedCallLogged(t *testing.T) {
+	a := testAuthz(t, nil)
+	var buf bytes.Buffer
+	a.log = slog.New(slog.NewTextHandler(&buf, nil))
+	now := time.Now()
+	a.authz.now = func() time.Time { return now }
+	h := a.authorizeCalls(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	refuse := func(uid uint32) {
+		t.Helper()
+		r := httptest.NewRequestWithContext(stranger(uid, 100, 77), http.MethodPost,
+			"/magrathea.local.v1.LocalAgentService/SetOverride", strings.NewReader("{}"))
+		w := httptest.NewRecorder()
+		if h.ServeHTTP(w, r); w.Code != http.StatusForbidden {
+			t.Fatalf("the call: %d", w.Code)
+		}
+	}
+	lines := func() int { return strings.Count(buf.String(), "\n") }
+	for range 20 {
+		refuse(77)
+	}
+	if out := buf.String(); lines() != 1 || !strings.Contains(out, "SetOverride") || !strings.Contains(out, "user=77") ||
+		!strings.Contains(out, "action=") {
+		t.Fatalf("the log after 20 refused calls: %q, want one line with the call, the user and the action", out)
+	}
+	refuse(78)
+	if lines() != 2 {
+		t.Errorf("another user: %d lines, want 2", lines())
+	}
+	now = now.Add(11 * time.Second)
+	refuse(77)
+	if lines() != 3 {
+		t.Errorf("after 11 seconds: %d lines, want 3", lines())
 	}
 }

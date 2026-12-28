@@ -15,7 +15,8 @@ the code of the other projects.
   patches applied (`applyPatches`). The `nebula` and `nebula-cert` binaries come from it.
 - `go.mod` has `replace github.com/slackhq/nebula => ./third_party/nebula`. The link `third_party/nebula` points to
   `nebula.src`:
-  - the devshell makes the link at each start;
+  - the devshell makes the link at each start (`nix/link-nebula.sh`): it replaces a copy that `android/build-core.sh`
+    made (the file `.magrathea-copy` in it), and warns about another folder with this name;
   - the Nix builds of `magrathea` and of the Android core make it in their build directory;
   - `android/build-core.sh` (the build without Nix) downloads the module, compares its hash with
     `third_party/nebula.sum` (the module hash of the release; `go mod tidy` removes the lines of a replaced module

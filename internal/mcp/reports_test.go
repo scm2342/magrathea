@@ -50,3 +50,23 @@ func TestReportsTools(t *testing.T) {
 		t.Errorf("list_own_report_reads: %s", out)
 	}
 }
+
+// TestS598CleanTexts (S-598): the free texts of users and groups come from an IdP or from other users: no control
+// characters and no controls of the text direction reach the AI tool.
+func TestS598CleanTexts(t *testing.T) {
+	bad := "x\x1b[31m\u202ey"
+	f := &fake{users: []*apiv1.User{{Id: "usr_1", Login: "bob", DisplayName: bad, IdpKey: bad}},
+		groups: []*apiv1.Group{{Id: "grp_1", Name: "eng", Description: bad, IdpValue: bad}}}
+	cs := connect2(t, f, Options{Show: map[string]bool{"names": true, "email": true}})
+	for tool, fields := range map[string][]string{"list_users": {"display_name", "idp_key"}, "list_groups": {"description", "idp_value"}} {
+		out, isErr := call(t, cs, tool, map[string]any{})
+		if isErr || strings.Contains(out, "\x1b") || strings.Contains(out, `\u001b`) || strings.Contains(out, "\u202e") {
+			t.Errorf("%s: %q", tool, out)
+		}
+		for _, name := range fields {
+			if !strings.Contains(out, `"`+name+`":"x`) {
+				t.Errorf("%s: no %s in %q", tool, name, out)
+			}
+		}
+	}
+}

@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/scm2342/magrathea/internal/polkit"
+	"github.com/scm2342/magrathea/internal/ratelimit"
 )
 
 // The polkit actions of the agent (contrib/polkit/org.magrathea.agent.policy).
@@ -116,6 +118,7 @@ type authz struct {
 	cache     map[string]time.Time // pid:start:action -> the end of a "yes" without a password
 	busy      map[string]int       // the checks in progress of each user
 	now       func() time.Time
+	refused   *ratelimit.Bucket // the log lines of refused calls, for each user (S-600)
 	// joinedRule: the agent gives the user who joined the actions of joinedUserActions itself (Windows: no polkit and
 	// no groups; plan 52 §4).
 	joinedRule bool
@@ -147,12 +150,24 @@ func (a *Agent) authorizeCalls(h http.Handler) http.Handler {
 			return
 		}
 		if err := a.authorize(r.Context(), action, r.Header.Get(InteractiveHeader) == "1"); err != nil {
+			a.logRefused(r.Context(), r.URL.Path, action, err)
 			// A Connect error: the frontend shows the reason (not only "403 Forbidden").
 			_ = callErrors.Write(w, r, connect.NewError(connect.CodePermissionDenied, err))
 			return
 		}
 		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), grantedKey{}, action)))
 	})
+}
+
+// logRefused logs a refused call of the socket (S-600), at most one line each 10 seconds for each user: a local user must
+// not fill the journal.
+func (a *Agent) logRefused(ctx context.Context, path, action string, err error) {
+	c, _ := ctx.Value(callerKey{}).(caller)
+	if a.authz.refused.Allow(c.id, a.authz.now()) > 0 {
+		return
+	}
+	a.log.Info("a call on the agent socket was refused", "call", path[strings.LastIndex(path, "/")+1:], "user", c.id,
+		"pid", c.pid, "action", action, "error", err)
 }
 
 // granted reports whether the check of the call granted the action (the handlers that check again).

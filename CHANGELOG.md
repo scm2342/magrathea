@@ -25,6 +25,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - S-596, S-601, S-602: metrics and alerts for the certificate of a server node (`magrathea_node_cert_expiry_seconds`),
   the newest and the failed checkpoints, and the refused snapshots; an old node that refuses the snapshot of a newer
   release says "upgrade this node". A runbook for a signer that does not run, with the time until the certificates end.
+- Security hardening: `/readyz` on the API port gives no reason (S-597); MCP cleans the names of users and the
+  descriptions of groups (S-598); only the user of the server process can read the databases of a server node (S-599);
+  the agent logs a refused call on its socket (S-600); the devshell replaces an old copy of Nebula (S-604).
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
 
 ## 0.56.0

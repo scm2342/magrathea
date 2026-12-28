@@ -172,10 +172,12 @@ ADR-0049 gets a note.
 ## 9. Part G: small hardening
 
 - S-597: a fixed text on `/readyz` of the API port; the cause in the log (at most each minute).
-- S-598: `textsafe.Clean` in `internal/mcp` (users, groups) and `internal/tui`; the test of the MCP texts.
-- S-599: first check which files of the state folder the Nebula of the node reads; then `InaccessiblePaths=` in
-  `contrib/systemd/magrathea-server-nebula.service` and `nix/module.nix`, and a test of the unit text like
-  `TestKeyUnitsSandbox`.
+- S-598: `textsafe.Clean` in `internal/mcp` (users, groups, documents, attachments); the test of the MCP texts. The
+  TUI cleans each cell and each field already (`field`, `views.go`): this part of the finding was wrong.
+- S-599: the databases (`state.db`, `local.db`, and their `-wal` and `-shm` files) get the mode 0600 at each open
+  (`internal/store`). This replaces `InaccessiblePaths=` of the first plan: SQLite makes the `-wal` file again, and a
+  new file is outside of the mask of a unit; the mode also protects OpenBSD and FreeBSD. The other state (`raft/`) has
+  the mode 0700 already. The Nebula of the node reads only `nebula/` and the file of its key.
 - S-600: a log line for a refused call on the agent socket, at most one each 10 s for each user.
 - S-604: `android/build-core.sh` puts a mark into its copy; the devshell replaces a folder with the mark and warns
   about a folder without it.
