@@ -2492,3 +2492,5 @@ library first.
      review, then the implementation in a release after 0.58 (not in 0.58). Alternative: start the implementation in
      0.58.
      **Decision (2026-12-28, the owner):** the recommendation (the spike first; the implementation after 0.58).
+     **Changed (2026-12-28, the owner, after the spike `plans/spikes/dark-service.md`):** all of plan 73 (steps b to g)
+     goes into 0.58.
