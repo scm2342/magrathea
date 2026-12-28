@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/keystore"
 )
 
@@ -86,5 +87,22 @@ func TestKeys(t *testing.T) {
 	}
 	if files, _ := filepath.Glob(filepath.Join(dir, id+"*")); len(files) != 0 {
 		t.Errorf("files of the identity after the prune: %v", files)
+	}
+}
+
+// TestFilesMakesNoKey (S-464): the files of a generation make no key for a new identity; the step makes it. Before, each
+// new identity got two keys.
+func TestFilesMakesNoKey(t *testing.T) {
+	dir := t.TempDir()
+	ks, err := keystore.New(dir, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "dsi_01MA6VZFE0X4GD7MFFQVERK5EZ"
+	b := &apiv1.ConfigBundle{Services: []*apiv1.ServiceConfig{{IdentityId: id, Name: "app"}}}
+	Files(b, FileOptions{Keys: &Keys{Dir: dir, Store: ks}, Cert: func(string) []byte { return nil },
+		Warn: func(_ string, err error) { t.Error(err) }})
+	if files, _ := filepath.Glob(filepath.Join(dir, id+"*")); len(files) != 0 {
+		t.Errorf("the files made a key: %v", files)
 	}
 }

@@ -3146,9 +3146,10 @@ service proxy lost its tunnels two seconds after a new certificate). Two more po
   asks again), and keeps the clamp for a CA in the process. Done: tests `TestServiceCertSignerClockKeyRecord` and
   `TestBridgeCertSignerClockKeyRecord` (a CA with the clock of the signer; both failed before the fix); the VM test
   `device-services` (80d3c056). The blocklist rule does not change.
-- [ ] S-464 (low, P-OPS; backlog): each new service identity gets two keys on the agent: `devservice.Files` (from
+- [x] S-464 (low, P-OPS; backlog): each new service identity gets two keys on the agent: `devservice.Files` (from
   `writeGeneration`) makes a key through `Keys.Public`, and `devservice.Step` replaces it ("a new key of a service
   (the state has no key)"). Fix: one key for each identity. No security effect; the backlog.
+  Done (0.58): `devservice.Files` makes no key. Tests: `TestFilesMakesNoKey`.
 - [x] S-465 (low, P-OPS): `RequestService` used the rate bucket of the renewals of the device. The automatic
   renewals after a change (the certificate of the host, the keys and the certificates of its service identities) used
   the budget, and `magrathea services start` failed for minutes ("too many attempts"; found by the VM test

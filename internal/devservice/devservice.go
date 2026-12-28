@@ -387,8 +387,12 @@ func Files(b *apiv1.ConfigBundle, o FileOptions) map[string][]byte {
 			continue
 		}
 		crt := o.Cert(id)
+		// S-464: the step makes the key of a new identity (Step), not this function.
+		if len(crt) == 0 || len(s.GetNebulaPubkey()) == 0 {
+			continue
+		}
 		neb, err := o.Keys.Public(id)
-		if err != nil || len(crt) == 0 || !bytes.Equal(s.GetNebulaPubkey(), neb) || !certKeyIs(crt, neb) {
+		if err != nil || !bytes.Equal(s.GetNebulaPubkey(), neb) || !certKeyIs(crt, neb) {
 			continue
 		}
 		cfg, err := nebulacfg.Parse(s.GetNebulaConfig())
