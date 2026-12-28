@@ -1,6 +1,7 @@
 # 72. Release 0.58: the fallback of the exit node on Android
 
-Status: in work (2026-12-28). Question 623 is decided (option A).
+Status: parts A, B, C and R are done (2026-12-28); the security round and the full `check` are open. Question 623 is
+decided (option A).
 Related: plan 24 (exit nodes), plan 28 (the Android app, "Field findings"), `internal/gateway/tunnel.go` (the rule on
 Linux), ADR-0002, ADR-0014.
 
