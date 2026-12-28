@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-// The backend on a unix socket (plan 64 §4, ADR-0095): only such a backend gets the identity of the caller. The host
+// The backend on a unix socket (plan 64 §4, ADR-0095): it gets the identity of the caller (a backend signed:<address>
+// gets the signed header, signed.go). The host
 // gives it as unix:<path>; the file of the backends and the run file keep it with the uid of the owner of the socket
 // as unix:<uid>:<path> (UnixBackend). The supervisor of the proxies connects to it and checks the owner at each
 // connect.

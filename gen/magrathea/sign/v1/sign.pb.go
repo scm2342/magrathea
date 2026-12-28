@@ -2219,9 +2219,10 @@ func (x *K8SEnrollment) GetTimeMs() int64 {
 	return 0
 }
 
-// The key of the proxy of a Kubernetes Service for the identity of the caller (release 0.54, plan 66 §5, ADR-0097):
-// the signer of a node issues it with each certificate of the proxy (the enrollment and each renewal), only under the
-// guard of that certificate, and signs it with the node key (purpose "serviceid-key"). The proxy puts it, as a
+// The key of the proxy of a Kubernetes Service (release 0.54, plan 66 §5, ADR-0097) or of the service identity of a
+// device service (plan 71, ADR-0101) for the identity of the caller: the signer of a node issues it with each
+// certificate of the proxy or of the service identity (the enrollment and each renewal), only under the guard of
+// that certificate, and signs it with the node key (purpose "serviceid-key"). The proxy puts it, as a
 // serialized Signed, into the TLV 0xE1; a backend verifies it through the manifest chain from the network
 // fingerprint (pkg/serviceid/signed).
 type ServiceIdKey struct {
@@ -2229,7 +2230,7 @@ type ServiceIdKey struct {
 	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
 	NetworkId     string                 `protobuf:"bytes,2,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
 	NodeId        string                 `protobuf:"bytes,3,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`                      // the node of the signer: its node key (api_pubkey of the manifest) signs
-	Service       string                 `protobuf:"bytes,4,opt,name=service,proto3" json:"service,omitempty"`                                  // the device name of the proxy: <service>.<namespace>.<cluster>
+	Service       string                 `protobuf:"bytes,4,opt,name=service,proto3" json:"service,omitempty"`                                  // the device name: <service>.<namespace>.<cluster> or <service>.<device>
 	SigningPubkey []byte                 `protobuf:"bytes,5,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"` // Ed25519: signs the TLV 0xE1 (purpose "serviceid")
 	NebulaPubkey  []byte                 `protobuf:"bytes,6,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`    // X25519: the key of the certificate
 	NotBeforeMs   int64                  `protobuf:"varint,7,opt,name=not_before_ms,json=notBeforeMs,proto3" json:"not_before_ms,omitempty"`    // the certificate

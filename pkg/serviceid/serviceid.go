@@ -15,8 +15,9 @@
 // unknown is not anonymous: the proxy could not confirm its identity. Use Attributable before a decision by user or
 // group.
 //
-// The proxy of a published Kubernetes Service writes the value with the version 2 and a second TLV of the type 0xE1
-// with its signature (VersionSigned, SignedTLVType). ReadHeader refuses the version 2: a backend that reads it must
+// The proxy of a published Kubernetes Service, and the proxy of a device service with a backend signed:<address>,
+// write the value with the version 2 and a second TLV of the type 0xE1 with its signature (VersionSigned,
+// SignedTLVType). ReadHeader refuses the version 2: a backend that reads it must
 // verify the signature with the package pkg/serviceid/signed. ReadRaw and ParseValue are the parts of ReadHeader for
 // that package.
 //

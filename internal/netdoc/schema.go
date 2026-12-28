@@ -352,7 +352,7 @@ type Service struct {
 	Ports     []uint32 `yaml:"ports"`
 	Groups    []string `yaml:"groups,omitempty"`
 	ZoneNames []string `yaml:"zoneNames,omitempty"`
-	// Identity: the backends get the identity of the caller (only a backend on a unix socket of the host).
+	// Identity: the backends get the identity of the caller (a backend unix:<path> or signed:<address> of the host).
 	Identity bool `yaml:"identity,omitempty"`
 }
 

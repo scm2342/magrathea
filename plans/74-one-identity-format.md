@@ -38,7 +38,7 @@ transport and uses another.
 
 | Step | Change | Breaking | Question |
 |------|--------|----------|----------|
-| a | ID-5: correct the texts. | no | none |
+| a | ID-5: correct the texts. **Done** (2026-12-28). | no | none |
 | b | ID-1: `service` is the name of the service in the overlay without the zone, on each transport: `gitlab.web1`, `web.shop.prod`, the class name of plan 73. `SignedService` and the fields `signed_service` go; `magrathea services identity` shows the value also for a unix port. | the value on a unix socket and the policy of the C mode UNIX | 633 |
 | c | ID-2: one `v` for all transports (the schema). The proof of a signed header is the TLV 0xE1: the reader of a unix socket refuses a header with 0xE1, the signed reader requires it. The sidecar removes 0xE1 and keeps `v`. | the wire format | 634 |
 | d | ID-3: the readers fail closed in both languages. C: the uid of the peer is part of the policy (`magrathea_serviceid_policy_set_peer_uid`), and `accept` and `read` of the mode UNIX refuse without it; `check_peer` stays for event loops. Go: `Listen` and `FileListener` take the network and the service; a new listener for the signed header sets the start and the destinations as the sidecar. | the Go API, the behavior of the C mode UNIX | 635 |

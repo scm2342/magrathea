@@ -1,5 +1,6 @@
-// Package signed verifies the identity of the caller that the proxy of a published Kubernetes Service gives to its
-// backend on a TCP port (plan 66 §5), and writes it for the proxy.
+// Package signed verifies the identity of the caller that the proxy of a published Kubernetes Service (plan 66 §5) or
+// of a device service with a backend signed:<address> (plan 71) gives to its backend on a TCP port, and writes it for
+// the proxy.
 //
 // The proxy writes the header of the PROXY protocol version 2 of pkg/serviceid with the value of the version 2 in the
 // TLV 0xE0, and a second TLV 0xE1 with its signature:

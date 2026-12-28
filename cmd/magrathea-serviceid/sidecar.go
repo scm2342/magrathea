@@ -513,7 +513,7 @@ func runSidecar(args []string, stderr io.Writer) int {
 	backendUID := fs.Int("backend-uid", -1, "the `uid` of the backend: the sidecar writes only to a listener of this uid")
 	network := fs.String("network", "",
 		"the network `fingerprint` (64 hex digits; literal in the pod template, not from a ConfigMap)")
-	service := fs.String("service", "", "the field service: `<service>.<namespace>.<cluster>`")
+	service := fs.String("service", "", "the field service: `<service>.<namespace>.<cluster>` (Kubernetes) or <service>.<device> (a device service)")
 	chain := fs.String("chain", "", "the chain `file` (the key chain of the ConfigMap magrathea-identity, as a volume)")
 	health := fs.String("health", "", "the `address` of the health port: /healthz and /metrics (empty: none)")
 	maxPending := fs.Int("max-pending", defaultMaxPending,

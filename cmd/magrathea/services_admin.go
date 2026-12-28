@@ -58,8 +58,8 @@ func serviceOfferFlags(fs *flag.FlagSet) func(l admin.ServiceLookup) (*raftv1.Pu
 	zone := fs.String("zone", "", "the names directly in the zone that a service can get: names or patterns "+
 		"(web*), separated by commas (only a profile)")
 	own := fs.Bool("own", false, "the audience: the other devices of the same user (only a group)")
-	identity := fs.Bool("identity", false, "the backends of the services get the identity of the caller (only a "+
-		"backend on a unix socket); the host learns the logins and devices of each source that the policy admits to "+
+	identity := fs.Bool("identity", false, "the backends of the services get the identity of the caller (a "+
+		"backend unix:<path> or signed:<address>); the host learns the logins and devices of each source that the policy admits to "+
 		"the groups, also after a later change of the policy")
 	clear := fs.Bool("clear", false, "remove the offer")
 	return func(l admin.ServiceLookup) (*raftv1.PutServiceOffer, error) {
@@ -91,8 +91,8 @@ func serviceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 			ports = fs.String("port", "", "the TCP `ports`, separated by commas")
 			to = fs.String("to", "", "the destination-only `groups` of the service, separated by commas")
 			zone = fs.String("zone", "", "the `names` directly in the zone, separated by commas")
-			identity = fs.Bool("identity", false, "the backends get the identity of the caller (only a backend on a "+
-				"unix socket); the hosts learn the logins and devices of the callers; not given: a change keeps it")
+			identity = fs.Bool("identity", false, "the backends get the identity of the caller (a backend "+
+				"unix:<path> or signed:<address>); the hosts learn the logins and devices of the callers; not given: a change keeps it")
 		case "offer":
 			offer = serviceOfferFlags(fs)
 		}
