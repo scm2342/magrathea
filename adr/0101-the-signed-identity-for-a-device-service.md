@@ -46,3 +46,5 @@ The reason of that statement stays: no key of a service can sign for a user.
   between the two kinds (the signing key) becomes smaller.
 - IDEA-0057 (an SDK for applications): no change; the format and the verifier stay the same.
 - IDEA-0055 (X.509 client certificates for services): no change.
+- IDEA-0070 (the signed header bound to a TLS session): it needs a separate TLS key; the signing key keeps its one
+  purpose.

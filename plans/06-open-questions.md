@@ -2447,3 +2447,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      node does not answer" with the button "No exit node": secure as now, and the user decides. In release 0.58, not in
      0.57: it changes the way of the traffic and needs a test on a phone. **Decision (2026-12-28, the owner):**
      option A, in release 0.58; S-620 goes into 0.57.
+624. ~~The signed header and TLS on the path to the backend~~ (30, S-621; 66; a report of 2026-12-28): a relay on the
+     path can keep the signed header of a caller and send its own TLS session after it. **Recommendation:** the docs
+     (S-621) and a test of the known limit; no change of the header (the binding to a TLS session and mTLS go into
+     IDEA-0070); the macOS keychain with a self-signed code signature into IDEA-0071. **Decision (2026-12-28, the
+     owner):** as recommended, in release 0.58.

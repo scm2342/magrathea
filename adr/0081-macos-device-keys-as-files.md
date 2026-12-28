@@ -48,3 +48,5 @@ Question 407 (the owner, 2026-12-07):
 
 - IDEA-0048 (a macOS app bundle with a signature of Apple): with a Developer ID, the device keys can go back
   to the system keychain.
+- IDEA-0071 (a stable self-signed code signature): it could bring back the system keychain without a Developer ID;
+  that needs a new ADR.

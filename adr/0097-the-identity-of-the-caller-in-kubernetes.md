@@ -51,3 +51,5 @@ device (questions 569 to 576; plan 66).
 - IDEA-0055 (X.509 client certificates for services): no change; part 2 is not selected.
 - IDEA-0057 (an SDK for applications): makes variant E easier: the same TLV and the same verifier.
 - IDEA-0062 (one model for both kinds of services): makes it easier: the same callers, table, field and page.
+- IDEA-0070 (the signed header bound to a TLS session): it would add a binding to the header; no change of this
+  decision.
