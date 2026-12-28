@@ -22,7 +22,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   is there now**, when all server nodes have this release: the devices that are there stay, and a new device of a user
   with 20 or more devices is refused. `magrathea admin device limit <number>|off` changes the default, and `magrathea
   admin user device-limit <login> <number>|off|inherit` sets the value of one user (also in the web GUI, the TUI and
-  MCP; the default is in the network document, `maxDevicesPerUser`).
+  MCP; the default is in the network document, `maxDevicesPerUser`). A user with 40 revoked devices (or two times the
+  limit) whose certificates did not end gets no new device until then (S-609): their addresses are not free yet.
 - The identity of the caller for a backend on a TCP port of a service of a device: `magrathea services backend
   <service> <port>=signed:127.0.0.1:<port>` gives the backend the signed header that Kubernetes Services have. It is
   for a backend that can not use a unix socket, for example in a container; the backend must verify the signature.

@@ -38,18 +38,34 @@ func ReadUserDevices(ctx context.Context, q querier, userID string) (UserDevices
 	return d, err
 }
 
-// checkDeviceLimit refuses a new device of a user who has the permitted number of devices.
-func checkDeviceLimit(ctx context.Context, a *apply, userID string) error {
+// maxHeldDevices is the number of revoked devices of a user whose certificates did not end (S-609): their addresses are
+// held until then, so without it a user can fill the pool with "enroll, forget" in a loop. With a limit above half of
+// it, two times the limit.
+const maxHeldDevices = 40
+
+// checkDeviceLimit refuses a new device of a user who has the permitted number of devices, or too many revoked devices
+// that still hold their address at now.
+func checkDeviceLimit(ctx context.Context, a *apply, userID string, now int64) error {
 	if open, err := gateOpen(ctx, a, featureDeviceLimit); err != nil || !open {
 		return err
 	}
 	d, err := ReadUserDevices(ctx, a.tx, userID)
-	if err != nil {
+	if err != nil || d.Limit == 0 {
 		return err
 	}
-	if d.Limit > 0 && d.Count >= d.Limit {
+	if d.Count >= d.Limit {
 		return reject("the user %s has %d devices, and the limit is %d: use \"Forget network\" on a device that "+
 			"you do not need, or ask an admin to revoke one or to set a higher limit", d.Login, d.Count, d.Limit)
+	}
+	var held int64
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM devices d WHERE d.owner_user_id = ? AND d.state = 'revoked'
+		AND EXISTS (SELECT 1 FROM issued_certs c WHERE c.device_id = d.id AND c.not_after_ms > ?)`, userID, now).
+		Scan(&held); err != nil {
+		return err
+	}
+	if most := max(maxHeldDevices, 2*d.Limit); held >= most {
+		return reject("the user %s has %d revoked devices whose addresses are not free yet, and the limit is %d: wait "+
+			"until their certificates end, or ask an admin to set a higher limit", d.Login, held, most)
 	}
 	return nil
 }

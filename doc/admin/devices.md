@@ -566,6 +566,10 @@ magrathea admin user device-limit bob inherit     # the network default again
 - The devices of a profile without an owner user (servers) have no limit here: the uses of the join token limit them.
 - The devices that are there stay, also when a new limit is lower. The review of the change names the users above it.
 - A refused device does not use the join token. A revoked device frees a place at once.
+- The address of a revoked device stays held until its last certificate ends (at most 90 days: the bootstrap
+  certificate). Thus a user can have at most 40 revoked devices with a certificate that did not end (two times the
+  limit of the user, when that is more); a new device above this is refused. For more, set a higher limit for the user,
+  or `off`.
 - `magrathea admin user list`, the page Users of the web GUI, the TUI and MCP show the devices and the limit of each
   user. From 80 % of the limit, the user sees a notice (`magrathea whoami`, the page Account, This device in the TUI).
 - A server node without quorum can still enroll a device from its queue. When the quorum is back, the server nodes

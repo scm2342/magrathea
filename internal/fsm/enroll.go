@@ -160,7 +160,7 @@ func enrollRows(ctx context.Context, a *apply, net *network, p *raftv1.EnrollDev
 		return reject("a key of the device is in use")
 	}
 	if userID.Valid {
-		if err := checkDeviceLimit(ctx, a, userID.String); err != nil {
+		if err := checkDeviceLimit(ctx, a, userID.String, now); err != nil {
 			return err
 		}
 	}

@@ -92,7 +92,7 @@ func (c *changeSet) addUnmanagedDevice(ctx context.Context, o *raftv1.AddUnmanag
 		if err := c.mustBeUser(ctx, o.GetOwnerUserId(), true); err != nil { // S-93, F34
 			return err
 		}
-		if err := checkDeviceLimit(ctx, c.apply, o.GetOwnerUserId()); err != nil {
+		if err := checkDeviceLimit(ctx, c.apply, o.GetOwnerUserId(), c.now); err != nil {
 			return err
 		}
 		user = o.GetOwnerUserId()

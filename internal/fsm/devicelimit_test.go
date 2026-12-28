@@ -233,3 +233,47 @@ func TestDeviceLimitDocument(t *testing.T) {
 	data, _ = old.docProposal(old.owner, list, doc, true, 3, nil)
 	wantReject(t, old.apply(data), "maxDevicesPerUser needs release 0.57")
 }
+
+// TestDeviceLimitHeldAddresses (S-609): a revoked device frees its place in the limit, but its address stays held until
+// its certificate ends. A user can not hold the pool with "enroll, forget" in a loop.
+func TestDeviceLimitHeldAddresses(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	bob := n.addUser("bob")
+	n.userToken("many", bob.user, "approval")
+	end := n.now + 90*deviceLimitDay
+	i := 0
+	tok := "many"
+	cycle := func() Result {
+		i++
+		var id string
+		res := n.apply(n.enroll(tok, fmt.Sprintf("loop-%d", i), func(p *raftv1.EnrollDevice) { id = p.DeviceId }))
+		if res.Rejected() {
+			return res
+		}
+		mustApply(t, n.apply(n.issued(n.f.node, &raftv1.IssuedCert{Fingerprint: randKey(t), DeviceId: id, NodeId: n.nodeID(),
+			Kind: "bootstrap", Groups: []string{"mg:bootstrap"}, NotBeforeMs: n.now, NotAfterMs: end, KeyEpoch: 1})))
+		mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}), v2{stepUp: true})))
+		return res
+	}
+	for range maxHeldDevices {
+		mustApply(t, cycle())
+	}
+	wantReject(t, cycle(), "bob has 40 revoked devices whose addresses are not free yet")
+
+	n.limitTo(bob.user, 21) // two times the limit
+	for range 2 {
+		mustApply(t, cycle())
+	}
+	wantReject(t, cycle(), "the limit is 42")
+	n.limitTo(bob.user, 0) // no limit
+	mustApply(t, cycle())
+	n.limitTo(bob.user, 5)
+	wantReject(t, cycle(), "the limit is 40")
+
+	n.now = end + 1 // the certificates ended
+	tok = "later"
+	n.userToken(tok, bob.user, "approval")
+	end += 90 * deviceLimitDay
+	mustApply(t, cycle())
+}

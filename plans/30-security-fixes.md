@@ -4184,11 +4184,14 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   one source. The docs and plan 39 say that 16 sources can still use all connections of the internet. Tests:
   `TestReserveWithoutHandshake`, `TestReserveNoSlot`, `TestReserveVictim`, `TestOverlayConnLimit`,
   `TestBudgetManySources`, `TestInOverlay`.
-- [ ] S-609 (high, P-A, A4; A-02; the rest of S-606): the device limit does not count a revoked device, but the address
+- [x] S-609 (high, P-A, A4; A-02; the rest of S-606): the device limit does not count a revoked device, but the address
   of a revoked device stays held until the end of its last certificate (90 days for the bootstrap certificate). A user
   who enrolls and uses "Forget network" in a loop fills the pool. Fix: the state machine also refuses a new device when
   the user has too many revoked devices with a certificate that did not end (40, or two times the limit when that is
   more). Tests: the loop is refused; the end of the certificates frees the places; the gate.
+  Done: the state machine counts the revoked devices of the user that have a certificate that did not end
+  (`checkDeviceLimit`): at most 40, or two times the limit; no limit when the admin sets 0. The same gate
+  `check/device-limit` (no release has it yet). Test: `TestDeviceLimitHeldAddresses`.
 - [ ] S-610 (medium, P-PRIV, A4; A-03; only 0.57): the condition of the identity of the callers reads the stored flag
   `own` of a service, not the rule of the audience own (`qServiceIdentityPermitted`). When the offer loses `own`, the
   host gets the table of all callers without the option `identity`. Fix: one condition with the rule; no table without

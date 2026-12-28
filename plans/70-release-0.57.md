@@ -198,6 +198,9 @@ ADR-0049 gets a note.
 - The state machine checks the limit at each new device of a user (a token, OIDC, an access request, an unmanaged
   device): the server nodes enforce it, not the client. It counts all devices of the user that are not revoked, also
   the pending ones. A device that replaces a revoked one counts as each other device.
+- S-609: the address of a revoked device stays held until its last certificate ends. The state machine also refuses a
+  new device when the user has 40 revoked devices (or two times the limit, when that is more) with a certificate that
+  did not end; else a loop of "enroll, forget" fills the pool. No limit (0) is also no limit here.
 - The devices of a profile have no limit here: the uses of the token limit them.
 - The refusal says the limit and what the user can do: "Forget network" on an old device, or ask an admin. (A user can
   not revoke another own device: `SetDeviceState` needs the role admin.)

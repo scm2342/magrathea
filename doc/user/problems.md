@@ -84,6 +84,9 @@ user, and you have this number. Pending devices count too. Do one of these steps
 
 `magrathea whoami`, the page Account of the web GUI and the TUI show a notice before you are at the limit.
 
+The message "the user … has 40 revoked devices whose addresses are not free yet" comes after many joins and "Forget
+network" in the last 90 days. Ask an admin to set a higher limit for you, or wait.
+
 ## The network access
 
 These messages come after a login or a join on a device whose network has a confirmation limit
