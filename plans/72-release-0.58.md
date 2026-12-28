@@ -12,6 +12,7 @@ Linux), ADR-0002, ADR-0014.
 | A | The Android app sends the traffic and the names directly while the exit node has no tunnel (no kill switch) | question 623 |
 | B | The status of all frontends says that the traffic goes directly, on Linux too | found with part A |
 | C | The backlog of plan 30: S-464, S-513 to S-519 (all low) | plan 30 |
+| D | The docs of S-621 (TLS with a server certificate does not protect the identity), its test; IDEA-0070, IDEA-0071 | a report of 2026-12-28, question 624 |
 | R | The rotation after v0.57.0 (`release/README.md` step 4) | done |
 
 ## 2. Part A: the fallback on Android

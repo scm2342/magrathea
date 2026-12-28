@@ -584,7 +584,10 @@ watch its port. In a container, the address of the other proxy is the address th
 - The identity is as strong as the host. Root on the host can write each identity to the backends of the host. On a
   device of a user, the user (root) can write a false identity only to the own backends.
 - The signature of the signed header proves the header, not the data after it. A process on the path between the
-  proxy and the backend can change the data after the header.
+  proxy and the backend can change the data after the header. TLS from the client to the backend with only a server
+  certificate does not stop this for the identity: the process can send the header of a caller and then its own TLS
+  session. Only a client authentication (a client certificate, a login of the application) binds the data to the
+  caller. In Kubernetes, refer to [The pod network](kubernetes.md#the-pod-network).
 - Nobody checks the owner of a TCP port on a host. When the backend does not run, another local process can take the
   port and get the connections and the identities of the callers. It can not write a valid header.
 - There is no revocation of a statement before its end (the end of the certificate of the proxy). A person who was

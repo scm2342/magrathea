@@ -4264,3 +4264,24 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   Done: `startNebula` closes a TUN that Nebula did not take; the app stops the VPN and shows the error on the tab Home.
   When Android refuses the new TUN, the old one continues, with a message. Test: `TestStartClosesTheTUN` (failed
   first). The part of the app has no test: the emulator test does not have a generation that Nebula refuses.
+
+## A report of 2026-12-28 (the inbox of the owner; question 624)
+
+A handoff document from the inbox of the owner ("identity header and TLS", based on `36ff557`). The agent checked it
+against the code, plan 66 and the docs. The attack (a relay on the path keeps the signed header of a caller and sends
+its own bytes after it) is the limit of plan 66 and S-524: the signature covers the header, not the data, and the
+controls are the pod network (a source check, no `NET_RAW`) and the NetworkPolicy. With these controls the remaining
+attacker is root on a node; root on the node of the proxy has its signing key, root on the node of the backend has the
+backend. New, and correct: the docs advise TLS from the client to the backend for the data, and a reader can take it as
+a protection of the identity. The options A (the header bound to a TLS session) and B (mTLS with keys in the statement)
+of the document are not selected (question 624): IDEA-0070. The part of the document about macOS keys is IDEA-0071;
+its part about iOS (the steps of Mobile Nebula) needs an iPhone of the owner.
+
+- [x] S-621 (low, P-DOC; reproduced at the unit level, as a test of the known limit): `doc/admin/kubernetes.md` ("The
+  pod network") advises TLS from the client to the backend, and does not say that TLS with only a server certificate
+  does not protect the identity: a relay sends the signed header of a caller and then its own TLS session; the backend
+  gives the requests of that session to the caller. `doc/admin/service-identity.md` ("Limits") has the same gap. Fix:
+  both texts say it, and name the protection (the controls of the pod network; a client certificate or a login of the
+  application). Test: `TestHeaderDoesNotBindTheData` (`pkg/serviceid/signed`): the verifier accepts the relayed header,
+  and the bytes after it are the bytes of the relay.
+  Done: the two texts (release 0.58, plan 72 part D).

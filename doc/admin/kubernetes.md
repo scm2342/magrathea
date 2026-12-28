@@ -686,6 +686,11 @@ change, and then change the data after it. Before you turn on the identity for a
   not send headers, and they can not take the places of the connections that wait for their header.
 - When the data after the header needs protection on the pod network, use TLS from the client to the backend. The
   proxy forwards TCP, and the backend does the TLS.
+- **TLS with only a server certificate does not protect the identity.** A pod or a node on the path can send the
+  signed header of a caller, and then start its own TLS session in place of the TLS of the client. The backend then
+  gives the requests of that session to the caller. Only the controls above stop this, or a client authentication
+  in the TLS or in the application (a client certificate, a login). For a backend where a false caller does much
+  damage, use such a client authentication too.
 
 ### The sidecar
 

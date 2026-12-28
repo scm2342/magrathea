@@ -16,6 +16,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   users of a device under the reporting grant see who can read the values; a grant that became narrower does not stop the
   reports.
 - A server node that does not answer delays the statements of the debug sessions of an admin less.
+- Docs (S-621): TLS with only a server certificate does not protect the identity of the caller on the path between the
+  proxy and the backend; a client authentication does.
 
 ## 0.57.0
 

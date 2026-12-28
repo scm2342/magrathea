@@ -536,3 +536,22 @@ func TestDestination(t *testing.T) {
 		t.Errorf("a destination that is not valid: %v", err)
 	}
 }
+
+// TestHeaderDoesNotBindTheData records a limit (doc/admin/kubernetes.md, "The pod network"): the signature covers the
+// header, not the bytes after it. A relay on the path that keeps the signed header of a caller and sends its own bytes
+// after it (for example its own TLS session, in place of the TLS of the client) gets the identity of the caller. Only
+// the pod network (a source check, no NET_RAW) or a client authentication in the application stops it.
+func TestHeaderDoesNotBindTheData(t *testing.T) {
+	// The proxy sent the header and then the TLS of the client; the relay keeps the header and sends its own bytes.
+	header := signedtest.Valid(time.Now())
+	relayed := bytes.NewReader(append(append([]byte{}, header...), "the TLS of the relay"...))
+	id, err := verifier(t, signedtest.Policy()).ReadHeader(relayed, signedtest.Src)
+	if err != nil || id.Login != "anna" {
+		t.Fatalf("the relayed header: %+v, %v", id, err)
+	}
+	rest := make([]byte, relayed.Len())
+	_, _ = relayed.Read(rest)
+	if string(rest) != "the TLS of the relay" {
+		t.Fatalf("the bytes after the header: %q", rest)
+	}
+}
