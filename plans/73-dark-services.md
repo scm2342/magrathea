@@ -1,7 +1,7 @@
 # 73. Dark services: Nebula and an agent core in the process of an application (a C library)
 
-Status: draft (2026-12-28); questions 625 to 630 are open. No implementation before the decisions and the design
-review.
+Status: draft (2026-12-28); questions 625 to 630 are decided (the owner, 2026-12-28). Next: the spike (§9 step a).
+No implementation before the ADR and the design review.
 Related: IDEA-0057 (variant E, the embedded SDK; this plan promotes its part for a listener), ADR-0085 (a Kubernetes
 Service as a device: the model of this plan), ADR-0093 (services of a device), ADR-0095 and ADR-0097 (the identity of
 the caller), ADR-0098 (cgo only for a C ABI library), ADR-0040 (the patches of Nebula), ADR-0007 (the lifetimes),
@@ -26,7 +26,7 @@ The owner wants it for both cases: own deployments and programs for other people
 the C library (the owner, 2026-12-28); a Go package can come later (§10).
 
 Not in the scope: `Dial` (the library as a client); UDP; more than one Nebula in one process; Windows and macOS (Linux
-first, as `libmagrathea-serviceid`); load balancing over several instances with one name.
+first, as `libmagrathea-serviceid`); a load balancer with health checks (the shared name of §2 gives all instances).
 
 ## 2. The model: a workload class (question 625)
 
@@ -35,9 +35,21 @@ The model of ADR-0085, without a cluster:
 - A **workload class** is a new principal in the state. An `owner` or `admin` makes it (critical): its name, its
   groups, the maximum number of instances, the way of the enrollment (§3), the lifetime of the tokens, and the option
   `identity` (the library gives the identity of the caller to the application).
-- Each **instance** of an application is a device of the class (question 628): its name is `<instance>.<class>`
-  (the zone name `<instance>.<class>.<zone>`), its own address, keys and certificate. The voters sign the class; the
-  signer issues only with the entitlement of the class (ADR-0052).
+- Each **instance** of an application is a device of the class, with its own address, keys and certificate. The
+  voters sign the class; the signer issues only with the entitlement of the class (ADR-0052).
+- **The names** (question 628, the owner: one shared name from the start): the name of the class `<class>.<zone>`
+  gives the addresses of all instances of the class; the name `<instance>.<class>.<zone>` gives one instance (for a
+  diagnosis). The data model of ADR-0085 §5 has a list of devices for each publication; the class uses the same
+  model. Technical defaults (decided by the agent; the design review examines them):
+  - The shared name has the instances that are active (enrolled, not suspended or revoked), at most the maximum number
+    of instances of the class. The policy filters the names as the names of devices: a caller gets the name only when
+    it can reach a group of the class.
+  - No filter by the presence in the first step: the configuration of each caller would change at each connect or
+    disconnect of an instance. A caller that gets no answer tries the next address (the normal behavior of TCP
+    clients with several addresses). New: the stub resolvers of the agent and of the Android app rotate the order of
+    the addresses of a name with more than one instance.
+  - The TTL of the shared name is the TTL of the zone. An instance that stops for a long time (a scale-down) is removed
+    by the idle limit of devices (plan 35) or by the application (`magrathea_embed_leave`).
 - The groups of a class are **destination-only**: no policy rule has them as a source, and no user or other device has
   them. The certificate of an instance has `mg:service`, not `mg:member`: it is not a member of `any` as a source. The
   invariants of ADR-0085 apply.
@@ -48,11 +60,13 @@ The model of ADR-0085, without a cluster:
 The application gets two values from its operator: the **join descriptor** (the network fingerprint and the
 endpoints of the server nodes, as `.mgjoin`) and a **credential** for the first enrollment:
 
-1. **A token of the class.** An admin makes it (`magrathea admin workload token …`): a number of uses, an end, and
+1. **A token of the class**, the way for each host outside Kubernetes (a VM, a container, a PaaS, a host of another
+   person). An admin makes it (`magrathea admin workload token …`): a number of uses, an end, and
    optionally a fixed instance name. The state keeps only its hash, as the enrollment tokens of devices. The token is
    used only at the first enrollment: after it, the instance renews with its own key.
-2. **A Kubernetes ServiceAccount token** of a cluster that the network already pins (ADR-0085 §3): a pod without a
-   sidecar. The class names the cluster, the namespace and the ServiceAccount.
+2. **A Kubernetes ServiceAccount token**, an addition for a pod without a sidecar and without a stored secret: a token
+   of a cluster that the network already pins (ADR-0085 §3). The class names the cluster, the namespace and the
+   ServiceAccount.
 3. Later, not in the first step: the OIDC tokens of a workload of a cloud (GitHub Actions, GCP, AWS, Azure) and
    SPIFFE, against keys that the admin pins (Magrathea does not fetch keys from a URL; ADR-0085).
 
@@ -127,6 +141,7 @@ for (;;) {
 - **A connection is a file descriptor**: one end of a `socketpair` (AF_UNIX, not bound to a name: no other process can
   open it). The application uses `read`, `write`, `poll` and its TLS library as with a TCP socket. The library copies
   between the socket pair and the Nebula connection. Cost: one copy of the data in the process.
+- `magrathea_embed_leave`: the instance removes its own device (a scale-down), as `LeaveNetwork` of a device.
 - The status (`magrathea_embed_status`: enrolled, the certificate, the end, the protection of the keys, the last error)
   and a log callback.
 - The rules of ADR-0098: the Go runtime in the process, no `fork()` without `exec` after the start, no unload.
@@ -161,4 +176,4 @@ The order and the release: question 630.
   no patch (§5); it needs a public API.
 - `Dial` (the library as a client): it needs outbound rules, and then patch 0001 matters again.
 - The cloud OIDC tokens and SPIFFE (§3 item 3).
-- Several instances with one name.
+- A filter of the shared name by the presence, or health checks.
