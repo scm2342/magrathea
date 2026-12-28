@@ -371,7 +371,7 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 		return a.acceptDeviceGrant(ctx, doc, m.GetHash(), userID)
 	}
 	if doc.GetType() == consent.TypeReporting { // plan 65 §3.4
-		return a.acceptReporting(ctx, doc, m.GetHash(), userID, false)
+		return a.acceptReporting(ctx, doc, m.GetHash(), userID, false, false)
 	}
 	if !bytes.Equal(doc.GetHash(), m.GetHash()) {
 		return errors.New("the debug grant has a new version: read it again (magrathea debug grant show)")

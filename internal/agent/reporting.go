@@ -229,8 +229,9 @@ func checkReportingDocument(networkID string, d *apiv1.Document) error {
 }
 
 // acceptReporting accepts the version of the reporting grant with the hash (the version that the user read, or a
-// narrower version that the agent accepts itself: narrowed).
-func (a *Agent) acceptReporting(ctx context.Context, doc *apiv1.Document, hash []byte, userID string, narrowed bool) error {
+// narrower version that the agent accepts itself: narrowed). recorded: the state has the acceptance already.
+func (a *Agent) acceptReporting(ctx context.Context, doc *apiv1.Document, hash []byte, userID string, narrowed,
+	recorded bool) error {
 	a.mu.RLock()
 	networkID := a.chain.Current().GetNetworkId()
 	a.mu.RUnlock()
@@ -244,8 +245,10 @@ func (a *Agent) acceptReporting(ctx context.Context, doc *apiv1.Document, hash [
 	if err != nil {
 		return err
 	}
-	if _, err := a.recordGrant(ctx, doc.GetId(), doc.GetHash(), userID, "accept", 0); err != nil {
-		return err
+	if !recorded {
+		if _, err := a.recordGrant(ctx, doc.GetId(), doc.GetHash(), userID, "accept", 0); err != nil {
+			return err
+		}
 	}
 	now := a.opt.Now().UnixMilli()
 	cp := &ReportingCopy{DocumentID: doc.GetId(), Version: doc.GetVersion(), Hash: doc.GetHash(), Title: doc.GetTitle(),
@@ -343,12 +346,14 @@ func (a *Agent) syncReporting(ctx context.Context, list []*apiv1.DeviceGrant, us
 		if err := a.saveState(); err != nil {
 			a.log.Warn("reporting: save the end of the grant", "error", err)
 		}
-	case !bytes.Equal(cur.GetDocument().GetHash(), cp.Hash) && cur.GetAcceptedMs() == 0 &&
+	// S-517: also a narrower version that the state has as accepted (the agent did not save its copy).
+	case !bytes.Equal(cur.GetDocument().GetHash(), cp.Hash) &&
 		consent.ReportingNarrower(cp.limits(), cur.GetDocument().GetReporting()):
 		if userID == "" {
 			userID = cp.UserID
 		}
-		if err := a.acceptReporting(ctx, cur.GetDocument(), cur.GetDocument().GetHash(), userID, true); err != nil {
+		if err := a.acceptReporting(ctx, cur.GetDocument(), cur.GetDocument().GetHash(), userID, true,
+			cur.GetAcceptedMs() != 0); err != nil {
 			a.log.Warn("reporting: accept the narrower version", "document", cp.DocumentID, "error", err)
 		}
 	}

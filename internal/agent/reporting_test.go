@@ -239,7 +239,7 @@ func TestAcceptReportingKeepsSeq(t *testing.T) {
 	setCopy(a, &ReportingCopy{DocumentID: d.GetId(), Hash: d.GetHash(), AcceptedMs: 5, UserID: "usr_1", Seq: 7})
 	wider := reportingDocOf(t, net, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassHealth}},
 		Mcp: true})
-	if err := a.acceptReporting(ctx, wider, wider.GetHash(), "usr_1", false); err != nil {
+	if err := a.acceptReporting(ctx, wider, wider.GetHash(), "usr_1", false, false); err != nil {
 		t.Fatal(err)
 	}
 	a.mu.RLock()
@@ -247,5 +247,33 @@ func TestAcceptReportingKeepsSeq(t *testing.T) {
 	a.mu.RUnlock()
 	if cp == nil || cp.Hash == nil || string(cp.Hash) != string(wider.GetHash()) || cp.Seq != 7 {
 		t.Fatalf("the new copy: %+v, want the new version with the sequence number 7", cp)
+	}
+}
+
+// TestReportingNarrowerAccepted (S-517, SR-2026-12-23): the state has the acceptance of a narrower version, and the
+// agent has the copy of the old one (it stopped between the two): the agent takes the narrower version, without a new
+// record. Before, the copy stayed at the old version, and the server nodes refused all its reports.
+func TestReportingNarrowerAccepted(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a := newAgent(dir, nil)
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	a.grantSend = func(context.Context, *signv1.Signed) error { t.Error("a second record of the acceptance"); return nil }
+	net := a.chain.Current().GetNetworkId()
+	old := reportingDocOf(t, net, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassHealth}},
+		Mcp: true})
+	raw, _ := proto.Marshal(old.GetReporting())
+	setCopy(a, &ReportingCopy{DocumentID: old.GetId(), Hash: old.GetHash(), Content: raw, AcceptedMs: 5, UserID: "usr_1",
+		Seq: 7})
+	narrow := reportingDocOf(t, net, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassHealth}}})
+	a.syncReporting(ctx, []*apiv1.DeviceGrant{{Document: narrow, AcceptedMs: 9}}, "usr_1")
+	if cp := a.reportingCopyState(); string(cp.Hash) != string(narrow.GetHash()) || cp.Seq != 7 || cp.NarrowedMs == 0 {
+		t.Fatalf("the copy: %+v, want the narrower version", cp)
 	}
 }
