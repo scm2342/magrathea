@@ -142,20 +142,21 @@ const qServiceGroupNames = `SELECT g.name FROM service_groups sg JOIN groups g O
 
 // serviceEntitlement is the entitlement of a service identity (plan 61 §5, kind device-service): the Nebula key that
 // the host signed, the device name of the identity in the zone, the groups of the service and mg:device-service, the
-// address, and the operational lifetime of the host. nil: the identity is removed or has no key, the service is not
+// address, the operational lifetime of the host, and the signing key of the identity of the caller with its field service
+// (plan 71 §3). nil: the identity is removed or has no key, the service is not
 // active, the gate is off, or the host does not follow the rule.
 func serviceEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Entitlement, error) {
 	var netID, cidr4, cidr6, zone, name, service, device string
 	var profile sql.NullString
 	var host uint32
-	var key []byte
+	var key, signing []byte
 	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6, n.dns_zone, i.name, i.service_id, i.host_number,
-			i.nebula_pubkey, d.owner_profile_id, i.device_id
+			i.nebula_pubkey, d.owner_profile_id, i.device_id, i.signing_pubkey
 		FROM service_identities i JOIN networks n ON n.id = i.network_id JOIN services s ON s.id = i.service_id
 		JOIN devices d ON d.id = i.device_id
 		WHERE i.id = ? AND i.removed_ms IS NULL AND i.nebula_pubkey IS NOT NULL AND s.state = 'active'
 			AND n.device_services <> 'off' AND `+serviceOfferRule+` AND `+serviceHostRule, id).Scan(&netID, &cidr4, &cidr6,
-		&zone, &name, &service, &host, &key, &profile, &device)
+		&zone, &name, &service, &host, &key, &profile, &device, &signing)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {
@@ -177,8 +178,13 @@ func serviceEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Enti
 	if err != nil {
 		return nil, err
 	}
-	return &raftv1.Entitlement{Version: 1, NetworkId: netID, SubjectId: id, Kind: KindDeviceService,
+	e := &raftv1.Entitlement{Version: 1, NetworkId: netID, SubjectId: id, Kind: KindDeviceService,
 		NebulaPubkey: key, Operational: true, Name: name + "." + zone, Groups: groups,
 		Networks:      []string{netip.PrefixFrom(a4, c4.Bits()).String(), netip.PrefixFrom(a6, c6.Bits()).String()},
-		MaxLifetimeMs: op.Milliseconds()}, nil
+		MaxLifetimeMs: op.Milliseconds()}
+	if len(signing) != 0 {
+		// The name has the host: two hosts can have a service with the same label (plan 71 §4).
+		e.SigningPubkey, e.K8SService, e.K8SPublicationId = signing, name, id
+	}
+	return e, nil
 }

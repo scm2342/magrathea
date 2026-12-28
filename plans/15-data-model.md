@@ -64,6 +64,9 @@ gives the settings and its groups (question 195).
 The number of devices of a user (70 §10a): `device_limit` on the network (default 20; 0: no limit) and on a user (NULL:
 inherit).
 
+The signing key of a service identity (71 §3): `signing_pubkey` of `service_identities` (Ed25519; NULL: none). It signs
+only the purpose `serviceid`, and it ends with the Nebula key of the identity.
+
 The limits of devices (35, 68): `idle_ms` and `confirm_ms` on the network (one pair for user devices, one for
 service devices), the users, the profiles, the devices and (plan 68, migration 90) the groups; for each device the
 times of the last confirmation (`confirmed_ms`), the floor of the transition (`confirm_floor_ms`), the first login of

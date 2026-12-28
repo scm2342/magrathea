@@ -2562,13 +2562,16 @@ func (x *WireGuardBridgeKeys) GetTimeMs() int64 {
 // The key of the identity of a service of a device (release 0.51, plan 61 §5): the host makes it and signs it with
 // its device key (purpose "service-keys"). The newest time wins.
 type ServiceKeys struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	NetworkId     string                 `protobuf:"bytes,2,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
-	IdentityId    string                 `protobuf:"bytes,3,opt,name=identity_id,json=identityId,proto3" json:"identity_id,omitempty"`       // dsi_<ULID>
-	DeviceId      string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`             // the host
-	NebulaPubkey  []byte                 `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"` // X25519, the key of the identity
-	TimeMs        int64                  `protobuf:"varint,6,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Version      uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	NetworkId    string                 `protobuf:"bytes,2,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	IdentityId   string                 `protobuf:"bytes,3,opt,name=identity_id,json=identityId,proto3" json:"identity_id,omitempty"`       // dsi_<ULID>
+	DeviceId     string                 `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`             // the host
+	NebulaPubkey []byte                 `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"` // X25519, the key of the identity
+	TimeMs       int64                  `protobuf:"varint,6,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
+	// Version 2 (release 0.57, plan 71 §3; after the gate services/identity-signed): the Ed25519 key that signs only the
+	// purpose "serviceid" (the identity of the caller for a TCP backend). Empty: no key. Version 1 removes the key.
+	SigningPubkey []byte `protobuf:"bytes,7,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2643,6 +2646,13 @@ func (x *ServiceKeys) GetTimeMs() int64 {
 		return x.TimeMs
 	}
 	return 0
+}
+
+func (x *ServiceKeys) GetSigningPubkey() []byte {
+	if x != nil {
+		return x.SigningPubkey
+	}
+	return nil
 }
 
 // DeviceServiceRequest (release 0.51, plan 61 §4.3): the request of a host to publish, change or remove a service of
@@ -4167,7 +4177,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12#\n" +
 	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\x12)\n" +
 	"\x10wireguard_pubkey\x18\x06 \x01(\tR\x0fwireguardPubkey\x12\x17\n" +
-	"\atime_ms\x18\a \x01(\x03R\x06timeMs\"\xc2\x01\n" +
+	"\atime_ms\x18\a \x01(\x03R\x06timeMs\"\xe9\x01\n" +
 	"\vServiceKeys\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -4176,7 +4186,8 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"identityId\x12\x1b\n" +
 	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12#\n" +
 	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\x12\x17\n" +
-	"\atime_ms\x18\x06 \x01(\x03R\x06timeMs\"\xc5\x02\n" +
+	"\atime_ms\x18\x06 \x01(\x03R\x06timeMs\x12%\n" +
+	"\x0esigning_pubkey\x18\a \x01(\fR\rsigningPubkey\"\xc5\x02\n" +
 	"\x14DeviceServiceRequest\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +

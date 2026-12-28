@@ -1180,7 +1180,7 @@ CREATE TABLE service_identities (
 			nebula_key_ms INTEGER NOT NULL DEFAULT 0, -- the record of the current key: older certificates are blocked
 			created_ms    INTEGER NOT NULL,
 			removed_ms    INTEGER
-		) STRICT;
+		, signing_pubkey BLOB CHECK (length(signing_pubkey) = 32)) STRICT;
 
 -- index service_identities_device
 CREATE INDEX service_identities_device ON service_identities (device_id);

@@ -350,6 +350,9 @@ message ServiceKeys {
   string device_id = 4; // the host
   bytes nebula_pubkey = 5; // X25519, the key of the identity
   int64 time_ms = 6;
+  // Version 2 (release 0.57, plan 71 §3; after the gate services/identity-signed): the Ed25519 key that signs only the
+  // purpose "serviceid" (the identity of the caller for a TCP backend). Empty: no key. Version 1 removes the key.
+  bytes signing_pubkey = 7;
 }
 
 // DeviceServiceRequest (release 0.51, plan 61 §4.3): the request of a host to publish, change or remove a service of

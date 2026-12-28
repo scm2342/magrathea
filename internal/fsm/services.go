@@ -3,6 +3,7 @@ package fsm
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -40,6 +41,10 @@ const (
 // service and of an offer, and the table of the callers in the bundle of a host. A node of release 0.51 does not know
 // them.
 const FeatureServiceIdentity = "services/identity"
+
+// FeatureServiceIdentitySigned is the gate of the signed identity of the caller for a TCP backend (plan 71 §5,
+// ADR-0101): ServiceKeys version 2 with the signing key of a service identity.
+const FeatureServiceIdentitySigned = "services/identity-signed"
 
 // identityReview is the text of the review of the identity of the caller, one text for both kinds (plan 64 §7, plan
 // 66 §4): who learns ("the host", "the cluster <name>") and the groups ("these groups", "the groups of these
@@ -674,8 +679,9 @@ func (c *changeSet) notServiceHost(ctx context.Context, op, device string) error
 	return nil
 }
 
-// applyRecordServiceKeys records the Nebula key of a service identity (plan 61 §5): the host signed it with its device
-// key; a server node alone can not set it (A6). The time is newer than the last statement and inside the clock
+// applyRecordServiceKeys records the keys of a service identity (plan 61 §5): the host signed them with its device key;
+// a server node alone can not set them (A6). Version 2 (plan 71 §3) also has the signing key of the identity of the
+// caller; version 1 removes it, thus an older agent keeps no old signing key. The time is newer than the last statement and inside the clock
 // window. The certificates of the identity from before the record of a new key go into the blocklist (as S-415).
 func applyRecordServiceKeys(ctx context.Context, a *apply) error {
 	net, err := loadNetwork(ctx, a)
@@ -693,16 +699,29 @@ func applyRecordServiceKeys(ctx context.Context, a *apply) error {
 	if err := proto.Unmarshal(p.GetKeys().GetBody(), k); err != nil {
 		return reject("malformed service keys")
 	}
+	signed := k.GetVersion() == 2
+	if signed {
+		if signed, err = gateOpen(ctx, a, FeatureServiceIdentitySigned); err != nil {
+			return err
+		}
+	}
+	var signing []byte // nil: no signing key
+	if signed && len(k.GetSigningPubkey()) != 0 {
+		signing = k.GetSigningPubkey()
+	}
 	switch {
-	case k.GetVersion() != 1 || k.GetNetworkId() != net.id:
+	case k.GetVersion() != 1 && !signed || k.GetNetworkId() != net.id:
 		return reject("service keys: version %d, network %q", k.GetVersion(), k.GetNetworkId())
 	case len(k.GetNebulaPubkey()) != 32 || bytes.Equal(k.GetNebulaPubkey(), make([]byte, 32)):
 		return reject("service keys: need an X25519 Nebula key")
+	case signing != nil && (len(signing) != ed25519.PublicKeySize || bytes.Equal(signing, make([]byte, 32))):
+		return reject("service keys: the signing key is not an Ed25519 key")
 	}
 	var device string
 	var last int64
-	err = a.tx.QueryRowContext(ctx, `SELECT device_id, keys_ms FROM service_identities WHERE id = ? AND network_id = ?
-		AND removed_ms IS NULL`, k.GetIdentityId(), net.id).Scan(&device, &last)
+	var oldNebula, oldSigning []byte
+	err = a.tx.QueryRowContext(ctx, `SELECT device_id, keys_ms, nebula_pubkey, signing_pubkey FROM service_identities WHERE id = ? AND network_id = ?
+		AND removed_ms IS NULL`, k.GetIdentityId(), net.id).Scan(&device, &last, &oldNebula, &oldSigning)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reject("service keys: no service identity %q", k.GetIdentityId())
 	} else if err != nil {
@@ -739,11 +758,36 @@ func applyRecordServiceKeys(ctx context.Context, a *apply) error {
 	if n != 0 {
 		return reject("service keys: the key is in use")
 	}
+	if signing != nil {
+		if err := checkServiceSigningKey(ctx, a, k, oldNebula, oldSigning); err != nil {
+			return err
+		}
+	}
 	keyMs := (now/1000 + 1) * 1000 // whole seconds, as NotBefore; at least one second after the record before
 	_, err = a.tx.ExecContext(ctx, `UPDATE service_identities SET nebula_pubkey = ?1, keys_ms = ?2,
-		nebula_key_ms = CASE WHEN nebula_pubkey IS ?1 THEN nebula_key_ms ELSE max(?3, nebula_key_ms + 1000) END
-		WHERE id = ?4`, k.GetNebulaPubkey(), k.GetTimeMs(), keyMs, k.GetIdentityId())
+		nebula_key_ms = CASE WHEN nebula_pubkey IS ?1 THEN nebula_key_ms ELSE max(?3, nebula_key_ms + 1000) END,
+		signing_pubkey = ?5 WHERE id = ?4`, k.GetNebulaPubkey(), k.GetTimeMs(), keyMs, k.GetIdentityId(), signing)
 	return err
+}
+
+// checkServiceSigningKey refuses a signing key that a device, a server node or another identity has (hygiene: the
+// purpose is the control, plan 71 §3), and an old signing key with a new Nebula key.
+func checkServiceSigningKey(ctx context.Context, a *apply, k *signv1.ServiceKeys, oldNebula, oldSigning []byte) error {
+	key := k.GetSigningPubkey()
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM devices WHERE signing_pubkey = ?1)
+		+ (SELECT count(*) FROM nodes WHERE api_pubkey = ?1)
+		+ (SELECT count(*) FROM service_identities WHERE signing_pubkey = ?1 AND id <> ?2)`, key,
+		k.GetIdentityId()).Scan(&n); err != nil {
+		return err
+	}
+	switch {
+	case n != 0:
+		return reject("service keys: the signing key is in use")
+	case bytes.Equal(key, oldSigning) && !bytes.Equal(k.GetNebulaPubkey(), oldNebula):
+		return reject("service keys: a new Nebula key needs a new signing key")
+	}
+	return nil
 }
 
 // serviceIdentityGroups reports whether a service identity of the device has the groups (sorted): the groups of its

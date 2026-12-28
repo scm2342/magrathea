@@ -91,7 +91,7 @@ func applyRotateDeviceKeys(ctx context.Context, a *apply) error {
 	// statements with the new device key. The certificates with the old keys go into the blocklist. The table has no
 	// row before the gate of operation 114.
 	now := (max(a.env.GetSubmittedMs(), a.hwm)/1000 + 1) * 1000
-	_, err = a.tx.ExecContext(ctx, `UPDATE service_identities SET nebula_pubkey = NULL,
+	_, err = a.tx.ExecContext(ctx, `UPDATE service_identities SET nebula_pubkey = NULL, signing_pubkey = NULL,
 		nebula_key_ms = max(?, nebula_key_ms + 1000) WHERE device_id = ? AND removed_ms IS NULL
 		AND nebula_pubkey IS NOT NULL`, now, r.GetDeviceId())
 	return err

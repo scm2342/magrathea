@@ -1749,6 +1749,10 @@ var stateMigrations = []Migration{
 		`ALTER TABLE networks ADD COLUMN device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0)`,
 		`ALTER TABLE users ADD COLUMN device_limit INTEGER CHECK (device_limit >= 0)`,
 	)},
+	// Release 0.57 (plan 71 §3, ADR-0101): the key of a service identity that signs only the purpose serviceid.
+	{Version: 92, Name: "service signing key", Up: execAll(
+		`ALTER TABLE service_identities ADD COLUMN signing_pubkey BLOB CHECK (length(signing_pubkey) = 32)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

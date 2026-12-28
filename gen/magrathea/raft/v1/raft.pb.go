@@ -11117,6 +11117,8 @@ type Entitlement struct {
 	// Kubernetes publication. The device of a proxy (kind empty) has its signing key, the field service (the device name
 	// of the proxy, <service>.<namespace>.<cluster>) and the publication; the entitlement of a publication (kind
 	// "k8s-proxy") has k8s_service (the keys come with the ServiceAccount token).
+	// Release 0.57 (plan 71 §3): the kind "device-service" has them too when the identity has a signing key: the device
+	// name of the identity without the zone (<service>.<device>) and the identity ID.
 	SigningPubkey    []byte `protobuf:"bytes,30,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
 	K8SService       string `protobuf:"bytes,31,opt,name=k8s_service,json=k8sService,proto3" json:"k8s_service,omitempty"`
 	K8SPublicationId string `protobuf:"bytes,32,opt,name=k8s_publication_id,json=k8sPublicationId,proto3" json:"k8s_publication_id,omitempty"`

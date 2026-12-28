@@ -1410,6 +1410,8 @@ message Entitlement {
   // Kubernetes publication. The device of a proxy (kind empty) has its signing key, the field service (the device name
   // of the proxy, <service>.<namespace>.<cluster>) and the publication; the entitlement of a publication (kind
   // "k8s-proxy") has k8s_service (the keys come with the ServiceAccount token).
+  // Release 0.57 (plan 71 §3): the kind "device-service" has them too when the identity has a signing key: the device
+  // name of the identity without the zone (<service>.<device>) and the identity ID.
   bytes signing_pubkey = 30;
   string k8s_service = 31;
   string k8s_publication_id = 32;
