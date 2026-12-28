@@ -61,8 +61,7 @@ EOF
 
 die() {
   echo "release: $*" >&2
-  forget_gpg_pass
-  exit 1
+  exit 1 # cleanup runs
 }
 
 # forget_gpg_pass: after -ask-passwords, the gpg-agent of RELEASE_GPG_HOME forgets the password (S-584): it keeps it
@@ -72,6 +71,17 @@ forget_gpg_pass() {
     GNUPGHOME=$RELEASE_GPG_HOME gpgconf --kill gpg-agent >/dev/null 2>&1 || true
   fi
 }
+
+# cleanup runs at each end of the tool: the good end, die, a command that fails (errexit) and Ctrl-C (S-616). Add a
+# temporary file or folder to cleanup_files; a second trap would replace this one.
+cleanup_files=()
+cleanup() {
+  forget_gpg_pass
+  rm -rf -- "${cleanup_files[@]}"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # minisign_key: the file must be a minisign secret key (the first line of `minisign -G`).
 minisign_key() {
@@ -384,10 +394,10 @@ cmd_sign() {
   vulndb_recent "$tag"
   [ "$(git show "$tag:VERSION")" = "$v" ] || die "VERSION in $tag is not $v"
   pub=$(mktemp)
-  trap 'rm -f "$pub"' EXIT
+  cleanup_files+=("$pub")
   git show "$tag:release/minisign.pub" >"$pub" || die "$tag has no release/minisign.pub (question 72)"
   repokey=$(mktemp)
-  trap 'rm -f "$pub" "$repokey"' EXIT
+  cleanup_files+=("$repokey" "$repokey.readme" "$repokey.doc")
   git show "$tag:release/repo-key.asc" >"$repokey" 2>/dev/null ||
     die "$tag has no release/repo-key.asc (the GPG key of the package repositories, release/README.md)"
   if ! git show "$tag:release/README.md" >"$repokey.readme" || ! git show "$tag:doc/installation.md" >"$repokey.doc"; then
@@ -512,7 +522,7 @@ cmd_publish() {
   git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag"
   [ -f "$out/SHA256SUMS.minisig" ] || die "$out has no signed release (release sign <minisign key> <APK keystore> <GPG home> $tag)"
   pubdir=$(mktemp -d)
-  trap 'rm -rf "$pubdir"' EXIT
+  cleanup_files+=("$pubdir")
   git show "$tag:release/minisign.pub" >"$pubdir/minisign.pub" || die "$tag has no release/minisign.pub"
   echo "release: verify $out with release/minisign.pub of $tag"
   for f in "$out"/*; do
@@ -945,7 +955,6 @@ cmd_all() {
   owner=${owner%%/*}
   update_tap "$owner/homebrew-magrathea" "dist/homebrew-$tag/magrathea.rb" Formula/magrathea.rb "$tag"
   update_tap "$owner/scoop-magrathea" "dist/scoop-$tag/magrathea.json" bucket/magrathea.json "$tag"
-  forget_gpg_pass
   echo "release: $tag is done. Next on main: VERSION, the Helm charts and the upgrade test (release/README.md step 4)"
 }
 
@@ -994,6 +1003,13 @@ check-publish)
   publish_rule "$@"
   ;;
 # The rule of the image (question 455; the check release-tool-rules): check-image <edge-image-oci> <digest> <version>.
+# The end of the tool after -ask-passwords (S-616; the check release-tool-rules): check-cleanup fail|int.
+check-cleanup)
+  [ $# -eq 1 ] || usage
+  pw_set=1
+  [ "$1" = fail ] || kill -INT $$
+  false
+  ;;
 check-gpg-home)
   [ $# -eq 2 ] || usage
   gpg_home "$@"

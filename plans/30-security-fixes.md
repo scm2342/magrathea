@@ -4231,9 +4231,11 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   port; the Go example of the docs has both. Also: the agent sets the mode of the folder of the chain file before it
   reads the manifests (C-02), and `Prune` with a signing key has a test (E-03). Tests: `TestHostPolicyNecessary`,
   `FuzzVerifyHost`, `TestServicesIdentity`, `TestKeys`.
-- [ ] S-616 (low, P-SUPPLY, A10; D-02; plausible: the cache of gpg-agent was not shown): the release tool keeps the
+- [x] S-616 (low, P-SUPPLY, A10; D-02; plausible: the cache of gpg-agent was not shown): the release tool keeps the
   GPG password in the gpg-agent when it stops through `errexit` or Ctrl-C. Fix: one trap for the end. Test: a false
   `gpgconf` in `release-tool-rules`.
+  Done: one trap for each end of the tool stops the gpg-agent and removes the temporary files. The check
+  `release-tool-rules` tests an error and Ctrl-C with a real gpg-agent.
 - [x] S-617 (low, P-DOC; B-04): the note of `services backend` for `signed:` does not say that a local program can take
   the port of a stopped backend. Fix: the sentence in the CLI and the web GUI. Test: the text.
   Done: the sentence in the note of the CLI and on the page Services of the web GUI. Test: the text of the note.

@@ -965,6 +965,17 @@
             for e in 'unauthorized: authentication required' 'dial tcp: connection refused' 'toomanyrequests' ""; do
               if ${tool}/bin/release check-absent "$e" 2>/dev/null; then echo "a push after the error '$e'"; exit 1; fi
             done
+            # S-616: the gpg-agent of RELEASE_GPG_HOME stops at each end of the tool after -ask-passwords.
+            export RELEASE_GPG_HOME=$TMPDIR/agent
+            mkdir -m 700 $RELEASE_GPG_HOME
+            agent() { GNUPGHOME=$RELEASE_GPG_HOME gpg-connect-agent --no-autostart 'GETINFO pid' /bye 2>&1 | grep -q '^OK'; }
+            for how in fail int; do
+              GNUPGHOME=$RELEASE_GPG_HOME gpgconf --launch gpg-agent
+              agent || { echo "no gpg-agent for the test"; exit 1; }
+              if ${tool}/bin/release check-cleanup $how; then echo "check-cleanup $how: no error"; exit 1; fi
+              if agent; then echo "the gpg-agent runs after the end of the tool ($how)"; exit 1; fi
+            done
+            unset RELEASE_GPG_HOME
             # S-327: release publish checks the image and logs in to the registry before the GitHub release.
             awk '/^cmd_publish\(\)/ { p = 1 } p && /image_prepare / && !i { i = NR } p && /gh release create/ { c = NR }
               p && /^}/ { exit } END { if (!i || !c || i > c) { print "image_prepare is not before gh release create"; exit 1 } }' \
