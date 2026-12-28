@@ -306,6 +306,8 @@ message Operation {
     ApproveService approve_service = 116; // high: a host gets an identity in the groups of the service
     // Release 0.53 (plan 65 §3.5, question 566): high, only owners; off: low.
     SetServiceReporting set_service_reporting = 117;
+    // Release 0.57 (plan 70 §10a): the limit of the devices of a user. More devices or no limit: high; else low.
+    SetDeviceLimit set_device_limit = 118;
   }
 }
 
@@ -482,6 +484,13 @@ message SetIdleLimit {
   string subject_id = 1;
   int64 idle_ms = 2;
   int64 confirm_ms = 3;
+}
+
+// SetDeviceLimit sets how many devices (not revoked, also pending) a user can have (release 0.57, plan 70 §10a,
+// questions 617 and 621). The limit applies to a new device; the devices that are there stay.
+message SetDeviceLimit {
+  string user_id = 1; // the own value of this user; empty: the network default (devices.max_per_user)
+  int64 max = 2; // 1 to 10000; 0: no limit; -1: inherit the network default (only for a user)
 }
 
 // SetWebhook sets or removes the webhook of the network (release 0.33, plan 41 §2.3, ADR-0068, ADR-0070 P-06). The

@@ -713,6 +713,11 @@ message User {
   int64 effective_confirm_ms = 18;
   string effective_confirm_layer = 19;
   uint32 confirm_groups = 20;
+  // Release 0.57 (plan 70 §10a): the devices of the user that are not revoked (also the pending ones), the limit that
+  // applies (0: no limit), and the own value of the user (-1: inherit the network default, 0: no limit).
+  int64 device_count = 21;
+  int64 device_limit = 22;
+  int64 own_device_limit = 23;
 }
 
 message ListUsersRequest {
@@ -1030,6 +1035,7 @@ message ListNodesResponse {
   int64 confirm_user_ms = 23;
   int64 confirm_service_ms = 24;
   bool idle_started = 25;
+  int64 device_limit = 26; // release 0.57: devices.max_per_user, the network default (0: no limit)
 }
 
 message VoterRecommendation {

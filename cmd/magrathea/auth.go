@@ -354,6 +354,9 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 				fmt.Fprintf(stdout, "A login at the IdP %s is due before %s: magrathea login -idp %s\n", who.GetIdp(),
 					localTime(time.UnixMilli(due)), who.GetIdp())
 			}
+			if n := admin.DeviceLimitNotice(who); n != "" {
+				fmt.Fprintln(stdout, n)
+			}
 			if idps := who.GetIdps(); len(idps) > 0 {
 				fmt.Fprintf(stdout, "Identity providers: %s (magrathea login -idp <name>)\n", strings.Join(idps, ", "))
 			}

@@ -4144,7 +4144,8 @@ Rejected (the reason; the owner can disagree):
   `GetEnrollmentStatus` does not check, and the device reports its features itself); `internal/server/server.go:249`
   ("all calls except Enroll and GetNetworkManifests are signed": twelve procedures are open, each with its own
   credential). Fix: the comments. Tests: none.
-- [ ] S-606 (low, P-A, A4; SEC-22; confirmed): no limit of the number of devices of a user. A user who can enroll
+- [x] S-606 (low, P-A, A4; SEC-22; confirmed): no limit of the number of devices of a user. A user who can enroll
   alone (for example through an IdP) can enroll devices until the IP pool is full. The pending devices end, the audit
   log has each enrollment, and an admin can revoke. A limit is a new setting (in all frontends). In release 0.57
-  (question 617; 70 §10a).
+  (question 617; 70 §10a). Fixed: `internal/fsm/devicelimit.go` (operation 118, the gate `check/device-limit`). Tests:
+  `internal/fsm/devicelimit_test.go`.

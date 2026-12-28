@@ -18,6 +18,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   device and node stays), when all server nodes have this release. New metrics show the size of the data directory and
   the free space (`magrathea_state_bytes`, `magrathea_state_free_bytes`, `magrathea_state_disk_bytes`), with the alert
   `MagratheaStateDiskLow`.
+- Security (S-606): a user can have at most 20 devices (`devices.max_per_user`). **This applies also to a network
+  that is there now**, when all server nodes have this release: the devices that are there stay, and a new device of a
+  user with 20 or more devices is refused. `magrathea admin device limit <number>|off` changes the default, and `magrathea admin
+  user device-limit <login> <number>|off|inherit` sets the value of one user (also in the web GUI, the TUI and MCP; the
+  default is in the network document, `maxDevicesPerUser`).
 - S-593: a server node applies changes during the calculation of the state hash of a checkpoint; only the copy of the
   state stops them. The new metric `magrathea_raft_checkpoint_seconds{part}` shows both times.
 - Security (S-595): the signer keeps the full manifest chain (`manifest-chain.pb`) and verifies it from the network

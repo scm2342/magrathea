@@ -344,6 +344,13 @@ pending. A pending or quarantined device is revoked after the pending expiry.</p
   <label><input type="checkbox" name="forusers" value="on"{{if .RestrictedForUsers}} checked{{end}}> "Add device" of a user without a role makes an auto-restricted device (instead of approval)</label>
   <button type="submit">Set the periods …</button>
 </form>
+<p class="dim">The device limit is how many devices each user can have (not revoked, also pending). The devices that are
+there stay; the server nodes refuse a new device above the limit. A user can have an own value (page Users). More
+devices or off is a high change.</p>
+<form method="post" action="{{base}}/advanced/devicelimit" class="panel">
+  <label>Devices of each user (a number, or off) <input name="limit" value="{{.DeviceLimit}}" size="8"></label>
+  <button type="submit">Set the device limit …</button>
+</form>
 </details>
 
 {{template "section" index .Sections "unmanaged"}}

@@ -283,6 +283,11 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 			if err := userLimits(ctx, s.cfg.State, u); err != nil {
 				return nil, err
 			}
+			d, err := fsm.ReadUserDevices(ctx, s.cfg.State, u.Id)
+			if err != nil {
+				return nil, err
+			}
+			u.DeviceCount, u.DeviceLimit, u.OwnDeviceLimit = d.Count, d.Limit, d.Own
 		}
 	}
 	return connect.NewResponse(resp), nil

@@ -115,6 +115,7 @@ var mcpProposable = []string{
 	"set_device_services", "put_service_offer", "put_service", "remove_service", "approve_service",
 	// release 0.53 (plan 65 §3.5): only the end of the request of the reports of a service device (the guard rail)
 	"set_service_reporting",
+	"set_device_limit", // release 0.57 (plan 70 §10a): as set_idle_limit, a proposal that a person approves
 }
 
 // TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the

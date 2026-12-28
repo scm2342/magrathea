@@ -17,6 +17,8 @@ import (
 func (s *Server) idleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/idle", s.idleDefaults)
 	mux.HandleFunc("POST /limits/{id}", s.idleLimit)
+	mux.HandleFunc("POST /advanced/devicelimit", s.deviceLimitDefault) // release 0.57 (plan 70 §10a)
+	mux.HandleFunc("POST /users/{id}/devicelimit", s.deviceLimitUser)
 }
 
 // idleDefaults sets the network defaults (as admin device idle-defaults; longer or off: critical).

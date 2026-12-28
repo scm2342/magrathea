@@ -165,8 +165,8 @@ func (s *Server) voterInfo(ctx context.Context, resp *apiv1.ListNodesResponse) e
 	}
 	var start int64 // release 0.28 (plan 35): the network defaults of the limits
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT idle_user_ms, idle_service_ms, confirm_user_ms, confirm_service_ms,
-		idle_start_ms FROM networks`).Scan(&resp.IdleUserMs, &resp.IdleServiceMs, &resp.ConfirmUserMs,
-		&resp.ConfirmServiceMs, &start); err != nil {
+		idle_start_ms, device_limit FROM networks`).Scan(&resp.IdleUserMs, &resp.IdleServiceMs, &resp.ConfirmUserMs,
+		&resp.ConfirmServiceMs, &start, &resp.DeviceLimit); err != nil {
 		return err
 	}
 	resp.IdleStarted = start > 0

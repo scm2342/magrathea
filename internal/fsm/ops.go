@@ -99,6 +99,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.approveService(ctx, o.ApproveService)
 	case *raftv1.Operation_SetServiceReporting:
 		return c.setServiceReporting(ctx, o.SetServiceReporting)
+	case *raftv1.Operation_SetDeviceLimit: // release 0.57 (plan 70 §10a)
+		return c.setDeviceLimit(ctx, o.SetDeviceLimit)
 	case *raftv1.Operation_AddWireGuardPeer:
 		return c.addWireGuardPeer(ctx, o.AddWireGuardPeer)
 	case *raftv1.Operation_ApproveWireGuardPeer:

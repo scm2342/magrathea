@@ -1743,6 +1743,12 @@ var stateMigrations = []Migration{
 		`ALTER TABLE devices ADD COLUMN access_from_ms INTEGER NOT NULL DEFAULT 0 CHECK (access_from_ms >= 0)`,
 		`ALTER TABLE idp_proofs ADD COLUMN auth_time_ms INTEGER CHECK (auth_time_ms >= 0)`,
 	)},
+	// Release 0.57 (plan 70 §10a, questions 617 and 621): the limit of the devices of a user: the network default (0: no
+	// limit), and the own value of a user (NULL: the default).
+	{Version: 91, Name: "device limit", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0)`,
+		`ALTER TABLE users ADD COLUMN device_limit INTEGER CHECK (device_limit >= 0)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

@@ -202,6 +202,8 @@ func op(o any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetRequestAccess{SetRequestAccess: v}}
 	case *raftv1.SetUnmanagedClients:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetUnmanagedClients{SetUnmanagedClients: v}}
+	case *raftv1.SetDeviceLimit:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceLimit{SetDeviceLimit: v}}
 	case *raftv1.SetNetworkIdle:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNetworkIdle{SetNetworkIdle: v}}
 	case *raftv1.SetDeviceLifecycle:
@@ -862,6 +864,9 @@ func (d *differ) options() (func() error, error) {
 	}
 	if changed(o.NodeRouting, c.NodeRouting) {
 		d.add(op(&raftv1.SetNodeRouting{Enabled: *o.NodeRouting}), "~ option nodeRouting")
+	}
+	if changed(o.MaxDevicesPerUser, c.MaxDevicesPerUser) {
+		d.add(op(&raftv1.SetDeviceLimit{Max: *o.MaxDevicesPerUser}), "~ option maxDevicesPerUser")
 	}
 	return nil, nil
 }

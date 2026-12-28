@@ -140,6 +140,9 @@ applies at once or waits for approvals: magrathea admin approval show):
   user idle <login> [-idle 60d|off|inherit] [-confirm 8h|off|inherit]
                                       the limits of the devices of a user (as device idle; -confirm 8h: the user
                                       logs in again after 8 hours); without flags: also the effective limits
+  user device-limit <login> [<number>|off|inherit]
+                                      how many devices the user can have (more than the network default, or off:
+                                      high); without a value: show it with the number of the devices
   idp list                            the OIDC identity providers
   idp show <name>                     its settings and clients, and the redirect URI to register at the IdP
   idp put -name <name> [-issuer <https URL>] [-key-claim sub] [-login-claim preferred_username]
@@ -220,6 +223,8 @@ applies at once or waits for approvals: magrathea admin approval show):
                                       the idle limit and the confirmation limit of a device (longer than the
                                       layer above: high; without flags: show them; -confirm 8h: the user logs in
                                       again after 8 hours)
+  device limit [<number>|off]         how many devices each user can have (default 20; more or off: high); without
+                                      a value: show it
   device confirm-idle <name>          an admin confirms an idle service device, or one with a confirmation due
   device setting [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
                                       auto-restricted and the expiry of pending devices (high; without flags:
@@ -579,6 +584,8 @@ func adminLeaves() []adminLeaf {
 		{path: "device idle", setup: adminIdleLimit, values: idleValues},
 		{path: "device confirm-idle", setup: adminConfirmIdle},
 		{path: "user idle", setup: adminIdleLimit, values: idleValues},
+		{path: "device limit", setup: adminDeviceLimit}, // release 0.57 (plan 70 §10a)
+		{path: "user device-limit", setup: adminUserDeviceLimit},
 		{path: "profile idle", setup: adminIdleLimit, values: idleValues},
 		{path: "policy set", setup: adminPolicySet, args: argFile},
 		{path: "policy show", setup: adminPolicyShow},
@@ -1110,7 +1117,7 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				j.set("users", protoJSON(users))
 				return nil
 			}
-			t := newTable(stdout, "LOGIN", "STATE", "ROLES", "CONFIRMATION", "NAME")
+			t := newTable(stdout, "LOGIN", "STATE", "ROLES", "DEVICES", "CONFIRMATION", "NAME")
 			defer t.flush()
 			for _, u := range users {
 				roles := strings.ReplaceAll(admin.RolesText(u, ","), " ", "") // plan 47 §7: admin(lapsed)
@@ -1136,7 +1143,11 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				if l := u.GetEffectiveConfirmLayer(); l != "" {
 					confirm = admin.LimitText(u.GetEffectiveConfirmMs()) + " (" + l + ")"
 				}
-				t.row(u.GetLogin(), state, roles, confirm, strings.TrimSpace(textsafe.Clean(u.GetDisplayName())+idp))
+				devices := admin.UserDevicesText(u) // release 0.57 (plan 70 §10a)
+				if devices == "" {
+					devices = "-"
+				}
+				t.row(u.GetLogin(), state, roles, devices, confirm, strings.TrimSpace(textsafe.Clean(u.GetDisplayName())+idp))
 			}
 			return nil
 		}

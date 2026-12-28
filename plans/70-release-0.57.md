@@ -197,7 +197,8 @@ ADR-0049 gets a note.
   device): the server nodes enforce it, not the client. It counts all devices of the user that are not revoked, also
   the pending ones. A device that replaces a revoked one counts as each other device.
 - The devices of a profile have no limit here: the uses of the token limit them.
-- The refusal says the limit and what the user can do: revoke an old device, or ask an admin.
+- The refusal says the limit and what the user can do: "Forget network" on an old device, or ask an admin. (A user can
+  not revoke another own device: `SetDeviceState` needs the role admin.)
 - The setting `devices.max_per_user` (default 20; 0: no limit) and the own value of a user (question 621) are in all
   frontends and in the network document (plans 43, 55); the user list shows the count and the limit. The own page of a
   user shows a notice from 80 % of the limit.
@@ -207,6 +208,12 @@ ADR-0049 gets a note.
 - Tests first: the device after the last permitted one is refused, for each way; two nodes give the same result; a
   revoked device frees a place; the devices above a new lower limit stay; before the gate, no refusal.
 - The docs: `doc/admin/` (the setting) and `doc/user/` (the message).
+
+**The result (2026-12-28).** The operation `SetDeviceLimit` (118) sets the default (an empty user) or the own value of a
+user; at most 10000. More devices than before, or than the default, or no limit: high; else low. The columns
+`networks.device_limit` and `users.device_limit` (schema version 91). An OIDC device with an owner user and a profile
+counts as a device of the user. The key `maxDevicesPerUser` of the network document has the same gate, because a node of
+an older release refuses an unknown key; the export leaves the key out before the gate.
 
 ## 11. The steps
 

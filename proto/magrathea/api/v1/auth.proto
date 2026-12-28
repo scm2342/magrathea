@@ -202,4 +202,7 @@ message WhoAmIResponse {
   string local_credentials = 20;
   string idp_account = 21;
   bool has_local_credentials = 22;
+  // Release 0.57 (plan 70 §10a): the devices of the user that are not revoked, and the limit (0: no limit).
+  int64 device_count = 23;
+  int64 device_limit = 24;
 }

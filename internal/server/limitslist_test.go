@@ -70,4 +70,19 @@ func TestLimitsInLists(t *testing.T) {
 		u.GetConfirmGroups() != 2 || u.GetEffectiveIdleMs() != 30*24*3600_000 || u.GetEffectiveIdleLayer() != "network" {
 		t.Errorf("the effective limits of the user: %v", u)
 	}
+	// Plan 70 §10a: the devices of the user and the device limit, in the user list and for the own page.
+	if u.GetDeviceCount() != 1 || u.GetDeviceLimit() != 20 || u.GetOwnDeviceLimit() != -1 {
+		t.Errorf("the device limit of the user: %d of %d, own %d", u.GetDeviceCount(), u.GetDeviceLimit(), u.GetOwnDeviceLimit())
+	}
+	if _, err := e.state.Exec(`UPDATE users SET device_limit = 5 WHERE id = ?`, user); err != nil {
+		t.Fatal(err)
+	}
+	who, err := (&authService{e.srv}).WhoAmI(context.WithValue(sctx, deviceKey{}, &device{id: owner.id}),
+		connect.NewRequest(&apiv1.WhoAmIRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if who.Msg.GetDeviceCount() != 1 || who.Msg.GetDeviceLimit() != 5 {
+		t.Errorf("whoami: %d of %d devices", who.Msg.GetDeviceCount(), who.Msg.GetDeviceLimit())
+	}
 }

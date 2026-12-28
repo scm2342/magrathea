@@ -63,6 +63,9 @@ magrathea config export -types policy,groups         # only some object types
   of the layer above applies), and `0s` means "off". The network option `idle` has all four values; `0s` means "off".
   The values of a group, the values in hours and a confirmation limit shorter than the idle limit need release 0.55
   or later on all server nodes (the feature gate `check/session-limit`).
+- The network option `maxDevicesPerUser` is the number of devices that each user can have; `0` means "no limit". It
+  needs release 0.57 or later on all server nodes (the feature gate `check/device-limit`). The own value of one user
+  is not in the document (`magrathea admin user device-limit`).
 - Durations have one unit: `d`, `h`, `m`, `s` or `ms`, for example `30d`. `-1ms` means "off" or "unlimited", as the
   setting says.
 

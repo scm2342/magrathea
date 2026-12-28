@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/devclient"
 )
 
@@ -207,18 +208,19 @@ func (s *Server) webauthnFinish(w http.ResponseWriter, r *http.Request) {
 // ---- Account (plans/29): the credentials of the own user, the passkeys.
 
 type accountView struct {
-	Off         bool // passkeys are off in the network (auth.methods)
-	Recommend   bool // owner or admin: the step-up policy webauthn is possible (question 133)
-	EachChange  bool // owner or admin: two or more admins, and no step-up for each change set (S-03)
-	Policy      string
-	StepUp      bool // the step-up of the session is valid
-	StepUpUntil string
-	Passkeys    []*apiv1.OwnCredential
-	Others      []*apiv1.OwnCredential
-	CanAdd      bool
-	Idps        []string // a step-up with an identity provider (release 0.21)
-	IdpNotice   string   // a lapse, or a browser login at the IdP that is due (plan 32 §2.3)
-	Idp         string   // the IdP of the account of the user
+	Off          bool // passkeys are off in the network (auth.methods)
+	Recommend    bool // owner or admin: the step-up policy webauthn is possible (question 133)
+	EachChange   bool // owner or admin: two or more admins, and no step-up for each change set (S-03)
+	Policy       string
+	StepUp       bool // the step-up of the session is valid
+	StepUpUntil  string
+	Passkeys     []*apiv1.OwnCredential
+	Others       []*apiv1.OwnCredential
+	CanAdd       bool
+	Idps         []string // a step-up with an identity provider (release 0.21)
+	DeviceNotice string   // from 80 % of the device limit (plan 70 §10a)
+	IdpNotice    string   // a lapse, or a browser login at the IdP that is due (plan 32 §2.3)
+	Idp          string   // the IdP of the account of the user
 	// Access is the network access of this device in the warning or ended, with "Log in" (plan 68 §4.5, §4.8).
 	Access devclient.Access
 }
@@ -260,6 +262,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		v.IdpNotice = "A login at the IdP " + d.Who.GetIdp() + " is due before " +
 			time.UnixMilli(due).Local().Format(time.DateTime) + "."
 	}
+	v.DeviceNotice = admin.DeviceLimitNotice(d.Who)          // plan 70 §10a
 	if st, err := s.b.LocalStatus(r.Context()); err == nil { // plan 68 §5: the state also on Account
 		if a := devclient.AccessOf(st, now.Local(), d.Who.GetLogin()); a.State == devclient.AccessWarning ||
 			a.State == devclient.AccessEnded {

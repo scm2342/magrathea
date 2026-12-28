@@ -352,6 +352,23 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("user", "idle", "alice"); !strings.Contains(out, "user alice: idle inherit, confirmation inherit") {
 		t.Errorf("user idle:\n%s", out)
 	}
+	// Plan 70 §10a: the device limit: the default, the own value of a user, the list.
+	if out := adm("device", "limit"); !strings.Contains(out, "(devices.max_per_user): 20") {
+		t.Errorf("device limit:\n%s", out)
+	}
+	if out := adm("user", "device-limit", "alice", "40"); !strings.Contains(out, "Applied") {
+		t.Errorf("user device-limit alice 40:\n%s", out)
+	}
+	if out := adm("user", "device-limit", "alice"); !strings.Contains(out, "user alice: device limit 40; devices: ") ||
+		!strings.Contains(out, " of 40") {
+		t.Errorf("user device-limit alice:\n%s", out)
+	}
+	if out := adm("user", "list"); !strings.Contains(out, "DEVICES") || !strings.Contains(out, " of 40") {
+		t.Errorf("user list:\n%s", out)
+	}
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "limit", "inherit"); !strings.Contains(errOut, "only for a user") {
+		t.Errorf("device limit inherit: %s", errOut)
+	}
 	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "user", "idle", "alice", "-idle", "1d"); !strings.Contains(errOut, "minimum") {
 		t.Errorf("user idle -idle 1d (the flag after the name): %s", errOut)
 	}

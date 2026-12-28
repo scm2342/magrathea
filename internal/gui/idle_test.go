@@ -37,6 +37,24 @@ func TestIdleLimitsGUI(t *testing.T) {
 	if op := e.f.lastOp().GetSetIdleLimit(); op.GetSubjectId() != "usr_bob" || op.GetIdleMs() != 60*86400_000 || op.GetConfirmMs() != -1 {
 		t.Fatalf("the limits of a user: %v", e.f.lastOp())
 	}
+	// Plan 70 §10a: the device limit on the pages Advanced and Users, and the notice on the page Account.
+	e.apply(e.req("POST", "/advanced/devicelimit", url.Values{"limit": {"30"}}, nil))
+	if op := e.f.lastOp().GetSetDeviceLimit(); op.GetUserId() != "" || op.GetMax() != 30 {
+		t.Fatalf("the device limit of the network: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/users/usr_bob/devicelimit", url.Values{"limit": {""}, "name": {"bob"}}, nil))
+	if op := e.f.lastOp().GetSetDeviceLimit(); op.GetUserId() != "usr_bob" || op.GetMax() != -1 {
+		t.Fatalf("the device limit of a user: %v", e.f.lastOp())
+	}
+	if w := e.req("POST", "/advanced/devicelimit", url.Values{"limit": {"inherit"}}, nil); strings.HasPrefix(w.Header().Get("Location"), "/review/") {
+		t.Error("inherit for the device limit of the network")
+	}
+	for page, want := range map[string]string{"/advanced": `action="/advanced/devicelimit"`, "/users": "/devicelimit",
+		"/account": "You have 17 of 20 permitted devices"} {
+		if !strings.Contains(e.req("GET", page, nil, nil).Body.String(), want) {
+			t.Errorf("the page %s has no %q", page, want)
+		}
+	}
 	body := e.req("GET", "/devices", nil, nil).Body.String()
 	for _, want := range []string{`>active</span> <span class="state-note">idle: no renewal for longer than 7 days`, `/devices/dev_srv/confirm-idle`,
 		`action="/limits/dev_srv"`, "Effective: idle 7 days (profile)"} {

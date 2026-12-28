@@ -325,6 +325,9 @@ func (m *model) deviceView() []string {
 		recs = append(recs, "This network has two or more owners and admins. The recommended setup is a step-up for "+
 			"each change set: magrathea admin auth step-up-each-change on")
 	}
+	if n := admin.DeviceLimitNotice(m.data.who); n != "" { // plan 70 §10a
+		recs = append(recs, n)
+	}
 	if len(recs) > 0 {
 		var lines []string
 		for i, r := range recs {
@@ -756,6 +759,9 @@ func userPreview(u *apiv1.User) func() []string {
 		}
 		if l := admin.EffectiveLimitsText(u); l != "" { // plan 68 §5 (USE-14)
 			out = append(out, field("Limits", l))
+		}
+		if d := admin.UserDevicesText(u); d != "" { // plan 70 §10a
+			out = append(out, field("Devices", d))
 		}
 		return append(out, "", chipText([]chip{{"d", "disable"}, {"e", "enable"}, {"R", "remove"}}))
 	}

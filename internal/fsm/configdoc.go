@@ -53,7 +53,7 @@ func docType(op *raftv1.Operation) string {
 	case *raftv1.Operation_SetTelemetryExport, *raftv1.Operation_SetAuditRetention, *raftv1.Operation_SetDebugAllowed,
 		*raftv1.Operation_SetPresence, *raftv1.Operation_SetPathReports, *raftv1.Operation_SetRequestAccess,
 		*raftv1.Operation_SetUnmanagedClients, *raftv1.Operation_SetNetworkIdle, *raftv1.Operation_SetDeviceLifecycle,
-		*raftv1.Operation_SetNodeRouting:
+		*raftv1.Operation_SetNodeRouting, *raftv1.Operation_SetDeviceLimit:
 		return netdoc.TypeOptions
 	case *raftv1.Operation_PutK8SCluster, *raftv1.Operation_RemoveK8SCluster:
 		return netdoc.TypeK8sClusters
@@ -155,6 +155,14 @@ func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
 				"release 0.51 on all server nodes")
 		}
 	}
+	// Plan 70 §10a: the option maxDevicesPerUser needs the gate of the limit (a node of release 0.56 refuses it).
+	if doc.Options != nil && doc.Options.MaxDevicesPerUser != nil {
+		if open, err := gateOpen(ctx, a, featureDeviceLimit); err != nil {
+			return err
+		} else if !open {
+			return reject("the option maxDevicesPerUser needs release 0.57 on all server nodes")
+		}
+	}
 	if canon, err := netdoc.Write(doc); err != nil || !bytes.Equal(canon, raw) {
 		return reject("the document is not in the canonical form")
 	}
@@ -199,6 +207,9 @@ func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
 			if n == 0 {
 				return reject("operation %d: a document sets the idle limits of a profile or a group only", i)
 			}
+		}
+		if op.GetSetDeviceLimit().GetUserId() != "" {
+			return reject("operation %d: a document sets the device limit of the network only", i)
 		}
 	}
 	in.document, in.doc = raw, doc

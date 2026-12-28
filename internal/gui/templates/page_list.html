@@ -308,6 +308,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   {{else if eq .Kind "user"}}
     <form method="post" action="{{base}}/users/{{.ID}}/roles" class="panel">{{template "role-fields" .}}<button type="submit">Set the roles …</button></form>
     {{template "idle-form" .}}
+    <form method="post" action="{{base}}/users/{{.ID}}/devicelimit" class="inline"><input type="hidden" name="name" value="{{index .Fields "name"}}"><label>Device limit (a number, or off; empty: inherit) <input name="limit" value="{{index .Fields "devicelimit"}}" size="8"></label><button type="submit">Set the device limit …</button>{{with index .Fields "devices"}} <span class="dim">Devices: {{.}}</span>{{end}}</form>
     <form method="post" action="{{base}}/users/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>Account (the value of the key claim; both empty: none) <input name="key" value="{{index .Fields "idpkey"}}"></label><button type="submit">Set the IdP account …</button></form>
     {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable …</button></form>
     {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable …</button></form>{{end}}

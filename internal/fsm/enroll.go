@@ -159,6 +159,11 @@ func enrollRows(ctx context.Context, a *apply, net *network, p *raftv1.EnrollDev
 	if n != 0 {
 		return reject("a key of the device is in use")
 	}
+	if userID.Valid {
+		if err := checkDeviceLimit(ctx, a, userID.String); err != nil {
+			return err
+		}
+	}
 
 	// Address.
 	p4, err := parseCIDR4(net.cidr4)

@@ -548,6 +548,30 @@ magrathea admin group idle trusted -confirm 180d                      # a longer
   access of 8 hours gives about 13 to 14 renewals of each device (the agent renews after 1/4 of the remaining
   lifetime), with an entry in the issue log for each.
 
+## The number of devices of a user
+
+A user can have at most 20 devices (the setting `devices.max_per_user`). The server nodes check the limit at each new
+device of a user: with a join token, a login with an IdP, an access request, and an unmanaged device.
+
+```sh
+magrathea admin device limit                      # show the network default
+magrathea admin device limit 10                   # fewer devices: low; more devices or off (no limit): high
+magrathea admin user device-limit bob             # the own value of the user and the number of the devices
+magrathea admin user device-limit bob 40          # more than the network default: high
+magrathea admin user device-limit bob inherit     # the network default again
+```
+
+- The limit counts all devices of the user that are not revoked, also the pending, the suspended and the unmanaged
+  ones. WireGuard peers do not count: their offer has its own limit ([WireGuard](wireguard.md)).
+- The devices of a profile without an owner user (servers) have no limit here: the uses of the join token limit them.
+- The devices that are there stay, also when a new limit is lower. The review of the change names the users above it.
+- A refused device does not use the join token. A revoked device frees a place at once.
+- `magrathea admin user list`, the page Users of the web GUI, the TUI and MCP show the devices and the limit of each
+  user. From 80 % of the limit, the user sees a notice (`magrathea whoami`, the page Account, This device in the TUI).
+- A server node without quorum can still enroll a device from its queue. When the quorum is back, the server nodes
+  refuse this device if the user is at the limit.
+- The limit applies when all server nodes have the feature gate `check/device-limit`.
+
 ## Which devices are connected
 
 The state `active` does not say that a device is connected. Every 5 minutes, each server node reports the devices that

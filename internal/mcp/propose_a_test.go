@@ -18,7 +18,7 @@ import (
 // areaATools are the tools of plan 55 step d, area A (devices, users, groups, profiles, tokens, invitations).
 var areaATools = []string{"get_invitation", "propose_device_activate", "propose_device_confirm_oidc",
 	"propose_device_idle", "propose_device_presence", "propose_device_settings", "propose_device_suspend",
-	"propose_group_create", "propose_group_idle", "propose_group_idp", "propose_idle_defaults", "propose_profile_idle", "propose_profile_put",
+	"propose_group_create", "propose_group_idle", "propose_group_idp", "propose_device_limit", "propose_user_device_limit", "propose_idle_defaults", "propose_profile_idle", "propose_profile_put",
 	"propose_user_create", "propose_user_disable", "propose_user_enable", "propose_user_idle", "propose_user_idp",
 	"propose_user_remove", "propose_user_remove_credentials"}
 
@@ -87,6 +87,9 @@ func TestProposeAreaA(t *testing.T) {
 			[]string{`"subject_id":"prf_servers"`}},
 		{"propose_idle_defaults", map[string]any{"user_devices": "30d"},
 			[]string{`"set_network_idle"`, `"idle_user_ms":"2592000000"`}},
+		{"propose_device_limit", map[string]any{"limit": "30"}, []string{`"set_device_limit"`, `"max":"30"`}},
+		{"propose_user_device_limit", map[string]any{"user": "alice", "limit": "inherit"},
+			[]string{`"user_id":"usr_alice"`, `"max":"-1"`}},
 		{"propose_device_presence", map[string]any{"on": false}, []string{`"set_presence":{}`}},
 		{"propose_device_settings", map[string]any{"restricted": "14d", "restricted_for_users": "on"},
 			[]string{`"restricted_ms":"1209600000"`, `"restricted_for_users":true`}},

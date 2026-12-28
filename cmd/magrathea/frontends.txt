@@ -199,6 +199,7 @@ admin device groups	Devices: Groups	Commands (:)	propose_device_groups
 admin device idle	Devices: the limits form	Commands (:)	propose_device_idle
 admin device idle-defaults	Advanced: Idle devices	Commands (:)	propose_idle_defaults
 admin device left	Devices: the left form	Commands (:)	no: the signed statement of a device applies without a change set (as device revoke -local, plan 55 §3)
+admin device limit	Advanced: New devices	Commands (:)	propose_device_limit
 admin device list	Devices (the state filter)	Devices tab (s: the state filter)	list_devices
 admin device presence off	Advanced: Cluster	Commands (:)	propose_device_presence
 admin device presence on	Advanced: Cluster	Commands (:)	propose_device_presence
@@ -337,6 +338,7 @@ admin unmanaged renew	Advanced: Unmanaged devices, Renew (-key only in the CLI, 
 
 # Admin: users
 admin user create	Users: Add a user	Commands (:)	propose_user_create (without -roles: plan 55 §3)
+admin user device-limit	Users: the device limit form	Commands (:)	propose_user_device_limit
 admin user disable	Users: Disable	Users: d	propose_user_disable
 admin user enable	Users: Enable	Users: e	propose_user_enable
 admin user idle	Users: the limits form	Commands (:)	propose_user_idle

@@ -441,9 +441,11 @@ command in brackets; the linked page explains the function.
 - **Devices**: approve or reject a pending device with its verification code (a pending device has no "Revoke":
   "Reject" removes it). Revoke, rename, suspend and activate a device, and set its groups. Set the groups and the strict outbound rules of a server node (with the current
   value). "Promote" an auto-restricted device. The page also has the access requests and "Confirm the OIDC device".
-- **Users** ([Users](admin/users.md)): the column Limits shows the effective limits of each user. "Add a user"
+- **Users** ([Users](admin/users.md)): the column Devices shows the number of devices and the device limit, the column
+  Limits shows the effective limits of each user. "Add a user"
   (login, display name, roles; `magrathea admin user create`), disable, enable and remove. Under "Actions": "Set the roles" (`user roles`), "Set the IdP account" (`user idp`), and
-  "Set the limits" (`user idle`, with the effective limits of the devices of the user). Then invite the user with a
+  "Set the limits" (`user idle`, with the effective limits of the devices of the user), and "Set the device limit"
+  (`user device-limit`). Then invite the user with a
   join token for the user. "Also the removed users" shows the removed users with the date of the removal (`magrathea
   admin user list -removed`).
 - **Groups**: the users and the limits of a group, "Add a group", and under "Actions" "Set the limits" (`admin group
@@ -551,7 +553,7 @@ command in brackets; the linked page explains the function.
   - **Webhook** ([Webhooks](admin/webhooks.md)): the URL, the events and the secret.
   - **Idle devices and network access** ([Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)): the
     idle limit and the confirmation limit of the user devices and of the service devices.
-  - **New devices**: the mode `auto-restricted` and the pending expiry.
+  - **New devices**: the mode `auto-restricted`, the pending expiry, and the device limit of each user.
   - **Unmanaged devices** ([Unmanaged devices](admin/unmanaged-clients.md)): the gate, and add with the public key in
     PEM. Under "Actions": renew, and "Get the certificate" after an approval. The result has `host.crt`, `ca.crt` and `nebula.yml`
     to download.

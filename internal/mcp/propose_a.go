@@ -52,6 +52,11 @@ func addAreaA(s *mcp.Server, t *tools) {
 	addPropose(s, t, "propose_idle_defaults", "Propose the network defaults of the idle limit and the confirmation"+
 		" limit of user devices and service devices (a duration, or off). A value that is not given stays."+
 		proposeNote, false, t.proposeIdleDefaults)
+	addPropose(s, t, "propose_device_limit", "Propose how many devices each user can have (the network default; the"+
+		" devices that are there stay): a number, or off. More devices or off: risk high."+proposeNote, false,
+		t.proposeDeviceLimit)
+	addPropose(s, t, "propose_user_device_limit", "Propose how many devices one user can have: a number, off, or"+
+		" inherit (the network default)."+proposeNote, false, t.proposeUserDeviceLimit)
 	addPropose(s, t, "propose_device_presence", "Propose the view of the connected devices on or off (risk high)."+
 		proposeNote, false, t.proposePresence)
 	addPropose(s, t, "propose_device_settings", "Propose the lifecycle settings of devices: the period of"+
@@ -289,6 +294,43 @@ func (t *tools) proposeIdleDefaults(ctx context.Context, in IdleDefaultsIn) ([]*
 		}
 	}
 	return []*raftv1.Operation{admin.Op(op)}, nil
+}
+
+type DeviceLimitIn struct {
+	Limit string `json:"limit" jsonschema:"the number of devices (for example 20), or off (no limit)"`
+}
+
+func (t *tools) proposeDeviceLimit(_ context.Context, in DeviceLimitIn) ([]*raftv1.Operation, error) {
+	n, err := admin.ParseDeviceLimit(in.Limit, false)
+	if err != nil {
+		return nil, err
+	}
+	return []*raftv1.Operation{admin.Op(&raftv1.SetDeviceLimit{Max: n})}, nil
+}
+
+type UserDeviceLimitIn struct {
+	User  string `json:"user" jsonschema:"the login of the user"`
+	Limit string `json:"limit" jsonschema:"the number of devices (for example 40), off (no limit), or inherit (the network default)"`
+}
+
+func (t *tools) proposeUserDeviceLimit(ctx context.Context, in UserDeviceLimitIn) ([]*raftv1.Operation, error) {
+	if in.Limit == "" {
+		return nil, errors.New("give the limit (a number, off or inherit)")
+	}
+	n, err := admin.ParseDeviceLimit(in.Limit, true)
+	if err != nil {
+		return nil, err
+	}
+	users, err := t.b.Users(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		if u.GetLogin() == in.User {
+			return []*raftv1.Operation{admin.Op(&raftv1.SetDeviceLimit{UserId: u.GetId(), Max: n})}, nil
+		}
+	}
+	return nil, fmt.Errorf("no user %q", in.User)
 }
 
 type OnIn struct {

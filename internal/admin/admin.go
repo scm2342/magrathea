@@ -1209,6 +1209,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_ConfirmOidcDevice{ConfirmOidcDevice: v}}
 	case *raftv1.SetPathReports:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetPathReports{SetPathReports: v}}
+	case *raftv1.SetDeviceLimit:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceLimit{SetDeviceLimit: v}}
 	case *raftv1.SetNetworkIdle:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetNetworkIdle{SetNetworkIdle: v}}
 	case *raftv1.SetIdleLimit:

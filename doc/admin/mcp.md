@@ -63,10 +63,12 @@ An example configuration of an MCP client:
   - devices: `propose_device_approve`, `propose_device_confirm` (an idle service device), `propose_device_revoke`,
     `propose_device_rename`, `propose_device_groups`, `propose_device_suspend`, `propose_device_activate`,
     `propose_device_confirm_oidc`, `propose_device_idle`, `propose_idle_defaults`, `propose_device_presence`,
-    `propose_device_settings`, and `propose_join_token` (also with `ip4`, more uses, and the validity of the CLI);
+    `propose_device_limit`, `propose_device_settings`, and `propose_join_token` (also with `ip4`, more uses, and the
+    validity of the CLI);
   - users, groups and profiles: `propose_user_create` (without a role), `propose_user_disable`,
     `propose_user_enable`, `propose_user_remove`, `propose_user_idp`, `propose_user_remove_credentials`,
-    `propose_user_idle`, `propose_group_create`, `propose_group_users`, `propose_group_idp`, `propose_group_idle`,
+    `propose_user_idle`, `propose_user_device_limit`, `propose_group_create`, `propose_group_users`,
+    `propose_group_idp`, `propose_group_idle`,
     `propose_profile_put`, `propose_profile_idle`;
   - identity providers, the edge and access requests: `propose_idp_put` (without client secrets),
     `propose_idp_remove`, `propose_idp_scim_token_remove`, `propose_idp_scim_hold`, `propose_idp_local_credentials`,

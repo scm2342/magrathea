@@ -74,6 +74,16 @@ The change or the function needs a recent step-up: a new proof with your second 
 Your user does not have the role for this function. Ask an owner of the network for the role. `magrathea whoami`
 and the tool `whoami` of MCP show your roles.
 
+## You have too many devices
+
+A join stops with "the user … has 20 devices, and the limit is 20". The network permits a number of devices for each
+user, and you have this number. Pending devices count too. Do one of these steps, then join again:
+
+- Use "Forget network" on a device that you do not need ([Daily use](daily-use.md#forget-network)).
+- Ask an admin to revoke a device that you do not have any more, or to set a higher limit for you.
+
+`magrathea whoami`, the page Account of the web GUI and the TUI show a notice before you are at the limit.
+
 ## The network access
 
 These messages come after a login or a join on a device whose network has a confirmation limit

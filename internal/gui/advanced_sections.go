@@ -195,7 +195,8 @@ func (v *advancedView) fillSections() {
 
 	sum("idle", "user devices: idle %s, confirmation %s; service devices: idle %s, confirmation %s", v.IdleUser,
 		v.ConfirmUser, v.IdleService, v.ConfirmService)
-	sum("new-devices", "auto-restricted %s, pending expiry %s", v.Restricted, v.PendingExpiry)
+	sum("new-devices", "auto-restricted %s, pending expiry %s, devices of each user %s", v.Restricted, v.PendingExpiry,
+		v.DeviceLimit)
 	if v.UnmanagedMax == "off" {
 		sum("unmanaged", "off; %s", plural(len(v.Unmanaged), "device", "devices"))
 	} else {

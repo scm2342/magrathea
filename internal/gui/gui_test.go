@@ -150,6 +150,9 @@ func (f *fake) WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error) {
 	w := &apiv1.WhoAmIResponse{UserId: "usr_" + user, Login: user, Roles: roles, HasCredentials: !f.noCredentials, NetworkName: "home",
 		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend,
 		StepUpEachChange: f.eachChange, RecommendEachChange: f.eachHint, ReadOnlyReason: f.readOnly}
+	if f.idleService { // the screens of the limits: plan 70 §10a
+		w.DeviceCount, w.DeviceLimit = 17, 20
+	}
 	if f.refusedIdp != "" {
 		w.LocalCredentials, w.IdpAccount = "refused", f.refusedIdp
 	}

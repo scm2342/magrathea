@@ -397,7 +397,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				Cells: []string{i.Name, i.StateText(), dash(i.IP4), "-", i.Host, dash(strings.Join(i.Groups, ", ")), "-"}})
 		}
 	case "users":
-		v.Columns, v.Empty = []string{"Login", "State", "Roles", "Limits", "Name"}, "No users."
+		v.Columns, v.Empty = []string{"Login", "State", "Roles", "Devices", "Limits", "Name"}, "No users."
 		for _, u := range l.users {
 			checks := map[string]bool{}
 			for _, r := range u.GetRoles() {
@@ -411,9 +411,10 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				state += ", IdP account lapsed: " + l
 			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), state,
-				dash(admin.RolesText(u, ", ")), dash(admin.EffectiveLimitsShort(u)), dash(u.GetDisplayName())}, Details: msgFields(u, names), Kind: "user", State: u.GetState(),
+				dash(admin.RolesText(u, ", ")), dash(admin.UserDevicesText(u)), dash(admin.EffectiveLimitsShort(u)), dash(u.GetDisplayName())}, Details: msgFields(u, names), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs()),
+					"devicelimit": deviceLimitField(u.GetOwnDeviceLimit()), "devices": admin.UserDevicesText(u),
 					"limits": admin.EffectiveLimitsText(u)}}) // plan 68 §5 (USE-14)
 		}
 	case "groups":

@@ -1385,8 +1385,11 @@ type WhoAmIResponse struct {
 	LocalCredentials    string `protobuf:"bytes,20,opt,name=local_credentials,json=localCredentials,proto3" json:"local_credentials,omitempty"`
 	IdpAccount          string `protobuf:"bytes,21,opt,name=idp_account,json=idpAccount,proto3" json:"idp_account,omitempty"`
 	HasLocalCredentials bool   `protobuf:"varint,22,opt,name=has_local_credentials,json=hasLocalCredentials,proto3" json:"has_local_credentials,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Release 0.57 (plan 70 §10a): the devices of the user that are not revoked, and the limit (0: no limit).
+	DeviceCount   int64 `protobuf:"varint,23,opt,name=device_count,json=deviceCount,proto3" json:"device_count,omitempty"`
+	DeviceLimit   int64 `protobuf:"varint,24,opt,name=device_limit,json=deviceLimit,proto3" json:"device_limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhoAmIResponse) Reset() {
@@ -1573,6 +1576,20 @@ func (x *WhoAmIResponse) GetHasLocalCredentials() bool {
 	return false
 }
 
+func (x *WhoAmIResponse) GetDeviceCount() int64 {
+	if x != nil {
+		return x.DeviceCount
+	}
+	return 0
+}
+
+func (x *WhoAmIResponse) GetDeviceLimit() int64 {
+	if x != nil {
+		return x.DeviceLimit
+	}
+	return 0
+}
+
 var File_magrathea_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_auth_proto_rawDesc = "" +
@@ -1663,7 +1680,7 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x16totp_confirmation_code\x18\x02 \x01(\tR\x14totpConfirmationCode\x12U\n" +
 	"\x15webauthn_registration\x18\x03 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\x14webauthnRegistration\"\x1a\n" +
 	"\x18SetOwnCredentialResponse\"\x0f\n" +
-	"\rWhoAmIRequest\"\xc2\x06\n" +
+	"\rWhoAmIRequest\"\x88\a\n" +
 	"\x0eWhoAmIResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x14\n" +
@@ -1688,7 +1705,9 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x11local_credentials\x18\x14 \x01(\tR\x10localCredentials\x12\x1f\n" +
 	"\vidp_account\x18\x15 \x01(\tR\n" +
 	"idpAccount\x122\n" +
-	"\x15has_local_credentials\x18\x16 \x01(\bR\x13hasLocalCredentials2\xb7\b\n" +
+	"\x15has_local_credentials\x18\x16 \x01(\bR\x13hasLocalCredentials\x12!\n" +
+	"\fdevice_count\x18\x17 \x01(\x03R\vdeviceCount\x12!\n" +
+	"\fdevice_limit\x18\x18 \x01(\x03R\vdeviceLimit2\xb7\b\n" +
 	"\vAuthService\x12i\n" +
 	"\x10GetCredentialKey\x12).magrathea.api.v1.GetCredentialKeyRequest\x1a*.magrathea.api.v1.GetCredentialKeyResponse\x12{\n" +
 	"\x16GetAttachmentStatement\x12/.magrathea.api.v1.GetAttachmentStatementRequest\x1a0.magrathea.api.v1.GetAttachmentStatementResponse\x12H\n" +

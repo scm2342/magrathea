@@ -204,6 +204,12 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetIdleLimit{SetIdleLimit: &raftv1.SetIdleLimit{SubjectId: id,
 			IdleMs: v(idle), ConfirmMs: v(confirm)}}})
+	case *raftv1.Operation_SetDeviceLimit: // release 0.57 (plan 70 §10a)
+		old, err := c.deviceLimitInverse(ctx, q, o.SetDeviceLimit)
+		if err != nil || old == nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceLimit{SetDeviceLimit: old}})
 	case *raftv1.Operation_SetPathReports:
 		on, history, err := PathSettings(ctx, q, c.net.id)
 		if err != nil || (on && !o.SetPathReports.GetOn()) {

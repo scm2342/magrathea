@@ -203,6 +203,7 @@ type Options struct {
 	Idle                 *NetworkIdle `yaml:"idle,omitempty"`
 	Lifecycle            *Lifecycle   `yaml:"lifecycle,omitempty"`
 	NodeRouting          *bool        `yaml:"nodeRouting,omitempty"`
+	MaxDevicesPerUser    *int64       `yaml:"maxDevicesPerUser,omitempty"` // plan 70 §10a; 0: no limit
 }
 
 // PathReports are the reports of the live paths (plan 34): one option (SetPathReports sets both).

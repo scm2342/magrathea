@@ -807,7 +807,17 @@ func (e *exporter) options(ctx context.Context) (*netdoc.Options, error) {
 		&life.RestrictedForUsers, &routing); err != nil {
 		return nil, err
 	}
-	return &netdoc.Options{OtlpEndpoint: &otlp, AuditRetention: &audit, DebugAllowed: &debug, Presence: &presence,
+	// The option maxDevicesPerUser only after its gate: a node of an older release refuses the key.
+	var limit sql.NullInt64
+	if err := e.q.QueryRowContext(ctx, `SELECT CASE WHEN EXISTS (SELECT 1 FROM enabled_features WHERE feature = ?)
+		THEN device_limit END FROM networks WHERE id = ?`, featureDeviceLimit, e.net).Scan(&limit); err != nil {
+		return nil, err
+	}
+	var maxDevices *int64
+	if limit.Valid {
+		maxDevices = &limit.Int64
+	}
+	return &netdoc.Options{MaxDevicesPerUser: maxDevices, OtlpEndpoint: &otlp, AuditRetention: &audit, DebugAllowed: &debug, Presence: &presence,
 		PathReports: &netdoc.PathReports{Enabled: paths, History: history}, RequestAccess: &access,
 		UnmanagedMaxLifetime: &unmanaged, Idle: idle, Lifecycle: life, NodeRouting: &routing}, nil
 }

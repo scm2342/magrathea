@@ -579,6 +579,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskHigh // S-16: the roles of the user count on the OIDC device
 		case *raftv1.Operation_SetIdleLimit:
 			r = RiskLow // shorter or inherit; a longer value than the layer above: c.idleRisk (plan 35)
+		case *raftv1.Operation_SetDeviceLimit:
+			r = RiskLow // fewer devices or inherit; more devices: c.extraRisk (plan 70 §10a)
 		case *raftv1.Operation_SetPathReports:
 			r = RiskLow // off, without a history: less data about the users
 			if v.SetPathReports.GetOn() || v.SetPathReports.GetHistoryMs() > 0 {
