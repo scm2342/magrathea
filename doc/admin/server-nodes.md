@@ -482,8 +482,9 @@ mark, the lifetimes, the repair).
 
 `admin node list` (and the web GUI and MCP) shows "the signer of n2 refuses certificates: …" with the reason; the TUI
 shows it in its status line. Each node reports the state of its signer at the start and each 5 minutes. When the
-signer lost its network fingerprint, set it again as root, with the fingerprint from `admin node list` (as at
-`server join`):
+signer does not run, refer to [the runbook](runbooks.md#the-signer-of-a-node-does-not-run): it has the time until the
+certificates end. When the signer lost its network fingerprint, set it again as root, with the
+fingerprint from `admin node list` (as at `server join`):
 
 ```sh
 sudo systemctl stop magrathea-signer

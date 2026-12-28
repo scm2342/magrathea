@@ -99,6 +99,9 @@ tunnels, handshakes, lighthouse and relay state, DNS stub cache hits.
 - Server metrics: `magrathea_raft_*` (leader, quorum, term, indexes, voters, last contact),
   `magrathea_fsm_stopped`, `magrathea_state_bytes`, `magrathea_state_free_bytes`, `magrathea_state_disk_bytes`
   (S-592), `magrathea_raft_checkpoint_seconds{part}` (S-593),
+  `magrathea_raft_checkpoint_index`, `magrathea_raft_checkpoint_timestamp_seconds`,
+  `magrathea_raft_checkpoint_failures_total` (S-601), `magrathea_raft_snapshot_refused_total` (S-602),
+  `magrathea_node_cert_expiry_seconds` (S-596),
   `magrathea_revision`, `magrathea_devices{state}`, `magrathea_ca_expiry_seconds`,
   `magrathea_certs_issued_total{kind,result}`, `magrathea_enrollments_total{result}`,
   `magrathea_renewals_total{result}`, `magrathea_logins_total{result}`, `magrathea_rate_limited_total{limit}`,

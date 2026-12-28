@@ -1,9 +1,13 @@
 package raftnode
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +16,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/raft"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/store"
 )
@@ -164,6 +169,94 @@ func TestS593Leftovers(t *testing.T) {
 	defer n.stop(t)
 	if files, _ := filepath.Glob(left + "*"); len(files) != 0 {
 		t.Errorf("the copies %v are still there", files)
+	}
+}
+
+func (n *node) metrics(t *testing.T) map[string]float64 {
+	t.Helper()
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(n.Collector())
+	all, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]float64{}
+	for _, m := range all {
+		for _, v := range m.GetMetric() {
+			out[m.GetName()] = v.GetGauge().GetValue() + v.GetCounter().GetValue()
+		}
+	}
+	return out
+}
+
+// TestS601CheckpointMetrics (S-601): the index and the time of the newest checkpoint, also after a restart, and the
+// number of the failed checkpoints.
+func TestS601CheckpointMetrics(t *testing.T) {
+	testCheckpointEvery = 4
+	defer func() { testCheckpointEvery = 0 }()
+	dir := t.TempDir()
+	n := mustStart(t, dir, true, nil)
+	for i := range 6 {
+		n.apply(t, junk(i))
+	}
+	n.adapter.waitHash()
+	cps := n.complete(t)
+	check := func(n *node, failed float64) {
+		t.Helper()
+		m := n.metrics(t)
+		if got := m["magrathea_raft_checkpoint_index"]; len(cps) == 0 || got != float64(cps[len(cps)-1]) {
+			t.Errorf("the index %v, want the last of %v", got, cps)
+		}
+		if age := time.Since(time.Unix(int64(m["magrathea_raft_checkpoint_timestamp_seconds"]), 0)); age < 0 || age > time.Minute {
+			t.Errorf("the age of the newest checkpoint: %v", age)
+		}
+		if got := m["magrathea_raft_checkpoint_failures_total"]; got != failed {
+			t.Errorf("%v failed checkpoints, want %v", got, failed)
+		}
+	}
+	check(n, 0)
+	n.stop(t)
+	n = mustStart(t, dir, false, nil)
+	defer n.stop(t)
+	check(n, 0)
+	// The copy fails: a folder has its name.
+	if err := os.MkdirAll(filepath.Join(n.adapter.checkpointFile(1000)+".tmp", "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	n.adapter.checkpoint(1000)
+	n.adapter.waitHash()
+	check(n, 1)
+}
+
+// TestS602NewerSnapshot (S-602): the refusal of a snapshot with the state of a newer release says what to do, and a
+// metric counts the refused snapshots.
+func TestS602NewerSnapshot(t *testing.T) {
+	ctx := context.Background()
+	n := mustStart(t, t.TempDir(), true, nil)
+	defer n.stop(t)
+	path := filepath.Join(t.TempDir(), "newer.db")
+	db, err := store.Open(ctx, path, store.KindState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`PRAGMA user_version = 100000`, `PRAGMA wal_checkpoint(TRUNCATE)`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	state, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := binary.BigEndian.AppendUint64(append([]byte{}, snapshotMagic...), 5)
+	snap = append(binary.BigEndian.AppendUint64(snap, uint64(len(state))), state...)
+	err = n.adapter.Restore(io.NopCloser(bytes.NewReader(snap)))
+	if !errors.Is(err, ErrSnapshotRefused) || !strings.Contains(err.Error(), "upgrade this node") {
+		t.Errorf("the refusal %v does not say to upgrade the node", err)
+	}
+	if got := n.metrics(t)["magrathea_raft_snapshot_refused_total"]; got != 1 {
+		t.Errorf("%v refused snapshots, want 1", got)
 	}
 }
 

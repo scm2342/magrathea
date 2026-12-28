@@ -53,6 +53,8 @@ type adapter struct {
 	logs          raft.LogStore                          // the entries of a snapshot
 	copyTime      atomic.Int64                           // the last checkpoint: nanoseconds of the copy, of the hash
 	hashTime      atomic.Int64
+	failures      atomic.Int64 // failed checkpoints since the start (S-601)
+	refused       atomic.Int64 // refused snapshots of other nodes since the start (S-602)
 	checkSnapshot func(ctx context.Context, checkpoint *sql.DB, index uint64, stateHash [32]byte) error
 }
 
@@ -99,6 +101,7 @@ func (a *adapter) checkpoint(index uint64) {
 }
 
 func (a *adapter) checkpointFailed(index uint64, err error) {
+	a.failures.Add(1)
 	if a.log != nil {
 		a.log.Error("checkpoint of the state", "index", index, "error", err.Error())
 	}
@@ -114,8 +117,8 @@ func (a *adapter) waitHash() {
 	}
 }
 
-// completeCheckpoint calculates the state hash of the copy tmp, gives the copy its name, removes the older copies and
-// calls onCheckpoint.
+// completeCheckpoint calculates the state hash of the copy tmp, calls onCheckpoint, gives the copy its name and removes
+// the older copies.
 func (a *adapter) completeCheckpoint(index uint64, tmp string) error {
 	if f := a.beforeHash.Load(); f != nil {
 		(*f)()
@@ -135,6 +138,10 @@ func (a *adapter) completeCheckpoint(index uint64, tmp string) error {
 	if err := os.WriteFile(a.checkpointFile(index)+".hash", []byte(hex.EncodeToString(h[:])+"\n"), 0o600); err != nil {
 		return err
 	}
+	// Before the checkpoint has its name: a snapshot uses only a checkpoint that this node attested.
+	if a.onCheckpoint != nil {
+		a.onCheckpoint(index, h)
+	}
 	if err := os.Rename(tmp, a.checkpointFile(index)); err != nil {
 		return err
 	}
@@ -142,9 +149,6 @@ func (a *adapter) completeCheckpoint(index uint64, tmp string) error {
 	for i := 0; i+keepCheckpoints < len(idx); i++ {
 		os.Remove(a.checkpointFile(idx[i]))
 		os.Remove(a.checkpointFile(idx[i]) + ".hash")
-	}
-	if a.onCheckpoint != nil {
-		a.onCheckpoint(index, h)
 	}
 	return nil
 }

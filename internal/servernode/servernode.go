@@ -536,6 +536,9 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		if err := reg.Register(&diskCollector{dir: dir, log: log}); err != nil {
 			return nil, err
 		}
+		if err := reg.Register(&certCollector{read: func() ([]byte, error) { return rt.gens.Read("host.crt") }, now: time.Now}); err != nil {
+			return nil, err
+		}
 	}
 	ok = true
 	return rt, nil

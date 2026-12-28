@@ -64,6 +64,10 @@ development computer (a small server is slower):
 | 500 | 100,000 | 42 MiB | 0.14 s | 0.45 s |
 | 5000 | 1,000,000 | 414 MiB | 1.1 s | 5.2 s |
 
+`magrathea_raft_checkpoint_index` and `magrathea_raft_checkpoint_timestamp_seconds` show the newest checkpoint,
+`magrathea_raft_checkpoint_failures_total` the failed ones, and `magrathea_raft_snapshot_refused_total` the snapshots of
+other nodes that this node refused ([Runbooks](runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused)).
+
 Larger networks are not tested. A write through a server node that is not the leader fails after 10 seconds without a
 result, although the change can apply later: when the copy takes longer than some seconds, use a faster disk.
 

@@ -135,6 +135,7 @@ func (a *adapter) restore(rc io.ReadCloser, remote bool) error {
 	}
 	refuse := func(format string, args ...any) error {
 		err := fmt.Errorf("%w: %s", ErrSnapshotRefused, fmt.Sprintf(format, args...))
+		a.refused.Add(1)
 		if a.log != nil {
 			a.log.Error("snapshot refused", "error", err.Error())
 		}
@@ -166,6 +167,9 @@ func (a *adapter) restore(rc io.ReadCloser, remote bool) error {
 		}
 	}
 	cp, err := store.Open(ctx, path, store.KindState) // checks the kind; an empty file: the empty state
+	if errors.Is(err, store.ErrTooNew) {              // S-602
+		return refuse("the state is from a newer release than this node: upgrade this node (%v)", err)
+	}
 	if err != nil {
 		return refuse("checkpoint state: %v", err)
 	}

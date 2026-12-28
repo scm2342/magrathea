@@ -22,6 +22,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   state stops them. The new metric `magrathea_raft_checkpoint_seconds{part}` shows both times.
 - Security (S-595): the signer keeps the full manifest chain (`manifest-chain.pb`) and verifies it from the network
   fingerprint at each use. It removes the file `manifest.pb` of an older release after the first verified chain.
+- S-596, S-601, S-602: metrics and alerts for the certificate of a server node (`magrathea_node_cert_expiry_seconds`),
+  the newest and the failed checkpoints, and the refused snapshots; an old node that refuses the snapshot of a newer
+  release says "upgrade this node". A runbook for a signer that does not run, with the time until the certificates end.
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
 
 ## 0.56.0

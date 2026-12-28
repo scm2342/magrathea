@@ -51,7 +51,42 @@ tests:
         values: '100000x60'
       - series: 'magrathea_state_bytes{node="n3"}'
         values: '20000x60'
+      - series: 'magrathea_node_cert_expiry_seconds{node="n1"}'
+        values: '1296000x120'
+      - series: 'magrathea_node_cert_expiry_seconds{node="n2"}'
+        values: '2000000x120'
+      - series: 'magrathea_raft_checkpoint_failures_total{node="n1"}'
+        values: '0x5 1x20'
+      - series: 'magrathea_raft_checkpoint_failures_total{node="n2"}'
+        values: '0x30'
+      - series: 'magrathea_raft_snapshot_refused_total{node="n2"}'
+        values: '0x5 3x20'
     alert_rule_test:
+      # S-596: 15 days left (n1), 23 days left (n2: normal).
+      - eval_time: 90m
+        alertname: MagratheaNodeCertNotRenewed
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1}
+            exp_annotations:
+              summary: "The Nebula certificate of n1 ends in 15 days and the node did not renew it: examine its signer."
+              runbook_url: "doc/admin/runbooks.md#the-signer-of-a-node-does-not-run"
+      # S-601, S-602: only the node with the failure.
+      - eval_time: 3m
+        alertname: MagratheaCheckpointFailed
+      - eval_time: 10m
+        alertname: MagratheaCheckpointFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, node: n1}
+            exp_annotations:
+              summary: "A checkpoint of the state of n1 failed: examine the log and the disk of the node."
+              runbook_url: "doc/admin/runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused"
+      - eval_time: 10m
+        alertname: MagratheaSnapshotRefused
+        exp_alerts:
+          - exp_labels: {severity: critical, node: n2}
+            exp_annotations:
+              summary: "n2 refuses the snapshot of another server node and does not get new changes: examine its log (an old release: upgrade it)."
+              runbook_url: "doc/admin/runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused"
       # S-592: less than 10 % free (n1), or less than two times the size of the state (n2); n3 has space.
       - eval_time: 10m
         alertname: MagratheaStateDiskLow

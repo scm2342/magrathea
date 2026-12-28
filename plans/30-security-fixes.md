@@ -4102,7 +4102,7 @@ Rejected (the reason; the owner can disagree):
   folder). Fix: the signer keeps the chain and verifies it from the pin at each read; a kept file of the old format
   gives only a lower limit of the version, until the next verified chain. Tests: a kept manifest with a good format
   and a wrong signature is refused (fails first); the old format.
-- [ ] S-596 (low, P-DOC; SEC-7): the docs explain the signer and its guard, but not the time that the network has when
+- [x] S-596 (low, P-DOC; SEC-7): the docs explain the signer and its guard, but not the time that the network has when
   the signer of a node stops (the certificate of the node, approximately 30 days with renewal after a quarter; the
   operational certificates of the devices, the outage budget; then only the bootstrap certificate). The design (no
   local key, ADR-0057) stays. Fix: the deadlines in `doc/admin/server-nodes.md`; a runbook "The signer of a node does
@@ -4122,11 +4122,11 @@ Rejected (the reason; the owner can disagree):
 - [ ] S-600 (low, P-ACC; SEC-15): the agent socket does not log a refused call (`internal/agent/authz.go:149`). Fix: a
   log line with the call, the user and the action, with a rate limit for each user. Test: a refused call gives one
   log line, many give few.
-- [ ] S-601 (low, P-OPS; SEC-21): a failed checkpoint is only a log line (`internal/raftnode/adapter.go:70`); no
+- [x] S-601 (low, P-OPS; SEC-21): a failed checkpoint is only a log line (`internal/raftnode/adapter.go:70`); no
   metric shows the newest checkpoint, so a node that can not send a snapshot looks healthy until a backup is missing.
   Fix: a metric of the index and the time of the newest checkpoint and a counter of failures; an alert rule;
   `doc/admin/monitoring.md`. Test: a failed checkpoint changes the metric.
-- [ ] S-602 (low, P-OPS; SEC-20): an older node that receives a snapshot of a newer schema refuses it with a log line
+- [x] S-602 (low, P-OPS; SEC-20): an older node that receives a snapshot of a newer schema refuses it with a log line
   at Error, but no metric or clear text says "upgrade this node". Fix: the log line says it; a metric of refused
   snapshots. Test: the text of the refusal.
 - [ ] S-603 (low, P-DOC; SEC-12): outside Kubernetes the peer port of the edge listens on all interfaces by default

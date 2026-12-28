@@ -413,6 +413,49 @@ Another node has a newer release. Upgrade this node to the release of the others
 
 Check: the alert ends, and the revision of the node is the same as on the other nodes.
 
+## A checkpoint fails or a snapshot is refused
+
+Signs: the alert `MagratheaCheckpointFailed` or `MagratheaSnapshotRefused`.
+
+A server node makes a checkpoint of its state at intervals. A node that was away for a long time gets the newest
+checkpoint of another node as a snapshot, and backups use it too.
+
+- `MagratheaCheckpointFailed`: the log of the node has "checkpoint of the state" with the error. Most times the disk is
+  full: refer to [A full disk](#a-full-disk). The node continues to work, but its snapshots and its backups start from
+  the older checkpoint. The next checkpoint tries again.
+- `MagratheaSnapshotRefused`: the log of the node has "snapshot refused" with the reason. The node does not get new
+  changes. When the reason says "upgrade this node", install the release of the other nodes
+  ([Upgrade](server-nodes.md#upgrade)). For another reason, examine the node as in
+  [A compromised server node](#a-compromised-server-node).
+
+Check: `magrathea_raft_checkpoint_index` goes up, and the revision of the node is the same as on the other nodes.
+
+## The signer of a node does not run
+
+Signs: `magrathea admin node list` shows "the signer does not answer"; the alerts `MagratheaNodeCertNotRenewed` and
+`MagratheaRenewalFailures`.
+
+Without its signer, a server node issues no certificates. The devices renew at another server node, so one node without
+a signer is not urgent. The time that you have when no signer of the network runs:
+
+| Certificate | Works without a renewal for |
+|-------------|-----------------------------|
+| the operational certificate of a device | at least the outage budget of its profile (default: 24 hours) |
+| the bootstrap certificate of a device (only the server nodes) | the lifetime in its profile (default: 90 days) |
+| the certificate of the server node | at least 22 days (30 days, with a renewal after a quarter) |
+
+After the end of the operational certificates, the tunnels between the devices stop; they start again after the next
+renewal.
+
+1. On the node: `systemctl status magrathea-signer`, `journalctl -u magrathea-signer`.
+2. A refusal with a reason: refer to [A signer that refuses](server-nodes.md#a-signer-that-refuses).
+3. The credential of the wrapping key can not be opened (another host, another TPM): refer to
+   [The wrapping keys of a server node are lost](#the-wrapping-keys-of-a-server-node-are-lost).
+4. Restart it: `systemctl restart magrathea-signer`.
+
+Check: `magrathea admin node list` shows no warning about the signer, and `magrathea_node_cert_expiry_seconds` is
+above 22 days after some minutes.
+
 ## The wrapping keys of a server node are lost
 
 Signs:
@@ -490,6 +533,8 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaNoQuorum` | [The loss of the quorum](#the-loss-of-the-quorum) |
 | `MagratheaNodeDown` | [A full disk](#a-full-disk), [The loss of the quorum](#the-loss-of-the-quorum) |
 | `MagratheaStateDiskLow` | [A full disk](#a-full-disk) |
+| `MagratheaCheckpointFailed`, `MagratheaSnapshotRefused` | [A checkpoint fails or a snapshot is refused](#a-checkpoint-fails-or-a-snapshot-is-refused) |
+| `MagratheaNodeCertNotRenewed` | [The signer of a node does not run](#the-signer-of-a-node-does-not-run) |
 | `MagratheaFSMStopped` | [The state machine stopped](#the-state-machine-stopped) |
 | `MagratheaReplicaStale` | [The renewals fail](#the-renewals-fail) |
 | `MagratheaCAExpiresSoon`, `MagratheaCARotationWaiting`, `MagratheaCAExpiresVerySoon` | [The expiry of a CA](#the-expiry-of-a-ca) |

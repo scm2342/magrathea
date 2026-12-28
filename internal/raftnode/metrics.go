@@ -1,6 +1,7 @@
 package raftnode
 
 import (
+	"os"
 	"strconv"
 	"time"
 
@@ -26,12 +27,18 @@ var (
 		"Seconds since the last contact with the leader (0 on the leader; -1: never).", nil, nil)
 	descCheckpoint = prometheus.NewDesc("magrathea_raft_checkpoint_seconds",
 		"Duration of the last checkpoint of the state: copy (no entry applies in this time) and hash.", []string{"part"}, nil)
+	descCheckpointIndex = prometheus.NewDesc("magrathea_raft_checkpoint_index", "Raft index of the newest checkpoint of the state (0: none).", nil, nil)
+	descCheckpointAt    = prometheus.NewDesc("magrathea_raft_checkpoint_timestamp_seconds", "Time of the newest checkpoint of the state.", nil, nil)
+	descCheckpointFails = prometheus.NewDesc("magrathea_raft_checkpoint_failures_total", "Failed checkpoints of the state since the start.", nil, nil)
+	descRefused         = prometheus.NewDesc("magrathea_raft_snapshot_refused_total",
+		"Snapshots of other nodes that this node refused since the start (the log has the reason).", nil, nil)
 	descStopped = prometheus.NewDesc("magrathea_fsm_stopped", "1 if the state machine stopped after a fatal error.", nil, nil)
 )
 
 func (c *collector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{descLeader, descQuorum, descTerm, descCommit, descApplied, descLast,
-		descVoters, descContact, descStopped, descCheckpoint} {
+		descVoters, descContact, descStopped, descCheckpoint,
+		descCheckpointIndex, descCheckpointAt, descCheckpointFails, descRefused} {
 		ch <- d
 	}
 }
@@ -82,6 +89,17 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 	}
 	gauge(ch, descContact, contact)
 	gauge(ch, descStopped, b2f(c.n.Err() != nil))
+	ad := c.n.adapter
+	ch <- prometheus.MustNewConstMetric(descCheckpointFails, prometheus.CounterValue, float64(ad.failures.Load()))
+	ch <- prometheus.MustNewConstMetric(descRefused, prometheus.CounterValue, float64(ad.refused.Load()))
+	newest := uint64(0)
+	if cps, err := ad.checkpoints(); err == nil && len(cps) > 0 {
+		newest = cps[len(cps)-1]
+		if i, err := os.Stat(ad.checkpointFile(newest)); err == nil {
+			gauge(ch, descCheckpointAt, float64(i.ModTime().Unix()))
+		}
+	}
+	gauge(ch, descCheckpointIndex, float64(newest))
 	for part, d := range map[string]int64{"copy": c.n.adapter.copyTime.Load(), "hash": c.n.adapter.hashTime.Load()} {
 		if d > 0 { // none since the start: no value
 			ch <- prometheus.MustNewConstMetric(descCheckpoint, prometheus.GaugeValue, time.Duration(d).Seconds(), part)

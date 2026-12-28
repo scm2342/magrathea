@@ -32,6 +32,27 @@ groups:
         annotations:
           summary: "The disk of the data directory of {{ $labels.node }}{{ $labels.instance }} is nearly full: a full disk stops the node."
           runbook_url: "doc/admin/runbooks.md#a-full-disk"
+      # S-601, S-602 of plan 30: without a new checkpoint, a node can not send a snapshot or make a backup from a new state.
+      - alert: MagratheaCheckpointFailed
+        expr: increase(magrathea_raft_checkpoint_failures_total[6h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "A checkpoint of the state of {{ $labels.node }}{{ $labels.instance }} failed: examine the log and the disk of the node."
+          runbook_url: "doc/admin/runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused"
+      - alert: MagratheaSnapshotRefused
+        expr: increase(magrathea_raft_snapshot_refused_total[1h]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.node }}{{ $labels.instance }} refuses the snapshot of another server node and does not get new changes: examine its log (an old release: upgrade it)."
+          runbook_url: "doc/admin/runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused"
+      # S-596 of plan 30: the node renews its certificate after 7.5 of 30 days; 20 days: it did not happen.
+      - alert: MagratheaNodeCertNotRenewed
+        expr: magrathea_node_cert_expiry_seconds / 86400 < 20
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "The Nebula certificate of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days and the node did not renew it: examine its signer."
+          runbook_url: "doc/admin/runbooks.md#the-signer-of-a-node-does-not-run"
       - alert: MagratheaReplicaStale
         expr: magrathea_replica_staleness_seconds > 3600
         for: 5m

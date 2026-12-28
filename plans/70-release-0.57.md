@@ -163,7 +163,7 @@ ADR-0049 gets a note.
 
 ## 8. Part F: the operations (S-596, S-601, S-602)
 
-- S-601: `magrathea_raft_checkpoint_index`, `magrathea_raft_checkpoint_time_seconds`,
+- S-601: `magrathea_raft_checkpoint_index`, `magrathea_raft_checkpoint_timestamp_seconds`,
   `magrathea_raft_checkpoint_failures_total`; the alert example; `monitoring.md`.
 - S-602: the text of the refused snapshot says "this node is older than the leader: upgrade it";
   `magrathea_raft_snapshot_refused_total`.
