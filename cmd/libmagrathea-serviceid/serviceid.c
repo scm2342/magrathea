@@ -47,6 +47,8 @@ const char *magrathea_serviceid_reason(int code) {
 	case MAGRATHEA_SERVICEID_ERR_SRC_MISMATCH: return "src-mismatch";
 	case MAGRATHEA_SERVICEID_ERR_REPLAY: return "replay";
 	case MAGRATHEA_SERVICEID_ERR_OLD_READER: return "old-reader";
+	case MAGRATHEA_SERVICEID_ERR_WRONG_DESTINATION: return "wrong-destination";
+	case MAGRATHEA_SERVICEID_ERR_BEFORE_START: return "before-start";
 	}
 	return NULL;
 }
@@ -75,6 +77,9 @@ const char *magrathea_serviceid_strerror(int code) {
 		return "src-mismatch: the signed source is not the remote address; a NAT: use the sidecar or a prefix";
 	case MAGRATHEA_SERVICEID_ERR_REPLAY: return "replay: the same header came again";
 	case MAGRATHEA_SERVICEID_ERR_OLD_READER: return "old-reader: the header has a newer version; update the library";
+	case MAGRATHEA_SERVICEID_ERR_WRONG_DESTINATION: return "wrong-destination: the header is for another address";
+	case MAGRATHEA_SERVICEID_ERR_BEFORE_START:
+		return "before-start: the time of the header is not after the start of the backend";
 	}
 	return "an unknown status code";
 }
@@ -125,6 +130,18 @@ int magrathea_serviceid_policy_add_prefix(magrathea_serviceid_policy *p, const c
 	if (magrathea_forked()) return MAGRATHEA_SERVICEID_ERR_FORKED;
 	if (p == NULL || prefix == NULL) return MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT;
 	return magrathea_go_policy_add_prefix(p, (char *)prefix);
+}
+
+int magrathea_serviceid_policy_add_destination(magrathea_serviceid_policy *p, const char *address) {
+	if (magrathea_forked()) return MAGRATHEA_SERVICEID_ERR_FORKED;
+	if (p == NULL || address == NULL) return MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT;
+	return magrathea_go_policy_add_destination(p, (char *)address);
+}
+
+int magrathea_serviceid_policy_set_start(magrathea_serviceid_policy *p, int64_t seconds) {
+	if (magrathea_forked()) return MAGRATHEA_SERVICEID_ERR_FORKED;
+	if (p == NULL || seconds < 0) return MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT;
+	return magrathea_go_policy_set_start(p, seconds);
 }
 
 int magrathea_serviceid_policy_set_test_anchor(magrathea_serviceid_policy *p, int on) {

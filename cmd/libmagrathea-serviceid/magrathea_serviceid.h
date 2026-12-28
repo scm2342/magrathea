@@ -52,6 +52,8 @@ extern "C" {
 #define MAGRATHEA_SERVICEID_ERR_SRC_MISMATCH (-28)
 #define MAGRATHEA_SERVICEID_ERR_REPLAY (-29)
 #define MAGRATHEA_SERVICEID_ERR_OLD_READER (-30)
+#define MAGRATHEA_SERVICEID_ERR_WRONG_DESTINATION (-31)
+#define MAGRATHEA_SERVICEID_ERR_BEFORE_START (-32)
 
 /* The modes of a policy. TCP (the default): the header of the Kubernetes proxy with the signature ("v":2). UNIX: the
  * header of a unix socket ("v":1) from the proxy of a device or from the sidecar; check the sender with
@@ -94,6 +96,13 @@ int magrathea_serviceid_policy_set_chain(magrathea_serviceid_policy *p, const ui
 /* A permitted source prefix behind a NAT ("10.0.0.0/8"). A connection from it needs not have the signed source; the
  * replay cache then refuses the same header a second time. */
 int magrathea_serviceid_policy_add_prefix(magrathea_serviceid_policy *p, const char *prefix);
+/* An address that the proxy connects to ("127.0.0.1:8080"); more than one is possible. With it, a header for another
+ * address is refused. A backend on the host of the proxy needs it and set_start: all processes of a host have the same
+ * source address. Behind a published port, it is the published address. */
+int magrathea_serviceid_policy_add_destination(magrathea_serviceid_policy *p, const char *address);
+/* The time after the backend opened its port, in Unix seconds (time(NULL) after listen()). A header of this second or
+ * before it is refused: another local process could have the port before the backend. 0: no check. */
+int magrathea_serviceid_policy_set_start(magrathea_serviceid_policy *p, int64_t seconds);
 /* 1: accept the test network of magrathea-serviceid testheader (its keys are public). Only for tests. */
 int magrathea_serviceid_policy_set_test_anchor(magrathea_serviceid_policy *p, int on);
 /* The remote address of the connection for magrathea_serviceid_read: from getpeername(fd) of a connected socket (an

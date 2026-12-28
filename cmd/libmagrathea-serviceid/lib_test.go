@@ -96,6 +96,23 @@ func TestReplay(t *testing.T) {
 	}
 }
 
+// TestDestinationStart (plan 71 §6a): the destination and the start of the policy have their status codes.
+func TestDestinationStart(t *testing.T) {
+	now := time.Now()
+	h := signedtest.Valid(now)
+	for want, f := range map[int]func(*config){
+		codeOK: func(c *config) { c.dsts, c.start = []netip.AddrPort{signedtest.Dst}, now.Add(-2*time.Second) },
+		reasonCodes[signed.ReasonWrongDestination]: func(c *config) { c.dsts = []netip.AddrPort{signedtest.Src} },
+		reasonCodes[signed.ReasonBeforeStart]:      func(c *config) { c.start = now },
+	} {
+		p := testPolicy(t)
+		f(&p.s.cfg)
+		if _, _, _, code := p.read(h, signedtest.Src); code != want {
+			t.Errorf("the code %d, not %d", code, want)
+		}
+	}
+}
+
 // TestPolicy: an incomplete policy refuses each header; a policy in use refuses a change, but takes a valid chain.
 func TestPolicy(t *testing.T) {
 	if _, _, _, code := newPolicy().read(nil, netip.AddrPort{}); code != codePolicy {

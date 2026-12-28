@@ -287,7 +287,7 @@ after that:
 |-------|---------|
 | `time` | The time of the connection, in Unix seconds. |
 | `src` | The source address and port of the TCP connection from the proxy to the backend. |
-| `dst` | The destination address and port of that connection. The reader does not check it: the backend sees its own address, not the address of the Kubernetes Service. |
+| `dst` | The destination address and port of that connection. In Kubernetes, the reader does not check it: the backend sees its own address, not the address of the Kubernetes Service. A policy can have the permitted destinations (below). |
 | `value` | The SHA-256 of the value of the TLV `0xE0`, in base64. |
 | `addresses` | The SHA-256 of the address block of the header (the overlay addresses of the caller), in base64. |
 | `statement` | The SHA-256 of the statement (the bytes after the base64 decoding), in base64. |
@@ -306,6 +306,12 @@ The reader of the signed header needs these settings:
   `magrathea.sign.v1.ManifestChain` in base64; blanks and line ends are permitted. The reader verifies the chain from
   the pin. A person who can change the chain file can only cause a refusal, or give an older chain.
 - The **permitted source prefixes** (optional): the addresses of a NAT between the proxy and the backend.
+- The **destinations** (optional): the addresses that the proxy connects to, for example `127.0.0.1:8080`.
+- The **start** (optional): the time after the backend opened its port.
+
+A backend on the same host as the proxy needs the destinations and the start. All processes of a host have the same
+source address. Without the start, a local process that had the port before the backend can send a header that it got.
+Without the destinations, the backend of another port of the service can do this.
 
 The diagram shows the chain of trust from the pin to the header:
 
@@ -336,7 +342,9 @@ a reason code:
 | `wrong-service` | The field `service` of the statement and of the TLV `0xE0` is the service of the policy. |
 | `clock` | `time` is not more than 30 seconds before or after the clock of the backend. Check the NTP of the node. |
 | `src-mismatch` | `src` (the address and the port) is the remote address of the TCP connection, or the remote address is in a permitted source prefix. The reader compares parsed addresses: an IPv4-mapped IPv6 address is the IPv4 address. |
-| `replay` | Through a permitted source prefix, the same signed bytes did not come before. The reader keeps them until the check of the time refuses them (at most 61 seconds). |
+| `wrong-destination` | `dst` is one of the destinations of the policy, when the policy has destinations. |
+| `before-start` | `time` is after the second of the start of the policy, when the policy has a start. The client connects again. |
+| `replay` | Through a permitted source prefix, or when `src` is a loopback address, the same signed bytes did not come before. The reader keeps them until the check of the time refuses them (at most 61 seconds). |
 | `old-reader` | The reader knows the version of the TLV `0xE1`, of the TLV `0xE0` and of the statement. Update the reader. |
 
 - The remote address is the address of the TCP connection as the backend sees it, not the address in the header.

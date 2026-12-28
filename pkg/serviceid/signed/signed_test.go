@@ -414,3 +414,74 @@ func FuzzVerify(f *testing.F) {
 		}
 	})
 }
+
+// The connection from a proxy of a host to a backend of the same host (plan 71 §6a).
+var (
+	loopSrc = netip.MustParseAddrPort("127.0.0.1:40000")
+	loopDst = netip.MustParseAddrPort("127.0.0.1:8080")
+)
+
+func loopHeader(t *testing.T, at time.Time) []byte {
+	t.Helper()
+	c := signedtest.Conn(at)
+	c.Src, c.Dst = loopSrc, loopDst
+	h, err := signedtest.Writer(at).Header(c, signedtest.Identity())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// TestLoopbackReplay (plan 71 §6a): all processes of a host have the loopback address, and one of them can use the
+// source port again. The same header is refused a second time without a permitted prefix.
+func TestLoopbackReplay(t *testing.T) {
+	v, h := verifier(t, signedtest.Policy()), loopHeader(t, time.Now())
+	if _, err := read(v, h, loopSrc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := read(v, h, loopSrc); signed.ReasonOf(err) != signed.ReasonReplay {
+		t.Fatalf("the copied header: %v", err)
+	}
+}
+
+// TestStart (plan 71 §6a, attack 1): a local process takes the port of a stopped backend, gets a header and sends it
+// to the backend after its start. The time of the header must be after the second of the start.
+func TestStart(t *testing.T) {
+	now := time.Unix(1767225600, 0)
+	for _, tc := range []struct {
+		start time.Time
+		want  signed.Reason
+	}{{time.Time{}, ""}, {now.Add(-time.Second), ""}, {now.Add(-time.Millisecond), ""}, {now, signed.ReasonBeforeStart},
+		{now.Add(900 * time.Millisecond), signed.ReasonBeforeStart}, {now.Add(5 * time.Second), signed.ReasonBeforeStart}} {
+		p := signedtest.Policy()
+		p.Start = tc.start
+		v := verifier(t, p)
+		signed.SetNow(v, func() time.Time { return now.Add(6 * time.Second) })
+		if _, err := read(v, loopHeader(t, now), loopSrc); signed.ReasonOf(err) != tc.want {
+			t.Errorf("the start %v: %v, want %q", tc.start, err, tc.want)
+		}
+	}
+}
+
+// TestDestination (plan 71 §6a, attack 2): the backend of one port sends a header that it got to the port of another
+// backend of the same service. The signed destination must be in the policy; also behind a published port.
+func TestDestination(t *testing.T) {
+	p := signedtest.Policy()
+	p.Prefixes = []netip.Prefix{netip.MustParsePrefix("10.88.0.1/32")}
+	for _, tc := range []struct {
+		dst  string
+		want signed.Reason
+	}{{"127.0.0.1:8080", ""}, {"[::ffff:127.0.0.1]:8080", ""}, {"127.0.0.1:8081", signed.ReasonWrongDestination},
+		{"[::1]:8080", signed.ReasonWrongDestination}} {
+		p.Destinations = []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:1"), netip.MustParseAddrPort(tc.dst)}
+		for _, remote := range []netip.AddrPort{loopSrc, netip.MustParseAddrPort("10.88.0.1:5555")} {
+			if _, err := read(verifier(t, p), loopHeader(t, time.Now()), remote); signed.ReasonOf(err) != tc.want {
+				t.Errorf("the destination %s from %s: %v, want %q", tc.dst, remote, err, tc.want)
+			}
+		}
+	}
+	p.Destinations = []netip.AddrPort{{}}
+	if _, err := signed.New(p); signed.ReasonOf(err) != signed.ReasonWrongDestination {
+		t.Errorf("a destination that is not valid: %v", err)
+	}
+}

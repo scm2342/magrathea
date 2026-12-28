@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,8 +86,13 @@ const (
 	// ReasonSrcMismatch: the signed source is not the remote address of the connection, and the remote address is in
 	// no permitted source prefix.
 	ReasonSrcMismatch Reason = "src-mismatch"
-	// ReasonReplay: the signed bytes came already through a permitted source prefix in the last ReplayWindow.
+	// ReasonReplay: the signed bytes came already through a permitted source prefix or from the loopback address in the
+	// last ReplayWindow.
 	ReasonReplay Reason = "replay"
+	// ReasonWrongDestination: the signed destination is not in the policy: the header is for another port.
+	ReasonWrongDestination Reason = "wrong-destination"
+	// ReasonBeforeStart: the time of the signed bytes is not after the start of the backend.
+	ReasonBeforeStart Reason = "before-start"
 	// ReasonOldReader: the header has a version that this reader does not know: update the reader.
 	ReasonOldReader Reason = "old-reader"
 )
@@ -149,6 +155,13 @@ type Policy struct {
 	// Prefixes are the permitted source prefixes behind a NAT: a connection whose remote address is in one of them
 	// needs not have the signed source. Then the replay cache refuses the same signed bytes a second time.
 	Prefixes []netip.Prefix
+	// Destinations are the addresses that the proxy connects to (the field dst of the signed bytes); empty: no check. A
+	// backend on the host of the proxy sets it: all processes of a host have the same source address, and the backend of
+	// another port could send a header that it got (plan 71 §6a). Behind a published port, it is the published address.
+	Destinations []netip.AddrPort
+	// Start is the time after the backend opened its port; zero: no check. A header of this second or before it is
+	// refused: another local process could have the port before the backend. A backend on the host of the proxy sets it.
+	Start time.Time
 	// TestAnchor permits the pin TestNetwork (only for tests: its keys are public).
 	TestAnchor bool
 }
@@ -160,6 +173,8 @@ type Verifier struct {
 	pin      []byte
 	service  string
 	prefixes []netip.Prefix
+	dsts     []netip.AddrPort
+	start    time.Time
 	now      func() time.Time
 
 	mu      sync.Mutex
@@ -198,10 +213,18 @@ func New(p Policy) (*Verifier, error) {
 			return nil, fail(ReasonSrcMismatch, "a permitted source prefix is not valid")
 		}
 	}
-	v := &Verifier{network: network, pin: pin, service: p.Service, now: time.Now,
+	for _, d := range p.Destinations {
+		if !d.IsValid() {
+			return nil, fail(ReasonWrongDestination, "a destination of the policy is not valid")
+		}
+	}
+	v := &Verifier{network: network, pin: pin, service: p.Service, start: p.Start, now: time.Now,
 		replay: map[[32]byte]time.Time{}}
 	for _, pr := range p.Prefixes {
 		v.prefixes = append(v.prefixes, netip.PrefixFrom(pr.Addr().Unmap(), unmapBits(pr)).Masked())
+	}
+	for _, d := range p.Destinations {
+		v.dsts = append(v.dsts, unmap(d))
 	}
 	if err := v.SetChain(p.Chain); err != nil {
 		return nil, err
@@ -381,24 +404,32 @@ func (v *Verifier) Verify(raw *serviceid.Raw, remote netip.AddrPort) (*serviceid
 	if skew := time.Unix(b.Time, 0).Sub(now.Truncate(time.Second)); skew > Window || skew < -Window {
 		return nil, &Error{Reason: ReasonClock, Detail: "the time of the header is not near the clock", Skew: skew}
 	}
+	if !v.start.IsZero() && b.Time <= v.start.Unix() {
+		return nil, fail(ReasonBeforeStart, "the time %s of the header is not after the start of the backend",
+			time.Unix(b.Time, 0).UTC().Format(time.RFC3339))
+	}
 	src, err1 := netip.ParseAddrPort(b.Src)
-	_, err2 = netip.ParseAddrPort(b.Dst)
+	dst, err2 := netip.ParseAddrPort(b.Dst)
 	if err1 != nil || err2 != nil {
 		return nil, fail(ReasonBadHeader, "the signed addresses")
 	}
 	src, remote = unmap(src), unmap(remote)
-	nat := false
+	if len(v.dsts) > 0 && !slices.Contains(v.dsts, unmap(dst)) {
+		return nil, fail(ReasonWrongDestination, "the header is for the destination %v", unmap(dst))
+	}
+	// On the loopback address, the source does not separate the processes of the host: each header is valid once.
+	once := src.Addr().IsLoopback()
 	if !remote.IsValid() || src != remote {
 		if !v.permitted(remote.Addr()) {
 			return nil, &Error{Reason: ReasonSrcMismatch, Detail: "the signed source is not the remote address",
 				Signed: src, Remote: remote}
 		}
-		nat = true
+		once = true
 	}
 	if err := v.checkValue(raw); err != nil {
 		return nil, err
 	}
-	if nat {
+	if once {
 		end := time.Unix(b.Time, 0).Add(Window + time.Second)
 		if err := v.remember(sha256.Sum256(signedBytes), now, end); err != nil {
 			return nil, err

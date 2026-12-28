@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unicode"
 	"unicode/utf8"
 	"unsafe"
@@ -64,6 +65,8 @@ var reasonCodes = map[signed.Reason]int{
 	signed.ReasonSrcMismatch:      int(C.MAGRATHEA_SERVICEID_ERR_SRC_MISMATCH),
 	signed.ReasonReplay:           int(C.MAGRATHEA_SERVICEID_ERR_REPLAY),
 	signed.ReasonOldReader:        int(C.MAGRATHEA_SERVICEID_ERR_OLD_READER),
+	signed.ReasonWrongDestination: int(C.MAGRATHEA_SERVICEID_ERR_WRONG_DESTINATION),
+	signed.ReasonBeforeStart:      int(C.MAGRATHEA_SERVICEID_ERR_BEFORE_START),
 }
 
 // codeOf returns the status code of an error of pkg/serviceid or pkg/serviceid/signed.
@@ -84,6 +87,8 @@ type config struct {
 	service  string
 	chain    []byte
 	prefixes []netip.Prefix
+	dsts     []netip.AddrPort
+	start    time.Time
 	test     bool
 }
 
@@ -130,7 +135,7 @@ func (s *shared) complete() (*signed.Verifier, int) {
 	}
 	if c.mode == modeTCP {
 		v, err := signed.New(signed.Policy{Network: c.network, Service: c.service, Chain: c.chain,
-			Prefixes: c.prefixes, TestAnchor: c.test})
+			Prefixes: c.prefixes, Destinations: c.dsts, Start: c.start, TestAnchor: c.test})
 		if err != nil {
 			return nil, codeOf(err)
 		}
@@ -389,6 +394,31 @@ func magrathea_go_policy_add_prefix(cp *cPolicy, s *C.char) (rc C.int) {
 			return codeInvalid
 		}
 		c.prefixes = append(c.prefixes, pr)
+		return codeOK
+	}))
+}
+
+//export magrathea_go_policy_add_destination
+func magrathea_go_policy_add_destination(cp *cPolicy, s *C.char) (rc C.int) {
+	defer guard(&rc)
+	a, err := netip.ParseAddrPort(strings.TrimSpace(C.GoString(s)))
+	return C.int(policyOf(cp).s.set(func(c *config) int {
+		if err != nil {
+			return codeInvalid
+		}
+		c.dsts = append(c.dsts, a)
+		return codeOK
+	}))
+}
+
+//export magrathea_go_policy_set_start
+func magrathea_go_policy_set_start(cp *cPolicy, seconds C.int64_t) (rc C.int) {
+	defer guard(&rc)
+	return C.int(policyOf(cp).s.set(func(c *config) int {
+		c.start = time.Time{}
+		if seconds != 0 {
+			c.start = time.Unix(int64(seconds), 0)
+		}
 		return codeOK
 	}))
 }

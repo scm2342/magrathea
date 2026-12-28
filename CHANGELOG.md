@@ -23,6 +23,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   user with 20 or more devices is refused. `magrathea admin device limit <number>|off` changes the default, and `magrathea admin
   user device-limit <login> <number>|off|inherit` sets the value of one user (also in the web GUI, the TUI and MCP; the
   default is in the network document, `maxDevicesPerUser`).
+- The verifier of the signed identity (`pkg/serviceid/signed`, the C library) has two new optional checks, for a backend on
+  the host of the proxy: the destinations of the header and the start of the backend. A header from a loopback address
+  is valid only once.
 - S-593: a server node applies changes during the calculation of the state hash of a checkpoint; only the copy of the
   state stops them. The new metric `magrathea_raft_checkpoint_seconds{part}` shows both times.
 - Security (S-595): the signer keeps the full manifest chain (`manifest-chain.pb`) and verifies it from the network

@@ -148,6 +148,13 @@ static void testArguments(void) {
 	CHECK(magrathea_serviceid_policy_add_prefix(p, "10.0.0.0/33") == MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT,
 	      "bad prefix");
 	CHECK(magrathea_serviceid_policy_add_prefix(p, NULL) == MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT, "NULL prefix");
+	CHECK(magrathea_serviceid_policy_add_destination(p, "127.0.0.1") == MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT,
+	      "a destination without a port");
+	CHECK(magrathea_serviceid_policy_add_destination(p, NULL) == MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT,
+	      "NULL destination");
+	CHECK(magrathea_serviceid_policy_add_destination(p, "127.0.0.1:8080") == 0, "add_destination");
+	CHECK(magrathea_serviceid_policy_set_start(p, -1) == MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT, "a negative start");
+	CHECK(magrathea_serviceid_policy_set_start(p, 1767225600) == 0, "set_start");
 	CHECK(magrathea_serviceid_policy_set_peer_address(p, "10.0.0.1") == MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT,
 	      "address without a port");
 	CHECK(magrathea_serviceid_policy_set_peer_fd(p, -1) == MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT, "fd -1");
