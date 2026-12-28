@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -16,11 +17,13 @@ import (
 	"syscall"
 	"time"
 
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/runstate"
+	"google.golang.org/protobuf/proto"
 )
 
 // child is the process of one service.
@@ -206,6 +209,12 @@ func filesSum(dir, id string) ([32]byte, error) {
 	if err != nil {
 		return [32]byte{}, err
 	}
+	st, err := os.ReadFile(filepath.Join(dir, id+devservice.StatementExt)) // plan 71 §3: a new statement is a reload
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return [32]byte{}, err
+	}
+	fmt.Fprintf(h, "%d:", len(st))
+	h.Write(st)
 	b, _ := json.Marshal(t)
 	fmt.Fprintf(h, "%d:", len(b))
 	h.Write(b)
@@ -250,10 +259,37 @@ func input(dir, id string, keys *devservice.Keys) (*Input, error) {
 	if in.Identity, err = identityTable(dir, id); err != nil {
 		return nil, err
 	}
+	if in.Signed, err = signedInput(dir, id, r, keys); err != nil {
+		return nil, err
+	}
 	for _, l := range lighthouses {
 		in.Lighthouses = append(in.Lighthouses, l.String())
 	}
 	return in, nil
+}
+
+// signedInput returns the signed identity of a service (plan 71 §4; nil: the run file has none). The statement of the
+// generation must have the signing key of the identity: the agent can write a new key before a new generation. A
+// problem of the statement or its key does not stop the service: the header then has only the addresses.
+func signedInput(dir, id string, r *devservice.RunFile, keys *devservice.Keys) (*Signed, error) {
+	if r.SignedService == "" {
+		return nil, nil
+	}
+	out := &Signed{Service: r.SignedService}
+	raw, err := os.ReadFile(filepath.Join(dir, id+devservice.StatementExt))
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	} else if err != nil {
+		return nil, err
+	}
+	s, st := &signv1.Signed{}, &signv1.ServiceIdKey{}
+	key, err := keys.Signing(id)
+	if err != nil || proto.Unmarshal(raw, s) != nil || proto.Unmarshal(s.GetBody(), st) != nil ||
+		!key.Public().(ed25519.PublicKey).Equal(ed25519.PublicKey(st.GetSigningPubkey())) {
+		return out, nil
+	}
+	out.Statement, out.Key, out.EndMs = raw, key.Seed(), st.GetNotAfterMs()
+	return out, nil
 }
 
 func startChild(o SuperviseOptions, id string, c *child, in *Input) error {

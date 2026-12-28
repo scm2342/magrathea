@@ -2,7 +2,11 @@ package runner
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/netip"
 	"os"
@@ -15,6 +19,7 @@ import (
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed/signedtest"
 )
 
 // TestRestrict (R-06 of plan 61): after Restrict, the process (each thread) reads only below the permitted paths: not
@@ -166,5 +171,70 @@ func TestServiceIDsEnd(t *testing.T) {
 	ids := serviceIDs(dir, now)
 	if !ids[live] || ids[ended] || !ids[forever] || len(ids) != 2 {
 		t.Errorf("the services at %v: %v", now, ids)
+	}
+}
+
+// TestSignedInput (plan 71 §3, §4): the process of a service gets the signing key and the statement only when the run
+// file has the signed identity and the statement is of this key; without a statement, only the name. The hash of the
+// files changes with the statement (a reload). After the end of the statement there is no writer.
+func TestSignedInput(t *testing.T) {
+	gen, keysDir := t.TempDir(), t.TempDir()
+	const id = "dsi_01MA6VZFE0X4GD7MFFQVERK5EZ"
+	keys := &devservice.Keys{Dir: keysDir}
+	pub, key, _ := ed25519.GenerateKey(rand.Reader)
+	der, _ := x509.MarshalPKCS8PrivateKey(key)
+	if err := os.WriteFile(filepath.Join(keysDir, id+devservice.SignExt),
+		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	statement := func(of ed25519.PublicKey) {
+		t.Helper()
+		st := signedtest.NewStatement(now)
+		st.SigningPubkey, st.NotAfterMs = of, now.Add(time.Hour).UnixMilli()
+		if err := os.WriteFile(filepath.Join(gen, id+devservice.StatementExt),
+			signedtest.Statement(st, signedtest.NodeKey()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{id + devservice.RunExt, id + devservice.CertExt, "ca.crt"} {
+		if err := os.WriteFile(filepath.Join(gen, f), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on := &devservice.RunFile{IdentityID: id, SignedService: "gitlab.web1"}
+	in, err := signedInput(gen, id, on, keys)
+	if err != nil || in.Service != "gitlab.web1" || in.writer(now) != nil {
+		t.Errorf("without a statement: %+v %v", in, err)
+	}
+	s1, err := filesSum(gen, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statement(pub)
+	if s2, err := filesSum(gen, id); err != nil || s1 == s2 {
+		t.Errorf("the hash does not change with the statement: %v", err)
+	}
+	in, err = signedInput(gen, id, on, keys)
+	if err != nil || in.writer(now) == nil || !in.writer(now).Key.Equal(key) {
+		t.Errorf("with a statement: %+v %v", in, err)
+	}
+	if in.writer(now.Add(time.Hour)) != nil {
+		t.Error("a writer after the end of the statement")
+	}
+	if in, err := signedInput(gen, id, &devservice.RunFile{IdentityID: id}, keys); err != nil || in != nil {
+		t.Errorf("the identity off: %+v %v", in, err)
+	}
+	other, _, _ := ed25519.GenerateKey(rand.Reader)
+	s3, _ := filesSum(gen, id)
+	statement(other)
+	if s4, _ := filesSum(gen, id); s3 == s4 {
+		t.Error("the hash does not change with a statement of the same length")
+	}
+	if in, err := signedInput(gen, id, on, keys); err != nil || in.writer(now) != nil || len(in.Key) != 0 {
+		t.Errorf("the statement of another key: %+v %v", in, err)
+	}
+	if p := backendPort("signed:127.0.0.1:8080"); p != 8080 {
+		t.Errorf("the port of a signed backend for Landlock: %d", p)
 	}
 }

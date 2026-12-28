@@ -7,7 +7,6 @@ package k8sproxy
 // configuration (ADR-0002: the secure default).
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -22,8 +21,8 @@ import (
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/idstatement"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
-	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 	"google.golang.org/protobuf/proto"
@@ -97,7 +96,11 @@ func (p *Proxy) writer() *signed.Writer {
 func (p *Proxy) applyBundle(b *apiv1.ConfigBundle) error {
 	p.mu.Lock()
 	before := p.bundle.GetK8SIdentity() != nil
+	other := p.bundle.GetK8SIdentity().GetService() != b.GetK8SIdentity().GetService()
 	p.bundle, p.refetch = b, false
+	if other { // the statement must have the field service of the table
+		p.checkStatement()
+	}
 	p.mu.Unlock()
 	err := p.reload()
 	p.fwd.Recheck()
@@ -199,33 +202,18 @@ func (p *Proxy) checkStatement() {
 	if len(p.statement) == 0 || p.chain == nil || p.keys == nil {
 		return
 	}
-	s := &signv1.Signed{}
-	st := &signv1.ServiceIdKey{}
-	if proto.Unmarshal(p.statement, s) != nil || proto.Unmarshal(s.GetBody(), st) != nil {
-		return
-	}
-	cur := p.chain.Current()
-	keys, nodes := sign.KeySet{}, map[sign.KeyID]string{}
-	for _, n := range cur.GetNodes() {
-		k := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: n.GetApiPubkey()}
-		keys[k.ID()], nodes[k.ID()] = k, n.GetId()
-	}
-	ids, err := sign.Verify(sign.PurposeServiceIDKey, s, keys)
-	if err != nil {
-		p.log.Warn("the statement of the signing key is not valid", "error", err)
-		return
-	}
-	signer := false
-	for _, id := range ids {
-		signer = signer || nodes[id] == st.GetNodeId()
-	}
 	nebula, err := p.keys.NebulaPublic()
-	if err != nil || !signer || st.GetNetworkId() != cur.GetNetworkId() || !bytes.Equal(nebula, st.GetNebulaPubkey()) ||
-		!bytes.Equal(p.keys.Signing.Public().(ed25519.PublicKey), st.GetSigningPubkey()) {
-		p.log.Warn("the statement of the signing key is not for this proxy or not of a node of the newest manifest")
+	if err != nil {
 		return
 	}
-	p.statementTo = time.UnixMilli(st.GetNotAfterMs())
+	// The field service of the bundle (plan 71 §4); without the table, the writer does not use the statement.
+	end, err := idstatement.Check(p.statement, p.chain.Current(), idstatement.Want{Nebula: nebula,
+		Signing: p.keys.Signing.Public().(ed25519.PublicKey), Service: p.bundle.GetK8SIdentity().GetService()})
+	if err != nil {
+		p.log.Warn("no signed identity of the caller", "error", err)
+		return
+	}
+	p.statementTo = end
 }
 
 // statementDue reports whether the proxy renews early for a statement: the table is in the bundle, and the proxy has

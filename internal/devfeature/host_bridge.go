@@ -34,9 +34,9 @@ const servicesUnit = "magrathea-services.service"
 func serviceCapabilities() []string {
 	if unitExists(servicesUnit) && (landlockABI() >= 1 || unitHas(servicesUnit, []byte("-without-landlock"))) {
 		if UnixBackends() {
-			return []string{ServiceProxy, ServiceIdentity}
+			return []string{ServiceProxy, ServiceIdentity, ServiceIdentityTCP}
 		}
-		return []string{ServiceProxy}
+		return []string{ServiceProxy, ServiceIdentityTCP} // plan 71 §5: no unix socket is necessary
 	}
 	return nil
 }

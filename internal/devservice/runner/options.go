@@ -4,12 +4,14 @@
 package runner
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devservice"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 )
 
 // ErrRestart reports that the ports of the service changed: the process stops, and the supervisor starts it again.
@@ -28,6 +30,25 @@ type Input struct {
 	// Identity is the table of the callers of this service (plan 64 §6: only its own rows); it comes with the
 	// firewall in one input, and a new table does not end the process.
 	Identity *callertable.IdentityTable `json:"identity,omitempty"`
+	// Signed is the signed identity for the ports with a signed backend (plan 71 §4; nil: the identity is off).
+	Signed *Signed `json:"signed,omitempty"`
+}
+
+// Signed is what a process needs for the signed header: the field service and, with a valid statement, the signing key
+// of its own identity. Without a statement, the header has only the addresses (a verifier refuses it).
+type Signed struct {
+	Service   string `json:"service"`
+	Statement []byte `json:"statement,omitempty"`
+	Key       []byte `json:"key,omitempty"` // Ed25519: the seed
+	EndMs     int64  `json:"end_ms,omitempty"`
+}
+
+// writer returns the writer of the signed header at now (nil: none).
+func (s *Signed) writer(now time.Time) *signed.Writer {
+	if s == nil || len(s.Statement) == 0 || len(s.Key) != ed25519.SeedSize || now.UnixMilli() >= s.EndMs {
+		return nil
+	}
+	return &signed.Writer{Statement: s.Statement, Key: ed25519.NewKeyFromSeed(s.Key)}
 }
 
 // ReadDirs are the paths that a process of a service can read after Landlock: the name resolution, the time zone and

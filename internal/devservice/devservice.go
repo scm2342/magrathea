@@ -44,6 +44,10 @@ const (
 	// KeyExt is the Nebula key of an identity in KeysDir; SealedExt is added when it is encrypted.
 	KeyExt    = ".key"
 	SealedExt = ".enc"
+	// SignExt is the signing key of an identity in KeysDir (plan 71 §3): Ed25519, only for the purpose serviceid.
+	// StatementExt is its statement ServiceIdKey (a serialized Signed) in the generation.
+	SignExt      = ".sign"
+	StatementExt = ".svc.stmt"
 	// BackendsFile is the file of the local backends in the data folder of the agent (magrathea services backend).
 	BackendsFile = "service-backends.json"
 )
@@ -108,7 +112,11 @@ func (k *Keys) public(id string) ([]byte, bool, error) {
 	return pub, false, nil
 }
 
+// make makes a new Nebula key. The signing key of the identity ends with the old one (plan 71 §3).
 func (k *Keys) make(id string) ([]byte, error) {
+	if err := os.Remove(filepath.Join(k.Dir, k.signName(id))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
 	pub, priv, err := pki.NewNebulaKey()
 	if err != nil {
 		return nil, err
@@ -137,6 +145,9 @@ func (k *Keys) Prune(keep map[string]bool, now time.Time) ([]string, error) {
 	files := map[string][]string{}
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(strings.TrimSuffix(e.Name(), SealedExt), KeyExt)
+		if !ok {
+			id, ok = strings.CutSuffix(strings.TrimSuffix(e.Name(), SealedExt), SignExt)
+		}
 		if !ok {
 			id, ok = strings.CutSuffix(e.Name(), absentExt)
 		}
@@ -251,15 +262,16 @@ func CheckCert(pemBytes []byte, name string, neb []byte) error {
 	return nil
 }
 
-// CheckBackend checks a local backend (plan 61 §8): an address in 127.0.0.0/8 or ::1, with a port, or a unix socket
-// in the stored form unix:<uid>:<path> (plan 64 §4). The agent refuses each other address: a service of the device
+// CheckBackend checks a local backend (plan 61 §8): an address in 127.0.0.0/8 or ::1, with a port, the same with the
+// signed identity of the caller (signed:<address>, plan 71 §5), or a unix socket in the stored form unix:<uid>:<path>
+// (plan 64 §4). The agent refuses each other address: a service of the device
 // can not send the traffic of the overlay into the local network.
 func CheckBackend(s string) error {
 	if IsUnix(s) { // plan 64 §4: the stored form unix:<uid>:<path>
 		_, err := ParseUnixBackend(s)
 		return err
 	}
-	host, port, err := net.SplitHostPort(s)
+	host, port, err := net.SplitHostPort(Address(s))
 	if err != nil {
 		return fmt.Errorf("backend %q: %w", s, err)
 	}
@@ -326,6 +338,9 @@ type RunFile struct {
 	Ports        []Port `json:"ports"`
 	NebulaConfig []byte `json:"nebula_config"` // the Nebula configuration of the identity (nebulacfg, without pki)
 	EndMs        int64  `json:"end_ms,omitempty"`
+	// SignedService is the field service of the signed identity (plan 71 §4): only when a port has a signed backend and
+	// the server node permits it. The statement is in the file StatementExt when it is valid.
+	SignedService string `json:"signed_service,omitempty"`
 }
 
 // ReadRunFile reads the file of a service and checks it.
@@ -356,6 +371,8 @@ type FileOptions struct {
 	Backends Backends
 	Warn     func(id string, err error)
 	Network  string // the fingerprint of the network (hex): the identity of the caller (plan 64 §5)
+	// Statement gives the valid statement of the signing key of an identity (nil: none; plan 71 §4).
+	Statement func(s *apiv1.ServiceConfig) []byte
 }
 
 // Files returns the files of the services for a generation: for each identity with its recorded key and a
@@ -400,6 +417,14 @@ func Files(b *apiv1.ConfigBundle, o FileOptions) map[string][]byte {
 		if len(r.Ports) == 0 {
 			continue
 		}
+		if SignedPossible(s) && o.Backends.HasSigned(s) {
+			r.SignedService = s.GetSignedService()
+			if o.Statement != nil {
+				if st := o.Statement(s); len(st) > 0 {
+					out[id+StatementExt] = st
+				}
+			}
+		}
 		raw, err := json.Marshal(r)
 		if err != nil {
 			continue
@@ -425,9 +450,11 @@ func Files(b *apiv1.ConfigBundle, o FileOptions) map[string][]byte {
 // HostAPI are the calls of the step to a server node.
 type HostAPI interface {
 	// RecordKeys records the public key of an identity (the host signs the statement).
-	RecordKeys(ctx context.Context, identityID string, neb []byte) error
-	// Renew returns a new certificate of the identity (PEM).
-	Renew(ctx context.Context, identityID string) ([]byte, error)
+	// (signing: the signing key, nil: none; plan 71 §3).
+	RecordKeys(ctx context.Context, identityID string, neb, signing []byte) error
+	// Renew returns a new certificate of the identity (PEM) and the statement of its signing key (nil: none). early:
+	// only for the statement (plan 71 §4): another server node than the last time.
+	Renew(ctx context.Context, identityID string, early bool) (pem, statement []byte, err error)
 }
 
 // StepOptions are the inputs of Step.
@@ -442,6 +469,16 @@ type StepOptions struct {
 	Recorded    func(id string) []byte
 	SetRecorded func(id string, neb []byte)
 	Log         func(msg string, args ...any)
+	// The signed identity (plan 71 §3, §4). HasSigned reports whether a port of the service has a signed backend (nil:
+	// not known, the recorded key stays). Statement reports whether the statement of the identity is valid now;
+	// SetStatement sets a new one. Early limits the calls that only the statement needs; HostDue: the own certificate
+	// of the host needs a renewal (no early call then). Manifest is the version of the newest manifest.
+	HasSigned    func(s *apiv1.ServiceConfig) bool
+	Statement    func(s *apiv1.ServiceConfig) bool
+	SetStatement func(id string, raw []byte)
+	Early        *Early
+	HostDue      bool
+	Manifest     uint64
 }
 
 // Step keeps the keys and the certificates of the service identities of a host: a new key is recorded first; the
@@ -453,6 +490,8 @@ type StepOptions struct {
 func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 	var errs []error
 	keep := map[string]bool{}
+	early := o.Early.begin(earlyMark(o), o.Now, o.HostDue || o.HasSigned == nil)
+	defer early.end(o.Now)
 	for _, s := range o.Bundle.GetServices() {
 		id := s.GetIdentityId()
 		if !ValidID(id) {
@@ -472,9 +511,14 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 			}
 			o.Log("a new key of a service (the state has no key)", "identity", id, "name", s.GetCertName())
 		}
+		signing, err := signingKey(o, s)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("the signing key of service %s: %w", s.GetCertName(), err))
+			signing = nil
+		}
 		if !bytes.Equal(s.GetNebulaPubkey(), neb) {
 			o.SetCert(id, nil) // a certificate of another key: blocked or of no use
-			if err := o.API.RecordKeys(ctx, id, neb); err != nil {
+			if err := o.API.RecordKeys(ctx, id, neb, signing); err != nil {
 				errs = append(errs, fmt.Errorf("record the key of service %s: %w", s.GetCertName(), err))
 			} else {
 				o.SetRecorded(id, neb)
@@ -482,11 +526,30 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 			}
 			continue
 		}
-		if cur := o.Cert(id); !renewalDue(cur, o.Now) && certKeyIs(cur, neb) {
+		if err == nil && !bytes.Equal(s.GetSigningPubkey(), signing) && early.allow() {
+			// The certificate stays: the Nebula key is the same. The configuration then has the new key.
+			if err := o.API.RecordKeys(ctx, id, neb, signing); err != nil {
+				early.failed()
+				errs = append(errs, fmt.Errorf("record the signing key of service %s: %w", s.GetCertName(), err))
+			} else {
+				o.Log("the signing key of a service is recorded", "identity", id, "name", s.GetCertName(),
+					"removed", signing == nil)
+			}
 			continue
 		}
-		pem, err := o.API.Renew(ctx, id)
+		wants := signing != nil && SignedPossible(s) && bytes.Equal(s.GetSigningPubkey(), signing) // a statement
+		onlyStatement := false
+		if cur := o.Cert(id); !renewalDue(cur, o.Now) && certKeyIs(cur, neb) {
+			if !wants || o.Statement(s) || !early.allow() {
+				continue
+			}
+			onlyStatement = true
+		}
+		pem, statement, err := o.API.Renew(ctx, id, onlyStatement)
 		if err != nil {
+			if onlyStatement {
+				early.failed()
+			}
 			errs = append(errs, fmt.Errorf("the certificate of service %s: %w", s.GetCertName(), err))
 			continue
 		}
@@ -496,6 +559,14 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 		}
 		o.SetCert(id, pem)
 		changed = true
+		// As S-532: a renewal without a statement keeps the old one (the same keys) until its end.
+		if len(statement) > 0 && wants {
+			o.SetStatement(id, statement)
+		}
+		if onlyStatement && !o.Statement(s) {
+			early.failed()
+			o.Log("no valid statement of the signing key of a service yet", "identity", id, "name", s.GetCertName())
+		}
 	}
 	gone, err := o.Keys.Prune(keep, o.Now)
 	for _, id := range gone {

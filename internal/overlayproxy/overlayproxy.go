@@ -223,6 +223,9 @@ type Forwarder struct {
 	// IdentityOn reports whether the identity of the caller is on for the ports with Signed (nil: on). Off (only the
 	// annotation of the PROXY protocol): the header has only the addresses, and no warning (S-531).
 	IdentityOn func() bool
+	// SignedService gives the field service of the signed header (nil or "": the one of Caller). A service of a device
+	// has the name of its host there (plan 71 §4); a unix socket backend gets the label.
+	SignedService func() string
 	// Now is the clock of the signed header (nil: time.Now).
 	Now func() time.Time
 
@@ -430,6 +433,12 @@ func (f *Forwarder) header(port Port, w *signed.Writer, caller, service netip.Ad
 	to, err2 := netip.ParseAddrPort(b.RemoteAddr().String())
 	if err1 != nil || err2 != nil {
 		return nil, fmt.Errorf("the addresses of the connection to the backend: %v %v", b.LocalAddr(), b.RemoteAddr())
+	}
+	if f.SignedService != nil {
+		if name := f.SignedService(); name != "" {
+			cp := *id
+			cp.Service, id = name, &cp
+		}
 	}
 	now := time.Now
 	if f.Now != nil {

@@ -139,6 +139,7 @@ message LocalService {
   int64 end_ms = 6; // the end of the service (0: none)
   string ip4 = 7;
   string ip6 = 8;
+  string signed_service = 9; // the field service of the signed identity (<service>.<host>; empty: no gate)
 }
 
 message LocalServicePort {
@@ -148,6 +149,11 @@ message LocalServicePort {
   // A backend on a unix socket (plan 64 §4): backend is unix:<path>, and the listener must be this uid.
   bool unix = 10;
   uint32 owner_uid = 11;
+  // A TCP backend with the signed identity of the caller (plan 71 §5): backend is signed:<address>. The state of the
+  // identity: "ready", "waits: gate" (a server node of an older release), "waits: identity off" (the service has no
+  // option identity) or "waits: statement".
+  bool signed = 12;
+  string signed_state = 13;
 }
 
 message SetServiceBackendRequest {

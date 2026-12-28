@@ -49,7 +49,8 @@ func (l *localService) ListServices(context.Context,
 	k, keysErr := a.serviceKeys()
 	for _, s := range b.GetServices() {
 		ls := &localv1.LocalService{IdentityId: s.GetIdentityId(), Name: s.GetName(), CertName: s.GetCertName(),
-			EndMs: s.GetEndMs(), Ip4: s.GetIp4(), Ip6: s.GetIp6(), State: devservice.StateKey}
+			EndMs: s.GetEndMs(), Ip4: s.GetIp4(), Ip6: s.GetIp6(), State: devservice.StateKey,
+			SignedService: s.GetSignedService()}
 		if keysErr == nil {
 			ls.State = devservice.State(s, k, a.serviceCert(s.GetIdentityId()))
 		}
@@ -58,6 +59,10 @@ func (l *localService) ListServices(context.Context,
 			lp := &localv1.LocalServicePort{Port: p, Backend: be, NoBackend: !set}
 			if u, err := devservice.ParseUnixBackend(be); err == nil { // plan 64 §4: the form of the host
 				lp.Backend, lp.Unix, lp.OwnerUid = devservice.UnixPrefix+u.Path, true, u.Owner
+			}
+			if devservice.IsSigned(be) {
+				lp.Signed = true
+				lp.SignedState = devservice.SignedPortState(s, keysErr == nil && len(a.serviceStatement(k, s)) > 0)
 			}
 			ls.Ports = append(ls.Ports, lp)
 		}
@@ -188,9 +193,10 @@ func (l *localService) PublishService(ctx context.Context,
 	a := l.a
 	m := req.Msg
 	interactive := req.Header().Get(InteractiveHeader) == "1"
-	// S-479 (SR-2026-12-22): a unix socket backend always needs the action service (no pre-approval covers it). Ask
-	// for it before hostBackend looks at the path: a caller with only the action use learns nothing about a path.
-	if slices.ContainsFunc(slices.Collect(maps.Values(m.GetBackends())), devservice.IsUnix) &&
+	// S-479 (SR-2026-12-22): a backend that gets the identity of the caller (a unix socket, or signed, plan 71 §5)
+	// always needs the action service (no pre-approval covers it). Ask for it before hostBackend looks at the path: a
+	// caller with only the action use learns nothing about a path.
+	if slices.ContainsFunc(slices.Collect(maps.Values(m.GetBackends())), devservice.GetsIdentity) &&
 		!granted(ctx, actionService) {
 		if err := a.authorize(ctx, actionService, interactive); err != nil {
 			return nil, connect.NewError(connect.CodePermissionDenied, err)

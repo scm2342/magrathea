@@ -9,11 +9,13 @@ import (
 	"net/netip"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/pkg/serviceid"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 )
 
 // Run runs the proxy of one service: it reads the first Input from in, closes its file access with Landlock (only
@@ -57,14 +59,25 @@ func Run(ctx context.Context, in io.Reader, o Options) error {
 	lighthouses := addrs(first.Lighthouses)
 	ports := make([]overlayproxy.Port, len(first.Ports))
 	for i, p := range first.Ports {
-		ports[i] = overlayproxy.Port{Port: p.Port, Backend: p.Backend, Unix: devservice.IsUnix(p.Backend)}
+		ports[i] = overlayproxy.Port{Port: p.Port, Backend: devservice.Address(p.Backend),
+			Unix: devservice.IsUnix(p.Backend), Signed: devservice.IsSigned(p.Backend)}
 	}
 	var table atomic.Pointer[callertable.IdentityTable]
 	table.Store(first.Identity)
+	var sig atomic.Pointer[Signed]
+	sig.Store(first.Signed)
 	var neb atomic.Pointer[overlayproxy.Nebula]
 	fwd := &overlayproxy.Forwarder{MaxConns: overlayproxy.DefaultMaxConns, Idle: overlayproxy.DefaultIdle, Log: o.Log,
 		Unix: backends.Connect, Caller: func(remote netip.Addr) *serviceid.Identity {
 			return overlayproxy.CallerOf(table.Load(), neb.Load(), remote)
+		},
+		Writer:     func() *signed.Writer { return sig.Load().writer(time.Now()) },
+		IdentityOn: func() bool { return sig.Load() != nil },
+		SignedService: func() string {
+			if s := sig.Load(); s != nil {
+				return s.Service
+			}
+			return ""
 		}}
 	n, err := overlayproxy.Start(first.YAML, lighthouses, ports, fwd, o.Build, o.Log)
 	if err != nil {
@@ -89,6 +102,7 @@ func Run(ctx context.Context, in io.Reader, o Options) error {
 				o.Log.Warn("reload the proxy", "error", err)
 			}
 			// Plan 64 §6 (R-10): the table with the firewall; a connection whose identity changed closes.
+			sig.Store(next.Signed)
 			table.Store(next.Identity)
 			fwd.Recheck()
 		}
@@ -130,7 +144,7 @@ func addrs(l []string) []netip.Addr {
 
 // backendPort is the port of a backend that CheckBackend accepted.
 func backendPort(backend string) uint16 {
-	ap, err := netip.ParseAddrPort(backend)
+	ap, err := netip.ParseAddrPort(devservice.Address(backend))
 	if err != nil {
 		return 0
 	}

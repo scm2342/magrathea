@@ -176,6 +176,9 @@ func backendsInside(al *localv1.ServiceAllow, given, old map[uint32]string) bool
 		if cur, ok := old[p]; ok && cur != be {
 			return false
 		}
+		if devservice.GetsIdentity(be) { // plan 64 §4, plan 71 §5: always the action service
+			return false
+		}
 		_, port, err := net.SplitHostPort(be)
 		n, perr := strconv.ParseUint(port, 10, 16)
 		if err != nil || perr != nil || !slices.ContainsFunc(al.GetPorts(), func(r *localv1.PortRange) bool {

@@ -32,6 +32,10 @@ type fakeServiceAPI struct {
 	signed  []*signv1.Signed
 	renews  int
 	name    string // the name in the certificate
+	early   int    // the renewals only for the statement
+	host    []byte // the certificate of the host (services_signed_test.go)
+	// statement gives the statement of the signing key (nil: none).
+	statement func(id string, k *signv1.ServiceKeys) *signv1.Signed
 }
 
 func (f *fakeServiceAPI) RecordKeys(_ context.Context, s *signv1.Signed) error {
@@ -43,15 +47,22 @@ func (f *fakeServiceAPI) RecordKeys(_ context.Context, s *signv1.Signed) error {
 	return nil
 }
 
-func (f *fakeServiceAPI) Renew(_ context.Context, _ string) ([]byte, error) {
+func (f *fakeServiceAPI) Renew(_ context.Context, id string, early bool) ([]byte, *signv1.Signed, error) {
 	f.renews++
+	if early {
+		f.early++
+	}
 	c, err := f.ca.Issue(pki.HostCertRequest{Name: f.name, Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.41/16")},
 		Groups: []string{"mg:device-service", "share-git"}, PublicKey: f.records[len(f.records)-1].GetNebulaPubkey(),
 		Lifetime: 24 * time.Hour}, time.Now())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return c.MarshalPEM()
+	pem, err := c.MarshalPEM()
+	if f.statement == nil {
+		return pem, nil, err
+	}
+	return pem, f.statement(id, f.records[len(f.records)-1]), err
 }
 
 // TestServiceStep (plan 61 §5, §8): the agent records the key of a service identity with a statement of the device

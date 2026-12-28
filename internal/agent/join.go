@@ -593,7 +593,11 @@ func (c *client) agentCall(ctx context.Context, fn func(context.Context, apiv1co
 func (c *client) agentCallOnce(ctx context.Context, fn func(context.Context, apiv1connect.AgentServiceClient) error) error {
 	err := errors.New("no address of a server node")
 	var tries addrErrors
-	for _, t := range c.a.targets() {
+	targets := c.a.targets()
+	if n, ok := ctx.Value(startNodeKey{}).(int); ok {
+		targets = startAtNode(targets, n)
+	}
+	for _, t := range targets {
 		cctx, cancel := ctx, context.CancelFunc(func() {})
 		if _, ok := ctx.Deadline(); !ok {
 			cctx, cancel = context.WithTimeout(ctx, callTimeout)
@@ -610,6 +614,35 @@ func (c *client) agentCallOnce(ctx context.Context, fn func(context.Context, api
 		tries = append(tries, addrError{t.base, err})
 	}
 	return tries.result(err)
+}
+
+// startNodeKey is the number of the server node where a call starts (startAtNode).
+type startNodeKey struct{}
+
+// startAtNode returns the targets with those of the node number n (modulo the nodes, in their order) first.
+func startAtNode(ts []target, n int) []target {
+	var nodes []string
+	for _, t := range ts {
+		if !slices.Contains(nodes, t.node) {
+			nodes = append(nodes, t.node)
+		}
+	}
+	if len(nodes) < 2 {
+		return ts
+	}
+	first := nodes[n%len(nodes)]
+	out := make([]target, 0, len(ts))
+	for _, t := range ts {
+		if t.node == first {
+			out = append(out, t)
+		}
+	}
+	for _, t := range ts {
+		if t.node != first {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // agentCallOn is agentCall with only the addresses of the node id.

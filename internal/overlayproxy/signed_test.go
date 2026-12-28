@@ -192,3 +192,59 @@ type syncBuf struct {
 func (s *syncBuf) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.b.Write(p) }
 
 func (s *syncBuf) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
+
+// TestForwardSignedService (plan 71 §4): a service of a device has the name of its host in the signed header (also for
+// the kind unknown), and a backend on the loopback address checks the destination and the start (plan 71 §6a). The
+// caller of the forwarder keeps the label: a unix socket backend gets it.
+func TestForwardSignedService(t *testing.T) {
+	backend, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	label := &serviceid.Identity{V: serviceid.Version, Network: signed.TestNetwork, Service: "web",
+		Kind: serviceid.KindUnknown}
+	name := signedtest.Service
+	f := &Forwarder{Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Caller:        func(netip.Addr) *serviceid.Identity { return label },
+		Writer:        func() *signed.Writer { return signedtest.Writer(time.Now()) },
+		SignedService: func() string { return name }}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go f.Serve(l, Port{Port: 443, Backend: backend.Addr().String(), Signed: true})
+	p := signedtest.Policy()
+	p.Destinations = []netip.AddrPort{netip.MustParseAddrPort(backend.Addr().String())}
+	p.Start = time.Now().Add(-5 * time.Second)
+	v, err := signed.New(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (*serviceid.Identity, error) {
+		t.Helper()
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		b, err := backend.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer b.Close()
+		_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+		return v.ReadHeader(b, netip.MustParseAddrPort(b.RemoteAddr().String()))
+	}
+	if id, err := read(); err != nil || id.Service != signedtest.Service || id.Kind != serviceid.KindUnknown {
+		t.Errorf("the signed name of the host: %+v %v", id, err)
+	}
+	if label.Service != "web" {
+		t.Error("the identity of the caller changed")
+	}
+	name = ""
+	if _, err := read(); err == nil {
+		t.Error("the verifier accepted the label")
+	}
+}

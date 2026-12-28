@@ -439,6 +439,7 @@ type LocalService struct {
 	EndMs         int64  `protobuf:"varint,6,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"` // the end of the service (0: none)
 	Ip4           string `protobuf:"bytes,7,opt,name=ip4,proto3" json:"ip4,omitempty"`
 	Ip6           string `protobuf:"bytes,8,opt,name=ip6,proto3" json:"ip6,omitempty"`
+	SignedService string `protobuf:"bytes,9,opt,name=signed_service,json=signedService,proto3" json:"signed_service,omitempty"` // the field service of the signed identity (<service>.<host>; empty: no gate)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -529,14 +530,26 @@ func (x *LocalService) GetIp6() string {
 	return ""
 }
 
+func (x *LocalService) GetSignedService() string {
+	if x != nil {
+		return x.SignedService
+	}
+	return ""
+}
+
 type LocalServicePort struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Port      uint32                 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`                            // the TCP port in the overlay
 	Backend   string                 `protobuf:"bytes,2,opt,name=backend,proto3" json:"backend,omitempty"`                       // the local backend (host:port; empty: none)
 	NoBackend bool                   `protobuf:"varint,3,opt,name=no_backend,json=noBackend,proto3" json:"no_backend,omitempty"` // no local backend: the proxy does not open the port (S-432)
 	// A backend on a unix socket (plan 64 §4): backend is unix:<path>, and the listener must be this uid.
-	Unix          bool   `protobuf:"varint,10,opt,name=unix,proto3" json:"unix,omitempty"`
-	OwnerUid      uint32 `protobuf:"varint,11,opt,name=owner_uid,json=ownerUid,proto3" json:"owner_uid,omitempty"`
+	Unix     bool   `protobuf:"varint,10,opt,name=unix,proto3" json:"unix,omitempty"`
+	OwnerUid uint32 `protobuf:"varint,11,opt,name=owner_uid,json=ownerUid,proto3" json:"owner_uid,omitempty"`
+	// A TCP backend with the signed identity of the caller (plan 71 §5): backend is signed:<address>. The state of the
+	// identity: "ready", "waits: gate" (a server node of an older release), "waits: identity off" (the service has no
+	// option identity) or "waits: statement".
+	Signed        bool   `protobuf:"varint,12,opt,name=signed,proto3" json:"signed,omitempty"`
+	SignedState   string `protobuf:"bytes,13,opt,name=signed_state,json=signedState,proto3" json:"signed_state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -604,6 +617,20 @@ func (x *LocalServicePort) GetOwnerUid() uint32 {
 		return x.OwnerUid
 	}
 	return 0
+}
+
+func (x *LocalServicePort) GetSigned() bool {
+	if x != nil {
+		return x.Signed
+	}
+	return false
+}
+
+func (x *LocalServicePort) GetSignedState() string {
+	if x != nil {
+		return x.SignedState
+	}
+	return ""
 }
 
 type SetServiceBackendRequest struct {
@@ -5724,7 +5751,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\buntil_ms\x18\x04 \x01(\x03R\auntilMs\"/\n" +
 	"\tPortRange\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\rR\x04from\x12\x0e\n" +
-	"\x02to\x18\x02 \x01(\rR\x02to\"\xed\x01\n" +
+	"\x02to\x18\x02 \x01(\rR\x02to\"\x94\x02\n" +
 	"\fLocalService\x12\x1f\n" +
 	"\videntity_id\x18\x01 \x01(\tR\n" +
 	"identityId\x12\x12\n" +
@@ -5734,7 +5761,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x05state\x18\x05 \x01(\tR\x05state\x12\x15\n" +
 	"\x06end_ms\x18\x06 \x01(\x03R\x05endMs\x12\x10\n" +
 	"\x03ip4\x18\a \x01(\tR\x03ip4\x12\x10\n" +
-	"\x03ip6\x18\b \x01(\tR\x03ip6\"\x90\x01\n" +
+	"\x03ip6\x18\b \x01(\tR\x03ip6\x12%\n" +
+	"\x0esigned_service\x18\t \x01(\tR\rsignedService\"\xcb\x01\n" +
 	"\x10LocalServicePort\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12\x1d\n" +
@@ -5742,7 +5770,9 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"no_backend\x18\x03 \x01(\bR\tnoBackend\x12\x12\n" +
 	"\x04unix\x18\n" +
 	" \x01(\bR\x04unix\x12\x1b\n" +
-	"\towner_uid\x18\v \x01(\rR\bownerUid\"\\\n" +
+	"\towner_uid\x18\v \x01(\rR\bownerUid\x12\x16\n" +
+	"\x06signed\x18\f \x01(\bR\x06signed\x12!\n" +
+	"\fsigned_state\x18\r \x01(\tR\vsignedState\"\\\n" +
 	"\x18SetServiceBackendRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x18\n" +
