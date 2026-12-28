@@ -104,4 +104,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0098](0098-cgo-only-for-the-c-abi-library.md) | cgo only for the C ABI library | Accepted |
 | [ADR-0099](0099-the-session-limit.md) | The network access limit: short confirmation limits for user devices | Accepted |
 | [ADR-0100](0100-the-keys-of-the-server-process-encrypted.md) | The keys of the server process, encrypted with wrapping keys | Accepted |
-| [ADR-0101](0101-the-signed-identity-for-a-device-service.md) | The signed identity of the caller for a TCP backend of a device service | Proposed |
+| [ADR-0101](0101-the-signed-identity-for-a-device-service.md) | The signed identity of the caller for a TCP backend of a device service | Accepted |

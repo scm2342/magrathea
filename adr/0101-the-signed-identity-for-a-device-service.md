@@ -1,6 +1,6 @@
 # ADR-0101: The signed identity of the caller for a TCP backend of a device service
 
-- Status: Proposed (questions 619 and 620 are decided; the design review of plan 71 is open)
+- Status: Accepted (2026-12-28, after the design review of plan 71)
 - Date: 2026-12-27
 
 ## Context
@@ -20,7 +20,10 @@ as an option.
 3. The signer issues the statement `ServiceIdKey` with the certificate of the identity, only with an entitlement of
    the voters that has this key (ADR-0052).
 4. The field `service` of the signed header is the device name of the identity (`gitlab.web1`), not the label.
-5. The option `identity` of the service or the offer is the permission, as for a unix socket.
+5. The option `identity` of the service or the offer is the permission, as for a unix socket (also the audience `own`).
+6. The verifier gets a check of the signed destination and of the start of the backend, and the replay cache is always
+   on for a loopback source: all processes of a host have the same source address, so the check of the source does not
+   separate them (plan 71 §6a). The format of the header does not change.
 
 This changes decision 2 of ADR-0095, decision 7 of ADR-0097, and the statement "it has no signing key" of ADR-0093.
 The reason of that statement stays: no key of a service can sign for a user.
@@ -28,7 +31,9 @@ The reason of that statement stays: no key of a service can sign for a user.
 ## Consequences
 
 - One verifier and one format for a backend in Kubernetes and on a server.
-- A local process without root can not write a valid identity.
+- A local process without root can not write a valid identity, and can not use a copied header on the loopback address
+  when the backend sets the destination and the start. Behind a published port of a container, it can relay a live
+  header (plan 71 §7).
 - The supervisor can not check the owner of a TCP port: a local process that takes the port of a stopped backend gets
   the connections and the identities of the callers. The unix socket does not have this problem.
 - Only a program that verifies the signature has an advantage.
