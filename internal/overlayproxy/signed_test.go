@@ -58,7 +58,11 @@ func TestForwardSigned(t *testing.T) {
 	}
 	defer l.Close()
 	go f.Serve(l, Port{Port: 443, Backend: backend.Addr().String(), Signed: true})
-	v, err := signed.New(signedtest.Policy())
+	// The proxy of the test is on the loopback address: the verifier needs the start and the destination.
+	policy := signedtest.Policy()
+	policy.Start = time.Now().Add(-2 * time.Second)
+	policy.Destinations = []netip.AddrPort{netip.MustParseAddrPort(backend.Addr().String())}
+	v, err := signed.New(policy)
 	if err != nil {
 		t.Fatal(err)
 	}

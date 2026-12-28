@@ -107,7 +107,11 @@ func TestIdentitySigned(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	v, err := signed.New(signedtest.Policy())
+	// The proxy of the test is on the loopback address: the verifier needs the start and the destination.
+	policy := signedtest.Policy()
+	policy.Start = time.Now().Add(-2 * time.Second)
+	policy.Destinations = []netip.AddrPort{netip.MustParseAddrPort(backend.Addr().String())}
+	v, err := signed.New(policy)
 	if err != nil {
 		t.Fatal(err)
 	}
