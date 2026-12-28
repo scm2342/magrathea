@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -14,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/callertable"
@@ -283,6 +286,29 @@ func rotatedManifest(t *testing.T, p *Proxy) *signv1.Signed {
 		t.Fatal(err)
 	}
 	return v2
+}
+
+// TestStatementUnavailable: after a rotation of the node keys, the first renewal for a statement can come while the
+// server node starts again. No answer is no refusal: the proxy tries again at the next check (each minute), not after
+// statementRetry. A refusal waits.
+func TestStatementUnavailable(t *testing.T) {
+	now := time.Now()
+	p := identityProxy(t, now)
+	p.mu.Lock()
+	p.statement, p.statementTo = nil, time.Time{}
+	p.mu.Unlock()
+	if !p.statementDue(now) {
+		t.Fatal("no renewal without a statement")
+	}
+	p.renewalFailed(fmt.Errorf("k8s proxy: the enrollment: %w", errors.Join(fmt.Errorf("https://n1: %w",
+		connect.NewError(connect.CodeUnavailable, errors.New("tlspin: the server key does not match a pin"))))))
+	if !p.statementDue(now.Add(time.Minute)) {
+		t.Error("a call without an answer waits for statementRetry")
+	}
+	p.renewalFailed(connect.NewError(connect.CodePermissionDenied, errors.New("no")))
+	if p.statementDue(now.Add(2 * time.Minute)) {
+		t.Error("a refusal does not wait for statementRetry")
+	}
 }
 
 // TestIdentityFollowEarly (S-521): after a rotation of the node keys, the proxy follows the new manifest at once when a

@@ -232,3 +232,13 @@ func (p *Proxy) statementDue(now time.Time) bool {
 	p.statementNow, p.statementAt = false, now
 	return true
 }
+
+// renewalFailed: when no server node could serve the renewal (for example, the node starts again after a rotation of
+// its keys), the proxy tries again for a statement at the next check, not after statementRetry.
+func (p *Proxy) renewalFailed(err error) {
+	if connect.CodeOf(err) == connect.CodeUnavailable {
+		p.mu.Lock()
+		p.statementNow = true
+		p.mu.Unlock()
+	}
+}

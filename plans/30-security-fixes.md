@@ -4149,3 +4149,8 @@ Rejected (the reason; the owner can disagree):
   log has each enrollment, and an admin can revoke. A limit is a new setting (in all frontends). In release 0.57
   (question 617; 70 §10a). Fixed: `internal/fsm/devicelimit.go` (operation 118, the gate `check/device-limit`). Tests:
   `internal/fsm/devicelimit_test.go`.
+- [x] S-607 (low, resilience; found by the VM test of plan 71 step f): after a rotation of the node keys, the first
+  renewal of a Kubernetes proxy for a statement can come while the server node starts again. The proxy counted the call
+  without an answer as a try and waited 10 minutes; the backends with the identity refused all callers in this time
+  (fail closed). Now the proxy tries again at the next check, each minute (`renewalFailed`; `TestStatementUnavailable`).
+  The new code of plan 71 had the same defect (`TestServiceEarlyUnavailable`).

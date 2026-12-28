@@ -456,6 +456,7 @@ func (p *Proxy) Run(ctx context.Context) error {
 		}
 		if err := p.renew(ctx); err != nil {
 			p.log.Warn("renewal failed", "error", err)
+			p.renewalFailed(err)
 			continue
 		}
 		reported = p.report(ctx)

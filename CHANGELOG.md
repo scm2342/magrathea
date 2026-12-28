@@ -42,6 +42,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - Security hardening: `/readyz` on the API port gives no reason (S-597); MCP cleans the names of users and the
   descriptions of groups (S-598); only the user of the server process can read the databases of a server node (S-599);
   the agent logs a refused call on its socket (S-600); the devshell replaces an old copy of Nebula (S-604).
+- S-607: after a rotation of the keys of a server node, a Kubernetes proxy that got no answer tries again after 1
+  minute, not after 10 minutes, for the new statement of its signing key; until then, the backends with the identity of
+  the caller refuse the connections.
 - S-594: `magrathea server recover -from-backup` warns that the revocations after the time of the backup are not in the
   restored state; a runbook has the steps after a restore. S-603: the docs say how to close the peer port of the edge.
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
