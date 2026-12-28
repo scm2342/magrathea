@@ -76,6 +76,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [70-release-0.57.md](70-release-0.57.md) | Release 0.57 (implemented): the fixes of the external assessment of 2026-12-27 (S-589 to S-605: the limits of the API listener, the staleness after a clock step, the size of the state, the checkpoint, the kept chain of the signer, operations, text); the rotation after v0.56.0; the device limit of a user; questions 616 to 622; also plan 71 |
 | [71-signed-identity-for-a-device-service.md](71-signed-identity-for-a-device-service.md) | The signed identity of the caller for a TCP backend of a device service (release 0.57): the header `0xE1` of plan 66 as an option, an own signing key for each service identity, the device name as the field `service`; questions 619 and 620 (ADR-0101) |
 | [72-release-0.58.md](72-release-0.58.md) | Release 0.58 (in work): the fallback of the exit node on Android (question 623), and its line in the status of all frontends |
+| [73-dark-services.md](73-dark-services.md) | Dark services (draft): Nebula and an agent core in the process of an application, a C library without root, only a listener, the identity of the caller from the handshake (IDEA-0057 variant E); questions 625 to 630 |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

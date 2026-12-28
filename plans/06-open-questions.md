@@ -2452,3 +2452,33 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (S-621) and a test of the known limit; no change of the header (the binding to a TLS session and mTLS go into
      IDEA-0070); the macOS keychain with a self-signed code signature into IDEA-0071. **Decision (2026-12-28, the
      owner):** as recommended, in release 0.58.
+
+#### Dark services: the C library with Nebula (73; IDEA-0057 variant E; the owner, 2026-12-28)
+
+The owner decided (2026-12-28): own deployments and programs for other people, without root; only a listener; the C
+library first.
+
+625. The principal of an embedded instance (73 §2): **Recommendation:** a new workload class, as the cluster object of
+     ADR-0085: an admin makes it (critical) with its groups (destination-only), the maximum number of instances, the
+     way of the enrollment and the option `identity`; each instance is a device of the class with `mg:service`, not
+     `mg:member`. Alternative: a device of a profile (simpler, but it is a source in `any` and has the rights of a
+     device).
+626. The first enrollment without root (73 §3): **Recommendation:** a token of the class (the state keeps its hash; one
+     use by default; an optional fixed instance name) and a Kubernetes ServiceAccount token of a pinned cluster; the
+     OIDC tokens of the clouds and SPIFFE later. Alternative: only the token of the class.
+627. The keys of an instance between two starts (73 §4): **Recommendation:** a key directory of the application
+     (0700, the keys 0600; refused when another user can open it), encrypted when the application gives a wrapping key
+     (a systemd credential, also of a user service, or 32 bytes through the API); only in memory with a ServiceAccount
+     token. Alternative: only in memory (each start enrolls again; then a token of a class must have many uses, a
+     long-lived secret).
+628. Several instances of one application (73 §2): **Recommendation:** each instance is its own device with its own
+     name `<instance>.<class>`; one name for several instances (load balancing) later. Alternative: one name with
+     several devices now (the data model of ADR-0085 permits it; the names and the presence need more work).
+629. The C API (73 §7): **Recommendation:** a separate library `libmagrathea-embed` (soname `.so.0`, API version 0
+     before 1.0); each accepted connection is one end of an unnamed socket pair, with the identity as JSON in the
+     format of `pkg/serviceid`; Linux with glibc on amd64 and arm64 first. Alternative: read and write functions of the
+     library (no copy, but no `poll` and no TLS library of the application).
+630. The order and the release (73 §9): **Recommendation:** the spike first (the silence of an instance, the library
+     size, the stop of a flow without outbound rules on upstream Nebula, the socket pair), then the ADR and the design
+     review, then the implementation in a release after 0.58 (not in 0.58). Alternative: start the implementation in
+     0.58.
