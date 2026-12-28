@@ -267,6 +267,32 @@ A backend on a TCP port can get a connection from each process that can connect 
 a Kubernetes cluster or each process of a host. The check of the sender is not possible there. The signed header proves that the proxy wrote
 it: the proxy has a signing key, and a server node signed a statement for that key.
 
+The diagram shows one connection to a backend on a loopback TCP port of the host (the form `signed:`), and where each
+check is. For a Kubernetes Service, refer to
+[How a backend gets the identity](kubernetes.md#how-a-backend-gets-the-identity).
+
+```mermaid
+sequenceDiagram
+    participant C as Client device
+    participant P as Proxy of the service
+    participant A as Agent of the host
+    participant B as Backend (127.0.0.1:8080, verifier)
+    Note over B: At the start: open the port, then set the start of the policy
+    A->>B: Write the chain file (/var/lib/magrathea-identity/chain)
+    Note over B: Load the chain file again (for example each 10 s)<br/>Verify it from the pinned fingerprint
+    C->>P: Nebula tunnel and TCP connection
+    Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)<br/>Compare the certificate with the table of the callers
+    P->>B: TCP connection from 127.0.0.1 to 127.0.0.1:8080
+    P->>B: Signed header (0xE0 v 2, 0xE1)<br/>without a valid statement: only the addresses
+    Note over B: Statement: a server node of the newest manifest signed it<br/>Signature: made with the key of the statement<br/>Network, service and time agree<br/>src is the remote address<br/>dst is a destination of the policy<br/>Time after the start, header not used before
+    alt a check fails (also a header with only the addresses)
+        B--xP: Close the connection (reason code in the log)
+    else all checks pass
+        Note over B: Decide by user or by group
+        C->>B: Data, through the proxy
+    end
+```
+
 The signed header is the header of this page with two changes:
 
 - The value of the TLV `0xE0` has `"v":2`. The other fields are the same. A reader of the version 1 refuses it: an
@@ -479,6 +505,79 @@ sidecar, it can usually also use the form `unix:` without the sidecar.
 
 `magrathea-serviceid testheader` writes the headers of the test network into files, and `magrathea-serviceid probe`
 shows whether a backend refuses false headers.
+
+## Another proxy in front of the backend
+
+Sometimes another proxy is between the proxy of the service and the backend, for example Envoy, HAProxy or nginx for
+TLS, for a load balancer, or for routes by host name. The identity goes through such a proxy only when it forwards the
+bytes and does not read them. The diagram shows the three kinds of a proxy in front of a backend, and what the backend
+gets:
+
+```mermaid
+flowchart TD
+    P["Proxy of the service<br/>writes the signed header"]
+    L4["Proxy that only forwards the bytes<br/>for example Envoy tcp_proxy, HAProxy mode tcp<br/>no TLS, no PROXY protocol on its listener"]
+    RW["Proxy that reads the PROXY header and writes a new one<br/>for example Envoy with the listener filter proxy_protocol"]
+    L7["HTTP proxy or gateway<br/>for example an Envoy route, Envoy Gateway"]
+    B1["Backend with a verifier<br/>the policy permits the address of the other proxy<br/>the identity of the caller, each header once"]
+    B2["Backend with a verifier<br/>refuses the header when a byte of the address block<br/>or of the TLVs changed; not tested"]
+    B3["Backend<br/>no identity: the requests of many callers<br/>use the same connections of the gateway"]
+    P --> L4 --> B1
+    P --> RW --> B2
+    P --> L7 --> B3
+```
+
+- **On a unix socket, no other proxy can be in between.** The backend checks that the sender is the user
+  `magrathea-services` ([The check of the sender](#the-check-of-the-sender)); a header from another proxy is false.
+- **A proxy that only forwards the bytes** gives the signed header to the backend without a change. The backend sees
+  the address of that proxy as the remote address, not the signed source: set the address of that proxy as a
+  permitted source prefix of the policy (refer to [The policy of the reader](#the-policy-of-the-reader)). The reader
+  then accepts each header one time. The other proxy must not do the TLS on that listener and must not expect the
+  PROXY protocol: the signed header comes before the first byte of the client. The TLS can go through it to the
+  backend. The sidecar `magrathea-serviceid` has no setting for a permitted source prefix: use the Go package or the C
+  library.
+- **A proxy that writes the PROXY header again** must copy the address block and both TLVs (`0xE0`, `0xE1`) byte for
+  byte, because the signature covers them. Else the reader refuses the header (`bad-signature` or `bad-header`). This
+  is not tested. Use a proxy that only forwards the bytes.
+- **An HTTP proxy** (also a gateway) ends the TCP connection of the caller, and sends the requests of many callers
+  through its own connections to the backend. The header of one connection does not tell the caller of a request.
+  The identity ends at that proxy. Do not give the identity to the backend in an HTTP header that such a proxy
+  writes: nothing in Magrathea verifies it.
+
+The diagram shows one connection through a proxy that only forwards the bytes, on the host of the backend. The
+backend of the service is the listener of the other proxy, for example
+`sudo magrathea services backend wiki 443=signed:127.0.0.1:8443`:
+
+```mermaid
+sequenceDiagram
+    participant C as Client device
+    participant P as Proxy of the service
+    participant E as Other proxy (127.0.0.1:8443, forwards the bytes)
+    participant B as Backend (127.0.0.1:8080, verifier)
+    C->>P: Nebula tunnel and TCP connection
+    P->>E: TCP connection to 127.0.0.1:8443
+    P->>E: Signed header (dst 127.0.0.1:8443)
+    E->>B: TCP connection from its own port
+    E->>B: The same bytes: the signed header without a change
+    Note over B: The checks of the signed header<br/>dst: 127.0.0.1:8443 is a destination of the policy<br/>src: not the remote address, but the remote address is in a permitted prefix<br/>The header was not used before
+    C->>B: Data, through both proxies
+```
+
+The policy of this backend:
+
+| Setting | Value |
+|---------|-------|
+| Destinations | the listener of the other proxy (`127.0.0.1:8443`): the proxy of the service signs the address that it connects to |
+| Permitted source prefixes | the address of the other proxy as the backend sees it (`127.0.0.1/32`) |
+| Start | the time after the backend opened its port |
+
+**This is weaker than a backend that gets the connection directly.** With `127.0.0.1/32` as a permitted prefix, the
+remote address does not separate the processes of the host. When the other proxy does not run, another local process
+can take its port. It then gets the signed headers of the callers, and it can give each header one time to the
+backend, followed by its own data. The start of the policy does not stop this: it is the start of the backend, not of
+the other proxy. Use this only when the other proxy runs as a service that starts before the proxies of Magrathea, and
+watch its port. In a container, the address of the other proxy is the address that the backend sees (refer to
+[A container](#a-container)).
 
 ## Limits
 

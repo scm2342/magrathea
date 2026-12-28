@@ -594,7 +594,31 @@ sequenceDiagram
 | A Go backend on a TCP port | the package `pkg/serviceid/signed` ([Go](service-identity.md#go-1)) |
 | One process in C, Python or Rust on a TCP port (threads or an event loop; no fork after the load) | the C library [libmagrathea-serviceid](service-identity-library.md) on Linux with glibc |
 | A backend without a reader of the TLV (for example nginx) | nothing: it gets no useful identity. Do not turn on the identity for it. |
-| An HTTP backend behind a gateway controller (for example Envoy Gateway) | nothing: the identity ends at the gateway. The Service of a gateway gets no identity, and the gateway can not give a verified identity to its backends. Publish the backend as its own Service with the sidecar, and do the TLS in the backend. |
+| An HTTP backend behind a gateway controller (for example Envoy Gateway) | nothing: the identity ends at the gateway. The Service of a gateway gets no identity, and the gateway can not give a verified identity to its backends. Publish the backend as its own Service with the sidecar, and do the TLS in the backend ([Envoy and other proxies in front of the backend](#envoy-and-other-proxies-in-front-of-the-backend)). |
+
+The diagram shows one connection to a backend that verifies the header itself (the Go package or the C library), and
+where each check is:
+
+```mermaid
+sequenceDiagram
+    participant C as Client device
+    participant P as Proxy pod
+    participant O as Operator
+    participant B as Backend pod (verifier)
+    O->>B: ConfigMap magrathea-identity (the chain file, as a volume)
+    Note over B: Load the chain file again (for example each 10 s)<br/>Verify it from the pin in the pod template
+    C->>P: Nebula tunnel and TCP connection
+    Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)<br/>Compare the certificate with the table of the callers
+    P->>B: TCP connection through the Kubernetes Service
+    P->>B: Signed header (0xE0 v 2, 0xE1)<br/>without the table or a valid statement: only the addresses
+    Note over B: Statement: a server node of the newest manifest signed it<br/>Signature: made with the key of the statement<br/>Network, service and time agree<br/>src is the address of the proxy pod<br/>No check of dst (the backend sees its own address)
+    alt a check fails (also a header with only the addresses)
+        B--xP: Close the connection (reason code in the log)
+    else all checks pass
+        Note over B: Decide by user or by group
+        C->>B: Data, through the proxy
+    end
+```
 
 The order of the changes:
 
@@ -603,6 +627,47 @@ The order of the changes:
    has no backend that answers: the pod with the sidecar (and each pod that reads the ConfigMap
    `magrathea-identity`) does not start until the operator writes the ConfigMap after step 3.
 2. To turn it off: the opposite order.
+
+### Envoy and other proxies in front of the backend
+
+The signed header is for the connection from the proxy pod to the reader. A proxy between them (a gateway, a load
+balancer, the proxy of a service mesh) changes the source of the connection, or ends it. The diagram shows the
+possible paths with Envoy, and where the identity ends:
+
+```mermaid
+flowchart TD
+    P["Proxy pod<br/>writes the signed header"]
+    GW["Envoy Gateway<br/>ends the connection of the caller"]
+    SC["Backend pod: sidecar magrathea-serviceid<br/>then the backend on a unix socket"]
+    L4["Envoy Deployment that only forwards the bytes<br/>its own Service with the identity"]
+    LIB["Backend pod: the Go package or the C library<br/>the policy permits the addresses of the Envoy pods"]
+    B["Backend pod<br/>no identity"]
+    P -->|"the Service of the gateway"| GW -->|"HTTP routes"| B
+    P -->|"the Service of the backend (recommended)"| SC
+    P -->|"not tested"| L4 --> LIB
+```
+
+- **Envoy Gateway and other gateway controllers.** A Service in a namespace of the kind `controller` (the Services of
+  Envoy Gateway) gets no identity. Also with the identity, the gateway ends the TCP connection of the caller and sends
+  the requests of many callers through its own connections to the backends. The identity ends at the gateway. To give
+  a backend the identity, also publish it as its own Service with the sidecar, beside the routes of the gateway. Its
+  clients in the overlay use the name of that Service. The backend does the TLS for that Service.
+- **An Envoy that only forwards the bytes** (a `tcp_proxy` without TLS and without the PROXY protocol on its listener),
+  published as its own Service with the identity: the proxy pod signs for the Service of Envoy, and the field
+  `service` of the policy of the backend is the name of that Service. Envoy gives the signed header to the backend
+  without a change, but the backend sees the address of an Envoy pod, not the signed source. The sidecar refuses this
+  (`src-mismatch`): it has no setting for a permitted source prefix. A backend with the Go package or the C library
+  can permit the addresses of the Envoy pods as source prefixes; the reader then accepts each header one time. Pod
+  addresses change: a prefix that covers them can also cover other pods, and each pod in the prefix that gets a header
+  can use it one time at the backend. This is not tested. Use the Service of the backend when you can.
+- **The proxy of a service mesh in the pod of the backend** (for example the Envoy of Istio) gets the connection before
+  the sidecar `magrathea-serviceid`, and then connects to it from its own address: the sidecar refuses it
+  (`src-mismatch`). Exclude the port of the sidecar from the inbound capture of the mesh (for Istio, the pod annotation
+  `traffic.sidecar.istio.io/excludeInboundPorts`), so that the connection of the proxy pod goes directly to the
+  sidecar. This is not tested.
+- A proxy that reads the PROXY header and writes a new one must copy the address block and both TLVs byte for byte,
+  because the signature covers them. This is not tested (refer to
+  [Another proxy in front of the backend](service-identity.md#another-proxy-in-front-of-the-backend)).
 
 ### The pod network
 
