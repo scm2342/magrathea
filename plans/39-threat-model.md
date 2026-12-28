@@ -316,6 +316,10 @@ of plan 30, or the limits of the documentation).
   with a check of the source address, `NET_RAW` dropped, and a NetworkPolicy); a statement stays valid until the end of
   its certificate (1 day by default) after an unpublish or a key rotation; the cluster learns the logins and devices of
   the audience.
+- **Workload classes (release 0.58, plan 73 §11 DR-9, ADR-0102):** a class that names a cluster, a namespace and a
+  ServiceAccount (with its UID) admits the ServiceAccount tokens of that cluster. A11 can enroll instances of each such
+  class, with its groups, up to its maximum. Controls: the state machine refuses a class with the namespace of the
+  proxies or the ServiceAccount of the operator, and refuses `RemoveK8sCluster` while a class names the cluster.
 
 ### A12 – A compromised application with the dark-service library (release 0.58, plan 73, ADR-0102)
 
@@ -325,18 +329,24 @@ of plan 30, or the limits of the documentation).
   port of the server nodes; the traffic that the policy permits to the instances of the class.
 - **Can:** receive the permitted traffic to its instances and answer it; get the keys of its instances (the memory of
   the application, the key directory, the wrapping key when the application has it); enroll instances up to the
-  maximum number of the class while a token of the class is valid and has uses; get the identity of the callers when
-  the class has the option `identity`; remove its own instances.
-- **Controls:** the class is critical and signed by the voters; the signer issues for an instance only with the
-  entitlement of its class and for the key of the enrollment; the state keeps only the hash of a class token, with a
-  number of uses (default one) and an end; the groups of a class are only destinations, and the certificate of an
+  maximum number of the class while a token of the class is valid and has uses, and enroll again into the slot of a
+  token (6 in an hour); learn the certificate (name, login, all groups) and the underlay address of each caller, and
+  ask the lighthouses for each host, also without the option `identity` (the option only selects what the library
+  gives); remove its own instances.
+- **Controls:** the class is critical and signed by the voters; the signer issues for an instance only with an
+  entitlement that binds its key (with a class token, an entitlement of the voters for each instance; with a
+  ServiceAccount token, the class entitlement and the token, as for a proxy); the first enrollment and each enrollment
+  into a slot need the quorum (the uses and the maximum are serialized); the state keeps only the hash of a class
+  token, in its own table that the device enrollment refuses, with a proof key, a number of uses (default one) and an
+  end; the state machine removes an instance whose certificate ended without a renewal; the groups of a class are only destinations, and the certificate of an
   instance has `mg:service`, not `mg:member` (`from any` does not admit it); the instance has no outbound rules
   (defense in depth only, ADR-0014: the control is the policy of the callers); the maximum number of instances.
 - **Can not:** be a source of traffic to another host of the overlay (only the API port of the server nodes); get other
   groups or names than its class; change the policy, the class or other devices.
 - **Stays:** the callers trust the application with the data that they send; a token with many uses gives instances
   until its end or its removal; the callers of a class with `identity` are known to the application; a stopped instance
-  stays in the shared name until the idle limit or `magrathea_embed_leave`.
+  stays in the shared name until its removal (the end of its certificate, two lifetimes with a key directory) or
+  `magrathea_embed_leave`.
 
 ## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
 

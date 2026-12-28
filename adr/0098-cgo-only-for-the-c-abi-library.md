@@ -1,6 +1,7 @@
 # ADR-0098: cgo only for the C ABI library
 
-- Status: Accepted (2026-12-25, the owner, question 570)
+- Status: Accepted (2026-12-25, the owner, question 570); the sentence "the only artifact … with cgo" of decision 1 is
+  changed by ADR-0102 (a second library, `libmagrathea-embed`)
 - Date: 2026-12-25
 
 ## Context

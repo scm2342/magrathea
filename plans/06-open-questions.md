@@ -2494,3 +2494,17 @@ library first.
      **Decision (2026-12-28, the owner):** the recommendation (the spike first; the implementation after 0.58).
      **Changed (2026-12-28, the owner, after the spike `plans/spikes/dark-service.md`):** all of plan 73 (steps b to g)
      goes into 0.58.
+631. ~~The end of an instance~~ (73 §2, the design review DR-1): the idle limit of service devices is `off` and only
+     refuses a renewal, and each restart without a key directory makes a new device; the class reaches its maximum.
+     **Recommendation:** the state machine removes an instance whose certificate ended without a renewal (with the
+     keys only in memory at the end of the certificate, with a key directory after two lifetimes); a removed instance
+     leaves the shared name and the count of the maximum. Also slots: a token with a fixed instance name can enroll
+     again into the same device (new keys, the same name and address, the old certificate on the blocklist, at most 6
+     enrollments in an hour), as a Kubernetes proxy. Alternatives: only the expiry; only a removal by hand.
+     **Decision (2026-12-28, the owner):** the recommendation (the expiry and the slots).
+632. ~~The quorum of the first enrollment of an instance~~ (73 §3, the design review DR-3): an enrollment of a device
+     token without quorum uses a share of the uses for each node; for a class this can exceed the maximum.
+     **Recommendation:** the first enrollment of an instance (also into a slot) needs the quorum, as the first
+     enrollment of a Kubernetes proxy (ADR-0002: the secure default; a new instance can not start without quorum, a
+     renewal and a start with a key directory can). Alternative: a share of the uses and of the maximum for each node.
+     **Decision (2026-12-28, the owner):** the recommendation (the quorum).

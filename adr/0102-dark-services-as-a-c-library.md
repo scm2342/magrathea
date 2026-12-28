@@ -11,7 +11,8 @@ the backend, and the identity of the caller must go across that hop (ADR-0095, A
 Each of these needs an agent with root or a proxy pod.
 
 The owner wants a "dark" service (2026-12-28, plan 73): the application contains Nebula and a small agent core. It
-has no listening port on a network of the host, it runs without root and without an agent, and it gets the identity
+has no TCP listener and no unix socket on the host (only the UDP socket of Nebula, which answers only a valid
+certificate of the CA), it runs without root and without an agent, and it gets the identity
 of the caller from the Nebula handshake in its own process. Question 537 selected variant H (the identity at the
 host) and kept variant E (an SDK in the application) in IDEA-0057. The owner now promotes the part of variant E for a
 listener, as a C library first (questions 625 to 630).
@@ -25,7 +26,10 @@ of its CA; without outbound rules, upstream Nebula stops a flow after the remova
 
 1. **A workload class** is a new principal (question 625). An `owner` or `admin` makes it (critical): its groups, the
    maximum number of instances, the ways of the enrollment, the lifetime of its tokens, and the option `identity`. The
-   voters sign it; the signer issues for an instance only with the entitlement of its class (ADR-0052).
+   voters sign it. The signer issues for an instance only with an entitlement that binds its key (ADR-0052): with a
+   class token, an entitlement of the voters for each instance (its key, name and groups); with a ServiceAccount
+   token, the entitlement of the class (the cluster, the namespace, the ServiceAccount and its UID) and the token that
+   the signer checks itself, as for a Kubernetes proxy (plan 73 §11 DR-2).
 2. **Each instance is a device of its class**, with its own address, keys and certificate. The groups of a class are
    destination-only, and the certificate of an instance has `mg:service`, not `mg:member` (the invariants of ADR-0085
    decision 1).
@@ -35,18 +39,26 @@ of its CA; without outbound rules, upstream Nebula stops a flow after the remova
 4. **The enrollment without root** (question 626): a join descriptor and a credential. The credential is a token of
    the class (the way outside Kubernetes; the state keeps only its hash; a number of uses, default one; an end) or a
    ServiceAccount token of a cluster that the network pins (ADR-0085 decision 3). After the first enrollment, the
-   instance renews with its own key.
-5. **The keys** (question 627) are in a key directory of the application (0700; files 0600), encrypted when the
+   instance renews with its own key. Class tokens are in their own table; the enrollment of a device refuses them.
+   The first enrollment of an instance needs the quorum (question 632; ADR-0002: a new instance can not start without
+   quorum, a renewal and a start with a key directory can).
+5. **The end of an instance** (question 631): the state machine removes an instance whose certificate ended without
+   a renewal (keys only in memory: at the end of the certificate; a key directory: after two lifetimes). A token with
+   a fixed instance name, or a slot of the ServiceAccount mode, enrolls again into the same device (new keys, the same
+   name and address, the old certificate on the blocklist, at most 6 enrollments in an hour).
+6. **The keys** (question 627) are in a key directory of the application (0700; files 0600), encrypted when the
    application gives a wrapping key (the format of ADR-0062), or only in memory with a ServiceAccount token. The status
    of the instance reports the protection of its keys.
-6. **Only a listener** (the owner): the library accepts TCP connections. It opens no connection into the overlay.
+7. **Only a listener** (the owner): the library accepts TCP connections. It opens no connection into the overlay.
    The Nebula configuration of an instance has no outbound rules, `listen.port: 0` and
-   `listen.send_recv_error: never`. After each new configuration, the library closes the connections of callers whose
-   access or identity changed.
-7. **The C API** (question 629): a new library `libmagrathea-embed` (soname `.so.0`, Linux first). An accepted
-   connection is one end of an unnamed `socketpair`, and the identity of the caller (the format of `pkg/serviceid`, only
-   with the option `identity`) comes with it as JSON. The rules of ADR-0098 (cgo only for C libraries) apply.
-8. The core of the library is the core of the Kubernetes proxy (`internal/k8sproxy`) without the forward: one shared
+   `listen.send_recv_error: never`, and TCP keepalive on each accepted connection (the conntrack timeout of Nebula).
+   After each new configuration, the library closes the connections of callers whose access or identity changed.
+8. **The C API** (question 629): a new library `libmagrathea-embed` (soname `.so.0`, Linux first). An accepted
+   connection is one end of an unnamed `socketpair`, and the identity of the caller (the format of `pkg/serviceid`, from
+   the caller table that the server sends only with the option `identity`) comes with it as JSON. The rules of
+   ADR-0098 apply. This changes the sentence of ADR-0098 decision 1 that `libmagrathea-serviceid` is the only artifact
+   of the release with cgo: `libmagrathea-embed` is the second one. One process must not load both libraries.
+9. The core of the library is the core of the Kubernetes proxy (`internal/k8sproxy`) without the forward: one shared
    package for both.
 
 ## Consequences
@@ -59,11 +71,16 @@ of its CA; without outbound rules, upstream Nebula stops a flow after the remova
 - The key of an instance is in the memory of the application. An instance has the limits of a Kubernetes proxy, not
   the rights of a device of a user.
 - Security (plan 39): a new attacker A12, a compromised application with the library. It can receive the permitted
-  traffic of its instances, get their keys, and enroll instances up to the maximum number of its class with a token
-  that it holds. It can not be a source (decision 2), and the signer issues only for its class (decision 1). A6
-  (one compromised server node) can take the device of an instance that enrolls at its node at that time, as for a
-  Kubernetes proxy.
+  traffic of its instances, get their keys, learn the certificates and underlay addresses of its callers (also without
+  the option `identity`), and enroll instances up to the maximum number of its class with a token that it holds. It
+  can not be a source (decision 2), and the signer issues only for its class (decision 1). A6 (one compromised server
+  node) can take the device of an instance that enrolls with a ServiceAccount token at its node at that time, as for a
+  Kubernetes proxy; with a class token it has only the hash and no proof. A11 (a compromised cluster) can also enroll
+  instances of each class that names the cluster.
+- The shared name has no presence filter. The rotation of the addresses helps only partly (the sort of glibc, the
+  caches); the expiry of decision 5 removes dead instances.
 - Old library versions: the status report has the version and the capabilities, and the feature gate uses them.
+- The design review is in plan 73 §11.
 - Follow-up: plan 73 steps c to g, in release 0.58 (question 630).
 
 ## Related ideas

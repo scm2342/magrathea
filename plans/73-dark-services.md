@@ -2,7 +2,7 @@
 
 Status: draft (2026-12-28); questions 625 to 630 are decided (the owner, 2026-12-28). Step a (the spike) is done
 (`plans/spikes/dark-service.md`). Release: 0.58, all steps (question 630, changed after the spike). Step b: ADR-0102
-(Proposed) and A12 in plan 39 are written; the design review is next.
+(Proposed), A12 in plan 39 and the design review (§11; questions 631 and 632) are done. Next: step c.
 No implementation before the ADR and the design review.
 Related: IDEA-0057 (variant E, the embedded SDK; this plan promotes its part for a listener), ADR-0085 (a Kubernetes
 Service as a device: the model of this plan), ADR-0093 (services of a device), ADR-0095 and ADR-0097 (the identity of
@@ -15,8 +15,10 @@ of the caller), plan 39 (the threat model), question 537 (H and E), question 538
 An application contains Nebula in user space and a small agent core, through a C library. The application is its own
 host in the overlay:
 
-- **Dark:** it has no listening port on any network of the host, also not on the loopback address or on a unix socket.
-  Only callers that the policy admits reach it, through Nebula.
+- **Dark:** it has no TCP listener and no unix socket on the host. The only socket is the UDP socket of Nebula on a
+  random port, and it answers only a valid certificate of the CA of the network (the spike; each member, also
+  `mg:bootstrap`, gets a handshake answer, and the lighthouses give the addresses of the instance to the members). Only
+  callers that the policy admits reach the application (DR-12).
 - **Without root and without an agent:** no TUN device, no capability, no installation on the host. It runs in a
   container without a sidecar, on a PaaS, or as a program that other people install.
 - **Only a listener** (the owner, 2026-12-28): the library accepts connections. It does not open connections into the
@@ -50,8 +52,7 @@ The model of ADR-0085, without a cluster:
     disconnect of an instance. A caller that gets no answer tries the next address (the normal behavior of TCP
     clients with several addresses). New: the stub resolvers of the agent and of the Android app rotate the order of
     the addresses of a name with more than one instance.
-  - The TTL of the shared name is the TTL of the zone. An instance that stops for a long time (a scale-down) is removed
-    by the idle limit of devices (plan 35) or by the application (`magrathea_embed_leave`).
+  - The TTL of the shared name is the TTL of the zone. The end of an instance: question 631 and §11 (DR-1).
 - The groups of a class are **destination-only**: no policy rule has them as a source, and no user or other device has
   them. The certificate of an instance has `mg:service`, not `mg:member`: it is not a member of `any` as a source. The
   invariants of ADR-0085 apply.
@@ -112,10 +113,14 @@ The core of `internal/k8sproxy` without the forward to a ClusterIP:
 
 ## 6. The identity of the caller
 
-- For each accepted connection, the library reads the certificate of the peer (`Control.GetCertByVpnIp` with the
-  remote overlay address) and gives the identity in the format of `pkg/serviceid` (`"v":1`, the kind, the device or the
-  node, the login, the groups of the audience of the class), as JSON.
-- Only with the option `identity` of the class (§2). Without it, the kind is `unknown`.
+- For each accepted connection, the library looks up the caller in the caller table of its bundle and confirms it with
+  the certificate of the peer (`Control.GetCertByVpnIp`), as the proxy of plan 64 (`callertable.Lookup`; DR-6). It gives
+  the identity in the format of `pkg/serviceid` (`"v":1`, the kind, the device or the node, the login, the groups of
+  the audience of the class, `service` = the name of the class, `network`), as JSON.
+- Only with the option `identity` of the class (§2): the server sends the caller table only then. Without it, the kind
+  is `unknown`. The option is a control of the honest path only: Nebula is in the process of the application, so a
+  compromised application (A12) gets the certificate (name, login, all groups) and the underlay address of each caller,
+  and can ask the lighthouses for each host (DR-5).
 - The privacy notice and the review name the classes with the option, as the services with `identity` (plan 64).
 - The limits of IDEA-0057: the groups of the issue time; a caller behind a gateway or a bridge is not attributable.
 
@@ -152,9 +157,9 @@ for (;;) {
 
 ## 8. Security (to write into plan 39 in step b)
 
-- A new attacker **A12, a compromised application with the library**: it can receive the permitted traffic of its
-  instance and get its keys. It can not be a source (destination-only groups, `mg:service`), and the signer issues only
-  for its class.
+- A new attacker **A12, a compromised application with the library** (plan 39): it can receive the permitted traffic
+  of its instance, get its keys, and learn the certificates and underlay addresses of its callers. It can not be a
+  source (destination-only groups, `mg:service`), and the signer issues only for its class (§11 DR-2).
 - A token of a class with many uses is a long-lived secret: the review of a token says it; the default is one use.
 - The application gets the logins and devices of its callers (the option `identity`), as a backend of plan 64.
 - Old library versions: the feature gate and the capabilities of the status report.
@@ -180,3 +185,27 @@ The order and the release: question 630.
 - `Dial` (the library as a client): it needs outbound rules, and then patch 0001 matters again.
 - The cloud OIDC tokens and SPIFFE (§3 item 3).
 - A filter of the shared name by the presence, or health checks.
+
+## 11. The design review (2026-12-28)
+
+A reviewer (Fable) examined the plan, ADR-0102 and A12 against the code. Questions 631 and 632 are the decisions of the
+owner; the other decisions are technical defaults of the agent. Each item changes the sections above and the steps.
+
+| Finding | Decision |
+|---------|----------|
+| DR-1 (high): instances never go away; each restart without a key directory makes a new device | Question 631: the state machine removes an instance whose certificate ended without a renewal (keys only in memory: at the end of the certificate; a key directory: after two lifetimes). A removed instance leaves the shared name and the count of the maximum. **Slots:** a token with a fixed instance name (or, in the ServiceAccount mode, the slot of the class) enrolls again into the same device: new keys, the same name and address, the old certificate on the blocklist, at most 6 enrollments in an hour for each slot. The maximum counts the instances that are not revoked or removed; the name of a removed instance is free again. |
+| DR-2 (high): "the entitlement of the class" binds no key | Two models, as the code has them. A class token: the device model; the token has a proof key (mandatory for a class token), the node has only the hash, and the voters sign an entitlement for each instance with its key, its name `<instance>.<class>.<zone>` and its groups with `mg:service`. A ServiceAccount token: the proxy model; the class entitlement has the cluster, the namespace and the ServiceAccount (name and UID), and a new binding kind `workload`; "a token not older than the last one" for each instance. A6 gets less with a class token than with a ServiceAccount token. |
+| DR-3 (high): the maximum and the uses under a race without quorum | Question 632: the first enrollment of an instance and each enrollment into a slot need the quorum. The state machine serializes the uses and the maximum. A renewal and a start with a key directory need no quorum. A rollout without a key directory can not start without quorum (ADR-0002: the secure default; the docs say it). |
+| DR-4 (high): a class token in the table `tokens` makes a normal device | A separate table of class tokens. The device enrollment (`applyEnrollDevice`, `enrollQueued`, the public calls) refuses it: a test that fails first. The destination-only checks of the clusters (`checkK8s`, `checkK8sSources`, the groups) also cover the groups of the classes. A class has no device profile; the compiler gives its instances `mg:service` and an empty outbound list. |
+| DR-5 (medium): the option `identity` is not a control against the application | §6 and A12 say what the application learns without the option. The privacy page and the docs for "programs for other people" say it. |
+| DR-6 (medium): the identity from the certificate alone | §6: the caller table of the bundle (only with the option), as plan 64; the close after a change uses `Recheck` of `internal/overlayproxy`. Without the option: only the check of Nebula after a change of the rules; a change of the groups of a caller acts at its next certificate. |
+| DR-7 (medium): the start without server nodes and with an expired certificate | The key directory also has the last answer (the manifest chain, the certificate, the configuration). With a valid certificate, Nebula starts without a node. With an expired certificate, the library renews with the device key (ADR-0007, the last fallback; step d verifies that `Renew` accepts it for `mg:service`) and never uses the token again. The caller table is not stored: the identity is `unknown` until a node answers. `start` returns at once, `listen` operates before the enrollment, `accept` waits. The class has a certificate lifetime and an outage budget (default: 1 day, as the profile of a cluster). |
+| DR-8 (medium): an idle flow stops after the conntrack timeout of TCP (12 minutes) | The library turns TCP keepalive on for each accepted connection (each 5 minutes). The VM test uses a short `firewall.conntrack.tcp_timeout` and an idle connection in which the instance sends first. |
+| DR-9 (medium): the ServiceAccount mode extends A11 | A11 in plan 39: the signing keys of a cluster enroll instances of each class that names it. The state machine refuses a class with the namespace of the proxies or the ServiceAccount of the operator, pins the UID of the ServiceAccount, and refuses `RemoveK8sCluster` while a class names the cluster. The instance name is the pod name from the token. |
+| DR-10 (medium): the life cycle of a class and its tokens | Remove a class (critical: it revokes all instances and tokens, removes the names and the entitlement), suspend it, change its groups (the instances get them at the renewal, as `syncProxyGroups`), refuse a maximum below the current number, revoke a token; the risk classes and the undo as the cluster object; rate limits as A11 (30 refused calls in a minute for each source, 6 enrollments in an hour for each slot). The label of a class is free only as a cluster label (`k8sLabelFree`); an instance name that exists is refused, except the slot of the token. |
+| DR-11 (medium): the shared name without presence | The rotation also in the resolver of the server nodes (`internal/zone`). The shared name has at most 16 addresses of each family (the instances with the newest renewal). The docs say the limits: the sort of glibc (RFC 6724), the caches, the connect timeout for each dead address. With DR-1, dead addresses go away. |
+| DR-12 (low): "no listening port" is not exact | §1 changed. |
+| DR-13 (low): where the defaults are set | The compiler gives an instance an empty outbound list (the agreement of a second node covers it); the library sets `send_recv_error: never` and refuses a configuration with outbound rules. |
+| DR-14 (low): ADR-0098 says one cgo library | ADR-0102 changes the sentence of ADR-0098 decision 1 (a note in ADR-0098); the line Implementation of AGENTS.md and the check `cgo-only-in-the-library` list both libraries. One process must not load both libraries (two Go runtimes): the docs say it. |
+| DR-15 (low): missing parts | Step c: the backup and restore, the audit events, webhooks, the review texts, the topology and the connected view, the metrics and alerts (a class is full, a token is used up), the network document. Step e: the SBOM and the notices of the library, `govulncheck` and the lint with cgo, glibc only (no musl in the first step). Step g: the privacy page, a runbook, `CHANGELOG`, the README status, the presentation. The C API: a token file (the kubelet renews it), the instance name, the mode `memory`, the wrapping key, `stop`, a free function, a limit of open connections (default 1024), the note on `SIGPIPE`. The key directory: a lock (`flock`) against a second process; the mode has no bits for others, and group bits only for a group of the process (`fsGroup`). Step f: an instance behind a NAT through a relay, a start without server nodes, the maximum, a used token, a class token at the device enrollment (refused). |
+
