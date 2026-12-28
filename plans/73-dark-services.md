@@ -1,7 +1,8 @@
 # 73. Dark services: Nebula and an agent core in the process of an application (a C library)
 
 Status: draft (2026-12-28); questions 625 to 630 are decided (the owner, 2026-12-28). Step a (the spike) is done
-(`plans/spikes/dark-service.md`). Release: 0.58, all steps (question 630, changed after the spike). Next: step b.
+(`plans/spikes/dark-service.md`). Release: 0.58, all steps (question 630, changed after the spike). Step b: ADR-0102
+(Proposed) and A12 in plan 39 are written; the design review is next.
 No implementation before the ADR and the design review.
 Related: IDEA-0057 (variant E, the embedded SDK; this plan promotes its part for a listener), ADR-0085 (a Kubernetes
 Service as a device: the model of this plan), ADR-0093 (services of a device), ADR-0095 and ADR-0097 (the identity of

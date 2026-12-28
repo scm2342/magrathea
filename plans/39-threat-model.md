@@ -1,7 +1,7 @@
 # 39 – The threat model (release 0.31; updated for 0.35, 0.41, 0.42, 0.46, 0.47, 0.54 and 0.55)
 
 This document is the threat model of Magrathea (E-05 of the security round SR-2026-12-02; plan 38 §2.5). It uses the
-attackers A1 to A11 and the properties of the classification of the security rounds
+attackers A1 to A12 and the properties of the classification of the security rounds
 (`.claude/skills/security-round/classification.md`). Each security round uses it as its base, and changes it when a
 release changes a control. It describes release 0.32, and §4 adds functions that it did not cover (releases 0.33 to
 0.35, and plan 54 of release 0.41).
@@ -316,6 +316,27 @@ of plan 30, or the limits of the documentation).
   with a check of the source address, `NET_RAW` dropped, and a NetworkPolicy); a statement stays valid until the end of
   its certificate (1 day by default) after an unpublish or a key rotation; the cluster learns the logins and devices of
   the audience.
+
+### A12 – A compromised application with the dark-service library (release 0.58, plan 73, ADR-0102)
+
+- **Who:** a person who controls an application that contains `libmagrathea-embed`, its host, or its key directory;
+  or a person who has a token of a workload class.
+- **Entry points:** the enrollment of an instance (a class token or a ServiceAccount token) and its renewal at the API
+  port of the server nodes; the traffic that the policy permits to the instances of the class.
+- **Can:** receive the permitted traffic to its instances and answer it; get the keys of its instances (the memory of
+  the application, the key directory, the wrapping key when the application has it); enroll instances up to the
+  maximum number of the class while a token of the class is valid and has uses; get the identity of the callers when
+  the class has the option `identity`; remove its own instances.
+- **Controls:** the class is critical and signed by the voters; the signer issues for an instance only with the
+  entitlement of its class and for the key of the enrollment; the state keeps only the hash of a class token, with a
+  number of uses (default one) and an end; the groups of a class are only destinations, and the certificate of an
+  instance has `mg:service`, not `mg:member` (`from any` does not admit it); the instance has no outbound rules
+  (defense in depth only, ADR-0014: the control is the policy of the callers); the maximum number of instances.
+- **Can not:** be a source of traffic to another host of the overlay (only the API port of the server nodes); get other
+  groups or names than its class; change the policy, the class or other devices.
+- **Stays:** the callers trust the application with the data that they send; a token with many uses gives instances
+  until its end or its removal; the callers of a class with `identity` are known to the application; a stopped instance
+  stays in the shared name until the idle limit or `magrathea_embed_leave`.
 
 ## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
 
