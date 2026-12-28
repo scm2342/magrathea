@@ -4243,5 +4243,7 @@ without a test or a mark (E-04); the remarks of the last round that stay (E-05).
   (`doc/admin/devices.md`) do not have the form `signed:` and its key. Fix: the text and the diagram.
   Done: the overview names the types of backend, the header with the signature and the signing key; the list of the
   keys of a device names both keys of a service.
-- [ ] S-619 (low, P-DOC; D-04, E-02): `doc/installation.md` names the VM test `upgrade-v0_55_0`, which is not there
+- [x] S-619 (low, P-DOC; D-04, E-02): `doc/installation.md` names the VM test `upgrade-v0_55_0`, which is not there
   since the rotation. Fix: the text; a check of the names of the VM tests in `doc/`. Test: this check (fails first).
+  Done: the page names the present VM test and says that the encryption of the key files of 0.55 has only unit tests.
+  `TestVMTestsOfTheDocsExist` compares the VM tests that `doc/` names with the checks.

@@ -438,6 +438,8 @@
             go test -tags magrathea_agent ./cmd/magrathea
             # The build of the VM tests (plan 14, IDEA-0056): the stub page of the build tag magrathea_nodocs.
             go vet -tags magrathea_nodocs . ./internal/userdocs ./internal/mcp ./cmd/magrathea
+            # The names of the checks for the test that compares the VM tests of doc/ with them (internal/userdocs).
+            export MAGRATHEA_NIX_CHECKS="${toString (builtins.attrNames config.checks)}"
             # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time. At most 4 packages at
             # once (-p 4): with one package for each core next to the VM tests, the Raft tests starved and failed on time.
             go test -p 4 -timeout 30m ./...

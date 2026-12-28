@@ -128,8 +128,9 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    `main` gets new functions).
    Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the
    remote, the file `nix/tests/upgrade-v<x>.<y>.<z>.nix` and the check in `nix/checks.nix`; the old input, file and
-   check go. Then `nix flake lock` after the push of the tag (the input is `github:scm2342/magrathea/<tag>`; refer to
-   plans/14).
+   check go. Then search `doc/` for the old version and the old test name: a page must name only what the present test
+   covers (`TestVMTestsOfTheDocsExist` fails for a name that is gone). Then `nix flake lock` after the push of the tag
+   (the input is `github:scm2342/magrathea/<tag>`; refer to plans/14).
    Rotate the frozen schemas of the store: `lastRelease` in `internal/store/release_test.go` (the tag and the number
    of the state and local migrations), the files `internal/store/testdata/<kind>_schema_<tag>.sql` from `git show
    <tag>:internal/store/testdata/<kind>_schema.sql`; the old files go.
