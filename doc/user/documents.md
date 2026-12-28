@@ -138,7 +138,8 @@ magrathea reports export    # the reads and the stored identified values of your
   all devices that were made while your device existed, for the retention of the audit log of your network. The
   origin "mcp: …" is an AI tool: the data can have gone to the provider of that tool.
 - `magrathea reports reads` also names the persons who can read identified values now (the login and the classes,
-  from their roles). They read only the classes that your device accepted.
+  from their roles), when the reporting grant applies to one of your devices. They read only the classes that your
+  device accepted.
 - The web GUI has the page "Reports" with the same data, and a link for the export. The Android app shows this page
   in its web GUI. The MCP tool `list_own_report_reads` gives the reads and the persons.
 - The device tells you about a read of its identified values in the last 24 hours: `magrathea status` ("Reports:

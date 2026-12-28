@@ -568,3 +568,34 @@ func TestRemovedNodeReports(t *testing.T) {
 		t.Errorf("%d rows after the removal of the node", n)
 	}
 }
+
+// TestOwnReportsReaders (S-518, SR-2026-12-23): the logins of the readers only for a user with a device under the
+// reporting grant.
+func TestOwnReportsReaders(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassHealth, Level: consent.LevelIdentified}}})
+	bob := mustID(ids.User)
+	if res := r.changeSet(r.laptop, op(&raftv1.CreateUser{Id: bob, Login: "bob", DisplayName: "Bob"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	readers := func() int {
+		t.Helper()
+		ctx := context.WithValue(context.Background(), sessionKey{}, &signv1.Session{UserId: bob,
+			ExpiresMs: r.srv.cfg.Now().Add(time.Hour).UnixMilli()})
+		resp, err := (&adminService{r.srv}).ListOwnReports(ctx, connect.NewRequest(&apiv1.ListOwnReportsRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(resp.Msg.GetReaders())
+	}
+	if _, err := r.state.Exec(`UPDATE users SET state = 'active'`); err != nil { // alice reads (she has credentials)
+		t.Fatal(err)
+	}
+	if n := readers(); n != 0 {
+		t.Errorf("%d readers for a user without a device", n)
+	}
+	r.enroll(r.makeUserToken(r.laptop, bob, "auto"), "phone")
+	if n := readers(); n == 0 {
+		t.Error("no readers for a user with a device under the grant")
+	}
+}

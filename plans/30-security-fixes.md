@@ -3478,8 +3478,9 @@ The backlog of SR-2026-12-23 (low; not in 0.53):
 - [x] S-517 (low; B-07): a copy of the agent and the state that differ can leave the reporting grant stuck. Fix: the
   agent takes a narrower accepted version of the list.
   Done (0.58): the agent takes the narrower version without a new record. Tests: `TestReportingNarrowerAccepted`.
-- [ ] S-518 (low; C-08): `ListOwnReports` gives each user the logins of the role holders, also without a reporting
+- [x] S-518 (low; C-08): `ListOwnReports` gives each user the logins of the role holders, also without a reporting
   grant. Fix: only with a grant that applies to a device of the user.
+  Done (0.58): `fsm.ReportingApplies`. Tests: `TestOwnReportsReaders`.
 - [x] S-519 (low; E-05): a node names each peer of `peers` without the policy check of plan 65 §3.1. Fix: drop a
   peer that the policy does not give.
   Done (0.58): `storeReport` drops the peer. Tests: `TestReportHostsOfThePolicy`.

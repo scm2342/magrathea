@@ -11,6 +11,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   directly, as on Linux. They go through the exit node again when it is reachable. The tab "Home" says it.
 - The status of all frontends says when the traffic goes directly because the exit node is not reachable (Linux and
   Android).
+- Diagnosis reports: a device gets only the hosts that the policy gives to it (after the update of all server nodes); a
+  server node drops a peer that the policy does not give; a removed server node deletes its identified values; only the
+  users of a device under the reporting grant see who can read the values; a grant that became narrower does not stop the
+  reports.
+- A server node that does not answer delays the statements of the debug sessions of an admin less.
 
 ## 0.57.0
 

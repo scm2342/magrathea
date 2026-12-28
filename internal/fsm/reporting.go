@@ -288,3 +288,31 @@ func HasReportingGrant(ctx context.Context, q querier, networkID string) (bool, 
 		AND retired_ms IS NULL`, networkID, consent.TypeReporting).Scan(&n)
 	return n > 0, err
 }
+
+// ReportingApplies reports whether the reporting grant applies to a device of the user that is not revoked (S-518).
+func ReportingApplies(ctx context.Context, q querier, userID string) (bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, network_id FROM devices WHERE owner_user_id = ? AND state <> 'revoked'
+		ORDER BY id`, userID)
+	if err != nil {
+		return false, err
+	}
+	var devices [][2]string
+	for rows.Next() {
+		var d [2]string
+		if err := rows.Scan(&d[0], &d[1]); err != nil {
+			rows.Close()
+			return false, err
+		}
+		devices = append(devices, d)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	for _, d := range devices {
+		if g, err := liveGrantType(ctx, q, d[1], consent.TypeReporting, userID, d[0]); err != nil || g != nil {
+			return g != nil, err
+		}
+	}
+	return false, nil
+}
