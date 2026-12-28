@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -51,6 +52,9 @@ func TestIdentityChain(t *testing.T) {
 			t.Errorf("the verifier: %v", err)
 		}
 		for path, want := range map[string]os.FileMode{a.opt.IdentityDir: 0o755, a.identityChainPath(): 0o644} {
+			if runtime.GOOS == "windows" { // no Unix modes (and no services of a device)
+				break
+			}
 			if st, err := os.Stat(path); err != nil || st.Mode().Perm() != want {
 				t.Errorf("%s: %v %v", path, st.Mode(), err)
 			}
