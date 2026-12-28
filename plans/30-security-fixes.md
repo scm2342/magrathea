@@ -3464,8 +3464,9 @@ The backlog of SR-2026-12-23 (low; not in 0.53):
 
 - [ ] S-513 (low; A-05, E-04): a removed server node keeps its store of identified values; the runbook does not name
   it. Fix: the node deletes `local_reports` when it sees its removal; the runbook.
-- [ ] S-514 (low, plausible; A-08): the keeper of the statements of the sessions of an admin asks the voters in
+- [x] S-514 (low, plausible; A-08): the keeper of the statements of the sessions of an admin asks the voters in
   sequence; one voter that does not answer can delay all statements. Fix: parallel requests.
+  Done (0.58): the keeper asks the voters in parallel. Tests: `TestKeeperAsksInParallel`.
 - [ ] S-515 (low; A-09): `lastReport` scans all devices for each device of a presence report. Fix: a map.
 - [ ] S-516 (low; B-06): each device gets all hosts that are not user devices (`report_hosts`). Fix: only the hosts
   that its policy permits.

@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -112,7 +114,7 @@ func TestKeeper(t *testing.T) {
 	now := time.Date(2026, 12, 23, 20, 17, 0, 0, time.UTC)
 	states := [][]*signv1.AdminSessionStatement{{session()}, {session()}, {session()}}
 	keepers := make([]*Keeper, 3)
-	asked := 0
+	var asked atomic.Int32 // the keeper asks in parallel (S-514)
 	for i := range keepers {
 		keepers[i] = &Keeper{Signer: v.signers[i], Fingerprint: fp, NodeID: v.m.GetNodes()[i].GetId(),
 			Manifest: func() *signv1.Manifest { return v.m },
@@ -121,7 +123,7 @@ func TestKeeper(t *testing.T) {
 	}
 	for i := range keepers {
 		keepers[i].Ask = func(ctx context.Context, node string, body []byte) ([]byte, error) {
-			asked++
+			asked.Add(1)
 			for j, n := range v.m.GetNodes()[:3] {
 				if n.GetId() == node {
 					return keepers[j].AnswerRaw(ctx, body), nil
@@ -138,9 +140,9 @@ func TestKeeper(t *testing.T) {
 	if got, err := Verify(st, fp, v.m, "dev_1", now); err != nil || got.GetTimeMs() != Hour(now) {
 		t.Fatalf("the statement of the keeper: %v %v", got, err)
 	}
-	before := asked
+	before := asked.Load()
 	k.Round(t.Context())
-	if asked != before || k.Get("dev_1") != st {
+	if asked.Load() != before || k.Get("dev_1") != st {
 		t.Error("a new statement in the same hour")
 	}
 	// A new end of the session: a new statement; the old one is gone.
@@ -174,5 +176,37 @@ func TestKeeper(t *testing.T) {
 	}
 	if k.AnswerRaw(t.Context(), []byte("not a statement")) != nil {
 		t.Error("an answer to a body that is not a statement")
+	}
+}
+
+// TestKeeperAsksInParallel (S-514, SR-2026-12-23): the keeper asks all voters at the same time: a voter that waits does
+// not delay the question to the next one.
+func TestKeeperAsksInParallel(t *testing.T) {
+	v := newVoters(t)
+	now := time.Date(2026, 12, 23, 20, 17, 0, 0, time.UTC)
+	k := &Keeper{Signer: v.signers[0], Fingerprint: fp, NodeID: v.m.GetNodes()[0].GetId(),
+		Manifest: func() *signv1.Manifest { return v.m },
+		Sessions: func(context.Context) ([]*signv1.AdminSessionStatement, error) {
+			return []*signv1.AdminSessionStatement{session()}, nil
+		},
+		Now: func() time.Time { return now }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	var mu sync.Mutex
+	waiting, both := 0, make(chan struct{})
+	k.Ask = func(ctx context.Context, _ string, _ []byte) ([]byte, error) {
+		mu.Lock()
+		if waiting++; waiting == 2 {
+			close(both)
+		}
+		mu.Unlock()
+		select {
+		case <-both: // each voter answers only when the other one has its question too
+		case <-time.After(2 * time.Second):
+			t.Error("a voter waits for the answer of another one")
+		}
+		return nil, nil
+	}
+	k.Round(t.Context())
+	if waiting < 2 {
+		t.Errorf("%d voters asked", waiting)
 	}
 }

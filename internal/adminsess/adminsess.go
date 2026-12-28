@@ -215,26 +215,20 @@ func (k *Keeper) statement(ctx context.Context, m *signv1.Manifest, sessions []*
 	} else {
 		k.Log.Warn("admin session statement: no own signature", "device", s.GetDeviceId())
 	}
-	for _, n := range m.GetNodes() {
+	// S-514: all voters at the same time: a voter that does not answer delays the statement by one timeout at most.
+	answers := make([]*signv1.Signed, len(m.GetNodes()))
+	var wg sync.WaitGroup
+	for i, n := range m.GetNodes() {
 		if n.GetId() == k.NodeID || n.GetRole() != signv1.ManifestNode_ROLE_VOTER {
 			continue
 		}
-		actx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		raw, err := k.Ask(actx, n.GetId(), body)
-		cancel()
-		a := &signv1.Signed{}
-		if err != nil || raw == nil || proto.Unmarshal(raw, a) != nil {
-			k.Log.Info("admin session statement: no signature of a voter", "node", n.GetId(), "device",
-				s.GetDeviceId(), "error", err)
-			continue
+		wg.Go(func() { answers[i] = k.ask(ctx, m, n.GetId(), s.GetDeviceId(), body) })
+	}
+	wg.Wait()
+	for _, a := range answers {
+		if a != nil {
+			parts = append(parts, a)
 		}
-		// As S-166: only the valid signatures of the voters; a bad one would make the merged statement fail.
-		a = sign.Filter(sign.PurposeAdminSession, a, manifest.VoterIdentities(m))
-		if a == nil || !bytes.Equal(a.GetBody(), body) {
-			k.Log.Warn("admin session statement: the answer of a voter has no valid signature", "node", n.GetId())
-			continue
-		}
-		parts = append(parts, a)
 	}
 	if len(parts) == 0 {
 		return nil
@@ -245,6 +239,25 @@ func (k *Keeper) statement(ctx context.Context, m *signv1.Manifest, sessions []*
 		return nil
 	}
 	return st
+}
+
+// ask asks the voter for its signature of the body; nil: no valid signature.
+func (k *Keeper) ask(ctx context.Context, m *signv1.Manifest, node, device string, body []byte) *signv1.Signed {
+	actx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	raw, err := k.Ask(actx, node, body)
+	a := &signv1.Signed{}
+	if err != nil || raw == nil || proto.Unmarshal(raw, a) != nil {
+		k.Log.Info("admin session statement: no signature of a voter", "node", node, "device", device, "error", err)
+		return nil
+	}
+	// As S-166: only the valid signatures of the voters; a bad one would make the merged statement fail.
+	a = sign.Filter(sign.PurposeAdminSession, a, manifest.VoterIdentities(m))
+	if a == nil || !bytes.Equal(a.GetBody(), body) {
+		k.Log.Warn("admin session statement: the answer of a voter has no valid signature", "node", node)
+		return nil
+	}
+	return a
 }
 
 // Get returns the newest valid statement of the session of the device (nil: none).
