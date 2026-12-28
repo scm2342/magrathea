@@ -439,3 +439,103 @@ func TestStatisticsReadLimit(t *testing.T) {
 		t.Fatalf("%d calls limited (want 15), %d audit events (want 1)", limited, audits)
 	}
 }
+
+// TestReportHostsOfThePolicy (S-516, S-519; SR-2026-12-23): the bundle names only the hosts that the policy gives to the
+// device, after the gate check/fixes-0.58; and the node drops a peer that the policy does not give.
+func TestReportHostsOfThePolicy(t *testing.T) {
+	r := newReportingEnv(t, &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{
+		{Name: consent.ClassHealth, Level: consent.LevelIdentified}}})
+	ctx := context.Background()
+	bob := mustID(ids.User)
+	if res := r.changeSet(r.laptop, op(&raftv1.CreateUser{Id: bob, Login: "bob", DisplayName: "Bob"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	phone := r.enroll(r.makeUserToken(r.laptop, bob, "auto"), "phone")
+	related := func() bool {
+		t.Helper()
+		snap, err := r.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !snap.related(r.laptop.id, r.net.NodeID) || snap.related(r.laptop.id, "dev_unknown") {
+			t.Error("the server node is not related, or an unknown host is")
+		}
+		return snap.related(r.laptop.id, phone.id)
+	}
+	policySet := func(text string) {
+		t.Helper()
+		if res := r.changeSet(r.laptop, op(&raftv1.SetPolicy{Text: text})); res.Rejected() {
+			t.Fatal(res.Reason)
+		}
+	}
+	policySet("allow from user:bob to device:laptop tcp/22\n")
+	if !related() {
+		t.Error("the laptop admits the phone, but they are not related")
+	}
+	policySet("allow from user:alice to device:laptop tcp/22\n")
+	if related() {
+		t.Error("the policy gives no tunnel between the laptop and the phone")
+	}
+	// S-519: the node stores the peer that the policy gives (the server node), not the phone.
+	var phoneIP, nodeIP string
+	if err := r.state.QueryRow(`SELECT (SELECT ip4 FROM devices WHERE id = ?), (SELECT ip4 FROM nodes WHERE id = ?)`,
+		phone.id, r.net.NodeID).Scan(&phoneIP, &nodeIP); err != nil {
+		t.Fatal(err)
+	}
+	limits := &signv1.ReportingGrant{Classes: []*signv1.ReportingClass{{Name: consent.ClassPeers,
+		Level: consent.LevelIdentified, RetentionMs: time.Hour.Milliseconds()}}}
+	if err := r.srv.storeReport(ctx, r.laptop.id, &fsm.ReportingAcceptance{DocumentID: r.doc, Version: 1, Hash: r.hash,
+		Limits: limits, Current: limits}, &signv1.DeviceReport{VersionHash: r.hash, Seq: 1, Level: consent.LevelIdentified,
+		Peers: []*signv1.ReportCell{{Target: phoneIP, Times: reports.NewHistogram()},
+			{Target: nodeIP, Times: reports.NewHistogram()}}}, r.srv.cfg.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var payload []byte
+	if err := r.local.QueryRow(`SELECT payload FROM local_reports WHERE class = ?`, consent.ClassPeers).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	stored := &signv1.DeviceReport{}
+	if err := proto.Unmarshal(payload, stored); err != nil {
+		t.Fatal(err)
+	}
+	if p := stored.GetPeers(); len(p) != 1 || p[0].GetTarget() != r.net.NodeID {
+		t.Errorf("the stored peers: %v, want only the server node", p)
+	}
+	// The bundle: a service device that the policy does not give; before the gate, it is in the bundle.
+	prf := mustID(ids.Profile)
+	value, _ := NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(value))
+	if res := r.changeSet(r.laptop, op(&raftv1.PutProfile{Id: prf, Name: "kiosk", OutageBudgetMs: 24 * 3600_000,
+		BootstrapLifetimeMs: 90 * 24 * 3600_000, ApprovalMode: "auto"}),
+		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: r.proofKey(value)})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	kiosk := r.enroll(value, "kiosk-1")
+	named := func() bool {
+		t.Helper()
+		snap, err := r.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(r.srv.bundleFor(snap, r.laptop.id).GetReportHosts(),
+			func(h *apiv1.ReportHost) bool { return h.GetId() == kiosk.id })
+	}
+	if named() {
+		t.Error("the bundle names a service device that the policy does not give")
+	}
+	policySet("allow from user:alice to device:kiosk-1 tcp/22")
+	if !named() {
+		t.Error("the bundle does not name the service device that the policy gives")
+	}
+	policySet("allow from user:alice to device:laptop tcp/22")
+	if _, err := r.state.Exec(`DELETE FROM enabled_features WHERE feature = ?`, fsm.FeatureFixes058); err != nil {
+		t.Fatal(err)
+	}
+	r.srv.cacheMu.Lock()
+	r.srv.cache = nil
+	r.srv.cacheMu.Unlock()
+	if !named() {
+		t.Error("another bundle than release 0.57 before the gate")
+	}
+}

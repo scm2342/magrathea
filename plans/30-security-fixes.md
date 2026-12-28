@@ -3470,15 +3470,17 @@ The backlog of SR-2026-12-23 (low; not in 0.53):
 - [x] S-515 (low; A-09): `lastReport` scans all devices for each device of a presence report. Fix: a map.
   Done (0.58): `lastReports` reads the map one time. Tests: `TestDeviceReports`, `TestPresence` (no change of the
   result).
-- [ ] S-516 (low; B-06): each device gets all hosts that are not user devices (`report_hosts`). Fix: only the hosts
+- [x] S-516 (low; B-06): each device gets all hosts that are not user devices (`report_hosts`). Fix: only the hosts
   that its policy permits.
+  Done (0.58): `policy.Output.Related`, after the gate `check/fixes-0.58`. Tests: `TestReportHostsOfThePolicy`.
 - [x] S-517 (low; B-07): a copy of the agent and the state that differ can leave the reporting grant stuck. Fix: the
   agent takes a narrower accepted version of the list.
   Done (0.58): the agent takes the narrower version without a new record. Tests: `TestReportingNarrowerAccepted`.
 - [ ] S-518 (low; C-08): `ListOwnReports` gives each user the logins of the role holders, also without a reporting
   grant. Fix: only with a grant that applies to a device of the user.
-- [ ] S-519 (low; E-05): a node names each peer of `peers` without the policy check of plan 65 §3.1. Fix: drop a
+- [x] S-519 (low; E-05): a node names each peer of `peers` without the policy check of plan 65 §3.1. Fix: drop a
   peer that the policy does not give.
+  Done (0.58): `storeReport` drops the peer. Tests: `TestReportHostsOfThePolicy`.
 
 ## A field finding of 2026-12-23 (the patch release 0.52.1; question 546)
 

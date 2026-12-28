@@ -35,6 +35,8 @@ type snapshot struct {
 	// k8sIdentity: the effective identity of the caller of the permitted Kubernetes publications (plan 66 §4), by
 	// publication ID.
 	k8sIdentity map[string]k8sIdentity
+	// related reports whether the policy gives the hosts with the IDs a and b a tunnel (S-519; policy.Output.Related).
+	related func(a, b string) bool
 }
 
 // nebulaConfig is the Nebula configuration that the server makes for a host (the agent reads it with an allowlist
@@ -274,6 +276,20 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	var related bool // S-516: before the gate, the same bundles on 0.57 and 0.58
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`, fsm.FeatureFixes058).
+		Scan(&related); err != nil {
+		return nil, err
+	}
+	hostsByID := map[string]policy.Host{}
+	for _, h := range model.Hosts {
+		hostsByID[h.ID] = h
+	}
+	snap.related = func(a, b string) bool {
+		ha, oka := hostsByID[a]
+		hb, okb := hostsByID[b]
+		return oka && okb && out.Related(ha, hb)
+	}
 	bridges, err := s.bridgeConfigs(ctx, model, out, zone, nebulaYAML)
 	if err != nil {
 		return nil, err
@@ -341,7 +357,12 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			b.ServerNodes = append(b.ServerNodes, &apiv1.ServerNodeAddress{NodeId: node.id, Ip4: node.ip4})
 		}
 		if h.Device != "" {
-			b.ReportHosts = reportHosts // plan 65 §3.1: only while the network has a reporting grant
+			// Plan 65 §3.1: only while the network has a reporting grant, and only the hosts that the policy gives (S-516).
+			for _, r := range reportHosts {
+				if !related || out.Related(h, r.host) {
+					b.ReportHosts = append(b.ReportHosts, r.ReportHost)
+				}
+			}
 		}
 		b.WireguardBridges = bridges[h.ID]
 		b.Services = services[h.ID]
@@ -850,11 +871,17 @@ func (s *Server) overlayConfig(ctx context.Context, view *sql.DB) (*snapshot, er
 	return snap, nil
 }
 
+// reportHost is a host that is not a device of a user.
+type reportHost struct {
+	*apiv1.ReportHost
+	host policy.Host
+}
+
 // reportHosts returns the hosts that are not devices of users, while the network has a reporting grant (plan 65 §3.1,
 // S2-09): the agent reports a tunnel to one of them in the class services, and a tunnel to another host in
 // peer-kinds. Sorted by the address.
 func (s *Server) reportHosts(ctx context.Context, q querier, networkID string, model *policy.Model,
-	gateways map[string][]*apiv1.GatewayRoute, exitHosts map[string]bool) ([]*apiv1.ReportHost, error) {
+	gateways map[string][]*apiv1.GatewayRoute, exitHosts map[string]bool) ([]reportHost, error) {
 	if on, err := fsm.HasReportingGrant(ctx, q, networkID); err != nil || !on {
 		return nil, err
 	}
@@ -863,7 +890,7 @@ func (s *Server) reportHosts(ctx context.Context, q querier, networkID string, m
 	if err != nil {
 		return nil, err
 	}
-	var out []*apiv1.ReportHost
+	var out []reportHost
 	for _, h := range model.Hosts {
 		if !h.Operational || !h.IP4.IsValid() {
 			continue
@@ -885,8 +912,8 @@ func (s *Server) reportHosts(ctx context.Context, q querier, networkID string, m
 		default:
 			r.Kind = reports.KindServiceDevice
 		}
-		out = append(out, r)
+		out = append(out, reportHost{ReportHost: r, host: h})
 	}
-	slices.SortFunc(out, func(a, b *apiv1.ReportHost) int { return strings.Compare(a.GetIp4(), b.GetIp4()) })
+	slices.SortFunc(out, func(a, b reportHost) int { return strings.Compare(a.GetIp4(), b.GetIp4()) })
 	return out, nil
 }

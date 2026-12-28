@@ -21,6 +21,17 @@ func (r FirewallRule) matchesHost(h Host) bool {
 	return r.Host == "any" || (r.Host != "" && r.Host == h.CertName) || (r.Group != "" && slices.Contains(h.Groups, r.Group))
 }
 
+// Related reports whether the policy gives the hosts a and b a tunnel: one of them is a server node, or an inbound rule
+// of one of them matches the other one, also for a route, an exit node or a WireGuard peer behind it (local_cidr).
+func (o *Output) Related(a, b Host) bool {
+	matches := func(to, from Host) bool {
+		c := o.Hosts[to.ID]
+		return c != nil && from.Operational &&
+			slices.ContainsFunc(c.Firewall.Inbound, func(r FirewallRule) bool { return r.matchesHost(from) })
+	}
+	return a.Server || b.Server || matches(a, b) || matches(b, a)
+}
+
 // AdmitsPort reports whether an inbound rule of this host (without local_cidr) admits h at the protocol and port.
 func (c *HostConfig) AdmitsPort(h Host, proto string, port int) bool {
 	for _, r := range c.Firewall.Inbound {

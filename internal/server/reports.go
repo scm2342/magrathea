@@ -197,9 +197,14 @@ func (s *Server) knownServices(ctx context.Context, r *signv1.DeviceReport) *sig
 func (s *Server) storeReport(ctx context.Context, deviceID string, acc *fsm.ReportingAcceptance, r *signv1.DeviceReport,
 	now time.Time) error {
 	if peers := r.GetPeers(); len(peers) > 0 { // the server node sets the ID of each peer, and drops the others
+		snap, err := s.config(ctx)
+		if err != nil {
+			return err
+		}
 		var out []*signv1.ReportCell
 		for _, c := range peers {
-			if id := s.hostID(ctx, c.GetTarget()); id != "" && id != deviceID {
+			// S-519: only a peer that the policy gives to the device (plan 65 §3.1).
+			if id := s.hostID(ctx, c.GetTarget()); id != "" && id != deviceID && snap.related(deviceID, id) {
 				out = append(out, &signv1.ReportCell{Target: id, Times: c.GetTimes()})
 			}
 		}
