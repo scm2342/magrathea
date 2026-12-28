@@ -51,6 +51,22 @@ is free, or less than two times the size of the data directory. The steps are in
 The state keeps a certificate in its issue log for 7 days after the end of the certificate, and always the newest
 certificate of each device and node. The audit log stays in the state.
 
+## The size of the network
+
+After approximately each 1024 changes, a server node makes a checkpoint of its state. No change applies during the copy
+of the state; the calculation of the state hash after it does not stop the changes.
+`magrathea_raft_checkpoint_seconds{part}` is the duration of the last `copy` and `hash`. Measured on a fast
+development computer (a small server is slower):
+
+| Devices | Audit events | Size of the state | Copy | Hash |
+|---------|--------------|-------------------|------|------|
+| 50 | 20,000 | 8 MiB | 0.04 s | 0.07 s |
+| 500 | 100,000 | 42 MiB | 0.14 s | 0.45 s |
+| 5000 | 1,000,000 | 414 MiB | 1.1 s | 5.2 s |
+
+Larger networks are not tested. A write through a server node that is not the leader fails after 10 seconds without a
+result, although the change can apply later: when the copy takes longer than some seconds, use a faster disk.
+
 ## Limits of the API
 
 The API port of a server node has limits against an overload. `magrathea_rate_limited_total` counts the refused

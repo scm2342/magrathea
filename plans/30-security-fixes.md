@@ -4081,7 +4081,7 @@ Rejected (the reason; the owner can disagree):
   runbook "The disk of a server node is full". Tests: the removal is the same on each node (fails first); the newest
   row of a device stays; the blocklist of a revoked device that has a certificate that did not end stays the same; the
   gate.
-- [ ] S-593 (medium, P-RES; SEC-2; plausible: the duration at a large state is not measured): the checkpoint
+- [x] S-593 (medium, P-RES; SEC-2; plausible: the duration at a large state is not measured): the checkpoint
   (ADR-0042) calculates the state hash of all tables and copies the full database with `VACUUM INTO` in the goroutine
   of the state machine (`internal/raftnode/adapter.go:66`), each 1024 entries. No entry applies in that time; a
   follower that forwards a write stops its wait after 10 s, although the entry can commit later. At the scale of a home

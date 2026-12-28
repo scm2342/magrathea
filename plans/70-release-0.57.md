@@ -135,7 +135,23 @@ A first measurement (2026-12-27; a throwaway test with `StateHash` and `VACUUM I
 | 5000 devices, with the removal, 1,000,000 audit events | 598 MiB | 5.26 s | 1.22 s | 6.5 s |
 | 5000 devices, 60 days without the removal, 200,000 audit events | 718 MiB | 5.78 s | 2.49 s | 8.3 s |
 
-The numbers of audit events are assumptions, not data of a network. The benchmark of point 1 replaces this table.
+The numbers of audit events are assumptions, not data of a network.
+
+**The result (2026-12-28).** `BenchmarkCheckpoint` in `internal/raftnode` generates the state (three certificates a day
+for each device, 14 days, and the audit events) and measures the code of the release on the same host:
+
+| State | Size | Copy (entries wait) | Hash (entries apply) |
+|-------|------|---------------------|----------------------|
+| 50 devices, 20,000 audit events | 8 MiB | 0.04 s | 0.07 s |
+| 500 devices, 100,000 audit events | 42 MiB | 0.14 s | 0.45 s |
+| 5000 devices, 1,000,000 audit events | 414 MiB | 1.1 s | 5.2 s |
+
+- The largest state is at the limit of 1 s for the examination of option B (IDEA-0069). The owner knew this size of the
+  number at the decision of question 618; the metric shows it in a network.
+- A backup and a restore wait for the hash that runs. A backup asks for a new checkpoint directly before.
+- The start removes a copy without its hash (the node stopped in that time).
+- Raft keeps at least three checkpoint distances of entries (before: two), because the newest complete checkpoint can
+  be older. The default of Raft (10240) is more.
 
 ## 7. Part E: the kept chain of the signer (S-595)
 

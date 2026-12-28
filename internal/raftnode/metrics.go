@@ -24,12 +24,14 @@ var (
 	descVoters  = prometheus.NewDesc("magrathea_raft_voters", "Voters in the Raft configuration.", nil, nil)
 	descContact = prometheus.NewDesc("magrathea_raft_last_contact_seconds",
 		"Seconds since the last contact with the leader (0 on the leader; -1: never).", nil, nil)
+	descCheckpoint = prometheus.NewDesc("magrathea_raft_checkpoint_seconds",
+		"Duration of the last checkpoint of the state: copy (no entry applies in this time) and hash.", []string{"part"}, nil)
 	descStopped = prometheus.NewDesc("magrathea_fsm_stopped", "1 if the state machine stopped after a fatal error.", nil, nil)
 )
 
 func (c *collector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{descLeader, descQuorum, descTerm, descCommit, descApplied, descLast,
-		descVoters, descContact, descStopped} {
+		descVoters, descContact, descStopped, descCheckpoint} {
 		ch <- d
 	}
 }
@@ -80,4 +82,9 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 	}
 	gauge(ch, descContact, contact)
 	gauge(ch, descStopped, b2f(c.n.Err() != nil))
+	for part, d := range map[string]int64{"copy": c.n.adapter.copyTime.Load(), "hash": c.n.adapter.hashTime.Load()} {
+		if d > 0 { // none since the start: no value
+			ch <- prometheus.MustNewConstMetric(descCheckpoint, prometheus.GaugeValue, time.Duration(d).Seconds(), part)
+		}
+	}
 }

@@ -18,6 +18,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   device and node stays), when all server nodes have this release. New metrics show the size of the data directory and
   the free space (`magrathea_state_bytes`, `magrathea_state_free_bytes`, `magrathea_state_disk_bytes`), with the alert
   `MagratheaStateDiskLow`.
+- S-593: a server node applies changes during the calculation of the state hash of a checkpoint; only the copy of the
+  state stops them. The new metric `magrathea_raft_checkpoint_seconds{part}` shows both times.
 - The release tool: `release publish` makes the GitHub release again when only a draft of it exists.
 
 ## 0.56.0

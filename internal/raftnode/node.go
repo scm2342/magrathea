@@ -57,8 +57,8 @@ type Config struct {
 	Transport raft.Transport
 	// Forward sends an entry to the leader on another node and returns its result (plans/23); nil: no forwarding.
 	Forward func(ctx context.Context, leaderID string, entry []byte) (fsm.Result, error)
-	// OnCheckpoint is called after each checkpoint of the state (ADR-0042), with its index and its state hash, in
-	// the goroutine of the state machine: the server node signs its attestation. Optional.
+	// OnCheckpoint is called after the state hash of each checkpoint of the state (ADR-0042), with its index and its
+	// state hash, in the goroutine of the hash (S-593): the server node signs its attestation. Optional.
 	OnCheckpoint func(index uint64, stateHash [32]byte)
 	// CheckSnapshot checks the checkpoint of a snapshot from another node (ADR-0042): the manifest chain and the
 	// attestations of more than half of the voters for its state hash. Without it, the node refuses each snapshot
@@ -118,6 +118,7 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	if err := os.MkdirAll(ad.checkpointDir, 0o700); err != nil {
 		return nil, err
 	}
+	ad.removeUnfinished()
 
 	rc := raft.DefaultConfig()
 	rc.LocalID = raft.ServerID(cfg.NodeID)
@@ -127,12 +128,13 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 		cfg.Tune(rc)
 	}
 	// A snapshot is the newest checkpoint and the entries after it (ADR-0042): Raft must keep these entries after a
-	// compaction. Two checkpoint distances are enough (the default of Raft, 10240, is more).
+	// compaction. The newest checkpoint can wait for its hash, and the one before it is less than two distances old
+	// (S-593): three distances are enough (the default of Raft, 10240, is more).
 	every := cfg.FSM.Config().CheckpointEvery
 	if every == 0 {
 		every = fsm.DefaultCheckpointEvery
 	}
-	rc.TrailingLogs = max(rc.TrailingLogs, 2*every)
+	rc.TrailingLogs = max(rc.TrailingLogs, 3*every)
 	// The address is the node ID. The network transport (plans/23) resolves node IDs to addresses, so the stored
 	// configuration stays valid; without it, the transport is in memory (one node).
 	addr, trans := raft.ServerAddress(cfg.NodeID), cfg.Transport
@@ -333,6 +335,7 @@ func (n *Node) AppliedIndex() uint64 { return n.raft.AppliedIndex() }
 // Close stops raft and closes the log store. The state database stays open; its owner closes it.
 func (n *Node) Close() error {
 	err := n.raft.Shutdown().Error()
+	n.adapter.waitHash()
 	if cerr := n.wal.Close(); err == nil {
 		err = cerr
 	}
@@ -463,6 +466,7 @@ var ErrNoCheckpoint = errors.New("raftnode: no checkpoint of the state yet")
 // index of the last applied entry, and the snapshot of ADR-0042 (the checkpoint and the entries after it).
 func (n *Node) BackupSnapshot() (checkpoint uint64, stateHash [32]byte, last uint64, snap []byte, err error) {
 	a := n.adapter
+	a.waitHash() // the checkpoint that the caller made for the backup
 	applied, _, err := a.fsm.AppliedIndex(context.Background())
 	if err != nil {
 		return 0, stateHash, 0, nil, err
