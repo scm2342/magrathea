@@ -117,6 +117,12 @@ func (l *Listener) loop(nl net.Listener) {
 		in.mu.Lock()
 		in.conns[cc] = true
 		in.mu.Unlock()
+		// S-637: a new caller table between the identity and the record: its recheck did not see the connection.
+		if !callertable.SameIdentity(in.caller(remote), cc.id) {
+			in.log.Info("a connection closed: the identity of the caller changed", "caller", remote)
+			_ = cc.Close()
+			continue
+		}
 		select {
 		case l.queue <- cc:
 		default:

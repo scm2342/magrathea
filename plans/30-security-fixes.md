@@ -4403,8 +4403,9 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   has no warning. Fix: the review of a suspension says when the first instance goes, and the docs say it. Tests: an
   FSM test of the review. Done: the review gives the number of the instances and the times of the first and the last
   removal (`workloadRemovalSQL`, shared with the expiry step); `TestWorkloadSuspendReview`.
-- [ ] S-637 (low, P-AUTHZ, A4; B-05; plausible): a new caller table between the identity and the record of a
-  connection. Fix: the identity again after the record, as the forwarder of the proxies. Tests: `internal/embed`.
+- [x] S-637 (low, P-AUTHZ, A4; B-05; plausible): a new caller table between the identity and the record of a
+  connection. Fix: the identity again after the record, as the forwarder of the proxies. Tests: `internal/embed`. Done:
+  the listener closes the connection when the identity after the record differs; `TestCallerAfterRecord`.
 - [ ] S-638 (low, P-C, A7a; B-06; plausible): the state file and the lock of the key directory are opened by path,
   with links. Fix: `O_NOFOLLOW` for the lock and the state file; the state file must be a regular file of the user with
   no bits for others; the page says that the parent directories must not be writable for other users. Tests:
