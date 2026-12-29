@@ -57,6 +57,11 @@ plan 75).
   folder (`cursor.json`), so it does not write the same lines two times.
 - On a host with several users, a user with only the right to use the agent can stop or delete a capture that root
   started (point 3).
+- Note (SR-2026-12-29b, a clarification; the decision does not change): the attackers of plan 39 for this decision
+  are A7 (a local attacker: the file, a start without the knowledge of the user; A7a can stop and delete, but not start
+  or export), A5 (an admin who wants the data: an admin can not start a capture, and the data never goes to the
+  server nodes), and the reader of a capture file (other parties control a part of its text). Plan 39 §2, §3 (A7) and
+  §4 have the controls and what stays.
 
 ## Related ideas
 

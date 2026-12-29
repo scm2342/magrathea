@@ -4547,10 +4547,14 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
   prints the same hint. Fix: `-kind metrics` prints the Prometheus text. Tests: `TestCaptureShow`.
   Done: -kind metrics prints the whole Prometheus text; the summary names it (TestCaptureShow); the usage and
   doc/admin/debug.md say it.
-- [ ] S-664 (low, P-DOC; D-03, D-04, D-06, A-02, A-04, E-05, and the info A-03, C-06, E-04): the texts. The line
+- [x] S-664 (low, P-DOC; D-03, D-04, D-06, A-02, A-04, E-05, and the info A-03, C-06, E-04): the texts. The line
   "Tested in the VM test `switch`" is under `debug.capture` (`doc/admin/client-settings.md`); "the server nodes (the
   proxies)" in `doc/admin/service-identity.md`; `<file>` in a Mermaid block; the CHANGELOG promises the hint of
   `"v":2` also for the C library; the CHANGELOG does not say that an agent of 0.59 needs the gate
   `check/fixes-0.58` for a signed identity; `doc/user/problems.md` and `doc/user/security.md` do not name the capture;
   plans README "(draft)"; plan 75 §3, §5, §9; plan 39 (the stream file, the Android copy, a hostile file); ADR-0103
   without attackers; the comment of `SignedName`. Fix: the texts. Tests: `TestMermaidRules`, `doc-diagrams`.
+
+  Done: the texts of the list; a state diagram of the capture in debug.md; the Mermaid rule against a word in angle
+  brackets; TestCaptureForUsers; the reader rule and Windows in debug.md; plan 39 (the places of the data, A7a, the
+  reader, the title, §6); a note in ADR-0103. Not done: C-06 (4), a test of the routes with InApp (info, no defect).

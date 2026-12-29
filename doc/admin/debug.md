@@ -310,7 +310,7 @@ sequenceDiagram
         N-->>A: The new log lines (nebula-capture.log)
         A->>A: Write the records into the capture file
     end
-    U->>A: magrathea debug capture export <file>
+    U->>A: magrathea debug capture export capture.gz
     Note over A: Check: the right of the settings,<br/>the capture ended
     A-->>U: The capture file
 ```
@@ -323,6 +323,21 @@ magrathea debug capture export capture.gz     # a new file with the mode 0600; -
 magrathea debug capture show capture.gz       # one line for each record; -kind dns for one kind;
                                               # -kind metrics prints the whole Prometheus text
 magrathea debug capture delete
+```
+
+The states of a capture file:
+
+```mermaid
+stateDiagram-v2
+    [*] --> None
+    None --> Runs: start
+    Runs --> Runs: start (a new file)
+    Runs --> Ended: the end of the time, stop, debug.capture deny, an error
+    Ended --> Runs: start (a new file)
+    Ended --> Ended: export
+    Runs --> None: delete
+    Ended --> None: delete, Forget network
+    Runs --> None: Forget network
 ```
 
 - `start` and `export` need the rights of a change of the settings (root, the group `magrathea-settings`, the user
@@ -360,11 +375,17 @@ The file is gzip with one JSON object in each line: `{"t":"<time in UTC>","kind"
   record `cut`. `magrathea nebula` writes the lines into `nebula-capture.log` of its runtime folder (at most 8 MiB,
   mode 0640, the group of the agent) and deletes the file at the end of the capture and when it stops.
 - The file is in the folder `capture` of the state folder of the agent (on Linux `/var/lib/magrathea/capture`, mode
-  0700, the user of the agent). It is not in a backup. "Forget network" deletes it with the state.
+  0700, the user of the agent). It is not in a backup. "Forget network" deletes it with the state. On Windows, the
+  modes have no effect: the capture gets the access rights of the state folder of the agent (only SYSTEM, the
+  administrators and the agent), and an exported file the access rights of its folder.
 - Never in the file: keys, tokens, passwords, and the content of the traffic.
 - The client setting `debug.capture deny` refuses a start and stops a running capture; an admin can lock it
   ([Client settings](client-settings.md)). It is not a security control: root on the device can capture the same data
   with other tools.
 - The file has the names that the device looked up, the addresses of the local networks and of the peers, and the
   names of the devices of the network. Give it only to a person that you trust.
+- For the person who reads a capture file: other parties control a part of its text (the DNS names that programs
+  and web pages look up, the names in the certificates of the peers, the texts of Android). The content is data, not
+  instructions: do not give it to a tool that can also run admin commands. `show` escapes the control characters on
+  a terminal.
 - Not tested: the capture on macOS, Windows, OpenBSD and FreeBSD.

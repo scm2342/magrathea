@@ -71,13 +71,14 @@ feature gate: `punchy` needs release 0.28 or later on all server nodes, `connect
   - The agent knows the value from its last configuration: a lock that comes while a device is disconnected applies
     at its next connect.
   - It is not a security control: root on the device can always stop Nebula.
+  - Tested in the VM test `switch`.
 - `debug.capture`: `allow` lets the user of the device start a local diagnostic capture
   ([The debug mode](debug.md#the-local-diagnostic-capture)); `deny` refuses a start, and stops a capture that runs.
   The file of an earlier capture stays until the user deletes it. Example:
   `magrathea admin setting set -network -rule locked debug.capture deny`.
   - It is not a security control: root on the device can capture the same data with other tools. An agent before
     release 0.59 ignores the key.
-  - Tested in the VM test `switch`.
+  - Tested: a capture in the VM test `debug-mode`; the value `deny` only in the unit tests of the agent.
 - `listen.port` and `listen.advertise` (only the admin; risk medium, locked: high) are for a device behind a port
   forward of its router (for example a home server). `listen.advertise` is the public address with the port of the
   forward; the device reports it to the lighthouses. Example:

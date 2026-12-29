@@ -59,7 +59,7 @@ sequenceDiagram
 | Events | The changes of the underlay networks (an interface up or down, a new address, a new default route); on Android `onAvailable`, `onLost`, `onCapabilitiesChanged`, `onLinkPropertiesChanged` and the restarts of the VPN | agent (a poll of the interfaces each second on all platforms: no netlink, the same code everywhere; decided by the agent) | app (`NetworkCallback`) to core |
 | Snapshots | The host configuration of the scope `network` (the object `host`), the tunnels, the DNS status, the exit node: at the start, at each event, and each 60 seconds | agent | core |
 | Connects | The new tunnels (`connects` of plan 65) with all tries | agent | core |
-| DNS (question 641: always) | Each query of the resolver of Magrathea: the time, the name, the type, the path (`zone`, `underlay`, `tunnel`, the exit node), the server, the result and the time until the answer | agent (the resolver of the zone) | core (the resolver of the app) |
+| DNS (question 641: always) | Each query of the resolver of Magrathea: the time, the name, the type, the path (the agent: `zone`, `forward`, `refused`; Android: `zone`, `underlay`, `tunnel`), the server, the result and the time until the answer | agent (the resolver of the zone) | core (the resolver of the app) |
 | Metrics | The Prometheus text at the start and at the end | agent | core |
 | Packet headers (question 642: not in 0.59) | The IP and TCP/UDP headers of the packets in the tunnel, without the content | no (`tcpdump` on the Nebula interface) | a later step, when a capture without them is not enough |
 
@@ -88,7 +88,7 @@ that a tool and an AI can read it. `magrathea debug capture show <file>` prints 
 |----------|----------|
 | CLI | `magrathea debug capture start [-for 30m]`, `status`, `stop`, `export <file>` (`-` for stdout), `delete`, `show <file>` |
 | Web GUI and TUI of the device | "This device": the state of the capture, start, stop, export (download), delete |
-| Tray | the state, stop; start through the web GUI |
+| Tray | the notice while a capture runs; start, stop and the rest through the web GUI (SR-2026-12-29b: the tray has no stop) |
 | Android | "Debug mode": "Capture", the time, stop, "Share the capture" (the share sheet of Android, after the warning), delete; a notification while it runs, with "Stop" |
 | MCP | none (question 644: the data never goes through the server nodes; an exception of the parity rule of plan 55) |
 
@@ -140,10 +140,13 @@ device can capture with other tools, or with a modified client.
 
 ## 9. Tests
 
-- The writer: the size limit, the rotation, a cut after a crash, the end of the time, no key in the file (a test that
-  searches the file for the key of the device and the token of the agent).
+- The writer: the size limit, the rotation, a cut after a crash, the end of the time, a damaged `meta.json`, a long
+  line and a large part in the repair with a limit of the memory.
+- No key in the file: `TestCaptureNoSecrets` (S-660) searches the export of a joined device after a renewal at the
+  level debug for each line of the key files and each part of the join token.
 - The rights: start and export without the rights of the settings are refused; stop works with the right to use the
   agent. `debug.capture deny` (also locked by an admin) refuses a start and stops an open capture.
 - The VM test: a capture, then the network of the device goes down and comes back; the file has the events, the
   lines of the outage, and the lines after a restart of the agent.
-- Android: the tests of the core in Go; the screen in the instrumented tests of the app.
+- Android: the tests of the core in Go. Not tested: the screen of the app (no instrumented test; the build of the APK
+  only).

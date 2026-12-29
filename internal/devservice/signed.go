@@ -55,8 +55,8 @@ func SignedPossible(s *apiv1.ServiceConfig) bool {
 }
 
 // SignedName is the field service of the signed identity: identity_name (plan 74 step b). The bundle field
-// signed_service is only for the agents of release 0.57; the server nodes write it until release 0.60. Empty: the
-// bundle has no identity_name (before the gate check/fixes-0.58), so no signed identity.
+// signed_service is only for the agents of release 0.58 and older; the server nodes still write it (its removal:
+// IDEA-0072). Empty: the bundle has no identity_name (before the gate check/fixes-0.58), so no signed identity.
 func SignedName(s *apiv1.ServiceConfig) string {
 	if s.GetSignedState() == "" {
 		return ""

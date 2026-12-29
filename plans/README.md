@@ -78,7 +78,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [72-release-0.58.md](72-release-0.58.md) | Release 0.58 (in work): the fallback of the exit node on Android (question 623), and its line in the status of all frontends |
 | [73-dark-services.md](73-dark-services.md) | Dark services (draft): Nebula and an agent core in the process of an application, a C library without root, only a listener, the identity of the caller from the handshake (IDEA-0057 variant E); questions 625 to 630 |
 | [74-one-identity-format.md](74-one-identity-format.md) | One format of the identity of the caller for all transports (draft): the meaning of `service`, one version, readers that fail closed, JSON in the C libraries; questions 633 to 636 (decided) |
-| [75-local-diagnostic-capture.md](75-local-diagnostic-capture.md) | The local diagnostic capture (draft, IDEA-0075): the user starts it on the device, all data of Magrathea and of the network into one file, nothing to the server nodes; questions 640 to 645 |
+| [75-local-diagnostic-capture.md](75-local-diagnostic-capture.md) | The local diagnostic capture (implemented for 0.59, ADR-0103, IDEA-0075): the user starts it on the device, all data of Magrathea and of the network into one file, nothing to the server nodes; questions 640 to 645 |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

@@ -121,3 +121,19 @@ not reach your identity provider after the end. Log in with a browser on another
 When the connection ends at each disconnect, your admin turned on `connection.end_session`
 ([Daily use](daily-use.md#connect-and-disconnect)). When the end is at a bad time for your work, ask your admin for
 another limit.
+
+## A problem that you can not explain
+
+When a problem comes and goes (for example, a name does not resolve some times), and the messages and the logs do
+not explain it, record it with a local diagnostic capture:
+
+1. Start it: `sudo magrathea debug capture start -for 2h` (it needs the right of the settings), "Local diagnostic
+   capture" in the web GUI of the device, or the section of the same name in the Android app.
+2. Use the device until the problem comes again. The capture also records an outage of the network.
+3. Stop it (`magrathea debug capture stop`), export the file (`sudo magrathea debug capture export capture.gz`) and
+   give it to a person that you select, for example your admin.
+
+The file stays on the device; nothing goes to the server nodes. It has the names that the device looked up, the
+addresses of the local networks and of the peers, and the names of the devices: give it only to a person that you
+trust. Delete it after the analysis (`magrathea debug capture delete`). Your admin can turn off the capture with the
+client setting `debug.capture`. Details: [The local diagnostic capture](../admin/debug.md#the-local-diagnostic-capture).

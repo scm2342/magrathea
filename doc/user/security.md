@@ -46,6 +46,9 @@ confirm. The keys never leave the device.
   credential node can see the password of a login. Use a passkey when you can.
 - The keys of your device. A server node never gets them.
 - What you do on your device outside the network.
+- A local diagnostic capture: the file stays on your device, and you decide who gets it. It has the names that your
+  device looked up and the addresses of your local networks ([A problem that you can not
+  explain](problems.md#a-problem-that-you-can-not-explain)).
 
 Magrathea does not record your traffic. The admins decide what a server node logs; ask them for the rules of your
 organization.
@@ -97,7 +100,9 @@ other things.
   admin commands with their own login, and join the computer to a network while it has none. Without the password of
   an admin, a person outside the group can not sign the calls of the device, set the first password of your user,
   connect, disconnect or forget the network. Ask the admin of the computer who is in the group and whether polkit is
-  on ([Devices](../admin/devices.md#who-can-join-a-host)).
+  on ([Devices](../admin/devices.md#who-can-join-a-host)). A person with the right to change the settings (root,
+  the group `magrathea-settings`) can start a local diagnostic capture: it records the names that all users of the
+  computer look up through the DNS of the network.
 - On a Mac, root and each administrator of the Mac (the group `admin`) can use the device for Magrathea, also change
   its settings, connect, disconnect and forget the network, without a password dialog. The user who joined the Mac can
   also connect, disconnect and forget. Other users of the Mac can not use the device

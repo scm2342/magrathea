@@ -20,6 +20,10 @@ var mermaidForbidden = regexp.MustCompile(`^(style|classDef|class|linkStyle|clic
 // mermaidForbiddenText is forbidden at any place of a line: links, icons and images.
 var mermaidForbiddenText = []string{"href", "fa:", "fab:", "<img", "](", "http://", "https://", ":::"}
 
+// mermaidTag is a word in angle brackets: Mermaid takes it as an HTML tag and does not show it (S-664, for example
+// "export <file>"). Only <br/> is permitted.
+var mermaidTag = regexp.MustCompile(`<(/?[A-Za-z][^<>]*)>`)
+
 // mermaidMaxParticipants is the limit "at most approximately 7 parts" for a sequence diagram.
 const mermaidMaxParticipants = 8
 
@@ -64,6 +68,12 @@ func mermaidProblems(page, text string) []string {
 		for _, f := range mermaidForbiddenText {
 			if strings.Contains(t, f) {
 				out = append(out, fmt.Sprintf("%s:%d: forbidden in a diagram (a link or an icon): %q", page, i+1, f))
+			}
+		}
+		for _, m := range mermaidTag.FindAllStringSubmatch(t, -1) {
+			if m[1] != "br/" && m[1] != "br" {
+				out = append(out, fmt.Sprintf("%s:%d: Mermaid does not show %q (an HTML tag): write the word without < >",
+					page, i+1, m[0]))
 			}
 		}
 		if first == "sequenceDiagram" && (strings.HasPrefix(t, "participant ") || strings.HasPrefix(t, "actor ")) {
@@ -125,6 +135,7 @@ func TestMermaidRulesFindBadBlocks(t *testing.T) {
 		"unclosed":   "```mermaid\nflowchart LR\n    A --> B\n",
 		"next fence": "```mermaid\nflowchart LR\n    A --> B\n```sh\nls\n```\n",
 		"empty":      "```mermaid\n```\n",
+		"tag":        "```mermaid\nsequenceDiagram\n    A->>B: magrathea debug capture export <file>\n```\n",
 		"participants": "```mermaid\nsequenceDiagram\n" + strings.Repeat("    participant P\n", mermaidMaxParticipants+1) +
 			"```\n",
 	} {
