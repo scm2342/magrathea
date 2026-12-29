@@ -111,6 +111,24 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 	if err := srows.Err(); err != nil {
 		return nil, err
 	}
+	// The shared name of a workload class (plan 73 §2): <class>.<zone> has the addresses of its instances.
+	wrows, err := s.cfg.State.QueryContext(ctx, `SELECT i.device_id, w.name || '.' || ? FROM workload_instances i
+		JOIN workload_classes w ON w.id = i.class_id WHERE w.network_id = ? ORDER BY i.device_id`, n.zone, n.id)
+	if err != nil {
+		return nil, err
+	}
+	for wrows.Next() {
+		var id, name string
+		if err := wrows.Scan(&id, &name); err != nil {
+			wrows.Close()
+			return nil, err
+		}
+		k8sNames[id] = append(k8sNames[id], name)
+	}
+	wrows.Close()
+	if err := wrows.Err(); err != nil {
+		return nil, err
+	}
 	for _, h := range model.Hosts {
 		if h.Service != "" {
 			addrs[h.ID] = [2]string{h.IP4.String(), h.IP6.String()}
@@ -207,11 +225,13 @@ func (z *zoneNames) peerView(model *policy.Model, out *policy.Output, identity p
 }
 
 // withoutWildcard counts the active devices whose agent does not report the capability dns-wildcard (plan 59 §4),
-// without the devices of the proxies of Kubernetes Services: they do not resolve names.
+// without the devices of the proxies of Kubernetes Services and the instances of workload classes: they do not resolve
+// names.
 func withoutWildcard(ctx context.Context, q querier) (uint32, error) {
 	var n uint32
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM devices d LEFT JOIN device_postures p ON p.device_id = d.id
 		WHERE d.state = 'active' AND d.id NOT IN (SELECT device_id FROM k8s_proxies WHERE device_id IS NOT NULL)
+		AND d.id NOT IN (SELECT device_id FROM workload_instances)
 		AND instr(char(10) || coalesce(p.features, '') || char(10), char(10) || ? || char(10)) = 0`,
 		devfeature.DNSWildcard).Scan(&n)
 	return n, err

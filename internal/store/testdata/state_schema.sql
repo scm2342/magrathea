@@ -1493,6 +1493,17 @@ CREATE TABLE workload_classes (
 -- index workload_classes_k8s
 CREATE INDEX workload_classes_k8s ON workload_classes (k8s_cluster_id) WHERE k8s_cluster_id IS NOT NULL;
 
+-- table workload_instances
+CREATE TABLE workload_instances (
+			device_id   TEXT PRIMARY KEY REFERENCES devices (id),
+			class_id    TEXT NOT NULL REFERENCES workload_classes (id),
+			name        TEXT NOT NULL,
+			keys        TEXT NOT NULL CHECK (keys IN ('memory', 'file', 'encrypted')),
+			token_id    TEXT REFERENCES workload_tokens (id) ON DELETE SET NULL,
+			enrolled_ms INTEGER NOT NULL,
+			UNIQUE (class_id, name)
+		) STRICT;
+
 -- table workload_tokens
 CREATE TABLE workload_tokens (
 			id           TEXT PRIMARY KEY,

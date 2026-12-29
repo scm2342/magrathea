@@ -1,0 +1,138 @@
+package fsm
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// instance puts an instance of the class into the state (the enrollment of step d comes later): an active device of
+// the profile of the class with the name <name>.<class>, and an operational certificate from notBefore to notAfter
+// (none when notAfter is 0). It returns the device ID.
+func (n *workloadNet) instance(class, name, keys string, notBefore, notAfter int64) string {
+	n.t.Helper()
+	netID := n.f.payload.GetNetworkId()
+	host, ip4, ip6, err := NextDeviceAddrs(ctx, n.db, netID, n.now)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	dev := newID(n.t, ids.Device, n.f.now)
+	var className string
+	if err := n.db.QueryRow(`SELECT name FROM workload_classes WHERE id = ?`, class).Scan(&className); err != nil {
+		n.t.Fatal(err)
+	}
+	n.exec(`INSERT INTO devices (id, network_id, name, owner_user_id, owner_profile_id, state, nebula_pubkey,
+		signing_pubkey, signing_key_id, key_epoch, host_number, ip4, ip6, created_ms, suspended_with_owner,
+		restricted_until_ms, state_since_ms) VALUES (?, ?, ?, NULL, ?, 'active', ?, ?, ?, 0, ?, ?, ?, ?, 0, NULL, ?)`,
+		dev, netID, name+"."+className, n.prof, randKey(n.t), randKey(n.t), randKey(n.t)[:16], host, ip4.String(),
+		ip6.String(), n.now, n.now)
+	n.exec(`INSERT INTO ip_allocations (network_id, host_number, device_id) VALUES (?, ?, ?)`,
+		netID, host, dev)
+	n.exec(`INSERT INTO workload_instances (device_id, class_id, name, keys, enrolled_ms) VALUES (?, ?, ?, ?, ?)`,
+		dev, class, name, keys, n.now)
+	if notAfter != 0 {
+		n.exec(`INSERT INTO issued_certs VALUES (?, ?, ?, ?, 'operational', ?, ?, 0, NULL)`, randKey(n.t), netID, dev,
+			n.f.manifest.GetNodes()[0].GetId(), notBefore, notAfter)
+	}
+	return dev
+}
+
+// TestWorkloadInstanceModel (plan 73 §2, DR-13): an instance has mg:service in place of mg:member, no outbound rule,
+// and the name <instance>.<class>.<zone>; the profile of the class may have it; the maximum does not go below the
+// number of instances; a revoked instance leaves its class.
+func TestWorkloadInstanceModel(t *testing.T) {
+	n := newWorkloadNet(t)
+	w := n.class()
+	mustApply(t, n.applyV2(ops(w)))
+	dev := n.instance(w.Id, "i1", "file", n.now, n.now+time.Hour.Milliseconds())
+	n.instance(w.Id, "i2", "file", n.now, n.now+time.Hour.Milliseconds())
+	// A change set: the invariants of the classes permit the instances in the profile.
+	mustApply(t, n.applyV2(ops(n.group("other"))))
+	netID := n.f.payload.GetNetworkId()
+	model, err := statemodel.Model(ctx, n.db, netID, "home.arpa", statemodel.CanonicalAPIPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(model.Hosts, func(h policy.Host) bool { return h.ID == dev })
+	if i < 0 {
+		t.Fatal("the instance is not in the model")
+	}
+	h := model.Hosts[i]
+	if !h.Workload || !slices.Contains(h.Groups, pki.GroupService) || slices.Contains(h.Groups, pki.GroupMember) ||
+		h.CertName != "i1.app.home.arpa" {
+		t.Errorf("the host of the instance: %+v", h)
+	}
+	pol, err := policy.Parse("allow from any to group:app tcp/443\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := policy.Compile(pol, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hc := out.Hosts[dev]; hc == nil || len(hc.Firewall.Outbound) != 0 || hc.Firewall.Outbound == nil ||
+		len(hc.Firewall.Inbound) == 0 {
+		t.Errorf("the firewall of the instance: %+v", hc)
+	}
+
+	// DR-10: the maximum does not go below the number of instances.
+	low := proto.Clone(w).(*raftv1.PutWorkloadClass)
+	low.MaxInstances = 1
+	wantReject(t, n.applyV2(ops(low)), "2 instances")
+
+	// A revoked instance leaves its class: its name and its place are free.
+	mustApply(t, n.applyV2(ops(&raftv1.SetDeviceState{DeviceId: dev, State: "revoked"})))
+	if n.count(`SELECT count(*) FROM workload_instances WHERE class_id = ?`, w.Id) != 1 {
+		t.Error("the revoked instance is in its class")
+	}
+	mustApply(t, n.applyV2(ops(low)))
+}
+
+// TestWorkloadInstanceExpiry (plan 73 DR-1, question 631): the expiry step revokes an instance with its keys only in
+// memory one hour after the end of its certificate, and an instance with a key directory after one more lifetime.
+// The removal of the class revokes the rest.
+func TestWorkloadInstanceExpiry(t *testing.T) {
+	n := newWorkloadNet(t)
+	w := n.class()
+	mustApply(t, n.applyV2(ops(w)))
+	day, hour := 24*time.Hour.Milliseconds(), time.Hour.Milliseconds()
+	end := n.now + day
+	mem := n.instance(w.Id, "mem", "memory", n.now, end)
+	file := n.instance(w.Id, "file", "file", n.now, end)
+	other := n.instance(w.Id, "other", "encrypted", n.now, end+10*day)
+	state := func(id string) string {
+		t.Helper()
+		var s string
+		if err := n.db.QueryRow(`SELECT state FROM devices WHERE id = ?`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	mustApply(t, n.apply(n.expiryStep(end)))
+	if state(mem) != "active" {
+		t.Error("the memory instance ended at the end of its certificate (no grace)")
+	}
+	mustApply(t, n.apply(n.expiryStep(end+2*hour)))
+	if state(mem) != "revoked" || state(file) != "active" {
+		t.Errorf("after the grace: memory %s, file %s", state(mem), state(file))
+	}
+	mustApply(t, n.apply(n.expiryStep(end+day+hour)))
+	if state(file) != "revoked" || state(other) != "active" {
+		t.Errorf("after one more lifetime: file %s, other %s", state(file), state(other))
+	}
+	if n.count(`SELECT count(*) FROM workload_instances`) != 1 {
+		t.Error("the ended instances are in the class")
+	}
+	mustApply(t, n.applyV2(ops(&raftv1.RemoveWorkloadClass{ClassId: w.Id})))
+	if state(other) != "revoked" || n.count(`SELECT count(*) FROM workload_instances`) != 0 {
+		t.Errorf("after the removal of the class: %s", state(other))
+	}
+}

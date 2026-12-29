@@ -127,6 +127,9 @@ func applyDeviceExpiryStep(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
+	if err := workloadExpiry(ctx, a, net, now); err != nil {
+		return err
+	}
 	return serviceExpiry(ctx, a, net, now)
 }
 
@@ -169,7 +172,11 @@ func revokeDeviceRows(ctx context.Context, tx *sql.Tx, id string, now int64) err
 		return err
 	}
 	reuse := max(lastNotAfter, now) + pki.ClockTolerance.Milliseconds()
-	_, err := tx.ExecContext(ctx, `UPDATE ip_allocations SET device_id = NULL, reuse_after_ms = ? WHERE device_id = ?`,
-		reuse, id)
+	if _, err := tx.ExecContext(ctx, `UPDATE ip_allocations SET device_id = NULL, reuse_after_ms = ? WHERE device_id = ?`,
+		reuse, id); err != nil {
+		return err
+	}
+	// Plan 73 DR-1: a revoked instance leaves its class (its name and its place in the maximum are free again).
+	_, err := tx.ExecContext(ctx, `DELETE FROM workload_instances WHERE device_id = ?`, id)
 	return err
 }

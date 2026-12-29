@@ -79,6 +79,16 @@ func (c *changeSet) putWorkloadClass(ctx context.Context, o *raftv1.PutWorkloadC
 	if err := c.checkWorkloadClass(ctx, o, old); err != nil {
 		return err
 	}
+	if old != nil { // DR-10: not below the current number of instances
+		var n uint32
+		if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM workload_instances WHERE class_id = ?`, o.GetId()).
+			Scan(&n); err != nil {
+			return err
+		}
+		if o.GetMaxInstances() < n {
+			return reject("PutWorkloadClass: the class has %d instances, more than the maximum %d", n, o.GetMaxInstances())
+		}
+	}
 	life := o.GetTokenLifetimeMs()
 	if life == 0 {
 		life = defWorkloadTokenLife.Milliseconds()
@@ -289,7 +299,8 @@ func checkWorkload(ctx context.Context, a *apply, networkID string) error {
 		WHERE w.network_id = ? AND (p.deleted_ms IS NOT NULL OR p.strict_outbound = 0 OR p.lighthouse = 1 OR p.relay = 1
 			OR p.gateway = 1
 			OR EXISTS (SELECT 1 FROM tokens t WHERE t.profile_id = p.id AND t.revoked_ms IS NULL)
-			OR EXISTS (SELECT 1 FROM devices d WHERE d.owner_profile_id = p.id AND d.state <> 'revoked'))
+			OR EXISTS (SELECT 1 FROM devices d WHERE d.owner_profile_id = p.id AND d.state <> 'revoked'
+				AND d.id NOT IN (SELECT i.device_id FROM workload_instances i WHERE i.class_id = w.id)))
 		ORDER BY w.name LIMIT 1`, networkID).Scan(&name)
 	switch {
 	case err == nil:
@@ -367,4 +378,32 @@ func WorkloadClassOf(ctx context.Context, q querier, id string) (*raftv1.PutWork
 	}
 	w.Identity, w.K8SClusterId = identity == 1, cluster.String
 	return w, nil
+}
+
+// workloadMemoryGrace is the time after the end of the certificate of an instance with its keys only in memory before
+// the step removes the instance (plan 73 DR-1): the record of a renewal on a node without quorum can come late.
+const workloadMemoryGrace = time.Hour
+
+// workloadExpiry is the part of DEVICE_EXPIRY_STEP for the instances of the classes (plan 73 DR-1, question 631): an
+// instance whose operational certificate ended without a renewal is revoked, and it leaves its class. Keys only in
+// memory: one hour after the end of the certificate. A key directory: after one more lifetime of the certificate
+// (the instance can renew with its key after an outage). An instance without a certificate counts from its
+// enrollment, with the lifetime of one day.
+func workloadExpiry(ctx context.Context, a *apply, net *network, now int64) error {
+	ended, err := column(ctx, a.tx, `SELECT i.device_id FROM workload_instances i
+		JOIN workload_classes w ON w.id = i.class_id
+		LEFT JOIN (SELECT device_id, max(not_after_ms) AS end_ms, max(not_after_ms - not_before_ms) AS life_ms
+			FROM issued_certs WHERE kind = 'operational' GROUP BY device_id) c ON c.device_id = i.device_id
+		WHERE w.network_id = ?1 AND coalesce(c.end_ms, i.enrolled_ms + ?2) +
+			CASE i.keys WHEN 'memory' THEN ?3 ELSE coalesce(c.life_ms, ?2) END <= ?4
+		ORDER BY i.device_id`, net.id, (24 * time.Hour).Milliseconds(), workloadMemoryGrace.Milliseconds(), now)
+	if err != nil {
+		return err
+	}
+	for _, id := range ended {
+		if err := revokeDeviceRows(ctx, a.tx, id, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }

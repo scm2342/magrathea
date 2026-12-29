@@ -60,8 +60,10 @@ func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ow
 	}
 	// The device of a Kubernetes Service (plan 56 §11.1): the groups of its profile and of the device, and mg:service
 	// in place of mg:member. It has no owner, and no restriction.
+	// An instance of a workload class (plan 73 §2) is the same.
 	var service bool
-	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM k8s_proxies WHERE device_id = ?`, deviceID).
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM k8s_proxies WHERE device_id = ?1)
+		OR EXISTS (SELECT 1 FROM workload_instances WHERE device_id = ?1)`, deviceID).
 		Scan(&service); err != nil {
 		return nil, err
 	}
@@ -222,10 +224,11 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	}
 	type device struct {
 		id, name, state, user, profile, login, ip4, ip6 string
-		strict                                          bool
+		strict, workload                                bool
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.state, coalesce(d.owner_user_id, ''),
-			coalesce(d.owner_profile_id, ''), coalesce(u.login, ''), coalesce(p.strict_outbound, 0), d.ip4, d.ip6
+			coalesce(d.owner_profile_id, ''), coalesce(u.login, ''), coalesce(p.strict_outbound, 0), d.ip4, d.ip6,
+			EXISTS (SELECT 1 FROM workload_instances i WHERE i.device_id = d.id)
 		FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
 		WHERE d.network_id = ? AND d.state <> 'revoked' ORDER BY d.id`, networkID)
 	if err != nil {
@@ -234,7 +237,7 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	var devices []device
 	for rows.Next() {
 		var d device
-		if err := rows.Scan(&d.id, &d.name, &d.state, &d.user, &d.profile, &d.login, &d.strict, &d.ip4, &d.ip6); err != nil {
+		if err := rows.Scan(&d.id, &d.name, &d.state, &d.user, &d.profile, &d.login, &d.strict, &d.ip4, &d.ip6, &d.workload); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -245,7 +248,8 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 		return nil, err
 	}
 	for _, d := range devices {
-		h := policy.Host{ID: d.id, Device: d.name, StrictOutbound: d.strict, Operational: d.state == "active"}
+		h := policy.Host{ID: d.id, Device: d.name, StrictOutbound: d.strict, Operational: d.state == "active",
+			Workload: d.workload}
 		h.IP4, _ = netip.ParseAddr(d.ip4)
 		h.IP6, _ = netip.ParseAddr(d.ip6)
 		if h.Operational {

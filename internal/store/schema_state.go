@@ -1790,6 +1790,17 @@ var stateMigrations = []Migration{
 			revoked_ms   INTEGER
 		) STRICT`,
 		`CREATE INDEX workload_tokens_class ON workload_tokens (class_id)`,
+		// Plan 73 step d: the instances of a class. Each one is a device of the profile of the class; the row goes when
+		// the device is revoked (the name and the place in the maximum are free again; DR-1).
+		`CREATE TABLE workload_instances (
+			device_id   TEXT PRIMARY KEY REFERENCES devices (id),
+			class_id    TEXT NOT NULL REFERENCES workload_classes (id),
+			name        TEXT NOT NULL,
+			keys        TEXT NOT NULL CHECK (keys IN ('memory', 'file', 'encrypted')),
+			token_id    TEXT REFERENCES workload_tokens (id) ON DELETE SET NULL,
+			enrolled_ms INTEGER NOT NULL,
+			UNIQUE (class_id, name)
+		) STRICT`,
 	)},
 }
 

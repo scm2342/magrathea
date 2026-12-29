@@ -94,7 +94,10 @@ type Host struct {
 	Operational    bool
 	Server         bool // a Magrathea server node: the invariants of the API port
 	StrictOutbound bool // outbound rules only from the inbound rules of the peers (plans/02)
-	IP4, IP6       netip.Addr
+	// Workload: an instance of a workload class (plan 73 DR-13): no outbound rule. It only answers the connections
+	// that it accepted (their conntrack entries); it reaches the server nodes through the underlay.
+	Workload bool
+	IP4, IP6 netip.Addr
 	// UnsafeNetworks are the networks of the routes of this host as a gateway (plans/24): they are in its
 	// operational certificate. Sorted.
 	UnsafeNetworks []netip.Prefix
@@ -512,7 +515,9 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 			}
 			sort.Strings(c.out.RouteUses[h.ID])
 		}
-		if h.StrictOutbound {
+		if h.Workload {
+			hc.Firewall.Outbound = []FirewallRule{}
+		} else if h.StrictOutbound {
 			hc.Firewall.Outbound = c.strictOutbound(h, inbound)
 		} else {
 			// The Nebula convention. This is not a policy rule.
@@ -780,6 +785,10 @@ func validateModel(m *Model) error {
 		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}) && h.Bridge == "" &&
 			!slices.Equal(h.Groups, []string{GroupRestricted}) && !slices.Contains(h.Groups, GroupService) && h.Service == "":
 			return fmt.Errorf("policy: host %s: operational certificate without %s", h.ID, GroupMember)
+		case h.Workload && (h.Server || !h.StrictOutbound || len(h.UnsafeNetworks) > 0 ||
+			(h.Operational && !slices.Contains(h.Groups, GroupService))):
+			return fmt.Errorf("policy: host %s: an instance of a workload class only with %s and strict outbound", h.ID,
+				GroupService)
 		case slices.Contains(h.Groups, GroupService) && (slices.Contains(h.Groups, GroupMember) || h.Server):
 			return fmt.Errorf("policy: host %s: %s with %s or on a server node", h.ID, GroupService, GroupMember)
 		case h.Server && (slices.Contains(h.Groups, GroupNewDevice) || slices.Contains(h.Groups, GroupRestricted)):

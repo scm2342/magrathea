@@ -252,3 +252,28 @@ owner; the other decisions are technical defaults of the agent. Each item change
   class is in the audit event of its change set; the webhook `change.proposed` covers a class that waits. The parts
   that need the instances move to step d: the alerts and metrics (a class is full, a token is used up), the review
   texts that count the instances (the removal of a class), and the topology and the connected view of an instance.
+
+## 13. The design of step d (technical defaults of the agent, 2026-12-29)
+
+Step d has five parts: d1 the instances in the state, d2 the enrollment with a class token, d3 the ServiceAccount
+mode, d4 the core package of the client (from `internal/k8sproxy`), d5 the alerts, the metrics, the rotation of the
+shared name and the rate limits.
+
+- **d1, the instances** (`workload_instances`, in migration 93): the device ID, the class, the instance name, the
+  protection of the keys (`memory`, `file` or `encrypted`, from the enrollment), the token of the first enrollment,
+  and the time of the enrollment. The device name is `<instance>.<class>`, so the certificate name is
+  `<instance>.<class>.<zone>` (DR-2). The row goes when the device is revoked (`revokeDeviceRows` and
+  `SetDeviceState`): the name and the place in the maximum are free again. The maximum counts the rows; a
+  `PutWorkloadClass` with a lower maximum than the rows is refused (DR-10).
+- An instance has `mg:service` in place of `mg:member` (`statemodel.Groups`, as the device of a Kubernetes Service),
+  and the compiler gives it an empty outbound list (DR-13; a new field `Workload` of the host, with an invariant:
+  only with `mg:service`, strict outbound and no unsafe networks). The instance reaches the server nodes through the
+  underlay endpoints of its join descriptor, not through the overlay: the API port of the server nodes needs no rule
+  for the classes (`Model.Services` stays as it is).
+- **The end of an instance** (DR-1, question 631) is a part of `DEVICE_EXPIRY_STEP`: keys only in memory: one hour
+  after the end of the last operational certificate (the record of a renewal on a node without quorum can come late);
+  a key directory: after one more lifetime of the certificate. An instance without a certificate counts from its
+  enrollment with one day. The step revokes the device; the blocklist has its certificates.
+- **The names**: the shared name `<class>.<zone>` has the addresses of the active instances (as the names of a
+  service of plan 61: each viewer gets only the instances that its rules reach). The cap of 16 addresses and the
+  rotation are d5 (DR-11). The instances do not count for the capability `dns-wildcard`: they do not resolve names.
