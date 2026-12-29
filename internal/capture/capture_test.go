@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -329,5 +330,66 @@ func TestRead(t *testing.T) {
 	err := Read(bytes.NewReader(b[:len(b)-10]), func(Record) error { n++; return nil })
 	if err == nil || n == 0 {
 		t.Fatalf("a cut file: %d records, %v", n, err)
+	}
+}
+
+// TestReadLongLine (S-656, SR-2026-12-29b): a crafted file with a very long line (a small gzip) gives an error after
+// MaxRecord bytes, and does not take all memory.
+func TestReadLongLine(t *testing.T) {
+	var b bytes.Buffer
+	zw := gzip.NewWriter(&b)
+	_, _ = zw.Write([]byte(`{"t":"x","kind":"log"}` + "\n"))
+	chunk := bytes.Repeat([]byte("a"), 1<<20)
+	for range 256 {
+		_, _ = zw.Write(chunk)
+	}
+	_ = zw.Close()
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	before := ms.TotalAlloc
+	n := 0
+	err := Read(bytes.NewReader(b.Bytes()), func(Record) error { n++; return nil })
+	runtime.ReadMemStats(&ms)
+	if err == nil || n != 1 {
+		t.Fatalf("a line of 256 MiB: %d records, %v", n, err)
+	}
+	if got := ms.TotalAlloc - before; got > 8*MaxRecord {
+		t.Errorf("the read allocated %d MiB", got>>20)
+	}
+}
+
+// TestRepairStream (S-655, SR-2026-12-29b): the repair of a damaged part after a crash reads and writes the lines as a
+// stream; a part with much compressed data does not need its whole content in memory.
+func TestRepairStream(t *testing.T) {
+	path := filepath.Join(t.TempDir(), partName(1))
+	var b bytes.Buffer
+	zw := gzip.NewWriter(&b)
+	line := []byte(`{"t":"x","kind":"log","data":{"line":"` + strings.Repeat("a", 1000) + `"}}` + "\n")
+	for range 128 << 10 { // 128 MiB of lines
+		_, _ = zw.Write(line)
+	}
+	_ = zw.Flush()
+	damaged := append(bytes.Clone(b.Bytes()), 0x00) // the process stopped: no gzip end
+	if err := os.WriteFile(path, damaged, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	before := ms.TotalAlloc
+	if err := repair(path); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&ms)
+	if got := ms.TotalAlloc - before; got > 32<<20 {
+		t.Errorf("the repair allocated %d MiB", got>>20)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	n := 0
+	if err := Read(f, func(Record) error { n++; return nil }); err != nil || n != 128<<10 {
+		t.Fatalf("after the repair: %d records, %v", n, err)
 	}
 }

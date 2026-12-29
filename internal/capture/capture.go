@@ -174,31 +174,55 @@ func ownDir(dir string) error {
 
 // repair rewrites a part whose gzip stream has no end: it keeps the complete lines.
 func repair(path string) error {
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	zr, err := gzip.NewReader(bytes.NewReader(b))
+	defer func() { _ = f.Close() }()
+	zr, err := gzip.NewReader(bufio.NewReader(f))
 	if err != nil { // not even a header: an empty part
 		return os.WriteFile(path, nil, 0o600)
 	}
-	data, err := io.ReadAll(zr)
+	// S-655: the complete lines go as a stream into a new part, not through the memory.
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	zw := gzip.NewWriter(tmp)
+	br := bufio.NewReader(zr)
+	for {
+		line, rerr := readLine(br)
+		if rerr == nil {
+			if _, err := zw.Write(line); err != nil {
+				_ = tmp.Close()
+				return err
+			}
+			continue
+		}
+		if errors.Is(rerr, io.EOF) && len(line) == 0 {
+			_ = tmp.Close()
+			return nil // the part is complete: no change
+		}
+		break // a damaged end or a line without an end: the lines before it stay
+	}
+	err = zw.Close()
 	if err == nil {
-		return nil
+		err = tmp.Chmod(0o600)
 	}
-	if i := bytes.LastIndexByte(data, '\n'); i >= 0 {
-		data = data[:i+1]
-	} else {
-		data = nil
+	if err == nil {
+		err = tmp.Sync()
 	}
-	var out bytes.Buffer
-	zw := gzip.NewWriter(&out)
-	_, _ = zw.Write(data)
-	_ = zw.Close()
-	return writeAtomic(path, out.Bytes())
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func writeAtomic(path string, b []byte) error {
@@ -362,6 +386,10 @@ func (c *Capture) writeLocked(kind string, data any, t time.Time) {
 		r.Data = raw
 	}
 	line, _ := json.Marshal(r)
+	if len(line) >= MaxRecord {
+		r.Data, _ = json.Marshal(map[string]string{"error": fmt.Sprintf("capture: a record of %d bytes", len(line))})
+		line, _ = json.Marshal(r)
+	}
 	line = append(line, '\n')
 	if _, err := c.gz.Write(line); err != nil {
 		c.fail(err)
@@ -552,6 +580,33 @@ func readRange(path string, off, n int64) ([]byte, error) {
 	return b[:m], nil
 }
 
+// MaxRecord is the longest record (one line of JSON): the writer replaces a longer one, and the readers refuse it
+// (S-656: a crafted file must not take all memory).
+const MaxRecord = 8 << 20
+
+// errLongLine: a line is longer than MaxRecord.
+var errLongLine = fmt.Errorf("capture: a line is longer than %d bytes", MaxRecord)
+
+// readLine reads one line with its end; at the end of the data, the rest without an end and the error. A short line
+// is the buffer of br: it is valid until the next read.
+func readLine(br *bufio.Reader) ([]byte, error) {
+	part, err := br.ReadSlice('\n')
+	if !errors.Is(err, bufio.ErrBufferFull) {
+		return part, err
+	}
+	line := bytes.Clone(part)
+	for {
+		part, err := br.ReadSlice('\n')
+		if len(line)+len(part) > MaxRecord {
+			return nil, errLongLine
+		}
+		line = append(line, part...)
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return line, err
+		}
+	}
+}
+
 // Read decodes an exported file: each record, the oldest first. A file whose end is missing gives the complete
 // records and io.ErrUnexpectedEOF.
 func Read(r io.Reader, each func(Record) error) error {
@@ -561,7 +616,7 @@ func Read(r io.Reader, each func(Record) error) error {
 	}
 	br := bufio.NewReader(zr)
 	for {
-		line, err := br.ReadBytes('\n')
+		line, err := readLine(br)
 		if len(line) > 0 && line[len(line)-1] == '\n' {
 			var rec Record
 			if jerr := json.Unmarshal(line, &rec); jerr != nil {

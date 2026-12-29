@@ -4506,13 +4506,17 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
   Done: `revokedToken` revokes the open class token of the instance (`token_id`), behind the gate `check/fixes-0.59`,
   with a warning that counts the other instances of the token; `doc/admin/workloads.md`. Tests:
   `TestRevokeFreeNameToken` (the test of the reviewer, through the API).
-- [ ] S-655 (medium, P-A; B-02; plausible): `capture.Open` repairs the last part of a running capture with
+- [x] S-655 (medium, P-A; B-02; plausible): `capture.Open` repairs the last part of a running capture with
   `io.ReadAll`: up to 32 MiB of compressed data, more than 300 MiB in memory; on Android this can stop the app at each
   start. Fix: the repair reads and writes the lines as a stream, with the line limit of S-656. Tests: a large damaged
   part, with a limit of the allocations.
-- [ ] S-656 (low, P-A, A4; C-01, B-06, E-03): `capture.Read` (`magrathea debug capture show`) has no limit of a line:
+  Done: the repair reads and writes the complete lines as a stream into a new part (a temporary file, a sync, a rename);
+  `readLine` gives a short line without a copy. Tests: `TestRepairStream` (274 MiB before the fix, a limit of 32 MiB).
+- [x] S-656 (low, P-A, A4; C-01, B-06, E-03): `capture.Read` (`magrathea debug capture show`) has no limit of a line:
   a small crafted file of another person uses all memory of the CLI or the TUI (a gzip of 260 KB allocated 519 MiB).
   Fix: a limit of a record (8 MiB); a longer line is an error. Tests: a file with a long line.
+  Done: `MaxRecord` (8 MiB): `Read` and the repair refuse a longer line, and the writer replaces a longer record with an
+  error record. Tests: `TestReadLongLine` (a line of 256 MiB, a limit of 64 MiB).
 - [ ] S-657 (low, P-A; C-02): the export of the web GUI has the timeout of 20 s of `Server.local`, not its own 10
   minutes, and holds the lock of the local calls. Fix: the export uses its own context with 10 minutes and does not
   take the lock of the local calls. Tests: the fake backend with a slow export.
