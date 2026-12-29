@@ -88,7 +88,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureAttachments, featureFixes052, FeatureServiceIdentity, featureAdminSession,
 	featureGrantRequired, featureReporting, FeatureCountWaiting, FeatureK8sIdentity, featureSessionLimit,
 	featureEndSession, featureFixes057, featureDeviceLimit, FeatureServiceIdentitySigned,
-	FeatureFixes058, featureDocWorkload, featureDebugCapture}
+	FeatureFixes058, featureDocWorkload, featureDebugCapture, featureFixes059}
 
 // FeatureCountWaiting (release 0.54, plan 67 B7, question 586) is the gate of the read call CountWaiting of the
 // server: a node answers it only when all nodes have it, so that each node gives the same answer.
@@ -294,6 +294,10 @@ const featureFixes057 = "check/fixes-0.57"
 // FeatureFixes058 is the gate of release 0.58 for the bundle: report_hosts has only the hosts that the policy gives to
 // the device (S-516). The agents compare the bundles of the server nodes, so all nodes change at the same time.
 const FeatureFixes058 = "check/fixes-0.58"
+
+// featureFixes059: the fixes that change a result of the state machine (release 0.59): the revocation of an instance
+// also revokes the class token that enrolled it (S-654). A node of an older release would keep the token open.
+const featureFixes059 = "check/fixes-0.59"
 
 // featureAdminSession (release 0.53, plan 65 §5, §6): the text of the debug grant of the generator version 3 (it names
 // the history of the new tunnels and the histogram of the connect times). An agent of an older release refuses the

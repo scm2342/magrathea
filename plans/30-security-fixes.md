@@ -4497,12 +4497,15 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
   Done: "Delete the capture" and a new start delete the copy in `cacheDir/capture/`; "Forget network" deletes the copies
   of `capture/` and `logs/` (`deleteShareCopies`); `doc/user/android.md`. Tests: the APK build; the Kotlin has no unit
   test, and it is not tested on a phone.
-- [ ] S-654 (medium, P-OPS, A12; A-01): the revocation of an instance does not last when a class token without a
+- [x] S-654 (medium, P-OPS, A12; A-01): the revocation of an instance does not last when a class token without a
   fixed name has uses left: `revokedInstance` (`internal/fsm/workload.go`) revokes only the tokens with the name of
   the instance; the same token enrolls again into the same name. `doc/admin/workloads.md` says "The revocation
   lasts". Fix: the revocation also revokes the token that enrolled the instance (`token_id`), with a warning that
   names the other instances of that token; a feature gate (`check/fixes-0.59`), because the state machine changes.
   Tests: `TestSRRevokeFreeNameToken` of the reviewer through the API.
+  Done: `revokedToken` revokes the open class token of the instance (`token_id`), behind the gate `check/fixes-0.59`,
+  with a warning that counts the other instances of the token; `doc/admin/workloads.md`. Tests:
+  `TestRevokeFreeNameToken` (the test of the reviewer, through the API).
 - [ ] S-655 (medium, P-A; B-02; plausible): `capture.Open` repairs the last part of a running capture with
   `io.ReadAll`: up to 32 MiB of compressed data, more than 300 MiB in memory; on Android this can stop the app at each
   start. Fix: the repair reads and writes the lines as a stream, with the line limit of S-656. Tests: a large damaged

@@ -178,6 +178,9 @@ To revoke one instance, revoke its device (`magrathea admin device revoke <name>
 - An instance of the ServiceAccount mode: its pod does not enroll again with its ServiceAccount token. A new pod of
   the same ServiceAccount enrolls. To stop the application, stop its pods or suspend the class.
 - The open tokens with the fixed name of the instance are revoked too.
+- The class token that enrolled the instance is revoked too, when it is still open (a token without a fixed name
+  with uses left). The other instances of that token keep their certificates; the review says how many there are.
+  This needs all server nodes with release 0.59.
 
 The review of the revocation says both.
 

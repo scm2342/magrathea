@@ -475,13 +475,14 @@ func (c *changeSet) suspendWarning(ctx context.Context, w *workloadClassRow) err
 }
 
 // revokedInstance makes the revocation of an instance by an admin last (S-625): the pod of an instance of the
-// ServiceAccount mode does not enroll again, and the open tokens with the fixed name of the instance are revoked. A
-// device that is not an instance: nothing.
+// ServiceAccount mode does not enroll again, and the open tokens with the fixed name of the instance are revoked.
+// S-654: also the open class token that enrolled the instance (a token without a fixed name with uses left). A device
+// that is not an instance: nothing.
 func (c *changeSet) revokedInstance(ctx context.Context, device string) error {
 	var class, name string
-	var pod sql.NullString
-	err := c.tx.QueryRowContext(ctx, `SELECT class_id, name, pod_uid FROM workload_instances WHERE device_id = ?`,
-		device).Scan(&class, &name, &pod)
+	var pod, tokenID sql.NullString
+	err := c.tx.QueryRowContext(ctx, `SELECT class_id, name, pod_uid, token_id FROM workload_instances
+		WHERE device_id = ?`, device).Scan(&class, &name, &pod, &tokenID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	} else if err != nil {
@@ -504,6 +505,33 @@ func (c *changeSet) revokedInstance(ctx context.Context, device string) error {
 	if n, _ := res.RowsAffected(); n > 0 {
 		c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("The instance %s is revoked: %d open tokens with its "+
 			"name are revoked too.", name, n))
+	}
+	return c.revokedToken(ctx, class, name, tokenID.String)
+}
+
+// revokedToken revokes the open class token that enrolled the instance name (S-654), behind the gate
+// check/fixes-0.59. The other instances of that token keep their certificates.
+func (c *changeSet) revokedToken(ctx context.Context, class, name, token string) error {
+	if token == "" {
+		return nil
+	}
+	if open, err := gateOpen(ctx, c.apply, featureFixes059); err != nil || !open {
+		return err
+	}
+	res, err := c.tx.ExecContext(ctx, `UPDATE workload_tokens SET revoked_ms = ? WHERE id = ? AND class_id = ?
+		AND revoked_ms IS NULL`, c.now, token, class)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		var others int
+		if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM workload_instances WHERE token_id = ?
+			AND name <> ?`, token, name).Scan(&others); err != nil {
+			return err
+		}
+		c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("The instance %s is revoked: the class token %s that "+
+			"enrolled it is revoked too (it does not enroll again). %d other instances of that token keep their "+
+			"certificates.", name, token, others))
 	}
 	return nil
 }

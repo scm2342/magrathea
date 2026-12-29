@@ -555,3 +555,26 @@ func TestWorkloadSlotLimit(t *testing.T) {
 		t.Errorf("the token of the refused enrollment: %d uses, %v", uses, err)
 	}
 }
+
+// TestRevokeFreeNameToken (S-654, SR-2026-12-29b A-01): the revocation of an instance that a class token without a
+// fixed name enrolled lasts: the token is revoked too, so the same application does not enroll again into the name.
+func TestRevokeFreeNameToken(t *testing.T) {
+	e, laptop, class := workloadEnv(t)
+	ctx := context.Background()
+	e.classToken(laptop, class, "mgw_free", "", 3)
+	req, _, _ := e.workloadRequest("mgw_free", "app", "web")
+	resp, err := e.enrollClient().EnrollWorkload(ctx, connect.NewRequest(req))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := resp.Msg.GetEnrollment().GetDeviceId()
+	res := e.changeSet(laptop, op(&raftv1.SetDeviceState{DeviceId: old, State: "revoked"}))
+	if res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	req, _, _ = e.workloadRequest("mgw_free", "app", "web")
+	if resp2, err := e.enrollClient().EnrollWorkload(ctx, connect.NewRequest(req)); err == nil {
+		t.Errorf("the revoked instance enrolled again with the same token: old device %s, new device %s", old,
+			resp2.Msg.GetEnrollment().GetDeviceId())
+	}
+}
