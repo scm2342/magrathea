@@ -88,7 +88,8 @@ All questions have a positive answer.
 - The library and its example need a C compiler in their Nix derivation (as `libmagrathea-serviceid`, step e).
 - The docs of step g say: the throughput of an instance is that of a user-space stack (in the spike approximately
   45 MiB/s for one connection), less than a device with a TUN.
-- The code stays in `spikes/darkservice` until step e. Then it goes, as the code of the other spikes (question 456).
+- The code stayed in `spikes/darkservice` until step e. It went after release 0.58 was complete (the commit after
+  `ad095f56`), as the code of the other spikes (question 456): it is in the git history.
 
 ## Effect on ADRs and ideas
 
