@@ -166,24 +166,13 @@ func applyEnrollK8sProxy(ctx context.Context, a *apply) error {
 // the publication, its ServiceAccount and the keys of the command.
 func verifyK8sEnrollment(ctx context.Context, a *apply, networkID string, p *raftv1.EnrollK8SProxy,
 	x *K8sProxyCheck) (*signv1.K8SEnrollment, error) {
-	st := &signv1.K8SEnrollment{}
-	if err := proto.Unmarshal(p.GetEnrollment().GetBody(), st); err != nil || p.GetEnrollment() == nil {
-		return nil, reject("ENROLL_K8S_PROXY: no statement of the signer")
-	}
-	var key []byte
-	err := a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
-		st.GetNodeId(), networkID).Scan(&key)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, reject("ENROLL_K8S_PROXY: a statement of an unknown node")
-	}
+	st, err := k8sStatement(ctx, a, networkID, p.GetEnrollment(), "ENROLL_K8S_PROXY")
 	if err != nil {
 		return nil, err
 	}
-	if err := sign.VerifyAll(sign.PurposeK8sEnrollment, p.GetEnrollment(), sign.PublicKey{
-		Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
-		return nil, reject("ENROLL_K8S_PROXY: the signature of the statement: %v", err)
-	}
 	switch {
+	case st.GetWorkloadClassId() != "":
+		return nil, reject("ENROLL_K8S_PROXY: the statement is for a workload class")
 	case st.GetVersion() != 1 || st.GetNetworkId() != networkID || st.GetPublicationId() != p.GetPublicationId():
 		return nil, reject("ENROLL_K8S_PROXY: the statement is for another network or publication")
 	case !bytes.Equal(st.GetNebulaPubkey(), p.GetNebulaPubkey()) || !bytes.Equal(st.GetSigningPubkey(), p.GetSigningPubkey()):
@@ -193,6 +182,30 @@ func verifyK8sEnrollment(ctx context.Context, a *apply, networkID string, p *raf
 		return nil, reject("ENROLL_K8S_PROXY: the token is not of the ServiceAccount of the publication")
 	case len(st.GetTokenHash()) != 32 || st.GetTokenIatMs() <= 0:
 		return nil, reject("ENROLL_K8S_PROXY: the statement has no token hash or iat")
+	}
+	return st, nil
+}
+
+// k8sStatement parses the statement of the signer of a node on a ServiceAccount token and checks its signature: an
+// active node of the network, the purpose k8s-enrollment (only the signer makes it, after its check of the token).
+func k8sStatement(ctx context.Context, a *apply, networkID string, signed *signv1.Signed,
+	what string) (*signv1.K8SEnrollment, error) {
+	st := &signv1.K8SEnrollment{}
+	if err := proto.Unmarshal(signed.GetBody(), st); err != nil || signed == nil {
+		return nil, reject("%s: no statement of the signer", what)
+	}
+	var key []byte
+	err := a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
+		st.GetNodeId(), networkID).Scan(&key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, reject("%s: a statement of an unknown node", what)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := sign.VerifyAll(sign.PurposeK8sEnrollment, signed, sign.PublicKey{
+		Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
+		return nil, reject("%s: the signature of the statement: %v", what, err)
 	}
 	return st, nil
 }

@@ -16,7 +16,9 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/k8stoken"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // EnrollWorkload enrolls an instance of a workload class with a class token (plan 73 §3, §13). The node checks the
@@ -57,31 +59,66 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 		return nil, invalid("time outside the permitted clock difference")
 	case b.GetInstance() != "" && !deviceName.MatchString(b.GetInstance()):
 		return nil, invalid("the instance name is not a DNS label")
-	case len(b.GetTokenHash()) != 32:
-		return nil, invalid("token hash: 32 bytes")
+	case len(req.GetTokenProof()) > 0 == (req.GetK8SToken() != ""):
+		return nil, invalid("exactly one of a token proof and a ServiceAccount token")
+	case req.GetK8SToken() == "" && len(b.GetTokenHash()) != 32, req.GetK8SToken() != "" && len(b.GetTokenHash()) != 0:
+		return nil, invalid("token hash: 32 bytes with a class token, none with a ServiceAccount token")
 	}
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// An unknown token does not go into the Raft log.
 	var tokID, classID, fixed string
-	var proofKey []byte
-	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, class_id, instance, proof_pubkey FROM workload_tokens
-		WHERE hash = ?`, b.GetTokenHash()).Scan(&tokID, &classID, &fixed, &proofKey)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("unknown class token"))
-	}
-	if err != nil {
-		return nil, err
-	}
-	if sign.VerifyAll(sign.PurposeWorkloadToken, &signv1.Signed{Body: signed.GetBody(), Signatures: req.GetTokenProof()},
-		sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: proofKey}) != nil {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the proof of the token is not valid"))
-	}
-	if wait := s.limits.token.Allow(string(b.GetTokenHash()), now); wait > 0 {
-		s.metrics.limited.WithLabelValues("token").Inc()
-		return nil, tooMany(wait)
+	var claims *k8stoken.Claims
+	if token := req.GetK8SToken(); token != "" {
+		// The ServiceAccount mode (DR-2, DR-9): the token of the ServiceAccount of the class; the instance is the pod.
+		err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM workload_classes WHERE network_id = ? AND name = ?`,
+			n.id, b.GetClass()).Scan(&classID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, s.k8sSourceLimit(peer, connect.NewError(connect.CodeNotFound, errors.New("no workload class "+
+				"with this name")))
+		}
+		if err != nil {
+			return nil, err
+		}
+		x, err := fsm.WorkloadK8sExpect(ctx, s.cfg.State, n.id, classID)
+		if err != nil {
+			return nil, err
+		}
+		if x == nil {
+			return nil, s.k8sSourceLimit(peer, connect.NewError(connect.CodeFailedPrecondition,
+				errors.New("the workload class has no ServiceAccount")))
+		}
+		if claims, err = x.Check(token, now); err != nil {
+			return nil, s.k8sTokenError(ctx, x.Cluster, peer, connect.CodeUnauthenticated, err)
+		}
+		if b.GetInstance() != "" && b.GetInstance() != claims.Pod {
+			return nil, invalid("the instance name is not the name of the pod of the token")
+		}
+		if !s.k8s.replay.UseFor(claims, k8sBind("workload", b.GetNebulaPubkey()), now) {
+			return nil, s.k8sTokenError(ctx, x.Cluster, peer, connect.CodeUnauthenticated,
+				errors.New("used before for another key"))
+		}
+		fixed = claims.Pod
+	} else {
+		// An unknown class token does not go into the Raft log.
+		var proofKey []byte
+		err = s.cfg.State.QueryRowContext(ctx, `SELECT id, class_id, instance, proof_pubkey FROM workload_tokens
+			WHERE hash = ?`, b.GetTokenHash()).Scan(&tokID, &classID, &fixed, &proofKey)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("unknown class token"))
+		}
+		if err != nil {
+			return nil, err
+		}
+		if sign.VerifyAll(sign.PurposeWorkloadToken, &signv1.Signed{Body: signed.GetBody(), Signatures: req.GetTokenProof()},
+			sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: proofKey}) != nil {
+			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the proof of the token is not valid"))
+		}
+		if wait := s.limits.token.Allow(string(b.GetTokenHash()), now); wait > 0 {
+			s.metrics.limited.WithLabelValues("token").Inc()
+			return nil, tooMany(wait)
+		}
 	}
 
 	s.enrollMu.Lock()
@@ -113,6 +150,19 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 	}
 	p := &raftv1.EnrollWorkload{DeviceId: id, Ip4: ip4.String(), Ip6: ip6.String(), TimeMs: now.UnixMilli(),
 		Body: signed, TokenProof: req.GetTokenProof(), Instance: inst}
+	if claims != nil {
+		// S-331: the command has the statement of the signer, not the token.
+		p.K8SEnrollment, err = s.attestK8s(ctx, statemodel.KindK8sWorkload, classID, req.GetK8SToken(),
+			&signv1.K8SEnrollment{Version: 1, NetworkId: n.id, NodeId: s.cfg.NodeID, WorkloadClassId: classID,
+				NebulaPubkey: b.GetNebulaPubkey(), SigningPubkey: b.GetSigningPubkey(), TokenHash: claims.Hash[:],
+				TokenIatMs: claims.IssuedAt.UnixMilli(), TokenExpMs: claims.Expiry.UnixMilli(), Namespace: claims.Namespace,
+				ServiceAccount: claims.ServiceAccount, ServiceAccountUid: claims.ServiceAccountUID, Pod: claims.Pod,
+				PodUid: claims.PodUID, KubernetesNode: claims.Node, TimeMs: now.UnixMilli()})
+		if err != nil {
+			s.enrollMu.Unlock()
+			return nil, err
+		}
+	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_WORKLOAD, p)
 	if err == nil {
 		err = s.apply(ctx, entry)

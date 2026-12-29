@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"bytes"
 	"slices"
 	"testing"
 	"time"
@@ -224,4 +225,76 @@ func (n *workloadNet) enrollWorkloadSignatures(t *testing.T) []*signv1.Signature
 	other, _, _ := sign.GenerateEd25519()
 	s, _ := sign.Sign(sign.PurposeWorkloadEnroll, []byte("x"), other)
 	return s.GetSignatures()
+}
+
+// TestEnrollWorkloadK8s (plan 73 §13 d3, DR-2, DR-9): an instance enrolls with the statement of the signer on a token
+// of the ServiceAccount of the class; the instance name is the pod. The same pod enrolls again into its device with a
+// newer token; the same token or an older one is a replay. A statement of another ServiceAccount, of other keys, or
+// with a token proof too is refused.
+func TestEnrollWorkloadK8s(t *testing.T) {
+	k := newK8sNet(t)
+	cl := k.cluster()
+	mustApply(t, k.putCluster(cl))
+	g := k.group("app")
+	p := k.profile("app", g.Id)
+	p.Flags, p.StrictOutbound = nil, true
+	mustApply(t, k.applyV2(ops(g, p)))
+	w := &raftv1.PutWorkloadClass{Id: newID(t, ids.WorkloadClass, k.f.now), Name: "app", ProfileId: p.Id,
+		MaxInstances: 3, K8SClusterId: cl.Id, K8SNamespace: "apps", K8SServiceAccount: "app", K8SServiceAccountUid: "0f0e"}
+	mustApply(t, k.applyV2(ops(w)))
+	netID := k.f.payload.GetNetworkId()
+	enroll := func(pod string, hash byte, iat int64, edit func(*signv1.K8SEnrollment, *raftv1.EnrollWorkload)) ([]byte, []byte) {
+		t.Helper()
+		signer, _, _ := sign.GenerateEd25519()
+		b := &apiv1.WorkloadEnrollBody{Version: 1, NetworkFingerprint: k.m.cfg.NetworkFingerprint, Class: "app",
+			NebulaPubkey: randKey(t), SigningPubkey: signer.Public().Key, TimeMs: k.now, Keys: "memory"}
+		body, _ := sign.SignMessage(sign.PurposeWorkloadEnroll, b, signer)
+		st := &signv1.K8SEnrollment{Version: 1, NetworkId: netID, NodeId: k.nodeID(), WorkloadClassId: w.Id,
+			NebulaPubkey: b.NebulaPubkey, SigningPubkey: b.SigningPubkey, TokenHash: bytes.Repeat([]byte{hash}, 32),
+			TokenIatMs: iat, Namespace: "apps", ServiceAccount: "app", ServiceAccountUid: "0f0e", Pod: pod, TimeMs: k.now}
+		_, ip4, ip6, err := NextDeviceAddrs(ctx, k.db, netID, k.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &raftv1.EnrollWorkload{DeviceId: newID(t, ids.Device, k.f.now), Ip4: ip4.String(), Ip6: ip6.String(),
+			TimeMs: k.now, Body: body, Instance: pod}
+		if edit != nil {
+			edit(st, c)
+		}
+		c.K8SEnrollment, _ = sign.SignMessage(sign.PurposeK8sEnrollment, st, k.f.node)
+		return k.nodeCommand(k.f.node, k.nodeID(), raftv1.CommandType_COMMAND_TYPE_ENROLL_WORKLOAD, c), b.NebulaPubkey
+	}
+	data, _ := enroll("pod-a", 1, 1000, nil)
+	mustApply(t, k.apply(data))
+	var dev, keys string
+	if err := k.db.QueryRow(`SELECT device_id, keys FROM workload_instances WHERE name = 'pod-a'`).Scan(&dev, &keys); err != nil ||
+		keys != "memory" {
+		t.Fatalf("the instance: %q %v", keys, err)
+	}
+	data, _ = enroll("pod-a", 1, 2000, nil)
+	wantReject(t, k.apply(data), "replay")
+	data, _ = enroll("pod-a", 2, 500, nil)
+	wantReject(t, k.apply(data), "replay")
+	data, nebula := enroll("pod-a", 3, 3000, nil)
+	mustApply(t, k.apply(data))
+	var key []byte
+	if err := k.db.QueryRow(`SELECT nebula_pubkey FROM devices WHERE id = ?`, dev).Scan(&key); err != nil ||
+		!bytes.Equal(key, nebula) || k.count(`SELECT count(*) FROM workload_instances`) != 1 {
+		t.Errorf("the slot of the pod: %v", err)
+	}
+	for _, c := range []struct {
+		edit func(*signv1.K8SEnrollment, *raftv1.EnrollWorkload)
+		want string
+	}{
+		{func(st *signv1.K8SEnrollment, _ *raftv1.EnrollWorkload) { st.ServiceAccount = "other" }, "ServiceAccount of the class"},
+		{func(st *signv1.K8SEnrollment, _ *raftv1.EnrollWorkload) { st.NebulaPubkey = randKey(t) }, "other keys"},
+		{func(st *signv1.K8SEnrollment, _ *raftv1.EnrollWorkload) { st.Pod = "pod-c" }, "not the pod"},
+		{func(_ *signv1.K8SEnrollment, c *raftv1.EnrollWorkload) {
+			c.TokenProof = []*signv1.Signature{{}}
+		}, "exactly one"},
+		{func(st *signv1.K8SEnrollment, _ *raftv1.EnrollWorkload) { st.PublicationId = "k8p_x" }, "not for a workload class"},
+	} {
+		data, _ := enroll("pod-b", 9, 9000, c.edit)
+		wantReject(t, k.apply(data), c.want)
+	}
 }

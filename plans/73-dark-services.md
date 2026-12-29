@@ -290,3 +290,17 @@ shared name and the rate limits.
   name of a class (DR-10). The voters sign the entitlement of the device of an instance as for each device (the kind
   is empty; the groups have `mg:service`), so the signer needs no new kind for a class token (DR-2). The renewal of
   an instance of a suspended class is refused.
+- **d3, the ServiceAccount mode** (DR-2, DR-9): the request has the token of the ServiceAccount of the class
+  (`k8s_token`) in place of the token proof; the body has no token hash, and the keys can be only in memory. The
+  instance name is the pod of the token. The node checks the token against the class and its cluster, binds it to
+  the Nebula key (the replay kind `workload`, not `proxy`: one token never enrolls a proxy and an instance), and gets
+  the statement of its signer (`K8sEnrollment` with the new field `workload_class_id`). The signer checks the token
+  only against the entitlement of the class (kind `k8s-workload`, subject `wlc_…`: the cluster and the
+  ServiceAccount with its UID), which the voters sign for each active class with a ServiceAccount. That entitlement
+  gives no certificate. The command has the statement, not the token (S-331). The state machine checks the statement
+  (an active node, the class and its ServiceAccount, the keys, the pod as the instance name) and, for an instance
+  that exists, a token that is newer than its last token (the replay rule of the proxies); the same pod enrolls
+  again into its device with new keys. After the enrollment, the device of the instance has the normal entitlement
+  of a device (as d2): the design review asked for the proxy model, but the first enrollment and each enrollment
+  into a slot need the quorum anyway (DR-3), so the voters sign the key of each new enrollment. The signer issues
+  the certificate only with the signatures of the voters on the key of the instance.

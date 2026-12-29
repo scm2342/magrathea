@@ -1673,6 +1673,9 @@ message EnrollWorkload {
   magrathea.sign.v1.Signed body = 5; // the signatures of the instance key
   repeated magrathea.sign.v1.Signature token_proof = 6; // over body.body
   string instance = 7; // the instance name: the fixed name of the token, the name of the body, or one of the node
+  // In place of token_proof: the statement of the signer of a node on the ServiceAccount token of the class
+  // (sign.v1.K8sEnrollment with workload_class_id, purpose "k8s-enrollment"). The instance name is the pod.
+  magrathea.sign.v1.Signed k8s_enrollment = 8;
 }
 
 // EnrollOidcDevice (node-signed, a credential node; plan 32 §5.3): a device of the user of an IdP account. The node

@@ -216,6 +216,52 @@ func TestGuardAttestK8s(t *testing.T) {
 	if _, err := g.serviceID(request(key, signingKey, "wiki.tools.prod"), now, now.Add(time.Hour)); !errors.Is(err, errNoStatement) {
 		t.Errorf("the statement for another field service: %v", err)
 	}
+	// Plan 73 §13 d3: the enrollment of an instance of a workload class with the token of its ServiceAccount, against
+	// the entitlement of the class (kind k8s-workload). The entitlement of the class gives no certificate.
+	classSigs := signAll(&raftv1.Entitlement{Version: 1, NetworkId: "net_1", SubjectId: "wlc_1", Kind: "k8s-workload",
+		Name: "app", K8SIssuer: "https://kubernetes.default.svc", K8SAudience: "magrathea:net_1", K8SJwks: jwks,
+		K8SNamespace: "apps", K8SServiceAccount: "api", K8SServiceAccountUid: "sa-2"}, vs[:2])
+	appToken := func(pod string) string { return k8sTestToken(t, cluster, now, "apps", "api", "sa-2", pod) }
+	instance := func(tok, pod string, key []byte) *signv1.K8SEnrollment {
+		e := enrollment(tok, pod, key)
+		e.PublicationId, e.WorkloadClassId, e.Namespace, e.ServiceAccount, e.ServiceAccountUid = "", "wlc_1", "apps",
+			"api", "sa-2"
+		return e
+	}
+	wtok, wkey := appToken("app-0"), newKey()
+	if err := attest(instance(wtok, "app-0", wkey), wtok, classSigs); err != nil {
+		t.Fatalf("a valid enrollment of an instance: %v", err)
+	}
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"the token for another key": {attest(instance(wtok, "app-0", newKey()), wtok, classSigs), "used before"},
+		"the entitlement of a publication": {func() error {
+			tok := appToken("app-1")
+			return attest(instance(tok, "app-1", newKey()), tok, pubSigs)
+		}(), "no entitlement"},
+		"the token of the proxy": {func() error {
+			tok := proxyToken("app-2")
+			e := instance(tok, "app-2", newKey())
+			e.Namespace, e.ServiceAccount, e.ServiceAccountUid = "magrathea-system", "mg-k8p-1", "sa-1"
+			return attest(e, tok, classSigs)
+		}(), "ServiceAccount of the entitlement"},
+		"a publication and a class": {func() error {
+			tok := appToken("app-3")
+			e := instance(tok, "app-3", newKey())
+			e.PublicationId = "k8p_1"
+			return attest(e, tok, classSigs)
+		}(), "a publication and of a workload class"},
+		"a certificate of the class entitlement": {g.check(&signerv1.IssueRequest{Name: "app", PublicKey: wkey,
+			Kind: "k8s-workload", SubjectId: "wlc_1", LifetimeMs: time.Hour.Milliseconds(), Manifests: required,
+			Entitlements: classSigs, K8SToken: wtok}), "0 of 3 voters"},
+	} {
+		if c.err == nil || !strings.Contains(c.err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, c.err, c.want)
+		}
+	}
+
 	// The node key does not sign the statements through Sign (the server process).
 	_, priv, err := sign.GenerateEd25519()
 	if err != nil {

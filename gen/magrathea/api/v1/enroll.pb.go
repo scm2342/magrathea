@@ -92,8 +92,11 @@ type EnrollWorkloadRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// WorkloadEnrollBody, signed by the signing key of the instance (purpose "workload-enroll").
 	Body *v1.Signed `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
-	// The body, signed by the key from the token value (purpose "workload-token").
-	TokenProof    []*v1.Signature `protobuf:"bytes,2,rep,name=token_proof,json=tokenProof,proto3" json:"token_proof,omitempty"`
+	// The body, signed by the key from the token value (purpose "workload-token"). Not with k8s_token.
+	TokenProof []*v1.Signature `protobuf:"bytes,2,rep,name=token_proof,json=tokenProof,proto3" json:"token_proof,omitempty"`
+	// A token of the Kubernetes ServiceAccount of the class (DR-9), in place of a class token: the body has no token
+	// hash, and the instance name is the name of the pod.
+	K8SToken      string `protobuf:"bytes,3,opt,name=k8s_token,json=k8sToken,proto3" json:"k8s_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -140,6 +143,13 @@ func (x *EnrollWorkloadRequest) GetTokenProof() []*v1.Signature {
 		return x.TokenProof
 	}
 	return nil
+}
+
+func (x *EnrollWorkloadRequest) GetK8SToken() string {
+	if x != nil {
+		return x.K8SToken
+	}
+	return ""
 }
 
 type EnrollWorkloadResponse struct {
@@ -198,13 +208,13 @@ type WorkloadEnrollBody struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Version            uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
 	NetworkFingerprint []byte                 `protobuf:"bytes,2,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"`
-	TokenHash          []byte                 `protobuf:"bytes,3,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"` // SHA-256 of the class token
+	TokenHash          []byte                 `protobuf:"bytes,3,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"` // SHA-256 of the class token; empty with a ServiceAccount token
 	Class              string                 `protobuf:"bytes,4,opt,name=class,proto3" json:"class,omitempty"`                          // the name of the class
 	Instance           string                 `protobuf:"bytes,5,opt,name=instance,proto3" json:"instance,omitempty"`                    // optional: the instance name (a DNS label); a token with a fixed name needs that name
 	NebulaPubkey       []byte                 `protobuf:"bytes,6,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
 	SigningPubkey      []byte                 `protobuf:"bytes,7,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
 	TimeMs             int64                  `protobuf:"varint,8,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`
-	Keys               string                 `protobuf:"bytes,9,opt,name=keys,proto3" json:"keys,omitempty"`                                   // the protection of the keys: file or encrypted (memory only with a ServiceAccount token)
+	Keys               string                 `protobuf:"bytes,9,opt,name=keys,proto3" json:"keys,omitempty"`                                   // the protection of the keys: memory (only with a ServiceAccount token), file or encrypted
 	VersionText        string                 `protobuf:"bytes,10,opt,name=version_text,json=versionText,proto3" json:"version_text,omitempty"` // the version of the library
 	Capabilities       []string               `protobuf:"bytes,11,rep,name=capabilities,proto3" json:"capabilities,omitempty"`                  // the capabilities of the library, sorted
 	unknownFields      protoimpl.UnknownFields
@@ -3428,11 +3438,12 @@ var File_magrathea_api_v1_enroll_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmagrathea/api/v1/enroll.proto\x12\x10magrathea.api.v1\x1a\x1bmagrathea/api/v1/auth.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\x85\x01\n" +
+	"\x1dmagrathea/api/v1/enroll.proto\x12\x10magrathea.api.v1\x1a\x1bmagrathea/api/v1/auth.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\xa2\x01\n" +
 	"\x15EnrollWorkloadRequest\x12-\n" +
 	"\x04body\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04body\x12=\n" +
 	"\vtoken_proof\x18\x02 \x03(\v2\x1c.magrathea.sign.v1.SignatureR\n" +
-	"tokenProof\"v\n" +
+	"tokenProof\x12\x1b\n" +
+	"\tk8s_token\x18\x03 \x01(\tR\bk8sToken\"v\n" +
 	"\x16EnrollWorkloadResponse\x12@\n" +
 	"\n" +
 	"enrollment\x18\x01 \x01(\v2 .magrathea.api.v1.EnrollResponseR\n" +

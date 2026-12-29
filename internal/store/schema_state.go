@@ -1798,6 +1798,9 @@ var stateMigrations = []Migration{
 			name        TEXT NOT NULL,
 			keys        TEXT NOT NULL CHECK (keys IN ('memory', 'file', 'encrypted')),
 			token_id    TEXT REFERENCES workload_tokens (id) ON DELETE SET NULL,
+			-- The ServiceAccount mode: the last token (DR-2: a token not older than the last one for each instance).
+			token_hash   BLOB CHECK (length(token_hash) = 32),
+			token_iat_ms INTEGER NOT NULL DEFAULT 0,
 			enrolled_ms INTEGER NOT NULL,
 			UNIQUE (class_id, name)
 		) STRICT`,

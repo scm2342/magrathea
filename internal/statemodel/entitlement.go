@@ -86,6 +86,8 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 		return bridgeEntitlement(ctx, q, deviceID)
 	case strings.HasPrefix(deviceID, ServiceIdentityPrefix):
 		return serviceEntitlement(ctx, q, deviceID)
+	case strings.HasPrefix(deviceID, WorkloadClassPrefix):
+		return workloadEntitlement(ctx, q, deviceID)
 	}
 	var netID, cidr4, cidr6, zone, name, state, ip4, ip6 string
 	var user, profile, login sql.NullString
@@ -419,6 +421,33 @@ func clusterEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Enti
 	return e, nil
 }
 
+// WorkloadClassPrefix is the prefix of the ID of a workload class (ids.WorkloadClass).
+const WorkloadClassPrefix = "wlc_"
+
+// KindK8sWorkload is the kind of the entitlement of a workload class with a ServiceAccount (plan 73 §13 d3): the
+// signer of a node attests the token of an instance only against it. It gives no certificate: the instance gets the
+// entitlement of its device after the enrollment.
+const KindK8sWorkload = "k8s-workload"
+
+// workloadEntitlement is the entitlement of a workload class with a binding to a Kubernetes ServiceAccount: the
+// issuer, the audience and the pinned keys of the cluster, and the namespace, the name and the UID of the
+// ServiceAccount, and the name of the class. A class without a binding, or a suspended class: nil.
+func workloadEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Entitlement, error) {
+	e := &raftv1.Entitlement{Version: 1, Kind: KindK8sWorkload, SubjectId: id}
+	err := q.QueryRowContext(ctx, `SELECT w.network_id, w.name, c.issuer, c.audience, c.jwks, w.k8s_namespace,
+			w.k8s_service_account, w.k8s_service_account_uid
+		FROM workload_classes w JOIN k8s_clusters c ON c.id = w.k8s_cluster_id WHERE w.id = ? AND w.state = 'active'`,
+		id).Scan(&e.NetworkId, &e.Name, &e.K8SIssuer, &e.K8SAudience, &e.K8SJwks, &e.K8SNamespace,
+		&e.K8SServiceAccount, &e.K8SServiceAccountUid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
 // SameEntitlement reports whether a and b have the same content (without the voter, the time and the end).
 func SameEntitlement(a, b *raftv1.Entitlement) bool {
 	strip := func(e *raftv1.Entitlement) *raftv1.Entitlement {
@@ -451,7 +480,8 @@ func EntitlementValidity(ctx context.Context, q Querier, subjectID string) (time
 		LEFT JOIN devices d ON d.network_id = n.id AND d.id = ?1
 		LEFT JOIN profiles p ON p.id = coalesce(d.owner_profile_id, (SELECT c.profile_id FROM k8s_publications x
 			JOIN k8s_clusters c ON c.id = x.cluster_id WHERE x.id = ?1), (SELECT profile_id FROM k8s_clusters WHERE id = ?1),
-			(SELECT h.owner_profile_id FROM service_identities i JOIN devices h ON h.id = i.device_id WHERE i.id = ?1))
+			(SELECT h.owner_profile_id FROM service_identities i JOIN devices h ON h.id = i.device_id WHERE i.id = ?1),
+			(SELECT profile_id FROM workload_classes WHERE id = ?1))
 		LIMIT 1`, subjectID).Scan(&setting, &budget)
 	if err != nil {
 		return 0, err

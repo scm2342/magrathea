@@ -117,3 +117,9 @@ type statementLine struct {
 	SigningKey  string `json:"signing_key"` // hex
 	NotAfterMs  int64  `json:"not_after_ms"`
 }
+
+// workloadKeys returns the keys that a ServiceAccount token of an instance of a workload class is bound to (plan 73
+// §13 d3): another kind than the proxy, so that one token never enrolls a proxy and an instance.
+func workloadKeys(nebula, signing []byte) []byte {
+	return k8sBind("workload", append(append(append([]byte{}, nebula...), 0), signing...))
+}

@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
@@ -170,5 +172,66 @@ func TestEnrollWorkload(t *testing.T) {
 	if _, err := web.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err == nil ||
 		!strings.Contains(err.Error(), "suspended") {
 		t.Errorf("the renewal in a suspended class: %v", err)
+	}
+}
+
+// TestEnrollWorkloadK8s (plan 73 §13 d3): an instance enrolls with a token of the ServiceAccount of its class; the
+// instance name is the pod, and the keys can be only in memory. The same token for another key, a token of another
+// ServiceAccount, and a class without a ServiceAccount are refused.
+func TestEnrollWorkloadK8s(t *testing.T) {
+	k := newK8sTestEnv(t)
+	e, ctx := k.e, context.Background()
+	prf, grp, class := mustID(ids.Profile), mustID(ids.Group), mustID(ids.WorkloadClass)
+	if res := e.changeSet(k.owner, op(&raftv1.CreateGroup{Id: grp, Name: "app"}),
+		op(&raftv1.PutProfile{Id: prf, Name: "app", OutageBudgetMs: 3600_000, BootstrapLifetimeMs: 600_000,
+			ApprovalMode: "auto", GroupIds: []string{grp}, StrictOutbound: true}),
+		op(&raftv1.PutWorkloadClass{Id: class, Name: "app", ProfileId: prf, MaxInstances: 3,
+			K8SClusterId: k.cluster.Id, K8SNamespace: "apps", K8SServiceAccount: "api", K8SServiceAccountUid: "sa-2"}),
+	); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	c := e.enrollClient()
+	request := func(token string) *apiv1.EnrollWorkloadRequest {
+		t.Helper()
+		req, _, _ := e.workloadRequest("unused", "app", "")
+		b := &apiv1.WorkloadEnrollBody{}
+		if err := proto.Unmarshal(req.GetBody().GetBody(), b); err != nil {
+			t.Fatal(err)
+		}
+		signer, _, _ := sign.GenerateEd25519()
+		b.TokenHash, b.Keys, b.SigningPubkey = nil, "memory", signer.Public().Key
+		signed, err := sign.SignMessage(sign.PurposeWorkloadEnroll, b, signer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &apiv1.EnrollWorkloadRequest{Body: signed, K8SToken: token}
+	}
+	tok := k.kc.token("apps", "api", "sa-2")
+	resp, err := c.EnrollWorkload(ctx, connect.NewRequest(request(tok)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opc := parseCert(t, resp.Msg.GetEnrollment().GetCerts().GetOperationalCert())
+	if resp.Msg.GetInstance() != "pod-x" || opc.Name() != "pod-x.app.home.internal" ||
+		!slices.Equal(opc.Groups(), []string{"app", "mg:service"}) {
+		t.Errorf("the instance of the pod: %s %s %v", resp.Msg.GetInstance(), opc.Name(), opc.Groups())
+	}
+	var keys string
+	if err := e.state.QueryRow(`SELECT keys FROM workload_instances WHERE name = 'pod-x'`).Scan(&keys); err != nil ||
+		keys != "memory" {
+		t.Errorf("the keys of the instance: %q %v", keys, err)
+	}
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(request(tok))); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("the token for another key: %v", err)
+	}
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(request(k.kc.token("apps", "other", "sa-3")))); connect.CodeOf(err) !=
+		connect.CodeUnauthenticated {
+		t.Errorf("another ServiceAccount: %v", err)
+	}
+	// A class token and a ServiceAccount token together: refused.
+	both := request(k.kc.token("apps", "api", "sa-2"))
+	both.TokenProof = []*signv1.Signature{{}}
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(both)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("both credentials: %v", err)
 	}
 }

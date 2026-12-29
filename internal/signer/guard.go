@@ -544,7 +544,14 @@ func (g *guard) attestK8s(r *signerv1.AttestK8SRequest) (sign.Purpose, proto.Mes
 	near := func(ms int64) bool { d := now.Sub(time.UnixMilli(ms)); return d < k8sSkew && d > -k8sSkew }
 	self := g.self(m)
 	subject, kind := sess.GetClusterId(), statemodel.KindK8sCluster
-	if purpose == sign.PurposeK8sEnrollment {
+	workload := enr.GetWorkloadClassId() != ""
+	switch {
+	case purpose == sign.PurposeK8sEnrollment && workload && enr.GetPublicationId() != "":
+		return "", nil, refuse("an enrollment of a publication and of a workload class")
+	case purpose == sign.PurposeK8sEnrollment && workload:
+		// Plan 73 §13 d3: an instance of a workload class with the token of the ServiceAccount of the class.
+		subject, kind = enr.GetWorkloadClassId(), statemodel.KindK8sWorkload
+	case purpose == sign.PurposeK8sEnrollment:
 		subject, kind = enr.GetPublicationId(), statemodel.KindK8sProxy
 	}
 	e := agreed(r.GetEntitlements(), keys, m.GetNetworkId(), subject, now.UnixMilli())
@@ -578,7 +585,9 @@ func (g *guard) attestK8s(r *signerv1.AttestK8SRequest) (sign.Purpose, proto.Mes
 		bind = k8sBind("session", sess.GetPublicKey())
 	} else {
 		switch {
-		case !e.GetOperational() || c.ServiceAccountUID != e.GetK8SServiceAccountUid():
+		case workload && c.ServiceAccountUID != e.GetK8SServiceAccountUid():
+			return "", nil, refuse("the token is not of the ServiceAccount of the workload class")
+		case !workload && (!e.GetOperational() || c.ServiceAccountUID != e.GetK8SServiceAccountUid()):
 			return "", nil, refuse("the token is not of the ServiceAccount of the publication")
 		case enr.GetVersion() != 1 || enr.GetNetworkId() != m.GetNetworkId() || self == "" || enr.GetNodeId() != self ||
 			len(enr.GetNebulaPubkey()) != 32 || len(enr.GetSigningPubkey()) == 0 || !near(enr.GetTimeMs()):
@@ -590,6 +599,9 @@ func (g *guard) attestK8s(r *signerv1.AttestK8SRequest) (sign.Purpose, proto.Mes
 			return "", nil, refuse("the enrollment is not the one of the token")
 		}
 		bind = proxyKeys(enr.GetNebulaPubkey(), enr.GetSigningPubkey())
+		if workload {
+			bind = workloadKeys(enr.GetNebulaPubkey(), enr.GetSigningPubkey())
+		}
 	}
 	if !g.replay.UseFor(c, bind, now) {
 		return "", nil, refuse("the token was used before")

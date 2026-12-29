@@ -2073,8 +2073,11 @@ type K8SEnrollment struct {
 	PodUid            string                 `protobuf:"bytes,14,opt,name=pod_uid,json=podUid,proto3" json:"pod_uid,omitempty"`
 	KubernetesNode    string                 `protobuf:"bytes,15,opt,name=kubernetes_node,json=kubernetesNode,proto3" json:"kubernetes_node,omitempty"`
 	TimeMs            int64                  `protobuf:"varint,16,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // the clock of the signer
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Release 0.58 (plan 73 §3, §13): the enrollment of an instance of this workload class (then publication_id is
+	// empty): the token of the ServiceAccount of the class, checked against the entitlement of the class.
+	WorkloadClassId string `protobuf:"bytes,17,opt,name=workload_class_id,json=workloadClassId,proto3" json:"workload_class_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *K8SEnrollment) Reset() {
@@ -2217,6 +2220,13 @@ func (x *K8SEnrollment) GetTimeMs() int64 {
 		return x.TimeMs
 	}
 	return 0
+}
+
+func (x *K8SEnrollment) GetWorkloadClassId() string {
+	if x != nil {
+		return x.WorkloadClassId
+	}
+	return ""
 }
 
 // The key of the proxy of a Kubernetes Service (release 0.54, plan 66 §5, ADR-0097) or of the service identity of a
@@ -4124,7 +4134,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x03pod\x18\t \x01(\tR\x03pod\x12\x17\n" +
 	"\apod_uid\x18\n" +
 	" \x01(\tR\x06podUid\x12'\n" +
-	"\x0fkubernetes_node\x18\v \x01(\tR\x0ekubernetesNode\"\x9b\x04\n" +
+	"\x0fkubernetes_node\x18\v \x01(\tR\x0ekubernetesNode\"\xc7\x04\n" +
 	"\rK8sEnrollment\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -4146,7 +4156,8 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x03pod\x18\r \x01(\tR\x03pod\x12\x17\n" +
 	"\apod_uid\x18\x0e \x01(\tR\x06podUid\x12'\n" +
 	"\x0fkubernetes_node\x18\x0f \x01(\tR\x0ekubernetesNode\x12\x17\n" +
-	"\atime_ms\x18\x10 \x01(\x03R\x06timeMs\"\xcc\x02\n" +
+	"\atime_ms\x18\x10 \x01(\x03R\x06timeMs\x12*\n" +
+	"\x11workload_class_id\x18\x11 \x01(\tR\x0fworkloadClassId\"\xcc\x02\n" +
 	"\fServiceIdKey\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +

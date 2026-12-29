@@ -292,6 +292,9 @@ message K8sEnrollment {
   string pod_uid = 14;
   string kubernetes_node = 15;
   int64 time_ms = 16; // the clock of the signer
+  // Release 0.58 (plan 73 §3, §13): the enrollment of an instance of this workload class (then publication_id is
+  // empty): the token of the ServiceAccount of the class, checked against the entitlement of the class.
+  string workload_class_id = 17;
 }
 
 // The key of the proxy of a Kubernetes Service (release 0.54, plan 66 §5, ADR-0097) or of the service identity of a

@@ -41,8 +41,11 @@ service EnrollService {
 message EnrollWorkloadRequest {
   // WorkloadEnrollBody, signed by the signing key of the instance (purpose "workload-enroll").
   magrathea.sign.v1.Signed body = 1;
-  // The body, signed by the key from the token value (purpose "workload-token").
+  // The body, signed by the key from the token value (purpose "workload-token"). Not with k8s_token.
   repeated magrathea.sign.v1.Signature token_proof = 2;
+  // A token of the Kubernetes ServiceAccount of the class (DR-9), in place of a class token: the body has no token
+  // hash, and the instance name is the name of the pod.
+  string k8s_token = 3;
 }
 
 message EnrollWorkloadResponse {
@@ -53,13 +56,13 @@ message EnrollWorkloadResponse {
 message WorkloadEnrollBody {
   uint32 version = 1; // 1
   bytes network_fingerprint = 2;
-  bytes token_hash = 3; // SHA-256 of the class token
+  bytes token_hash = 3; // SHA-256 of the class token; empty with a ServiceAccount token
   string class = 4; // the name of the class
   string instance = 5; // optional: the instance name (a DNS label); a token with a fixed name needs that name
   bytes nebula_pubkey = 6;
   bytes signing_pubkey = 7;
   int64 time_ms = 8;
-  string keys = 9; // the protection of the keys: file or encrypted (memory only with a ServiceAccount token)
+  string keys = 9; // the protection of the keys: memory (only with a ServiceAccount token), file or encrypted
   string version_text = 10; // the version of the library
   repeated string capabilities = 11; // the capabilities of the library, sorted
 }
