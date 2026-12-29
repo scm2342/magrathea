@@ -4529,10 +4529,12 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
 - [x] S-659 (low, P-OPS; C-05): `-for` under 1 s (also `-for 0`) starts a capture of 30 minutes. Fix: the CLI refuses
   a time under 1 s. Tests: the CLI.
   Done: the CLI refuses a time under 1 s before it opens the socket (TestCaptureForShort).
-- [ ] S-660 (low, P-C; E-01, D-05, B-07): the control "never keys, tokens or passwords in the capture file" has no
+- [x] S-660 (low, P-C; E-01, D-05, B-07): the control "never keys, tokens or passwords in the capture file" has no
   test (plan 75 §9). The header has the whole status and the local settings. Fix: a test that runs a capture with
   known secrets (a password of a setting override, the key files, a session token) and searches the export. Tests:
   the test itself.
+  Done: TestCaptureNoSecrets: a joined device, a renewal at the level debug; no line of the key files and no part of the
+  join token in the export. A debug line with a key makes it fail. No password is a client setting.
 - [ ] S-661 (low, P-A; B-04): a damaged `meta.json` stops all capture calls, also the delete. Fix: `Open` takes a
   damaged meta as no capture (the delete removes the files), and `meta.json` is written with a sync. Tests: a damaged
   meta.
