@@ -272,6 +272,37 @@ func TestCaptureDeleteAndRestart(t *testing.T) {
 	}
 }
 
+// TestCaptureDamagedMeta (S-661): a damaged meta.json (for example a power loss) does not stop the capture calls:
+// Open gives a capture without a file and the error in the status; the delete removes the files; a start works.
+func TestCaptureDamagedMeta(t *testing.T) {
+	dir := t.TempDir()
+	c, _ := Open(dir, newClock().now)
+	_ = c.Start(time.Hour, nil)
+	c.Close()
+	if err := os.WriteFile(filepath.Join(dir, metaFile), []byte("{\"first\":1,\"la"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Open(dir, newClock().now)
+	if err != nil {
+		t.Fatalf("Open with a damaged meta: %v", err)
+	}
+	if st := c.Status(); st.File || st.Running || !strings.Contains(st.Err, metaFile) {
+		t.Fatalf("the status with a damaged meta: %+v", st)
+	}
+	if err := c.Delete(); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Fatalf("files after the delete: %v", left)
+	}
+	if st := c.Status(); st.Err != "" {
+		t.Fatalf("the error after the delete: %+v", st)
+	}
+	if err := c.Start(time.Hour, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestCaptureFileMode: the folder and the files are only for the user of the agent.
 func TestCaptureFileMode(t *testing.T) {
 	if os.PathSeparator != '/' {

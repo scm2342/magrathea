@@ -129,7 +129,11 @@ func Open(dir string, now func() time.Time) (*Capture, error) {
 		return nil, err
 	}
 	if err := json.Unmarshal(b, &c.m); err != nil {
-		return nil, fmt.Errorf("capture: %s: %w", metaFile, err)
+		// S-661: a damaged meta (for example after a power loss) must not stop the capture calls. The capture has no
+		// file; the status shows the error, and the delete or a new start removes the files.
+		c.m = meta{}
+		c.err = fmt.Errorf("capture: %s is damaged (%v): delete the capture", metaFile, err)
+		return c, nil
 	}
 	if c.m.Last == 0 || c.m.EndMs != 0 {
 		return c, nil
@@ -233,6 +237,9 @@ func writeAtomic(path string, b []byte) error {
 	_, err = f.Write(b)
 	if err == nil {
 		err = f.Chmod(0o600)
+	}
+	if err == nil {
+		err = f.Sync() // S-661: the new meta is on the disk before the rename
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr

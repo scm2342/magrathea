@@ -4535,9 +4535,11 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
   the test itself.
   Done: TestCaptureNoSecrets: a joined device, a renewal at the level debug; no line of the key files and no part of the
   join token in the export. A debug line with a key makes it fail. No password is a client setting.
-- [ ] S-661 (low, P-A; B-04): a damaged `meta.json` stops all capture calls, also the delete. Fix: `Open` takes a
+- [x] S-661 (low, P-A; B-04): a damaged `meta.json` stops all capture calls, also the delete. Fix: `Open` takes a
   damaged meta as no capture (the delete removes the files), and `meta.json` is written with a sync. Tests: a damaged
   meta.
+  Done: Open takes a damaged meta.json as no capture with the error in the status; the delete and a start remove the
+  files; meta.json is written with a sync (TestCaptureDamagedMeta).
 - [ ] S-662 (low, P-PRIV; B-05): `nebula-capture.log` stays in the runtime folder when `magrathea nebula` stops
   during a capture. Fix: the stop of `magrathea nebula` removes the stream file. Tests: nebularun.
 - [ ] S-663 (low, P-DOC; C-04): the hint "-kind metrics with the JSON for all of it" is wrong: `show -kind metrics`
