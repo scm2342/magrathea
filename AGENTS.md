@@ -88,7 +88,9 @@ questions 607 to 615; the fixes of SR-2026-12-26b); release 0.57 (plan 70: the f
 2026-12-27, the limits of the API, the device limit; plan 71, ADR-0101: the signed identity for a TCP backend of a
 device service; questions 616 to 623; the fixes of SR-2026-12-28); release 0.58 (plan 73, ADR-0102: dark services, the
 workload classes, the C library `libmagrathea-embed`; plan 74: one format of the identity; the Android fallback of the
-exit node; questions 624 to 638; the fixes of SR-2026-12-29)**
+exit node; questions 624 to 638; the fixes of SR-2026-12-29); release 0.59 (plan 75, ADR-0103: the local diagnostic
+capture; plan 74: the readers refuse the old format of the signed identity; questions 637, 639 to 646; the fixes of
+SR-2026-12-29b)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.

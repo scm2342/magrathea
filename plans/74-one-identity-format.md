@@ -1,7 +1,7 @@
 # 74. One format of the identity of the caller for all transports
 
-Status: implemented (2026-12-29), in release 0.58; questions 633 to 636 are decided (the owner, 2026-12-28: each
-recommendation).
+Status: implemented (2026-12-29), in release 0.58; the two removals (the reader refuses `"v":2`, the agent reads only
+`identity_name`) in release 0.59; questions 633 to 636 are decided (the owner, 2026-12-28: each recommendation).
 Release: 0.58, before plan 73 step c.
 Related: ADR-0093 (services of a device), ADR-0095 (the identity on a unix socket), ADR-0097 (the signed header in
 Kubernetes), ADR-0098 (the C library), ADR-0101 (the signed header on a TCP port of a device service), ADR-0102 and

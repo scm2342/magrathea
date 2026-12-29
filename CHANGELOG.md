@@ -5,9 +5,20 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.59.0
 
-Plan 75 (ADR-0103): the local diagnostic capture.
+Plan 75 (ADR-0103): the local diagnostic capture. Plan 74: the readers of the signed identity refuse the old format.
+The fixes of the security round SR-2026-12-29b (S-652 to S-664: 4 medium, 9 low) are in the new functions, except
+S-654.
+
+**Upgrade:** update all server nodes, one after the other, then the devices. The state has no migration in this
+release. The gate `check/fixes-0.59` opens when all server nodes have this release. Before the backends of a signed
+identity get the library or the sidecar of 0.59, all proxies (the server nodes, the Kubernetes proxies and the devices
+with signed backends) must have 0.58 or later (refer to the break below).
+
+- Security (S-654, SR-2026-12-29b): the revocation of an instance of a workload class also revokes the class token
+  that enrolled it (after the gate `check/fixes-0.59`). Before, a token with uses left and without a fixed name could
+  enroll the same instance again. The revocation names the other instances of that token in a warning.
 
 - The user of a device can record much data of the device into one file on the device for up to 24 hours: the log of
   the agent and of Nebula at the level debug, the events of the network, the DNS queries with their names, the new

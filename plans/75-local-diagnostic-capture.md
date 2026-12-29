@@ -1,8 +1,8 @@
 # 75. The local diagnostic capture
 
-Status: implemented on `main` for 0.59 (steps a to g, 2026-12-29); ADR-0103 accepted; questions 640 to 645 are
-decided (the owner, 2026-12-29: the recommendations,
-except 645: the alternative, a client setting that an admin can lock).
+Status: implemented (steps a to g, 2026-12-29), in release 0.59 with the fixes of SR-2026-12-29b; ADR-0103
+accepted; questions 640 to 645 are decided (the owner, 2026-12-29: the recommendations, except 645: the alternative,
+a client setting that an admin can lock).
 Release: 0.59 (question 640).
 Related: ADR-0103 (the decision), IDEA-0075 (promoted to this plan), ADR-0022 (the debug mode), ADR-0077 (the debug
 grant), plan 11 (the debug mode), plan 47 (the debug grant), plan 65 (the measurement of the first connect),

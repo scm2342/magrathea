@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.58) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.59) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -2126,6 +2126,26 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!Breaking',
     'The field service and "v" of the identity: update the backends first, then the server nodes',
     '!Next',
+    'Release 0.59: the local diagnostic capture (plan 75)',
+], size=13)
+
+s = new_slide('Release 0.59: the local diagnostic capture', 'plan 75, ADR-0103, questions 640 to 646')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.59'], [
+    ['Capture', 'the user of a device records much data into one file on the device, up to 24 hours; nothing to the server nodes'],
+    ['Content', 'the log of the agent and of Nebula at debug, network events, DNS queries, new tunnels, snapshots, metrics'],
+    ['Rights', 'start and export need the right of the settings; an admin can not start it; debug.capture deny (lockable)'],
+    ['Frontends', 'CLI, web GUI of the device, TUI, the notice in status and the tray; Android with logcat at debug'],
+    ['Limits', '64 MiB, rotation, crash repair, a restart goes on; never keys or the traffic'],
+    ['Plan 74', 'the readers refuse "v":2; the agent reads only identity_name'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={i: TEAL_LIGHT for i in range(6)})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-29b',
+    'No critical, no high; 4 medium, 9 low (S-652 to S-664); all fixed in 0.59',
+    '!Medium',
+    'Nebula debug lines only in the capture; the shared copy on Android; the revocation of an instance; the repair memory',
+    '!Upgrade',
+    'All server nodes first; the gate check/fixes-0.59; proxies with 0.58 before the backends of 0.59',
+    '!Next',
     'Phase 9, hardening (plan 05); post-quantum (plans 62, 63) is parked',
 ], size=13)
 
@@ -2155,7 +2175,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26; 0.56 ✓ the encrypted keys of the server process, SR-2026-12-26b; 0.57 ✓ the limits and the signed identity, SR-2026-12-28; 0.58 ✓ dark services, SR-2026-12-29). Next: Phase 9.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26; 0.56 ✓ the encrypted keys of the server process, SR-2026-12-26b; 0.57 ✓ the limits and the signed identity, SR-2026-12-28; 0.58 ✓ dark services, SR-2026-12-29; 0.59 ✓ the local diagnostic capture, SR-2026-12-29b). Next: Phase 9.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2264,6 +2284,7 @@ rows = [
     ["0100", "The keys of the server process encrypted", "Accepted"],
     ["0101", "The signed identity for a device service", "Accepted"],
     ["0102", "Dark services as a C library", "Accepted"],
+    ["0103", "A local diagnostic capture", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2287,8 +2308,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "639 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0102.",
-    "Open for the owner: 637 (the certificate model of an instance), 639 (A12 in the standard).",
+    "646 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0103.",
+    "The last one, 646: the findings of SR-2026-12-29b, all in 0.59.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
@@ -2297,7 +2318,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.55"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.59"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -2315,12 +2336,12 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.50: WireGuard bridge; 0.51: k8s names, HTTPS, attachments, services of a device",
     "0.52: the identity of the caller for a service, diagnosis data, the Android local networks",
     "0.53: new tunnels, the reporting and debug grants; 0.54: the caller in Kubernetes, the C library",
-    "0.55: the network access limit: short confirmation limits for user devices",
+    "0.55: access limit; 0.56: server keys; 0.57: signed identity; 0.58: dark services; 0.59: capture",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=9)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "0.45 was the soft release; 0.49: Windows; 0.52: the identity of the caller; 0.53: required diagnosis data; 0.54: the caller in Kubernetes; 0.55: the network access limit.",
+    "0.45 was the soft release; 0.49: Windows; 0.52: the identity of the caller; 0.53: required diagnosis data; 0.54: the caller in Kubernetes; 0.55: the network access limit; 0.58: dark services; 0.59: the local diagnostic capture.",
     "Next: Phase 9, hardening (plan 05).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
