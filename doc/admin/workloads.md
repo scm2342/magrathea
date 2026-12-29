@@ -25,6 +25,33 @@ An owner or admin makes the class and the tokens with which new instances enroll
   enrollment of a device refuses it, and the enrollment of an instance refuses a join token. The state keeps only
   the hash of the value. Its join text starts with `MGJ1:` as the join text of a device.
 
+## The enrollment
+
+An instance enrolls through the API of a server node, and the state machine on all voters checks the enrollment
+again. The diagram shows where each check is:
+
+```mermaid
+sequenceDiagram
+    participant A as Application with the library
+    participant N as Server node
+    participant R as Voters (Raft, quorum)
+    participant S as Signer of the node
+    A->>A: verify the manifest chain from the fingerprint, and the join text
+    A->>N: the enrollment: the new keys, and a class token with its proof or a ServiceAccount token
+    N->>N: check the token, its proof and the rate limits (ServiceAccount: a token of the ServiceAccount of the class)
+    N->>R: ENROLL_WORKLOAD (ServiceAccount: with the statement of the signer of the node)
+    R->>R: check again: the class is active, the token is open, its uses, the maximum of instances
+    R-->>N: the device of the instance
+    N->>S: the certificate (the signer needs the signatures of the voters on the entitlement)
+    S-->>N: the certificate
+    N-->>A: the certificate, the manifests and the configuration
+    A->>A: check the certificate (the key, the CA, the time), then start Nebula
+```
+
+The enrollment needs the quorum: no server node queues it. An unknown class token does not go into the Raft log.
+The state machine checks the class, the token and the maximum again, and the signer of a node signs the certificate
+only with the signatures of the voters on the entitlement of the instance.
+
 ## The shared name
 
 `<class>.<zone>` has the addresses of at most 16 instances of each family (IPv4 and IPv6): the instances with the
@@ -100,8 +127,11 @@ enrolls also while one node is stopped. An instance tries the endpoints of its j
 of the verified network. The default validity is `365d` (`-valid`, at most 3 years). After its end, a new
 instance does not enroll: the library gives the error "the join text ended at <time>". Put a new join text into the
 configuration before the end. An instance with a valid certificate in its key directory does not need the join text
-to start. The server nodes record each join text in the audit log. A class without a ServiceAccount has no join text: its
-instances join with a token of the class. The agent of a device refuses the join text of a class.
+to start. The server nodes record each join text in the audit log. A class without a ServiceAccount has no join text:
+its instances join with a token of the class. The agent of a device refuses the join text of a class.
+
+The ServiceAccount mode is not tested in a Kubernetes cluster: only the unit tests of the server nodes check it. The
+test of the library in a VM uses a token of the class.
 
 ## Tokens
 

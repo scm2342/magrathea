@@ -249,7 +249,8 @@ the login and the groups.
 
 ## Python
 
-The same with `ctypes`, for an application without a binding:
+The same with `ctypes`, for an application without a binding. The tests only compile this example: the test in a VM
+runs another Python program with the same calls.
 
 <!-- example: example.py -->
 ```python

@@ -29,7 +29,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   connection with a header for another network or service. The C library in the mode UNIX needs
   `magrathea_serviceid_policy_set_sender_uid`: without it the policy is not complete; `accept` and `read` check the
   sender. `magrathea services identity` shows the values also for a port with a unix socket.
-- New (in progress for this release): workload classes for applications with Nebula inside (the library
+- **The order of the update for the three changes above:** first the backends (the readers of this release accept the
+  signed header of both releases), then the server nodes, then the proxies of the Kubernetes Services and the agents
+  of the hosts of the services. A backend that compares the field `service` of a unix socket accepts both values
+  during the update (`<service>` and `<service>.<device>`), or changes its value together with the agent of its host.
+- New: workload classes for applications with Nebula inside (the library
   `libmagrathea-embed`): `magrathea admin workload class` and `magrathea admin workload token`, the page Workloads of
   the web GUI, the MCP tools `list_workload_classes` and `propose_workload_*`, and the type `workloadClasses` of the
   network document. The metrics `magrathea_workload_*` and the alerts `MagratheaWorkloadClassFull` and

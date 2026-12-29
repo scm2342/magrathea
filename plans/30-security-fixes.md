@@ -4452,8 +4452,9 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   of 0.58 give different agreement hashes during the update. Fix: the field only after `check/fixes-0.58`. Tests:
   `internal/server` with the gate closed. Done: `identity_name` only with the gate (the frontends and
   `devservice.IdentityName` take the signed name or the label without it); `TestServiceSignedIdentity`.
-- [ ] S-650 (low, P-DOC; E-04.3, E-04.5, E-04.6): the pages do not mark the parts without a test (the ServiceAccount
+- [x] S-650 (low, P-DOC; E-04.3, E-04.5, E-04.6): the pages do not mark the parts without a test (the ServiceAccount
   mode in a VM, the Python example); `doc/admin/workloads.md` has no diagram of the enrollment; `CHANGELOG.md` has no
-  order of the breaking changes of plan 74. Fix: the marks, a sequence diagram, the order.
+  order of the breaking changes of plan 74. Fix: the marks, a sequence diagram, the order. Done: the marks in both
+  pages, the section "The enrollment" with the sequence diagram, the order in `CHANGELOG.md`.
 - [ ] S-651 (low, P-A; E-06): the connection limit of the library and the rate limit of the enrollment into the name
   of an instance have no test. Fix: the tests (with S-628 and S-629).
