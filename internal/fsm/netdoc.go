@@ -79,6 +79,12 @@ func ExportDocument(ctx context.Context, q querier, types []string) (*netdoc.Doc
 			if all && len(d.K8sClusters) == 0 {
 				d.K8sClusters = nil
 			}
+		case netdoc.TypeWorkloads:
+			d.Workloads, err = e.workloads(ctx)
+			// As the clusters: the export of all types has the classes only when there is one.
+			if all && len(d.Workloads) == 0 {
+				d.Workloads = nil
+			}
 		case netdoc.TypeWireGuard:
 			d.WireGuard, err = e.wireGuard(ctx)
 			// As the clusters: the export of all types has the type only when the network uses it.
@@ -195,6 +201,41 @@ func (e *exporter) k8sClusters(ctx context.Context) (map[string]netdoc.K8sCluste
 			x.Namespaces[ns.GetNamespace()] = v
 		}
 		out[k.GetName()] = x
+	}
+	return out, nil
+}
+
+// workloads are the workload classes (plan 73 §12): the profile and the cluster by name; the tokens are not in the
+// document (as the join tokens).
+func (e *exporter) workloads(ctx context.Context) (map[string]netdoc.WorkloadClass, error) {
+	classes, err := column(ctx, e.q, `SELECT id FROM workload_classes WHERE network_id = ? ORDER BY id`, e.net)
+	if err != nil {
+		return nil, err
+	}
+	clusters, err := e.pairs(ctx, `SELECT id, name FROM k8s_clusters WHERE network_id = ?`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]netdoc.WorkloadClass{}
+	for _, id := range classes {
+		w, err := WorkloadClassOf(ctx, e.q, id)
+		if err != nil {
+			return nil, err
+		}
+		x := netdoc.WorkloadClass{MaxInstances: w.GetMaxInstances(), TokenLifetime: netdoc.Duration(w.GetTokenLifetimeMs()),
+			Identity: w.GetIdentity()}
+		if x.Profile, err = name(e.profileN, w.GetProfileId(), "profile"); err != nil {
+			return nil, err
+		}
+		if c := w.GetK8SClusterId(); c != "" {
+			k := &netdoc.WorkloadK8s{Namespace: w.GetK8SNamespace(), ServiceAccount: w.GetK8SServiceAccount(),
+				ServiceAccountUID: w.GetK8SServiceAccountUid()}
+			if k.Cluster, err = name(clusters, c, "Kubernetes cluster"); err != nil {
+				return nil, err
+			}
+			x.Kubernetes = k
+		}
+		out[w.GetName()] = x
 	}
 	return out, nil
 }
@@ -849,6 +890,7 @@ func NewDocResolver(ctx context.Context, q querier, now func() time.Time) (*DocR
 		netdoc.KindRoute:   `SELECT name, id FROM routes WHERE network_id = ?`,
 		netdoc.KindDNS:     `SELECT name || ' ' || type || ' ' || value, id FROM dns_records WHERE network_id = ?`,
 		netdoc.KindK8s:     `SELECT name, id FROM k8s_clusters WHERE network_id = ?`,
+		netdoc.KindClass:   `SELECT name, id FROM workload_classes WHERE network_id = ?`,
 		netdoc.KindBridge:  `SELECT name, id FROM wireguard_bridges WHERE network_id = ? AND deleted_ms IS NULL`,
 		netdoc.KindService: `SELECT name, id FROM services WHERE network_id = ? AND source = 'admin'
 			AND state <> 'removed'`,
@@ -882,7 +924,7 @@ func (r *DocResolver) NewID(kind string) (string, error) {
 	prefix, ok := map[string]string{netdoc.KindGroup: ids.Group, netdoc.KindProfile: ids.Profile,
 		netdoc.KindIdp: ids.Idp, netdoc.KindExit: ids.ExitNode, netdoc.KindRoute: ids.Route,
 		netdoc.KindDNS: ids.DNSRecord, netdoc.KindK8s: ids.K8sCluster, netdoc.KindBridge: ids.WireGuardBridge,
-		netdoc.KindService: ids.DeviceService}[kind]
+		netdoc.KindService: ids.DeviceService, netdoc.KindClass: ids.WorkloadClass}[kind]
 	if !ok {
 		return "", fmt.Errorf("the document does not make a %s", kind)
 	}

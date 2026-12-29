@@ -63,6 +63,8 @@ func docType(op *raftv1.Operation) string {
 	case *raftv1.Operation_SetDeviceServices, *raftv1.Operation_PutService, *raftv1.Operation_RemoveService,
 		*raftv1.Operation_PutServiceOffer:
 		return netdoc.TypeServices
+	case *raftv1.Operation_PutWorkloadClass, *raftv1.Operation_RemoveWorkloadClass:
+		return netdoc.TypeWorkloads
 	}
 	return ""
 }
@@ -70,6 +72,9 @@ func docType(op *raftv1.Operation) string {
 // featureDocServices: the object type services of the network document (plan 61 §10): a node of an older release
 // refuses a document with the type.
 const featureDocServices = "config/document-services"
+
+// featureDocWorkload: the object type workloadClasses of the network document (plan 73 §12).
+const featureDocWorkload = "config/document-workload"
 
 // attachDocument checks the document of a change set (plan 43 §8.2, §8.3) and puts it into in. A change set has a
 // document when it has a document hash: then the command is version 3, the gate check/config-document is open, the
@@ -100,8 +105,10 @@ func attachDocument(ctx context.Context, a *apply, in *csInput, p *raftv1.Propos
 // document, a newer node would apply it): the type k8sClusters needs release 0.47 on all server nodes.
 func docTypeGate(ctx context.Context, a *apply, t string) error {
 	feature, release := map[string]string{netdoc.TypeK8sClusters: featureDocK8s,
-		netdoc.TypeWireGuard: featureDocWireGuard, netdoc.TypeServices: featureDocServices}[t],
-		map[string]string{netdoc.TypeK8sClusters: "0.47", netdoc.TypeWireGuard: "0.50", netdoc.TypeServices: "0.51"}[t]
+		netdoc.TypeWireGuard: featureDocWireGuard, netdoc.TypeServices: featureDocServices,
+		netdoc.TypeWorkloads: featureDocWorkload}[t],
+		map[string]string{netdoc.TypeK8sClusters: "0.47", netdoc.TypeWireGuard: "0.50", netdoc.TypeServices: "0.51",
+			netdoc.TypeWorkloads: "0.58"}[t]
 	if feature == "" {
 		return nil
 	}
@@ -139,7 +146,7 @@ func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
 	if err != nil {
 		return reject("the document: %v", err)
 	}
-	for _, t := range []string{netdoc.TypeK8sClusters, netdoc.TypeWireGuard, netdoc.TypeServices} {
+	for _, t := range []string{netdoc.TypeK8sClusters, netdoc.TypeWireGuard, netdoc.TypeServices, netdoc.TypeWorkloads} {
 		if doc.Has(t) {
 			if err := docTypeGate(ctx, a, t); err != nil {
 				return err
@@ -308,6 +315,8 @@ func (c *changeSet) deletionRisk(ctx context.Context, ops []*raftv1.Operation) (
 			}
 		case *raftv1.Operation_RemoveService:
 			t = netdoc.TypeServices
+		case *raftv1.Operation_RemoveWorkloadClass:
+			t = netdoc.TypeWorkloads
 		case *raftv1.Operation_PutServiceOffer:
 			if v.PutServiceOffer.GetClear() {
 				t = netdoc.TypeServices
@@ -340,6 +349,7 @@ func (c *changeSet) deletionRisk(ctx context.Context, ops []*raftv1.Operation) (
 		netdoc.TypeK8sClusters: `SELECT count(*) FROM k8s_clusters WHERE network_id = ?`,
 		netdoc.TypeWireGuard:   `SELECT (SELECT count(*) FROM wireguard_bridges WHERE network_id = ?1 AND deleted_ms IS NULL) + (SELECT count(*) FROM wireguard_offers WHERE network_id = ?1)`,
 		netdoc.TypeServices:    `SELECT (SELECT count(*) FROM services WHERE network_id = ?1 AND source = 'admin' AND state <> 'removed') + (SELECT count(*) FROM service_offers WHERE network_id = ?1)`,
+		netdoc.TypeWorkloads:   `SELECT count(*) FROM workload_classes WHERE network_id = ?`,
 	}
 	for _, t := range netdoc.Types {
 		if !deleted[t] {

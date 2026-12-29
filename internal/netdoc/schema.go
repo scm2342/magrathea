@@ -28,12 +28,13 @@ const (
 	TypeK8sClusters   = "k8sClusters"
 	TypeWireGuard     = "wireguard"
 	TypeServices      = "services"
+	TypeWorkloads     = "workloadClasses" // release 0.58 (plan 73 §12)
 )
 
 // Types are the object types in the order of the canonical form.
 var Types = []string{TypePolicy, TypeGroups, TypeMemberships, TypeProfiles, TypeDNS, TypeRoutes, TypeExits,
 	TypeSettings, TypeNodes, TypeIdps, TypeIdentityRules, TypeOptions, TypeK8sClusters, TypeWireGuard,
-	TypeServices}
+	TypeServices, TypeWorkloads}
 
 // Document is a network document. A nil field is a type that the document does not control; Present lists the types
 // of the document (also an empty one: `groups: {}` deletes all groups, plan 43 §5).
@@ -55,6 +56,7 @@ type Document struct {
 	K8sClusters   map[string]K8sCluster
 	WireGuard     *WireGuard
 	Services      *Services
+	Workloads     map[string]WorkloadClass // the name of the class → the class
 }
 
 // Group is a group: its description, the IdP mapping of an IdP-managed group (plan 32 §7.5), and the limits of the
@@ -284,6 +286,30 @@ func (k K8sCluster) UsesNames() bool {
 	return false
 }
 
+// WorkloadClass is a workload class of dark services (PutWorkloadClass, plan 73 §12): the profile by name, and the
+// cluster of the Kubernetes binding by name. The defaults are left out.
+type WorkloadClass struct {
+	Profile       string       `yaml:"profile"` // it does not change
+	MaxInstances  uint32       `yaml:"maxInstances,omitempty"`
+	TokenLifetime Duration     `yaml:"tokenLifetime,omitempty"`
+	Identity      bool         `yaml:"identity,omitempty"`
+	Kubernetes    *WorkloadK8s `yaml:"kubernetes,omitempty"`
+}
+
+// WorkloadK8s is the binding of a class to a Kubernetes ServiceAccount (all fields are necessary).
+type WorkloadK8s struct {
+	Cluster           string `yaml:"cluster"`
+	Namespace         string `yaml:"namespace"`
+	ServiceAccount    string `yaml:"serviceAccount"`
+	ServiceAccountUID string `yaml:"serviceAccountUid"`
+}
+
+// The defaults of a class (as magrathea admin workload class put).
+const (
+	DefaultWorkloadInstances     = 10
+	DefaultWorkloadTokenLifetime = Duration(24 * 3600_000)
+)
+
 // The defaults of a cluster (as magrathea admin k8s cluster put): the canonical form leaves them out.
 const (
 	DefaultK8sOperator       = "magrathea-system/magrathea-operator"
@@ -411,6 +437,8 @@ func (d *Document) Has(t string) bool {
 		return d.WireGuard != nil
 	case TypeServices:
 		return d.Services != nil
+	case TypeWorkloads:
+		return d.Workloads != nil
 	}
 	return false
 }
@@ -449,6 +477,8 @@ func Section(d *Document, t string) *Document {
 		s.WireGuard = d.WireGuard
 	case TypeServices:
 		s.Services = d.Services
+	case TypeWorkloads:
+		s.Workloads = d.Workloads
 	}
 	return s
 }

@@ -24,6 +24,7 @@ const (
 	KindK8s     = "k8s cluster"
 	KindBridge  = "WireGuard bridge"
 	KindService = "service" // a service of an admin (plan 61)
+	KindClass   = "workload class"
 )
 
 // Resolver gives the IDs of the existing objects of the state, new IDs, and the devices that are members of a group
@@ -60,7 +61,7 @@ func Diff(cur, doc *Document, r Resolver, opts ...Option) (*Plan, error) {
 	}
 	var del []func() error
 	for _, step := range []func() (func() error, error){d.groups, d.profiles, d.idps, d.memberships, d.routes, d.exits,
-		d.dns, d.settings, d.nodes, d.k8sClusters, d.wireGuard, d.services, d.options,
+		d.dns, d.settings, d.nodes, d.k8sClusters, d.workloads, d.wireGuard, d.services, d.options,
 		d.texts} {
 		later, err := step()
 		if err != nil {
@@ -218,6 +219,10 @@ func op(o any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: v}}
 	case *raftv1.RemoveK8SCluster:
 		return &raftv1.Operation{Op: &raftv1.Operation_RemoveK8SCluster{RemoveK8SCluster: v}}
+	case *raftv1.PutWorkloadClass:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutWorkloadClass{PutWorkloadClass: v}}
+	case *raftv1.RemoveWorkloadClass:
+		return &raftv1.Operation{Op: &raftv1.Operation_RemoveWorkloadClass{RemoveWorkloadClass: v}}
 	case *raftv1.SetWireGuardRanges:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardRanges{SetWireGuardRanges: v}}
 	case *raftv1.SetWireGuardGate:
@@ -816,6 +821,62 @@ func (d *differ) k8sClusters() (func() error, error) {
 				return err
 			}
 			d.remove(op(&raftv1.RemoveK8SCluster{ClusterId: id}), "- k8s cluster "+n+" (it revokes the devices of its Services)")
+		}
+		return nil
+	}, nil
+}
+
+// workloads are the workload classes (after the profiles and the clusters that they name; plan 73 §12). The removal
+// of a class revokes its instances; it comes before the removal of a cluster that it names.
+func (d *differ) workloads() (func() error, error) {
+	if d.doc.Workloads == nil {
+		return nil, nil
+	}
+	for _, n := range names(d.doc.Workloads) {
+		x := d.doc.Workloads[n]
+		old, exists := d.cur.Workloads[n]
+		if exists && reflect.DeepEqual(x, old) {
+			continue
+		}
+		if exists && x.Profile != old.Profile {
+			return nil, fmt.Errorf("workloadClasses.%s: the profile of a class does not change (%s)", n, old.Profile)
+		}
+		id, _, err := d.idOrNew(KindClass, n)
+		if err != nil {
+			return nil, err
+		}
+		prof, err := d.id(KindProfile, x.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("workloadClasses.%s: %w", n, err)
+		}
+		o := &raftv1.PutWorkloadClass{Id: id, Name: n, ProfileId: prof, MaxInstances: x.MaxInstances,
+			TokenLifetimeMs: int64(x.TokenLifetime), Identity: x.Identity}
+		if o.MaxInstances == 0 {
+			o.MaxInstances = DefaultWorkloadInstances
+		}
+		if k := x.Kubernetes; k != nil {
+			if o.K8SClusterId, err = d.id(KindK8s, k.Cluster); err != nil {
+				return nil, fmt.Errorf("workloadClasses.%s.kubernetes: %w", n, err)
+			}
+			o.K8SNamespace, o.K8SServiceAccount, o.K8SServiceAccountUid = k.Namespace, k.ServiceAccount,
+				k.ServiceAccountUID
+		}
+		line := "~ workload class " + n
+		if !exists {
+			line = "+ workload class " + n
+		}
+		d.add(op(o), line)
+	}
+	return func() error {
+		for _, n := range names(d.cur.Workloads) {
+			if _, ok := d.doc.Workloads[n]; ok {
+				continue
+			}
+			id, err := d.id(KindClass, n)
+			if err != nil {
+				return err
+			}
+			d.remove(op(&raftv1.RemoveWorkloadClass{ClassId: id}), "- workload class "+n+" (it revokes its instances)")
 		}
 		return nil
 	}, nil

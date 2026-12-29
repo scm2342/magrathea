@@ -88,6 +88,10 @@ func Write(d *Document) ([]byte, error) {
 			if c.K8sClusters != nil {
 				err = add(t, c.K8sClusters)
 			}
+		case TypeWorkloads:
+			if c.Workloads != nil {
+				err = add(t, c.Workloads)
+			}
 		case TypeWireGuard:
 			if c.WireGuard != nil {
 				err = add(t, c.WireGuard)
@@ -242,6 +246,18 @@ func canonical(d *Document) *Document {
 			}
 			k.Namespaces = ns
 			c.K8sClusters[n] = k
+		}
+	}
+	if d.Workloads != nil {
+		c.Workloads = map[string]WorkloadClass{}
+		for n, w := range d.Workloads {
+			if w.MaxInstances == DefaultWorkloadInstances {
+				w.MaxInstances = 0
+			}
+			if w.TokenLifetime == DefaultWorkloadTokenLifetime {
+				w.TokenLifetime = 0
+			}
+			c.Workloads[n] = w
 		}
 	}
 	if d.WireGuard != nil {

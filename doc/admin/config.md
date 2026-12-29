@@ -46,6 +46,9 @@ magrathea config export -types policy,groups         # only some object types
   `hosts` are devices of a profile, by name. `max` is necessary. The offer of a group needs a `lifetime`; `own` is
   only for the offer of a group, `zoneNames` only for the offer of a profile. `approval` is `admin` (the default) or
   `none`.
+- The export of all object types has `workloadClasses` only when the network has a workload class
+  ([Workload classes](workloads.md#the-network-document)). It does not have the tokens and the state of a class. A
+  document with `workloadClasses` needs release 0.58 or later on all server nodes.
 - A group, a profile and the network option `idle` have the idle limit and the confirmation limit of their layer
   ([Devices](devices.md#the-idle-limit-and-the-confirmation-limit)):
 
@@ -94,6 +97,8 @@ magrathea config plan -detailed-exitcode home.yaml   # the exit code 0: no chang
   names the profiles and the server nodes.
 - A Kubernetes cluster that is not in `k8sClusters` is removed: its Services lose their devices. The profile of a
   cluster does not change.
+- A workload class that is not in `workloadClasses` is removed: its instances are revoked. The profile of a class
+  does not change.
 - A WireGuard bridge that is not in `wireguard.bridges` is removed: its peers end (a rollback does not bring them
   back). The host of a bridge does not change. The ranges (`ipv4` and `ipv6`, both or none) change only while the gate is off and no bridge has a pool
   (also a bridge that was deleted in the last 30 days): a document that changes the ranges has `maxLifetime: 0s` and

@@ -94,6 +94,9 @@ func Parse(b []byte) (*Document, error) {
 		case TypeK8sClusters:
 			d.K8sClusters = map[string]K8sCluster{}
 			err = strict(v, &d.K8sClusters)
+		case TypeWorkloads:
+			d.Workloads = map[string]WorkloadClass{}
+			err = strict(v, &d.Workloads)
 		case TypeWireGuard:
 			d.WireGuard = &WireGuard{}
 			err = strict(v, d.WireGuard)
@@ -231,6 +234,18 @@ func (d *Document) check() error {
 				firstDuplicate(x.Wildcards), firstDuplicate(x.Identity)); dup != "" {
 				return fmt.Errorf("k8sClusters.%s.namespaces.%s: %s two times", name, ns, dup)
 			}
+		}
+	}
+	for name, w := range d.Workloads {
+		if w.Profile == "" {
+			return fmt.Errorf("workloadClasses.%s: a class needs the profile", name)
+		}
+		if k := w.Kubernetes; k != nil && (k.Cluster == "" || k.Namespace == "" || k.ServiceAccount == "" ||
+			k.ServiceAccountUID == "") {
+			return fmt.Errorf("workloadClasses.%s.kubernetes: cluster, namespace, serviceAccount and serviceAccountUid", name)
+		}
+		if w.TokenLifetime < 0 {
+			return fmt.Errorf("workloadClasses.%s.tokenLifetime: a positive duration", name)
 		}
 	}
 	if w := d.WireGuard; w != nil {

@@ -390,6 +390,7 @@ var managedTypes = map[string][]string{
 	"policy": {netdoc.TypePolicy}, "dns": {netdoc.TypeDNS}, "routes": {netdoc.TypeRoutes}, "exits": {netdoc.TypeExits},
 	"groups": {netdoc.TypeGroups, netdoc.TypeMemberships}, "profiles": {netdoc.TypeProfiles},
 	"settings": {netdoc.TypeSettings}, "kubernetes": {netdoc.TypeK8sClusters},
+	"workloads": {netdoc.TypeWorkloads},
 	"wireguard": {netdoc.TypeWireGuard}, "services": {netdoc.TypeServices},
 	"advanced": {netdoc.TypeNodes, netdoc.TypeIdps, netdoc.TypeIdentityRules, netdoc.TypeOptions},
 }

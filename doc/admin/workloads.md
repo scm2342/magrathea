@@ -89,3 +89,25 @@ the value.
 
 The web GUI has the same functions on the page **Workloads**, and MCP has the tools `list_workload_classes` and
 `propose_workload_class_put` to `propose_workload_token_revoke` (refer to [MCP](mcp.md)).
+
+## The network document
+
+The network document has the classes in `workloadClasses`, with the profile and the cluster by name (refer to
+[The network configuration as a file](config.md)). The defaults (`maxInstances: 10`, `tokenLifetime: 24h`, `identity:
+false`) are not in the document:
+
+```yaml
+workloadClasses:
+  app:
+    profile: app
+    maxInstances: 3
+  billing:
+    profile: billing
+    identity: true
+    kubernetes: {cluster: prod, namespace: billing, serviceAccount: api, serviceAccountUid: 6f1c2d34-1b2a-4c5d-9e8f-0a1b2c3d4e5f}
+```
+
+- The tokens and the state (`active` or `suspended`) are not in the document: make and revoke tokens, and suspend
+  and resume a class, with the commands above.
+- A class that is not in `workloadClasses` is removed (a deletion): its instances are revoked.
+- A document with `workloadClasses` needs release 0.58 or later on all server nodes.

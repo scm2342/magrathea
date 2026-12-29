@@ -243,4 +243,7 @@ owner; the other decisions are technical defaults of the agent. Each item change
   with its own prefix. The device enrollment never reads this table.
 - The instances, the enrollment and the entitlements of the instances are step d.
 - The network document: the classes in `workloadClasses` (the profile and the cluster by name), behind the feature
-  `config/document-workload`. The tokens are not in the document (as the join tokens).
+  `config/document-workload`. The tokens are not in the document (as the join tokens). The state of a class (`active` or
+  `suspended`) is not in the document either: `SetWorkloadClassState` is not an operation of the type, so a managed
+  scope `workloadClasses` does not block a suspension in an incident. Done: the export, the plan (after the clusters;
+  the removal before the removal of a cluster), the gate (release 0.58), the GUI note "managed by a file".

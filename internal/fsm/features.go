@@ -88,7 +88,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureAttachments, featureFixes052, FeatureServiceIdentity, featureAdminSession,
 	featureGrantRequired, featureReporting, FeatureCountWaiting, FeatureK8sIdentity, featureSessionLimit,
 	featureEndSession, featureFixes057, featureDeviceLimit, FeatureServiceIdentitySigned,
-	FeatureFixes058}
+	FeatureFixes058, featureDocWorkload}
 
 // FeatureCountWaiting (release 0.54, plan 67 B7, question 586) is the gate of the read call CountWaiting of the
 // server: a node answers it only when all nodes have it, so that each node gives the same answer.
