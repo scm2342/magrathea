@@ -1,9 +1,10 @@
 # IDEA-0075: A local diagnostic capture in the release build
 
-- Status: Promoted to plan 75
+- Status: Promoted to plan 75 / ADR-0103
 - Date: 2026-12-29
-- Related ADRs: ADR-0022 (the debug mode: no change; the capture is local and does not use the debug sessions),
-  ADR-0077 (the debug grant: no change; the data of the capture never goes into a scope of a session)
+- Related ADRs: ADR-0103 (promotes it), ADR-0022 (the debug mode: no change; the capture is local and does not use
+  the debug sessions), ADR-0077 (the debug grant: no change; the data of the capture never goes into a scope of a
+  session)
 
 ## Idea
 

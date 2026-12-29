@@ -3,7 +3,7 @@
 - Status: New
 - Date: 2026-12-29
 - Related ADRs: ADR-0022 (the debug mode: no change of the decision; it only shows an answer that the state already
-  keeps)
+  keeps), ADR-0103 (no change)
 
 ## Idea
 

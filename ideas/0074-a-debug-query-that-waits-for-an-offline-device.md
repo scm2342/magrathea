@@ -2,7 +2,8 @@
 
 - Status: New
 - Date: 2026-12-29
-- Related ADRs: ADR-0022 (the debug mode: no change of the decision; the query keeps its life of one hour)
+- Related ADRs: ADR-0022 (the debug mode: no change of the decision; the query keeps its life of one hour), ADR-0103
+  (the local capture keeps the lines of an outage for the local case)
 
 ## Idea
 
