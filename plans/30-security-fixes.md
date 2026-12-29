@@ -4358,10 +4358,13 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   page say what `close` and `shutdown` do. Tests: `pair()` with a silent peer and a closed fd.
   Done: after the end of the data of the application, `watchHangup` looks each 500 ms for `POLLHUP` on the end of
   the library and then closes both. The header and `doc/admin/workload-library.md`. Test: `TestPairFullClose`.
-- [ ] S-629 (medium, P-A, A3; B-04; plausible): connections that the application did not accept yet have no limit (the
+- [x] S-629 (medium, P-A, A3; B-04; plausible): connections that the application did not accept yet have no limit (the
   stack keeps each one in a goroutine). Fix: the accept loop starts at `listen`, keeps a small queue for the
   application, and counts it in `max_conns`; over the limit it closes. Tests: a listener with a small limit whose
   `Accept` is not called.
+  Done: in `internal/embed` (for the Go and the C users): the accept loop of a listener starts when it opens, takes a
+  place in `max_conns` for each connection, and keeps at most 64 for `Accept`; `Close` ends the waiting ones.
+  `doc/admin/workload-library.md`. Test: `TestAcceptLimit`.
 - [ ] S-630 (medium, P-RES, A6 or no attacker; B-02): the join text of a class has the endpoints and the pin of one
   node, and the library enrolls only through them. Fix: the library asks the nodes of the verified chain after the
   endpoints of the join text (their API endpoints and pins), and the join text of a class has the endpoints and pins

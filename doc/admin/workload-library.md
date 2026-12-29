@@ -86,8 +86,9 @@ of its class and a credential for its first enrollment:
   start, and such a token is a long-lived secret.
 - **The instance name** (`config_set_instance`, a DNS label): without it, the fixed name of the token, else a name
   that the server node gives (`i-` and 8 characters). In the ServiceAccount mode the name is the pod of the token.
-- **The limit of the open connections** (`config_set_max_conns`): default 1024. Over the limit, a new connection
-  ends at once.
+- **The limit of the open connections** (`config_set_max_conns`): default 1024. The connections that wait for
+  `magrathea_listener_accept` count too (at most 64 wait for each listener). Over the limit, or with 64 waiting, a
+  new connection ends at once.
 - **The log** (`config_set_log`): a callback that gets the level and one line for each event (level info and
   higher). Without it, the log goes to stderr.
 

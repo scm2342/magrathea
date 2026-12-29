@@ -90,8 +90,8 @@ int magrathea_embed_config_set_state_dir(magrathea_embed_config *c, const char *
  * $CREDENTIALS_DIRECTORY). Not set: the state file is not encrypted. */
 int magrathea_embed_config_set_wrapping_key(magrathea_embed_config *c, const uint8_t *key, size_t len);
 int magrathea_embed_config_set_wrapping_key_file(magrathea_embed_config *c, const char *path);
-/* The limit of the open connections of all listeners (1 to 65536; default 1024). Over the limit, a new connection
- * ends at once. */
+/* The limit of the open connections of all listeners (1 to 65536; default 1024), with the connections that wait for
+ * magrathea_listener_accept (at most 64 for each listener). Over the limit, a new connection ends at once. */
 int magrathea_embed_config_set_max_conns(magrathea_embed_config *c, int max_conns);
 /* The log callback (NULL: the log goes to stderr). */
 int magrathea_embed_config_set_log(magrathea_embed_config *c, magrathea_embed_log_fn fn, void *ctx);

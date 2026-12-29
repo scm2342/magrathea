@@ -13,15 +13,24 @@ import (
 	"github.com/scm2342/magrathea/pkg/serviceid"
 )
 
-// Listener accepts the connections of one TCP port of the overlay. Before Nebula runs, it waits (plan 73 DR-7).
+// acceptQueue is the number of connections that wait for Accept (S-629). They count in the limit of the open
+// connections; over the queue or the limit, a connection ends at once.
+const acceptQueue = 64
+
+// Listener accepts the connections of one TCP port of the overlay. Before Nebula runs, it waits (plan 73 DR-7). When
+// it opens, a goroutine accepts the connections of the stack at once and keeps them in a queue for Accept (S-629):
+// the stack keeps no connection that the limit does not count.
 type Listener struct {
 	in    *Instance
 	port  uint16
 	ready chan struct{} // closed when l or err is set
+	queue chan *conn
+	done  chan struct{} // closed when the accept loop ends (after loopErr is set)
 
-	mu  sync.Mutex
-	l   net.Listener
-	err error
+	mu      sync.Mutex
+	l       net.Listener
+	err     error
+	loopErr error
 }
 
 // ErrStopped is the error of Listen and Accept after Stop.
@@ -33,7 +42,8 @@ func (in *Instance) Listen(port uint16) (*Listener, error) {
 	if port == 0 {
 		return nil, errors.New("embed: listen: port 0")
 	}
-	l := &Listener{in: in, port: port, ready: make(chan struct{})}
+	l := &Listener{in: in, port: port, ready: make(chan struct{}), queue: make(chan *conn, acceptQueue),
+		done: make(chan struct{})}
 	in.mu.Lock()
 	n, stopped := in.nebula, in.stopped
 	if n == nil && !stopped {
@@ -54,7 +64,11 @@ func (in *Instance) Listen(port uint16) (*Listener, error) {
 
 // open opens the listener in Nebula.
 func (l *Listener) open(n *overlayproxy.Nebula) {
-	nl, err := n.Listen(l.port)
+	l.started(n.Listen(l.port))
+}
+
+// started takes the listener of the stack (or its error) and starts the accept loop.
+func (l *Listener) started(nl net.Listener, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.err != nil { // closed before
@@ -65,29 +79,14 @@ func (l *Listener) open(n *overlayproxy.Nebula) {
 	}
 	l.l, l.err = nl, err
 	close(l.ready)
+	if err == nil {
+		go l.loop(nl)
+	}
 }
 
-// fail ends a listener that did not open (Stop, Close).
-func (l *Listener) fail(err error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.l != nil || l.err != nil {
-		return
-	}
-	l.err = err
-	close(l.ready)
-}
-
-// Accept waits for the next connection and returns it with the identity of its caller (plan 73 §6). Over the limit of
-// open connections, a connection ends at once and Accept waits for the next one.
-func (l *Listener) Accept() (net.Conn, *serviceid.Identity, error) {
-	<-l.ready
-	l.mu.Lock()
-	nl, err := l.l, l.err
-	l.mu.Unlock()
-	if err != nil {
-		return nil, nil, err
-	}
+// loop accepts the connections of the stack until the listener ends (S-629): each one takes a place in the limit
+// of the open connections and waits in the queue for Accept; over the limit or the queue it ends at once.
+func (l *Listener) loop(nl net.Listener) {
 	in := l.in
 	most := in.cfg.MaxConns
 	if most <= 0 {
@@ -96,7 +95,11 @@ func (l *Listener) Accept() (net.Conn, *serviceid.Identity, error) {
 	for {
 		c, err := nl.Accept()
 		if err != nil {
-			return nil, nil, err
+			l.mu.Lock()
+			l.loopErr = err
+			l.mu.Unlock()
+			close(l.done)
+			return
 		}
 		in.mu.Lock()
 		full := in.nconns >= most
@@ -110,25 +113,75 @@ func (l *Listener) Accept() (net.Conn, *serviceid.Identity, error) {
 			continue
 		}
 		remote := addrOf(c.RemoteAddr())
-		id := in.caller(remote)
-		cc := &conn{Conn: c, in: in, remote: remote, id: id}
+		cc := &conn{Conn: c, in: in, remote: remote, id: in.caller(remote)}
 		in.mu.Lock()
 		in.conns[cc] = true
 		in.mu.Unlock()
-		return cc, id, nil
+		select {
+		case l.queue <- cc:
+		default:
+			in.log.Warn("connection refused: the application does not accept the connections", "waiting",
+				acceptQueue)
+			_ = cc.Close()
+		}
 	}
 }
 
-// Close closes the listener (the open connections stay).
+// fail ends a listener that did not open (Stop, Close).
+func (l *Listener) fail(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.l != nil || l.err != nil {
+		return
+	}
+	l.err = err
+	close(l.ready)
+}
+
+// Accept waits for the next connection and returns it with the identity of its caller (plan 73 §6). The connections
+// wait in a queue that counts in the limit of the open connections (S-629).
+func (l *Listener) Accept() (net.Conn, *serviceid.Identity, error) {
+	<-l.ready
+	l.mu.Lock()
+	err := l.err
+	l.mu.Unlock()
+	if err != nil {
+		return nil, nil, err
+	}
+	select {
+	case cc := <-l.queue:
+		return cc, cc.id, nil
+	case <-l.done:
+	}
+	select { // a connection that came before the end
+	case cc := <-l.queue:
+		return cc, cc.id, nil
+	default:
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return nil, nil, l.loopErr
+}
+
+// Close closes the listener (the open connections stay; the connections that wait for Accept end).
 func (l *Listener) Close() error {
 	l.fail(net.ErrClosed)
 	l.mu.Lock()
 	nl := l.l
 	l.mu.Unlock()
-	if nl != nil {
-		return nl.Close()
+	if nl == nil {
+		return nil
 	}
-	return nil
+	err := nl.Close()
+	<-l.done
+	for {
+		select {
+		case cc := <-l.queue:
+			_ = cc.Close()
+		default:
+			return err
+		}
+	}
 }
 
 // Port returns the port of the listener.
