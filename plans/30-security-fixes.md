@@ -4323,9 +4323,13 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   `serviceHost` and the host of a bridge refuse an instance; `checkWorkload` refuses a device group of an instance.
   No gate: an instance exists only through the operations of 0.58. `doc/admin/workloads.md`. Test:
   `TestWorkloadInstanceGuards`.
-- [ ] S-624 (medium, P-AUTHZ, A3; A-03): the check of a suspended class is only in `Renew`; `GetEnrollmentStatus` and
+- [x] S-624 (medium, P-AUTHZ, A3; A-03): the check of a suspended class is only in `Renew`; `GetEnrollmentStatus` and
   `RotateKeys` issue. Fix: the check in `Server.issue` for each operational certificate, and the entitlement of an
   instance of a suspended class is not operational. Tests: the test of the reviewer, with `RotateKeys`.
+  Done: `statemodel.WorkloadSuspended` in `Server.issue` (no operational certificate on each path) and in the
+  entitlement of a device (not operational); `Renew` keeps its refusal. No gate: an instance exists only in 0.58.
+  `doc/admin/workloads.md`. Test: `TestWorkloadSuspendedNoIssue` (`GetEnrollmentStatus` and the entitlement; the
+  path of `RotateKeys` is the same `issue`, not in the test: an instance has no key rotation).
 - [ ] S-625 (medium, P-OPS, A3, A11; A-04): a revoked instance of a ServiceAccount class enrolls again as a new device
   (the pod keeps its token), and a token with a fixed name and uses left enrolls again into a revoked name. Fix: the
   revocation by an admin records the pod (its UID) of the instance, and the enrollment refuses that pod; it revokes the

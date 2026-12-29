@@ -127,6 +127,15 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 			operational = false
 		}
 	}
+	// S-624: an instance of a suspended workload class gets no operational certificate on each path (Renew,
+	// GetEnrollmentStatus, RotateKeys).
+	if operational {
+		if suspended, err := statemodel.WorkloadSuspended(ctx, s.cfg.State, d.id); err != nil {
+			return nil, err
+		} else if suspended {
+			operational = false
+		}
+	}
 	now := s.cfg.Now()
 	networks := []netip.Prefix{netip.PrefixFrom(d.ip4, n.cidr4.Bits()), netip.PrefixFrom(d.ip6, n.cidr6.Bits())}
 	out := &apiv1.CertBundle{}

@@ -106,7 +106,12 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 	e := &raftv1.Entitlement{Version: 1, NetworkId: netID, SubjectId: deviceID, NebulaPubkey: pub}
 	switch state {
 	case "active":
-		e.Operational = true
+		// S-624: an instance of a suspended workload class gets no operational certificate.
+		suspended, err := WorkloadSuspended(ctx, q, deviceID)
+		if err != nil {
+			return nil, err
+		}
+		e.Operational = !suspended
 	case "pending", "quarantined", "lapsed":
 	default:
 		return nil, nil
@@ -497,4 +502,12 @@ func EntitlementValidity(ctx context.Context, q Querier, subjectID string) (time
 		}
 	}
 	return min(d, EntitlementLimit), nil
+}
+
+// WorkloadSuspended reports whether the device is an instance of a suspended workload class (plan 73 §12, S-624).
+func WorkloadSuspended(ctx context.Context, q Querier, deviceID string) (bool, error) {
+	var suspended bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM workload_instances i JOIN workload_classes w
+		ON w.id = i.class_id WHERE i.device_id = ? AND w.state = 'suspended')`, deviceID).Scan(&suspended)
+	return suspended, err
 }

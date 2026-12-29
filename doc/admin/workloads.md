@@ -116,7 +116,8 @@ the value.
 
 ## Suspend, resume and remove
 
-- `magrathea admin workload class suspend app` (low): no new instance enrolls, and no instance renews.
+- `magrathea admin workload class suspend app` (low): no new instance enrolls, and no instance gets a new
+  certificate (no renewal, and no other path). The current certificates of the instances stay valid until their end.
 - `magrathea admin workload class resume app` (high).
 - `magrathea admin workload class remove app` (critical): it revokes all instances and removes the tokens of the
   class. The profile and the groups stay. The review shows the number of the instances and their names (at most 20).

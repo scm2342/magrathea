@@ -7,9 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // TestWorkloadInstanceGuards (S-623): the class gives the name and the groups of an instance. A change set does not
@@ -48,3 +52,38 @@ func TestWorkloadInstanceGuards(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkloadSuspendedNoIssue (S-624): an instance of a suspended class gets no operational certificate on each path
+// that issues (not only Renew), and its entitlement is not operational, so that the signer does not sign one.
+func TestWorkloadSuspendedNoIssue(t *testing.T) {
+	e, laptop, class := workloadEnv(t)
+	ctx := context.Background()
+	e.classToken(laptop, class, "mgw_one", "", 1)
+	req, _, webKey := e.workloadRequest("mgw_one", "app", "web")
+	resp, err := e.enrollClient().EnrollWorkload(ctx, connect.NewRequest(req))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := resp.Msg.GetEnrollment().GetDeviceId()
+	if res := e.changeSet(laptop, op(&raftv1.SetWorkloadClassState{ClassId: class, State: "suspended"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	hc := apiclient.New([][]byte{e.net.TLSPin}, webKey, e.net.NodeID)
+	if _, err := apiv1connect.NewAgentServiceClient(hc, e.url).Renew(ctx,
+		connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err == nil {
+		t.Error("Renew of an instance of a suspended class")
+	}
+	st, err := apiv1connect.NewEnrollServiceClient(hc, e.url).GetEnrollmentStatus(ctx,
+		connect.NewRequest(&apiv1.GetEnrollmentStatusRequest{}))
+	if err == nil && len(st.Msg.GetCerts().GetOperationalCert()) > 0 {
+		t.Error("GetEnrollmentStatus issued an operational certificate to an instance of a suspended class")
+	}
+	ent, err := statemodel.Entitlement(ctx, e.state, dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ent.GetOperational() {
+		t.Error("the entitlement of an instance of a suspended class is operational")
+	}
+}
+

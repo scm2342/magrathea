@@ -14,6 +14,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -119,12 +120,9 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 		return nil, err
 	}
 	// Plan 73 §12: an instance of a suspended class gets no certificate.
-	var suspended bool
-	if err := view.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM workload_instances i JOIN workload_classes w
-		ON w.id = i.class_id WHERE i.device_id = ? AND w.state = 'suspended')`, d.id).Scan(&suspended); err != nil {
+	if suspended, err := statemodel.WorkloadSuspended(ctx, view, d.id); err != nil {
 		return nil, err
-	}
-	if suspended {
+	} else if suspended {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the workload class is suspended"))
 	}
 	if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
