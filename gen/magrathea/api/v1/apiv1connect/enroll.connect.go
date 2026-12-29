@@ -61,6 +61,9 @@ const (
 	// EnrollServiceLeaveNetworkProcedure is the fully-qualified name of the EnrollService's
 	// LeaveNetwork RPC.
 	EnrollServiceLeaveNetworkProcedure = "/magrathea.api.v1.EnrollService/LeaveNetwork"
+	// EnrollServiceEnrollWorkloadProcedure is the fully-qualified name of the EnrollService's
+	// EnrollWorkload RPC.
+	EnrollServiceEnrollWorkloadProcedure = "/magrathea.api.v1.EnrollService/EnrollWorkload"
 )
 
 // EnrollServiceClient is a client for the magrathea.api.v1.EnrollService service.
@@ -89,6 +92,9 @@ type EnrollServiceClient interface {
 	// "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01 and P-12): a device leaves its network with a body
 	// that it signed. Any sender, also later (the text of `magrathea forget` without a node).
 	LeaveNetwork(context.Context, *connect.Request[v1.LeaveNetworkRequest]) (*connect.Response[v1.LeaveNetworkResponse], error)
+	// Release 0.58 (plan 73 §3): an instance of a workload class enrolls with a class token (the library
+	// libmagrathea-embed). Only with quorum. The answer has the certificates and the configuration of the instance.
+	EnrollWorkload(context.Context, *connect.Request[v1.EnrollWorkloadRequest]) (*connect.Response[v1.EnrollWorkloadResponse], error)
 }
 
 // NewEnrollServiceClient constructs a client for the magrathea.api.v1.EnrollService service. By
@@ -156,6 +162,12 @@ func NewEnrollServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(enrollServiceMethods.ByName("LeaveNetwork")),
 			connect.WithClientOptions(opts...),
 		),
+		enrollWorkload: connect.NewClient[v1.EnrollWorkloadRequest, v1.EnrollWorkloadResponse](
+			httpClient,
+			baseURL+EnrollServiceEnrollWorkloadProcedure,
+			connect.WithSchema(enrollServiceMethods.ByName("EnrollWorkload")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -170,6 +182,7 @@ type enrollServiceClient struct {
 	getAccessRequest    *connect.Client[v1.GetAccessRequestRequest, v1.GetAccessRequestResponse]
 	listJoinDocuments   *connect.Client[v1.ListJoinDocumentsRequest, v1.ListJoinDocumentsResponse]
 	leaveNetwork        *connect.Client[v1.LeaveNetworkRequest, v1.LeaveNetworkResponse]
+	enrollWorkload      *connect.Client[v1.EnrollWorkloadRequest, v1.EnrollWorkloadResponse]
 }
 
 // Enroll calls magrathea.api.v1.EnrollService.Enroll.
@@ -217,6 +230,11 @@ func (c *enrollServiceClient) LeaveNetwork(ctx context.Context, req *connect.Req
 	return c.leaveNetwork.CallUnary(ctx, req)
 }
 
+// EnrollWorkload calls magrathea.api.v1.EnrollService.EnrollWorkload.
+func (c *enrollServiceClient) EnrollWorkload(ctx context.Context, req *connect.Request[v1.EnrollWorkloadRequest]) (*connect.Response[v1.EnrollWorkloadResponse], error) {
+	return c.enrollWorkload.CallUnary(ctx, req)
+}
+
 // EnrollServiceHandler is an implementation of the magrathea.api.v1.EnrollService service.
 type EnrollServiceHandler interface {
 	// Enroll a new device with a token. The request has a proof of possession of the signing key.
@@ -243,6 +261,9 @@ type EnrollServiceHandler interface {
 	// "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01 and P-12): a device leaves its network with a body
 	// that it signed. Any sender, also later (the text of `magrathea forget` without a node).
 	LeaveNetwork(context.Context, *connect.Request[v1.LeaveNetworkRequest]) (*connect.Response[v1.LeaveNetworkResponse], error)
+	// Release 0.58 (plan 73 §3): an instance of a workload class enrolls with a class token (the library
+	// libmagrathea-embed). Only with quorum. The answer has the certificates and the configuration of the instance.
+	EnrollWorkload(context.Context, *connect.Request[v1.EnrollWorkloadRequest]) (*connect.Response[v1.EnrollWorkloadResponse], error)
 }
 
 // NewEnrollServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -306,6 +327,12 @@ func NewEnrollServiceHandler(svc EnrollServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(enrollServiceMethods.ByName("LeaveNetwork")),
 		connect.WithHandlerOptions(opts...),
 	)
+	enrollServiceEnrollWorkloadHandler := connect.NewUnaryHandler(
+		EnrollServiceEnrollWorkloadProcedure,
+		svc.EnrollWorkload,
+		connect.WithSchema(enrollServiceMethods.ByName("EnrollWorkload")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.EnrollService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case EnrollServiceEnrollProcedure:
@@ -326,6 +353,8 @@ func NewEnrollServiceHandler(svc EnrollServiceHandler, opts ...connect.HandlerOp
 			enrollServiceListJoinDocumentsHandler.ServeHTTP(w, r)
 		case EnrollServiceLeaveNetworkProcedure:
 			enrollServiceLeaveNetworkHandler.ServeHTTP(w, r)
+		case EnrollServiceEnrollWorkloadProcedure:
+			enrollServiceEnrollWorkloadHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -369,4 +398,8 @@ func (UnimplementedEnrollServiceHandler) ListJoinDocuments(context.Context, *con
 
 func (UnimplementedEnrollServiceHandler) LeaveNetwork(context.Context, *connect.Request[v1.LeaveNetworkRequest]) (*connect.Response[v1.LeaveNetworkResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.LeaveNetwork is not implemented"))
+}
+
+func (UnimplementedEnrollServiceHandler) EnrollWorkload(context.Context, *connect.Request[v1.EnrollWorkloadRequest]) (*connect.Response[v1.EnrollWorkloadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.EnrollWorkload is not implemented"))
 }

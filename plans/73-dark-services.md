@@ -277,3 +277,16 @@ shared name and the rate limits.
 - **The names**: the shared name `<class>.<zone>` has the addresses of the active instances (as the names of a
   service of plan 61: each viewer gets only the instances that its rules reach). The cap of 16 addresses and the
   rotation are d5 (DR-11). The instances do not count for the capability `dns-wildcard`: they do not resolve names.
+- **d2, the enrollment with a class token** (`EnrollService.EnrollWorkload`, the command `ENROLL_WORKLOAD` 69): the
+  body `WorkloadEnrollBody` (the network, the token hash, the class, the optional instance name, the keys, the
+  protection of the keys, the version and the capabilities of the library) is signed by the key of the instance
+  (purpose `workload-enroll`) and by the key from the token value (purpose `workload-token`). The node and the state
+  machine check both signatures (a device enrollment checks the key of the device only on the node). The instance
+  name is the fixed name of the token, else the name of the body, else a name of the node (`i-` and 8 characters of
+  the device ID). A class token enrolls only an instance with a key directory (`file` or `encrypted`, §4). A name
+  that exists is refused, except the slot of the token: the device gets new keys and a new key epoch (the old
+  certificates are blocked). The node never queues the command (DR-3); without quorum the answer is "unavailable".
+  The rate limits: the source and the token as a device enrollment, and 6 enrollments in an hour for each instance
+  name of a class (DR-10). The voters sign the entitlement of the device of an instance as for each device (the kind
+  is empty; the groups have `mg:service`), so the signer needs no new kind for a class token (DR-2). The renewal of
+  an instance of a suspended class is refused.

@@ -7,10 +7,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -135,4 +139,89 @@ func TestWorkloadInstanceExpiry(t *testing.T) {
 	if state(other) != "revoked" || n.count(`SELECT count(*) FROM workload_instances`) != 0 {
 		t.Errorf("after the removal of the class: %s", state(other))
 	}
+}
+
+// enrollWorkload is an ENROLL_WORKLOAD of the node with a new instance key; edit changes the body before it is
+// signed, and the command after it.
+func (n *workloadNet) enrollWorkload(token, instance string, edit func(*apiv1.WorkloadEnrollBody),
+	editCmd func(*raftv1.EnrollWorkload)) []byte {
+	t := n.t
+	t.Helper()
+	signer, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &apiv1.WorkloadEnrollBody{Version: 1, NetworkFingerprint: n.m.cfg.NetworkFingerprint,
+		TokenHash: tokenHash(token), Class: "app", NebulaPubkey: randKey(t), SigningPubkey: signer.Public().Key,
+		TimeMs: n.now, Keys: "file"}
+	if edit != nil {
+		edit(b)
+	}
+	signed, err := sign.SignMessage(sign.PurposeWorkloadEnroll, b, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := sign.Sign(sign.PurposeWorkloadToken, signed.GetBody(), joindesc.TokenProofKey(token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ip4, ip6, err := NextDeviceAddrs(ctx, n.db, n.f.payload.GetNetworkId(), n.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &raftv1.EnrollWorkload{DeviceId: newID(t, ids.Device, n.f.now), Ip4: ip4.String(), Ip6: ip6.String(),
+		TimeMs: n.now, Body: signed, TokenProof: proof.GetSignatures(), Instance: instance}
+	if editCmd != nil {
+		editCmd(p)
+	}
+	return n.nodeCommand(n.f.node, n.f.manifest.GetNodes()[0].GetId(), raftv1.CommandType_COMMAND_TYPE_ENROLL_WORKLOAD, p)
+}
+
+// TestEnrollWorkloadChecks (plan 73 §3, §4, §13): the state machine checks the enrollment of an instance itself: the
+// signatures of the instance key and of the token, the class, the keys (memory needs a ServiceAccount), the instance
+// name, and the maximum.
+func TestEnrollWorkloadChecks(t *testing.T) {
+	n := newWorkloadNet(t)
+	w := n.class()
+	w.MaxInstances = 2
+	mustApply(t, n.applyV2(ops(w)))
+	mustApply(t, n.applyV2(ops(n.classToken(w.Id, "mgw_many", 10))))
+	for _, c := range []struct {
+		name, instance string
+		edit           func(*apiv1.WorkloadEnrollBody)
+		editCmd        func(*raftv1.EnrollWorkload)
+		want           string
+	}{
+		{"memory", "a", func(b *apiv1.WorkloadEnrollBody) { b.Keys = "memory" }, nil, "key directory"},
+		{"another class", "a", func(b *apiv1.WorkloadEnrollBody) { b.Class = "db" }, nil, "for the class app"},
+		{"another network", "a", func(b *apiv1.WorkloadEnrollBody) { b.NetworkFingerprint = randKey(t) }, nil,
+			"another network"},
+		{"not the name of the body", "a", func(b *apiv1.WorkloadEnrollBody) { b.Instance = "b" }, nil, "not the name"},
+		{"no label", "A_", nil, nil, "DNS label"},
+		{"another instance key", "a", nil, func(p *raftv1.EnrollWorkload) {
+			p.Body.Signatures = n.enrollWorkloadSignatures(t)
+		}, "instance key"},
+		{"no token proof", "a", nil, func(p *raftv1.EnrollWorkload) { p.TokenProof = nil }, "token proof"},
+	} {
+		wantReject(t, n.apply(n.enrollWorkload("mgw_many", c.instance, c.edit, c.editCmd)), c.want)
+	}
+	mustApply(t, n.apply(n.enrollWorkload("mgw_many", "a", nil, nil)))
+	wantReject(t, n.apply(n.enrollWorkload("mgw_many", "a", nil, nil)), "has an instance a")
+	mustApply(t, n.apply(n.enrollWorkload("mgw_many", "b", nil, nil)))
+	wantReject(t, n.apply(n.enrollWorkload("mgw_many", "c", nil, nil)), "maximum of 2")
+	if n.count(`SELECT uses FROM workload_tokens`) != 2 {
+		t.Error("the uses of the token")
+	}
+	// The model: the new instances are service hosts.
+	if n.count(`SELECT count(*) FROM workload_instances i JOIN devices d ON d.id = i.device_id
+		WHERE d.name IN ('a.app', 'b.app') AND d.owner_profile_id = ?`, n.prof) != 2 {
+		t.Error("the devices of the instances")
+	}
+}
+
+// enrollWorkloadSignatures are signatures of another key over a body.
+func (n *workloadNet) enrollWorkloadSignatures(t *testing.T) []*signv1.Signature {
+	other, _, _ := sign.GenerateEd25519()
+	s, _ := sign.Sign(sign.PurposeWorkloadEnroll, []byte("x"), other)
+	return s.GetSignatures()
 }

@@ -92,6 +92,7 @@ enum CommandType {
   COMMAND_TYPE_SERVICE_REQUEST = 66; // release 0.51 (plan 61 §4.3): a host publishes, changes or removes a service
   COMMAND_TYPE_REPORT_WINDOW = 67; // release 0.53 (plan 65 §3.6): the shown cells of a closed window of anonymous reports
   COMMAND_TYPE_REPORT_READ = 68; // release 0.53 (plan 65 §4): the ticket of a read of identified values (the audit)
+  COMMAND_TYPE_ENROLL_WORKLOAD = 69; // release 0.58 (plan 73 §3): an instance of a workload class with a class token
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -1657,6 +1658,21 @@ message EnrollDevice {
   // The EnrollBody of the device and its signature by the key from the token value (release 0.14, F21).
   bytes enroll_body = 9;
   repeated magrathea.sign.v1.Signature token_proof = 10;
+}
+
+// EnrollWorkload (node-signed; plan 73 §3, §13): an instance of a workload class enrolls with a class token. The body
+// (api.v1.WorkloadEnrollBody) is signed by the signing key of the instance (purpose "workload-enroll") and by the key
+// from the token value (purpose "workload-token"); the state machine checks both. A new instance gets a new device; an
+// instance into the slot of its token (the fixed instance name) gets new keys in its device. Never without quorum
+// (DR-3): no node queues it.
+message EnrollWorkload {
+  string device_id = 1; // the ID of a new device (ignored for a slot that has a device)
+  string ip4 = 2; // the address of a new device
+  string ip6 = 3;
+  int64 time_ms = 4;
+  magrathea.sign.v1.Signed body = 5; // the signatures of the instance key
+  repeated magrathea.sign.v1.Signature token_proof = 6; // over body.body
+  string instance = 7; // the instance name: the fixed name of the token, the name of the body, or one of the node
 }
 
 // EnrollOidcDevice (node-signed, a credential node; plan 32 §5.3): a device of the user of an IdP account. The node

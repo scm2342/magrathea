@@ -266,7 +266,7 @@ func (s *Server) Handler() http.Handler {
 		apiv1connect.EnrollServiceGetNetworkManifestsProcedure, apiv1connect.EnrollServiceBeginOidcEnrollProcedure,
 		apiv1connect.EnrollServiceCompleteOidcEnrollProcedure, apiv1connect.EnrollServiceRequestAccessProcedure,
 		apiv1connect.EnrollServiceGetAccessRequestProcedure, apiv1connect.EnrollServiceLeaveNetworkProcedure,
-		apiv1connect.EnrollServiceListJoinDocumentsProcedure))
+		apiv1connect.EnrollServiceListJoinDocumentsProcedure, apiv1connect.EnrollServiceEnrollWorkloadProcedure))
 	path, h = apiv1connect.NewAgentServiceHandler(&agentService{s}, opts...)
 	mux.Handle(path, s.authenticate(agentOnly(h)))
 	path, h = apiv1connect.NewAdminServiceHandler(&adminService{s}, opts...)

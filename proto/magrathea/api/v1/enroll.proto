@@ -33,6 +33,35 @@ service EnrollService {
   // "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01 and P-12): a device leaves its network with a body
   // that it signed. Any sender, also later (the text of `magrathea forget` without a node).
   rpc LeaveNetwork(LeaveNetworkRequest) returns (LeaveNetworkResponse);
+  // Release 0.58 (plan 73 §3): an instance of a workload class enrolls with a class token (the library
+  // libmagrathea-embed). Only with quorum. The answer has the certificates and the configuration of the instance.
+  rpc EnrollWorkload(EnrollWorkloadRequest) returns (EnrollWorkloadResponse);
+}
+
+message EnrollWorkloadRequest {
+  // WorkloadEnrollBody, signed by the signing key of the instance (purpose "workload-enroll").
+  magrathea.sign.v1.Signed body = 1;
+  // The body, signed by the key from the token value (purpose "workload-token").
+  repeated magrathea.sign.v1.Signature token_proof = 2;
+}
+
+message EnrollWorkloadResponse {
+  EnrollResponse enrollment = 1; // the device of the instance, its certificates, the manifests and the configuration
+  string instance = 2; // the instance name (the name of the token, of the body, or of the node)
+}
+
+message WorkloadEnrollBody {
+  uint32 version = 1; // 1
+  bytes network_fingerprint = 2;
+  bytes token_hash = 3; // SHA-256 of the class token
+  string class = 4; // the name of the class
+  string instance = 5; // optional: the instance name (a DNS label); a token with a fixed name needs that name
+  bytes nebula_pubkey = 6;
+  bytes signing_pubkey = 7;
+  int64 time_ms = 8;
+  string keys = 9; // the protection of the keys: file or encrypted (memory only with a ServiceAccount token)
+  string version_text = 10; // the version of the library
+  repeated string capabilities = 11; // the capabilities of the library, sorted
 }
 
 message LeaveNetworkRequest {

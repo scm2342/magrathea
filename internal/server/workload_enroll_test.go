@@ -1,0 +1,174 @@
+package server
+
+import (
+	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"crypto/sha256"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// workloadEnv is a network with the owner device laptop, the class app (the profile app with the group app, strict
+// outbound) and the policy "allow from any to group:app tcp/443".
+func workloadEnv(t *testing.T) (*env, *agent, string) {
+	t.Helper()
+	e := newEnv(t, time.Second)
+	if err := e.srv.ReportVersion(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	prf, grp, class := mustID(ids.Profile), mustID(ids.Group), mustID(ids.WorkloadClass)
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: grp, Name: "app"}),
+		op(&raftv1.PutProfile{Id: prf, Name: "app", OutageBudgetMs: 24 * 3600_000, BootstrapLifetimeMs: 24 * 3600_000,
+			ApprovalMode: "auto", GroupIds: []string{grp}, StrictOutbound: true}),
+		op(&raftv1.PutWorkloadClass{Id: class, Name: "app", ProfileId: prf, MaxInstances: 3}),
+		op(&raftv1.SetPolicy{Text: "allow from any to group:app tcp/443\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	return e, laptop, class
+}
+
+// classToken makes a class token with the value value.
+func (e *env) classToken(owner *agent, class, value, instance string, uses uint32) {
+	e.t.Helper()
+	h := sha256.Sum256([]byte(value))
+	if res := e.changeSet(owner, op(&raftv1.CreateWorkloadToken{Id: mustID(ids.WorkloadToken), ClassId: class,
+		Hash: h[:], ProofPubkey: e.proofKey(value), Instance: instance, MaxUses: uses,
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})); res.Rejected() {
+		e.t.Fatal(res.Reason)
+	}
+}
+
+// workloadRequest is a signed EnrollWorkloadRequest of a new instance key.
+func (e *env) workloadRequest(token, class, instance string) (*apiv1.EnrollWorkloadRequest, []byte, sign.Signer) {
+	t := e.t
+	t.Helper()
+	signer, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nk, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256([]byte(token))
+	body := &apiv1.WorkloadEnrollBody{Version: 1, NetworkFingerprint: e.net.Fingerprint, TokenHash: h[:], Class: class,
+		Instance: instance, NebulaPubkey: nk.PublicKey().Bytes(), SigningPubkey: signer.Public().Key,
+		TimeMs: time.Now().UnixMilli(), Keys: "file", VersionText: "test"}
+	signed, err := sign.SignMessage(sign.PurposeWorkloadEnroll, body, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := sign.Sign(sign.PurposeWorkloadToken, signed.GetBody(), joindesc.TokenProofKey(token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &apiv1.EnrollWorkloadRequest{Body: signed, TokenProof: proof.GetSignatures()}, body.GetNebulaPubkey(), signer
+}
+
+// TestEnrollWorkload (plan 73 §3, §13): an instance enrolls with a class token through the public API and gets an
+// operational certificate with mg:service and the name <instance>.<class>.<zone>; a device of a user gets the shared
+// name of the class. A used token, a join token, a wrong proof and a suspended class are refused. A token with a fixed
+// instance name enrolls again into the same device (a slot) with new keys.
+func TestEnrollWorkload(t *testing.T) {
+	e, laptop, class := workloadEnv(t)
+	ctx := context.Background()
+	c := e.enrollClient()
+	e.classToken(laptop, class, "mgw_one", "", 1)
+	req, nebula, webKey := e.workloadRequest("mgw_one", "app", "web")
+	resp, err := c.EnrollWorkload(ctx, connect.NewRequest(req))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opc := parseCert(t, resp.Msg.GetEnrollment().GetCerts().GetOperationalCert())
+	if opc.Name() != "web.app.home.internal" || !slices.Equal(opc.Groups(), []string{"app", "mg:service"}) ||
+		string(opc.PublicKey()) != string(nebula) {
+		t.Errorf("the certificate of the instance: %s %v", opc.Name(), opc.Groups())
+	}
+	dev := resp.Msg.GetEnrollment().GetDeviceId()
+	var keys string
+	if err := e.state.QueryRow(`SELECT keys FROM workload_instances WHERE device_id = ? AND name = 'web'`, dev).
+		Scan(&keys); err != nil || keys != "file" {
+		t.Errorf("the instance row: %q %v", keys, err)
+	}
+	// The shared name in the zone of the laptop (it reaches group:app).
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range snap.bundles[laptop.id].GetDns().GetRecords() {
+		if r.GetType() == "A" && strings.Contains(r.GetName(), "app.home.internal") {
+			names = append(names, r.GetName())
+		}
+	}
+	if slices.Sort(names); strings.Join(names, " ") != "app.home.internal web.app.home.internal" {
+		t.Errorf("the names of the instance for the laptop: %v", names)
+	}
+	if fw := snap.bundles[dev]; fw == nil {
+		t.Error("no configuration of the instance")
+	}
+
+	// Refused: the used token, a join token, a wrong proof.
+	again, _, _ := e.workloadRequest("mgw_one", "app", "web2")
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(again)); err == nil ||
+		!strings.Contains(err.Error(), "no uses left") {
+		t.Errorf("the used token: %v", err)
+	}
+	join, _, _ := e.workloadRequest(e.net.OwnerToken, "app", "x")
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(join)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("a join token: %v", err)
+	}
+	e.classToken(laptop, class, "mgw_slot", "db", 2)
+	bad, _, _ := e.workloadRequest("mgw_slot", "app", "db")
+	bad.TokenProof = req.GetTokenProof()
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(bad)); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("a wrong proof: %v", err)
+	}
+
+	// The slot: the second use gets the same device, with new keys.
+	first, _, _ := e.workloadRequest("mgw_slot", "app", "")
+	r1, err := c.EnrollWorkload(ctx, connect.NewRequest(first))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, nebula2, _ := e.workloadRequest("mgw_slot", "app", "")
+	r2, err := c.EnrollWorkload(ctx, connect.NewRequest(second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	op2 := parseCert(t, r2.Msg.GetEnrollment().GetCerts().GetOperationalCert())
+	if r1.Msg.GetEnrollment().GetDeviceId() != r2.Msg.GetEnrollment().GetDeviceId() || r1.Msg.GetInstance() != "db" || op2.Name() != "db.app.home.internal" ||
+		string(op2.PublicKey()) != string(nebula2) {
+		t.Errorf("the slot: %v %v %s", r1.Msg, r2.Msg, op2.Name())
+	}
+
+	// A suspended class enrolls no instance.
+	if res := e.changeSet(laptop, op(&raftv1.SetWorkloadClassState{ClassId: class, State: "suspended"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	e.classToken(laptop, class, "mgw_late", "", 1)
+	late, _, _ := e.workloadRequest("mgw_late", "app", "")
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(late)); err == nil || !strings.Contains(err.Error(), "suspended") {
+		t.Errorf("a suspended class: %v", err)
+	}
+	// ... and renews no certificate of an instance.
+	web := apiv1connect.NewAgentServiceClient(apiclient.New([][]byte{e.net.TLSPin}, webKey, e.net.NodeID), e.url)
+	if _, err := web.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err == nil ||
+		!strings.Contains(err.Error(), "suspended") {
+		t.Errorf("the renewal in a suspended class: %v", err)
+	}
+}

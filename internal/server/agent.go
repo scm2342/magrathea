@@ -118,6 +118,15 @@ func (a *agentService) renew(ctx context.Context, req *connect.Request[apiv1.Ren
 	if err := s.checkStaleness(ctx, d.outageBudget); err != nil {
 		return nil, err
 	}
+	// Plan 73 §12: an instance of a suspended class gets no certificate.
+	var suspended bool
+	if err := view.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM workload_instances i JOIN workload_classes w
+		ON w.id = i.class_id WHERE i.device_id = ? AND w.state = 'suspended')`, d.id).Scan(&suspended); err != nil {
+		return nil, err
+	}
+	if suspended {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the workload class is suspended"))
+	}
 	if err := s.checkDeviceFeatures(ctx, req.Msg.GetFeatures()); err != nil {
 		return nil, err
 	}

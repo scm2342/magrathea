@@ -85,6 +85,10 @@ const (
 	// PurposeServiceID: the signed bytes of the TLV 0xE1, signed by the proxy with the key of its ServiceIdKey (plan
 	// 66 §5).
 	PurposeServiceID Purpose = "serviceid"
+	// PurposeWorkloadEnroll: the WorkloadEnrollBody of an instance of a workload class, signed by its signing key
+	// (plan 73 §3). PurposeWorkloadToken: the same body, signed by the key from the value of the class token.
+	PurposeWorkloadEnroll Purpose = "workload-enroll"
+	PurposeWorkloadToken  Purpose = "workload-token"
 )
 
 // Limits against resource exhaustion by large or malformed objects.
