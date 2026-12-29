@@ -4127,8 +4127,10 @@ type GetStatusResponse struct {
 	// last try got an answer, or no try since the start of the agent). After the end of the network access, the
 	// frontends say "no server node answers" only with it.
 	RenewFailedMs int64 `protobuf:"varint,45,opt,name=renew_failed_ms,json=renewFailedMs,proto3" json:"renew_failed_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Plan 75: the end of the local diagnostic capture that runs (0: none). Each frontend shows it.
+	CaptureUntilMs int64 `protobuf:"varint,46,opt,name=capture_until_ms,json=captureUntilMs,proto3" json:"capture_until_ms,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetStatusResponse) Reset() {
@@ -4472,6 +4474,13 @@ func (x *GetStatusResponse) GetOwnerLogin() string {
 func (x *GetStatusResponse) GetRenewFailedMs() int64 {
 	if x != nil {
 		return x.RenewFailedMs
+	}
+	return 0
+}
+
+func (x *GetStatusResponse) GetCaptureUntilMs() int64 {
+	if x != nil {
+		return x.CaptureUntilMs
 	}
 	return 0
 }
@@ -6588,7 +6597,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
 	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\x12\x1f\n" +
 	"\vserver_node\x18\a \x01(\bR\n" +
-	"serverNode\"\xe9\x0f\n" +
+	"serverNode\"\x93\x10\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -6641,7 +6650,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"endSession\x12\x1f\n" +
 	"\vowner_login\x18, \x01(\tR\n" +
 	"ownerLogin\x12&\n" +
-	"\x0frenew_failed_ms\x18- \x01(\x03R\rrenewFailedMs\"D\n" +
+	"\x0frenew_failed_ms\x18- \x01(\x03R\rrenewFailedMs\x12(\n" +
+	"\x10capture_until_ms\x18. \x01(\x03R\x0ecaptureUntilMs\"D\n" +
 	"\x0fLocalReportRead\x12\x17\n" +
 	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x12\x18\n" +
 	"\aclasses\x18\x02 \x03(\tR\aclasses\"\xe9\x01\n" +

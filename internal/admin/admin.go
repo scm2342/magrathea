@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"io"
 	"net/http"
 	"os"
 	"path"
@@ -166,6 +167,70 @@ func (c *Client) SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest
 		return g.EndDebug(ctx)
 	}
 	return c.dev.SetDebug(ctx, req)
+}
+
+// captureDevice is the agent socket with the local diagnostic capture (plan 75). The Android core has its own screen.
+type captureDevice interface {
+	Capture(ctx context.Context) (*localv1.CaptureStatus, error)
+	StartCapture(ctx context.Context, d time.Duration) (*localv1.CaptureStatus, error)
+	StopCapture(ctx context.Context) (*localv1.CaptureStatus, error)
+	DeleteCapture(ctx context.Context) error
+	ExportCapture(ctx context.Context, w io.Writer) (int64, error)
+}
+
+// errNoCaptureHere: the device of this client has no local diagnostic capture through this frontend.
+var errNoCaptureHere = errors.New("this device has no local diagnostic capture in this frontend")
+
+func (c *Client) captureDev() (captureDevice, error) {
+	if d, ok := c.dev.(captureDevice); ok {
+		return d, nil
+	}
+	return nil, errNoCaptureHere
+}
+
+// LocalCapture is the state of the local diagnostic capture of this device (plan 75).
+func (c *Client) LocalCapture(ctx context.Context) (*localv1.CaptureStatus, error) {
+	d, err := c.captureDev()
+	if err != nil {
+		return nil, err
+	}
+	return d.Capture(ctx)
+}
+
+// StartLocalCapture starts the local diagnostic capture for d (0: the default).
+func (c *Client) StartLocalCapture(ctx context.Context, dur time.Duration) (*localv1.CaptureStatus, error) {
+	d, err := c.captureDev()
+	if err != nil {
+		return nil, err
+	}
+	return d.StartCapture(ctx, dur)
+}
+
+// StopLocalCapture stops the local diagnostic capture.
+func (c *Client) StopLocalCapture(ctx context.Context) (*localv1.CaptureStatus, error) {
+	d, err := c.captureDev()
+	if err != nil {
+		return nil, err
+	}
+	return d.StopCapture(ctx)
+}
+
+// DeleteLocalCapture deletes the capture file.
+func (c *Client) DeleteLocalCapture(ctx context.Context) error {
+	d, err := c.captureDev()
+	if err != nil {
+		return err
+	}
+	return d.DeleteCapture(ctx)
+}
+
+// ExportLocalCapture writes the capture file to w.
+func (c *Client) ExportLocalCapture(ctx context.Context, w io.Writer) (int64, error) {
+	d, err := c.captureDev()
+	if err != nil {
+		return 0, err
+	}
+	return d.ExportCapture(ctx, w)
 }
 
 // grantDevice is the agent socket with the debug grant (release 0.40, plan 47 §6.1).

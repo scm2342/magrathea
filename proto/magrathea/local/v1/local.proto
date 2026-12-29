@@ -602,6 +602,8 @@ message GetStatusResponse {
   // last try got an answer, or no try since the start of the agent). After the end of the network access, the
   // frontends say "no server node answers" only with it.
   int64 renew_failed_ms = 45;
+  // Plan 75: the end of the local diagnostic capture that runs (0: none). Each frontend shows it.
+  int64 capture_until_ms = 46;
 }
 
 message LocalReportRead {

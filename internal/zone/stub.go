@@ -355,13 +355,24 @@ func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	_ = w.WriteMsg(m)
 }
 
-// queryOf describes an answered query for an observer.
-func queryOf(req, m *dns.Msg, zone string, forward bool, d time.Duration) Query {
-	q := Query{Path: "refused", Rcode: dns.RcodeToString[m.Rcode], Answers: len(m.Answer), Duration: d,
-		Ms: float64(d.Microseconds()) / 1000}
-	if len(req.Question) == 1 {
+// NewQuery describes a query on path for an observer (the Android core: the paths underlay and tunnel). m nil: no
+// answer (the rcode "none").
+func NewQuery(req, m *dns.Msg, path string, d time.Duration) Query {
+	q := Query{Path: path, Rcode: "none", Duration: d, Ms: float64(d.Microseconds()) / 1000}
+	if m != nil {
+		q.Rcode, q.Answers = dns.RcodeToString[m.Rcode], len(m.Answer)
+	}
+	if req != nil && len(req.Question) == 1 {
 		q.Name = strings.ToLower(strings.TrimSuffix(req.Question[0].Name, "."))
 		q.Type = dns.TypeToString[req.Question[0].Qtype]
+	}
+	return q
+}
+
+// queryOf describes an answered query for an observer.
+func queryOf(req, m *dns.Msg, zone string, forward bool, d time.Duration) Query {
+	q := NewQuery(req, m, "refused", d)
+	if len(req.Question) == 1 {
 		inZone := zone != "" && (q.Name == zone || strings.HasSuffix(q.Name, "."+zone))
 		switch {
 		case inZone:

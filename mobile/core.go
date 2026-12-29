@@ -22,6 +22,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/capture"
 	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
@@ -80,25 +81,32 @@ type Core struct {
 	exitTunnels gateway.Tunnels // the tunnel to the exit node: neb
 	// conns are the new tunnels of this device (plan 65 §2), from the log of the Nebula of the core.
 	conns *connstat.Recorder
+	// The local diagnostic capture (plan 75, capture.go): one writer for all agents of the core; nil: not open yet.
+	// level is the level of logcat and of the log of Nebula: debug during a capture.
+	capMu   sync.Mutex
+	capFile atomic.Pointer[capture.Capture]
+	level   *slog.LevelVar
 }
 
 // NewCore returns the core for the directory.
 func NewCore(dir string, p Platform) *Core {
-	// The ring of the scope logs (question 535): the lines of the core, of the agent and of Nebula; logcat from info.
+	// The ring of the scope logs (question 535): the lines of the core, of the agent and of Nebula; logcat from info,
+	// from debug during a local diagnostic capture (question 643; capture.go).
 	ring := agent.NewLogRing()
-	h := ring.Handler(&logHandler{p: p, level: slog.LevelInfo})
+	level := new(slog.LevelVar)
+	h := ring.Handler(&logHandler{p: p, level: level})
 	log := slog.New(h)
 	keys := newKeystoreKeys(p, filepath.Join(dir, "keys"))
 	res := newResolver()
 	res.diag.setLog(log)
-	c := &Core{dir: dir, p: p, log: log, ring: ring, keys: keys, res: res,
+	c := &Core{dir: dir, p: p, log: log, ring: ring, keys: keys, res: res, level: level,
 		factory: func(fd int) overlay.DeviceFactory { return overlay.NewFdDeviceFromConfig(&fd) }}
 	// Nebula from the level info: its debug lines can come for each packet.
 	// The ring marks its lines: a debug grant of an earlier text does not give them (S-467).
-	nh := ring.NebulaHandler(&logHandler{p: p, level: slog.LevelInfo})
+	nh := ring.NebulaHandler(&logHandler{p: p, level: level})
 	// Plan 65 §2: the recorder of the new tunnels reads the lines of the handshakes first.
 	c.conns = connstat.New(connstat.Options{})
-	c.neb = &inproc{dir: dir, keys: keys, conns: c.conns, log: slog.New(c.conns.Handler(levelFloor{Handler: nh, min: slog.LevelInfo})),
+	c.neb = &inproc{dir: dir, keys: keys, conns: c.conns, log: slog.New(c.conns.Handler(levelFloor{Handler: nh, min: level})),
 		version: Version}
 	c.exitTunnels = c.neb
 	// The agent reports this version to the server nodes (release 0.19, plan 33); the CLI sets it in "agent".
@@ -113,7 +121,8 @@ func (c *Core) options() agent.Options {
 		ExitFallBack: c.exitFallBack,
 		// Plan 65 step b: the new tunnels from the recorder of the core, and a registry of the metrics only for the
 		// scope metrics of the debug mode (not exported).
-		Connects: c.connects, PowerSave: c.powerSave.Load, Registry: prometheus.NewRegistry()}
+		Connects: c.connects, PowerSave: c.powerSave.Load, Registry: prometheus.NewRegistry(),
+		Capture: c.captureFile(), CaptureChanged: c.captureChanged}
 }
 
 // connects are the new tunnels of the recorder of the core (none in a test without NewCore).

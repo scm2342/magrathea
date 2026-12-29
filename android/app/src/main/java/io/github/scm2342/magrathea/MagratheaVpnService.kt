@@ -46,6 +46,17 @@ class MagratheaVpnService : VpnService() {
             }.start()
             return START_STICKY
         }
+        if (intent?.action == ACTION_STOP_CAPTURE) { // plan 75: "Stop" of the notification of a capture
+            Thread {
+                try {
+                    app.core.stopCapture()
+                } catch (e: Exception) {
+                    Log.w(KeystorePlatform.TAG, "the stop of the capture", e)
+                }
+                getSystemService(NotificationManager::class.java)?.cancel(CAPTURE_NOTIFICATION)
+            }.start()
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             // ANDROID-04: not on the main thread: the stop waits for a start that runs (up to 15 s) and for the agent
             // loop (up to 10 s).
@@ -83,6 +94,7 @@ class MagratheaVpnService : VpnService() {
         check(app.core.enrolled()) { "this device has not joined a network" }
         val fd = establish()
         app.core.start(fd.toLong())
+        app.core.networkEvent("vpn start", "")
         running = true
         generation++
         lastError = null
@@ -106,11 +118,14 @@ class MagratheaVpnService : VpnService() {
             NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(ACCESS_CHANNEL, "The network access of this phone",
             NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CAPTURE_CHANNEL, "The local diagnostic capture",
+            NotificationManager.IMPORTANCE_LOW))
         val accessPrefs = getSharedPreferences("access", MODE_PRIVATE)
         val gen = generation
         Thread {
             var shown = ""
             var shownReads = ""
+            var shownCapture = 0L
             while (running && gen == generation) {
                 val raw = try {
                     app.core.status()
@@ -143,6 +158,7 @@ class MagratheaVpnService : VpnService() {
                     shownReads = ""
                 }
                 notifyAccess(nm, NetworkAccess.of(raw), accessPrefs)
+                shownCapture = notifyCapture(nm, st.optString("captureUntilMs").toLongOrNull() ?: 0L, shownCapture)
                 val until = st.optString("debugAdminUntilMs").toLongOrNull() ?: 0L
                 val now = System.currentTimeMillis()
                 // Plan 65 §5 (question 562): a new notification each day of a long session.
@@ -177,8 +193,38 @@ class MagratheaVpnService : VpnService() {
                 }
                 Thread.sleep(15_000)
             }
-            if (gen == generation) nm.cancel(DEBUG_NOTIFICATION)
+            if (gen == generation) {
+                nm.cancel(DEBUG_NOTIFICATION)
+                nm.cancel(CAPTURE_NOTIFICATION)
+            }
         }.start()
+    }
+
+    /**
+     * Plan 75: a notification while a local diagnostic capture runs, with "Stop". It returns the end that it shows
+     * (0: none).
+     */
+    private fun notifyCapture(nm: NotificationManager, until: Long, shown: Long): Long {
+        if (until <= System.currentTimeMillis()) {
+            if (shown != 0L) nm.cancel(CAPTURE_NOTIFICATION)
+            return 0L
+        }
+        if (until == shown) return shown
+        val stop = PendingIntent.getService(this, 1,
+            Intent(this, MagratheaVpnService::class.java).setAction(ACTION_STOP_CAPTURE), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(until))
+        val text = "A local diagnostic capture runs on this phone until $time. The file stays on this phone."
+        nm.notify(CAPTURE_NOTIFICATION, Notification.Builder(this, CAPTURE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Magrathea: diagnostic capture")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .build())
+        return until
     }
 
     /**
@@ -227,6 +273,7 @@ class MagratheaVpnService : VpnService() {
         }
         try {
             app.core.restart(fd.toLong())
+            app.core.networkEvent("vpn new tun", "the routes changed")
             lastError = null
         } catch (e: Exception) {
             // S-620: the core stopped the old Nebula, and the new one does not run. Without this stop, the app shows
@@ -265,7 +312,17 @@ class MagratheaVpnService : VpnService() {
         val cm = getSystemService(ConnectivityManager::class.java)
         val thread = HandlerThread("magrathea-underlay").apply { start() }
         val cb = object : ConnectivityManager.NetworkCallback() {
+            // The events of a local diagnostic capture (plan 75): the core records them only while a capture runs,
+            // in the capture file on this phone (not in logcat).
+            override fun onAvailable(network: Network) = app.core.networkEvent("available", "network $network")
+
+            override fun onLost(network: Network) = app.core.networkEvent("lost", "network $network")
+
+            override fun onCapabilitiesChanged(network: Network, nc: NetworkCapabilities) =
+                app.core.networkEvent("capabilities", "network $network: $nc")
+
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
+                app.core.networkEvent("link", "network $network: $lp")
                 // The name of the interface and the transport only: no addresses and no DNS servers in the log.
                 val vpn = cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
                 Log.i(KeystorePlatform.TAG, "the underlay: ${lp.interfaceName} (vpn: $vpn)")
@@ -289,6 +346,7 @@ class MagratheaVpnService : VpnService() {
         callback = null
         underlayThread?.quitSafely()
         underlayThread = null
+        app.core.networkEvent("vpn stop", "")
         app.core.stop()
         running = false
         app.vpn = null
@@ -318,12 +376,15 @@ class MagratheaVpnService : VpnService() {
     companion object {
         const val ACTION_STOP = "io.github.scm2342.magrathea.STOP"
         const val ACTION_END_DEBUG = "io.github.scm2342.magrathea.END_DEBUG"
+        const val ACTION_STOP_CAPTURE = "io.github.scm2342.magrathea.STOP_CAPTURE"
         private const val DEBUG_CHANNEL = "debug"
         private const val DEBUG_NOTIFICATION = 40
         private const val REPORTS_CHANNEL = "reports"
         private const val REPORTS_NOTIFICATION = 41
         private const val ACCESS_CHANNEL = "access"
         private const val ACCESS_NOTIFICATION = 42
+        private const val CAPTURE_CHANNEL = "capture"
+        private const val CAPTURE_NOTIFICATION = 43
 
         /** The error of the last start, for the UI. */
         @Volatile

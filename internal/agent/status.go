@@ -43,6 +43,9 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	out.RenewFailedMs = a.renewFailedMs.Load()                                // S-556
 	out.ServicesOffered, out.ServicesPublished = a.serviceCounts(a.opt.Now()) // plan 61 §8
 	out.RouteOverlaps = localOverlaps(a.hostNetwork())                        // questions 534, 535
+	if c := a.captureOf(); c != nil && c.Running() {                          // plan 75
+		out.CaptureUntilMs = c.Status().UntilMs
+	}
 	// Release 0.35 (plan 47 §4.3): the documents of the bundle.
 	consent.SetDocuments(out, a.currentBundle().GetDocuments())
 	// Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant (no name: the lock screen).

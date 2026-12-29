@@ -188,6 +188,15 @@ func (a *Agent) deleteNetwork(ctx context.Context, revoked bool) (stay bool, err
 			a.log.Warn("forget: Nebula did not stop; the state is deleted anyway (the device is revoked)", "error", err)
 		}
 	}
+	// Plan 75: the capture stops, and its files go with the state; the open writer can start again later.
+	if c := a.capture.Load(); c != nil {
+		if err := c.Delete(); err != nil {
+			a.log.Warn("forget: the local diagnostic capture", "error", err)
+		}
+		if f := a.opt.CaptureChanged; f != nil {
+			f(false)
+		}
+	}
 	if err := a.removeNetworkFiles(); err != nil {
 		return stay, err
 	}

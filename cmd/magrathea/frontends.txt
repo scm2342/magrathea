@@ -60,6 +60,12 @@ tui	no: a command of the host (starts the TUI)	no: the TUI itself	no: a command 
 # This device
 connect	Device page: Connect	This device: C	no: local function of a device (plan 11)
 consent	Documents: read, accept, withdraw, the attachments and Save the certificate; the backup-key document: the challenges and Attest	Documents: enter, w, A accept, a attachments, s save an attachment; Commands (:)	no: the acceptance of a document (plan 47); reads: list_own_documents, consent_status
+debug capture delete	Device page: Local diagnostic capture, Delete the file	Commands (:)	no: a local capture never goes through the server nodes (plan 75, question 644)
+debug capture export	Device page: Local diagnostic capture, Export (download)	Commands (:)	no: a local capture never goes through the server nodes (plan 75, question 644)
+debug capture show	no: a command of the host (a check of a file)	Commands (:)	no: a local capture never goes through the server nodes (plan 75, question 644)
+debug capture start	Device page: Local diagnostic capture, Start	Commands (:)	no: a local capture never goes through the server nodes (plan 75, question 644)
+debug capture status	Device page: Local diagnostic capture	This device: the notices	no: a local capture never goes through the server nodes (plan 75, question 644)
+debug capture stop	Device page: Local diagnostic capture, Stop	Commands (:)	no: a local capture never goes through the server nodes (plan 75, question 644)
 debug grant accept	Device grant page: Accept	Commands (:)	no: the acceptance of a document (plan 47)
 debug grant show	Device grant page	Commands (:)	list_own_documents, consent_status (debug_grant)
 debug grant withdraw	Device grant page: Withdraw	Commands (:)	no: local function of a device (plan 11)

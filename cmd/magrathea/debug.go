@@ -26,7 +26,7 @@ import (
 
 const debugUsage = `usage: magrathea debug [-socket <agent socket>] [on [-for 4h] [-scope state,network,logs,metrics] [-mcp] | off |
        status | mcp-always on|off | service on [-scope state|S|all] [-for D] | service off |
-       grant [show [-no-pager] | accept [-hash <h>] | withdraw]]
+       grant [show [-no-pager] | accept [-hash <h>] | withdraw] | capture ...]
 
 The debug mode of this device: a user with the role debugger can read the data of the scopes until
 the end of the session. Never keys, tokens or traffic; no commands. Each query is in the audit log.
@@ -56,6 +56,8 @@ the end of the session. Never keys, tokens or traffic; no commands. Each query i
               you read, without a question). Needs your own password (polkit).
   grant withdraw
               withdraw the grant: this device answers no session of an admin from then on
+  capture ... the local diagnostic capture: much more data than the debug mode, only in a file on this device
+              that you export (magrathea debug capture -h)
 `
 
 // debugMain runs `magrathea debug` through the agent socket.
@@ -68,6 +70,9 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if len(args) > 0 && args[0] == "grant" {
 			return debugGrant(x, *socket, args[1:])
+		}
+		if len(args) > 0 && args[0] == "capture" { // plan 75
+			return captureMain(x, *socket, args[1:])
 		}
 		req := &localv1.SetDebugRequest{}
 		change, end := true, false
@@ -343,6 +348,7 @@ func debugCommand() *command {
 	return &command{name: "debug", setup: debugMain, usage: debugUsage, subs: []*command{
 		group("on"), group("off"), group("status"), group("mcp-always", group("on"), group("off")),
 		group("service", group("on"), group("off")), group("grant", group("show"), group("accept"), group("withdraw")),
+		group("capture", group("status"), group("start"), group("stop"), group("export"), group("delete"), group("show")),
 	}}
 }
 

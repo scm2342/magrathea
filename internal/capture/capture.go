@@ -248,6 +248,9 @@ func (c *Capture) Start(d time.Duration, header any) error {
 	if err := c.deleteFiles(); err != nil {
 		return err
 	}
+	if err := ownDir(c.dir); err != nil { // "Forget network" deleted the folder
+		return err
+	}
 	t := c.now()
 	c.m = meta{StartMs: t.UnixMilli(), UntilMs: t.Add(d).UnixMilli()}
 	c.err = nil
@@ -310,6 +313,9 @@ func (c *Capture) closePart(finish bool) {
 
 func (c *Capture) deleteFiles() error {
 	entries, err := os.ReadDir(c.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

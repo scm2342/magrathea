@@ -150,6 +150,16 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
     question. Only the app that you select can read the file. The lines have the addresses and the names of devices
     of your network and the addresses of the local network, but no keys and no names that you looked up. It works also
     without the connection (the lines since the start of the app).
+  - "Local diagnostic capture": record much data of the phone into a file on the phone for 30 minutes, 2 hours or
+    24 hours, for a problem that the logs do not show. Nothing goes to the server nodes. The capture has the log lines
+    of the app at the level debug (also in logcat while the capture runs), the network events of Android (a network
+    is available or lost, its capabilities and its link properties, the start and the stop of the VPN), the DNS
+    queries of the VPN with their names, the new tunnels and a snapshot each minute and at each event. Most data comes
+    while the VPN is on; the capture also runs while the VPN is off. While it runs and the VPN is on, a notification
+    shows it, with "Stop". After the end, "Share the capture" gives the file `magrathea-capture.jsonl.gz` to an app that
+    you select, after a question and the lock of the phone; "Delete the capture" deletes it. A new capture replaces the
+    old file. When the client setting `debug.capture` is `deny`, the section says so and has no "Start". The file and
+    its limits: [The local diagnostic capture](../admin/debug.md#the-local-diagnostic-capture).
 - **Routes and the local network**: when a route of your network overlaps the Wi-Fi or the mobile network of the
   phone, the tab "Home" shows a card with the route, the local network and which part stays local
   ([Routing](../admin/routing.md#a-route-that-overlaps-a-local-network)).
@@ -245,13 +255,16 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
   - the key rotation with a P-256 key, the Keystore keys and the DNS;
   - the settings and the account against a server node;
   - the debug mode (on, off, the MCP consent);
+  - the local diagnostic capture (the start without the VPN, the level of logcat, the network events, the DNS
+    queries with their names, the export and the delete);
   - the admin functions ("add device" with its review, the lists);
   - the start with an expired operational certificate: the renewal, the bootstrap certificate without a server node,
     and the message when all are expired;
   - the guided onboarding (the questions, the answers, the result);
   - the web GUI (the link, the session, the downloads, the stops and the requests of another app).
 - Not tested on a phone yet: the login at an IdP, an access request and the domain in the app; the scan of a QR code,
-  the renewal, the account, the settings, the debug mode, the admin screen and the tabs; in the web GUI, the login and
+  the renewal, the account, the settings, the debug mode, the local diagnostic capture (its section, its notification
+  and the share), the admin screen and the tabs; in the web GUI, the login and
   the changes, the file picker of a download and of a file field, and the stop in the background.
 - Not tested at all (no phone, no emulator test, no unit test of the app): the network access with a confirmation
   limit of 24 hours or shorter, that is the card "Network access" on Home, its two notifications, the login on

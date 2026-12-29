@@ -40,6 +40,8 @@ type debugLocal struct {
 	// The local consent for the sessions of an admin on a service device (debug service on|off; plan 55 §6):
 	// "" off, else the scopes and the end.
 	ServiceConsent string
+	// Capture is the local diagnostic capture (plan 75); nil: not in this frontend.
+	Capture *captureView
 }
 
 type debugQueryRow struct {
@@ -438,6 +440,8 @@ func (s *Server) debugRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /debug/settings/{what}", s.debugSettings)
 	if !s.o.InApp { // plan 46: the debug mode of this device is in the tab Settings of the app
 		mux.HandleFunc("POST /device/debug", s.localDebugPost)
+		mux.HandleFunc("POST /device/capture", s.localCapturePost)          // plan 75
+		mux.HandleFunc("POST /device/capture/export", s.localCaptureExport) // plan 75
 		s.grantRoutes(mux)
 		s.localSettingsRoutes(mux) // plan 55 §6
 		s.localServicesRoutes(mux) // plan 61 §8

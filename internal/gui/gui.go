@@ -18,6 +18,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -85,6 +86,12 @@ type Backend interface {
 	// The debug mode (release 0.17): the session of this device, and the queries of a debugger.
 	LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
+	// The local diagnostic capture of this device (plan 75).
+	LocalCapture(ctx context.Context) (*localv1.CaptureStatus, error)
+	StartLocalCapture(ctx context.Context, d time.Duration) (*localv1.CaptureStatus, error)
+	StopLocalCapture(ctx context.Context) (*localv1.CaptureStatus, error)
+	DeleteLocalCapture(ctx context.Context) error
+	ExportLocalCapture(ctx context.Context, w io.Writer) (int64, error)
 	// The client settings of this device (magrathea settings; plan 55 §6).
 	LocalSettings(ctx context.Context) (*localv1.GetSettingsResponse, error)
 	SetLocalOverride(ctx context.Context, key, value string, all bool) (*localv1.GetSettingsResponse, error)

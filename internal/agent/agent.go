@@ -175,6 +175,11 @@ type Options struct {
 	// Connects gives the new tunnels of this device (plan 65 §2; the Android core: its recorder). Nil: the file of
 	// magrathea nebula in NebulaRunDir.
 	Connects func() []connstat.Connect
+	// Capture is the local diagnostic capture of the process (the Android core: one writer for all its agents); nil:
+	// the agent opens the folder capture of Dir.
+	Capture *capture.Capture
+	// CaptureChanged gets each start and end of a local diagnostic capture (plan 75; the Android core: logcat).
+	CaptureChanged func(active bool)
 	// PowerSave reports whether the battery saver of the phone is on (Android, plan 65 §3.4): no report then; the next
 	// report has the values since the last one. nil: never.
 	PowerSave func() bool

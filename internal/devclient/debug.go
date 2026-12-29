@@ -24,8 +24,8 @@ const (
 )
 
 // DebugNotices is the session of an admin under the debug grant of this device (release 0.40, plan 47 §6.1), without
-// the name of the admin (the lock screen; magrathea debug status has it), and (plan 65 §5, §6) the end of the grant
-// in the next 14 days.
+// the name of the admin (the lock screen; magrathea debug status has it), a running local diagnostic capture (plan
+// 75), and (plan 65 §5, §6) the end of the grant in the next 14 days.
 func DebugNotices(st *localv1.GetStatusResponse, now time.Time) []string {
 	var out []string
 	if until := st.GetDebugAdminUntilMs(); until > now.UnixMilli() {
@@ -43,6 +43,10 @@ func DebugNotices(st *localv1.GetStatusResponse, now time.Time) []string {
 		} else {
 			out = append(out, line+EndByDebugOff)
 		}
+	}
+	if until := st.GetCaptureUntilMs(); until > now.UnixMilli() { // plan 75 §5
+		out = append(out, "a local diagnostic capture runs on this device until "+
+			time.UnixMilli(until).Local().Format("2006-01-02 15:04")+" (magrathea debug capture stop ends it)")
 	}
 	if end := st.GetDebugGrantEndMs(); end > now.UnixMilli() && time.UnixMilli(end).Sub(now) <= GrantEndNotice {
 		out = append(out, "the debug grant of this device ends on "+time.UnixMilli(end).Local().Format("2006-01-02 15:04")+

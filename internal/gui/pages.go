@@ -641,6 +641,9 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 		d.Error = addErr(d.Error, "debug mode", err)
 	} else {
 		p.Debug = dbg
+		if !s.o.InApp { // plan 75: the app has its own screen
+			dbg.Capture = s.localCapture(r)
+		}
 	}
 	s.withBadge(r, d)
 	d.Page = p

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -32,9 +33,12 @@ const captureExportMax = 1 << 20
 // openCapture opens the capture of the state folder: a capture before its end goes on (after a restart of the agent),
 // and the lines of the log of the agent go into it.
 func (a *Agent) openCapture() error {
-	c, err := capture.Open(filepath.Join(a.opt.Dir, "capture"), a.opt.Now)
-	if err != nil {
-		return err
+	c := a.opt.Capture
+	if c == nil {
+		var err error
+		if c, err = capture.Open(filepath.Join(a.opt.Dir, "capture"), a.opt.Now); err != nil {
+			return err
+		}
 	}
 	a.capture.Store(c)
 	sink := func(l logLine) {
@@ -50,9 +54,18 @@ func (a *Agent) openCapture() error {
 	return nil
 }
 
+// captureOf returns the open capture, or the capture of the platform (an agent of the Android core without its loop);
+// nil: none.
+func (a *Agent) captureOf() *capture.Capture {
+	if c := a.capture.Load(); c != nil {
+		return c
+	}
+	return a.opt.Capture
+}
+
 // captureActive reports whether a capture runs.
 func (a *Agent) captureActive() bool {
-	c := a.capture.Load()
+	c := a.captureOf()
 	return c != nil && c.Running()
 }
 
@@ -146,8 +159,12 @@ func (a *Agent) captureLoop(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			if c := a.capture.Load(); c != nil {
+			// The capture of the platform (Options.Capture) stays open: the Android core writes the events of the
+			// app also while the VPN is off.
+			if c := a.capture.Load(); c != nil && a.opt.Capture == nil {
 				c.Close()
+			} else if c != nil {
+				_ = c.Flush()
 			}
 			return
 		case <-tick.C:
@@ -264,11 +281,136 @@ func (a *Agent) captureMetrics(c *capture.Capture) {
 	c.Record(capture.KindMetrics, map[string]string{"text": buf.String()})
 }
 
-// captureLevel writes a new generation, so that the log level of Nebula follows the capture.
+// captureLevel writes a new generation, so that the log level of Nebula follows the capture, and tells the platform
+// (Options.CaptureChanged: the Android core writes the lines at the level debug to logcat only during a capture).
 func (a *Agent) captureLevel() {
 	if err := a.rewrite(a.currentBundle()); err != nil {
 		a.log.Warn("capture: the log level of Nebula", "error", err)
 	}
+	if f := a.opt.CaptureChanged; f != nil {
+		f(a.captureActive())
+	}
+}
+
+// The errors of the capture functions.
+var (
+	errCaptureNotReady = errors.New("the capture is not ready")
+	errCaptureDenied   = errors.New("the client setting debug.capture is deny")
+	errCaptureLocked   = errors.New("the client setting debug.capture is deny (locked by the admin)")
+)
+
+// ensureCapture opens the capture when it is not open (an agent without its loop: the Android core while the VPN is
+// off).
+func (a *Agent) ensureCapture() (*capture.Capture, error) {
+	if c := a.capture.Load(); c != nil {
+		return c, nil
+	}
+	if err := a.openCapture(); err != nil {
+		return nil, err
+	}
+	return a.capture.Load(), nil
+}
+
+// CaptureState is the state of the local diagnostic capture (plan 75).
+func (a *Agent) CaptureState() *localv1.CaptureStatus {
+	_, _ = a.ensureCapture()
+	return a.captureStatus()
+}
+
+// StartCapture starts a capture for d (0: the default). The setting debug.capture deny refuses it.
+func (a *Agent) StartCapture(d time.Duration) (*localv1.CaptureStatus, error) {
+	c, err := a.ensureCapture()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errCaptureNotReady, err)
+	}
+	if allowed, locked := a.captureAllowed(); !allowed {
+		if locked {
+			return nil, errCaptureLocked
+		}
+		return nil, errCaptureDenied
+	}
+	if err := c.Start(d, a.captureHeader()); err != nil {
+		return nil, err
+	}
+	a.captureLevel()
+	return a.captureStatus(), nil
+}
+
+// StopCapture stops a running capture, after a last snapshot and the metrics.
+func (a *Agent) StopCapture() *localv1.CaptureStatus {
+	if c, _ := a.ensureCapture(); c != nil && c.Running() {
+		a.captureSnapshot(c, "stop")
+		a.captureMetrics(c)
+		if err := c.Stop("stopped by the user"); err != nil {
+			a.log.Warn("capture: the end of the file", "error", err)
+		}
+		a.captureLevel()
+	}
+	return a.captureStatus()
+}
+
+// DeleteCapture deletes the capture file; a running capture stops.
+func (a *Agent) DeleteCapture() error {
+	c, err := a.ensureCapture()
+	if err != nil {
+		return err
+	}
+	was := c.Running()
+	if err := c.Delete(); err != nil {
+		return err
+	}
+	if was {
+		a.captureLevel()
+	}
+	return nil
+}
+
+// ExportCapture writes the file of the ended capture to w.
+func (a *Agent) ExportCapture(w io.Writer) (int64, error) {
+	c, err := a.ensureCapture()
+	if err != nil {
+		return 0, err
+	}
+	var off int64
+	for {
+		b, size, err := c.ReadAt(off, captureExportMax)
+		if err != nil {
+			return off, err
+		}
+		if _, err := w.Write(b); err != nil {
+			return off, err
+		}
+		off += int64(len(b))
+		if off >= size || len(b) == 0 {
+			return off, nil
+		}
+	}
+}
+
+// CaptureRecord writes a record while a capture runs (the Android core: the events of the app and its DNS queries).
+// An event also gives a snapshot.
+func (a *Agent) CaptureRecord(kind string, data any) {
+	c, _ := a.ensureCapture()
+	if c == nil || !c.Running() {
+		return
+	}
+	c.Record(kind, data)
+	if kind == capture.KindEvent {
+		a.captureSnapshot(c, "network change")
+	}
+}
+
+// captureCode is the connect code of an error of the capture functions.
+func captureCode(err error) *connect.Error {
+	switch {
+	case errors.Is(err, errCaptureDenied), errors.Is(err, errCaptureLocked), errors.Is(err, capture.ErrRunning):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, capture.ErrNoFile):
+		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, errCaptureNotReady):
+		return connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewError(connect.CodeInvalidArgument, err)
 }
 
 func (l *localService) StartCapture(ctx context.Context, req *connect.Request[localv1.StartCaptureRequest]) (*connect.Response[localv1.StartCaptureResponse], error) {
@@ -279,24 +421,11 @@ func (l *localService) StartCapture(ctx context.Context, req *connect.Request[lo
 	if err := l.a.settingsCaller(ctx); err != nil {
 		return nil, err
 	}
-	c := l.a.capture.Load()
-	if c == nil {
-		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the capture is not ready"))
+	st, err := l.a.StartCapture(time.Duration(req.Msg.GetDurationMs()) * time.Millisecond)
+	if err != nil {
+		return nil, captureCode(err)
 	}
-	if allowed, locked := l.a.captureAllowed(); !allowed {
-		msg := "the client setting debug.capture is deny"
-		if locked {
-			msg += " (locked by the admin)"
-		}
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(msg))
-	}
-	d := time.Duration(req.Msg.GetDurationMs()) * time.Millisecond
-	if err := c.Start(d, l.a.captureHeader()); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	st := l.a.captureStatus()
 	l.a.log.Info("capture started", "caller", p, "until", time.UnixMilli(st.GetUntilMs()).UTC().Format(time.RFC3339))
-	l.a.captureLevel()
 	return connect.NewResponse(&localv1.StartCaptureResponse{Status: st}), nil
 }
 
@@ -305,16 +434,10 @@ func (l *localService) StopCapture(ctx context.Context, _ *connect.Request[local
 	if err != nil {
 		return nil, err
 	}
-	if c := l.a.capture.Load(); c != nil && c.Running() {
-		l.a.captureSnapshot(c, "stop")
-		l.a.captureMetrics(c)
+	if l.a.captureActive() {
 		l.a.log.Info("capture stopped", "caller", p)
-		if err := c.Stop("stopped by the user"); err != nil {
-			l.a.log.Warn("capture: the end of the file", "error", err)
-		}
-		l.a.captureLevel()
 	}
-	return connect.NewResponse(&localv1.StopCaptureResponse{Status: l.a.captureStatus()}), nil
+	return connect.NewResponse(&localv1.StopCaptureResponse{Status: l.a.StopCapture()}), nil
 }
 
 func (l *localService) GetCapture(ctx context.Context, _ *connect.Request[localv1.GetCaptureRequest]) (*connect.Response[localv1.GetCaptureResponse], error) {
@@ -336,13 +459,8 @@ func (l *localService) ExportCapture(ctx context.Context, req *connect.Request[l
 		return nil, connect.NewError(connect.CodeNotFound, capture.ErrNoFile)
 	}
 	b, size, err := c.ReadAt(max(req.Msg.GetOffset(), 0), captureExportMax)
-	switch {
-	case errors.Is(err, capture.ErrRunning):
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, capture.ErrNoFile):
-		return nil, connect.NewError(connect.CodeNotFound, err)
-	case err != nil:
-		return nil, connect.NewError(connect.CodeInternal, err)
+	if err != nil {
+		return nil, captureCode(err)
 	}
 	return connect.NewResponse(&localv1.ExportCaptureResponse{Data: b, Size: size}), nil
 }
@@ -352,17 +470,9 @@ func (l *localService) DeleteCapture(ctx context.Context, _ *connect.Request[loc
 	if err != nil {
 		return nil, err
 	}
-	c := l.a.capture.Load()
-	if c == nil {
-		return connect.NewResponse(&localv1.DeleteCaptureResponse{}), nil
-	}
-	was := c.Running()
-	if err := c.Delete(); err != nil {
+	if err := l.a.DeleteCapture(); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	l.a.log.Info("capture deleted", "caller", p)
-	if was {
-		l.a.captureLevel()
-	}
 	return connect.NewResponse(&localv1.DeleteCaptureResponse{}), nil
 }

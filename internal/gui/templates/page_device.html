@@ -120,6 +120,27 @@ it only with this local consent. A device of a user refuses it: its user turns o
 {{if .Queries}}<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Time</th><th scope="col">Scope</th><th scope="col">Debugger</th><th scope="col">Result</th></tr></thead>
 <tbody>{{range .Queries}}<tr><td>{{.Time}}</td><td>{{.Scope}}</td><td>{{.Who}}</td><td>{{.Result}}</td></tr>{{end}}</tbody></table></div>{{end}}
 </section>
+{{with .Capture}}
+<section class="card" aria-labelledby="h-capture">
+<h2 id="h-capture">Local diagnostic capture</h2>
+<p class="dim">Much more data than the debug mode, for the diagnosis of a problem of the network: the log of the agent
+and of Nebula at the level debug, the changes of the network interfaces, the new tunnels, the DNS queries with their
+names, and the metrics. It stays in a file on this device and never goes to the server nodes; you export it.</p>
+{{if .Error}}<p class="error">The last error of a write: {{.Error}}</p>{{end}}
+{{if .Running}}<p class="warn">Runs until {{.Until}} (started {{.Start}}), {{.Size}}.</p>
+<form method="post" action="{{base}}/device/capture" class="inline local"><input type="hidden" name="action" value="stop"><button type="submit">Stop</button></form>
+{{else}}{{if .File}}<p>The last capture{{if .Ended}} ended at {{.Ended}}{{end}}{{if .Reason}} ({{.Reason}}){{end}}, {{.Size}}.</p>
+<p class="warn">The file has the names that this device looked up, the addresses of the local networks and of the
+peers, and the names of the devices of the network. Give it only to a person that you trust.</p>
+<form method="post" action="{{base}}/device/capture/export" class="inline local"><button type="submit">Export (download)</button></form>
+<form method="post" action="{{base}}/device/capture" class="inline local"><input type="hidden" name="action" value="delete"><button type="submit" class="secondary">Delete the file</button></form>
+{{else}}<p>No capture.</p>{{end}}
+{{if .Allowed}}<form method="post" action="{{base}}/device/capture" class="panel local"><input type="hidden" name="action" value="start">
+  <label>For <select name="for"><option>10m</option><option selected>30m</option><option>1h</option><option>4h</option><option>24h</option></select></label>
+  <button type="submit">{{if .File}}Start a new capture (deletes the file){{else}}Start{{end}}</button>
+</form>{{else}}<p>{{if .Locked}}A new capture is forbidden by the admin (the client setting debug.capture).{{else}}A new capture is refused: the client setting debug.capture is deny.{{end}}</p>{{end}}{{end}}
+</section>
+{{end}}
 {{end}}
 <section class="card" aria-labelledby="h-add">
 <h2 id="h-add">Add a device</h2>

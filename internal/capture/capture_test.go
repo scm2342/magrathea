@@ -259,6 +259,16 @@ func TestCaptureDeleteAndRestart(t *testing.T) {
 	if _, _, err := c.ReadAt(0, 10); !errors.Is(err, ErrNoFile) {
 		t.Fatalf("an export without a file: %v", err)
 	}
+	// "Forget network" deletes the folder; a later start makes it again (the writer of the Android core stays open).
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Start(time.Hour, nil); err != nil {
+		t.Fatalf("a start after the folder went away: %v", err)
+	}
+	if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("the folder after the start: %v %v", fi, err)
+	}
 }
 
 // TestCaptureFileMode: the folder and the files are only for the user of the agent.

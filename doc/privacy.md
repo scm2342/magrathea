@@ -49,6 +49,15 @@ goes only to the server nodes of the network, not to the project. A reader can r
 MCP session) when the version of the grant permits it: the data then goes to the provider of that tool. This controls
 only the MCP server of Magrathea: a reader can copy the data into other programs.
 
+## The local diagnostic capture stays on the device
+
+The user of a device can start a local diagnostic capture
+([The debug mode](admin/debug.md#the-local-diagnostic-capture)). It writes much more data than the debug mode into a file on the device: the log at the level `debug`, the changes of
+the network interfaces, the DNS queries with the names that the device looked up, the addresses of the local networks
+and of the peers, and the names of the devices of the network. The file never goes to the server nodes, and an admin
+can not start a capture. The user exports the file and selects who gets it. An admin can forbid new captures with the
+client setting `debug.capture`.
+
 ## Other services, only when an admin sets them
 
 The admins of a network can connect it to other services. Each service then gets the data of its function:

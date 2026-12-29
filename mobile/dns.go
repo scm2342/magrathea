@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/miekg/dns"
@@ -32,6 +33,26 @@ type resolver struct {
 	tunnel   func(netip.Addr) bool
 	forward  func(req *dns.Msg, servers []string) *dns.Msg
 	diag     *dnsDiag // the counters and the failures of the paths (question 535)
+	// observe gets each query of the paths underlay and tunnel during a local diagnostic capture (plan 75); the stub
+	// gives the queries of the zone itself. nil: none.
+	observe atomic.Pointer[func(zone.Query)]
+}
+
+// setObserver sets the function that gets each query of all paths (nil: none).
+func (r *resolver) setObserver(f func(zone.Query)) {
+	r.stub.SetObserver(f)
+	if f == nil {
+		r.observe.Store(nil)
+		return
+	}
+	r.observe.Store(&f)
+}
+
+// observed gives a query of the path underlay or tunnel to the observer.
+func (r *resolver) observed(req, m *dns.Msg, path string, d time.Duration) {
+	if f := r.observe.Load(); f != nil {
+		(*f)(zone.NewQuery(req, m, path, d))
+	}
 }
 
 func newResolver() *resolver {
@@ -123,9 +144,12 @@ func (r *resolver) resolve(req *dns.Msg, underlay []string, local bool) *dns.Msg
 		r.diag.failure(pathUnderlay, serverList(nil), "no DNS server outside the tunnel")
 		m := new(dns.Msg)
 		m.SetRcode(req, dns.RcodeServerFailure)
+		r.observed(req, m, pathUnderlay, 0)
 		return m
 	}
+	start := time.Now()
 	m := r.forward(req, underlay)
+	r.observed(req, m, pathUnderlay, time.Since(start))
 	if reason := failed(m); reason != "" {
 		r.diag.failure(pathUnderlay, serverList(underlay), reason)
 	}
@@ -186,6 +210,7 @@ type natKey struct {
 type natEntry struct {
 	orig netip.Addr // the DNS server of the VpnService that the client asked
 	at   time.Time
+	req  *dns.Msg // the query, for the observer of a capture; nil: no capture ran
 }
 
 // natTimeout: an entry without an answer goes away after this time.
@@ -253,7 +278,11 @@ func (q *dnsQueue) take(qr query) ([]byte, bool) {
 			q.r.diag.failure(pathTunnel, to.String(), "too many queries without an answer")
 			return nil, false
 		}
-		q.nat[k] = natEntry{orig: qr.dst, at: now}
+		e := natEntry{orig: qr.dst, at: now}
+		if q.r.observe.Load() != nil {
+			e.req = req
+		}
+		q.nat[k] = e
 		q.mu.Unlock()
 		return udpPacket(qr.src, to, qr.srcPort, 53, qr.payload), true
 	}
@@ -273,13 +302,20 @@ func (q *dnsQueue) take(qr query) ([]byte, bool) {
 func (q *dnsQueue) expire(now time.Time) {
 	var lost []netip.Addr
 	q.mu.Lock()
+	var reqs []natEntry
 	for k, e := range q.nat {
 		if now.Sub(e.at) > natTimeout {
 			delete(q.nat, k)
 			lost = append(lost, k.server)
+			if e.req != nil {
+				reqs = append(reqs, e)
+			}
 		}
 	}
 	q.mu.Unlock()
+	for _, e := range reqs {
+		q.r.observed(e.req, nil, pathTunnel, now.Sub(e.at))
+	}
 	for _, s := range lost {
 		q.r.diag.failure(pathTunnel, s.String(), "no answer in "+natTimeout.String())
 	}
@@ -300,6 +336,13 @@ func (q *dnsQueue) Write(p []byte) (int, error) {
 		if found {
 			if reason := rcodeOf(a.payload); reason != "" {
 				q.r.diag.failure(pathTunnel, a.src.String(), reason)
+			}
+			if e.req != nil {
+				m := new(dns.Msg)
+				if m.Unpack(a.payload) != nil {
+					m = nil
+				}
+				q.r.observed(e.req, m, pathTunnel, time.Since(e.at))
 			}
 			if _, err := q.Queue.Write(udpPacket(e.orig, a.dst, 53, a.dstPort, a.payload)); err != nil {
 				return 0, err

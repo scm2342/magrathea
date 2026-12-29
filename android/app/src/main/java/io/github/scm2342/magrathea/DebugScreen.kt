@@ -295,6 +295,7 @@ fun DebugScreen(app: MagratheaApp, model: AppModel, onBack: () -> Unit) {
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader("Debug mode", onBack)
         DebugSection(app, model.running, 0) { model.refresh() }
+        CaptureSection(app)
         ShareLogsSection(app)
     }
 }

@@ -212,14 +212,14 @@ func hostmapTunnels(hosts []nebula.ControlHostInfo) []nebulactl.Tunnel {
 	return out
 }
 
-// levelFloor passes only the records at min or higher.
+// levelFloor passes only the records at min or higher (the core: debug during a local diagnostic capture).
 type levelFloor struct {
 	slog.Handler
-	min slog.Level
+	min slog.Leveler
 }
 
 func (f levelFloor) Enabled(ctx context.Context, l slog.Level) bool {
-	return l >= f.min && f.Handler.Enabled(ctx, l)
+	return l >= f.min.Level() && f.Handler.Enabled(ctx, l)
 }
 
 func (f levelFloor) WithAttrs(as []slog.Attr) slog.Handler {
@@ -233,11 +233,11 @@ func (f levelFloor) WithGroup(name string) slog.Handler {
 // logHandler writes the log to logcat with the priority of the level (gomobile writes stderr with the priority E).
 type logHandler struct {
 	p     Platform
-	level slog.Level
+	level slog.Leveler // the core: info, debug during a local diagnostic capture (question 643)
 	attrs string
 }
 
-func (h *logHandler) Enabled(_ context.Context, l slog.Level) bool { return l >= h.level }
+func (h *logHandler) Enabled(_ context.Context, l slog.Level) bool { return l >= h.level.Level() }
 
 func (h *logHandler) Handle(_ context.Context, r slog.Record) error {
 	var b strings.Builder

@@ -72,7 +72,7 @@ feature gate: `punchy` needs release 0.28 or later on all server nodes, `connect
     at its next connect.
   - It is not a security control: root on the device can always stop Nebula.
 - `debug.capture`: `allow` lets the user of the device start a local diagnostic capture
-  ([The debug mode](debug.md)); `deny` refuses a start, and stops a capture that runs.
+  ([The debug mode](debug.md#the-local-diagnostic-capture)); `deny` refuses a start, and stops a capture that runs.
   The file of an earlier capture stays until the user deletes it. Example:
   `magrathea admin setting set -network -rule locked debug.capture deny`.
   - It is not a security control: root on the device can capture the same data with other tools. An agent before

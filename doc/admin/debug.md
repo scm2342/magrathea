@@ -6,7 +6,8 @@ grant, an admin can turn it on in the limits that the user accepted. The data ne
 content of the traffic, and a debugger can not send commands to the device. The data tells where the device is: the
 local networks and the DNS servers of the local network, and the addresses in the internet of the peers. At the log
 level `debug` (the client setting `log.level`), the lines of Nebula also have the addresses and the ports of dropped
-packets.
+packets. For much more data that stays on the device, the user can start a
+[local diagnostic capture](#the-local-diagnostic-capture).
 
 The diagram shows a session and one query, and the place of each check:
 
@@ -288,3 +289,80 @@ The feature gate (refer to [Server nodes](server-nodes.md)):
   the server nodes write the text of the version 2 (release 0.52) or 1 (release 0.51 or earlier). An agent of an older
   release refuses a grant with a newer text (it can not check the text): update the agents before you publish a new
   version.
+
+## The local diagnostic capture
+
+For a problem of the network on a device, the user of the device can start a local diagnostic capture. It writes
+much more data than the debug mode into one file on the device. The file never goes to the server nodes, and an
+admin can not start a capture, also not with the debug grant.
+
+The diagram shows a capture and the place of each check:
+
+```mermaid
+sequenceDiagram
+    participant U as User of the device
+    participant A as Agent
+    participant N as magrathea nebula
+    U->>A: magrathea debug capture start
+    Note over A: Check: the right of the settings,<br/>the client setting debug.capture
+    A->>N: A new configuration: the log level debug, the stream file
+    loop each second, until the end or the stop
+        N-->>A: The new log lines (nebula-capture.log)
+        A->>A: Write the records into the capture file
+    end
+    U->>A: magrathea debug capture export <file>
+    Note over A: Check: the right of the settings,<br/>the capture ended
+    A-->>U: The capture file
+```
+
+```sh
+magrathea debug capture start                 # 30 minutes; -for 2h (at most 24h)
+magrathea debug capture status                # the end, the size; also magrathea status
+magrathea debug capture stop
+magrathea debug capture export capture.gz     # a new file with the mode 0600; - for the standard output
+magrathea debug capture show capture.gz       # one line for each record; -kind dns for one kind
+magrathea debug capture delete
+```
+
+- `start` and `export` need the rights of a change of the settings (root, the group `magrathea-settings`, the user
+  of `magrathea up`, or the polkit action `org.magrathea.agent.settings`), because the file has the DNS names of all
+  users of the host. `status`, `stop` and `delete` need only the right to use the agent.
+- A new start deletes the file of the last capture. After the end, the file stays until `delete` or the next start.
+  The export is possible only after the end or the stop.
+- While a capture runs, Nebula and the agent log at the level `debug`. Then the level of the client setting
+  `log.level` comes back.
+- `magrathea status`, the tray, the TUI and the web GUI show a running capture. The web GUI of the device has the
+  section "Local diagnostic capture" on the page "This device" (start, stop, export as a download, delete). The TUI
+  runs the commands through the command palette.
+- After a restart of the agent, a capture before its end goes on, after a record `restart`. The records of a short
+  time before the stop can be missing.
+- The Android app has the section "Local diagnostic capture" in "Debug mode", with the same file
+  ([Android](../user/android.md#use)). There the events come from Android, the queries of all paths of the DNS of the
+  app are in the file (`zone`, `underlay` and `tunnel`; a query without an answer after 30 s has the result `none`),
+  and logcat gets the lines from the level debug while the capture runs.
+
+The file is gzip with one JSON object in each line: `{"t":"<time in UTC>","kind":"<kind>","data":{…}}`.
+
+| Kind | Data |
+|------|------|
+| `header` | The first record: the version of the agent, the platform, the status, the settings and the configuration version. |
+| `log` | Each line of the agent and of Nebula (`src`: `agent` or `nebula`) at the level `debug`, with the addresses and the names of the peers. |
+| `event` | A change of a network interface of the host (`interface-added`, `interface-removed`, `interface-changed`: up, the flags, the MTU, the addresses). The agent compares the interfaces each second. Android: the events of the app (`src`: `android`; `available`, `lost`, `capabilities`, `link`, `vpn start`, `vpn stop`, `vpn new tun`) with the text of Android. |
+| `snapshot` | The tunnels, the DNS status, the exit node, the routes that overlap a local network, and the host configuration (as the scope `network`): at the start, each minute, after each `event`, and at the stop. |
+| `connect` | Each new tunnel (as `connects` of the scope `network`). |
+| `dns` | Each query of the stub resolver of the zone: the name, the type, the path (`zone`, `forward` or `refused`), the result, the number of answers and the time. In the mode `split`, only the names of the zone get to the stub resolver; in the mode `full`, all names. |
+| `metrics` | The Prometheus text of the agent: at the start, each 10 minutes, and at the stop. |
+| `cut`, `restart`, `end` | Older records were deleted (the size limit, or the stream file of Nebula started again); the agent started again; the reason of the end. |
+
+- The limits: at most 64 MiB of compressed data; then the oldest records are deleted, and the export starts with a
+  record `cut`. `magrathea nebula` writes the lines into `nebula-capture.log` of its runtime folder (at most 8 MiB,
+  mode 0640, the group of the agent) and deletes the file at the end.
+- The file is in the folder `capture` of the state folder of the agent (on Linux `/var/lib/magrathea/capture`, mode
+  0700, the user of the agent). It is not in a backup. "Forget network" deletes it with the state.
+- Never in the file: keys, tokens, passwords, and the content of the traffic.
+- The client setting `debug.capture deny` refuses a start and stops a running capture; an admin can lock it
+  ([Client settings](client-settings.md)). It is not a security control: root on the device can capture the same data
+  with other tools.
+- The file has the names that the device looked up, the addresses of the local networks and of the peers, and the
+  names of the devices of the network. Give it only to a person that you trust.
+- Not tested: the capture on macOS, Windows, OpenBSD and FreeBSD.

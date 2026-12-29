@@ -60,6 +60,7 @@ var parityExceptions = map[string]string{
 	"GetDebugAnswerResponse.done":     "the client library waits until the answer is done",
 	// Plan 65 §5: for the notification each day of the tray and the app; debug_admin_until has the session.
 	"GetStatusResponse.debug_admin_start_ms": "the local clock of the first sight: for the daily notification",
+	"GetStatusResponse.capture_until_ms":     "the local diagnostic capture: not in MCP (plan 75, question 644)",
 	"PlanResponse.document":                  "the canonical form of the document of the caller (its hash is shown)",
 	"PlanResponse.operations":                "the lines of the changes and the review show them",
 	// Plan 66 §4: the effective identity of a proxy is in list_k8s_clusters (K8sPublication.identity).

@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 
@@ -472,4 +473,70 @@ func (s *Socket) WaitNebula(ctx context.Context, limit time.Duration) (st *local
 func deadlineOf(ctx context.Context) time.Time {
 	d, _ := ctx.Deadline()
 	return d
+}
+
+// errNoCapture is the error of an agent without the local diagnostic capture (before release 0.59).
+var errNoCapture = errors.New("the agent of this device has no local diagnostic capture: update it to release 0.59 or later")
+
+// captureErr gives errNoCapture for an agent without the calls (its socket answers an unknown call with 404:
+// Unimplemented).
+func captureErr(err error) error {
+	if connect.CodeOf(err) == connect.CodeUnimplemented {
+		return errNoCapture
+	}
+	return err
+}
+
+// Capture returns the state of the local diagnostic capture (plan 75).
+func (s *Socket) Capture(ctx context.Context) (*localv1.CaptureStatus, error) {
+	resp, err := s.local.GetCapture(ctx, connect.NewRequest(&localv1.GetCaptureRequest{}))
+	if err != nil {
+		return nil, captureErr(err)
+	}
+	return resp.Msg.GetStatus(), nil
+}
+
+// StartCapture starts a local diagnostic capture for d (0: the default of the agent).
+func (s *Socket) StartCapture(ctx context.Context, d time.Duration) (*localv1.CaptureStatus, error) {
+	resp, err := s.local.StartCapture(ctx, connect.NewRequest(&localv1.StartCaptureRequest{DurationMs: d.Milliseconds()}))
+	if err != nil {
+		return nil, captureErr(err)
+	}
+	return resp.Msg.GetStatus(), nil
+}
+
+// StopCapture stops the local diagnostic capture.
+func (s *Socket) StopCapture(ctx context.Context) (*localv1.CaptureStatus, error) {
+	resp, err := s.local.StopCapture(ctx, connect.NewRequest(&localv1.StopCaptureRequest{}))
+	if err != nil {
+		return nil, captureErr(err)
+	}
+	return resp.Msg.GetStatus(), nil
+}
+
+// DeleteCapture deletes the capture file.
+func (s *Socket) DeleteCapture(ctx context.Context) error {
+	_, err := s.local.DeleteCapture(ctx, connect.NewRequest(&localv1.DeleteCaptureRequest{}))
+	return captureErr(err)
+}
+
+// ExportCapture writes the capture file to w (in pieces of the agent) and returns its size.
+func (s *Socket) ExportCapture(ctx context.Context, w io.Writer) (int64, error) {
+	var off int64
+	for {
+		resp, err := s.local.ExportCapture(ctx, connect.NewRequest(&localv1.ExportCaptureRequest{Offset: off}))
+		if err != nil {
+			return off, captureErr(err)
+		}
+		if _, err := w.Write(resp.Msg.GetData()); err != nil {
+			return off, err
+		}
+		off += int64(len(resp.Msg.GetData()))
+		if off >= resp.Msg.GetSize() {
+			return off, nil
+		}
+		if len(resp.Msg.GetData()) == 0 {
+			return off, errors.New("the export of the capture stopped (the file changed?)")
+		}
+	}
 }

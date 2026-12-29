@@ -5,6 +5,17 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+Plan 75 (ADR-0103): the local diagnostic capture.
+
+- The user of a device can record much data of the device into one file on the device for up to 24 hours: the log of
+  the agent and of Nebula at the level debug, the events of the network, the DNS queries with their names, the new
+  tunnels, snapshots and the metrics (`magrathea debug capture`; the web GUI of the device; the Android app, with
+  logcat at the level debug during the capture). The file never goes to the server nodes; at most 64 MiB. The client
+  setting `debug.capture` (`allow` or `deny`, an admin can lock it; the gate: all server nodes with 0.59) refuses a
+  capture. `magrathea status`, the tray, the TUI and the app show a running capture.
+
 ## 0.58.0
 
 Plan 73 (ADR-0102): dark services, the workload classes and the C library `libmagrathea-embed`. Plan 74: one format

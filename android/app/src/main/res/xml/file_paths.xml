@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Question 535: "Share the logs" gives the share sheet only the folder of the exported log. -->
+<!-- Question 535: "Share the logs" gives the share sheet only the folder of the exported log; plan 75: the folder of
+     the exported capture. -->
 <paths>
     <cache-path name="logs" path="logs/" />
+    <cache-path name="capture" path="capture/" />
 </paths>
