@@ -2554,3 +2554,27 @@ library first.
      compromised application of an instance of a workload class: its key directory, its Nebula, its process") to §1,
      and to the row high of §3 (as A11: a capability beyond its class); `adr/template.md` names A1 to A12.
      Alternative: keep the list; reviewers rate an instance as A3.
+640. The release of the local diagnostic capture (75 §2): the owner asked for it on 2026-12-29 (IDEA-0075).
+     **Recommendation:** release 0.59, with all steps of plan 75 except the packet headers (question 642).
+     Alternative: a later release, after the cleanup of IDEA-0072.
+641. The names of the DNS queries in the capture (75 §3): they are the most useful data for a problem of the DNS, but
+     the debug mode and its grant promise that they are not in the data. **Recommendation:** yes, in the capture:
+     it is local, the user starts it and exports it, the export warns about the names, and the rights of a change of
+     the settings are necessary (on a computer with more users, the names of all users). Alternative: a switch at the
+     start (default off).
+642. The headers of the packets in the tunnel (75 §3, step g): on Android the TUN is in the process of the app, so the
+     core can write the IP and TCP/UDP headers (no content); on a computer, `tcpdump` on the Nebula interface already
+     does it. **Recommendation:** not in 0.59; a later step for Android only, after a capture without them shows that
+     they are necessary. Alternative: Android in 0.59 behind the switch `-packets`.
+643. Logcat on Android (75 §6): **Recommendation:** while a capture runs, the core and the app write all their lines
+     to logcat too (the tag `magrathea`, the level debug); without a capture only the lines of today. The logcat
+     buffer of the system is readable through `adb` and goes into a bug report of Android, so the lines with
+     addresses do not go there by default. Alternatives: always at the level info; never.
+644. MCP and the capture (75 §5): the MCP server of Magrathea is the admin side; a capture is local. **Recommendation:**
+     no MCP tool for the capture; a person can give the exported file to an AI tool. The parity rule of plan 55 gets
+     this exception (the data never goes through the server nodes). Alternative: a local MCP tool that reads an
+     exported file.
+645. A switch of the network that forbids the capture (75 §7): **Recommendation:** no switch: the capture is local,
+     needs the rights of a change of the settings on the device, and gives no data that such a person can not get
+     with other tools; an organization limits these rights on its computers. Alternative: a client setting
+     `debug.capture` (allowed by default) that an admin can lock.

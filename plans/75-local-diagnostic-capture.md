@@ -1,0 +1,139 @@
+# 75. The local diagnostic capture
+
+Status: draft (2026-12-29); questions 640 to 645 are open.
+Release: 0.59 (question 640).
+Related: IDEA-0075 (promoted to this plan), ADR-0022 (the debug mode), ADR-0077 (the debug grant), plan 11 (the debug
+mode), plan 47 (the debug grant), plan 65 (the measurement of the first connect), IDEA-0074 (the log lines of an
+outage).
+
+## 1. The reason
+
+The owner wants to examine a bug of the network on the own devices with as much data as possible (the owner,
+2026-12-29; the example: "the network does not operate on Android"). The debug mode gives only a small part of the
+data, and only while the device can reach the server nodes:
+
+- The lines of the agent are in a ring of 2000 lines in memory, the lines of Nebula in a ring of 1000 lines. A
+  restart, a reboot or many new lines lose the old lines.
+- The scope `logs` gives at most 256 KiB, at the level that the client setting `log.level` permits.
+- The debug grant and the user documentation promise data that does not have the names of the DNS queries. Thus the
+  debug mode can not take more data without a new text of the grant.
+- The Android app writes only some lines to logcat; the log of the Go core is only in its ring. `onAvailable` and
+  `onLost` of the underlay network are not in the log.
+
+A separate debug build is not the answer: on Android it has another signature and another application ID (another
+VPN app, a new enrollment, other timing). A separate tool can not see the VPN of the app on Android without root.
+
+## 2. The decision (draft)
+
+The release build has a **local diagnostic capture**. The user of the device starts it on the device, for a limited
+time. It writes all its data into one file on the device. The user exports the file and gives it to the receiver
+that the user selects. Nothing of the capture goes to the server nodes, and an admin can not start it (also not
+with the debug grant).
+
+```mermaid
+sequenceDiagram
+    participant U as User of the device
+    participant F as Frontend (CLI, app)
+    participant A as Agent (or the core of the app)
+    participant N as Nebula
+    U->>F: Start the capture (time, packet headers yes or no)
+    F->>A: Start (local socket; check: the rights of the settings)
+    A->>N: Log level debug for the time of the capture
+    loop until the end or the stop
+        A->>A: Write lines, events and snapshots into the capture file
+    end
+    U->>F: Export
+    F->>A: Export (check: the rights of the settings)
+    A-->>F: The file (after a warning about its content)
+```
+
+## 3. The content of the capture
+
+| Part | Data | Linux, BSDs, macOS, Windows | Android |
+|------|------|-----------------------------|---------|
+| Header | The version, the platform, the start and the end, the effective settings, the configuration version and hash, the certificates (metadata) | agent | core |
+| Log | The lines of the agent and of Nebula at the level `debug`, written into the file at once (not only into the ring) | agent; `magrathea nebula` writes its lines into a second file | core (one ring for all) |
+| Events | The changes of the underlay networks (an interface up or down, a new address, a new default route); on Android `onAvailable`, `onLost`, `onCapabilitiesChanged`, `onLinkPropertiesChanged` and the restarts of the VPN | agent (netlink on Linux; a poll on the other platforms) | app (`NetworkCallback`) to core |
+| Snapshots | The host configuration of the scope `network` (the object `host`), the tunnels, the DNS status, the exit node: at the start, at each event, and each 60 seconds | agent | core |
+| Connects | The new tunnels (`connects` of plan 65) with all tries | agent | core |
+| DNS | Each query of the resolver of Magrathea: the time, the name, the type, the path (`zone`, `underlay`, `tunnel`, the exit node), the server, the result and the time until the answer | agent (the resolver of the zone) | core (the resolver of the app) |
+| Metrics | The Prometheus text at the start and at the end | agent | core |
+| Packet headers (optional, question 642) | The IP and TCP/UDP headers of the packets in the tunnel, without the content | not in the first step | core (the TUN is in the process) |
+
+Never in the file: keys, tokens, passwords, the content of the traffic, the values of the credentials.
+
+The format: one gzip file with JSON lines (`{"t":…,"kind":"log|event|snapshot|connect|dns|metrics|packet",…}`), so
+that a tool and an AI can read it. `magrathea debug capture show <file>` prints it as text.
+
+## 4. The limits (small defaults; decided by the agent)
+
+- The time: default 30 minutes, at most 24 hours. The end can not be removed. A new start replaces the open capture.
+- The size: at most 64 MiB of compressed data; then the capture keeps the newest part (two halves that rotate) and
+  writes a line about the cut.
+- One capture on the device at a time; the file of the last capture stays until the next start or until the user
+  deletes it (`magrathea debug capture delete`). It is never in a backup and never in the export of the settings.
+- The file: in the state folder of the agent (Linux: `/var/lib/magrathea/capture/`, mode 0600, the user of the
+  agent; the other platforms: the same folder as the state of the agent), on Android in the private folder of the
+  app. After a reboot, the file of a capture that was not finished stays, with a line about the cut.
+- During the capture, the log level of Nebula and of the agent is `debug`; after it, the level of the setting
+  `log.level` comes back. A change of the level reloads the configuration of Nebula (SIGHUP), not a restart of the
+  tunnels (to check in step b).
+
+## 5. The frontends
+
+| Frontend | Function |
+|----------|----------|
+| CLI | `magrathea debug capture start [-for 30m] [-packets]`, `status`, `stop`, `export <file>` (`-` for stdout), `delete`, `show <file>` |
+| Web GUI and TUI of the device | "This device": the state of the capture, start, stop, export (download), delete |
+| Tray | the state, stop; start through the web GUI |
+| Android | "Debug mode": "Capture", the time, the switch "Packet headers", stop, "Share the capture" (the share sheet of Android, after the warning), delete; a notification while it runs, with "Stop" |
+| MCP | none (question 644) |
+
+The rights: start and export need the rights of a change of the settings (root, the group `magrathea-settings`, the
+user of `magrathea up`; on Linux the polkit action of the settings), because the file has the names of the DNS
+queries of all users of the computer. `stop` and `delete` need only the right to use the agent (the safe direction).
+On Android: the lock of the phone for the start and the export.
+
+The device shows the capture while it runs: `magrathea status` (`Capture: until …`), the tray, the web GUI, the TUI,
+the notification of Android.
+
+## 6. Logcat on Android (question 643)
+
+While a capture runs, the core and the app also write their lines to logcat (the tag `magrathea`, the level debug).
+Then `adb logcat` gives the log of Android and the log of the app together. Without a capture, only the lines of
+today (the level info, no addresses) go to logcat.
+
+## 7. Security and privacy
+
+- The capture is local. No new data goes to the server nodes; the scopes of the debug mode and the text of the debug
+  grant do not change (ADR-0022, ADR-0077).
+- An admin can not start a capture or read its file through Magrathea. A person with root on the device can read the
+  file, as the person can read the memory of the agent now.
+- The export shows a warning: the file has the names that the device looked up, the addresses of the local networks
+  and of the peers, and the names of the devices of the network. Only the receiver that the user selects gets it.
+- The threat model (plan 39): a new asset (the capture file) on the device, with the same attackers as the state of
+  the agent. Update plan 39 in step a.
+- `doc/privacy.md` and the documentation of the debug mode describe the capture.
+
+## 8. The steps
+
+| Step | Content |
+|------|---------|
+| a | The decisions of questions 640 to 645; plan 39 and `doc/privacy.md` |
+| b | The writer of the capture (`internal/capture`: JSON lines, gzip, the size limit, the rotation, the cut line) and the agent: start, stop, status, export, delete through the local API; the log level of the agent and of Nebula |
+| c | The data of the agent: the log, the snapshots, the connects, the metrics, the DNS queries of the resolver of the zone; `magrathea nebula` writes its lines into the capture |
+| d | The events of the underlay network: netlink on Linux, a poll on the other platforms |
+| e | The CLI, the web GUI, the TUI and the tray; `magrathea status`; the docs |
+| f | Android: the core (the same writer), the events of the `NetworkCallback`, the DNS of the app, the screen, the share, the notification, logcat |
+| g | The packet headers on Android (if question 642 says so) |
+| h | The tests: the unit tests of the writer and of the limits; the VM test `debug` gets a capture with an outage of the network (the events, the log across a restart of the agent); the Android tests of the core; the docs |
+
+## 9. Tests
+
+- The writer: the size limit, the rotation, a cut after a crash, the end of the time, no key in the file (a test that
+  searches the file for the key of the device and the token of the agent).
+- The rights: start and export without the rights of the settings are refused; stop works with the right to use the
+  agent.
+- The VM test: a capture, then the network of the device goes down and comes back; the file has the events, the
+  lines of the outage, and the lines after a restart of the agent.
+- Android: the tests of the core in Go; the screen in the instrumented tests of the app.

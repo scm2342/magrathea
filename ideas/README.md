@@ -78,7 +78,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0072](0072-a-cleanup-release-without-old-compatibility.md) | A cleanup release without the compatibility with old releases | New | ADR-0097 |
 | [IDEA-0073](0073-the-answer-of-an-earlier-debug-query.md) | The answer of an earlier debug query | New | ADR-0022 |
 | [IDEA-0074](0074-a-debug-query-that-waits-for-an-offline-device.md) | A debug query that waits for an offline device | New | ADR-0022 |
-| [IDEA-0075](0075-a-local-diagnostic-capture-in-the-release-build.md) | A local diagnostic capture in the release build | New | ADR-0022, ADR-0077 |
+| [IDEA-0075](0075-a-local-diagnostic-capture-in-the-release-build.md) | A local diagnostic capture in the release build | Promoted to plan 75 | ADR-0022, ADR-0077 |
 
 ## Rules (ADR-0031)
 
