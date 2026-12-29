@@ -247,6 +247,11 @@ func (c *changeSet) setWorkloadClassState(ctx context.Context, o *raftv1.SetWork
 	if w == nil {
 		return reject("SetWorkloadClassState: no class %q", o.GetClassId())
 	}
+	if o.GetState() == workloadStateSuspend && w.state != workloadStateSuspend {
+		if err := c.suspendWarning(ctx, w); err != nil {
+			return err
+		}
+	}
 	return c.exec(ctx, `UPDATE workload_classes SET state = ?, updated_ms = ? WHERE id = ?`, o.GetState(), c.now, w.id)
 }
 
@@ -426,13 +431,10 @@ const workloadMemoryGrace = time.Hour
 // (the instance can renew with its key after an outage). An instance without a certificate counts from its
 // enrollment, with the lifetime of one day.
 func workloadExpiry(ctx context.Context, a *apply, net *network, now int64) error {
-	ended, err := column(ctx, a.tx, `SELECT i.device_id FROM workload_instances i
-		JOIN workload_classes w ON w.id = i.class_id
-		LEFT JOIN (SELECT device_id, max(not_after_ms) AS end_ms, max(not_after_ms - not_before_ms) AS life_ms
-			FROM issued_certs WHERE kind = 'operational' GROUP BY device_id) c ON c.device_id = i.device_id
-		WHERE w.network_id = ?1 AND coalesce(c.end_ms, i.enrolled_ms + ?2) +
-			CASE i.keys WHEN 'memory' THEN ?3 ELSE coalesce(c.life_ms, ?2) END <= ?4
-		ORDER BY i.device_id`, net.id, (24 * time.Hour).Milliseconds(), workloadMemoryGrace.Milliseconds(), now)
+	ended, err := column(ctx, a.tx, `SELECT r.device_id FROM (`+workloadRemovalSQL+`) r
+		JOIN workload_classes w ON w.id = r.class_id
+		WHERE w.network_id = ?1 AND r.remove_ms <= ?4
+		ORDER BY r.device_id`, net.id, (24 * time.Hour).Milliseconds(), workloadMemoryGrace.Milliseconds(), now)
 	if err != nil {
 		return err
 	}
@@ -441,6 +443,31 @@ func workloadExpiry(ctx context.Context, a *apply, net *network, now int64) erro
 			return err
 		}
 	}
+	return nil
+}
+
+// workloadRemovalSQL gives the time at which the expiry step removes each instance (remove_ms), with ?2 the lifetime
+// of an instance without a certificate and ?3 the grace of the keys in memory.
+const workloadRemovalSQL = `SELECT i.device_id, i.class_id, coalesce(c.end_ms, i.enrolled_ms + ?2) +
+		CASE i.keys WHEN 'memory' THEN ?3 ELSE coalesce(c.life_ms, ?2) END AS remove_ms
+	FROM workload_instances i
+	LEFT JOIN (SELECT device_id, max(not_after_ms) AS end_ms, max(not_after_ms - not_before_ms) AS life_ms
+		FROM issued_certs WHERE kind = 'operational' GROUP BY device_id) c ON c.device_id = i.device_id`
+
+// suspendWarning tells the review of a suspension that the instances of the class do not renew, and when the expiry
+// step removes the first and the last of them (S-636).
+func (c *changeSet) suspendWarning(ctx context.Context, w *workloadClassRow) error {
+	var n int
+	var first, last sql.NullInt64
+	err := c.tx.QueryRowContext(ctx, `SELECT count(*), min(remove_ms), max(remove_ms) FROM (`+workloadRemovalSQL+`)
+		WHERE class_id = ?1`, w.id, (24*time.Hour).Milliseconds(), workloadMemoryGrace.Milliseconds()).Scan(&n, &first, &last)
+	if err != nil || n == 0 {
+		return err
+	}
+	at := func(ms int64) string { return time.UnixMilli(ms).UTC().Format(time.RFC3339) }
+	c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("The class %s is suspended: its %d instances get no new "+
+		"certificate. When the class stays suspended, the expiry step removes them: the first at %s, the last at %s. "+
+		"After a resume, a removed instance must enroll again.", w.name, n, at(first.Int64), at(last.Int64)))
 	return nil
 }
 

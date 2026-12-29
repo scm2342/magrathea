@@ -4399,9 +4399,10 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
 - [x] S-635 (low, P-I, A6; A-05; plausible): the refusal of a statement with a class in `verifyK8sEnrollment` has no
   gate. Fix: behind `check/fixes-0.58`. Tests: an FSM test with and without the gate. Done: the refusal only with the
   gate; `TestK8sEnrollClassGate`.
-- [ ] S-636 (low, P-OPS; A-08): a class that stays suspended loses its instances (the expiry step), and the suspension
+- [x] S-636 (low, P-OPS; A-08): a class that stays suspended loses its instances (the expiry step), and the suspension
   has no warning. Fix: the review of a suspension says when the first instance goes, and the docs say it. Tests: an
-  FSM test of the review.
+  FSM test of the review. Done: the review gives the number of the instances and the times of the first and the last
+  removal (`workloadRemovalSQL`, shared with the expiry step); `TestWorkloadSuspendReview`.
 - [ ] S-637 (low, P-AUTHZ, A4; B-05; plausible): a new caller table between the identity and the record of a
   connection. Fix: the identity again after the record, as the forwarder of the proxies. Tests: `internal/embed`.
 - [ ] S-638 (low, P-C, A7a; B-06; plausible): the state file and the lock of the key directory are opened by path,
