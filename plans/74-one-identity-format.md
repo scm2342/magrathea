@@ -45,7 +45,7 @@ transport and uses another.
 | e | ID-10: the JSON of the value of 0xE0 is the form for the exchange: `libmagrathea-embed` gives it, `libmagrathea-serviceid` gets `magrathea_serviceid_identity_json`. **Done** (2026-12-29) for `libmagrathea-serviceid`; `libmagrathea-embed`: plan 73 step e. | no (an addition) | 636 |
 | f | ID-6, ID-8, ID-9 in plan 73 step c: the state of the identity is `off`, `active` or `waits` with a reason for each kind (also device services, in the admin API and all frontends); a limit of the caller table for each kind (2000); the rule "a stored table: only on a host with the keys of an agent" in the plans and the docs. | the strings of the local API and `signed_state` | none (technical defaults) |
 | g | ID-12 in plan 73 step d (the shared core): one `CallerOf`, one address block. | no | none |
-| h | ID-4 and ID-7: only the docs (the `unknown` bullet says the difference; a table of the names of the gates and capabilities). | no | none |
+| h | ID-4 and ID-7: only the docs (the `unknown` bullet says the difference; a table of the names of the gates and capabilities). **Done** (2026-12-29). | no | none |
 
 **The migration** (steps b to d): `CHANGELOG.md` gets a section "Breaking changes" with the steps for the authors of
 backends. For one release, the readers accept the old values (`v` 1 and 2; the old form of `service` only when the

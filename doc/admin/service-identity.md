@@ -99,6 +99,10 @@ The value of the TLV `0xE0` is a JSON object in UTF-8, at most 8192 bytes:
 - `unknown` has only `v`, `network`, `service` and `kind`. The proxy could not confirm the caller: for example, the
   certificate of the tunnel does not agree with the table of the network, or the service does not have the option
   `identity`. Do not read `unknown` as a user with fewer rights. Read it as "no user".
+- `unknown` has many causes, and the backend can not see the cause. The log of the proxy has it. The transports
+  differ in one case: when the proxy has no valid statement for its signing key, a backend on a TCP port gets a signed
+  header with only the addresses, and its reader closes the connection. A backend on a unix socket gets `unknown` in
+  each case: it can decide to admit the connection as "no user".
 - The proxy never cuts the list of the groups. When the value is too long, the kind is `unknown`.
 - The groups are the groups of the audience of the service only. The value never has all groups of the caller.
 
@@ -261,7 +265,8 @@ if err != nil {
 - The service unit of the backend has the name of the socket unit (for example `myapp-magrathea.service`) and
   `User=` of the application. systemd starts it at the first connection and gives it the socket as the descriptor 3.
 - `serviceid.FileListener` checks the peer credentials in `Accept`, reads the header and closes each connection
-  without a valid header or with another network or service, as `serviceid.Listen` does. `serviceid.From` gives the identity.
+  without a valid header or with another network or service, as `serviceid.Listen` does. `serviceid.From` gives the
+  identity.
 - It does not change the mode of the socket, and `Close` does not remove the socket file: systemd owns them. The
   mode `0660` and the group `magrathea-services` of the socket unit stay.
 - The backend must not listen on the socket again. The owner of the listener stays root, and the supervisor accepts
@@ -270,8 +275,8 @@ if err != nil {
 ## The signed header on a TCP port
 
 A backend on a TCP port can get a connection from each process that can connect to the port, for example each pod of
-a Kubernetes cluster or each process of a host. The check of the sender is not possible there. The signed header proves that the proxy wrote
-it: the proxy has a signing key, and a server node signed a statement for that key.
+a Kubernetes cluster or each process of a host. The check of the sender is not possible there. The signed header
+proves that the proxy wrote it: the proxy has a signing key, and a server node signed a statement for that key.
 
 The diagram shows one connection to a backend on a loopback TCP port of the host (the form `signed:`), and where each
 check is. For a Kubernetes Service, refer to
@@ -335,8 +340,8 @@ after that:
 | `addresses` | The SHA-256 of the address block of the header (the overlay addresses of the caller), in base64. |
 | `statement` | The SHA-256 of the statement (the bytes after the base64 decoding), in base64. |
 
-The statement has these fields: the network ID, the ID of the server node that signed it, `service`, the Ed25519 signing key of the proxy, its Nebula key, and the start
-and the end of the certificate of the proxy.
+The statement has these fields: the network ID, the ID of the server node that signed it, `service`, the Ed25519
+signing key of the proxy, its Nebula key, and the start and the end of the certificate of the proxy.
 
 The field `service` has the place of the proxy in it, in the statement and in the TLV `0xE0` (on each transport):
 
@@ -595,6 +600,21 @@ backend, followed by its own data. The start of the policy does not stop this: i
 the other proxy. Use this only when the other proxy runs as a service that starts before the proxies of Magrathea, and
 watch its port. In a container, the address of the other proxy is the address that the backend sees (refer to
 [A container](#a-container)).
+
+## The names of the features and the capabilities
+
+The identity of the caller has two features of the gate (all server nodes must know them) and four capabilities (a
+host or a proxy reports them). The names are similar, but each name has one function:
+
+| Name | Type | Function |
+|------|------|----------|
+| `services/identity` | a feature of the gate | The option `identity` of a service and of an offer, and the table of the callers. |
+| `services/identity-signed` | a feature of the gate | The signed header for a backend of a device service on a TCP port (`signed:`). |
+| `k8s/identity` | a feature of the gate | The identity of the caller for a Kubernetes Service. |
+| `device/service-proxy` | a capability of a host | The agent runs the proxies of the services of its host. |
+| `device/service-identity` | a capability of a host | The identity for a backend on a unix socket. |
+| `device/service-identity-tcp` | a capability of a host | The signed header for a backend on a TCP port of the host. |
+| `device/service-identity-signed` | a capability of the proxy of a Kubernetes publication | The signed header for a Kubernetes Service. It is not the capability of a host for `signed:`. |
 
 ## Limits
 
