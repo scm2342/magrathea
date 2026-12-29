@@ -29,8 +29,9 @@ goes to the server nodes.
   the local network and of the peers). The user selects the receiver (the share sheet of Android, a file on the
   other platforms).
 
-A possible first part: the Android app writes its log also to logcat (on the release build, at the level info and
-higher). Now only some lines of the Kotlin code go to logcat; the log of the Go core is only in its ring. Then `adb
+A possible first part: the Android app writes its log also to logcat at the level debug while a capture runs.
+(Correction of 2026-12-29, plan 75: the core already writes its lines at the level info and higher to logcat with
+the tag `Magrathea`, through the platform of the app; only the lines at the level debug are not there.) Then `adb
 logcat` with the developer options gives the network events of Android and the log of the app together, with the
 release build.
 

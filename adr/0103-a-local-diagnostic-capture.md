@@ -27,8 +27,9 @@ root.
    Stop and delete need only the right to use the agent.
 4. The client setting `debug.capture` (`allow`, `deny`; default `allow`) lets an admin forbid the capture for a
    profile or lock it (question 645). It is not a control (ADR-0014).
-5. No packet headers in the first release (question 642). On Android, the log goes to logcat only while a capture
-   runs (question 643). No MCP tool (question 644).
+5. No packet headers in the first release (question 642). On Android, the lines at the level `debug` go to logcat
+   only while a capture runs; the lines at the level info and higher go there as before (question 643). No MCP tool
+   (question 644).
 
 ## Consequences
 

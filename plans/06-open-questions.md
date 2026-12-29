@@ -2571,7 +2571,8 @@ library first.
      **Decision (the owner, 2026-12-29):** not in 0.59; a later step for Android only, when a capture without them is
      not enough.
 643. ~~Logcat on Android~~ (75 §6): **Recommendation:** while a capture runs, the core and the app write all their lines
-     to logcat too (the tag `magrathea`, the level debug); without a capture only the lines of today. The logcat buffer
+     to logcat too (the level debug); without a capture only the lines of today (the level info and higher; a
+     correction of 2026-12-29: the question said that the Go core writes nothing to logcat). The logcat buffer
      of the system is readable through `adb` and goes into a bug report of Android, so the lines with addresses do not
      go there by default. Alternatives: always at the level info; never.
      **Decision (the owner, 2026-12-29):** only while a capture runs (all lines, the level debug); without a capture,

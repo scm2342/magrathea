@@ -18,7 +18,8 @@ data, and only while the device can reach the server nodes:
 - The scope `logs` gives at most 256 KiB, at the level that the client setting `log.level` permits.
 - The debug grant and the user documentation promise data that does not have the names of the DNS queries. Thus the
   debug mode can not take more data without a new text of the grant.
-- The Android app writes only some lines to logcat; the log of the Go core is only in its ring. `onAvailable` and
+- The Android core writes its lines at the level info and higher to logcat (the tag `Magrathea`), not the lines at
+  the level debug (they can come for each packet). `onAvailable` and
   `onLost` of the underlay network are not in the log.
 
 A separate debug build is not the answer: on Android it has another signature and another application ID (another
@@ -100,9 +101,10 @@ the notification of Android.
 
 ## 6. Logcat on Android (question 643: only during a capture)
 
-While a capture runs, the core and the app also write their lines to logcat (the tag `magrathea`, the level debug).
-Then `adb logcat` gives the log of Android and the log of the app together. Without a capture, only the lines of
-today (the level info, no addresses) go to logcat.
+While a capture runs, the core also writes its lines at the level debug to logcat (the tag `Magrathea`, as its other
+lines), also the lines of Nebula. Then `adb logcat` gives the log of Android and the log of the app together. Without
+a capture, only the lines of today go to logcat: the level info and higher. (Correction of 2026-12-29: the draft said
+that the log of the Go core is not in logcat; it is there from the level info.)
 
 ## 7. Security and privacy
 
