@@ -343,3 +343,20 @@ shared name and the rate limits.
     the close) and `TestEmbedInstance` in `internal/server` (the enrollment, the start from the state without a
     node, a used token, the renewal of an expired certificate, `Leave`). A connection through the overlay is a part
     of the VM test of step f.
+- **d5, the operation of the classes**:
+  - **The rate limits** (DR-10) are already in d2 and d3: the limit of the source and the backoff after failures (as
+    a device enrollment), the limit of each token, 6 enrollments in an hour for each instance name of a class, and
+    the limit of the source for refused ServiceAccount tokens (`k8sSourceLimit`).
+  - **The shared name** (DR-11): at most 16 addresses for each name (`maxSharedAddrs`); the instances with the newest
+    operational certificate first (the enrollment time without a certificate). The resolver of the server nodes
+    turns the address records of each answer by one place (round robin), after the CNAME records.
+  - **The metrics**: for each class `magrathea_workload_instances`, `_instances_max`, `_token_uses_left` (the open
+    tokens) and `_tokens_used_up` (the valid tokens with more than one use that are used up). The alerts
+    `MagratheaWorkloadClassFull` (15 minutes at the maximum) and `MagratheaWorkloadTokenUsedUp` (a used-up token and
+    no uses left in the class, 5 minutes). A used token with one use is the usual token of one instance: no alert.
+  - **The review** of `RemoveWorkloadClass` has a warning with the number of the instances that it revokes and their
+    names (at most 20).
+  - **The frontends**: `Device.workload_class` and `workload_keys` in the device lists (the CLI, the web GUI, the
+    TUI, MCP); the state filter `service` also selects the instances; the topology (`Map.Workloads`) lists the
+    instances of each class. The view of the connected devices and the live paths need nothing new: an instance is a
+    device with an address.

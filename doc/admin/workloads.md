@@ -111,6 +111,11 @@ The web GUI has the same functions on the page **Workloads**, and MCP has the to
 
 ## Monitoring
 
+The device lists of all frontends show each instance with its class and the place of its keys (`memory`, `file` or
+`encrypted`); the state filter `service` selects the instances. The column "last seen" and the live paths show an
+instance as each other device. `magrathea admin topology`, the page Topology of the web GUI and MCP `get_topology`
+list the instances of each class.
+
 Each server node gives the instances, the maximum and the uses left of the open tokens of each class as metrics
 (refer to [Monitoring](monitoring.md)). The alert `MagratheaWorkloadClassFull` starts when a class has its maximum
 of instances for 15 minutes. The alert `MagratheaWorkloadTokenUsedUp` starts when a valid token with more than one use

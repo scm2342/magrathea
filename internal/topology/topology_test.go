@@ -145,3 +145,13 @@ func atof(s string) float64 {
 	f, _ := strconv.ParseFloat(s, 64)
 	return f
 }
+
+// TestBuildWorkloads (plan 73): the instances of each workload class that are not revoked, sorted.
+func TestBuildWorkloads(t *testing.T) {
+	hosts := []*apiv1.Device{{Name: "b.app", WorkloadClass: "app"}, {Name: "a.app", WorkloadClass: "app"},
+		{Name: "x.web", WorkloadClass: "web", State: apiv1.DeviceState_DEVICE_STATE_REVOKED}, {Name: "laptop", Owner: "alice"}}
+	m := Build(&apiv1.ListNodesResponse{}, hosts, nil, nil, nil)
+	if len(m.Workloads) != 1 || m.Workloads[0].Class != "app" || strings.Join(m.Workloads[0].Instances, ",") != "a.app,b.app" {
+		t.Errorf("the workloads: %+v", m.Workloads)
+	}
+}

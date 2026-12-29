@@ -48,3 +48,18 @@ func TestDeviceFilter(t *testing.T) {
 		}
 	}
 }
+
+// TestDeviceFilterWorkload (plan 73): the filter "service" also selects the instances of a workload class;
+// WorkloadInstanceText names the class and the place of the keys.
+func TestDeviceFilterWorkload(t *testing.T) {
+	inst := &apiv1.Device{Name: "a.app", WorkloadClass: "app", WorkloadKeys: "memory"}
+	if !MatchDeviceState(inst, "service") {
+		t.Error("the filter service does not select the instance")
+	}
+	if got := WorkloadInstanceText(inst); got != "instance of the workload class app (keys: memory)" {
+		t.Errorf("the text: %q", got)
+	}
+	if WorkloadInstanceText(&apiv1.Device{Name: "laptop"}) != "" {
+		t.Error("a laptop is an instance")
+	}
+}

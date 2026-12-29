@@ -418,3 +418,41 @@ func TestWorkloadMetrics(t *testing.T) {
 	e.classToken(laptop, class, "mgw_one", "", 1)
 	metrics(`magrathea_workload_token_uses_left{class="app"} 1`, `magrathea_workload_tokens_used_up{class="app"} 1`)
 }
+
+// TestWorkloadDeviceList (plan 73 DR-15): the device list shows an instance with its class and the place of its keys.
+func TestWorkloadDeviceList(t *testing.T) {
+	e, laptop, class := workloadEnv(t)
+	ctx := context.Background()
+	e.classToken(laptop, class, "mgw_a", "", 1)
+	req, _, _ := e.workloadRequest("mgw_a", "", "a")
+	resp, err := e.enrollClient().EnrollWorkload(ctx, connect.NewRequest(req))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	list, err := (&adminService{e.srv}).ListDevices(sctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, d := range list.Msg.GetDevices() {
+		switch d.GetId() {
+		case resp.Msg.GetEnrollment().GetDeviceId():
+			found = true
+			if d.GetWorkloadClass() != "app" || d.GetWorkloadKeys() != "file" {
+				t.Errorf("the instance: class %q, keys %q", d.GetWorkloadClass(), d.GetWorkloadKeys())
+			}
+		case laptop.id:
+			if d.GetWorkloadClass() != "" {
+				t.Errorf("the laptop is an instance of %q", d.GetWorkloadClass())
+			}
+		}
+	}
+	if !found {
+		t.Error("the instance is not in the list")
+	}
+}

@@ -705,6 +705,10 @@ message Device {
   // K8sPublication.identity and identity_waits).
   string k8s_identity = 37;
   string k8s_identity_waits = 38;
+  // Plan 73: an instance of a workload class: the name of the class and where the instance keeps its keys (memory,
+  // file or encrypted); empty: not an instance.
+  string workload_class = 39;
+  string workload_keys = 40;
 }
 
 message ListDevicesRequest {

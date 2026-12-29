@@ -5076,8 +5076,12 @@ type Device struct {
 	// K8sPublication.identity and identity_waits).
 	K8SIdentity      string `protobuf:"bytes,37,opt,name=k8s_identity,json=k8sIdentity,proto3" json:"k8s_identity,omitempty"`
 	K8SIdentityWaits string `protobuf:"bytes,38,opt,name=k8s_identity_waits,json=k8sIdentityWaits,proto3" json:"k8s_identity_waits,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Plan 73: an instance of a workload class: the name of the class and where the instance keeps its keys (memory,
+	// file or encrypted); empty: not an instance.
+	WorkloadClass string `protobuf:"bytes,39,opt,name=workload_class,json=workloadClass,proto3" json:"workload_class,omitempty"`
+	WorkloadKeys  string `protobuf:"bytes,40,opt,name=workload_keys,json=workloadKeys,proto3" json:"workload_keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -5372,6 +5376,20 @@ func (x *Device) GetK8SIdentity() string {
 func (x *Device) GetK8SIdentityWaits() string {
 	if x != nil {
 		return x.K8SIdentityWaits
+	}
+	return ""
+}
+
+func (x *Device) GetWorkloadClass() string {
+	if x != nil {
+		return x.WorkloadClass
+	}
+	return ""
+}
+
+func (x *Device) GetWorkloadKeys() string {
+	if x != nil {
+		return x.WorkloadKeys
 	}
 	return ""
 }
@@ -10796,7 +10814,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xba\v\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\x86\f\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -10844,7 +10862,9 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"k8sService\x12E\n" +
 	"\x0eroute_overlaps\x18# \x03(\v2\x1e.magrathea.api.v1.RouteOverlapR\rrouteOverlaps\x12!\n" +
 	"\fk8s_identity\x18% \x01(\tR\vk8sIdentity\x12,\n" +
-	"\x12k8s_identity_waits\x18& \x01(\tR\x10k8sIdentityWaits\"\xc0\x01\n" +
+	"\x12k8s_identity_waits\x18& \x01(\tR\x10k8sIdentityWaits\x12%\n" +
+	"\x0eworkload_class\x18' \x01(\tR\rworkloadClass\x12#\n" +
+	"\rworkload_keys\x18( \x01(\tR\fworkloadKeys\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +

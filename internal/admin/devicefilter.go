@@ -15,8 +15,8 @@ import (
 )
 
 // DeviceStateFilters are the values of the state filter: "current" (all but the revoked devices; the default),
-// "waiting" (the devices that wait for a person), each state, "service" (the proxies of the Kubernetes Services that
-// are not revoked, release 0.47), "short-limit" (the user devices with a confirmation limit of 24 hours or shorter
+// "waiting" (the devices that wait for a person), each state, "service" (the proxies of the Kubernetes Services and
+// the instances of the workload classes that are not revoked), "short-limit" (the user devices with a confirmation limit of 24 hours or shorter
 // that are not revoked, plan 68 §5), and "all".
 var DeviceStateFilters = []string{"current", "waiting", "active", "pending", "quarantined", "suspended", "requested",
 	"lapsed", "revoked", "service", "short-limit", "all"}
@@ -45,7 +45,7 @@ func MatchDeviceState(d *apiv1.Device, filter string) bool {
 	case "all":
 		return true
 	case "service":
-		return d.GetK8SService() != "" && st != apiv1.DeviceState_DEVICE_STATE_REVOKED
+		return (d.GetK8SService() != "" || d.GetWorkloadClass() != "") && st != apiv1.DeviceState_DEVICE_STATE_REVOKED
 	case "short-limit":
 		return ShortLimitDevice(d) && st != apiv1.DeviceState_DEVICE_STATE_REVOKED
 	case "waiting": // an approval, a promotion, the confirmation of an OIDC device (S-16), or of an idle device (0.28)
@@ -97,6 +97,15 @@ func K8sServiceText(d *apiv1.Device) string {
 		return ""
 	}
 	return "service " + d.GetK8SService() + " of the Kubernetes cluster " + d.GetK8SCluster()
+}
+
+// WorkloadInstanceText names the class of an instance of a workload class and the place of its keys (plan 73); ""
+// for another device.
+func WorkloadInstanceText(d *apiv1.Device) string {
+	if d.GetWorkloadClass() == "" {
+		return ""
+	}
+	return "instance of the workload class " + d.GetWorkloadClass() + " (keys: " + d.GetWorkloadKeys() + ")"
 }
 
 // ServiceIdentity is the identity of a service on its host (plan 61 §10): a row of the device lists of the kind

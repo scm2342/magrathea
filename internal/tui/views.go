@@ -520,6 +520,9 @@ func (m *model) buildRows() []row {
 			if t := admin.K8sServiceText(d); t != "" {
 				state += ", " + t // release 0.47 (plan 56): the kind service
 			}
+			if t := admin.WorkloadInstanceText(d); t != "" {
+				state += ", " + t // plan 73
+			}
 			if t := admin.K8sIdentityText(d.GetK8SIdentity(), d.GetK8SIdentityWaits()); t != "" && t != "off" {
 				state += ", identity " + t // plan 66 §4: the identity of the caller for the backend
 			}

@@ -337,6 +337,9 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if t := admin.K8sServiceText(d); t != "" { // release 0.47 (plan 56)
 				state += ", " + t
 			}
+			if t := admin.WorkloadInstanceText(d); t != "" { // plan 73
+				state += ", " + t
+			}
 			if ms := d.GetRestrictedUntilMs(); ms > 0 {
 				state += ", restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime)
 			}

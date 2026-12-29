@@ -134,6 +134,12 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			WHERE x.device_id = ?`, id).Scan(&dev.K8SCluster, &dev.K8SService, &pub); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
+		// Plan 73: an instance of a workload class.
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT c.name, i.keys FROM workload_instances i
+			JOIN workload_classes c ON c.id = i.class_id WHERE i.device_id = ?`, id).Scan(&dev.WorkloadClass,
+			&dev.WorkloadKeys); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 		if pub != "" { // plan 66 §4: the effective identity of the caller
 			snap, err := s.config(ctx)
 			if err != nil {

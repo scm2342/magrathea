@@ -64,6 +64,9 @@ func adminTopology(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 			for _, k := range m.Services {
 				fmt.Fprintf(out, "Service:      %s (Kubernetes cluster %s: %s)\n", k.Host, k.Cluster, k.Service)
 			}
+			for _, w := range m.Workloads { // plan 73
+				fmt.Fprintf(out, "Workload:     %s (%d instances: %s)\n", w.Class, len(w.Instances), strings.Join(w.Instances, ", "))
+			}
 			for _, ds := range m.DeviceServices { // plan 61 §10
 				fmt.Fprintf(out, "Service:      %s (service %s of %s, %s; %s; groups %s)\n", ds.Name, ds.Service, ds.Host,
 					ds.State, ds.IP4, strings.Join(ds.Groups, ","))

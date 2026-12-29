@@ -226,8 +226,9 @@ magrathea admin device approve db
 
 - `device list`: a table with a header line: the name, the state, the overlay address, the verification code, the
   owner, the groups and the notes; `-` for an empty value. The pending and quarantined devices come first, the server
-  nodes last. The notes mark the devices with custom settings and the unmanaged devices. It hides the revoked devices
-  (a note on stderr gives their number).
+  nodes last. The notes mark the devices with custom settings, the unmanaged devices and the instances of a workload
+  class (the class and the place of the keys: `memory`, `file` or `encrypted`). It hides the revoked devices (a note
+  on stderr gives their number).
 - After the devices, the list has the identities of the [services of devices](services.md): the name of the
   identity, the state of its service, its address, its host (in the column of the owner) and its groups. An identity
   is not a device: it has no actions of a device. The filters `current`, `all` and `service` show each identity of a
@@ -236,9 +237,9 @@ magrathea admin device approve db
 - `-state` filters: `current` (the default: all but the revoked devices), `all`, `revoked`, `waiting` (the devices
   that wait for a person: pending, quarantined, an access request, auto-restricted, an OIDC device without a
   confirmation, an idle device; not a user device with a short limit whose network access ended), `service` (the
-  proxies of [Kubernetes Services](kubernetes.md)), `short-limit` (the user devices with a confirmation limit of 24
-  hours or shorter), or one state, for example `active`. The web GUI (pages Devices and Certificates) has the same
-  filter. The TUI (key `s`) has only `current`, `waiting`, `revoked`, `service` and `all`.
+  proxies of [Kubernetes Services](kubernetes.md) and the instances of [workload classes](workloads.md)),
+  `short-limit` (the user devices with a confirmation limit of 24 hours or shorter), or one state, for example
+  `active`. The web GUI (pages Devices and Certificates) has the same filter. The TUI (key `s`) has only `current`, `waiting`, `revoked`, `service` and `all`.
 - More filters, also together: `-owner alice` (a login, or `profile:<name>`), `-group <group>` (a group of the owner
   or of the device), `-name build-` (the names that start with the text). MCP `list_devices` has the same filters. An
   identity of a service has no owner: `-owner` hides the identities.

@@ -24,6 +24,7 @@ type Map struct {
 	Services  []Service `json:"k8s_services,omitempty"` // the proxies of the Kubernetes Services (the kind service)
 	// DeviceServices are the identities of the services of devices (plan 61 §10): each with its host and its groups.
 	DeviceServices []DeviceService `json:"device_services,omitempty"`
+	Workloads      []Workload      `json:"workloads,omitempty"` // the instances of the workload classes (plan 73)
 	Warnings       []string        `json:"warnings,omitempty"`
 }
 
@@ -63,6 +64,12 @@ type Service struct {
 	Host    string `json:"host"`
 	Cluster string `json:"cluster"`
 	Service string `json:"service"` // <namespace>/<service>
+}
+
+// Workload is a workload class with its instances that are not revoked (plan 73), sorted.
+type Workload struct {
+	Class     string   `json:"class"`
+	Instances []string `json:"instances"`
 }
 
 // DeviceService is the identity of a service on its host (plan 61 §10): its own name, address and groups.
@@ -118,6 +125,14 @@ func Build(nodes *apiv1.ListNodesResponse, hosts []*apiv1.Device, groups []*apiv
 		if h.GetK8SService() != "" {
 			m.Services = append(m.Services, Service{Host: h.GetName(), Cluster: h.GetK8SCluster(), Service: h.GetK8SService()})
 		}
+		if c := h.GetWorkloadClass(); c != "" {
+			i := slices.IndexFunc(m.Workloads, func(w Workload) bool { return w.Class == c })
+			if i < 0 {
+				i = len(m.Workloads)
+				m.Workloads = append(m.Workloads, Workload{Class: c})
+			}
+			m.Workloads[i].Instances = append(m.Workloads[i].Instances, h.GetName())
+		}
 		if h.GetOwner() != "" {
 			byOwner[h.GetOwner()] = append(byOwner[h.GetOwner()], h.GetName())
 		}
@@ -155,6 +170,10 @@ func Build(nodes *apiv1.ListNodesResponse, hosts []*apiv1.Device, groups []*apiv
 		m.Exits = append(m.Exits, e.GetDeviceName())
 	}
 	slices.SortFunc(m.Services, func(a, b Service) int { return cmp.Compare(a.Host, b.Host) })
+	slices.SortFunc(m.Workloads, func(a, b Workload) int { return cmp.Compare(a.Class, b.Class) })
+	for _, w := range m.Workloads {
+		slices.Sort(w.Instances)
+	}
 	slices.Sort(m.Exits)
 	m.Exits = slices.Compact(m.Exits)
 	slices.SortFunc(m.Gateways, func(a, b Gateway) int { return cmp.Or(cmp.Compare(a.Route, b.Route), cmp.Compare(a.Host, b.Host)) })

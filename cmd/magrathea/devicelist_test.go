@@ -19,3 +19,11 @@ func TestDeviceNotes(t *testing.T) {
 		t.Errorf("deviceNotes: %q", got)
 	}
 }
+
+// TestDeviceNotesWorkload (plan 73): admin device list names the class of an instance.
+func TestDeviceNotesWorkload(t *testing.T) {
+	d := &apiv1.Device{Name: "a.app", WorkloadClass: "app", WorkloadKeys: "file"}
+	if got := deviceNotes(d, time.Now()); !strings.Contains(got, "(instance of the workload class app (keys: file))") {
+		t.Errorf("deviceNotes: %q", got)
+	}
+}

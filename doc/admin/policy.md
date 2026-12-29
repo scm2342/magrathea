@@ -80,7 +80,8 @@ gateways with the networks of their routes, and the exit nodes. The roles `owner
 can read it.
 
 ```sh
-magrathea admin topology                       # the server nodes, the groups with their hosts, gateways, exit nodes
+magrathea admin topology                       # the server nodes, the groups with their hosts, gateways, exit nodes,
+                                               # services, the instances of each workload class
 magrathea admin path laptop nas tcp/5432       # permitted or not, with the lines of the policy (default: icmp)
 ```
 

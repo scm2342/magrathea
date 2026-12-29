@@ -1293,6 +1293,9 @@ func deviceNotes(d *apiv1.Device, now time.Time) string {
 	if t := admin.K8sServiceText(d); t != "" { // release 0.47 (plan 56): the kind service
 		custom += "  (" + t + ")"
 	}
+	if t := admin.WorkloadInstanceText(d); t != "" { // plan 73
+		custom += "  (" + t + ")"
+	}
 	if d.GetUnmanagedLifetimeMs() > 0 { // plans/25
 		custom += "  (unmanaged"
 		if ms := d.GetOperationalNotAfterMs(); ms > 0 {

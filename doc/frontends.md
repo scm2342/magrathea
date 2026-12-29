@@ -185,8 +185,8 @@ shows `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
 - `?` shows the help, with the keys of the current view first. In the help, `j`/`k` scroll and `esc` closes it.
 - `:` opens [the command palette](#the-command-palette).
 - In Devices and Certificates, `s` changes the state filter: `current` (default: without the revoked devices),
-  `waiting`, `revoked`, `service` (the proxies of the Kubernetes Services) and `all`. The footer shows the number of
-  hidden devices.
+  `waiting`, `revoked`, `service` (the proxies of the Kubernetes Services and the instances of the workload classes)
+  and `all`. The footer shows the number of hidden devices.
 - In This device:
   - `t` reconnects the tunnel to a peer. `T` reconnects all tunnels except the tunnels to the server nodes
     ([Daily use](user/daily-use.md#reconnect-a-tunnel-magrathea-tunnel-close)).
