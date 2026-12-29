@@ -266,7 +266,10 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 				}
 				if t := op.GetCreateWorkloadToken(); t != nil { // release 0.58 (plan 73 §12)
 					if text, ok := b.JoinTexts(ctx, d)[t.GetId()]; ok {
-						res.joinText = text
+						// S-631: the result of a class token, not of a device.
+						res.joinText, res.mode = text, "workload"
+						res.joinNote = workloadTokenTitle(workloadClassName(ctx, b, t.GetClassId()), t) + ". " +
+							workloadJoinNote
 						break
 					}
 				}

@@ -4374,9 +4374,12 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   token all nodes (the join text of a device stays as it is: it can be a QR code).
   `doc/admin/workloads.md`. Tests: `TestEnrollTargets`, `TestClassJoinNodes`. Not tested: the whole path with two
   nodes and one stopped (no test environment with two nodes has the library; the VM test `embed` has one node).
-- [ ] S-631 (medium, P-DOC; C-01): after the approval of a class token, the web GUI says "valid for 24 hours and for one
+- [x] S-631 (medium, P-DOC; C-01): after the approval of a class token, the web GUI says "valid for 24 hours and for one
   device" and `magrathea up`. Fix: the result names the class, the uses, the end and "secret", without the lines of a
   device. Tests: `internal/gui`.
+  Done: the mode `workload` and the note (`workloadTokenTitle`, `workloadJoinNote`) also on the approval path of
+  the page Changes; the page of the result has a part of its own for a class token (no QR code, no `magrathea up`).
+  `doc/frontends.md`. Test: `TestWorkloadTokenResult`.
 - [ ] S-632 (medium, P-AUTHZ, A7b, A5; C-02): the review shows only `wlc_…` and `wlt_…` (and `k8c_…`). Fix: the names of
   the classes, their tokens and the clusters in the names of the review. Tests: `internal/admin` `OpText`, the GUI.
 - [ ] S-633 (medium, P-AUTHZ, A5; C-03, A-07, C-06): a token with the name of an instance that exists replaces the keys

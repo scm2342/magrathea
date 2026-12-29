@@ -482,7 +482,8 @@ command in brackets; the linked page explains the function.
   to change it, and "Remove the cluster"; for a Service, "Unpublish"; for a request, "Approve"
   (`magrathea admin k8s`).
 - **Workloads** ([Workload classes](admin/workloads.md)): the workload classes and their open tokens. "Add a workload
-  class" adds one. Under "Actions": for a class, "Make a token" (the join text after the apply), the form to change
+  class" adds one. Under "Actions": for a class, "Make a token" (after the apply: the class, the uses, the end and the
+  join text, which is a secret; also after the approval of a proposal on the page Changes), the form to change
   it, "Suspend" or "Resume", and "Remove the class"; for a class with a ServiceAccount, "Download the join text";
   for a token, "Revoke the token" (`magrathea admin workload`).
 - **Services** ([Services of a device](admin/services.md)): the gate, the offers, the services and their identities

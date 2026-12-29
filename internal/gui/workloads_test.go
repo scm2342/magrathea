@@ -142,3 +142,38 @@ func TestWorkloadClassJoin(t *testing.T) {
 		t.Errorf("a class without a cluster: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }
+
+// TestWorkloadTokenResult (S-631): the result of a class token names the class, the uses, the end and that the text is
+// a secret, without the lines for a device (QR code, magrathea up, "one device, 24 hours"); also after the approval of
+// a proposal on the page Changes.
+func TestWorkloadTokenResult(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	check := func(what, body string) {
+		t.Helper()
+		for _, want := range []string{"workload class app", "3 uses", "secret", "MGJ1:"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: no %q", what, want)
+			}
+		}
+		for _, not := range []string{"Scan the code", "magrathea up", "one device", "new device"} {
+			if strings.Contains(body, not) {
+				t.Errorf("%s: %q", what, not)
+			}
+		}
+	}
+	loc := e.req("POST", "/workloads/app/token", url.Values{"uses": {"3"}}, nil).Header().Get("Location")
+	e.req("POST", loc, url.Values{"action": {"apply"}}, nil)
+	check("the token", e.req("GET", loc, nil, nil).Body.String())
+
+	e.f.extraOp = admin.Op(&raftv1.CreateWorkloadToken{Id: "wlt_mcp", ClassId: "wlc_1", MaxUses: 3,
+		ExpiresMs: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC).UnixMilli()})
+	loc = e.req("POST", "/changes/chg_1/approve", url.Values{}, nil).Header().Get("Location")
+	e.req("POST", loc, url.Values{"action": {"apply"}}, nil)
+	body := e.req("GET", loc, nil, nil).Body.String()
+	check("the approval", body)
+	if !strings.Contains(body, "2027-01-02") {
+		t.Error("the approval: no end of the token")
+	}
+}

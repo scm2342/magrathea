@@ -3,7 +3,11 @@
 {{with .Page}}
 <h1>{{.Title}}</h1>
 {{if .Done}}{{with .Done}}
-{{if .JoinText}}
+{{if and .JoinText (eq .Mode "workload")}}
+<p>{{.JoinNote}}</p>{{if .Notice}}<p class="warn">{{.Notice}}</p>{{end}}
+<p><a class="button" href="{{base}}/review/{{$.Page.ID}}/join" download>Download the join file</a></p>
+<details><summary>Text</summary><pre class="wrap">{{.JoinText}}</pre></details>
+{{else if .JoinText}}
 <p>Scan the code with the new device, or use the join file or the text.</p>
 <div class="qrbox">{{.QR}}</div>
 {{if .JoinNote}}<p>{{.JoinNote}}</p>{{if .Notice}}<p class="warn">{{.Notice}}</p>{{end}}

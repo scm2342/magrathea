@@ -173,7 +173,7 @@ func (s *Server) workloadAction(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, back, errText(err)+"; nothing changed.")
 			return
 		}
-		title := fmt.Sprintf("A token of the workload class %s, %s", name, plural(int(uses), "use", "uses"))
+		title := workloadTokenTitle(name, t)
 		s.changeJoin(w, r, back, title, "workload", value, admin.Op(t))
 	case "join":
 		// The join text of a class with a ServiceAccount (as admin workload class join): not a secret; the instances
@@ -194,4 +194,31 @@ func (s *Server) workloadAction(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// workloadTokenTitle names a class token: the class, the uses and the end (S-631).
+func workloadTokenTitle(class string, t *raftv1.CreateWorkloadToken) string {
+	title := fmt.Sprintf("A token of the workload class %s, %s", class, plural(int(t.GetMaxUses()), "use", "uses"))
+	if t.GetExpiresMs() > 0 {
+		title += ", valid until " + localTime(t.GetExpiresMs())
+	}
+	return title
+}
+
+// workloadJoinNote is the text of the result of a class token (S-631): what the text is for, and that it is a secret.
+const workloadJoinNote = "Give this text to the application (magrathea_embed_config_set_join): an instance of the " +
+	"class enrolls with it. It is a secret."
+
+// workloadClassName returns the name of a class (its ID when the list does not answer).
+func workloadClassName(ctx context.Context, b Backend, id string) string {
+	l, err := b.WorkloadClasses(ctx)
+	if err != nil {
+		return id
+	}
+	for _, c := range l.GetClasses() {
+		if c.GetClass().GetId() == id {
+			return c.GetClass().GetName()
+		}
+	}
+	return id
 }

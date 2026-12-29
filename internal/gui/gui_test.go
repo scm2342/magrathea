@@ -760,7 +760,15 @@ func (f *fake) DecideReviewed(_ context.Context, id string, reviewed []byte, app
 	return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, Revision: 43}, nil
 }
 
-func (f *fake) JoinTexts(context.Context, *admin.Decoded) map[string]string { return nil }
+// JoinTexts of the fake: the value of the class token wlt_mcp of a proposal is on this device (S-631).
+func (f *fake) JoinTexts(_ context.Context, d *admin.Decoded) map[string]string {
+	for _, op := range d.CS.GetOperations() {
+		if op.GetCreateWorkloadToken().GetId() == "wlt_mcp" {
+			return map[string]string{"wlt_mcp": "MGJ1:WORKLOADTEXT"}
+		}
+	}
+	return nil
+}
 
 func (f *fake) JoinTextFor(_ context.Context, id string) (string, error) {
 	if id != "tok_mcp" {

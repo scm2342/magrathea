@@ -741,8 +741,7 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 				"the rules for group:mg:new-device) until an approver promotes it.",
 			"holding":  "A new device waits in the state quarantined until an admin approves it.",
 			"approval": "A new device waits until an admin approves it.",
-			"workload": "Give this text to the application (magrathea_embed_config_set_join): an instance of the " +
-				"class enrolls with it. It is a secret."}[mode]
+			"workload": workloadJoinNote}[mode]
 		res.notice = ""
 		if waits != "" {
 			res.notice = "The address is in the IP pool lease of the server node " + waits + ": the node gives it back " +
