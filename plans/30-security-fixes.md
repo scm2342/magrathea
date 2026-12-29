@@ -4392,9 +4392,10 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   FSM test of the review.
   Done: `createWorkloadToken` sets the risk high with a warning when the instance exists; the usage texts of the CLI
   and MCP and `doc/admin/workloads.md`. No gate: a class exists only in 0.58. Test: `TestWorkloadTokenExistingInstance`.
-- [ ] S-634 (medium, P-DOC; E-01): the docs do not say that each instance gets the certificate (login, device name,
+- [x] S-634 (medium, P-DOC; E-01): the docs do not say that each instance gets the certificate (login, device name,
   all groups) and the underlay address of each caller, also without the option `identity`. Fix: the privacy page, the
   admin page and the library page. Tests: a `userdocs` test of the sentence.
+  Done: `doc/privacy.md`, `doc/admin/workloads.md`, `doc/admin/workload-library.md`. Test: `TestWorkloadCallerData`.
 - [ ] S-635 (low, P-I, A6; A-05; plausible): the refusal of a statement with a class in `verifyK8sEnrollment` has no
   gate. Fix: behind `check/fixes-0.58`. Tests: an FSM test with and without the gate.
 - [ ] S-636 (low, P-OPS; A-08): a class that stays suspended loses its instances (the expiry step), and the suspension

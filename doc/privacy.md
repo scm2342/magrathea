@@ -61,6 +61,10 @@ The admins of a network can connect it to other services. Each service then gets
   the overlay addresses and the Nebula public keys of each user whom the policy admits to the service, also before a
   connection; its backend (or the application of the instance) gets the login, the device name and the groups of the
   caller at each connection;
+- an instance of a workload class: Nebula runs in the process of the application, also without the option
+  `identity`. At each tunnel it gets the certificate of the caller (the device name with the login, and all groups of
+  the device) and the underlay address of the caller (its public IP address and port, or the address of a relay). The
+  operator of the application can read them, as on each other Nebula host;
 - the targets of the automatic backups, webhooks, a log or metrics collector (OpenTelemetry, syslog);
 - the provider of an AI tool (an MCP session, `magrathea mcp`): the data that the tools of the session read, for
   example the devices, the audit log or the reports that a version of the reporting grant permits for MCP.

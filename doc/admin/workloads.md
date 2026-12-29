@@ -74,6 +74,12 @@ The flags of `magrathea admin workload class put`:
 
 A change gives only the flags that change: the class keeps the other values.
 
+Each instance runs Nebula in the process of the application, also without the option `identity`. At each tunnel
+Nebula gets the certificate of the caller (the device name with the login, and all groups of the device) and the
+underlay address of the caller (its public IP address and port, or the address of a relay). The operator of the
+application can read them, as on each other Nebula host. The option only adds the identity through the API of the
+library (and the table of the admitted users before a connection). The privacy page says this for the users.
+
 With `-identity on`, `magrathea admin workload class list` shows the effective identity of the caller after the
 option: `on (active)`, or `on (waits: more callers than the limit)` when an instance has more than 2000 callers and
 gets no table (refer to [The state of the identity](service-identity.md#the-state-of-the-identity)).

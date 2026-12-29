@@ -20,7 +20,10 @@ flowchart LR
 ```
 
 The firewall of Nebula in the process checks each connection against the policy of the class before the library
-accepts it. The library gives the identity of the caller only when the class has the option `identity`.
+accepts it. The library gives the identity of the caller only when the class has the option `identity`. But Nebula
+runs in the process of the application, also without the option `identity`: the process has the certificate of each
+caller (the device name with the login, and all groups) and its underlay address (refer to
+[Workload classes](workloads.md)).
 
 The API and the ABI have the version 0. An incompatible change gets a new soname (`.so.1`), also before Magrathea 1.0.
 
