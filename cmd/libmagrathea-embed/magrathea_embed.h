@@ -8,7 +8,9 @@
  *
  * The library contains the Go runtime and runs threads of its own. Do not fork() without exec() after the load: in a
  * forked child, each function that needs Go returns MAGRATHEA_EMBED_ERR_FORKED. Do not unload the library. A signal
- * handler that the process installs after the load needs SA_ONSTACK and must call the handler of Go before it.
+ * handler that the process installs after the load needs SA_ONSTACK and must call the handler of Go before it. Do not
+ * load this library and libmagrathea-serviceid into one process (two Go runtimes): magrathea_listener_accept gives
+ * the identity of the caller.
  *
  * A connection is one end of a socket pair (AF_UNIX, SOCK_STREAM, with FD_CLOEXEC). A write to a connection that the
  * peer closed gives SIGPIPE: use send() with MSG_NOSIGNAL, or ignore SIGPIPE in the process.

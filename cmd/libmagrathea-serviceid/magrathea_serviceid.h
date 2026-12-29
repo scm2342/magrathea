@@ -8,7 +8,8 @@
  * The library contains the Go runtime. Do not load it in a process that forks workers without exec (for example
  * gunicorn --preload, uwsgi, PHP-FPM): in a forked child, each function that needs Go returns
  * MAGRATHEA_SERVICEID_ERR_FORKED. Use the sidecar there. A signal handler that the process installs after the load
- * needs SA_ONSTACK and must call the handler of Go before it.
+ * needs SA_ONSTACK and must call the handler of Go before it. Do not load this library and libmagrathea-embed into
+ * one process (two Go runtimes).
  *
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */

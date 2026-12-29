@@ -60,6 +60,9 @@ starts about 6 threads and installs signal handlers for `SIGSEGV`, `SIGBUS`, `SI
   the library.
 - **SIGPIPE:** a write to a connection that the caller closed gives `SIGPIPE`. Use `send()` with `MSG_NOSIGNAL`, or
   ignore `SIGPIPE` in the process.
+- **One library of Magrathea in a process.** Do not load this library and `libmagrathea-serviceid` into one process:
+  each one contains a Go runtime, and Go does not support two runtimes in one process. An instance gets the identity
+  of its caller from `magrathea_listener_accept`: it does not need the other library.
 - The library stays in the process: `dlclose` does not unload it.
 - A fatal error of the Go runtime (for example no memory) ends the process. A panic in the library is not fatal: the
   function returns `MAGRATHEA_EMBED_ERR_INTERNAL`.

@@ -69,6 +69,10 @@ installs signal handlers for `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGPIPE` and `SIGUR
   handler that was there before it (the handler of Go) for the signals above. Install the handlers first, then load
   the library. In Python, call `signal.signal` before `ctypes.CDLL`: the handlers of the module `signal` do not use
   `SA_ONSTACK`.
+- **One library of Magrathea in a process.** Do not load this library and `libmagrathea-embed` into one process: each
+  one contains a Go runtime, and Go does not support two runtimes in one process. An instance of a workload class gets
+  the identity of its caller from `magrathea_listener_accept` of `libmagrathea-embed` (refer to
+  [The C library libmagrathea-embed](workload-library.md)); a verifier of a signed identity runs in another process.
 - The library stays in the process: `dlclose` does not unload it.
 - A fatal error of the Go runtime (for example no memory) ends the process. A panic in the library is not fatal:
   the function returns `MAGRATHEA_SERVICEID_ERR_INTERNAL`.

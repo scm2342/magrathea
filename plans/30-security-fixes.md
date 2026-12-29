@@ -4429,8 +4429,8 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   value after an error. Tests: `internal/mcp`. Done: `NewWorkloadToken` checks before the write;
   `admin.ForgetTokens` after a refusal (not when the result is not known) in MCP, the CLI, the web GUI and
   `ProposeJoinToken`; `TestWorkloadTokenForgotten`, `TestForgetTokens`, `TestWorkloadClasses`.
-- [ ] S-643 (low, P-DOC; D-02, E-04.2): the pages do not say that one process must not load both C libraries. Fix: both
-  pages and both headers.
+- [x] S-643 (low, P-DOC; D-02, E-04.2): the pages do not say that one process must not load both C libraries. Fix: both
+  pages and both headers. Done: the rule in both pages and both headers; `TestOneLibraryInAProcess`.
 - [ ] S-644 (low, P-DOC; D-03): the installation command of the library page writes four other files into
   `/usr/local` and has no step for Fedora. Fix: the command of the other library page.
 - [ ] S-645 (low, P-DOC; D-04): the examples give a NULL text to `%s` and to `ctypes.string_at`; the note "before the
