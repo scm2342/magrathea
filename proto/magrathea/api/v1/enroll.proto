@@ -266,6 +266,10 @@ message ConfigBundle {
   // reports device/service-identity-signed. In the bundle, so that the configuration agreement of a second node
   // covers the table. The proxy does not persist it.
   K8sIdentityConfig k8s_identity = 24;
+  // Release 0.58 (plan 73 §6): the identity of the caller for an instance of a workload class with the option
+  // identity, only in the bundle of the instance (service: the name of the class). The agreement of a second node
+  // covers it. Without the option: none, and the library gives the kind unknown.
+  K8sIdentityConfig workload_identity = 25;
 }
 
 // K8sIdentityConfig is the identity of the caller for the backend of a Kubernetes publication (plan 66 §4): the same

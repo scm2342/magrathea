@@ -1610,9 +1610,13 @@ type ConfigBundle struct {
 	// Kubernetes publication, only in the bundle of its proxy, only when the namespace entry permits it and the proxy
 	// reports device/service-identity-signed. In the bundle, so that the configuration agreement of a second node
 	// covers the table. The proxy does not persist it.
-	K8SIdentity   *K8SIdentityConfig `protobuf:"bytes,24,opt,name=k8s_identity,json=k8sIdentity,proto3" json:"k8s_identity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	K8SIdentity *K8SIdentityConfig `protobuf:"bytes,24,opt,name=k8s_identity,json=k8sIdentity,proto3" json:"k8s_identity,omitempty"`
+	// Release 0.58 (plan 73 §6): the identity of the caller for an instance of a workload class with the option
+	// identity, only in the bundle of the instance (service: the name of the class). The agreement of a second node
+	// covers it. Without the option: none, and the library gives the kind unknown.
+	WorkloadIdentity *K8SIdentityConfig `protobuf:"bytes,25,opt,name=workload_identity,json=workloadIdentity,proto3" json:"workload_identity,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ConfigBundle) Reset() {
@@ -1809,6 +1813,13 @@ func (x *ConfigBundle) GetReportHosts() []*ReportHost {
 func (x *ConfigBundle) GetK8SIdentity() *K8SIdentityConfig {
 	if x != nil {
 		return x.K8SIdentity
+	}
+	return nil
+}
+
+func (x *ConfigBundle) GetWorkloadIdentity() *K8SIdentityConfig {
+	if x != nil {
+		return x.WorkloadIdentity
 	}
 	return nil
 }
@@ -3557,7 +3568,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
 	"CertBundle\x12%\n" +
 	"\x0ebootstrap_cert\x18\x01 \x01(\fR\rbootstrapCert\x12)\n" +
-	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xcd\t\n" +
+	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\x9f\n" +
+	"\n" +
 	"\fConfigBundle\x12%\n" +
 	"\x0econfig_version\x18\x01 \x01(\x04R\rconfigVersion\x12\x1f\n" +
 	"\vconfig_hash\x18\x02 \x01(\fR\n" +
@@ -3586,7 +3598,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x11wireguard_bridges\x18\x15 \x03(\v2'.magrathea.api.v1.WireGuardBridgeConfigR\x10wireguardBridges\x12;\n" +
 	"\bservices\x18\x16 \x03(\v2\x1f.magrathea.api.v1.ServiceConfigR\bservices\x12?\n" +
 	"\freport_hosts\x18\x17 \x03(\v2\x1c.magrathea.api.v1.ReportHostR\vreportHosts\x12F\n" +
-	"\fk8s_identity\x18\x18 \x01(\v2#.magrathea.api.v1.K8sIdentityConfigR\vk8sIdentity\"h\n" +
+	"\fk8s_identity\x18\x18 \x01(\v2#.magrathea.api.v1.K8sIdentityConfigR\vk8sIdentity\x12P\n" +
+	"\x11workload_identity\x18\x19 \x01(\v2#.magrathea.api.v1.K8sIdentityConfigR\x10workloadIdentity\"h\n" +
 	"\x11K8sIdentityConfig\x12\x18\n" +
 	"\aservice\x18\x01 \x01(\tR\aservice\x129\n" +
 	"\acallers\x18\x02 \x03(\v2\x1f.magrathea.api.v1.ServiceCallerR\acallers\"B\n" +
@@ -3867,42 +3880,43 @@ var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
 	28, // 31: magrathea.api.v1.ConfigBundle.services:type_name -> magrathea.api.v1.ServiceConfig
 	27, // 32: magrathea.api.v1.ConfigBundle.report_hosts:type_name -> magrathea.api.v1.ReportHost
 	26, // 33: magrathea.api.v1.ConfigBundle.k8s_identity:type_name -> magrathea.api.v1.K8sIdentityConfig
-	29, // 34: magrathea.api.v1.K8sIdentityConfig.callers:type_name -> magrathea.api.v1.ServiceCaller
-	29, // 35: magrathea.api.v1.ServiceConfig.callers:type_name -> magrathea.api.v1.ServiceCaller
-	31, // 36: magrathea.api.v1.WireGuardBridgeConfig.peers:type_name -> magrathea.api.v1.WireGuardPeerConfig
-	40, // 37: magrathea.api.v1.WireGuardBridgeConfig.dns:type_name -> magrathea.api.v1.ZoneView
-	48, // 38: magrathea.api.v1.Document.debug_grant:type_name -> magrathea.sign.v1.DebugGrant
-	49, // 39: magrathea.api.v1.Document.carrier:type_name -> magrathea.sign.v1.Carrier
-	50, // 40: magrathea.api.v1.Document.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
-	51, // 41: magrathea.api.v1.Document.attachments:type_name -> magrathea.sign.v1.Attachment
-	52, // 42: magrathea.api.v1.Document.reporting:type_name -> magrathea.sign.v1.ReportingGrant
-	37, // 43: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
-	41, // 44: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
-	17, // 45: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
-	22, // 46: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
-	15, // 47: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
-	11, // 48: magrathea.api.v1.EnrollService.BeginOidcEnroll:input_type -> magrathea.api.v1.BeginOidcEnrollRequest
-	13, // 49: magrathea.api.v1.EnrollService.CompleteOidcEnroll:input_type -> magrathea.api.v1.CompleteOidcEnrollRequest
-	6,  // 50: magrathea.api.v1.EnrollService.RequestAccess:input_type -> magrathea.api.v1.RequestAccessRequest
-	9,  // 51: magrathea.api.v1.EnrollService.GetAccessRequest:input_type -> magrathea.api.v1.GetAccessRequestRequest
-	19, // 52: magrathea.api.v1.EnrollService.ListJoinDocuments:input_type -> magrathea.api.v1.ListJoinDocumentsRequest
-	4,  // 53: magrathea.api.v1.EnrollService.LeaveNetwork:input_type -> magrathea.api.v1.LeaveNetworkRequest
-	1,  // 54: magrathea.api.v1.EnrollService.EnrollWorkload:input_type -> magrathea.api.v1.EnrollWorkloadRequest
-	21, // 55: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
-	23, // 56: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
-	16, // 57: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
-	12, // 58: magrathea.api.v1.EnrollService.BeginOidcEnroll:output_type -> magrathea.api.v1.BeginOidcEnrollResponse
-	14, // 59: magrathea.api.v1.EnrollService.CompleteOidcEnroll:output_type -> magrathea.api.v1.CompleteOidcEnrollResponse
-	7,  // 60: magrathea.api.v1.EnrollService.RequestAccess:output_type -> magrathea.api.v1.RequestAccessResponse
-	10, // 61: magrathea.api.v1.EnrollService.GetAccessRequest:output_type -> magrathea.api.v1.GetAccessRequestResponse
-	20, // 62: magrathea.api.v1.EnrollService.ListJoinDocuments:output_type -> magrathea.api.v1.ListJoinDocumentsResponse
-	5,  // 63: magrathea.api.v1.EnrollService.LeaveNetwork:output_type -> magrathea.api.v1.LeaveNetworkResponse
-	2,  // 64: magrathea.api.v1.EnrollService.EnrollWorkload:output_type -> magrathea.api.v1.EnrollWorkloadResponse
-	55, // [55:65] is the sub-list for method output_type
-	45, // [45:55] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	26, // 34: magrathea.api.v1.ConfigBundle.workload_identity:type_name -> magrathea.api.v1.K8sIdentityConfig
+	29, // 35: magrathea.api.v1.K8sIdentityConfig.callers:type_name -> magrathea.api.v1.ServiceCaller
+	29, // 36: magrathea.api.v1.ServiceConfig.callers:type_name -> magrathea.api.v1.ServiceCaller
+	31, // 37: magrathea.api.v1.WireGuardBridgeConfig.peers:type_name -> magrathea.api.v1.WireGuardPeerConfig
+	40, // 38: magrathea.api.v1.WireGuardBridgeConfig.dns:type_name -> magrathea.api.v1.ZoneView
+	48, // 39: magrathea.api.v1.Document.debug_grant:type_name -> magrathea.sign.v1.DebugGrant
+	49, // 40: magrathea.api.v1.Document.carrier:type_name -> magrathea.sign.v1.Carrier
+	50, // 41: magrathea.api.v1.Document.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
+	51, // 42: magrathea.api.v1.Document.attachments:type_name -> magrathea.sign.v1.Attachment
+	52, // 43: magrathea.api.v1.Document.reporting:type_name -> magrathea.sign.v1.ReportingGrant
+	37, // 44: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
+	41, // 45: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
+	17, // 46: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
+	22, // 47: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
+	15, // 48: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
+	11, // 49: magrathea.api.v1.EnrollService.BeginOidcEnroll:input_type -> magrathea.api.v1.BeginOidcEnrollRequest
+	13, // 50: magrathea.api.v1.EnrollService.CompleteOidcEnroll:input_type -> magrathea.api.v1.CompleteOidcEnrollRequest
+	6,  // 51: magrathea.api.v1.EnrollService.RequestAccess:input_type -> magrathea.api.v1.RequestAccessRequest
+	9,  // 52: magrathea.api.v1.EnrollService.GetAccessRequest:input_type -> magrathea.api.v1.GetAccessRequestRequest
+	19, // 53: magrathea.api.v1.EnrollService.ListJoinDocuments:input_type -> magrathea.api.v1.ListJoinDocumentsRequest
+	4,  // 54: magrathea.api.v1.EnrollService.LeaveNetwork:input_type -> magrathea.api.v1.LeaveNetworkRequest
+	1,  // 55: magrathea.api.v1.EnrollService.EnrollWorkload:input_type -> magrathea.api.v1.EnrollWorkloadRequest
+	21, // 56: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
+	23, // 57: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
+	16, // 58: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
+	12, // 59: magrathea.api.v1.EnrollService.BeginOidcEnroll:output_type -> magrathea.api.v1.BeginOidcEnrollResponse
+	14, // 60: magrathea.api.v1.EnrollService.CompleteOidcEnroll:output_type -> magrathea.api.v1.CompleteOidcEnrollResponse
+	7,  // 61: magrathea.api.v1.EnrollService.RequestAccess:output_type -> magrathea.api.v1.RequestAccessResponse
+	10, // 62: magrathea.api.v1.EnrollService.GetAccessRequest:output_type -> magrathea.api.v1.GetAccessRequestResponse
+	20, // 63: magrathea.api.v1.EnrollService.ListJoinDocuments:output_type -> magrathea.api.v1.ListJoinDocumentsResponse
+	5,  // 64: magrathea.api.v1.EnrollService.LeaveNetwork:output_type -> magrathea.api.v1.LeaveNetworkResponse
+	2,  // 65: magrathea.api.v1.EnrollService.EnrollWorkload:output_type -> magrathea.api.v1.EnrollWorkloadResponse
+	56, // [56:66] is the sub-list for method output_type
+	46, // [46:56] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_enroll_proto_init() }

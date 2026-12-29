@@ -250,3 +250,43 @@ func TestEnrollWorkloadK8s(t *testing.T) {
 		t.Errorf("both credentials: %v", err)
 	}
 }
+
+// TestWorkloadIdentityTable (plan 73 §6): the bundle of an instance of a class with the option identity has the table
+// of its callers (the laptop); without the option, none.
+func TestWorkloadIdentityTable(t *testing.T) {
+	e, laptop, class := workloadEnv(t)
+	ctx := context.Background()
+	e.classToken(laptop, class, "mgw_id", "", 1)
+	req, _, _ := e.workloadRequest("mgw_id", "", "web")
+	resp, err := e.enrollClient().EnrollWorkload(ctx, connect.NewRequest(req))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := resp.Msg.GetEnrollment().GetDeviceId()
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.bundles[dev].GetWorkloadIdentity() != nil {
+		t.Error("a table without the option identity")
+	}
+	var prf string
+	if err := e.state.QueryRow(`SELECT profile_id FROM workload_classes WHERE id = ?`, class).Scan(&prf); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.changeSet(laptop, op(&raftv1.PutWorkloadClass{Id: class, Name: "app", ProfileId: prf, MaxInstances: 3,
+		Identity: true})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if snap, err = e.srv.config(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id := snap.bundles[dev].GetWorkloadIdentity()
+	if id.GetService() != "app" || len(id.GetCallers()) != 1 || id.GetCallers()[0].GetName() != "laptop" ||
+		id.GetCallers()[0].GetKind() != "device" {
+		t.Errorf("the table of the instance: %v", id)
+	}
+	if snap.bundles[laptop.id].GetWorkloadIdentity() != nil {
+		t.Error("a table in the bundle of a device")
+	}
+}

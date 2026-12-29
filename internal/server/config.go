@@ -307,6 +307,10 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			k8sTables[st.device] = st.config
 		}
 	}
+	workloadTables, err := workloadIdentities(ctx, q, n.id, model, out)
+	if err != nil {
+		return nil, err
+	}
 	for _, h := range model.Hosts {
 		if h.Bridge != "" || h.Service != "" {
 			continue // the identity of a bridge or of a service: in the bundle of its host
@@ -366,7 +370,8 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		}
 		b.WireguardBridges = bridges[h.ID]
 		b.Services = services[h.ID]
-		b.K8SIdentity = k8sTables[h.ID] // plan 66 §4: only the proxy of the publication
+		b.K8SIdentity = k8sTables[h.ID]           // plan 66 §4: only the proxy of the publication
+		b.WorkloadIdentity = workloadTables[h.ID] // plan 73 §6: only an instance of a class with the option identity
 		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(b)
 		if err != nil {
 			return nil, err
