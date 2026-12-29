@@ -2592,3 +2592,6 @@ library first.
      **Decision (the owner, 2026-12-29):** the alternative: the client setting `debug.capture` (`allow`, `deny`; default
      `allow`), which an admin can lock; behind the gate `setting/debug-capture`. Not a control: a person with root on
      the device can capture with other tools.
+646. ~~The releases of the findings of SR-2026-12-29b~~ (30, the round of 2026-12-29b): S-652 to S-655 (medium) and
+     S-656 to S-664 (low). **Recommendation (§6 of the standard):** all into 0.59; S-654 is in the code of 0.58 too, but
+     a medium finding needs no patch release. **Decision by the agent (auto mode, SR-2026-12-29b):** the recommendation.

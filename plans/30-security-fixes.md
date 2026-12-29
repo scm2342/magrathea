@@ -4463,3 +4463,70 @@ C-05 stays a remark of the parity (plan 55): after the approval in the TUI, the 
   of an instance have no test. Fix: the tests (with S-628 and S-629). Done: the limit of the connections in
   `TestAcceptLimit` (S-629); `TestWorkloadSlotLimit`, which found that a token that is not open (used up, revoked,
   expired) took from the budget of an instance name: the server node now refuses it before the budgets.
+
+## The security round of 2026-12-29b (SR-2026-12-29b; question 646)
+
+The thirtieth round with the skill `security-round`, the round of release 0.59 before the tag (auto mode). Baseline:
+`v0.58.0` (`9969aee3`); HEAD `a84828da`. Five reviewers (areas A to E), with the most attention on plan 75 (the local
+diagnostic capture, ADR-0103) and the two removals of plan 74. Verdict: **home lab** (no change); the maturity table
+has no change of a level (the ratio of the test lines to the code lines fell to 0.51). Found: no critical, no high,
+4 medium, 9 low (some merge the findings of several areas: D-01 and B-01; D-02, B-03 and E-02; C-01, B-06 and E-03;
+E-01, D-05 and B-07; the P-DOC group S-664); none rejected. All go into 0.59 (§6: medium and low, the next minor
+release); S-654 is in the code of 0.58 too, but medium needs no patch release. Decision by the agent (auto mode,
+SR-2026-12-29b), question 646. The report stays in `.cache/security-round/SR-2026-12-29b/`. Info without an ID: A-03
+(the comment of `SignedName`: done with S-664), C-06 (plan 75 §5 says the tray has a stop; it has only the notice:
+done with S-664), E-04 (plan 39: the stream file, the Android copy, a hostile capture file; ADR-0103 names no
+attackers: done with S-664), E-06 (the VM subtest runs only as root; the Android screen has no test), E-07 (the idea,
+the plan, the ADR and the code are from one day without a design review), B-08 (a DNS record has no source address).
+
+- [ ] S-652 (medium, P-PRIV, A5; D-01, B-01): during a capture, Nebula logs at the level `debug`, and these lines also
+  go into the ring of the debug mode (`nebula-log.txt` through `Tee.add`; on Android the ring through the level floor
+  of Nebula). A debugger with the scope `logs` gets them through the server nodes, although `log.level` is `info`:
+  against ADR-0103 point 2, `doc/admin/debug.md` and `doc/privacy.md`. Fix: the lines under the level of the setting
+  go only into the capture, not into the ring (Linux: the level of the setting in the configuration of the capture,
+  the tee filters the ring; Android: the ring part of the Nebula handler keeps its floor info). Tests: a tee with a
+  stream and the setting info keeps the debug lines out of `nebula-log.txt`; the Android core during a capture.
+- [ ] S-653 (medium, P-PRIV, A7; D-02, B-03, E-02): the Android app keeps the shared copy
+  `cacheDir/capture/magrathea-capture.jsonl.gz` after "Delete the capture", a new capture and "Forget network"; the
+  docs say that these delete it. "Share the logs" has the same copy. Fix: the delete, the start of a capture and
+  "Forget network" delete the copies of the cache (`capture/`, `logs/`); the docs say it. Tests: the Kotlin is not
+  tested (no unit test of the app); the APK build.
+- [ ] S-654 (medium, P-OPS, A12; A-01): the revocation of an instance does not last when a class token without a
+  fixed name has uses left: `revokedInstance` (`internal/fsm/workload.go`) revokes only the tokens with the name of
+  the instance; the same token enrolls again into the same name. `doc/admin/workloads.md` says "The revocation
+  lasts". Fix: the revocation also revokes the token that enrolled the instance (`token_id`), with a warning that
+  names the other instances of that token; a feature gate (`check/fixes-0.59`), because the state machine changes.
+  Tests: `TestSRRevokeFreeNameToken` of the reviewer through the API.
+- [ ] S-655 (medium, P-A; B-02; plausible): `capture.Open` repairs the last part of a running capture with
+  `io.ReadAll`: up to 32 MiB of compressed data, more than 300 MiB in memory; on Android this can stop the app at each
+  start. Fix: the repair reads and writes the lines as a stream, with the line limit of S-656. Tests: a large damaged
+  part, with a limit of the allocations.
+- [ ] S-656 (low, P-A, A4; C-01, B-06, E-03): `capture.Read` (`magrathea debug capture show`) has no limit of a line:
+  a small crafted file of another person uses all memory of the CLI or the TUI (a gzip of 260 KB allocated 519 MiB).
+  Fix: a limit of a record (8 MiB); a longer line is an error. Tests: a file with a long line.
+- [ ] S-657 (low, P-A; C-02): the export of the web GUI has the timeout of 20 s of `Server.local`, not its own 10
+  minutes, and holds the lock of the local calls. Fix: the export uses its own context with 10 minutes and does not
+  take the lock of the local calls. Tests: the fake backend with a slow export.
+- [ ] S-658 (low, P-A; C-03): in the TUI palette, `debug capture show -` reads `os.Stdin` (the keys of the TUI), and
+  `debug capture export -` writes gzip data into the TUI (the terminal check knows only `*os.File`). Fix: `x.stdin`;
+  `export -` only when the standard output is a file or a pipe that is not the TUI. Tests: `cmdIO` with a buffer.
+- [ ] S-659 (low, P-OPS; C-05): `-for` under 1 s (also `-for 0`) starts a capture of 30 minutes. Fix: the CLI refuses
+  a time under 1 s. Tests: the CLI.
+- [ ] S-660 (low, P-C; E-01, D-05, B-07): the control "never keys, tokens or passwords in the capture file" has no
+  test (plan 75 §9). The header has the whole status and the local settings. Fix: a test that runs a capture with
+  known secrets (a password of a setting override, the key files, a session token) and searches the export. Tests:
+  the test itself.
+- [ ] S-661 (low, P-A; B-04): a damaged `meta.json` stops all capture calls, also the delete. Fix: `Open` takes a
+  damaged meta as no capture (the delete removes the files), and `meta.json` is written with a sync. Tests: a damaged
+  meta.
+- [ ] S-662 (low, P-PRIV; B-05): `nebula-capture.log` stays in the runtime folder when `magrathea nebula` stops
+  during a capture. Fix: the stop of `magrathea nebula` removes the stream file. Tests: nebularun.
+- [ ] S-663 (low, P-DOC; C-04): the hint "-kind metrics with the JSON for all of it" is wrong: `show -kind metrics`
+  prints the same hint. Fix: `-kind metrics` prints the Prometheus text. Tests: `TestCaptureShow`.
+- [ ] S-664 (low, P-DOC; D-03, D-04, D-06, A-02, A-04, E-05, and the info A-03, C-06, E-04): the texts. The line
+  "Tested in the VM test `switch`" is under `debug.capture` (`doc/admin/client-settings.md`); "the server nodes (the
+  proxies)" in `doc/admin/service-identity.md`; `<file>` in a Mermaid block; the CHANGELOG promises the hint of
+  `"v":2` also for the C library; the CHANGELOG does not say that an agent of 0.59 needs the gate
+  `check/fixes-0.58` for a signed identity; `doc/user/problems.md` and `doc/user/security.md` do not name the capture;
+  plans README "(draft)"; plan 75 §3, §5, §9; plan 39 (the stream file, the Android copy, a hostile file); ADR-0103
+  without attackers; the comment of `SignedName`. Fix: the texts. Tests: `TestMermaidRules`, `doc-diagrams`.
