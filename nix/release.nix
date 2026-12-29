@@ -21,6 +21,8 @@
   # nix/serviceid-pkg.nix (callPackage) for its deb and rpm packages.
   serviceidLib,
   serviceidPkg,
+  # Plan 73 §7: libmagrathea-embed (legacyPackages.embedLib): only its tarballs and its SBOM, no packages.
+  embedLib,
 }:
 let
   # plans/09 stage 1. The mips family has no `magrathea server` (no SQLite, spike cross-sqlite).
@@ -168,16 +170,24 @@ let
   libOf = a: serviceidLib.${a} { inherit version; };
   # The C toolchain of the library of an architecture (its SBOM; S-542).
   libToolchain = a: let l = libOf a; in "${l.gccVersion} ${l.glibcVersion} ${l.binutilsVersion}";
-  nameLib = a: "libmagrathea-serviceid-${version}-linux-${a}-gnu";
-  libTarball = a: let l = libOf a; n = nameLib a; in ''
+  nameLib = nameLibOf "serviceid";
+  nameLibOf = library: a: "libmagrathea-${library}-${version}-linux-${a}-gnu";
+  embedOf = a: embedLib.${a} { inherit version; };
+  # The page of the documentation in a tarball of a library.
+  libReadme = {
+    serviceid = ../doc/admin/service-identity-library.md;
+    embed = ../doc/admin/workload-library.md;
+  };
+  libTarball = libTarballWith "serviceid" libOf;
+  libTarballWith = library: of: a: let l = of a; n = nameLibOf library a; ln = "libmagrathea-${library}"; in ''
     d=work/${n}
     mkdir -p $d/lib/pkgconfig $d/include
-    install -m 0755 ${l}/lib/libmagrathea-serviceid.so.0 $d/lib/libmagrathea-serviceid.so.0
-    ln -s libmagrathea-serviceid.so.0 $d/lib/libmagrathea-serviceid.so
-    install -m 0644 ${l}/include/magrathea_serviceid.h $d/include/magrathea_serviceid.h
+    install -m 0755 ${l}/lib/${ln}.so.0 $d/lib/${ln}.so.0
+    ln -s ${ln}.so.0 $d/lib/${ln}.so
+    install -m 0644 ${l}/include/magrathea_${library}.h $d/include/magrathea_${library}.h
     sed -e 's|@PREFIX@|/usr/local|' -e 's|@LIBDIR@|''${prefix}/lib|' -e 's|@INCLUDEDIR@|''${prefix}/include|' \
-      -e 's|@VERSION@|${version}|' ${l}/share/libmagrathea-serviceid.pc.in > $d/lib/pkgconfig/libmagrathea-serviceid.pc
-    install -m 0644 ${../doc/admin/service-identity-library.md} $d/README.md
+      -e 's|@VERSION@|${version}|' ${l}/share/${ln}.pc.in > $d/lib/pkgconfig/${ln}.pc
+    install -m 0644 ${libReadme.${library}} $d/README.md
     install -m 0644 ${../LICENSE-MIT} $d/LICENSE-MIT
     install -m 0644 ${../LICENSE-APACHE} $d/LICENSE-APACHE
     install -m 0644 ${l}/share/THIRD_PARTY_NOTICES $d/THIRD_PARTY_NOTICES
@@ -189,6 +199,35 @@ let
   libTarballOf = a: runCommand (nameLib a) { } ''
     mkdir -p $out work
     ${libTarball a}
+  '';
+  embedTarballOf = a: runCommand (nameLibOf "embed" a) { } ''
+    mkdir -p $out work
+    ${libTarballWith "embed" embedOf a}
+  '';
+  # The C toolchain in the SBOM of a library (S-542): the tools (GCC, the GNU C Library, binutils), and the parts of
+  # the C runtime in the file as components: crtbeginS.o, crtendS.o and libgcc of GCC; crti.o, crtn.o and
+  # libc_nonshared.a of glibc. One SBOM for both architectures: their toolchains have the same versions (the check).
+  libSbomToolchain = of: f: ''
+    ${lib.concatMapStrings (a: ''
+      [ "${let l = of a; in "${l.gccVersion} ${l.glibcVersion} ${l.binutilsVersion}"}" = "${libToolchain (builtins.head libTargets)}" ] ||
+        { echo "the C toolchain of ${a} has other versions than the SBOM"; exit 1; }
+    '') libTargets}
+    jq --arg gcc "${(of (builtins.head libTargets)).gccVersion}" \
+      --arg glibc "${(of (builtins.head libTargets)).glibcVersion}" \
+      --arg binutils "${(of (builtins.head libTargets)).binutilsVersion}" '
+      .metadata.component.type = "library"
+      | .metadata.tools.components += [{type: "application", name: "gcc", version: $gcc},
+          {type: "library", name: "glibc", version: $glibc}, {type: "application", name: "binutils", version: $binutils}]
+      | .components += [
+          {type: "library", name: "libgcc", version: $gcc, purl: ("pkg:generic/gcc@" + $gcc),
+            description: "crtbeginS.o, crtendS.o and libgcc of GCC, linked into the library",
+            licenses: [{expression: "GPL-3.0-or-later WITH GCC-exception-3.1"}]},
+          {type: "library", name: "glibc", version: $glibc, purl: ("pkg:generic/glibc@" + $glibc),
+            description: "crti.o, crtn.o and libc_nonshared.a of the GNU C Library, linked into the library",
+            licenses: [{expression: "LGPL-2.1-or-later"}]}]' ${f} > sbom.tmp && mv sbom.tmp ${f}
+    jq -e '(.metadata.tools.components | map(.name) | contains(["gcc", "glibc", "binutils"]))
+      and (.components | map(.name) | contains(["libgcc", "glibc"]))' ${f} > /dev/null ||
+      { echo "the SBOM of the library does not name the C toolchain"; exit 1; }
   '';
   libPackages = lib.concatMap (
     a:
@@ -265,6 +304,7 @@ in
 runCommand "magrathea-release-${version}" {
   nativeBuildInputs = [ go jq zip unzip ];
   passthru.serviceidTarballs = lib.genAttrs libTargets libTarballOf;
+  passthru.embedTarballs = lib.genAttrs libTargets embedTarballOf;
 } ''
   mkdir -p $out work
   unzip -q ${wintun}
@@ -309,30 +349,19 @@ runCommand "magrathea-release-${version}" {
   ${sbomWith 1 "libmagrathea-serviceid" "libmagrathea-serviceid-${version}.cdx.json"
     "work/${nameLib (builtins.head libTargets)}/lib/libmagrathea-serviceid.so.0"}
   f=$out/libmagrathea-serviceid-${version}.cdx.json
-  # S-542: the C toolchain as tools (GCC, the GNU C Library, binutils), and the parts of the C runtime in the file as
-  # components: crtbeginS.o, crtendS.o and libgcc of GCC; crti.o, crtn.o and libc_nonshared.a of glibc. One SBOM for
-  # both architectures: their toolchains have the same versions (the check below).
-  ${lib.concatMapStrings (a: ''
-    [ "${libToolchain a}" = "${libToolchain (builtins.head libTargets)}" ] ||
-      { echo "the C toolchain of ${a} has other versions than the SBOM"; exit 1; }
-  '') libTargets}
-  jq --arg gcc "${(libOf (builtins.head libTargets)).gccVersion}" \
-    --arg glibc "${(libOf (builtins.head libTargets)).glibcVersion}" \
-    --arg binutils "${(libOf (builtins.head libTargets)).binutilsVersion}" '
-    .metadata.component.type = "library"
-    | .metadata.tools.components += [{type: "application", name: "gcc", version: $gcc},
-        {type: "library", name: "glibc", version: $glibc}, {type: "application", name: "binutils", version: $binutils}]
-    | .components += [
-        {type: "library", name: "libgcc", version: $gcc, purl: ("pkg:generic/gcc@" + $gcc),
-          description: "crtbeginS.o, crtendS.o and libgcc of GCC, linked into the library",
-          licenses: [{expression: "GPL-3.0-or-later WITH GCC-exception-3.1"}]},
-        {type: "library", name: "glibc", version: $glibc, purl: ("pkg:generic/glibc@" + $glibc),
-          description: "crti.o, crtn.o and libc_nonshared.a of the GNU C Library, linked into the library",
-          licenses: [{expression: "LGPL-2.1-or-later"}]}]' $f > sbom.tmp && mv sbom.tmp $f
+  ${libSbomToolchain libOf "$f"}
   jq -e '.components | map(select(.name == "google.golang.org/protobuf")) | length == 1' $f > /dev/null
-  jq -e '(.metadata.tools.components | map(.name) | contains(["gcc", "glibc", "binutils"]))
-    and (.components | map(.name) | contains(["libgcc", "glibc"]))' $f > /dev/null ||
-    { echo "the SBOM of the library does not name the C toolchain"; exit 1; }
+  # Plan 73 §7: the tarballs of libmagrathea-embed and its SBOM (Nebula and its modules, the C toolchain).
+  ${lib.concatMapStrings (a: ''
+    cp ${embedTarballOf a}/${nameLibOf "embed" a}.tar.gz $out/
+    tar -xzf $out/${nameLibOf "embed" a}.tar.gz -C work
+  '') libTargets}
+  ${sbomWith 11 "libmagrathea-embed" "libmagrathea-embed-${version}.cdx.json"
+    "work/${nameLibOf "embed" (builtins.head libTargets)}/lib/libmagrathea-embed.so.0"}
+  f=$out/libmagrathea-embed-${version}.cdx.json
+  ${libSbomToolchain embedOf "$f"}
+  jq -e '.components | map(select(.name == "github.com/slackhq/nebula")) | length == 1' $f > /dev/null ||
+    { echo "the SBOM of libmagrathea-embed has no Nebula"; exit 1; }
   ${lib.concatMapStrings (p: "cp ${p}/* $out/
 ") (linuxPackages ++ libPackages)}
   chmod 0644 $out/*.deb $out/*.rpm $out/*.apk

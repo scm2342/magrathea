@@ -29,6 +29,10 @@ A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and m
   from the proxy of a service.
 - [The C library libmagrathea-serviceid](service-identity-library.md): read and verify the identity of the caller in
   C, Python or another language with a C interface.
+- [Workload classes](workloads.md): applications with Nebula inside, without root: the class, its profile and its
+  tokens.
+- [The C library libmagrathea-embed](workload-library.md): Nebula and the client of a workload class in the process
+  of an application.
 - [Local hooks](hooks.md): programs of the host admin that run at the events of the agent.
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.
 - [Unmanaged devices](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.

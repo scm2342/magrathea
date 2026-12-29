@@ -250,6 +250,12 @@ dist_rule() {
       [ -f "$d/$f" ] || die "the release has no package $f"
     done
   done
+  # Plan 73 §7: libmagrathea-embed, its tarballs and its SBOM (no packages).
+  [ -f "$d/libmagrathea-embed-$v.cdx.json" ] || die "the release has no SBOM libmagrathea-embed-$v.cdx.json"
+  for a in amd64 arm64; do
+    [ -f "$d/libmagrathea-embed-$v-linux-$a-gnu.tar.gz" ] ||
+      die "the release has no tarball libmagrathea-embed-$v-linux-$a-gnu.tar.gz"
+  done
   for want in deb:14 rpm:14 apk:4; do
     ext=${want%%:*}
     n=$(find "$d" -maxdepth 1 -name "*.$ext" | wc -l)

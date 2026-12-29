@@ -5,7 +5,9 @@
 # - serviceid-lib-abi: the C test with AddressSanitizer and UBSan, the Python test through ctypes, and the examples
 #   of doc/admin/service-identity-library.md, with the headers of magrathea-serviceid testheader;
 # - cgo-only-in-the-library (§10): each Go binary of the release build and of the images has no cgo, except the
-#   library.
+#   libraries.
+# - embed-lib and embed-lib-abi: the same checks of libmagrathea-embed (plan 73 §7); its ABI test has no network (the
+#   VM test has the full path).
 { pkgs, config }:
 let
   inherit (pkgs) lib;
@@ -13,26 +15,29 @@ let
   # The glibc version that the library needs (the packages and the documentation state it).
   glibcBaseline = (libs.amd64 { }).glibcBaseline;
   readelf = "${pkgs.binutils-unwrapped}/bin/readelf";
-  header = ../cmd/libmagrathea-serviceid/magrathea_serviceid.h;
-  elfCheck = arch: l: ''
-    f=${l}/lib/libmagrathea-serviceid.so.0
+  # elfCheck <name> <header> <version node> <arch> <build>
+  elfCheckOf = name: header: node: arch: l: ''
+    f=${l}/lib/${name}.so.0
     echo "== ${arch}: $f"
     ${readelf} -d -W $f > dyn.txt
     cat dyn.txt
-    grep -q '(SONAME).*\[libmagrathea-serviceid.so.0\]' dyn.txt || { echo "${arch}: no soname"; exit 1; }
+    grep -q '(SONAME).*\[${name}.so.0\]' dyn.txt || { echo "${arch}: no soname"; exit 1; }
     if grep -qE '\((RUNPATH|RPATH)\)' dyn.txt; then echo "${arch}: a RUNPATH"; exit 1; fi
     if grep -q '/nix/store' $f; then echo "${arch}: a path of /nix/store"; grep -ao '/nix/store[^[:space:]]*' $f | head; exit 1; fi
     if ${readelf} -n -W $f | grep -q 'Build ID'; then echo "${arch}: a build ID"; exit 1; fi
     # The exports: each defined symbol of the dynamic table (without its version; not the name of the version node)
     # is a function of the header, and each function of the header is defined.
-    ${readelf} --dyn-syms -W $f | awk '$1 ~ /^[0-9]+:$/ && $4 != "SECTION" && $7 != "UND" && $8 != "" { sub(/@.*/, "", $8); if ($8 != "MAGRATHEA_SERVICEID_0") print $8 }' |
+    ${readelf} --dyn-syms -W $f | awk '$1 ~ /^[0-9]+:$/ && $4 != "SECTION" && $7 != "UND" && $8 != "" { sub(/@.*/, "", $8); if ($8 != "${node}") print $8 }' |
       sort -u > exports.txt
-    grep -oE '\bmagrathea_serviceid_[a-z_]+\(' ${header} | tr -d '(' | sort -u > header.txt
+    grep -oE '\bmagrathea_[a-z_]+\(' ${header} | tr -d '(' | sort -u > header.txt
     diff header.txt exports.txt || { echo "${arch}: the exports are not the functions of the header"; exit 1; }
     glibc=$(${readelf} --dyn-syms -W $f | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' | sed 's/GLIBC_//' | sort -uV | tail -n 1)
     echo "${arch}: the highest GLIBC_ version $glibc"
     [ "$glibc" = "${glibcBaseline}" ] || { echo "${arch}: GLIBC_$glibc, not the baseline ${glibcBaseline}"; exit 1; }
   '';
+  elfCheck = elfCheckOf "libmagrathea-serviceid" ../cmd/libmagrathea-serviceid/magrathea_serviceid.h
+    "MAGRATHEA_SERVICEID_0";
+  embedLibs = config.legacyPackages.embedLib;
 in
 {
   serviceid-lib = pkgs.runCommand "serviceid-lib" { } ''
@@ -79,6 +84,44 @@ in
           ${l} th
         touch $out
       '';
+  embed-lib = pkgs.runCommand "embed-lib" { } ''
+    ${lib.concatStrings (
+      lib.mapAttrsToList (
+        arch: mk:
+        elfCheckOf "libmagrathea-embed" ../cmd/libmagrathea-embed/magrathea_embed.h "MAGRATHEA_EMBED_0" arch (mk { })
+      ) embedLibs
+    )}
+    ${lib.concatStrings (
+      lib.mapAttrsToList (arch: mk: ''
+        cmp ${mk { }}/lib/libmagrathea-embed.so.0 ${mk { workDir = "another-directory"; }}/lib/libmagrathea-embed.so.0 ||
+          { echo "${arch}: two builds differ"; exit 1; }
+      '') embedLibs
+    )}
+    touch $out
+  '';
+  embed-lib-abi =
+    let
+      l = embedLibs.${if pkgs.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"} { };
+    in
+    pkgs.runCommandCC "embed-lib-abi" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      export HOME=$TMPDIR
+      $CC -std=gnu11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -I${l}/include ${../cmd/libmagrathea-embed/testdata/abi_test.c} -L${l}/lib -lmagrathea-embed \
+        -lpthread -o abi_test
+      mkdir c-dir py-dir
+      ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 \
+        LD_LIBRARY_PATH=${l}/lib ./abi_test c-dir
+      python3 -I ${../cmd/libmagrathea-embed/testdata/abi_test.py} ${l}/lib/libmagrathea-embed.so.0 py-dir
+      # The examples of doc/admin/workload-library.md, as they are in the page: the C example compiles and links, the
+      # Python example compiles (they need a network to run; the VM test has the full path).
+      example() { awk -v m="<!-- example: $1 -->" '$0 == m { p = 1; next } p && /^```/ { if (n++) exit; next } p' \
+        ${../doc/admin/workload-library.md} > "$1"; [ -s "$1" ] || { echo "no example $1"; exit 1; }; }
+      example example.c
+      $CC -std=gnu11 -Wall -Wextra -Werror -I${l}/include example.c -L${l}/lib -lmagrathea-embed -o example
+      example example.py
+      python3 -I -m py_compile example.py
+      touch $out
+    '';
   # Plan 66 §10, ADR-0098 item 2: the check unpacks each archive and package of the release build and the images.
   # Each file with the magic of an executable (also without the execute bit; S-540) is a Go binary with build
   # information, or wintun.dll in a zip of Windows. Each Go binary has CGO_ENABLED=0 in its build information (each
@@ -124,6 +167,7 @@ in
         }
         negative cgo magrathea-0-linux-amd64.tar.gz fx/cgo magrathea "has cgo"
         negative library magrathea-0-linux-amd64.tar.gz fx/cgo libmagrathea-serviceid.so.0 "has the library"
+        negative other-library libmagrathea-serviceid-0-linux-amd64-gnu.tar.gz fx/cgo libmagrathea-embed.so.0 "has the library"
         negative not-go magrathea-0-linux-amd64.tar.gz fx/cbin magrathea-helper "not a Go binary"
         mkdir -p fx/good/bin && install -m 0644 fx/nocgo fx/good/bin/magrathea
         (allowed=0 check magrathea-0-linux-amd64.tar.gz "$PWD/fx/good") || fail "the positive case failed"
@@ -144,7 +188,8 @@ in
           check "$name" "$d"
           chmod -R u+w "$d" && rm -rf "$d"
         done
-        [ "$allowed" -eq 6 ] || fail "the library is in $allowed files, not 6 (two tarballs, four packages)"
+        # libmagrathea-serviceid: two tarballs and four packages; libmagrathea-embed: two tarballs.
+        [ "$allowed" -eq 8 ] || fail "the libraries are in $allowed files, not 8"
         # The images (refer to packages.edge-image and packages.k8s-image): each layer.
         for img in ${config.packages.edge-image} ${config.packages.k8s-image}; do
           d=$TMPDIR/img

@@ -5,6 +5,9 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"crypto/sha256"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +21,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/embed"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
@@ -250,6 +254,64 @@ func TestEnrollWorkloadK8s(t *testing.T) {
 	both.TokenProof = []*signv1.Signature{{}}
 	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(both)); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("both credentials: %v", err)
+	}
+	// Plan 73 §14: the join text of the class (no token, the class name); not for a token or an IdP at the same time.
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, k.owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	as := &adminService{e.srv}
+	e.srv.cfg.APIEndpoints = []string{e.url} // the endpoint of the join text (the test server has none)
+	jr, err := as.MakeJoinDescriptor(sctx, connect.NewRequest(&apiv1.MakeJoinDescriptorRequest{WorkloadClass: "app"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := joindesc.Parse(jr.Msg.GetText())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := joindesc.Peek(sd)
+	if err != nil || d.GetWorkloadClass() != "app" || len(d.GetTokenHash()) != 0 || sd.GetToken() != "" ||
+		time.Until(time.UnixMilli(d.GetExpiresMs())) < 364*24*time.Hour {
+		t.Errorf("the descriptor of the class: %v %v", d, err)
+	}
+	for _, bad := range []*apiv1.MakeJoinDescriptorRequest{{WorkloadClass: "none"},
+		{WorkloadClass: "app", TokenHash: make([]byte, 32)}, {WorkloadClass: "app", ValidMs: -1}} {
+		if _, err := as.MakeJoinDescriptor(sctx, connect.NewRequest(bad)); err == nil {
+			t.Errorf("refused: %v", bad)
+		}
+	}
+	// The library core with this join text and a token file of the pod: the class comes from the join text; the keys
+	// stay in memory.
+	tokFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokFile, []byte(k.kc.token("apps", "api", "sa-2")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in, err := embed.Start(embed.Config{Join: jr.Msg.GetText(), K8sTokenFile: tokFile, Version: "test", Log: slog.Default()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Stop()
+	wait(t, in)
+	if st := in.Status(); !st.Enrolled || !strings.HasSuffix(st.Name, ".app.home.internal") || st.Keys != embed.KeysMemory {
+		t.Errorf("the instance of the ServiceAccount: %+v", st)
+	}
+}
+
+// TestWorkloadJoinTokenClass (plan 73 §14): a class without a ServiceAccount gets no join text without a token.
+func TestWorkloadJoinTokenClass(t *testing.T) {
+	e, laptop, _ := workloadEnv(t)
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(context.Background(), sessionKey{}, &signv1.Session{UserId: user,
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	_, err := (&adminService{e.srv}).MakeJoinDescriptor(sctx,
+		connect.NewRequest(&apiv1.MakeJoinDescriptorRequest{WorkloadClass: "app"}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("a class with tokens: %v", err)
 	}
 }
 

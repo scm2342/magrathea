@@ -93,6 +93,7 @@
         {
           version ? "${pkgs.lib.fileContents ../VERSION}-dev",
           workDir ? "source",
+          library ? "serviceid",
         }:
         pkgs.callPackage ./serviceid-lib.nix {
           inherit (config.packages) magrathea;
@@ -103,8 +104,23 @@
               ) old.patches;
             });
           };
-          inherit cc goarch version workDir;
+          inherit
+            cc
+            goarch
+            version
+            workDir
+            library
+            ;
         };
+      # The C compiler of a Go architecture: the native one, else the cross compiler of pkgsCross.
+      libCcOf =
+        goarch:
+        let
+          h = pkgs.stdenv.hostPlatform;
+          native = h.isLinux && h.isGnu && (if goarch == "amd64" then h.isx86_64 else h.isAarch64);
+          cross = if goarch == "amd64" then pkgs.pkgsCross.gnu64 else pkgs.pkgsCross.aarch64-multiplatform;
+        in
+        (if native then pkgs else cross).stdenv.cc;
       # The arguments of the images (refer to packages.edge-image).
       edgeImage = {
         name = "magrathea-edge";
@@ -153,18 +169,13 @@
       # Plan 66 §9, ADR-0098: the C ABI library libmagrathea-serviceid.so.0 for amd64 and arm64 with glibc (the cross
       # compilers of pkgsCross on another system). serviceidLib.<arch> takes the version and the name of the build
       # directory (the check of reproducibility).
-      legacyPackages.serviceidLib =
-        let
-          ccOf =
-            goarch:
-            let
-              h = pkgs.stdenv.hostPlatform;
-              native = h.isLinux && h.isGnu && (if goarch == "amd64" then h.isx86_64 else h.isAarch64);
-              cross = if goarch == "amd64" then pkgs.pkgsCross.gnu64 else pkgs.pkgsCross.aarch64-multiplatform;
-            in
-            (if native then pkgs else cross).stdenv.cc;
-        in
-        pkgs.lib.genAttrs [ "amd64" "arm64" ] (goarch: serviceidLibWith (ccOf goarch) goarch);
+      legacyPackages.serviceidLib = pkgs.lib.genAttrs [ "amd64" "arm64" ] (
+        goarch: serviceidLibWith (libCcOf goarch) goarch
+      );
+      # Plan 73 §7: libmagrathea-embed.so.0, the same build (embedLib.<arch> takes the same arguments).
+      legacyPackages.embedLib = pkgs.lib.genAttrs [ "amd64" "arm64" ] (
+        goarch: args: serviceidLibWith (libCcOf goarch) goarch (args // { library = "embed"; })
+      );
       # The spike of plan 66 §9 (nix/tests/spike-musl.nix): the library for musl on amd64. Not in the release.
       legacyPackages.serviceidLibMusl = serviceidLibWith pkgs.pkgsCross.musl64.stdenv.cc "amd64" { };
       # The deb and rpm packages of the library of this system (a development build: "~dev").
@@ -195,11 +206,13 @@
       packages.libmagrathea-serviceid =
         config.legacyPackages.serviceidLib.${if pkgs.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}
           { };
+      packages.libmagrathea-embed =
+        config.legacyPackages.embedLib.${if pkgs.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"} { };
       packages.release = pkgs.callPackage ./release.nix {
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;
         linuxpkg = args: pkgs.callPackage ./linuxpkg.nix args;
-        inherit (config.legacyPackages) serviceidLib;
+        inherit (config.legacyPackages) serviceidLib embedLib;
         serviceidPkg = args: pkgs.callPackage ./serviceid-pkg.nix args;
         wintun = pkgs.callPackage ./windows/wintun.nix { };
         # The date of the commit (the tag in release sign): the release in the AppStream metadata.

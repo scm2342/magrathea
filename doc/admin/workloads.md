@@ -1,8 +1,9 @@
 # Workload classes
 
 A workload class is a group of instances of one application that contains Nebula and a small agent through the
-library `libmagrathea-embed`. Each instance is a device of the class: it has its own overlay address, keys and
-certificate, and it only accepts connections. The application needs no root, no TUN device and no agent on its host.
+library [`libmagrathea-embed`](workload-library.md). Each instance is a device of the class: it has its own overlay
+address, keys and certificate, and it only accepts connections. The application needs no root, no TUN device and no
+agent on its host.
 An owner or admin makes the class and the tokens with which new instances enroll.
 
 ## The parts
@@ -76,6 +77,17 @@ gets no table (refer to [The state of the identity](service-identity.md#the-stat
 The binding to a ServiceAccount needs a Kubernetes cluster of the network (refer to
 [Kubernetes Services](kubernetes.md)). The namespace must not be the namespace of the proxies, and the ServiceAccount
 must not be the operator. A cluster that a class names can not be removed.
+
+The instances of a class with a ServiceAccount enroll with their ServiceAccount token, not with a token of the class.
+They need the join text of the class:
+
+```sh
+magrathea admin workload class join -out app.mgjoin app
+```
+
+The join text has no token and is not a secret. The default validity is `365d` (`-valid`, at most 3 years). The
+server nodes record each join text in the audit log. A class without a ServiceAccount has no join text: its
+instances join with a token of the class. The agent of a device refuses the join text of a class.
 
 ## Tokens
 

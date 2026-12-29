@@ -1,0 +1,8 @@
+/* The version script of libmagrathea-embed.so.0 (plan 73 §7): only the functions of magrathea_embed.h. */
+MAGRATHEA_EMBED_0 {
+	global:
+		magrathea_embed_*;
+		magrathea_listener_*;
+	local:
+		*;
+};

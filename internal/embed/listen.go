@@ -208,3 +208,11 @@ func (c *conn) Close() error {
 	})
 	return err
 }
+
+// CloseWrite closes the write side of the connection (the peer reads the end of the data); the read side stays.
+func (c *conn) CloseWrite() error {
+	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return cw.CloseWrite()
+	}
+	return errors.ErrUnsupported
+}

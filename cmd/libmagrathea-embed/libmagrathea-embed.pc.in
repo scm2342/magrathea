@@ -1,0 +1,10 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: libmagrathea-embed
+Description: Nebula and the client of Magrathea in the process of an application (a workload class)
+URL: https://github.com/scm2342/magrathea
+Version: @VERSION@
+Libs: -L${libdir} -lmagrathea-embed
+Cflags: -I${includedir}

@@ -49,7 +49,7 @@ type Config struct {
 	Token string
 	// K8sTokenFile is the file of a projected ServiceAccount token (the kubelet renews it): the ServiceAccount mode.
 	K8sTokenFile string
-	// Class is the name of the class; necessary in the ServiceAccount mode.
+	// Class is the name of the class; necessary in the ServiceAccount mode (empty: the class of the join text).
 	Class string
 	// Instance is the instance name (a DNS label); empty: the name of the token, else a name of the server node. In
 	// the ServiceAccount mode: the pod of the token.
@@ -113,6 +113,7 @@ type Status struct {
 	Name      string    // the certificate name: <instance>.<class>.<zone>
 	NotAfter  time.Time // the end of the certificate
 	Keys      string    // memory, file or encrypted
+	Running   bool      // Nebula runs (the first start is done)
 	LastError string
 }
 
@@ -121,8 +122,6 @@ func (c *Config) check() (string, error) {
 	switch {
 	case c.Join == "":
 		return "", errors.New("embed: no join text")
-	case c.K8sTokenFile != "" && c.Class == "":
-		return "", errors.New("embed: the ServiceAccount mode needs the class name")
 	case c.K8sTokenFile != "" && c.Token != "":
 		return "", errors.New("embed: a class token and a ServiceAccount token: give only one")
 	case c.StateDir == "" && c.K8sTokenFile == "":
@@ -166,6 +165,13 @@ func Start(cfg Config) (*Instance, error) {
 	d, err := joindesc.Peek(sd)
 	if err != nil {
 		return nil, fmt.Errorf("embed: the join text: %w", err)
+	}
+	if cfg.Class == "" { // plan 73 §14: the join text of a class with a ServiceAccount names it
+		cfg.Class = d.GetWorkloadClass()
+	}
+	if cfg.K8sTokenFile != "" && cfg.Class == "" {
+		return nil, errors.New("embed: the ServiceAccount mode needs the class name (the configuration or the join " +
+			"text of the class)")
 	}
 	in := &Instance{cfg: cfg, log: cfg.Log, now: cfg.Now, sd: sd, desc: d, fp: d.GetNetworkFingerprint(), keys: keys,
 		conns: map[*conn]bool{}, running: make(chan struct{})}
@@ -356,7 +362,7 @@ func (in *Instance) fetchChain(ctx context.Context) (*manifest.Chain, error) {
 		}
 		return signedChain(r.Msg.GetManifests(), in.fp)
 	}
-	return nil, fmt.Errorf("embed: no endpoint of the join text answered: %w", errors.Join(errs...))
+	return nil, noAnswer("embed: no endpoint of the join text answered", errs)
 }
 
 // enroll enrolls the instance with new keys (EnrollWorkload).
@@ -410,7 +416,7 @@ func (in *Instance) enroll(ctx context.Context) error {
 		}
 		return in.accept(res.Msg, nk.Bytes(), signing)
 	}
-	return fmt.Errorf("embed: the enrollment: %w", errors.Join(errs...))
+	return noAnswer("embed: the enrollment", errs)
 }
 
 // accept takes the answer of an enrollment: the chain (verified from the fingerprint), the certificate (for the own
@@ -495,6 +501,11 @@ func (in *Instance) Status() Status {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	s := Status{Enrolled: in.device != "", Device: in.device, Keys: in.keys, LastError: in.lastErr}
+	select {
+	case <-in.running:
+		s.Running = true
+	default:
+	}
 	if c, _, err := cert.UnmarshalCertificateFromPEM(in.cert); err == nil {
 		s.Name, s.NotAfter = c.Name(), c.NotAfter()
 	}
@@ -531,7 +542,7 @@ func (in *Instance) Leave(ctx context.Context) error {
 		errs = append(errs, fmt.Errorf("%s: %w", t.url, err))
 	}
 	if !left {
-		return fmt.Errorf("embed: leave: %w", errors.Join(errs...))
+		return noAnswer("embed: leave", errs)
 	}
 	in.log.Info("the instance left its network", "device", device)
 	in.Stop()
@@ -615,3 +626,12 @@ func (in *Instance) allPins() [][]byte {
 
 // network is the fingerprint of the network in hex (the field network of an identity).
 func (in *Instance) network() string { return hex.EncodeToString(in.fp) }
+
+// noAnswer is the error after the tries of each endpoint: the errors of the endpoints, or a clear text when there was
+// no endpoint to ask (a nil error in %w gives the text "%!w(<nil>)").
+func noAnswer(what string, errs []error) error {
+	if len(errs) == 0 {
+		return fmt.Errorf("%s: no endpoint of a server node to ask", what)
+	}
+	return fmt.Errorf("%s: %w", what, errors.Join(errs...))
+}

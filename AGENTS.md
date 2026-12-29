@@ -297,7 +297,8 @@ These rules come from earlier work with the owner. They are in addition to the r
 
 - Go, one module `github.com/scm2342/magrathea`; the binary `magrathea` (and its minimal build `magrathea-agent`)
   and `magrathea-serviceid`; no cgo (ADR-0004, ADR-0034). The only exceptions: the C ABI library
-  `cmd/libmagrathea-serviceid` (ADR-0098; the check `cgo-only-in-the-library`) and the Android core (gomobile).
+  `cmd/libmagrathea-serviceid` and `cmd/libmagrathea-embed` (ADR-0098; the check `cgo-only-in-the-library`) and the
+  Android core (gomobile).
 - Nix flake with flake-parts and devshell (ADR-0005, `plans/09-build-and-distribution.md`).
 - Phase 0 spike results go into `plans/spikes/` (template: `plans/spikes/template.md`). Pinned versions are in
   `plans/spikes/README.md`.

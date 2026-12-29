@@ -2,9 +2,11 @@ package embed
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -12,11 +14,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/callertable"
+	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 )
 
@@ -33,7 +39,8 @@ func TestConfigCheck(t *testing.T) {
 		{"memory", Config{Join: "j", K8sTokenFile: "/t", Class: "app"}, KeysMemory},
 		{"memory with a class token", Config{Join: "j"}, ""},
 		{"no join text", Config{StateDir: "/d"}, ""},
-		{"no class in the ServiceAccount mode", Config{Join: "j", K8sTokenFile: "/t"}, ""},
+		{"no class in the configuration (Start takes it from the join text)", Config{Join: "j", K8sTokenFile: "/t"},
+			KeysMemory},
 		{"both tokens", Config{Join: "j", K8sTokenFile: "/t", Class: "app", Token: "mgw_x"}, ""},
 		{"a short wrapping key", Config{Join: "j", StateDir: "/d", WrappingKey: key[:16]}, ""},
 		{"a wrapping key in memory", Config{Join: "j", K8sTokenFile: "/t", Class: "app", WrappingKey: key}, ""},
@@ -213,5 +220,104 @@ func TestListenBeforeStart(t *testing.T) {
 	}
 	if _, err := in.Listen(80); !errors.Is(err, ErrStopped) {
 		t.Errorf("Listen after Stop: %v", err)
+	}
+}
+
+// TestStatusRunning (plan 73 §7): the status says whether Nebula runs.
+func TestStatusRunning(t *testing.T) {
+	in := &Instance{log: slog.Default(), conns: map[*conn]bool{}, running: make(chan struct{})}
+	if in.Status().Running {
+		t.Error("running before the start")
+	}
+	close(in.running)
+	if !in.Status().Running {
+		t.Error("not running after the start")
+	}
+}
+
+// TestConnCloseWrite (plan 73 §7): a connection closes its write side only, so that the copy to the socket pair of
+// the C library gives the end of the data and still reads the answer.
+func TestConnCloseWrite(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	server, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := &Instance{conns: map[*conn]bool{}}
+	c := &conn{Conn: server, in: in}
+	in.conns[c], in.nconns = true, 1
+	if err := c.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := client.Read(make([]byte, 1)); n != 0 || err != io.EOF {
+		t.Errorf("the peer after CloseWrite: %d %v", n, err)
+	}
+	if _, err := client.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.Read(make([]byte, 1)); n != 1 || err != nil {
+		t.Errorf("the read after CloseWrite: %d %v", n, err)
+	}
+	if in.nconns != 1 {
+		t.Error("CloseWrite freed the place in the limit")
+	}
+	_ = c.Close()
+}
+
+// TestClassFromJoinText (plan 73 §14): in the ServiceAccount mode, the class name comes from the configuration or
+// from the join text of the class; without both, Start refuses.
+func TestClassFromJoinText(t *testing.T) {
+	signer, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := func(class string) string {
+		sd, err := joindesc.Make(joindesc.Params{NetworkName: "home", Fingerprint: make([]byte, 32),
+			Endpoints: []string{"https://127.0.0.1:1"}, Expires: time.Now().Add(time.Hour), WorkloadClass: class},
+			signer, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := joindesc.EncodeText(sd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	cfg := Config{Join: text("app"), K8sTokenFile: "/nonexistent/token", Log: slog.New(slog.DiscardHandler)}
+	in, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.cfg.Class != "app" {
+		t.Errorf("the class: %q", in.cfg.Class)
+	}
+	in.Stop()
+	cfg.Class = "web" // the configuration wins
+	if in, err = Start(cfg); err != nil || in.cfg.Class != "web" {
+		t.Fatalf("the class of the configuration: %v", err)
+	}
+	in.Stop()
+	cfg.Join, cfg.Class = text(""), ""
+	if _, err := Start(cfg); err == nil || !strings.Contains(err.Error(), "class name") {
+		t.Errorf("no class name: %v", err)
+	}
+}
+
+// TestFetchChainNoEndpoint: a join text without an endpoint gives a clear error, not the text of a nil error.
+func TestFetchChainNoEndpoint(t *testing.T) {
+	in := &Instance{desc: &signv1.Descriptor{}}
+	_, err := in.fetchChain(context.Background())
+	if err == nil || strings.Contains(err.Error(), "%!") || !strings.Contains(err.Error(), "no endpoint") {
+		t.Errorf("no endpoint: %v", err)
 	}
 }

@@ -1,7 +1,7 @@
-# The library libmagrathea-serviceid.so.0 (plan 66 §9 and §10, ADR-0098): the only Go build of the release with cgo
-# (-buildmode=c-shared), with the C toolchain of the pinned nixpkgs. Linux with glibc, amd64 and arm64 (the cross
-# compiler of pkgsCross). The ELF file has the soname, the version script (only magrathea_serviceid_*), no RUNPATH, no
-# build ID and no path of the build; the checks of passthru.elfCheck read it.
+# The C ABI libraries libmagrathea-serviceid.so.0 (plan 66 §9 and §10) and libmagrathea-embed.so.0 (plan 73 §7)
+# (ADR-0098): the only Go builds of the release with cgo (-buildmode=c-shared), with the C toolchain of the pinned
+# nixpkgs. Linux with glibc, amd64 and arm64 (the cross compiler of pkgsCross). The ELF file has the soname, the
+# version script (only the functions of the header), no RUNPATH, no build ID and no path of the build.
 {
   lib,
   # The package magrathea (buildGoModule): its source and its vendor directory.
@@ -15,8 +15,17 @@
   version,
   # The name of the build directory: the check of reproducibility builds with another name and compares the bytes.
   workDir ? "source",
+  # The library: serviceid or embed (cmd/libmagrathea-<library>).
+  library ? "serviceid",
 }:
 let
+  name = "libmagrathea-${library}";
+  so = "${name}.so.0";
+  dir = "cmd/${name}";
+  descriptions = {
+    serviceid = "The C ABI library of Magrathea: read and verify the identity of the caller";
+    embed = "The C ABI library of Magrathea: Nebula and the client of a workload class in an application";
+  };
   native = cc.targetPrefix == "";
   # musl: only the spike of plan 66 §9 (nix/tests/spike-musl.nix).
   musl = lib.hasInfix "musl" cc.targetPrefix;
@@ -26,7 +35,7 @@ in
   docs = false;
 }).overrideAttrs
   (old: {
-    pname = "libmagrathea-serviceid-linux-${goarch}" + lib.optionalString musl "-musl";
+    pname = "${name}-linux-${goarch}" + lib.optionalString musl "-musl";
     nativeBuildInputs = old.nativeBuildInputs ++ lib.optional (!native) cc;
     env = old.env // {
       CGO_ENABLED = "1";
@@ -47,19 +56,21 @@ in
       runHook preBuild
       # The setup hooks of stdenv set CC to the native compiler: the compiler of the target here.
       export CC=${cc.targetPrefix}cc
-      go build -buildmode=c-shared -trimpath -tags netgo,osusergo -o libmagrathea-serviceid.so.0 \
-        -ldflags "-s -w -buildid= -extldflags '-Wl,-soname,libmagrathea-serviceid.so.0 -Wl,--version-script=$PWD/cmd/libmagrathea-serviceid/libmagrathea-serviceid.map -Wl,--build-id=none -Wl,-z,relro,-z,now'" \
-        ./cmd/libmagrathea-serviceid
+      go build -buildmode=c-shared -trimpath -tags netgo,osusergo -o ${so} \
+        -ldflags "-s -w -buildid= ${
+          lib.optionalString (library == "embed") "-X main.Version=${version}"
+        } -extldflags '-Wl,-soname,${so} -Wl,--version-script=$PWD/${dir}/${name}.map -Wl,--build-id=none -Wl,-z,relro,-z,now'" \
+        ./${dir}
       runHook postBuild
     '';
     installPhase = ''
       runHook preInstall
-      install -D -m 0755 libmagrathea-serviceid.so.0 $out/lib/libmagrathea-serviceid.so.0
-      ln -s libmagrathea-serviceid.so.0 $out/lib/libmagrathea-serviceid.so
-      install -D -m 0644 cmd/libmagrathea-serviceid/magrathea_serviceid.h $out/include/magrathea_serviceid.h
-      install -D -m 0644 cmd/libmagrathea-serviceid/libmagrathea-serviceid.pc.in $out/share/libmagrathea-serviceid.pc.in
+      install -D -m 0755 ${so} $out/lib/${so}
+      ln -s ${so} $out/lib/${name}.so
+      install -D -m 0644 ${dir}/magrathea_${library}.h $out/include/magrathea_${library}.h
+      install -D -m 0644 ${dir}/${name}.pc.in $out/share/${name}.pc.in
       # The notices: the Go modules (internal/notices) and the C runtime of the toolchain.
-      cat internal/notices/notices.txt cmd/libmagrathea-serviceid/c-runtime-notices.txt > $out/share/THIRD_PARTY_NOTICES
+      cat internal/notices/notices.txt ${dir}/c-runtime-notices.txt > $out/share/THIRD_PARTY_NOTICES
       runHook postInstall
     '';
     # The fixup of Nix must not change the file (patchelf, strip of another binutils): the build gives it as it is.
@@ -67,7 +78,7 @@ in
     dontStrip = true;
     postInstall = "";
     passthru = (old.passthru or { }) // {
-      inherit goarch;
+      inherit goarch library;
       # The highest GLIBC_ version of the library (the check serviceid-lib; the packages and the documentation).
       glibcBaseline = "2.34";
       # The C toolchain (the SBOM of the release): GCC (crtbeginS.o, crtendS.o, libgcc in the file), the GNU C Library
@@ -77,6 +88,6 @@ in
       binutilsVersion = cc.bintools.bintools.version;
     };
     meta = removeAttrs old.meta [ "mainProgram" ] // {
-      description = "The C ABI library of Magrathea: read and verify the identity of the caller";
+      description = descriptions.${library};
     };
   })

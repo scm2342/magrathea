@@ -111,7 +111,7 @@ func (in *Instance) renew(ctx context.Context) error {
 		in.setError(nil)
 		return nil
 	}
-	err := fmt.Errorf("embed: the renewal: %w", errors.Join(errs...))
+	err := noAnswer("embed: the renewal", errs)
 	if in.cfg.K8sTokenFile != "" && !in.certValid(in.now()) {
 		in.log.Warn("no node renews the certificate: enroll again", "error", err)
 		if err = in.enroll(ctx); err == nil {

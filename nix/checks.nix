@@ -450,8 +450,8 @@
             # because the build sets CGO_ENABLED=0 (the package has the build tag cgo). The C compiler of stdenv.
             # Only on Linux (the build tag linux): on the Mac (check-darwin), go refuses a package without files.
             if [ "$(go env GOOS)" = linux ]; then
-              CGO_ENABLED=1 go vet ./cmd/libmagrathea-serviceid
-              CGO_ENABLED=1 go test ./cmd/libmagrathea-serviceid
+              CGO_ENABLED=1 go vet ./cmd/libmagrathea-serviceid ./cmd/libmagrathea-embed
+              CGO_ENABLED=1 go test ./cmd/libmagrathea-serviceid ./cmd/libmagrathea-embed
             fi
             runHook postCheck
           '';
@@ -469,7 +469,8 @@
             export HOME=$TMPDIR GOLANGCI_LINT_CACHE=$TMPDIR/golangci-lint
             golangci-lint run ./...
             golangci-lint run --build-tags magrathea_agent ./cmd/magrathea # the minimal build (P-14)
-            CGO_ENABLED=1 golangci-lint run ./cmd/libmagrathea-serviceid # plan 66 §10: the package with cgo
+            # Plan 66 §10, plan 73 §7: the packages with cgo.
+            CGO_ENABLED=1 golangci-lint run ./cmd/libmagrathea-serviceid ./cmd/libmagrathea-embed
             runHook postCheck
           '';
           installPhase = "touch $out";
@@ -493,7 +494,7 @@
             govulncheck -db file://$TMPDIR/vulndb ./...
             govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea # the minimal build (P-14)
             # S-543: the cgo package of the C ABI library (./... leaves it out: CGO_ENABLED=0). The C compiler of stdenv.
-            CGO_ENABLED=1 govulncheck -db file://$TMPDIR/vulndb ./cmd/libmagrathea-serviceid
+            CGO_ENABLED=1 govulncheck -db file://$TMPDIR/vulndb ./cmd/libmagrathea-serviceid ./cmd/libmagrathea-embed
             # S-183: the code of macOS (other files and modules than Linux).
             GOOS=darwin govulncheck -db file://$TMPDIR/vulndb ./cmd/magrathea
             GOOS=darwin govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea
@@ -1081,6 +1082,13 @@
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             rm d/libmagrathea-serviceid-*.cdx.json
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no SBOM of the C library"; exit 1; fi
+            # Plan 73 §7: the tarballs and the SBOM of libmagrathea-embed.
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/libmagrathea-embed-*-linux-amd64-gnu.tar.gz
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no tarball of libmagrathea-embed"; exit 1; fi
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/libmagrathea-embed-*.cdx.json
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no SBOM of libmagrathea-embed"; exit 1; fi
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             sed -i '/windows-amd64[.]zip$/d' d/SHA256SUMS
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted a zip without checksum"; exit 1; fi

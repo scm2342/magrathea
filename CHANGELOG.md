@@ -34,6 +34,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
   the web GUI, the MCP tools `list_workload_classes` and `propose_workload_*`, and the type `workloadClasses` of the
   network document. The metrics `magrathea_workload_*` and the alerts `MagratheaWorkloadClassFull` and
   `MagratheaWorkloadTokenUsedUp`.
+- New: the C library `libmagrathea-embed` (the tarballs for amd64 and arm64 and an SBOM): Nebula and the client of
+  a workload class in the process of an application, with the connections as socket pairs and the identity of the
+  caller as JSON (`doc/admin/workload-library.md`).
+- New: the join text of a workload class with a Kubernetes ServiceAccount (`magrathea admin workload class join`,
+  "Download the join text" in the web GUI, the MCP tool `get_workload_class_join_text`): it has no token, and the
+  instances enroll with their ServiceAccount token. The agent of a device refuses the join text of a class.
 - New: `magrathea_serviceid_identity_json` of the C library gives the identity as the JSON of the TLV `0xE0`.
 - New: the lists of the admins show the effective identity of the caller of each service identity and each workload
   class with the words of the Kubernetes Services: `off`, `on (active)` or `on (waits: <reason>)` (the CLI, the web

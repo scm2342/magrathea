@@ -4,8 +4,8 @@
 # check <name of the artifact> <directory>: each regular file of the directory with the magic of an executable (ELF,
 # PE, Mach-O), also without the execute bit, must be a Go binary with build information (go version -m reads it), or
 # be on the allow list (wintun.dll, a DLL of other authors in the zips of Windows). A Go binary has CGO_ENABLED=0,
-# and on Linux no PT_INTERP and no DT_NEEDED; the library (libmagrathea-serviceid.so.0, c-shared with cgo) is
-# permitted only in the artifacts of the library. S-540: no error of the scan is hidden.
+# and on Linux no PT_INTERP and no DT_NEEDED; each library (libmagrathea-serviceid.so.0 and libmagrathea-embed.so.0,
+# c-shared with cgo) is permitted only in the artifacts of that library. S-540: no error of the scan is hidden.
 
 fail() {
   echo "cgo-only-in-the-library: $*"
@@ -36,8 +36,11 @@ check() {
       fail "$name: $rel is an executable file, but not a Go binary with build information: $info"
     n=$((n + 1))
     case "${f##*/}" in
-    libmagrathea-serviceid.so.0 | libgojni.so)
-      case "$name" in libmagrathea-serviceid* | *.aar) ;; *) fail "$name has the library $rel" ;; esac
+    libmagrathea-serviceid.so.0 | libmagrathea-embed.so.0 | libgojni.so)
+      case "${f##*/}:$name" in
+      libmagrathea-serviceid.so.0:libmagrathea-serviceid* | libmagrathea-embed.so.0:libmagrathea-embed* | libgojni.so:*.aar) ;;
+      *) fail "$name has the library $rel" ;;
+      esac
       grep -qP '^\tbuild\tCGO_ENABLED=1$' <<< "$info" && grep -qP '^\tbuild\t-buildmode=c-shared$' <<< "$info" ||
         fail "$name: $rel is not the c-shared library"
       allowed=$((allowed + 1))

@@ -175,7 +175,7 @@ The order and the release: question 630.
 | b | The ADR (Proposed), the design review, plan 39 (A12). |
 | c | The state: the workload class, its tokens, the entitlement, the feature gate; all frontends and the network document (plan 55: each function in the CLI, the web GUI, the TUI and MCP). |
 | d | The core from `internal/k8sproxy` (a shared package for the proxy and the library), the enrollment of §3. |
-| e | The C library, its derivation and checks (as `libmagrathea-serviceid`), the example, the release files. |
+| e | The C library, its derivation and checks (as `libmagrathea-serviceid`), the example, the release files. **Done** (2026-12-29, §14). |
 | f | The VM test: a C program without root as an instance; a device of a user connects; the identity; the removal of the rule closes the connection; the removal of the class; a restart with the key directory. |
 | g | The docs: a new page for the authors of an application, the admin guide (the classes and tokens), the limits. |
 
@@ -360,3 +360,35 @@ shared name and the rate limits.
     TUI, MCP); the state filter `service` also selects the instances; the topology (`Map.Workloads`) lists the
     instances of each class. The view of the connected devices and the live paths need nothing new: an instance is a
     device with an address.
+
+## 14. The design of step e (technical defaults of the agent, 2026-12-29)
+
+- **The library** `libmagrathea-embed.so.0` (`cmd/libmagrathea-embed`) wraps `internal/embed`; the C part checks the
+  fork and the pointers before it enters Go, as `libmagrathea-serviceid`. The objects are handles of Go
+  (`runtime/cgo`). The build is the build of the other library (`nix/serviceid-lib.nix` with `library = "embed"`):
+  the soname, the version script (`magrathea_embed_*`, `magrathea_listener_*`), no RUNPATH, no build ID, glibc
+  2.34, amd64 and arm64, reproducible.
+- **The API** (DR-15): the configuration with a set function for each value (the join text, a class token, the token
+  file of a ServiceAccount and the class, the instance name, the key directory, the wrapping key as bytes or as a
+  file, the limit of the connections, a log callback); `start` with the text of a refused configuration; `wait`;
+  `status` as JSON; `listen`; `accept` with a time limit; `leave`; `stop`; one free function for the texts. The
+  codes are small negative numbers; `strerror` gives a text.
+- **A connection** is one end of a socket pair (`SOCK_CLOEXEC`). Two goroutines copy the data. An end of the data
+  closes only the write side of the other end (`CloseWrite`; `internal/embed` got it for its connections); an error
+  closes both, so that the application also sees the close after a change of the identity.
+- **The accept** runs in one goroutine for each listener; `accept` takes its connections with a time limit.
+- **The log**: one line for each record from the level info ("message key=value …"); one call of the callback at a
+  time.
+- **The release**: the tarballs for amd64 and arm64 (the library, the header, the pkg-config file, the page
+  `doc/admin/workload-library.md`, the licenses and the notices) and an SBOM with Nebula and the C toolchain. No deb
+  or rpm package in the first step: the application ships the library in its image or package.
+- **The checks**: `embed-lib` (the ELF file of both architectures, two builds give the same bytes), `embed-lib-abi`
+  (the C test with AddressSanitizer and UBSan, the Python test, the fork case, the examples of the page compile; no
+  network: the full path is in the VM test of step f), the Go tests, vet, the lint and `govulncheck` with cgo, and
+  `cgo-only-in-the-library` (each library only in its own files).
+- **The join text of a class with a ServiceAccount** (§3, d4): `MakeJoinDescriptor` with `workload_class` gives a
+  descriptor without a token that names the class (`Descriptor.workload_class`); only for an admin and only for a
+  class with a cluster; the validity as the descriptor of an IdP (default 365 days, at most 3 years); an audit event.
+  The library takes the class from it when the configuration has no class. The agent of a device refuses such a text
+  and a text with a class token (`mgw_`). The frontends: `magrathea admin workload class join`, "Download the join
+  text" on the page Workloads, the MCP read tool `get_workload_class_join_text`.
