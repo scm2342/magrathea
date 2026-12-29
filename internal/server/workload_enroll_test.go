@@ -141,8 +141,9 @@ func TestEnrollWorkload(t *testing.T) {
 		t.Errorf("a wrong proof: %v", err)
 	}
 
-	// The slot: the second use gets the same device, with new keys.
-	first, _, _ := e.workloadRequest("mgw_slot", "app", "")
+	// The slot: the second use gets the same device, with new keys. A body with a class token can leave out the class
+	// name: the token names its class.
+	first, _, _ := e.workloadRequest("mgw_slot", "", "")
 	r1, err := c.EnrollWorkload(ctx, connect.NewRequest(first))
 	if err != nil {
 		t.Fatal(err)
@@ -227,6 +228,20 @@ func TestEnrollWorkloadK8s(t *testing.T) {
 	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(request(k.kc.token("apps", "other", "sa-3")))); connect.CodeOf(err) !=
 		connect.CodeUnauthenticated {
 		t.Errorf("another ServiceAccount: %v", err)
+	}
+	// The ServiceAccount mode needs the class name in the body.
+	noClass := request(k.kc.token("apps", "api", "sa-2"))
+	b := &apiv1.WorkloadEnrollBody{}
+	if err := proto.Unmarshal(noClass.GetBody().GetBody(), b); err != nil {
+		t.Fatal(err)
+	}
+	signer, _, _ := sign.GenerateEd25519()
+	b.Class, b.SigningPubkey = "", signer.Public().Key
+	if noClass.Body, err = sign.SignMessage(sign.PurposeWorkloadEnroll, b, signer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(noClass)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("no class name with a ServiceAccount token: %v", err)
 	}
 	// A class token and a ServiceAccount token together: refused.
 	both := request(k.kc.token("apps", "api", "sa-2"))

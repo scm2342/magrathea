@@ -67,8 +67,10 @@ func applyEnrollWorkload(ctx context.Context, a *apply) error {
 		return err
 	}
 	switch {
-	case w.name != b.GetClass():
+	case b.GetClass() != "" && w.name != b.GetClass(): // a class token names its class; the body can leave it out
 		return reject("ENROLL_WORKLOAD: the token is for the class %s, not %s", w.name, b.GetClass())
+	case k8s && b.GetClass() == "":
+		return reject("ENROLL_WORKLOAD: a ServiceAccount token needs the class name")
 	case w.state != workloadStateActive:
 		return reject("ENROLL_WORKLOAD: the class %s is suspended", w.name)
 	}

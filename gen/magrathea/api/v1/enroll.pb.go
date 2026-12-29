@@ -209,7 +209,7 @@ type WorkloadEnrollBody struct {
 	Version            uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
 	NetworkFingerprint []byte                 `protobuf:"bytes,2,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"`
 	TokenHash          []byte                 `protobuf:"bytes,3,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"` // SHA-256 of the class token; empty with a ServiceAccount token
-	Class              string                 `protobuf:"bytes,4,opt,name=class,proto3" json:"class,omitempty"`                          // the name of the class
+	Class              string                 `protobuf:"bytes,4,opt,name=class,proto3" json:"class,omitempty"`                          // the name of the class; necessary with a ServiceAccount token, optional with a class token
 	Instance           string                 `protobuf:"bytes,5,opt,name=instance,proto3" json:"instance,omitempty"`                    // optional: the instance name (a DNS label); a token with a fixed name needs that name
 	NebulaPubkey       []byte                 `protobuf:"bytes,6,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
 	SigningPubkey      []byte                 `protobuf:"bytes,7,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`

@@ -57,7 +57,7 @@ message WorkloadEnrollBody {
   uint32 version = 1; // 1
   bytes network_fingerprint = 2;
   bytes token_hash = 3; // SHA-256 of the class token; empty with a ServiceAccount token
-  string class = 4; // the name of the class
+  string class = 4; // the name of the class; necessary with a ServiceAccount token, optional with a class token
   string instance = 5; // optional: the instance name (a DNS label); a token with a fixed name needs that name
   bytes nebula_pubkey = 6;
   bytes signing_pubkey = 7;

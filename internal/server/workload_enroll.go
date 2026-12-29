@@ -61,6 +61,8 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 		return nil, invalid("the instance name is not a DNS label")
 	case len(req.GetTokenProof()) > 0 == (req.GetK8SToken() != ""):
 		return nil, invalid("exactly one of a token proof and a ServiceAccount token")
+	case req.GetK8SToken() != "" && b.GetClass() == "":
+		return nil, invalid("the class name: necessary with a ServiceAccount token")
 	case req.GetK8SToken() == "" && len(b.GetTokenHash()) != 32, req.GetK8SToken() != "" && len(b.GetTokenHash()) != 0:
 		return nil, invalid("token hash: 32 bytes with a class token, none with a ServiceAccount token")
 	}
@@ -68,10 +70,11 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 	if err != nil {
 		return nil, err
 	}
-	var tokID, classID, fixed string
+	var tokID, classID, className, fixed string
 	var claims *k8stoken.Claims
 	if token := req.GetK8SToken(); token != "" {
 		// The ServiceAccount mode (DR-2, DR-9): the token of the ServiceAccount of the class; the instance is the pod.
+		className = b.GetClass()
 		err := s.cfg.State.QueryRowContext(ctx, `SELECT id FROM workload_classes WHERE network_id = ? AND name = ?`,
 			n.id, b.GetClass()).Scan(&classID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -103,8 +106,9 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 	} else {
 		// An unknown class token does not go into the Raft log.
 		var proofKey []byte
-		err = s.cfg.State.QueryRowContext(ctx, `SELECT id, class_id, instance, proof_pubkey FROM workload_tokens
-			WHERE hash = ?`, b.GetTokenHash()).Scan(&tokID, &classID, &fixed, &proofKey)
+		err = s.cfg.State.QueryRowContext(ctx, `SELECT t.id, t.class_id, c.name, t.instance, t.proof_pubkey
+			FROM workload_tokens t JOIN workload_classes c ON c.id = t.class_id WHERE t.hash = ?`, b.GetTokenHash()).
+			Scan(&tokID, &classID, &className, &fixed, &proofKey)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("unknown class token"))
 		}
@@ -173,7 +177,7 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 			err = connect.NewError(connect.CodeUnavailable, errors.New("the enrollment of an instance needs the quorum "+
 				"of the server nodes: try again later"))
 		}
-		s.log.Info("instance enrollment refused", "class", b.GetClass(), "instance", inst, "error", err)
+		s.log.Info("instance enrollment refused", "class", className, "instance", inst, "error", err)
 		return nil, err
 	}
 	// The device: new, or the device of the slot.
@@ -182,8 +186,8 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 		return nil, err
 	}
 	code := s.verificationCode(ctx, b.GetNebulaPubkey(), b.GetSigningPubkey())
-	s.audit(ctx, tokID, auditDeviceEnrolled, id, map[string]any{"name": inst + "." + b.GetClass(), "source": peer,
-		"verification_code": code, "workload": b.GetClass()})
+	s.audit(ctx, tokID, auditDeviceEnrolled, id, map[string]any{"name": inst + "." + className, "source": peer,
+		"verification_code": code, "workload": className})
 	view, err := s.view(ctx)
 	if err != nil {
 		return nil, err
