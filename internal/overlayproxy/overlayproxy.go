@@ -484,20 +484,10 @@ func proxyHeader(src, dst net.Addr) []byte {
 	if err1 != nil || err2 != nil {
 		return local
 	}
-	sa, da := s.Addr().Unmap(), d.Addr().Unmap()
-	var fam byte
-	switch {
-	case sa.Is4() && da.Is4():
-		fam = 0x11 // TCP over IPv4
-	case sa.Is6() && da.Is6():
-		fam = 0x21 // TCP over IPv6
-		sa, da = sa.WithZone(""), da.WithZone("")
-	default:
+	fam, addrs := serviceid.AddressBlock(s, d) // plan 74 ID-12: one address block
+	if fam == 0 {
 		return local
 	}
-	addrs := append(sa.AsSlice(), da.AsSlice()...)
-	addrs = binary.BigEndian.AppendUint16(addrs, s.Port())
-	addrs = binary.BigEndian.AppendUint16(addrs, d.Port())
 	out := append([]byte(proxySig), 0x21, fam)
 	out = binary.BigEndian.AppendUint16(out, uint16(len(addrs)))
 	return append(out, addrs...)
@@ -526,16 +516,25 @@ func (f *Forwarder) warnNoStatement(port uint16) {
 		"port", port, "not_logged", left)
 }
 
-// CallerOf is the identity of a caller from a remote overlay address (plan 64 §6): the entry of the table, confirmed
-// by the certificate of the tunnel of n; without a table, the kind unknown with an empty network (a header of a
-// unix socket backend then fails: the connection ends).
-func CallerOf(t *callertable.IdentityTable, n *Nebula, remote netip.Addr) *serviceid.Identity {
+// CallerOf is the identity of a caller from a remote overlay address (plan 64 §6; the one wrapper of
+// callertable.Lookup, plan 74 ID-12): the entry of the table, confirmed by peer, the certificate of the tunnel (nil:
+// none; Nebula.Peer gives it). Without a table, the kind unknown with network and service: a device service gives
+// none (a header of a unix socket backend then fails, and the connection ends), a Kubernetes proxy the network, and an
+// instance of a workload class (plan 73 §6) the network and the class.
+func CallerOf(t *callertable.IdentityTable, peer *callertable.PeerCert, remote netip.Addr, network,
+	service string) *serviceid.Identity {
 	if t == nil {
-		return &serviceid.Identity{V: serviceid.Version, Kind: serviceid.KindUnknown}
+		return &serviceid.Identity{V: serviceid.Version, Kind: serviceid.KindUnknown, Network: network, Service: service}
 	}
-	var pc *callertable.PeerCert
-	if c := n.PeerCert(remote); c != nil {
-		pc = &callertable.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
+	return t.Lookup(remote, peer)
+}
+
+// Peer returns the certificate of the tunnel of a remote overlay address for callertable.Lookup (nil: none, or n is
+// nil).
+func (n *Nebula) Peer(remote netip.Addr) *callertable.PeerCert {
+	c := n.PeerCert(remote)
+	if c == nil {
+		return nil
 	}
-	return t.Lookup(remote, pc)
+	return &callertable.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
 }

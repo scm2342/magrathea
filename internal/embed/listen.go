@@ -96,15 +96,17 @@ func (in *Instance) caller(remote netip.Addr) *serviceid.Identity {
 	in.mu.Lock()
 	id, n := in.bundle.GetWorkloadIdentity(), in.nebula
 	in.mu.Unlock()
-	if id == nil {
-		return &serviceid.Identity{V: serviceid.Version, Kind: serviceid.KindUnknown, Network: in.network(),
-			Service: in.className()}
+	var t *callertable.IdentityTable
+	if id != nil {
+		t = callertable.TableOf(hex.EncodeToString(in.fp), id.GetService(), id.GetCallers())
 	}
-	t := callertable.TableOf(hex.EncodeToString(in.fp), id.GetService(), id.GetCallers())
+	var peer *callertable.PeerCert
 	if in.peerCert != nil {
-		return t.Lookup(remote, in.peerCert(remote))
+		peer = in.peerCert(remote)
+	} else {
+		peer = n.Peer(remote)
 	}
-	return overlayproxy.CallerOf(t, n, remote)
+	return overlayproxy.CallerOf(t, peer, remote, in.network(), in.className())
 }
 
 // className is the name of the class: the second label of the certificate name (<instance>.<class>.<zone>), else

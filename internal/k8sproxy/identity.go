@@ -62,21 +62,13 @@ func (p *Proxy) peer(remote netip.Addr) *callertable.PeerCert {
 	p.mu.Lock()
 	n := p.nebula
 	p.mu.Unlock()
-	c := n.PeerCert(remote)
-	if c == nil {
-		return nil
-	}
-	return &callertable.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
+	return n.Peer(remote)
 }
 
 // caller is the identity of a caller (plan 64 §6): the entry of the table, confirmed by the certificate of the tunnel;
 // else the kind unknown.
 func (p *Proxy) caller(remote netip.Addr) *serviceid.Identity {
-	t := p.table()
-	if t == nil {
-		return &serviceid.Identity{V: serviceid.Version, Network: hex.EncodeToString(p.fp), Kind: serviceid.KindUnknown}
-	}
-	return t.Lookup(remote, p.peer(remote))
+	return overlayproxy.CallerOf(p.table(), p.peer(remote), remote, hex.EncodeToString(p.fp), "")
 }
 
 // writer returns the writer of the signed header: nil without the table (the identity is off or waits) or without a

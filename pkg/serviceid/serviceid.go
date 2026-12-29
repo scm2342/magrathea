@@ -169,6 +169,28 @@ func HeaderSigned(src, dst netip.AddrPort, id *Identity, sign func(addresses, va
 	return encode(src, dst, id, Version, sign)
 }
 
+// AddressBlock returns the family byte and the address block of a header of the PROXY protocol version 2 for a TCP
+// connection from src to dst: 0x11 (TCP over IPv4) or 0x21 (TCP over IPv6). For an invalid address or two families,
+// it returns 0 and no block.
+func AddressBlock(src, dst netip.AddrPort) (byte, []byte) {
+	sa, da := src.Addr().Unmap().WithZone(""), dst.Addr().Unmap().WithZone("")
+	var fam byte
+	switch {
+	case !src.IsValid() || !dst.IsValid():
+		return 0, nil
+	case sa.Is4() && da.Is4():
+		fam = 0x11
+	case sa.Is6() && da.Is6():
+		fam = 0x21
+	default:
+		return 0, nil
+	}
+	addrs := append(sa.AsSlice(), da.AsSlice()...)
+	addrs = binary.BigEndian.AppendUint16(addrs, src.Port())
+	addrs = binary.BigEndian.AppendUint16(addrs, dst.Port())
+	return fam, addrs
+}
+
 func encode(src, dst netip.AddrPort, id *Identity, v int, sign func(addresses, value []byte) ([]byte, error)) ([]byte,
 	error) {
 	if id == nil {
@@ -184,21 +206,7 @@ func encode(src, dst netip.AddrPort, id *Identity, v int, sign func(addresses, v
 	if len(value) > MaxValue {
 		return nil, fmt.Errorf("serviceid: the value has %d bytes (at most %d)", len(value), MaxValue)
 	}
-	var fam byte
-	var addrs []byte
-	sa, da := src.Addr().Unmap().WithZone(""), dst.Addr().Unmap().WithZone("")
-	switch {
-	case !src.IsValid() || !dst.IsValid():
-	case sa.Is4() && da.Is4():
-		fam = 0x11
-	case sa.Is6() && da.Is6():
-		fam = 0x21
-	}
-	if fam != 0 {
-		addrs = append(sa.AsSlice(), da.AsSlice()...)
-		addrs = binary.BigEndian.AppendUint16(addrs, src.Port())
-		addrs = binary.BigEndian.AppendUint16(addrs, dst.Port())
-	}
+	fam, addrs := AddressBlock(src, dst)
 	tlvs := appendTLV(nil, TLVType, value)
 	if sign != nil {
 		proof, err := sign(addrs, value)

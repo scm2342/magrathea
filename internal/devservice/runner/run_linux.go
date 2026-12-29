@@ -69,7 +69,7 @@ func Run(ctx context.Context, in io.Reader, o Options) error {
 	var neb atomic.Pointer[overlayproxy.Nebula]
 	fwd := &overlayproxy.Forwarder{MaxConns: overlayproxy.DefaultMaxConns, Idle: overlayproxy.DefaultIdle, Log: o.Log,
 		Unix: backends.Connect, Caller: func(remote netip.Addr) *serviceid.Identity {
-			return overlayproxy.CallerOf(table.Load(), neb.Load(), remote)
+			return overlayproxy.CallerOf(table.Load(), neb.Load().Peer(remote), remote, "", "")
 		},
 		Writer:     func() *signed.Writer { return sig.Load().writer(time.Now()) },
 		IdentityOn: func() bool { return sig.Load() != nil }}
