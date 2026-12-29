@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +124,7 @@ func TestCaptureExport(t *testing.T) {
 		t.Errorf("no warning: %s", errb.String())
 	}
 	fi, err := os.Stat(path)
-	if err != nil || fi.Mode().Perm() != 0o600 || fi.Size() != 4 {
+	if err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) || fi.Size() != 4 {
 		t.Fatalf("the file: %v %v", fi, err)
 	}
 	if code := captureExport(x, fakeExporter{data: []byte("other")}, path); code == 0 {

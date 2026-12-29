@@ -185,9 +185,11 @@ func repair(path string) error {
 	if err != nil {
 		return err
 	}
+	// Windows: the part must be closed before the replace (else "Access is denied"); Close can run two times.
 	defer func() { _ = f.Close() }()
 	zr, err := gzip.NewReader(bufio.NewReader(f))
 	if err != nil { // not even a header: an empty part
+		_ = f.Close()
 		return os.WriteFile(path, nil, 0o600)
 	}
 	// S-655: the complete lines go as a stream into a new part, not through the memory.
@@ -226,7 +228,8 @@ func repair(path string) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	_ = f.Close()
+	return replacefile.Replace(tmp.Name(), path)
 }
 
 func writeAtomic(path string, b []byte) error {

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -21,6 +22,7 @@ func TestStream(t *testing.T) {
 	if err := tee.SetStream(true, slog.LevelDebug); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = tee.SetStream(false, slog.LevelInfo) }) // Windows can not delete an open file
 	_, _ = tee.Write([]byte("level=debug msg=one\nlevel=info msg=tw"))
 	lines, _, err := r.Next(1 << 20)
 	if err != nil || strings.Join(lines, "|") != "level=debug msg=one" {
@@ -30,7 +32,7 @@ func TestStream(t *testing.T) {
 	if lines, _, _ = r.Next(1 << 20); strings.Join(lines, "|") != "level=info msg=two" {
 		t.Fatalf("second: %q", lines)
 	}
-	if fi, err := os.Stat(r.Path); err != nil || fi.Mode().Perm() != 0o640 {
+	if fi, err := os.Stat(r.Path); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o640) {
 		t.Fatalf("the stream file: %v %v", fi, err)
 	}
 	// The size limit: the file starts again; the reader reports the cut.
@@ -59,6 +61,7 @@ func TestStreamRingLevel(t *testing.T) {
 	if err := tee.SetStream(true, slog.LevelInfo); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = tee.SetStream(false, slog.LevelInfo) }) // Windows can not delete an open file
 	_, _ = tee.Write([]byte("level=debug msg=\"dropped packet\" udpAddr=192.0.2.7:4242\nlevel=info msg=handshake\n"))
 	if err := tee.Flush(); err != nil {
 		t.Fatal(err)

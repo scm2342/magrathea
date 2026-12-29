@@ -20,6 +20,16 @@ type clock struct{ t time.Time }
 
 func (c *clock) now() time.Time { return c.t }
 
+// openT opens a capture that the test closes at its end (Windows can not delete an open file).
+func openT(t *testing.T, dir string, now func() time.Time) (*Capture, error) {
+	t.Helper()
+	c, err := Open(dir, now)
+	if c != nil {
+		t.Cleanup(c.Close)
+	}
+	return c, err
+}
+
 func newClock() *clock { return &clock{t: time.Unix(1767225600, 0)} }
 
 // export reads the whole file of a stopped capture through ReadAt, as the local API does.
@@ -74,7 +84,7 @@ func kinds(rs []Record) string {
 
 func TestCaptureStartRecordStop(t *testing.T) {
 	clk := newClock()
-	c, err := Open(t.TempDir(), clk.now)
+	c, err := openT(t, t.TempDir(), clk.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +121,7 @@ func TestCaptureStartRecordStop(t *testing.T) {
 }
 
 func TestCaptureLimits(t *testing.T) {
-	c, err := Open(t.TempDir(), newClock().now)
+	c, err := openT(t, t.TempDir(), newClock().now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +141,7 @@ func TestCaptureLimits(t *testing.T) {
 // TestCaptureEnd: a record after the end stops the capture with the reason "the end".
 func TestCaptureEnd(t *testing.T) {
 	clk := newClock()
-	c, _ := Open(t.TempDir(), clk.now)
+	c, _ := openT(t, t.TempDir(), clk.now)
 	if err := c.Start(time.Minute, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +160,7 @@ func TestCaptureEnd(t *testing.T) {
 // record "cut" at the start of the oldest part that stays.
 func TestCaptureRotation(t *testing.T) {
 	dir := t.TempDir()
-	c, _ := Open(dir, newClock().now)
+	c, _ := openT(t, dir, newClock().now)
 	c.maxSize = 1 << 20 // the deflate buffer (about 64 KiB of input) is small against it
 	if err := c.Start(time.Hour, nil); err != nil {
 		t.Fatal(err)
@@ -189,7 +199,7 @@ func TestCaptureRotation(t *testing.T) {
 func TestCaptureCrash(t *testing.T) {
 	dir := t.TempDir()
 	clk := newClock()
-	c, _ := Open(dir, clk.now)
+	c, _ := openT(t, dir, clk.now)
 	if err := c.Start(time.Hour, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +211,7 @@ func TestCaptureCrash(t *testing.T) {
 	c.abandon() // the process ends without a close
 
 	clk.t = clk.t.Add(time.Minute)
-	c2, err := Open(dir, clk.now)
+	c2, err := openT(t, dir, clk.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,12 +227,12 @@ func TestCaptureCrash(t *testing.T) {
 
 	// After the end: the restart ends the capture.
 	dir2 := t.TempDir()
-	c3, _ := Open(dir2, clk.now)
+	c3, _ := openT(t, dir2, clk.now)
 	_ = c3.Start(time.Minute, nil)
 	_ = c3.Flush()
 	c3.abandon()
 	clk.t = clk.t.Add(time.Hour)
-	c4, err := Open(dir2, clk.now)
+	c4, err := openT(t, dir2, clk.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +246,7 @@ func TestCaptureCrash(t *testing.T) {
 
 func TestCaptureDeleteAndRestart(t *testing.T) {
 	dir := t.TempDir()
-	c, _ := Open(dir, newClock().now)
+	c, _ := openT(t, dir, newClock().now)
 	_ = c.Start(time.Hour, nil)
 	c.Record(KindLog, map[string]string{"line": "old"})
 	// A new start replaces the open capture.
@@ -267,7 +277,7 @@ func TestCaptureDeleteAndRestart(t *testing.T) {
 	if err := c.Start(time.Hour, nil); err != nil {
 		t.Fatalf("a start after the folder went away: %v", err)
 	}
-	if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+	if fi, err := os.Stat(dir); err != nil || (os.PathSeparator == '/' && fi.Mode().Perm() != 0o700) {
 		t.Fatalf("the folder after the start: %v %v", fi, err)
 	}
 }
@@ -276,13 +286,13 @@ func TestCaptureDeleteAndRestart(t *testing.T) {
 // Open gives a capture without a file and the error in the status; the delete removes the files; a start works.
 func TestCaptureDamagedMeta(t *testing.T) {
 	dir := t.TempDir()
-	c, _ := Open(dir, newClock().now)
+	c, _ := openT(t, dir, newClock().now)
 	_ = c.Start(time.Hour, nil)
 	c.Close()
 	if err := os.WriteFile(filepath.Join(dir, metaFile), []byte("{\"first\":1,\"la"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Open(dir, newClock().now)
+	c, err := openT(t, dir, newClock().now)
 	if err != nil {
 		t.Fatalf("Open with a damaged meta: %v", err)
 	}
@@ -309,7 +319,7 @@ func TestCaptureFileMode(t *testing.T) {
 		t.Skip("Unix modes")
 	}
 	dir := filepath.Join(t.TempDir(), "capture")
-	c, err := Open(dir, newClock().now)
+	c, err := openT(t, dir, newClock().now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +342,7 @@ func TestCaptureFileMode(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(link, newClock().now); err == nil {
+	if _, err := openT(t, link, newClock().now); err == nil {
 		t.Fatal("Open took a link")
 	}
 }
@@ -346,7 +356,7 @@ func (c *Capture) abandon() {
 
 // TestRead: Read gives each record; a cut file gives the complete records and an error.
 func TestRead(t *testing.T) {
-	c, _ := Open(t.TempDir(), newClock().now)
+	c, _ := openT(t, t.TempDir(), newClock().now)
 	_ = c.Start(time.Hour, nil)
 	for i := 0; i < 100; i++ {
 		c.Record(KindLog, map[string]int{"n": i})
