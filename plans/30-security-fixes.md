@@ -4489,11 +4489,14 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
   Done: the key `magrathea.capture_log_level` and the ring level of the tee (Linux and the other platforms); on Android
   a line of Nebula under info goes only to the sink of the capture; `doc/admin/debug.md`. Tests: `TestStreamRingLevel`,
   `TestNebulaDebugOnlyInCapture`, `TestCaptureLogLevel`.
-- [ ] S-653 (medium, P-PRIV, A7; D-02, B-03, E-02): the Android app keeps the shared copy
+- [x] S-653 (medium, P-PRIV, A7; D-02, B-03, E-02): the Android app keeps the shared copy
   `cacheDir/capture/magrathea-capture.jsonl.gz` after "Delete the capture", a new capture and "Forget network"; the
   docs say that these delete it. "Share the logs" has the same copy. Fix: the delete, the start of a capture and
   "Forget network" delete the copies of the cache (`capture/`, `logs/`); the docs say it. Tests: the Kotlin is not
   tested (no unit test of the app); the APK build.
+  Done: "Delete the capture" and a new start delete the copy in `cacheDir/capture/`; "Forget network" deletes the copies
+  of `capture/` and `logs/` (`deleteShareCopies`); `doc/user/android.md`. Tests: the APK build; the Kotlin has no unit
+  test, and it is not tested on a phone.
 - [ ] S-654 (medium, P-OPS, A12; A-01): the revocation of an instance does not last when a class token without a
   fixed name has uses left: `revokedInstance` (`internal/fsm/workload.go`) revokes only the tokens with the name of
   the instance; the same token enrolls again into the same name. `doc/admin/workloads.md` says "The revocation

@@ -83,8 +83,9 @@ The app has a bar with tabs at the bottom:
   - "Forget network" asks for the name of the network and for the lock of the phone (PIN, pattern or biometric; a
     phone without a screen lock: only the name). Then it works as `magrathea forget`
     ([Daily use](daily-use.md#forget-network)): the phone revokes itself, and the app deletes its state and its
-    Keystore keys and shows the join. Without a server node, the app asks again and shows the text for an admin (with
-    "Copy the text"). Not tested on a phone yet (the Go core: unit tests).
+    Keystore keys, the copies of the last shared capture and logs, and shows the join. Without a server node, the app
+    asks again and shows the text for an admin (with "Copy the text"). Not tested on a phone yet (the Go core: unit
+    tests).
 
 The app uses the colors of the wallpaper (Android 12 and later; else a teal scheme), light or dark as the system. Each
 status has an icon and a text, not only a color. Each control has a touch area of 48dp or more. TalkBack reads the
@@ -157,9 +158,11 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
     queries of the VPN with their names, the new tunnels and a snapshot each minute and at each event. Most data comes
     while the VPN is on; the capture also runs while the VPN is off. While it runs and the VPN is on, a notification
     shows it, with "Stop". After the end, "Share the capture" gives the file `magrathea-capture.jsonl.gz` to an app that
-    you select, after a question and the lock of the phone; "Delete the capture" deletes it. A new capture replaces the
-    old file. When the client setting `debug.capture` is `deny`, the section says so and has no "Start". The file and
-    its limits: [The local diagnostic capture](../admin/debug.md#the-local-diagnostic-capture).
+    you select, after a question and the lock of the phone. The app keeps a copy of the shared file in its cache until
+    "Delete the capture", the next start or "Forget network"; the app that got the file keeps its own copy. "Delete
+    the capture" deletes the file and that copy. A new capture replaces the old file. When the client setting
+    `debug.capture` is `deny`, the section says so and has no "Start". The file and its limits: [The local diagnostic
+    capture](../admin/debug.md#the-local-diagnostic-capture).
 - **Routes and the local network**: when a route of your network overlaps the Wi-Fi or the mobile network of the
   phone, the tab "Home" shows a card with the route, the local network and which part stays local
   ([Routing](../admin/routing.md#a-route-that-overlaps-a-local-network)).

@@ -109,14 +109,24 @@ fun CaptureSection(app: MagratheaApp) {
                     }
                     Text("Most data comes while the VPN is on. A new capture replaces the old file.",
                         style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = { run { app.core.startCapture(minutes * 60_000L) } }) { Text("Start") }
+                    Button(onClick = {
+                        run {
+                            deleteShareCopy(context, CAPTURE_DIR) // S-653: a new capture replaces the old file
+                            app.core.startCapture(minutes * 60_000L)
+                        }
+                    }) { Text("Start") }
                 }
                 if (s.optBoolean("file")) {
                     val end = s.optString("endMs").toLongOrNull() ?: 0L
                     Text("The last capture ended ${fmt.format(Date(end))}: ${s.optString("reason")} (${sizeText(s)}).",
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = { ask = true }) { Text("Share the capture") }
-                    OutlinedButton(onClick = { run { app.core.deleteCapture() } }) { Text("Delete the capture") }
+                    OutlinedButton(onClick = {
+                        run {
+                            app.core.deleteCapture()
+                            deleteShareCopy(context, CAPTURE_DIR) // S-653: also the copy of the last share
+                        }
+                    }) { Text("Delete the capture") }
                 }
             }
         }
@@ -159,9 +169,26 @@ private fun sizeText(s: JSONObject): String {
     return if (b >= 1 shl 20) "%.1f MiB".format(b / 1048576.0) else "%d KiB".format(b / 1024)
 }
 
+/** The folder of the provider for the shared capture (file_paths.xml). */
+private const val CAPTURE_DIR = "capture"
+
+/** Deletes the copy of the last share in the folder dir of the cache (S-653). */
+fun deleteShareCopy(context: Context, dir: String) {
+    File(context.cacheDir, dir).listFiles()?.forEach { it.delete() }
+}
+
+/**
+ * Deletes the copies of the last shares of the capture and of the logs (S-653: "Forget network"). An app that got a
+ * file through the share sheet keeps its own copy.
+ */
+fun deleteShareCopies(context: Context) {
+    deleteShareCopy(context, CAPTURE_DIR)
+    deleteShareCopy(context, "logs")
+}
+
 /** Exports the capture into the folder of the provider (one file; a new share replaces it). */
 private fun exportCapture(context: Context, app: MagratheaApp): File {
-    val dir = File(context.cacheDir, "capture").apply { mkdirs() }
+    val dir = File(context.cacheDir, CAPTURE_DIR).apply { mkdirs() }
     val file = File(dir, "magrathea-capture.jsonl.gz")
     file.delete()
     app.core.exportCapture(file.path)

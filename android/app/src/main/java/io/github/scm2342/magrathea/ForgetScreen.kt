@@ -66,6 +66,7 @@ fun ForgetScreen(app: MagratheaApp, model: AppModel, onBack: () -> Unit) {
             result.onSuccess { res ->
                 if (res.optBoolean("deleted")) {
                     offer = null
+                    deleteShareCopies(context) // S-653: the shared copies of the capture and of the logs go too
                     // The core stopped; the VPN service gives up its TUN. The app shows the join.
                     context.startService(Intent(context, MagratheaVpnService::class.java)
                         .setAction(MagratheaVpnService.ACTION_STOP))
