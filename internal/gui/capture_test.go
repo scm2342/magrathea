@@ -40,7 +40,10 @@ func (f *fake) DeleteLocalCapture(context.Context) error {
 	return nil
 }
 
-func (f *fake) ExportLocalCapture(_ context.Context, w io.Writer) (int64, error) {
+func (f *fake) ExportLocalCapture(ctx context.Context, w io.Writer) (int64, error) {
+	if d, ok := ctx.Deadline(); ok {
+		f.exportLeft = time.Until(d)
+	}
 	if f.capture == nil || f.capture.GetRunning() {
 		return 0, errors.New("capture: the capture runs; stop it first")
 	}
@@ -87,5 +90,17 @@ func TestLocalCapture(t *testing.T) {
 	body = e.req("GET", "/device", nil, nil).Body.String()
 	if strings.Contains(body, `value="start"`) || !strings.Contains(body, "forbidden by the admin") {
 		t.Errorf("the locked setting:\n%s", body)
+	}
+}
+
+// TestLocalCaptureExportTime (S-657, SR-2026-12-29b): the export of up to 64 MiB has its own time of 10 minutes, not
+// the 20 seconds of the other local calls.
+func TestLocalCaptureExportTime(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.capture = &localv1.CaptureStatus{File: true}
+	e.req("POST", "/device/capture/export", url.Values{}, nil)
+	if e.f.exportLeft < 9*time.Minute {
+		t.Errorf("the time of the export: %s", e.f.exportLeft)
 	}
 }

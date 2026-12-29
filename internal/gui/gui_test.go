@@ -35,6 +35,7 @@ type fake struct {
 	revLimit    uint32                           // the argument of Revisions (plan 55 §6)
 	debug       *localv1.GetDebugResponse        // LocalDebug (release 0.40: the debug grant)
 	capture     *localv1.CaptureStatus           // LocalCapture (plan 75); nil: none
+	exportLeft  time.Duration                    // ExportLocalCapture: the time of its context (S-657)
 	backupRuns  int                              // RunBackup (plan 44)
 	connected   []bool                           // the calls of SetConnected (release 0.33)
 	forgetOK    bool                             // Forget: a node takes the self-revocation (release 0.33)

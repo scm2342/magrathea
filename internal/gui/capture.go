@@ -82,13 +82,12 @@ func (s *Server) localCapturePost(w http.ResponseWriter, r *http.Request) {
 // localCaptureExport sends the capture file as a download. The file is read completely first, so that an error
 // gives a page and not half a file (at most 64 MiB).
 func (s *Server) localCaptureExport(w http.ResponseWriter, r *http.Request) {
+	// S-657: its own time of 10 minutes (Server.local has the short time of the other local calls), and not the
+	// lock of the local calls: the other local actions do not wait for the export.
 	var buf bytes.Buffer
-	err := s.local(r, func(ctx context.Context) error {
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		defer cancel()
-		_, err := s.b.ExportLocalCapture(ctx, &buf)
-		return err
-	})
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	defer cancel()
+	_, err := s.b.ExportLocalCapture(ctx, &buf)
 	if err != nil {
 		fail(w, r, "/device", "Local diagnostic capture: "+errText(err))
 		return

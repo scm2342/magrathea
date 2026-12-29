@@ -4517,9 +4517,11 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
   Fix: a limit of a record (8 MiB); a longer line is an error. Tests: a file with a long line.
   Done: `MaxRecord` (8 MiB): `Read` and the repair refuse a longer line, and the writer replaces a longer record with an
   error record. Tests: `TestReadLongLine` (a line of 256 MiB, a limit of 64 MiB).
-- [ ] S-657 (low, P-A; C-02): the export of the web GUI has the timeout of 20 s of `Server.local`, not its own 10
+- [x] S-657 (low, P-A; C-02): the export of the web GUI has the timeout of 20 s of `Server.local`, not its own 10
   minutes, and holds the lock of the local calls. Fix: the export uses its own context with 10 minutes and does not
   take the lock of the local calls. Tests: the fake backend with a slow export.
+  Done: the export has its own context of 10 minutes and does not take the lock of the local calls. Tests:
+  `TestLocalCaptureExportTime`.
 - [ ] S-658 (low, P-A; C-03): in the TUI palette, `debug capture show -` reads `os.Stdin` (the keys of the TUI), and
   `debug capture export -` writes gzip data into the TUI (the terminal check knows only `*os.File`). Fix: `x.stdin`;
   `export -` only when the standard output is a file or a pipe that is not the TUI. Tests: `cmdIO` with a buffer.
