@@ -127,7 +127,7 @@ device can capture with other tools, or with a modified client.
 
 | Step | Content |
 |------|---------|
-| a | The decisions of questions 640 to 645 (done), ADR-0103; plan 39 |
+| a | The decisions of questions 640 to 645, ADR-0103; plan 39. **Done** (2026-12-29) |
 | b | The client setting `debug.capture` with its gate; the writer of the capture (`internal/capture`: JSON lines, gzip, the size limit, the rotation, the cut line) and the agent: start, stop, status, export, delete through the local API; the log level of the agent and of Nebula |
 | c | The data of the agent: the log, the snapshots, the connects, the metrics, the DNS queries of the resolver of the zone; `magrathea nebula` writes its lines into the capture |
 | d | The events of the underlay network: netlink on Linux, a poll on the other platforms |
