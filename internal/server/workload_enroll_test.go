@@ -518,3 +518,40 @@ func TestWorkloadDeviceList(t *testing.T) {
 		t.Error("the instance is not in the list")
 	}
 }
+
+// TestWorkloadSlotLimit (S-651, SR-2026-12-29; plan 73 DR-10): at most 6 enrollments in an hour into one instance
+// name, also with other tokens; the seventh gets "too many" and does not go into the Raft log. A token that is not
+// open does not take from the budget.
+func TestWorkloadSlotLimit(t *testing.T) {
+	e, laptop, class := workloadEnv(t)
+	ctx := context.Background()
+	c := e.enrollClient()
+	// A used-up token (without a fixed name) does not take from the budget of the name of another instance.
+	e.classToken(laptop, class, "mgw_used", "", 1)
+	used, _, _ := e.workloadRequest("mgw_used", "app", "x")
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(used)); err != nil {
+		t.Fatal(err)
+	}
+	refused, _, _ := e.workloadRequest("mgw_used", "app", "db")
+	if _, err := c.EnrollWorkload(ctx, connect.NewRequest(refused)); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
+		!strings.Contains(err.Error(), "no uses left") {
+		t.Fatalf("the used-up token: %v", err)
+	}
+	for i := range 7 {
+		value := "mgw_slot" + string(rune('a'+i))
+		e.classToken(laptop, class, value, "db", 1)
+		req, _, _ := e.workloadRequest(value, "app", "")
+		_, err := c.EnrollWorkload(ctx, connect.NewRequest(req))
+		switch {
+		case i < 6 && err != nil:
+			t.Fatalf("enrollment %d into the slot: %v", i+1, err)
+		case i == 6 && connect.CodeOf(err) != connect.CodeResourceExhausted:
+			t.Fatalf("the seventh enrollment into the slot in an hour: %v", err)
+		}
+	}
+	var uses int
+	if err := e.state.QueryRow(`SELECT uses FROM workload_tokens WHERE hash = ?`,
+		func() []byte { h := sha256.Sum256([]byte("mgw_slotg")); return h[:] }()).Scan(&uses); err != nil || uses != 0 {
+		t.Errorf("the token of the refused enrollment: %d uses, %v", uses, err)
+	}
+}

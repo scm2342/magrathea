@@ -4456,5 +4456,7 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   mode in a VM, the Python example); `doc/admin/workloads.md` has no diagram of the enrollment; `CHANGELOG.md` has no
   order of the breaking changes of plan 74. Fix: the marks, a sequence diagram, the order. Done: the marks in both
   pages, the section "The enrollment" with the sequence diagram, the order in `CHANGELOG.md`.
-- [ ] S-651 (low, P-A; E-06): the connection limit of the library and the rate limit of the enrollment into the name
-  of an instance have no test. Fix: the tests (with S-628 and S-629).
+- [x] S-651 (low, P-A; E-06): the connection limit of the library and the rate limit of the enrollment into the name
+  of an instance have no test. Fix: the tests (with S-628 and S-629). Done: the limit of the connections in
+  `TestAcceptLimit` (S-629); `TestWorkloadSlotLimit`, which found that a token that is not open (used up, revoked,
+  expired) took from the budget of an instance name: the server node now refuses it before the budgets.

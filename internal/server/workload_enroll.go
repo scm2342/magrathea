@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -106,9 +107,12 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 	} else {
 		// An unknown class token does not go into the Raft log.
 		var proofKey []byte
-		err = s.cfg.State.QueryRowContext(ctx, `SELECT t.id, t.class_id, c.name, t.instance, t.proof_pubkey
+		var uses, maxUses, expires int64
+		var revoked sql.NullInt64
+		err = s.cfg.State.QueryRowContext(ctx, `SELECT t.id, t.class_id, c.name, t.instance, t.proof_pubkey, t.uses,
+			t.max_uses, t.expires_ms, t.revoked_ms
 			FROM workload_tokens t JOIN workload_classes c ON c.id = t.class_id WHERE t.hash = ?`, b.GetTokenHash()).
-			Scan(&tokID, &classID, &className, &fixed, &proofKey)
+			Scan(&tokID, &classID, &className, &fixed, &proofKey, &uses, &maxUses, &expires, &revoked)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("unknown class token"))
 		}
@@ -118,6 +122,16 @@ func (s *Server) enrollWorkload(ctx context.Context, req *apiv1.EnrollWorkloadRe
 		if sign.VerifyAll(sign.PurposeWorkloadToken, &signv1.Signed{Body: signed.GetBody(), Signatures: req.GetTokenProof()},
 			sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: proofKey}) != nil {
 			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the proof of the token is not valid"))
+		}
+		// S-651: a token that is not open takes nothing from the budgets of the token and of the instance name (the
+		// state machine checks it again).
+		switch {
+		case revoked.Valid:
+			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("token %s is revoked", tokID))
+		case expires <= now.UnixMilli():
+			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("token %s is expired", tokID))
+		case uses >= maxUses:
+			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("token %s has no uses left", tokID))
 		}
 		if wait := s.limits.token.Allow(string(b.GetTokenHash()), now); wait > 0 {
 			s.metrics.limited.WithLabelValues("token").Inc()
