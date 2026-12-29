@@ -230,6 +230,14 @@ var (
 		[]string{"target"}, nil)
 	backupTargetsDesc = prometheus.NewDesc("magrathea_backup_targets",
 		"The backup targets by state (active, credentials-missing, pending).", []string{"state"}, nil)
+	workloadInstancesDesc = prometheus.NewDesc("magrathea_workload_instances",
+		"The instances of a workload class (plan 73).", []string{"class"}, nil)
+	workloadMaxDesc = prometheus.NewDesc("magrathea_workload_instances_max",
+		"The maximum of instances of a workload class.", []string{"class"}, nil)
+	workloadUsesLeftDesc = prometheus.NewDesc("magrathea_workload_token_uses_left",
+		"The uses left of the open tokens of a workload class (not revoked, not expired).", []string{"class"}, nil)
+	workloadUsedUpDesc = prometheus.NewDesc("magrathea_workload_tokens_used_up",
+		"The valid tokens of a workload class with more than one use that are used up.", []string{"class"}, nil)
 	approvalsLoweringDesc = prometheus.NewDesc("magrathea_approvals_lowering_until_timestamp_seconds",
 		"The end of the waiting time of a lowering of the approval requirements (0: none waits; plan 50).", nil, nil)
 )
@@ -261,6 +269,10 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- backupCheckDesc
 	ch <- bridgeUpDesc
 	ch <- proxyUpDesc
+	ch <- workloadInstancesDesc
+	ch <- workloadMaxDesc
+	ch <- workloadUsesLeftDesc
+	ch <- workloadUsedUpDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -282,6 +294,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	s.collectIdle(ctx, ch)
 	s.collectRuns(ctx, ch) // S-430
 	s.collectDeviceFeatures(ctx, ch)
+	s.collectWorkloads(ctx, ch)
 	var anomalies float64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issue_anomalies WHERE resolved_index IS NULL`).Scan(&anomalies); err == nil {
 		ch <- prometheus.MustNewConstMetric(anomalyDesc, prometheus.GaugeValue, anomalies)
@@ -396,6 +409,34 @@ func (s *Server) collectFleet(ctx context.Context, ch chan<- prometheus.Metric) 
 			age = float64(now-oldest.Int64) / 1000
 		}
 		ch <- prometheus.MustNewConstMetric(oldestProposalDesc, prometheus.GaugeValue, age)
+	}
+}
+
+// collectWorkloads are the gauges of the workload classes (plan 73 §13 d5): the alerts "a class is full" and "a token
+// is used up". A token with one use is not "used up": it is the usual token of one instance.
+func (s *Server) collectWorkloads(ctx context.Context, ch chan<- prometheus.Metric) {
+	now := s.cfg.Now().UnixMilli()
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT c.name, c.max_instances,
+		(SELECT count(*) FROM workload_instances i WHERE i.class_id = c.id),
+		(SELECT coalesce(sum(t.max_uses - t.uses), 0) FROM workload_tokens t WHERE t.class_id = c.id
+			AND t.revoked_ms IS NULL AND t.expires_ms > ?1),
+		(SELECT count(*) FROM workload_tokens t WHERE t.class_id = c.id AND t.revoked_ms IS NULL AND t.expires_ms > ?1
+			AND t.max_uses > 1 AND t.uses >= t.max_uses)
+		FROM workload_classes c`, now)
+	if err != nil {
+		return // a state before the migration of the workload classes
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var limit, n, left, usedUp float64
+		if rows.Scan(&name, &limit, &n, &left, &usedUp) != nil {
+			continue
+		}
+		ch <- prometheus.MustNewConstMetric(workloadInstancesDesc, prometheus.GaugeValue, n, name)
+		ch <- prometheus.MustNewConstMetric(workloadMaxDesc, prometheus.GaugeValue, limit, name)
+		ch <- prometheus.MustNewConstMetric(workloadUsesLeftDesc, prometheus.GaugeValue, left, name)
+		ch <- prometheus.MustNewConstMetric(workloadUsedUpDesc, prometheus.GaugeValue, usedUp, name)
 	}
 }
 

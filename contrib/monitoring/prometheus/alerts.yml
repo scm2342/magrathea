@@ -230,3 +230,19 @@ groups:
         annotations:
           summary: "The proxy of the service {{ $labels.service }} on {{ $labels.host }} does not run: magrathea admin service list shows why."
           runbook_url: "doc/admin/runbooks.md#the-proxy-of-a-service-does-not-run"
+      - alert: MagratheaWorkloadClassFull
+        expr: max without (node, instance) (magrathea_workload_instances - magrathea_workload_instances_max) >= 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "The workload class {{ $labels.class }} has its maximum of instances: a new instance can not enroll."
+          runbook_url: "doc/admin/runbooks.md#a-workload-class-is-full-or-its-token-is-used-up"
+      - alert: MagratheaWorkloadTokenUsedUp
+        expr: >-
+          max without (node, instance) (magrathea_workload_tokens_used_up) > 0
+          and max without (node, instance) (magrathea_workload_token_uses_left) == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "The tokens of the workload class {{ $labels.class }} are used up: a new instance can not enroll."
+          runbook_url: "doc/admin/runbooks.md#a-workload-class-is-full-or-its-token-is-used-up"

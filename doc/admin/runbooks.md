@@ -425,6 +425,22 @@ and the state.
 
 Check: `magrathea admin service list` shows the identity as `runs`.
 
+## A workload class is full or its token is used up
+
+Signs: the alert `MagratheaWorkloadClassFull` or `MagratheaWorkloadTokenUsedUp`; the enrollment of a new instance
+fails, and `magrathea admin workload class show <class>` shows the instances and the open tokens.
+
+1. Examine the instances of the class: `magrathea admin device list`. An instance that does not run any more stays
+   until you revoke it (`magrathea admin device revoke <device>`). Each revoked instance makes space for a new one.
+2. The class is full and all instances are necessary: make the maximum larger, for example `magrathea admin workload
+   class put -name <class> -max-instances 20` (refer to [Workloads](workloads.md#make-a-class)).
+3. The tokens are used up: make a new token (`magrathea admin workload token create <class> -uses N`) and give the
+   join text to the application. A class in the ServiceAccount mode uses no class tokens.
+4. Many new instances in a short time can be an attack with a stolen token: examine the audit events of the
+   enrollments first, and revoke the token if necessary.
+
+Check: the alert ends, and a new instance enrolls.
+
 ## The state machine stopped
 
 Signs: the alert `MagratheaFSMStopped`; the node stops, and its log has "the state machine stopped" and
@@ -600,6 +616,7 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaApprovalsLowering`, the webhook event `approvals.lowering_pending` | [A lowering of the approval requirements waits](#a-lowering-of-the-approval-requirements-waits) |
 | `MagratheaWireGuardBridgeDown` | [A WireGuard bridge does not run](#a-wireguard-bridge-does-not-run) |
 | `MagratheaServiceProxyDown` | [The proxy of a service does not run](#the-proxy-of-a-service-does-not-run) |
+| `MagratheaWorkloadClassFull`, `MagratheaWorkloadTokenUsedUp` | [A workload class is full or its token is used up](#a-workload-class-is-full-or-its-token-is-used-up) |
 | the webhook events `alert.log_diverged`, `alert.signer_refused`, `alert.config_rollback` | [A log that differs, a signer that refuses, a rollback](#a-log-that-differs-a-signer-that-refuses-a-rollback) |
 | the webhook event `alert.reports_missing` | [Missing reports](reports.md#missing-reports) |
 | the webhook events `alert.old_voter`, `alert.unlogged_certificate` | [An old voter](#an-old-voter), [A compromised server node](#a-compromised-server-node) |

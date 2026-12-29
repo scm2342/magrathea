@@ -109,6 +109,15 @@ the value.
 The web GUI has the same functions on the page **Workloads**, and MCP has the tools `list_workload_classes` and
 `propose_workload_class_put` to `propose_workload_token_revoke` (refer to [MCP](mcp.md)).
 
+## Monitoring
+
+Each server node gives the instances, the maximum and the uses left of the open tokens of each class as metrics
+(refer to [Monitoring](monitoring.md)). The alert `MagratheaWorkloadClassFull` starts when a class has its maximum
+of instances for 15 minutes. The alert `MagratheaWorkloadTokenUsedUp` starts when a valid token with more than one use
+is used up and no other open token of the class has uses left. A used token with one use is the usual case and gives
+no alert. Refer to the runbook [A workload class is full or its token is used
+up](runbooks.md#a-workload-class-is-full-or-its-token-is-used-up).
+
 ## The network document
 
 The network document has the classes in `workloadClasses`, with the profile and the cluster by name (refer to

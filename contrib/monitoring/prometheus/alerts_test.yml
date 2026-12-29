@@ -368,3 +368,44 @@ tests:
             exp_annotations:
               summary: "Logins through an IdP start no network access on n1: the IdP does not send a fresh auth_time (the audit event idp.auth_time; magrathea admin idp list)."
               runbook_url: "doc/admin/runbooks.md#the-idp-does-not-answer"
+  # Plan 73: a workload class at its maximum alerts after 15 minutes; a class whose valid tokens with more than one use
+  # are used up alerts after 5 minutes, but not when another token of the class has uses left.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_workload_instances{node="n1",class="app"}'
+        values: '3x30'
+      - series: 'magrathea_workload_instances_max{node="n1",class="app"}'
+        values: '3x30'
+      - series: 'magrathea_workload_instances{node="n2",class="app"}'
+        values: '3x30'
+      - series: 'magrathea_workload_instances_max{node="n2",class="app"}'
+        values: '3x30'
+      - series: 'magrathea_workload_instances{node="n1",class="web"}'
+        values: '1x30'
+      - series: 'magrathea_workload_instances_max{node="n1",class="web"}'
+        values: '3x30'
+      - series: 'magrathea_workload_tokens_used_up{node="n1",class="app"}'
+        values: '1x30'
+      - series: 'magrathea_workload_token_uses_left{node="n1",class="app"}'
+        values: '0x30'
+      - series: 'magrathea_workload_tokens_used_up{node="n1",class="web"}'
+        values: '1x30'
+      - series: 'magrathea_workload_token_uses_left{node="n1",class="web"}'
+        values: '2x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MagratheaWorkloadClassFull
+      - eval_time: 20m
+        alertname: MagratheaWorkloadClassFull
+        exp_alerts:
+          - exp_labels: {severity: warning, class: app}
+            exp_annotations:
+              summary: "The workload class app has its maximum of instances: a new instance can not enroll."
+              runbook_url: "doc/admin/runbooks.md#a-workload-class-is-full-or-its-token-is-used-up"
+      - eval_time: 10m
+        alertname: MagratheaWorkloadTokenUsedUp
+        exp_alerts:
+          - exp_labels: {severity: warning, class: app}
+            exp_annotations:
+              summary: "The tokens of the workload class app are used up: a new instance can not enroll."
+              runbook_url: "doc/admin/runbooks.md#a-workload-class-is-full-or-its-token-is-used-up"

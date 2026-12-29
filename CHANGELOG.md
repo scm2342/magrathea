@@ -32,7 +32,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - New (in progress for this release): workload classes for applications with Nebula inside (the library
   `libmagrathea-embed`): `magrathea admin workload class` and `magrathea admin workload token`, the page Workloads of
   the web GUI, the MCP tools `list_workload_classes` and `propose_workload_*`, and the type `workloadClasses` of the
-  network document.
+  network document. The metrics `magrathea_workload_*` and the alerts `MagratheaWorkloadClassFull` and
+  `MagratheaWorkloadTokenUsedUp`.
 - New: `magrathea_serviceid_identity_json` of the C library gives the identity as the JSON of the TLV `0xE0`.
 - New: the lists of the admins show the effective identity of the caller of each service identity and each workload
   class with the words of the Kubernetes Services: `off`, `on (active)` or `on (waits: <reason>)` (the CLI, the web

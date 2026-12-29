@@ -22,6 +22,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/telemetry"
 )
 
 // workloadEnv is a network with the owner device laptop, the class app (the profile app with the group app, strict
@@ -384,4 +385,36 @@ func TestWorkloadSharedNameCap(t *testing.T) {
 	}
 	shared("b")
 	shared("a")
+}
+
+// TestWorkloadMetrics (plan 73 §13 d5): the gauges of a class for the alerts "a class is full" and "a token is used
+// up": the instances, the maximum, the uses left of the open tokens, and the valid tokens with more than one use that
+// are used up.
+func TestWorkloadMetrics(t *testing.T) {
+	e, laptop, class := workloadEnv(t)
+	ctx := context.Background()
+	c := e.enrollClient()
+	e.classToken(laptop, class, "mgw_multi", "", 2)
+	for _, inst := range []string{"a", "b"} {
+		req, _, _ := e.workloadRequest("mgw_multi", "", inst)
+		if _, err := c.EnrollWorkload(ctx, connect.NewRequest(req)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	metrics := func(want ...string) {
+		t.Helper()
+		text, err := telemetry.Text(e.reg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range want {
+			if !strings.Contains(text, w+"\n") {
+				t.Errorf("metrics: no %q", w)
+			}
+		}
+	}
+	metrics(`magrathea_workload_instances{class="app"} 2`, `magrathea_workload_instances_max{class="app"} 3`,
+		`magrathea_workload_token_uses_left{class="app"} 0`, `magrathea_workload_tokens_used_up{class="app"} 1`)
+	e.classToken(laptop, class, "mgw_one", "", 1)
+	metrics(`magrathea_workload_token_uses_left{class="app"} 1`, `magrathea_workload_tokens_used_up{class="app"} 1`)
 }
