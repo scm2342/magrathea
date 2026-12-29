@@ -4438,7 +4438,7 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   load" is wrong for a linked program. Fix: the examples and the text. Tests: `embed-lib-abi` compiles them. Done: both
   examples handle a NULL text and stop the instance after a failed `listen`; the rule of the signals for a linked
   program.
-- [ ] S-646 (low, P-DOC; D-07): "two features of the gate" with three in the table. Fix: the text.
+- [x] S-646 (low, P-DOC; D-07): "two features of the gate" with three in the table. Fix: the text. Done.
 - [ ] S-647 (low, P-DOC; A-09, D-08, E-04.1, E-04.4): the runbook says that a stopped instance stays until an admin
   revokes it; the step of a stolen token does not name the instances; the restore runbook has no line for the tokens
   and the classes. Fix: the runbooks.

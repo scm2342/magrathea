@@ -624,7 +624,7 @@ watch its port. In a container, the address of the other proxy is the address th
 
 ## The names of the features and the capabilities
 
-The identity of the caller has two features of the gate (all server nodes must know them) and four capabilities (a
+The identity of the caller has three features of the gate (all server nodes must know them) and four capabilities (a
 host or a proxy reports them). The names are similar, but each name has one function:
 
 | Name | Type | Function |
