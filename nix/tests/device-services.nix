@@ -143,7 +143,9 @@ in
           serviceConfig = {
             User = "goapp";
             ExecStart = pkgs.writeShellScript "goapp" ''
-              exec ${filelistenerBackend}/bin/serviceid-filelistener "$(${pkgs.coreutils}/bin/id -u magrathea-services)"
+              # The network and the service: the test writes them from magrathea services identity (plan 74 step d).
+              exec ${filelistenerBackend}/bin/serviceid-filelistener "$(${pkgs.coreutils}/bin/id -u magrathea-services)" \
+                $(${pkgs.coreutils}/bin/cat /run/goapp-policy)
             '';
           };
         };
@@ -199,6 +201,7 @@ in
   };
 
   testScript = ''
+    import json
     import re
     import shlex
     import time
@@ -450,8 +453,8 @@ in
             laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q 'kind.:.unknown'", timeout=180)
             out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
             show("laptop: the identity without the option", out)
-            assert '"kind":"unknown"' in out and "alice" not in out, out
-            assert callers("ident") == 0
+            assert '"kind":"unknown"' in out and "alice" not in out and '"service":"ident.other"' in out, out
+            assert callers("ident.other") == 0
             # A loopback TCP backend gets no header.
             laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:8443/ | grep -q 'tcp plain'", timeout=60)
             # A local process of other that connects to the socket: the backend refuses its uid.
@@ -475,11 +478,13 @@ in
             out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
             show("laptop: the identity", out)
             assert '"device":"laptop"' in out and '"groups":["idall","idops"]' in out and '"kind":"device"' in out, out
+            # Plan 74 step b (question 633): service is <service>.<device> also on a unix socket.
+            assert '"service":"ident.other"' in out, out
             bobpc.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q 'login.:.bob'", timeout=180)
             out = bobpc.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
             show("bobpc: the identity", out)
             assert '"device":"bobpc"' in out and '"groups":["idall"]' in out, out
-            assert callers("ident") >= 2
+            assert callers("ident.other") >= 2
 
         with subtest("the identity of the caller: the socket recipe of the documentation (S-474)"):
             out = other.succeed("stat -c '%a %U %G' /run/myapp /run/myapp/magrathea.sock")
@@ -503,7 +508,16 @@ in
             out = other.succeed("stat -c '%a %U %G' /run/goapp /run/goapp/magrathea.sock")
             show("other: the directory and the socket of goapp", out)
             assert out.split("\n")[:2] == ["750 root magrathea-services", "660 root magrathea-services"], out
+            # Plan 74 step d: the values of the policy, also for a unix socket (the port 443 has one already). The
+            # file exists before the first connect to the socket of goapp.
+            pol = json.loads(other.succeed("magrathea services identity -json ident"))["result"]
+            assert pol["service"] == "ident.other" and len(pol["network"]) == 64, pol
+            other.succeed(f"echo {pol['network']} {pol['service']} > /run/goapp-policy")
             other.succeed("magrathea services backend ident 9443=unix:/run/goapp/magrathea.sock")
+            out = other.succeed("magrathea services identity -json ident")
+            show("other: magrathea services identity ident", out)
+            assert {"port": 9443, "destination": "unix:/run/goapp/magrathea.sock",
+                    "sender": "magrathea-services"} in json.loads(out)["result"]["ports"], out
             laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:9443/ | "
                                        "grep -q '^filelistener .*login.:.alice'", timeout=120)
             out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:9443/")

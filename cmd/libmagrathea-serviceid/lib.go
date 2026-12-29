@@ -90,6 +90,7 @@ type config struct {
 	dsts     []netip.AddrPort
 	start    time.Time
 	test     bool
+	sender   int // the mode UNIX: the uid of the sender (-1: not set; plan 74 step d)
 }
 
 // shared is the part of a policy that its copies (policy_dup) share: the configuration and the verifier with the
@@ -103,13 +104,14 @@ type shared struct {
 
 // policy is the Go object of a magrathea_serviceid_policy: the shared part and the peer of one connection.
 type policy struct {
-	s    *shared
-	mu   sync.Mutex
-	peer netip.AddrPort
+	s       *shared
+	mu      sync.Mutex
+	peer    netip.AddrPort
+	peerUID int // the uid of the peer of policy_set_peer_fd (-1: unknown)
 }
 
 func newPolicy() *policy {
-	return &policy{s: &shared{cfg: config{mode: modeTCP}}}
+	return &policy{s: &shared{cfg: config{mode: modeTCP, sender: -1}}, peerUID: -1}
 }
 
 // set changes the configuration before the first use.
@@ -130,7 +132,7 @@ func (s *shared) complete() (*signed.Verifier, int) {
 		return s.v, codeOK
 	}
 	c := s.cfg
-	if c.network == "" || c.service == "" {
+	if c.network == "" || c.service == "" || (c.mode == modeUnix && c.sender < 0) {
 		return nil, codePolicy
 	}
 	if c.mode == modeTCP {
@@ -178,12 +180,21 @@ func fingerprint(s string) string {
 	return s
 }
 
-// read reads a header from buf for a connection with the remote address remote. It returns the identity and the
-// length of the header, or the length that buf needs (codeNeedMore), or a status code.
-func (p *policy) read(buf []byte, remote netip.AddrPort) (id *serviceid.Identity, consumed, need, code int) {
+// read reads a header from buf for a connection with the remote address remote and the uid of the peer (-1: unknown;
+// the mode UNIX refuses it). It returns the identity and the length of the header, or the length that buf needs
+// (codeNeedMore), or a status code.
+func (p *policy) read(buf []byte, remote netip.AddrPort, peer int) (id *serviceid.Identity, consumed, need, code int) {
 	v, code := p.s.complete()
 	if code != codeOK {
 		return nil, 0, 0, code
+	}
+	if v == nil { // the mode UNIX (plan 74 step d): the sender has the uid of the policy, before the first byte
+		p.s.mu.Lock()
+		sender := p.s.cfg.sender
+		p.s.mu.Unlock()
+		if peer < 0 || peer != sender {
+			return nil, 0, 0, codePeer
+		}
 	}
 	if len(buf) < 16 {
 		if !strings.HasPrefix(sig, string(buf[:min(len(buf), len(sig))])) {
@@ -324,7 +335,7 @@ func magrathea_go_policy_dup(cp *cPolicy) (out *cPolicy) {
 			out = nil
 		}
 	}()
-	return newCPolicy(&policy{s: policyOf(cp).s})
+	return newCPolicy(&policy{s: policyOf(cp).s, peerUID: -1})
 }
 
 //export magrathea_go_policy_free
@@ -440,10 +451,23 @@ func magrathea_go_policy_set_peer_fd(cp *cPolicy, fd C.int) (rc C.int) {
 	if err != nil {
 		return C.int(codeInvalid)
 	}
+	uid, err := peerUID(int(fd))
+	if err != nil {
+		uid = -1 // not a unix socket: the mode UNIX refuses the read
+	}
 	p.mu.Lock()
-	p.peer = a
+	p.peer, p.peerUID = a, uid
 	p.mu.Unlock()
 	return C.int(codeOK)
+}
+
+//export magrathea_go_policy_set_sender_uid
+func magrathea_go_policy_set_sender_uid(cp *cPolicy, uid C.uid_t) (rc C.int) {
+	defer guard(&rc)
+	return C.int(policyOf(cp).s.set(func(c *config) int {
+		c.sender = int(uid)
+		return codeOK
+	}))
 }
 
 //export magrathea_go_policy_set_peer_address
@@ -480,22 +504,26 @@ func magrathea_go_read(buf *C.uint8_t, n C.size_t, cp *cPolicy, fd C.int, consum
 	*out = nil
 	p := policyOf(cp)
 	var remote netip.AddrPort
+	peer := -1
 	if fd >= 0 {
 		a, err := peerOf(int(fd))
 		if err != nil {
 			return C.int(codeInvalid)
 		}
 		remote = a
+		if uid, err := peerUID(int(fd)); err == nil {
+			peer = uid
+		}
 	} else {
 		p.mu.Lock()
-		remote = p.peer
+		remote, peer = p.peer, p.peerUID
 		p.mu.Unlock()
 	}
 	var b []byte
 	if n > 0 {
 		b = C.GoBytes(unsafe.Pointer(buf), C.int(n)) // a copy: Go keeps no pointer to the buffer of the caller
 	}
-	id, used, more, code := p.read(b, remote)
+	id, used, more, code := p.read(b, remote, peer)
 	if consumed != nil {
 		*consumed = C.size_t(used)
 	}

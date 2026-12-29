@@ -71,7 +71,8 @@ func TestCases(t *testing.T) {
 	}
 }
 
-// TestNoSignatureVersion1: a header of the version 1 (a unix socket) is not valid on TCP.
+// TestNoSignatureVersion1: a header without the TLV 0xE1 (a unix socket) is not valid on TCP. The same value with a
+// valid signature is valid (plan 74 step c: one version on each transport).
 func TestNoSignatureVersion1(t *testing.T) {
 	id := signedtest.Identity()
 	id.V = serviceid.Version
@@ -83,7 +84,6 @@ func TestNoSignatureVersion1(t *testing.T) {
 	if signed.ReasonOf(err) != signed.ReasonNoSignature {
 		t.Fatalf("%v", err)
 	}
-	// 0xE0 of the version 1 with a valid signature: not the format of the proxy.
 	w := signedtest.Writer(time.Now())
 	raw, _ := serviceid.ReadRaw(bytes.NewReader(h))
 	proof, err := w.Proof(signed.NewBytes(time.Now(), signedtest.Src, signedtest.Dst, raw.Addresses, raw.Value,
@@ -92,9 +92,32 @@ func TestNoSignatureVersion1(t *testing.T) {
 		t.Fatal(err)
 	}
 	h = signedtest.Assemble(raw.Addresses, raw.Value, proof)
-	_, err = read(verifier(t, signedtest.Policy()), h, signedtest.Src)
-	if signed.ReasonOf(err) != signed.ReasonBadHeader {
-		t.Fatalf("%v", err)
+	if got, err := read(verifier(t, signedtest.Policy()), h, signedtest.Src); err != nil || got.V != serviceid.Version {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+// TestVersion2 (plan 74 step c): the signed value of a proxy of release 0.57 has the version 2. The reader accepts it
+// for one release, and gives the identity with the version 1.
+func TestVersion2(t *testing.T) {
+	id := signedtest.Identity()
+	id.V = 2
+	h, err := serviceid.Header(signedtest.Caller, signedtest.ServiceAddr, &serviceid.Identity{V: serviceid.Version,
+		Network: id.Network, Service: id.Service, Kind: serviceid.KindUnknown})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := serviceid.ReadRaw(bytes.NewReader(h))
+	value := []byte(strings.Replace(string(raw.Value), `"v":1`, `"v":2`, 1))
+	w := signedtest.Writer(time.Now())
+	proof, err := w.Proof(signed.NewBytes(time.Now(), signedtest.Src, signedtest.Dst, raw.Addresses, value,
+		w.Statement))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := read(verifier(t, signedtest.Policy()), signedtest.Assemble(raw.Addresses, value, proof), signedtest.Src)
+	if err != nil || got.V != serviceid.Version || got.Kind != serviceid.KindUnknown {
+		t.Fatalf("%+v %v", got, err)
 	}
 }
 
@@ -409,7 +432,7 @@ func FuzzVerify(f *testing.F) {
 			}
 			return
 		}
-		if id.V != serviceid.VersionSigned || id.Network != signed.TestNetwork || id.Service != signedtest.Service {
+		if id.V != serviceid.Version || id.Network != signed.TestNetwork || id.Service != signedtest.Service {
 			t.Fatalf("an accepted identity: %+v", id)
 		}
 	})

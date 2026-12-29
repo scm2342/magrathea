@@ -120,7 +120,7 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 	st := signedtest.NewStatement(now)
 	st.Service, st.NetworkId, st.NodeId = *service, "net_magrathea_probe", "node_magrathea_probe"
 	w := &signed.Writer{Statement: signedtest.Statement(st, signedtest.OtherKey()), Key: signedtest.ProxyKey()}
-	id := &serviceid.Identity{V: serviceid.VersionSigned, Network: strings.ToLower(strings.TrimSpace(*network)),
+	id := &serviceid.Identity{V: serviceid.Version, Network: strings.ToLower(strings.TrimSpace(*network)),
 		Service: *service, Kind: serviceid.KindDevice, Device: "magrathea-probe", Login: "magrathea-probe"}
 	fmt.Fprintf(stdout, "The probe of %s (the service %s):\n", addr, *service)
 	accepted := 0

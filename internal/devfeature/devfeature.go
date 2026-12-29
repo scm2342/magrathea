@@ -59,7 +59,7 @@ const ServiceIdentity = "device/service-identity"
 const ServiceIdentityTCP = "device/service-identity-tcp"
 
 // ServiceIdentitySigned is a capability of the proxy of a Kubernetes publication, not a feature of the gate (plan 66
-// §4, ADR-0097): it writes the TLV 0xE0 with "v":2 and the signature 0xE1. The server nodes give the table of the
+// §4, ADR-0097): it writes the TLV 0xE0 and the signature 0xE1. The server nodes give the table of the
 // callers only to a proxy that reports it.
 const ServiceIdentitySigned = "device/service-identity-signed"
 

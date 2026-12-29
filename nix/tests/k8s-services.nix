@@ -531,7 +531,7 @@ in
             import base64
             hdr = captured_header(base64.b64decode(k3s.succeed("base64 -w0 /tmp/cap.pcap")))
             show("the captured header", f"{len(hdr)} bytes")
-            assert b"\xe1" in hdr and b'"v":2' in hdr, hdr[:200]
+            assert b"\xe1" in hdr and b'"v":1' in hdr, hdr[:200]
             b64 = base64.b64encode(hdr).decode()
             send = f"/app/send-header.py {gitlab_pod} 8443 {b64}"
             out = k3s.succeed("python3 /etc/send-header.py " + send.split(" ", 1)[1])

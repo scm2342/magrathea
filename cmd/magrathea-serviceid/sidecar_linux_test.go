@@ -61,7 +61,8 @@ func startSidecar(t *testing.T, edit func(*sidecarConfig), tune func(*sidecar)) 
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	sock := filepath.Join(dir, "b.sock")
 	// The backend admits only the uid of the sidecar: the uid of the test.
-	bl, err := serviceid.Listen(sock, os.Getuid())
+	bl, err := serviceid.Listen(sock, serviceid.Policy{ProxyUID: os.Getuid(), Network: signed.TestNetwork,
+		Service: signedtest.Service})
 	if err != nil {
 		t.Fatal(err)
 	}

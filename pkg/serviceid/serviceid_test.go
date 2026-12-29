@@ -183,6 +183,8 @@ func TestReadHeaderRefuses(t *testing.T) {
 		"v 2":                  value(`{"v":2,"network":"n","service":"s","kind":"unknown"}`),
 		"v 2 with a signature": header(0x21, 0x11, addrs4, tlv(TLVType, `{"v":2,"network":"n","service":"s","kind":"unknown"}`),
 			tlv(SignedTLVType, "{}")),
+		// Plan 74 step c: the signature, not v, marks a signed header; a unix socket reader refuses it.
+		"v 1 with a signature": header(0x21, 0x11, addrs4, tlv(TLVType, okValue), tlv(SignedTLVType, "{}")),
 		"two signatures": header(0x21, 0x11, addrs4, tlv(TLVType, okValue), tlv(SignedTLVType, "x"),
 			tlv(SignedTLVType, "x")),
 		"a signature over the limit": header(0x21, 0x11, addrs4, tlv(TLVType, okValue),
@@ -214,21 +216,21 @@ func TestReadHeaderRefuses(t *testing.T) {
 	}
 }
 
-// TestReadHeaderOtherTLV: another TLV (for example of another proxy) does not change the identity.
+// TestReadHeaderOtherTLV: another TLV (for example of another proxy) does not change the identity. 0xE1 is not another
+// TLV: it marks a signed header (TestReadHeaderRefuses).
 func TestReadHeaderOtherTLV(t *testing.T) {
 	id, err := ReadHeader(bytes.NewReader(header(0x21, 0x11, addrs4, tlv(0x04, "x"), tlv(TLVType, okValue),
-		tlv(0xE1, "y"))))
+		tlv(0xE2, "y"))))
 	if err != nil || id.Device != "laptop" {
 		t.Fatalf("%+v, %v", id, err)
 	}
 }
 
-// TestHeaderSigned: the header of the Kubernetes proxy has the value of the version 2 and the TLV 0xE1 after it; the
-// signer gets the address block and the value; ReadRaw returns the parts; ReadHeader refuses it (an old reader fails
-// closed).
+// TestHeaderSigned: the signed header has the value of the version 1 (plan 74 step c: one version on each transport)
+// and the TLV 0xE1 after it; the signer gets the address block and the value; ReadRaw returns the parts; ReadHeader
+// refuses it (the reader of a unix socket does not take a header with a signature).
 func TestHeaderSigned(t *testing.T) {
 	id := device()
-	id.V = VersionSigned
 	var gotAddrs, gotValue []byte
 	h, err := HeaderSigned(src, dst, id, func(a, v []byte) ([]byte, error) {
 		gotAddrs, gotValue = slices.Clone(a), slices.Clone(v)
@@ -248,23 +250,22 @@ func TestHeaderSigned(t *testing.T) {
 		raw.Source != src || raw.Destination != dst {
 		t.Fatalf("the parts: %+v", raw)
 	}
-	got, err := ParseValue(raw.Value, VersionSigned)
+	got, err := ParseValue(raw.Value, Version)
 	if err != nil || !equal(got, id) || !got.Attributable() {
 		t.Fatalf("ParseValue: %+v, %v", got, err)
 	}
-	if _, err := ParseValue(raw.Value, Version); !errors.Is(err, ErrHeader) {
-		t.Fatalf("ParseValue with the version 1: %v", err)
-	}
 	if _, err := ReadHeader(bytes.NewReader(h)); !errors.Is(err, ErrHeader) {
-		t.Fatalf("ReadHeader took the version 2: %v", err)
+		t.Fatalf("ReadHeader took a signed header: %v", err)
 	}
-	// The writers refuse the wrong version and a signature that is empty or over the limit.
-	if _, err := Header(src, dst, id); err == nil {
+	// The writers refuse the version 2 of release 0.57 and a signature that is empty or over the limit.
+	old := device()
+	old.V = VersionSigned
+	if _, err := Header(src, dst, old); err == nil {
 		t.Error("Header wrote the version 2")
 	}
 	proof := func(_, _ []byte) ([]byte, error) { return []byte("p"), nil }
-	if _, err := HeaderSigned(src, dst, device(), proof); err == nil {
-		t.Error("HeaderSigned wrote the version 1")
+	if _, err := HeaderSigned(src, dst, old, proof); err == nil {
+		t.Error("HeaderSigned wrote the version 2")
 	}
 	for _, n := range []int{0, MaxSigned + 1} {
 		sized := func(_, _ []byte) ([]byte, error) { return make([]byte, n), nil }
@@ -273,7 +274,7 @@ func TestHeaderSigned(t *testing.T) {
 		}
 	}
 	// The largest header: the maximum value and signature, with the addresses of IPv6.
-	big := &Identity{V: VersionSigned, Network: "n", Service: "s", Kind: KindNode, Node: "x"}
+	big := &Identity{V: Version, Network: "n", Service: "s", Kind: KindNode, Node: "x"}
 	v, _ := json.Marshal(big)
 	big.Node = strings.Repeat("x", MaxValue-len(v)+1)
 	s6, d6 := netip.MustParseAddrPort("[fd00::1]:1"), netip.MustParseAddrPort("[fd00::2]:2")
@@ -341,7 +342,7 @@ func TestFrom(t *testing.T) {
 	}
 	h, _ := Header(src, dst, device())
 	go func() { _, _ = b.Write(h) }()
-	id, err := From(wrapped{&Conn{Conn: a}})
+	id, err := From(wrapped{&Conn{Conn: a, p: Policy{Network: device().Network, Service: device().Service}}})
 	if err != nil || id.Device != "laptop" {
 		t.Fatalf("a wrapped connection: %+v, %v", id, err)
 	}
@@ -355,7 +356,7 @@ func FuzzReadHeader(f *testing.F) {
 	f.Add(header(0x20, 0x00, nil, tlv(TLVType, okValue)))
 	f.Add(header(0x21, 0x11, addrs4, tlv(TLVType, okValue), tlv(TLVType, okValue)))
 	f.Add([]byte(sig))
-	f.Add(header(0x21, 0x11, addrs4, tlv(TLVType, `{"v":2,"network":"n","service":"s","kind":"unknown"}`),
+	f.Add(header(0x21, 0x11, addrs4, tlv(TLVType, `{"v":1,"network":"n","service":"s","kind":"unknown"}`),
 		tlv(SignedTLVType, `{"v":1}`)))
 	f.Add(header(0x21, 0x11, addrs4, tlv(TLVType, okValue), tlv(SignedTLVType, "x"), tlv(SignedTLVType, "y")))
 	f.Fuzz(func(t *testing.T, b []byte) {
@@ -369,7 +370,7 @@ func FuzzReadHeader(f *testing.F) {
 			if n, err := HeaderLength(b); err != nil || n != len(b)-r.Len() {
 				t.Fatalf("HeaderLength %d, %v; ReadRaw read %d bytes", n, err, len(b)-r.Len())
 			}
-			if id, err := ParseValue(raw.Value, VersionSigned); err == nil && len(raw.Signed) > 0 {
+			if id, err := ParseValue(raw.Value, Version); err == nil && len(raw.Signed) > 0 {
 				h, err := HeaderSigned(raw.Source, raw.Destination, id, func(_, _ []byte) ([]byte, error) {
 					return raw.Signed, nil
 				})

@@ -451,14 +451,14 @@ in
             assert set(cm["data"]) == {"chain"}, cm["data"].keys()  # S-520: only the chain
             n1.succeed("grep -q '\"kind\":\"serviceid-key\".*\"service\":\"id.apps.prod\"' "
                        "/var/lib/magrathea-signer/issued.log")
-            # The signed header: 0xE0 with "v":2 and the login, then 0xE1.
+            # The signed header: 0xE0 with "v":1 (plan 74 step c: one version) and the login, then 0xE1.
             for _ in range(60):
                 raw = bytes.fromhex(first_bytes(id_svc))
-                if b'"v":2' in raw and b'"login":"alice"' in raw:
+                if b'"v":1' in raw and b'"login":"alice"' in raw:
                     break
                 laptop.sleep(5)
             show("the header of the new proxy", raw[:400].decode("latin-1"))
-            assert b'"v":2' in raw and b'"login":"alice"' in raw and b"\xe1" in raw, raw[:400]
+            assert b'"v":1' in raw and b'"login":"alice"' in raw and b"\xe1" in raw, raw[:400]
             laptop.wait_until_succeeds(f"curl -sf --max-time 5 http://{web_svc}/ | grep -q 'hello from the cluster'",
                                        timeout=300)
 

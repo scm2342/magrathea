@@ -558,7 +558,7 @@ not turn it on.
 ### How a backend gets the identity
 
 The proxy writes the signed header of [the format page](service-identity.md#the-signed-header-on-a-tcp-port): the TLV
-`0xE0` with `"v":2` and the signature `0xE1`. A backend must verify it. Each pod and each node of the cluster can
+`0xE0` and the signature `0xE1`. A backend must verify it. Each pod and each node of the cluster can
 connect to the backend and write a header.
 
 The diagram shows one connection through the sidecar (the default), and where each check is:
@@ -574,7 +574,7 @@ sequenceDiagram
     Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)
     P->>S: TCP connection through the Kubernetes Service
     Note over P: Compare the certificate with the table of the callers
-    P->>S: Signed header (0xE0 v 2, 0xE1)<br/>without the table or a valid statement: only the addresses
+    P->>S: Signed header (0xE0, 0xE1)<br/>without the table or a valid statement: only the addresses
     Note over S: Statement: signed by a server node of the newest manifest<br/>Signature: made with the key of the statement<br/>Network, service, time and source address agree
     alt a check fails (also a header with only the addresses)
         S--xP: Close the connection (reason code in the log)
@@ -610,7 +610,7 @@ sequenceDiagram
     C->>P: Nebula tunnel and TCP connection
     Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)<br/>Compare the certificate with the table of the callers
     P->>B: TCP connection through the Kubernetes Service
-    P->>B: Signed header (0xE0 v 2, 0xE1)<br/>without the table or a valid statement: only the addresses
+    P->>B: Signed header (0xE0, 0xE1)<br/>without the table or a valid statement: only the addresses
     Note over B: Statement: a server node of the newest manifest signed it<br/>Signature: made with the key of the statement<br/>Network, service and time agree<br/>src is the address of the proxy pod<br/>No check of dst (the backend sees its own address)
     alt a check fails (also a header with only the addresses)
         B--xP: Close the connection (reason code in the log)
@@ -702,8 +702,8 @@ the proxies, `/bin/magrathea-serviceid`). The image is only for `linux/amd64`, a
 - It listens on the TCP port that the Service sends to (the `targetPort`).
 - For each connection, it verifies the signed header. A header that is not valid closes the connection: the backend
   does not get it. After all checks pass, it connects to the unix socket of the backend, checks that the uid of the
-  listener (the peer credentials) is `-backend-uid`, writes the header of the version 1 (`"v":1`) with the identity,
-  and copies the data in both directions.
+  listener (the peer credentials) is `-backend-uid`, writes the header of a unix socket (without `0xE1`) with the
+  identity, and copies the data in both directions.
 - The backend reads the header as on a host (refer to
   [The check of the sender](service-identity.md#the-check-of-the-sender)). It admits only the uid of the sidecar.
 - The sidecar does not start when its own uid is the uid of the backend: the backend could not tell the sidecar from
@@ -897,7 +897,11 @@ if err := os.Chmod(dir, 0o750); err != nil {
 	log.Fatal(err)
 }
 _ = os.Remove(dir + "/magrathea.sock") // a socket of an earlier start
-l, err := serviceid.Listen(dir+"/magrathea.sock", 10001) // the uid of the sidecar
+l, err := serviceid.Listen(dir+"/magrathea.sock", serviceid.Policy{
+	ProxyUID: 10001, // the uid of the sidecar
+	Network:  "<fingerprint>",
+	Service:  "gitlab.tools.prod", // -service of the sidecar
+})
 if err != nil {
 	log.Fatal(err)
 }

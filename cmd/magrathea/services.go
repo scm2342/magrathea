@@ -45,8 +45,8 @@ func servicesCommand() *command {
 		"unix:<path>: a unix socket that gets the identity of the caller, or signed:<address>: a TCP address that gets " +
 		"the signed identity); <port>= removes it (the port is closed)\n" +
 		"  allow      the pre-approval: inside it, publish and start do not ask for the password\n" +
-		"  identity   what the verifier of a backend with the signed identity needs: the network, the service, the " +
-		"file of the manifest chain and the destinations\n" +
+		"  identity   what the reader of a backend with the identity needs: the network, the service, the " +
+		"destinations; for unix: the sender; for signed: the file of the manifest chain\n" +
 		"  supervise  run the proxies of the services of this device: one process for each service (the unit " +
 		"magrathea-services)\n" +
 		"  run        run the proxy of one service (supervise starts it and gives it the configuration)\n"

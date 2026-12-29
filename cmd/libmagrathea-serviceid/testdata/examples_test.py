@@ -119,7 +119,7 @@ try:
     print("Python example (UNIX):", out)
     assert out == b"hello anna on laptop\n", out
     assert call(unix(sock), v1_header(net, "other")) == b"", "the Python example accepted another service"
-    assert call(unix(sock), valid) == b"", "the Python example accepted the version 2 on a unix socket"
+    assert call(unix(sock), valid) == b"", "the Python example accepted a signed header on a unix socket"
     print("examples_test.py: all checks passed")
 finally:
     for p in procs:

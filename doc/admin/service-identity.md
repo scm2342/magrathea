@@ -48,8 +48,8 @@ The form of the backend selects what it gets (refer to [The local backends](serv
 
 | The backend | The backend gets | The check of the backend |
 |-------------|------------------|--------------------------|
-| a unix socket (`unix:<path>`): recommended | this header, `"v":1` | the uid of the sender (below) |
-| a loopback TCP port with the form `signed:<address>` | [the signed header](#the-signed-header-on-a-tcp-port), `"v":2` | the signature, the destination and the start |
+| a unix socket (`unix:<path>`): recommended | this header, without a TLV `0xE1` | the uid of the sender (below) |
+| a loopback TCP port with the form `signed:<address>` | [the signed header](#the-signed-header-on-a-tcp-port): this header and a TLV `0xE1` | the signature, the destination and the start |
 | a loopback TCP port without `signed:` | no header and no identity | none |
 | a Kubernetes Service with the option `identity=` | the signed header | the signature ([Kubernetes Services](kubernetes.md#the-identity-of-the-caller)) |
 
@@ -81,7 +81,7 @@ and port of the service. An IPv4 address is never in the family `0x21`.
 The value of the TLV `0xE0` is a JSON object in UTF-8, at most 8192 bytes:
 
 ```json
-{"v":1,"network":"<fingerprint>","service":"gitlab","kind":"device",
+{"v":1,"network":"<fingerprint>","service":"gitlab.web1","kind":"device",
  "device":"laptop","login":"anna","groups":["dev","ops"]}
 ```
 
@@ -89,7 +89,7 @@ The value of the TLV `0xE0` is a JSON object in UTF-8, at most 8192 bytes:
 |-------|---------|
 | `v` | The version of the value: `1`. |
 | `network` | The fingerprint of the network. |
-| `service` | The name of the service. In the signed header, it is longer ([The signed header](#the-signed-header-on-a-tcp-port)). |
+| `service` | The name of the service with its place, the same on each transport: `<service>.<device>` for a service of a device, `<service>.<namespace>.<cluster>` for a Kubernetes Service (refer to [The signed header](#the-signed-header-on-a-tcp-port)). |
 | `kind` | `device`, `node` or `unknown`. |
 | `device` | The device name of the caller. Only for the kind `device`. |
 | `node` | The name of the server node. Only for the kind `node`. The certificate of a server node has its ID, not its name: the name comes from the table of the network. |
@@ -115,8 +115,8 @@ A reader must refuse the connection (close it, and send no byte to the applicati
 - There is no TLV `0xE0`, or there are two.
 - There are two TLVs `0xE1`, or a TLV `0xE1` is longer than 2048 bytes.
 - The value is longer than 8192 bytes, is not UTF-8, or is not one JSON object.
-- The object has a field that this page does not name, or `v` is not `1`. A reader of the signed header requires
-  `v` 2 (below).
+- The object has a field that this page does not name, or `v` is not `1`.
+- There is a TLV `0xE1`: the header is a signed header, and only a reader of the signed header takes it (below).
 - `kind` is not `device`, `node` or `unknown`.
 - `network` or `service` is empty.
 - A `device` has no `device` field, or has a `node` field.
@@ -193,8 +193,13 @@ WantedBy=sockets.target
 ## Go
 
 ```go
-uid := 993 // id -u magrathea-services
-l, err := serviceid.Listen("/run/myapp/magrathea.sock", uid)
+// The values of `magrathea services identity <service>` on the host of the service.
+policy := serviceid.Policy{
+	ProxyUID: 993, // id -u magrathea-services
+	Network:  "<fingerprint>",
+	Service:  "gitlab.web1",
+}
+l, err := serviceid.Listen("/run/myapp/magrathea.sock", policy)
 if err != nil {
 	log.Fatal(err)
 }
@@ -217,6 +222,8 @@ srv := &http.Server{
 log.Fatal(srv.Serve(l))
 ```
 
+- The policy needs all three values: `Listen` refuses an empty network or service. A header for another network or
+  another service closes the connection.
 - `serviceid.Listen` checks the peer credentials in `Accept` and closes each connection of another uid. It gives the
   socket the mode `0666`, independent of the umask: the supervisor has another uid, and a connect needs the write
   permission. The check of the uid is the control. The directory of the socket must let the user
@@ -236,7 +243,6 @@ On a host that root joined, a backend that runs as another user gets its socket 
 listener the same `Accept` as `serviceid.Listen`:
 
 ```go
-uid := 993 // id -u magrathea-services
 fl, err := net.FileListener(os.NewFile(3, "magrathea.sock")) // the first socket of systemd
 if err != nil {
 	log.Fatal(err)
@@ -245,7 +251,7 @@ ul, ok := fl.(*net.UnixListener)
 if !ok {
 	log.Fatal("descriptor 3 is not a unix socket")
 }
-l, err := serviceid.FileListener(ul, uid)
+l, err := serviceid.FileListener(ul, policy) // the policy as in the example above
 if err != nil {
 	log.Fatal(err)
 }
@@ -255,7 +261,7 @@ if err != nil {
 - The service unit of the backend has the name of the socket unit (for example `myapp-magrathea.service`) and
   `User=` of the application. systemd starts it at the first connection and gives it the socket as the descriptor 3.
 - `serviceid.FileListener` checks the peer credentials in `Accept`, reads the header and closes each connection
-  without a valid header, as `serviceid.Listen` does. `serviceid.From` gives the identity.
+  without a valid header or with another network or service, as `serviceid.Listen` does. `serviceid.From` gives the identity.
 - It does not change the mode of the socket, and `Close` does not remove the socket file: systemd owns them. The
   mode `0660` and the group `magrathea-services` of the socket unit stay.
 - The backend must not listen on the socket again. The owner of the listener stays root, and the supervisor accepts
@@ -283,7 +289,7 @@ sequenceDiagram
     C->>P: Nebula tunnel and TCP connection
     Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)<br/>Compare the certificate with the table of the callers
     P->>B: TCP connection from 127.0.0.1 to 127.0.0.1:8080
-    P->>B: Signed header (0xE0 v 2, 0xE1)<br/>without a valid statement: only the addresses
+    P->>B: Signed header (0xE0, 0xE1)<br/>without a valid statement: only the addresses
     Note over B: Statement: a server node of the newest manifest signed it<br/>Signature: made with the key of the statement<br/>Network, service and time agree<br/>src is the remote address<br/>dst is a destination of the policy<br/>Time after the start, header not used before
     alt a check fails (also a header with only the addresses)
         B--xP: Close the connection (reason code in the log)
@@ -295,8 +301,9 @@ sequenceDiagram
 
 The signed header is the header of this page with two changes:
 
-- The value of the TLV `0xE0` has `"v":2`. The other fields are the same. A reader of the version 1 refuses it: an
-  old backend does not take an identity without a proof.
+- The value of the TLV `0xE0` is the same, with `"v":1`. A reader of a unix socket refuses a header with a TLV `0xE1`:
+  a backend on a unix socket does not take a header that needs a proof. A proxy of release 0.57 or older writes
+  `"v":2`: a reader of the signed header accepts it too.
 - A second TLV of the type `0xE1` comes after the TLV `0xE0`. Its value is a JSON object in UTF-8, at most 2048
   bytes:
 
@@ -331,11 +338,11 @@ after that:
 The statement has these fields: the network ID, the ID of the server node that signed it, `service`, the Ed25519 signing key of the proxy, its Nebula key, and the start
 and the end of the certificate of the proxy.
 
-The field `service` has the place of the proxy in it, in the statement and in the TLV `0xE0` of the signed header:
+The field `service` has the place of the proxy in it, in the statement and in the TLV `0xE0` (on each transport):
 
 | The service | The field `service` |
 |-------------|---------------------|
-| a service of a device | `<service>.<device>`, for example `gitlab.web1` or `preview.laptop.alice`. On a unix socket, the field is only `<service>` |
+| a service of a device | `<service>.<device>`, for example `gitlab.web1` or `preview.laptop.alice`, also on a unix socket |
 | a Kubernetes Service | `<service>.<namespace>.<cluster>` |
 
 Two hosts can have a service with the same name. The device in the field prevents that one host signs for the backend
@@ -453,24 +460,34 @@ Obey these rules:
 
 ### Go
 
-A backend on the host of the proxy (a service of a device):
+`signed.Listen` gives a TCP listener the `Accept` of `serviceid.Listen`: the first read of a connection verifies the
+header, and `serviceid.From` gives the identity, as on a unix socket. A backend on the host of the proxy (a service of
+a device):
 
 ```go
-ln, err := net.Listen("tcp", "127.0.0.1:8080")
+tl, err := net.Listen("tcp", "127.0.0.1:8080")
 if err != nil {
 	log.Fatal(err)
 }
-v, err := signed.New(signed.Policy{
-	Network:      "3f9a…", // the network fingerprint
-	Service:      "wiki.web1",
-	Chain:        chain, // the content of the chain file
-	Destinations: []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:8080")},
-	Start:        time.Now(), // after net.Listen
+l, v, err := signed.Listen(tl, signed.Policy{
+	Network: "3f9a…", // the network fingerprint
+	Service: "wiki.web1",
+	Chain:   chain, // the content of the chain file
 })
+if err != nil {
+	log.Fatal(err)
+}
+// The server as in the example of a unix socket: srv.Serve(l); v.SetChain takes a new chain file.
 ```
 
-A backend in Kubernetes needs only the network, the service (`web.shop.prod`) and the chain. Then, for each
-connection:
+- `signed.Listen` sets the start to the time of the call: call it after `net.Listen`. On a loopback address it sets
+  the address of the listener as the destination; when the proxy connects to another address (for example a
+  published port of a container), set `Destinations`.
+- A header that is not valid closes the connection. `signed.ReasonOf` of the error of `serviceid.From` gives the
+  reason code.
+
+A backend in Kubernetes needs only the network, the service (`web.shop.prod`) and the chain. A server that does not
+use a `net.Listener` reads the header itself with a `Verifier` (`signed.New`), for each connection:
 
 ```go
 // c is a *net.TCPConn: read the header with a time limit, before the first byte of the application.

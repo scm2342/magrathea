@@ -119,7 +119,7 @@ in
         laptop.wait_until_succeeds(curl(port) + " | grep -q '^signed .*login.:.alice'", timeout=timeout)
         out = laptop.succeed(curl(port))
         show(f"laptop: the port {port}", out)
-        assert '"device":"laptop"' in out and '"service":"app.web"' in out and '"v":2' in out, out
+        assert '"device":"laptop"' in out and '"service":"app.web"' in out and '"v":1' in out, out
 
     def diagnose():
         for m in (server, laptop, web):

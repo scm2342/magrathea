@@ -2,6 +2,8 @@ package serviceid
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"os"
 	"sync"
@@ -14,10 +16,46 @@ var ErrNotServiceConn = errors.New("serviceid: not a connection of serviceid.Lis
 // headerTimeout is HeaderTimeout (a variable for the tests).
 var headerTimeout = HeaderTimeout
 
+// Policy is what the reader of a unix socket requires (plan 74 step d, question 635): the uid of the sender, and the
+// network and the service of the header. A header for another network or service closes the connection.
+type Policy struct {
+	ProxyUID int    // the uid of the sender: the user magrathea-services, or the uid of the sidecar
+	Network  string // the fingerprint of the network (hex), the field network
+	Service  string // the field service: <service>.<device> or <service>.<namespace>.<cluster>
+}
+
+// read reads the header of a unix socket for the network and the service of p.
+func (p Policy) read(r io.Reader) (*Identity, error) {
+	id, err := ReadHeader(r)
+	switch {
+	case err != nil:
+		return nil, err
+	case id.Network != p.Network:
+		return nil, fmt.Errorf("%w: the header is for another network", ErrHeader)
+	case id.Service != p.Service:
+		return nil, fmt.Errorf("%w: the header is for another service", ErrHeader)
+	}
+	return id, nil
+}
+
+func (p Policy) check() error {
+	switch {
+	case p.ProxyUID < 0:
+		return errors.New("serviceid: the policy has no uid of the sender")
+	case p.Network == "":
+		return errors.New("serviceid: the policy has no network")
+	case p.Service == "":
+		return errors.New("serviceid: the policy has no service")
+	}
+	return nil
+}
+
 // Conn is a connection of Listen. The first Read, RemoteAddr or From reads the header. After an error of the header,
 // the connection is closed and each Read returns the error.
 type Conn struct {
 	net.Conn
+	p    Policy
+	read func(net.Conn) (*Identity, error) // WrapConn: the reader of another header (nil: ReadHeader and p)
 	once sync.Once
 	id   *Identity
 	err  error
@@ -40,7 +78,11 @@ func (c *Conn) header() (*Identity, error) {
 			d = app
 		}
 		_ = c.Conn.SetReadDeadline(d)
-		c.id, c.err = ReadHeader(c.Conn)
+		if c.read != nil {
+			c.id, c.err = c.read(c.Conn)
+		} else {
+			c.id, c.err = c.p.read(c.Conn)
+		}
 		if c.err != nil {
 			_ = c.Conn.Close()
 			return
@@ -103,10 +145,17 @@ func From(c net.Conn) (*Identity, error) {
 	return nil, ErrNotServiceConn
 }
 
+// WrapConn returns a connection whose first Read, RemoteAddr or From reads the header with read, with the time limit
+// of the header, as a connection of Listen. read must check the header completely (the network and the service too).
+// The listener of pkg/serviceid/signed uses it, so that From gives the identity on each transport (plan 74 step d).
+func WrapConn(c net.Conn, read func(net.Conn) (*Identity, error)) *Conn {
+	return &Conn{Conn: c, read: read}
+}
+
 // listener is the listener of Listen.
 type listener struct {
 	*net.UnixListener
-	uid int
+	p Policy
 }
 
 // Accept returns the next connection whose peer has the uid of the proxy. It closes each other connection.
@@ -116,11 +165,11 @@ func (l *listener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if uid, err := peerUID(c); err != nil || uid != l.uid {
+		if uid, err := peerUID(c); err != nil || uid != l.p.ProxyUID {
 			_ = c.Close()
 			continue
 		}
-		return &Conn{Conn: c}, nil
+		return &Conn{Conn: c, p: l.p}, nil
 	}
 }
 
@@ -135,11 +184,15 @@ func PeerUID(c *net.UnixConn) (int, error) {
 }
 
 // Listen makes a listener on the unix socket path (the caller makes its directory; an old socket file is an error).
-// Accept returns only connections whose peer has the uid proxyUID (the user magrathea-services, a number), as a *Conn.
+// Accept returns only connections whose peer has the uid p.ProxyUID (the user magrathea-services, a number), as a
+// *Conn; the header must have the network and the service of p.
 // The socket gets the mode 0666, independent of the umask: the supervisor of the proxies has another uid, and a
 // connect needs the write permission. The check of the uid in Accept is the control (S-476).
-func Listen(path string, proxyUID int) (net.Listener, error) {
+func Listen(path string, p Policy) (net.Listener, error) {
 	if err := supported(); err != nil {
+		return nil, err
+	}
+	if err := p.check(); err != nil {
 		return nil, err
 	}
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
@@ -150,7 +203,7 @@ func Listen(path string, proxyUID int) (net.Listener, error) {
 		_ = l.Close()
 		return nil, err
 	}
-	fl, err := FileListener(l, proxyUID)
+	fl, err := FileListener(l, p)
 	if err != nil {
 		_ = l.Close()
 		return nil, err
@@ -161,13 +214,16 @@ func Listen(path string, proxyUID int) (net.Listener, error) {
 
 // FileListener gives the Accept of Listen to a unix socket listener that the caller made, for example a socket of a
 // systemd socket unit (net.FileListener of the file descriptor 3). Accept returns only connections whose peer has the
-// uid proxyUID, as a *Conn. FileListener does not change the mode of the socket, and Close does not remove the socket
+// uid p.ProxyUID, as a *Conn, and the header must have the network and the service of p. FileListener does not change the mode of the socket, and Close does not remove the socket
 // file: the maker of the listener owns them. Use it when the listener must have another uid than the backend, for
 // example root on a host that root joined.
-func FileListener(l *net.UnixListener, proxyUID int) (net.Listener, error) {
+func FileListener(l *net.UnixListener, p Policy) (net.Listener, error) {
 	if err := supported(); err != nil {
 		return nil, err
 	}
+	if err := p.check(); err != nil {
+		return nil, err
+	}
 	l.SetUnlinkOnClose(false)
-	return &listener{UnixListener: l, uid: proxyUID}, nil
+	return &listener{UnixListener: l, p: p}, nil
 }

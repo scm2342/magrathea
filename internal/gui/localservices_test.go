@@ -16,8 +16,9 @@ func (f *fake) LocalServices(context.Context) (*localv1.ListServicesResponse, er
 	return &localv1.ListServicesResponse{
 		Services: []*localv1.LocalService{{Name: "dev", CertName: "dev.laptop.alice", Ip4: "10.87.0.9", State: "ready",
 			Ports: []*localv1.LocalServicePort{{Port: 3000, Backend: "127.0.0.1:3000"},
-				{Port: 3001, Backend: "signed:127.0.0.1:3001", Signed: true, SignedState: "waits: statement"}},
-			SignedService: "dev.laptop.alice"}},
+				{Port: 3001, Backend: "signed:127.0.0.1:3001", Signed: true, SignedState: "waits: statement"},
+				{Port: 3002, Backend: "unix:/run/dev/s.sock", Unix: true, OwnerUid: 1000}},
+			SignedService: "dev.laptop.alice", IdentityName: "dev.laptop.alice"}},
 		NetworkFingerprint: "ab12cd", IdentityChain: "/var/lib/magrathea-identity/chain",
 		Published: []*localv1.PublishedService{{Name: "dev", Ports: []uint32{3000}, Own: true, State: "active"},
 			{Name: "<b>old</b>", Ports: []uint32{8080}, Groups: []string{"team"}, State: "stopped"}},
@@ -69,7 +70,9 @@ func TestLocalServicesPage(t *testing.T) {
 	body := e.req("GET", "/device/services", nil, nil).Body.String()
 	for _, want := range []string{"dev.laptop.alice", "10.87.0.9", "&lt;b&gt;old&lt;/b&gt;", "ports 3000-3999, audience own",
 		"signed identity: waits: statement", "ab12cd", "/var/lib/magrathea-identity/chain", "<code>127.0.0.1:3001</code>",
-		`value="stop"`, `value="start"`, "Stop all services"} {
+		`value="stop"`, `value="start"`, "Stop all services",
+		// Plan 74 step d: the values of a unix socket too.
+		"<code>unix:/run/dev/s.sock</code> (port 3002: the sender is the user <code>magrathea-services</code>)"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page has no %q", want)
 		}

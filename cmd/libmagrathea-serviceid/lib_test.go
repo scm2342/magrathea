@@ -41,7 +41,7 @@ func testPolicy(t *testing.T, prefixes ...string) *policy {
 func TestCases(t *testing.T) {
 	p := testPolicy(t)
 	for _, c := range signedtest.Cases(time.Now()) {
-		id, used, _, code := p.read(c.Header, c.Remote)
+		id, used, _, code := p.read(c.Header, c.Remote, -1)
 		want := codeOK
 		if c.Reason != "" {
 			want = reasonCodes[c.Reason]
@@ -61,7 +61,7 @@ func TestCut(t *testing.T) {
 	p := testPolicy(t)
 	h := signedtest.Valid(time.Now())
 	for n := range len(h) {
-		id, _, need, code := p.read(h[:n], signedtest.Src)
+		id, _, need, code := p.read(h[:n], signedtest.Src, -1)
 		want := 16
 		if n >= 16 {
 			want = len(h)
@@ -70,11 +70,11 @@ func TestCut(t *testing.T) {
 			t.Fatalf("%d bytes: the code %d, need %d", n, code, need)
 		}
 	}
-	if _, used, _, code := p.read(append(h[:len(h):len(h)], "GET /"...), signedtest.Src); code != codeOK ||
+	if _, used, _, code := p.read(append(h[:len(h):len(h)], "GET /"...), signedtest.Src, -1); code != codeOK ||
 		used != len(h) {
 		t.Fatalf("with data: the code %d, %d bytes", code, used)
 	}
-	if _, _, _, code := p.read([]byte("GET / HTTP/1.1"), signedtest.Src); code != codeBadHeader {
+	if _, _, _, code := p.read([]byte("GET / HTTP/1.1"), signedtest.Src, -1); code != codeBadHeader {
 		t.Fatalf("HTTP: the code %d", code)
 	}
 }
@@ -84,14 +84,14 @@ func TestReplay(t *testing.T) {
 	p := testPolicy(t, "192.0.2.0/24")
 	h := signedtest.Valid(time.Now())
 	nat := netip.MustParseAddrPort("192.0.2.7:1234")
-	if _, _, _, code := p.read(h, nat); code != codeOK {
+	if _, _, _, code := p.read(h, nat, -1); code != codeOK {
 		t.Fatalf("first: %d", code)
 	}
-	if _, _, _, code := p.read(h, nat); code != reasonCodes[signed.ReasonReplay] {
+	if _, _, _, code := p.read(h, nat, -1); code != reasonCodes[signed.ReasonReplay] {
 		t.Fatalf("second: %d", code)
 	}
 	// A copy of the policy shares the replay cache.
-	if _, _, _, code := (&policy{s: p.s}).read(h, nat); code != reasonCodes[signed.ReasonReplay] {
+	if _, _, _, code := (&policy{s: p.s}).read(h, nat, -1); code != reasonCodes[signed.ReasonReplay] {
 		t.Fatalf("copy: %d", code)
 	}
 }
@@ -107,7 +107,7 @@ func TestDestinationStart(t *testing.T) {
 	} {
 		p := testPolicy(t)
 		f(&p.s.cfg)
-		if _, _, _, code := p.read(h, signedtest.Src); code != want {
+		if _, _, _, code := p.read(h, signedtest.Src, -1); code != want {
 			t.Errorf("the code %d, not %d", code, want)
 		}
 	}
@@ -115,7 +115,7 @@ func TestDestinationStart(t *testing.T) {
 
 // TestPolicy: an incomplete policy refuses each header; a policy in use refuses a change, but takes a valid chain.
 func TestPolicy(t *testing.T) {
-	if _, _, _, code := newPolicy().read(nil, netip.AddrPort{}); code != codePolicy {
+	if _, _, _, code := newPolicy().read(nil, netip.AddrPort{}, -1); code != codePolicy {
 		t.Fatalf("incomplete: %d", code)
 	}
 	p := newPolicy()
@@ -142,11 +142,13 @@ func TestPolicy(t *testing.T) {
 	}
 }
 
-// TestUnix: the mode UNIX reads the version 1 for the pinned network and the service, and refuses the version 2.
+// TestUnix: the mode UNIX reads a header without 0xE1 for the pinned network and the service, refuses a signed
+// header, and (plan 74 step d, question 635) requires the uid of the sender: a policy without it is not complete, and
+// a peer with another uid or without a known uid is refused.
 func TestUnix(t *testing.T) {
 	network := strings.Repeat("ab", 32)
 	p := newPolicy()
-	p.s.cfg = config{mode: modeUnix, network: network, service: "web"}
+	p.s.cfg = config{mode: modeUnix, network: network, service: "web.host1", sender: -1}
 	src, dst := netip.MustParseAddrPort("10.87.0.5:5000"), netip.MustParseAddrPort("10.87.0.1:443")
 	h := func(network, service string) []byte {
 		b, err := serviceid.Header(src, dst, &serviceid.Identity{V: 1, Network: network, Service: service,
@@ -156,19 +158,30 @@ func TestUnix(t *testing.T) {
 		}
 		return b
 	}
-	id, _, _, code := p.read(h(network, "web"), netip.AddrPort{})
+	if _, _, _, code := p.read(h(network, "web.host1"), netip.AddrPort{}, 1000); code != codePolicy {
+		t.Fatalf("without the uid of the sender: %d", code)
+	}
+	p = newPolicy()
+	p.s.cfg = config{mode: modeUnix, network: network, service: "web.host1", sender: 1000}
+	id, _, _, code := p.read(h(network, "web.host1"), netip.AddrPort{}, 1000)
 	if code != codeOK || id.Login != "alice" || id.Source != src {
 		t.Fatalf("valid: %d %+v", code, id)
 	}
-	if _, _, _, code := p.read(h(strings.Repeat("cd", 32), "web"), netip.AddrPort{}); code !=
+	for _, uid := range []int{999, -1} {
+		if _, _, _, code := p.read(h(network, "web.host1"), netip.AddrPort{}, uid); code != codePeer {
+			t.Fatalf("the peer uid %d: %d", uid, code)
+		}
+	}
+	if _, _, _, code := p.read(h(strings.Repeat("cd", 32), "web.host1"), netip.AddrPort{}, 1000); code !=
 		reasonCodes[signed.ReasonWrongNetwork] {
 		t.Fatalf("another network: %d", code)
 	}
-	if _, _, _, code := p.read(h(network, "db"), netip.AddrPort{}); code != reasonCodes[signed.ReasonWrongService] {
+	if _, _, _, code := p.read(h(network, "db.host1"), netip.AddrPort{}, 1000); code !=
+		reasonCodes[signed.ReasonWrongService] {
 		t.Fatalf("another service: %d", code)
 	}
-	if _, _, _, code := p.read(signedtest.Valid(time.Now()), netip.AddrPort{}); code != codeBadHeader {
-		t.Fatalf("the version 2: %d", code)
+	if _, _, _, code := p.read(signedtest.Valid(time.Now()), netip.AddrPort{}, 1000); code != codeBadHeader {
+		t.Fatalf("a signed header: %d", code)
 	}
 }
 

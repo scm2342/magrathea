@@ -446,9 +446,22 @@ func (v *Verifier) Verify(raw *serviceid.Raw, remote netip.AddrPort) (*serviceid
 			return nil, err
 		}
 	}
-	id, _ := serviceid.ParseValue(raw.Value, serviceid.VersionSigned)
+	id, _ := parseValue(raw.Value)
+	id.V = serviceid.Version
 	id.Source, id.Destination = raw.Source, raw.Destination
 	return id, nil
+}
+
+// parseValue parses the value of 0xE0 with the version 1, or 2 from a proxy of release 0.57 (plan 74 step c; until
+// release 0.59).
+func parseValue(value []byte) (*serviceid.Identity, error) {
+	id, err := serviceid.ParseValue(value, serviceid.Version)
+	if err != nil {
+		if id2, err2 := serviceid.ParseValue(value, serviceid.VersionSigned); err2 == nil {
+			return id2, nil
+		}
+	}
+	return id, err
 }
 
 // checkValue checks the value of 0xE0: the version, the format, the network and the service. The errors have no
@@ -462,9 +475,9 @@ func (v *Verifier) checkValue(raw *serviceid.Raw) error {
 			return fail(ReasonOldReader, "the value of 0xE0 has the version %d", n)
 		}
 	}
-	id, err := serviceid.ParseValue(raw.Value, serviceid.VersionSigned)
+	id, err := parseValue(raw.Value)
 	if err != nil {
-		return fail(ReasonBadHeader, "the value of 0xE0 is not valid with the version %d", serviceid.VersionSigned)
+		return fail(ReasonBadHeader, "the value of 0xE0 is not valid")
 	}
 	if id.Network != v.network {
 		return fail(ReasonWrongNetwork, "the value of 0xE0 is for another network")
@@ -597,13 +610,13 @@ type Conn struct {
 	Time            time.Time
 }
 
-// Header returns the header for the connection c with the identity id (a copy with the version 2 goes into 0xE0).
+// Header returns the header for the connection c with the identity id (a copy with the version 1 goes into 0xE0).
 func (w *Writer) Header(c Conn, id *serviceid.Identity) ([]byte, error) {
 	if id == nil {
 		return nil, errors.New("serviceid: no identity")
 	}
 	cp := *id
-	cp.V = serviceid.VersionSigned
+	cp.V = serviceid.Version
 	return serviceid.HeaderSigned(c.Caller, c.Service, &cp, func(addresses, value []byte) ([]byte, error) {
 		return w.Proof(NewBytes(c.Time, c.Src, c.Dst, addresses, value, w.Statement))
 	})

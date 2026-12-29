@@ -16,6 +16,23 @@ state of the server nodes automatically; an older binary refuses a newer state.
   users of a device under the reporting grant see who can read the values; a grant that became narrower does not stop the
   reports.
 - A server node that does not answer delays the statements of the debug sessions of an admin less.
+- **Changed (the identity of the caller on a unix socket):** the field `service` is `<service>.<device>`
+  (`gitlab.web1`), as in the signed header, not only `<service>`. A backend that compares the field (the C library in
+  the mode UNIX, `policy_set_service`, or an own reader) must change its value. The value comes from a server node of
+  this release: with an older server node, a unix socket still gets `<service>`.
+- **Changed (the signed header):** the value of the TLV `0xE0` has `"v":1` on each transport, also in the signed header;
+  the TLV `0xE1` marks a signed header. A reader of a unix socket refuses a header with `0xE1`. The readers of this
+  release (the Go package, the sidecar, the C library) also accept `"v":2` from a proxy of release 0.57. A reader of
+  release 0.57 refuses the new signed header: update the backends (the C library, a Go backend) with the proxies.
+- **Changed (the readers of a unix socket fail closed):** the Go functions `serviceid.Listen` and
+  `serviceid.FileListener` take a `serviceid.Policy` (the uid of the sender, the network and the service) and close a
+  connection with a header for another network or service. The C library in the mode UNIX needs
+  `magrathea_serviceid_policy_set_sender_uid`: without it the policy is not complete; `accept` and `read` check the
+  sender. `magrathea services identity` shows the values also for a port with a unix socket.
+- New: `signed.Listen` gives a TCP listener the verification of the signed header, and `serviceid.From` gives the
+  identity on both transports.
+- The help of `-identity` and the schema of the network document said that only a backend on a unix socket gets the
+  identity; a backend `signed:<address>` gets it too.
 - Docs (S-621): TLS with only a server certificate does not protect the identity of the caller on the path between the
   proxy and the backend; a client authentication does.
 

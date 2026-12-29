@@ -144,6 +144,9 @@ message LocalService {
   string ip4 = 7;
   string ip6 = 8;
   string signed_service = 9; // the field service of the signed identity (<service>.<host>; empty: no gate)
+  // The field service of the identity on each transport (<service>.<host>, plan 74 step b; empty: an older server
+  // node and no gate of the signed identity).
+  string identity_name = 10;
 }
 
 message LocalServicePort {

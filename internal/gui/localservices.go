@@ -29,6 +29,7 @@ type localServicesPage struct {
 type anchorRow struct {
 	Name, Service, Destination, State string
 	Port                              uint32
+	Sender                            string // a unix socket: the user of the sender (plan 74 step d)
 }
 
 type localServiceRow struct {
@@ -87,9 +88,17 @@ func (s *Server) localServicesGet(w http.ResponseWriter, r *http.Request) {
 			row.Ports = append(row.Ports, localPortRow{Port: pt.GetPort(), Backend: pt.GetBackend(),
 				NoBackend: pt.GetNoBackend(), Unix: pt.GetUnix(), Owner: pt.GetOwnerUid(), Name: sv.GetName(),
 				Signed: pt.GetSigned(), SignedState: pt.GetSignedState()})
-			if pt.GetSigned() {
-				p.Anchors = append(p.Anchors, anchorRow{Name: sv.GetName(), Service: sv.GetSignedService(),
+			service := sv.GetIdentityName()
+			if service == "" {
+				service = sv.GetSignedService()
+			}
+			switch {
+			case pt.GetSigned():
+				p.Anchors = append(p.Anchors, anchorRow{Name: sv.GetName(), Service: service,
 					Destination: devservice.Address(pt.GetBackend()), Port: pt.GetPort(), State: pt.GetSignedState()})
+			case pt.GetUnix():
+				p.Anchors = append(p.Anchors, anchorRow{Name: sv.GetName(), Service: service,
+					Destination: pt.GetBackend(), Port: pt.GetPort(), Sender: "magrathea-services"})
 			}
 		}
 		p.Active = append(p.Active, row)

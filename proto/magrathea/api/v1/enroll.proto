@@ -270,8 +270,11 @@ message ServiceConfig {
   // signing key (empty: none), the field service (the device name of the identity: <service>.<host>), and the state:
   // possible, or identity-off (the service has no option identity and not the audience own). Empty: no gate.
   bytes signing_pubkey = 22;
-  string signed_service = 23;
+  string signed_service = 23; // 0.58: also in identity_name; it stays for the agents of 0.57 (plan 74 step b)
   string signed_state = 24;
+  // The device name of the identity (<service>.<host>, plan 74 step b, question 633): the field service of the
+  // identity of the caller on each transport, also on a unix socket. Empty from an older server node.
+  string identity_name = 25;
 }
 
 // ServiceCaller is one source of a service with the identity (plan 64 §6): the certificate of the tunnel must confirm

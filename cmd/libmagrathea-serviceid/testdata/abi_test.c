@@ -105,7 +105,7 @@ static int readCase(const magrathea_serviceid_policy *p, const struct tcase *c, 
 }
 
 static void checkIdentity(const magrathea_serviceid_identity *id, const char *name) {
-	CHECK(magrathea_serviceid_identity_version(id) == 2, "%s: the version", name);
+	CHECK(magrathea_serviceid_identity_version(id) == 1, "%s: the version", name);
 	CHECK(magrathea_serviceid_identity_attributable(id) == 1, "%s: attributable", name);
 	CHECK(strcmp(magrathea_serviceid_identity_network(id), NETWORK) == 0, "%s: the network", name);
 	CHECK(strcmp(magrathea_serviceid_identity_service(id), SERVICE) == 0, "%s: the service", name);
@@ -364,6 +364,84 @@ static void testCheckPeer(void) {
 	close(s);
 }
 
+// unixHeader writes a header of a unix socket (the family unspecified, one TLV 0xE0) into buf; it returns its length.
+static size_t unixHeader(uint8_t *buf, const char *value) {
+	static const uint8_t sig[12] = {0x0D, 0x0A, 0x0D, 0x0A, 0x00, 0x0D, 0x0A, 0x51, 0x55, 0x49, 0x54, 0x0A};
+	size_t v = strlen(value), n = 0;
+	memcpy(buf, sig, 12);
+	n = 12;
+	buf[n++] = 0x21; // the version 2, the command PROXY
+	buf[n++] = 0x00; // the family unspecified
+	buf[n++] = (uint8_t)((3 + v) >> 8);
+	buf[n++] = (uint8_t)(3 + v);
+	buf[n++] = 0xE0;
+	buf[n++] = (uint8_t)(v >> 8);
+	buf[n++] = (uint8_t)v;
+	memcpy(buf + n, value, v);
+	return n + v;
+}
+
+// testUnixMode (plan 74 step d, question 635): the mode UNIX needs the uid of the sender; accept and read check it.
+static void testUnixMode(void) {
+	const char *net = "abababababababababababababababababababababababababababababababab";
+	uint8_t h[512];
+	size_t n = unixHeader(h, "{\"v\":1,\"network\":\"abababababababababababababababababababababababababababababababab\","
+	                         "\"service\":\"web.host1\",\"kind\":\"device\",\"device\":\"laptop\",\"login\":\"alice\"}");
+	magrathea_serviceid_policy *p = magrathea_serviceid_policy_new();
+	CHECK(magrathea_serviceid_policy_set_mode(p, MAGRATHEA_SERVICEID_MODE_UNIX) == 0, "set_mode");
+	CHECK(magrathea_serviceid_policy_set_network(p, net) == 0, "set_network");
+	CHECK(magrathea_serviceid_policy_set_service(p, "web.host1") == 0, "set_service");
+	CHECK(magrathea_serviceid_policy_set_sender_uid(NULL, 0) == MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT, "NULL");
+	magrathea_serviceid_policy *other = magrathea_serviceid_policy_dup(p);
+	CHECK(magrathea_serviceid_policy_check(p) == MAGRATHEA_SERVICEID_ERR_POLICY, "the mode UNIX without the sender");
+	magrathea_serviceid_policy_free(p);
+	p = magrathea_serviceid_policy_new();
+	magrathea_serviceid_policy_set_mode(p, MAGRATHEA_SERVICEID_MODE_UNIX);
+	magrathea_serviceid_policy_set_network(p, net);
+	magrathea_serviceid_policy_set_service(p, "web.host1");
+	CHECK(magrathea_serviceid_policy_set_sender_uid(p, getuid()) == 0, "set_sender_uid");
+	CHECK(magrathea_serviceid_policy_check(p) == 0, "the mode UNIX with the sender");
+
+	int sv[2];
+	magrathea_serviceid_identity *id = NULL;
+	CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0, "socketpair");
+	CHECK(write(sv[1], h, n) == (ssize_t)n, "write");
+	CHECK(magrathea_serviceid_accept(sv[0], p, &id) == 0 && id != NULL, "accept of the sender");
+	if (id != NULL) {
+		CHECK(strcmp(magrathea_serviceid_identity_service(id), "web.host1") == 0, "the service");
+		magrathea_serviceid_identity_free(id);
+		id = NULL;
+	}
+	// read: only with the uid that policy_set_peer_fd got from the socket.
+	magrathea_serviceid_policy *q = magrathea_serviceid_policy_dup(p);
+	CHECK(magrathea_serviceid_read(h, n, q, NULL, NULL, &id) == MAGRATHEA_SERVICEID_ERR_PEER && id == NULL,
+	      "read without the peer");
+	CHECK(magrathea_serviceid_policy_set_peer_fd(q, sv[0]) == 0, "set_peer_fd");
+	CHECK(magrathea_serviceid_read(h, n, q, NULL, NULL, &id) == 0 && id != NULL, "read with the peer");
+	magrathea_serviceid_identity_free(id);
+	id = NULL;
+	magrathea_serviceid_policy_free(q);
+	close(sv[0]);
+	close(sv[1]);
+
+	// A sender with another uid.
+	magrathea_serviceid_policy_set_sender_uid(other, getuid() + 1);
+	CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0, "socketpair");
+	CHECK(write(sv[1], h, n) == (ssize_t)n, "write");
+	CHECK(magrathea_serviceid_accept(sv[0], other, &id) == MAGRATHEA_SERVICEID_ERR_PEER && id == NULL, "another uid");
+	close(sv[0]);
+	close(sv[1]);
+	// A TCP connection has no uid of the peer: the mode UNIX refuses it.
+	int cl, s;
+	tcpPair(&cl, &s);
+	CHECK(write(cl, h, n) == (ssize_t)n, "write");
+	CHECK(magrathea_serviceid_accept(s, p, &id) == MAGRATHEA_SERVICEID_ERR_PEER && id == NULL, "a TCP socket");
+	close(cl);
+	close(s);
+	magrathea_serviceid_policy_free(other);
+	magrathea_serviceid_policy_free(p);
+}
+
 // testFork: in a child after fork(), each function that needs Go returns ERR_FORKED at once (the child does not
 // hang); the functions of C work.
 static void testFork(void) {
@@ -422,6 +500,7 @@ int main(int argc, char **argv) {
 	testReplay();
 	testAccept();
 	testCheckPeer();
+	testUnixMode();
 	testFork();
 
 	for (int i = 0; i < ncases; i++) free(cases[i].header);

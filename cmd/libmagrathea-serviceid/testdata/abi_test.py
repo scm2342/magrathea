@@ -93,7 +93,7 @@ def check_case(p, c, header):
         assert rc == 0 and consumed == len(header), (c["name"], rc)
         ident = identity(out)
         lib.magrathea_serviceid_identity_free(out)
-        assert ident["v"] == 2 and ident["kind"] == "device" and ident["login"], ident
+        assert ident["v"] == 1 and ident["kind"] == "device" and ident["login"], ident
         assert ident["network"] == index["network"] and ident["service"] == index["service"], ident
         return ident
     assert rc < 0 and not out, (c["name"], rc)

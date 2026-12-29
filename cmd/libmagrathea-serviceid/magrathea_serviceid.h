@@ -38,7 +38,7 @@ extern "C" {
 #define MAGRATHEA_SERVICEID_ERR_FORKED (-3)           /* the call is in a child after fork() without exec */
 #define MAGRATHEA_SERVICEID_ERR_IO (-4)               /* accept: the read failed, or the connection closed */
 #define MAGRATHEA_SERVICEID_ERR_TIMEOUT (-5)          /* accept: the header did not come in 10 seconds */
-#define MAGRATHEA_SERVICEID_ERR_PEER (-6)             /* check_peer: the peer has another uid */
+#define MAGRATHEA_SERVICEID_ERR_PEER (-6)             /* the peer has another uid (check_peer, the mode UNIX) */
 #define MAGRATHEA_SERVICEID_ERR_POLICY (-7)           /* the policy is not complete, or it is in use */
 /* The reason codes of a refused header (magrathea_serviceid_reason gives the name). */
 #define MAGRATHEA_SERVICEID_ERR_BAD_HEADER (-20)
@@ -55,9 +55,9 @@ extern "C" {
 #define MAGRATHEA_SERVICEID_ERR_WRONG_DESTINATION (-31)
 #define MAGRATHEA_SERVICEID_ERR_BEFORE_START (-32)
 
-/* The modes of a policy. TCP (the default): the header of the Kubernetes proxy with the signature ("v":2). UNIX: the
- * header of a unix socket ("v":1) from the proxy of a device or from the sidecar; check the sender with
- * magrathea_serviceid_check_peer first. */
+/* The modes of a policy. TCP (the default): the signed header (the TLV 0xE1) of a Kubernetes proxy or of the proxy of
+ * a device service. UNIX: the header of a unix socket (without 0xE1) from the proxy of a device or from the sidecar;
+ * the policy needs the uid of the sender (policy_set_sender_uid), and the library checks the sender itself. */
 #define MAGRATHEA_SERVICEID_MODE_TCP 1
 #define MAGRATHEA_SERVICEID_MODE_UNIX 2
 
@@ -108,8 +108,13 @@ int magrathea_serviceid_policy_add_destination(magrathea_serviceid_policy *p, co
 int magrathea_serviceid_policy_set_start(magrathea_serviceid_policy *p, int64_t seconds);
 /* 1: accept the test network of magrathea-serviceid testheader (its keys are public). Only for tests. */
 int magrathea_serviceid_policy_set_test_anchor(magrathea_serviceid_policy *p, int on);
+/* The mode UNIX: the uid of the sender (the user magrathea-services, or the uid of the sidecar). Necessary in the mode
+ * UNIX: without it, the policy is not complete (MAGRATHEA_SERVICEID_ERR_POLICY). accept and read refuse a sender with
+ * another uid (MAGRATHEA_SERVICEID_ERR_PEER). */
+int magrathea_serviceid_policy_set_sender_uid(magrathea_serviceid_policy *p, uid_t uid);
 /* The remote address of the connection for magrathea_serviceid_read: from getpeername(fd) of a connected socket (an
- * IPv4-mapped address is taken as IPv4), or as a text ("10.0.0.5:4000", "[fd00::5]:4000"). */
+ * IPv4-mapped address is taken as IPv4; on a unix socket also the uid of the peer, for the mode UNIX), or as a text
+ * ("10.0.0.5:4000", "[fd00::5]:4000"; the mode UNIX refuses a read without the uid of the peer). */
 int magrathea_serviceid_policy_set_peer_fd(magrathea_serviceid_policy *p, int fd);
 int magrathea_serviceid_policy_set_peer_address(magrathea_serviceid_policy *p, const char *address);
 /* Completes the policy and reports an error of the configuration (for example of the chain) before the first
@@ -130,7 +135,7 @@ int magrathea_serviceid_read(const uint8_t *buf, size_t len, const magrathea_ser
 int magrathea_serviceid_accept(int fd, const magrathea_serviceid_policy *p, magrathea_serviceid_identity **out);
 
 /* Checks the peer credentials (SO_PEERCRED) of a unix socket connection: MAGRATHEA_SERVICEID_OK when the sender has
- * the uid. Use it before the read in the mode UNIX. */
+ * the uid. accept and read of the mode UNIX check it too; an event loop can use it before the first read. */
 int magrathea_serviceid_check_peer(int fd, uid_t uid);
 
 /*

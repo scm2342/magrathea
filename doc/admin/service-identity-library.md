@@ -83,9 +83,9 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
 
    | Function | Content |
    |----------|---------|
-   | `policy_set_mode` | `MAGRATHEA_SERVICEID_MODE_TCP` (the default: the signed header) or `MAGRATHEA_SERVICEID_MODE_UNIX` (the header of a unix socket, `"v":1`) |
+   | `policy_set_mode` | `MAGRATHEA_SERVICEID_MODE_TCP` (the default: the signed header) or `MAGRATHEA_SERVICEID_MODE_UNIX` (the header of a unix socket, without `0xE1`) |
    | `policy_set_network` | the pinned network fingerprint (64 hex digits), necessary |
-   | `policy_set_service` | the field `service`, necessary: in the mode TCP `<service>.<device>` or `<service>.<namespace>.<cluster>`; in the mode UNIX, for a service of a device, `<service>` |
+   | `policy_set_service` | the field `service`, necessary, in both modes: `<service>.<device>` for a service of a device, `<service>.<namespace>.<cluster>` for a Kubernetes Service |
    | `policy_set_chain` | the content of the chain file, necessary in the mode TCP |
    | `policy_add_prefix` | a permitted source prefix behind a NAT (optional; with a prefix, a header is valid once at each replica, refer to [The checks of the reader](service-identity.md#the-checks-of-the-reader)) |
    | `policy_add_destination` | an address that the proxy connects to, for example `127.0.0.1:8080` (necessary for a backend on the host of the proxy) |
@@ -106,8 +106,11 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
      from a buffer. `MAGRATHEA_SERVICEID_NEED_MORE`: read more bytes until the buffer has `need` bytes. The data
      starts after `consumed` bytes. Give the remote address with `policy_set_peer_fd` or `policy_set_peer_address`
      on a copy of the policy (`policy_dup`: one copy for each connection, the same replay cache).
-   - In the mode UNIX, first call `magrathea_serviceid_check_peer(fd, uid)` with the uid of the sender (the user
-     `magrathea-services`, or the uid of the sidecar).
+   - In the mode UNIX, the policy needs the uid of the sender: `policy_set_sender_uid` (the user
+     `magrathea-services`, or the uid of the sidecar). Without it, the policy is not complete (`ERR_POLICY`).
+     `accept` checks the sender itself; `read` checks the uid that `policy_set_peer_fd` got from the socket, and
+     refuses a read without it (`ERR_PEER`). `magrathea_serviceid_check_peer(fd, uid)` stays for an event loop that
+     checks the sender before the first read.
 4. A status code `MAGRATHEA_SERVICEID_OK` gives the identity. Each negative code: close the connection.
    `magrathea_serviceid_reason(code)` gives the reason code (for example `clock`) for the log, and
    `magrathea_serviceid_strerror(code)` a static text.
@@ -125,7 +128,7 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
 | `ERR_FORKED` | -3 | a call in a child after `fork()` without `exec` |
 | `ERR_IO` | -4 | `accept`: the read failed, or the connection closed before the end of the header |
 | `ERR_TIMEOUT` | -5 | `accept`: the header did not come in 10 seconds |
-| `ERR_PEER` | -6 | `check_peer`: the sender has another uid |
+| `ERR_PEER` | -6 | the sender has another uid (`check_peer`, the mode UNIX), or `read` in the mode UNIX has no uid of the peer |
 | `ERR_POLICY` | -7 | the policy has no network or no service, or it is in use and can not change |
 | `ERR_BAD_HEADER` to `ERR_BEFORE_START` | -20 to -32 | a refused header: the reason codes of [The checks of the reader](service-identity.md#the-checks-of-the-reader) |
 
@@ -277,10 +280,10 @@ for name in ("network", "service"):
 lib.magrathea_serviceid_policy_add_prefix.argtypes = [P, ctypes.c_char_p]
 lib.magrathea_serviceid_policy_set_chain.argtypes = [P, ctypes.c_char_p, ctypes.c_size_t]
 lib.magrathea_serviceid_policy_set_mode.argtypes = [P, ctypes.c_int]
+lib.magrathea_serviceid_policy_set_sender_uid.argtypes = [P, ctypes.c_uint]
 lib.magrathea_serviceid_policy_set_test_anchor.argtypes = [P, ctypes.c_int]
 lib.magrathea_serviceid_policy_check.argtypes = [P]
 lib.magrathea_serviceid_accept.argtypes = [ctypes.c_int, P, ctypes.POINTER(P)]
-lib.magrathea_serviceid_check_peer.argtypes = [ctypes.c_int, ctypes.c_uint]
 lib.magrathea_serviceid_reason.restype = ctypes.c_char_p
 lib.magrathea_serviceid_strerror.restype = ctypes.c_char_p
 lib.magrathea_serviceid_identity_free.argtypes = [P]
@@ -300,12 +303,8 @@ def error(rc):
     return (reason or lib.magrathea_serviceid_strerror(rc)).decode()
 
 
-def read_identity(policy, sock, sender_uid=None):
+def read_identity(policy, sock):
     """Reads the header of the connection: a dict, or an exception (then close the connection)."""
-    if sender_uid is not None:
-        rc = lib.magrathea_serviceid_check_peer(sock.fileno(), sender_uid)
-        if rc != 0:
-            raise PermissionError(error(rc))
     out = P()
     rc = lib.magrathea_serviceid_accept(sock.fileno(), policy, ctypes.byref(out))
     if rc != 0:
@@ -338,6 +337,8 @@ def main():
 
     policy = lib.magrathea_serviceid_policy_new()
     lib.magrathea_serviceid_policy_set_mode(policy, MODE_UNIX if args.unix else MODE_TCP)
+    if args.unix:
+        lib.magrathea_serviceid_policy_set_sender_uid(policy, args.sender_uid)
     lib.magrathea_serviceid_policy_set_network(policy, args.network.encode())
     lib.magrathea_serviceid_policy_set_service(policy, args.service.encode())
     if args.test:
@@ -368,7 +369,7 @@ def main():
     class Handler(socketserver.BaseRequestHandler):
         def handle(self):
             try:
-                ident = read_identity(policy, self.request, args.sender_uid)
+                ident = read_identity(policy, self.request)
             except PermissionError as e:
                 print("refused:", e, flush=True)
                 return

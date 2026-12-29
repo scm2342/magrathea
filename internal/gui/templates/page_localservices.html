@@ -18,12 +18,12 @@ connections and the identities of the callers.</p>
 <td>{{range .Ports}}<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="backend"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="port" value="{{.Port}}">
 <label>{{.Port}} → <input name="backend" value="{{.Backend}}" placeholder="{{if .NoBackend}}none: the port is closed{{end}}" size="18" aria-label="the backend of port {{.Port}} (empty: none, the port is closed)"></label>{{if .Signed}} <small>(signed identity: {{.SignedState}})</small>{{end}}{{if .Unix}} <small>(owner uid {{.Owner}}; the backend gets the identity of the caller)</small>{{end}} <button type="submit" class="secondary">Set</button></form>{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{end}}
-{{if .Anchors}}<h3>For the backends with the signed identity</h3>
-<p class="dim">The verifier of a backend needs these values, and the start: the time after the backend opened its
-port. The backend sets the start itself.</p>
+{{if .Anchors}}<h3>For the backends with the identity</h3>
+<p class="dim">The reader of a backend needs these values. A verifier of the signed identity also needs the start:
+the time after the backend opened its port. The backend sets the start itself.</p>
 <dl class="facts"><dt>Network</dt><dd><code>{{.Network}}</code></dd>
 <dt>Manifest chain</dt><dd>{{if .Chain}}<code>{{.Chain}}</code>{{else}}the agent writes no file{{end}}</dd>
-{{range .Anchors}}<dt>{{.Name}}</dt><dd>service <code>{{or .Service "(waits)"}}</code>, destination <code>{{.Destination}}</code> (port {{.Port}}: {{.State}})</dd>{{end}}</dl>{{end}}
+{{range .Anchors}}<dt>{{.Name}}</dt><dd>service <code>{{or .Service "(waits)"}}</code>, destination <code>{{.Destination}}</code> (port {{.Port}}: {{if .Sender}}the sender is the user <code>{{.Sender}}</code>{{else}}{{.State}}{{end}})</dd>{{end}}</dl>{{end}}
 </section>
 <section class="card" aria-labelledby="h-svc-published">
 <h2 id="h-svc-published">Published by this device</h2>

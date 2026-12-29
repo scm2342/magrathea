@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,7 +103,7 @@ func TestForwardSigned(t *testing.T) {
 		t.Fatalf("the signed header: %v", err)
 	}
 	defer c1.Close()
-	if !id.Attributable() || id.V != serviceid.VersionSigned || id.Login != "anna" || id.Device != "laptop" ||
+	if !id.Attributable() || id.V != serviceid.Version || id.Login != "anna" || id.Device != "laptop" ||
 		id.Source.Addr() != loop {
 		t.Fatalf("the identity: %+v", id)
 	}
@@ -197,22 +198,23 @@ func (s *syncBuf) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(
 
 func (s *syncBuf) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
 
-// TestForwardSignedService (plan 71 §4): a service of a device has the name of its host in the signed header (also for
-// the kind unknown), and a backend on the loopback address checks the destination and the start (plan 71 §6a). The
-// caller of the forwarder keeps the label: a unix socket backend gets it.
+// TestForwardSignedService (plan 71 §4, plan 74 step b): the signed header has the field service of the caller table
+// (the device name of the service identity, also for the kind unknown), and a backend on the loopback address checks
+// the destination and the start (plan 71 §6a). A table with another name (the label of 0.57) is refused.
 func TestForwardSignedService(t *testing.T) {
 	backend, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer backend.Close()
-	label := &serviceid.Identity{V: serviceid.Version, Network: signed.TestNetwork, Service: "web",
-		Kind: serviceid.KindUnknown}
-	name := signedtest.Service
+	var name atomic.Value
+	name.Store(signedtest.Service)
 	f := &Forwarder{Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Caller:        func(netip.Addr) *serviceid.Identity { return label },
-		Writer:        func() *signed.Writer { return signedtest.Writer(time.Now()) },
-		SignedService: func() string { return name }}
+		Caller: func(netip.Addr) *serviceid.Identity {
+			return &serviceid.Identity{V: serviceid.Version, Network: signed.TestNetwork, Service: name.Load().(string),
+				Kind: serviceid.KindUnknown}
+		},
+		Writer: func() *signed.Writer { return signedtest.Writer(time.Now()) }}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -244,10 +246,7 @@ func TestForwardSignedService(t *testing.T) {
 	if id, err := read(); err != nil || id.Service != signedtest.Service || id.Kind != serviceid.KindUnknown {
 		t.Errorf("the signed name of the host: %+v %v", id, err)
 	}
-	if label.Service != "web" {
-		t.Error("the identity of the caller changed")
-	}
-	name = ""
+	name.Store("web")
 	if _, err := read(); err == nil {
 		t.Error("the verifier accepted the label")
 	}

@@ -29,9 +29,9 @@ const sidecarUsage = `usage: magrathea-serviceid sidecar -listen <address> -back
          -network <fingerprint> -service <name> -chain <file> [-health <address>] [-max-pending <n>]
 
 sidecar listens on the TCP port that the Kubernetes Service sends to. For each connection, it reads the header of the
-Magrathea proxy and verifies it (the TLV 0xE0 with "v":2 and the signature 0xE1). After all checks pass, it connects
-to the backend on the unix socket, checks that the uid of the listener is -backend-uid, writes the header with the
-identity ("v":1) and copies the data in both directions. Each other connection is closed: the log and the counters
+Magrathea proxy and verifies it (the TLV 0xE0 and the signature 0xE1). After all checks pass, it connects to the
+backend on the unix socket, checks that the uid of the listener is -backend-uid, writes the header with the identity
+(without 0xE1) and copies the data in both directions. Each other connection is closed: the log and the counters
 have its reason code. The backend checks that the sender has the uid of the sidecar.
 
 On the host of the proxy (a service of a device), the sidecar must listen on a loopback address: then a header must be
@@ -292,9 +292,7 @@ func (s *sidecar) handle(c net.Conn) {
 		s.logf(kind, "the backend", "remote", remote.String(), "error", err.Error())
 		return
 	}
-	v1 := *id
-	v1.V = serviceid.Version
-	h, err := serviceid.Header(id.Source, id.Destination, &v1)
+	h, err := serviceid.Header(id.Source, id.Destination, id) // the verifier gives the version 1 (plan 74 step c)
 	if err == nil {
 		_ = b.SetWriteDeadline(time.Now().Add(dialTimeout))
 		_, err = b.Write(h)

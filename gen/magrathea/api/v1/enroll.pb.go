@@ -1709,8 +1709,11 @@ type ServiceConfig struct {
 	// signing key (empty: none), the field service (the device name of the identity: <service>.<host>), and the state:
 	// possible, or identity-off (the service has no option identity and not the audience own). Empty: no gate.
 	SigningPubkey []byte `protobuf:"bytes,22,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
-	SignedService string `protobuf:"bytes,23,opt,name=signed_service,json=signedService,proto3" json:"signed_service,omitempty"`
+	SignedService string `protobuf:"bytes,23,opt,name=signed_service,json=signedService,proto3" json:"signed_service,omitempty"` // 0.58: also in identity_name; it stays for the agents of 0.57 (plan 74 step b)
 	SignedState   string `protobuf:"bytes,24,opt,name=signed_state,json=signedState,proto3" json:"signed_state,omitempty"`
+	// The device name of the identity (<service>.<host>, plan 74 step b, question 633): the field service of the
+	// identity of the caller on each transport, also on a unix socket. Empty from an older server node.
+	IdentityName  string `protobuf:"bytes,25,opt,name=identity_name,json=identityName,proto3" json:"identity_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1846,6 +1849,13 @@ func (x *ServiceConfig) GetSignedService() string {
 func (x *ServiceConfig) GetSignedState() string {
 	if x != nil {
 		return x.SignedState
+	}
+	return ""
+}
+
+func (x *ServiceConfig) GetIdentityName() string {
+	if x != nil {
+		return x.IdentityName
 	}
 	return ""
 }
@@ -3320,7 +3330,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"ReportHost\x12\x10\n" +
 	"\x03ip4\x18\x01 \x01(\tR\x03ip4\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\tR\x02id\"\xe3\x03\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\"\x88\x04\n" +
 	"\rServiceConfig\x12\x1f\n" +
 	"\videntity_id\x18\x01 \x01(\tR\n" +
 	"identityId\x12\x1d\n" +
@@ -3339,7 +3349,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\acallers\x18\x15 \x03(\v2\x1f.magrathea.api.v1.ServiceCallerR\acallers\x12%\n" +
 	"\x0esigning_pubkey\x18\x16 \x01(\fR\rsigningPubkey\x12%\n" +
 	"\x0esigned_service\x18\x17 \x01(\tR\rsignedService\x12!\n" +
-	"\fsigned_state\x18\x18 \x01(\tR\vsignedState\"\xcb\x01\n" +
+	"\fsigned_state\x18\x18 \x01(\tR\vsignedState\x12#\n" +
+	"\ridentity_name\x18\x19 \x01(\tR\fidentityName\"\xcb\x01\n" +
 	"\rServiceCaller\x12\x10\n" +
 	"\x03ip4\x18\x01 \x01(\tR\x03ip4\x12\x10\n" +
 	"\x03ip6\x18\x02 \x01(\tR\x03ip6\x12\x12\n" +

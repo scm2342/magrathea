@@ -319,6 +319,7 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 			return nil, err
 		}
 		c.NebulaConfig = yml
+		c.IdentityName = label // plan 74 step b: the field service of the identity on each transport
 		if signed {
 			c.SigningPubkey, c.SignedService, c.SignedState = signing, label, signedStateOff
 			if permitted {

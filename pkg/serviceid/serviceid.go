@@ -16,8 +16,8 @@
 // group.
 //
 // The proxy of a published Kubernetes Service, and the proxy of a device service with a backend signed:<address>,
-// write the value with the version 2 and a second TLV of the type 0xE1 with its signature (VersionSigned,
-// SignedTLVType). ReadHeader refuses the version 2: a backend that reads it must
+// write the same value and a second TLV of the type 0xE1 with its signature (SignedTLVType). ReadHeader refuses a
+// header with that TLV: a backend that reads it must
 // verify the signature with the package pkg/serviceid/signed. ReadRaw and ParseValue are the parts of ReadHeader for
 // that package.
 //
@@ -41,15 +41,17 @@ import (
 const (
 	// TLVType is the type of the TLV with the identity (the range 0xE0 to 0xEF is for applications).
 	TLVType = 0xE0
-	// SignedTLVType is the type of the TLV with the signature of the Kubernetes proxy (the value version 2).
+	// SignedTLVType is the type of the TLV with the signature of a signed header (a Kubernetes proxy, a device service).
 	SignedTLVType = 0xE1
 	// MaxValue is the maximum length of the value of the TLV (bytes).
 	MaxValue = 8192
 	// MaxSigned is the maximum length of the value of the TLV SignedTLVType (bytes).
 	MaxSigned = 2048
-	// Version is the version of the value (the field v) on a unix socket.
+	// Version is the version of the value (the field v): the schema, the same on each transport (plan 74 step c). The
+	// TLV SignedTLVType, not the version, marks a signed header.
 	Version = 1
-	// VersionSigned is the version of the value with the TLV SignedTLVType (the Kubernetes proxy).
+	// VersionSigned is the version of the signed value of release 0.57 and older (the same fields). The signed reader
+	// accepts it until release 0.59. The next version of the schema is 3.
 	VersionSigned = 2
 	// HeaderTimeout is the time in which the header must come after the connect.
 	HeaderTimeout = 10 * time.Second
@@ -156,7 +158,7 @@ func Header(src, dst netip.AddrPort, id *Identity) ([]byte, error) {
 	return encode(src, dst, id, Version, nil)
 }
 
-// HeaderSigned returns the header of Header for an identity with the version VersionSigned, with a second TLV of the
+// HeaderSigned returns the header of Header for an identity with the version Version, with a second TLV of the
 // type SignedTLVType after the TLV of the identity. sign gets the address block and the value of the TLV TLVType, and
 // returns the value of the TLV SignedTLVType (at most MaxSigned bytes; the package pkg/serviceid/signed makes it).
 func HeaderSigned(src, dst netip.AddrPort, id *Identity, sign func(addresses, value []byte) ([]byte, error)) ([]byte,
@@ -164,7 +166,7 @@ func HeaderSigned(src, dst netip.AddrPort, id *Identity, sign func(addresses, va
 	if sign == nil {
 		return nil, errors.New("serviceid: no signer")
 	}
-	return encode(src, dst, id, VersionSigned, sign)
+	return encode(src, dst, id, Version, sign)
 }
 
 func encode(src, dst netip.AddrPort, id *Identity, v int, sign func(addresses, value []byte) ([]byte, error)) ([]byte,
@@ -338,11 +340,14 @@ func ReadRaw(r io.Reader) (*Raw, error) {
 // ReadHeader reads one header of the PROXY protocol version 2 from r (exactly the header, no byte more) and returns
 // the identity. It fails closed: each header that is not exactly as Header writes it (the command PROXY, a known
 // family, one TLV of the type TLVType with a valid value of the version Version; other TLVs are permitted) is an error
-// that wraps ErrHeader. A value of the version VersionSigned is an error: verify it with pkg/serviceid/signed.
+// that wraps ErrHeader. A header with the TLV SignedTLVType is an error: verify it with pkg/serviceid/signed.
 func ReadHeader(r io.Reader) (*Identity, error) {
 	raw, err := ReadRaw(r)
 	if err != nil {
 		return nil, err
+	}
+	if raw.Signed != nil {
+		return nil, fmt.Errorf("%w: a signed header (TLV 0xE1): verify it with pkg/serviceid/signed", ErrHeader)
 	}
 	id, err := ParseValue(raw.Value, Version)
 	if err != nil {

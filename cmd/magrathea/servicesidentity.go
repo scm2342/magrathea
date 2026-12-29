@@ -1,6 +1,7 @@
 package main
 
-// magrathea services identity (plan 71 §6): the values that the verifier of a TCP backend with the signed identity needs.
+// magrathea services identity (plan 71 §6, plan 74 step d): the values that the reader of a backend with the identity
+// needs: a verifier of the signed identity on a TCP port, or the reader of a unix socket.
 
 import (
 	"errors"
@@ -22,12 +23,16 @@ type identityPolicy struct {
 	Ports   []identityPort `json:"ports"`
 }
 
-// identityPort is a port with a signed backend.
+// identityPort is a port with the identity: a signed backend or a unix socket (plan 74 step d).
 type identityPort struct {
 	Port        uint32 `json:"port"`
-	Destination string `json:"destination"` // the address that the proxy connects to
-	State       string `json:"state"`
+	Destination string `json:"destination"`      // the address that the proxy connects to, or unix:<path>
+	State       string `json:"state,omitempty"`  // the state of the signed identity
+	Sender      string `json:"sender,omitempty"` // unix: the user whose uid the reader requires
 }
+
+// senderUser is the user of the proxies of the services: the sender on a unix socket.
+const senderUser = "magrathea-services"
 
 // policyOf returns the values for the service name from the answer of the agent.
 func policyOf(m *localv1.ListServicesResponse, name string) (*identityPolicy, error) {
@@ -35,17 +40,25 @@ func policyOf(m *localv1.ListServicesResponse, name string) (*identityPolicy, er
 		if s.GetName() != name {
 			continue
 		}
-		p := &identityPolicy{Network: m.GetNetworkFingerprint(), Service: s.GetSignedService(), Chain: m.GetIdentityChain()}
+		service := s.GetIdentityName()
+		if service == "" {
+			service = s.GetSignedService()
+		}
+		p := &identityPolicy{Network: m.GetNetworkFingerprint(), Service: service, Chain: m.GetIdentityChain()}
 		for _, port := range s.GetPorts() {
-			if port.GetSigned() {
-				p.Ports = append(p.Ports, identityPort{port.GetPort(), devservice.Address(port.GetBackend()),
-					port.GetSignedState()})
+			switch {
+			case port.GetSigned():
+				p.Ports = append(p.Ports, identityPort{Port: port.GetPort(),
+					Destination: devservice.Address(port.GetBackend()), State: port.GetSignedState()})
+			case port.GetUnix():
+				p.Ports = append(p.Ports, identityPort{Port: port.GetPort(), Destination: port.GetBackend(),
+					Sender: senderUser})
 			}
 		}
 		switch {
 		case len(p.Ports) == 0:
-			return nil, fmt.Errorf("no port of the service %s has a backend with the signed identity (magrathea services "+
-				"backend %s <port>=signed:127.0.0.1:<port>)", name, name)
+			return nil, fmt.Errorf("no port of the service %s has a backend with the identity (magrathea services "+
+				"backend %s <port>=unix:<path> or signed:127.0.0.1:<port>)", name, name)
 		case p.Service == "":
 			return nil, errors.New("a server node has an older release: the network has no signed identity for the " +
 				"services of devices yet")
@@ -64,15 +77,29 @@ func (p *identityPolicy) print(w io.Writer) {
 		j.set("ports", p.Ports)
 		j.set("start", identityStart)
 	}
-	chain := p.Chain
-	if chain == "" {
-		chain = "none (the agent runs without -identity-dir)"
-	}
-	fmt.Fprintf(w, "network      %s\nservice      %s\nchain        %s\n", p.Network, p.Service, chain)
+	signedPorts := false
 	for _, port := range p.Ports {
+		signedPorts = signedPorts || port.Sender == ""
+	}
+	fmt.Fprintf(w, "network      %s\nservice      %s\n", p.Network, p.Service)
+	if signedPorts {
+		chain := p.Chain
+		if chain == "" {
+			chain = "none (the agent runs without -identity-dir)"
+		}
+		fmt.Fprintf(w, "chain        %s\n", chain)
+	}
+	for _, port := range p.Ports {
+		if port.Sender != "" {
+			fmt.Fprintf(w, "destination  %s (port %d of the service; the sender: the user %s)\n", port.Destination,
+				port.Port, port.Sender)
+			continue
+		}
 		fmt.Fprintf(w, "destination  %s (port %d of the service; identity: %s)\n", port.Destination, port.Port, port.State)
 	}
-	fmt.Fprintf(w, "start        %s\n", identityStart)
+	if signedPorts {
+		fmt.Fprintf(w, "start        %s\n", identityStart)
+	}
 }
 
 // identityStart says that the policy also needs the start: only the backend knows it (S-615).

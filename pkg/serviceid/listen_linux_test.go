@@ -95,7 +95,7 @@ func listen(t *testing.T, uid int) (net.Listener, string) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	path := filepath.Join(dir, "s.sock")
-	l, err := Listen(path, uid)
+	l, err := Listen(path, testPolicy(uid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func fileListener(t *testing.T, uid int) (net.Listener, string) {
 	if err := os.Chmod(path, 0o660); err != nil {
 		t.Fatal(err)
 	}
-	l, err := FileListener(ul, uid)
+	l, err := FileListener(ul, testPolicy(uid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,5 +371,51 @@ func TestListenCloseRemoves(t *testing.T) {
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the socket file after Close: %v", err)
+	}
+}
+
+// testPolicy is the policy of the identity of device() with the sender uid.
+func testPolicy(uid int) Policy {
+	return Policy{ProxyUID: uid, Network: device().Network, Service: device().Service}
+}
+
+// TestListenPolicy (plan 74 step d, question 635): the reader of a unix socket requires the network and the service
+// of its policy; a header for another network or service closes the connection. Listen refuses an empty policy.
+func TestListenPolicy(t *testing.T) {
+	for name, edit := range map[string]func(*Identity){
+		"another network": func(id *Identity) { id.Network = "ab12" },
+		"another service": func(id *Identity) { id.Service = "gitlab.web2" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, path := listen(t, os.Getuid())
+			go func() {
+				c, err := net.Dial("unix", path)
+				if err != nil {
+					return
+				}
+				defer c.Close()
+				id := device()
+				edit(id)
+				h, _ := Header(src, dst, id)
+				_, _ = c.Write(append(h, "hello"...))
+				_, _ = io.Copy(io.Discard, c)
+			}()
+			c, err := l.Accept()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			if id, err := From(c); err == nil || !errors.Is(err, ErrHeader) {
+				t.Fatalf("%+v, %v", id, err)
+			}
+		})
+	}
+	dir := t.TempDir()
+	for _, p := range []Policy{{ProxyUID: 1, Service: "s"}, {ProxyUID: 1, Network: "n"}, {ProxyUID: -1, Network: "n",
+		Service: "s"}} {
+		if l, err := Listen(filepath.Join(dir, "x.sock"), p); err == nil {
+			_ = l.Close()
+			t.Errorf("Listen took the policy %+v", p)
+		}
 	}
 }

@@ -79,7 +79,7 @@ func fakeBackend(t *testing.T, verify bool) string {
 				} else if raw, err := serviceid.ReadRaw(c); err != nil {
 					_ = c.Close()
 					return
-				} else if _, err := serviceid.ParseValue(raw.Value, serviceid.VersionSigned); err != nil {
+				} else if _, err := serviceid.ParseValue(raw.Value, serviceid.Version); err != nil {
 					_ = c.Close()
 					return
 				}

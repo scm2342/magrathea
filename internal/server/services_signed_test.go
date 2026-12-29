@@ -92,6 +92,9 @@ func TestServiceSignedIdentity(t *testing.T) {
 			t.Errorf("%s: the state %q, the service %q, the key %x", what, c.GetSignedState(), c.GetSignedService(),
 				c.GetSigningPubkey())
 		}
+		if c.GetIdentityName() != "gitlab.web1" { // plan 74 step b: also without the gate
+			t.Errorf("%s: the identity name %q", what, c.GetIdentityName())
+		}
 	}
 
 	check("without the option", "identity-off", signing.Public().Key)

@@ -458,6 +458,9 @@ type LocalService struct {
 	Ip4           string `protobuf:"bytes,7,opt,name=ip4,proto3" json:"ip4,omitempty"`
 	Ip6           string `protobuf:"bytes,8,opt,name=ip6,proto3" json:"ip6,omitempty"`
 	SignedService string `protobuf:"bytes,9,opt,name=signed_service,json=signedService,proto3" json:"signed_service,omitempty"` // the field service of the signed identity (<service>.<host>; empty: no gate)
+	// The field service of the identity on each transport (<service>.<host>, plan 74 step b; empty: an older server
+	// node and no gate of the signed identity).
+	IdentityName  string `protobuf:"bytes,10,opt,name=identity_name,json=identityName,proto3" json:"identity_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -551,6 +554,13 @@ func (x *LocalService) GetIp6() string {
 func (x *LocalService) GetSignedService() string {
 	if x != nil {
 		return x.SignedService
+	}
+	return ""
+}
+
+func (x *LocalService) GetIdentityName() string {
+	if x != nil {
+		return x.IdentityName
 	}
 	return ""
 }
@@ -5781,7 +5791,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\buntil_ms\x18\x04 \x01(\x03R\auntilMs\"/\n" +
 	"\tPortRange\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\rR\x04from\x12\x0e\n" +
-	"\x02to\x18\x02 \x01(\rR\x02to\"\x94\x02\n" +
+	"\x02to\x18\x02 \x01(\rR\x02to\"\xb9\x02\n" +
 	"\fLocalService\x12\x1f\n" +
 	"\videntity_id\x18\x01 \x01(\tR\n" +
 	"identityId\x12\x12\n" +
@@ -5792,7 +5802,9 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06end_ms\x18\x06 \x01(\x03R\x05endMs\x12\x10\n" +
 	"\x03ip4\x18\a \x01(\tR\x03ip4\x12\x10\n" +
 	"\x03ip6\x18\b \x01(\tR\x03ip6\x12%\n" +
-	"\x0esigned_service\x18\t \x01(\tR\rsignedService\"\xcb\x01\n" +
+	"\x0esigned_service\x18\t \x01(\tR\rsignedService\x12#\n" +
+	"\ridentity_name\x18\n" +
+	" \x01(\tR\fidentityName\"\xcb\x01\n" +
 	"\x10LocalServicePort\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x18\n" +
 	"\abackend\x18\x02 \x01(\tR\abackend\x12\x1d\n" +

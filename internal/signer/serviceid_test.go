@@ -133,7 +133,7 @@ func TestServiceIDKey(t *testing.T) {
 	src := netip.MustParseAddrPort("10.0.0.5:40000")
 	hdr, err := w.Header(signed.Conn{Caller: netip.MustParseAddrPort("10.87.0.5:51000"),
 		Service: netip.MustParseAddrPort("10.87.0.17:443"), Src: src, Dst: netip.MustParseAddrPort("10.0.0.9:8080"),
-		Time: time.Now()}, &serviceid.Identity{V: serviceid.VersionSigned, Network: hex.EncodeToString(fp),
+		Time: time.Now()}, &serviceid.Identity{V: serviceid.Version, Network: hex.EncodeToString(fp),
 		Service: service, Kind: serviceid.KindDevice, Device: "laptop", Login: "anna", Groups: []string{"dev"}})
 	if err != nil {
 		t.Fatal(err)

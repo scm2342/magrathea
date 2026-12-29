@@ -1,6 +1,6 @@
 // The backend of the VM test signed-identity (plan 71 step f): a Go backend on a TCP port that verifies the signed
-// identity of the caller, as doc/admin/service-identity.md says it for a backend on the host of the proxy: the
-// destination, the start, one process, and the chain file again each second. It answers an HTTP request with "signed "
+// identity of the caller, as doc/admin/service-identity.md says it for a backend on the host of the proxy: signed.Listen
+// (the start; the destination), one process, and the chain file again each second (plan 74 step d: serviceid.From). It answers an HTTP request with "signed "
 // and the JSON of the identity. The path /hold keeps the connection open until the proxy closes it. Its log:
 //
 //	chain <number of the manifests>
@@ -44,12 +44,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	p := signed.Policy{Network: *network, Service: *service, Chain: chain, Start: time.Now(),
-		Destinations: []netip.AddrPort{netip.MustParseAddrPort(*destination)}}
+	p := signed.Policy{Network: *network, Service: *service, Chain: chain}
+	if *destination != "" {
+		p.Destinations = []netip.AddrPort{netip.MustParseAddrPort(*destination)}
+	}
 	if *prefix != "" {
 		p.Prefixes = []netip.Prefix{netip.MustParsePrefix(*prefix)}
 	}
-	v, err := signed.New(p)
+	l, v, err := signed.Listen(l, p)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -73,7 +75,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		go handle(v, c)
+		go handle(c)
 	}
 }
 
@@ -82,11 +84,10 @@ func logChain(b []byte) {
 	log.Printf("chain %d %v", len(m), err)
 }
 
-func handle(v *signed.Verifier, c net.Conn) {
+func handle(c net.Conn) {
 	defer c.Close()
-	remote := c.RemoteAddr().(*net.TCPAddr).AddrPort()
-	_ = c.SetReadDeadline(time.Now().Add(serviceid.HeaderTimeout))
-	id, err := v.ReadHeader(c, remote)
+	remote := c.(*serviceid.Conn).NetConn().RemoteAddr()
+	id, err := serviceid.From(c) // the header with its time limit
 	if err != nil {
 		log.Printf("refused %s %s %v", signed.ReasonOf(err), remote, err)
 		return
@@ -97,7 +98,6 @@ func handle(v *signed.Verifier, c net.Conn) {
 	if err != nil {
 		return
 	}
-	_ = c.SetReadDeadline(time.Time{})
 	fmt.Fprintf(c, "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nsigned %s\n", b)
 	if r.URL.Path == "/hold" {
 		log.Printf("hold %s", b)

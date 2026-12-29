@@ -72,13 +72,7 @@ func Run(ctx context.Context, in io.Reader, o Options) error {
 			return overlayproxy.CallerOf(table.Load(), neb.Load(), remote)
 		},
 		Writer:     func() *signed.Writer { return sig.Load().writer(time.Now()) },
-		IdentityOn: func() bool { return sig.Load() != nil },
-		SignedService: func() string {
-			if s := sig.Load(); s != nil {
-				return s.Service
-			}
-			return ""
-		}}
+		IdentityOn: func() bool { return sig.Load() != nil }}
 	n, err := overlayproxy.Start(first.YAML, lighthouses, ports, fwd, o.Build, o.Log)
 	if err != nil {
 		return err

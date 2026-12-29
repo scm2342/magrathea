@@ -111,9 +111,9 @@ func Writer(now time.Time) *signed.Writer {
 	return &signed.Writer{Statement: Statement(NewStatement(now), NodeKey()), Key: ProxyKey()}
 }
 
-// Identity returns the identity of a test caller (the version 2).
+// Identity returns the identity of a test caller.
 func Identity() *serviceid.Identity {
-	return &serviceid.Identity{V: serviceid.VersionSigned, Network: signed.TestNetwork, Service: Service,
+	return &serviceid.Identity{V: serviceid.Version, Network: signed.TestNetwork, Service: Service,
 		Kind: serviceid.KindDevice, Device: "laptop", Login: "anna", Groups: []string{"dev"}}
 }
 

@@ -156,6 +156,12 @@ int magrathea_serviceid_policy_set_peer_fd(magrathea_serviceid_policy *p, int fd
 	return magrathea_go_policy_set_peer_fd(p, fd);
 }
 
+int magrathea_serviceid_policy_set_sender_uid(magrathea_serviceid_policy *p, uid_t uid) {
+	if (magrathea_forked()) return MAGRATHEA_SERVICEID_ERR_FORKED;
+	if (p == NULL) return MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT;
+	return magrathea_go_policy_set_sender_uid(p, uid);
+}
+
 int magrathea_serviceid_policy_set_peer_address(magrathea_serviceid_policy *p, const char *address) {
 	if (magrathea_forked()) return MAGRATHEA_SERVICEID_ERR_FORKED;
 	if (p == NULL || address == NULL) return MAGRATHEA_SERVICEID_ERR_INVALID_ARGUMENT;
