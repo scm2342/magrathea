@@ -63,9 +63,10 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   the releases fixed them ([plan 30](plans/30-security-fixes.md)). An attacker with root on a server node has the key
   of its CA; with one voter, that node is the majority. Report a vulnerability by email, not in a public issue
   ([SECURITY.md](SECURITY.md)).
-- **Nebula.** Magrathea embeds Nebula 1.12 with two patches ([`third_party/`](third_party/README.md)): a firewall
-  reload must also stop the running flows of a removed rule (it stays until a release of Nebula fixes the flaw), and
-  the log lines of a handshake have the number of tries (for the measurement of new tunnels).
+- **Nebula.** Magrathea embeds Nebula 1.12 with three patches ([`third_party/`](third_party/README.md)): a firewall
+  reload must also stop the running flows of a removed rule (it stays until a release of Nebula fixes the flaw), the
+  log lines of a handshake have the number of tries (for the measurement of new tunnels), and an accepted connection
+  of the user-space stack sends TCP keepalive after 5 minutes (so that an idle flow keeps its conntrack entry).
 - **Who makes it.** One maintainer with an AI coding agent. The agent writes most of the code, the tests and the
   documentation; the maintainer directs and decides (`Co-Authored-By` in the git history). There is no team, no
   company and no service level.

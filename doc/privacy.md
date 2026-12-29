@@ -56,10 +56,11 @@ The admins of a network can connect it to other services. Each service then gets
 - an identity provider (OIDC, SCIM): the logins and the accounts of the users;
 - a certificate authority (ACME, for example Let's Encrypt, in the TLS mode `acme` of the edge): the names of the
   edge;
-- the host of a service with the identity of the caller (a service of a device, or the cluster of a Kubernetes
-  Service): the login, the device names, the groups, the overlay addresses and the Nebula public keys of each user
-  whom the policy admits to the service, also before a connection; its backend gets the login, the device name and
-  the groups of the caller at each connection;
+- the host of a service with the identity of the caller (a service of a device, the cluster of a Kubernetes
+  Service, or an instance of a workload class with the option `identity`): the login, the device names, the groups,
+  the overlay addresses and the Nebula public keys of each user whom the policy admits to the service, also before a
+  connection; its backend (or the application of the instance) gets the login, the device name and the groups of the
+  caller at each connection;
 - the targets of the automatic backups, webhooks, a log or metrics collector (OpenTelemetry, syslog);
 - the provider of an AI tool (an MCP session, `magrathea mcp`): the data that the tools of the session read, for
   example the devices, the audit log or the reports that a version of the reporting grant permits for MCP.
