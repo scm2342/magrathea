@@ -668,7 +668,7 @@ func (c *changeSet) setGroupMembers(ctx context.Context, o *raftv1.SetGroupMembe
 		if slices.Contains(proxies, d) {
 			continue
 		}
-		if err := c.notK8sProxy(ctx, "SetGroupMembers", d); err != nil {
+		if err := c.notProxyOrInstance(ctx, "SetGroupMembers", d); err != nil {
 			return err
 		}
 		if err := c.exec(ctx, `INSERT INTO device_groups VALUES (?, ?)`, d, g); err != nil {
@@ -970,20 +970,26 @@ func (c *changeSet) setDeviceGroups(ctx context.Context, o *raftv1.SetDeviceGrou
 	if err := c.mustExist(ctx, "device", o.GetDeviceId(), qLiveDevice); err != nil {
 		return err
 	}
-	if err := c.notK8sProxy(ctx, "SetDeviceGroups", o.GetDeviceId()); err != nil {
+	if err := c.notProxyOrInstance(ctx, "SetDeviceGroups", o.GetDeviceId()); err != nil {
 		return err
 	}
 	return c.setDeviceGroupRows(ctx, o.GetDeviceId(), o.GetGroupIds())
 }
 
-// notK8sProxy refuses the device of the proxy of a Kubernetes Service (S-335 of SR-2026-12-15): its publication gives
-// its name and its groups.
-func (c *changeSet) notK8sProxy(ctx context.Context, op, device string) error {
+// notProxyOrInstance refuses the device of the proxy of a Kubernetes Service (S-335 of SR-2026-12-15) and an
+// instance of a workload class (S-623): the publication or the class gives its name and its groups.
+func (c *changeSet) notProxyOrInstance(ctx context.Context, op, device string) error {
 	if ok, err := c.exists(ctx, `SELECT 1 FROM k8s_proxies WHERE device_id = ?`, device); err != nil {
 		return err
 	} else if ok {
 		return reject("%s: the device %s is the proxy of a Kubernetes Service (its publication gives its name and its "+
 			"groups)", op, device)
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM workload_instances WHERE device_id = ?`, device); err != nil {
+		return err
+	} else if ok {
+		return reject("%s: the device %s is an instance of a workload class (the class gives its name and its groups)",
+			op, device)
 	}
 	return nil
 }
@@ -1114,7 +1120,7 @@ func (c *changeSet) renameDevice(ctx context.Context, o *raftv1.RenameDevice) er
 	if err := c.mustExist(ctx, "device", o.GetDeviceId(), qLiveDevice); err != nil {
 		return err
 	}
-	if err := c.notK8sProxy(ctx, "RenameDevice", o.GetDeviceId()); err != nil {
+	if err := c.notProxyOrInstance(ctx, "RenameDevice", o.GetDeviceId()); err != nil {
 		return err
 	}
 	if err := c.notServiceHost(ctx, "RenameDevice", o.GetDeviceId()); err != nil {

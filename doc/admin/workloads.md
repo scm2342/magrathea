@@ -17,6 +17,9 @@ An owner or admin makes the class and the tokens with which new instances enroll
   device that is not an instance of the class. Make a new profile for each class.
 - **The groups of the profile are destination-only**: a policy rule can admit callers to them, but not use them as
   a source. No user, other device, server node, other profile or IdP can have them.
+- **The class gives the name and the groups of each instance**: an instance has no device groups, and a change
+  set that gives it device groups, a group membership or another name is refused. An instance is not the host of a
+  service of a device or of a WireGuard bridge.
 - **The tokens of the class**: a token is a secret with which an instance enrolls. A token is not a join token: the
   enrollment of a device refuses it, and the enrollment of an instance refuses a join token. The state keeps only
   the hash of the value. Its join text starts with `MGJ1:` as the join text of a device.

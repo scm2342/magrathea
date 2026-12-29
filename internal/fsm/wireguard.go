@@ -329,11 +329,12 @@ func (c *changeSet) bridgeHost(ctx context.Context, o *raftv1.PutWireGuardBridge
 		return err
 	}
 	for _, q := range []string{`SELECT 1 FROM unmanaged_devices WHERE device_id = ?`,
-		`SELECT 1 FROM k8s_proxies WHERE device_id = ?`} {
+		`SELECT 1 FROM k8s_proxies WHERE device_id = ?`, `SELECT 1 FROM workload_instances WHERE device_id = ?`} {
 		if no, err := c.exists(ctx, q, o.GetDeviceId()); err != nil {
 			return err
 		} else if no {
-			return reject("bridge %s: the device %s has no agent of its own (an unmanaged device or a proxy)",
+			return reject("bridge %s: the device %s has no agent of its own (an unmanaged device, a proxy or an "+
+				"instance of a workload class)",
 				o.GetName(), o.GetDeviceId())
 		}
 	}

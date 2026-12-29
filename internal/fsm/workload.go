@@ -316,12 +316,15 @@ func checkWorkload(ctx context.Context, a *apply, networkID string) error {
 			OR p.gateway = 1
 			OR EXISTS (SELECT 1 FROM tokens t WHERE t.profile_id = p.id AND t.revoked_ms IS NULL)
 			OR EXISTS (SELECT 1 FROM devices d WHERE d.owner_profile_id = p.id AND d.state <> 'revoked'
-				AND d.id NOT IN (SELECT i.device_id FROM workload_instances i WHERE i.class_id = w.id)))
+				AND d.id NOT IN (SELECT i.device_id FROM workload_instances i WHERE i.class_id = w.id))
+			OR EXISTS (SELECT 1 FROM device_groups x JOIN workload_instances i ON i.device_id = x.device_id
+				WHERE i.class_id = w.id))
 		ORDER BY w.name LIMIT 1`, networkID).Scan(&name)
 	switch {
 	case err == nil:
 		return reject("the profile of the workload class %s must stay: strict outbound, no lighthouse, relay or "+
-			"gateway, no join token, and no device that is not an instance of the class", name)
+			"gateway, no join token, and no device that is not an instance of the class, "+
+			"and no device group of an instance", name)
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}

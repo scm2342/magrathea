@@ -4315,10 +4315,14 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   lifetime (the outage budget of a profile has none; a node with a CA of the chain can sign each lifetime up to the
   end of its CA). The enrollment answers were already checked for the key; they stay as they are. Tests:
   `TestCheckIssued`, `TestRenewalChecked` (agent, k8sproxy, embed).
-- [ ] S-623 (medium, P-AUTHZ, A3 after A5; A-01): `SetDeviceGroups`, `SetGroupMembers` and `RenameDevice` refuse a
+- [x] S-623 (medium, P-AUTHZ, A3 after A5; A-01): `SetDeviceGroups`, `SetGroupMembers` and `RenameDevice` refuse a
   Kubernetes proxy (S-335) but not an instance: an instance gets a source group or a name of one label. Fix: the guard
   refuses each device of a service (also an instance); `checkWorkload` refuses a device group of an instance; the host
   of a service or of a WireGuard bridge is not an instance. Tests: the test of the reviewer.
+  Done: `notProxyOrInstance` (was `notK8sProxy`) in `SetDeviceGroups`, `SetGroupMembers` and `RenameDevice`;
+  `serviceHost` and the host of a bridge refuse an instance; `checkWorkload` refuses a device group of an instance.
+  No gate: an instance exists only through the operations of 0.58. `doc/admin/workloads.md`. Test:
+  `TestWorkloadInstanceGuards`.
 - [ ] S-624 (medium, P-AUTHZ, A3; A-03): the check of a suspended class is only in `Renew`; `GetEnrollmentStatus` and
   `RotateKeys` issue. Fix: the check in `Server.issue` for each operational certificate, and the entitlement of an
   instance of a suspended class is not operational. Tests: the test of the reviewer, with `RotateKeys`.
