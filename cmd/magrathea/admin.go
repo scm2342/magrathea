@@ -44,9 +44,9 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <comm
 The text output can change between releases; for scripts, use -json (one JSON object of version 1).
 
 The nouns (magrathea admin <noun> -h shows only the commands of one noun): token, invite, node, root, auth,
-feature, profile, group, user, idp, k8s, edge, access, device, webhook, proposer, document, review, consent,
-policy, rollout, audit, backup, approval, dns, topology, path, paths, report, route, exit, wireguard, service,
-unmanaged, setting, debug.
+feature, profile, group, user, idp, k8s, workload, edge, access, device, webhook, proposer, document, review,
+consent, policy, rollout, audit, backup, approval, dns, topology, path, paths, report, route, exit, wireguard,
+service, unmanaged, setting, debug.
 
 Commands (each change is a change set, signed with the key of this device; the approval requirements decide if it
 applies at once or waits for approvals: magrathea admin approval show):
@@ -192,6 +192,17 @@ applies at once or waits for approvals: magrathea admin approval show):
                                       remove: unpublish (high, as the revocation of a device)
   k8s service approve -request <hash> <cluster> <namespace>/<service>
                                       approve the waiting request that show printed (medium)
+  workload class list|show <name>     the workload classes of dark services, their instances and open tokens
+  workload class put -name <label> [-profile <profile>] [-max-instances N] [-token-lifetime 24h]
+               [-identity on|off] [-k8s-cluster <name> -k8s-namespace <ns> -k8s-service-account <name>
+               -k8s-service-account-uid <UID> | -no-k8s]
+                                      a class of instances of the library libmagrathea-embed (critical)
+  workload class remove <name>        revoke its instances and its tokens (critical)
+  workload class suspend|resume <name>
+                                      suspend: no new instance and no renewal (low); resume (high)
+  workload token create [-uses N] [-instance <name>] [-valid 24h] <class>
+                                      a token of the class (one use: medium, more: high); the join text
+  workload token revoke <class> <token ID>
   edge list                           the edges of the network
   edge attach [-relay <URL>] [-spki <hex>] https://<host>/n/<network>
                                       attach the network to an edge: the credential nodes publish and poll (high)
@@ -542,6 +553,14 @@ func adminLeaves() []adminLeaf {
 		{path: "k8s service show", setup: k8sServiceAdmin},
 		{path: "k8s service remove", setup: k8sServiceAdmin},
 		{path: "k8s service approve", setup: k8sServiceAdmin},
+		{path: "workload class list", setup: workloadClassAdmin},
+		{path: "workload class show", setup: workloadClassAdmin},
+		{path: "workload class put", setup: workloadClassAdmin, values: map[string][]string{"identity": {"on", "off"}}},
+		{path: "workload class remove", setup: workloadClassAdmin},
+		{path: "workload class suspend", setup: workloadClassAdmin},
+		{path: "workload class resume", setup: workloadClassAdmin},
+		{path: "workload token create", setup: workloadTokenAdmin},
+		{path: "workload token revoke", setup: workloadTokenAdmin},
 		{path: "edge list", setup: edgeAdmin},
 		{path: "edge attach", setup: edgeAdmin},
 		{path: "edge detach", setup: edgeAdmin},

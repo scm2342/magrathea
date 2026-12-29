@@ -107,6 +107,9 @@ const (
 	// AdminServiceListK8SClustersProcedure is the fully-qualified name of the AdminService's
 	// ListK8sClusters RPC.
 	AdminServiceListK8SClustersProcedure = "/magrathea.api.v1.AdminService/ListK8sClusters"
+	// AdminServiceListWorkloadClassesProcedure is the fully-qualified name of the AdminService's
+	// ListWorkloadClasses RPC.
+	AdminServiceListWorkloadClassesProcedure = "/magrathea.api.v1.AdminService/ListWorkloadClasses"
 	// AdminServiceListAccessRequestsProcedure is the fully-qualified name of the AdminService's
 	// ListAccessRequests RPC.
 	AdminServiceListAccessRequestsProcedure = "/magrathea.api.v1.AdminService/ListAccessRequests"
@@ -216,6 +219,8 @@ type AdminServiceClient interface {
 	ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error)
 	// The Kubernetes clusters, their publications and the values of the Helm chart (release 0.47, plan 56 §4).
 	ListK8SClusters(context.Context, *connect.Request[v1.ListK8SClustersRequest]) (*connect.Response[v1.ListK8SClustersResponse], error)
+	// Release 0.58 (plan 73 §12): the workload classes of dark services and their open tokens.
+	ListWorkloadClasses(context.Context, *connect.Request[v1.ListWorkloadClassesRequest]) (*connect.Response[v1.ListWorkloadClassesResponse], error)
 	// The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 	// The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
@@ -429,6 +434,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListK8sClusters")),
 			connect.WithClientOptions(opts...),
 		),
+		listWorkloadClasses: connect.NewClient[v1.ListWorkloadClassesRequest, v1.ListWorkloadClassesResponse](
+			httpClient,
+			baseURL+AdminServiceListWorkloadClassesProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListWorkloadClasses")),
+			connect.WithClientOptions(opts...),
+		),
 		listAccessRequests: connect.NewClient[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse](
 			httpClient,
 			baseURL+AdminServiceListAccessRequestsProcedure,
@@ -575,6 +586,7 @@ type adminServiceClient struct {
 	listIdpGroups             *connect.Client[v1.ListIdpGroupsRequest, v1.ListIdpGroupsResponse]
 	listEdges                 *connect.Client[v1.ListEdgesRequest, v1.ListEdgesResponse]
 	listK8SClusters           *connect.Client[v1.ListK8SClustersRequest, v1.ListK8SClustersResponse]
+	listWorkloadClasses       *connect.Client[v1.ListWorkloadClassesRequest, v1.ListWorkloadClassesResponse]
 	listAccessRequests        *connect.Client[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse]
 	getScimState              *connect.Client[v1.GetScimStateRequest, v1.GetScimStateResponse]
 	listPaths                 *connect.Client[v1.ListPathsRequest, v1.ListPathsResponse]
@@ -731,6 +743,11 @@ func (c *adminServiceClient) ListK8SClusters(ctx context.Context, req *connect.R
 	return c.listK8SClusters.CallUnary(ctx, req)
 }
 
+// ListWorkloadClasses calls magrathea.api.v1.AdminService.ListWorkloadClasses.
+func (c *adminServiceClient) ListWorkloadClasses(ctx context.Context, req *connect.Request[v1.ListWorkloadClassesRequest]) (*connect.Response[v1.ListWorkloadClassesResponse], error) {
+	return c.listWorkloadClasses.CallUnary(ctx, req)
+}
+
 // ListAccessRequests calls magrathea.api.v1.AdminService.ListAccessRequests.
 func (c *adminServiceClient) ListAccessRequests(ctx context.Context, req *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error) {
 	return c.listAccessRequests.CallUnary(ctx, req)
@@ -879,6 +896,8 @@ type AdminServiceHandler interface {
 	ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error)
 	// The Kubernetes clusters, their publications and the values of the Helm chart (release 0.47, plan 56 §4).
 	ListK8SClusters(context.Context, *connect.Request[v1.ListK8SClustersRequest]) (*connect.Response[v1.ListK8SClustersResponse], error)
+	// Release 0.58 (plan 73 §12): the workload classes of dark services and their open tokens.
+	ListWorkloadClasses(context.Context, *connect.Request[v1.ListWorkloadClassesRequest]) (*connect.Response[v1.ListWorkloadClassesResponse], error)
 	// The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 	// The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
@@ -1088,6 +1107,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListK8sClusters")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListWorkloadClassesHandler := connect.NewUnaryHandler(
+		AdminServiceListWorkloadClassesProcedure,
+		svc.ListWorkloadClasses,
+		connect.WithSchema(adminServiceMethods.ByName("ListWorkloadClasses")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceListAccessRequestsHandler := connect.NewUnaryHandler(
 		AdminServiceListAccessRequestsProcedure,
 		svc.ListAccessRequests,
@@ -1258,6 +1283,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListEdgesHandler.ServeHTTP(w, r)
 		case AdminServiceListK8SClustersProcedure:
 			adminServiceListK8SClustersHandler.ServeHTTP(w, r)
+		case AdminServiceListWorkloadClassesProcedure:
+			adminServiceListWorkloadClassesHandler.ServeHTTP(w, r)
 		case AdminServiceListAccessRequestsProcedure:
 			adminServiceListAccessRequestsHandler.ServeHTTP(w, r)
 		case AdminServiceGetScimStateProcedure:
@@ -1411,6 +1438,10 @@ func (UnimplementedAdminServiceHandler) ListEdges(context.Context, *connect.Requ
 
 func (UnimplementedAdminServiceHandler) ListK8SClusters(context.Context, *connect.Request[v1.ListK8SClustersRequest]) (*connect.Response[v1.ListK8SClustersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListK8sClusters is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListWorkloadClasses(context.Context, *connect.Request[v1.ListWorkloadClassesRequest]) (*connect.Response[v1.ListWorkloadClassesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListWorkloadClasses is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error) {

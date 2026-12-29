@@ -69,6 +69,16 @@ func (s *Server) fetchNetwork(ctx context.Context, page string, l *lists) error 
 			return err
 		}
 		l.groups, err = s.b.Groups(ctx)
+	case "workloads":
+		if l.workloads, err = s.b.WorkloadClasses(ctx); err != nil {
+			return err
+		}
+		if l.profiles, err = s.b.Profiles(ctx); err != nil {
+			return err
+		}
+		if l.k8s, err = s.b.K8sClusters(ctx); err != nil {
+			return err
+		}
 	case "services":
 		if l.services, err = s.b.DeviceServices(ctx, l.removed); err != nil {
 			return err
@@ -115,6 +125,8 @@ func (s *Server) networkRows(page string, l *lists, v *listView) {
 		}
 	case "kubernetes":
 		k8sRows(l, v)
+	case "workloads":
+		workloadRows(l, v)
 	case "services":
 		serviceRows(l, v)
 	case "exits":
@@ -728,7 +740,9 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 			"auto-restricted": "A new device is active at once, but restricted (only the API and the overlay DNS, and " +
 				"the rules for group:mg:new-device) until an approver promotes it.",
 			"holding":  "A new device waits in the state quarantined until an admin approves it.",
-			"approval": "A new device waits until an admin approves it."}[mode]
+			"approval": "A new device waits until an admin approves it.",
+			"workload": "Give this text to the application (magrathea_embed_config_set_join): an instance of the " +
+				"class enrolls with it. It is a secret."}[mode]
 		res.notice = ""
 		if waits != "" {
 			res.notice = "The address is in the IP pool lease of the server node " + waits + ": the node gives it back " +

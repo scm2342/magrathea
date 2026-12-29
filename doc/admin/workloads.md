@@ -1,0 +1,91 @@
+# Workload classes
+
+A workload class is a group of instances of one application that contains Nebula and a small agent through the
+library `libmagrathea-embed`. Each instance is a device of the class: it has its own overlay address, keys and
+certificate, and it only accepts connections. The application needs no root, no TUN device and no agent on its host.
+An owner or admin makes the class and the tokens with which new instances enroll.
+
+## The parts
+
+- **The class**: its name, the profile of its instances, the maximum number of instances, the longest lifetime of
+  its tokens, the option `identity`, and the state (`active` or `suspended`). The name is a label of the overlay
+  zone: `<class>.<zone>` has the addresses of all instances. No user, device, server node or other name can have it.
+- **The profile of the class**: it gives the groups, the certificate lifetime and the outage budget of the
+  instances. It must have strict outbound, and no lighthouse, relay or gateway flag. It has no join token and no
+  device that is not an instance of the class. Make a new profile for each class.
+- **The groups of the profile are destination-only**: a policy rule can admit callers to them, but not use them as
+  a source. No user, other device, server node, other profile or IdP can have them.
+- **The tokens of the class**: a token is a secret with which an instance enrolls. A token is not a join token: the
+  enrollment of a device refuses it, and the enrollment of an instance refuses a join token. The state keeps only
+  the hash of the value. Its join text starts with `MGJ1:` as the join text of a device.
+
+## Make a class
+
+1. Make a group and a profile for the instances. The profile must have strict outbound:
+
+   ```sh
+   magrathea admin group create app
+   magrathea admin profile put -name app -groups app -strict-outbound -outage-budget 24h
+   ```
+
+2. Make the class. It is a critical change: the class makes devices without a person.
+
+   ```sh
+   magrathea admin workload class put -name app -profile app -max-instances 10
+   ```
+
+3. Admit the callers in the policy, with a group of the class as the destination:
+
+   ```text
+   allow from group:staff to group:app tcp/443
+   ```
+
+The flags of `magrathea admin workload class put`:
+
+| Flag | Content | Default |
+|------|---------|---------|
+| `-name` | the name of the class, a DNS label. It does not change. | – |
+| `-profile` | the profile of the instances. It does not change. | – |
+| `-max-instances` | the maximum number of instances that are not revoked, 1 to 1000 | 10 |
+| `-token-lifetime` | the longest lifetime of a token of the class, at most `30d` | `24h` |
+| `-identity` | `on`: the library gives the identity of the caller to the application | `off` |
+| `-k8s-cluster`, `-k8s-namespace`, `-k8s-service-account`, `-k8s-service-account-uid` | a Kubernetes ServiceAccount whose tokens enroll instances (all four, or none) | none |
+| `-no-k8s` | remove the binding to a ServiceAccount | – |
+
+A change gives only the flags that change: the class keeps the other values.
+
+The binding to a ServiceAccount needs a Kubernetes cluster of the network (refer to
+[Kubernetes Services](kubernetes.md)). The namespace must not be the namespace of the proxies, and the ServiceAccount
+must not be the operator. A cluster that a class names can not be removed.
+
+## Tokens
+
+```sh
+magrathea admin workload token create app
+```
+
+The command prints the join text with the token. Give it to the application, and keep it secret. The defaults: one
+use, and the token lifetime of the class.
+
+- `-uses N`: the number of enrollments of new instances (1 to 1000). A token with more uses is a long-lived secret:
+  each person who has it can enroll an instance until the end of the token or the maximum of the class. The review of
+  such a token is high; with one use it is medium.
+- `-instance <name>`: a fixed name of the instance.
+- `-valid <duration>`: a shorter validity than the token lifetime of the class.
+
+When the token waits for an approval, the value stays on the device that made it. After the approval, `magrathea
+admin token show <token ID>` on that device gives the join text. MCP proposes a token the same way: the AI never gets
+the value.
+
+`magrathea admin workload class show app` lists the open tokens (not revoked, not expired, not used up).
+`magrathea admin workload token revoke app <token ID>` revokes one (low).
+
+## Suspend, resume and remove
+
+- `magrathea admin workload class suspend app` (low): no new instance enrolls, and no instance renews.
+- `magrathea admin workload class resume app` (high).
+- `magrathea admin workload class remove app` (critical): it revokes all instances and removes the tokens of the
+  class. The profile and the groups stay.
+
+The web GUI has the same functions on the page **Workloads**, and MCP has the tools `list_workload_classes` and
+`propose_workload_class_put` to `propose_workload_token_revoke` (refer to [MCP](mcp.md)).

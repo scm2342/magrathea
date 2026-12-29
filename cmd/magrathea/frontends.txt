@@ -224,6 +224,14 @@ admin k8s service approve	Kubernetes: Approve	Commands (:)	no: guard rail of MCP
 admin k8s service list	Kubernetes	Commands (:)	list_k8s_clusters
 admin k8s service remove	Kubernetes: Unpublish	Commands (:)	propose_k8s_service_remove
 admin k8s service show	Kubernetes: a Service, All fields	Commands (:)	list_k8s_clusters
+admin workload class list	Workloads	Commands (:)	list_workload_classes
+admin workload class put	Workloads: Add a workload class, Change	Commands (:)	propose_workload_class_put
+admin workload class remove	Workloads: Remove the class	Commands (:)	propose_workload_class_remove
+admin workload class resume	Workloads: Resume	Commands (:)	propose_workload_class_resume
+admin workload class show	Workloads: a class, All fields	Commands (:)	list_workload_classes
+admin workload class suspend	Workloads: Suspend	Commands (:)	propose_workload_class_suspend
+admin workload token create	Workloads: Make a token	Commands (:)	propose_workload_token_create
+admin workload token revoke	Workloads: Revoke the token	Commands (:)	propose_workload_token_revoke
 admin edge attach	Advanced: The edge	Commands (:)	propose_edge_attach
 admin edge detach	Advanced: The edge	Commands (:)	propose_edge_detach
 admin edge list	Advanced: The edge	Commands (:)	list_edges

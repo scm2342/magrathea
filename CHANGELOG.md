@@ -29,6 +29,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   connection with a header for another network or service. The C library in the mode UNIX needs
   `magrathea_serviceid_policy_set_sender_uid`: without it the policy is not complete; `accept` and `read` check the
   sender. `magrathea services identity` shows the values also for a port with a unix socket.
+- New (in progress for this release): workload classes for applications with Nebula inside (the library
+  `libmagrathea-embed`): `magrathea admin workload class` and `magrathea admin workload token`, the page Workloads of the
+  web GUI, the MCP tools `list_workload_classes` and `propose_workload_*`.
 - New: `magrathea_serviceid_identity_json` of the C library gives the identity as the JSON of the TLV `0xE0`.
 - New: `signed.Listen` gives a TCP listener the verification of the signed header, and `serviceid.From` gives the
   identity on both transports.

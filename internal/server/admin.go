@@ -443,6 +443,10 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 	var tokenID, createdBy string
 	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, expires_ms, max_uses, uses, revoked_ms, created_by FROM tokens
 		WHERE hash = ?`, h[:]).Scan(&tokenID, &expires, &maxUses, &uses, &revoked, &createdBy)
+	if errors.Is(err, sql.ErrNoRows) && isAdmin { // release 0.58 (plan 73 §12): a token of a workload class
+		err = s.cfg.State.QueryRowContext(ctx, `SELECT id, expires_ms, max_uses, uses, revoked_ms, created_by
+			FROM workload_tokens WHERE hash = ?`, h[:]).Scan(&tokenID, &expires, &maxUses, &uses, &revoked, &createdBy)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no token with this value"))
 	}

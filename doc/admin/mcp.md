@@ -28,6 +28,7 @@ An example configuration of an MCP client:
   `get_change_set` (a change set with its origin, its operations and its approvals), `list_proposers`,
   `list_k8s_clusters` (the Kubernetes clusters, their Services and the values of the Helm chart; each namespace
   entry also as `entry` in the syntax of `propose_k8s_cluster_put`, whose `namespaces` replaces the list),
+  `list_workload_classes` (the workload classes of dark services and their open tokens, never a value),
   `list_wireguard` (the WireGuard ranges, the gate, the bridges, the offers and the peers; a user without a read role
   sees only the own peers), `get_wireguard_config` (the WireGuard file of a peer, without the private key),
   `list_services` (the gate of the services of devices, the offers, and the services with their identities),
@@ -85,6 +86,10 @@ An example configuration of an MCP client:
   - changes and configuration: `propose_change_rebase`, `propose_change_rollback`, `propose_config_manage`,
     `propose_config_unmanage`, `propose_proposer_revoke`, `propose_audit_retention`, `propose_webhook_remove`;
   - Kubernetes clusters: `propose_k8s_cluster_put`, `propose_k8s_cluster_remove`, `propose_k8s_service_remove`;
+  - workload classes: `propose_workload_class_put`, `propose_workload_class_remove`,
+    `propose_workload_class_suspend`, `propose_workload_class_resume`, `propose_workload_token_create` (the value
+    stays on the device of MCP: after the approval, `magrathea admin token show <token ID>` gives the join text) and
+    `propose_workload_token_revoke`;
   - WireGuard bridges: `propose_wireguard_range`, `propose_wireguard_gate`, `propose_wireguard_bridge_put`,
     `propose_wireguard_bridge_remove`, `propose_wireguard_bridge_rekey`, `propose_wireguard_offer`,
     `propose_wireguard_peer_add` (only with the public key of the client) and `propose_wireguard_peer` (renew, rekey

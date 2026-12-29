@@ -93,6 +93,11 @@ var (
 		"k8s cluster put": "Kubernetes: Add a cluster, Change", "k8s cluster remove": "Kubernetes: Remove the cluster",
 		"k8s service list": "Kubernetes", "k8s service show": "Kubernetes: a Service, All fields",
 		"k8s service remove": "Kubernetes: Unpublish", "k8s service approve": "Kubernetes: Approve",
+		// Release 0.58 (plan 73 §12): the workload classes.
+		"workload class list": "Workloads", "workload class show": "Workloads: a class, All fields",
+		"workload class put": "Workloads: Add a workload class, Change", "workload class remove": "Workloads: Remove the class",
+		"workload class suspend": "Workloads: Suspend", "workload class resume": "Workloads: Resume",
+		"workload token create": "Workloads: Make a token", "workload token revoke": "Workloads: Revoke the token",
 		// Release 0.51 (plan 61): the services of devices.
 		"service list": "Services", "service show": "Services: a service, All fields",
 		"service gate": "Services: Set the gate", "service put": "Services: Add or change a service, Change",

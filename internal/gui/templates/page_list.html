@@ -84,6 +84,16 @@
   <button type="submit">Add …</button>
 </form>
 </details>
+{{else if eq .Page "workloads"}}
+<details class="create"><summary>Add a workload class</summary>
+<form method="post" action="{{base}}/workloads" class="panel">
+  <p class="small dim">A class is a group of instances of an application with the library libmagrathea-embed: each instance is a device of the class, and &lt;class&gt;.&lt;zone&gt; has the addresses of all instances.</p>
+  <label>Name (a DNS label; it does not change) <input name="name" required></label>
+  <label>Profile of the instances (strict outbound, no other devices, no join token; it does not change) <input name="profile" list="profiles" required></label>
+  {{template "workload-fields" .}}
+  <button type="submit">Add …</button>
+</form>
+</details>
 {{else if eq .Page "services"}}
 <details class="create"><summary>Add or change a service</summary>
 <form method="post" action="{{base}}/services" class="panel">
@@ -277,6 +287,18 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   <label>Free labels below the cluster label (separated by spaces) <input name="freelabels" value="{{index .Fields "freelabels"}}"></label>
 {{end}}
 
+{{define "workload-fields"}}
+  <label>Maximum number of instances (1 to 1000) <input name="max" value="{{with index .Fields "max"}}{{.}}{{else}}10{{end}}" inputmode="numeric"></label>
+  <label>Longest lifetime of a token (empty: 24h; at most 30d) <input name="lifetime" value="{{index .Fields "lifetime"}}"></label>
+  <label><input type="checkbox" name="identity"{{if index .Checks "identity"}} checked{{end}}> Identity of the caller: the application learns the logins and devices of its callers</label>
+  <details><summary>A Kubernetes ServiceAccount whose tokens enroll instances (optional)</summary>
+  <label>Cluster <input name="cluster" value="{{index .Fields "cluster"}}"></label>
+  <label>Namespace <input name="namespace" value="{{index .Fields "namespace"}}"></label>
+  <label>ServiceAccount <input name="account" value="{{index .Fields "account"}}"></label>
+  <label>UID of the ServiceAccount <input name="uid" value="{{index .Fields "uid"}}"></label>
+  </details>
+{{end}}
+
 {{/* The actions and the fields of one row (plan 67 B5): only for the row of the request (open=), not for each row. */}}
 {{define "row-panel"}}<div class="panel">
   {{if eq .Kind "device"}}
@@ -373,6 +395,23 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
       <button type="submit">Change …</button>
     </form>
     <form method="post" action="{{base}}/kubernetes/{{.ID}}/remove"><button type="submit" class="danger">Remove the cluster (revokes the devices of all its Services) …</button></form>
+  {{else if eq .Kind "workloadclass"}}
+    <form method="post" action="{{base}}/workloads/{{.ID}}/token" class="panel">
+      <label>Uses (1 to 1000; more uses make a long-lived secret) <input name="uses" value="1" inputmode="numeric"></label>
+      <label>Fixed name of the instance (optional: the instance enrolls again into the same device) <input name="instance"></label>
+      <label>Validity (empty: the token lifetime of the class) <input name="valid"></label>
+      <button type="submit">Make a token …</button>
+    </form>
+    <form method="post" action="{{base}}/workloads" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      {{template "workload-fields" .}}
+      <button type="submit">Change …</button>
+    </form>
+    {{if eq .State "suspended"}}<form method="post" action="{{base}}/workloads/{{.ID}}/resume"><button type="submit">Resume …</button></form>
+    {{else}}<form method="post" action="{{base}}/workloads/{{.ID}}/suspend"><button type="submit" class="secondary">Suspend …</button></form>{{end}}
+    <form method="post" action="{{base}}/workloads/{{.ID}}/remove"><button type="submit" class="danger">Remove the class (revokes all its instances) …</button></form>
+  {{else if eq .Kind "workloadtoken"}}
+    <form method="post" action="{{base}}/workloads/{{.ID}}/revoke"><input type="hidden" name="token" value="{{.Value}}"><button type="submit" class="danger">Revoke the token …</button></form>
   {{else if eq .Kind "k8sservice"}}
     <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/remove"><input type="hidden" name="service" value="{{.Value}}"><button type="submit" class="danger">Unpublish (revokes its device) …</button></form>
   {{else if eq .Kind "k8swaiting"}}

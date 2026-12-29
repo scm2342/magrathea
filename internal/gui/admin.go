@@ -32,6 +32,7 @@ var adminTabs = []tabLink{
 	{Name: "Routes", Path: "/routes", Group: "Network"}, {Name: "Exit nodes", Path: "/exits", Group: "Network"},
 	{Name: "Kubernetes", Path: "/kubernetes", Group: "Network"}, // release 0.47 (plan 56)
 	{Name: "Services", Path: "/services", Group: "Network"},     // plan 61 (the services of devices)
+	{Name: "Workloads", Path: "/workloads", Group: "Network"},   // release 0.58 (plan 73 §12)
 	{Name: "Users", Path: "/users", Group: "People"}, {Name: "Groups", Path: "/groups", Group: "People"},
 	{Name: "Profiles and tokens", Path: "/profiles", Group: "People"},
 	{Name: "Invitations", Path: "/invitations", Group: "People"}, // release 0.31 (plan 40 §3.5)
@@ -59,6 +60,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	s.changeRoutes(mux)
 	s.networkRoutes(mux)
 	s.k8sRoutes(mux)
+	s.workloadRoutes(mux)
 	s.serviceRoutes(mux)
 	s.advancedRoutes(mux)
 	s.oidcRoutes(mux)
@@ -77,8 +79,9 @@ type lists struct {
 	dns       []*apiv1.DNSRecord
 	routes    []*apiv1.Route
 	exits     *apiv1.ListExitNodesResponse
-	k8s       *apiv1.ListK8SClustersResponse    // the page Kubernetes (release 0.47)
-	services  *apiv1.ListDeviceServicesResponse // the page Services (plan 61)
+	k8s       *apiv1.ListK8SClustersResponse     // the page Kubernetes (release 0.47)
+	workloads *apiv1.ListWorkloadClassesResponse // the page Workloads (release 0.58)
+	services  *apiv1.ListDeviceServicesResponse  // the page Services (plan 61)
 	settings  *apiv1.ListSettingsResponse
 	nodes     *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
 	device    string                   // the device of the effective settings (the page Client settings)

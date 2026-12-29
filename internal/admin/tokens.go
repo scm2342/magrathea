@@ -44,7 +44,7 @@ type storedToken struct {
 var ErrNoToken = errors.New("admin: the value of this token is not on this device (or it expired)")
 
 func tokenPath(id string) (string, error) {
-	if !ids.Valid(ids.Token, id) {
+	if !ids.Valid(ids.Token, id) && !ids.Valid(ids.WorkloadToken, id) { // release 0.58: a token of a workload class
 		return "", fmt.Errorf("admin: token ID %q", id)
 	}
 	d, err := TokenDir()
@@ -161,9 +161,13 @@ func (c *Client) JoinTextFor(ctx context.Context, tokenID string) (string, error
 func (c *Client) JoinTexts(ctx context.Context, d *Decoded) map[string]string {
 	out := map[string]string{}
 	for _, op := range d.CS.GetOperations() {
-		if t := op.GetCreateToken(); t != nil {
-			if text, err := c.JoinTextFor(ctx, t.GetId()); err == nil {
-				out[t.GetId()] = text
+		id := op.GetCreateToken().GetId()
+		if id == "" { // release 0.58 (plan 73 §12): a token of a workload class
+			id = op.GetCreateWorkloadToken().GetId()
+		}
+		if id != "" {
+			if text, err := c.JoinTextFor(ctx, id); err == nil {
+				out[id] = text
 			}
 		}
 	}

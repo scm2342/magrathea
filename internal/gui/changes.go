@@ -264,6 +264,12 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 						break
 					}
 				}
+				if t := op.GetCreateWorkloadToken(); t != nil { // release 0.58 (plan 73 §12)
+					if text, ok := b.JoinTexts(ctx, d)[t.GetId()]; ok {
+						res.joinText = text
+						break
+					}
+				}
 			}
 			return res, nil
 		case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED:

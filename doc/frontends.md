@@ -303,7 +303,7 @@ The navigation on the left has these groups:
 
 - "My device": This device, Desktop (only in the GUI of the tray), Account, Documents, WireGuard and Reports (the
   last four after a login).
-- "Network": Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes, Kubernetes and Services.
+- "Network": Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes, Kubernetes, Services and Workloads.
 - "People": Users, Groups, Profiles and tokens, and Invitations.
 - "Security": Changes, Certificates and Audit.
 - "Advanced": Client settings, Configuration, Advanced, Debug and Monitor.
@@ -481,6 +481,9 @@ command in brackets; the linked page explains the function.
   requests that wait. "Add a cluster" adds one. Under "Actions": for a cluster, the values of the Helm chart, the form
   to change it, and "Remove the cluster"; for a Service, "Unpublish"; for a request, "Approve"
   (`magrathea admin k8s`).
+- **Workloads** ([Workload classes](admin/workloads.md)): the workload classes and their open tokens. "Add a workload
+  class" adds one. Under "Actions": for a class, "Make a token" (the join text after the apply), the form to change
+  it, "Suspend" or "Resume", and "Remove the class"; for a token, "Revoke the token" (`magrathea admin workload`).
 - **Services** ([Services of a device](admin/services.md)): the gate, the offers, the services and their identities
   on the hosts. "Add or change a service" (a service of an admin) and "Set an offer" add one. Under "Actions": for the
   gate, "Set the gate"; for an offer, "Change" and "Remove the offer"; for a service, "Change" (a service of an

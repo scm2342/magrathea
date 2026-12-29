@@ -55,6 +55,7 @@ Refer to [the admin guide](admin/README.md).
 | [The identity of the caller](admin/service-identity.md) | The format of the identity that a backend on a unix socket gets from the proxy of a service; the Go package `pkg/serviceid`. |
 | [The C library libmagrathea-serviceid](admin/service-identity-library.md) | Read and verify the identity of the caller in C, Python or another language: the installation, the rules of the process, the API, examples. |
 | [Kubernetes Services](admin/kubernetes.md) | The Services of a Kubernetes cluster in the overlay: the cluster object, the operator, names, groups. |
+| [Workload classes](admin/workloads.md) | Applications with Nebula inside, without root: the class, its profile and its tokens. |
 | [HTTPS for the web sites](admin/https.md) | Certificates of a private CA for the web sites of the overlay: the offline root, an intermediate for each cluster, cert-manager and a Gateway. |
 
 ## Guide for users

@@ -255,11 +255,20 @@ func Verify(sd *signv1.SignedDescriptor, chain *manifest.Chain, now time.Time) (
 // TokenPrefix is the prefix of token values (plans/03).
 const TokenPrefix = "mgj_"
 
+// WorkloadTokenPrefix is the prefix of the token values of a workload class (plan 73 §12): the library
+// libmagrathea-embed enrolls with it, not the agent.
+const WorkloadTokenPrefix = "mgw_"
+
 // NewToken returns a new token value: 256 random bits (plans/03: at least 128).
-func NewToken(r io.Reader) (string, error) {
+func NewToken(r io.Reader) (string, error) { return newToken(r, TokenPrefix) }
+
+// NewWorkloadToken returns a new token value of a workload class.
+func NewWorkloadToken(r io.Reader) (string, error) { return newToken(r, WorkloadTokenPrefix) }
+
+func newToken(r io.Reader, prefix string) (string, error) {
 	b := make([]byte, 32)
 	if _, err := io.ReadFull(r, b); err != nil {
 		return "", err
 	}
-	return TokenPrefix + base64.RawURLEncoding.EncodeToString(b), nil
+	return prefix + base64.RawURLEncoding.EncodeToString(b), nil
 }

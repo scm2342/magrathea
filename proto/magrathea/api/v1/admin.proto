@@ -62,6 +62,8 @@ service AdminService {
   rpc ListEdges(ListEdgesRequest) returns (ListEdgesResponse);
   // The Kubernetes clusters, their publications and the values of the Helm chart (release 0.47, plan 56 §4).
   rpc ListK8sClusters(ListK8sClustersRequest) returns (ListK8sClustersResponse);
+  // Release 0.58 (plan 73 §12): the workload classes of dark services and their open tokens.
+  rpc ListWorkloadClasses(ListWorkloadClassesRequest) returns (ListWorkloadClassesResponse);
   // The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
   rpc ListAccessRequests(ListAccessRequestsRequest) returns (ListAccessRequestsResponse);
   // The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
@@ -535,6 +537,33 @@ message ListIdpGroupsResponse {
 }
 
 message ListEdgesRequest {}
+
+message ListWorkloadClassesRequest {}
+
+message ListWorkloadClassesResponse {
+  repeated WorkloadClassInfo classes = 1; // sorted by name
+}
+
+// WorkloadClassInfo is a workload class for the frontends of an admin (plan 73 §12).
+message WorkloadClassInfo {
+  magrathea.raft.v1.PutWorkloadClass class = 1;
+  string profile = 2; // the name of the profile
+  string state = 3; // active or suspended
+  string k8s_cluster = 4; // the name of the bound cluster (empty: none)
+  uint32 instances = 5; // the instances that are not revoked
+  repeated WorkloadTokenInfo tokens = 6; // the tokens that are not revoked, expired or used up; sorted by ID
+}
+
+// WorkloadTokenInfo is an open token of a class. The value is never in the state.
+message WorkloadTokenInfo {
+  string id = 1;
+  string instance = 2; // the fixed name of the instance (empty: none)
+  uint32 max_uses = 3;
+  uint32 uses = 4;
+  int64 expires_ms = 5;
+  string created_by = 6; // the user ID
+  int64 created_ms = 7;
+}
 
 message ListK8sClustersRequest {}
 
