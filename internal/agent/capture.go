@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -21,6 +22,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/capture"
+	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/nebulalog"
 	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -148,6 +150,22 @@ type captureTicker struct {
 	snapshotAt  time.Time
 	metricsAt   time.Time
 	ifaces      map[string]ifaceInfo // the interfaces of the last tick (step d); nil on Android
+	saved       captureCursor        // the cursor in the file (a restart of the agent goes on from it)
+}
+
+// captureCursor is the place of the periodic records of a capture: the stream file of Nebula and the last connect.
+// The agent writes it into the capture folder, so that after a restart it does not write the same lines again.
+type captureCursor struct {
+	Start       int64 `json:"start_ms"`
+	StreamOff   int64 `json:"stream_off"`
+	StreamSize  int64 `json:"stream_size"`
+	LastConnect int64 `json:"last_connect_ms"`
+}
+
+const captureCursorFile = "cursor.json"
+
+func (a *Agent) captureCursorPath() string {
+	return filepath.Join(a.opt.Dir, "capture", captureCursorFile)
 }
 
 // captureLoop writes the periodic records each second, and writes a new generation when a capture ends (the log
@@ -173,6 +191,23 @@ func (a *Agent) captureLoop(ctx context.Context) {
 	}
 }
 
+// saveCaptureCursor writes the cursor when it changed.
+func (a *Agent) saveCaptureCursor(st *captureTicker) {
+	cur := captureCursor{Start: st.start, LastConnect: st.lastConnect}
+	if st.stream != nil {
+		cur.StreamOff, cur.StreamSize = st.stream.Position()
+	}
+	if cur == st.saved {
+		return
+	}
+	b, _ := json.Marshal(cur)
+	if err := generation.WriteFileAtomic(a.captureCursorPath(), b, 0o600); err != nil {
+		a.log.Warn("capture: the cursor", "error", err)
+		return
+	}
+	st.saved = cur
+}
+
 // captureTick writes the records of one second: the new lines of Nebula, the new tunnels, a snapshot each minute and
 // the metrics each 10 minutes (both also at the start). Then it writes the buffer into the file.
 func (a *Agent) captureTick(st *captureTicker) {
@@ -191,7 +226,7 @@ func (a *Agent) captureTick(st *captureTicker) {
 		return
 	}
 	now := a.opt.Now()
-	if s := c.Status(); s.StartMs != st.start { // a new capture
+	if s := c.Status(); s.StartMs != st.start { // a new capture, or the first tick after a restart of the agent
 		*st = captureTicker{running: true, start: s.StartMs, lastConnect: s.StartMs}
 		if runtime.GOOS != "android" { // the app gives the events of Android (plan 75 step f)
 			st.ifaces = interfaces()
@@ -199,7 +234,17 @@ func (a *Agent) captureTick(st *captureTicker) {
 		if a.opt.NebulaRunDir != "" {
 			st.stream = &nebulalog.StreamReader{Path: filepath.Join(a.opt.NebulaRunDir, nebulalog.StreamName)}
 		}
+		var cur captureCursor
+		if b, err := os.ReadFile(a.captureCursorPath()); err == nil && json.Unmarshal(b, &cur) == nil &&
+			cur.Start == s.StartMs {
+			st.lastConnect = max(st.lastConnect, cur.LastConnect)
+			if st.stream != nil {
+				st.stream.SetPosition(cur.StreamOff, cur.StreamSize)
+			}
+			st.saved = cur
+		}
 	}
+	defer a.saveCaptureCursor(st)
 	if st.stream != nil {
 		lines, cut, err := st.stream.Next(captureStreamMax)
 		if cut {

@@ -263,6 +263,12 @@ type StreamReader struct {
 	size int64
 }
 
+// Position returns the place of the reader (to go on after a restart of the agent).
+func (r *StreamReader) Position() (off, size int64) { return r.off, r.size }
+
+// SetPosition sets the place of the reader (from Position).
+func (r *StreamReader) SetPosition(off, size int64) { r.off, r.size = off, size }
+
 // Next returns the complete lines since the last call, at most about max bytes. cut is true when the file became
 // shorter since the last call (it started again: lines can be missing).
 func (r *StreamReader) Next(max int) (lines []string, cut bool, err error) {

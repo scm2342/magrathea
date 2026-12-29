@@ -4,6 +4,9 @@
 # Release 0.40 (plan 47 §6.1, ADR-0077): the debug grant. The owner publishes it; the box accepts it; then the owner
 # starts a session on the box without its user, in the limits; the user ends it, and the pause refuses a new one; the
 # withdrawal.
+# Plan 75 (ADR-0103): the local diagnostic capture on the box across an outage of the network and a restart of the
+# agent: the events, the log at the level debug of the agent and of Nebula, a DNS query with its name, the restart
+# record, the export and the files only for the agent.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -28,10 +31,13 @@ in
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [ pkgs.oath-toolkit ];
       };
-    box = {
-      imports = [ common ];
-      services.magrathea.agent.enable = true;
-    };
+    box =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.agent.enable = true;
+        environment.systemPackages = [ pkgs.dig ];
+      };
   };
 
   testScript = ''
@@ -163,6 +169,48 @@ in
             box.succeed("magrathea debug off")
             out = alice_fails("admin -yes debug state box")
             assert "no open debug session" in out, out
+
+        with subtest("the local diagnostic capture: an outage of the network and a restart of the agent"):
+            out = box.succeed("magrathea debug capture start -for 10m 2>&1")
+            show("capture start", out)
+            assert "Capture: runs until" in out, out
+            status = box.succeed("magrathea status 2>&1")
+            assert "local diagnostic capture runs on this device" in status, status
+            # A query of a name of the zone to the stub resolver on the overlay address of the box.
+            found = re.search(r"inet (\S+)/", box.succeed("ip -4 -o addr show dev mg0"))
+            assert found is not None
+            show("dig", box.succeed(f"dig +short @{found.group(1)} n1.home.internal A"))
+            # The outage: the underlay interface goes down for a few seconds.
+            box.succeed("ip link set eth1 down && sleep 4 && ip link set eth1 up")
+            box.sleep(3)
+            box.succeed("systemctl restart magrathea-agent")
+            box.wait_for_file("/run/magrathea-agent/agent.sock")
+            box.wait_until_succeeds("magrathea debug capture status | grep 'Capture: runs until'", timeout=60)
+            box.sleep(3)
+            out = box.succeed("magrathea debug capture stop 2>&1")
+            show("capture stop", out)
+            assert "Export it with" in out, out
+            assert box.succeed("stat -c %a /var/lib/magrathea/capture").strip() == "700"
+            box.succeed("magrathea debug capture export /tmp/capture.gz 2>&1")
+            assert box.succeed("stat -c %a /tmp/capture.gz").strip() == "600"
+            text = box.succeed("magrathea debug capture show /tmp/capture.gz")
+            show("capture show (the first and last lines)", "\n".join(text.splitlines()[:40] + ["…"] + text.splitlines()[-40:]))
+            events = box.succeed("magrathea debug capture show -kind event /tmp/capture.gz")
+            show("capture events", events)
+            assert "eth1" in events, events
+            assert re.search(r" restart ", text), "no restart record"
+            assert re.search(r" log nebula DEBUG ", text), "no line of Nebula at the level debug"
+            # After the restart, the agent goes on after the lines of Nebula that the capture has (a line has its time).
+            nebula = [l.split(" ", 1)[1] for l in text.splitlines() if " log nebula " in l]
+            assert len(nebula) == len(set(nebula)), "a line of Nebula is in the capture twice"
+            dns = box.succeed("magrathea debug capture show -kind dns /tmp/capture.gz")
+            show("capture dns", dns)
+            assert "n1.home.internal A zone" in dns, dns
+            assert re.search(r" end ", text.splitlines()[-1]), text.splitlines()[-1]
+            box.succeed("magrathea debug capture delete")
+            assert "Capture: none" in box.succeed("magrathea debug capture status")
+            # After the capture, the level of the client setting comes back.
+            box.wait_until_succeeds("! grep -q 'level: debug' /var/lib/magrathea/current/nebula.yml", timeout=60)
 
         with subtest("the debug grant: an admin starts a session in its limits"):
             login(step_up=True)

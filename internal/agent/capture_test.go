@@ -221,6 +221,24 @@ func TestCaptureTick(t *testing.T) {
 	st := &captureTicker{}
 	a.captureTick(st)
 	a.captureTick(st) // nothing new: no second connect, no second line
+	// A restart of the agent (the VM test debug-mode): the new agent goes on after the lines of Nebula and the connects
+	// that the capture has, and reads the lines that Nebula wrote meanwhile.
+	a.capture.Load().Close()
+	f, err := os.OpenFile(stream, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString("level=debug msg=\"after the restart\"\n")
+	_ = f.Close()
+	opt := a.opt
+	opt.Registry = prometheus.NewRegistry()
+	a = New(opt)
+	a.state = &State{DeviceID: "dev_1"}
+	if err := a.openCapture(); err != nil {
+		t.Fatal(err)
+	}
+	l = &localService{a}
+	a.captureTick(&captureTicker{running: true})
 	if _, err := l.StopCapture(root, connect.NewRequest(&localv1.StopCaptureRequest{})); err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +259,7 @@ func TestCaptureTick(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(nebula, "handshake") || strings.Count(nebula, "handshake") != 1 {
+	if strings.Count(nebula, "handshake") != 1 || strings.Count(nebula, "after the restart") != 1 {
 		t.Errorf("the lines of Nebula: %s", nebula)
 	}
 	if count[capture.KindConnect] != 1 || !strings.Contains(peers, "10.87.0.7") {
@@ -250,8 +268,8 @@ func TestCaptureTick(t *testing.T) {
 	if count[capture.KindDNS] != 1 || !strings.Contains(dnsNames, "nas.home.internal") {
 		t.Errorf("the DNS queries: %d %s", count[capture.KindDNS], dnsNames)
 	}
-	if count[capture.KindSnapshot] != 2 || count[capture.KindMetrics] != 2 {
-		t.Errorf("snapshots %d, metrics %d (the tick and the stop)", count[capture.KindSnapshot], count[capture.KindMetrics])
+	if count[capture.KindSnapshot] != 3 || count[capture.KindMetrics] != 3 {
+		t.Errorf("snapshots %d, metrics %d (the tick, the tick after the restart, and the stop)", count[capture.KindSnapshot], count[capture.KindMetrics])
 	}
 }
 
