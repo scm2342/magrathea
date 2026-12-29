@@ -525,6 +525,9 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	call := func(ctx context.Context, req *apiv1.RenewRequest) (*connect.Response[apiv1.RenewResponse], error) {
 		if a.renewRPC != nil {
 			r, err := a.renewRPC(ctx, c, req)
+			if err == nil {
+				err = a.checkRenewed(r.GetCerts(), cur, now)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -533,7 +536,9 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 		var r *connect.Response[apiv1.RenewResponse]
 		err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 			var err error
-			r, err = s.Renew(ctx, connect.NewRequest(req))
+			if r, err = s.Renew(ctx, connect.NewRequest(req)); err == nil {
+				err = a.checkRenewed(r.Msg.GetCerts(), cur, now)
+			}
 			return err
 		})
 		return r, err
@@ -597,6 +602,45 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 		}
 	}
 	return nil
+}
+
+// checkRenewed checks the certificates of a renewal answer (S-622): each one is for the Nebula key of the device (the
+// key of the current certificates; a renewal does not change it), a CA of the manifest chain signed it, and it is
+// valid at now. A false answer is an error of that node (Unavailable): the agent asks the next node and keeps its
+// certificates.
+func (a *Agent) checkRenewed(b *apiv1.CertBundle, cur certs, now time.Time) error {
+	a.mu.Lock()
+	chain := a.chain
+	a.mu.Unlock()
+	if chain == nil {
+		return connect.NewError(connect.CodeUnavailable, errors.New("the renewal: no manifest chain"))
+	}
+	pub := certKey(cur.operational)
+	if pub == nil {
+		pub = certKey(cur.bootstrap)
+	}
+	if pub == nil {
+		return connect.NewError(connect.CodeUnavailable, errors.New("the renewal: no current certificate"))
+	}
+	bundle := chain.CABundlePEM()
+	for kind, crt := range map[string][]byte{"bootstrap": b.GetBootstrapCert(), "operational": b.GetOperationalCert()} {
+		if len(crt) == 0 {
+			continue
+		}
+		if err := pki.CheckIssued(crt, pub, bundle, now); err != nil {
+			return connect.NewError(connect.CodeUnavailable, fmt.Errorf("the renewal: the %s certificate: %w", kind, err))
+		}
+	}
+	return nil
+}
+
+// certKey returns the public key of a certificate (nil: none).
+func certKey(pemBytes []byte) []byte {
+	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+	if err != nil {
+		return nil
+	}
+	return c.PublicKey()
 }
 
 // fallbackToBootstrap installs the bootstrap certificate when the renewal failed (err) and the operational certificate

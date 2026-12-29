@@ -284,11 +284,31 @@ func (p *Proxy) renew(ctx context.Context) error {
 			continue
 		}
 		if crt := res.Msg.GetCerts().GetOperationalCert(); len(crt) > 0 {
+			if err := p.checkRenewed(crt); err != nil {
+				p.log.Warn("renewal: a false certificate", "endpoint", t.url, "error", err)
+				continue
+			}
 			p.renewed(crt, res.Msg.GetServiceidKey())
 			return nil
 		}
 	}
 	return p.enroll(ctx)
+}
+
+// checkRenewed checks a renewed certificate (S-622): it is for the key of the proxy, a CA of the manifest chain signed
+// it, and it is valid now. A false answer is an error of that node: the proxy asks the next node.
+func (p *Proxy) checkRenewed(crt []byte) error {
+	p.mu.Lock()
+	keys, chain := p.keys, p.chain
+	p.mu.Unlock()
+	if keys == nil || chain == nil {
+		return errors.New("no keys or no manifest chain")
+	}
+	pub, err := keys.NebulaPublic()
+	if err != nil {
+		return err
+	}
+	return pki.CheckIssued(crt, pub, chain.CABundlePEM(), p.now())
 }
 
 // renewed takes the certificate and the statement (nil: none) of a renewal. A renewal without a statement keeps the

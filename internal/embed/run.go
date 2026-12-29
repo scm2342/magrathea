@@ -2,6 +2,7 @@ package embed
 
 import (
 	"context"
+	"crypto/ecdh"
 	"errors"
 	"fmt"
 	"runtime"
@@ -104,6 +105,10 @@ func (in *Instance) renew(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("%s: no operational certificate", t.url))
 			continue
 		}
+		if err := in.checkRenewed(crt); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", t.url, err))
+			continue
+		}
 		in.mu.Lock()
 		in.cert = crt
 		in.mu.Unlock()
@@ -121,6 +126,22 @@ func (in *Instance) renew(ctx context.Context) error {
 	}
 	in.setError(err)
 	return err
+}
+
+// checkRenewed checks a renewed certificate (S-622): it is for the key of the instance, a CA of the manifest chain
+// signed it, and it is valid now. A false answer is an error of that node: the instance asks the next node.
+func (in *Instance) checkRenewed(crt []byte) error {
+	in.mu.Lock()
+	key, chain := in.nebulaKey, in.chain
+	in.mu.Unlock()
+	if chain == nil {
+		return errors.New("no manifest chain")
+	}
+	priv, err := ecdh.X25519().NewPrivateKey(key)
+	if err != nil {
+		return err
+	}
+	return pki.CheckIssued(crt, priv.PublicKey().Bytes(), chain.CABundlePEM(), in.now())
 }
 
 // watch long-polls the configuration of the instance and reloads Nebula at a change (with the agreement of a second

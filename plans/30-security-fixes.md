@@ -4301,7 +4301,7 @@ enroll instances of a ServiceAccount class, plan 73 DR-2: a sentence in plan 39 
 join text after the approval of a class token), D-09 (the status commit), E-05 (A12 is not in the list of the
 standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compromised application).
 
-- [ ] S-622 (high, P-RES, A6; B-01): a renewal answer is taken without a check (`internal/embed/run.go`, and the same
+- [x] S-622 (high, P-RES, A6; B-01): a renewal answer is taken without a check (`internal/embed/run.go`, and the same
   pattern in `internal/agent/loop.go` and `internal/k8sproxy/proxy.go`): one node answers with a certificate for
   another key and a long lifetime, the renewal is never due again, and the instance (the device, the proxy) stops
   when its real certificate ends; a restart does not repair it. Fix: one check for each new certificate (it parses,
@@ -4309,6 +4309,12 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   near the clock and inside the longest lifetime); a false answer is an error of that node, and the next node is asked.
   Tests: a fake node that answers with a false certificate, in `internal/embed`, `internal/agent` and
   `internal/k8sproxy`.
+  Done: `pki.CheckIssued` (it parses, the key, a CA of the chain, valid now) in the renewal of the agent (bootstrap and
+  operational; the error is Unavailable, so the agent asks the next node), of the Kubernetes proxy and of
+  `internal/embed`. No check of the name (a rename changes the name at the renewal) and no fixed upper limit of the
+  lifetime (the outage budget of a profile has none; a node with a CA of the chain can sign each lifetime up to the
+  end of its CA). The enrollment answers were already checked for the key; they stay as they are. Tests:
+  `TestCheckIssued`, `TestRenewalChecked` (agent, k8sproxy, embed).
 - [ ] S-623 (medium, P-AUTHZ, A3 after A5; A-01): `SetDeviceGroups`, `SetGroupMembers` and `RenameDevice` refuse a
   Kubernetes proxy (S-335) but not an instance: an instance gets a source group or a name of one label. Fix: the guard
   refuses each device of a service (also an instance); `checkWorkload` refuses a device group of an instance; the host

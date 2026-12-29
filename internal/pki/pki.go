@@ -3,6 +3,7 @@
 package pki
 
 import (
+	"bytes"
 	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -269,4 +270,28 @@ const (
 // M the fallback margin.
 func OperationalLifetime(budget time.Duration) time.Duration {
 	return (budget + FallbackMargin) * 4 / 3
+}
+
+// CheckIssued checks a certificate that a server node gave at a renewal (S-622): it parses, it is for the public key
+// pub, a CA of caBundle (PEM) signed it, and it is valid at now. A device does not take a certificate from one node
+// without this check: a wrong or a compromised node can otherwise install a certificate for another key or of
+// another CA, and the device loses its connection to the overlay.
+func CheckIssued(certPEM, pub, caBundle []byte, now time.Time) error {
+	c, _, err := cert.UnmarshalCertificateFromPEM(certPEM)
+	if err != nil {
+		return fmt.Errorf("the certificate: %w", err)
+	}
+	if !bytes.Equal(c.PublicKey(), pub) {
+		return errors.New("the certificate is not for the key of this host")
+	}
+	// The errors with a pool are only notes (a CA that is not valid at the real clock): VerifyCertificate checks the
+	// times of the CA at now.
+	pool, err := cert.NewCAPoolFromPEM(caBundle)
+	if pool == nil {
+		return fmt.Errorf("the CA bundle: %w", err)
+	}
+	if _, err := pool.VerifyCertificate(now, c); err != nil {
+		return fmt.Errorf("the certificate: %w", err)
+	}
+	return nil
 }

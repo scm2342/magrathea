@@ -26,6 +26,7 @@ type accessAgent struct {
 	calls []*apiv1.RenewRequest
 	reply func(req *apiv1.RenewRequest) (*apiv1.RenewResponse, error)
 	ca    *pki.CA
+	pub   []byte // the Nebula key of the device: each certificate of issue is for it
 }
 
 func newAccessAgent(t *testing.T, settings ...*apiv1.Setting) *accessAgent {
@@ -43,6 +44,8 @@ func newAccessAgent(t *testing.T, settings ...*apiv1.Setting) *accessAgent {
 		t.Fatal(err)
 	}
 	x.ca = ca
+	x.pub, _, _ = pki.NewNebulaKey()
+	x.a.chain = chainOf(t, ca)
 	raw, _ := proto.Marshal(&apiv1.ConfigBundle{NebulaConfig: []byte("lighthouse:\n  interval: 60\n"), Settings: settings})
 	if _, err := x.a.gens.Write(map[string][]byte{"bundle.pb": raw,
 		"bootstrap.crt":   x.issue(t, x.now.Add(-time.Hour), 90*24*time.Hour),
@@ -61,9 +64,8 @@ func newAccessAgent(t *testing.T, settings ...*apiv1.Setting) *accessAgent {
 
 func (x *accessAgent) issue(t *testing.T, from time.Time, life time.Duration) []byte {
 	t.Helper()
-	pub, _, _ := pki.NewNebulaKey()
 	c, err := x.ca.Issue(pki.HostCertRequest{Name: "laptop", Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.5/16")},
-		PublicKey: pub, Lifetime: life}, from)
+		PublicKey: x.pub, Lifetime: life}, from)
 	if err != nil {
 		t.Fatal(err)
 	}
