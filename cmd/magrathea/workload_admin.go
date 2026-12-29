@@ -170,8 +170,9 @@ func workloadTokenAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 			valid    *time.Duration
 		)
 		if verb == "create" {
-			uses = fs.Uint("uses", 1, "the number of enrollments of new instances (1 to 1000); more uses make a long-lived secret")
-			instance = fs.String("instance", "", "a fixed `name` of the instance (a slot: the instance enrolls again into the same device)")
+			uses = fs.Uint("uses", 1, "the number of enrollments (1 to 1000); more uses make a long-lived secret")
+			instance = fs.String("instance", "", "a fixed `name` of the instance (a slot: each enrollment with the "+
+				"token gives this device new keys; the name of an instance that exists: review high)")
 			valid = durationFlag(fs, "valid", 0, "the validity of the token (default: the token lifetime of the class)")
 		}
 		return func() error {

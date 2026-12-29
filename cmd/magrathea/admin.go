@@ -203,7 +203,8 @@ applies at once or waits for approvals: magrathea admin approval show):
   workload class join [-valid 365d] [-out <file>] <name>
                                       the join text of a class with a Kubernetes ServiceAccount (no token)
   workload token create [-uses N] [-instance <name>] [-valid 24h] <class>
-                                      a token of the class (one use: medium, more: high); the join text
+                                      a token of the class (one use: medium, more or the name of an instance
+                                      that exists: high); the join text
   workload token revoke <class> <token ID>
   edge list                           the edges of the network
   edge attach [-relay <URL>] [-spki <hex>] https://<host>/n/<network>

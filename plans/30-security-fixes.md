@@ -4386,10 +4386,12 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   `Client.Names` (the CLI, MCP) and in the names of the review of the web GUI. The TUI names only the IDs of its data
   (users, groups, devices): it has no list of the classes, as before for the profiles and the routes. Tests:
   `TestOpTextWorkload`, `TestWorkloadReviewNames`.
-- [ ] S-633 (medium, P-AUTHZ, A5; C-03, A-07, C-06): a token with the name of an instance that exists replaces the keys
+- [x] S-633 (medium, P-AUTHZ, A5; C-03, A-07, C-06): a token with the name of an instance that exists replaces the keys
   of that instance, at the risk medium and without a warning; the docs say "new instances". Fix: such a token is high
   with a warning (as `replaces_device_id`); the docs and the usage texts say what the name and the uses do. Tests: an
   FSM test of the review.
+  Done: `createWorkloadToken` sets the risk high with a warning when the instance exists; the usage texts of the CLI
+  and MCP and `doc/admin/workloads.md`. No gate: a class exists only in 0.58. Test: `TestWorkloadTokenExistingInstance`.
 - [ ] S-634 (medium, P-DOC; E-01): the docs do not say that each instance gets the certificate (login, device name,
   all groups) and the underlay address of each caller, also without the option `identity`. Fix: the privacy page, the
   admin page and the library page. Tests: a `userdocs` test of the sentence.

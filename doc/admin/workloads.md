@@ -104,10 +104,13 @@ magrathea admin workload token create app
 The command prints the join text with the token (with the API endpoints of all server nodes). Give it to the
 application, and keep it secret. The defaults: one use, and the token lifetime of the class.
 
-- `-uses N`: the number of enrollments of new instances (1 to 1000). A token with more uses is a long-lived secret:
-  each person who has it can enroll an instance until the end of the token or the maximum of the class. The review of
-  such a token is high; with one use it is medium.
-- `-instance <name>`: a fixed name of the instance.
+- `-uses N`: the number of enrollments (1 to 1000). A token with more uses is a long-lived secret: each person who
+  has it can enroll an instance until the end of the token or the maximum of the class. The review of such a token is
+  high; with one use it is medium.
+- `-instance <name>`: a fixed name of the instance (a slot). Each enrollment with the token enrolls into the same
+  device with new keys, and the old keys of the device end: the application can enroll again after the loss of its
+  key directory. When an instance with this name exists, the holder of the token takes its name, its address and its
+  groups: the review is high and says it.
 - `-valid <duration>`: a shorter validity than the token lifetime of the class.
 
 When the token waits for an approval, the value stays on the device that made it. After the approval, `magrathea

@@ -285,6 +285,18 @@ func (c *changeSet) createWorkloadToken(ctx context.Context, o *raftv1.CreateWor
 	} else if used {
 		return reject("CreateWorkloadToken: the hash is the hash of a join token")
 	}
+	// S-633: a token with the name of an instance that exists gives that instance new keys (as replaces_device_id).
+	if o.GetInstance() != "" {
+		if taken, err := c.exists(ctx, `SELECT 1 FROM workload_instances WHERE class_id = ? AND name = ?`,
+			o.GetClassId(), o.GetInstance()); err != nil {
+			return err
+		} else if taken {
+			c.extraRisk = max(c.extraRisk, RiskHigh)
+			c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("The instance %s exists: an enrollment with this "+
+				"token gives it new keys, and its old keys end (each use of the token, again). The holder of the token "+
+				"takes the name, the address and the groups of the instance.", o.GetInstance()))
+		}
+	}
 	return c.exec(ctx, `INSERT INTO workload_tokens (id, class_id, hash, proof_pubkey, instance, max_uses, uses,
 		expires_ms, created_by, created_ms) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`, o.GetId(), o.GetClassId(),
 		o.GetHash(), o.GetProofPubkey(), o.GetInstance(), o.GetMaxUses(), o.GetExpiresMs(), c.author, c.now)

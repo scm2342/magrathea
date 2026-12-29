@@ -178,8 +178,8 @@ func (t *tools) proposeWorkloadClassState(state string) func(context.Context, Wo
 // WorkloadTokenInput is the input of propose_workload_token_create.
 type WorkloadTokenInput struct {
 	Class    string `json:"class" jsonschema:"the name of the class"`
-	Uses     uint32 `json:"uses,omitempty" jsonschema:"the number of enrollments of new instances (1 to 1000; default 1)"`
-	Instance string `json:"instance,omitempty" jsonschema:"a fixed name of the instance (a slot)"`
+	Uses     uint32 `json:"uses,omitempty" jsonschema:"the number of enrollments (1 to 1000; default 1)"`
+	Instance string `json:"instance,omitempty" jsonschema:"a fixed name of the instance (a slot: each enrollment gives this device new keys; the name of an instance that exists makes the review high)"`
 	Valid    string `json:"valid,omitempty" jsonschema:"the validity, for example 24h (default: the token lifetime of the class)"`
 }
 
