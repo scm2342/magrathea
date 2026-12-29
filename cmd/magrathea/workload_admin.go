@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -108,6 +109,33 @@ func workloadClassAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 				return err
 			}
 			fmt.Fprintf(out, "Make a token for the instances: magrathea admin workload token create %s\n", o.GetName())
+			return nil
+		}
+	}
+}
+
+// workloadClassJoin is admin workload class join <name>: the join text of a class with a Kubernetes ServiceAccount
+// (plan 73 §14). It has no token: the instances enroll with their ServiceAccount token.
+func workloadClassJoin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		valid := durationFlag(fs, "valid", 365*24*time.Hour, "the validity of the join text (at most 3 years)")
+		out := fs.String("out", "", "write the join text to this `file`")
+		return func() error {
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			text, err := st.c.WorkloadClassJoin(st.ctx, fs.Arg(0), *valid)
+			if err != nil {
+				return err
+			}
+			if *out != "" {
+				if err := os.WriteFile(*out, []byte(text+"\n"), 0o644); err != nil {
+					return err
+				}
+				fmt.Fprintf(x.stdout, "The join text is %s (not a secret: the instances enroll with their ServiceAccount token).\n", *out)
+				return nil
+			}
+			fmt.Fprintln(x.stdout, text)
 			return nil
 		}
 	}

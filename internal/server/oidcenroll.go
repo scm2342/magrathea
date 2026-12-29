@@ -331,6 +331,62 @@ func (s *Server) idpDescriptor(ctx context.Context, user string, m *apiv1.MakeJo
 	return connect.NewResponse(&apiv1.MakeJoinDescriptorResponse{Text: text}), nil
 }
 
+// workloadDescriptor makes the join text of a workload class with a Kubernetes ServiceAccount (plan 73 §14): a
+// descriptor without a token, with the name of the class; not a secret. A class with tokens gets its join text with
+// each token.
+func (s *Server) workloadDescriptor(ctx context.Context, user string, m *apiv1.MakeJoinDescriptorRequest) (*connect.Response[apiv1.MakeJoinDescriptorResponse], error) {
+	if len(m.GetTokenHash()) != 0 || m.GetToken() != "" || m.GetIdp() != "" {
+		return nil, invalid("a descriptor for a workload class has no token and no IdP")
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var id string
+	var cluster sql.NullString
+	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, k8s_cluster_id FROM workload_classes WHERE network_id = ?
+		AND name = ?`, n.id, m.GetWorkloadClass()).Scan(&id, &cluster)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("the network has no workload class %q",
+			m.GetWorkloadClass()))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !cluster.Valid {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the workload class %s has no "+
+			"Kubernetes ServiceAccount: its instances enroll with a token (the join text of the token)",
+			m.GetWorkloadClass()))
+	}
+	valid := 365 * 24 * time.Hour
+	if m.GetValidMs() != 0 {
+		valid = time.Duration(m.GetValidMs()) * time.Millisecond
+	}
+	if valid <= 0 || valid > MaxIdpDescriptor {
+		return nil, invalid("the validity of the descriptor: at most 3 years")
+	}
+	var fp []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT body_hash FROM manifests WHERE version = 1`).Scan(&fp); err != nil {
+		return nil, err
+	}
+	pin, err := tlspin.Pin(ed25519.PublicKey(s.signer.Public().Key))
+	if err != nil {
+		return nil, err
+	}
+	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: s.apiEndpoints(ctx),
+		Pins: [][]byte{pin}, Expires: s.cfg.Now().Add(valid), IssuerNodeID: s.cfg.NodeID,
+		WorkloadClass: m.GetWorkloadClass()}, s.signer, s.cfg.NodeCert)
+	if err != nil {
+		return nil, err
+	}
+	text, err := joindesc.EncodeText(sd)
+	if err != nil {
+		return nil, err
+	}
+	s.audit(ctx, user, auditJoinDescriptor, id, map[string]any{"workload_class": m.GetWorkloadClass()})
+	return connect.NewResponse(&apiv1.MakeJoinDescriptorResponse{Text: text}), nil
+}
+
 // enrollQueuedOidc queues the enrollment of a known user without quorum (question 210): the user is active, has the
 // account and is not lapsed; the address comes from the IP pool lease of this node.
 func (s *Server) enrollQueuedOidc(ctx context.Context, o *raftv1.EnrollOidcDevice, networkID string) error {

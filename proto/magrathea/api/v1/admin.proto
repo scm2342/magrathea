@@ -638,6 +638,9 @@ message MakeJoinDescriptorRequest {
   // users can share it); valid_ms its validity (default 365 days).
   string idp = 3;
   int64 valid_ms = 4;
+  // Release 0.58 (plan 73 §14): a descriptor without a token for the instances of this workload class (a class with
+  // a Kubernetes ServiceAccount; not a secret); valid_ms its validity (default 365 days). Only owners and admins.
+  string workload_class = 5;
 }
 
 message MakeJoinDescriptorResponse {

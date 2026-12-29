@@ -436,6 +436,12 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 		}
 		return s.idpDescriptor(ctx, user, req.Msg)
 	}
+	if req.Msg.GetWorkloadClass() != "" { // release 0.58 (plan 73 §14): the descriptor of a ServiceAccount class
+		if !isAdmin {
+			return nil, err
+		}
+		return s.workloadDescriptor(ctx, user, req.Msg)
+	}
 	// A client of 0.14 sends only the hash (F21); an older client the value.
 	h := sha256.Sum256([]byte(req.Msg.GetToken()))
 	if th := req.Msg.GetTokenHash(); len(th) > 0 {

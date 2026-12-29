@@ -200,6 +200,8 @@ applies at once or waits for approvals: magrathea admin approval show):
   workload class remove <name>        revoke its instances and its tokens (critical)
   workload class suspend|resume <name>
                                       suspend: no new instance and no renewal (low); resume (high)
+  workload class join [-valid 365d] [-out <file>] <name>
+                                      the join text of a class with a Kubernetes ServiceAccount (no token)
   workload token create [-uses N] [-instance <name>] [-valid 24h] <class>
                                       a token of the class (one use: medium, more: high); the join text
   workload token revoke <class> <token ID>
@@ -559,6 +561,7 @@ func adminLeaves() []adminLeaf {
 		{path: "workload class remove", setup: workloadClassAdmin},
 		{path: "workload class suspend", setup: workloadClassAdmin},
 		{path: "workload class resume", setup: workloadClassAdmin},
+		{path: "workload class join", setup: workloadClassJoin},
 		{path: "workload token create", setup: workloadTokenAdmin},
 		{path: "workload token revoke", setup: workloadTokenAdmin},
 		{path: "edge list", setup: edgeAdmin},

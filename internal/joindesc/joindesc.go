@@ -48,6 +48,8 @@ type Params struct {
 	Expires      time.Time
 	IssuerNodeID string
 	Idp          string // without a token: the enrollment with this IdP (release 0.21; Descriptor.oidc_display)
+	// WorkloadClass: without a token, for the instances of a class with a ServiceAccount (plan 73 §14).
+	WorkloadClass string
 }
 
 // Make signs a descriptor with the node key. nodeCert is the NodeCert of the node (nil without an offline root).
@@ -59,7 +61,7 @@ func Make(p Params, node sign.Signer, nodeCert *signv1.Signed) (*signv1.SignedDe
 	// The node signs only the hash of the token (F21 of the security review): a node never needs the value.
 	d := &signv1.Descriptor{Version: 1, NetworkName: p.NetworkName, NetworkFingerprint: p.Fingerprint,
 		Endpoints: p.Endpoints, Pins: p.Pins, TokenHash: th, ExpiresMs: p.Expires.UnixMilli(), IssuerNodeId: p.IssuerNodeID,
-		OidcDisplay: p.Idp}
+		OidcDisplay: p.Idp, WorkloadClass: p.WorkloadClass}
 	signed, err := sign.SignMessage(sign.PurposeDescriptor, d, node)
 	if err != nil {
 		return nil, err

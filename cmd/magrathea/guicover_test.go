@@ -97,6 +97,7 @@ var (
 		"workload class list": "Workloads", "workload class show": "Workloads: a class, All fields",
 		"workload class put": "Workloads: Add a workload class, Change", "workload class remove": "Workloads: Remove the class",
 		"workload class suspend": "Workloads: Suspend", "workload class resume": "Workloads: Resume",
+		"workload class join":   "Workloads: Download the join text",
 		"workload token create": "Workloads: Make a token", "workload token revoke": "Workloads: Revoke the token",
 		// Release 0.51 (plan 61): the services of devices.
 		"service list": "Services", "service show": "Services: a service, All fields",

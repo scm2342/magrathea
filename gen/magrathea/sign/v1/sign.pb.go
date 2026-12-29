@@ -249,7 +249,10 @@ type Descriptor struct {
 	IssuerNodeId       string                 `protobuf:"bytes,9,opt,name=issuer_node_id,json=issuerNodeId,proto3" json:"issuer_node_id,omitempty"`
 	// SHA-256 of the token (release 0.14, F21 of plan 30): the node signs only the hash; the value is in
 	// SignedDescriptor.token, outside the signature. A node thus never sees the value of a token.
-	TokenHash     []byte `protobuf:"bytes,10,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	TokenHash []byte `protobuf:"bytes,10,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
+	// Release 0.58 (plan 73 §14): a descriptor without a token for the instances of a workload class with a Kubernetes
+	// ServiceAccount: the name of the class. The enrollment of a device refuses it.
+	WorkloadClass string `protobuf:"bytes,11,opt,name=workload_class,json=workloadClass,proto3" json:"workload_class,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -352,6 +355,13 @@ func (x *Descriptor) GetTokenHash() []byte {
 		return x.TokenHash
 	}
 	return nil
+}
+
+func (x *Descriptor) GetWorkloadClass() string {
+	if x != nil {
+		return x.WorkloadClass
+	}
+	return ""
 }
 
 type SignedDescriptor struct {
@@ -3932,7 +3942,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x04body\x18\x01 \x01(\fR\x04body\x12<\n" +
 	"\n" +
 	"signatures\x18\x02 \x03(\v2\x1c.magrathea.sign.v1.SignatureR\n" +
-	"signatures\"\xc9\x02\n" +
+	"signatures\"\xf0\x02\n" +
 	"\n" +
 	"Descriptor\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12!\n" +
@@ -3947,7 +3957,8 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x0eissuer_node_id\x18\t \x01(\tR\fissuerNodeId\x12\x1d\n" +
 	"\n" +
 	"token_hash\x18\n" +
-	" \x01(\fR\ttokenHash\"\x8f\x01\n" +
+	" \x01(\fR\ttokenHash\x12%\n" +
+	"\x0eworkload_class\x18\v \x01(\tR\rworkloadClass\"\x8f\x01\n" +
 	"\x10SignedDescriptor\x12-\n" +
 	"\x04body\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04body\x126\n" +
 	"\tnode_cert\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\bnodeCert\x12\x14\n" +

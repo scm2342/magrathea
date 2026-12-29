@@ -24,6 +24,7 @@ type backendWorkload interface {
 	WorkloadStateOp(ctx context.Context, name, state string) (*raftv1.Operation, error)
 	NewWorkloadToken(ctx context.Context, class, instance string, uses uint32, valid time.Duration) (*raftv1.CreateWorkloadToken, string, error)
 	WorkloadTokenRevokeOp(ctx context.Context, class, token string) (*raftv1.Operation, error)
+	WorkloadClassJoin(ctx context.Context, class string, valid time.Duration) (string, error)
 }
 
 // addWorkload adds the tools of the workload classes.
@@ -32,6 +33,11 @@ func addWorkload(s *mcp.Server, t *tools) {
 		" libmagrathea-embed): the profile of the instances, the maximum and the current number of instances, the"+
 		" token lifetime, the option identity, the state (active or suspended), the binding to a Kubernetes"+
 		" ServiceAccount, and the open tokens (never their values)."+untrusted, t.listWorkloadClasses)
+	addRead(s, "get_workload_class_join_text", "The join text of a workload class with a Kubernetes ServiceAccount (as"+
+		" `magrathea admin workload class join`): no token and no secret; the instances enroll with their"+
+		" ServiceAccount token. A class without a ServiceAccount has no join text: its instances join with a token"+
+		" of the class (propose_workload_token_create). The server records the join text in the audit log.",
+		t.getWorkloadClassJoin)
 	addPropose(s, t, "propose_workload_class_put", "Propose a new workload class, or changes of one (as `magrathea"+
 		" admin workload class put`). A new class needs the profile (strict outbound, no other devices, no join token)."+
 		" An empty value keeps the value of an existing class. The class makes devices without a person: a critical"+
@@ -205,4 +211,29 @@ func (t *tools) proposeWorkloadTokenRevoke(ctx context.Context, in WorkloadToken
 		return nil, err
 	}
 	return []*raftv1.Operation{op}, nil
+}
+
+// WorkloadClassJoinInput is the input of get_workload_class_join_text.
+type WorkloadClassJoinInput struct {
+	Class     string `json:"class" jsonschema:"the name of the workload class"`
+	ValidDays int    `json:"valid_days,omitempty" jsonschema:"the validity in days (default 365, at most 1095)"`
+}
+
+// WorkloadClassJoin is the result of get_workload_class_join_text.
+type WorkloadClassJoin struct {
+	JoinText string `json:"join_text"`
+	Note     string `json:"note"`
+}
+
+func (t *tools) getWorkloadClassJoin(ctx context.Context, in WorkloadClassJoinInput) (WorkloadClassJoin, error) {
+	days := in.ValidDays
+	if days <= 0 {
+		days = 365
+	}
+	text, err := t.b.WorkloadClassJoin(ctx, in.Class, time.Duration(days)*24*time.Hour)
+	if err != nil {
+		return WorkloadClassJoin{}, err
+	}
+	return WorkloadClassJoin{JoinText: text, Note: "Give the join text to the application (the library" +
+		" function magrathea_embed_config_set_join); each pod enrolls with its ServiceAccount token."}, nil
 }

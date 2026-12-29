@@ -224,6 +224,7 @@ admin k8s service approve	Kubernetes: Approve	Commands (:)	no: guard rail of MCP
 admin k8s service list	Kubernetes	Commands (:)	list_k8s_clusters
 admin k8s service remove	Kubernetes: Unpublish	Commands (:)	propose_k8s_service_remove
 admin k8s service show	Kubernetes: a Service, All fields	Commands (:)	list_k8s_clusters
+admin workload class join	Workloads: Download the join text	Commands (:)	get_workload_class_join_text
 admin workload class list	Workloads	Commands (:)	list_workload_classes
 admin workload class put	Workloads: Add a workload class, Change	Commands (:)	propose_workload_class_put
 admin workload class remove	Workloads: Remove the class	Commands (:)	propose_workload_class_remove

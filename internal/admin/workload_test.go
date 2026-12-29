@@ -55,6 +55,11 @@ func TestWorkloadClasses(t *testing.T) {
 		w.GetState() != "active" {
 		t.Fatalf("WorkloadClass: %v %v", w, err)
 	}
+	// A class without a ServiceAccount has no join text: its instances join with a token of the class.
+	if _, err := alice.WorkloadClassJoin(ctx, "app", time.Hour); err == nil ||
+		!strings.Contains(err.Error(), "Kubernetes") {
+		t.Errorf("the join text of a class without a cluster: %v", err)
+	}
 	tok, value, err := alice.NewWorkloadToken(ctx, "app", "web1", 2, time.Hour)
 	if err != nil || !strings.HasPrefix(value, joindesc.WorkloadTokenPrefix) || tok.GetMaxUses() != 2 {
 		t.Fatalf("NewWorkloadToken: %v %q %v", tok, value, err)

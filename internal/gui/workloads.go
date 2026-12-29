@@ -121,7 +121,7 @@ func (s *Server) workloadPut(w http.ResponseWriter, r *http.Request) {
 		" instances of the application (its row on this page).", admin.Op(put))
 }
 
-// workloadAction is remove, suspend, resume, token and revoke of a class.
+// workloadAction is remove, suspend, resume, token, revoke and join of a class.
 func (s *Server) workloadAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/workloads"
 	name, action := r.PathValue("name"), r.PathValue("action")
@@ -175,6 +175,22 @@ func (s *Server) workloadAction(w http.ResponseWriter, r *http.Request) {
 		}
 		title := fmt.Sprintf("A token of the workload class %s, %s", name, plural(int(uses), "use", "uses"))
 		s.changeJoin(w, r, back, title, "workload", value, admin.Op(t))
+	case "join":
+		// The join text of a class with a ServiceAccount (as admin workload class join): not a secret; the instances
+		// enroll with their ServiceAccount token. A download, as the join file of an IdP.
+		var text string
+		if err := s.do(r, func(ctx context.Context) error {
+			valid, err := parseValid(r)
+			if err != nil {
+				return err
+			}
+			text, err = s.b.WorkloadClassJoin(ctx, name, valid)
+			return err
+		}); err != nil {
+			fail(w, r, back, "Join text: "+errText(err))
+			return
+		}
+		s.attachment(w, r, back, "magrathea-"+name+".mgjoin", []byte(text+"\n"))
 	default:
 		http.NotFound(w, r)
 	}

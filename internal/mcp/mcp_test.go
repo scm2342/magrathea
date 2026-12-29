@@ -372,7 +372,8 @@ func TestReadTools(t *testing.T) {
 	want = append(want, "list_k8s_clusters", "propose_k8s_cluster_put", "propose_k8s_cluster_remove", "propose_k8s_service_remove")
 	// Release 0.58 (plan 73 §12): the workload classes; a token never with its value.
 	want = append(want, "list_workload_classes", "propose_workload_class_put", "propose_workload_class_remove",
-		"propose_workload_class_suspend", "propose_workload_class_resume", "propose_workload_token_create", "propose_workload_token_revoke")
+		"propose_workload_class_suspend", "propose_workload_class_resume", "propose_workload_token_create", "propose_workload_token_revoke",
+		"get_workload_class_join_text")
 	// Release 0.50 (plan 58): the WireGuard bridges; a peer only with the public key of the client.
 	want = append(want, "list_wireguard", "get_wireguard_config", "propose_wireguard_range", "propose_wireguard_gate",
 		"propose_wireguard_bridge_put", "propose_wireguard_bridge_remove", "propose_wireguard_bridge_rekey",

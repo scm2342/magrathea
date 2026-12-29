@@ -38,6 +38,9 @@ message Descriptor {
   // SHA-256 of the token (release 0.14, F21 of plan 30): the node signs only the hash; the value is in
   // SignedDescriptor.token, outside the signature. A node thus never sees the value of a token.
   bytes token_hash = 10;
+  // Release 0.58 (plan 73 §14): a descriptor without a token for the instances of a workload class with a Kubernetes
+  // ServiceAccount: the name of the class. The enrollment of a device refuses it.
+  string workload_class = 11;
 }
 
 message SignedDescriptor {

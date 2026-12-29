@@ -235,3 +235,20 @@ func WorkloadClassText(w *apiv1.WorkloadClassInfo) string {
 	}
 	return s
 }
+
+// WorkloadClassJoin makes the join text of a workload class with a Kubernetes ServiceAccount (plan 73 §14): the
+// instances join with their ServiceAccount token, so the text has no token. A class without a cluster has no join
+// text: its instances join with a token of the class (NewWorkloadToken).
+func (c *Client) WorkloadClassJoin(ctx context.Context, class string, valid time.Duration) (string, error) {
+	var resp *connect.Response[apiv1.MakeJoinDescriptorResponse]
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		var err error
+		resp, err = s.MakeJoinDescriptor(ctx, connect.NewRequest(&apiv1.MakeJoinDescriptorRequest{WorkloadClass: class,
+			ValidMs: valid.Milliseconds()}))
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return resp.Msg.GetText(), nil
+}

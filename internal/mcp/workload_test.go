@@ -46,6 +46,29 @@ func (f *fake) WorkloadTokenRevokeOp(_ context.Context, class, token string) (*r
 	return admin.Op(&raftv1.RevokeWorkloadToken{TokenId: token}), f.auth()
 }
 
+func (f *fake) WorkloadClassJoin(_ context.Context, class string, valid time.Duration) (string, error) {
+	if class != "api" {
+		return "", fmt.Errorf("the workload class %s has no Kubernetes ServiceAccount", class)
+	}
+	return fmt.Sprintf("MGJ1:%s:%v", class, valid), f.auth()
+}
+
+// TestWorkloadClassJoinTool (plan 73 §14): the join text of a class with a ServiceAccount is a read (no token).
+func TestWorkloadClassJoinTool(t *testing.T) {
+	cs := session{connect2(t, &fake{}, Options{})}
+	out, isErr := cs.call(t, "get_workload_class_join_text", map[string]any{"class": "api", "valid_days": 30})
+	if isErr || !strings.Contains(out, "MGJ1:api:720h0m0s") {
+		t.Errorf("get_workload_class_join_text: %s", out)
+	}
+	if out, isErr = cs.call(t, "get_workload_class_join_text", map[string]any{"class": "api"}); isErr ||
+		!strings.Contains(out, "MGJ1:api:8760h0m0s") {
+		t.Errorf("the default validity: %s", out)
+	}
+	if out, isErr = cs.call(t, "get_workload_class_join_text", map[string]any{"class": "app"}); !isErr {
+		t.Errorf("a class without a ServiceAccount: %s", out)
+	}
+}
+
 // TestWorkloadTools (plan 73 §12): the read of the classes, and the proposals never carry the value of a token.
 func TestWorkloadTools(t *testing.T) {
 	cs := session{connect2(t, &fake{}, Options{})}

@@ -483,7 +483,8 @@ command in brackets; the linked page explains the function.
   (`magrathea admin k8s`).
 - **Workloads** ([Workload classes](admin/workloads.md)): the workload classes and their open tokens. "Add a workload
   class" adds one. Under "Actions": for a class, "Make a token" (the join text after the apply), the form to change
-  it, "Suspend" or "Resume", and "Remove the class"; for a token, "Revoke the token" (`magrathea admin workload`).
+  it, "Suspend" or "Resume", and "Remove the class"; for a class with a ServiceAccount, "Download the join text";
+  for a token, "Revoke the token" (`magrathea admin workload`).
 - **Services** ([Services of a device](admin/services.md)): the gate, the offers, the services and their identities
   on the hosts. "Add or change a service" (a service of an admin) and "Set an offer" add one. Under "Actions": for the
   gate, "Set the gate"; for an offer, "Change" and "Remove the offer"; for a service, "Change" (a service of an

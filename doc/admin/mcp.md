@@ -29,6 +29,7 @@ An example configuration of an MCP client:
   `list_k8s_clusters` (the Kubernetes clusters, their Services and the values of the Helm chart; each namespace
   entry also as `entry` in the syntax of `propose_k8s_cluster_put`, whose `namespaces` replaces the list),
   `list_workload_classes` (the workload classes of dark services and their open tokens, never a value),
+  `get_workload_class_join_text` (the join text of a class with a Kubernetes ServiceAccount; it has no token),
   `list_wireguard` (the WireGuard ranges, the gate, the bridges, the offers and the peers; a user without a read role
   sees only the own peers), `get_wireguard_config` (the WireGuard file of a peer, without the private key),
   `list_services` (the gate of the services of devices, the offers, and the services with their identities),

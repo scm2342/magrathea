@@ -4892,8 +4892,11 @@ type MakeJoinDescriptorRequest struct {
 	TokenHash []byte `protobuf:"bytes,2,opt,name=token_hash,json=tokenHash,proto3" json:"token_hash,omitempty"`
 	// Release 0.21 (plan 32 §3): a descriptor without a token for the enrollment with this IdP (not a secret; all
 	// users can share it); valid_ms its validity (default 365 days).
-	Idp           string `protobuf:"bytes,3,opt,name=idp,proto3" json:"idp,omitempty"`
-	ValidMs       int64  `protobuf:"varint,4,opt,name=valid_ms,json=validMs,proto3" json:"valid_ms,omitempty"`
+	Idp     string `protobuf:"bytes,3,opt,name=idp,proto3" json:"idp,omitempty"`
+	ValidMs int64  `protobuf:"varint,4,opt,name=valid_ms,json=validMs,proto3" json:"valid_ms,omitempty"`
+	// Release 0.58 (plan 73 §14): a descriptor without a token for the instances of this workload class (a class with
+	// a Kubernetes ServiceAccount; not a secret); valid_ms its validity (default 365 days). Only owners and admins.
+	WorkloadClass string `protobuf:"bytes,5,opt,name=workload_class,json=workloadClass,proto3" json:"workload_class,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4954,6 +4957,13 @@ func (x *MakeJoinDescriptorRequest) GetValidMs() int64 {
 		return x.ValidMs
 	}
 	return 0
+}
+
+func (x *MakeJoinDescriptorRequest) GetWorkloadClass() string {
+	if x != nil {
+		return x.WorkloadClass
+	}
+	return ""
 }
 
 type MakeJoinDescriptorResponse struct {
@@ -10804,13 +10814,14 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"confirm_ms\x18\v \x01(\x03R\tconfirmMs\"\x15\n" +
 	"\x13ListProfilesRequest\"M\n" +
 	"\x14ListProfilesResponse\x125\n" +
-	"\bprofiles\x18\x01 \x03(\v2\x19.magrathea.api.v1.ProfileR\bprofiles\"}\n" +
+	"\bprofiles\x18\x01 \x03(\v2\x19.magrathea.api.v1.ProfileR\bprofiles\"\xa4\x01\n" +
 	"\x19MakeJoinDescriptorRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1d\n" +
 	"\n" +
 	"token_hash\x18\x02 \x01(\fR\ttokenHash\x12\x10\n" +
 	"\x03idp\x18\x03 \x01(\tR\x03idp\x12\x19\n" +
-	"\bvalid_ms\x18\x04 \x01(\x03R\avalidMs\"j\n" +
+	"\bvalid_ms\x18\x04 \x01(\x03R\avalidMs\x12%\n" +
+	"\x0eworkload_class\x18\x05 \x01(\tR\rworkloadClass\"j\n" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +

@@ -402,6 +402,10 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
       <label>Validity (empty: the token lifetime of the class) <input name="valid"></label>
       <button type="submit">Make a token …</button>
     </form>
+    {{if index .Fields "cluster"}}<form method="post" action="{{base}}/workloads/{{.ID}}/join" class="panel">
+      <label>Validity of the join text (default 365d) <input name="valid" value="365d"></label>
+      <button type="submit">Download the join text (for the instances with the ServiceAccount)</button>
+    </form>{{end}}
     <form method="post" action="{{base}}/workloads" class="panel">
       <input type="hidden" name="name" value="{{index .Fields "name"}}">
       {{template "workload-fields" .}}

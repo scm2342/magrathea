@@ -155,6 +155,7 @@ type Backend interface {
 	WorkloadStateOp(ctx context.Context, name, state string) (*raftv1.Operation, error)
 	NewWorkloadToken(ctx context.Context, class, instance string, uses uint32, valid time.Duration) (*raftv1.CreateWorkloadToken, string, error)
 	WorkloadTokenRevokeOp(ctx context.Context, class, token string) (*raftv1.Operation, error)
+	WorkloadClassJoin(ctx context.Context, class string, valid time.Duration) (string, error)
 	// DeviceServices is the gate, the services of devices and the offers (plan 61); removed: also the removed services.
 	DeviceServices(ctx context.Context, removed bool) (*apiv1.ListDeviceServicesResponse, error)
 	// The WireGuard bridges (release 0.50, plan 58): the view of the user, the file of a peer, a new peer.

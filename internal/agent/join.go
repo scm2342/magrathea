@@ -88,6 +88,14 @@ func (a *Agent) JoinWith(ctx context.Context, text, name, platform string, confi
 	if err != nil {
 		return nil, err
 	}
+	// Plan 73 §14: the join text of a workload class is for the library libmagrathea-embed, not for a device.
+	if c := d.GetWorkloadClass(); c != "" || strings.HasPrefix(sd.GetToken(), joindesc.WorkloadTokenPrefix) {
+		if c != "" {
+			c = " " + c
+		}
+		return nil, fmt.Errorf("agent: this join text is for the instances of the workload class%s (an application "+
+			"with the library libmagrathea-embed), not for a device: ask your admin for an invitation", c)
+	}
 	chain, err := fetchChain(ctx, d)
 	if err != nil {
 		return nil, err

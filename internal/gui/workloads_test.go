@@ -21,7 +21,20 @@ func (f *fake) WorkloadClasses(context.Context) (*apiv1.ListWorkloadClassesRespo
 		Profile: "app", State: "active", Instances: 3,
 		Tokens: []*apiv1.WorkloadTokenInfo{{Id: "wlt_1", MaxUses: 5, Uses: 2, Instance: "web1",
 			ExpiresMs: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC).UnixMilli()}},
+	}, {
+		Class: &raftv1.PutWorkloadClass{Id: "wlc_2", Name: "api", ProfileId: "prf_app", MaxInstances: 4,
+			K8SClusterId: "k8c_1", K8SNamespace: "shop", K8SServiceAccount: "api"},
+		Profile: "app", State: "active", K8SCluster: "prod",
 	}}}, nil
+}
+
+// WorkloadClassJoin of the fake: only the class api has a cluster.
+func (f *fake) WorkloadClassJoin(_ context.Context, class string, valid time.Duration) (string, error) {
+	if class != "api" {
+		return "", fmt.Errorf("the workload class %s has no Kubernetes cluster", class)
+	}
+	f.descValid = valid
+	return "MGJ1:" + class, nil
 }
 
 func (f *fake) PutWorkloadClassOp(_ context.Context, s admin.WorkloadClassSpec) (*raftv1.PutWorkloadClass, error) {
@@ -102,5 +115,30 @@ func TestWorkloadsPage(t *testing.T) {
 	}
 	if w := e.req("POST", "/workloads/app/delete", url.Values{}, nil); w.Code != 404 {
 		t.Errorf("an unknown action: %d", w.Code)
+	}
+}
+
+// TestWorkloadClassJoin (plan 73 §14): a class with a ServiceAccount gives its join text as a download; a class
+// without a cluster has no button and no join text.
+func TestWorkloadClassJoin(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if open := e.req("GET", "/workloads?open=api", nil, nil).Body.String(); !strings.Contains(open, "/workloads/api/join") {
+		t.Error("the class api has no button for the join text")
+	}
+	if open := e.req("GET", "/workloads?open=app", nil, nil).Body.String(); strings.Contains(open, "/workloads/app/join") {
+		t.Error("the class app without a cluster has a button for the join text")
+	}
+	w := e.req("POST", "/workloads/api/join", url.Values{"valid": {"30d"}}, nil)
+	if w.Body.String() != "MGJ1:api\n" || !strings.Contains(w.Header().Get("Content-Disposition"), "magrathea-api.mgjoin") {
+		t.Errorf("the join text: %d %q %q", w.Code, w.Body.String(), w.Header().Get("Content-Disposition"))
+	}
+	if e.f.descValid != 30*24*time.Hour {
+		t.Errorf("the validity: %v", e.f.descValid)
+	}
+	if w := e.req("POST", "/workloads/app/join", url.Values{}, nil); !strings.Contains(w.Header().Get("Location"),
+		"no+Kubernetes+cluster") {
+		t.Errorf("a class without a cluster: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }
