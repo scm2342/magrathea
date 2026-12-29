@@ -41,6 +41,8 @@ type fake struct {
 	groups              []*apiv1.Group                   // the groups of the network (default none)
 	k8sNamespaces       []*raftv1.K8SNamespace           // S-439: the scope of the cluster prod (nil: the default)
 	offers              []*apiv1.ServiceOfferInfo        // S-454: the service offers (nil: the default)
+	proposeErr          error                            // S-642: ProposeOps fails
+	tokenFile           bool                             // S-642: NewWorkloadToken keeps a value file (a valid ID)
 }
 
 // CheckAttachment is the check of the agent (plan 60 §3.4): attCheck, or the refusal of a version without a
@@ -55,6 +57,9 @@ func (f *fake) CheckAttachment(context.Context, *apiv1.Document, int) (*localv1.
 func (f *fake) ProposeOps(_ context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error) {
 	if err := f.auth(); err != nil {
 		return "", nil, err
+	}
+	if f.proposeErr != nil {
+		return "", nil, f.proposeErr
 	}
 	f.origin, f.proposed = origin, ops
 	return "chg_NEW", &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_MEDIUM, ChangedHosts: []string{"db"}}, nil

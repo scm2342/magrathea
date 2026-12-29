@@ -208,6 +208,7 @@ func workloadTokenAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 				return nil
 			}
 			if err != nil {
+				admin.ForgetTokens(err, admin.Op(t)) // S-642: the value of a token that is not submitted does not stay
 				return err
 			}
 			text, err := c.JoinTextFor(ctx, t.GetId())

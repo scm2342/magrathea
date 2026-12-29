@@ -721,6 +721,7 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 		return err
 	})
 	if err != nil {
+		admin.ForgetTokens(err, ops...) // S-642: the value of a token that is not submitted does not stay
 		fail(w, r, back, title+": "+errText(err))
 		return
 	}
@@ -728,8 +729,12 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 	run := rv.run
 	rv.run = func(ctx context.Context) (result, error) {
 		res, err := run(ctx)
-		if err != nil || strings.Contains(res.notice, "proposed as") {
-			return res, err // a proposal: the Changes page shows the join text after the approval
+		if err != nil {
+			admin.ForgetTokens(err, ops...)
+			return res, err
+		}
+		if strings.Contains(res.notice, "proposed as") {
+			return res, nil // a proposal: the Changes page shows the join text after the approval
 		}
 		text, waits, err := s.b.JoinDescriptorWait(ctx, value)
 		if err != nil {

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/generation"
@@ -66,6 +67,37 @@ func saveToken(id, value string, expires time.Time) error {
 	return generation.WriteFileAtomic(p, b, 0o600)
 }
 
+// ForgetToken removes the value of a token from this device: a frontend calls it when the operation of the token was
+// not submitted or not proposed (S-642). An unknown token: nothing.
+func ForgetToken(id string) {
+	if p, err := tokenPath(id); err == nil {
+		_ = os.Remove(p)
+	}
+}
+
+// ForgetTokens is ForgetToken for each token of the operations (join tokens and tokens of a workload class) after
+// the error err of their submit or proposal. When the result is not known (the connection broke, a time limit), the
+// values stay: the server can have the tokens.
+func ForgetTokens(err error, ops ...*raftv1.Operation) {
+	switch connect.CodeOf(err) {
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeCanceled, connect.CodeInternal:
+		return
+	case connect.CodeUnknown:
+		var ce *connect.Error
+		if errors.As(err, &ce) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return
+		}
+	}
+	for _, o := range ops {
+		if t := o.GetCreateToken(); t != nil {
+			ForgetToken(t.GetId())
+		}
+		if t := o.GetCreateWorkloadToken(); t != nil {
+			ForgetToken(t.GetId())
+		}
+	}
+}
+
 // loadToken returns the value of the token, and removes the files of expired tokens.
 func loadToken(id string, now time.Time) (string, error) {
 	p, err := tokenPath(id)
@@ -117,9 +149,7 @@ func (c *Client) ProposeJoinToken(ctx context.Context, origin string, tok *raftv
 	}
 	chg, e, err := c.ProposeOps(ctx, origin, Op(t))
 	if err != nil {
-		if p, perr := tokenPath(id); perr == nil {
-			os.Remove(p)
-		}
+		ForgetTokens(err, Op(t))
 		return "", "", nil, err
 	}
 	return id, chg, e, nil

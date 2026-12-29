@@ -1484,11 +1484,13 @@ func addPropose[In any](s *mcp.Server, t *tools, name, desc string, destructive 
 		if err == nil {
 			err = checkGuardRails(ops)
 		}
-		if err != nil {
-			return nil, Proposed{}, friendly(err)
+		var id string
+		var e *apiv1.Effects
+		if err == nil {
+			id, e, err = t.b.ProposeOps(ctx, "mcp: "+clientName(req), ops...)
 		}
-		id, e, err := t.b.ProposeOps(ctx, "mcp: "+clientName(req), ops...)
 		if err != nil {
+			admin.ForgetTokens(err, ops...) // S-642: the value of a token that is not proposed does not stay
 			return nil, Proposed{}, friendly(err)
 		}
 		return nil, Proposed{ChangeSet: id, Risk: admin.RiskName(e), Review: admin.ReviewLines(e),

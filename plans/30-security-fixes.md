@@ -4424,9 +4424,11 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   function; an expired token text gives "no class token". Fix: the library verifies the join text in both modes and
   refuses an expired one with its end in the error. Tests: `internal/embed`. Done: `credential` verifies the text
   first in both modes; the pages, the header; `TestJoinTextChecked`.
-- [ ] S-642 (low, P-C, A7b; C-04): the value of a class token stays in the token directory when the proposal or the
+- [x] S-642 (low, P-C, A7b; C-04): the value of a class token stays in the token directory when the proposal or the
   submit fails. Fix: the checks of the uses, the validity and the name before the write, and the frontends remove the
-  value after an error. Tests: `internal/mcp`.
+  value after an error. Tests: `internal/mcp`. Done: `NewWorkloadToken` checks before the write;
+  `admin.ForgetTokens` after a refusal (not when the result is not known) in MCP, the CLI, the web GUI and
+  `ProposeJoinToken`; `TestWorkloadTokenForgotten`, `TestForgetTokens`, `TestWorkloadClasses`.
 - [ ] S-643 (low, P-DOC; D-02, E-04.2): the pages do not say that one process must not load both C libraries. Fix: both
   pages and both headers.
 - [ ] S-644 (low, P-DOC; D-03): the installation command of the library page writes four other files into

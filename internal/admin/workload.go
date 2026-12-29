@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"regexp"
 	"time"
 
 	"connectrpc.com/connect"
@@ -24,6 +25,12 @@ const DefaultWorkloadInstances = 10
 // DefaultWorkloadTokenLifetime is the token lifetime of a class without a value (the state machine has the same
 // default).
 const DefaultWorkloadTokenLifetime = 24 * time.Hour
+
+// MaxWorkloadTokenUses is the most uses of a token of a class (the server checks it too).
+const MaxWorkloadTokenUses = 1000
+
+// dnsLabel is the rule of the server for the name of an instance.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // WorkloadClasses returns the classes with their open tokens.
 func (c *Client) WorkloadClasses(ctx context.Context) (*apiv1.ListWorkloadClassesResponse, error) {
@@ -176,11 +183,21 @@ func (c *Client) NewWorkloadToken(ctx context.Context, class, instance string, u
 	if uses == 0 {
 		uses = 1
 	}
+	// S-642: the checks of the server before the value is written (a refused token leaves no file).
+	life := DefaultWorkloadTokenLifetime
+	if ms := w.GetClass().GetTokenLifetimeMs(); ms > 0 {
+		life = time.Duration(ms) * time.Millisecond
+	}
 	if valid == 0 {
-		valid = DefaultWorkloadTokenLifetime
-		if ms := w.GetClass().GetTokenLifetimeMs(); ms > 0 {
-			valid = time.Duration(ms) * time.Millisecond
-		}
+		valid = life
+	}
+	switch {
+	case uses > MaxWorkloadTokenUses:
+		return nil, "", fmt.Errorf("the uses: 1 to %d", MaxWorkloadTokenUses)
+	case valid < 0 || valid > life:
+		return nil, "", fmt.Errorf("the validity %s: at most the token lifetime of the class (%s)", valid, life)
+	case instance != "" && !dnsLabel.MatchString(instance):
+		return nil, "", fmt.Errorf("the instance %q is not a DNS label", instance)
 	}
 	value, err := joindesc.NewWorkloadToken(rand.Reader)
 	if err != nil {

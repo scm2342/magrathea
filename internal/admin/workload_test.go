@@ -2,6 +2,8 @@ package admin
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +61,36 @@ func TestWorkloadClasses(t *testing.T) {
 	if _, err := alice.WorkloadClassJoin(ctx, "app", time.Hour); err == nil ||
 		!strings.Contains(err.Error(), "Kubernetes") {
 		t.Errorf("the join text of a class without a cluster: %v", err)
+	}
+	// S-642 (SR-2026-12-29): the checks of the server before the value is written: a refused token leaves no file,
+	// and ForgetToken removes the value of a token that the frontend did not submit.
+	tokens := filepath.Join(t.TempDir(), "tokens")
+	t.Setenv("MAGRATHEA_TOKEN_DIR", tokens)
+	for _, c := range []struct {
+		instance string
+		uses     uint32
+		valid    time.Duration
+		want     string
+	}{
+		{"", 1001, time.Hour, "1000"},
+		{"", 1, 25 * time.Hour, "lifetime"},
+		{"Web_1", 1, time.Hour, "DNS label"},
+	} {
+		if _, _, err := alice.NewWorkloadToken(ctx, "app", c.instance, c.uses, c.valid); err == nil ||
+			!strings.Contains(err.Error(), c.want) {
+			t.Errorf("NewWorkloadToken(%q, %d, %s): %v, want %q", c.instance, c.uses, c.valid, err, c.want)
+		}
+	}
+	if e, _ := os.ReadDir(tokens); len(e) != 0 {
+		t.Errorf("the files of refused tokens: %v", e)
+	}
+	unused, _, err := alice.NewWorkloadToken(ctx, "app", "", 1, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ForgetToken(unused.GetId())
+	if e, _ := os.ReadDir(tokens); len(e) != 0 {
+		t.Errorf("the file after ForgetToken: %v", e)
 	}
 	tok, value, err := alice.NewWorkloadToken(ctx, "app", "web1", 2, time.Hour)
 	if err != nil || !strings.HasPrefix(value, joindesc.WorkloadTokenPrefix) || tok.GetMaxUses() != 2 {

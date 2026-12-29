@@ -2,7 +2,10 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/ids"
 )
 
 func (f *fake) WorkloadClasses(context.Context) (*apiv1.ListWorkloadClassesResponse, error) {
@@ -38,6 +42,20 @@ func (f *fake) WorkloadStateOp(_ context.Context, name, state string) (*raftv1.O
 }
 
 func (f *fake) NewWorkloadToken(_ context.Context, class, instance string, uses uint32, valid time.Duration) (*raftv1.CreateWorkloadToken, string, error) {
+	if f.tokenFile { // as admin.NewWorkloadToken: the value in the token directory
+		id, err := ids.New(ids.WorkloadToken, time.Now())
+		if err != nil {
+			return nil, "", err
+		}
+		dir, _ := admin.TokenDir()
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, "", err
+		}
+		if err := os.WriteFile(filepath.Join(dir, id), []byte(`{"value":"mgw_value"}`), 0o600); err != nil {
+			return nil, "", err
+		}
+		return &raftv1.CreateWorkloadToken{Id: id, ClassId: "wlc_1", MaxUses: uses}, "mgw_value", f.auth()
+	}
 	return &raftv1.CreateWorkloadToken{Id: "wlt_2", ClassId: "wlc_1", Instance: instance, MaxUses: uses,
 		ExpiresMs: valid.Milliseconds()}, "mgw_value", f.auth()
 }
@@ -85,5 +103,19 @@ func TestWorkloadTools(t *testing.T) {
 	tok, isErr := cs.call(t, "propose_workload_token_create", map[string]any{"class": "app", "uses": 3, "valid": "2h"})
 	if isErr || strings.Contains(tok, "mgw_value") {
 		t.Errorf("the value of the token is in the answer: %s", tok)
+	}
+}
+
+// TestWorkloadTokenForgotten (S-642, SR-2026-12-29): when the proposal of a class token fails, the value does not stay
+// in the token directory.
+func TestWorkloadTokenForgotten(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tokens")
+	t.Setenv("MAGRATHEA_TOKEN_DIR", dir)
+	cs := session{connect2(t, &fake{tokenFile: true, proposeErr: errors.New("the server refused it")}, Options{})}
+	if _, isErr := cs.call(t, "propose_workload_token_create", map[string]any{"class": "app"}); !isErr {
+		t.Fatal("the proposal passed")
+	}
+	if e, _ := os.ReadDir(dir); len(e) != 0 {
+		t.Errorf("the value of a token that is not proposed: %v", e)
 	}
 }
