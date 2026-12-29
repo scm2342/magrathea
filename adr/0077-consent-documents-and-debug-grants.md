@@ -95,3 +95,5 @@ first, off by default. ADR-0014: the control is on a host that the client does n
   document of plan 43 must include them, and an acceptance stays a signature of a person, never of a file.
 - IDEA-0054 (services of a device without Kubernetes): easier; the pre-approval of a user can be a grant that the
   agent enforces.
+- IDEA-0075 (a local diagnostic capture): its data never goes into a scope of a session under a grant; no change of
+  the text of the grant.

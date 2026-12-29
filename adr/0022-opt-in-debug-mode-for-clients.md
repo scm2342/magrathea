@@ -32,3 +32,4 @@ must stay protected.
 - IDEA-0059 (a faster first connect): the debug mode shows the data of its measurement.
 - IDEA-0073 (the answer of an earlier debug query): the frontends show an answer that the state keeps.
 - IDEA-0074 (a debug query that waits for an offline device): a longer wait in the life of a query.
+- IDEA-0075 (a local diagnostic capture): more data, but only local on the device; no change of this decision.
