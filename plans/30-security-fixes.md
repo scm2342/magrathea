@@ -4352,10 +4352,12 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   Done: `PrivacyFacts.IdentityClasses` with a line of its own in the notice (the text of the other parts stays, so
   that the notice of a network without a class does not change); the warning of `identityReview` when a class turns
   the option on. `doc/admin/consent.md`. Test: `TestPrivacyIdentityWorkload`.
-- [ ] S-628 (medium, P-A, A3; B-03, D-01): `close(fd)` of the application is an end of the data only: the library keeps
+- [x] S-628 (medium, P-A, A3; B-03, D-01): `close(fd)` of the application is an end of the data only: the library keeps
   the overlay connection and its place in `max_conns`; an admitted caller that stays silent holds all places. Fix: the
   library sees the full close (`POLLHUP` on its end of the socket pair) and closes the connection; the header and the
   page say what `close` and `shutdown` do. Tests: `pair()` with a silent peer and a closed fd.
+  Done: after the end of the data of the application, `watchHangup` looks each 500 ms for `POLLHUP` on the end of
+  the library and then closes both. The header and `doc/admin/workload-library.md`. Test: `TestPairFullClose`.
 - [ ] S-629 (medium, P-A, A3; B-04; plausible): connections that the application did not accept yet have no limit (the
   stack keeps each one in a goroutine). Fix: the accept loop starts at `listen`, keeps a small queue for the
   application, and counts it in `max_conns`; over the limit it closes. Tests: a listener with a small limit whose

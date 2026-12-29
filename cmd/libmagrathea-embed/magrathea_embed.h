@@ -120,7 +120,9 @@ int magrathea_embed_listen(magrathea_embed *e, uint16_t port, magrathea_listener
 /*
  * Waits for the next connection, at most timeout_ms (-1: no limit). *fd is the end of a socket pair of the
  * application: close it when the connection is done. The library copies the data between the socket pair and the
- * connection of the overlay; it closes the socket pair when the identity of the caller changes. *identity_json (when
+ * connection of the overlay; it closes the socket pair when the identity of the caller changes. shutdown(fd, SHUT_WR)
+ * ends only the data of the application; close(fd) also ends the connection of the overlay (within about one
+ * second), and its place in max_conns is free again. *identity_json (when
  * identity_json is not NULL) is the identity of the caller, to release with magrathea_embed_free:
  * {"v":1,"network":"…","service":"<class>","kind":"device","device":"…","login":"…","groups":["…"]}.
  * The kind is "unknown" when the class has no option identity or when the caller is not known.

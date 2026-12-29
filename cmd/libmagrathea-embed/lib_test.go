@@ -225,3 +225,52 @@ func fcntl(fd int) (int, error) {
 	}
 	return int(r), nil
 }
+
+// closeWatch is a TCP connection that reports its Close.
+type closeWatch struct {
+	*net.TCPConn
+	once   sync.Once
+	closed chan struct{}
+}
+
+func (c *closeWatch) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.TCPConn.Close()
+}
+
+// TestPairFullClose (S-628): close(fd) of the application closes the connection of the overlay also when the caller
+// stays silent (its place in max_conns is free again); shutdown(SHUT_WR) only ends the data, and the connection stays.
+func TestPairFullClose(t *testing.T) {
+	for _, full := range []bool{true, false} {
+		caller, overlay := tcpPair(t)
+		w := &closeWatch{TCPConn: overlay.(*net.TCPConn), closed: make(chan struct{})}
+		fd, err := pair(w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if full {
+			_ = syscall.Close(fd)
+		} else {
+			_ = syscall.Shutdown(fd, syscall.SHUT_WR)
+		}
+		select {
+		case <-w.closed:
+			if !full {
+				t.Error("shutdown(SHUT_WR) closed the connection")
+			}
+		case <-time.After(3 * time.Second):
+			if full {
+				t.Error("close(fd) of the application: the connection stays")
+			}
+		}
+		if !full {
+			_ = syscall.Close(fd)
+			select {
+			case <-w.closed:
+			case <-time.After(3 * time.Second):
+				t.Error("close(fd) after shutdown: the connection stays")
+			}
+		}
+		_ = caller.Close()
+	}
+}

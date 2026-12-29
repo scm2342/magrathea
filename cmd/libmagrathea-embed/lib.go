@@ -35,6 +35,7 @@ import (
 
 	"github.com/scm2342/magrathea/internal/embed"
 	"github.com/scm2342/magrathea/pkg/serviceid"
+	"golang.org/x/sys/unix"
 )
 
 // Version is the version of the library (the build sets it).
@@ -393,9 +394,14 @@ func codeOf(err error) int {
 	return codeFailed
 }
 
+// hupPoll is the interval of the check for the full close of the application (S-628).
+const hupPoll = 500 * time.Millisecond
+
 // pair makes a socket pair for a connection of the overlay and copies the data in both directions in goroutines. It
-// returns the end of the application. An end of the data (EOF) closes only the write side of the other end; an error
-// closes both.
+// returns the end of the application. An end of the data (EOF, shutdown(SHUT_WR) of the application) closes only the
+// write side of the other end; an error closes both. After an end of the data of the application, the library looks
+// for the full close of its end (close(fd): POLLHUP on the end of the library) and then closes the connection of the
+// overlay, also when the caller stays silent (S-628): else the connection keeps its place in max_conns.
 func pair(c net.Conn) (int, error) {
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -410,8 +416,10 @@ func pair(c net.Conn) (int, error) {
 	}
 	uc := pc.(*net.UnixConn)
 	var once sync.Once
+	done := make(chan struct{})
 	abort := func() {
 		once.Do(func() {
+			close(done)
 			_ = c.Close()
 			_ = uc.Close()
 		})
@@ -434,13 +442,43 @@ func pair(c net.Conn) (int, error) {
 		}
 		if cw, ok := c.(interface{ CloseWrite() error }); !ok || cw.CloseWrite() != nil {
 			abort()
+			return
 		}
+		watchHangup(uc, done, abort)
 	}()
 	go func() {
 		wg.Wait()
 		abort()
 	}()
 	return fds[1], nil
+}
+
+// watchHangup calls abort when the application closed its end of the socket pair (POLLHUP on uc), until done.
+func watchHangup(uc *net.UnixConn, done <-chan struct{}, abort func()) {
+	rc, err := uc.SyscallConn()
+	if err != nil {
+		abort()
+		return
+	}
+	t := time.NewTicker(hupPoll)
+	defer t.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-t.C:
+		}
+		hup := false
+		if err := rc.Control(func(fd uintptr) {
+			p := []unix.PollFd{{Fd: int32(fd)}}
+			if n, err := unix.Poll(p, 0); err == nil && n > 0 && p[0].Revents&(unix.POLLHUP|unix.POLLERR) != 0 {
+				hup = true
+			}
+		}); err != nil || hup {
+			abort()
+			return
+		}
+	}
 }
 
 // identityJSON is the JSON of the identity: the form of libmagrathea-serviceid (the TLV 0xE0 with the version 1,

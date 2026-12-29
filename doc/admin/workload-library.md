@@ -120,7 +120,9 @@ The status is JSON:
 `FD_CLOEXEC`). The application uses `read`, `write`, `poll` and its TLS library as with a TCP socket, and closes the
 file descriptor when the connection is done. The library copies the data between the socket pair and the connection
 of the overlay. When the caller ends its data, the application reads the end (EOF) and can still answer;
-`shutdown(fd, SHUT_WR)` ends the data of the application.
+`shutdown(fd, SHUT_WR)` ends the data of the application, and the caller can still answer. `close(fd)` ends the
+connection of the overlay too (within about one second), also when the caller does not send: its place in
+`max_conns` is free again.
 
 The identity of the caller is JSON in the form of the [service identity](service-identity.md):
 
