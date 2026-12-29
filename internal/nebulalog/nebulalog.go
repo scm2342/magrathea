@@ -254,6 +254,11 @@ func (t *Tee) streamLine(line string) {
 		if err := t.stream.Truncate(0); err != nil {
 			return
 		}
+		// Windows: O_APPEND does not move the offset after Truncate; without the seek, the next write leaves zero bytes
+		// before it. On Unix the seek has no effect (O_APPEND).
+		if _, err := t.stream.Seek(0, io.SeekStart); err != nil {
+			return
+		}
 		t.streamN = 0
 	}
 	n, err := t.stream.WriteString(line + "\n")
