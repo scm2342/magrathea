@@ -271,8 +271,9 @@ in
 
     def identity_ip(service, host="web"):
         # "runs": the identity is in the overlay and the host reports that its proxy runs (S-430). The report of the
-        # host can come some seconds after the identity.
-        pattern = rf"^  \S+ (\d+\.\d+\.\d+\.\d+) on {host}: runs$"
+        # host can come some seconds after the identity. The line can go on with "; " and the signing key or the
+        # state of the identity of the caller (plan 74 step f).
+        pattern = rf"^  \S+ (\d+\.\d+\.\d+\.\d+) on {host}: runs(; .*)?$"
         for _ in range(60):
             out = alice(f"admin -yes service show {service}")
             found = re.search(pattern, out, re.M)
