@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/scm2342/magrathea/internal/embed"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/pki"
 )
 
 // joinText is a join text of the node of e with the endpoints (default: the node) and the token.
@@ -104,7 +107,8 @@ func TestEmbedInstance(t *testing.T) {
 	// A start from the state with an expired certificate renews it with the key of the instance.
 	late := cfg
 	late.Join = e.joinText("mgw_embed")
-	late.Now = func() time.Time { return time.Now().Add(48 * time.Hour) }
+	// A really expired certificate in the state: the instance and Nebula check it at the same clock (S-622).
+	expireState(t, e, filepath.Join(dir, "instance"))
 	renewed, err := embed.Start(late)
 	if err != nil {
 		t.Fatal(err)
@@ -132,5 +136,47 @@ func TestEmbedInstance(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "instance")); !os.IsNotExist(err) {
 		t.Errorf("the state file after leave: %v", err)
+	}
+}
+
+// expireState replaces the certificate in the state file of an instance with an expired one for the same key (the CA
+// of the node signs it: it starts with the CA and ends one second later).
+func expireState(t *testing.T, e *env, file string) {
+	t.Helper()
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st map[string]any
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	pemText, err := base64.StdEncoding.DecodeString(st["cert"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := parseCert(t, pemText)
+	ca, err := e.srv.signingCA(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ca.Issue(pki.HostCertRequest{Name: old.Name(), Networks: old.Networks(), Groups: old.Groups(),
+		PublicKey: old.PublicKey(), Lifetime: time.Second}, ca.Certificate().NotBefore().Add(pki.ClockTolerance))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Expired(time.Now()) {
+		t.Fatal("the certificate is not expired")
+	}
+	p, err := c.MarshalPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st["cert"] = base64.StdEncoding.EncodeToString(p)
+	if raw, err = json.Marshal(st); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
