@@ -2,6 +2,7 @@ package fsm
 
 import (
 	"bytes"
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -296,5 +297,24 @@ func TestEnrollWorkloadK8s(t *testing.T) {
 	} {
 		data, _ := enroll("pod-b", 9, 9000, c.edit)
 		wantReject(t, k.apply(data), c.want)
+	}
+}
+
+// TestWorkloadRemoveReview (plan 73 DR-15): the review of the removal of a class says how many instances it revokes,
+// with their names.
+func TestWorkloadRemoveReview(t *testing.T) {
+	n := newWorkloadNet(t)
+	w := n.class()
+	mustApply(t, n.applyV2(ops(w)))
+	end := n.now + 24*time.Hour.Milliseconds()
+	n.instance(w.Id, "a", "file", n.now, end)
+	n.instance(w.Id, "b", "memory", n.now, end)
+	rv, err := Preview(context.Background(), n.db, n.owner.user, ops(&raftv1.RemoveWorkloadClass{ClassId: w.Id}), n.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "the removal of the workload class app revokes its 2 instances: a.app, b.app"
+	if !slices.Contains(rv.Warnings, want) {
+		t.Errorf("the review: %q, want %q", rv.Warnings, want)
 	}
 }

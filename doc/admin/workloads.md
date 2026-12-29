@@ -104,7 +104,7 @@ the value.
 - `magrathea admin workload class suspend app` (low): no new instance enrolls, and no instance renews.
 - `magrathea admin workload class resume app` (high).
 - `magrathea admin workload class remove app` (critical): it revokes all instances and removes the tokens of the
-  class. The profile and the groups stay.
+  class. The profile and the groups stay. The review shows the number of the instances and their names (at most 20).
 
 The web GUI has the same functions on the page **Workloads**, and MCP has the tools `list_workload_classes` and
 `propose_workload_class_put` to `propose_workload_token_revoke` (refer to [MCP](mcp.md)).

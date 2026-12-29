@@ -9,7 +9,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -202,6 +204,20 @@ func (c *changeSet) removeWorkloadClass(ctx context.Context, o *raftv1.RemoveWor
 		ORDER BY id`, w.profile)
 	if err != nil {
 		return err
+	}
+	names, err := column(ctx, c.tx, `SELECT name FROM devices WHERE owner_profile_id = ? AND state <> 'revoked'
+		ORDER BY name`, w.profile)
+	if err != nil {
+		return err
+	}
+	if len(names) > 0 { // plan 73 DR-15: the review says what the removal revokes
+		const shown = 20
+		list := strings.Join(names[:min(len(names), shown)], ", ")
+		if len(names) > shown {
+			list += fmt.Sprintf(" and %d more", len(names)-shown)
+		}
+		c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("the removal of the workload class %s revokes its %d "+
+			"instances: %s", w.name, len(names), list))
 	}
 	for _, d := range devices {
 		if err := revokeDeviceRows(ctx, c.tx, d, c.now); err != nil {
