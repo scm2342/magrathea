@@ -4380,8 +4380,12 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   Done: the mode `workload` and the note (`workloadTokenTitle`, `workloadJoinNote`) also on the approval path of
   the page Changes; the page of the result has a part of its own for a class token (no QR code, no `magrathea up`).
   `doc/frontends.md`. Test: `TestWorkloadTokenResult`.
-- [ ] S-632 (medium, P-AUTHZ, A7b, A5; C-02): the review shows only `wlc_…` and `wlt_…` (and `k8c_…`). Fix: the names of
+- [x] S-632 (medium, P-AUTHZ, A7b, A5; C-02): the review shows only `wlc_…` and `wlt_…` (and `k8c_…`). Fix: the names of
   the classes, their tokens and the clusters in the names of the review. Tests: `internal/admin` `OpText`, the GUI.
+  Done: `idRE` with `k8c`, `wlc` and `wlt`; `Names.AddK8sClusters` and `Names.AddWorkloads` ("a token of <class>") in
+  `Client.Names` (the CLI, MCP) and in the names of the review of the web GUI. The TUI names only the IDs of its data
+  (users, groups, devices): it has no list of the classes, as before for the profiles and the routes. Tests:
+  `TestOpTextWorkload`, `TestWorkloadReviewNames`.
 - [ ] S-633 (medium, P-AUTHZ, A5; C-03, A-07, C-06): a token with the name of an instance that exists replaces the keys
   of that instance, at the risk medium and without a warning; the docs say "new instances". Fix: such a token is high
   with a warning (as `replaces_device_id`); the docs and the usage texts say what the name and the uses do. Tests: an

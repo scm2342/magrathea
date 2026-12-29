@@ -52,3 +52,23 @@ func TestOpTextServices(t *testing.T) {
 		t.Errorf("OpText without %s:\n%s", id, got)
 	}
 }
+
+// TestOpTextWorkload (S-632): the IDs of the workload classes, their tokens and the Kubernetes clusters show with
+// their names, so that the review of a class names it.
+func TestOpTextWorkload(t *testing.T) {
+	wlc, wlt, k8c := "wlc_01M8T0K3R4Q5W6E7R8T9Y0U1I2", "wlt_01M8T0K3R4Q5W6E7R8T9Y0U1I3", "k8c_01M8T0K3R4Q5W6E7R8T9Y0U1I4"
+	n := Names{}
+	n.AddWorkloads(&apiv1.ListWorkloadClassesResponse{Classes: []*apiv1.WorkloadClassInfo{{
+		Class:  &raftv1.PutWorkloadClass{Id: wlc, Name: "app"},
+		Tokens: []*apiv1.WorkloadTokenInfo{{Id: wlt, Instance: "web1"}}}}})
+	n.AddK8sClusters(&apiv1.ListK8SClustersResponse{Clusters: []*apiv1.K8SClusterInfo{{
+		Cluster: &raftv1.PutK8SCluster{Id: k8c, Name: "prod"}}}})
+	got := OpText(Op(&raftv1.RemoveWorkloadClass{ClassId: wlc}), n) +
+		OpText(Op(&raftv1.RevokeWorkloadToken{TokenId: wlt}), n) +
+		OpText(Op(&raftv1.RemoveK8SCluster{ClusterId: k8c}), n)
+	for _, want := range []string{`"app (` + wlc + `)"`, `"a token of app (` + wlt + `)"`, `"prod (` + k8c + `)"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("OpText without %s:\n%s", want, got)
+		}
+	}
+}

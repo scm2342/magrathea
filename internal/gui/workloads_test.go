@@ -16,7 +16,7 @@ import (
 // The workload classes of the fake (release 0.58, plan 73 §12): the class app with one open token.
 func (f *fake) WorkloadClasses(context.Context) (*apiv1.ListWorkloadClassesResponse, error) {
 	return &apiv1.ListWorkloadClassesResponse{Classes: []*apiv1.WorkloadClassInfo{{
-		Class: &raftv1.PutWorkloadClass{Id: "wlc_1", Name: "app", ProfileId: "prf_app", MaxInstances: 10,
+		Class: &raftv1.PutWorkloadClass{Id: "wlc_01M8T0K3R4Q5W6E7R8T9Y0U1I2", Name: "app", ProfileId: "prf_app", MaxInstances: 10,
 			Identity: true},
 		Profile: "app", State: "active", Instances: 3,
 		Tokens: []*apiv1.WorkloadTokenInfo{{Id: "wlt_1", MaxUses: 5, Uses: 2, Instance: "web1",
@@ -167,7 +167,7 @@ func TestWorkloadTokenResult(t *testing.T) {
 	e.req("POST", loc, url.Values{"action": {"apply"}}, nil)
 	check("the token", e.req("GET", loc, nil, nil).Body.String())
 
-	e.f.extraOp = admin.Op(&raftv1.CreateWorkloadToken{Id: "wlt_mcp", ClassId: "wlc_1", MaxUses: 3,
+	e.f.extraOp = admin.Op(&raftv1.CreateWorkloadToken{Id: "wlt_mcp", ClassId: "wlc_01M8T0K3R4Q5W6E7R8T9Y0U1I2", MaxUses: 3,
 		ExpiresMs: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC).UnixMilli()})
 	loc = e.req("POST", "/changes/chg_1/approve", url.Values{}, nil).Header().Get("Location")
 	e.req("POST", loc, url.Values{"action": {"apply"}}, nil)
@@ -175,5 +175,18 @@ func TestWorkloadTokenResult(t *testing.T) {
 	check("the approval", body)
 	if !strings.Contains(body, "2027-01-02") {
 		t.Error("the approval: no end of the token")
+	}
+}
+
+// TestWorkloadReviewNames (S-632): the review of a change set names the workload class of an operation, not only its
+// ID.
+func TestWorkloadReviewNames(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.extraOp = admin.Op(&raftv1.RemoveWorkloadClass{ClassId: "wlc_01M8T0K3R4Q5W6E7R8T9Y0U1I2"})
+	loc := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil).Header().Get("Location")
+	if body := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(body, "app (wlc_01M8T0K3R4Q5W6E7R8T9Y0U1I2)") {
+		t.Errorf("the review does not name the class:\n%s", body)
 	}
 }

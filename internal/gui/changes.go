@@ -479,6 +479,12 @@ func (s *Server) names(r *http.Request) admin.Names {
 				n[rt.GetId()] = rt.GetName()
 			}
 		}
+		if l, err := s.b.K8sClusters(ctx); err == nil { // S-632
+			n.AddK8sClusters(l)
+		}
+		if l, err := s.b.WorkloadClasses(ctx); err == nil {
+			n.AddWorkloads(l)
+		}
 		return nil
 	})
 	return n
