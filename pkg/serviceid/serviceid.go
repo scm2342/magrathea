@@ -50,9 +50,6 @@ const (
 	// Version is the version of the value (the field v): the schema, the same on each transport (plan 74 step c). The
 	// TLV SignedTLVType, not the version, marks a signed header.
 	Version = 1
-	// VersionSigned is the version of the signed value of release 0.57 and older (the same fields). The signed reader
-	// accepts it until release 0.59. The next version of the schema is 3.
-	VersionSigned = 2
 	// HeaderTimeout is the time in which the header must come after the connect.
 	HeaderTimeout = 10 * time.Second
 	// MaxHeader is the maximum length of a header (all bytes).
@@ -93,7 +90,7 @@ type Identity struct {
 
 // Attributable reports whether the identity names a device or a node. It is false for the kind unknown.
 func (i *Identity) Attributable() bool {
-	return i != nil && (i.V == Version || i.V == VersionSigned) && i.check(i.V) == nil &&
+	return i != nil && i.V == Version && i.check(i.V) == nil &&
 		(i.Kind == KindDevice || i.Kind == KindNode)
 }
 

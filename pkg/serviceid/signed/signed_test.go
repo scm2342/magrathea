@@ -97,8 +97,8 @@ func TestNoSignatureVersion1(t *testing.T) {
 	}
 }
 
-// TestVersion2 (plan 74 step c): the signed value of a proxy of release 0.57 has the version 2. The reader accepts it
-// for one release, and gives the identity with the version 1.
+// TestVersion2 (plan 74 step c): the signed value of a proxy of release 0.57 has the version 2. The reader of release
+// 0.59 refuses it (bad-header), with the hint to update the proxy.
 func TestVersion2(t *testing.T) {
 	id := signedtest.Identity()
 	id.V = 2
@@ -116,8 +116,9 @@ func TestVersion2(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := read(verifier(t, signedtest.Policy()), signedtest.Assemble(raw.Addresses, value, proof), signedtest.Src)
-	if err != nil || got.V != serviceid.Version || got.Kind != serviceid.KindUnknown {
-		t.Fatalf("%+v %v", got, err)
+	var e *signed.Error
+	if !errors.As(err, &e) || e.Reason != signed.ReasonBadHeader || !strings.Contains(err.Error(), "0.57") {
+		t.Fatalf("a value with the version 2: %+v %v", got, err)
 	}
 }
 

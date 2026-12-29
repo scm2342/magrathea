@@ -259,7 +259,7 @@ func TestHeaderSigned(t *testing.T) {
 	}
 	// The writers refuse the version 2 of release 0.57 and a signature that is empty or over the limit.
 	old := device()
-	old.V = VersionSigned
+	old.V = 2
 	if _, err := Header(src, dst, old); err == nil {
 		t.Error("Header wrote the version 2")
 	}
@@ -316,7 +316,7 @@ func TestAttributable(t *testing.T) {
 		{&Identity{V: 1, Network: "n", Service: "s", Kind: KindUnknown}, false},
 		{&Identity{V: 1, Network: "n", Service: "s", Kind: KindDevice}, false},
 		{&Identity{Kind: KindDevice, Device: "d"}, false},
-		{&Identity{V: 2, Network: "n", Service: "s", Kind: KindDevice, Device: "d"}, true},
+		{&Identity{V: 2, Network: "n", Service: "s", Kind: KindDevice, Device: "d"}, false}, // release 0.57 and older
 		{&Identity{V: 3, Network: "n", Service: "s", Kind: KindDevice, Device: "d"}, false},
 		{none, false},
 	} {

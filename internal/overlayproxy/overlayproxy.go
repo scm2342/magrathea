@@ -94,7 +94,7 @@ type Port struct {
 	// the PROXY header with the identity of the caller (Forwarder.Caller).
 	Unix bool
 	// Signed: the backend is on TCP and gets the PROXY header with the identity of the caller (Forwarder.Caller) with
-	// the version 2 and the signature 0xE1 of Forwarder.Writer (plan 66 §5, ADR-0097). Without a writer (no statement
+	// the version 1 and the signature 0xE1 of Forwarder.Writer (plan 66 §5, ADR-0097). Without a writer (no statement
 	// yet), the header has only the addresses: a verifier refuses it.
 	Signed bool
 }

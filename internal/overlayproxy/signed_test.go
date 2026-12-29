@@ -17,7 +17,7 @@ import (
 )
 
 // TestForwardSigned (plan 66 §4, §5, ADR-0097): the third mode of the forwarder. A port with a TCP backend and the
-// signed identity sends the header with the TLV 0xE0 of the version 2 and the signature 0xE1 of the statement of the
+// signed identity sends the header with the TLV 0xE0 of the version 1 and the signature 0xE1 of the statement of the
 // proxy; the verifier of the backend accepts it with the remote address of the connection. The kind unknown is signed
 // too. After a new table, a connection whose identity changed closes. Without a statement, the backend gets the
 // header without an identity, and the verifier refuses it.

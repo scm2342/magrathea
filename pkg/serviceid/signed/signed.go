@@ -2,7 +2,7 @@
 // of a device service with a backend signed:<address> (plan 71) gives to its backend on a TCP port, and writes it for
 // the proxy.
 //
-// The proxy writes the header of the PROXY protocol version 2 of pkg/serviceid with the value of the version 2 in the
+// The proxy writes the header of the PROXY protocol version 2 of pkg/serviceid with the value of the version 1 in the
 // TLV 0xE0, and a second TLV 0xE1 with its signature:
 //
 //	{"v":1,"signed":"<base64 of the signed bytes>","sig":"<base64>","statement":"<base64>"}
@@ -355,7 +355,7 @@ func (v *Verifier) ReadHeader(r io.Reader, remote netip.AddrPort) (*serviceid.Id
 }
 
 // Verify verifies a header that serviceid.ReadRaw read from a connection with the remote address remote (as the
-// backend sees it). It returns the identity (the version 2, with the overlay addresses of the header) only when all
+// backend sees it). It returns the identity (the version 1, with the overlay addresses of the header) only when all
 // checks pass.
 func (v *Verifier) Verify(raw *serviceid.Raw, remote netip.AddrPort) (*serviceid.Identity, error) {
 	if raw == nil {
@@ -446,23 +446,13 @@ func (v *Verifier) Verify(raw *serviceid.Raw, remote netip.AddrPort) (*serviceid
 			return nil, err
 		}
 	}
-	id, _ := parseValue(raw.Value)
-	id.V = serviceid.Version
+	id, _ := serviceid.ParseValue(raw.Value, serviceid.Version)
 	id.Source, id.Destination = raw.Source, raw.Destination
 	return id, nil
 }
 
-// parseValue parses the value of 0xE0 with the version 1, or 2 from a proxy of release 0.57 (plan 74 step c; until
-// release 0.59).
-func parseValue(value []byte) (*serviceid.Identity, error) {
-	id, err := serviceid.ParseValue(value, serviceid.Version)
-	if err != nil {
-		if id2, err2 := serviceid.ParseValue(value, serviceid.VersionSigned); err2 == nil {
-			return id2, nil
-		}
-	}
-	return id, err
-}
+// versionOld is the version of the signed value of release 0.57 and older; the next version of the schema is 3.
+const versionOld = 2
 
 // checkValue checks the value of 0xE0: the version, the format, the network and the service. The errors have no
 // field of the value.
@@ -471,11 +461,16 @@ func (v *Verifier) checkValue(raw *serviceid.Raw) error {
 		V json.Number `json:"v"`
 	}
 	if err := json.Unmarshal(raw.Value, &peek); err == nil {
-		if n, err := peek.V.Int64(); err == nil && n > serviceid.VersionSigned {
+		n, err := peek.V.Int64()
+		switch {
+		case err == nil && n == versionOld:
+			return fail(ReasonBadHeader, "the value of 0xE0 has the version 2 of a proxy of release 0.57 or older: "+
+				"update the proxy")
+		case err == nil && n > versionOld:
 			return fail(ReasonOldReader, "the value of 0xE0 has the version %d", n)
 		}
 	}
-	id, err := parseValue(raw.Value)
+	id, err := serviceid.ParseValue(raw.Value, serviceid.Version)
 	if err != nil {
 		return fail(ReasonBadHeader, "the value of 0xE0 is not valid")
 	}
