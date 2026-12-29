@@ -287,6 +287,11 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 	if err != nil {
 		return nil, nil, err
 	}
+	var named bool // S-649: before the gate, the bundle of release 0.57 (the same agreement hash on all nodes)
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`,
+		fsm.FeatureFixes058).Scan(&named); err != nil {
+		return nil, nil, err
+	}
 	res := map[string][]*apiv1.ServiceConfig{}
 	states := map[string]identityState{}
 	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
@@ -320,7 +325,9 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 			return nil, nil, err
 		}
 		c.NebulaConfig = yml
-		c.IdentityName = label // plan 74 step b: the field service of the identity on each transport
+		if named {
+			c.IdentityName = label // plan 74 step b: the field service of the identity on each transport
+		}
 		if signed {
 			c.SigningPubkey, c.SignedService, c.SignedState = signing, label, signedStateOff
 			if permitted {

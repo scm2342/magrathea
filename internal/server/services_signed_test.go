@@ -92,7 +92,7 @@ func TestServiceSignedIdentity(t *testing.T) {
 			t.Errorf("%s: the state %q, the service %q, the key %x", what, c.GetSignedState(), c.GetSignedService(),
 				c.GetSigningPubkey())
 		}
-		if c.GetIdentityName() != "gitlab.web1" { // plan 74 step b: also without the gate
+		if c.GetIdentityName() != "gitlab.web1" { // plan 74 step b: also without the gate of the signed identity
 			t.Errorf("%s: the identity name %q", what, c.GetIdentityName())
 		}
 	}
@@ -143,5 +143,16 @@ func TestServiceSignedIdentity(t *testing.T) {
 	}
 	if hasKey() {
 		t.Error("the list shows a signing key that is not recorded")
+	}
+	// S-649 (SR-2026-12-29): before the gate check/fixes-0.58, the bundle of release 0.57 (no identity name), so that
+	// the nodes of 0.57 and 0.58 give the same agreement hash during the update.
+	if _, err := e.state.Exec(`DELETE FROM enabled_features WHERE feature = ?`, fsm.FeatureFixes058); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.cacheMu.Lock()
+	e.srv.cache = nil
+	e.srv.cacheMu.Unlock()
+	if c := snapService(t, e, web.id); c.GetIdentityName() != "" {
+		t.Errorf("the identity name %q before the gate", c.GetIdentityName())
 	}
 }

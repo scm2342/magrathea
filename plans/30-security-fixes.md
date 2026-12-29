@@ -4436,9 +4436,10 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   end of its last recorded certificate, but a renewal on a node without quorum is recorded late. Fix: the grace is the
   outage budget of the profile of the class plus one hour. Tests: an FSM test with a late record. Done:
   `workloadRemovalSQL` adds the outage budget of the profile; `TestWorkloadMemoryGrace`, the docs and plan 73.
-- [ ] S-649 (low, P-RES; E-03; plausible): the bundle field `identity_name` has no gate, so a node of 0.57 and a node
+- [x] S-649 (low, P-RES; E-03; plausible): the bundle field `identity_name` has no gate, so a node of 0.57 and a node
   of 0.58 give different agreement hashes during the update. Fix: the field only after `check/fixes-0.58`. Tests:
-  `internal/server` with the gate closed.
+  `internal/server` with the gate closed. Done: `identity_name` only with the gate (the frontends and
+  `devservice.IdentityName` take the signed name or the label without it); `TestServiceSignedIdentity`.
 - [ ] S-650 (low, P-DOC; E-04.3, E-04.5, E-04.6): the pages do not mark the parts without a test (the ServiceAccount
   mode in a VM, the Python example); `doc/admin/workloads.md` has no diagram of the enrollment; `CHANGELOG.md` has no
   order of the breaking changes of plan 74. Fix: the marks, a sequence diagram, the order.
