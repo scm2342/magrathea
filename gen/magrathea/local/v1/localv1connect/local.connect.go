@@ -135,6 +135,21 @@ const (
 	// LocalAgentServiceRenewNowProcedure is the fully-qualified name of the LocalAgentService's
 	// RenewNow RPC.
 	LocalAgentServiceRenewNowProcedure = "/magrathea.local.v1.LocalAgentService/RenewNow"
+	// LocalAgentServiceStartCaptureProcedure is the fully-qualified name of the LocalAgentService's
+	// StartCapture RPC.
+	LocalAgentServiceStartCaptureProcedure = "/magrathea.local.v1.LocalAgentService/StartCapture"
+	// LocalAgentServiceStopCaptureProcedure is the fully-qualified name of the LocalAgentService's
+	// StopCapture RPC.
+	LocalAgentServiceStopCaptureProcedure = "/magrathea.local.v1.LocalAgentService/StopCapture"
+	// LocalAgentServiceGetCaptureProcedure is the fully-qualified name of the LocalAgentService's
+	// GetCapture RPC.
+	LocalAgentServiceGetCaptureProcedure = "/magrathea.local.v1.LocalAgentService/GetCapture"
+	// LocalAgentServiceExportCaptureProcedure is the fully-qualified name of the LocalAgentService's
+	// ExportCapture RPC.
+	LocalAgentServiceExportCaptureProcedure = "/magrathea.local.v1.LocalAgentService/ExportCapture"
+	// LocalAgentServiceDeleteCaptureProcedure is the fully-qualified name of the LocalAgentService's
+	// DeleteCapture RPC.
+	LocalAgentServiceDeleteCaptureProcedure = "/magrathea.local.v1.LocalAgentService/DeleteCapture"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -213,6 +228,14 @@ type LocalAgentServiceClient interface {
 	// also after a refusal, and clears the mark of connection.end_session. The frontends call it after a login with the
 	// result confirmed or not-necessary. It is not a control: the server nodes decide the renewal.
 	RenewNow(context.Context, *connect.Request[v1.RenewNowRequest]) (*connect.Response[v1.RenewNowResponse], error)
+	// Plan 75 (ADR-0103): the local diagnostic capture. Start and export need the right of the local settings; the
+	// status, the stop and the delete only the use (the stop and the delete are the safe direction). The client setting
+	// debug.capture deny refuses a start. The export gives the file in pieces, only after the end of the capture.
+	StartCapture(context.Context, *connect.Request[v1.StartCaptureRequest]) (*connect.Response[v1.StartCaptureResponse], error)
+	StopCapture(context.Context, *connect.Request[v1.StopCaptureRequest]) (*connect.Response[v1.StopCaptureResponse], error)
+	GetCapture(context.Context, *connect.Request[v1.GetCaptureRequest]) (*connect.Response[v1.GetCaptureResponse], error)
+	ExportCapture(context.Context, *connect.Request[v1.ExportCaptureRequest]) (*connect.Response[v1.ExportCaptureResponse], error)
+	DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -424,6 +447,36 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("RenewNow")),
 			connect.WithClientOptions(opts...),
 		),
+		startCapture: connect.NewClient[v1.StartCaptureRequest, v1.StartCaptureResponse](
+			httpClient,
+			baseURL+LocalAgentServiceStartCaptureProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("StartCapture")),
+			connect.WithClientOptions(opts...),
+		),
+		stopCapture: connect.NewClient[v1.StopCaptureRequest, v1.StopCaptureResponse](
+			httpClient,
+			baseURL+LocalAgentServiceStopCaptureProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("StopCapture")),
+			connect.WithClientOptions(opts...),
+		),
+		getCapture: connect.NewClient[v1.GetCaptureRequest, v1.GetCaptureResponse](
+			httpClient,
+			baseURL+LocalAgentServiceGetCaptureProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("GetCapture")),
+			connect.WithClientOptions(opts...),
+		),
+		exportCapture: connect.NewClient[v1.ExportCaptureRequest, v1.ExportCaptureResponse](
+			httpClient,
+			baseURL+LocalAgentServiceExportCaptureProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("ExportCapture")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteCapture: connect.NewClient[v1.DeleteCaptureRequest, v1.DeleteCaptureResponse](
+			httpClient,
+			baseURL+LocalAgentServiceDeleteCaptureProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("DeleteCapture")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -462,6 +515,11 @@ type localAgentServiceClient struct {
 	setServiceAllow   *connect.Client[v1.SetServiceAllowRequest, v1.SetServiceAllowResponse]
 	checkAttachment   *connect.Client[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse]
 	renewNow          *connect.Client[v1.RenewNowRequest, v1.RenewNowResponse]
+	startCapture      *connect.Client[v1.StartCaptureRequest, v1.StartCaptureResponse]
+	stopCapture       *connect.Client[v1.StopCaptureRequest, v1.StopCaptureResponse]
+	getCapture        *connect.Client[v1.GetCaptureRequest, v1.GetCaptureResponse]
+	exportCapture     *connect.Client[v1.ExportCaptureRequest, v1.ExportCaptureResponse]
+	deleteCapture     *connect.Client[v1.DeleteCaptureRequest, v1.DeleteCaptureResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -629,6 +687,31 @@ func (c *localAgentServiceClient) RenewNow(ctx context.Context, req *connect.Req
 	return c.renewNow.CallUnary(ctx, req)
 }
 
+// StartCapture calls magrathea.local.v1.LocalAgentService.StartCapture.
+func (c *localAgentServiceClient) StartCapture(ctx context.Context, req *connect.Request[v1.StartCaptureRequest]) (*connect.Response[v1.StartCaptureResponse], error) {
+	return c.startCapture.CallUnary(ctx, req)
+}
+
+// StopCapture calls magrathea.local.v1.LocalAgentService.StopCapture.
+func (c *localAgentServiceClient) StopCapture(ctx context.Context, req *connect.Request[v1.StopCaptureRequest]) (*connect.Response[v1.StopCaptureResponse], error) {
+	return c.stopCapture.CallUnary(ctx, req)
+}
+
+// GetCapture calls magrathea.local.v1.LocalAgentService.GetCapture.
+func (c *localAgentServiceClient) GetCapture(ctx context.Context, req *connect.Request[v1.GetCaptureRequest]) (*connect.Response[v1.GetCaptureResponse], error) {
+	return c.getCapture.CallUnary(ctx, req)
+}
+
+// ExportCapture calls magrathea.local.v1.LocalAgentService.ExportCapture.
+func (c *localAgentServiceClient) ExportCapture(ctx context.Context, req *connect.Request[v1.ExportCaptureRequest]) (*connect.Response[v1.ExportCaptureResponse], error) {
+	return c.exportCapture.CallUnary(ctx, req)
+}
+
+// DeleteCapture calls magrathea.local.v1.LocalAgentService.DeleteCapture.
+func (c *localAgentServiceClient) DeleteCapture(ctx context.Context, req *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error) {
+	return c.deleteCapture.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -706,6 +789,14 @@ type LocalAgentServiceHandler interface {
 	// also after a refusal, and clears the mark of connection.end_session. The frontends call it after a login with the
 	// result confirmed or not-necessary. It is not a control: the server nodes decide the renewal.
 	RenewNow(context.Context, *connect.Request[v1.RenewNowRequest]) (*connect.Response[v1.RenewNowResponse], error)
+	// Plan 75 (ADR-0103): the local diagnostic capture. Start and export need the right of the local settings; the
+	// status, the stop and the delete only the use (the stop and the delete are the safe direction). The client setting
+	// debug.capture deny refuses a start. The export gives the file in pieces, only after the end of the capture.
+	StartCapture(context.Context, *connect.Request[v1.StartCaptureRequest]) (*connect.Response[v1.StartCaptureResponse], error)
+	StopCapture(context.Context, *connect.Request[v1.StopCaptureRequest]) (*connect.Response[v1.StopCaptureResponse], error)
+	GetCapture(context.Context, *connect.Request[v1.GetCaptureRequest]) (*connect.Response[v1.GetCaptureResponse], error)
+	ExportCapture(context.Context, *connect.Request[v1.ExportCaptureRequest]) (*connect.Response[v1.ExportCaptureResponse], error)
+	DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -913,6 +1004,36 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("RenewNow")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceStartCaptureHandler := connect.NewUnaryHandler(
+		LocalAgentServiceStartCaptureProcedure,
+		svc.StartCapture,
+		connect.WithSchema(localAgentServiceMethods.ByName("StartCapture")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceStopCaptureHandler := connect.NewUnaryHandler(
+		LocalAgentServiceStopCaptureProcedure,
+		svc.StopCapture,
+		connect.WithSchema(localAgentServiceMethods.ByName("StopCapture")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceGetCaptureHandler := connect.NewUnaryHandler(
+		LocalAgentServiceGetCaptureProcedure,
+		svc.GetCapture,
+		connect.WithSchema(localAgentServiceMethods.ByName("GetCapture")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceExportCaptureHandler := connect.NewUnaryHandler(
+		LocalAgentServiceExportCaptureProcedure,
+		svc.ExportCapture,
+		connect.WithSchema(localAgentServiceMethods.ByName("ExportCapture")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceDeleteCaptureHandler := connect.NewUnaryHandler(
+		LocalAgentServiceDeleteCaptureProcedure,
+		svc.DeleteCapture,
+		connect.WithSchema(localAgentServiceMethods.ByName("DeleteCapture")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -981,6 +1102,16 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceCheckAttachmentHandler.ServeHTTP(w, r)
 		case LocalAgentServiceRenewNowProcedure:
 			localAgentServiceRenewNowHandler.ServeHTTP(w, r)
+		case LocalAgentServiceStartCaptureProcedure:
+			localAgentServiceStartCaptureHandler.ServeHTTP(w, r)
+		case LocalAgentServiceStopCaptureProcedure:
+			localAgentServiceStopCaptureHandler.ServeHTTP(w, r)
+		case LocalAgentServiceGetCaptureProcedure:
+			localAgentServiceGetCaptureHandler.ServeHTTP(w, r)
+		case LocalAgentServiceExportCaptureProcedure:
+			localAgentServiceExportCaptureHandler.ServeHTTP(w, r)
+		case LocalAgentServiceDeleteCaptureProcedure:
+			localAgentServiceDeleteCaptureHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1120,4 +1251,24 @@ func (UnimplementedLocalAgentServiceHandler) CheckAttachment(context.Context, *c
 
 func (UnimplementedLocalAgentServiceHandler) RenewNow(context.Context, *connect.Request[v1.RenewNowRequest]) (*connect.Response[v1.RenewNowResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.RenewNow is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) StartCapture(context.Context, *connect.Request[v1.StartCaptureRequest]) (*connect.Response[v1.StartCaptureResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.StartCapture is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) StopCapture(context.Context, *connect.Request[v1.StopCaptureRequest]) (*connect.Response[v1.StopCaptureResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.StopCapture is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) GetCapture(context.Context, *connect.Request[v1.GetCaptureRequest]) (*connect.Response[v1.GetCaptureResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetCapture is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) ExportCapture(context.Context, *connect.Request[v1.ExportCaptureRequest]) (*connect.Response[v1.ExportCaptureResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.ExportCapture is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.DeleteCapture is not implemented"))
 }

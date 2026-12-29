@@ -84,6 +84,13 @@ var callActions = map[string]string{
 	// Plan 68 §4.6: a renewal at once after a login; the handler clears the mark of connection.end_session only for
 	// the user who joined the host, root, the user of the agent and the socket group.
 	"/magrathea.local.v1.LocalAgentService/RenewNow": actionUse,
+	// Plan 75 (ADR-0103): the local diagnostic capture. The start and the export: the settings (the file has the DNS
+	// names of all users of the host); the status, the stop and the delete: the use (the safe direction).
+	"/magrathea.local.v1.LocalAgentService/StartCapture":  actionSettings,
+	"/magrathea.local.v1.LocalAgentService/ExportCapture": actionSettings,
+	"/magrathea.local.v1.LocalAgentService/GetCapture":    actionUse,
+	"/magrathea.local.v1.LocalAgentService/StopCapture":   actionUse,
+	"/magrathea.local.v1.LocalAgentService/DeleteCapture": actionUse,
 }
 
 // callErrors writes the refusals of authorizeCalls in the protocol of the request (Connect, gRPC or gRPC-Web).

@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -86,6 +87,8 @@ type logRing struct {
 	mu    sync.Mutex
 	lines []logLine
 	next  int
+	// sink gets each line too (the local diagnostic capture, plan 75); nil: none.
+	sink atomic.Pointer[func(logLine)]
 }
 
 type logLine struct {
@@ -95,6 +98,9 @@ type logLine struct {
 }
 
 func (r *logRing) add(l logLine) {
+	if s := r.sink.Load(); s != nil {
+		(*s)(l)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.lines) < logRingLines {

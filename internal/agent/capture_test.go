@@ -1,0 +1,186 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/capture"
+	"google.golang.org/protobuf/proto"
+)
+
+// exportCapture reads the whole capture file through the local API.
+func exportCapture(t *testing.T, l *localService, ctx context.Context) []byte {
+	t.Helper()
+	var out []byte
+	for {
+		resp, err := l.ExportCapture(ctx, connect.NewRequest(&localv1.ExportCaptureRequest{Offset: int64(len(out))}))
+		if err != nil {
+			t.Fatalf("ExportCapture: %v", err)
+		}
+		out = append(out, resp.Msg.GetData()...)
+		if int64(len(out)) >= resp.Msg.GetSize() {
+			return out
+		}
+		if len(resp.Msg.GetData()) == 0 {
+			t.Fatal("ExportCapture: no progress")
+		}
+	}
+}
+
+// TestCaptureLocalAPI (plan 75 step b): the start and the export need the right of the settings; the status, the
+// stop and the delete only the use. The file has the header, the lines of the agent and the end.
+func TestCaptureLocalAPI(t *testing.T) {
+	unixOnly(t)
+	a := New(Options{Dir: t.TempDir(), SettingsGroup: "magrathea-settings-none"})
+	a.state = &State{DeviceID: "dev_1"}
+	l := &localService{a}
+	uid := os.Getuid()
+	a.own = unixUser(uint32(uid + 1))
+	member := withPeer(context.Background(), "someone", unixUser(uint32(uid)))
+	root := withPeer(context.Background(), "root", unixUser(0))
+	if err := a.openCapture(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := l.StartCapture(member, connect.NewRequest(&localv1.StartCaptureRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("StartCapture by a member of the socket group: %v", err)
+	}
+	resp, err := l.StartCapture(root, connect.NewRequest(&localv1.StartCaptureRequest{DurationMs: 60_000}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := resp.Msg.GetStatus(); !st.GetRunning() || !st.GetAllowed() || st.GetUntilMs()-st.GetStartMs() != 60_000 {
+		t.Fatalf("status %v", st)
+	}
+	if !a.captureActive() {
+		t.Fatal("the agent does not see the capture")
+	}
+	a.log.Debug("a line at the level debug for the capture")
+	got, err := l.GetCapture(member, connect.NewRequest(&localv1.GetCaptureRequest{}))
+	if err != nil || !got.Msg.GetStatus().GetRunning() {
+		t.Fatalf("GetCapture: %v %v", got, err)
+	}
+	if _, err := l.ExportCapture(root, connect.NewRequest(&localv1.ExportCaptureRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("ExportCapture while it runs: %v", err)
+	}
+	if _, err := l.StopCapture(member, connect.NewRequest(&localv1.StopCaptureRequest{})); err != nil {
+		t.Fatalf("StopCapture by a member: %v", err)
+	}
+	if _, err := l.ExportCapture(member, connect.NewRequest(&localv1.ExportCaptureRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("ExportCapture by a member of the socket group: %v", err)
+	}
+	file := exportCapture(t, l, root)
+	var kinds []string
+	var logs strings.Builder
+	if err := capture.Read(bytes.NewReader(file), func(r capture.Record) error {
+		kinds = append(kinds, r.Kind)
+		if r.Kind == capture.KindLog {
+			logs.Write(r.Data)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if kinds[0] != capture.KindHeader || kinds[len(kinds)-1] != capture.KindEnd {
+		t.Fatalf("kinds %v", kinds)
+	}
+	if !strings.Contains(logs.String(), "a line at the level debug for the capture") {
+		t.Fatalf("the debug line is not in the capture: %s", logs.String())
+	}
+	if _, err := l.DeleteCapture(member, connect.NewRequest(&localv1.DeleteCaptureRequest{})); err != nil {
+		t.Fatalf("DeleteCapture by a member: %v", err)
+	}
+	if st := a.captureStatus(); st.GetFile() || st.GetRunning() {
+		t.Fatalf("after the delete: %v", st)
+	}
+}
+
+// TestCaptureDeny (plan 75 §7, question 645): debug.capture deny refuses a start, and stops a capture that runs.
+func TestCaptureDeny(t *testing.T) {
+	unixOnly(t)
+	a := New(Options{Dir: t.TempDir()})
+	a.state = &State{DeviceID: "dev_1"}
+	l := &localService{a}
+	root := withPeer(context.Background(), "root", unixUser(0))
+	if err := a.openCapture(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.StartCapture(root, connect.NewRequest(&localv1.StartCaptureRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetOverride("debug.capture", `"deny"`, false); err != nil {
+		t.Fatal(err)
+	}
+	if st := a.captureStatus(); st.GetRunning() || st.GetAllowed() || !strings.Contains(st.GetReason(), "debug.capture") {
+		t.Fatalf("after deny: %v", st)
+	}
+	if _, err := l.StartCapture(root, connect.NewRequest(&localv1.StartCaptureRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("StartCapture with deny: %v", err)
+	}
+}
+
+// TestCaptureLogLevel (plan 75 §4): while a capture runs, Nebula logs at the level debug, also over a locked
+// log.level; after the stop, the level of the setting comes back. A lock of debug.capture deny in a new bundle stops
+// the capture.
+func TestCaptureLogLevel(t *testing.T) {
+	withExitNodes(t)
+	a := newAgent(t.TempDir(), time.Now)
+	a.state = &State{DeviceID: "dev_1"}
+	b := &apiv1.ConfigBundle{NebulaConfig: []byte("lighthouse:\n  interval: 60\n"),
+		Settings: []*apiv1.Setting{{Key: "log.level", Value: `"warning"`, Rule: "locked", Source: "network"}}}
+	raw, _ := proto.Marshal(b)
+	if _, err := a.gens.Write(map[string][]byte{"bundle.pb": raw}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.openCapture(); err != nil {
+		t.Fatal(err)
+	}
+	level := func() string {
+		t.Helper()
+		yml, err := a.gens.Read("nebula.yml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range []string{"debug", "warning"} {
+			if strings.Contains(string(yml), "level: "+l) {
+				return l
+			}
+		}
+		t.Fatalf("no level in\n%s", yml)
+		return ""
+	}
+	root := withPeer(context.Background(), "root", unixUser(0))
+	l := &localService{a}
+	if _, err := l.StartCapture(root, connect.NewRequest(&localv1.StartCaptureRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if got := level(); got != "debug" {
+		t.Fatalf("the level during the capture: %s", got)
+	}
+	if _, err := l.StopCapture(root, connect.NewRequest(&localv1.StopCaptureRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if got := level(); got != "warning" {
+		t.Fatalf("the level after the capture: %s", got)
+	}
+	if _, err := l.StartCapture(root, connect.NewRequest(&localv1.StartCaptureRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	b.Settings = append(b.Settings, &apiv1.Setting{Key: "debug.capture", Value: `"deny"`, Rule: "locked", Source: "network"})
+	if _, err := a.writeGeneration(b, a.currentCerts()); err != nil {
+		t.Fatal(err)
+	}
+	if st := a.captureStatus(); st.GetRunning() || !st.GetLocked() {
+		t.Fatalf("after the locked deny: %v", st)
+	}
+	if got := level(); got != "warning" {
+		t.Fatalf("the level after the locked deny: %s", got)
+	}
+}

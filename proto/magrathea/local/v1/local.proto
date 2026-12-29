@@ -85,7 +85,62 @@ service LocalAgentService {
   // also after a refusal, and clears the mark of connection.end_session. The frontends call it after a login with the
   // result confirmed or not-necessary. It is not a control: the server nodes decide the renewal.
   rpc RenewNow(RenewNowRequest) returns (RenewNowResponse);
+  // Plan 75 (ADR-0103): the local diagnostic capture. Start and export need the right of the local settings; the
+  // status, the stop and the delete only the use (the stop and the delete are the safe direction). The client setting
+  // debug.capture deny refuses a start. The export gives the file in pieces, only after the end of the capture.
+  rpc StartCapture(StartCaptureRequest) returns (StartCaptureResponse);
+  rpc StopCapture(StopCaptureRequest) returns (StopCaptureResponse);
+  rpc GetCapture(GetCaptureRequest) returns (GetCaptureResponse);
+  rpc ExportCapture(ExportCaptureRequest) returns (ExportCaptureResponse);
+  rpc DeleteCapture(DeleteCaptureRequest) returns (DeleteCaptureResponse);
 }
+
+// CaptureStatus is the state of the local diagnostic capture (plan 75).
+message CaptureStatus {
+  bool running = 1;
+  int64 start_ms = 2;
+  int64 until_ms = 3;
+  int64 end_ms = 4; // 0 while it runs or without a file
+  string reason = 5; // the reason of the end
+  bool file = 6; // a capture file is there
+  int64 size = 7; // the bytes of the file
+  string error = 8; // the last error of a write
+  bool allowed = 9; // the client setting debug.capture is allow
+  bool locked = 10; // an admin locked debug.capture
+}
+
+message StartCaptureRequest {
+  int64 duration_ms = 1; // 0: 30 minutes; at most 24 hours
+}
+
+message StartCaptureResponse {
+  CaptureStatus status = 1;
+}
+
+message StopCaptureRequest {}
+
+message StopCaptureResponse {
+  CaptureStatus status = 1;
+}
+
+message GetCaptureRequest {}
+
+message GetCaptureResponse {
+  CaptureStatus status = 1;
+}
+
+message ExportCaptureRequest {
+  int64 offset = 1;
+}
+
+message ExportCaptureResponse {
+  bytes data = 1; // at most 1 MiB from offset
+  int64 size = 2; // the size of the whole file
+}
+
+message DeleteCaptureRequest {}
+
+message DeleteCaptureResponse {}
 
 message RenewNowRequest {}
 

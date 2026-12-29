@@ -71,6 +71,12 @@ func (a *Agent) Run(ctx context.Context) error {
 		})
 	}
 	go a.keepReloaded(ctx, 2*time.Second)
+	// Plan 75: the local diagnostic capture (a capture before its end goes on after a restart).
+	if err := a.openCapture(); err != nil {
+		a.log.Warn("capture: the folder of the capture", "error", err)
+	} else {
+		go a.captureLoop(ctx)
+	}
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {

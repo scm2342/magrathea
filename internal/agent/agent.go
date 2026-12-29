@@ -36,6 +36,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/capture"
 	"github.com/scm2342/magrathea/internal/connstat"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/gateway"
@@ -283,6 +284,8 @@ type Agent struct {
 	// The debug mode (release 0.17): the newest log lines, and the queries.
 	logs  *logRing
 	debug debugRun
+	// capture is the local diagnostic capture (plan 75; capture.go); nil until openCapture.
+	capture atomic.Pointer[capture.Capture]
 	// pathReports: the node asked for the paths of the tunnels (release 0.25, plan 34, ADR-0056; the network setting).
 	pathReports atomic.Bool
 	// reports: the node takes reports (plan 65 §3.4); sending: the reports of the loop (only the loop uses it).
@@ -565,6 +568,10 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 		ControlSocket: a.opt.NebulaSocket, ControlGroup: a.opt.NebulaGroup, TunDev: a.opt.TunDev, LogLevel: a.opt.LogLevel}
 	if e := eff["log.level"]; e.Source != "default" {
 		local.LogLevel = settings.String(e.Value)
+	}
+	a.enforceCapture(b) // plan 75 §7: debug.capture deny stops a running capture
+	if a.captureActive() {
+		local.LogLevel = "debug" // plan 75 §4: the level of the capture
 	}
 	if e := eff["tun.mtu"]; e.Source != "default" {
 		local.MTU, _ = strconv.Atoi(e.Value)

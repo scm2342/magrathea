@@ -194,6 +194,7 @@ func (a *Agent) SetAdvanced(on, confirmed bool) error {
 // rewrite writes a new generation with the current bundle (the settings changed).
 func (a *Agent) rewrite(b *apiv1.ConfigBundle) error {
 	a.lastReport.Store(0) // the next step of the loop sends the new posture
+	a.enforceCapture(b)   // plan 75 §7: debug.capture deny stops a running capture
 	if b == nil {
 		return nil
 	}
