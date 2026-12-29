@@ -53,3 +53,5 @@ device (questions 569 to 576; plan 66).
 - IDEA-0062 (one model for both kinds of services): makes it easier: the same callers, table, field and page.
 - IDEA-0070 (the signed header bound to a TLS session): it would add a binding to the header; no change of this
   decision.
+- IDEA-0072 (a cleanup release without the compatibility with old releases): it would remove the acceptance of the
+  old version 2 of the signed value; no change of this decision.

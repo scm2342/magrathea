@@ -75,6 +75,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0069](0069-the-checkpoint-copy-outside-the-state-machine.md) | The copy of the checkpoint outside the goroutine of the state machine (option B of question 618) | New | ADR-0042 |
 | [IDEA-0070](0070-the-signed-header-bound-to-a-tls-session.md) | The signed header bound to a TLS session between the proxy and the sidecar (S-621, question 624) | New | ADR-0097, ADR-0101 |
 | [IDEA-0071](0071-a-self-signed-code-signature-for-macos.md) | A stable self-signed code signature for macOS, for the system keychain (question 624) | New | ADR-0081 |
+| [IDEA-0072](0072-a-cleanup-release-without-old-compatibility.md) | A cleanup release without the compatibility with old releases | New | ADR-0097 |
 
 ## Rules (ADR-0031)
 
