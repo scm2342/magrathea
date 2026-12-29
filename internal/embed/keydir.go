@@ -85,15 +85,12 @@ func (k *keyDir) protection() string {
 
 // load reads the state; nil without a state file.
 func (k *keyDir) load() (*state, error) {
-	var raw []byte
-	var err error
-	if k.store != nil {
-		raw, err = k.store.Read(stateFile)
-	} else {
-		raw, err = os.ReadFile(filepath.Join(k.dir, stateFile))
-	}
+	raw, err := readState(filepath.Join(k.dir, stateFile)) // S-638: no link, a regular file only for the user
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
+	}
+	if err == nil && k.store != nil {
+		raw, err = k.store.Open(stateFile, raw)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("embed: the state: %w", err)

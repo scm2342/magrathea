@@ -5,6 +5,7 @@ package embed
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"syscall"
@@ -48,7 +49,7 @@ func checkDir(dir string) error {
 
 // lockDir takes the lock of the key directory; a second process gets an error.
 func lockDir(path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600) // S-638: no link
 	if err != nil {
 		return nil, fmt.Errorf("embed: the lock of the key directory: %w", err)
 	}
@@ -60,4 +61,31 @@ func lockDir(path string) (func(), error) {
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		_ = f.Close()
 	}, nil
+}
+
+// readState reads the state file without a link (S-638): it must be a regular file of the user of the process with
+// no bits for the group and for others.
+func readState(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, syscall.ELOOP) {
+		return nil, fmt.Errorf("the state file %s is a link", path)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("the state file %s is not a regular file", path)
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Geteuid() {
+		return nil, fmt.Errorf("the state file %s does not have the user of the process as its owner", path)
+	}
+	if mode := fi.Mode().Perm(); mode&0o077 != 0 {
+		return nil, fmt.Errorf("other users can open the state file %s (mode %#o): use 0600", path, mode)
+	}
+	return io.ReadAll(f)
 }

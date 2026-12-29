@@ -76,6 +76,14 @@ func (s *Store) Read(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.Open(name, raw)
+}
+
+// Open decrypts the content raw of the file name that the caller read itself (for example without links).
+func (s *Store) Open(name string, raw []byte) ([]byte, error) {
+	if err := checkName(name); err != nil {
+		return nil, err
+	}
 	n := len(magic) + s.aead.NonceSize()
 	if len(raw) < n+s.aead.Overhead() || string(raw[:len(magic)]) != magic {
 		return nil, fmt.Errorf("keystore: %s is not an encrypted key file", name)

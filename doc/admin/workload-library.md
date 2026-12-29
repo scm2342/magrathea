@@ -80,7 +80,9 @@ of its class and a credential for its first enrollment:
 - **The key directory** is an absolute path. The library makes it with the mode 0700 when it does not exist. It
   refuses a directory that another user owns or can open: no bits for others, and bits for the group only when the
   group is a group of the process (for example the `fsGroup` of a pod). It keeps one file `instance` (mode 0600) and
-  a lock: a second process with the same directory gets an error.
+  a lock: a second process with the same directory gets an error. It does not follow a link at these two files, and
+  it refuses a file `instance` that is not a regular file of the user with the mode 0600. The parent directories of
+  the key directory must not be writable for other users.
 - **The encryption** of the key directory: `config_set_wrapping_key` (32 bytes) or `config_set_wrapping_key_file`
   (a file with 32 bytes, for example a credential of systemd: `$CREDENTIALS_DIRECTORY/<name>`). The status then
   shows the keys as `encrypted`.
