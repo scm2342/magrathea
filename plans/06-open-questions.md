@@ -2534,3 +2534,12 @@ library first.
      is the form for the exchange: `libmagrathea-embed` gives it, and `libmagrathea-serviceid` gets
      `magrathea_serviceid_identity_json` (an addition). Alternative: access functions in `libmagrathea-embed` too.
      **Decision (2026-12-28, the owner):** the recommendation.
+637. The certificate of an instance with a ServiceAccount token (73 §13 d3, ADR-0102 decision 1): ADR-0102 says that
+     the signer issues with the entitlement of the class and the token that it checks itself (the proxy model). The
+     implementation of step d3 does more: the signer checks the token against the entitlement of the class at the
+     enrollment (the statement), and the certificate then needs the entitlement of the voters on the key of the
+     instance (the device model, as with a class token). The proxy model only gives a restart without quorum, and
+     DR-3 refuses that for instances. **Recommendation:** keep the device model for both credentials, and record it
+     in a note of ADR-0102 decision 1 (the signer issues for an instance only with the entitlement of its device;
+     the entitlement of the class is only for the check of the token). Alternative: the proxy model as the ADR says
+     (more code in the signer, and no gain while DR-3 holds).
