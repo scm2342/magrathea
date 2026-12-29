@@ -1,6 +1,7 @@
 # 75. The local diagnostic capture
 
-Status: design done (2026-12-29); questions 640 to 645 are decided (the owner, 2026-12-29: the recommendations,
+Status: implemented on `main` for 0.59 (steps a to g, 2026-12-29); ADR-0103 accepted; questions 640 to 645 are
+decided (the owner, 2026-12-29: the recommendations,
 except 645: the alternative, a client setting that an admin can lock).
 Release: 0.59 (question 640).
 Related: ADR-0103 (the decision), IDEA-0075 (promoted to this plan), ADR-0022 (the debug mode), ADR-0077 (the debug
@@ -94,7 +95,7 @@ that a tool and an AI can read it. `magrathea debug capture show <file>` prints 
 The rights: start and export need the rights of a change of the settings (root, the group `magrathea-settings`, the
 user of `magrathea up`; on Linux the polkit action of the settings), because the file has the names of the DNS
 queries of all users of the computer. `stop` and `delete` need only the right to use the agent (the safe direction).
-On Android: the lock of the phone for the start and the export.
+On Android (one user): the lock of the phone for the share of the file; start, stop and delete without it (ADR-0103).
 
 The device shows the capture while it runs: `magrathea status` (`Capture: until …`), the tray, the web GUI, the TUI,
 the notification of Android.

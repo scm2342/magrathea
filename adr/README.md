@@ -106,4 +106,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0100](0100-the-keys-of-the-server-process-encrypted.md) | The keys of the server process, encrypted with wrapping keys | Accepted |
 | [ADR-0101](0101-the-signed-identity-for-a-device-service.md) | The signed identity of the caller for a TCP backend of a device service | Accepted |
 | [ADR-0102](0102-dark-services-as-a-c-library.md) | Dark services: Nebula and an agent core in an application, as a C library | Accepted |
-| [ADR-0103](0103-a-local-diagnostic-capture.md) | A local diagnostic capture beside the debug mode | Proposed |
+| [ADR-0103](0103-a-local-diagnostic-capture.md) | A local diagnostic capture beside the debug mode | Accepted |
