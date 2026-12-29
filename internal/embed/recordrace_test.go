@@ -52,9 +52,16 @@ func TestCallerAfterRecord(t *testing.T) {
 	if _, err := c.Read(make([]byte, 1)); err != io.EOF {
 		t.Errorf("the connection of a caller that the new table does not have stays open: %v", err)
 	}
-	in.mu.Lock()
-	open := in.nconns
-	in.mu.Unlock()
+	// Close ends the socket first and frees the place after it: wait for the counter.
+	open := -1
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		in.mu.Lock()
+		open = in.nconns
+		in.mu.Unlock()
+		if open == 0 {
+			break
+		}
+	}
 	if open != 0 {
 		t.Errorf("%d open connections", open)
 	}
