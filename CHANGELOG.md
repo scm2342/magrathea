@@ -29,6 +29,7 @@ state of the server nodes automatically; an older binary refuses a newer state.
   connection with a header for another network or service. The C library in the mode UNIX needs
   `magrathea_serviceid_policy_set_sender_uid`: without it the policy is not complete; `accept` and `read` check the
   sender. `magrathea services identity` shows the values also for a port with a unix socket.
+- New: `magrathea_serviceid_identity_json` of the C library gives the identity as the JSON of the TLV `0xE0`.
 - New: `signed.Listen` gives a TCP listener the verification of the signed header, and `serviceid.From` gives the
   identity on both transports.
 - The help of `-identity` and the schema of the network document said that only a backend on a unix socket gets the

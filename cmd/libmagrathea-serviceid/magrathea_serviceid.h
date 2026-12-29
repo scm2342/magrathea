@@ -158,6 +158,9 @@ const char *magrathea_serviceid_identity_group(const magrathea_serviceid_identit
 /* The overlay addresses of the caller and of the service ("10.87.0.5:51000"); "" when the header has none. */
 const char *magrathea_serviceid_identity_source(const magrathea_serviceid_identity *id);
 const char *magrathea_serviceid_identity_destination(const magrathea_serviceid_identity *id);
+/* The identity as JSON: the value of the TLV 0xE0 ("v":1, the fields above, without the addresses), the form that
+ * libmagrathea-embed gives too. */
+const char *magrathea_serviceid_identity_json(const magrathea_serviceid_identity *id);
 
 #ifdef __cplusplus
 }

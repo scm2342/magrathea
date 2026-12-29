@@ -265,6 +265,7 @@ void magrathea_serviceid_identity_free(magrathea_serviceid_identity *id) {
 	free(id->destination);
 	for (size_t i = 0; i < id->ngroups; i++) free(id->groups[i]);
 	free(id->groups);
+	free(id->json);
 	free(id);
 }
 
@@ -297,4 +298,7 @@ const char *magrathea_serviceid_identity_source(const magrathea_serviceid_identi
 }
 const char *magrathea_serviceid_identity_destination(const magrathea_serviceid_identity *id) {
 	return id ? id->destination : NULL;
+}
+const char *magrathea_serviceid_identity_json(const magrathea_serviceid_identity *id) {
+	return id ? id->json : NULL;
 }

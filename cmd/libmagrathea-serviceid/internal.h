@@ -26,6 +26,7 @@ struct magrathea_serviceid_identity {
 	char *destination;
 	size_t ngroups;
 	char **groups;
+	char *json; /* the value of the TLV 0xE0 (plan 74 step e) */
 };
 
 #endif

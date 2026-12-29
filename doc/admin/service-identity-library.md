@@ -118,6 +118,9 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
    `identity_group_count` and `identity_group`, `identity_source`, `identity_network`, `identity_service`) and
    release it with `magrathea_serviceid_identity_free`. The strings live until the free. An absent field is `""`.
    Use `identity_attributable`: it is `0` for the kind `unknown`, which is not a confirmed caller.
+   `identity_json` gives the identity as one JSON object: the value of the TLV `0xE0` (refer to
+   [The TLV 0xE0](service-identity.md#the-tlv-0xe0)), without the addresses. Use it to give the identity to another
+   part of the application.
 
 | Status code | Value | Meaning |
 |-------------|-------|---------|

@@ -107,6 +107,9 @@ static int readCase(const magrathea_serviceid_policy *p, const struct tcase *c, 
 static void checkIdentity(const magrathea_serviceid_identity *id, const char *name) {
 	CHECK(magrathea_serviceid_identity_version(id) == 1, "%s: the version", name);
 	CHECK(magrathea_serviceid_identity_attributable(id) == 1, "%s: attributable", name);
+	const char *json = magrathea_serviceid_identity_json(id);
+	CHECK(json != NULL && strncmp(json, "{\"v\":1,", 7) == 0 && strstr(json, "\"login\":") != NULL, "%s: the JSON %s",
+	      name, json ? json : "(null)");
 	CHECK(strcmp(magrathea_serviceid_identity_network(id), NETWORK) == 0, "%s: the network", name);
 	CHECK(strcmp(magrathea_serviceid_identity_service(id), SERVICE) == 0, "%s: the service", name);
 	CHECK(strcmp(magrathea_serviceid_identity_kind(id), "device") == 0, "%s: the kind", name);

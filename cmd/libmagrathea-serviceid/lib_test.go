@@ -56,6 +56,18 @@ func TestCases(t *testing.T) {
 	}
 }
 
+// TestIdentityJSON (plan 74 step e, question 636): the JSON of an identity is the value of the TLV 0xE0, the form that
+// both C libraries give: "v":1, the fields of the value, no addresses; a reader of the value parses it again.
+func TestIdentityJSON(t *testing.T) {
+	id := signedtest.Identity()
+	id.Source, id.Destination = signedtest.Caller, signedtest.ServiceAddr
+	b := identityJSON(id)
+	got, err := serviceid.ParseValue(b, serviceid.Version)
+	if err != nil || got.Login != id.Login || got.Service != id.Service || strings.Contains(string(b), "10.87.") {
+		t.Fatalf("%s: %+v %v", b, got, err)
+	}
+}
+
 // TestCut: each cut of a header asks for more bytes with the right length; data after the header stays.
 func TestCut(t *testing.T) {
 	p := testPolicy(t)

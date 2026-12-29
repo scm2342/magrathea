@@ -16,6 +16,7 @@ import "C"
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"net/netip"
 	"runtime/cgo"
 	"strings"
@@ -315,7 +316,20 @@ func toC(id *serviceid.Identity) *cIdentity {
 		groups[i] = C.CString(g)
 	}
 	c.ngroups = C.size_t(len(id.Groups))
+	c.json = C.CString(string(identityJSON(id)))
 	return c
+}
+
+// identityJSON is the JSON of the identity: the value of the TLV 0xE0 with the version 1, without the addresses (plan
+// 74 step e, question 636: the form that libmagrathea-embed gives too).
+func identityJSON(id *serviceid.Identity) []byte {
+	cp := *id
+	cp.V = serviceid.Version
+	b, err := json.Marshal(&cp)
+	if err != nil {
+		return []byte("{}")
+	}
+	return b
 }
 
 //export magrathea_go_policy_new
