@@ -4299,7 +4299,10 @@ medium (rule 1 against drift) and needs no patch release of 0.57. Decision by th
 question 638. The report stays in `.cache/security-round/SR-2026-12-29/`. Info without an ID: A-10 (one node can
 enroll instances of a ServiceAccount class, plan 73 DR-2: a sentence in plan 39 and in the docs), C-05 (the TUI has no
 join text after the approval of a class token), D-09 (the status commit), E-05 (A12 is not in the list of the
-standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compromised application).
+standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compromised application). Done in the
+round: A-10 (plan 39 A6 and `doc/admin/workloads.md`), E-05 items 2 to 4 (plan 39: §1, A1, A6, A7, A10, A12, §4, §6).
+C-05 stays a remark of the parity (plan 55): after the approval in the TUI, the CLI shows the join text
+(`magrathea admin token show <token ID>`).
 
 - [x] S-622 (high, P-RES, A6; B-01): a renewal answer is taken without a check (`internal/embed/run.go`, and the same
   pattern in `internal/agent/loop.go` and `internal/k8sproxy/proxy.go`): one node answers with a certificate for

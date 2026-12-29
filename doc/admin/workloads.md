@@ -130,6 +130,11 @@ configuration before the end. An instance with a valid certificate in its key di
 to start. The server nodes record each join text in the audit log. A class without a ServiceAccount has no join text:
 its instances join with a token of the class. The agent of a device refuses the join text of a class.
 
+In the ServiceAccount mode, one server node checks the ServiceAccount token, and the other nodes trust its signed
+statement of the check. Thus one compromised server node can enroll an instance of the class with a key of its own,
+and get the traffic to the shared name of the class. With a token of the class, one node can not do this: the state
+has only the hash of the token, and all nodes check the proof of the token.
+
 The ServiceAccount mode is not tested in a Kubernetes cluster: only the unit tests of the server nodes check it. The
 test of the library in a VM uses a token of the class.
 

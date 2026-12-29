@@ -1,4 +1,4 @@
-# 39 – The threat model (release 0.31; updated for 0.35, 0.41, 0.42, 0.46, 0.47, 0.54 and 0.55)
+# 39 – The threat model (release 0.31; updated for 0.35, 0.41, 0.42, 0.46, 0.47, 0.54, 0.55 and 0.58)
 
 This document is the threat model of Magrathea (E-05 of the security round SR-2026-12-02; plan 38 §2.5). It uses the
 attackers A1 to A12 and the properties of the classification of the security rounds
@@ -21,6 +21,7 @@ release changes a control. It describes release 0.32, and §4 adds functions tha
 | WireGuard bridge (release 0.50, plan 58, ADR-0090) | a device or a server node with a public WireGuard port; a second Nebula instance for the bridge identity | the configuration bundle of its agent (the peers, the rules; under the agreement of two nodes) | the WireGuard key of the bridge and the key of the bridge identity; the traffic of its peers in plain text between WireGuard and Nebula |
 | WireGuard peer | a device with a standard WireGuard client | the bridge (its public key in the configuration); an approver with `-approval admin` | its WireGuard key, without a protection of Magrathea; its configuration file (a private key when the frontend made it) |
 | Service of a device (release 0.51, plan 61, ADR-0093) | a Linux device (the host); the unit `magrathea-services` with its own user, one proxy process (Nebula in user space) for each service | the configuration bundle of its agent (the ports, the recorded key); the offer of the profile of the host in the state | the key of each service identity (encrypted with `services-key`; each process only its own key); the traffic of the service in plain text between Nebula and the local backend |
+| Instance of a workload class (release 0.58, plan 73, ADR-0102) | the process of an application with `libmagrathea-embed` (Nebula in user space, no root, no agent) | the manifest chain from the fingerprint of the join text; the signature and the end of the join text; the agreement of a second node for each configuration | its keys in the memory of the application, or in a key directory of its user (mode 0700, a lock, optionally encrypted with a wrapping key); the traffic of its callers in plain text in the application |
 
 The boundaries:
 
@@ -57,7 +58,9 @@ of plan 30, or the limits of the documentation).
 ### A1 – Internet, unauthenticated
 
 - **Entry points:** the API of the nodes (enroll, the discovery, the login), Nebula UDP, the edge; with a stolen
-  proposer token (plan 43): the five procedures of a proposer (§4).
+  proposer token (plan 43): the five procedures of a proposer (§4); `EnrollWorkload` without a login (release 0.58:
+  a class token with its proof or a ServiceAccount token; the limits of the source, of the token and of the instance
+  name come before the Raft log, and an unknown or closed token does not go into it).
 - **Controls:** each API call is signed by a device key or a session bound to it; a join needs a token (its hash
   only, the proof with its key, F21), an IdP login or an approved access request; rate limits and handshake limits
   (S-04); the edge keeps no secret and makes no decision; fuzz targets of the parsers of untrusted text (the join
@@ -134,7 +137,11 @@ of plan 30, or the limits of the documentation).
   statements at most 10 minutes ahead (S-184). A node still sets the seal time of its own entries: a time inside a
   command can be up to the tolerance after it.
 - **Stays:** one node can delay or refuse its own answers, and halt a rollout; a network with one voter has no
-  containment (the documentation says it). The automatic backup (plan 44): the node has the state in clear and can send
+  containment (the documentation says it). A workload class with a ServiceAccount (release 0.58, plan 73 DR-2, A-10 of
+  SR-2026-12-29): the state machine takes the statement of the signer of one node for the token, so one node can
+  enroll an instance of each such class with a key of its own and receive the traffic to the shared name of the
+  class; with a class token it can not (the state has only the hash, and the state machine checks the proof). The
+  documentation of the classes says it. The automatic backup (plan 44): the node has the state in clear and can send
   it anywhere (as before); it can not delete the history on S3 with object lock and put-only credentials; a false record
   gives `alert.backup_missing` (the check of a second node); a stop of the backups gives the stale alert of the other
   nodes.
@@ -177,6 +184,11 @@ of plan 30, or the limits of the documentation).
   the login, the admin calls with the own session. It can not sign the calls of the device (the node refuses an
   `AgentService` call with an OS user, S-70), and the first credentials of the user of the device need the user who
   joined the host, the group or the password of an admin (S-71, SR-2026-12-03).
+- **The key directory of an instance (release 0.58, plan 73 §4):** A7a can not read the keys of an instance: the
+  library refuses a directory of another owner or with bits for others, opens the lock and the state file without
+  links, and refuses a state file that is not a regular file of the user with the mode 0600 (S-638); the wrapping key
+  encrypts the file at rest. Stays: the user of the application and root get the keys; a parent directory that other
+  users can write is the responsibility of the admin (the page says it).
 - **A7b (malware in the account of the user):** it can use the agent socket as the user, but a change of a role needs
   the step-up of the user (password and TOTP, a passkey, or an IdP login) and, for high changes, four-eyes. An IdP
   login gives the step-up only when the IdP asked for the credentials in this flow (`auth_time` at or after its begin;
@@ -255,7 +267,10 @@ of plan 30, or the limits of the documentation).
   a pinned database (`update-vulndb` before a release, S-43); the check `go-mod-tidy`; the Nebula patches with a
   check that they are still necessary (F46); signed releases (minisign), `release sign` verifies the signature of the
   tag (D-08) and, from release 1.0, requires a recent run of the long tests (E-04; before 1.0 only a warning,
-  question 297); an SBOM for each build (the full build and `magrathea-agent`, P-14).
+  question 297); an SBOM for each build (the full build and `magrathea-agent`, P-14). The two C libraries
+  (`libmagrathea-serviceid`, `libmagrathea-embed`, release 0.58) contain the Go runtime, Nebula with its three
+  patches, and parts of glibc and libgcc of the C toolchain: their SBOMs name the toolchain, the check
+  `cgo-only-in-the-library` keeps cgo out of the other binaries, and the ABI checks compare the exported symbols.
 - **Stays:** one maintainer; no independent rebuild; the review of a new dependency is a manual step.
 
 ### A11 – A compromised Kubernetes cluster (release 0.47, plan 56 §11)
@@ -345,8 +360,8 @@ of plan 30, or the limits of the documentation).
   groups or names than its class; change the policy, the class or other devices.
 - **Stays:** the callers trust the application with the data that they send; a token with many uses gives instances
   until its end or its removal; the callers of a class with `identity` are known to the application; a stopped instance
-  stays in the shared name until its removal (the end of its certificate, two lifetimes with a key directory) or
-  `magrathea_embed_leave`.
+  stays in the shared name until its removal (the end of its certificate plus the outage budget of the profile and one
+  hour, or one more lifetime with a key directory; S-648) or `magrathea_embed_leave`.
 
 ## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
 
@@ -403,6 +418,7 @@ of plan 30, or the limits of the documentation).
 | The reporting grant (release 0.53, plan 65 §3, §4, §7, ADR-0096) | A5 (an admin or an owner: more data, the differencing of anonymous data), A6 (one node: its store, the reads, the alert of missing reports), A3 (a device with false or no reports), A4 (a user who does not accept) | Only owners publish the grant (high; a wider version critical); a device sends only the classes and the limits of the version that it accepted, and the agent keeps its own copy (a node can not make it larger); no free text in a report; the rate and the size limits; `identified` values stay in the local store of each node and are read only with a read ticket in the state (an audit event, quorum, 5 minutes, only its creator, a rate limit); the user sees each read, who can read now, and a notification of the device; the statistics only with the minimum group size; the role `monitor` reads nothing; MCP only when the version permits it | A node reads and keeps the values of its own store without an audit event, and can lie about the reads, the anonymity and the missing reports; anonymous data is a statistical protection: an admin who adds users that the admin controls can make the value of one user visible (S2-05); a device can lie in its reports; "MCP off" controls only the MCP server of Magrathea: a reader can copy the values into each program, also an AI tool that runs the CLI (S-487) |
 | The required debug grant (release 0.53, plan 65 §5, §6, ADR-0096) | A5 (an admin: a permanent view into a device), A6 (one node: a session alone, the queries), A4 (a user who withdraws) | The grant can be required; a session without an end or without the end by the user is critical, only owners approve; each session of an admin under the generator version 3 needs a statement of more than half of the voters (`admin-session`, at most 3 hours old): one node can not open a session; the agent takes the end of the grant only from the hashed limits; the withdrawal ends the session locally at once and restricts the device at once; the device shows each session, again each day | The queries in an open session have no proof: the node of the long-poll can send its own queries in the scopes of the session without an audit event (S2-01); the end by the user is a compliance setting, not a security control (root on the device controls the agent); the indicator is best effort on each platform |
 | The network access limit: a confirmation limit of 1 hour or more for user devices (release 0.55, plan 68, ADR-0099) | A3 (a stolen or lost user device that nobody revoked), A7a (a thief at an unlocked device), A9 (an IdP: the memberships, `auth_time`), A6 (one server node or one credential node), A1 (a phishing link of the flows `web` and `device`) | No certificate of a device (operational, bridge, services, Kubernetes proxy with a profile limit) is valid after the due time: one helper caps each issue (`TestAccessCapOnePath`), and the node refuses the operational certificate 10 minutes before the due time; a confirmation is only a login of the owner on the device (a step-up and a login of another user do not confirm), and it needs the Raft quorum (no local queue); the start is `min(login, auth_time, the time of the state machine)` (a clock ahead does not make an access longer); the IdP gets `max_age` (1/2 of the limit) and, for `web` and `device`, `prompt=login`, and the node checks `auth_time` (also at an IdP enrollment); a join token for a user with a short limit needs a step-up, and a new IdP login gives the step-up only when `auth_time` is in the flow (S-545); a limit of more than 24 hours confirms at the time of the login, not at an old `auth_time` (S-546); the group layer gives the shortest value, and a change that makes the effective limit of a user device longer is high on each layer (S-547); the floor of the transition never makes an access longer; WireGuard peers end with the network access of their owner (the bridge with its own clock); a refusal by the limits gives its rate token back only from a small bucket of each device (S-554); the agent takes at most one `RenewNow` of the socket in 30 seconds and does not stop the dead-man check for it (S-548, S-549), and a key rotation obeys the mark of `connection.end_session` (S-555); the review warns about the kill switch of IdP users and about the bridges, exit nodes and gateways on user devices (S-551, S-560); the alerts `MagratheaLimitLonger` and `MagratheaIdpAuthTime` and their webhook events (S-567) | A stolen user device keeps its access for the rest of its network access; with an unlocked device and an IdP session younger than 1/2 of the limit, the thief can log in through the flow `loopback`, and the access then ends at `auth_time` + the limit (that login has no step-up); with `web` and `device` the thief needs the owner to type the credentials (phishing); a compromised server node can still renew a device after its due time, and a compromised credential node can confirm each device (both help only an attacker who also has the signing key of the device, ADR-0059); the IdP is trusted for the group memberships; a shorter limit acts on the existing certificates only at their end (one operational lifetime), and a node without contact to the cluster issues with the old limit for up to the outage budget; `connection.end_session` is not a control (a modified client keeps its certificate); the unmanaged devices have no limit; a short limit depends on the quorum, a credential node and the IdP (ADR-0002: the default is the resilient one): without quorum the devices of all users, also of the admins, stop at the end of their network access, so an admin who reaches the server nodes only through the overlay loses that path (`doc/admin/runbooks.md` says it; the recovery steps have no test, S-570); `admin idp list` counts only the IdP logins without `auth_time`, not an old `auth_time` (S-563) |
+| Workload classes and `libmagrathea-embed` (release 0.58, plan 73, ADR-0102) | A12 (the application, a token of the class), A6 (one node: the statement in the ServiceAccount mode, a false renewal answer), A1 (`EnrollWorkload` without a login), A7a (the key directory) | §3 A12; the library checks each renewed certificate (the key, the CA, the time; S-622); the class tokens only as a hash with a proof key; the limits before the log; the state machine removes ended instances; the revocation of an instance records the pod and revokes the tokens with its name (S-625) | §3 A12 "Stays"; the ServiceAccount mode trusts each node for the enrollment (A6) |
 
 ## 5. The accepted risks (plan 30)
 
@@ -416,7 +432,7 @@ of plan 30, or the limits of the documentation).
 ## 6. Tests of the controls
 
 The negative tests of ADR-0027 (plan 14), the VM tests of each control (`cluster`, `device-keys`, `edge`, `edge-k3s`,
-`tui`, `debug-mode`, `oidc`, `restore`, `wireguard`), the fuzz targets (`check` runs them shortly, `fuzz-long` long), and the
+`tui`, `debug-mode`, `oidc`, `restore`, `wireguard`, `embed`), the fuzz targets (`check` runs them shortly, `fuzz-long` long), and the
 long test `vm-test chaos`. The table "Runs of the long tests" of plan 14 records the long runs.
 
 ## 7. Maintenance
