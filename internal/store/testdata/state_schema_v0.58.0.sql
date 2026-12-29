@@ -1469,3 +1469,68 @@ CREATE UNIQUE INDEX wireguard_peers_key ON wireguard_peers (network_id, public_k
 -- index wireguard_peers_owner
 CREATE INDEX wireguard_peers_owner ON wireguard_peers (owner_user_id);
 
+-- table workload_classes
+CREATE TABLE workload_classes (
+			id                      TEXT PRIMARY KEY,
+			network_id              TEXT NOT NULL REFERENCES networks (id),
+			name                    TEXT NOT NULL,
+			profile_id              TEXT NOT NULL UNIQUE REFERENCES profiles (id),
+			max_instances           INTEGER NOT NULL CHECK (max_instances BETWEEN 1 AND 1000),
+			token_lifetime_ms       INTEGER NOT NULL CHECK (token_lifetime_ms > 0),
+			identity                INTEGER NOT NULL CHECK (identity IN (0, 1)),
+			state                   TEXT NOT NULL CHECK (state IN ('active', 'suspended')),
+			k8s_cluster_id          TEXT REFERENCES k8s_clusters (id),
+			k8s_namespace           TEXT NOT NULL DEFAULT '',
+			k8s_service_account     TEXT NOT NULL DEFAULT '',
+			k8s_service_account_uid TEXT NOT NULL DEFAULT '',
+			created_ms              INTEGER NOT NULL,
+			updated_ms              INTEGER NOT NULL,
+			UNIQUE (network_id, name),
+			CHECK ((k8s_cluster_id IS NULL) = (k8s_namespace = '') AND (k8s_namespace = '') = (k8s_service_account = '')
+				AND (k8s_service_account = '') = (k8s_service_account_uid = ''))
+		) STRICT;
+
+-- index workload_classes_k8s
+CREATE INDEX workload_classes_k8s ON workload_classes (k8s_cluster_id) WHERE k8s_cluster_id IS NOT NULL;
+
+-- table workload_instances
+CREATE TABLE workload_instances (
+			device_id   TEXT PRIMARY KEY REFERENCES devices (id),
+			class_id    TEXT NOT NULL REFERENCES workload_classes (id),
+			name        TEXT NOT NULL,
+			keys        TEXT NOT NULL CHECK (keys IN ('memory', 'file', 'encrypted')),
+			token_id    TEXT REFERENCES workload_tokens (id) ON DELETE SET NULL,
+			-- The ServiceAccount mode: the last token (DR-2: a token not older than the last one for each instance).
+			token_hash   BLOB CHECK (length(token_hash) = 32),
+			token_iat_ms INTEGER NOT NULL DEFAULT 0,
+			pod_uid      TEXT, -- the ServiceAccount mode: the pod of the last enrollment (S-625)
+			enrolled_ms INTEGER NOT NULL,
+			UNIQUE (class_id, name)
+		) STRICT;
+
+-- table workload_revoked_pods
+CREATE TABLE workload_revoked_pods (
+			class_id   TEXT NOT NULL REFERENCES workload_classes (id) ON DELETE CASCADE,
+			pod_uid    TEXT NOT NULL,
+			revoked_ms INTEGER NOT NULL,
+			PRIMARY KEY (class_id, pod_uid)
+		) STRICT;
+
+-- table workload_tokens
+CREATE TABLE workload_tokens (
+			id           TEXT PRIMARY KEY,
+			class_id     TEXT NOT NULL REFERENCES workload_classes (id) ON DELETE CASCADE,
+			hash         BLOB NOT NULL UNIQUE CHECK (length(hash) = 32),
+			proof_pubkey BLOB NOT NULL CHECK (length(proof_pubkey) = 32),
+			instance     TEXT NOT NULL,
+			max_uses     INTEGER NOT NULL CHECK (max_uses BETWEEN 1 AND 1000),
+			uses         INTEGER NOT NULL CHECK (uses BETWEEN 0 AND max_uses),
+			expires_ms   INTEGER NOT NULL,
+			created_by   TEXT NOT NULL,
+			created_ms   INTEGER NOT NULL,
+			revoked_ms   INTEGER
+		) STRICT;
+
+-- index workload_tokens_class
+CREATE INDEX workload_tokens_class ON workload_tokens (class_id);
+
