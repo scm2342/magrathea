@@ -308,7 +308,56 @@ message Operation {
     SetServiceReporting set_service_reporting = 117;
     // Release 0.57 (plan 70 §10a): the limit of the devices of a user. More devices or no limit: high; else low.
     SetDeviceLimit set_device_limit = 118;
+    // Release 0.58 (plan 73 §12, ADR-0102): the workload classes of dark services.
+    PutWorkloadClass put_workload_class = 119; // critical: a new principal that makes devices without a person
+    RemoveWorkloadClass remove_workload_class = 120; // critical: it revokes all instances of the class
+    CreateWorkloadToken create_workload_token = 121; // medium with one use, high with more uses
+    RevokeWorkloadToken revoke_workload_token = 122; // low
+    SetWorkloadClassState set_workload_class_state = 123; // low to suspend, high to resume
   }
+}
+
+// PutWorkloadClass makes or changes a workload class (plan 73 §2, §12, ADR-0102): the instances of an application
+// with the library libmagrathea-embed are devices of its profile. The name and the profile do not change.
+message PutWorkloadClass {
+  string id = 1; // wlc_<ULID>
+  string name = 2; // a DNS label, unique in the network, a reserved label of the zone
+  string profile_id = 3; // the profile of the instances: strict outbound, no other devices, no token
+  uint32 max_instances = 4; // 1 to 1000
+  int64 token_lifetime_ms = 5; // the longest lifetime of a token of the class; 0: the default of 24 hours
+  bool identity = 6; // the library gives the identity of the caller to the application
+  // The optional binding to a Kubernetes ServiceAccount (DR-9): all four fields, or none.
+  string k8s_cluster_id = 7;
+  string k8s_namespace = 8;
+  string k8s_service_account = 9;
+  string k8s_service_account_uid = 10;
+  // As PutK8sCluster.keep (S-345): the fields 4 to 10 of the state, for the fields that the person did not give.
+  repeated string keep = 11;
+}
+
+message RemoveWorkloadClass {
+  string class_id = 1;
+}
+
+// CreateWorkloadToken makes a token of a class (plan 73 §3, §12). Only its hash is in the state. The device
+// enrollment never reads it (DR-4).
+message CreateWorkloadToken {
+  string id = 1; // wlt_<ULID>
+  string class_id = 2;
+  bytes hash = 3; // SHA-256 of the token value
+  bytes proof_pubkey = 4; // the public key from the token value (DR-2): necessary
+  string instance = 5; // optional: the fixed name of the instance (a slot, DR-1)
+  uint32 max_uses = 6; // 1 to 1000
+  int64 expires_ms = 7; // at most the token lifetime of the class after the creation
+}
+
+message RevokeWorkloadToken {
+  string token_id = 1;
+}
+
+message SetWorkloadClassState {
+  string class_id = 1;
+  string state = 2; // active or suspended
 }
 
 // AddWireGuardPeer adds a WireGuard peer (plan 58 §2, §6): a user for themselves on a bridge of an offer (up to the

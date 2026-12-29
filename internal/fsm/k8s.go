@@ -150,6 +150,13 @@ func k8sRecordLabelFree(ctx context.Context, q querier, networkID, what, name st
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
+	err = q.QueryRowContext(ctx, qWorkloadLabel, networkID, name).Scan(&one)
+	switch {
+	case err == nil:
+		return reject("%s %q is the label of a workload class", what, name)
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
 	return nil
 }
 
@@ -210,13 +217,14 @@ func checkK8s(ctx context.Context, a *apply, networkID string) error {
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
-	return checkK8sSources(ctx, a, networkID)
+	return checkDestinationOnly(ctx, a, networkID, qK8sGroups, "a Kubernetes cluster")
 }
 
-// checkK8sSources refuses a policy rule with a group of a cluster as a source (plan 56 §11.1): such a rule admits
-// the proxies to other hosts.
-func checkK8sSources(ctx context.Context, a *apply, networkID string) error {
-	groups, err := column(ctx, a.tx, `SELECT g.name FROM groups g WHERE g.id IN (`+qK8sGroups+`)`, networkID)
+// checkDestinationOnly refuses a policy rule with a group of the query (with the parameter ?1, the network) as a
+// source (plan 56 §11.1, plan 73 §2): such a rule admits the devices of a cluster or of a workload class to other
+// hosts.
+func checkDestinationOnly(ctx context.Context, a *apply, networkID, groupsQuery, what string) error {
+	groups, err := column(ctx, a.tx, `SELECT g.name FROM groups g WHERE g.id IN (`+groupsQuery+`)`, networkID)
 	if err != nil || len(groups) == 0 {
 		return err
 	}
@@ -234,8 +242,8 @@ func checkK8sSources(ctx context.Context, a *apply, networkID string) error {
 	for _, r := range p.Rules {
 		for _, s := range r.From {
 			if s.Kind == policy.KindGroup && slices.Contains(groups, s.Name) {
-				return reject("policy line %d: the group %s of a Kubernetes cluster is a source (its groups are "+
-					"destination-only)", r.Line, s.Name)
+				return reject("policy line %d: the group %s of %s is a source (its groups are destination-only)",
+					r.Line, s.Name, what)
 			}
 		}
 	}
@@ -436,7 +444,7 @@ func (c *changeSet) checkK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster
 		return err
 	}
 	if old == nil {
-		if err := c.checkK8sLabel(ctx, o.GetName()); err != nil {
+		if err := c.checkZoneLabel(ctx, "PutK8sCluster", o.GetName()); err != nil {
 			return err
 		}
 		if err := c.mustExist(ctx, "profile", o.GetProfileId(), qProfile); err != nil {
@@ -499,9 +507,10 @@ func (c *changeSet) checkK8sNamespaces(ctx context.Context, list []*raftv1.K8SNa
 	return nil
 }
 
-// checkK8sLabel refuses a cluster label that is a login, the name of a device or a node, or the first label of an
-// admin record (plan 56 §4). A removed login stays reserved for its user (as FreeLogin).
-func (c *changeSet) checkK8sLabel(ctx context.Context, name string) error {
+// checkZoneLabel refuses the label of a new cluster or class that is a login, the name of a device or a node, or the
+// first label of an admin record (plan 56 §4, plan 73 §12). A removed login stays reserved for its user (as
+// FreeLogin).
+func (c *changeSet) checkZoneLabel(ctx context.Context, op, name string) error {
 	for _, q := range []struct{ what, query string }{
 		{"the login of a user", `SELECT 1 FROM users WHERE network_id = ?1 AND (login = ?2 OR removed_login = ?2)`},
 		{"the name of a device", `SELECT 1 FROM devices WHERE network_id = ?1 AND name = ?2 AND state <> 'revoked'`},
@@ -509,20 +518,21 @@ func (c *changeSet) checkK8sLabel(ctx context.Context, name string) error {
 		{"the name of a WireGuard peer", qPeerName},
 		{"the label of a DNS record below the zone", `SELECT 1 FROM dns_records WHERE network_id = ?1
 			AND (name = ?2 OR name LIKE '%.' || ?2)`},
-		{"the name of another cluster", qK8sLabel},
+		{"the name of a cluster", qK8sLabel},
+		{"the name of a workload class", qWorkloadLabel},
 		{"the label of a name of a service", `SELECT 1 FROM service_names WHERE network_id = ?1
 			AND (name = ?2 OR name LIKE '%.' || ?2)`},
 	} {
 		if taken, err := c.exists(ctx, q.query, c.net.id, name); err != nil {
 			return err
 		} else if taken {
-			return reject("PutK8sCluster: the name %s is %s", name, q.what)
+			return reject("%s: the name %s is %s", op, name, q.what)
 		}
 	}
 	if over, err := wildcardOver(ctx, c.tx, c.net.id, name, "", false, true); err != nil {
 		return err
 	} else if over {
-		return reject("PutK8sCluster: the name %s is the parent of a wildcard name, or below it", name)
+		return reject("%s: the name %s is the parent of a wildcard name, or below it", op, name)
 	}
 	return nil
 }
@@ -538,6 +548,11 @@ func (c *changeSet) removeK8sCluster(ctx context.Context, o *raftv1.RemoveK8SClu
 	}
 	if k == nil {
 		return reject("RemoveK8sCluster: no cluster %q", o.GetClusterId())
+	}
+	if used, err := c.exists(ctx, `SELECT 1 FROM workload_classes WHERE k8s_cluster_id = ?`, k.id); err != nil {
+		return err
+	} else if used {
+		return reject("RemoveK8sCluster: a workload class names the cluster %s (DR-9 of plan 73)", k.name)
 	}
 	pubs, err := column(ctx, c.tx, `SELECT id FROM k8s_publications WHERE cluster_id = ? ORDER BY id`, k.id)
 	if err != nil {

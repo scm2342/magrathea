@@ -512,6 +512,20 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskCritical // plan 56 §4: a new principal that makes devices without a person
 		case *raftv1.Operation_RemoveK8SCluster:
 			r = RiskHigh // plan 56 §4: it revokes all devices of the cluster
+		case *raftv1.Operation_PutWorkloadClass, *raftv1.Operation_RemoveWorkloadClass:
+			r = RiskCritical // plan 73 §12: a new principal that makes devices without a person; DR-10
+		case *raftv1.Operation_CreateWorkloadToken:
+			r = RiskHigh // plan 73 §12: a token with more uses is a long-lived secret
+			if v.CreateWorkloadToken.GetMaxUses() == 1 {
+				r = RiskMedium
+			}
+		case *raftv1.Operation_RevokeWorkloadToken:
+			r = RiskLow
+		case *raftv1.Operation_SetWorkloadClassState:
+			r = RiskHigh // plan 73 §12: an active class enrolls instances again
+			if v.SetWorkloadClassState.GetState() == workloadStateSuspend {
+				r = RiskLow
+			}
 		case *raftv1.Operation_PublishService:
 			r = RiskMedium // plan 56 §6: a proposal of a cluster, as PutDNSRecord
 		case *raftv1.Operation_UnpublishService:

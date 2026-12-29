@@ -352,6 +352,9 @@ func checkInvariants(ctx context.Context, a *apply, networkID string) error {
 	if err := checkK8s(ctx, a, networkID); err != nil { // release 0.47 (plan 56 §4, §11.1)
 		return err
 	}
+	if err := checkWorkload(ctx, a, networkID); err != nil { // release 0.58 (plan 73 §12)
+		return err
+	}
 	return checkServices(ctx, a, networkID) // release 0.51 (plan 61 §7.1)
 }
 

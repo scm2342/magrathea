@@ -310,6 +310,16 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: v}}
 		case *raftv1.RemoveK8SCluster:
 			op = &raftv1.Operation{Op: &raftv1.Operation_RemoveK8SCluster{RemoveK8SCluster: v}}
+		case *raftv1.PutWorkloadClass:
+			op = &raftv1.Operation{Op: &raftv1.Operation_PutWorkloadClass{PutWorkloadClass: v}}
+		case *raftv1.RemoveWorkloadClass:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RemoveWorkloadClass{RemoveWorkloadClass: v}}
+		case *raftv1.CreateWorkloadToken:
+			op = &raftv1.Operation{Op: &raftv1.Operation_CreateWorkloadToken{CreateWorkloadToken: v}}
+		case *raftv1.RevokeWorkloadToken:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RevokeWorkloadToken{RevokeWorkloadToken: v}}
+		case *raftv1.SetWorkloadClassState:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetWorkloadClassState{SetWorkloadClassState: v}}
 		case *raftv1.PublishService:
 			op = &raftv1.Operation{Op: &raftv1.Operation_PublishService{PublishService: v}}
 		case *raftv1.UnpublishService:

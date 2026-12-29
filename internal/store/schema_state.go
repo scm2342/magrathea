@@ -1753,6 +1753,44 @@ var stateMigrations = []Migration{
 	{Version: 92, Name: "service signing key", Up: execAll(
 		`ALTER TABLE service_identities ADD COLUMN signing_pubkey BLOB CHECK (length(signing_pubkey) = 32)`,
 	)},
+	// Release 0.58 (plan 73 §12, ADR-0102): the workload classes of dark services and their tokens. The instances of a
+	// class are devices of its profile. The tokens are a separate table: the device enrollment never reads it (DR-4).
+	{Version: 93, Name: "workload classes", Up: execAll(
+		`CREATE TABLE workload_classes (
+			id                      TEXT PRIMARY KEY,
+			network_id              TEXT NOT NULL REFERENCES networks (id),
+			name                    TEXT NOT NULL,
+			profile_id              TEXT NOT NULL UNIQUE REFERENCES profiles (id),
+			max_instances           INTEGER NOT NULL CHECK (max_instances BETWEEN 1 AND 1000),
+			token_lifetime_ms       INTEGER NOT NULL CHECK (token_lifetime_ms > 0),
+			identity                INTEGER NOT NULL CHECK (identity IN (0, 1)),
+			state                   TEXT NOT NULL CHECK (state IN ('active', 'suspended')),
+			k8s_cluster_id          TEXT REFERENCES k8s_clusters (id),
+			k8s_namespace           TEXT NOT NULL DEFAULT '',
+			k8s_service_account     TEXT NOT NULL DEFAULT '',
+			k8s_service_account_uid TEXT NOT NULL DEFAULT '',
+			created_ms              INTEGER NOT NULL,
+			updated_ms              INTEGER NOT NULL,
+			UNIQUE (network_id, name),
+			CHECK ((k8s_cluster_id IS NULL) = (k8s_namespace = '') AND (k8s_namespace = '') = (k8s_service_account = '')
+				AND (k8s_service_account = '') = (k8s_service_account_uid = ''))
+		) STRICT`,
+		`CREATE INDEX workload_classes_k8s ON workload_classes (k8s_cluster_id) WHERE k8s_cluster_id IS NOT NULL`,
+		`CREATE TABLE workload_tokens (
+			id           TEXT PRIMARY KEY,
+			class_id     TEXT NOT NULL REFERENCES workload_classes (id) ON DELETE CASCADE,
+			hash         BLOB NOT NULL UNIQUE CHECK (length(hash) = 32),
+			proof_pubkey BLOB NOT NULL CHECK (length(proof_pubkey) = 32),
+			instance     TEXT NOT NULL,
+			max_uses     INTEGER NOT NULL CHECK (max_uses BETWEEN 1 AND 1000),
+			uses         INTEGER NOT NULL CHECK (uses BETWEEN 0 AND max_uses),
+			expires_ms   INTEGER NOT NULL,
+			created_by   TEXT NOT NULL,
+			created_ms   INTEGER NOT NULL,
+			revoked_ms   INTEGER
+		) STRICT`,
+		`CREATE INDEX workload_tokens_class ON workload_tokens (class_id)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

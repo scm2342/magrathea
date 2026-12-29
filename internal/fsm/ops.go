@@ -207,6 +207,16 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.putK8sCluster(ctx, o.PutK8SCluster)
 	case *raftv1.Operation_RemoveK8SCluster:
 		return c.removeK8sCluster(ctx, o.RemoveK8SCluster)
+	case *raftv1.Operation_PutWorkloadClass: // release 0.58 (plan 73 §12)
+		return c.putWorkloadClass(ctx, o.PutWorkloadClass)
+	case *raftv1.Operation_RemoveWorkloadClass:
+		return c.removeWorkloadClass(ctx, o.RemoveWorkloadClass)
+	case *raftv1.Operation_CreateWorkloadToken:
+		return c.createWorkloadToken(ctx, o.CreateWorkloadToken)
+	case *raftv1.Operation_RevokeWorkloadToken:
+		return c.revokeWorkloadToken(ctx, o.RevokeWorkloadToken)
+	case *raftv1.Operation_SetWorkloadClassState:
+		return c.setWorkloadClassState(ctx, o.SetWorkloadClassState)
 	case *raftv1.Operation_PublishService:
 		return c.approvePublication(ctx, o.PublishService)
 	case *raftv1.Operation_UnpublishService:

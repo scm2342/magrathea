@@ -193,7 +193,7 @@ func TestK8sLabel(t *testing.T) {
 		t.Errorf("free login %q, %v", login, err)
 	}
 	second := n.cluster()
-	wantReject(t, n.putCluster(second), "name prod is the name of another cluster")
+	wantReject(t, n.putCluster(second), "name prod is the name of a cluster")
 	second.Name = "stage2"
 	wantReject(t, n.putCluster(second), "profile of another cluster")
 }

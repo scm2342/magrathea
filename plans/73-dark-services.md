@@ -210,3 +210,37 @@ owner; the other decisions are technical defaults of the agent. Each item change
 | DR-14 (low): ADR-0098 says one cgo library | ADR-0102 changes the sentence of ADR-0098 decision 1 (a note in ADR-0098); the line Implementation of AGENTS.md and the check `cgo-only-in-the-library` list both libraries. One process must not load both libraries (two Go runtimes): the docs say it. |
 | DR-15 (low): missing parts | Step c: the backup and restore, the audit events, webhooks, the review texts, the topology and the connected view, the metrics and alerts (a class is full, a token is used up), the network document. Step e: the SBOM and the notices of the library, `govulncheck` and the lint with cgo, glibc only (no musl in the first step). Step g: the privacy page, a runbook, `CHANGELOG`, the README status, the presentation. The C API: a token file (the kubelet renews it), the instance name, the mode `memory`, the wrapping key, `stop`, a free function, a limit of open connections (default 1024), the note on `SIGPIPE`. The key directory: a lock (`flock`) against a second process; the mode has no bits for others, and group bits only for a group of the process (`fsGroup`). Step f: an instance behind a NAT through a relay, a start without server nodes, the maximum, a used token, a class token at the device enrollment (refused). |
 
+
+## 12. The design of step c (technical defaults of the agent, 2026-12-29)
+
+- **The owner of an instance: a profile of the class.** The schema permits only a user or a profile as the owner of a
+  device. Thus a class has a profile, as a cluster (DR-4 changed: "no device profile" now means "no profile that also
+  has other devices"). An admin makes the profile; the class names it, and it does not change. The rules of the profile
+  of a cluster apply (`checkK8s`): strict outbound, no lighthouse, relay or gateway, no token of the table `tokens`,
+  and no device that is not an instance of the class. The profile gives the groups, the certificate lifetime and the
+  outage budget (DR-7). Its groups are destination-only, as the groups of a cluster.
+- **The operations** (each one is its own gate, `op/<n>`):
+
+| Number | Operation | Risk |
+|--------|-----------|------|
+| 119 | `PutWorkloadClass`: make or change a class (the name and the profile do not change; `keep` as S-345) | critical: a new principal that makes devices without a person |
+| 120 | `RemoveWorkloadClass`: revoke all instances, remove the tokens and the names (the profile and the groups stay) | critical (DR-10) |
+| 121 | `CreateWorkloadToken`: a token of a class | medium with one use, high with more uses |
+| 122 | `RevokeWorkloadToken` | low |
+| 123 | `SetWorkloadClassState`: `active` or `suspended` | low to suspend, high to resume |
+
+- **The class** (`workload_classes`): `id` (`wlc_<ULID>`), `name` (a DNS label, a reserved label of the zone as a
+  cluster label: not a login, a device, a node, a peer, a record, a cluster or a service name), `profile_id`
+  (unique), `max_instances` (1 to 1000), `token_lifetime` (the longest lifetime of a token of the class; default 24
+  hours, at most 30 days), `identity`, `state`, and the optional binding to a Kubernetes ServiceAccount
+  (`k8s_cluster_id`, `k8s_namespace`, `k8s_service_account`, `k8s_service_account_uid`; all or none; DR-9: not the
+  namespace of the proxies, not the ServiceAccount of the operator; `RemoveK8sCluster` refuses a cluster that a class
+  names).
+- **The tokens** (`workload_tokens`, a separate table, DR-4): `id` (`wlt_<ULID>`), `class_id`, the SHA-256 `hash`
+  (unique, and never the hash of a token of the table `tokens`), the `proof_pubkey` (necessary, DR-2), the optional
+  fixed `instance` name (a slot, DR-1), `max_uses` (1 to 1000; default 1), `uses`, `expires_ms` (at most the
+  `token_lifetime` of the class), `created_by`, `created_ms`, `revoked_ms`. The value has the form of a join token,
+  with its own prefix. The device enrollment never reads this table.
+- The instances, the enrollment and the entitlements of the instances are step d.
+- The network document: the classes in `workloadClasses` (the profile and the cluster by name), behind the feature
+  `config/document-workload`. The tokens are not in the document (as the join tokens).

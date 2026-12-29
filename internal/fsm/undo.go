@@ -34,6 +34,27 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 				ClusterId: o.PutK8SCluster.GetId()}}})
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: before}})
+	case *raftv1.Operation_PutWorkloadClass: // plan 73 §12: the class before, or its removal
+		before, err := WorkloadClassOf(ctx, q, o.PutWorkloadClass.GetId())
+		if err != nil {
+			return nil, false, err
+		}
+		if before == nil {
+			return wrap(&raftv1.Operation{Op: &raftv1.Operation_RemoveWorkloadClass{RemoveWorkloadClass: &raftv1.RemoveWorkloadClass{
+				ClassId: o.PutWorkloadClass.GetId()}}})
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutWorkloadClass{PutWorkloadClass: before}})
+	case *raftv1.Operation_CreateWorkloadToken:
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RevokeWorkloadToken{RevokeWorkloadToken: &raftv1.RevokeWorkloadToken{
+			TokenId: o.CreateWorkloadToken.GetId()}}})
+	case *raftv1.Operation_SetWorkloadClassState:
+		var state string
+		if err := q.QueryRowContext(ctx, `SELECT state FROM workload_classes WHERE id = ?`,
+			o.SetWorkloadClassState.GetClassId()).Scan(&state); err != nil {
+			return nilIfMissing(err)
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWorkloadClassState{SetWorkloadClassState: &raftv1.SetWorkloadClassState{
+			ClassId: o.SetWorkloadClassState.GetClassId(), State: state}}})
 	case *raftv1.Operation_CreateUser:
 		// There is no delete operation: the rollback disables the user.
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: &raftv1.SetUserState{

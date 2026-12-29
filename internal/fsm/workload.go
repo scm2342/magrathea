@@ -1,0 +1,370 @@
+package fsm
+
+// The workload classes of dark services (release 0.58, plan 73 §2 and §12, ADR-0102): a class is a principal that
+// makes devices without a person, as a Kubernetes cluster. Its instances are devices of its profile. Its name is a
+// reserved label of the zone. Its groups are destination-only, and its profile has only its instances, with strict
+// outbound. Its tokens are in their own table: the device enrollment never reads it (DR-4).
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+// The limits of a class and its tokens (plan 73 §12).
+const (
+	maxWorkloadInstances    = 1000
+	defWorkloadTokenLife    = 24 * time.Hour
+	maxWorkloadTokenLife    = 30 * 24 * time.Hour
+	maxWorkloadTokenUses    = 1000
+	workloadStateActive     = "active"
+	workloadStateSuspend    = "suspended"
+	workloadKeepFieldMin    = 4
+	workloadKeepFieldMax    = 10
+	qWorkloadLabel          = `SELECT 1 FROM workload_classes WHERE network_id = ? AND name = ?`
+	qUnrevokedWorkloadToken = `SELECT 1 FROM workload_tokens WHERE id = ? AND revoked_ms IS NULL
+		AND class_id IN (SELECT id FROM workload_classes WHERE network_id = ?)`
+)
+
+// qWorkloadGroups are the groups of the profiles of the classes of a network.
+const qWorkloadGroups = `SELECT pg.group_id FROM profile_groups pg JOIN workload_classes w ON w.profile_id = pg.profile_id
+	WHERE w.network_id = ?1`
+
+// workloadClassRow is a class object.
+type workloadClassRow struct {
+	id, name, profile, state string
+}
+
+func loadWorkloadClass(ctx context.Context, q querier, networkID, id string) (*workloadClassRow, error) {
+	w := &workloadClassRow{id: id}
+	err := q.QueryRowContext(ctx, `SELECT name, profile_id, state FROM workload_classes WHERE id = ? AND network_id = ?`,
+		id, networkID).Scan(&w.name, &w.profile, &w.state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return w, err
+}
+
+// putWorkloadClass is operation 119 (critical): an owner or admin makes or changes a class.
+func (c *changeSet) putWorkloadClass(ctx context.Context, o *raftv1.PutWorkloadClass) error {
+	if err := c.require(rolesAdmin, "PutWorkloadClass"); err != nil {
+		return err
+	}
+	if !ids.Valid(ids.WorkloadClass, o.GetId()) {
+		return reject("PutWorkloadClass: class ID %q", o.GetId())
+	}
+	old, err := loadWorkloadClass(ctx, c.tx, c.net.id, o.GetId())
+	if err != nil {
+		return err
+	}
+	if len(o.GetKeep()) > 0 {
+		if old == nil {
+			return reject("PutWorkloadClass: keep needs an existing class")
+		}
+		state, err := WorkloadClassOf(ctx, c.tx, o.GetId())
+		if err != nil {
+			return err
+		}
+		if o, err = workloadKeep(o, state); err != nil {
+			return err
+		}
+	}
+	if err := c.checkWorkloadClass(ctx, o, old); err != nil {
+		return err
+	}
+	life := o.GetTokenLifetimeMs()
+	if life == 0 {
+		life = defWorkloadTokenLife.Milliseconds()
+	}
+	var cluster any
+	if o.GetK8SClusterId() != "" {
+		cluster = o.GetK8SClusterId()
+	}
+	if old == nil {
+		return c.exec(ctx, `INSERT INTO workload_classes (id, network_id, name, profile_id, max_instances,
+			token_lifetime_ms, identity, state, k8s_cluster_id, k8s_namespace, k8s_service_account,
+			k8s_service_account_uid, created_ms, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
+			o.GetId(), c.net.id, o.GetName(), o.GetProfileId(), o.GetMaxInstances(), life, o.GetIdentity(), cluster,
+			o.GetK8SNamespace(), o.GetK8SServiceAccount(), o.GetK8SServiceAccountUid(), c.now, c.now)
+	}
+	return c.exec(ctx, `UPDATE workload_classes SET max_instances = ?, token_lifetime_ms = ?, identity = ?,
+		k8s_cluster_id = ?, k8s_namespace = ?, k8s_service_account = ?, k8s_service_account_uid = ?, updated_ms = ?
+		WHERE id = ?`, o.GetMaxInstances(), life, o.GetIdentity(), cluster, o.GetK8SNamespace(),
+		o.GetK8SServiceAccount(), o.GetK8SServiceAccountUid(), c.now, o.GetId())
+}
+
+// checkWorkloadClass checks the fields of a PutWorkloadClass (plan 73 §12).
+func (c *changeSet) checkWorkloadClass(ctx context.Context, o *raftv1.PutWorkloadClass, old *workloadClassRow) error {
+	life := time.Duration(o.GetTokenLifetimeMs()) * time.Millisecond
+	switch {
+	case old != nil && old.name != o.GetName():
+		return reject("PutWorkloadClass: the name of a class does not change (%s)", old.name)
+	case old != nil && old.profile != o.GetProfileId():
+		return reject("PutWorkloadClass: the profile of a class does not change")
+	case !validName(o.GetName()):
+		return reject("PutWorkloadClass: the name %q is not a DNS label", o.GetName())
+	case o.GetName() == "any":
+		return reject("PutWorkloadClass: the name any is reserved")
+	case o.GetMaxInstances() < 1 || o.GetMaxInstances() > maxWorkloadInstances:
+		return reject("PutWorkloadClass: at most 1 to %d instances", maxWorkloadInstances)
+	case life < 0 || life > maxWorkloadTokenLife:
+		return reject("PutWorkloadClass: the token lifetime is at most %s", maxWorkloadTokenLife)
+	}
+	if err := c.checkWorkloadK8s(ctx, o); err != nil {
+		return err
+	}
+	if old != nil {
+		return nil
+	}
+	if err := c.checkZoneLabel(ctx, "PutWorkloadClass", o.GetName()); err != nil {
+		return err
+	}
+	if err := c.mustExist(ctx, "profile", o.GetProfileId(), qProfile); err != nil {
+		return prefixed("PutWorkloadClass", err)
+	}
+	for _, q := range []string{`SELECT 1 FROM workload_classes WHERE profile_id = ?`,
+		`SELECT 1 FROM k8s_clusters WHERE profile_id = ?`} {
+		if used, err := c.exists(ctx, q, o.GetProfileId()); err != nil {
+			return err
+		} else if used {
+			return reject("PutWorkloadClass: the profile is the profile of another class or of a Kubernetes cluster")
+		}
+	}
+	return nil
+}
+
+// checkWorkloadK8s checks the binding to a Kubernetes ServiceAccount (DR-9): all four fields or none; the cluster
+// exists; not the namespace of its proxies and not the ServiceAccount of its operator.
+func (c *changeSet) checkWorkloadK8s(ctx context.Context, o *raftv1.PutWorkloadClass) error {
+	f := []string{o.GetK8SClusterId(), o.GetK8SNamespace(), o.GetK8SServiceAccount(), o.GetK8SServiceAccountUid()}
+	if slices.Equal(f, make([]string, 4)) {
+		return nil
+	}
+	if slices.Contains(f, "") {
+		return reject("PutWorkloadClass: the Kubernetes binding needs the cluster, the namespace, the ServiceAccount " +
+			"and its UID")
+	}
+	switch {
+	case !validName(o.GetK8SNamespace()):
+		return reject("PutWorkloadClass: the namespace %q is not a DNS label", o.GetK8SNamespace())
+	case !validName(o.GetK8SServiceAccount()):
+		return reject("PutWorkloadClass: the ServiceAccount %q is not a DNS label", o.GetK8SServiceAccount())
+	case !validUID(o.GetK8SServiceAccountUid()):
+		return reject("PutWorkloadClass: the UID of the ServiceAccount %q", o.GetK8SServiceAccountUid())
+	}
+	var proxyNS, operator string
+	err := c.tx.QueryRowContext(ctx, `SELECT proxy_namespace, operator FROM k8s_clusters WHERE id = ? AND network_id = ?`,
+		o.GetK8SClusterId(), c.net.id).Scan(&proxyNS, &operator)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return reject("PutWorkloadClass: no Kubernetes cluster %q", o.GetK8SClusterId())
+	case err != nil:
+		return err
+	case o.GetK8SNamespace() == proxyNS:
+		return reject("PutWorkloadClass: the namespace %s is the namespace of the proxies of the cluster", proxyNS)
+	case o.GetK8SNamespace()+"/"+o.GetK8SServiceAccount() == operator:
+		return reject("PutWorkloadClass: the ServiceAccount %s is the operator of the cluster", operator)
+	}
+	return nil
+}
+
+// removeWorkloadClass is operation 120 (critical): an owner or admin removes a class. Its instances are revoked, and
+// its tokens go. The profile and the groups stay.
+func (c *changeSet) removeWorkloadClass(ctx context.Context, o *raftv1.RemoveWorkloadClass) error {
+	if err := c.require(rolesAdmin, "RemoveWorkloadClass"); err != nil {
+		return err
+	}
+	w, err := loadWorkloadClass(ctx, c.tx, c.net.id, o.GetClassId())
+	if err != nil {
+		return err
+	}
+	if w == nil {
+		return reject("RemoveWorkloadClass: no class %q", o.GetClassId())
+	}
+	devices, err := column(ctx, c.tx, `SELECT id FROM devices WHERE owner_profile_id = ? AND state <> 'revoked'
+		ORDER BY id`, w.profile)
+	if err != nil {
+		return err
+	}
+	for _, d := range devices {
+		if err := revokeDeviceRows(ctx, c.tx, d, c.now); err != nil {
+			return err
+		}
+	}
+	return c.exec(ctx, `DELETE FROM workload_classes WHERE id = ?`, w.id)
+}
+
+// setWorkloadClassState is operation 123: suspended (low) or active again (high).
+func (c *changeSet) setWorkloadClassState(ctx context.Context, o *raftv1.SetWorkloadClassState) error {
+	if err := c.require(rolesAdmin, "SetWorkloadClassState"); err != nil {
+		return err
+	}
+	if o.GetState() != workloadStateActive && o.GetState() != workloadStateSuspend {
+		return reject("SetWorkloadClassState: the state %q (active or suspended)", o.GetState())
+	}
+	w, err := loadWorkloadClass(ctx, c.tx, c.net.id, o.GetClassId())
+	if err != nil {
+		return err
+	}
+	if w == nil {
+		return reject("SetWorkloadClassState: no class %q", o.GetClassId())
+	}
+	return c.exec(ctx, `UPDATE workload_classes SET state = ?, updated_ms = ? WHERE id = ?`, o.GetState(), c.now, w.id)
+}
+
+// createWorkloadToken is operation 121: a token of a class (plan 73 §3, §12).
+func (c *changeSet) createWorkloadToken(ctx context.Context, o *raftv1.CreateWorkloadToken) error {
+	if err := c.require(rolesAdmin, "CreateWorkloadToken"); err != nil {
+		return err
+	}
+	var life int64
+	err := c.tx.QueryRowContext(ctx, `SELECT token_lifetime_ms FROM workload_classes WHERE id = ? AND network_id = ?`,
+		o.GetClassId(), c.net.id).Scan(&life)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return reject("CreateWorkloadToken: no class %q", o.GetClassId())
+	case err != nil:
+		return err
+	case !ids.Valid(ids.WorkloadToken, o.GetId()):
+		return reject("CreateWorkloadToken: token ID %q", o.GetId())
+	case len(o.GetHash()) != 32:
+		return reject("CreateWorkloadToken: the hash has %d bytes, want 32", len(o.GetHash()))
+	case len(o.GetProofPubkey()) != 32:
+		return reject("CreateWorkloadToken: the proof key has %d bytes, want 32 (the Ed25519 key from the token value)",
+			len(o.GetProofPubkey()))
+	case o.GetMaxUses() < 1 || o.GetMaxUses() > maxWorkloadTokenUses:
+		return reject("CreateWorkloadToken: 1 to %d uses", maxWorkloadTokenUses)
+	case o.GetExpiresMs() <= c.now:
+		return reject("CreateWorkloadToken: the token expires before time_ms")
+	case o.GetExpiresMs()-c.now > life:
+		return reject("CreateWorkloadToken: the token lifetime of the class is %s", time.Duration(life)*time.Millisecond)
+	case o.GetInstance() != "" && !validName(o.GetInstance()):
+		return reject("CreateWorkloadToken: the instance %q is not a DNS label", o.GetInstance())
+	}
+	// A device token with the same hash would make the value valid for both enrollments.
+	if used, err := c.exists(ctx, `SELECT 1 FROM tokens WHERE hash = ?`, o.GetHash()); err != nil {
+		return err
+	} else if used {
+		return reject("CreateWorkloadToken: the hash is the hash of a join token")
+	}
+	return c.exec(ctx, `INSERT INTO workload_tokens (id, class_id, hash, proof_pubkey, instance, max_uses, uses,
+		expires_ms, created_by, created_ms) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`, o.GetId(), o.GetClassId(),
+		o.GetHash(), o.GetProofPubkey(), o.GetInstance(), o.GetMaxUses(), o.GetExpiresMs(), c.author, c.now)
+}
+
+// revokeWorkloadToken is operation 122 (low).
+func (c *changeSet) revokeWorkloadToken(ctx context.Context, o *raftv1.RevokeWorkloadToken) error {
+	if err := c.require(rolesAdmin, "RevokeWorkloadToken"); err != nil {
+		return err
+	}
+	if used, err := c.exists(ctx, qUnrevokedWorkloadToken, o.GetTokenId(), c.net.id); err != nil {
+		return err
+	} else if !used {
+		return reject("RevokeWorkloadToken: no token %q that is not revoked", o.GetTokenId())
+	}
+	return c.exec(ctx, `UPDATE workload_tokens SET revoked_ms = ? WHERE id = ?`, c.now, o.GetTokenId())
+}
+
+// checkWorkload checks the rules of the classes after a change set (plan 73 §12): the profile of a class has only
+// its instances, with strict outbound, and its groups are destination-only. A network without a class has nothing to
+// check.
+func checkWorkload(ctx context.Context, a *apply, networkID string) error {
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM workload_classes WHERE network_id = ?`,
+		networkID).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return nil
+	}
+	var name string
+	err := a.tx.QueryRowContext(ctx, `SELECT w.name FROM workload_classes w JOIN profiles p ON p.id = w.profile_id
+		WHERE w.network_id = ? AND (p.deleted_ms IS NOT NULL OR p.strict_outbound = 0 OR p.lighthouse = 1 OR p.relay = 1
+			OR p.gateway = 1
+			OR EXISTS (SELECT 1 FROM tokens t WHERE t.profile_id = p.id AND t.revoked_ms IS NULL)
+			OR EXISTS (SELECT 1 FROM devices d WHERE d.owner_profile_id = p.id AND d.state <> 'revoked'))
+		ORDER BY w.name LIMIT 1`, networkID).Scan(&name)
+	switch {
+	case err == nil:
+		return reject("the profile of the workload class %s must stay: strict outbound, no lighthouse, relay or "+
+			"gateway, no join token, and no device that is not an instance of the class", name)
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	err = a.tx.QueryRowContext(ctx, `WITH wl(group_id) AS (`+qWorkloadGroups+`)
+		SELECT g.name FROM groups g JOIN wl ON wl.group_id = g.id WHERE g.idp_id IS NOT NULL
+			OR EXISTS (SELECT 1 FROM user_groups x WHERE x.group_id = g.id)
+			OR EXISTS (SELECT 1 FROM rule_memberships x WHERE x.group_id = g.id AND x.state <> 'rejected')
+			OR EXISTS (SELECT 1 FROM node_groups x WHERE x.group_id = g.id)
+			OR EXISTS (SELECT 1 FROM profile_groups x WHERE x.group_id = g.id
+				AND x.profile_id NOT IN (SELECT profile_id FROM workload_classes WHERE network_id = ?1))
+			OR EXISTS (SELECT 1 FROM device_groups x JOIN devices d ON d.id = x.device_id WHERE x.group_id = g.id
+				AND d.state <> 'revoked' AND (d.owner_profile_id IS NULL
+					OR d.owner_profile_id NOT IN (SELECT profile_id FROM workload_classes WHERE network_id = ?1)))
+		ORDER BY g.name LIMIT 1`, networkID).Scan(&name)
+	switch {
+	case err == nil:
+		return reject("the group %s is a group of a workload class: only its instances have it (not a user, another "+
+			"device, a node, another profile or an IdP)", name)
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	return checkDestinationOnly(ctx, a, networkID, qWorkloadGroups, "a workload class")
+}
+
+// workloadKeep returns the change o with the fields of o.keep from the class in the state (as k8sKeep, S-345): only
+// the fields 4 to 10, each once, and each empty in o.
+func workloadKeep(o, state *raftv1.PutWorkloadClass) (*raftv1.PutWorkloadClass, error) {
+	out := proto.Clone(o).(*raftv1.PutWorkloadClass)
+	out.Keep = nil
+	src, dst := state.ProtoReflect(), out.ProtoReflect()
+	fields := dst.Descriptor().Fields()
+	seen := map[string]bool{}
+	for _, name := range o.GetKeep() {
+		fd := fields.ByName(protoreflect.Name(name))
+		switch {
+		case fd == nil || fd.Number() < workloadKeepFieldMin || fd.Number() > workloadKeepFieldMax:
+			return nil, reject("PutWorkloadClass: keep %q is not a field of the class (max_instances to "+
+				"k8s_service_account_uid)", name)
+		case seen[name]:
+			return nil, reject("PutWorkloadClass: keep %q twice", name)
+		case dst.Has(fd):
+			return nil, reject("PutWorkloadClass: keep %q and a value of it", name)
+		}
+		seen[name] = true
+		if src.Has(fd) {
+			dst.Set(fd, src.Get(fd))
+		}
+	}
+	return out, nil
+}
+
+// WorkloadClassOf returns the class as the PutWorkloadClass that makes it (the undo, the show and the export), or nil
+// when there is no class with the ID. The default token lifetime stays empty.
+func WorkloadClassOf(ctx context.Context, q querier, id string) (*raftv1.PutWorkloadClass, error) {
+	w := &raftv1.PutWorkloadClass{Id: id}
+	var cluster sql.NullString
+	var identity int
+	err := q.QueryRowContext(ctx, `SELECT name, profile_id, max_instances, token_lifetime_ms, identity, k8s_cluster_id,
+		k8s_namespace, k8s_service_account, k8s_service_account_uid FROM workload_classes WHERE id = ?`, id).Scan(
+		&w.Name, &w.ProfileId, &w.MaxInstances, &w.TokenLifetimeMs, &identity, &cluster, &w.K8SNamespace,
+		&w.K8SServiceAccount, &w.K8SServiceAccountUid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if w.TokenLifetimeMs == defWorkloadTokenLife.Milliseconds() {
+		w.TokenLifetimeMs = 0
+	}
+	w.Identity, w.K8SClusterId = identity == 1, cluster.String
+	return w, nil
+}

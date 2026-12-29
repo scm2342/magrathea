@@ -42,6 +42,8 @@ const (
 	DeviceService   = "dsv" // release 0.51 (plan 61 §3)
 	ServiceIdentity = "dsi" // release 0.51 (plan 61 §3): one identity for each service and host
 	ReportRead      = "rrd" // release 0.53 (plan 65 §4): the ticket of a read of identified values
+	WorkloadClass   = "wlc" // release 0.58 (plan 73 §12)
+	WorkloadToken   = "wlt" // release 0.58 (plan 73 §12)
 	encodedLen      = 26
 	crockford       = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	maxTimestamp    = 1<<48 - 1
