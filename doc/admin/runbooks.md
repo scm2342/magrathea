@@ -314,7 +314,10 @@ The restored state has the time of the backup. Do these steps before you tell th
    - the revocations and the suspensions of devices: `magrathea admin device revoke`, `magrathea admin device suspend`;
    - the removals and the disables of users: `magrathea admin user remove`, `magrathea admin user disable`;
    - the ends of unmanaged devices;
-   - the changes of the policy and of the groups that took access away.
+   - the changes of the policy and of the groups that took access away;
+   - the revocations of the tokens of workload classes (`magrathea admin workload token revoke <class> <token ID>`):
+     a token that an admin revoked or that instances used after the backup is open again;
+   - the removals and the suspensions of workload classes (`magrathea admin workload class remove|suspend <name>`).
 3. Compare the devices with your list: `magrathea admin device list`. Revoke each device that you do not know.
 4. The credentials, the secrets of the IdPs and the targets of the backups: refer to
    [Backup](server-nodes.md#backup).
@@ -431,13 +434,18 @@ Signs: the alert `MagratheaWorkloadClassFull` or `MagratheaWorkloadTokenUsedUp`;
 fails, and `magrathea admin workload class show <class>` shows the instances and the open tokens.
 
 1. Examine the instances of the class: `magrathea admin device list`. An instance that does not run any more stays
-   until you revoke it (`magrathea admin device revoke <device>`). Each revoked instance makes space for a new one.
+   until the server nodes remove it after the end of its certificate (refer to
+   [The shared name](workloads.md#the-shared-name)), or until you revoke it (`magrathea admin device revoke
+   <device>`). Each revoked instance makes space for a new one. An instance with a key directory that only had an
+   outage can renew after it: when you revoke it, it must enroll again with a new token.
 2. The class is full and all instances are necessary: make the maximum larger, for example `magrathea admin workload
    class put -name <class> -max-instances 20` (refer to [Workloads](workloads.md#make-a-class)).
 3. The tokens are used up: make a new token (`magrathea admin workload token create <class> -uses N`) and give the
    join text to the application. A class in the ServiceAccount mode uses no class tokens.
 4. Many new instances in a short time can be an attack with a stolen token: examine the audit events of the
-   enrollments first, and revoke the token if necessary.
+   enrollments first. Revoke the token, and revoke each instance that it enrolled (the actor of the audit events
+   `device.enrolled` is the token, and the events name the devices): the revocation of the token does not stop the
+   instances that it enrolled.
 
 Check: the alert ends, and a new instance enrolls.
 

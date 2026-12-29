@@ -4439,9 +4439,11 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   examples handle a NULL text and stop the instance after a failed `listen`; the rule of the signals for a linked
   program.
 - [x] S-646 (low, P-DOC; D-07): "two features of the gate" with three in the table. Fix: the text. Done.
-- [ ] S-647 (low, P-DOC; A-09, D-08, E-04.1, E-04.4): the runbook says that a stopped instance stays until an admin
+- [x] S-647 (low, P-DOC; A-09, D-08, E-04.1, E-04.4): the runbook says that a stopped instance stays until an admin
   revokes it; the step of a stolen token does not name the instances; the restore runbook has no line for the tokens
-  and the classes. Fix: the runbooks.
+  and the classes. Fix: the runbooks. Done: the full class (the removal by the server nodes, the revocation of
+  an instance with a key directory), a stolen token (the instances that it enrolled), the restore (the class tokens
+  and the classes).
 - [x] S-648 (low, P-RES; E-02; plausible): the expiry step revokes an instance with keys in memory one hour after the
   end of its last recorded certificate, but a renewal on a node without quorum is recorded late. Fix: the grace is the
   outage budget of the profile of the class plus one hour. Tests: an FSM test with a late record. Done:
