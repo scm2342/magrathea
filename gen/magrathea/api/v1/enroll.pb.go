@@ -1960,7 +1960,7 @@ type ServiceConfig struct {
 	// signing key (empty: none), the field service (the device name of the identity: <service>.<host>), and the state:
 	// possible, or identity-off (the service has no option identity and not the audience own). Empty: no gate.
 	SigningPubkey []byte `protobuf:"bytes,22,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"`
-	SignedService string `protobuf:"bytes,23,opt,name=signed_service,json=signedService,proto3" json:"signed_service,omitempty"` // 0.58: also in identity_name; it stays for the agents of 0.57 (plan 74 step b)
+	SignedService string `protobuf:"bytes,23,opt,name=signed_service,json=signedService,proto3" json:"signed_service,omitempty"` // only for the agents of 0.58 and older (0.59 reads identity_name; plan 74 step b)
 	SignedState   string `protobuf:"bytes,24,opt,name=signed_state,json=signedState,proto3" json:"signed_state,omitempty"`
 	// The device name of the identity (<service>.<host>, plan 74 step b, question 633): the field service of the
 	// identity of the caller on each transport, also on a unix socket. Empty from an older server node.

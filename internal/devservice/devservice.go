@@ -422,7 +422,7 @@ func Files(b *apiv1.ConfigBundle, o FileOptions) map[string][]byte {
 			continue
 		}
 		if SignedPossible(s) && o.Backends.HasSigned(s) {
-			r.SignedService = s.GetSignedService()
+			r.SignedService = SignedName(s)
 			if o.Statement != nil {
 				if st := o.Statement(s); len(st) > 0 {
 					out[id+StatementExt] = st

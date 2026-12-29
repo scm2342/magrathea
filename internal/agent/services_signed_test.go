@@ -65,7 +65,7 @@ func newSignedHost(t *testing.T) *signedHost {
 	caPEM, _ := ca.Cert.MarshalPEM()
 	h.svc = &apiv1.ServiceConfig{IdentityId: signedID, ServiceId: "dsv_1", Name: "gitlab",
 		CertName: "gitlab.web1.home.internal", Ports: []uint32{443}, NebulaConfig: []byte(bridgeYAML), Ip4: "10.87.0.41",
-		SignedService: "gitlab.web1", SignedState: "possible"}
+		IdentityName: "gitlab.web1", SignedState: "possible"} // release 0.59: without signed_service
 	h.bundle = &apiv1.ConfigBundle{ConfigVersion: 1, NebulaConfig: []byte(bridgeYAML), CaBundle: caPEM,
 		Services: []*apiv1.ServiceConfig{h.svc}}
 	h.api = &fakeServiceAPI{ca: ca, name: h.svc.CertName}
@@ -401,7 +401,11 @@ func TestServiceSignedBackendCall(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := r.Msg.GetServices()[0].GetPorts()[0]
-		if p.GetBackend() != "signed:[::1]:8080" || !p.GetSigned() || r.Msg.GetServices()[0].GetSignedService() != "gitlab.web1" {
+		want := "gitlab.web1"
+		if h.svc.GetSignedState() == "" { // before the gate: no signed identity, so no name of it
+			want = ""
+		}
+		if p.GetBackend() != "signed:[::1]:8080" || !p.GetSigned() || r.Msg.GetServices()[0].GetSignedService() != want {
 			t.Errorf("the port: %v", p)
 		}
 		return p.GetSignedState()

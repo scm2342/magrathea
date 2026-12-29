@@ -33,13 +33,11 @@ func identityTables(b *apiv1.ConfigBundle, network string, ids map[string]bool) 
 }
 
 // IdentityName is the field service of the identity of the caller (plan 74 step b, question 633): the device name of
-// the service identity (<service>.<host>) on each transport. A bundle of an older server node has no identity_name:
-// then the name of the signed identity, then the label.
+// the service identity (<service>.<host>) on each transport. A bundle without identity_name (before the gate
+// check/fixes-0.58): the label.
 func IdentityName(s *apiv1.ServiceConfig) string {
-	for _, n := range []string{s.GetIdentityName(), s.GetSignedService()} {
-		if n != "" {
-			return n
-		}
+	if n := s.GetIdentityName(); n != "" {
+		return n
 	}
 	return s.GetName()
 }

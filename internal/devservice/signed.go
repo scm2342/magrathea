@@ -51,7 +51,17 @@ const signedPossible = "possible"
 // SignedPossible reports whether the server node gives a statement for the service: the gate is enabled, and the
 // service has the option identity or the audience own.
 func SignedPossible(s *apiv1.ServiceConfig) bool {
-	return s.GetSignedState() == signedPossible && s.GetSignedService() != ""
+	return s.GetSignedState() == signedPossible && SignedName(s) != ""
+}
+
+// SignedName is the field service of the signed identity: identity_name (plan 74 step b). The bundle field
+// signed_service is only for the agents of release 0.57; the server nodes write it until release 0.60. Empty: the
+// bundle has no identity_name (before the gate check/fixes-0.58), so no signed identity.
+func SignedName(s *apiv1.ServiceConfig) string {
+	if s.GetSignedState() == "" {
+		return ""
+	}
+	return s.GetIdentityName()
 }
 
 // SignedPortState is the state of a port with a signed backend (valid: the statement is valid).
@@ -183,7 +193,7 @@ func earlyMark(o StepOptions) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d", o.Manifest)
 	for _, s := range o.Bundle.GetServices() {
-		fmt.Fprintf(&b, "|%s %s %s %s %v", s.GetIdentityId(), s.GetSignedState(), s.GetSignedService(),
+		fmt.Fprintf(&b, "|%s %s %s %s %v", s.GetIdentityId(), s.GetSignedState(), SignedName(s),
 			hex.EncodeToString(s.GetSigningPubkey()), o.HasSigned != nil && o.HasSigned(s))
 	}
 	return b.String()

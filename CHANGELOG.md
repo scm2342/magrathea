@@ -15,6 +15,11 @@ Plan 75 (ADR-0103): the local diagnostic capture.
   logcat at the level debug during the capture). The file never goes to the server nodes; at most 64 MiB. The client
   setting `debug.capture` (`allow` or `deny`, an admin can lock it; the gate: all server nodes with 0.59) refuses a
   capture. `magrathea status`, the tray, the TUI and the app show a running capture.
+- A break (plan 74): a reader of the signed identity header (the Go package, the sidecar, the C library) refuses the
+  value with `"v":2` of a proxy of release 0.57 or older (`bad-header`, with the hint to update the proxy). Update the
+  server nodes, the Kubernetes proxies and the devices with signed backends to 0.58 or later before the backends.
+- The agent takes the name of the signed identity only from the bundle field `identity_name`. The server nodes still
+  write the old field `signed_service` for the agents of 0.58.
 
 ## 0.58.0
 

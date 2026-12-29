@@ -55,7 +55,7 @@ func (l *localService) ListServices(context.Context,
 	for _, s := range b.GetServices() {
 		ls := &localv1.LocalService{IdentityId: s.GetIdentityId(), Name: s.GetName(), CertName: s.GetCertName(),
 			EndMs: s.GetEndMs(), Ip4: s.GetIp4(), Ip6: s.GetIp6(), State: devservice.StateKey,
-			SignedService: s.GetSignedService(), IdentityName: devservice.IdentityName(s)}
+			SignedService: devservice.SignedName(s), IdentityName: devservice.IdentityName(s)}
 		if keysErr == nil {
 			ls.State = devservice.State(s, k, a.serviceCert(s.GetIdentityId()))
 		}

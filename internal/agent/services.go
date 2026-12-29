@@ -166,7 +166,7 @@ func (a *Agent) serviceStatement(k *devservice.Keys, s *apiv1.ServiceConfig) []b
 		return nil
 	}
 	end, err := idstatement.Check(raw, cur, idstatement.Want{Nebula: neb, Signing: key.Public().(ed25519.PublicKey),
-		Service: s.GetSignedService(), Publication: id})
+		Service: devservice.SignedName(s), Publication: id})
 	if err != nil || !a.opt.Now().Before(end) {
 		return nil
 	}

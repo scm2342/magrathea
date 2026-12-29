@@ -18,6 +18,12 @@ Collect the items here until the release starts:
    supported. Remove the acceptance, and refuse `"v":2` as `bad-header` with a detail that names the old proxy.
    Correct the comments that still say "version 2" (`pkg/serviceid/signed/signed.go`, the package comment and
    `Verify`; `internal/overlayproxy/overlayproxy.go`, the field `Signed`; `internal/overlayproxy/signed_test.go`).
+   **Done in release 0.59** (plan 74 step c, the scope of 0.59 that the owner agreed on 2026-12-29).
+2. The bundle field `ServiceConfig.signed_service` (plan 74 step b): the agents of release 0.59 read only
+   `identity_name`; the server nodes still write `signed_service`, because the agents of release 0.58 need it for the
+   signed identity (the server nodes update first, the devices after them). Remove it, and reserve the field number,
+   when the oldest supported agent is 0.59 (release 0.60 or later). Then also the fallback to `signed_service` of the
+   local API in `cmd/magrathea/servicesidentity.go`.
 
 ## Reason
 
