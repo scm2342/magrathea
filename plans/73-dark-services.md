@@ -177,7 +177,7 @@ The order and the release: question 630.
 | d | The core from `internal/k8sproxy` (a shared package for the proxy and the library), the enrollment of §3. |
 | e | The C library, its derivation and checks (as `libmagrathea-serviceid`), the example, the release files. **Done** (2026-12-29, §14). |
 | f | The VM test: a C program without root as an instance; a device of a user connects; the identity; the removal of the rule closes the connection; the removal of the class; a restart with the key directory. **Done** (2026-12-29): the VM test `embed` (§15). |
-| g | The docs: a new page for the authors of an application, the admin guide (the classes and tokens), the limits. |
+| g | The docs: a new page for the authors of an application, the admin guide (the classes and tokens), the limits. **Done** (2026-12-29): `doc/admin/workload-library.md`, `doc/admin/workloads.md`, the runbook, the privacy page, `CHANGELOG.md`; the README status and the presentation go into the status commit of 0.58. |
 
 ## 10. Later
 
