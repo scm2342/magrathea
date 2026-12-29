@@ -13,40 +13,88 @@ import (
 	"github.com/scm2342/magrathea/pkg/serviceid"
 )
 
-// Listener accepts the connections of one TCP port of the overlay.
+// Listener accepts the connections of one TCP port of the overlay. Before Nebula runs, it waits (plan 73 DR-7).
 type Listener struct {
-	in *Instance
-	l  net.Listener
+	in    *Instance
+	port  uint16
+	ready chan struct{} // closed when l or err is set
+
+	mu  sync.Mutex
+	l   net.Listener
+	err error
 }
 
-// ErrStopped is the error of Listen after Stop.
+// ErrStopped is the error of Listen and Accept after Stop.
 var ErrStopped = errors.New("embed: the instance is stopped")
 
 // Listen opens a listener on a TCP port of the overlay. The firewall of the class decides which callers reach it.
+// Before Nebula runs, the listener opens with Nebula; a port that is in use is then the error of Accept.
 func (in *Instance) Listen(port uint16) (*Listener, error) {
+	if port == 0 {
+		return nil, errors.New("embed: listen: port 0")
+	}
+	l := &Listener{in: in, port: port, ready: make(chan struct{})}
 	in.mu.Lock()
-	n := in.nebula
+	n, stopped := in.nebula, in.stopped
+	if n == nil && !stopped {
+		in.pending = append(in.pending, l)
+	}
 	in.mu.Unlock()
-	if n == nil {
+	switch {
+	case stopped:
 		return nil, ErrStopped
+	case n != nil:
+		l.open(n)
+		if l.err != nil {
+			return nil, l.err
+		}
 	}
-	l, err := n.Listen(port)
-	if err != nil {
-		return nil, err
+	return l, nil
+}
+
+// open opens the listener in Nebula.
+func (l *Listener) open(n *overlayproxy.Nebula) {
+	nl, err := n.Listen(l.port)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err != nil { // closed before
+		if nl != nil {
+			_ = nl.Close()
+		}
+		return
 	}
-	return &Listener{in: in, l: l}, nil
+	l.l, l.err = nl, err
+	close(l.ready)
+}
+
+// fail ends a listener that did not open (Stop, Close).
+func (l *Listener) fail(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.l != nil || l.err != nil {
+		return
+	}
+	l.err = err
+	close(l.ready)
 }
 
 // Accept waits for the next connection and returns it with the identity of its caller (plan 73 §6). Over the limit of
 // open connections, a connection ends at once and Accept waits for the next one.
 func (l *Listener) Accept() (net.Conn, *serviceid.Identity, error) {
+	<-l.ready
+	l.mu.Lock()
+	nl, err := l.l, l.err
+	l.mu.Unlock()
+	if err != nil {
+		return nil, nil, err
+	}
 	in := l.in
 	most := in.cfg.MaxConns
 	if most <= 0 {
 		most = overlayproxy.DefaultMaxConns
 	}
 	for {
-		c, err := l.l.Accept()
+		c, err := nl.Accept()
 		if err != nil {
 			return nil, nil, err
 		}
@@ -72,15 +120,19 @@ func (l *Listener) Accept() (net.Conn, *serviceid.Identity, error) {
 }
 
 // Close closes the listener (the open connections stay).
-func (l *Listener) Close() error { return l.l.Close() }
+func (l *Listener) Close() error {
+	l.fail(net.ErrClosed)
+	l.mu.Lock()
+	nl := l.l
+	l.mu.Unlock()
+	if nl != nil {
+		return nl.Close()
+	}
+	return nil
+}
 
 // Port returns the port of the listener.
-func (l *Listener) Port() uint16 {
-	if a, ok := l.l.Addr().(*net.TCPAddr); ok {
-		return uint16(a.Port)
-	}
-	return 0
-}
+func (l *Listener) Port() uint16 { return l.port }
 
 // addrOf returns the IP address of a network address (invalid when it has none).
 func addrOf(a net.Addr) netip.Addr {

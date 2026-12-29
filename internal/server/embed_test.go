@@ -32,6 +32,16 @@ func (e *env) joinText(token string, endpoints ...string) string {
 	return text
 }
 
+// wait waits until the instance runs.
+func wait(t *testing.T, in *embed.Instance) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := in.Wait(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestEmbedInstance (plan 73 §13 d4): the core of the library enrolls an instance with the class token of its join
 // text, writes its state into the key directory, and starts again from it without a server node. A used token is
 // refused. An expired certificate is renewed with the key of the instance. Leave revokes the device and deletes the
@@ -43,17 +53,22 @@ func TestEmbedInstance(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "keys")
 	cfg := embed.Config{Join: e.joinText("mgw_embed"), StateDir: dir, Instance: "web", Version: "test",
 		Log: slog.Default()}
-	in, err := embed.Start(ctx, cfg)
+	in, err := embed.Start(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// DR-7: Listen before the start; Accept waits.
+	l, err := in.Listen(443)
+	if err != nil || l.Port() != 443 {
+		t.Fatalf("listen: %v", err)
+	}
+	wait(t, in)
 	st := in.Status()
 	if !st.Enrolled || st.Name != "web.app.home.internal" || st.Keys != embed.KeysFile || st.NotAfter.Before(time.Now()) {
 		t.Errorf("the status: %+v", st)
 	}
-	l, err := in.Listen(443)
-	if err != nil || l.Port() != 443 {
-		t.Fatalf("listen: %v", err)
+	if _, err := in.Listen(443); err == nil {
+		t.Error("a second listener on the same port")
 	}
 	if fi, err := os.Stat(filepath.Join(dir, "instance")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the state file: %v", err)
@@ -62,10 +77,11 @@ func TestEmbedInstance(t *testing.T) {
 
 	// A start from the state: the endpoints of the join text do not answer.
 	cfg.Join = e.joinText("mgw_embed", "https://127.0.0.1:1")
-	again, err := embed.Start(ctx, cfg)
+	again, err := embed.Start(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	wait(t, again)
 	if got := again.Status(); got.Device != st.Device || got.Name != st.Name {
 		t.Errorf("the start from the state: %+v", got)
 	}
@@ -74,18 +90,26 @@ func TestEmbedInstance(t *testing.T) {
 	// The token has no uses left: a second instance with a new key directory is refused.
 	other := cfg
 	other.Join, other.StateDir, other.Instance = e.joinText("mgw_embed"), filepath.Join(t.TempDir(), "keys"), "api"
-	if _, err := embed.Start(ctx, other); err == nil || !strings.Contains(err.Error(), "no uses left") {
+	used, err := embed.Start(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	if err := used.Wait(wctx); err == nil || !strings.Contains(err.Error(), "no uses left") {
 		t.Errorf("a used token: %v", err)
 	}
+	cancel()
+	used.Stop()
 
 	// A start from the state with an expired certificate renews it with the key of the instance.
 	late := cfg
 	late.Join = e.joinText("mgw_embed")
 	late.Now = func() time.Time { return time.Now().Add(48 * time.Hour) }
-	renewed, err := embed.Start(ctx, late)
+	renewed, err := embed.Start(late)
 	if err != nil {
 		t.Fatal(err)
 	}
+	wait(t, renewed)
 	if got := renewed.Status(); got.Device != st.Device || got.LastError != "" {
 		t.Errorf("the renewal at the start: %+v", got)
 	}
@@ -93,10 +117,11 @@ func TestEmbedInstance(t *testing.T) {
 
 	// Leave: the device is revoked, and the state is deleted.
 	cfg.Join = e.joinText("mgw_embed")
-	last, err := embed.Start(ctx, cfg)
+	last, err := embed.Start(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	wait(t, last)
 	if err := last.Leave(ctx); err != nil {
 		t.Fatal(err)
 	}

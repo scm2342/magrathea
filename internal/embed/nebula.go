@@ -53,7 +53,7 @@ func instanceDefaults(y string) (string, error) {
 	return string(out), err
 }
 
-// start starts Nebula without listeners (Listen adds them).
+// start starts Nebula, then opens the listeners of the calls of Listen before the start.
 func (in *Instance) start() error {
 	y, lighthouses, err := in.instanceYAML()
 	if err != nil {
@@ -65,8 +65,13 @@ func (in *Instance) start() error {
 	}
 	in.mu.Lock()
 	in.nebula = n
+	pending := in.pending
+	in.pending = nil
 	in.mu.Unlock()
-	in.log.Info("nebula runs")
+	for _, l := range pending { // Listen before the start (plan 73 DR-7)
+		l.open(n)
+	}
+	in.log.Info("nebula runs", "listeners", len(pending))
 	return nil
 }
 

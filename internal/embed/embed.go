@@ -98,8 +98,10 @@ type Instance struct {
 	stopped   bool
 	manifests bool // ask for newer manifests at the next check
 
-	cancel context.CancelFunc
-	done   chan struct{}
+	cancel  context.CancelFunc
+	done    chan struct{} // closed when the goroutine of the instance ends
+	running chan struct{} // closed when Nebula runs
+	pending []*Listener   // the listeners before Nebula runs
 	// peerCert replaces the certificate of the tunnel of a caller (tests); nil: Nebula.
 	peerCert func(netip.Addr) *callertable.PeerCert
 }
@@ -140,10 +142,13 @@ func (c *Config) check() (string, error) {
 	return KeysFile, nil
 }
 
-// Start starts an instance: from the state of the key directory when its certificate is valid (no server node is
-// necessary), else with a new enrollment. Then Nebula runs, and a goroutine renews the certificate and follows the
-// configuration until Stop.
-func Start(ctx context.Context, cfg Config) (*Instance, error) {
+// Start starts an instance and returns at once (plan 73 DR-7): a configuration or a key directory that is not
+// valid is an error now; the rest runs in a goroutine until Stop. The goroutine takes the state of the key directory
+// when its certificate is valid (no server node is necessary; an expired certificate is renewed first), else it
+// enrolls with new keys; it tries again after an error (Status has the last error). Then Nebula runs with the
+// listeners, and the goroutine renews the certificate and follows the configuration. Listen operates before that,
+// and Accept waits.
+func Start(cfg Config) (*Instance, error) {
 	keys, err := cfg.check()
 	if err != nil {
 		return nil, err
@@ -163,39 +168,76 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 		return nil, fmt.Errorf("embed: the join text: %w", err)
 	}
 	in := &Instance{cfg: cfg, log: cfg.Log, now: cfg.Now, sd: sd, desc: d, fp: d.GetNetworkFingerprint(), keys: keys,
-		conns: map[*conn]bool{}}
+		conns: map[*conn]bool{}, running: make(chan struct{})}
 	if cfg.StateDir != "" {
 		if in.dir, err = openKeyDir(cfg.StateDir, cfg.WrappingKey); err != nil {
 			return nil, err
 		}
 	}
-	ok := false
-	defer func() {
-		if !ok && in.dir != nil {
-			in.dir.close()
-		}
-	}()
-	restored, err := in.restore()
-	if err != nil {
-		return nil, err
-	}
-	if !restored {
-		if err := in.enroll(ctx); err != nil {
-			return nil, err
-		}
-	}
-	if err := in.start(); err != nil {
-		return nil, err
-	}
-	ok = true
-	rctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
 	in.cancel, in.done = cancel, make(chan struct{})
-	go in.run(rctx)
+	go in.main(ctx)
 	return in, nil
 }
 
+// The pauses between two tries of the first start (the enrollment or the renewal of an expired certificate).
+const (
+	firstRetry = 5 * time.Second
+	maxRetry   = 5 * time.Minute
+)
+
+// main is the goroutine of the instance: the first start with tries, Nebula and the listeners, then run.
+func (in *Instance) main(ctx context.Context) {
+	defer close(in.done)
+	for pause := firstRetry; ; pause = min(2*pause, maxRetry) {
+		err := in.boot(ctx)
+		if err == nil {
+			break
+		}
+		in.log.Warn("the start of the instance failed: try again", "error", err, "pause", pause)
+		in.setError(err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+	}
+	in.setError(nil)
+	close(in.running)
+	in.run(ctx)
+}
+
+// boot takes the state or enrolls, and starts Nebula with the listeners.
+func (in *Instance) boot(ctx context.Context) error {
+	restored, err := in.restore(ctx)
+	if err != nil {
+		return err
+	}
+	if !restored {
+		if err := in.enroll(ctx); err != nil {
+			return err
+		}
+	}
+	return in.start()
+}
+
+// Wait waits until Nebula runs (nil), or until ctx ends (the error has the last error of the start).
+func (in *Instance) Wait(ctx context.Context) error {
+	select {
+	case <-in.running:
+		return nil
+	case <-in.done:
+		return ErrStopped
+	case <-ctx.Done():
+		if e := in.Status().LastError; e != "" {
+			return fmt.Errorf("%w: %s", ctx.Err(), e)
+		}
+		return ctx.Err()
+	}
+}
+
 // restore takes the state of the key directory. It reports whether the certificate is valid now.
-func (in *Instance) restore() (bool, error) {
+func (in *Instance) restore(ctx context.Context) (bool, error) {
 	if in.dir == nil {
 		return false, nil
 	}
@@ -220,7 +262,7 @@ func (in *Instance) restore() (bool, error) {
 	in.mu.Unlock()
 	if !in.certValid(in.now()) {
 		in.log.Info("the certificate of the state is not valid: renew", "device", st.DeviceID)
-		if err := in.renew(context.Background()); err != nil {
+		if err := in.renew(ctx); err != nil {
 			return false, err
 		}
 	}
@@ -462,6 +504,11 @@ func (in *Instance) Status() Status {
 // Leave removes the device of the instance (a scale-down; as LeaveNetwork of a device), deletes the state and stops
 // the instance.
 func (in *Instance) Leave(ctx context.Context) error {
+	select {
+	case <-in.running:
+	default:
+		return errors.New("embed: the instance has not started yet")
+	}
 	in.mu.Lock()
 	netID, device, signer := in.chain.Current().GetNetworkId(), in.device, in.signer
 	in.mu.Unlock()
@@ -494,7 +541,7 @@ func (in *Instance) Leave(ctx context.Context) error {
 	return nil
 }
 
-// Stop stops Nebula, the listeners and the goroutine of the instance, and releases the key directory.
+// Stop stops the goroutine of the instance, Nebula and the listeners, and releases the key directory.
 func (in *Instance) Stop() {
 	in.mu.Lock()
 	if in.stopped {
@@ -502,12 +549,15 @@ func (in *Instance) Stop() {
 		return
 	}
 	in.stopped = true
-	n := in.nebula
-	in.nebula = nil
 	in.mu.Unlock()
-	if in.cancel != nil {
-		in.cancel()
-		<-in.done
+	in.cancel()
+	<-in.done
+	in.mu.Lock()
+	n, pending := in.nebula, in.pending
+	in.nebula, in.pending = nil, nil
+	in.mu.Unlock()
+	for _, l := range pending {
+		l.fail(ErrStopped)
 	}
 	if n != nil {
 		n.Close()

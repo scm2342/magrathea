@@ -31,7 +31,6 @@ const (
 // run renews the certificate, asks for newer manifests and reports the status until ctx ends; a second goroutine
 // follows the configuration.
 func (in *Instance) run(ctx context.Context) {
-	defer close(in.done)
 	watched := make(chan struct{})
 	go func() {
 		defer close(watched)

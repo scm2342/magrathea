@@ -311,6 +311,10 @@ shared name and the rate limits.
     one join text serves each start of the application. A class token names its class: the body can leave out the
     class name. The ServiceAccount mode needs the class name from the configuration. The join text of a class with a
     ServiceAccount (a descriptor without a token) is a part of step e (the CLI and the other frontends).
+  - **The start** (DR-7): `Start` checks the configuration and the key directory and returns at once; a goroutine
+    takes the state or enrolls, and tries again after an error (5 seconds, doubled to at most 5 minutes; the status
+    has the last error). `Listen` operates before that (the listener opens with Nebula), `Accept` waits, and `Wait`
+    waits until Nebula runs.
   - The **key directory**: `flock` against a second process; the owner is the user of the process; no bits for
     others, and bits for the group only for a group of the process; one state file (`instance`, mode 0600, JSON: the
     keys, the certificate, the manifests and the configuration without the caller table); with a wrapping key

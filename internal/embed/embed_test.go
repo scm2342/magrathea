@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -173,5 +174,44 @@ func TestCallerRecheck(t *testing.T) {
 	in.recheck()
 	if in.nconns != 0 || len(in.conns) != 0 {
 		t.Error("the connection of a changed caller stays open")
+	}
+}
+
+// TestListenBeforeStart (plan 73 DR-7): Listen operates before Nebula runs, and Accept waits; Close and Stop end a
+// listener that did not open.
+func TestListenBeforeStart(t *testing.T) {
+	done := make(chan struct{})
+	close(done)
+	in := &Instance{log: slog.Default(), conns: map[*conn]bool{}, running: make(chan struct{}), done: done,
+		cancel: func() {}}
+	if _, err := in.Listen(0); err == nil {
+		t.Error("port 0")
+	}
+	a, err := in.Listen(443)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := in.Listen(8443)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.pending) != 2 {
+		t.Fatalf("the waiting listeners: %d", len(in.pending))
+	}
+	accepted := make(chan error, 1)
+	go func() {
+		_, _, err := a.Accept()
+		accepted <- err
+	}()
+	_ = a.Close()
+	if err := <-accepted; !errors.Is(err, net.ErrClosed) {
+		t.Errorf("Accept after Close: %v", err)
+	}
+	in.Stop()
+	if _, _, err := b.Accept(); !errors.Is(err, ErrStopped) {
+		t.Errorf("Accept after Stop: %v", err)
+	}
+	if _, err := in.Listen(80); !errors.Is(err, ErrStopped) {
+		t.Errorf("Listen after Stop: %v", err)
 	}
 }
