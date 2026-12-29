@@ -5,6 +5,7 @@ package agent
 // server nodes. While it runs, Nebula and the agent log at the level debug.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,10 +15,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/common/expfmt"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/capture"
+	"github.com/scm2342/magrathea/internal/nebulalog"
 	"github.com/scm2342/magrathea/internal/settings"
+	"github.com/scm2342/magrathea/internal/zone"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -40,6 +45,8 @@ func (a *Agent) openCapture() error {
 		c.Record(capture.KindLog, map[string]string{"src": src, "level": l.level.String(), "line": l.text})
 	}
 	a.logs.sink.Store(&sink)
+	// The queries of the stub resolver of the zone, with their names (question 641).
+	a.stub.SetObserver(func(q zone.Query) { c.Record(capture.KindDNS, q) })
 	return nil
 }
 
@@ -112,12 +119,30 @@ func (a *Agent) captureHeader() map[string]any {
 	return m
 }
 
-// captureLoop writes the buffered records each second, and writes a new generation when a capture ends (the log
+// The times of the periodic records of a capture.
+const (
+	captureSnapshotEvery = time.Minute
+	captureMetricsEvery  = 10 * time.Minute
+	captureStreamMax     = 4 << 20 // the bytes of the stream file of Nebula in one tick
+)
+
+// captureTicker is the state of the periodic records of one capture.
+type captureTicker struct {
+	running     bool
+	start       int64 // the start of the capture of this state
+	stream      *nebulalog.StreamReader
+	lastConnect int64
+	snapshotAt  time.Time
+	metricsAt   time.Time
+	ifaces      map[string]ifaceInfo // the interfaces of the last tick (step d); nil on Android
+}
+
+// captureLoop writes the periodic records each second, and writes a new generation when a capture ends (the log
 // level of Nebula comes back).
 func (a *Agent) captureLoop(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	was := a.captureActive()
+	st := &captureTicker{running: a.captureActive()}
 	for {
 		select {
 		case <-ctx.Done():
@@ -127,18 +152,116 @@ func (a *Agent) captureLoop(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
-		c := a.capture.Load()
-		if c == nil {
+		a.captureTick(st)
+	}
+}
+
+// captureTick writes the records of one second: the new lines of Nebula, the new tunnels, a snapshot each minute and
+// the metrics each 10 minutes (both also at the start). Then it writes the buffer into the file.
+func (a *Agent) captureTick(st *captureTicker) {
+	c := a.capture.Load()
+	if c == nil {
+		return
+	}
+	defer func() { _ = c.Flush() }()
+	running := c.Running()
+	if st.running && !running {
+		a.log.Info("capture ended")
+		a.captureLevel()
+	}
+	st.running = running
+	if !running {
+		return
+	}
+	now := a.opt.Now()
+	if s := c.Status(); s.StartMs != st.start { // a new capture
+		*st = captureTicker{running: true, start: s.StartMs, lastConnect: s.StartMs}
+		if runtime.GOOS != "android" { // the app gives the events of Android (plan 75 step f)
+			st.ifaces = interfaces()
+		}
+		if a.opt.NebulaRunDir != "" {
+			st.stream = &nebulalog.StreamReader{Path: filepath.Join(a.opt.NebulaRunDir, nebulalog.StreamName)}
+		}
+	}
+	if st.stream != nil {
+		lines, cut, err := st.stream.Next(captureStreamMax)
+		if cut {
+			c.Record(capture.KindCut, map[string]string{"reason": "the stream file of Nebula started again: lines " +
+				"of Nebula can be missing"})
+		}
+		if err != nil {
+			c.Record(capture.KindLog, map[string]string{"src": "agent", "level": "WARN",
+				"line": "capture: the stream file of Nebula: " + err.Error()})
+		}
+		for _, l := range lines {
+			c.Record(capture.KindLog, map[string]string{"src": "nebula", "level": nebulalog.LineLevel(l).String(),
+				"line": l})
+		}
+	}
+	if st.ifaces != nil {
+		if now := interfaces(); now != nil {
+			evs := ifaceEvents(st.ifaces, now)
+			for _, e := range evs {
+				c.Record(capture.KindEvent, e)
+			}
+			st.ifaces = now
+			if len(evs) > 0 {
+				a.captureSnapshot(c, "network change")
+			}
+		}
+	}
+	pj := protojson.MarshalOptions{UseProtoNames: true}
+	for _, cn := range a.connects() {
+		if cn.GetTimeMs() <= st.lastConnect {
 			continue
 		}
-		_ = c.Flush()
-		now := c.Running()
-		if was && !now {
-			a.log.Info("capture ended")
-			a.captureLevel()
+		st.lastConnect = cn.GetTimeMs()
+		if raw, err := pj.Marshal(cn); err == nil {
+			c.Record(capture.KindConnect, json.RawMessage(raw))
 		}
-		was = now
 	}
+	if now.Sub(st.snapshotAt) >= captureSnapshotEvery {
+		st.snapshotAt = now
+		a.captureSnapshot(c, "periodic")
+	}
+	if now.Sub(st.metricsAt) >= captureMetricsEvery {
+		st.metricsAt = now
+		a.captureMetrics(c)
+	}
+}
+
+// captureSnapshot records the network of the device: the tunnels, the DNS status, the exit node and the host
+// configuration (as the scope network of the debug mode), with the cause of the snapshot.
+func (a *Agent) captureSnapshot(c *capture.Capture, cause string) {
+	status := a.Status()
+	m := map[string]any{"cause": cause, "nebula_running": status.GetNebulaRunning(),
+		"nebula_error": status.GetNebulaError(), "host": a.hostNetwork()}
+	pj := protojson.MarshalOptions{UseProtoNames: true}
+	if raw, err := pj.Marshal(&localv1.GetStatusResponse{Tunnels: status.GetTunnels(), Dns: status.GetDns(),
+		Exit: status.GetExit(), RouteOverlaps: status.GetRouteOverlaps()}); err == nil {
+		m["network"] = json.RawMessage(raw)
+	}
+	c.Record(capture.KindSnapshot, m)
+}
+
+// captureMetrics records the Prometheus text of the agent.
+func (a *Agent) captureMetrics(c *capture.Capture) {
+	g, ok := a.opt.Registry.(prometheus.Gatherer)
+	if !ok {
+		return
+	}
+	mfs, err := g.Gather()
+	if err != nil {
+		return
+	}
+	var buf bytes.Buffer
+	enc := expfmt.NewEncoder(&buf, expfmt.NewFormat(expfmt.TypeTextPlain))
+	for _, mf := range mfs {
+		if err := enc.Encode(mf); err != nil {
+			return
+		}
+	}
+	c.Record(capture.KindMetrics, map[string]string{"text": buf.String()})
 }
 
 // captureLevel writes a new generation, so that the log level of Nebula follows the capture.
@@ -183,6 +306,8 @@ func (l *localService) StopCapture(ctx context.Context, _ *connect.Request[local
 		return nil, err
 	}
 	if c := l.a.capture.Load(); c != nil && c.Running() {
+		l.a.captureSnapshot(c, "stop")
+		l.a.captureMetrics(c)
 		l.a.log.Info("capture stopped", "caller", p)
 		if err := c.Stop("stopped by the user"); err != nil {
 			l.a.log.Warn("capture: the end of the file", "error", err)

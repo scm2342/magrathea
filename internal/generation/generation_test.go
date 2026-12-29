@@ -242,3 +242,17 @@ func TestCompletePunchy(t *testing.T) {
 		t.Errorf("punchy off with the configuration of the node: %v\n%s", err, out)
 	}
 }
+
+// TestCompleteCapture (plan 75 step c): a running capture gives the key magrathea.capture; else it is not there.
+func TestCompleteCapture(t *testing.T) {
+	l := Local{CA: "/c/ca.crt", Cert: "/c/host.crt", Key: "/k/host.key", ControlSocket: "/run/n.sock"}
+	out, err := Complete([]byte("listen:\n  host: '[::]'\n"), l)
+	if err != nil || strings.Contains(string(out), "magrathea:") {
+		t.Fatalf("without a capture: %v\n%s", err, out)
+	}
+	l.Capture, l.LogLevel = true, "debug"
+	if out, err = Complete([]byte("listen:\n  host: '[::]'\n"), l); err != nil ||
+		!strings.Contains(string(out), "magrathea:\n    capture: true\n") || !strings.Contains(string(out), "level: debug") {
+		t.Fatalf("with a capture: %v\n%s", err, out)
+	}
+}

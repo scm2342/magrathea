@@ -572,6 +572,7 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 	a.enforceCapture(b) // plan 75 §7: debug.capture deny stops a running capture
 	if a.captureActive() {
 		local.LogLevel = "debug" // plan 75 §4: the level of the capture
+		local.Capture = true     // magrathea nebula writes the stream file
 	}
 	if e := eff["tun.mtu"]; e.Source != "default" {
 		local.MTU, _ = strconv.Atoi(e.Value)

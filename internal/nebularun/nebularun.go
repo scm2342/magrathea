@@ -125,6 +125,9 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 			r.Failed()
 		}
 	})
+	// Plan 75: during a local diagnostic capture, each line also into the stream file for the agent.
+	captureStream(l, tee, c)
+	c.RegisterReloadCallback(func(c *config.C, _ *config.Reload) { captureStream(l, tee, c) })
 
 	// Keys that Nebula applies only at its start (plan 31, question 167: listen.port behind a port forward): after a
 	// reload that changes one, Nebula stops; systemd (Restart=always) or magrathea up starts it again.
@@ -231,6 +234,16 @@ func localAddrs() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// captureStream starts or stops the stream file of the tee by the key magrathea.capture of the configuration.
+func captureStream(l *slog.Logger, tee *nebulalog.Tee, c *config.C) {
+	if tee == nil {
+		return
+	}
+	if err := tee.SetStream(c.GetBool("magrathea.capture", false)); err != nil {
+		l.Warn("the stream file of the capture", "error", err)
+	}
 }
 
 func flushTee(tee *nebulalog.Tee) {

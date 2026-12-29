@@ -242,6 +242,9 @@ type Local struct {
 	ControlGroup  string // group that can use the control socket; empty: only the owner
 	TunDev        string
 	LogLevel      string
+	// Capture: a local diagnostic capture runs (plan 75): magrathea nebula writes each log line into the stream file
+	// of its runtime folder (the key magrathea.capture; upstream Nebula ignores it).
+	Capture bool
 	// Exit is the exit node that this device uses (plans/24), or nil: the unsafe routes 0.0.0.0/0 and ::/0 through it
 	// without a route in the kernel (`magrathea nebula` makes the full tunnel), and the mark of the Nebula packets.
 	Exit *ExitRoute
@@ -339,6 +342,9 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	}
 	if l.LogLevel != "" {
 		section("logging")["level"] = l.LogLevel
+	}
+	if l.Capture {
+		section("magrathea")["capture"] = true
 	}
 	if l.MTU > 0 {
 		section("tun")["mtu"] = l.MTU

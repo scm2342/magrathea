@@ -27,6 +27,29 @@ type Stub struct {
 	servers map[string][]*dns.Server
 	listen  []string // the addresses that serve
 	err     error    // the last error of a listener
+	// observe gets each answered query (the local diagnostic capture, plan 75); nil: none.
+	observe atomic.Pointer[func(Query)]
+}
+
+// Query is one answered query for an observer (plan 75): the name, the type, the path (zone, forward or refused),
+// the result and the time until the answer.
+type Query struct {
+	Name     string        `json:"name"`
+	Type     string        `json:"type"`
+	Path     string        `json:"path"`
+	Rcode    string        `json:"rcode"`
+	Answers  int           `json:"answers"`
+	Duration time.Duration `json:"-"`
+	Ms       float64       `json:"ms"`
+}
+
+// SetObserver sets the function that gets each answered query (nil: none).
+func (s *Stub) SetObserver(f func(Query)) {
+	if f == nil {
+		s.observe.Store(nil)
+		return
+	}
+	s.observe.Store(&f)
 }
 
 // NewStub returns a stub without a zone.
@@ -323,9 +346,31 @@ func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	zone, names, forward := s.zone, s.names, s.forward
 	s.mu.RUnlock()
 	_, udp := w.RemoteAddr().(*net.UDPAddr)
+	start := time.Now()
 	m := respond(req, zone, names, forward, udp)
+	if f := s.observe.Load(); f != nil {
+		(*f)(queryOf(req, m, zone, len(forward) > 0, time.Since(start)))
+	}
 	truncateUDP(w, req, m) // S-291: Forward takes a truncated answer again over TCP
 	_ = w.WriteMsg(m)
+}
+
+// queryOf describes an answered query for an observer.
+func queryOf(req, m *dns.Msg, zone string, forward bool, d time.Duration) Query {
+	q := Query{Path: "refused", Rcode: dns.RcodeToString[m.Rcode], Answers: len(m.Answer), Duration: d,
+		Ms: float64(d.Microseconds()) / 1000}
+	if len(req.Question) == 1 {
+		q.Name = strings.ToLower(strings.TrimSuffix(req.Question[0].Name, "."))
+		q.Type = dns.TypeToString[req.Question[0].Qtype]
+		inZone := zone != "" && (q.Name == zone || strings.HasSuffix(q.Name, "."+zone))
+		switch {
+		case inZone:
+			q.Path = "zone"
+		case zone != "" && forward:
+			q.Path = "forward"
+		}
+	}
+	return q
 }
 
 // respond returns the answer to req from the zone view (names). A name outside the zone gets the answer of the DNS

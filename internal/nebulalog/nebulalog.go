@@ -8,6 +8,8 @@ package nebulalog
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -38,6 +40,10 @@ type Tee struct {
 	next    int
 	partial []byte
 	dirty   bool
+	// The stream file of a capture (SetStream): nil when no capture runs.
+	stream    *os.File
+	streamN   int64
+	streamMax int64
 }
 
 // NewTee returns the tee of the file at path.
@@ -64,6 +70,7 @@ func (t *Tee) Write(p []byte) (int, error) {
 }
 
 func (t *Tee) add(line string) {
+	t.streamLine(line) // the whole line: the capture keeps it
 	if len(line) > MaxLine {
 		line = line[:MaxLine]
 	}
@@ -188,3 +195,107 @@ func lineLevel(l string) slog.Level {
 	}
 	return slog.LevelInfo
 }
+
+// StreamName is the file of all lines while a local diagnostic capture runs (plan 75): the tee appends each line, and
+// the agent reads the new lines each second. StreamMax limits it: then the file starts again (the agent sees the cut).
+const (
+	StreamName = "nebula-capture.log"
+	StreamMax  = 8 << 20
+)
+
+// SetStream starts (mode 0640, the group of the agent through the runtime folder) or stops the stream file; the stop
+// removes it.
+func (t *Tee) SetStream(on bool) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	path := filepath.Join(filepath.Dir(t.path), StreamName)
+	if !on {
+		if t.stream != nil {
+			_ = t.stream.Close()
+			t.stream = nil
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if t.stream != nil {
+		return nil
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND|os.O_TRUNC, 0o640)
+	if err != nil {
+		return err
+	}
+	if err := f.Chmod(0o640); err != nil {
+		_ = f.Close()
+		return err
+	}
+	t.stream, t.streamN = f, 0
+	if t.streamMax == 0 {
+		t.streamMax = StreamMax
+	}
+	return nil
+}
+
+// streamLine appends a line to the stream file (with the lock).
+func (t *Tee) streamLine(line string) {
+	if t.stream == nil {
+		return
+	}
+	if t.streamN+int64(len(line))+1 > t.streamMax {
+		if err := t.stream.Truncate(0); err != nil {
+			return
+		}
+		t.streamN = 0
+	}
+	n, err := t.stream.WriteString(line + "\n")
+	t.streamN += int64(n)
+	if err != nil {
+		_ = t.stream.Close()
+		t.stream = nil
+	}
+}
+
+// StreamReader reads the new lines of the stream file.
+type StreamReader struct {
+	Path string
+	off  int64
+	size int64
+}
+
+// Next returns the complete lines since the last call, at most about max bytes. cut is true when the file became
+// shorter since the last call (it started again: lines can be missing).
+func (r *StreamReader) Next(max int) (lines []string, cut bool, err error) {
+	f, err := os.Open(r.Path)
+	if os.IsNotExist(err) {
+		r.off, r.size = 0, 0
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	if fi.Size() < r.size || fi.Size() < r.off {
+		cut, r.off = true, 0
+	}
+	r.size = fi.Size()
+	b := make([]byte, min(int64(max), fi.Size()-r.off))
+	n, err := f.ReadAt(b, r.off)
+	if err != nil && n < len(b) && !errors.Is(err, io.EOF) {
+		return nil, cut, err
+	}
+	b = b[:n]
+	end := bytes.LastIndexByte(b, '\n')
+	if end < 0 {
+		return nil, cut, nil
+	}
+	r.off += int64(end + 1)
+	return strings.Split(string(b[:end]), "\n"), cut, nil
+}
+
+// LineLevel is the level of a line of Nebula (the text or the JSON format); info without one.
+func LineLevel(l string) slog.Level { return lineLevel(l) }

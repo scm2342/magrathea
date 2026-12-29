@@ -3,15 +3,21 @@ package agent
 import (
 	"bytes"
 	"context"
+	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/miekg/dns"
+	"github.com/prometheus/client_golang/prometheus"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/capture"
+	"github.com/scm2342/magrathea/internal/connstat"
+	"github.com/scm2342/magrathea/internal/nebulalog"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -184,3 +190,73 @@ func TestCaptureLogLevel(t *testing.T) {
 		t.Fatalf("the level after the locked deny: %s", got)
 	}
 }
+
+// TestCaptureTick (plan 75 step c): a tick writes the new lines of the stream file of Nebula, the new tunnels (once),
+// a snapshot and the metrics; the stop writes a last snapshot.
+func TestCaptureTick(t *testing.T) {
+	unixOnly(t)
+	run := t.TempDir()
+	start := time.Now()
+	a := New(Options{Dir: t.TempDir(), NebulaRunDir: run, Registry: prometheus.NewRegistry(),
+		Connects: func() []connstat.Connect {
+			return []connstat.Connect{{TimeMs: start.Add(-time.Hour).UnixMilli(), Peer: "10.87.0.9", Path: "direct"},
+				{TimeMs: start.Add(time.Second).UnixMilli(), Peer: "10.87.0.7", Path: "relay"}}
+		}})
+	a.state = &State{DeviceID: "dev_1"}
+	if err := a.openCapture(); err != nil {
+		t.Fatal(err)
+	}
+	l := &localService{a}
+	root := withPeer(context.Background(), "root", unixUser(0))
+	if _, err := l.StartCapture(root, connect.NewRequest(&localv1.StartCaptureRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	stream := filepath.Join(run, nebulalog.StreamName)
+	if err := os.WriteFile(stream, []byte("level=debug msg=\"handshake\"\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	q := new(dns.Msg)
+	q.SetQuestion("nas.home.internal.", dns.TypeA)
+	a.stub.ServeDNS(&dnsWriter{}, q)
+	st := &captureTicker{}
+	a.captureTick(st)
+	a.captureTick(st) // nothing new: no second connect, no second line
+	if _, err := l.StopCapture(root, connect.NewRequest(&localv1.StopCaptureRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	count := map[string]int{}
+	var nebula, peers, dnsNames string
+	if err := capture.Read(bytes.NewReader(exportCapture(t, l, root)), func(r capture.Record) error {
+		count[r.Kind]++
+		if r.Kind == capture.KindLog && strings.Contains(string(r.Data), `"src":"nebula"`) {
+			nebula += string(r.Data)
+		}
+		if r.Kind == capture.KindConnect {
+			peers += string(r.Data)
+		}
+		if r.Kind == capture.KindDNS {
+			dnsNames += string(r.Data)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(nebula, "handshake") || strings.Count(nebula, "handshake") != 1 {
+		t.Errorf("the lines of Nebula: %s", nebula)
+	}
+	if count[capture.KindConnect] != 1 || !strings.Contains(peers, "10.87.0.7") {
+		t.Errorf("the connects: %d %s", count[capture.KindConnect], peers)
+	}
+	if count[capture.KindDNS] != 1 || !strings.Contains(dnsNames, "nas.home.internal") {
+		t.Errorf("the DNS queries: %d %s", count[capture.KindDNS], dnsNames)
+	}
+	if count[capture.KindSnapshot] != 2 || count[capture.KindMetrics] != 2 {
+		t.Errorf("snapshots %d, metrics %d (the tick and the stop)", count[capture.KindSnapshot], count[capture.KindMetrics])
+	}
+}
+
+// dnsWriter is a dns.ResponseWriter from loopback.
+type dnsWriter struct{ dns.ResponseWriter }
+
+func (dnsWriter) RemoteAddr() net.Addr    { return &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4000} }
+func (dnsWriter) WriteMsg(*dns.Msg) error { return nil }

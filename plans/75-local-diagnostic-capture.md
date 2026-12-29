@@ -54,7 +54,7 @@ sequenceDiagram
 |------|------|-----------------------------|---------|
 | Header | The version, the platform, the start and the end, the effective settings, the configuration version and hash, the certificates (metadata) | agent | core |
 | Log | The lines of the agent and of Nebula at the level `debug`, written into the file at once (not only into the ring) | agent; `magrathea nebula` writes its lines into a second file | core (one ring for all) |
-| Events | The changes of the underlay networks (an interface up or down, a new address, a new default route); on Android `onAvailable`, `onLost`, `onCapabilitiesChanged`, `onLinkPropertiesChanged` and the restarts of the VPN | agent (netlink on Linux; a poll on the other platforms) | app (`NetworkCallback`) to core |
+| Events | The changes of the underlay networks (an interface up or down, a new address, a new default route); on Android `onAvailable`, `onLost`, `onCapabilitiesChanged`, `onLinkPropertiesChanged` and the restarts of the VPN | agent (a poll of the interfaces each second on all platforms: no netlink, the same code everywhere; decided by the agent) | app (`NetworkCallback`) to core |
 | Snapshots | The host configuration of the scope `network` (the object `host`), the tunnels, the DNS status, the exit node: at the start, at each event, and each 60 seconds | agent | core |
 | Connects | The new tunnels (`connects` of plan 65) with all tries | agent | core |
 | DNS (question 641: always) | Each query of the resolver of Magrathea: the time, the name, the type, the path (`zone`, `underlay`, `tunnel`, the exit node), the server, the result and the time until the answer | agent (the resolver of the zone) | core (the resolver of the app) |
@@ -128,9 +128,9 @@ device can capture with other tools, or with a modified client.
 | Step | Content |
 |------|---------|
 | a | The decisions of questions 640 to 645, ADR-0103; plan 39. **Done** (2026-12-29) |
-| b | The client setting `debug.capture` with its gate; the writer of the capture (`internal/capture`: JSON lines, gzip, the size limit, the rotation, the cut line) and the agent: start, stop, status, export, delete through the local API; the log level of the agent and of Nebula |
-| c | The data of the agent: the log, the snapshots, the connects, the metrics, the DNS queries of the resolver of the zone; `magrathea nebula` writes its lines into the capture |
-| d | The events of the underlay network: netlink on Linux, a poll on the other platforms |
+| b | **Done** (2026-12-29). The client setting `debug.capture` with its gate; the writer of the capture (`internal/capture`: JSON lines, gzip, the size limit, the rotation, the cut line) and the agent: start, stop, status, export, delete through the local API; the log level of the agent and of Nebula |
+| c | **Done** (2026-12-29; the stream file `nebula-capture.log`, at most 8 MiB, while the key `magrathea.capture` is in the configuration; the observer of the stub resolver). The data of the agent: the log, the snapshots, the connects, the metrics, the DNS queries of the resolver of the zone; `magrathea nebula` writes its lines into the capture |
+| d | **Done** (2026-12-29). The events of the underlay network: a poll of the interfaces each second, and a snapshot after each change |
 | e | The CLI, the web GUI, the TUI and the tray; `magrathea status`; the docs |
 | f | Android: the core (the same writer), the events of the `NetworkCallback`, the DNS of the app, the screen, the share, the notification, logcat |
 | g | The tests: the unit tests of the writer and of the limits; the VM test `debug` gets a capture with an outage of the network (the events, the log across a restart of the agent); the Android tests of the core; the docs |

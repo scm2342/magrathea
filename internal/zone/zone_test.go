@@ -195,3 +195,36 @@ func TestS265StubOnlyOverlay(t *testing.T) {
 		}
 	}
 }
+
+// TestStubObserver (plan 75 step c): the observer gets each answered query with the name, the type, the path and the
+// result; a query of a source outside the overlay is not answered and not observed.
+func TestStubObserver(t *testing.T) {
+	s := NewStub()
+	s.Set(&File{Mode: ModeSplit, Zone: "home.internal", Addresses: []string{"10.87.0.17"},
+		Networks: []string{"10.87.0.0/16"},
+		Records:  []Record{{Name: "nas.home.internal", Type: "A", Value: "10.87.0.5", TTL: 60}}})
+	var got []Query
+	s.SetObserver(func(q Query) { got = append(got, q) })
+	ask := func(name string, src string) {
+		q := new(dns.Msg)
+		q.SetQuestion(name, dns.TypeA)
+		s.ServeDNS(&srcWriter{remote: &net.UDPAddr{IP: net.ParseIP(src), Port: 4000}}, q)
+	}
+	ask("NAS.home.internal.", "127.0.0.1")
+	ask("example.com.", "127.0.0.1")
+	ask("nas.home.internal.", "192.168.1.50")
+	if len(got) != 2 {
+		t.Fatalf("observed %+v", got)
+	}
+	if g := got[0]; g.Name != "nas.home.internal" || g.Type != "A" || g.Path != "zone" || g.Rcode != "NOERROR" || g.Answers != 1 {
+		t.Errorf("the zone query: %+v", g)
+	}
+	if g := got[1]; g.Name != "example.com" || g.Path != "refused" || g.Rcode != "REFUSED" {
+		t.Errorf("the query outside the zone: %+v", g)
+	}
+	s.SetObserver(nil)
+	ask("nas.home.internal.", "127.0.0.1")
+	if len(got) != 2 {
+		t.Fatal("observed after SetObserver(nil)")
+	}
+}
