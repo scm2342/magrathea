@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -373,8 +374,16 @@ func (s *Server) workloadDescriptor(ctx context.Context, user string, m *apiv1.M
 	if err != nil {
 		return nil, err
 	}
-	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: s.apiEndpoints(ctx),
-		Pins: [][]byte{pin}, Expires: s.cfg.Now().Add(valid), IssuerNodeID: s.cfg.NodeID,
+	// S-630: all nodes, so that the pods of the class enroll also while this node is stopped.
+	var eps []string
+	var pins [][]byte
+	if cur, err := s.CurrentManifest(ctx); err == nil {
+		eps, pins = joinNodes(cur, s.cfg.NodeID, s.apiEndpoints(ctx), pin)
+	} else {
+		eps, pins = s.apiEndpoints(ctx), [][]byte{pin}
+	}
+	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: eps,
+		Pins: pins, Expires: s.cfg.Now().Add(valid), IssuerNodeID: s.cfg.NodeID,
 		WorkloadClass: m.GetWorkloadClass()}, s.signer, s.cfg.NodeCert)
 	if err != nil {
 		return nil, err
@@ -433,4 +442,26 @@ func (s *Server) enrollQueuedOidc(ctx context.Context, o *raftv1.EnrollOidcDevic
 	}
 	s.metrics.queued.Inc()
 	return nil
+}
+
+// joinNodes returns the endpoints of a join text that names all nodes (S-630): the endpoints of this node first, then
+// the API endpoints of the other nodes of the manifest, each once; the pins of this node and of each other node with
+// an endpoint.
+func joinNodes(m *signv1.Manifest, self string, own []string, ownPin []byte) ([]string, [][]byte) {
+	eps, pins := slices.Clone(own), [][]byte{ownPin}
+	for _, n := range m.GetNodes() {
+		if n.GetId() == self || len(n.GetTlsSpkiHash()) == 0 {
+			continue
+		}
+		added := false
+		for _, ep := range n.GetApiEndpoints() {
+			if !slices.Contains(eps, ep) {
+				eps, added = append(eps, ep), true
+			}
+		}
+		if added {
+			pins = append(pins, n.GetTlsSpkiHash())
+		}
+	}
+	return eps, pins
 }

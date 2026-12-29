@@ -4365,10 +4365,15 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   Done: in `internal/embed` (for the Go and the C users): the accept loop of a listener starts when it opens, takes a
   place in `max_conns` for each connection, and keeps at most 64 for `Accept`; `Close` ends the waiting ones.
   `doc/admin/workload-library.md`. Test: `TestAcceptLimit`.
-- [ ] S-630 (medium, P-RES, A6 or no attacker; B-02): the join text of a class has the endpoints and the pin of one
+- [x] S-630 (medium, P-RES, A6 or no attacker; B-02): the join text of a class has the endpoints and the pin of one
   node, and the library enrolls only through them. Fix: the library asks the nodes of the verified chain after the
   endpoints of the join text (their API endpoints and pins), and the join text of a class has the endpoints and pins
   of all nodes. Tests: two nodes, the join text of node 1, node 1 stopped.
+  Done: `enrollTargets` in `internal/embed` (the join text, then the API endpoints and pins of the other nodes of the
+  verified chain) for the manifests and the enrollment; `joinNodes` gives the join text of a class and of a class
+  token all nodes (the join text of a device stays as it is: it can be a QR code).
+  `doc/admin/workloads.md`. Tests: `TestEnrollTargets`, `TestClassJoinNodes`. Not tested: the whole path with two
+  nodes and one stopped (no test environment with two nodes has the library; the VM test `embed` has one node).
 - [ ] S-631 (medium, P-DOC; C-01): after the approval of a class token, the web GUI says "valid for 24 hours and for one
   device" and `magrathea up`. Fix: the result names the class, the uses, the end and "secret", without the lines of a
   device. Tests: `internal/gui`.

@@ -455,9 +455,11 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 	var tokenID, createdBy string
 	err = s.cfg.State.QueryRowContext(ctx, `SELECT id, expires_ms, max_uses, uses, revoked_ms, created_by FROM tokens
 		WHERE hash = ?`, h[:]).Scan(&tokenID, &expires, &maxUses, &uses, &revoked, &createdBy)
+	workload := false
 	if errors.Is(err, sql.ErrNoRows) && isAdmin { // release 0.58 (plan 73 §12): a token of a workload class
 		err = s.cfg.State.QueryRowContext(ctx, `SELECT id, expires_ms, max_uses, uses, revoked_ms, created_by
 			FROM workload_tokens WHERE hash = ?`, h[:]).Scan(&tokenID, &expires, &maxUses, &uses, &revoked, &createdBy)
+		workload = err == nil
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no token with this value"))
@@ -483,8 +485,14 @@ func (a *adminService) MakeJoinDescriptor(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, err
 	}
-	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: s.apiEndpoints(ctx),
-		Pins: [][]byte{pin}, Token: req.Msg.GetToken(), TokenHash: h[:], Expires: time.UnixMilli(expires), IssuerNodeID: s.cfg.NodeID},
+	eps, pins := s.apiEndpoints(ctx), [][]byte{pin}
+	if workload { // S-630: the join text of a class token names all nodes (the join text of a device stays short)
+		if cur, err := s.CurrentManifest(ctx); err == nil {
+			eps, pins = joinNodes(cur, s.cfg.NodeID, eps, pin)
+		}
+	}
+	sd, err := joindesc.Make(joindesc.Params{NetworkName: n.name, Fingerprint: fp, Endpoints: eps,
+		Pins: pins, Token: req.Msg.GetToken(), TokenHash: h[:], Expires: time.UnixMilli(expires), IssuerNodeID: s.cfg.NodeID},
 		s.signer, s.cfg.NodeCert)
 	if err != nil {
 		return nil, err

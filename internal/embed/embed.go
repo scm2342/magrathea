@@ -350,14 +350,49 @@ func (in *Instance) credential(chain *manifest.Chain) (classToken, k8sToken stri
 	return classToken, "", nil
 }
 
-// fetchChain gets the manifest chain from an endpoint of the descriptor and verifies it from the fingerprint.
-func (in *Instance) fetchChain(ctx context.Context) (*manifest.Chain, error) {
-	var errs []error
+// enrollTarget is an endpoint for the enrollment with its TLS pins.
+type enrollTarget struct {
+	url  string
+	pins [][]byte
+}
+
+// enrollTargets returns the endpoints of the join text with its pins, then the API endpoints of the other nodes of
+// the verified chain (nil: none) with their pins (S-630): one stopped node does not stop an enrollment.
+func (in *Instance) enrollTargets(chain *manifest.Chain) []enrollTarget {
+	var out []enrollTarget
+	seen := map[string]bool{}
 	for _, ep := range in.desc.GetEndpoints() {
-		c := apiv1connect.NewEnrollServiceClient(apiclient.New(in.desc.GetPins(), nil, ""), ep)
+		out, seen[ep] = append(out, enrollTarget{url: ep, pins: in.desc.GetPins()}), true
+	}
+	if chain == nil {
+		return out
+	}
+	for _, n := range chain.Current().GetNodes() {
+		pin := n.GetTlsSpkiHash()
+		if len(pin) == 0 {
+			continue
+		}
+		for _, ep := range n.GetApiEndpoints() {
+			if !seen[ep] {
+				out, seen[ep] = append(out, enrollTarget{url: ep, pins: [][]byte{pin}}), true
+			}
+		}
+	}
+	return out
+}
+
+// fetchChain gets the manifest chain from an endpoint of the descriptor (or of the chain of the state) and verifies
+// it from the fingerprint.
+func (in *Instance) fetchChain(ctx context.Context) (*manifest.Chain, error) {
+	in.mu.Lock()
+	known := in.chain
+	in.mu.Unlock()
+	var errs []error
+	for _, t := range in.enrollTargets(known) {
+		c := apiv1connect.NewEnrollServiceClient(apiclient.New(t.pins, nil, ""), t.url)
 		r, err := c.GetNetworkManifests(ctx, connect.NewRequest(&apiv1.GetNetworkManifestsRequest{}))
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", ep, err))
+			errs = append(errs, fmt.Errorf("%s: %w", t.url, err))
 			continue
 		}
 		return signedChain(r.Msg.GetManifests(), in.fp)
@@ -404,11 +439,11 @@ func (in *Instance) enroll(ctx context.Context) error {
 		req.TokenProof = proof.GetSignatures()
 	}
 	var errs []error
-	for _, ep := range in.desc.GetEndpoints() {
-		c := apiv1connect.NewEnrollServiceClient(apiclient.New(in.desc.GetPins(), nil, ""), ep)
+	for _, t := range in.enrollTargets(chain) {
+		c := apiv1connect.NewEnrollServiceClient(apiclient.New(t.pins, nil, ""), t.url)
 		res, err := c.EnrollWorkload(ctx, connect.NewRequest(req))
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", ep, err))
+			errs = append(errs, fmt.Errorf("%s: %w", t.url, err))
 			if connect.CodeOf(err) != connect.CodeUnavailable { // a refusal is the same at each node
 				break
 			}
