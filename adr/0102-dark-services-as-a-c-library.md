@@ -30,6 +30,11 @@ of its CA; without outbound rules, upstream Nebula stops a flow after the remova
    class token, an entitlement of the voters for each instance (its key, name and groups); with a ServiceAccount
    token, the entitlement of the class (the cluster, the namespace, the ServiceAccount and its UID) and the token that
    the signer checks itself, as for a Kubernetes proxy (plan 73 §11 DR-2).
+   *Note (question 637, the owner, 2026-12-29):* the implementation of plan 73 step d3 uses the device model for both
+   credentials. With a ServiceAccount token, the signer checks the token against the entitlement of the class only at
+   the enrollment; the certificate of the instance then needs an entitlement of the voters on its key, as with a class
+   token. The entitlement of the class is only for the check of the token. Reason: the proxy model only gives a
+   restart without quorum, and DR-3 refuses that for instances.
 2. **Each instance is a device of its class**, with its own address, keys and certificate. The groups of a class are
    destination-only, and the certificate of an instance has `mg:service`, not `mg:member` (the invariants of ADR-0085
    decision 1).

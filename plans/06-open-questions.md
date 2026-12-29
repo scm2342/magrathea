@@ -2534,7 +2534,7 @@ library first.
      is the form for the exchange: `libmagrathea-embed` gives it, and `libmagrathea-serviceid` gets
      `magrathea_serviceid_identity_json` (an addition). Alternative: access functions in `libmagrathea-embed` too.
      **Decision (2026-12-28, the owner):** the recommendation.
-637. The certificate of an instance with a ServiceAccount token (73 §13 d3, ADR-0102 decision 1): ADR-0102 says that
+637. ~~The certificate of an instance with a ServiceAccount token~~ (73 §13 d3, ADR-0102 decision 1): ADR-0102 says that
      the signer issues with the entitlement of the class and the token that it checks itself (the proxy model). The
      implementation of step d3 does more: the signer checks the token against the entitlement of the class at the
      enrollment (the statement), and the certificate then needs the entitlement of the voters on the key of the
@@ -2543,17 +2543,20 @@ library first.
      in a note of ADR-0102 decision 1 (the signer issues for an instance only with the entitlement of its device;
      the entitlement of the class is only for the check of the token). Alternative: the proxy model as the ADR says
      (more code in the signer, and no gain while DR-3 holds).
+     **Decision (the owner, 2026-12-29):** the recommendation; the note is in ADR-0102 decision 1.
 638. ~~The releases of the findings of SR-2026-12-29~~ (30, the round of 2026-12-29): S-622 (high) and the medium and
      low findings S-623 to S-651. **Recommendation (§6 of the standard):** all into 0.58; S-622 needs no patch release
      of 0.57, because its part in released code (the agent, the Kubernetes proxy) is plausible only (rule 1 against
      drift: medium). **Decision by the agent (auto mode, SR-2026-12-29):** the recommendation.
-639. The attacker A12 in the classification standard (30, the round of 2026-12-29, E-05): plan 39 has the attacker A12
+639. ~~The attacker A12 in the classification standard~~ (30, the round of 2026-12-29, E-05): plan 39 has the attacker A12
      (a compromised application with `libmagrathea-embed`, plan 73), but the list of attackers of
      `.claude/skills/security-round/classification.md` §1 is closed and ends at A11, so a reviewer can not rate a
      finding against A12. A change of the standard is a decision of the owner. **Recommendation:** add A12 ("a
      compromised application of an instance of a workload class: its key directory, its Nebula, its process") to §1,
      and to the row high of §3 (as A11: a capability beyond its class); `adr/template.md` names A1 to A12.
      Alternative: keep the list; reviewers rate an instance as A3.
+     **Decision (the owner, 2026-12-29):** the recommendation; A12 is in §1 and §3 of the standard and in
+     `adr/template.md`.
 640. ~~The release of the local diagnostic capture~~ (75 §2): the owner asked for it on 2026-12-29 (IDEA-0075).
      **Recommendation:** release 0.59, with all steps of plan 75 except the packet headers (question 642). Alternative:
      a later release, after the cleanup of IDEA-0072.
