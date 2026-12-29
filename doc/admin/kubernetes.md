@@ -290,7 +290,7 @@ The scope of an extra name elsewhere in the zone:
 |----------|----------------------|------|
 | directly in the zone (`docs`) | `-zone-name` of the cluster, or `zone-names=` of the namespace, permits it | it waits for an approval (`NamePending`) |
 | with more labels (`shop.web`) | the same, and its first label is free or is the label of admin records | it waits for an approval |
-| below a login, a device, a node, a WireGuard peer or another cluster label | never | refused (`NameNotPermitted`) |
+| below a login, a device, a node, a WireGuard peer, another cluster label or a workload class | never | refused (`NameNotPermitted`) |
 
 - A name without a pattern and without an approval waits (`NamePending`) before the other checks, so that the result
   does not tell whether a login, a device or a node has the name. The approval then refuses such a name
@@ -325,8 +325,9 @@ controller or a gateway. Each name below the parent without a record of its own 
 - Below the cluster label, only the parents in `wildcards=` of the namespace get a wildcard. The list is literal: no
   pattern of short names gives a wildcard. A parent is below a free label or below the label of the namespace.
 - Elsewhere in the zone, a wildcard always waits for the approval of an admin. Never `*.<cluster>`, and never below a
-  login, a device, a node, a WireGuard peer or another cluster. A name of one label directly in the zone (of another
-  Service, or of a service of a device) owns its label: a wildcard below it is refused (`NameConflict`).
+  login, a device, a node, a WireGuard peer, another cluster or a workload class. A name of one label directly in the
+  zone (of another Service, or of a service of a device) owns its label: a wildcard below it is refused
+  (`NameConflict`).
 - A wildcard owns its subtree: no other Service, admin record, device or login can have a name at or below the
   parent, in both orders. With the template `{svc}.{ns}`, `*.tools.prod` takes the default names of the namespace
   `tools`: it is refused while another Service of `tools` is published. Use a free label (`*.apps.prod`).

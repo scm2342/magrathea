@@ -529,6 +529,16 @@ func (c *changeSet) checkZoneLabel(ctx context.Context, op, name string) error {
 			return reject("%s: the name %s is %s", op, name, q.what)
 		}
 	}
+	// S-626: a class does not take a name of a Kubernetes Service (or a label above one). Only for a class: the check
+	// of a cluster stays as it was (older nodes check a cluster too).
+	if op == "PutWorkloadClass" {
+		if taken, err := c.exists(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ?1 AND (name = ?2
+			OR name LIKE '%.' || ?2)`, c.net.id, name); err != nil {
+			return err
+		} else if taken {
+			return reject("%s: the name %s is the label of a name of a Kubernetes Service", op, name)
+		}
+	}
 	if over, err := wildcardOver(ctx, c.tx, c.net.id, name, "", false, true); err != nil {
 		return err
 	} else if over {

@@ -264,7 +264,8 @@ func (c *changeSet) checkRecordWildcard(ctx context.Context, typ, parent, top st
 	if owned, err := c.labelOwned(ctx, top); err != nil {
 		return err
 	} else if owned {
-		return reject("the wildcard DNS name *.%s is below a login, a device, a node or a cluster", parent)
+		return reject("the wildcard DNS name *.%s is below a login, a device, a node, a cluster or a workload class",
+			parent)
 	}
 	if taken, err := wildcardSubtreeTaken(ctx, c.tx, c.net.id, parent, "", true); err != nil {
 		return err

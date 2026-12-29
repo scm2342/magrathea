@@ -407,7 +407,8 @@ func (c *changeSet) namePending(ctx context.Context, k *k8sScope, name, sns stri
 }
 
 // labelOwned reports whether a label directly below the zone belongs to a login (also a removed one), a device, a
-// node, a WireGuard peer (S-456) or a cluster (plan 59 §3.6): no extra name is at or below it.
+// node, a WireGuard peer (S-456), a cluster (plan 59 §3.6) or a workload class (S-626): no extra name is at or below
+// it.
 func (c *changeSet) labelOwned(ctx context.Context, top string) (bool, error) {
 	for _, q := range []string{
 		`SELECT 1 FROM users WHERE network_id = ?1 AND (login = ?2 OR removed_login = ?2)`,
@@ -415,6 +416,7 @@ func (c *changeSet) labelOwned(ctx context.Context, top string) (bool, error) {
 		`SELECT 1 FROM nodes WHERE network_id = ?1 AND name = ?2 AND state = 'active'`,
 		qPeerName,
 		qK8sLabel,
+		qWorkloadLabel, // S-626
 	} {
 		if ok, err := c.exists(ctx, q, c.net.id, top); err != nil || ok {
 			return ok, err
@@ -424,7 +426,7 @@ func (c *changeSet) labelOwned(ctx context.Context, top string) (bool, error) {
 }
 
 // k8sNameTaken reports whether another owner has the name: a name of another publication, the reserved name of
-// another proxy, a device, a node, a WireGuard peer or an admin record.
+// another proxy, a device, a node, a WireGuard peer, an admin record or a workload class.
 func (c *changeSet) k8sNameTaken(ctx context.Context, pub, name string) (bool, error) {
 	for _, q := range []struct {
 		query string
@@ -438,6 +440,7 @@ func (c *changeSet) k8sNameTaken(ctx context.Context, pub, name string) (bool, e
 		{`SELECT 1 FROM nodes WHERE network_id = ? AND name = ? AND state = 'active'`, []any{c.net.id, name}},
 		{qPeerName, []any{c.net.id, name}},
 		{`SELECT 1 FROM dns_records WHERE network_id = ? AND name = ?`, []any{c.net.id, name}},
+		{qWorkloadLabel, []any{c.net.id, name}}, // S-626
 	} {
 		if ok, err := c.exists(ctx, q.query, q.args...); err != nil || ok {
 			return ok, err

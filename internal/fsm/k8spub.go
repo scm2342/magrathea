@@ -375,8 +375,8 @@ func (c *changeSet) k8sNames(ctx context.Context, k *k8sScope, scope k8sNSScope,
 	return names, nil
 }
 
-// k8sZoneNameFree refuses a name directly in the zone that a device, a node, a WireGuard peer, a record, a login or a
-// cluster label has.
+// k8sZoneNameFree refuses a name directly in the zone that a device, a node, a WireGuard peer, a record, a login, a
+// cluster label or a workload class has.
 func k8sZoneNameFree(ctx context.Context, q querier, networkID, name string) error {
 	for _, x := range []struct{ what, query string }{
 		{"a device", `SELECT 1 FROM devices WHERE network_id = ?1 AND name = ?2 AND state <> 'revoked'`},
@@ -385,6 +385,7 @@ func k8sZoneNameFree(ctx context.Context, q querier, networkID, name string) err
 		{"a DNS record", `SELECT 1 FROM dns_records WHERE network_id = ?1 AND name = ?2`},
 		{"a user", `SELECT 1 FROM users WHERE network_id = ?1 AND (login = ?2 OR removed_login = ?2)`},
 		{"a Kubernetes cluster", qK8sLabel},
+		{"a workload class", qWorkloadLabel}, // S-626
 		{"a service of a device", `SELECT 1 FROM service_names WHERE network_id = ?1 AND (name = ?2
 			OR name LIKE '%.' || ?2)`},
 	} {

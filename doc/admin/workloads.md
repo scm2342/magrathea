@@ -11,7 +11,8 @@ An owner or admin makes the class and the tokens with which new instances enroll
 - **The class**: its name, the profile of its instances, the maximum number of instances, the longest lifetime of
   its tokens, the option `identity`, and the state (`active` or `suspended`). The name is a label of the overlay
   zone: `<class>.<zone>` has the addresses of the instances (refer to [The shared name](#the-shared-name)). No user,
-  device, server node or other name can have it.
+  device, server node or other name can have it, and no name of a Kubernetes Service is at or below it. A new class
+  can not take the label of a name of a Kubernetes Service.
 - **The profile of the class**: it gives the groups, the certificate lifetime and the outage budget of the
   instances. It must have strict outbound, and no lighthouse, relay or gateway flag. It has no join token and no
   device that is not an instance of the class. Make a new profile for each class.
