@@ -1801,8 +1801,17 @@ var stateMigrations = []Migration{
 			-- The ServiceAccount mode: the last token (DR-2: a token not older than the last one for each instance).
 			token_hash   BLOB CHECK (length(token_hash) = 32),
 			token_iat_ms INTEGER NOT NULL DEFAULT 0,
+			pod_uid      TEXT, -- the ServiceAccount mode: the pod of the last enrollment (S-625)
 			enrolled_ms INTEGER NOT NULL,
 			UNIQUE (class_id, name)
+		) STRICT`,
+		// S-625 of SR-2026-12-29: the pods of the instances that an admin revoked. The pod keeps its ServiceAccount
+		// token; the enrollment refuses it. A pod UID is not used again: a new pod enrolls.
+		`CREATE TABLE workload_revoked_pods (
+			class_id   TEXT NOT NULL REFERENCES workload_classes (id) ON DELETE CASCADE,
+			pod_uid    TEXT NOT NULL,
+			revoked_ms INTEGER NOT NULL,
+			PRIMARY KEY (class_id, pod_uid)
 		) STRICT`,
 	)},
 }

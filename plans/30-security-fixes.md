@@ -4330,10 +4330,15 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   entitlement of a device (not operational); `Renew` keeps its refusal. No gate: an instance exists only in 0.58.
   `doc/admin/workloads.md`. Test: `TestWorkloadSuspendedNoIssue` (`GetEnrollmentStatus` and the entitlement; the
   path of `RotateKeys` is the same `issue`, not in the test: an instance has no key rotation).
-- [ ] S-625 (medium, P-OPS, A3, A11; A-04): a revoked instance of a ServiceAccount class enrolls again as a new device
+- [x] S-625 (medium, P-OPS, A3, A11; A-04): a revoked instance of a ServiceAccount class enrolls again as a new device
   (the pod keeps its token), and a token with a fixed name and uses left enrolls again into a revoked name. Fix: the
   revocation by an admin records the pod (its UID) of the instance, and the enrollment refuses that pod; it revokes the
   open tokens with the fixed name of the instance; the review and the docs say it. Tests: the test of the reviewer.
+  Done: migration 93 (not released) has `workload_instances.pod_uid` and the table `workload_revoked_pods`;
+  `SetDeviceState` revoked records the pod and revokes the open tokens with the fixed name (`revokedInstance`), with
+  a warning in the review; `EnrollWorkload` refuses a recorded pod. A revocation by the instance itself (leave) or by
+  the end of a class records nothing. `doc/admin/workloads.md`. Tests: `TestWorkloadRevokeDurable`,
+  `TestWorkloadRevokeFixedName`.
 - [ ] S-626 (medium, P-I, A11; A-06): `labelOwned`, `k8sNameTaken` and `k8sZoneNameFree` do not read the labels of the
   classes, and a new class does not check the names of the Services. Fix: the label of a class in these checks, and
   the names of the Services in the check of a class. Tests: the test of the reviewer.

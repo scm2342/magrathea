@@ -426,3 +426,37 @@ func workloadExpiry(ctx context.Context, a *apply, net *network, now int64) erro
 	}
 	return nil
 }
+
+// revokedInstance makes the revocation of an instance by an admin last (S-625): the pod of an instance of the
+// ServiceAccount mode does not enroll again, and the open tokens with the fixed name of the instance are revoked. A
+// device that is not an instance: nothing.
+func (c *changeSet) revokedInstance(ctx context.Context, device string) error {
+	var class, name string
+	var pod sql.NullString
+	err := c.tx.QueryRowContext(ctx, `SELECT class_id, name, pod_uid FROM workload_instances WHERE device_id = ?`,
+		device).Scan(&class, &name, &pod)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if pod.String != "" {
+		if err := c.exec(ctx, `INSERT OR IGNORE INTO workload_revoked_pods (class_id, pod_uid, revoked_ms)
+			VALUES (?, ?, ?)`, class, pod.String, c.now); err != nil {
+			return err
+		}
+		c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("The instance %s is revoked: its pod does not enroll "+
+			"again with its ServiceAccount token. A new pod enrolls: to stop the application, stop its pods or "+
+			"suspend the class.", name))
+	}
+	res, err := c.tx.ExecContext(ctx, `UPDATE workload_tokens SET revoked_ms = ? WHERE class_id = ? AND instance = ?
+		AND revoked_ms IS NULL`, c.now, class, name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("The instance %s is revoked: %d open tokens with its "+
+			"name are revoked too.", name, n))
+	}
+	return nil
+}

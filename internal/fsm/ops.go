@@ -1093,6 +1093,9 @@ func (c *changeSet) changeDeviceState(ctx context.Context, o *raftv1.SetDeviceSt
 	if err := c.endHostServices(ctx, o.GetDeviceId()); err != nil { // S-443
 		return err
 	}
+	if err := c.revokedInstance(ctx, o.GetDeviceId()); err != nil {
+		return err
+	}
 	// Plan 73 DR-1: a revoked instance leaves its class (as revokeDeviceRows).
 	if err := c.exec(ctx, `DELETE FROM workload_instances WHERE device_id = ?`, o.GetDeviceId()); err != nil {
 		return err

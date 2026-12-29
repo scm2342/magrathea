@@ -122,6 +122,14 @@ the value.
 - `magrathea admin workload class remove app` (critical): it revokes all instances and removes the tokens of the
   class. The profile and the groups stay. The review shows the number of the instances and their names (at most 20).
 
+To revoke one instance, revoke its device (`magrathea admin device revoke <name>`). The revocation lasts:
+
+- An instance of the ServiceAccount mode: its pod does not enroll again with its ServiceAccount token. A new pod of
+  the same ServiceAccount enrolls. To stop the application, stop its pods or suspend the class.
+- The open tokens with the fixed name of the instance are revoked too.
+
+The review of the revocation says both.
+
 The web GUI has the same functions on the page **Workloads**, and MCP has the tools `list_workload_classes` and
 `propose_workload_class_put` to `propose_workload_token_revoke` (refer to [MCP](mcp.md)).
 

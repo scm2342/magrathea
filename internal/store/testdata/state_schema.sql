@@ -1503,8 +1503,17 @@ CREATE TABLE workload_instances (
 			-- The ServiceAccount mode: the last token (DR-2: a token not older than the last one for each instance).
 			token_hash   BLOB CHECK (length(token_hash) = 32),
 			token_iat_ms INTEGER NOT NULL DEFAULT 0,
+			pod_uid      TEXT, -- the ServiceAccount mode: the pod of the last enrollment (S-625)
 			enrolled_ms INTEGER NOT NULL,
 			UNIQUE (class_id, name)
+		) STRICT;
+
+-- table workload_revoked_pods
+CREATE TABLE workload_revoked_pods (
+			class_id   TEXT NOT NULL REFERENCES workload_classes (id) ON DELETE CASCADE,
+			pod_uid    TEXT NOT NULL,
+			revoked_ms INTEGER NOT NULL,
+			PRIMARY KEY (class_id, pod_uid)
 		) STRICT;
 
 -- table workload_tokens

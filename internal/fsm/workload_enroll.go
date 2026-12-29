@@ -93,6 +93,15 @@ func applyEnrollWorkload(ctx context.Context, a *apply) error {
 	if n != 0 {
 		return reject("ENROLL_WORKLOAD: a key of the instance is in use")
 	}
+	// S-625: a pod whose instance an admin revoked does not enroll again (it keeps its ServiceAccount token).
+	if k8s {
+		if revoked, err := existsTx(ctx, a, `SELECT 1 FROM workload_revoked_pods WHERE class_id = ? AND pod_uid = ?`,
+			w.id, st.GetPodUid()); err != nil {
+			return err
+		} else if revoked {
+			return reject("ENROLL_WORKLOAD: an admin revoked the instance of the pod %s: start a new pod", inst)
+		}
+	}
 	// The slot: a fixed instance name of the token, or each pod name of a ServiceAccount (DR-1).
 	var slot string
 	var lastHash []byte
@@ -117,8 +126,8 @@ func applyEnrollWorkload(ctx context.Context, a *apply) error {
 		}
 	}
 	if k8s {
-		_, err = a.tx.ExecContext(ctx, `UPDATE workload_instances SET token_hash = ?, token_iat_ms = ? WHERE device_id = ?`,
-			st.GetTokenHash(), st.GetTokenIatMs(), slot)
+		_, err = a.tx.ExecContext(ctx, `UPDATE workload_instances SET token_hash = ?, token_iat_ms = ?, pod_uid = ?
+			WHERE device_id = ?`, st.GetTokenHash(), st.GetTokenIatMs(), st.GetPodUid(), slot)
 		return err
 	}
 	_, err = a.tx.ExecContext(ctx, `UPDATE workload_tokens SET uses = uses + 1 WHERE id = ?`, tokID)
