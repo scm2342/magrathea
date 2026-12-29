@@ -62,8 +62,10 @@ starts about 6 threads and installs signal handlers for `SIGSEGV`, `SIGBUS`, `SI
   each function that needs Go returns `MAGRATHEA_EMBED_ERR_FORKED` at once. Start the instance in the process that
   accepts the connections.
 - **Signals:** a signal handler that the process installs after the load must use `SA_ONSTACK`, and must call the
-  handler that was there before it (the handler of Go) for the signals above. Install the handlers first, then load
-  the library.
+  handler that was there before it (the handler of Go) for the signals above. A program that is linked with the
+  library (`-lmagrathea-embed`) loads it before `main`: all its handlers come after the load. Only a program that
+  loads the library with `dlopen` (Python: `ctypes.CDLL`) can install its handlers before. `SIG_IGN` is not a
+  handler: it is correct also after the load.
 - **SIGPIPE:** a write to a connection that the caller closed gives `SIGPIPE`. Use `send()` with `MSG_NOSIGNAL`, or
   ignore `SIGPIPE` in the process.
 - **One library of Magrathea in a process.** Do not load this library and `libmagrathea-serviceid` into one process:
@@ -199,7 +201,7 @@ static char *readFile(const char *path) {
 }
 
 int main(void) {
-	signal(SIGPIPE, SIG_IGN); // before the load of the library: no SIGPIPE for a closed connection
+	signal(SIGPIPE, SIG_IGN); // no SIGPIPE for a closed connection (SIG_IGN is not a handler: also after the load)
 	char *join = readFile("join.txt");
 	if (join == NULL) return 1;
 	magrathea_embed_config *c = magrathea_embed_config_new();
@@ -209,13 +211,19 @@ int main(void) {
 	char *err;
 	int rc = magrathea_embed_start(c, &e, &err);
 	magrathea_embed_config_free(c);
-	if (rc != MAGRATHEA_EMBED_OK) {
-		fprintf(stderr, "start: %s: %s\n", magrathea_embed_strerror(rc), err);
+	if (rc != MAGRATHEA_EMBED_OK) { // only some errors have a text: err can be NULL
+		fprintf(stderr, "start: %s: %s\n", magrathea_embed_strerror(rc), err != NULL ? err : "-");
 		magrathea_embed_free(err);
 		return 1;
 	}
 	magrathea_listener *l;
-	if (magrathea_embed_listen(e, 443, &l, NULL) != MAGRATHEA_EMBED_OK) return 1;
+	rc = magrathea_embed_listen(e, 443, &l, &err);
+	if (rc != MAGRATHEA_EMBED_OK) {
+		fprintf(stderr, "listen: %s: %s\n", magrathea_embed_strerror(rc), err != NULL ? err : "-");
+		magrathea_embed_free(err);
+		magrathea_embed_stop(e);
+		return 1;
+	}
 	for (;;) {
 		int fd;
 		char *identity;
@@ -260,17 +268,19 @@ lib.magrathea_embed_start.argtypes = [P, ctypes.POINTER(P), ctypes.POINTER(P)]
 lib.magrathea_embed_listen.argtypes = [P, ctypes.c_uint16, ctypes.POINTER(P), ctypes.POINTER(P)]
 lib.magrathea_listener_accept.argtypes = [P, ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(P)]
 lib.magrathea_embed_free.argtypes = [P]
+lib.magrathea_embed_stop.argtypes = [P]
 
 c = lib.magrathea_embed_config_new()
 lib.magrathea_embed_config_set_join(c, open("join.txt", "rb").read().strip())
 lib.magrathea_embed_config_set_state_dir(c, b"/var/lib/app/magrathea")
 e, err = P(), P()
 if lib.magrathea_embed_start(c, ctypes.byref(e), ctypes.byref(err)) != 0:
-    raise SystemExit(ctypes.string_at(err.value).decode())
+    raise SystemExit(ctypes.string_at(err.value).decode() if err.value else "start failed")  # err can be NULL
 lib.magrathea_embed_config_free(c)
 listener = P()
-if lib.magrathea_embed_listen(e, 443, ctypes.byref(listener), None) != 0:
-    raise SystemExit("listen failed")
+if lib.magrathea_embed_listen(e, 443, ctypes.byref(listener), ctypes.byref(err)) != 0:
+    lib.magrathea_embed_stop(e)
+    raise SystemExit(ctypes.string_at(err.value).decode() if err.value else "listen failed")
 while True:
     fd, identity = ctypes.c_int(), P()
     if lib.magrathea_listener_accept(listener, -1, ctypes.byref(fd), ctypes.byref(identity)) != 0:
