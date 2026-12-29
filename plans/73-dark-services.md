@@ -247,3 +247,8 @@ owner; the other decisions are technical defaults of the agent. Each item change
   `suspended`) is not in the document either: `SetWorkloadClassState` is not an operation of the type, so a managed
   scope `workloadClasses` does not block a suspension in an incident. Done: the export, the plan (after the clusters;
   the removal before the removal of a cluster), the gate (release 0.58), the GUI note "managed by a file".
+- **The rest of DR-15 for step c.** The backup and the restore: the classes and the tokens are tables of the state, so
+  a backup has them; a restore keeps the tokens of the classes, as the join tokens. The audit: each operation of a
+  class is in the audit event of its change set; the webhook `change.proposed` covers a class that waits. The parts
+  that need the instances move to step d: the alerts and metrics (a class is full, a token is used up), the review
+  texts that count the instances (the removal of a class), and the topology and the connected view of an instance.
