@@ -410,6 +410,10 @@ shared name and the rate limits.
   and the agent test `TestJoinRefusesWorkloadText`); the ServiceAccount mode (the server test `TestEnrollWorkloadK8s`
   runs the library core with the join text of the class and a token file; a VM with k3s for it costs much and adds
   only the kubelet, which the Kubernetes tests already cover).
+- **The keepalive of patch 0003** is not in the VM test: no setting gives a short `firewall.conntrack.tcp_timeout`
+  to an instance, so the test needs an idle time of more than 12 minutes, and then data from the instance first (an
+  incoming packet of the caller makes a new conntrack entry). That adds 13 minutes to each `check`. The test
+  `TestAcceptedKeepalive` of the patch shows the option on the accepted endpoint; the probes are the code of gVisor.
 - **Two defects that the test found**: the end of a class token on the client clock against the token lifetime
   without the clock skew (fixed in the FSM), and the error text `%!w(<nil>)` without an endpoint (fixed in
   `internal/embed`; found by the server test).
