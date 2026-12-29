@@ -38,7 +38,7 @@ start it. You export the file and give it to a person that you select.
   delete      delete the capture file (a running capture stops)
   show F      print an exported file as text, one line for each record
     -kind K     only the records of the kind K (header, log, event, snapshot, connect, dns, metrics, cut,
-                restart, end)
+                restart, end); -kind metrics prints the whole Prometheus text of each record
 `
 
 // captureMain runs `magrathea debug capture`.
@@ -178,6 +178,22 @@ func captureShow(out io.Writer, r io.Reader, kind string, terminal bool) error {
 		if kind != "" && rec.Kind != kind {
 			return nil
 		}
+		if kind == capture.KindMetrics { // S-663: the whole Prometheus text of each record
+			var m struct {
+				Text string `json:"text"`
+			}
+			_ = json.Unmarshal(rec.Data, &m)
+			var b strings.Builder
+			b.WriteString(rec.T + " " + rec.Kind + "\n")
+			for _, l := range strings.Split(strings.TrimRight(m.Text, "\n"), "\n") {
+				if terminal {
+					l = textsafe.Clean(l)
+				}
+				b.WriteString(l + "\n")
+			}
+			_, err := io.WriteString(out, b.String())
+			return err
+		}
 		line := rec.T + " " + rec.Kind + " " + recordSummary(rec)
 		if terminal {
 			line = textsafe.Clean(line)
@@ -222,7 +238,7 @@ func recordSummary(rec capture.Record) string {
 	case capture.KindSnapshot:
 		return str("cause")
 	case capture.KindMetrics:
-		return "(the Prometheus text; -kind metrics with the JSON for all of it)"
+		return "(the Prometheus text: -kind metrics shows it)"
 	}
 	return string(rec.Data)
 }

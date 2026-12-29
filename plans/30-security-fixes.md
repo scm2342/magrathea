@@ -4543,8 +4543,10 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
 - [x] S-662 (low, P-PRIV; B-05): `nebula-capture.log` stays in the runtime folder when `magrathea nebula` stops
   during a capture. Fix: the stop of `magrathea nebula` removes the stream file. Tests: nebularun.
   Done: the stop of magrathea nebula (also after an error) removes the stream file (stopTee, TestStopTee).
-- [ ] S-663 (low, P-DOC; C-04): the hint "-kind metrics with the JSON for all of it" is wrong: `show -kind metrics`
+- [x] S-663 (low, P-DOC; C-04): the hint "-kind metrics with the JSON for all of it" is wrong: `show -kind metrics`
   prints the same hint. Fix: `-kind metrics` prints the Prometheus text. Tests: `TestCaptureShow`.
+  Done: -kind metrics prints the whole Prometheus text; the summary names it (TestCaptureShow); the usage and
+  doc/admin/debug.md say it.
 - [ ] S-664 (low, P-DOC; D-03, D-04, D-06, A-02, A-04, E-05, and the info A-03, C-06, E-04): the texts. The line
   "Tested in the VM test `switch`" is under `debug.capture` (`doc/admin/client-settings.md`); "the server nodes (the
   proxies)" in `doc/admin/service-identity.md`; `<file>` in a Mermaid block; the CHANGELOG promises the hint of

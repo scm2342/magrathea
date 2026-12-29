@@ -320,7 +320,8 @@ magrathea debug capture start                 # 30 minutes; -for 2h (from 1s to 
 magrathea debug capture status                # the end, the size; also magrathea status
 magrathea debug capture stop
 magrathea debug capture export capture.gz     # a new file with the mode 0600; - for the standard output
-magrathea debug capture show capture.gz       # one line for each record; -kind dns for one kind
+magrathea debug capture show capture.gz       # one line for each record; -kind dns for one kind;
+                                              # -kind metrics prints the whole Prometheus text
 magrathea debug capture delete
 ```
 

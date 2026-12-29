@@ -56,7 +56,8 @@ func TestCaptureShow(t *testing.T) {
 		`{"t":"2026-01-01T00:00:01Z","kind":"log","data":{"src":"nebula","level":"DEBUG","line":"handshake \u001b[31m"}}`,
 		`{"t":"2026-01-01T00:00:02Z","kind":"dns","data":{"name":"nas.home.internal","type":"A","path":"zone","rcode":"NOERROR","answers":1,"ms":0.2}}`,
 		`{"t":"2026-01-01T00:00:03Z","kind":"event","data":{"event":"interface-changed","interface":"wlan0"}}`,
-		`{"t":"2026-01-01T00:00:04Z","kind":"end","data":{"reason":"stopped by the user"}}`,
+		`{"t":"2026-01-01T00:00:04Z","kind":"metrics","data":{"text":"# TYPE magrathea_agent_up gauge\nmagrathea_agent_up 1\n"}}`,
+		`{"t":"2026-01-01T00:00:05Z","kind":"end","data":{"reason":"stopped by the user"}}`,
 	} {
 		_, _ = zw.Write([]byte(l + "\n"))
 	}
@@ -77,6 +78,25 @@ func TestCaptureShow(t *testing.T) {
 	}
 	if strings.Count(out.String(), "\n") != 1 || !strings.Contains(out.String(), "nas.home.internal") {
 		t.Errorf("only the kind dns:\n%s", out.String())
+	}
+	// S-663: the summary names -kind metrics; -kind metrics prints the Prometheus text.
+	if strings.Contains(out.String(), "magrathea_agent_up 1") {
+		t.Errorf("the Prometheus text with -kind dns:\n%s", out.String())
+	}
+	out.Reset()
+	if err := captureShow(&out, bytes.NewReader(file.Bytes()), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "metrics (the Prometheus text: -kind metrics shows it)") ||
+		strings.Contains(out.String(), "magrathea_agent_up 1") {
+		t.Errorf("the summary of the metrics:\n%s", out.String())
+	}
+	out.Reset()
+	if err := captureShow(&out, bytes.NewReader(file.Bytes()), "metrics", true); err != nil {
+		t.Fatal(err)
+	}
+	if want := "2026-01-01T00:00:04Z metrics\n# TYPE magrathea_agent_up gauge\nmagrathea_agent_up 1\n"; out.String() != want {
+		t.Errorf("-kind metrics:\n%q\nwant\n%q", out.String(), want)
 	}
 }
 
