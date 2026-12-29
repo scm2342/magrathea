@@ -95,6 +95,7 @@ type Instance struct {
 	conns     map[*conn]bool
 	nconns    int
 	lastErr   string
+	saveErr   string // S-639: the last write of the state failed (empty: it passed)
 	stopped   bool
 	manifests bool // ask for newer manifests at the next check
 
@@ -486,8 +487,9 @@ func (in *Instance) accept(res *apiv1.EnrollWorkloadResponse, nebulaKey []byte, 
 	return nil
 }
 
-// persist writes the state into the key directory (not in the memory mode). An error is only logged: the instance
-// operates, and the next start enrolls again or renews.
+// persist writes the state into the key directory (not in the memory mode). An error stays in the status until a
+// write passes (S-639): the instance operates, but a start without the state must enroll again, and the enrollment
+// used a use of its token (a token with one use is used up: a new token is necessary).
 func (in *Instance) persist() {
 	if in.dir == nil {
 		return
@@ -507,9 +509,14 @@ func (in *Instance) persist() {
 	if st.Bundle, err = proto.Marshal(b); err == nil {
 		err = in.dir.save(st)
 	}
+	in.mu.Lock()
+	in.saveErr = ""
+	if err != nil {
+		in.saveErr = "the state of the instance is not saved: " + err.Error()
+	}
+	in.mu.Unlock()
 	if err != nil {
 		in.log.Warn("the state of the instance is not saved", "error", err)
-		in.setError(err)
 	}
 }
 
@@ -536,6 +543,9 @@ func (in *Instance) Status() Status {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	s := Status{Enrolled: in.device != "", Device: in.device, Keys: in.keys, LastError: in.lastErr}
+	if in.saveErr != "" {
+		s.LastError = in.saveErr
+	}
 	select {
 	case <-in.running:
 		s.Running = true

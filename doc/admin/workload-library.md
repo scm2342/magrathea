@@ -110,6 +110,10 @@ not valid gives `MAGRATHEA_EMBED_ERR_CONFIG` and a text. The rest runs in the th
 4. When Nebula runs, the library renews the certificate after a quarter of its lifetime, follows the configuration of
    the class (a change needs the agreement of a second server node) and reports its status to the server nodes.
 
+Each enrollment uses a use of the token, also when its answer does not come back (the connection broke). When the
+library can not write the file `instance`, the status shows the error until a write passes: the instance operates, but
+the next start must enroll again. A token with one use is then used up: make a new token.
+
 `magrathea_embed_listen` operates before Nebula runs: the port opens with Nebula, and `magrathea_listener_accept`
 waits. `magrathea_embed_wait` waits until Nebula runs.
 

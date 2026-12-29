@@ -4411,10 +4411,11 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   no bits for others; the page says that the parent directories must not be writable for other users. Tests:
   `TestKeyDir` cases. Done: `O_NOFOLLOW` at both files, `readState` checks the open file,
   `keystore.Store.Open` decrypts what the caller read; `TestKeyDirLinks`.
-- [ ] S-639 (low, P-RES, A2; B-07): a lost answer or a failed write uses up the token, and the comment says the
+- [x] S-639 (low, P-RES, A2; B-07): a lost answer or a failed write uses up the token, and the comment says the
   opposite. Fix: a failed write of the state is an error of the status until a write passes; the comment and the page
   say that a lost answer uses a use. The reuse of the keys of a lost try needs a change of the state machine: deferred
-  (the fix has more risk than the defect: a new token repairs it). Tests: a read-only key directory.
+  (the fix has more risk than the defect: a new token repairs it). Tests: a read-only key directory. Done: the error of
+  the write has priority in the status until a write passes; the comment and the page; `TestPersistError`.
 - [ ] S-640 (low, P-DOC; B-08, D-06): `leave` deletes only the state file, and `Leave` releases the lock before the
   removal. Fix: the removal before the lock is released; the texts say "the keys (the file `instance`)". Tests:
   `TestKeyDir`.
