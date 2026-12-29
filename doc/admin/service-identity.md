@@ -328,8 +328,9 @@ sequenceDiagram
 The signed header is the header of this page with two changes:
 
 - The value of the TLV `0xE0` is the same, with `"v":1`. A reader of a unix socket refuses a header with a TLV `0xE1`:
-  a backend on a unix socket does not take a header that needs a proof. A proxy of release 0.57 or older writes
-  `"v":2`: a reader of the signed header accepts it too.
+  a backend on a unix socket does not take a header that needs a proof. The signed header is not compatible with
+  release 0.57 or older: a reader of release 0.57 refuses it. Do not mix the versions: update the server nodes (the
+  proxies) and the backends (the Go package, the sidecar, the C library) together.
 - A second TLV of the type `0xE1` comes after the TLV `0xE0`. Its value is a JSON object in UTF-8, at most 2048
   bytes:
 

@@ -12,10 +12,10 @@ of the identity of the caller on all transports (breaking changes for the backen
 lines below). The fixes of the security round SR-2026-12-29 (S-622 to S-651: 1 high, 12 medium, 17 low) are in the new
 functions, except S-622.
 
-**Upgrade:** update the backends that read the identity of the caller first (refer to the order below), then all
-server nodes, one after the other, then the devices. The migration of the state has no way back: a binary of 0.57
-refuses the new state. Make a backup first. The gate `check/fixes-0.58` opens when all server nodes have this
-release; then the bundles get the new fields.
+**Upgrade:** update all server nodes, one after the other, and the backends that read the identity of the caller in
+the same maintenance window (a mix of the versions is not supported; refer to the order below), then the devices.
+The migration of the state has no way back: a binary of 0.57 refuses the new state. Make a backup first. The gate
+`check/fixes-0.58` opens when all server nodes have this release; then the bundles get the new fields.
 
 - Security (S-622, SR-2026-12-29): the agent, the Kubernetes proxy and the library check each renewed certificate (it
   parses, it has the key of the device and a CA of the network, and it is valid now). A false answer of one server node
@@ -36,19 +36,20 @@ release; then the bundles get the new fields.
   (`gitlab.web1`), as in the signed header, not only `<service>`. A backend that compares the field (the C library in
   the mode UNIX, `policy_set_service`, or an own reader) must change its value. The value comes from a server node of
   this release: with an older server node, a unix socket still gets `<service>`.
-- **Changed (the signed header):** the value of the TLV `0xE0` has `"v":1` on each transport, also in the signed header;
-  the TLV `0xE1` marks a signed header. A reader of a unix socket refuses a header with `0xE1`. The readers of this
-  release (the Go package, the sidecar, the C library) also accept `"v":2` from a proxy of release 0.57. A reader of
-  release 0.57 refuses the new signed header: update the backends (the C library, a Go backend) with the proxies.
+- **Changed (the signed header; a break):** the value of the TLV `0xE0` has `"v":1` on each transport, also in the
+  signed header; the TLV `0xE1` marks a signed header. A reader of a unix socket refuses a header with `0xE1`. The
+  signed header is not compatible with release 0.57 or older: a reader of release 0.57 refuses it, and a mix of the
+  versions is not supported.
 - **Changed (the readers of a unix socket fail closed):** the Go functions `serviceid.Listen` and
   `serviceid.FileListener` take a `serviceid.Policy` (the uid of the sender, the network and the service) and close a
   connection with a header for another network or service. The C library in the mode UNIX needs
   `magrathea_serviceid_policy_set_sender_uid`: without it the policy is not complete; `accept` and `read` check the
   sender. `magrathea services identity` shows the values also for a port with a unix socket.
-- **The order of the update for the three changes above:** first the backends (the readers of this release accept the
-  signed header of both releases), then the server nodes, then the proxies of the Kubernetes Services and the agents
-  of the hosts of the services. A backend that compares the field `service` of a unix socket accepts both values
-  during the update (`<service>` and `<service>.<device>`), or changes its value together with the agent of its host.
+- **The order of the update for the three changes above:** the server nodes, the proxies of the Kubernetes Services
+  and the backends (the Go package, the sidecar, the C library) together, in one maintenance window: until all of them
+  have this release, a signed identity can be refused. Then the agents of the hosts of the services. A backend that
+  compares the field `service` of a unix socket accepts both values during the update (`<service>` and
+  `<service>.<device>`), or changes its value together with the agent of its host.
 - New: workload classes for applications with Nebula inside (the library
   `libmagrathea-embed`): `magrathea admin workload class` and `magrathea admin workload token`, the page Workloads of
   the web GUI, the MCP tools `list_workload_classes` and `propose_workload_*`, and the type `workloadClasses` of the
