@@ -75,6 +75,9 @@ of its class and a credential for its first enrollment:
 | A class token (each host) | the join text of `magrathea admin workload token create` (the token is in it), or `config_set_token` | a key directory (`config_set_state_dir`), optionally encrypted |
 | A Kubernetes ServiceAccount | the join text of `magrathea admin workload class join` (without a token; it names the class) and `config_set_token_file` (a projected ServiceAccount token; the kubelet renews it) | a key directory, or only in memory |
 
+- **The join text** must be valid for an enrollment: the library verifies its signature against the network and
+  refuses it after its end (the error gives the end). A start with a valid certificate in the key directory does not
+  need it.
 - **The class** in the ServiceAccount mode comes from the join text of the class. `config_set_class` gives it
   when the join text does not name a class; a class in the configuration has priority.
 - **The key directory** is an absolute path. The library makes it with the mode 0700 when it does not exist. It

@@ -4420,9 +4420,10 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   removal. Fix: the removal before the lock is released; the texts say "the keys (the file `instance`)". Tests:
   `TestKeyDir`. Done: `stop(true)` deletes the state before the lock is released; the page and the header;
   `TestLeaveRemovesBeforeUnlock`.
-- [ ] S-641 (low, P-DOC; B-09, D-05): the library does not verify the join text of a class, so its validity has no
+- [x] S-641 (low, P-DOC; B-09, D-05): the library does not verify the join text of a class, so its validity has no
   function; an expired token text gives "no class token". Fix: the library verifies the join text in both modes and
-  refuses an expired one with its end in the error. Tests: `internal/embed`.
+  refuses an expired one with its end in the error. Tests: `internal/embed`. Done: `credential` verifies the text
+  first in both modes; the pages, the header; `TestJoinTextChecked`.
 - [ ] S-642 (low, P-C, A7b; C-04): the value of a class token stays in the token directory when the proposal or the
   submit fails. Fix: the checks of the uses, the validity and the name before the write, and the frontends remove the
   value after an error. Tests: `internal/mcp`.

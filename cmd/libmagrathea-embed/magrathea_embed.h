@@ -72,7 +72,8 @@ void magrathea_embed_free(char *text);
  */
 magrathea_embed_config *magrathea_embed_config_new(void);
 void magrathea_embed_config_free(magrathea_embed_config *c);
-/* The join text of the class (MGJ1:… or a join link): necessary. With a class token, the token is in it. */
+/* The join text of the class (MGJ1:… or a join link): necessary. With a class token, the token is in it. An
+ * enrollment refuses a join text after its end. */
 int magrathea_embed_config_set_join(magrathea_embed_config *c, const char *join);
 /* A class token (mgw_…) in place of the token of the join text; only for the first enrollment. */
 int magrathea_embed_config_set_token(magrathea_embed_config *c, const char *token);

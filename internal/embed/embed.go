@@ -42,8 +42,8 @@ import (
 type Config struct {
 	// Join is the join text of the class (MGJ1 or a join link): the network fingerprint, the endpoints and the TLS
 	// pins of the server nodes, and with a class token also the token. The fingerprint is the trust anchor: the
-	// instance verifies the manifest chain from it, and the signature of the descriptor against the chain. The end
-	// of the descriptor does not matter after the signature check: the token has its own end on the server nodes.
+	// instance verifies the manifest chain from it, and the signature of the descriptor against the chain. An
+	// enrollment needs a descriptor that did not end, in both modes (S-641); a start from the key directory does not.
 	Join string
 	// Token is a class token (mgw_…) in place of the token of the join text; only for the first enrollment.
 	Token string
@@ -325,7 +325,19 @@ func signedChain(ms []*signv1.Signed, fp []byte) (*manifest.Chain, error) {
 }
 
 // credential returns the credential of an enrollment: the class token, or the ServiceAccount token from its file.
+// In both modes the join text must be valid (S-641): the signature of a node of the chain and its end.
 func (in *Instance) credential(chain *manifest.Chain) (classToken, k8sToken string, err error) {
+	v, err := joindesc.Verify(in.sd, chain, in.now())
+	if errors.Is(err, joindesc.ErrExpired) {
+		end := ""
+		if d, perr := joindesc.Peek(in.sd); perr == nil {
+			end = " at " + time.UnixMilli(d.GetExpiresMs()).UTC().Format(time.RFC3339)
+		}
+		return "", "", fmt.Errorf("embed: the join text ended%s: an admin makes a new one", end)
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("embed: the join text: %w", err)
+	}
 	if in.cfg.K8sTokenFile != "" {
 		b, err := os.ReadFile(in.cfg.K8sTokenFile)
 		if err != nil {
@@ -333,15 +345,7 @@ func (in *Instance) credential(chain *manifest.Chain) (classToken, k8sToken stri
 		}
 		return "", strings.TrimSpace(string(b)), nil
 	}
-	// The signature of the descriptor against the chain; an expired descriptor is good for the endpoints and pins.
-	v, err := joindesc.Verify(in.sd, chain, in.now())
-	switch {
-	case errors.Is(err, joindesc.ErrExpired):
-	case err != nil:
-		return "", "", fmt.Errorf("embed: the join text: %w", err)
-	case in.cfg.Token == "":
-		classToken = v.Token
-	}
+	classToken = v.Token
 	if in.cfg.Token != "" {
 		classToken = in.cfg.Token
 	}

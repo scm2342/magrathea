@@ -97,8 +97,10 @@ magrathea admin workload class join -out app.mgjoin app
 
 The join text has no token and is not a secret. It names the API endpoints of all server nodes, so that a pod
 enrolls also while one node is stopped. An instance tries the endpoints of its join text first, then the other nodes
-of the verified network. The default validity is `365d` (`-valid`, at most 3 years). The
-server nodes record each join text in the audit log. A class without a ServiceAccount has no join text: its
+of the verified network. The default validity is `365d` (`-valid`, at most 3 years). After its end, a new
+instance does not enroll: the library gives the error "the join text ended at <time>". Put a new join text into the
+configuration before the end. An instance with a valid certificate in its key directory does not need the join text
+to start. The server nodes record each join text in the audit log. A class without a ServiceAccount has no join text: its
 instances join with a token of the class. The agent of a device refuses the join text of a class.
 
 ## Tokens
