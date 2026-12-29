@@ -607,6 +607,7 @@
           checkPhase = ''
             runHook preCheck
             go test -count=1 -run 'ConntrackDenied|Firewall|Conntrack' .
+            go test -count=1 -v -run 'AcceptedKeepalive|TestService$' ./service
             runHook postCheck
           '';
           installPhase = "touch $out";
@@ -636,15 +637,19 @@
             doCheck = true;
             checkPhase = ''
               runHook preCheck
-              go test -count=1 -run '^$' . # the tests of the patches compile on the upstream release
               for p in ${lib.concatStringsSep " " patchFiles}; do
                 patch=$(basename "$p")
                 patch=''${patch#*-} # without the hash of the store path
+                # The packages of the test files of the patch (the root: ".").
+                pkgs=$(grep -h '^+++ b/.*_test\.go' "$p" | sed -e 's|^+++ b/||' -e 's|[[:space:]].*||' |
+                  sed -e 's|/[^/]*$||' -e 's|^[^/]*\.go$|.|' -e 's|^\([^.]\)|./\1|' | sort -u)
+                test -n "$pkgs"
+                go test -count=1 -run '^$' $pkgs # the tests of the patch compile on the upstream release
                 names=$(grep -h '^+func Test' "$p" | sed 's/^+func \(Test[A-Za-z0-9_]*\).*/\1/')
                 test -n "$names"
                 failing=""
                 for n in $names; do
-                  if ! go test -count=1 -run "^$n\$" . > /dev/null 2>&1; then
+                  if ! go test -count=1 -run "^$n\$" $pkgs > /dev/null 2>&1; then
                     failing="$failing $n"
                   fi
                 done

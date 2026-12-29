@@ -1,0 +1,115 @@
+--- a/service/service.go
++++ b/service/service.go
+@@ -10,6 +10,7 @@
+ 	"net/netip"
+ 	"strings"
+ 	"sync"
++	"time"
+ 
+ 	"github.com/slackhq/nebula"
+ 	"github.com/slackhq/nebula/overlay"
+@@ -30,6 +31,13 @@
+ 
+ const nicID = 1
+ 
++// Magrathea patch: the keepalive timers of an accepted connection. KeepaliveIdle must be shorter than the
++// conntrack timeout of TCP of the peers (firewall.conntrack.tcp_timeout, default 12 minutes).
++const (
++	KeepaliveIdle     = 5 * time.Minute
++	KeepaliveInterval = 75 * time.Second
++)
++
+ type Service struct {
+ 	control *nebula.Control
+ 	ipstack *stack.Stack
+@@ -385,6 +393,12 @@
+ 	}
+ 	r.Complete(false)
+ 	ep.SocketOptions().SetKeepAlive(true)
++	// Magrathea patch: the first keepalive probe after KeepaliveIdle, not after the default of 2 hours. Else the
++	// conntrack entry of an idle flow (tcp_timeout, default 12 minutes) ends first, and the next packet of the
++	// accepted connection is dropped.
++	idle, interval := tcpip.KeepaliveIdleOption(KeepaliveIdle), tcpip.KeepaliveIntervalOption(KeepaliveInterval)
++	_ = ep.SetSockOpt(&idle)
++	_ = ep.SetSockOpt(&interval)
+ 
+ 	// The handoff blocks until Accept is called, so it must not hold s.mu or a
+ 	// listener nobody accepts from stalls every other port.
+--- /dev/null
++++ b/service/keepalive_test.go
+@@ -0,0 +1,75 @@
++package service
++
++import (
++	"context"
++	"fmt"
++	"net/netip"
++	"testing"
++	"time"
++
++	"github.com/slackhq/nebula/cert"
++	"github.com/slackhq/nebula/cert_test"
++	"gvisor.dev/gvisor/pkg/tcpip"
++)
++
++// TestAcceptedKeepalive (Magrathea patch 0003): an accepted connection sends its first keepalive probe after 5
++// minutes, not after the default of 2 hours, so that the conntrack entry of an idle flow (12 minutes) stays.
++func TestAcceptedKeepalive(t *testing.T) {
++	lighthousePort := ephemeralUDPPort(t)
++	ca, _, caKey, _ := cert_test.NewTestCaCert(cert.Version2, cert.Curve_CURVE25519, time.Now(), time.Now().Add(10*time.Minute), nil, nil, []string{})
++	a := newSimpleService(ca, caKey, "a", netip.MustParseAddr("10.0.0.1"), m{
++		"static_host_map": m{},
++		"lighthouse":      m{"am_lighthouse": true},
++		"listen":          m{"host": "0.0.0.0", "port": lighthousePort},
++	})
++	defer a.Close()
++	b := newSimpleService(ca, caKey, "b", netip.MustParseAddr("10.0.0.2"), m{
++		"static_host_map": m{"10.0.0.1": []string{fmt.Sprintf("localhost:%d", lighthousePort)}},
++		"lighthouse":      m{"hosts": []string{"10.0.0.1"}, "interval": 1},
++	})
++	defer b.Close()
++	ln, err := a.Listen("tcp", ":1234")
++	if err != nil {
++		t.Fatal(err)
++	}
++	accepted, checked := make(chan error, 1), make(chan struct{})
++	go func() {
++		conn, err := ln.Accept()
++		if err == nil {
++			defer conn.Close()
++			_, err = conn.Write([]byte("x"))
++		}
++		accepted <- err
++		<-checked // the endpoint stays open until the check
++	}()
++	c, err := b.DialContext(context.Background(), "tcp", "10.0.0.1:1234")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer c.Close()
++	if _, err := c.Read(make([]byte, 1)); err != nil {
++		t.Fatal(err)
++	}
++	defer close(checked)
++	found := 0
++	for _, te := range a.ipstack.RegisteredEndpoints() {
++		ep, ok := te.(tcpip.Endpoint)
++		if !ok {
++			continue
++		}
++		var idle tcpip.KeepaliveIdleOption
++		if ep.GetSockOpt(&idle) != nil {
++			continue
++		}
++		found++
++		if time.Duration(idle) != 5*time.Minute {
++			t.Errorf("the keepalive idle time of an accepted connection: %v, want 5m", time.Duration(idle))
++		}
++	}
++	if found == 0 {
++		t.Fatal("no TCP endpoint")
++	}
++	if err := <-accepted; err != nil {
++		t.Fatal(err)
++	}
++}
