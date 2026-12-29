@@ -304,3 +304,38 @@ shared name and the rate limits.
   of a device (as d2): the design review asked for the proxy model, but the first enrollment and each enrollment
   into a slot need the quorum anyway (DR-3), so the voters sign the key of each new enrollment. The signer issues
   the certificate only with the signatures of the voters on the key of the instance.
+- **d4, the core of the client** (`internal/embed`; the C library of step e wraps it):
+  - The **join text** gives the network fingerprint, the endpoints and the TLS pins. The fingerprint is the trust
+    anchor: the core verifies the manifest chain from it, and the signature of the descriptor against the chain. The
+    end of the descriptor does not matter after that check (the class token has its own end on the server nodes), so
+    one join text serves each start of the application. A class token names its class: the body can leave out the
+    class name. The ServiceAccount mode needs the class name from the configuration. The join text of a class with a
+    ServiceAccount (a descriptor without a token) is a part of step e (the CLI and the other frontends).
+  - The **key directory**: `flock` against a second process; the owner is the user of the process; no bits for
+    others, and bits for the group only for a group of the process; one state file (`instance`, mode 0600, JSON: the
+    keys, the certificate, the manifests and the configuration without the caller table); with a wrapping key
+    encrypted with `internal/keystore` (ADR-0062). A start with a valid certificate needs no server node; an expired
+    certificate is renewed with the key of the instance first.
+  - The **renewal**: `Renew` with the device features of this build (an instance has no user: the features of a
+    user do not apply), after a quarter of the lifetime. In the ServiceAccount mode, an instance without a valid
+    certificate enrolls again when no node renews (the same pod gets its device again); a class token is used only
+    once, so in that mode the instance only reports the error.
+  - The **configuration**: the long poll with the agreement of a second node and never an older version (as the
+    proxy of plan 56); the manifests each 10 minutes; the status report (the version, the capabilities, the
+    protection of the keys). A configuration that the core refuses (an outbound rule) is not applied: the instance
+    keeps the last good one and reports the error.
+  - **Nebula**: the configuration of the device with `listen.port: 0` and `listen.send_recv_error: never`; the
+    listeners come from the application (`Listen`), without a forwarder. The connections of all listeners have a limit
+    (default 1024).
+  - **The caller identity** (§6): the server sends the caller table (`ConfigBundle.workload_identity`, the format of
+    the table of a Kubernetes proxy, `service` = the class) only to an instance of a class with the option
+    `identity`, and none over the limit of the tables. After each new configuration the core closes each open
+    connection whose identity changed.
+  - **DR-8, the keepalive**: the user-space stack of upstream Nebula turns TCP keepalive on with the default of gVisor
+    (the first probe after 2 hours). The Nebula patch 0003 sets 5 minutes and an interval of 75 seconds for each
+    accepted connection: also for the proxies of plans 56 and 61. The check `nebula-patches-needed` now runs the tests
+    of a patch in their packages.
+  - Tests: `internal/embed` (the configuration, the key directory, the defaults of Nebula, the caller identity and
+    the close) and `TestEmbedInstance` in `internal/server` (the enrollment, the start from the state without a
+    node, a used token, the renewal of an expired certificate, `Leave`). A connection through the overlay is a part
+    of the VM test of step f.

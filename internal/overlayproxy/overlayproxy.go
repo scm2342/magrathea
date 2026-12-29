@@ -159,9 +159,28 @@ func (n *Nebula) Reload(yamlText string, lighthouses []netip.Addr) error {
 	return nil
 }
 
+// Listen opens a listener on a TCP port of the overlay; the caller accepts the connections itself (plan 73 §7). Close
+// also closes it.
+func (n *Nebula) Listen(port uint16) (net.Listener, error) {
+	if port == 0 {
+		return nil, errors.New("listen: port 0")
+	}
+	l, err := n.svc.Listen("tcp", ":"+strconv.Itoa(int(port)))
+	if err != nil {
+		return nil, fmt.Errorf("listen on port %d: %w", port, err)
+	}
+	n.mu.Lock()
+	n.listeners = append(n.listeners, l)
+	n.mu.Unlock()
+	return l, nil
+}
+
 // Close stops the listeners and Nebula.
 func (n *Nebula) Close() {
-	for _, l := range n.listeners {
+	n.mu.Lock()
+	listeners := n.listeners
+	n.mu.Unlock()
+	for _, l := range listeners {
 		_ = l.Close()
 	}
 	_ = n.svc.Close()
@@ -177,7 +196,11 @@ func (n *Nebula) PeerCert(a netip.Addr) cert.Certificate {
 }
 
 // Ports returns the number of the listeners.
-func (n *Nebula) Ports() int { return len(n.listeners) }
+func (n *Nebula) Ports() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.listeners)
+}
 
 // LighthouseUp reports whether a lighthouse has a tunnel (or the network has none).
 func (n *Nebula) LighthouseUp() bool {
