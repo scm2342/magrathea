@@ -219,3 +219,24 @@ func TestWorkloadClassK8s(t *testing.T) {
 		t.Error(w.Id)
 	}
 }
+
+// TestWorkloadTokenClockSkew: the client sets the end of a token with its own clock (the default: the token lifetime
+// of the class). A client clock ahead of the server nodes by less than the permitted skew is not refused; a token
+// longer than the lifetime by more than the skew is.
+func TestWorkloadTokenClockSkew(t *testing.T) {
+	n := newWorkloadNet(t)
+	w := n.class()
+	mustApply(t, n.applyV2(ops(w)))
+	life := w.GetTokenLifetimeMs()
+	if life == 0 {
+		life = (24 * time.Hour).Milliseconds()
+	}
+	ahead := n.classToken(w.Id, "wl-ahead", 1)
+	ahead.ExpiresMs = n.now + life + time.Second.Milliseconds()
+	mustApply(t, n.applyV2(ops(ahead)))
+	long := n.classToken(w.Id, "wl-long", 1)
+	long.ExpiresMs = n.now + life + time.Hour.Milliseconds()
+	if res := n.applyV2(ops(long)); !strings.Contains(res.Reason, "token lifetime") {
+		t.Errorf("a token longer than the lifetime: %q", res.Reason)
+	}
+}

@@ -269,7 +269,7 @@ func (c *changeSet) createWorkloadToken(ctx context.Context, o *raftv1.CreateWor
 		return reject("CreateWorkloadToken: 1 to %d uses", maxWorkloadTokenUses)
 	case o.GetExpiresMs() <= c.now:
 		return reject("CreateWorkloadToken: the token expires before time_ms")
-	case o.GetExpiresMs()-c.now > life:
+	case o.GetExpiresMs()-c.now > life+maxClockSkewMs: // the client sets the end with its clock
 		return reject("CreateWorkloadToken: the token lifetime of the class is %s", time.Duration(life)*time.Millisecond)
 	case o.GetInstance() != "" && !validName(o.GetInstance()):
 		return reject("CreateWorkloadToken: the instance %q is not a DNS label", o.GetInstance())
