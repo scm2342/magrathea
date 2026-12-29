@@ -54,6 +54,10 @@ The flags of `magrathea admin workload class put`:
 
 A change gives only the flags that change: the class keeps the other values.
 
+With `-identity on`, `magrathea admin workload class list` shows the effective identity of the caller after the
+option: `on (active)`, or `on (waits: more callers than the limit)` when an instance has more than 2000 callers and
+gets no table (refer to [The state of the identity](service-identity.md#the-state-of-the-identity)).
+
 The binding to a ServiceAccount needs a Kubernetes cluster of the network (refer to
 [Kubernetes Services](kubernetes.md)). The namespace must not be the namespace of the proxies, and the ServiceAccount
 must not be the operator. A cluster that a class names can not be removed.

@@ -121,6 +121,10 @@ func serviceRows(l *lists, v *listView) {
 			if i.GetSigningKey() {
 				st += "; " + admin.SigningKeyText
 			}
+			if id := admin.IdentityText(admin.IdentityKindService, i.GetIdentityState(), i.GetIdentityWaits()); id != "" &&
+				id != "off" {
+				st += "; the identity of the caller " + id // plan 74 step f
+			}
 			addr := dash(i.GetIp4())
 			if i.GetIp6() != "" {
 				addr += ", " + i.GetIp6()

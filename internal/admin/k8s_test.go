@@ -325,3 +325,21 @@ func TestK8sIdentityText(t *testing.T) {
 		}
 	}
 }
+
+// TestIdentityText (plan 74 step f): the same words for each kind; the gate and the capability of the kind.
+func TestIdentityText(t *testing.T) {
+	for _, c := range []struct{ kind, state, waits, want string }{
+		{IdentityKindService, "active", "", "on (active)"},
+		{IdentityKindService, "waits", "gate", "on (waits: the gate services/identity)"},
+		{IdentityKindService, "waits", "capability", "on (waits: the agent of the host without the capability " +
+			"device/service-identity or device/service-identity-tcp)"},
+		{IdentityKindService, "waits", "limit", "on (waits: more callers than the limit)"},
+		{IdentityKindWorkload, "waits", "limit", "on (waits: more callers than the limit)"},
+		{IdentityKindWorkload, "off", "", "off"},
+		{IdentityKindWorkload, "", "", ""},
+	} {
+		if got := IdentityText(c.kind, c.state, c.waits); got != c.want {
+			t.Errorf("%s %s %s: %q, want %q", c.kind, c.state, c.waits, got, c.want)
+		}
+	}
+}

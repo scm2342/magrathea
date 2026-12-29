@@ -1046,7 +1046,13 @@ type ServiceIdentityInfo struct {
 	ProxyReason     string `protobuf:"bytes,12,opt,name=proxy_reason,json=proxyReason,proto3" json:"proxy_reason,omitempty"`
 	ProxyReportedMs int64  `protobuf:"varint,13,opt,name=proxy_reported_ms,json=proxyReportedMs,proto3" json:"proxy_reported_ms,omitempty"`
 	// Plan 71 §8: the host recorded a signing key: a backend on a TCP port gets the signed identity of the caller.
-	SigningKey    bool `protobuf:"varint,14,opt,name=signing_key,json=signingKey,proto3" json:"signing_key,omitempty"`
+	SigningKey bool `protobuf:"varint,14,opt,name=signing_key,json=signingKey,proto3" json:"signing_key,omitempty"`
+	// Release 0.58 (plan 74 step f): the effective identity of the caller for the backend, as for a Kubernetes
+	// publication: off, active or waits (empty: a node of an older release); identity_waits is the reason of waits:
+	// gate (not all server nodes have services/identity), capability (the agent of the host does not report
+	// device/service-identity or device/service-identity-tcp) or limit (more callers than the limit of the table).
+	IdentityState string `protobuf:"bytes,15,opt,name=identity_state,json=identityState,proto3" json:"identity_state,omitempty"`
+	IdentityWaits string `protobuf:"bytes,16,opt,name=identity_waits,json=identityWaits,proto3" json:"identity_waits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1177,6 +1183,20 @@ func (x *ServiceIdentityInfo) GetSigningKey() bool {
 		return x.SigningKey
 	}
 	return false
+}
+
+func (x *ServiceIdentityInfo) GetIdentityState() string {
+	if x != nil {
+		return x.IdentityState
+	}
+	return ""
+}
+
+func (x *ServiceIdentityInfo) GetIdentityWaits() string {
+	if x != nil {
+		return x.IdentityWaits
+	}
+	return ""
 }
 
 // ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).
@@ -4134,13 +4154,18 @@ func (x *ListWorkloadClassesResponse) GetClasses() []*WorkloadClassInfo {
 
 // WorkloadClassInfo is a workload class for the frontends of an admin (plan 73 §12).
 type WorkloadClassInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Class         *v1.PutWorkloadClass   `protobuf:"bytes,1,opt,name=class,proto3" json:"class,omitempty"`
-	Profile       string                 `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`                         // the name of the profile
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`                             // active or suspended
-	K8SCluster    string                 `protobuf:"bytes,4,opt,name=k8s_cluster,json=k8sCluster,proto3" json:"k8s_cluster,omitempty"` // the name of the bound cluster (empty: none)
-	Instances     uint32                 `protobuf:"varint,5,opt,name=instances,proto3" json:"instances,omitempty"`                    // the instances that are not revoked
-	Tokens        []*WorkloadTokenInfo   `protobuf:"bytes,6,rep,name=tokens,proto3" json:"tokens,omitempty"`                           // the tokens that are not revoked, expired or used up; sorted by ID
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Class      *v1.PutWorkloadClass   `protobuf:"bytes,1,opt,name=class,proto3" json:"class,omitempty"`
+	Profile    string                 `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`                         // the name of the profile
+	State      string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`                             // active or suspended
+	K8SCluster string                 `protobuf:"bytes,4,opt,name=k8s_cluster,json=k8sCluster,proto3" json:"k8s_cluster,omitempty"` // the name of the bound cluster (empty: none)
+	Instances  uint32                 `protobuf:"varint,5,opt,name=instances,proto3" json:"instances,omitempty"`                    // the instances that are not revoked
+	Tokens     []*WorkloadTokenInfo   `protobuf:"bytes,6,rep,name=tokens,proto3" json:"tokens,omitempty"`                           // the tokens that are not revoked, expired or used up; sorted by ID
+	// Plan 73 §6, plan 74 step f: the effective identity of the caller for the instances: off (the option identity is
+	// off), active, or waits; identity_waits is the reason: limit (an instance has more callers than the limit of the
+	// table: it gets no table).
+	IdentityState string `protobuf:"bytes,7,opt,name=identity_state,json=identityState,proto3" json:"identity_state,omitempty"`
+	IdentityWaits string `protobuf:"bytes,8,opt,name=identity_waits,json=identityWaits,proto3" json:"identity_waits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4215,6 +4240,20 @@ func (x *WorkloadClassInfo) GetTokens() []*WorkloadTokenInfo {
 		return x.Tokens
 	}
 	return nil
+}
+
+func (x *WorkloadClassInfo) GetIdentityState() string {
+	if x != nil {
+		return x.IdentityState
+	}
+	return ""
+}
+
+func (x *WorkloadClassInfo) GetIdentityWaits() string {
+	if x != nil {
+		return x.IdentityWaits
+	}
+	return ""
 }
 
 // WorkloadTokenInfo is an open token of a class. The value is never in the state.
@@ -10395,7 +10434,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x03own\x18\f \x01(\bR\x03own\x12\x1f\n" +
 	"\vlifetime_ms\x18\r \x01(\x03R\n" +
 	"lifetimeMs\x12\x1a\n" +
-	"\bidentity\x18\x14 \x01(\bR\bidentity\"\x83\x03\n" +
+	"\bidentity\x18\x14 \x01(\bR\bidentity\"\xd1\x03\n" +
 	"\x13ServiceIdentityInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12\x1b\n" +
@@ -10414,7 +10453,9 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\fproxy_reason\x18\f \x01(\tR\vproxyReason\x12*\n" +
 	"\x11proxy_reported_ms\x18\r \x01(\x03R\x0fproxyReportedMs\x12\x1f\n" +
 	"\vsigning_key\x18\x0e \x01(\bR\n" +
-	"signingKey\"\xa5\x02\n" +
+	"signingKey\x12%\n" +
+	"\x0eidentity_state\x18\x0f \x01(\tR\ridentityState\x12%\n" +
+	"\x0eidentity_waits\x18\x10 \x01(\tR\ridentityWaits\"\xa5\x02\n" +
 	"\x10ServiceOfferInfo\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
@@ -10685,7 +10726,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x10ListEdgesRequest\"\x1c\n" +
 	"\x1aListWorkloadClassesRequest\"\\\n" +
 	"\x1bListWorkloadClassesResponse\x12=\n" +
-	"\aclasses\x18\x01 \x03(\v2#.magrathea.api.v1.WorkloadClassInfoR\aclasses\"\xfa\x01\n" +
+	"\aclasses\x18\x01 \x03(\v2#.magrathea.api.v1.WorkloadClassInfoR\aclasses\"\xc8\x02\n" +
 	"\x11WorkloadClassInfo\x129\n" +
 	"\x05class\x18\x01 \x01(\v2#.magrathea.raft.v1.PutWorkloadClassR\x05class\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x14\n" +
@@ -10693,7 +10734,9 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\vk8s_cluster\x18\x04 \x01(\tR\n" +
 	"k8sCluster\x12\x1c\n" +
 	"\tinstances\x18\x05 \x01(\rR\tinstances\x12;\n" +
-	"\x06tokens\x18\x06 \x03(\v2#.magrathea.api.v1.WorkloadTokenInfoR\x06tokens\"\xcb\x01\n" +
+	"\x06tokens\x18\x06 \x03(\v2#.magrathea.api.v1.WorkloadTokenInfoR\x06tokens\x12%\n" +
+	"\x0eidentity_state\x18\a \x01(\tR\ridentityState\x12%\n" +
+	"\x0eidentity_waits\x18\b \x01(\tR\ridentityWaits\"\xcb\x01\n" +
 	"\x11WorkloadTokenInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\binstance\x18\x02 \x01(\tR\binstance\x12\x19\n" +

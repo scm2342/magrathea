@@ -230,6 +230,12 @@ message ServiceIdentityInfo {
   int64 proxy_reported_ms = 13;
   // Plan 71 §8: the host recorded a signing key: a backend on a TCP port gets the signed identity of the caller.
   bool signing_key = 14;
+  // Release 0.58 (plan 74 step f): the effective identity of the caller for the backend, as for a Kubernetes
+  // publication: off, active or waits (empty: a node of an older release); identity_waits is the reason of waits:
+  // gate (not all server nodes have services/identity), capability (the agent of the host does not report
+  // device/service-identity or device/service-identity-tcp) or limit (more callers than the limit of the table).
+  string identity_state = 15;
+  string identity_waits = 16;
 }
 
 // ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).
@@ -552,6 +558,11 @@ message WorkloadClassInfo {
   string k8s_cluster = 4; // the name of the bound cluster (empty: none)
   uint32 instances = 5; // the instances that are not revoked
   repeated WorkloadTokenInfo tokens = 6; // the tokens that are not revoked, expired or used up; sorted by ID
+  // Plan 73 §6, plan 74 step f: the effective identity of the caller for the instances: off (the option identity is
+  // off), active, or waits; identity_waits is the reason: limit (an instance has more callers than the limit of the
+  // table: it gets no table).
+  string identity_state = 7;
+  string identity_waits = 8;
 }
 
 // WorkloadTokenInfo is an open token of a class. The value is never in the state.

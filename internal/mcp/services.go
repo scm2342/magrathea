@@ -96,6 +96,9 @@ type ServiceIdentity struct {
 	ProxyReason   string `json:"proxy_reason,omitempty"`
 	ProxyReported string `json:"proxy_reported,omitempty"`
 	Summary       string `json:"summary"`
+	// Plan 74 step f: the effective identity of the caller for the backend: off, "on (active)" or "on (waits:
+	// <reason>)"; empty from a server node of an older release.
+	IdentityState string `json:"identity_state,omitempty"`
 }
 
 // ServiceListInput is the input of list_services.
@@ -126,7 +129,8 @@ func (t *tools) listServices(ctx context.Context, in ServiceListInput) (ServiceL
 			x.Identities = append(x.Identities, ServiceIdentity{Name: i.GetName(), Host: i.GetHostName(),
 				HostState: i.GetHostState(), Address4: i.GetIp4(), Address6: i.GetIp6(), Key: i.GetKey(),
 				Capable: i.GetCapable(), Runs: i.GetRuns(), SigningKey: i.GetSigningKey(), ProxyState: i.GetProxyState(),
-				ProxyReason: i.GetProxyReason(), ProxyReported: ms(i.GetProxyReportedMs()), Summary: admin.IdentityState(i)})
+				ProxyReason: i.GetProxyReason(), ProxyReported: ms(i.GetProxyReportedMs()), Summary: admin.IdentityState(i),
+				IdentityState: admin.IdentityText(admin.IdentityKindService, i.GetIdentityState(), i.GetIdentityWaits())})
 		}
 		out.Services = append(out.Services, x)
 	}

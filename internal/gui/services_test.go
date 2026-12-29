@@ -24,7 +24,8 @@ func (f *fake) DeviceServices(_ context.Context, removed bool) (*apiv1.ListDevic
 			{Id: "dsv_gitlab", Name: "gitlab", Source: "admin", Ports: []uint32{22, 443}, Groups: []string{"db"},
 				GroupIds: []string{"grp_db"}, ZoneNames: []string{"git"}, State: "active",
 				Identities: []*apiv1.ServiceIdentityInfo{{Id: "dsi_1", HostId: "dev_laptop", HostName: "laptop",
-					Name: "gitlab.laptop", Ip4: "10.87.0.40", Key: true, SigningKey: true, Runs: true, Capable: true, HostState: "active"}}},
+					Name: "gitlab.laptop", Ip4: "10.87.0.40", Key: true, SigningKey: true, Runs: true, Capable: true, HostState: "active",
+					IdentityState: "waits", IdentityWaits: "limit"}}},
 			{Id: "dsv_preview", Name: "preview", Source: "device", Ports: []uint32{3000}, Groups: []string{"dev"},
 				GroupIds: []string{"grp_dev"}, State: "pending", EndMs: time.Now().Add(8 * time.Hour).UnixMilli(),
 				Identities: []*apiv1.ServiceIdentityInfo{{Id: "dsi_2", HostId: "dev_phone", HostName: "phone",
@@ -48,6 +49,7 @@ func TestServicesPage(t *testing.T) {
 		"lifetime 8 h, own (the other devices of the same user)", "gitlab", "service (admin)",
 		"ports 22, 443; groups db; zone names git", "preview", "service (device)", "pending (waits for an approver)",
 		"gitlab.laptop", "10.87.0.40 on laptop", "identity of gitlab", "waits for the key of the host", "active; it has a signing key",
+		"the identity of the caller on (waits: more callers than the limit)",
 		"/services/gate", "/services/dsv_gitlab/remove", "/services/dsv_preview/approve", "/services/offers",
 		"Add or change a service", "Set an offer", "Set the gate", "Remove the offer", `name="removed"`,
 		`<datalist id="hosts">`, `<datalist id="targets">`} {

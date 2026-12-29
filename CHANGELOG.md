@@ -34,6 +34,13 @@ state of the server nodes automatically; an older binary refuses a newer state.
   the web GUI, the MCP tools `list_workload_classes` and `propose_workload_*`, and the type `workloadClasses` of the
   network document.
 - New: `magrathea_serviceid_identity_json` of the C library gives the identity as the JSON of the TLV `0xE0`.
+- New: the lists of the admins show the effective identity of the caller of each service identity and each workload
+  class with the words of the Kubernetes Services: `off`, `on (active)` or `on (waits: <reason>)` (the CLI, the web
+  GUI, MCP `identity_state`). A table of the callers has at most 2000 rows for each kind: with more callers, a service
+  of a device gets no table, and its state shows `waits`.
+- The proxies of the services of devices and of Kubernetes Services send a TCP keepalive after 5 minutes of silence
+  on each connection (Nebula patch 0003): an idle connection does not stop at the end of the conntrack entry
+  (12 minutes).
 - New: `signed.Listen` gives a TCP listener the verification of the signed header, and `serviceid.From` gives the
   identity on both transports.
 - The help of `-identity` and the schema of the network document said that only a backend on a unix socket gets the

@@ -53,6 +53,10 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 			runs[h.ID] = true
 		}
 	}
+	snap, err := s.config(ctx) // plan 74 step f: the effective identity of the caller
+	if err != nil {
+		return nil, err
+	}
 
 	filter := " AND state <> 'removed'"
 	if removed {
@@ -142,6 +146,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 				}
 			}
 			id.Runs = runs[id.Id]
+			id.IdentityState, id.IdentityWaits = identityOf(snap.serviceIdentity, id.Id)
 			id.Capable = slices.Contains(strings.Split(features, "\n"), devfeature.ServiceProxy)
 			sv.Identities = append(sv.Identities, id)
 		}

@@ -298,17 +298,35 @@ func K8sNamespaceText(n *raftv1.K8SNamespace, groups map[string]string) string {
 	return e
 }
 
-// K8sIdentityText is the effective identity of the caller of a publication (plan 66 §4) for the frontends: "on
-// (active)", "on (waits: <reason>)" or "off"; empty from a server node without the field.
-func K8sIdentityText(state, waits string) string {
+// K8sIdentityText is the effective identity of the caller of a publication for the lists (plan 66 §4).
+func K8sIdentityText(state, waits string) string { return IdentityText(IdentityKindK8s, state, waits) }
+
+// The kinds of IdentityText: they name the gate and the capability of a reason.
+const (
+	IdentityKindK8s      = "k8s"
+	IdentityKindService  = "service"
+	IdentityKindWorkload = "workload"
+)
+
+// IdentityText is the effective identity of the caller for the lists, with the same words for each kind (plan 74 step
+// f): off, "on (active)" or "on (waits: <reason>)"; empty without a state (a node of an older release).
+func IdentityText(kind, state, waits string) string {
 	switch state {
 	case "active":
 		return "on (active)"
 	case "waits":
-		reason := map[string]string{"gate": "the gate k8s/identity",
-			"capability": "the proxy version without the capability device/service-identity-signed",
-			"limit":      "more callers than the limit", "annotation": "no annotation magrathea.io/proxy-protocol: v2"}[waits]
-		return "on (waits: " + cmp.Or(reason, waits) + ")"
+		reasons := map[string]string{"limit": "more callers than the limit"}
+		switch kind {
+		case IdentityKindK8s:
+			reasons["gate"] = "the gate k8s/identity"
+			reasons["capability"] = "the proxy version without the capability device/service-identity-signed"
+			reasons["annotation"] = "no annotation magrathea.io/proxy-protocol: v2"
+		case IdentityKindService:
+			reasons["gate"] = "the gate services/identity"
+			reasons["capability"] = "the agent of the host without the capability device/service-identity or " +
+				"device/service-identity-tcp"
+		}
+		return "on (waits: " + cmp.Or(reasons[waits], waits) + ")"
 	}
 	return state
 }

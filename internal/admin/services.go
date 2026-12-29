@@ -347,6 +347,9 @@ func ServiceDetailLines(s *apiv1.DeviceServiceInfo) []string {
 		if i.GetSigningKey() {
 			l += "; " + SigningKeyText
 		}
+		if id := IdentityText(IdentityKindService, i.GetIdentityState(), i.GetIdentityWaits()); id != "" && id != "off" {
+			l += "; the identity of the caller " + id // plan 74 step f
+		}
 		out = append(out, l)
 	}
 	return out

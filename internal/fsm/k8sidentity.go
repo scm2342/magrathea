@@ -20,11 +20,12 @@ import (
 // bundle of a proxy (plan 66 §4). A node of release 0.53 does not know them.
 const FeatureK8sIdentity = statemodel.FeatureK8sIdentity
 
-// MaxK8sIdentityCallers is the limit of the rows of the table of one publication (plan 66 §4). The review refuses a
-// change that gives a publication more rows; when the callers grow without a change set (an enrollment), the server
-// nodes give no table and the identity waits (no cut: a cut table would give unknown to some callers by chance). A
-// variable only for the tests.
-var MaxK8sIdentityCallers = 2000
+// MaxIdentityCallers is the limit of the rows of one caller table (plan 66 §4; plan 74 step f: of each kind, also a
+// service of a device and an instance of a workload class). For a Kubernetes publication the review refuses a change
+// that gives it more rows. For each kind, when the callers are more than the limit, the server nodes give no table
+// and the identity waits (no cut: a cut table would give unknown to some callers by chance). A variable only for the
+// tests.
+var MaxIdentityCallers = 2000
 
 // checkK8sIdentity checks the field identity of the namespace entries of a PutK8sCluster: names or patterns as the
 // short names, sorted, without a duplicate, at most maxK8sPatterns, only in an entry of the kind services, and only
@@ -147,7 +148,7 @@ func k8sIdentityCallers(ctx context.Context, q querier, pubs []K8sIdentityPub, s
 }
 
 // k8sIdentityReview is the part of the review of the identity of the caller of Kubernetes publications (plan 66 §4),
-// after the operations: a change that gives a publication more callers than MaxK8sIdentityCallers is refused, and each
+// after the operations: a change that gives a publication more callers than MaxIdentityCallers is refused, and each
 // namespace entry with the field identity of a changed cluster gets the review text of the services of a device, the
 // groups that the namespace can select, and the number of the devices in the tables now.
 func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compiled) error {
@@ -164,7 +165,7 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 	}
 	var was map[string]int
 	for _, p := range pubs {
-		if now[p.ID] <= MaxK8sIdentityCallers {
+		if now[p.ID] <= MaxIdentityCallers {
 			continue
 		}
 		if was == nil {
@@ -175,7 +176,7 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 		if now[p.ID] > was[p.ID] {
 			return reject("the identity of the caller of the Service %s/%s of the Kubernetes cluster %s: %d callers, "+
 				"more than the limit %d (make the audience smaller, or remove the Service from the field identity)",
-				p.Namespace, p.Service, p.Cluster, now[p.ID], MaxK8sIdentityCallers)
+				p.Namespace, p.Service, p.Cluster, now[p.ID], MaxIdentityCallers)
 		}
 	}
 	var keys statemodel.CallerKeys // read at the first use (S-530)

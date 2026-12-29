@@ -65,6 +65,7 @@ type WorkloadClass struct {
 	Instances            uint32          `json:"instances"`
 	TokenLifetime        string          `json:"token_lifetime"`
 	Identity             bool            `json:"identity"`
+	IdentityState        string          `json:"identity_state,omitempty"` // plan 74 step f: off, on (active), on (waits: …)
 	K8sCluster           string          `json:"k8s_cluster,omitempty"`
 	K8sNamespace         string          `json:"k8s_namespace,omitempty"`
 	K8sServiceAccount    string          `json:"k8s_service_account,omitempty"`
@@ -97,7 +98,8 @@ func (t *tools) listWorkloadClasses(ctx context.Context, _ struct{}) (WorkloadCl
 		}
 		wc := WorkloadClass{ID: c.GetId(), Name: textsafe.Clean(c.GetName()), Profile: textsafe.Clean(w.GetProfile()), State: w.GetState(),
 			MaxInstances: c.GetMaxInstances(), Instances: w.GetInstances(), TokenLifetime: life.String(),
-			Identity: c.GetIdentity(), K8sCluster: textsafe.Clean(w.GetK8SCluster()), K8sNamespace: c.GetK8SNamespace(),
+			Identity: c.GetIdentity(), IdentityState: admin.IdentityText(admin.IdentityKindWorkload, w.GetIdentityState(),
+				w.GetIdentityWaits()), K8sCluster: textsafe.Clean(w.GetK8SCluster()), K8sNamespace: c.GetK8SNamespace(),
 			K8sServiceAccount: c.GetK8SServiceAccount(), K8sServiceAccountUID: c.GetK8SServiceAccountUid(),
 			Tokens: []WorkloadToken{}}
 		for _, x := range w.GetTokens() {

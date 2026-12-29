@@ -60,6 +60,27 @@ The form of the backend selects what it gets (refer to [The local backends](serv
 - The supervisor of the proxies (the user `magrathea-services`) connects to the socket. The proxy of the service
   itself can not open a unix socket: a seccomp filter refuses `AF_UNIX` sockets and io_uring.
 
+## The state of the identity
+
+The lists of the admins show the effective identity of the caller with the same words for each kind: a service of a
+device (each identity on a host), a Kubernetes Service and a [workload class](workloads.md).
+
+| State | Content |
+|-------|---------|
+| `off` | the option does not permit it: the backend gets the kind `unknown` (or a signed header without the identity) |
+| `on (active)` | the host has the table of the callers |
+| `on (waits: <reason>)` | the option permits it, but the host has no table. The reasons: a feature gate (`services/identity`, `k8s/identity`), the capability of the host (its agent or proxy is too old), more callers than the limit, and for Kubernetes the annotation of the Service |
+
+- `magrathea admin service list` shows it after each identity of a service, the web GUI in the column of the state,
+  and MCP in `identity_state` (`list_services`, `list_workload_classes`).
+- **The limit**: a table has at most 2000 callers. When the callers are more, the host gets no table, and the state
+  is `on (waits: more callers than the limit)`. The table is never cut: a cut table would give `unknown` to some
+  callers by chance. For a Kubernetes Service, the review also refuses a change that gives it more callers.
+- **A stored table**: only a host with the keys of an agent keeps the table on its disk. The agent of a device keeps
+  the tables of its services with its state, and the proxies use them after a restart without a server node. A
+  Kubernetes proxy and an instance of a workload class do not keep the table: after a restart, each caller is
+  `unknown` until the first configuration that a second server node confirms.
+
 ## The header
 
 The header is a header of the PROXY protocol version 2, with one TLV of the type `0xE0`. All numbers are big-endian.

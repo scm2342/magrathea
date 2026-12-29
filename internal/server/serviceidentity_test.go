@@ -64,7 +64,27 @@ func TestServiceCallers(t *testing.T) {
 	if c := callers(); len(c) != 0 {
 		t.Errorf("a service without the identity: %v", c)
 	}
+	// Plan 74 step f: the effective identity of the caller in the admin list, as for a Kubernetes publication.
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user,
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	effective := func(want string) {
+		t.Helper()
+		r, err := (&adminService{e.srv}).ListDeviceServices(sctx, connect.NewRequest(&apiv1.ListDeviceServicesRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := r.Msg.GetServices()[0].GetIdentities()[0]
+		if got := strings.TrimSuffix(i.GetIdentityState()+" "+i.GetIdentityWaits(), " "); got != want {
+			t.Errorf("the effective identity: %q, want %q", got, want)
+		}
+	}
+	effective("off")
 	put(true)
+	effective("active")
 	c := callers()
 	if len(c) != 1 {
 		t.Fatalf("callers: %v", c)
@@ -95,12 +115,6 @@ func TestServiceCallers(t *testing.T) {
 	if !snapService(t, e, web.id).GetIdentity() {
 		t.Error("the service config has no identity")
 	}
-	var user string
-	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
-		t.Fatal(err)
-	}
-	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user,
-		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
 	if r, err := (&adminService{e.srv}).ListDeviceServices(sctx,
 		connect.NewRequest(&apiv1.ListDeviceServicesRequest{})); err != nil || !r.Msg.GetServices()[0].GetIdentity() {
 		t.Errorf("the admin list does not show the option: %v, %v", r, err)
@@ -110,7 +124,16 @@ func TestServiceCallers(t *testing.T) {
 	if c := callers(); len(c) != 0 {
 		t.Errorf("a host without device/service-identity: %v", c)
 	}
+	effective("waits capability")
 	setFeatures(devfeature.ServiceProxy, devfeature.ServiceIdentity)
+	// Plan 74 step f: more callers than the limit: no table (no cut), and the identity waits.
+	fsm.MaxIdentityCallers = 0
+	if c := callers(); len(c) != 0 || snapService(t, e, web.id).GetIdentity() {
+		t.Errorf("a table over the limit: %v", c)
+	}
+	effective("waits limit")
+	fsm.MaxIdentityCallers = 2000
+	setFeatures(devfeature.ServiceProxy, devfeature.ServiceIdentity) // a new configuration (no cache)
 	// A source that no rule admits: the policy without dev.
 	if res := e.changeSet(laptop, op(&raftv1.SetPolicy{Text: "allow from any to any icmp\n"})); res.Rejected() {
 		t.Fatal(res.Reason)
@@ -125,6 +148,7 @@ func TestServiceCallers(t *testing.T) {
 	if c := callers(); len(c) != 0 {
 		t.Errorf("the option off again: %v", c)
 	}
+	effective("off")
 }
 
 func snapService(t *testing.T, e *env, host string) *apiv1.ServiceConfig {

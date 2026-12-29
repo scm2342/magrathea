@@ -162,10 +162,10 @@ func TestK8sIdentityTable(t *testing.T) {
 	}
 
 	// The limit: no table, no cut.
-	defer func(m int) { fsm.MaxK8sIdentityCallers = m }(fsm.MaxK8sIdentityCallers)
-	fsm.MaxK8sIdentityCallers = 0
+	defer func(m int) { fsm.MaxIdentityCallers = m }(fsm.MaxIdentityCallers)
+	fsm.MaxIdentityCallers = 0
 	check("waits", "limit", -1)
-	fsm.MaxK8sIdentityCallers = 2000
+	fsm.MaxIdentityCallers = 2000
 
 	// The gate: a node without k8s/identity (the field stays; the table goes).
 	if _, err := e.state.Exec(`DELETE FROM enabled_features WHERE feature = ?`, fsm.FeatureK8sIdentity); err != nil {

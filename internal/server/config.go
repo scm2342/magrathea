@@ -35,6 +35,9 @@ type snapshot struct {
 	// k8sIdentity: the effective identity of the caller of the permitted Kubernetes publications (plan 66 §4), by
 	// publication ID.
 	k8sIdentity map[string]k8sIdentity
+	// serviceIdentity and workloadIdentity are the effective identity of the caller of each service identity (by its
+	// ID) and of each workload class with the option identity (by the class ID; plan 74 step f).
+	serviceIdentity, workloadIdentity map[string]identityState
 	// related reports whether the policy gives the hosts with the IDs a and b a tunnel (S-519; policy.Output.Related).
 	related func(a, b string) bool
 }
@@ -294,7 +297,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
-	services, err := s.serviceConfigs(ctx, q, model, out, nebulaYAML)
+	services, serviceStates, err := s.serviceConfigs(ctx, q, model, out, nebulaYAML)
 	if err != nil {
 		return nil, err
 	}
@@ -307,10 +310,11 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			k8sTables[st.device] = st.config
 		}
 	}
-	workloadTables, err := workloadIdentities(ctx, q, n.id, model, out)
+	workloadTables, workloadStates, err := workloadIdentities(ctx, q, n.id, model, out)
 	if err != nil {
 		return nil, err
 	}
+	snap.serviceIdentity, snap.workloadIdentity = serviceStates, workloadStates
 	for _, h := range model.Hosts {
 		if h.Bridge != "" || h.Service != "" {
 			continue // the identity of a bridge or of a service: in the bundle of its host

@@ -18,6 +18,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -252,7 +253,7 @@ func TestEnrollWorkloadK8s(t *testing.T) {
 }
 
 // TestWorkloadIdentityTable (plan 73 §6): the bundle of an instance of a class with the option identity has the table
-// of its callers (the laptop); without the option, none.
+// of its callers (the laptop); without the option, none. The admin list has the effective identity of the class.
 func TestWorkloadIdentityTable(t *testing.T) {
 	e, laptop, class := workloadEnv(t)
 	ctx := context.Background()
@@ -289,4 +290,32 @@ func TestWorkloadIdentityTable(t *testing.T) {
 	if snap.bundles[laptop.id].GetWorkloadIdentity() != nil {
 		t.Error("a table in the bundle of a device")
 	}
+	// Plan 74 step f: the effective identity of the class in the admin list; over the limit: no table, waits.
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user,
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	effective := func(want string) {
+		t.Helper()
+		r, err := (&adminService{e.srv}).ListWorkloadClasses(sctx, connect.NewRequest(&apiv1.ListWorkloadClassesRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := r.Msg.GetClasses()[0]
+		if got := strings.TrimSuffix(w.GetIdentityState()+" "+w.GetIdentityWaits(), " "); got != want {
+			t.Errorf("the effective identity of the class: %q, want %q", got, want)
+		}
+	}
+	effective("active")
+	fsm.MaxIdentityCallers = 0
+	defer func() { fsm.MaxIdentityCallers = 2000 }()
+	e.srv.cacheMu.Lock()
+	e.srv.cache = nil
+	e.srv.cacheMu.Unlock()
+	if snap, err = e.srv.config(ctx); err != nil || snap.bundles[dev].GetWorkloadIdentity() != nil {
+		t.Errorf("a table over the limit: %v", err)
+	}
+	effective("waits limit")
 }

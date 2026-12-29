@@ -99,13 +99,13 @@ func TestK8sIdentityField(t *testing.T) {
 
 	// The limit (no cut): a change that gives the publication more callers than the limit is refused; a change that
 	// does not add callers stays possible.
-	defer func(m int) { MaxK8sIdentityCallers = m }(MaxK8sIdentityCallers)
-	MaxK8sIdentityCallers = 0
+	defer func(m int) { MaxIdentityCallers = m }(MaxIdentityCallers)
+	MaxIdentityCallers = 0
 	mustApply(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to group:db tcp/5433\n"})))
 	mustApply(t, n.applyV2(ops(&raftv1.SetPolicy{Text: ""})))
 	wantReject(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to group:db tcp/5432\n"})),
 		"more than the limit 0")
-	MaxK8sIdentityCallers = 2000
+	MaxIdentityCallers = 2000
 
 	// Off: the undo has the field.
 	k.Namespaces[0].Identity = nil

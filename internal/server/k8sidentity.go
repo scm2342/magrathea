@@ -13,23 +13,35 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// The effective identity of the caller of a Kubernetes publication (plan 66 §4): off (the namespace entry does not
-// permit it), active (the proxy gets the table), or waits with a reason.
+// The effective identity of the caller (plan 66 §4; plan 74 step f: the same words for each kind, a Kubernetes
+// publication, a service of a device and a workload class): off (the option does not permit it), active (the host
+// gets the table), or waits with a reason.
 const (
-	k8sIdentityOff    = "off"
-	k8sIdentityActive = "active"
-	k8sIdentityWaits  = "waits"
+	identityOff    = "off"
+	identityActive = "active"
+	identityWaits  = "waits"
 )
 
-// The reasons of waits (K8sPublication.identity_waits).
+// The reasons of waits (identity_waits).
 const (
-	k8sWaitsGate       = "gate"       // not all server nodes have the feature k8s/identity
-	k8sWaitsCapability = "capability" // the proxy does not report device/service-identity-signed
-	k8sWaitsLimit      = "limit"      // more callers than fsm.MaxK8sIdentityCallers: no table (no cut)
-	// k8sWaitsAnnotation: the Service does not have magrathea.io/proxy-protocol: v2 (the status report of the proxy
+	waitsGate       = "gate"       // not all server nodes have the feature (k8s/identity, services/identity)
+	waitsCapability = "capability" // the host does not report the capability of the identity
+	waitsLimit      = "limit"      // more callers than fsm.MaxIdentityCallers: no table (no cut)
+	// waitsAnnotation: the Service does not have magrathea.io/proxy-protocol: v2 (the status report of the proxy
 	// says it): the proxy sends no header, and the cluster does not get the table.
-	k8sWaitsAnnotation = "annotation"
+	waitsAnnotation = "annotation"
 )
+
+// identityState is the effective identity of the caller of a service of a device or of a workload class.
+type identityState struct{ state, waits string }
+
+// identityOf returns the effective identity from a map of the snapshot (off when the map does not name the ID).
+func identityOf(m map[string]identityState, id string) (state, waits string) {
+	if st, ok := m[id]; ok {
+		return st.state, st.waits
+	}
+	return identityOff, ""
+}
 
 // k8sIdentity is the effective identity of the caller of one publication, with its table when it is active.
 type k8sIdentity struct {
@@ -41,7 +53,7 @@ type k8sIdentity struct {
 // k8sIdentities returns the effective identity of the caller of each publication that its namespace entry permits,
 // by publication ID; the other publications are off. The table of the callers is the one of a service of a device
 // (statemodel.ServiceCallers): the sources that an inbound rule of the proxy admits, also a rule to any. The proxy
-// gets it only with the gate, the capability, and at most fsm.MaxK8sIdentityCallers rows.
+// gets it only with the gate, the capability, and at most fsm.MaxIdentityCallers rows.
 func k8sIdentities(ctx context.Context, q querier, networkID string, model *policy.Model, out *policy.Output) (
 	map[string]k8sIdentity, error) {
 	pubs, err := fsm.K8sIdentityPublications(ctx, q, networkID)
@@ -56,7 +68,7 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 	res := map[string]k8sIdentity{}
 	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
 	for _, p := range pubs {
-		st := k8sIdentity{state: k8sIdentityWaits, device: p.Device}
+		st := k8sIdentity{state: identityWaits, device: p.Device}
 		var features string
 		var blob []byte
 		if p.Device != "" {
@@ -70,11 +82,11 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 		_ = proto.Unmarshal(blob, posture) // a report of the proxy: informational (ADR-0014); bad: no annotation
 		switch {
 		case gate == 0:
-			st.waits = k8sWaitsGate
+			st.waits = waitsGate
 		case p.Device == "" || !slices.Contains(strings.Split(features, "\n"), devfeature.ServiceIdentitySigned):
-			st.waits = k8sWaitsCapability
+			st.waits = waitsCapability
 		case posture.GetK8SProxyProtocol() != "v2":
-			st.waits = k8sWaitsAnnotation
+			st.waits = waitsAnnotation
 		default:
 			if keys == nil {
 				if keys, err = statemodel.LoadCallerKeys(ctx, q); err != nil {
@@ -82,11 +94,11 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 				}
 			}
 			callers := keys.ServiceCallers(model, out.Hosts[p.Device], p.Device, "")
-			if len(callers) > fsm.MaxK8sIdentityCallers {
-				st.waits = k8sWaitsLimit
+			if len(callers) > fsm.MaxIdentityCallers {
+				st.waits = waitsLimit
 				break
 			}
-			st.state, st.config = k8sIdentityActive, &apiv1.K8SIdentityConfig{Service: p.ProxyName, Callers: callers}
+			st.state, st.config = identityActive, &apiv1.K8SIdentityConfig{Service: p.ProxyName, Callers: callers}
 		}
 		res[p.ID] = st
 	}
@@ -99,7 +111,7 @@ func (snap *snapshot) k8sIdentityOf(pub string) (state, waits string) {
 	if st, ok := snap.k8sIdentity[pub]; ok {
 		return st.state, st.waits
 	}
-	return k8sIdentityOff, ""
+	return identityOff, ""
 }
 
 // k8sIdentityFields returns the field identity of each namespace entry of the network ("<cluster>/<namespace>": the

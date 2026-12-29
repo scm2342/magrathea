@@ -225,6 +225,10 @@ func WorkloadClassText(w *apiv1.WorkloadClassInfo) string {
 		w.GetInstances(), c.GetMaxInstances(), len(w.GetTokens()), life, w.GetState())
 	if c.GetIdentity() {
 		s += ", identity of the caller"
+		// Plan 74 step f: the effective identity (empty from a server node of an older release).
+		if id := IdentityText(IdentityKindWorkload, w.GetIdentityState(), w.GetIdentityWaits()); id != "" {
+			s += " " + id
+		}
 	}
 	if w.GetK8SCluster() != "" {
 		s += fmt.Sprintf(", Kubernetes %s/%s/%s", w.GetK8SCluster(), c.GetK8SNamespace(), c.GetK8SServiceAccount())

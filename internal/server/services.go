@@ -277,17 +277,18 @@ func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, ide
 // the Nebula configuration of the identity, the ports and the recorded key; with the identity of the caller (plan 64
 // §6), the table of the callers.
 func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Model, out *policy.Output,
-	nebulaYAML func(policy.Host) ([]byte, error)) (map[string][]*apiv1.ServiceConfig, error) {
+	nebulaYAML func(policy.Host) ([]byte, error)) (map[string][]*apiv1.ServiceConfig, map[string]identityState, error) {
 	var gate int
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`,
 		fsm.FeatureServiceIdentity).Scan(&gate); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	signed, err := s.identitySignedOpen(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	res := map[string][]*apiv1.ServiceConfig{}
+	states := map[string]identityState{}
 	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
 	for _, h := range model.Hosts {
 		if h.Service == "" {
@@ -305,18 +306,18 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 			FROM service_identities i JOIN services s ON s.id = i.service_id WHERE i.id = ?`, h.ID).
 			Scan(&host, &c.NebulaPubkey, &c.Name, &ports, &c.EndMs, &features, &identity, &permitted,
 				&label, &signing); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, l := range strings.Split(ports, "\n") {
 			p, err := strconv.ParseUint(l, 10, 16)
 			if err != nil {
-				return nil, fmt.Errorf("service %s: port %q: %w", h.Service, l, err)
+				return nil, nil, fmt.Errorf("service %s: port %q: %w", h.Service, l, err)
 			}
 			c.Ports = append(c.Ports, uint32(p))
 		}
 		yml, err := nebulaYAML(h)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		c.NebulaConfig = yml
 		c.IdentityName = label // plan 74 step b: the field service of the identity on each transport
@@ -329,23 +330,34 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		// Plan 64 §7, §9: the table only with the gate, a capability of the host (a unix socket or TCP), and the option
 		// (or the audience own of a device of a user: only the devices of the same user).
 		// Without the option and without the user of the audience own, there is no filter: no table (S-610).
-		if caps := strings.Split(features, "\n"); gate > 0 && permitted && (identity || h.OwnUser != "") &&
-			(slices.Contains(caps, devfeature.ServiceIdentity) || slices.Contains(caps, devfeature.ServiceIdentityTCP)) {
-			c.Identity = true
+		// Plan 74 step f: the effective identity, and the limit of the table (no cut).
+		caps := strings.Split(features, "\n")
+		switch {
+		case !permitted || (!identity && h.OwnUser == ""):
+		case gate == 0:
+			states[h.ID] = identityState{identityWaits, waitsGate}
+		case !slices.Contains(caps, devfeature.ServiceIdentity) && !slices.Contains(caps, devfeature.ServiceIdentityTCP):
+			states[h.ID] = identityState{identityWaits, waitsCapability}
+		default:
 			only := ""
 			if !identity {
 				only = h.OwnUser
 			}
 			if keys == nil {
 				if keys, err = statemodel.LoadCallerKeys(ctx, q); err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 			}
-			c.Callers = keys.ServiceCallers(model, out.Hosts[h.ID], h.ID, only)
+			if callers := keys.ServiceCallers(model, out.Hosts[h.ID], h.ID, only); len(callers) > fsm.MaxIdentityCallers {
+				states[h.ID] = identityState{identityWaits, waitsLimit}
+			} else {
+				c.Identity, c.Callers = true, callers
+				states[h.ID] = identityState{state: identityActive}
+			}
 		}
 		res[host] = append(res[host], c) // model.Hosts has the identities sorted by ID
 	}
-	return res, nil
+	return res, states, nil
 }
 
 // The states of the signed identity of a service for its host (plan 71 §5).
