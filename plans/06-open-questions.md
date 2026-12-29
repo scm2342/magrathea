@@ -2543,3 +2543,14 @@ library first.
      in a note of ADR-0102 decision 1 (the signer issues for an instance only with the entitlement of its device;
      the entitlement of the class is only for the check of the token). Alternative: the proxy model as the ADR says
      (more code in the signer, and no gain while DR-3 holds).
+638. ~~The releases of the findings of SR-2026-12-29~~ (30, the round of 2026-12-29): S-622 (high) and the medium and
+     low findings S-623 to S-651. **Recommendation (§6 of the standard):** all into 0.58; S-622 needs no patch release
+     of 0.57, because its part in released code (the agent, the Kubernetes proxy) is plausible only (rule 1 against
+     drift: medium). **Decision by the agent (auto mode, SR-2026-12-29):** the recommendation.
+639. The attacker A12 in the classification standard (30, the round of 2026-12-29, E-05): plan 39 has the attacker A12
+     (a compromised application with `libmagrathea-embed`, plan 73), but the list of attackers of
+     `.claude/skills/security-round/classification.md` §1 is closed and ends at A11, so a reviewer can not rate a
+     finding against A12. A change of the standard is a decision of the owner. **Recommendation:** add A12 ("a
+     compromised application of an instance of a workload class: its key directory, its Nebula, its process") to §1,
+     and to the row high of §3 (as A11: a capability beyond its class); `adr/template.md` names A1 to A12.
+     Alternative: keep the list; reviewers rate an instance as A3.

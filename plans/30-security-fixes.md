@@ -4285,3 +4285,113 @@ its part about iOS (the steps of Mobile Nebula) needs an iPhone of the owner.
   application). Test: `TestHeaderDoesNotBindTheData` (`pkg/serviceid/signed`): the verifier accepts the relayed header,
   and the bytes after it are the bytes of the relay.
   Done: the two texts (release 0.58, plan 72 part D).
+
+## The security round of 2026-12-29 (SR-2026-12-29; questions 638 and 639)
+
+The twenty-ninth round with the skill `security-round`, the round of release 0.58 before the tag (auto mode).
+Baseline: `v0.57.0` (`36ff5575`); HEAD `e7d6ae03`. Five reviewers (areas A to E), with the most attention on plan 73
+(dark services: the workload classes, `internal/embed`, `libmagrathea-embed`, Nebula patch 0003) and plan 74 (the
+device identity). Verdict: **home lab** (no change); the maturity table has no change of a level. Found: no critical,
+1 high, 12 medium, 17 low; none rejected (merged: B-03 and D-01; C-03, A-07 and C-06; A-09, D-08, E-04.1 and E-04.4;
+B-08 and D-06; B-09 and D-05; D-02 and E-04.2). The agent ran the four failing tests of area A. All fixes go into 0.58:
+S-622 is high, but its part in released code (the agent, the Kubernetes proxy) is plausible only, so that part is
+medium (rule 1 against drift) and needs no patch release of 0.57. Decision by the agent (auto mode, SR-2026-12-29),
+question 638. The report stays in `.cache/security-round/SR-2026-12-29/`. Info without an ID: A-10 (one node can
+enroll instances of a ServiceAccount class, plan 73 DR-2: a sentence in plan 39 and in the docs), C-05 (the TUI has no
+join text after the approval of a class token), D-09 (the status commit), E-05 (A12 is not in the list of the
+standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compromised application).
+
+- [ ] S-622 (high, P-RES, A6; B-01): a renewal answer is taken without a check (`internal/embed/run.go`, and the same
+  pattern in `internal/agent/loop.go` and `internal/k8sproxy/proxy.go`): one node answers with a certificate for
+  another key and a long lifetime, the renewal is never due again, and the instance (the device, the proxy) stops
+  when its real certificate ends; a restart does not repair it. Fix: one check for each new certificate (it parses,
+  it is for the key, it has the name of the current certificate, a CA of the verified chain signed it, its times are
+  near the clock and inside the longest lifetime); a false answer is an error of that node, and the next node is asked.
+  Tests: a fake node that answers with a false certificate, in `internal/embed`, `internal/agent` and
+  `internal/k8sproxy`.
+- [ ] S-623 (medium, P-AUTHZ, A3 after A5; A-01): `SetDeviceGroups`, `SetGroupMembers` and `RenameDevice` refuse a
+  Kubernetes proxy (S-335) but not an instance: an instance gets a source group or a name of one label. Fix: the guard
+  refuses each device of a service (also an instance); `checkWorkload` refuses a device group of an instance; the host
+  of a service or of a WireGuard bridge is not an instance. Tests: the test of the reviewer.
+- [ ] S-624 (medium, P-AUTHZ, A3; A-03): the check of a suspended class is only in `Renew`; `GetEnrollmentStatus` and
+  `RotateKeys` issue. Fix: the check in `Server.issue` for each operational certificate, and the entitlement of an
+  instance of a suspended class is not operational. Tests: the test of the reviewer, with `RotateKeys`.
+- [ ] S-625 (medium, P-OPS, A3, A11; A-04): a revoked instance of a ServiceAccount class enrolls again as a new device
+  (the pod keeps its token), and a token with a fixed name and uses left enrolls again into a revoked name. Fix: the
+  revocation by an admin records the pod (its UID) of the instance, and the enrollment refuses that pod; it revokes the
+  open tokens with the fixed name of the instance; the review and the docs say it. Tests: the test of the reviewer.
+- [ ] S-626 (medium, P-I, A11; A-06): `labelOwned`, `k8sNameTaken` and `k8sZoneNameFree` do not read the labels of the
+  classes, and a new class does not check the names of the Services. Fix: the label of a class in these checks, and
+  the names of the Services in the check of a class. Tests: the test of the reviewer.
+- [ ] S-627 (medium, P-PRIV, A5; A-02): the generated privacy notice counts no class with `identity`, and the review of
+  the option has no identity warning. Fix: the classes in the facts of the notice, and the warning of the identity in
+  the review (as S-525). Tests: an FSM test.
+- [ ] S-628 (medium, P-A, A3; B-03, D-01): `close(fd)` of the application is an end of the data only: the library keeps
+  the overlay connection and its place in `max_conns`; an admitted caller that stays silent holds all places. Fix: the
+  library sees the full close (`POLLHUP` on its end of the socket pair) and closes the connection; the header and the
+  page say what `close` and `shutdown` do. Tests: `pair()` with a silent peer and a closed fd.
+- [ ] S-629 (medium, P-A, A3; B-04; plausible): connections that the application did not accept yet have no limit (the
+  stack keeps each one in a goroutine). Fix: the accept loop starts at `listen`, keeps a small queue for the
+  application, and counts it in `max_conns`; over the limit it closes. Tests: a listener with a small limit whose
+  `Accept` is not called.
+- [ ] S-630 (medium, P-RES, A6 or no attacker; B-02): the join text of a class has the endpoints and the pin of one
+  node, and the library enrolls only through them. Fix: the library asks the nodes of the verified chain after the
+  endpoints of the join text (their API endpoints and pins), and the join text of a class has the endpoints and pins
+  of all nodes. Tests: two nodes, the join text of node 1, node 1 stopped.
+- [ ] S-631 (medium, P-DOC; C-01): after the approval of a class token, the web GUI says "valid for 24 hours and for one
+  device" and `magrathea up`. Fix: the result names the class, the uses, the end and "secret", without the lines of a
+  device. Tests: `internal/gui`.
+- [ ] S-632 (medium, P-AUTHZ, A7b, A5; C-02): the review shows only `wlc_…` and `wlt_…` (and `k8c_…`). Fix: the names of
+  the classes, their tokens and the clusters in the names of the review. Tests: `internal/admin` `OpText`, the GUI.
+- [ ] S-633 (medium, P-AUTHZ, A5; C-03, A-07, C-06): a token with the name of an instance that exists replaces the keys
+  of that instance, at the risk medium and without a warning; the docs say "new instances". Fix: such a token is high
+  with a warning (as `replaces_device_id`); the docs and the usage texts say what the name and the uses do. Tests: an
+  FSM test of the review.
+- [ ] S-634 (medium, P-DOC; E-01): the docs do not say that each instance gets the certificate (login, device name,
+  all groups) and the underlay address of each caller, also without the option `identity`. Fix: the privacy page, the
+  admin page and the library page. Tests: a `userdocs` test of the sentence.
+- [ ] S-635 (low, P-I, A6; A-05; plausible): the refusal of a statement with a class in `verifyK8sEnrollment` has no
+  gate. Fix: behind `check/fixes-0.58`. Tests: an FSM test with and without the gate.
+- [ ] S-636 (low, P-OPS; A-08): a class that stays suspended loses its instances (the expiry step), and the suspension
+  has no warning. Fix: the review of a suspension says when the first instance goes, and the docs say it. Tests: an
+  FSM test of the review.
+- [ ] S-637 (low, P-AUTHZ, A4; B-05; plausible): a new caller table between the identity and the record of a
+  connection. Fix: the identity again after the record, as the forwarder of the proxies. Tests: `internal/embed`.
+- [ ] S-638 (low, P-C, A7a; B-06; plausible): the state file and the lock of the key directory are opened by path,
+  with links. Fix: `O_NOFOLLOW` for the lock and the state file; the state file must be a regular file of the user with
+  no bits for others; the page says that the parent directories must not be writable for other users. Tests:
+  `TestKeyDir` cases.
+- [ ] S-639 (low, P-RES, A2; B-07): a lost answer or a failed write uses up the token, and the comment says the
+  opposite. Fix: a failed write of the state is an error of the status until a write passes; the comment and the page
+  say that a lost answer uses a use. The reuse of the keys of a lost try needs a change of the state machine: deferred
+  (the fix has more risk than the defect: a new token repairs it). Tests: a read-only key directory.
+- [ ] S-640 (low, P-DOC; B-08, D-06): `leave` deletes only the state file, and `Leave` releases the lock before the
+  removal. Fix: the removal before the lock is released; the texts say "the keys (the file `instance`)". Tests:
+  `TestKeyDir`.
+- [ ] S-641 (low, P-DOC; B-09, D-05): the library does not verify the join text of a class, so its validity has no
+  function; an expired token text gives "no class token". Fix: the library verifies the join text in both modes and
+  refuses an expired one with its end in the error. Tests: `internal/embed`.
+- [ ] S-642 (low, P-C, A7b; C-04): the value of a class token stays in the token directory when the proposal or the
+  submit fails. Fix: the checks of the uses, the validity and the name before the write, and the frontends remove the
+  value after an error. Tests: `internal/mcp`.
+- [ ] S-643 (low, P-DOC; D-02, E-04.2): the pages do not say that one process must not load both C libraries. Fix: both
+  pages and both headers.
+- [ ] S-644 (low, P-DOC; D-03): the installation command of the library page writes four other files into
+  `/usr/local` and has no step for Fedora. Fix: the command of the other library page.
+- [ ] S-645 (low, P-DOC; D-04): the examples give a NULL text to `%s` and to `ctypes.string_at`; the note "before the
+  load" is wrong for a linked program. Fix: the examples and the text. Tests: `embed-lib-abi` compiles them.
+- [ ] S-646 (low, P-DOC; D-07): "two features of the gate" with three in the table. Fix: the text.
+- [ ] S-647 (low, P-DOC; A-09, D-08, E-04.1, E-04.4): the runbook says that a stopped instance stays until an admin
+  revokes it; the step of a stolen token does not name the instances; the restore runbook has no line for the tokens
+  and the classes. Fix: the runbooks.
+- [ ] S-648 (low, P-RES; E-02; plausible): the expiry step revokes an instance with keys in memory one hour after the
+  end of its last recorded certificate, but a renewal on a node without quorum is recorded late. Fix: the grace is the
+  outage budget of the profile of the class plus one hour. Tests: an FSM test with a late record.
+- [ ] S-649 (low, P-RES; E-03; plausible): the bundle field `identity_name` has no gate, so a node of 0.57 and a node
+  of 0.58 give different agreement hashes during the update. Fix: the field only after `check/fixes-0.58`. Tests:
+  `internal/server` with the gate closed.
+- [ ] S-650 (low, P-DOC; E-04.3, E-04.5, E-04.6): the pages do not mark the parts without a test (the ServiceAccount
+  mode in a VM, the Python example); `doc/admin/workloads.md` has no diagram of the enrollment; `CHANGELOG.md` has no
+  order of the breaking changes of plan 74. Fix: the marks, a sequence diagram, the order.
+- [ ] S-651 (low, P-A; E-06): the connection limit of the library and the rate limit of the enrollment into the name
+  of an instance have no test. Fix: the tests (with S-628 and S-629).
