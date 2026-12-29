@@ -180,7 +180,7 @@ func mustApply(t testing.TB, res Result) {
 
 func wantReject(t *testing.T, res Result, part string) {
 	t.Helper()
-	if !strings.Contains(res.Reason, part) {
+	if res.Reason == "" || !strings.Contains(res.Reason, part) { // an applied change is never a rejection
 		t.Errorf("reason %q, want %q", res.Reason, part)
 	}
 }

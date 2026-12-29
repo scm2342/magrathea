@@ -842,6 +842,12 @@ func (c *changeSet) createToken(ctx context.Context, o *raftv1.CreateToken) erro
 		return reject("the token proof key: %d bytes, want 32 (the Ed25519 key from the token value)", len(k))
 	}
 	proof := o.GetProofPubkey()
+	// DR-4 of plan 73: never the hash of a class token (no gate: a class token exists only after the gate of op 121).
+	if found, err := c.exists(ctx, `SELECT 1 FROM workload_tokens WHERE hash = ?`, o.GetHash()); err != nil {
+		return err
+	} else if found {
+		return reject("CreateToken: the hash is the hash of a class token")
+	}
 	var host, replaces any
 	var err error
 	if replaced != nil {

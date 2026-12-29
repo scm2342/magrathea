@@ -66,7 +66,7 @@ func TestWorkloadTokenNotForDevices(t *testing.T) {
 		t.Error("the device is in the state")
 	}
 	// The same hash in both tables: refused in both directions.
-	wantReject(t, n.applyV2(ops(n.token("wl-secret", "user", n.owner.user, "auto", 1))), "")
+	wantReject(t, n.applyV2(ops(n.token("wl-secret", "user", n.owner.user, "auto", 1))), "hash of a class token")
 	mustApply(t, n.applyV2(ops(n.token("join-secret", "user", n.owner.user, "auto", 1))))
 	wantReject(t, n.applyV2(ops(n.classToken(w.Id, "join-secret", 1))), "hash of a join token")
 }
