@@ -557,8 +557,8 @@ func (in *Instance) Status() Status {
 	return s
 }
 
-// Leave removes the device of the instance (a scale-down; as LeaveNetwork of a device), deletes the state and stops
-// the instance.
+// Leave removes the device of the instance (a scale-down; as LeaveNetwork of a device), deletes the keys (the file
+// instance of the key directory) and stops the instance.
 func (in *Instance) Leave(ctx context.Context) error {
 	select {
 	case <-in.running:
@@ -590,19 +590,26 @@ func (in *Instance) Leave(ctx context.Context) error {
 		return noAnswer("embed: leave", errs)
 	}
 	in.log.Info("the instance left its network", "device", device)
-	in.Stop()
-	if in.dir != nil {
-		return in.dir.remove()
-	}
-	return nil
+	return in.left()
 }
 
+// left stops the instance after its leave and deletes its state before it releases the lock of the key directory
+// (S-640): a second process with the lock does not find the keys of the old device.
+func (in *Instance) left() error { return in.stop(true) }
+
 // Stop stops the goroutine of the instance, Nebula and the listeners, and releases the key directory.
-func (in *Instance) Stop() {
+func (in *Instance) Stop() { _ = in.stop(false) }
+
+// stop is Stop; remove: it deletes the state before it releases the key directory.
+func (in *Instance) stop(remove bool) error {
 	in.mu.Lock()
 	if in.stopped {
 		in.mu.Unlock()
-		return
+		if remove && in.dir != nil {
+			return errors.New("embed: the instance stopped before the leave: delete the file instance of the key " +
+				"directory")
+		}
+		return nil
 	}
 	in.stopped = true
 	in.mu.Unlock()
@@ -618,9 +625,14 @@ func (in *Instance) Stop() {
 	if n != nil {
 		n.Close()
 	}
+	var err error
 	if in.dir != nil {
+		if remove {
+			err = in.dir.remove()
+		}
 		in.dir.close()
 	}
+	return err
 }
 
 // target is an API endpoint and its server node (empty: not known; only for calls without a signed request).

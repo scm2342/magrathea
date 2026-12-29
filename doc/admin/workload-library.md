@@ -155,7 +155,8 @@ The identity of the caller is JSON in the form of the [service identity](service
 - `magrathea_embed_stop` stops Nebula, the listeners and the open connections, and releases the instance. The key
   directory stays: the next start uses it.
 - `magrathea_embed_leave` removes the device of the instance (for example when the application scales down) and
-  deletes the key directory. Then call `magrathea_embed_stop`.
+  deletes the keys (the file `instance` of the key directory; the directory and its lock file stay). Then call
+  `magrathea_embed_stop`.
 - An instance that stops without `leave` stays a device of the class until the server nodes revoke it (refer to
   [The shared name](workloads.md#the-shared-name)).
 

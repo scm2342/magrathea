@@ -4416,9 +4416,10 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   say that a lost answer uses a use. The reuse of the keys of a lost try needs a change of the state machine: deferred
   (the fix has more risk than the defect: a new token repairs it). Tests: a read-only key directory. Done: the error of
   the write has priority in the status until a write passes; the comment and the page; `TestPersistError`.
-- [ ] S-640 (low, P-DOC; B-08, D-06): `leave` deletes only the state file, and `Leave` releases the lock before the
+- [x] S-640 (low, P-DOC; B-08, D-06): `leave` deletes only the state file, and `Leave` releases the lock before the
   removal. Fix: the removal before the lock is released; the texts say "the keys (the file `instance`)". Tests:
-  `TestKeyDir`.
+  `TestKeyDir`. Done: `stop(true)` deletes the state before the lock is released; the page and the header;
+  `TestLeaveRemovesBeforeUnlock`.
 - [ ] S-641 (low, P-DOC; B-09, D-05): the library does not verify the join text of a class, so its validity has no
   function; an expired token text gives "no class token". Fix: the library verifies the join text in both modes and
   refuses an expired one with its end in the error. Tests: `internal/embed`.

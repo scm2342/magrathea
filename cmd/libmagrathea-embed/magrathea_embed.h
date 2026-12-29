@@ -132,8 +132,8 @@ int magrathea_listener_accept(magrathea_listener *l, int timeout_ms, int *fd, ch
 /* Closes the listener and releases it (the open connections stay). */
 void magrathea_listener_close(magrathea_listener *l);
 
-/* Removes the device of the instance (a scale-down), deletes the key directory and stops the instance. The instance
- * stays allocated: release it with magrathea_embed_stop. */
+/* Removes the device of the instance (a scale-down), deletes the keys (the file "instance" of the key directory) and
+ * stops the instance. The instance stays allocated: release it with magrathea_embed_stop. */
 int magrathea_embed_leave(magrathea_embed *e, int timeout_ms, char **error);
 
 /* Stops the instance (Nebula, the listeners and the open connections) and releases it. The listeners of the instance
