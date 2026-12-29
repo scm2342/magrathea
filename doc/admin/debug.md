@@ -357,7 +357,7 @@ The file is gzip with one JSON object in each line: `{"t":"<time in UTC>","kind"
 
 - The limits: at most 64 MiB of compressed data; then the oldest records are deleted, and the export starts with a
   record `cut`. `magrathea nebula` writes the lines into `nebula-capture.log` of its runtime folder (at most 8 MiB,
-  mode 0640, the group of the agent) and deletes the file at the end.
+  mode 0640, the group of the agent) and deletes the file at the end of the capture and when it stops.
 - The file is in the folder `capture` of the state folder of the agent (on Linux `/var/lib/magrathea/capture`, mode
   0700, the user of the agent). It is not in a backup. "Forget network" deletes it with the state.
 - Never in the file: keys, tokens, passwords, and the content of the traffic.

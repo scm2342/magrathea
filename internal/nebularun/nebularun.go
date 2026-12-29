@@ -201,11 +201,11 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	}
 	if err != nil {
 		l.Error("Nebula stopped due to fatal error", "error", err)
-		flushTee(tee)
+		stopTee(tee)
 		return 2
 	}
 	l.Info("Goodbye")
-	flushTee(tee)
+	stopTee(tee)
 	return 0
 }
 
@@ -248,9 +248,12 @@ func captureStream(l *slog.Logger, tee *nebulalog.Tee, c *config.C) {
 	}
 }
 
-func flushTee(tee *nebulalog.Tee) {
+// stopTee writes the lines for the agent, and removes the stream file of a capture (S-662: the lines of a capture
+// do not stay in the runtime folder after the stop; the agent reads the stream file each second).
+func stopTee(tee *nebulalog.Tee) {
 	if tee != nil {
 		_ = tee.Flush()
+		_ = tee.SetStream(false, slog.LevelInfo)
 	}
 }
 

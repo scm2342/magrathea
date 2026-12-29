@@ -3,6 +3,7 @@ package nebularun
 import (
 	"bytes"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,4 +34,29 @@ func TestLogTee(t *testing.T) {
 	if w, tee := logOutput(&out); tee != nil || w != &out {
 		t.Fatal("a tee without a runtime folder")
 	}
+}
+
+// TestStopTee (S-662): the stop of magrathea nebula removes the stream file of a capture; the lines of Nebula do not
+// stay in the runtime folder after the stop.
+func TestStopTee(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("RUNTIME_DIRECTORY", dir)
+	var out bytes.Buffer
+	w, tee := logOutput(&out)
+	if err := tee.SetStream(true, slog.LevelInfo); err != nil {
+		t.Fatal(err)
+	}
+	newLogger(w).Info("a line of the capture")
+	stream := filepath.Join(dir, nebulalog.StreamName)
+	if _, err := os.Stat(stream); err != nil {
+		t.Fatal(err)
+	}
+	stopTee(tee)
+	if _, err := os.Stat(stream); !os.IsNotExist(err) {
+		t.Fatalf("the stream file after the stop: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, nebulalog.FileName)); err != nil {
+		t.Fatalf("the lines for the debug mode after the stop: %v", err)
+	}
+	stopTee(nil)
 }
