@@ -4522,9 +4522,10 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
   take the lock of the local calls. Tests: the fake backend with a slow export.
   Done: the export has its own context of 10 minutes and does not take the lock of the local calls. Tests:
   `TestLocalCaptureExportTime`.
-- [ ] S-658 (low, P-A; C-03): in the TUI palette, `debug capture show -` reads `os.Stdin` (the keys of the TUI), and
+- [x] S-658 (low, P-A; C-03): in the TUI palette, `debug capture show -` reads `os.Stdin` (the keys of the TUI), and
   `debug capture export -` writes gzip data into the TUI (the terminal check knows only `*os.File`). Fix: `x.stdin`;
   `export -` only when the standard output is a file or a pipe that is not the TUI. Tests: `cmdIO` with a buffer.
+  Done: show reads the input of the command; export "-" writes only to a file or a pipe (TestCaptureDash).
 - [ ] S-659 (low, P-OPS; C-05): `-for` under 1 s (also `-for 0`) starts a capture of 30 minutes. Fix: the CLI refuses
   a time under 1 s. Tests: the CLI.
 - [ ] S-660 (low, P-C; E-01, D-05, B-07): the control "never keys, tokens or passwords in the capture file" has no

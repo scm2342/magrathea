@@ -117,3 +117,21 @@ func TestCaptureExport(t *testing.T) {
 		t.Fatalf("the half file stays: %v", err)
 	}
 }
+
+// TestCaptureDash (S-658, SR-2026-12-29b): "-" uses the input and the output of the command, not of the process (the
+// TUI palette gives its own): show - reads x.stdin, and export - refuses an output that is not a file or a pipe.
+func TestCaptureDash(t *testing.T) {
+	var file bytes.Buffer
+	zw := gzip.NewWriter(&file)
+	_, _ = zw.Write([]byte(`{"t":"2026-12-29T10:00:00Z","kind":"end","data":{"reason":"the end"}}` + "\n"))
+	_ = zw.Close()
+	var out, errb strings.Builder
+	x := cmdIO{stdin: bytes.NewReader(file.Bytes()), stdout: &out, stderr: &errb}
+	if code := captureShowFile(x, "-", ""); code != 0 || !strings.Contains(out.String(), "end the end") {
+		t.Fatalf("show -: %d %q %q", code, out.String(), errb.String())
+	}
+	out.Reset()
+	if code := captureExport(x, fakeExporter{data: []byte("gzip")}, "-"); code == 0 || out.Len() != 0 {
+		t.Fatalf("export - into a buffer of the TUI: %d %q", code, out.String())
+	}
+}

@@ -118,7 +118,8 @@ func captureExport(x cmdIO, s captureExporter, path string) int {
 			return exitCode(err)
 		}
 		w = f
-	} else if out, ok := x.stdout.(*os.File); ok && isTerminal(out) {
+	} else if out, ok := x.stdout.(*os.File); !ok || isTerminal(out) {
+		// S-658: only a file or a pipe; not a terminal, and not the output of the TUI palette.
 		fmt.Fprintln(x.stderr, "magrathea debug capture export: the file is gzip: write it to a file or a pipe")
 		return 2
 	}
@@ -144,7 +145,10 @@ func captureExport(x cmdIO, s captureExporter, path string) int {
 }
 
 func captureShowFile(x cmdIO, path, kind string) int {
-	var r io.Reader = os.Stdin
+	r := x.stdin // S-658: the input of the command (the TUI palette gives its own)
+	if r == nil {
+		r = os.Stdin
+	}
 	if path != "-" {
 		f, err := os.Open(path)
 		if err != nil {
