@@ -170,8 +170,14 @@ func verifyK8sEnrollment(ctx context.Context, a *apply, networkID string, p *raf
 	if err != nil {
 		return nil, err
 	}
+	// S-635: a node of release 0.57 does not know the field of the class and applies the command; the refusal
+	// waits for the gate, so that all nodes come to the same state.
+	classGate, err := gateOpen(ctx, a, FeatureFixes058)
+	if err != nil {
+		return nil, err
+	}
 	switch {
-	case st.GetWorkloadClassId() != "":
+	case st.GetWorkloadClassId() != "" && classGate:
 		return nil, reject("ENROLL_K8S_PROXY: the statement is for a workload class")
 	case st.GetVersion() != 1 || st.GetNetworkId() != networkID || st.GetPublicationId() != p.GetPublicationId():
 		return nil, reject("ENROLL_K8S_PROXY: the statement is for another network or publication")

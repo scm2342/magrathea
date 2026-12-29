@@ -4396,8 +4396,9 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   all groups) and the underlay address of each caller, also without the option `identity`. Fix: the privacy page, the
   admin page and the library page. Tests: a `userdocs` test of the sentence.
   Done: `doc/privacy.md`, `doc/admin/workloads.md`, `doc/admin/workload-library.md`. Test: `TestWorkloadCallerData`.
-- [ ] S-635 (low, P-I, A6; A-05; plausible): the refusal of a statement with a class in `verifyK8sEnrollment` has no
-  gate. Fix: behind `check/fixes-0.58`. Tests: an FSM test with and without the gate.
+- [x] S-635 (low, P-I, A6; A-05; plausible): the refusal of a statement with a class in `verifyK8sEnrollment` has no
+  gate. Fix: behind `check/fixes-0.58`. Tests: an FSM test with and without the gate. Done: the refusal only with the
+  gate; `TestK8sEnrollClassGate`.
 - [ ] S-636 (low, P-OPS; A-08): a class that stays suspended loses its instances (the expiry step), and the suspension
   has no warning. Fix: the review of a suspension says when the first instance goes, and the docs say it. Tests: an
   FSM test of the review.
