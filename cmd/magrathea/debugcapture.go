@@ -30,7 +30,7 @@ names, and the metrics, in one file on this device. Nothing goes to the server n
 start it. You export the file and give it to a person that you select.
   status      the state of the capture (also without a command)
   start       start a capture (a new one replaces the last file); needs the right of the settings
-    -for D      the time (default 30m, at most 24h)
+    -for D      the time (default 30m, from 1s to 24h)
   stop        stop the capture
   export F    write the file of the stopped capture to F (a new file, mode 0600), or - for the standard
               output; needs the right of the settings. The file has the names that this device looked up,
@@ -53,7 +53,7 @@ func captureMain(x cmdIO, socket string, args []string) int {
 	}
 	sub := flag.NewFlagSet("debug capture "+cmd, flag.ContinueOnError)
 	sub.SetOutput(x.stderr)
-	d := durationFlag(sub, "for", capture.DefaultDuration, "the time (at most 24h)")
+	d := durationFlag(sub, "for", capture.DefaultDuration, "the time (from 1s to 24h)")
 	kind := sub.String("kind", "", "only the records of this kind")
 	if err := sub.Parse(args); err != nil {
 		fmt.Fprint(x.stderr, captureUsage)
@@ -66,6 +66,11 @@ func captureMain(x cmdIO, socket string, args []string) int {
 	}
 	if cmd == "show" {
 		return captureShowFile(x, sub.Arg(0), *kind)
+	}
+	if cmd == "start" && *d < time.Second {
+		// S-659: the agent takes 0 as the default time; a short time from a typo must not start 30 minutes.
+		fmt.Fprintf(x.stderr, "magrathea debug capture start: -for must be at least 1s (at most %s)\n", capture.MaxDuration)
+		return 2
 	}
 	ctx, cancel := x.deadline(5 * time.Minute)
 	defer cancel()

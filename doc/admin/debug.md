@@ -316,7 +316,7 @@ sequenceDiagram
 ```
 
 ```sh
-magrathea debug capture start                 # 30 minutes; -for 2h (at most 24h)
+magrathea debug capture start                 # 30 minutes; -for 2h (from 1s to 24h)
 magrathea debug capture status                # the end, the size; also magrathea status
 magrathea debug capture stop
 magrathea debug capture export capture.gz     # a new file with the mode 0600; - for the standard output

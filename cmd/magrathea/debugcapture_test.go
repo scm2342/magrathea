@@ -135,3 +135,17 @@ func TestCaptureDash(t *testing.T) {
 		t.Fatalf("export - into a buffer of the TUI: %d %q", code, out.String())
 	}
 }
+
+// TestCaptureForShort: S-659: a time under 1 s (also 0) is refused before the CLI opens the socket; it does
+// not start a capture of the default time.
+func TestCaptureForShort(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "none.sock")
+	for _, v := range []string{"0", "500ms", "1ns"} {
+		var out, errb strings.Builder
+		x := cmdIO{stdout: &out, stderr: &errb}
+		code := captureMain(x, sock, []string{"start", "-for", v})
+		if code != 2 || !strings.Contains(errb.String(), "at least 1s") {
+			t.Fatalf("-for %s: %d %q", v, code, errb.String())
+		}
+	}
+}
