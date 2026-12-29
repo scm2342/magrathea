@@ -4432,9 +4432,10 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
 - [ ] S-647 (low, P-DOC; A-09, D-08, E-04.1, E-04.4): the runbook says that a stopped instance stays until an admin
   revokes it; the step of a stolen token does not name the instances; the restore runbook has no line for the tokens
   and the classes. Fix: the runbooks.
-- [ ] S-648 (low, P-RES; E-02; plausible): the expiry step revokes an instance with keys in memory one hour after the
+- [x] S-648 (low, P-RES; E-02; plausible): the expiry step revokes an instance with keys in memory one hour after the
   end of its last recorded certificate, but a renewal on a node without quorum is recorded late. Fix: the grace is the
-  outage budget of the profile of the class plus one hour. Tests: an FSM test with a late record.
+  outage budget of the profile of the class plus one hour. Tests: an FSM test with a late record. Done:
+  `workloadRemovalSQL` adds the outage budget of the profile; `TestWorkloadMemoryGrace`, the docs and plan 73.
 - [ ] S-649 (low, P-RES; E-03; plausible): the bundle field `identity_name` has no gate, so a node of 0.57 and a node
   of 0.58 give different agreement hashes during the update. Fix: the field only after `check/fixes-0.58`. Tests:
   `internal/server` with the gate closed.

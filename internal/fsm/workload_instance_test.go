@@ -126,7 +126,8 @@ func TestWorkloadInstanceExpiry(t *testing.T) {
 	if state(mem) != "active" {
 		t.Error("the memory instance ended at the end of its certificate (no grace)")
 	}
-	mustApply(t, n.apply(n.expiryStep(end+2*hour)))
+	// The grace: the outage budget of the profile (1h) plus one hour; the step has the time of a full hour.
+	mustApply(t, n.apply(n.expiryStep(end+3*hour)))
 	if state(mem) != "revoked" || state(file) != "active" {
 		t.Errorf("after the grace: memory %s, file %s", state(mem), state(file))
 	}

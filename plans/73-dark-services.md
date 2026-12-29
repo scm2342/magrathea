@@ -270,8 +270,9 @@ shared name and the rate limits.
   only with `mg:service`, strict outbound and no unsafe networks). The instance reaches the server nodes through the
   underlay endpoints of its join descriptor, not through the overlay: the API port of the server nodes needs no rule
   for the classes (`Model.Services` stays as it is).
-- **The end of an instance** (DR-1, question 631) is a part of `DEVICE_EXPIRY_STEP`: keys only in memory: one hour
-  after the end of the last operational certificate (the record of a renewal on a node without quorum can come late);
+- **The end of an instance** (DR-1, question 631) is a part of `DEVICE_EXPIRY_STEP`: keys only in memory: the outage
+  budget of the profile plus one hour after the end of the last operational certificate (the record of a renewal on a
+  node without quorum can come late; S-648);
   a key directory: after one more lifetime of the certificate. An instance without a certificate counts from its
   enrollment with one day. The step revokes the device; the blocklist has its certificates.
 - **The names**: the shared name `<class>.<zone>` has the addresses of the active instances (as the names of a

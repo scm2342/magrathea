@@ -36,8 +36,8 @@ newest certificate. An instance that does not renew goes out of the name first. 
 - The name is not a load balancer, and it does not know which instances run. A client can sort the addresses itself
   (glibc sorts them as in RFC 6724), and caches keep an answer for its TTL. A client that tries an address of an
   instance that stopped waits for its connect timeout, then tries the next address.
-- An instance that stopped without `leave` stays in the name until its end: one hour after the end of its last
-  certificate (keys only in memory), or one more lifetime after it (a key directory).
+- An instance that stopped without `leave` stays in the name until its end: the outage budget of the profile plus one
+  hour after the end of its last certificate (keys only in memory), or one more lifetime after it (a key directory).
 
 ## Make a class
 
@@ -130,9 +130,8 @@ the value.
 
 - `magrathea admin workload class suspend app` (low): no new instance enrolls, and no instance gets a new
   certificate (no renewal, and no other path). The current certificates of the instances stay valid until their end.
-  When the class stays suspended, the instances end as an instance that stopped (above): one hour after the end of
-  the certificate, or one more lifetime after it. After a resume, they must enroll again. The review says when the
-  first and the last instance go.
+  When the class stays suspended, the instances end as an instance that stopped (above). After a resume, they must
+  enroll again. The review says when the first and the last instance go.
 - `magrathea admin workload class resume app` (high).
 - `magrathea admin workload class remove app` (critical): it revokes all instances and removes the tokens of the
   class. The profile and the groups stay. The review shows the number of the instances and their names (at most 20).

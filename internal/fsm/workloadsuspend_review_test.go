@@ -23,7 +23,8 @@ func TestWorkloadSuspendReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := time.UnixMilli(n.now + day + hour).UTC().Format(time.RFC3339)
+	// the outage budget of the profile (1h) plus one hour after the end of the memory instance
+	first := time.UnixMilli(n.now + day + 2*hour).UTC().Format(time.RFC3339)
 	last := time.UnixMilli(n.now + 2*day).UTC().Format(time.RFC3339)
 	if !slices.ContainsFunc(rv.Warnings, func(s string) bool {
 		return strings.Contains(s, "2 instances") && strings.Contains(s, first) && strings.Contains(s, last)

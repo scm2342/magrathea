@@ -421,13 +421,14 @@ func WorkloadClassOf(ctx context.Context, q querier, id string) (*raftv1.PutWork
 	return w, nil
 }
 
-// workloadMemoryGrace is the time after the end of the certificate of an instance with its keys only in memory before
-// the step removes the instance (plan 73 DR-1): the record of a renewal on a node without quorum can come late.
+// workloadMemoryGrace is the time after the end of the certificate of an instance with its keys only in memory, in
+// addition to the outage budget of the profile of the class, before the step removes the instance (plan 73 DR-1,
+// S-648): the record of a renewal on a node without quorum can come that late.
 const workloadMemoryGrace = time.Hour
 
 // workloadExpiry is the part of DEVICE_EXPIRY_STEP for the instances of the classes (plan 73 DR-1, question 631): an
 // instance whose operational certificate ended without a renewal is revoked, and it leaves its class. Keys only in
-// memory: one hour after the end of the certificate. A key directory: after one more lifetime of the certificate
+// memory: the outage budget of the profile plus one hour after the end of the certificate. A key directory: after one more lifetime of the certificate
 // (the instance can renew with its key after an outage). An instance without a certificate counts from its
 // enrollment, with the lifetime of one day.
 func workloadExpiry(ctx context.Context, a *apply, net *network, now int64) error {
@@ -447,10 +448,12 @@ func workloadExpiry(ctx context.Context, a *apply, net *network, now int64) erro
 }
 
 // workloadRemovalSQL gives the time at which the expiry step removes each instance (remove_ms), with ?2 the lifetime
-// of an instance without a certificate and ?3 the grace of the keys in memory.
+// of an instance without a certificate and ?3 the grace of the keys in memory after the outage budget of the profile.
 const workloadRemovalSQL = `SELECT i.device_id, i.class_id, coalesce(c.end_ms, i.enrolled_ms + ?2) +
-		CASE i.keys WHEN 'memory' THEN ?3 ELSE coalesce(c.life_ms, ?2) END AS remove_ms
+		CASE i.keys WHEN 'memory' THEN p.outage_budget_ms + ?3 ELSE coalesce(c.life_ms, ?2) END AS remove_ms
 	FROM workload_instances i
+	JOIN workload_classes wc ON wc.id = i.class_id
+	JOIN profiles p ON p.id = wc.profile_id
 	LEFT JOIN (SELECT device_id, max(not_after_ms) AS end_ms, max(not_after_ms - not_before_ms) AS life_ms
 		FROM issued_certs WHERE kind = 'operational' GROUP BY device_id) c ON c.device_id = i.device_id`
 
