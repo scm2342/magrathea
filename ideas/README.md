@@ -76,6 +76,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0070](0070-the-signed-header-bound-to-a-tls-session.md) | The signed header bound to a TLS session between the proxy and the sidecar (S-621, question 624) | New | ADR-0097, ADR-0101 |
 | [IDEA-0071](0071-a-self-signed-code-signature-for-macos.md) | A stable self-signed code signature for macOS, for the system keychain (question 624) | New | ADR-0081 |
 | [IDEA-0072](0072-a-cleanup-release-without-old-compatibility.md) | A cleanup release without the compatibility with old releases | New | ADR-0097 |
+| [IDEA-0073](0073-the-answer-of-an-earlier-debug-query.md) | The answer of an earlier debug query | New | ADR-0022 |
+| [IDEA-0074](0074-a-debug-query-that-waits-for-an-offline-device.md) | A debug query that waits for an offline device | New | ADR-0022 |
 
 ## Rules (ADR-0031)
 

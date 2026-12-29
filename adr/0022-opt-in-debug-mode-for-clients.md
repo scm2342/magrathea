@@ -30,3 +30,5 @@ must stay protected.
   debug mode; an admin can only request it" for user devices. That needs a new ADR.
 - IDEA-0058 (the time of the first connect): the values of each peer in the scope `network` of a debug session.
 - IDEA-0059 (a faster first connect): the debug mode shows the data of its measurement.
+- IDEA-0073 (the answer of an earlier debug query): the frontends show an answer that the state keeps.
+- IDEA-0074 (a debug query that waits for an offline device): a longer wait in the life of a query.
