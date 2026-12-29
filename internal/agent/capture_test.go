@@ -3,6 +3,8 @@ package agent
 import (
 	"bytes"
 	"context"
+	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -170,6 +172,10 @@ func TestCaptureLogLevel(t *testing.T) {
 	if got := level(); got != "debug" {
 		t.Fatalf("the level during the capture: %s", got)
 	}
+	// S-652: the ring of the debug mode keeps the level of the setting.
+	if yml, _ := a.gens.Read("nebula.yml"); !strings.Contains(string(yml), "capture_log_level: warning") {
+		t.Fatalf("no capture_log_level in\n%s", yml)
+	}
 	if _, err := l.StopCapture(root, connect.NewRequest(&localv1.StopCaptureRequest{})); err != nil {
 		t.Fatal(err)
 	}
@@ -278,3 +284,21 @@ type dnsWriter struct{ dns.ResponseWriter }
 
 func (dnsWriter) RemoteAddr() net.Addr    { return &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4000} }
 func (dnsWriter) WriteMsg(*dns.Msg) error { return nil }
+
+// TestNebulaDebugOnlyInCapture (S-652, Android): a line of Nebula under the level info goes into the capture, not into
+// the ring of the debug mode and of "Share the logs".
+func TestNebulaDebugOnlyInCapture(t *testing.T) {
+	ring := NewLogRing()
+	var got []string
+	sink := func(l logLine) { got = append(got, l.text) }
+	ring.r.sink.Store(&sink)
+	log := slog.New(ring.NebulaHandler(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	log.Debug("dropped packet", "udpAddr", "192.0.2.7:4242")
+	log.Info("handshake")
+	if text := ring.Text(slog.LevelDebug, 1<<20); strings.Contains(text, "dropped packet") || !strings.Contains(text, "handshake") {
+		t.Errorf("the ring: %q", text)
+	}
+	if len(got) != 2 || !strings.Contains(got[0], "dropped packet") {
+		t.Errorf("the capture: %q", got)
+	}
+}

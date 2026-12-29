@@ -1,6 +1,7 @@
 package nebulalog
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +18,7 @@ func TestStream(t *testing.T) {
 		t.Fatalf("without a stream: %v %v %v", lines, cut, err)
 	}
 	_, _ = tee.Write([]byte("before the stream\n"))
-	if err := tee.SetStream(true); err != nil {
+	if err := tee.SetStream(true, slog.LevelDebug); err != nil {
 		t.Fatal(err)
 	}
 	_, _ = tee.Write([]byte("level=debug msg=one\nlevel=info msg=tw"))
@@ -39,7 +40,7 @@ func TestStream(t *testing.T) {
 	if !cut || strings.Join(lines, "|") != "after the cut" {
 		t.Fatalf("after the cut: %q %v", lines, cut)
 	}
-	if err := tee.SetStream(false); err != nil {
+	if err := tee.SetStream(false, slog.LevelDebug); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(r.Path); !os.IsNotExist(err) {
@@ -47,5 +48,30 @@ func TestStream(t *testing.T) {
 	}
 	if l := LineLevel("level=debug msg=x"); l.String() != "DEBUG" {
 		t.Fatalf("the level: %s", l)
+	}
+}
+
+// TestStreamRingLevel (S-652, SR-2026-12-29b): during a capture, Nebula logs at the level debug, but the lines under
+// the level of the client setting log.level go only into the stream file, not into the ring of the debug mode.
+func TestStreamRingLevel(t *testing.T) {
+	dir := t.TempDir()
+	tee := NewTee(filepath.Join(dir, FileName))
+	if err := tee.SetStream(true, slog.LevelInfo); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = tee.Write([]byte("level=debug msg=\"dropped packet\" udpAddr=192.0.2.7:4242\nlevel=info msg=handshake\n"))
+	if err := tee.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	ring, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(ring), "dropped packet") || !strings.Contains(string(ring), "handshake") {
+		t.Errorf("the ring of the debug mode: %q", ring)
+	}
+	lines, _, _ := (&StreamReader{Path: filepath.Join(dir, StreamName)}).Next(1 << 20)
+	if strings.Join(lines, "|") != "level=debug msg=\"dropped packet\" udpAddr=192.0.2.7:4242|level=info msg=handshake" {
+		t.Errorf("the stream file: %q", lines)
 	}
 }

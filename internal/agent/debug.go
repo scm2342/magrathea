@@ -95,11 +95,17 @@ type logLine struct {
 	level  slog.Level
 	text   string
 	nebula bool // a line of Nebula (Android: LogRing.NebulaHandler; S-467)
+	// captureOnly: the line goes only into a running capture, not into the ring (S-652: a line of Nebula under the
+	// level info, which the Android core gives only during a capture).
+	captureOnly bool
 }
 
 func (r *logRing) add(l logLine) {
 	if s := r.sink.Load(); s != nil {
 		(*s)(l)
+	}
+	if l.captureOnly {
+		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -207,7 +213,7 @@ func (h *ringHandler) Handle(ctx context.Context, r slog.Record) error {
 	_ = h.text.Handle(ctx, r)
 	line := strings.TrimRight(h.buf.String(), "\n")
 	h.mu.Unlock()
-	h.ring.add(logLine{level: r.Level, text: line, nebula: h.nebula})
+	h.ring.add(logLine{level: r.Level, text: line, nebula: h.nebula, captureOnly: h.nebula && r.Level < slog.LevelInfo})
 	if h.next.Enabled(ctx, r.Level) {
 		return h.next.Handle(ctx, r)
 	}

@@ -245,6 +245,9 @@ type Local struct {
 	// Capture: a local diagnostic capture runs (plan 75): magrathea nebula writes each log line into the stream file
 	// of its runtime folder (the key magrathea.capture; upstream Nebula ignores it).
 	Capture bool
+	// CaptureLogLevel is the level of the client setting log.level during a capture (the key
+	// magrathea.capture_log_level): the ring of the debug mode keeps only the lines at that level or higher (S-652).
+	CaptureLogLevel string
 	// Exit is the exit node that this device uses (plans/24), or nil: the unsafe routes 0.0.0.0/0 and ::/0 through it
 	// without a route in the kernel (`magrathea nebula` makes the full tunnel), and the mark of the Nebula packets.
 	Exit *ExitRoute
@@ -345,6 +348,9 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	}
 	if l.Capture {
 		section("magrathea")["capture"] = true
+		if l.CaptureLogLevel != "" {
+			section("magrathea")["capture_log_level"] = l.CaptureLogLevel
+		}
 	}
 	if l.MTU > 0 {
 		section("tun")["mtu"] = l.MTU

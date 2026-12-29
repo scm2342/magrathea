@@ -330,7 +330,8 @@ magrathea debug capture delete
 - A new start deletes the file of the last capture. After the end, the file stays until `delete` or the next start.
   The export is possible only after the end or the stop.
 - While a capture runs, Nebula and the agent log at the level `debug`. Then the level of the client setting
-  `log.level` comes back.
+  `log.level` comes back. The lines of Nebula under the level of `log.level` go only into the capture file: the scope
+  `logs` of the debug mode (and "Share the logs" on Android) does not get them.
 - `magrathea status`, the tray, the TUI and the web GUI show a running capture. The web GUI of the device has the
   section "Local diagnostic capture" on the page "This device" (start, stop, export as a download, delete). The TUI
   runs the commands through the command palette.

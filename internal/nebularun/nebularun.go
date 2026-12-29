@@ -241,7 +241,9 @@ func captureStream(l *slog.Logger, tee *nebulalog.Tee, c *config.C) {
 	if tee == nil {
 		return
 	}
-	if err := tee.SetStream(c.GetBool("magrathea.capture", false)); err != nil {
+	// S-652: the level of the client setting log.level, under the level debug of the capture.
+	ring := nebulalog.LineLevel("level=" + c.GetString("magrathea.capture_log_level", "info"))
+	if err := tee.SetStream(c.GetBool("magrathea.capture", false), ring); err != nil {
 		l.Warn("the stream file of the capture", "error", err)
 	}
 }

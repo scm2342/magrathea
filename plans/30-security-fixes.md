@@ -4479,13 +4479,16 @@ done with S-664), E-04 (plan 39: the stream file, the Android copy, a hostile ca
 attackers: done with S-664), E-06 (the VM subtest runs only as root; the Android screen has no test), E-07 (the idea,
 the plan, the ADR and the code are from one day without a design review), B-08 (a DNS record has no source address).
 
-- [ ] S-652 (medium, P-PRIV, A5; D-01, B-01): during a capture, Nebula logs at the level `debug`, and these lines also
+- [x] S-652 (medium, P-PRIV, A5; D-01, B-01): during a capture, Nebula logs at the level `debug`, and these lines also
   go into the ring of the debug mode (`nebula-log.txt` through `Tee.add`; on Android the ring through the level floor
   of Nebula). A debugger with the scope `logs` gets them through the server nodes, although `log.level` is `info`:
   against ADR-0103 point 2, `doc/admin/debug.md` and `doc/privacy.md`. Fix: the lines under the level of the setting
   go only into the capture, not into the ring (Linux: the level of the setting in the configuration of the capture,
   the tee filters the ring; Android: the ring part of the Nebula handler keeps its floor info). Tests: a tee with a
   stream and the setting info keeps the debug lines out of `nebula-log.txt`; the Android core during a capture.
+  Done: the key `magrathea.capture_log_level` and the ring level of the tee (Linux and the other platforms); on Android
+  a line of Nebula under info goes only to the sink of the capture; `doc/admin/debug.md`. Tests: `TestStreamRingLevel`,
+  `TestNebulaDebugOnlyInCapture`, `TestCaptureLogLevel`.
 - [ ] S-653 (medium, P-PRIV, A7; D-02, B-03, E-02): the Android app keeps the shared copy
   `cacheDir/capture/magrathea-capture.jsonl.gz` after "Delete the capture", a new capture and "Forget network"; the
   docs say that these delete it. "Share the logs" has the same copy. Fix: the delete, the start of a capture and

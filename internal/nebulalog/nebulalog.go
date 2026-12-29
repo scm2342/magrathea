@@ -44,6 +44,9 @@ type Tee struct {
 	stream    *os.File
 	streamN   int64
 	streamMax int64
+	// ringMin is the level of the client setting log.level while a capture runs: a line under it goes only into the
+	// stream file, not into the ring of the debug mode (S-652).
+	ringMin slog.Level
 }
 
 // NewTee returns the tee of the file at path.
@@ -71,6 +74,9 @@ func (t *Tee) Write(p []byte) (int, error) {
 
 func (t *Tee) add(line string) {
 	t.streamLine(line) // the whole line: the capture keeps it
+	if t.stream != nil && lineLevel(line) < t.ringMin {
+		return // S-652: the level debug of the capture stays out of the debug mode
+	}
 	if len(line) > MaxLine {
 		line = line[:MaxLine]
 	}
@@ -204,10 +210,12 @@ const (
 )
 
 // SetStream starts (mode 0640, the group of the agent through the runtime folder) or stops the stream file; the stop
-// removes it.
-func (t *Tee) SetStream(on bool) error {
+// removes it. ringMin is the level of the client setting log.level: while the stream runs, the ring of the debug mode
+// keeps only the lines at that level or higher (S-652).
+func (t *Tee) SetStream(on bool, ringMin slog.Level) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.ringMin = ringMin
 	path := filepath.Join(filepath.Dir(t.path), StreamName)
 	if !on {
 		if t.stream != nil {
