@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/miekg/dns"
@@ -349,11 +350,33 @@ func respond(req *dns.Msg, zone string, names map[string][]Record, forward []str
 		m.Authoritative = false
 	default:
 		m.Answer, m.Rcode = answer(names, name, q.Qtype)
+		rotate(m.Answer, rotation.Add(1))
 	}
 	if o := req.IsEdns0(); o != nil {
 		m.SetEdns0(o.UDPSize(), false)
 	}
 	return m
+}
+
+// rotation is the counter of the round robin of rotate.
+var rotation atomic.Uint64
+
+// rotate turns the records after the CNAMEs of an answer by n (round robin, plan 73 DR-11): a name with more
+// addresses (the shared name of a workload class, the name of a service on more hosts) gives another address first
+// in each answer. A client that sorts the addresses itself (RFC 6724) keeps its order.
+func rotate(rrs []dns.RR, n uint64) {
+	i := 0
+	for i < len(rrs) && rrs[i].Header().Rrtype == dns.TypeCNAME {
+		i++
+	}
+	tail := rrs[i:]
+	if len(tail) < 2 {
+		return
+	}
+	k := int(n % uint64(len(tail)))
+	slices.Reverse(tail[:k])
+	slices.Reverse(tail[k:])
+	slices.Reverse(tail)
 }
 
 // truncateUDP cuts the answer m for a UDP client to the size of its query (512 bytes without EDNS) and sets TC. A

@@ -9,7 +9,8 @@ An owner or admin makes the class and the tokens with which new instances enroll
 
 - **The class**: its name, the profile of its instances, the maximum number of instances, the longest lifetime of
   its tokens, the option `identity`, and the state (`active` or `suspended`). The name is a label of the overlay
-  zone: `<class>.<zone>` has the addresses of all instances. No user, device, server node or other name can have it.
+  zone: `<class>.<zone>` has the addresses of the instances (refer to [The shared name](#the-shared-name)). No user,
+  device, server node or other name can have it.
 - **The profile of the class**: it gives the groups, the certificate lifetime and the outage budget of the
   instances. It must have strict outbound, and no lighthouse, relay or gateway flag. It has no join token and no
   device that is not an instance of the class. Make a new profile for each class.
@@ -18,6 +19,20 @@ An owner or admin makes the class and the tokens with which new instances enroll
 - **The tokens of the class**: a token is a secret with which an instance enrolls. A token is not a join token: the
   enrollment of a device refuses it, and the enrollment of an instance refuses a join token. The state keeps only
   the hash of the value. Its join text starts with `MGJ1:` as the join text of a device.
+
+## The shared name
+
+`<class>.<zone>` has the addresses of at most 16 instances of each family (IPv4 and IPv6): the instances with the
+newest certificate. An instance that does not renew goes out of the name first. Each instance also has its own name
+`<instance>.<class>.<zone>`. A device gets only the addresses of the instances that its rules reach.
+
+- The resolvers of Magrathea (the server nodes, the agents and the Android app) give the addresses in another order
+  in each answer (round robin).
+- The name is not a load balancer, and it does not know which instances run. A client can sort the addresses itself
+  (glibc sorts them as in RFC 6724), and caches keep an answer for its TTL. A client that tries an address of an
+  instance that stopped waits for its connect timeout, then tries the next address.
+- An instance that stopped without `leave` stays in the name until its end: one hour after the end of its last
+  certificate (keys only in memory), or one more lifetime after it (a key directory).
 
 ## Make a class
 

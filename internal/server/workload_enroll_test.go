@@ -319,3 +319,69 @@ func TestWorkloadIdentityTable(t *testing.T) {
 	}
 	effective("waits limit")
 }
+
+// TestWorkloadSharedNameCap (plan 73 DR-11): the shared name of a class has the addresses of at most maxSharedAddrs
+// instances: those with the newest operational certificate.
+func TestWorkloadSharedNameCap(t *testing.T) {
+	e, laptop, class := workloadEnv(t)
+	ctx := context.Background()
+	c := e.enrollClient()
+	devs := map[string]string{}
+	for _, inst := range []string{"a", "b"} {
+		e.classToken(laptop, class, "mgw_"+inst, "", 1)
+		req, _, _ := e.workloadRequest("mgw_"+inst, "", inst)
+		resp, err := c.EnrollWorkload(ctx, connect.NewRequest(req))
+		if err != nil {
+			t.Fatal(err)
+		}
+		devs[inst] = resp.Msg.GetEnrollment().GetDeviceId()
+	}
+	defer func(m int) { maxSharedAddrs = m }(maxSharedAddrs)
+	maxSharedAddrs = 1
+	shared := func(newer string) {
+		t.Helper()
+		older := map[string]string{"a": "b", "b": "a"}[newer]
+		if _, err := e.srv.ReplicateIssueLogOnce(ctx); err != nil { // the issue log into the state
+			t.Fatal(err)
+		}
+		var n int
+		if err := e.state.QueryRow(`SELECT count(*) FROM issued_certs WHERE device_id IN (?, ?) AND kind = 'operational'`,
+			devs["a"], devs["b"]).Scan(&n); err != nil || n < 2 {
+			t.Fatalf("the issued certificates in the state: %d %v", n, err)
+		}
+		for inst, at := range map[string]int64{newer: 2_000_000, older: 1_000_000} {
+			if _, err := e.state.Exec(`UPDATE issued_certs SET not_before_ms = ? WHERE device_id = ?`, at,
+				devs[inst]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e.srv.cacheMu.Lock()
+		e.srv.cache = nil
+		e.srv.cacheMu.Unlock()
+		snap, err := e.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var owners []string
+		for _, r := range snap.bundles[laptop.id].GetDns().GetRecords() {
+			if r.GetName() == "app.home.internal" && r.GetType() == "A" {
+				owners = append(owners, r.GetValue())
+			}
+		}
+		var want string
+		if err := e.state.QueryRow(`SELECT name FROM devices WHERE id = ?`, devs[newer]).Scan(&want); err != nil {
+			t.Fatal(err)
+		}
+		var addr string
+		for _, r := range snap.bundles[laptop.id].GetDns().GetRecords() {
+			if r.GetName() == want+".home.internal" && r.GetType() == "A" {
+				addr = r.GetValue()
+			}
+		}
+		if len(owners) != 1 || owners[0] != addr {
+			t.Errorf("the shared name with the newer instance %s (%s): %v", newer, addr, owners)
+		}
+	}
+	shared("b")
+	shared("a")
+}

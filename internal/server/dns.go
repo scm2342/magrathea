@@ -29,6 +29,10 @@ type zoneNames struct {
 
 // loadZoneNames reads the automatic names (devices: the name of the operational certificate; nodes:
 // <node>.<zone>) and the admin records.
+// maxSharedAddrs is the limit of the instances in the shared name of a workload class (plan 73 DR-11): 16 addresses
+// of each family. A variable only for the tests.
+var maxSharedAddrs = 16
+
 func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *policy.Model) (*zoneNames, error) {
 	z := &zoneNames{zone: n.zone, auto: map[string][]*apiv1.ZoneRecord{}, adminNames: map[string]bool{},
 		peers: map[string][]*apiv1.ZoneRecord{}}
@@ -111,19 +115,26 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 	if err := srows.Err(); err != nil {
 		return nil, err
 	}
-	// The shared name of a workload class (plan 73 §2): <class>.<zone> has the addresses of its instances.
+	// The shared name of a workload class (plan 73 §2): <class>.<zone> has the addresses of its instances, at most
+	// maxSharedAddrs of each family: the instances with the newest operational certificate (DR-11; an instance that
+	// does not renew goes out first).
 	wrows, err := s.cfg.State.QueryContext(ctx, `SELECT i.device_id, w.name || '.' || ? FROM workload_instances i
-		JOIN workload_classes w ON w.id = i.class_id WHERE w.network_id = ? ORDER BY i.device_id`, n.zone, n.id)
+		JOIN workload_classes w ON w.id = i.class_id WHERE w.network_id = ?
+		ORDER BY w.id, coalesce((SELECT max(c.not_before_ms) FROM issued_certs c WHERE c.device_id = i.device_id
+			AND c.kind = 'operational'), i.enrolled_ms) DESC, i.device_id`, n.zone, n.id)
 	if err != nil {
 		return nil, err
 	}
+	shared := map[string]int{}
 	for wrows.Next() {
 		var id, name string
 		if err := wrows.Scan(&id, &name); err != nil {
 			wrows.Close()
 			return nil, err
 		}
-		k8sNames[id] = append(k8sNames[id], name)
+		if shared[name]++; shared[name] <= maxSharedAddrs {
+			k8sNames[id] = append(k8sNames[id], name)
+		}
 	}
 	wrows.Close()
 	if err := wrows.Err(); err != nil {
