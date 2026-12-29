@@ -176,6 +176,11 @@ var Catalogue = []Def{
 	// it always on. With exit.mode required or the kill switch on, the default is deny (the agent decides it, P-09).
 	{Key: "connection.user_disconnect", Default: `"allow"`, Rule: Simple, Choices: []string{"allow", "deny"},
 		Since: "setting/user-disconnect", Doc: "the user may disconnect the device (allow, deny: always on)"},
+	// Plan 75 §7 (ADR-0103, question 645): deny refuses the local diagnostic capture on this device. Not a control (a
+	// person with root captures with other tools); the admin can lock it.
+	{Key: "debug.capture", Default: `"allow"`, Rule: Simple, Choices: []string{"allow", "deny"},
+		Since: "setting/debug-capture", Doc: "the user may start a local diagnostic capture (allow, deny). Not a " +
+			"control: root on the device can capture with other tools."},
 	{Key: "dns.mode", Default: `"split"`, Rule: Advanced, Choices: []string{"split", "full", "off"},
 		Doc: "split: only the overlay zone; full: all names to dns.servers; off: Magrathea does not change the DNS"},
 	{Key: "dns.search", Default: `[]`, Rule: Advanced, check: list(8, false, nameItem), Doc: "search domains of the overlay link"},

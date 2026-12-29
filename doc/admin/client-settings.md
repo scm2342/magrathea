@@ -18,6 +18,7 @@ magrathea admin setting clear -group remote tun.mtu
 |-----|---------|--------|------|---------|
 | `connection.end_session` | `off` | `on`, `off` | simple | End the network access at a disconnect: only with a confirmation limit of 24 hours or shorter (the next items). Not a control. |
 | `connection.user_disconnect` | `allow` | `allow`, `deny` | simple | The user may disconnect the device; `deny` keeps it always on (the next items). |
+| `debug.capture` | `allow` | `allow`, `deny` | simple | The user may start a local diagnostic capture on the device (the next items). Not a control. |
 | `dns.mode` | `split` | `split`, `full`, `off` | advanced | `split`: only the overlay zone; `full`: all names to `dns.servers`; `off`: Magrathea does not change the DNS. |
 | `dns.search` | `[]` | up to 8 DNS names | advanced | The search domains of the overlay link. |
 | `dns.servers` | `[]` | up to 4 IP addresses | advanced | The DNS servers of the mode `full`. |
@@ -41,7 +42,7 @@ magrathea admin setting clear -group remote tun.mtu
 The column "Rule" is the default override rule (refer to "Override rules" below). In the command, separate the
 items of a list (`[]`) with commas (`magrathea admin setting set -network dns.servers 192.0.2.53,192.0.2.54`). The
 feature gate: `punchy` needs release 0.28 or later on all server nodes, `connection.user_disconnect` 0.33 or later,
-`connection.end_session` 0.55 or later.
+`connection.end_session` 0.55 or later, `debug.capture` 0.59 or later.
 
 ## The details
 
@@ -70,6 +71,12 @@ feature gate: `punchy` needs release 0.28 or later on all server nodes, `connect
   - The agent knows the value from its last configuration: a lock that comes while a device is disconnected applies
     at its next connect.
   - It is not a security control: root on the device can always stop Nebula.
+- `debug.capture`: `allow` lets the user of the device start a local diagnostic capture
+  ([The debug mode](debug.md)); `deny` refuses a start, and stops a capture that runs.
+  The file of an earlier capture stays until the user deletes it. Example:
+  `magrathea admin setting set -network -rule locked debug.capture deny`.
+  - It is not a security control: root on the device can capture the same data with other tools. An agent before
+    release 0.59 ignores the key.
   - Tested in the VM test `switch`.
 - `listen.port` and `listen.advertise` (only the admin; risk medium, locked: high) are for a device behind a port
   forward of its router (for example a home server). `listen.advertise` is the public address with the port of the
