@@ -74,8 +74,9 @@ each file as a new file and have a sandbox. The exceptions:
 
 Each release on <https://github.com/scm2342/magrathea/releases> has a static binary for each architecture (Linux,
 macOS, OpenBSD and FreeBSD; a zip for Windows), the Linux packages, the Android APK, the C library for backends
-([libmagrathea-serviceid](admin/service-identity-library.md)), `SHA256SUMS` and minisign signatures. Verify a file
-before you use it:
+([libmagrathea-serviceid](admin/service-identity-library.md)), the C library for the instances of a workload class
+([libmagrathea-embed](admin/workload-library.md)), `SHA256SUMS` and minisign signatures. Verify a file before you use
+it:
 
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu

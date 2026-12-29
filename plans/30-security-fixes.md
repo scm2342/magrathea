@@ -4431,8 +4431,9 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   `ProposeJoinToken`; `TestWorkloadTokenForgotten`, `TestForgetTokens`, `TestWorkloadClasses`.
 - [x] S-643 (low, P-DOC; D-02, E-04.2): the pages do not say that one process must not load both C libraries. Fix: both
   pages and both headers. Done: the rule in both pages and both headers; `TestOneLibraryInAProcess`.
-- [ ] S-644 (low, P-DOC; D-03): the installation command of the library page writes four other files into
-  `/usr/local` and has no step for Fedora. Fix: the command of the other library page.
+- [x] S-644 (low, P-DOC; D-03): the installation command of the library page writes four other files into
+  `/usr/local` and has no step for Fedora. Fix: the command of the other library page. Done: the command, the
+  verification of the tarball; the installation page names the library.
 - [ ] S-645 (low, P-DOC; D-04): the examples give a NULL text to `%s` and to `ctypes.string_at`; the note "before the
   load" is wrong for a linked program. Fix: the examples and the text. Tests: `embed-lib-abi` compiles them.
 - [ ] S-646 (low, P-DOC; D-07): "two features of the gate" with three in the table. Fix: the text.

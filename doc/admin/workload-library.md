@@ -40,10 +40,16 @@ The release has a tarball for each architecture: `libmagrathea-embed-<version>-l
 or rpm packages: put the library into the image or the package of the application.
 
 ```sh
-sudo tar -xzf libmagrathea-embed-<version>-linux-amd64-gnu.tar.gz -C /usr/local --strip-components=1
+sudo tar -xzf libmagrathea-embed-<version>-linux-amd64-gnu.tar.gz --strip-components=1 -C /usr/local \
+  libmagrathea-embed-<version>-linux-amd64-gnu/lib libmagrathea-embed-<version>-linux-amd64-gnu/include
+echo /usr/local/lib | sudo tee /etc/ld.so.conf.d/usr-local.conf   # Fedora: /usr/local/lib is not in its path
 sudo ldconfig
 cc -o app app.c $(pkg-config --cflags --libs libmagrathea-embed)
 ```
+
+The command takes only `lib/` and `include/`. The licenses, `README.md` and `THIRD_PARTY_NOTICES` stay in the
+tarball. Verify the tarball first (refer to [Get the release](../installation.md#get-the-release)): the library runs
+with the keys of the instance in the process of the application.
 
 The library is approximately 23 MB: it contains Nebula and the Go runtime.
 
