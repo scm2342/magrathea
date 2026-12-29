@@ -45,7 +45,7 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
 
 ## Status
 
-- **Release 0.57**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
+- **Release 0.58**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes; an older binary refuses a newer state. The changes are in the
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md).
 - **Platforms.** Linux (all functions), Android, macOS (a device without an exit node; the binary has no signature
@@ -54,6 +54,8 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   Microsoft). There is no client for iOS: a device with a plain Nebula can join as an *unmanaged* device, or a phone
   or a computer with a standard WireGuard app as a *peer* of a WireGuard bridge (root on the bridge host reads the
   traffic of its peers).
+  The C library `libmagrathea-embed` (Linux with glibc) puts Nebula into the process of an application: an instance
+  of a workload class, a service of the overlay without a port on its host.
   The web GUI runs only on the local device; there is no management service on the internet.
 - **Tests.** Unit tests, and more than 50 NixOS VM tests with real hosts. The Kubernetes Services are tested only with
   k3s. OpenBSD, FreeBSD and Windows are tested in VMs, outside the automatic check. Real phones, real IdPs and real

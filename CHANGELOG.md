@@ -5,7 +5,23 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.58.0
+
+Plan 73 (ADR-0102): dark services, the workload classes and the C library `libmagrathea-embed`. Plan 74: one format
+of the identity of the caller on all transports (breaking changes for the backends: the order of the update is in the
+lines below). The fixes of the security round SR-2026-12-29 (S-622 to S-651: 1 high, 12 medium, 17 low) are in the new
+functions, except S-622.
+
+**Upgrade:** update the backends that read the identity of the caller first (refer to the order below), then all
+server nodes, one after the other, then the devices. The migration of the state has no way back: a binary of 0.57
+refuses the new state. Make a backup first. The gate `check/fixes-0.58` opens when all server nodes have this
+release; then the bundles get the new fields.
+
+- Security (S-622, SR-2026-12-29): the agent, the Kubernetes proxy and the library check each renewed certificate (it
+  parses, it has the key of the device and a CA of the network, and it is valid now). A false answer of one server node
+  goes to the next node, and does not replace the valid certificate.
+- The value of a join token or of a token of a workload class that a frontend made on this device is removed when the
+  server refuses the operation (not when the result is not known).
 
 - Android: when the exit node is not reachable for 30 seconds and there is no kill switch, the traffic and the names go
   directly, as on Linux. They go through the exit node again when it is reachable. The tab "Home" says it.

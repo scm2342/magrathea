@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-28"
+DATE = "2026-12-29"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.57) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.58) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -2106,6 +2106,26 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!Upgrade',
     'All server nodes first; the gate check/fixes-0.57 starts the new rules',
     '!Next',
+    'Release 0.58: dark services (plan 73)',
+], size=13)
+
+s = new_slide('Release 0.58: dark services', 'plans 73 and 74, ADR-0102, questions 624 to 638')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.58'], [
+    ['Workload class', 'the instances of one application: each one a device with mg:service, the groups of its class, no outbound rule'],
+    ['libmagrathea-embed', 'Nebula and the client in the process (C ABI, no root, no TUN, no agent); connections as socket pairs'],
+    ['Enrollment', 'a class token (only its hash in the state) or a Kubernetes ServiceAccount token; the quorum; a key directory or memory'],
+    ['Identity', 'one format of the identity of the caller on all transports (plan 74); accept gives it as JSON'],
+    ['Operation', 'the shared name of a class, metrics, alerts, runbooks, the network document, all frontends'],
+    ['Nebula', 'patch 0003: TCP keepalive for an accepted connection of the user-space stack'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={i: TEAL_LIGHT for i in range(7)})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-29',
+    'No critical; 1 high, 12 medium, 17 low (S-622 to S-651); all fixed in 0.58',
+    '!High',
+    'S-622: one server node could answer a renewal with a false certificate; now each client checks it',
+    '!Breaking',
+    'The field service and "v" of the identity: update the backends first, then the server nodes',
+    '!Next',
     'Phase 9, hardening (plan 05); post-quantum (plans 62, 63) is parked',
 ], size=13)
 
@@ -2135,7 +2155,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26; 0.56 ✓ the encrypted keys of the server process, SR-2026-12-26b; 0.57 ✓ the limits and the signed identity, SR-2026-12-28). Next: Phase 9.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26; 0.56 ✓ the encrypted keys of the server process, SR-2026-12-26b; 0.57 ✓ the limits and the signed identity, SR-2026-12-28; 0.58 ✓ dark services, SR-2026-12-29). Next: Phase 9.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2243,6 +2263,7 @@ rows = [
     ["0099", "The network access limit (user devices)", "Accepted"],
     ["0100", "The keys of the server process encrypted", "Accepted"],
     ["0101", "The signed identity for a device service", "Accepted"],
+    ["0102", "Dark services as a C library", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2266,8 +2287,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "623 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0101.",
-    "The last one, 623: the fallback of the exit node on Android, in 0.58.",
+    "639 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0102.",
+    "Open for the owner: 637 (the certificate model of an instance), 639 (A12 in the standard).",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
