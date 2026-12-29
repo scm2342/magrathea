@@ -176,7 +176,7 @@ The order and the release: question 630.
 | c | The state: the workload class, its tokens, the entitlement, the feature gate; all frontends and the network document (plan 55: each function in the CLI, the web GUI, the TUI and MCP). |
 | d | The core from `internal/k8sproxy` (a shared package for the proxy and the library), the enrollment of §3. |
 | e | The C library, its derivation and checks (as `libmagrathea-serviceid`), the example, the release files. **Done** (2026-12-29, §14). |
-| f | The VM test: a C program without root as an instance; a device of a user connects; the identity; the removal of the rule closes the connection; the removal of the class; a restart with the key directory. |
+| f | The VM test: a C program without root as an instance; a device of a user connects; the identity; the removal of the rule closes the connection; the removal of the class; a restart with the key directory. **Done** (2026-12-29): the VM test `embed` (§15). |
 | g | The docs: a new page for the authors of an application, the admin guide (the classes and tokens), the limits. |
 
 ## 10. Later
@@ -392,3 +392,24 @@ shared name and the rate limits.
   The library takes the class from it when the configuration has no class. The agent of a device refuses such a text
   and a text with a class token (`mgw_`). The frontends: `magrathea admin workload class join`, "Download the join
   text" on the page Workloads, the MCP read tool `get_workload_class_join_text`.
+
+## 15. The VM test of step f (2026-12-29)
+
+- **The test `embed`**: n1 with the relay on; the client of the owner and the host of the instances each behind a
+  NAT router that passes UDP only to n1, so the connections go through the relay. The host of the instances has no
+  agent and no TUN device; the instances run as the user `app` (transient units of systemd).
+- **The cases**: the C example of `doc/admin/workload-library.md` as it is in the page (the class token, the key
+  directory with the mode 0700, the identity JSON of the caller); a used token (refused, "no uses left"); the maximum
+  of the class (the third instance is refused); an idle connection of 60 seconds; a start from the key directory
+  while the server process is stopped (the same device); the removal of the rule; leave (the device and the key
+  directory go); the removal of the class (the instances are revoked, the C example is not reachable).
+- **The removal of the rule**: the firewall of Nebula drops the packets of the open connection; the caller and the
+  application see no more data (a timeout), not the end of the connection. The library page says it. A close of
+  such connections is not necessary for the security: no data passes.
+- **Not in the VM test**: a class token at the enrollment of a device (the FSM test `TestWorkloadTokenNotForDevices`
+  and the agent test `TestJoinRefusesWorkloadText`); the ServiceAccount mode (the server test `TestEnrollWorkloadK8s`
+  runs the library core with the join text of the class and a token file; a VM with k3s for it costs much and adds
+  only the kubelet, which the Kubernetes tests already cover).
+- **Two defects that the test found**: the end of a class token on the client clock against the token lifetime
+  without the clock skew (fixed in the FSM), and the error text `%!w(<nil>)` without an endpoint (fixed in
+  `internal/embed`; found by the server test).

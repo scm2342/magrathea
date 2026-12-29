@@ -134,6 +134,9 @@ The identity of the caller is JSON in the form of the [service identity](service
 - `groups` has only the groups of the caller that a rule of the class names.
 - When the identity of a caller changes (a new configuration), the library closes the open connections of that
   caller: the application reads the end or an error.
+- When a change of the policy removes the rule of a caller, the firewall of Nebula drops the packets of the open
+  connections of that caller. The library does not close them: the connection gets no more data. Use a time limit
+  for reads in the application.
 
 ## The end of an instance
 
