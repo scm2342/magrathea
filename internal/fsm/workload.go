@@ -42,12 +42,13 @@ const qWorkloadGroups = `SELECT pg.group_id FROM profile_groups pg JOIN workload
 // workloadClassRow is a class object.
 type workloadClassRow struct {
 	id, name, profile, state string
+	identity                 bool
 }
 
 func loadWorkloadClass(ctx context.Context, q querier, networkID, id string) (*workloadClassRow, error) {
 	w := &workloadClassRow{id: id}
-	err := q.QueryRowContext(ctx, `SELECT name, profile_id, state FROM workload_classes WHERE id = ? AND network_id = ?`,
-		id, networkID).Scan(&w.name, &w.profile, &w.state)
+	err := q.QueryRowContext(ctx, `SELECT name, profile_id, state, identity FROM workload_classes
+		WHERE id = ? AND network_id = ?`, id, networkID).Scan(&w.name, &w.profile, &w.state, &w.identity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -90,6 +91,10 @@ func (c *changeSet) putWorkloadClass(ctx context.Context, o *raftv1.PutWorkloadC
 		if o.GetMaxInstances() < n {
 			return reject("PutWorkloadClass: the class has %d instances, more than the maximum %d", n, o.GetMaxInstances())
 		}
+	}
+	if o.GetIdentity() && (old == nil || !old.identity) { // S-627: as a service with the identity (S-525)
+		c.extraWarnings = append(c.extraWarnings, "the workload class "+o.GetName()+" gives the identity of the "+
+			"caller to its application: "+fmt.Sprintf(identityReview, "each instance", "the groups of the class"))
 	}
 	life := o.GetTokenLifetimeMs()
 	if life == 0 {

@@ -45,6 +45,9 @@ type PrivacyFacts struct {
 	IdentityServices   int
 	IdentityOffers     int
 	IdentityNamespaces int
+	// IdentityClasses: the workload classes with the option identity (S-627); a line of its own, so that the text of
+	// the other parts stays.
+	IdentityClasses int
 }
 
 // PrivacyText is the privacy notice of the facts (the current generator version). Each part names its setting and
@@ -131,6 +134,17 @@ func PrivacyTextVersion(f PrivacyFacts, gen uint32) string {
 			"device names, the groups, the addresses in the network and the keys of each user whom the policy permits to "+
 			"connect, also before a connection. The operator of the host or of the cluster can record them.",
 			"identity of the caller, on: "+strings.Join(on, ", "))
+	}
+	if gen >= 2 && f.IdentityClasses > 0 {
+		classes := "1 workload class"
+		if f.IdentityClasses > 1 {
+			classes = fmt.Sprintf("%d workload classes", f.IdentityClasses)
+		}
+		line("An application of a workload class with the identity of the caller gets your login, the names of your "+
+			"devices and your groups when you connect to it. Each of its instances keeps a list with the login, the "+
+			"device names, the groups, the addresses in the network and the keys of each user whom the policy permits to "+
+			"connect, also before a connection. The operator of the application can record them.",
+			"identity of the caller, on: "+classes)
 	}
 	if f.Telemetry {
 		line("The server nodes send their metrics and traces to a telemetry receiver of the organization; these have "+

@@ -305,7 +305,9 @@ The part of the identity of the caller counts the services and the offers with t
 ([Services](services.md)) and the namespace entries of Kubernetes clusters with `identity=`
 ([Kubernetes](kubernetes.md)). It tells the users that the host of such a service (or its cluster) keeps the login,
 the device names, the groups, the overlay addresses and the keys of each user whom the policy admits, also before a
-connection. Thus a change set that turns the identity on makes a new version. The part needs the feature
+connection. A workload class with the option `identity` ([Workload classes](workloads.md)) has a part of its own:
+each instance of its application keeps the same list. Thus a change set that turns the identity on makes a new
+version, and its review warns. The part needs the feature
 `consent/privacy-2` on all server nodes (`magrathea admin feature list`). When this feature becomes enabled and a
 service already has the identity, the notice gets a new version at once.
 

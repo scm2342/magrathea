@@ -162,6 +162,7 @@ func privacyFacts(ctx context.Context, q querier, networkID string) (consent.Pri
 		{&f.IdentityOffers, `SELECT count(*) FROM service_offers WHERE network_id = ? AND identity = 1`},
 		{&f.IdentityNamespaces, `SELECT count(*) FROM k8s_namespaces n JOIN k8s_clusters k ON k.id = n.cluster_id
 			WHERE k.network_id = ? AND n.identity <> ''`},
+		{&f.IdentityClasses, `SELECT count(*) FROM workload_classes WHERE network_id = ? AND identity = 1`}, // S-627
 	}
 	for _, x := range counts {
 		if err := q.QueryRowContext(ctx, x.query, networkID).Scan(x.dst); err != nil {

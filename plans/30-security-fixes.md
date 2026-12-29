@@ -4346,9 +4346,12 @@ standard: question 639), E-07 (test and fuzz gaps), E-08 (no runbook for a compr
   `k8sZoneNameFree`; `checkZoneLabel` of a class refuses a label of `k8s_names` (only for a class: the check of a
   cluster stays as in 0.57). A wildcard in the zone still waits for an approval first (S-460); the approval refuses
   it. `doc/admin/kubernetes.md`, `doc/admin/workloads.md`. Test: `TestK8sNamesWorkloadLabel`.
-- [ ] S-627 (medium, P-PRIV, A5; A-02): the generated privacy notice counts no class with `identity`, and the review of
+- [x] S-627 (medium, P-PRIV, A5; A-02): the generated privacy notice counts no class with `identity`, and the review of
   the option has no identity warning. Fix: the classes in the facts of the notice, and the warning of the identity in
   the review (as S-525). Tests: an FSM test.
+  Done: `PrivacyFacts.IdentityClasses` with a line of its own in the notice (the text of the other parts stays, so
+  that the notice of a network without a class does not change); the warning of `identityReview` when a class turns
+  the option on. `doc/admin/consent.md`. Test: `TestPrivacyIdentityWorkload`.
 - [ ] S-628 (medium, P-A, A3; B-03, D-01): `close(fd)` of the application is an end of the data only: the library keeps
   the overlay connection and its place in `max_conns`; an admitted caller that stays silent holds all places. Fix: the
   library sees the full close (`POLLHUP` on its end of the socket pair) and closes the connection; the header and the
