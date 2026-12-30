@@ -89,6 +89,34 @@ func TestGolden(t *testing.T) {
 	}
 }
 
+// TestEffectsSummaryUser: the review names a user as the policy does (user:alice), not as the per-user group of the
+// certificate (group:u:alice). The effects hash keeps the group: it is the same on all releases.
+func TestEffectsSummaryUser(t *testing.T) {
+	m := homeModel()
+	compile := func(text string) *Output {
+		p, err := Parse(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := Compile(p, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	old := compile("allow from group:ops to group:db tcp/5432\n")
+	e := Diff(m, old, m, compile("allow from group:ops to group:db tcp/5432\nallow from user:alice to device:nas tcp/22\n"))
+	if s := e.Summary(); len(s) != 1 || s[0] != "user:alice gets tcp/22 on 1 host" {
+		t.Errorf("summary %q", s)
+	}
+	if len(e.Added) != 1 || e.Added[0].Principal != "group:u:alice" {
+		t.Errorf("added %+v: the principal of the hash must stay group:u:alice", e.Added)
+	}
+	if got := e.Added[0].String(); got != "dev_nas accepts user:alice tcp/22" {
+		t.Errorf("grant %q", got)
+	}
+}
+
 func TestEffects(t *testing.T) {
 	m := homeModel()
 	compile := func(text string, m *Model) *Output {

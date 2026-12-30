@@ -5,6 +5,11 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
+  certificate, `group:u:alice`). The effects hash does not change.
+
 ## 0.59.0
 
 Plan 75 (ADR-0103): the local diagnostic capture. Plan 74: the readers of the signed identity refuse the old format.

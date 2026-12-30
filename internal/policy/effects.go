@@ -21,7 +21,17 @@ type Grant struct {
 }
 
 func (g Grant) String() string {
-	return g.Host + " accepts " + g.Principal + " " + portText(g.Proto, g.Port) + g.to()
+	return g.Host + " accepts " + displayPrincipal(g.Principal) + " " + portText(g.Proto, g.Port) + g.to()
+}
+
+// displayPrincipal is the principal as the policy names it: the per-user group of the certificate (group:u:alice)
+// is user:alice. Only for the texts of the review: the effects hash keeps Principal (Grant.key), so that it is the
+// same on all releases. A group of the policy can not start with "u:" (a group name is a DNS label).
+func displayPrincipal(p string) string {
+	if login, ok := strings.CutPrefix(p, "group:"+userPrefix); ok {
+		return "user:" + login
+	}
+	return p
 }
 
 func (g Grant) to() string {
@@ -147,7 +157,8 @@ func (e *Effects) Hash() [32]byte {
 	return sha256.Sum256([]byte(b.String()))
 }
 
-// Summary groups the diff for the review (plans/11): "group:developers gets tcp/22 on 14 hosts".
+// Summary groups the diff for the review (plans/11): "group:developers gets tcp/22 on 14 hosts", "user:alice gets
+// tcp/22 on 1 host".
 func (e *Effects) Summary() []string {
 	var out []string
 	for _, part := range []struct {
@@ -156,7 +167,7 @@ func (e *Effects) Summary() []string {
 	}{{"gets", e.Added}, {"loses", e.Removed}} {
 		count := map[string]int{}
 		for _, g := range part.gs {
-			count[g.Principal+" "+part.verb+" "+portText(g.Proto, g.Port)+g.to()]++
+			count[displayPrincipal(g.Principal)+" "+part.verb+" "+portText(g.Proto, g.Port)+g.to()]++
 		}
 		var lines []string
 		for k, n := range count {
