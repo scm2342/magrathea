@@ -112,6 +112,38 @@ func TestAccessConfirmation(t *testing.T) {
 // capped renewals: each one is a signature and an entry of the issue log. The test measures both on one node (the
 // clock of the test, no network) and logs the result; plan 14 records it. It fails only when an operation takes more
 // than 1 s on average: 2000 users in one hour need less than 1.8 s for each confirmation.
+// TestConfirmSameMillisecond: two logins of the owner on the device in the same millisecond both confirm it. Before
+// the fix, the second command was the same entry as the first, and the state machine refused it as a replay (seen
+// in TestAccessLoadAtPeak on FreeBSD, where the loop is fast enough).
+func TestConfirmSameMillisecond(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	shortLimit(t, e, 8*time.Hour)
+	if _, err := e.state.Exec(`UPDATE networks SET idle_start_ms = ?`, time.Now().Add(-3*time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	fixed := time.Now()
+	e.srv.cfg.Now = func() time.Time { return fixed }
+	for i := range 3 {
+		back := fixed.Add(-2 * time.Hour).UnixMilli()
+		if _, err := e.state.Exec(`UPDATE devices SET confirmed_ms = ?1, created_ms = min(created_ms, ?1) WHERE id = ?2`,
+			back, laptop.id); err != nil {
+			t.Fatal(err)
+		}
+		if c := e.srv.confirmLogin(ctx, user, laptop.id, 0, true); c.GetResult() != "confirmed" {
+			t.Fatalf("confirmation %d in the same millisecond: %v", i, c)
+		}
+	}
+}
+
 func TestAccessLoadAtPeak(t *testing.T) {
 	if testing.Short() {
 		t.Skip("a measurement")

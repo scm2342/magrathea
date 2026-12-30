@@ -121,6 +121,9 @@ type Server struct {
 	// idleSeen: the devices whose refused renewal (release 0.28) is in the audit log, and when (once a day; S-565: once
 	// for each network access of a short limit); idleSeenMark.
 	idleSeen sync.Map
+	// confirmMs is the time of the last confirmation by a login (ConfirmDeviceLogin): each command gets a new
+	// millisecond, so that two logins in the same millisecond are not the same entry (a replay for the state machine).
+	confirmMs atomic.Int64
 	// limitScopeHook (tests only, S-559): called with each user whose limits limitsBefore and limitsLonger compute
 	// ("": the whole network).
 	limitScopeHook func(userID string)

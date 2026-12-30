@@ -134,7 +134,7 @@ func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string, auth
 		return result(confirmNotNecessary, "", idle.ConfirmDueMs)
 	}
 	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_CONFIRM_DEVICE_LOGIN, &raftv1.ConfirmDeviceLogin{
-		DeviceId: deviceID, UserId: userID, TimeMs: now.UnixMilli(), AuthMs: authMs}); err != nil {
+		DeviceId: deviceID, UserId: userID, TimeMs: s.nextConfirmMs(now), AuthMs: authMs}); err != nil {
 		s.log.Warn("the confirmation of the device by the login", "device", deviceID, "error", err)
 		reason := "refused"
 		if connect.CodeOf(err) == connect.CodeUnavailable { // question 601: no local queue for a confirmation
@@ -149,6 +149,19 @@ func (s *Server) confirmLogin(ctx context.Context, userID, deviceID string, auth
 		due = after.ConfirmDueMs
 	}
 	return result(confirmConfirmed, "", due)
+}
+
+// nextConfirmMs is the time of a new confirmation command: now, but at least 1 ms after the last one of this node.
+// Two logins in the same millisecond give two different entries; else the state machine refuses the second one as a
+// replay of the first (seen on FreeBSD). The 1 ms is far inside the tolerance of the time.
+func (s *Server) nextConfirmMs(now time.Time) int64 {
+	for {
+		last := s.confirmMs.Load()
+		ms := max(now.UnixMilli(), last+1)
+		if s.confirmMs.CompareAndSwap(last, ms) {
+			return ms
+		}
+	}
 }
 
 // deviceIdle fills the limits of a device in the admin list (release 0.28).
