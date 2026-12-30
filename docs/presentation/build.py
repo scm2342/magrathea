@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-29"
+DATE = "2026-12-30"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -219,6 +219,319 @@ def callout(slide, left, top, width, height, title, text, fill=SAND_LIGHT, line=
     return shp
 
 
+# ---------------------------------------------------------------- helpers of the story slides (from the presentation of Wonko)
+#
+# These helpers use inches (float). Each color has one meaning on all slides:
+#   USER (navy)      the user and the devices of the user
+#   ORG (sand)       the admins and the organization
+#   SERVER (grey)    the server nodes
+#   DEVICE (teal)    the agent and Nebula on a device
+#   LIMIT (coral)    a limit, a danger, a refusal
+#   SURE (green)     a guarantee, a valid state
+#   OPEN (violet)    a part without a decision (an open question of plans/06)
+#   PLAIN (white)    all other content
+
+GREEN = RGBColor(0x5B, 0x9A, 0x4A)
+GREEN_LIGHT = RGBColor(0xE1, 0xF0, 0xDA)
+VIOLET = RGBColor(0x6B, 0x5C, 0xA5)
+VIOLET_LIGHT = RGBColor(0xE8, 0xE3, 0xF4)
+DARK = RGBColor(0x3A, 0x44, 0x52)
+
+USER = (NAVY, NAVY, WHITE)
+ORG = (SAND_LIGHT, SAND, INK)
+SERVER = (GREY_LIGHT, GREY, INK)
+DEVICE = (TEAL_LIGHT, TEAL, INK)
+LIMIT = (CORAL_LIGHT, CORAL, INK)
+SURE = (GREEN_LIGHT, GREEN, INK)
+OPEN = (VIOLET_LIGHT, VIOLET, INK)
+PLAIN = (WHITE, GREY, INK)
+
+LEFT = 0.6
+FULL = 12.13
+BOTTOM = 6.88
+
+
+def I(x):
+    return Inches(x)
+
+
+def _char_w(ch):
+    if ch in "il.,:;'|!jI ":
+        return 0.26
+    if ch in "tfr-()\"/[]":
+        return 0.34
+    if ch in "mwMW":
+        return 0.85
+    if ch.isupper() or ch in "+=<>":
+        return 0.68
+    return 0.56
+
+
+def text_w(text, size, bold=False):
+    """The estimated width of a text in inches (Liberation Sans)."""
+    return sum(_char_w(c) for c in text) * size / 72 * (1.05 if bold else 0.98)
+
+
+def n_lines(text, width, size, bold=False):
+    """The estimated number of lines of a paragraph in a box of this width (inches)."""
+    lines, cur = 1, 0.0
+    space = text_w(" ", size, bold)
+    for word in text.split(" "):
+        w = text_w(word, size, bold)
+        if cur and cur + space + w > width:
+            lines += 1
+            cur = w
+        else:
+            cur = cur + space + w if cur else w
+    return lines
+
+
+def est_h(width, title, lines, size=14, bullets=False):
+    """The estimated height of a card with this text (inches)."""
+    usable = (width - 0.24) * 0.96
+    lh = size * 1.17 / 72
+    h = 0.16
+    if title:
+        h += n_lines(title, usable, size, bold=True) * lh + 3 / 72
+    for t in lines:
+        h += n_lines(t, usable - (0.3 if bullets else 0), size) * lh + 3 / 72
+    return h + 0.03
+
+
+def _shape(slide, kind, x, y, w, h, style, dash=False, width=1.25):
+    shp = slide.shapes.add_shape(kind, I(x), I(y), I(w), I(h))
+    shp.fill.solid()
+    shp.fill.fore_color.rgb = style[0]
+    shp.line.color.rgb = style[1]
+    shp.line.width = Pt(width)
+    if dash:
+        ln = shp.line._get_or_add_ln()
+        ln.append(ln.makeelement(qn("a:prstDash"), {"val": "dash"}))
+    return shp
+
+
+def card(slide, x, y, w, h, title, lines, style=PLAIN, size=14, bullets=False, anchor=MSO_ANCHOR.TOP,
+         dash=False, center=False):
+    """A box with a bold title and body text. h=None: the height comes from the text. Returns the bottom y."""
+    need = est_h(w, title, lines, size, bullets)
+    if h is None:
+        h = need
+    elif h < need - 0.06:
+        print(f"warning: slide {_slide_no}: card '{title or lines[0][:30]}' needs {need:.2f}, has {h:.2f}",
+              file=sys.stderr)
+    shp = _shape(slide, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, h, style, dash=dash)
+    shp.adjustments[0] = min(0.08, 0.07 / max(min(w, h), 0.1))
+    tf = shp.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = anchor
+    tf.margin_left = tf.margin_right = Inches(0.12)
+    tf.margin_top = tf.margin_bottom = Inches(0.07)
+    first = True
+    if title:
+        p = tf.paragraphs[0]
+        first = False
+        p.space_after = Pt(3)
+        p.alignment = PP_ALIGN.CENTER if center else PP_ALIGN.LEFT
+        run = p.add_run()
+        run.text = title
+        style_run(run, size, SAND if style is USER else style[2], bold=True)
+    for text in lines:
+        p = tf.paragraphs[0] if first else tf.add_paragraph()
+        first = False
+        p.space_after = Pt(3)
+        p.alignment = PP_ALIGN.CENTER if center else PP_ALIGN.LEFT
+        if bullets:
+            set_bullet(p, 0, "•")
+        run = p.add_run()
+        run.text = text
+        style_run(run, size, style[2])
+    return y + h
+
+
+def row(slide, y, items, x=LEFT, width=FULL, gap=0.15, size=14, h=None, bullets=False):
+    """Cards of the same width and height in one row. items: (title, lines, style). Returns the bottom y."""
+    n = len(items)
+    w = (width - gap * (n - 1)) / n
+    if h is None:
+        h = max(est_h(w, t, ls, size, bullets) for t, ls, _ in items)
+    for i, (t, ls, st) in enumerate(items):
+        card(slide, x + i * (w + gap), y, w, h, t, ls, style=st, size=size, bullets=bullets)
+    return y + h
+
+
+def node(slide, x, y, w, h, lines, style=PLAIN, size=14, dash=False):
+    """A small box of a diagram: text in the center, the first line bold."""
+    shp = _shape(slide, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, h, style, dash=dash)
+    shp.adjustments[0] = min(0.08, 0.07 / max(min(w, h), 0.1))
+    tf = shp.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf.margin_left = tf.margin_right = Inches(0.06)
+    tf.margin_top = tf.margin_bottom = Inches(0.03)
+    for i, text in enumerate(lines):
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        p.alignment = PP_ALIGN.CENTER
+        run = p.add_run()
+        run.text = text
+        style_run(run, size, style[2], bold=(i == 0))
+    return shp
+
+
+def open_tag(slide, x, y, w, text):
+    """A part without a decision. One look on all slides. Returns the bottom y."""
+    return card(slide, x, y, w, None, None, [text], style=OPEN, size=14)
+
+
+def note(slide, x, y, w, text, size=14, color=INK, bold=False, align=PP_ALIGN.LEFT):
+    """Plain text without a box. Returns the bottom y."""
+    h = n_lines(text, w - 0.1, size, bold) * size * 1.17 / 72 + 0.12
+    add_text(slide, I(x), I(y), I(w), I(h), [("!" if bold else "") + text], size=size, color=color, bullets=False,
+             align=align)
+    return y + h
+
+
+def arr(slide, x1, y1, x2, y2, color=DARK, dash=False, both=False, width=2.0, head=True):
+    fb = slide.shapes.build_freeform(int(I(x1)), int(I(y1)), scale=1.0)
+    fb.add_line_segments([(int(I(x2)), int(I(y2)))], close=False)
+    c = fb.convert_to_shape()
+    c.fill.background()
+    c.line.color.rgb = color
+    c.line.width = Pt(width)
+    ln = c.line._get_or_add_ln()
+    if dash:
+        ln.append(ln.makeelement(qn("a:prstDash"), {"val": "dash"}))
+    if both:
+        ln.append(ln.makeelement(qn("a:headEnd"), {"type": "triangle"}))
+    if head:
+        ln.append(ln.makeelement(qn("a:tailEnd"), {"type": "triangle"}))
+    return c
+
+
+def polyarrow(slide, points, color=DARK, width=2.0):
+    """An arrow with corners. points: list of (x, y) in inches; the head is at the last point."""
+    fb = slide.shapes.build_freeform(int(I(points[0][0])), int(I(points[0][1])), scale=1.0)
+    fb.add_line_segments([(int(I(x)), int(I(y))) for x, y in points[1:]], close=False)
+    c = fb.convert_to_shape()
+    c.fill.background()
+    c.line.color.rgb = color
+    c.line.width = Pt(width)
+    ln = c.line._get_or_add_ln()
+    ln.append(ln.makeelement(qn("a:tailEnd"), {"type": "triangle"}))
+    return c
+
+
+def lab(slide, x, y, w, text, color=DARK, align=PP_ALIGN.CENTER, size=14):
+    return add_text(slide, I(x), I(y), I(w), I(0.3), [text], size=size, color=color, bullets=False, align=align)
+
+
+def band(slide, text):
+    """The person and the situation of a story, below the header."""
+    add_text(slide, I(LEFT), I(1.36), I(FULL), I(0.5), ["!" + text], size=16, color=NAVY, bullets=False,
+             anchor=MSO_ANCHOR.MIDDLE)
+    arr(slide, LEFT, 1.9, LEFT + FULL, 1.9, color=GREY, width=0.75, head=False)
+
+
+STEP_TOP = 2.05
+RIGHT_X = 8.2
+RIGHT_W = 4.53
+
+
+def numbered(slide, x, y, w, items, row_h=None, size=15, bottom=BOTTOM):
+    """A sequence of numbered steps, one below the other. Returns the bottom y."""
+    if row_h is None:
+        row_h = (bottom - y) / len(items)
+    for i, text in enumerate(items):
+        need = n_lines(text, (w - 0.68) * 0.96, size) * size * 1.17 / 72 + 0.1
+        if need > row_h + 0.03:
+            print(f"warning: slide {_slide_no}: step {i + 1} needs {need:.2f}, has {row_h:.2f}", file=sys.stderr)
+        top = y + i * row_h
+        mid = top + (row_h - 0.08) / 2
+        d = 0.42
+        c = slide.shapes.add_shape(MSO_SHAPE.OVAL, I(x), I(mid - d / 2), I(d), I(d))
+        c.fill.solid()
+        c.fill.fore_color.rgb = DARK
+        c.line.fill.background()
+        tf = c.text_frame
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        p = tf.paragraphs[0]
+        p.alignment = PP_ALIGN.CENTER
+        run = p.add_run()
+        run.text = str(i + 1)
+        style_run(run, 14, WHITE, bold=True)
+        if i < len(items) - 1:
+            arr(slide, x + d / 2, mid + d / 2, x + d / 2, mid + row_h - d / 2, color=DARK, width=1.0, head=False)
+        add_text(slide, I(x + 0.58), I(top), I(w - 0.58), I(row_h - 0.08), [text], size=size, bullets=False,
+                 anchor=MSO_ANCHOR.MIDDLE)
+    return y + len(items) * row_h
+
+
+def screen(slide, x, y, w, title, lines, size=12):
+    """A view or an output of Magrathea, with its title in a bar. Returns the bottom y."""
+    bar_h = 0.4
+    bar = _shape(slide, MSO_SHAPE.RECTANGLE, x, y, w, bar_h, (WHITE, GREY, GREY), width=1.0)
+    tf = bar.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf.margin_left = Inches(0.12)
+    tf.margin_top = tf.margin_bottom = Inches(0.02)
+    p = tf.paragraphs[0]
+    p.alignment = PP_ALIGN.LEFT
+    run = p.add_run()
+    run.text = title
+    style_run(run, 14, GREY, bold=True)
+    h = 0.2 * len(lines) + 0.22
+    code(slide, I(x), I(y + bar_h), I(w), I(h), lines, size=size)
+    return y + bar_h + h
+
+
+def story(title, kicker, person, steps, bottom=BOTTOM):
+    """A story slide: the person, numbered steps on the left. The caller fills the right column."""
+    s = new_slide(title, kicker)
+    band(s, person)
+    numbered(s, LEFT, STEP_TOP, 7.3, steps, bottom=bottom)
+    return s
+
+
+def flow(slide, y, items, x=LEFT, width=FULL, gap=0.36, size=14):
+    """Cards in one row with arrows between them. items: (title, lines, style). Returns the bottom y."""
+    n = len(items)
+    w = (width - gap * (n - 1)) / n
+    h = max(est_h(w, t, ls, size) for t, ls, _ in items)
+    for i, (t, ls, st) in enumerate(items):
+        cx = x + i * (w + gap)
+        card(slide, cx, y, w, h, t, ls, style=st, size=size)
+        if i < n - 1:
+            arr(slide, cx + w + 0.04, y + h / 2, cx + w + gap - 0.04, y + h / 2)
+    return y + h
+
+
+def color_cells(tbl, col, styles):
+    """Give the cells of one column the color of their part. styles: one style for each body row."""
+    for r, st in enumerate(styles):
+        cell = tbl.cell(r + 1, col)
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = st[0]
+        for p in cell.text_frame.paragraphs:
+            for run in p.runs:
+                run.font.color.rgb = st[2]
+
+STYLES = {"USER": USER, "ORG": ORG, "SERVER": SERVER, "DEVICE": DEVICE, "LIMIT": LIMIT, "SURE": SURE,
+          "OPEN": OPEN, "PLAIN": PLAIN}
+
+
+def story_slide(d):
+    """A story from its data: the person, the steps, a view on the right, and cards below it."""
+    s = story(d["title"], d["kicker"], d["person"], d["steps"])
+    y = screen(s, RIGHT_X, STEP_TOP, RIGHT_W, d["screen_title"], d["screen"], size=d.get("screen_size", 12))
+    for c in d["cards"]:
+        y = card(s, RIGHT_X, y + 0.1, RIGHT_W, None, c.get("title"), [c["text"]], style=STYLES[c["style"]],
+                 size=c.get("size", 13))
+    if y > BOTTOM + 0.05:
+        print(f"warning: slide {_slide_no}: the right column ends at {y:.2f}", file=sys.stderr)
+    return s
+
+
 # ---------------------------------------------------------------- slides
 
 # 1 Title
@@ -227,16 +540,17 @@ bg = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, W, H)
 bg.fill.solid()
 bg.fill.fore_color.rgb = NAVY
 bg.line.fill.background()
-band = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, Inches(4.55), W, Inches(0.08))
-band.fill.solid()
-band.fill.fore_color.rgb = TEAL
-band.line.fill.background()
+bnd = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, Inches(4.55), W, Inches(0.08))
+bnd.fill.solid()
+bnd.fill.fore_color.rgb = TEAL
+bnd.line.fill.background()
 add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], size=60,
          color=WHITE, bullets=False)
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.59) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["The design: stories of users and admins, and how it operates",
+          f"Status: Phases 1 to 8 (releases 0.2 to 0.59) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -394,331 +708,487 @@ add_text(s, MARGIN, BODY_TOP + Inches(3.3), W - 2 * MARGIN, Inches(2.2), [
     "Before you remove the state of a device, revoke it: magrathea admin device revoke <name>.",
 ], size=15)
 
-# 5d2 End-user mode
-s = new_slide("One command for one user: magrathea up", "questions 74–76")
-code(s, MARGIN, BODY_TOP, Inches(6.4), Inches(1.35), [
-    "sudo magrathea up owner.mgjoin   # first time: join, then run",
-    "sudo magrathea up                # later",
-    "magrathea status                 # another terminal",
-    "magrathea down                   # or Ctrl-C",
-    "magrathea login; magrathea admin …   # no options",
-], size=12)
-table(s, MARGIN, BODY_TOP + Inches(1.65), Inches(6.4), ["Process", "User", "Privileges"], [
-    ["magrathea up", "root", "only starts and stops"],
-    ["magrathea nebula", "the user", "only CAP_NET_ADMIN"],
-    ["magrathea agent", "the user", "only CAP_NET_BIND_SERVICE"],
-], [2.2, 1.6, 2.6], size=13, row_h=0.45)
-add_text(s, Inches(7.3), BODY_TOP, Inches(5.43), Inches(5.5), [
-    "!No installation, no systemd",
-    "State in ~/.local/state/magrathea of the user (also nebula.log).",
-    "Nebula runs as a child in its own session; its output goes to a file (ADR-0009).",
-    "!Stop and failures",
-    "Ctrl-C and magrathea down stop both: no surprise for the user.",
-    "A crash of the agent: Nebula continues, up starts the agent again.",
-    "A crash of up: Nebula continues, the next up re-adopts it.",
-    "!Limits",
-    "No start at boot: use magrathea install for that.",
-    "One mode per host: up refuses when the units run.",
-    "Tested: VM test up-mode.",
-], size=14)
+# 5a3 Frontends
+s = new_slide("The frontends", "doc/frontends.md, ADR-0014")
+y = row(s, 1.45, [
+    ("CLI", ["magrathea login, admin, change. -json for scripts."], ORG),
+    ("TUI", ["magrathea tui. Runs each CLI command through the command palette."], ORG),
+    ("Web GUI", ["magrathea gui. A local web server on localhost. Also in the Android app."], ORG),
+    ("Tray", ["magrathea tray on the Linux desktop and in the macOS menu bar. Shows the web GUI."], ORG),
+    ("MCP", ["magrathea mcp for an AI tool on this device. Reads, analyzes and proposes."], ORG),
+], size=14, gap=0.15)
+y = card(s, LEFT, y + 0.2, FULL, None, "One session, one review, the same functions", [
+    "All frontends use the agent socket of the device and the same session: a login in one frontend is a login in "
+    "all of them. Each change shows the same review in the CLI, the TUI and the web GUI. The commands of the host and "
+    "the offline root key are only in the CLI."], style=PLAIN, size=15)
+y = row(s, y + 0.2, [
+    ("The server nodes check each change", ["The frontends only show and ask. The server nodes check the session, the "
+                                            "role, the step-up and the approvals of each change again (ADR-0014)."],
+     SURE),
+    ("MCP only proposes", ["Data from the network can try to control the AI. Thus a person approves each change of MCP "
+                           "in another frontend. MCP gets no keys and no token values."], LIMIT),
+], size=15)
 
-# 5b Minimal network
-s = new_slide("A minimal network (Phase 1)", "doc/getting-started.md")
-srv_x, srv_y = MARGIN, BODY_TOP + Inches(0.2)
-box(s, srv_x, srv_y, Inches(3.9), Inches(0.55), ["server host  vpn.example.com"], fill=NAVY, line=NAVY,
-    size=15, color=WHITE)
-box(s, srv_x, srv_y + Inches(0.65), Inches(3.9), Inches(0.75), ["magrathea server", "TCP 4242 – overlay 10.87.0.1"],
-    size=14)
-box(s, srv_x, srv_y + Inches(1.5), Inches(3.9), Inches(0.75), ["magrathea nebula", "lighthouse – UDP 4242"],
-    fill=WHITE, line=NAVY, size=14)
-dx = Inches(8.2)
-for name, ip, yy in [("laptop of alice (owner)", "10.87.0.16 – active", srv_y),
-                     ("db (server)", "10.87.0.17 – holding → active", srv_y + Inches(2.4))]:
-    box(s, dx, yy, Inches(4.5), Inches(0.55), [name], fill=NAVY, line=NAVY, size=15, color=WHITE)
-    box(s, dx, yy + Inches(0.65), Inches(2.15), Inches(0.75), ["agent", ip], fill=SAND_LIGHT, line=SAND, size=13)
-    box(s, dx + Inches(2.35), yy + Inches(0.65), Inches(2.15), Inches(0.75), ["nebula", "mg0"], fill=WHITE,
-        line=NAVY, size=13)
-arrow(s, dx - Inches(0.05), srv_y + Inches(1.0), srv_x + Inches(3.95), srv_y + Inches(1.0), color=TEAL, both=True)
-add_text(s, Inches(4.6), srv_y + Inches(0.55), Inches(3.5), Inches(0.5), ["join: HTTPS + pins; then the API"],
-         size=12, color=TEAL, bullets=False, align=PP_ALIGN.CENTER)
-arrow(s, dx - Inches(0.05), srv_y + Inches(3.4), srv_x + Inches(3.95), srv_y + Inches(1.9), color=TEAL, both=True)
-add_text(s, Inches(4.5), srv_y + Inches(2.9), Inches(2.4), Inches(0.6), ["renewal, config (overlay)"],
-         size=12, color=TEAL, bullets=False)
-arrow(s, Inches(11.6), srv_y + Inches(1.45), Inches(11.6), srv_y + Inches(2.35), color=CORAL, both=True, width=2.5)
-add_text(s, Inches(9.4), srv_y + Inches(1.6), Inches(2.1), Inches(0.6), ["Nebula tunnel (policy)"],
-         size=12, color=CORAL, bullets=False, align=PP_ALIGN.RIGHT)
-add_text(s, MARGIN, BODY_TOP + Inches(4.35), Inches(5.9), Inches(1.2), [
-    "One server host with a public address: the node and the only lighthouse.",
-    "Devices: one agent and one Nebula each. No inbound port on the devices.",
-], size=14)
-add_text(s, Inches(6.9), BODY_TOP + Inches(4.35), Inches(5.83), Inches(1.2), [
-    "The owner administers from the own laptop: magrathea admin …",
-    "Default deny: only the policy and the API invariants permit traffic.",
-], size=14)
+# 5b Persons of the stories
+s = new_slide("The persons of the stories", "plans/01")
+note(s, LEFT, 1.45, FULL, "The stories that follow show Magrathea from the view of four persons. Each story is "
+     "the real behavior of the code: the commands and the outputs come from the documentation and the tests.", size=17)
+row(s, 2.5, [
+    ("Ada", ["The owner of the network and an admin. Ada starts the network and decides the policy."], ORG),
+    ("Ben", ["A second admin. Ben and Ada review the changes of each other."], ORG),
+    ("Chris", ["A user with a Linux laptop and an Android phone. Chris uses the network every day."], USER),
+    ("Dana", ["A developer. Dana runs a service, and its backend must know who calls it."], USER),
+], size=16, gap=0.2)
+row(s, 4.6, [
+    ("User stories 1 to 5", ["Chris joins, uses the phone, reaches a host by name, loses a device, and has a "
+                             "problem that nobody can explain."], PLAIN),
+    ("Admin stories 1 to 7", ["Ada starts the network, changes the policy with Ben, loses a server node and all "
+                              "server nodes, and connects the identity provider. Dana publishes a service. The network "
+                              "goes into git."],
+     PLAIN),
+], size=16, gap=0.2)
 
-# 5c Step 1
-s = new_slide("Step 1: the first server node (and lighthouse)", "doc/admin/server-nodes.md")
-add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.0), Inches(0.35), ["!1a. NixOS"], size=14, bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.0), Inches(0.85), [
-    "services.magrathea.server.enable = true;",
-    "sudo nixos-rebuild switch",
-], size=12)
-add_text(s, Inches(6.9), BODY_TOP - Inches(0.05), Inches(5.83), Inches(0.35), ["!1b. Other Linux (systemd)"], size=14,
-         bullets=False)
-code(s, Inches(6.9), BODY_TOP + Inches(0.3), Inches(5.83), Inches(0.85), [
-    "sudo ./magrathea install -server",
-    "# then open TCP and UDP 4242",
-], size=12)
-add_text(s, MARGIN, BODY_TOP + Inches(1.25), W - 2 * MARGIN, Inches(0.7), [
-    "Both make the users magrathea and magrathea-nebula, the units magrathea-server and magrathea-server-nebula, and "
-    "the command magrathea-server-init. The units wait until the network exists.",
-], size=13, bullets=False)
-add_text(s, MARGIN, BODY_TOP + Inches(2.0), Inches(6.0), Inches(0.35), ["!Then, on both: make the network"], size=14,
-         bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(2.35), Inches(6.0), Inches(1.3), [
-    "sudo magrathea-server-init -network home \\",
-    "  -owner alice -endpoint vpn.example.com \\",
-    "  -root-key /root/magrathea-root.key",
-    "curl -sk https://127.0.0.1:4242/healthz",
-], size=12)
-add_text(s, Inches(6.9), BODY_TOP + Inches(2.0), Inches(5.83), Inches(3.5), [
-    "-network: the name; DNS zone home.internal",
-    "-owner: the login of the first user (role owner)",
-    "-endpoint: the public name; the devices connect to it",
-    "-root-key: the offline root key; move it to a safe",
-    "!Result",
-    "The CA of the node, the state, the network fingerprint, and an invitation for alice: owner.mgjoin (24 h, one "
-    "device). The node and its lighthouse start.",
-], size=13)
-
-# 5c2 Step 2
-s = new_slide("Step 2: the first device (the laptop of the owner)", "doc/user/join.md")
-cols = [("2a. magrathea up", ["sudo magrathea up \\", "  -name laptop owner.mgjoin", "# runs until Ctrl-C"],
-         ["Shows the fingerprint: compare, type y.", "Makes the keys, enrolls, runs Nebula and the agent.",
-          "State: ~/.local/state/magrathea."]),
-        ("2b. Other Linux (systemd)", ["sudo ./magrathea install", "sudo usermod -a -G \\", "  magrathea-users alice",
-                                       "sudo magrathea-join \\", "  -name laptop owner.mgjoin"],
-         ["install: units of a device + magrathea-join.", "The group lets alice use login, admin, change.",
-          "join: compare the fingerprint, type y."]),
-        ("2c. NixOS", ["services.magrathea.agent.enable = true;", "services.magrathea.agent.users = [\"alice\"];",
-                       "sudo nixos-rebuild switch", "sudo magrathea-join \\", "  -name laptop owner.mgjoin"],
-         ["The same users, units and command as 2b.", "join: as in 2b."]),
+# The stories (the persons: slide "The persons of the stories"). Each command and each output line comes from the
+# documentation and the code of the same commit; long outputs are shortened ("…").
+STORIES = [
+    {
+        "title": "User story 1: Chris joins with the laptop",
+        "kicker": "doc/user/join.md",
+        "person": "Chris is a new user with a Linux laptop. Ada, the owner of the network, invites Chris.",
+        "steps": [
+            "Ada makes an invitation: magrathea admin token create -user chris. It is valid for 24 hours and for one "
+            "device. Ada tells Chris the network fingerprint by phone.",
+            "Chris starts sudo magrathea-join and gives the MGJ1 text or the join link. The web GUI and the tray "
+            "(\"Join a network…\") ask the same questions.",
+            "The command asks for the name of the device. The default is the host name.",
+            "The command shows the network and its fingerprint. Chris compares the fingerprint with the fingerprint "
+            "from Ada and types y.",
+            "The laptop makes its keys and joins. The token has the mode auto: the laptop is active at once. Then "
+            "Chris sets a password and TOTP (magrathea credential setup).",
+            "magrathea status shows the state of the laptop. Its name in the overlay is laptop.chris.home.internal.",
+        ],
+        "screen_title": "The confirmation that Chris sees",
+        "screen": [
+            "Join a network (Ctrl-C cancels).",
+            "Network:      home",
+            "Fingerprint:  3f2a 91c0 5be7 … 0d4e",
+            "Verified:     from your invitation",
+            "Join this network? [y/N] y",
+            "The device laptop joined the network.",
+        ],
+        "cards": [
+            {"text": "The laptop makes its keys at the join. The keys never leave the laptop.", "style": "SURE"},
+            {"title": "A public invitation", "text": "A link or a QR code without a token is \"not verified\": anybody "
+             "can make one. Compare the fingerprint with the admin.", "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "User story 2: Chris uses the phone in a café",
+        "kicker": "doc/user/android.md",
+        "person": "Chris adds an Android phone and works in a café with a public Wi-Fi. Ada offers the exit node eu-1.",
+        "steps": [
+            "On the laptop, Chris selects \"Add a device\" in the web GUI. Chris has no role: an admin must approve "
+            "the new phone.",
+            "In the app, Chris selects \"Scan QR code\". The app asks for the name of the phone and shows the network "
+            "fingerprint. Chris compares it and joins.",
+            "The phone shows a verification code. Ada compares the code with Chris and approves the phone. Chris "
+            "selects \"Connect\". Android asks for the VPN permission one time.",
+            "In the café, Chris selects the exit node eu-1 on the tab \"Home\". The internet traffic goes through the "
+            "tunnel to eu-1. The local network stays local, unless the admin blocks it.",
+            "Chris turns on \"Always-on VPN\" and \"Block connections without VPN\" in Android. The app can not turn "
+            "them on itself. The tab \"Home\" shows both switches.",
+            "When eu-1 is not reachable for 30 seconds, the traffic goes directly, and \"Home\" says it. With the "
+            "kill switch, nothing goes directly.",
+        ],
+        "screen_title": "The tab \"Home\" of the app",
+        "screen": [
+            "home",
+            "Connected",
+            "3 direct   via n1: 1",
+            "Exit node: eu-1",
+            "Android: Always-on VPN on,",
+            "  block connections without VPN on",
+            "Exit node",
+            "Mode: on by default. In use: eu-1",
+            "(•) eu-1",
+            "( ) No exit node (only the overlay)",
+        ],
+        "cards": [
+            {"text": "The exit node gives only the public address ranges. It blocks its own local networks and the "
+             "metadata service of a cloud.", "style": "SURE"},
+            {"title": "Information, not a control", "text": "The phone reports its two switches to the admins. A "
+             "changed app can report other values.", "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "User story 3: the NAS by its name",
+        "kicker": "doc/admin/dns.md, policy.md",
+        "person": "Chris needs the file share of the NAS. The policy denies all traffic that it does not allow.",
+        "steps": [
+            "Ada adds one line to the policy: allow from user:chris to device:nas tcp/445. magrathea admin policy set "
+            "shows the review first. Ada confirms it.",
+            "The server nodes compile the Nebula firewall of each host from the policy. The agents apply it in some "
+            "seconds.",
+            "On the laptop, Chris opens smb://nas.home.internal. The agent of the laptop answers the name, also when "
+            "no server node is reachable.",
+            "Chris tries ssh nas.home.internal. The policy has no rule for tcp/22. Nebula on the NAS drops the "
+            "packets: Chris sees a timeout.",
+            "Chris asks Ada. Ada runs magrathea admin path laptop nas tcp/22. The output says why the policy does not "
+            "permit the packet. For a permitted packet, it shows the policy lines.",
+            "The laptop knows only the names of the hosts that it can reach, of the server nodes and of the admin "
+            "records.",
+        ],
+        "screen_title": "Why the policy refuses ssh",
+        "screen": [
+            "$ magrathea admin path laptop nas tcp/22",
+            "laptop nas tcp/22: not permitted (no",
+            " inbound rule of the target admits the",
+            " source: the policy denies it (default",
+            " deny); policy revision 7)",
+            "$ magrathea admin path … tcp/445",
+            "laptop nas tcp/445: permitted (allowed;",
+            " policy revision 7)",
+            "  policy line 3: allow from user:chris",
+            "   to device:nas tcp/445",
+        ],
+        "screen_size": 11,
+        "cards": [
+            {"text": "The NAS checks each packet itself. Its Nebula firewall admits only the certificates that the "
+             "policy names. A changed laptop can not get more access.", "style": "SURE"},
+            {"text": "admin path says if the policy permits a packet, not how it travels. Only the roles owner, admin, "
+             "approver and viewer can use it.", "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "User story 4: Chris loses the phone",
+        "kicker": "doc/admin/devices.md",
+        "person": "Chris loses the phone pixel on a train. The phone is still in the network.",
+        "steps": [
+            "On the laptop, Chris runs magrathea admin device list. A user without a role sees the own devices, and "
+            "when a server node saw each one last.",
+            "Chris tells Ada. Only an owner or an admin can revoke a device.",
+            "Ada runs magrathea admin device revoke pixel. The review shows the risk class medium: Ada needs a "
+            "step-up, a login in the last 10 minutes.",
+            "The certificates of the phone go on the blocklist. Each online host gets it in some seconds. A "
+            "revocation is final: the phone must join again.",
+            "If nobody revokes a lost device, two limits stop it: the idle limit (30 days without a renewal) and the "
+            "confirmation limit (180 days without a login of Chris on it).",
+            "Before Chris gives an old phone to another person, Chris uses \"Forget network\". The phone revokes "
+            "itself and deletes its keys and its state.",
+        ],
+        "screen_title": "Chris looks, Ada revokes",
+        "screen": [
+            "$ magrathea admin device list",
+            "NAME    STATE   ADDRESS     OWNER",
+            "laptop  active  10.87.0.21  chris",
+            "pixel   active  10.87.0.22  chris",
+            "  (seen 2d ago)",
+            "$ magrathea admin device revoke pixel",
+            "Review: risk medium",
+            "Apply this change? [y/N] y",
+            "Applied: revision 215",
+        ],
+        "cards": [
+            {"title": "An offline host", "text": "A host that is offline gets the blocklist when it is online "
+             "again. Until then, it still accepts the revoked device.", "style": "LIMIT"},
+            {"text": "The admins can set shorter limits for a group, a user or a device, for example -confirm 8h.",
+             "style": "ORG"},
+        ],
+    },
+    {
+        "title": "User story 5: a strange problem",
+        "kicker": "doc/admin/debug.md, ADR-0103",
+        "person": "Some times the name of the NAS does not resolve on the laptop of Chris. The logs do not explain it.",
+        "steps": [
+            "Chris starts a local diagnostic capture: sudo magrathea debug capture start -for 2h. It needs the right "
+            "of the settings.",
+            "The agent writes much data into one file on the laptop: the log at the level debug, the network events, "
+            "the DNS queries, the new tunnels and a snapshot each minute.",
+            "The problem comes again. Chris stops the capture and exports it. Chris gives the file only to a person "
+            "that Chris trusts.",
+            "For live data, Chris accepted the debug grant of the network: magrathea debug grant accept. The grant "
+            "permits sessions of at most 2 hours with some scopes.",
+            "Ada starts a session in these limits: magrathea admin debug session -for 1h -scope state laptop on. "
+            "Ben, a debugger, reads the state of the laptop.",
+            "The laptop shows the session in magrathea status. Chris can end it at once: magrathea debug off.",
+        ],
+        "screen_title": "The capture on the laptop",
+        "screen": [
+            "$ sudo magrathea debug capture start \\",
+            "    -for 2h",
+            "Capture: runs until 2026-12-30 16:40",
+            "  (started 2026-12-30 14:40), 2.1 KiB.",
+            "$ magrathea debug capture stop",
+            "Capture: ended at 2026-12-30 15:10",
+            "  (stopped by the user), 3.4 MiB.",
+            "$ sudo magrathea debug capture export \\",
+            "    capture.gz",
+            "Wrote capture.gz (3.4 MiB).",
+        ],
+        "cards": [
+            {"text": "The capture file never goes to the server nodes. An admin can not start a capture, also not "
+             "with the debug grant.", "style": "SURE"},
+            {"text": "The agent checks each query against its own copy of the grant. A server node can not make the "
+             "grant larger.", "style": "SURE"},
+        ],
+    },
+    {
+        "title": "Admin story 1: Ada starts a network",
+        "kicker": "doc/getting-started.md",
+        "person": "Ada starts the network home: one server host with a public name, the laptop of Ada and a NAS.",
+        "steps": [
+            "On the laptop, Ada makes the offline root key (magrathea root init). The key never goes to a server node.",
+            "On the server host, magrathea install -server and magrathea-server-init make the network home. The root "
+            "signs the first manifest. The command shows the network fingerprint.",
+            "Ada joins the laptop with the invitation owner.mgjoin, compares the fingerprint and types y. The laptop "
+            "makes its keys: they never leave it.",
+            "Ada sets a password and TOTP (magrathea credential setup), and keeps the 10 recovery codes offline. Then "
+            "Ada logs in.",
+            "Ada invites the NAS with a token in the mode holding. The NAS stays in quarantine. Ada compares its "
+            "verification code and approves it.",
+            "The empty policy denies all traffic. Ada writes one allow rule and sets it. The review shows the risk "
+            "and the effect. The agents apply the new firewall in some seconds.",
+        ],
+        "screen_title": "What Ada types",
+        "screen": [
+            "# laptop: the offline root key",
+            "magrathea root init -out root.key",
+            "# server host",
+            "sudo magrathea-server-init \\",
+            "  -network home -owner ada \\",
+            "  -endpoint vpn.example.com \\",
+            "  -root-pub MGK1:…",
+            "# laptop",
+            "sudo magrathea-join -name laptop \\",
+            "  owner.mgjoin",
+        ],
+        "cards": [
+            {"title": "Default deny", "text": "allow from user:ada to device:nas tcp/22 opens one port in one "
+             "direction. The NAS can not open connections to the laptop.", "style": "PLAIN"},
+            {"text": "Without the root key, nobody can restore a backup. Keep the key and its passphrase in two "
+             "places, offline.", "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "Admin story 2: Ben reviews a change",
+        "kicker": "doc/admin/changes.md",
+        "person": "Ada wants SSH for the group dev on all servers. Ben is the second admin.",
+        "steps": [
+            "Ada adds the rule to the policy. The review shows risk high: the group dev gets tcp/22 on 14 hosts. The "
+            "review also shows what this class needs.",
+            "Ada renews the step-up (magrathea login -step-up: the password and a TOTP code, or a passkey). The "
+            "device of Ada signs the change set. It becomes a proposal.",
+            "Ben sees the proposal in the CLI, the TUI or the web GUI. magrathea change show gives the operations, "
+            "the effects and the hash.",
+            "Ben approves with an own step-up. The change applies as a new revision in a hash chain. magrathea change "
+            "rollback reverts it later.",
+            "When Ben is not available, Ada can approve alone with the offline root key (break-glass). All admins see "
+            "an alert.",
+            "The owners can make each class stronger (magrathea admin approval set). A weaker table waits 72 hours. "
+            "Each owner or admin can cancel it alone.",
+        ],
+        "screen_title": "What Ben sees",
+        "screen": [
+            "$ magrathea change list -proposed",
+            "$ magrathea change show chg_4f2a…",
+            "Change set chg_4f2a…, proposed, by ada",
+            "Review: risk high",
+            "Needs: step-up + a second owner or admin",
+            "  group:dev gets tcp/22 on 14 hosts",
+            "$ magrathea change approve chg_4f2a…",
+            "Apply this change? [y/N] y",
+            "Applied: revision 43",
+        ],
+        "cards": [
+            {"text": "The approval of Ben signs only the change set that the review showed. When a node gives a "
+             "different change set for the ID, the frontend refuses.", "style": "SURE"},
+            {"text": "A proposal expires after 7 days. When another change comes first, Ada rebases it.",
+             "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "Admin story 3: a server node fails",
+        "kicker": "doc/admin/server-nodes.md",
+        "person": "Ada has one server node. When it is down, new tunnels and renewals fail. Ada adds n2 and n3.",
+        "steps": [
+            "On n2, magrathea-server-join prepare makes the keys of the node. Ada adds it (magrathea admin node add): "
+            "a critical change. The offline root signs the new manifest.",
+            "Each node has its own CA, its own lighthouse and a copy of the state (Raft). n3 joins the same way: "
+            "3 voters.",
+            "n1 fails. n2 and n3 keep the quorum. Changes continue. The devices use the next node for renewals and "
+            "tunnels.",
+            "n2 fails too: no quorum. n3 renews from its copy of the state until the staleness limit. Admin changes "
+            "wait.",
+            "To block a device now, Ada revokes it on n3 (magrathea admin device revoke -local). n3 sends the "
+            "revocation to the cluster when the quorum is back.",
+            "When no node answers, the devices operate for the outage budget B (default 24 hours). The certificate "
+            "lifetime is 4/3 × (B + 2 min): about 32 hours.",
+        ],
+        "screen_title": "Before the failure: admin node list",
+        "screen": [
+            "Network fingerprint 033bc0c0…",
+            "Manifest version 3, offline root: true",
+            "Voter management manual, target 3",
+            "n1  voter  raft voter  10.87.0.1  leader",
+            "n2  voter  raft voter  10.87.0.2",
+            "n3  voter  raft voter  10.87.0.3",
+        ],
+        "cards": [
+            {"text": "With two or more nodes, a device applies a new configuration only when a second node gives the "
+             "same. One compromised node can not change the firewall of a device.", "style": "SURE"},
+            {"text": "2 voters give no fault tolerance: the loss of one stops the changes. Use 3 or 5 voters.",
+             "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "Admin story 4: all server nodes are gone",
+        "kicker": "doc/admin/backups.md",
+        "person": "A fire destroys the server room. Ada restores the network from the automatic backup.",
+        "steps": [
+            "Before the fire: Ada sets post-quantum age recipients (age-keygen -pq). The keys stay offline. The "
+            "change is critical: Ben approves it too.",
+            "Ada turns on the automatic backups and adds an S3 target with object lock. A new remote target waits "
+            "72 hours. Each owner can cancel it alone.",
+            "Each day, the leader uploads an encrypted backup. A different voter checks that the file is on the "
+            "target. A missing file gives an alert.",
+            "After the fire, Ada checks the newest file with magrathea backup verify and the network fingerprint. "
+            "This check needs no age key.",
+            "On a new host with the old endpoint, Ada runs magrathea server recover -from-backup. It asks for yes. "
+            "The offline root signs the new manifest.",
+            "The devices find the new node at the old endpoint. All users set their credentials again. Ada repeats "
+            "the revocations after the backup.",
+        ],
+        "screen_title": "On the new host",
+        "screen": [
+            "$ sudo -u magrathea magrathea server \\",
+            "    recover -from-backup b.mgbackup \\",
+            "    -identity backup-key.txt -name n1 \\",
+            "    -endpoint n1.example.org \\",
+            "    -root-detached",
+            "Restore of a lost network from …",
+            "WARNING: the changes after the time",
+            "of the backup are not in it. …",
+            "Type yes to continue: yes",
+            "Restored the state up to entry 90311. …",
+        ],
+        "cards": [
+            {"text": "A backup has no node keys and no credential key. Only the holders of the recipient keys can "
+             "read it.", "style": "SURE"},
+            {"text": "The changes after the backup are lost, also revocations. The restore needs the offline root.",
+             "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "Admin story 5: the identity provider",
+        "kicker": "doc/admin/users.md, edge.md",
+        "person": "Ada connects the IdP of the organization. Later, Chris leaves the organization.",
+        "steps": [
+            "Ada adds the IdP: magrathea admin idp put -name corp -issuer <URL>. The IdP identifies the persons. The "
+            "roles come only from Magrathea, never from the IdP.",
+            "Ada attaches the edge. It keeps the OIDC redirects and the SCIM requests until a server node gets them. "
+            "The edge has no secret of the network and makes no decision.",
+            "Ada writes the identity rules in CEL: deny, grant (the groups) and enroll (the mode of a new device). "
+            "Ada tests them with the claims of a token, then sets them.",
+            "Ada gives the join file of magrathea admin idp descriptor corp to all persons. Chris logs in at the IdP "
+            "and enrolls a laptop. The first enrollment makes the user.",
+            "Ada makes a SCIM token (magrathea admin idp scim-token corp). The IdP creates, changes and deactivates "
+            "the users through the edge.",
+            "Chris leaves. The IdP deactivates Chris through SCIM. The devices of Chris get the state lapsed, and the "
+            "sessions end. Their certificates go on the blocklist.",
+        ],
+        "screen_title": "Ada tests the rules",
+        "screen": [
+            "$ magrathea admin idp rules test \\",
+            "    -idp corp -claims chris.json \\",
+            "    rules.txt",
+            "groups: developers",
+            "groups from the IdP: -",
+            "enroll: mode approval, profile -",
+        ],
+        "cards": [
+            {"text": "A missing claim never opens access: an error in a deny rule denies. Without a matching enroll "
+             "rule, nobody enrolls.", "style": "SURE"},
+            {"title": "The mass brake", "text": "SCIM deactivates in 1 hour at most 10 % of the users (at least 20). "
+             "The node holds the rest, and an admin decides.", "style": "ORG"},
+            {"text": "TLS ends at the edge. Its operator sees the SCIM requests and the OIDC codes in transit.",
+             "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "Admin story 6: Dana publishes a service",
+        "kicker": "doc/admin/service-identity.md",
+        "person": "Dana runs a wiki on the server web2. The wiki must know who calls it, without its own login.",
+        "steps": [
+            "Ada turns on the services and makes an offer for the profile web with -identity. The review says: the "
+            "host learns the logins of the callers.",
+            "Dana is root on web2 and publishes the wiki: magrathea services publish -name wiki -port 443 -to "
+            "share-web. The agent signs the request. Ada approves the service.",
+            "Dana sets a backend on a unix socket: magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock. "
+            "Only the host sets this form.",
+            "Ada adds a policy line: allow from group:staff to group:share-web tcp/443. A client reaches the service, "
+            "not the server web2 or its other ports.",
+            "Chris opens the wiki. The proxy compares the certificate of the tunnel with the table of the callers. "
+            "Then it sends a header with the identity before the data.",
+            "The wiki reads the header with the Go package serviceid (or the C library). It decides by user or by "
+            "group, and writes the user into its log.",
+        ],
+        "screen_title": "What the wiki gets (TLV 0xE0)",
+        "screen": [
+            "PROXY protocol v2, TLV 0xE0:",
+            "{\"v\":1,",
+            " \"network\":\"033bc0c0…\",",
+            " \"service\":\"wiki.web2\",",
+            " \"kind\":\"device\",",
+            " \"device\":\"laptop\",",
+            " \"login\":\"chris\",",
+            " \"groups\":[\"staff\"]}",
+        ],
+        "cards": [
+            {"text": "The proxy gives the identity only when the certificate of the tunnel confirms it. Else the kind "
+             "is unknown: the backend reads it as \"no user\".", "style": "SURE"},
+            {"text": "The identity is as strong as the host: root on web2 can write each identity to the backends "
+             "of web2.", "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "Admin story 7: the network in git",
+        "kicker": "doc/admin/config.md, ADR-0073",
+        "person": "Ada and Ben want each change of the policy and the DNS records in git, with a review.",
+        "steps": [
+            "Ada exports the network: magrathea config export -out network.yaml. The file has the policy, the groups, "
+            "the DNS records, the routes and more, but no secret.",
+            "Ben changes the policy in the file. magrathea config plan network.yaml shows each change and the review. "
+            "The plan changes nothing.",
+            "Ben runs magrathea config propose network.yaml. The change set has the origin config: <commit>. Ada "
+            "approves it with a step-up.",
+            "Ada makes a proposer for the CI: magrathea admin proposer create -name ci -types policy,dns. The CI "
+            "plans and proposes. It can not approve.",
+            "Ada sets magrathea config manage policy,dns. A change of these types in another frontend waits as a "
+            "proposal. Only a file or break-glass applies it.",
+            "magrathea config status shows the drift: the changes that did not come from a file, with the revision "
+            "and the author.",
+        ],
+        "screen_title": "What Ben sees",
+        "screen": [
+            "$ magrathea config plan network.yaml",
+            "Base revision 41, document hash 9c1e…",
+            "2 changes:",
+            "  ~ policy",
+            "  + dns wiki A 10.88.0.7",
+            "Review: risk medium",
+            "  group:staff gets tcp/443 on 1 host",
+        ],
+        "cards": [
+            {"text": "A change set of a proposer applies only with the approval of an owner or admin, with a step-up "
+             "for this change set.", "style": "SURE"},
+            {"text": "The server nodes can not verify git. A managed scope does not prove that the file came from the "
+             "repository or had a review.", "style": "LIMIT"},
+        ],
+    },
 ]
-cw3 = (W - 2 * MARGIN - Inches(0.6)) / 3
-for i, (title, cmds, notes) in enumerate(cols):
-    x = MARGIN + i * (cw3 + Inches(0.3))
-    add_text(s, x, BODY_TOP - Inches(0.05), cw3, Inches(0.35), ["!" + title], size=14, bullets=False)
-    code(s, x, BODY_TOP + Inches(0.3), cw3, Inches(1.55), cmds, size=10)
-    add_text(s, x, BODY_TOP + Inches(1.95), cw3, Inches(1.8), notes, size=12)
-add_text(s, MARGIN, BODY_TOP + Inches(3.6), W - 2 * MARGIN, Inches(0.35), ["!Then, on all: the laptop is active"],
-         size=14, bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(3.95), Inches(6.0), Inches(0.75), [
-    "magrathea status        # with up",
-    "sudo magrathea status   # systemd, NixOS",
-], size=12)
-add_text(s, Inches(6.9), BODY_TOP + Inches(3.95), Inches(5.83), Inches(1.0), [
-    "status: the device, its overlay address, its certificates and the tunnels of Nebula.",
-], size=13)
+for d in STORIES:
+    story_slide(d)
 
-# 5e Steps 3 and 4
-s = new_slide("Steps 3 and 4: credentials and a server db", "doc/user/account.md, doc/admin/devices.md")
-add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.3), Inches(0.35), ["!Step 3: as alice on the laptop"], size=14,
-         bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.3), Inches(1.05), [
-    "magrathea credential setup  # password, TOTP, recovery codes",
-    "magrathea login             # session: 12 h, this device",
-    "magrathea whoami",
-], size=12)
-add_text(s, MARGIN, BODY_TOP + Inches(1.5), Inches(6.3), Inches(0.35), ["!Step 4: a server db"], size=14, bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(1.85), Inches(6.3), Inches(2.3), [
-    "# laptop: profile and invitation",
-    "magrathea admin profile put -name servers \\",
-    "  -outage-budget 72h",
-    "magrathea admin token create -profile servers \\",
-    "  -mode holding -out db.mgjoin",
-    "# db: join with up, install or NixOS → a code",
-    "sudo magrathea up -name db db.mgjoin",
-    "# laptop: compare the code, approve",
-    "magrathea admin device list",
-    "magrathea admin device approve db",
-], size=12)
-add_text(s, Inches(7.2), BODY_TOP, Inches(5.53), Inches(5.5), [
-    "!credential setup",
-    "Password (≥ 12 characters), a TOTP account for the authenticator app, 10 recovery codes: keep them offline.",
-    "!profile put",
-    "Settings of a group of devices. Outage budget 72 h: certificates live 4/3 × (72 h + 2 min).",
-    "!token create -mode holding",
-    "An invitation for one device. holding: quarantine until approval; only the API of the node.",
-    "!device approve",
-    "db becomes active and gets its certificate with its groups.",
-], size=13)
-
-# 5e2 Step 5
-s = new_slide("Step 5: allow traffic with a policy", "doc/admin/policy.md")
-add_text(s, MARGIN, BODY_TOP - Inches(0.05), Inches(6.3), Inches(0.35), ["!home.mgpolicy (default deny)"], size=14,
-         bullets=False)
-code(s, MARGIN, BODY_TOP + Inches(0.3), Inches(6.3), Inches(0.75), [
-    "allow from user:alice to any icmp, tcp/22",
-    "allow from user:alice to device:db tcp/5432",
-], size=12)
-code(s, MARGIN, BODY_TOP + Inches(1.25), Inches(6.3), Inches(0.75), [
-    "magrathea admin policy set home.mgpolicy",
-    "ping <overlay address of db>",
-], size=12)
-add_text(s, MARGIN, BODY_TOP + Inches(2.2), Inches(6.3), Inches(3.0), [
-    "policy set checks the policy and makes a signed change set: a new revision in a hash chain.",
-    "The server node compiles a Nebula firewall for each device. The agents apply it in some seconds.",
-    "A bad configuration: the agent rolls back in 60 s (dead-man check).",
-], size=14)
-add_text(s, Inches(7.2), BODY_TOP - Inches(0.05), Inches(5.53), Inches(0.35), ["!Daily tasks"], size=14, bullets=False)
-code(s, Inches(7.2), BODY_TOP + Inches(0.3), Inches(5.53), Inches(1.75), [
-    "magrathea admin group create web",
-    "magrathea admin device groups web1 web",
-    "magrathea admin device revoke <name>",
-    "magrathea admin policy show",
-    "magrathea change list | show <n>",
-    "magrathea change rollback <n>",
-    "magrathea admin audit list -since 24h",
-], size=12)
-add_text(s, Inches(7.2), BODY_TOP + Inches(2.25), Inches(5.53), Inches(2.4), [
-    "A revoked device loses all tunnels at once (blocklist). A revocation can not be rolled back.",
-], size=14)
-
-# 5e3 Governance
-s = new_slide("Governance: review, step-up, four-eyes, break-glass", "release 0.2, plan 19")
-table(s, MARGIN, BODY_TOP, Inches(6.6), ["Risk class", "Examples", "Approval"], [
-    ["!low", "rename, group, narrower policy", "the author"],
-    ["!medium", "policy on < 10 hosts, approve a device", "the author + step-up"],
-    ["!high", "policy on many hosts, disable a user", "+ a second owner/admin *"],
-    ["!critical", "roles, a new user with roles", "+ a second owner/admin *"],
-], [1.4, 3.1, 2.1], size=13, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: SAND_LIGHT, 3: CORAL_LIGHT})
-add_text(s, MARGIN, BODY_TOP + Inches(3.2), Inches(6.6), Inches(2.2), [
-    "* when the network has two or more active owners or admins (the state before the change).",
-    "Step-up: a login with password and TOTP in the last 10 minutes (magrathea login -step-up).",
-    "Each approval signs the effects that the server node calculates.",
-], size=13)
-code(s, Inches(7.4), BODY_TOP, Inches(5.33), Inches(2.6), [
-    "# Alice: a high change → a proposal",
-    "magrathea admin user disable carol",
-    "# Bob: review and approve (or reject)",
-    "magrathea change list -proposed",
-    "magrathea change show <ID>",
-    "magrathea change approve <ID>",
-    "# break-glass: Alice alone, root key",
-    "magrathea change approve -root-key <file> <ID>",
-], size=11)
-add_text(s, Inches(7.4), BODY_TOP + Inches(2.8), Inches(5.33), Inches(2.6), [
-    "Break-glass (ADR-0035): only an owner, with the offline root key; an alert for all admins.",
-    "Proposals expire after 7 days; a change of the base revision is a conflict.",
-    "Tested: VM test governance (two admins, break-glass).",
-], size=13)
-
-# 5e4 TUI
-s = new_slide("The TUI: magrathea tui", "release 0.3, plan 20")
-code(s, MARGIN, BODY_TOP, Inches(6.3), Inches(3.0), [
-    "Magrathea · home · alice (owner) · session 11h59m   ● 1 pending device",
-    " 1 This device  2 Devices  3 Users  4 Groups  5 Policy  6 Cert…",
-    "──────────────────────────────────────────────────────────────",
-    "Approve device phone",
-    "",
-    "Review: risk medium",
-    "  New certificate: phone",
-    "",
-    "Compare the verification code with the code on the device: QWN-HYN",
-    "",
-    "Apply this change? y yes · n no",
-], size=9)
-add_text(s, MARGIN, BODY_TOP + Inches(3.2), Inches(6.3), Inches(2.2), [
-    "The screen of the VM test tui (Alice approves the phone of Bob).",
-    "Same agent socket, session and review as the CLI; the server checks each request (ADR-0014).",
-], size=13)
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    "!Views",
-    "This device (all users): certificates, Nebula, tunnels",
-    "Devices (pending first), Users, Groups, Policy, Certificates, Audit, Changes – with a read role",
-    "Badge: pending devices and proposals that wait for you",
-    "!Actions (each with the review; step-up in the TUI)",
-    "Devices: approve, reject, revoke, rename; users: disable, enable",
-    "Proposals: approve, reject; policy: edit in $EDITOR",
-    "Add device: a token for your next device as a QR code; without a role in the mode approval (question 85)",
-    "!Only in the CLI",
-    "New users, roles, other tokens, rollback, break-glass",
-], size=13)
-
-# 5e5 DNS
-s = new_slide("Overlay DNS with systemd-resolved", "release 0.4, plan 21")
-steps = [("application", "db.alice.home.internal?"), ("systemd-resolved", "~home.internal → mg0"),
-         ("agent stub", "own overlay IP :53, zone view"), ("answer", "A / AAAA / CNAME, authoritative")]
-bw = Inches(2.75)
-for i, (title, text) in enumerate(steps):
-    x = MARGIN + i * (bw + Inches(0.35))
-    box(s, x, BODY_TOP, bw, Inches(1.0), [title, text], fill=TEAL_LIGHT if i % 2 else SAND_LIGHT,
-        line=TEAL if i % 2 else SAND, size=14)
-    if i < len(steps) - 1:
-        arrow(s, x + bw, BODY_TOP + Inches(0.5), x + bw + Inches(0.35), BODY_TOP + Inches(0.5), color=NAVY)
-add_text(s, MARGIN, BODY_TOP + Inches(1.3), Inches(6.2), Inches(4.0), [
-    "!Names",
-    "<device>.<login>.<zone>, <device>.<zone> (profiles), <node>.<zone>",
-    "Admin records A, AAAA, CNAME: magrathea admin dns record add|list|remove",
-    "Filtered view: only the hosts that the device can reach under the policy",
-    "!Resilience",
-    "The zone view comes with the configuration; the names resolve also without a server node",
-], size=13)
-add_text(s, Inches(7.1), BODY_TOP + Inches(1.3), Inches(5.63), Inches(4.0), [
-    "!Privileges (spike resolved)",
-    "Agent: only CAP_NET_BIND_SERVICE (stub on port 53)",
-    "magrathea nebula: resolvectl through a polkit rule for magrathea-nebula only",
-    "magrathea up: the root parent sets resolved",
-    "!Tested",
-    "VM tests spike-resolved and dns (policy view, admin records, node down, Nebula restart)",
-    "Found by the VM test: dhcpcd removed the link DNS; the keeper sets it again",
-], size=13)
-
-# 5e6 MCP
-s = new_slide("MCP server for AI tools: magrathea mcp", "release 0.5, plan 22")
-code(s, MARGIN, BODY_TOP, Inches(6.3), Inches(1.2), [
-    '{ "mcpServers": { "magrathea":',
-    '    { "command": "magrathea", "args": ["mcp"] } } }',
-    "magrathea mcp -local      # this device, no login",
-], size=12)
-table(s, MARGIN, BODY_TOP + Inches(1.45), Inches(6.3), ["Class", "Tools"], [
-    ["Read", "devices, users, groups, policy, certificates, audit, revisions, proposals, DNS"],
-    ["Analyze", "explain_reachability (rules + policy lines), preview_policy"],
-    ["Propose", "policy, groups, approve/revoke/rename a device, DNS records, join token"],
-    ["Never", "keys, token values, approvals, debug"],
-], [1.3, 5.0], size=12, row_h=0.5, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: SAND_LIGHT, 3: CORAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    "!A human approves each change",
-    "A proposal changes nothing: the author reviews and approves it in the CLI or TUI",
-    "Origin mcp: <client name> (not verified) in the review, the list and the audit log",
-    "The FSM applies a change set only with the approval of its author",
-    "!Secrets stay on the device",
-    "The value of a join token goes to a file of the user (0600); the CLI and TUI show it after the approval",
-    "Display names hidden unless -show names",
-    "!Tested",
-    "VM test mcp: a JSON-RPC client on stdio; rebase of a conflict",
-], size=13)
-
-# 5f More lighthouses
-s = new_slide("More server nodes and lighthouses", "Phase 1 → Phase 3 (0.6)")
-box(s, MARGIN, BODY_TOP, Inches(5.9), Inches(0.8), ["Phase 1: one lighthouse",
-    "the Nebula of the server node"], fill=CORAL_LIGHT, line=CORAL, size=16)
-add_text(s, MARGIN, BODY_TOP + Inches(1.0), Inches(5.9), Inches(4.4), [
-    "Each device has the server node in static_host_map and in lighthouse.hosts.",
-    "Tunnels continue when the lighthouse is down (G1). New tunnels need it.",
-    "Magrathea makes the Nebula config of each host. A lighthouse that you add by hand is not in these configs.",
-    "The profile flag lighthouse exists in the state, but Phase 1 does not use it yet.",
-    "!Since release 0.6: each server node is a lighthouse.",
-], size=15)
-box(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(0.8), ["Phase 3: each server node is a lighthouse",
-    "magrathea server + magrathea nebula on each"], fill=TEAL_LIGHT, line=TEAL, size=16)
-add_text(s, Inches(6.9), BODY_TOP + Inches(1.0), Inches(5.83), Inches(4.4), [
-    "A new node joins with a signed invitation; the manifest gets its key and CA.",
-    "Each node: own CA, own SQLite replica, own lighthouse and relay.",
-    "Agents get all nodes in static_host_map, lighthouse.hosts and the API endpoints.",
-    "Raft: 3 or 5 voters, more non-voters. Renewals from any one node (G2).",
-    "Later: lighthouses and relays without Magrathea through the profile flags lighthouse and relay.",
-], size=15)
 
 # 6 PKI
 s = new_slide("PKI: one CA for each node", "ADR-0006")
@@ -788,63 +1258,6 @@ add_text(s, Inches(8.95), BODY_TOP, Inches(3.8), Inches(5.3), [
     "Fallback: embedded etcd.",
 ], size=15)
 
-# 9 Onboarding
-s = new_slide("Onboarding", "plans/03")
-table(s, MARGIN, BODY_TOP, Inches(6.0), ["Channel", "Typical use"], [
-    ["QR code", "phones; headless machines"],
-    ["Join file (.mgjoin)", "MDM, scripts, USB stick"],
-    ["Join link = QR code (one HTTPS URL)", "invitation; works without the app"],
-    ["Domain (.well-known)", "self-service for an organization"],
-    ["OIDC (browser / device flow)", "organizations with SSO"],
-], [2.8, 3.2], size=14, row_h=0.5)
-add_text(s, MARGIN, BODY_TOP + Inches(3.2), Inches(6.0), Inches(2), [
-    "All channels use one join descriptor.",
-    "The device makes its key. The private key never leaves the device.",
-    "User tokens and profile tokens. Magrathea keeps only a hash.",
-], size=15)
-table(s, Inches(7.0), BODY_TOP, Inches(5.73), ["Approval mode", "Result"], [
-    ["auto", "active, with the groups of owner or profile"],
-    ["auto-restricted", "active, restricted groups for N days"],
-    ["holding", "quarantined: only Magrathea"],
-    ["approval", "pending: an approver gets a message"],
-    ["deny", "recorded, nothing issued"],
-], [1.9, 3.8], size=14, row_h=0.5)
-add_text(s, Inches(7.0), BODY_TOP + Inches(3.2), Inches(5.73), Inches(2), [
-    "Set the mode on each token, OIDC rule or profile.",
-    "A pending device finds its approval automatically.",
-    "'Add device' on a known device makes a QR code.",
-], size=15)
-
-# 8b Join link
-s = new_slide("Join link: with or without Magrathea installed", "ADR-0019")
-box(s, MARGIN, BODY_TOP, W - 2 * MARGIN, Inches(0.65),
-    ["https://join.example.org/j#v1.<descriptor + token>   –   the same URL is in the QR code"],
-    fill=WHITE, line=NAVY, size=16)
-top = BODY_TOP + Inches(1.05)
-box(s, MARGIN, top + Inches(0.9), Inches(2.4), Inches(0.9), ["User opens link", "click or QR scan"],
-    fill=SAND_LIGHT, line=SAND, size=15)
-branches = [
-    ("App installed (Android)", "\"Continue in app\" opens the app with the full link", TEAL_LIGHT, TEAL),
-    ("Not installed: Android", "landing page → F-Droid / APK → 'Continue in app'", TEAL_LIGHT, TEAL),
-    ("Not installed: desktop", "landing page → install steps → magrathea join '<link>'", TEAL_LIGHT, TEAL),
-]
-bx = MARGIN + Inches(3.3)
-for i, (a, b, f, l) in enumerate(branches):
-    yy = top + i * Inches(0.95)
-    box(s, bx, yy, Inches(4.2), Inches(0.8), [a, b], fill=f, line=l, size=14)
-    arrow(s, MARGIN + Inches(2.45), top + Inches(1.35), bx - Inches(0.05), yy + Inches(0.4), color=NAVY)
-box(s, bx + Inches(4.6), top + Inches(0.75), Inches(3.75), Inches(1.2),
-    ["Confirmation screen", "organization, network, effects (DNS, exit node). Never automatic."],
-    fill=CORAL_LIGHT, line=CORAL, size=15)
-for i in range(3):
-    arrow(s, bx + Inches(4.25), top + i * Inches(0.95) + Inches(0.4), bx + Inches(4.55), top + Inches(1.35),
-          color=NAVY)
-add_text(s, MARGIN, top + Inches(3.05), W - 2 * MARGIN, Inches(1.6), [
-    "The token is in the URL fragment (#). Servers, logs, proxies and link previews do not see it.",
-    "The landing page is static. Each node supplies it. A GET never consumes a token.",
-    "No deferred deep link through app stores: the store does not get the token.",
-], size=15)
-
 # 9a DNS and routing
 s = new_slide("DNS and routing", "ADR-0015, ADR-0016")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
@@ -898,81 +1311,6 @@ callout(s, Inches(7.7), BODY_TOP + Inches(1.05), Inches(5.0), Inches(2.6),
         "the destination or the gateway, the blocklist on other hosts, the server checks.\n\n"
         "Thus, an override can only make the device of the user less convenient. It cannot give access.",
         fill=CORAL_LIGHT, line=CORAL, size=15)
-
-# 9c MCP server
-s = new_slide("MCP server", "ADR-0020")
-table(s, MARGIN, BODY_TOP, Inches(7.2), ["Tool class", "Examples", "Approval"], [
-    ["!Read", "devices, policy, expiry, cluster health, audit log", "none"],
-    ["!Analyze", "can A reach B on tcp/22? simulate a change", "none"],
-    ["!Propose", "policy, groups, routes, revoke, join token", "review in a Magrathea UI"],
-    ["!Debug", "state, logs of a client in debug mode", "client opt-in"],
-    ["!Never", "keys, tokens, approve, enable debug mode", "not available"],
-], [1.3, 3.9, 2.0], size=13, row_h=0.55,
-      highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: SAND_LIGHT, 4: CORAL_LIGHT})
-add_text(s, MARGIN, BODY_TOP + Inches(3.5), Inches(7.2), Inches(1.9), [
-    "stdio: magrathea mcp, magrathea mcp --local (own device).",
-    "Streamable HTTP: /mcp on each node, only through Nebula by default, OAuth 2.1.",
-    "Official Go SDK. Tools come from the API definition.",
-], size=15)
-callout(s, Inches(8.2), BODY_TOP, Inches(4.53), Inches(3.9),
-        "The MCP server offers what the user can do",
-        "A session has the permissions of its user, or fewer. The user can make the scope smaller.\n\n"
-        "Prompt injection: data from the network can try to control the AI. Thus, MCP can only propose. A human "
-        "approves the diff that Magrathea calculates, not a summary from the AI.\n\n"
-        "No approval through MCP elicitation: Magrathea cannot trust the UI of the AI tool.",
-        fill=TEAL_LIGHT, line=TEAL, size=14)
-
-# 9d Change review
-s = new_slide("Change proposals, review and revisions", "ADR-0021")
-states = [("draft", GREY_LIGHT, GREY), ("proposed", SAND_LIGHT, SAND), ("approved", TEAL_LIGHT, TEAL),
-          ("applied = revision N+1", TEAL_LIGHT, TEAL)]
-for i, (name, f, l) in enumerate(states):
-    x = MARGIN + i * Inches(3.1)
-    box(s, x, BODY_TOP, Inches(2.6) if i < 3 else Inches(2.9), Inches(0.65), [name], fill=f, line=l, size=15)
-    if i < 3:
-        arrow(s, x + Inches(2.65), BODY_TOP + Inches(0.33), x + Inches(3.05), BODY_TOP + Inches(0.33), color=NAVY)
-add_text(s, MARGIN, BODY_TOP + Inches(0.8), W - 2 * MARGIN, Inches(0.4),
-         ["Each change from each frontend (TUI, web GUI, app, CLI, MCP) is a change set. Other states: rejected, expired, conflict → rebase."],
-         size=13, color=GREY, bullets=False)
-table(s, MARGIN, BODY_TOP + Inches(1.35), Inches(6.6), ["Risk class", "Default approval"], [
-    ["low", "self-approval"],
-    ["medium", "self-approval + step-up (WebAuthn)"],
-    ["high", "step-up; four-eyes with ≥ 2 admins"],
-    ["critical (CA, nodes, RBAC)", "four-eyes + step-up (+ offline root)"],
-], [2.6, 4.0], size=13, row_h=0.48)
-add_text(s, Inches(7.6), BODY_TOP + Inches(1.35), Inches(5.13), Inches(4.0), [
-    "!Review shows",
-    "the diff in the policy language",
-    "the reachability diff from the compiler",
-    "affected hosts and new certificates",
-    "the origin: user, frontend, MCP client",
-    "!Revisions",
-    "hash chain: old revisions cannot change unseen",
-    "rollback = a new change set",
-    "export as YAML (backup, Git)",
-], size=14)
-
-# 9e Debug mode
-s = new_slide("Debug mode", "ADR-0022")
-add_text(s, MARGIN, BODY_TOP, Inches(6.0), Inches(5.3), [
-    "!Clients in a running network (opt-in)",
-    "The user of the device enables it. An admin can only request it.",
-    "Service devices: the admin can enable it, if the profile permits it.",
-    "Time limit: default 4 hours, maximum 7 days.",
-    "Scope: state, network, logs, metrics.",
-    "Read-only. Never keys, tokens, traffic content or remote commands.",
-    "Uses the existing agent connection. No new inbound rule.",
-    "The client shows each query. The server records it in the audit log.",
-], size=15)
-add_text(s, Inches(6.9), BODY_TOP, Inches(5.83), Inches(5.3), [
-    "!Development",
-    "Devshell run-cluster: test cluster in namespaces or NixOS VMs.",
-    "MCP connects to all nodes and agents.",
-    "Server: Raft state, replication lag, IP leases, compiler output.",
-    "Agent: certificates, config generations, host map, tunnels, routes, DNS cache, logs.",
-    "!Dev builds only",
-    "Build tag dev: apply changes without review on a dev network. Release builds do not contain this code.",
-], size=15)
 
 # 9f Monitoring
 s = new_slide("Monitoring", "ADR-0023")
@@ -1117,1038 +1455,6 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Trade-off / deficiency", "Effect", 
     ["MCP data goes to an LLM provider", "Network data leaves the organization", "no secrets; field hiding; local LLM possible"],
 ], [3.8, 4.3, 3.9], size=12, row_h=0.37)
 
-# 5e7 More server nodes
-s = new_slide("More server nodes: release 0.6", "Phase 3, plan 23")
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Area", "Release 0.6"], [
-    ["Cluster", "Raft over mTLS on the API port; writes forwarded; voters and non-voters"],
-    ["Join", "prepare-join on the new host, node add (critical, root key), join complete"],
-    ["Manifest", "signed by the root, or by the voters after the approvals"],
-    ["Clients", "agents, CLI, TUI and MCP use all nodes (pins of the manifest)"],
-    ["Logins", "voters are credential nodes; a new credential key after a removal"],
-    ["Upgrades", "feature gate: a new command only when all nodes support it"],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    "!Without quorum",
-    "Renewals from the replica until max_replica_staleness",
-    "Enrollment with a profile token from the IP pool lease; replay later",
-    "revoke -local; server recover after the loss of the voters",
-    "!Safety",
-    "Staged rollout: canaries first (more than 20 hosts)",
-    "Certificate checks: content and the tunnels against the issue logs",
-    "!Monitoring",
-    "magrathea monitor logs|traces|top|serve; alert rules; OTLP export",
-    "!Tested",
-    "VM test cluster: 3 nodes, a partition 2/1, the loss of 2 voters",
-], size=13)
-
-# 5e8 Routing
-s = new_slide("Routing: release 0.7", "Phase 4, plan 24")
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Area", "Release 0.7"], [
-    ["Routes", "a site network through gateways; route:<name> in the policy"],
-    ["Gateway", "local_cidr rules; NAT; new connections from the site blocked"],
-    ["Exit nodes", "exit:<name> gives the public ranges only (ADR-0027)"],
-    ["Offers", "profile or group: off, optional, default-on, required"],
-    ["Device", "magrathea exit use; full tunnel with so_mark; kill switch"],
-    ["Review", "high; warns about devices of users and the groups of a site"],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    "!Decisions (101–104)",
-    "Two releases: 0.7 routing, 0.8 settings and DNS full",
-    "Each device can be a gateway; the review shows the groups of the site",
-    "Routing changes: risk high",
-    "The admin offers, the user selects (CLI and TUI)",
-    "!Also",
-    "A new group gives a new certificate at once",
-    "!Tested",
-    "VM test routing: NAT, site block, two gateways, exit node, kill switch",
-], size=13)
-
-# 5e9 Client settings
-s = new_slide("Client settings: release 0.8", "Phase 4, plan 24, ADR-0017")
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Area", "Release 0.8"], [
-    ["Layers", "network → profile/group (priority) → device → user"],
-    ["Rules", "simple, advanced (advanced mode), locked"],
-    ["Settings", "exit node, DNS mode and servers, routes, MTU, log level"],
-    ["DNS full", "all names to the stub resolver; it forwards to the admin servers"],
-    ["Posture", "effective settings and overrides, replicated; custom settings"],
-    ["Admin", "magrathea admin setting; MCP list_settings, propose_setting"],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    "!Decisions (105–110)",
-    "A first set of settings; relays later",
-    "Exit offers are the profile/group layer",
-    "Group conflicts: explicit priority, review warns",
-    "DNS full: the admin writes the rule; review warns",
-    "Posture replicated; advanced mode per device",
-    "!Tested",
-    "VM test settings: locked, advanced, DNS full, lock removes overrides",
-], size=13)
-
-# 5e10 Unmanaged Nebula clients
-s = new_slide("Unmanaged Nebula clients: release 0.9", "plan 25, ADR-0036")
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", "Release 0.9"], [
-    ["Gate", "off by default; on: certificates of 1 to 90 days (critical)"],
-    ["Way 1", "the device makes the key; the CLI shows QR codes, writes nebula.yml"],
-    ["Way 2", "-make-key: nebula.yml with the key inline (0600), a warning"],
-    ["Certificate", "add or renew (high): the nodes issue it in the next hour"],
-    ["Enforcement", "on the managed hosts; a revocation blocks the device"],
-    ["Views", "\"unmanaged\" in the device list, the TUI and MCP"],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    "!Decisions (111–115)",
-    "Only behind a gate of the network",
-    "Default 30 days, at most 90 days",
-    "The admin enters the public key (token flow: idea 12)",
-    "Both ways; nebula.yml for the Nebula CLI",
-    "Release 0.9, before Android",
-    "!Limits",
-    "No DNS, settings or exit selection on the device",
-    "No new revocations or policy changes without a renewal",
-    "!Tested",
-    "VM test unmanaged: the Nebula of nixpkgs, both ways, renewal, revocation",
-], size=13)
-
-s = new_slide('Server nodes as participants: releases 0.9.2 and 0.9.4', 'plan 26, ADR-0037')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.9.2, 0.9.4'], [
-    ['Policy', 'node:<name> as a source and a destination (0.9.2)'],
-    ['Names', 'devices and server nodes share the names (a gate)'],
-    ['Groups', 'groups of users and of nodes, in the certificates (0.9.2)'],
-    ['DNS', 'the overlay DNS on the host of the node (0.9.4)'],
-    ['Views', 'the nodes in the device list, the TUI and MCP (kind node)'],
-    ['Outbound', 'strict outbound rules, also for a node'],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Decisions (116–119)',
-    'A server node is a host of the network (ADR-0037)',
-    'A grant to a server node is high: a node has a CA key',
-    'The admin gives groups to nodes, as to devices',
-    '!Tested',
-    'VM test dns (a group of the node in its certificate, the DNS on the node)',
-], size=13)
-
-s = new_slide('Gateways and exit nodes on server nodes: release 0.9.5', 'plan 27, ADR-0038')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.9.5'], [
-    ['Gate', 'a gate of the network, off by default; on: critical'],
-    ['Gateway', 'a route with a server node as the gateway (critical)'],
-    ['Exit node', 'an exit node on a server node (critical)'],
-    ['Node', 'routing.json on the node: NAT, forwarding, the site block'],
-    ['Frontends', 'CLI, TUI and MCP (propose_route, propose_exit_node)'],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Decisions (120–123)',
-    'Only behind a gate of the network',
-    'Constrained node CAs (IDEA-0004) are not a condition',
-    'Risk class critical for each such route or exit node',
-    '!Why a gate',
-    'A node that forwards traffic has a larger attack surface, and it has a CA key',
-    '!Tested',
-    'VM test node-routing (with the gate, and without it refused)',
-], size=13)
-
-s = new_slide('The Android client: release 0.10', 'Phase 5, plan 28, ADR-0039')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.10'], [
-    ['Core', 'the Go core (gomobile): Nebula in the process, the client library'],
-    ['Key', 'the signing key in the Android Keystore (P-256, a gate)'],
-    ['Join', 'a QR code (MGJ1:) or a join file'],
-    ['Network', 'VpnService; the DNS of the zone in the TUN; exit nodes'],
-    ['App', 'This device, the exit node, the settings, the account'],
-    ['Delivery', 'a signed APK; F-Droid metadata (draft)'],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Decisions (124–129)',
-    'The client only; Android 13 (API 33) and later',
-    'The device key in the Keystore: P-256 (no Ed25519 there)',
-    'Exit node: the app itself is excluded from the VPN',
-    '!Open',
-    'The exit test on phones',
-    '!Tested',
-    'The emulator test in check: join, tunnel, operational certificate, a name of the zone',
-], size=13)
-
-s = new_slide('The local web GUI: release 0.11', 'Phase 6, plan 29, ADR-0041')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.11'], [
-    ['Server', 'magrathea gui: 127.0.0.1 and ::1, a random port'],
-    ['Pages', 'pages from the Go server; one small script; a strict CSP'],
-    ['Start', 'a single-use secret (60 s) becomes the cookie'],
-    ['Checks', 'the Host (DNS rebinding) and the Origin of each POST'],
-    ['Content', 'This device, add device (QR code), the admin pages of the TUI'],
-    ['Review', 'the review and the step-up of each change; the proposals'],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Decisions (131, 137)',
-    'The pages come from the Go server (ADR-0041)',
-    'All admin views and the client view of the TUI in 0.11',
-    'The GUI adds no control: the node checks each request',
-    '!Tested',
-    'VM test gui: headless Chromium (Selenium): login, add device, approve, policy',
-], size=13)
-
-s = new_slide('Passkeys: release 0.12', 'Phase 6, plan 29')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.12'], [
-    ['Login', 'a passkey alone (user verification required)'],
-    ['Step-up', 'a passkey is also a step-up'],
-    ['Register', 'in the web GUI, with a session and a step-up; a name'],
-    ['CLI', 'magrathea login -webauthn (through the local GUI)'],
-    ['Policy', 'auth.methods; auth.step_up.critical any or webauthn'],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Decisions (133, 138–140)',
-    'RP ID localhost: weaker than a real domain, much stronger than TOTP',
-    'Password and TOTP stay on: the first credentials, the fallback',
-    'Passkeys on Android: Phase 7 (with the public domain)',
-    '!Tested',
-    'VM test gui with the virtual authenticator of WebDriver',
-], size=13)
-
-s = new_slide('Security fixes: release 0.13', 'plan 30, ADR-0042')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.13'], [
-    ['State machine', 'total: a bad entry is rejected; it does not stop the nodes (F15)'],
-    ['Snapshots', 'checkpoints attested by a majority of the voters (F16)'],
-    ['Users', 'the devices of a disabled user are suspended; any is reserved'],
-    ['Decisions', 'owner or admin, step-up; reading needs a role'],
-    ['Local', 'up without links; GUI cookie on a random path; settings group'],
-    ['AI', 'the approval of an MCP proposal needs a factor for it'],
-    ['Checks', 'golangci-lint, govulncheck, fuzzing in check'],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!The review of 0.11.0',
-    '46 findings: 3 high, 24 medium, 19 low',
-    '0.13: groups A and B; 0.14: groups C, D, E',
-    'New checks need all nodes (feature gates)',
-    '!Found on the way',
-    'The restore allocated 1 GiB for 24 bytes: fixed',
-    '!Tested',
-    'Unit and fuzz tests; VM tests up-mode, gui, mcp, settings',
-], size=13)
-
-s = new_slide('Security fixes and backup: release 0.14', 'plan 30, ADR-0043 to ADR-0050')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.14'], [
-    ['Agents', 'a second node agrees; typed allowlist; freshness of the voters'],
-    ['Entries', 'each node entry is sealed; enrollment needs a token proof'],
-    ['Root', 'offline root on the admin machine; detached signing'],
-    ['Node keys', 'CA rotation; identity and vote keys; short-lived TLS keys'],
-    ['Signer', 'the keys in a separate process, encrypted; systemd sandbox'],
-    ['Audit', 'hash chain, retention, export: syslog and OTLP'],
-    ['Backup', 'encrypted to age recipients; restore with new credentials'],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT, 7: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Decisions (148–155, 162–165)',
-    'A restore needs the offline root and a majority of attestations',
-    'A restore makes new credentials: users set them again (ADR-0050)',
-    'Devices find the restored node through the manifest chain',
-    '!Also',
-    'Shell completion; magrathea docs; docs for the AI tool',
-    '!Tested',
-    'VM tests cluster (CA and key rotation) and restore',
-], size=13)
-
-s = new_slide('Migration of a plain Nebula network: release 0.15', 'plan 31, ADR-0051')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.15'], [
-    ['Relays', 'only on the server nodes that the admin selects'],
-    ['Addresses', 'a fixed address in a token; replace a revoked device'],
-    ['Routes', 'a local network wins over the route (metric)'],
-    ['Port', 'listen.port and the advertised address of a port forward'],
-    ['Exit DNS', 'all names to dns.servers while an exit node is in use'],
-    ['Join', 'declarative: NixOS joinFile, magrathea install -join-file'],
-    ['Endpoints', 'new endpoints of a node, the old ones for an overlap'],
-], [1.3, 5.0], size=12, row_h=0.55, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT, 7: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Found by the VM tests',
-    'A gateway with new networks kept the old ones in the tunnels',
-    'A route replaced the route of the local network',
-    'Join files kept the old endpoints of a node',
-    '!The gate',
-    'The base features are those of 0.15.0; each new one has its gate',
-    '!Tested',
-    'VM tests relay, gateway-exit, local-route, declarative-join',
-], size=13)
-
-s = new_slide('All admin functions in the web GUI: release 0.16', 'plan 29, plan 23, plan 07')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.16'], [
-    ['Daily work', 'DNS, routes, exit nodes, profiles and tokens, users, settings'],
-    ['Changes', 'revisions with rollback; rebase of a change set in conflict'],
-    ['Advanced', 'server nodes, cluster, authentication, unmanaged devices'],
-    ['Offline root', 'the GUI shows the CLI command with -root-key'],
-    ['Device features', 'a quota (90 %), a notice, a grace period (10 days)'],
-    ['Leases', 'a token address in a lease; at most 1/8 of the free addresses'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Ease of use, not a control',
-    'The server nodes check each change, from each frontend (ADR-0014)',
-    '!Device features',
-    'Old devices show the date; the alert fires 3 days before; the time of the voters ends the grace period',
-    '!Tested',
-    'VM tests gui (each page), token-address (a /24 with .254), upgrade-v0.15.0',
-], size=13)
-
-s = new_slide('Debug mode, auto-restricted, Android admin: release 0.17', 'plan 29')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.17'], [
-    ['Debug mode', 'the user turns it on: scopes, at most 7 days, signed by the device key'],
-    ['Debugger', 'a role that only an owner gives; queries through the state'],
-    ['MCP', 'debug tools; only with the consent of the user of the device'],
-    ['auto-restricted', 'active at once, only mg:new-device until the promotion'],
-    ['Android admin', 'add device (QR), the devices that wait, the proposals'],
-    ['Remove a user', 'a tombstone; devices revoked; the login is free again'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Read-only',
-    'State, network, logs, metrics; never keys, tokens or traffic; no commands',
-    '!Untrusted data',
-    'The answers come from the device (ADR-0014); each query is in the audit log',
-    '!Tested',
-    'VM tests debug-mode, auto-restricted; the Go core of the app',
-], size=13)
-
-s = new_slide('Signer with voter-signed entitlements: release 0.18', 'plan 30, ADR-0052')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.18'], [
-    ['Entitlements', 'the voters sign what each device may get'],
-    ['Signer guard', 'issues only with a majority of the voters'],
-    ['Issue log', 'numbered lines, signed by the node key'],
-    ['Anomalies', 'the cluster finds a certificate that is not in a log'],
-    ['Switch', 'in the manifest: admin node entitlements on'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Threat',
-    'One compromised server process can not mint certificates',
-    '!Limit',
-    'Needs two or more voters; root on a node still has its CA key',
-    '!Tested',
-    'VM tests e2e-basic, upgrade-v0.17.0',
-], size=13)
-
-s = new_slide('Which devices are connected: release 0.19', 'plan 33')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.19'], [
-    ['Presence', '"online via n1" or "seen 3h ago"'],
-    ['Source', 'the tunnels and the long-polls that the nodes see'],
-    ['Versions', 'the agent and node versions, the feature gate'],
-    ['Frontends', 'CLI, TUI, web GUI, MCP, Android'],
-    ['Privacy', 'only the newest time; the admins can turn it off'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Question 206',
-    'Visible as the device list: read roles see all, users their own',
-    '!Tested',
-    'VM test presence',
-], size=13)
-
-s = new_slide('Hardening after the maturity review: release 0.20', 'plan 30, question 207')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.20'], [
-    ['Root key', 'a backup of the offline root key'],
-    ['Users', 'a security page for users'],
-    ['SBOM', 'CycloneDX for each release'],
-    ['fuzz-long', 'each fuzz target for a long time (outside check)'],
-    ['Chaos', 'a chaos VM test (outside check)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Long tests',
-    'The owner runs fuzz-long and vm-test chaos every few releases',
-    '!Tested',
-    'check; the long tests by hand',
-], size=13)
-
-s = new_slide('OIDC: release 0.21', 'Phase 7, plan 32, ADR-0053, ADR-0055')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.21'], [
-    ['IdPs', 'the credential nodes are the OIDC client'],
-    ['Login', 'loopback, device grant; step-up with auth_time'],
-    ['Enrollment', 'join with the IdP; the first login makes the user'],
-    ['Identity rules', 'CEL: deny, groups, the mode and profile of a device'],
-    ['Liveness', 'a refresher; a lapse suspends the devices'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Roles',
-    'Roles come only from Magrathea, never from the IdP',
-    '!Tested',
-    'VM test oidc with Keycloak',
-], size=13)
-
-s = new_slide('The edge: release 0.22', 'Phase 7, plan 32, ADR-0054')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.22'], [
-    ['Edge', 'an optional public component, least access'],
-    ['Relay', 'the nodes poll it (pull); signed by node keys'],
-    ['Discovery', 'magrathea join example.org; .well-known'],
-    ['OIDC', 'the web flow and back-channel logout through it'],
-    ['TLS', 'files, proxy or ACME; a Helm chart'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Trust',
-    'The edge sees the requests in transit; it holds no keys of the network',
-    '!Tested',
-    'VM test edge with Pebble',
-], size=13)
-
-s = new_slide('SCIM 2.0: release 0.23', 'Phase 7 ends, plan 32')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.23'], [
-    ['Users', 'the IdP creates and deactivates OIDC users'],
-    ['Groups', 'SCIM groups are candidates until an admin adopts them'],
-    ['Brake', 'mass deactivations wait for a human'],
-    ['Critical groups', 'each membership is a proposal'],
-    ['Edge', 'SCIM only through the edge, with a token'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Never',
-    'SCIM never gives a role or changes the policy',
-    '!Tested',
-    'VM test edge with a SCIM client',
-], size=13)
-
-s = new_slide('Security fixes: releases 0.23.1 and 0.24', 'plan 30, ADR-0057')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.23.1 and 0.24'], [
-    ['0.23.1', 'debug consent, SCIM sessions and PATCH order, logout by sub'],
-    ['0.23.1 edge', 'no SCIM token over the relay; queue quota; HSTS'],
-    ['0.24 signer', 'no legacy mode; own clock; lifetimes of the voters'],
-    ['0.24 OIDC', 'the roles wait on a new OIDC device (role-waits)'],
-    ['0.24 codes', '8-digit verification code; one-voter warning'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Source',
-    'Two AI-made assessments of 2026-12-01 (not an independent audit)',
-    '!Update',
-    'The edge first, then the nodes',
-    '!Tested',
-    'check; unit tests with each fix',
-], size=13)
-
-s = new_slide('The topology view: release 0.25', 'plan 34, ADR-0056')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.25'], [
-    ['This device', 'each tunnel: direct or via a relay (status -peers)'],
-    ['Topology', 'a drawing: nodes, groups, gateways, exit nodes'],
-    ['Path', 'permitted or not, with the lines of the policy'],
-    ['Live paths', 'the nodes report theirs; devices only when on'],
-    ['Frontends', 'CLI, TUI, web GUI, MCP'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Privacy',
-    'The reports of the devices are off by default; off deletes them',
-    '!Tested',
-    'VM test relay (via n1, the reports)',
-], size=13)
-
-s = new_slide('Security fixes: releases 0.25.1 and 0.26', 'plan 30, ADR-0058')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.25.1 and 0.26'], [
-    ['0.25.1 paths', 'known hosts; a row limit; the switch in the config'],
-    ['0.26 edge', 'only the credential nodes in the manifest (S-10)'],
-    ['0.26 join', 'the join text from stdin, not in ps (S-19)'],
-    ['0.26 OIDC', 'HTTPS endpoints; -oidc-public-only (S-20)'],
-    ['0.26 more', 'SCIM pages in SQL; Android 64 KiB; gosec in lint'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!After the update',
-    'magrathea admin node credential-roles (one time)',
-    '!Also',
-    'A change from a foreign device fails at once, with the reason',
-    '!Tested',
-    'check; the upgrade test from v0.25.1',
-], size=13)
-
-s = new_slide('The live paths as a graph: release 0.27', 'plan 34, ADR-0056')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.27'], [
-    ['Graph', 'the live paths of the network as a drawing (level 4)'],
-    ['Device tables', 'a filter by the state'],
-    ['Other users', 'a device of another user: read-only'],
-    ['Android', 'connect also after an expired certificate'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Frontends',
-    'CLI, TUI, web GUI',
-    '!Tested',
-    'check; the VM test relay',
-], size=13)
-
-s = new_slide('Idle limits and direct paths: release 0.28', 'plans 35 and 36, ADR-0059, ADR-0060')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.28'], [
-    ['Idle limit', 'no renewal after 30 days without a login (user devices)'],
-    ['Confirmation', 'a login or an admin confirms the device again'],
-    ['Service devices', 'admin device confirm-idle (admin or approver)'],
-    ['Direct paths', 'hole punching on, punchy.delay 0s; relays as fallback'],
-    ['Close a tunnel', 'tunnel close <peer>|-all; Reconnect in TUI, GUI, Android'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Why',
-    'A lost device stops by itself; a relay is not the normal path',
-    '!Tested',
-    'VM test direct-paths; unit tests of the limits',
-], size=13)
-
-s = new_slide('The desktop app: release 0.29', 'plan 37, ADR-0061')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.29'], [
-    ['Tray', 'magrathea tray: an icon in pure Go (D-Bus, no cgo)'],
-    ['Events', 'notifications: approvals, expiry, a rolled-back config'],
-    ['Window', 'the local web GUI, a single-use link per "Open"'],
-    ['Menu', 'exit node, reconnect all, log in, proposals'],
-    ['NixOS', 'services.magrathea.tray.enable (magrathea-users)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Platform',
-    'Linux first; other platforms in Phase 8',
-    '!Tested',
-    'VM test tray (a fake desktop on a session bus)',
-], size=13)
-
-s = new_slide('Security fixes: 0.29.1 and 0.30', 'plan 30, SR-2026-12-02')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.29.1 and 0.30'], [
-    ['0.29.1 idle', 'the idle check on each path that issues (S-23)'],
-    ['0.29.1 signer', 'no import into a signer with keys (S-24)'],
-    ['0.30 OIDC, debug', 'lapses, debug consent and clock offset (S-25..S-28)'],
-    ['0.30 edge', 'rate limits; back-channel logout places (S-29, S-30)'],
-    ['0.30 more', 'Helm image tag, tray privacy, docs (S-31..S-44)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!The round',
-    'The first run of the skill security-round: 2 high, 8 medium, 12 low',
-    '!Verdict',
-    'home lab (no change)',
-    '!Tested',
-    'check; a failing test first for each fix',
-], size=13)
-
-s = new_slide('Hardening, onboarding: 0.31 and 0.32', 'plans 38, 40, ADR-0062–0065')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.31 and 0.32'], [
-    ['Device keys', 'encrypted in systemd credentials (TPM or host)'],
-    ['Old voters', 'a guard after a recovery; the node stops its Raft'],
-    ['Edge', 'more replicas share the requests (Helm, k3s)'],
-    ['Onboarding', 'one engine: CLI, TUI (0.31); GUI, tray, Android (0.32)'],
-    ['QR codes', 'invitations, tokens and the edge landing page'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security',
-    'SR-2026-12-02b: 3 high, 10 medium, 11 low, all fixed',
-    '!Join without root',
-    'The members of magrathea-users',
-    '!Tested',
-    'VM tests device-keys, cluster, edge-k3s, edge, tui, gui, tray',
-], size=13)
-
-s = new_slide('Switch, Forget, webhooks: release 0.33', 'plan 41, ADR-0066–0070')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.33'], [
-    ['Switch', 'connected / disconnected; the admin can forbid it'],
-    ['Forget network', 'self-revocation signed by the device key; then delete'],
-    ['Webhooks', 'HMAC-signed events; URL and secret sealed'],
-    ['Minimal agent', 'magrathea-agent: only the agent and local commands'],
-    ['Polkit', 'decides the calls of the agent socket'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Also',
-    'Runbooks for the alerts (doc/admin/runbooks.md)',
-    '!Security',
-    'SR-2026-12-03: 1 high, 6 medium, 16 low, all fixed; incident response 3',
-    '!Tested',
-    'VM tests switch, forget, webhook, agent-minimal, polkit',
-], size=13)
-
-s = new_slide('Patches and Linux packages: 0.33.1 to 0.34', 'plan 42, ADR-0071, SR-2026-12-04')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.33.1, 0.33.2 and 0.34'], [
-    ['0.33.1 Android', 'OIDC login in the background; the QR scanner reads invitations'],
-    ['0.33.2 devices', 'the device list after the removal of a user'],
-    ['0.34 packages', 'deb (Debian 13, Ubuntu 24.04), rpm (Fedora 43), apk (Alpine)'],
-    ['0.34 Android', 'shows "Always-on VPN" and "Block connections without VPN"'],
-    ['0.34 GUI', 'the review of the web GUI: messages, review page, phones'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Also',
-    'magrathea install refuses a device without polkit',
-    '!Security',
-    'SR-2026-12-04: 1 high, 10 medium, 6 low, all fixed (S-92: the approval signs the reviewed body)',
-    '!Tested',
-    'VM tests pkg and pkg-alpine (Debian, Ubuntu, Fedora, Alpine images); the GUI gallery',
-], size=13)
-
-s = new_slide('Consent documents, web GUI in the app: 0.35', 'plans 46, 47, ADR-0076, 0077')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.35 and 0.35.1'], [
-    ['Documents', 'terms of use and notices; signed acceptances, audited'],
-    ['The gate', 'a notice, a grace period, then restricted'],
-    ['Web GUI in app', 'the admin pages on Android; loopback, single-use link'],
-    ['Packages', 'the desktop files and the packages in the signed release'],
-    ['0.35.1 Android', 'the app reports its version, not "dev"'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Also',
-    'The phone reports its kill switch; the admins see it',
-    '!Security',
-    'SR-2026-12-04b: 1 high, 7 medium, 12 low, all fixed (S-111 to S-130)',
-    '!Tested',
-    'VM test consent; the emulator test of the web GUI in the app',
-], size=13)
-
-s = new_slide('NetworkManager, MCP parity, IdP users: 0.36', 'plan 42, ADR-0072, SR-2026-12-05')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.36'], [
-    ['NM plugin', 'connect and disconnect in the network menu of the desktop'],
-    ['MCP parity', 'all information of the other frontends, not the sensitive fields'],
-    ['IdP users', 'no password and TOTP of Magrathea (oidc.local_credentials)'],
-    ['Android', 'the login with an IdP in a Custom Tab'],
-    ['Fix', 'the tray no longer blocks the agent socket of its user'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Also',
-    'The tray adds the NetworkManager connection for its user',
-    '!Security',
-    'SR-2026-12-05: 1 high, 2 medium, 11 low, all fixed',
-    '!Tested',
-    'VM test of the NetworkManager plugin; the parity test of MCP',
-], size=13)
-
-s = new_slide('Server packages, automatic backups: 0.37', 'plans 42, 44, ADR-0074, SR-2026-12-05b')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.37'], [
-    ['Packages', 'magrathea-server and magrathea-edge, deb and rpm'],
-    ['Backups', 'automatic, encrypted: the spool of the nodes, S3, WebDAV'],
-    ['Owner rule', 'a second owner; 72 hours wait for a new remote target'],
-    ['Verify', 'a signed header: backup verify without the age key'],
-    ['Alerts', 'the check of a second node; alerts and webhooks'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Limits',
-    'Two owners together can send the state to their target after the wait',
-    '!Security',
-    'SR-2026-12-05b: 2 high, 11 medium, 7 low; S-157 moved to 0.38',
-    '!Tested',
-    'VM tests on Debian 13, Ubuntu 24.04, Fedora 43 (SELinux); backups to S3 and WebDAV',
-], size=13)
-
-s = new_slide('GitHub, credential key, approvals: 0.38', 'plans 48, 50, ADR-0078, 0079')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.38'], [
-    ['GitHub', 'private until the soft release; fast checks, Renovate, Scorecard'],
-    ['S-157', 'secrets only to the credential key that the voters signed'],
-    ['Approvals', 'the step-up, approvers and role for each risk class'],
-    ['Ratchet', 'stronger at once; weaker waits 72 hours, each admin can cancel'],
-    ['Guards', 'no lock-out: approvers and passkeys must stay available'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Also',
-    'The frontends take the step-up from the requirement of the node',
-    '!Security',
-    'SR-2026-12-06: 2 high, 4 medium, 5 low; all fixed except S-175 (low, until the soft release)',
-    '!Tested',
-    'VM test governance (the approval table, a lowering, cancel); upgrade test from 0.37',
-], size=13)
-
-s = new_slide('macOS as a device: 0.39', 'plan 51, ADR-0080, 0081')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.39'], [
-    ['Service', 'launchd daemon: the agent as _magrathea, Nebula as root'],
-    ['Join', 'through the running agent; the tray or the CLI'],
-    ['DNS', '/etc/resolver/<zone>; the stub resolver on port 15353'],
-    ['Tray', 'the menu bar through purego (no cgo); a LaunchAgent'],
-    ['Limits', 'no exit node, no kill switch; not signed by Apple'],
-    ['Keys', 'plain files: the keychain stopped each update (ADR-0081)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Tests on the Mac',
-    'A: the unit tests on the Mac (a Nix builder)',
-    'B: as root, a test network on the Mac: install, join, ping, DNS, update, removal',
-    'C: the owner in the desktop session: the tray, the join, the notifications',
-    '!Found on the Mac',
-    'The socket group, port 53, the second install, the keychain at an update',
-    '!Next',
-    'A Developer ID: the keychain, notarization; then the exit node (pf)',
-], size=13)
-
-s = new_slide('The patch releases 0.39.1 and 0.39.2', 'questions 409–411, 421')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.39.1 and 0.39.2'], [
-    ['0.39.1', 'Raft without the pipeline: a deadlock of hashicorp/raft'],
-    ['0.39.2', 'all findings of SR-2026-12-08 (S-177 to S-188)'],
-    ['High', 'one node can not move the time of the state (S-177)'],
-    ['High', 'TOTP steps only from a credential node (S-178)'],
-    ['macOS', 'the stub port, the log, the SBOM, the folder of the binary'],
-    ['Field test', 'the DNS of an exit node falls back; the reported addresses'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security',
-    'SR-2026-12-08: 2 high, 5 medium, 5 low; all fixed in 0.39.2 (one gate)',
-    '!The rule for node commands',
-    'Each time and counter of a command of a node has a bound that one node can not set',
-    '!Tested',
-    'Each fix with a failing test first; the upgrade test from 0.39.1 and 0.39.2',
-], size=13)
-
-s = new_slide('Release 0.40: the network as a file, consent', 'plans 43, 47; ADR-0073, 0077, 0084')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.40'], [
-    ['Config', 'export, plan, propose: the network as one YAML file'],
-    ['Proposer', 'a CI job proposes; a human approves with a step-up'],
-    ['Managed', 'a type changes only through its file, or break-glass'],
-    ['Grants', 'debug grant; carrier grant and locks for each device'],
-    ['Attest', 'roles, access review, break-glass reason, codes, backup keys'],
-    ['NM', 'a sleep no longer turns the switch off (ADR-0084)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security',
-    'SR-2026-12-09: 2 high, 13 medium, 11 low; SR-2026-12-09b: 16 medium, 12 low; all fixed in 0.40',
-    '!Gates',
-    'The new state rules act when all server nodes have 0.40; the device grants wait for their first document',
-    '!Tested',
-    'VM tests config, governance, nm-plugin, gateway-exit; the upgrade test from 0.39.2',
-], size=13)
-
-s = new_slide('The patch release 0.40.1: usability', 'questions 426–434')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.40.1'], [
-    ['Method', 'UI/UX principles first, 6 reviews, 83 findings, all verified'],
-    ['Tray', 'a stable menu in groups; the exit nodes after a late agent'],
-    ['TUI', 'help and keys; the connection first; D asks first'],
-    ['Web GUI', 'Advanced with contents and collapsible sections'],
-    ['CLI', '-h everywhere, help <cmd>, -version, one rule for questions'],
-    ['Docs', 'short sentences; search_documentation, docs search'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Scope',
-    'Usability only: no new state rules, no new wire formats; one exception: the search in the documentation',
-    '!Decisions of the owner',
-    'Advanced collapses; the state first; "Reconnect" everywhere; no new icons; the debug notice stays a choice',
-    '!Android too',
-    'The guided join survives a rotation; the same terms as the tray and the web GUI',
-], size=13)
-
-s = new_slide('Release 0.41: the host integration', 'plan 54; questions 431, 436 to 441')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.41'], [
-    ['Firewall', 'modes managed, protect, off for a gateway or an exit node'],
-    ['Diagnosis', 'a warning when another firewall drops; codes only to the network'],
-    ['Hooks', 'local scripts of root at the events of the agent (magrathea-hooks)'],
-    ['S-243', 'forwarding of other interfaces: drop, -forward-other permits it'],
-    ['NixOS', 'the services run the new binary after a switch (q436)'],
-    ['CLI', 'an admin change needs a terminal or -yes; exit code 3 = proposed'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Owner decisions',
-    'Mode off is a choice of the host admin (an ADR-0002 conflict, written down); the network can not set the mode or start a hook',
-    '!Security round SR-2026-12-10',
-    '7 medium, 10 low (S-244 to S-260); all fixed in 0.41 except S-256 and S-260 (backlog)',
-    '!Not in 0.41',
-    'The packet loss to the exit node (IDEA-0045); hosts that are not Linux (question 442)',
-], size=13)
-
-s = new_slide('Release 0.42: ready for the public repository', 'plan 48 §6; questions 444 to 446')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.42'], [
-    ['Repositories', 'signed apt and dnf repositories on GitHub Pages; a Homebrew tap'],
-    ['Licenses', 'magrathea licenses, THIRD_PARTY_NOTICES, Licenses in the app'],
-    ['Privacy', 'doc/privacy.md: no data to the project; downloads from GitHub'],
-    ['Contributions', 'DCO sign-off; neutral host names; example.org'],
-    ['S-261 (high)', 'the risk class of a document change from the state before it'],
-    ['S-264', 'forget and the removal release the kill switch and the full tunnel'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-12',
-    '1 high, 11 medium, 7 low (S-261 to S-279); all fixed in 0.42 except S-273 (backlog); a security release with the gate check/fixes-0.42',
-    '!Accepted risk (question 446)',
-    'The repository metadata has no end of validity: who can write gh-pages can serve an older signed state',
-    '!Next',
-    'The owner: the GPG key, the release, the public repository; then the installation test from the public channels',
-], size=13)
-
-s = new_slide('Release 0.43: each function in each frontend', 'plan 55; questions 447 to 450')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Frontend", 'Release 0.43'], [
-    ['Web GUI', 'all admin and device functions: documents, config as a file, Monitor, settings'],
-    ['MCP', 'proposes each change, except its guard rails (roles, auth, trust, secrets, backups)'],
-    ['TUI', 'the command palette (:) from the CLI; views Monitor, Debug, Documents, Config, Settings'],
-    ['Test', 'TestFrontendParity: each CLI command has its place or an exception with a reason'],
-    ['S-280 (high)', 'at most 10 open proposals of a user; an expiry of at most 30 days'],
-    ['S-282', 'the enable of a user with a role is high (four-eyes)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-13',
-    '2 high, 5 medium, 7 low (S-280 to S-293); all fixed in 0.43 except S-291 (backlog); a security release with the gate check/fixes-0.43',
-    '!Only in the CLI',
-    'The host commands, the offline root key, the keys of unmanaged devices, passkeys in the TUI (doc/frontends.md)',
-    '!Next',
-    'The soft release: the installation test from the public channels',
-], size=13)
-
-s = new_slide('Release 0.44: macOS gaps and the backlog', 'plan 51 §5; questions 451 to 453')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.44'], [
-    ['macOS join', '-idp, -device, -web, -request go through the agent (also each magrathea-join)'],
-    ['Local hooks', 'magrathea service -hooks: macOS (install -hooks) and Alpine'],
-    ['Time Machine', 'install excludes /var/db/magrathea (the plain device keys)'],
-    ['Backlog', 'S-175 github: input; S-273 one period for a confirmation; S-205 audit of a replace'],
-    ['Tests', 'A-04 the reads of the role monitor; E-06 the places of the frontends table; gofmt'],
-    ['Gate', 'check/fixes-0.44 (S-294, S-299)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-13b',
-    'No critical, no high; 3 medium, 5 low (S-294 to S-301); all fixed in 0.44',
-    '!Medium',
-    'S-294 corrects the first fix of S-273; S-295 -accept-documents shows the texts; S-296 the hook input on a Mac',
-    '!Next',
-    'The soft release: the installation test from the public channels',
-], size=13)
-
-s = new_slide('Release 0.45: the soft release', 'plan 48 §6, plan 51 step m; question 454')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.45'], [
-    ['Install test', 'apt, dnf on clean Debian, Ubuntu, Fedora; release files on Alpine; APK; Homebrew'],
-    ['Repository', 'DCO check required; private vulnerability reports; rulesets'],
-    ['Mac', 'the tray after install; the OIDC login with Safari; the GUI after a join'],
-    ['Login page', 'a user of an IdP sees only the login that works'],
-    ['Android', 'the web GUI inside the status bar and the camera cutout'],
-    ['Gate', 'check/fixes-0.45 (S-302, S-303)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-13c',
-    'No critical; 1 high, 3 medium, 10 low (S-302 to S-315); all fixed in 0.45',
-    '!High and medium',
-    'S-302 the limit of open proposals; S-303 the step-up of a proposer change set; S-304 GetChangeSet; S-305 the check of the channels',
-    '!Next',
-    'Windows as a device (plan 52); FreeBSD after it',
-], size=13)
-
-s = new_slide('Release 0.46: image, post-quantum backups, TUI v2', 'questions 455 to 459')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.46'], [
-    ['Edge image', 'on ghcr.io; the digest signed with the release key; the chart pins it'],
-    ['Backups', 'post-quantum age recipients (age1pq1…); X25519 refused for a new setting'],
-    ['TUI', 'Bubble Tea, Bubbles, Lip Gloss v2; colors for a light or dark terminal'],
-    ['Dependencies', 'all Go modules current; the old spike modules deleted'],
-    ['Agent socket', 'a subordinate UID counts as its user (S-164)'],
-    ['Gates', 'check/pq-backup; check/fixes-0.46 (S-316)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-14',
-    'No critical; 1 high, 3 medium, 10 low, 1 info (S-316 to S-330); all fixed in 0.46',
-    '!High and medium',
-    'S-316 withdrawn proposals and a rate limit of change sets; S-317 the discovery texts; S-318 the debug data on a terminal; S-319 the chart needs the digest',
-    '!Next',
-    'Windows as a device (plan 52); FreeBSD after it',
-], size=13)
-
-s = new_slide('Release 0.47: Kubernetes Services', 'plan 56, ADR-0085, questions 460 to 476')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.47'], [
-    ['Model', 'one device for each Service: an overlay address, a name in the zone, groups'],
-    ['Cluster', 'pinned keys of the cluster, a profile, the scope of namespaces; critical'],
-    ['Operator', 'publishes the Services with the ServiceAccount token; auto or approval'],
-    ['Proxy', 'one pod for each Service; the user-space data path of Nebula, TCP only'],
-    ['Chart', 'magrathea-k8s with NetworkPolicies; the image on ghcr.io, signed digest'],
-    ['Frontends', 'CLI, web GUI, TUI, MCP; the network document (k8sClusters)'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security',
-    'The groups of a cluster are destination-only; the signer attests each token (session, enrollment); no fetch of keys from a URL',
-    'The round SR-2026-12-15: S-331 to S-360 fixed in 0.47 (plan 30)',
-    '!Tested',
-    'The VM test k8s-services with k3s; a symmetric NAT needs a relay',
-    '!Next',
-    'OpenBSD and FreeBSD (plan 57, ADR-0086); then Windows (plan 52)',
-], size=13)
-
-s = new_slide('Release 0.48: OpenBSD and FreeBSD', 'plan 57, ADR-0086, ADR-0087, questions 479 to 484')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.48'], [
-    ['Device', 'rc.d service; the agent as _magrathea; pledge and unveil on OpenBSD'],
-    ['Gateway', 'pf by the host admin: gateway rules -format pf, base rules, a hook'],
-    ['DNS', 'the zone as a forward zone of the running unbound (port 15353)'],
-    ['Server node', 'service -server: signer, server, Nebula; the wrapping key in a file'],
-    ['Limits', 'no exit node in use, no kill switch; the keys are files; amd64 tested'],
-    ['Tests', 'level A and B in VMs from Nix images (check-bsd), not in check'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-15b',
-    'No critical, no high; 5 medium, 14 low, 2 info (S-361 to S-381); all fixed in 0.48',
-    '!Medium',
-    'S-361 the pf rules of an exit node; S-362 the pf hook fails closed; S-363 a BSD node as a gateway; S-364 no backup of the signer; S-365 the procedures of a BSD node',
-    '!Next',
-    'Windows as a device (plan 52)',
-], size=13)
-
-s = new_slide('Release 0.49: Windows as a device', 'plan 52, ADR-0082, ADR-0083, ADR-0088, questions 412 to 420, 485, 486')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.49'], [
-    ['Install', 'magrathea install as administrator: two services; zips and Scoop'],
-    ['Agent', 'NT SERVICE\\MagratheaAgent; a named pipe; the SID of each client'],
-    ['Nebula', 'the service Magrathea (LocalSystem) with wintun; DNS by an NRPT rule'],
-    ['Keys', 'DPAPI of the computer; secret files with a protected DACL'],
-    ['Limits', 'a device only: no exit node, no kill switch, no server node'],
-    ['Tests', 'level A, services and B in VMs from the ISO (Nix); level C by hand'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-17',
-    'No critical, no high; 8 medium, 13 low (S-382 to S-402); all fixed in 0.49 except S-399 (backlog)',
-    '!Medium',
-    'S-382 the client rights on the pipe; S-383 the posture texts; S-384 the pipe name held; S-385 the Scoop update; S-386 the DACL of secret files; S-387 level C; S-388, S-389 the docs',
-    '!Next',
-    'The WireGuard bridge (plan 58, release 0.50)',
-], size=13)
-
-s = new_slide('Release 0.50: the WireGuard bridge', 'plan 58, ADR-0090, questions 493 to 498, 513')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.50'], [
-    ['Peers', 'a phone or a computer with a standard WireGuard app, without an agent'],
-    ['Bridge', 'own Nebula identity, network namespace and pool; on a Linux device or a server node'],
-    ['Rights', 'offers for groups; wireguard:<bridge> in the policy; any never selects a peer'],
-    ['Limits', 'lifetime, quota, approval, idle limit; no peer to peer, no exit node'],
-    ['Frontends', 'CLI, web GUI, TUI, MCP; the wg-quick file with a QR code'],
-    ['Also', 'S-291 the DNS stub on the Nebula interface; S-399 an admin pipe on Windows'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-18',
-    'No critical; 4 high, 16 medium, 8 low (S-403 to S-430); all fixed in 0.50 except S-430 (backlog)',
-    '!High',
-    'S-403 the table in a released migration; S-405 the bridge certificate of an idle host; S-406 a peer did not end; S-407 the pool filled by add and revoke',
-    '!Next',
-    'Release 0.51: more names for a Kubernetes Service, typed attachments, services of a device (plans 59, 60, 61)',
-], size=13)
-
-s = new_slide('Release 0.51: names and services', 'plans 59 to 61, ADR-0091 to ADR-0093, questions 499 to 521')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.51'], [
-    ['K8s names', 'more names for a Service, wildcards, the routes of the Gateway API, PROXY v2'],
-    ['HTTPS', 'the recipe of a private CA with cert-manager; the VM test k8s-https'],
-    ['Attachments', 'the CA certificate of the web sites in an announcement; checked by the agent'],
-    ['Services', 'a service of a device with its own identity, name, address and groups'],
-    ['Users', 'group offers, own, a lifetime, stop and start, the pre-approval, the tray'],
-    ['Names', 'a login and a device, node or peer name exclude each other'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-19',
-    'No critical; 1 high, 14 medium, 16 low (S-431 to S-461); all fixed in 0.51 except S-442 and S-443 (backlog)',
-    '!High and medium',
-    'S-431 a service on a host with a login name; S-432 no default backend; S-437 the proxies do not see the sockets; S-455 to S-459 the Kubernetes names',
-    '!Next',
-    'Release 0.52: the field finding on Android, diagnosis data, the identity of the caller for a service (plan 64)',
-], size=13)
-
-s = new_slide('Release 0.52: diagnosis and the caller', 'plan 64, ADR-0095, questions 534 to 545')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.52'], [
-    ['Android', 'a local network more specific than a subnet route stays local (DNS of the Wi-Fi)'],
-    ['Diagnosis', 'the routes, the underlay DNS and networks, the overlap warning, the lines of Nebula'],
-    ['Caller', 'a unix socket backend gets the device, login and groups of each caller (PROXY v2)'],
-    ['pkg/serviceid', 'a Go package without dependencies reads and checks the identity'],
-    ['Backlog', 'S-430 the state of bridges and proxies; S-442; S-443'],
-    ['VM tests', 'a binary without the documentation and a source without mobile/'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-22',
-    'No critical; 2 high, 7 medium, 10 low (S-466 to S-484); all fixed in 0.52',
-    '!High',
-    'S-466 the seccomp filter of the proxy and io_uring; S-467 the debug grant names the new data (version 2)',
-    '!Next',
-    'Release 0.53: required diagnosis data, the reporting grant, the required debug grant (plan 65)',
-], size=13)
-
-s = new_slide('Release 0.53: required diagnosis data', 'plan 65, ADR-0096, questions 547 to 568')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.53'], [
-    ['New tunnels', 'each device measures its first connects: time, path, tries, cause (status -peers)'],
-    ['Reporting grant', 'a document of the data that devices send: classes, levels, retention, readers, MCP'],
-    ['Reports', 'identified values only on the node that took them; anonymous statistics of each day'],
-    ['Readers', 'a read ticket and an audit event; each user sees who read and who can read now'],
-    ['Debug grant', 'required by owners; no end of a session or by the user; the voters sign each session'],
-    ['Service device', 'an owner requests the reports; root on the host consents'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-23',
-    'No critical; 2 high, 11 medium, 21 low (S-486 to S-519); S-486 to S-512 fixed in 0.53, S-513 to S-519 in the backlog',
-    '!High',
-    'S-486 one window of the statistics for each version; S-487 the text names the control of MCP, not a protection',
-    '!Next',
-    'Release 0.54: the identity of the caller in Kubernetes, the C library, usability round 2 (plans 66, 67)',
-], size=13)
-
-s = new_slide('Release 0.54: the caller in Kubernetes', 'plans 66, 67, ADR-0097, ADR-0098, questions 569 to 589')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.54'], [
-    ['Kubernetes', 'a signed header of the proxy; the sidecar magrathea-serviceid verifies it for the backend'],
-    ['Statement', 'the voters sign the key of each proxy; a namespace entry with identity= permits it'],
-    ['C library', 'libmagrathea-serviceid for C and Python (glibc); the only binary with cgo'],
-    ['Usability 2', 'one term, one error text and one exit code table in each frontend; -json for the CLI'],
-    ['No server', 'the web GUI and the TUI show the local state when no server node answers'],
-    ['GUI review', 'the review page, durations, tables at 1024 px and on a phone'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-25',
-    'No critical; 1 high, 7 medium, 17 low (S-520 to S-544); all fixed in 0.54',
-    '!High',
-    'S-520 the pin of the sidecar is literal in the pod template, not from a ConfigMap',
-    '!Next',
-    'Release 0.55: the network access limit (plan 68)',
-], size=13)
-
-s = new_slide('Release 0.55: the network access limit', 'plan 68, ADR-0099, questions 590 to 606')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.55'], [
-    ['Short limit', 'the confirmation limit of a user device: at least 1 hour; a layer for groups'],
-    ['Certificate', 'no certificate of a device after the due time; the tunnels end then'],
-    ['Users', '"Network access until 17:30. Log in to continue." in each frontend'],
-    ['IdP', 'a fresh authentication: max_age, prompt=login; the node checks auth_time'],
-    ['WireGuard', 'a peer ends with the network access; "Renew all my peers" with one step-up'],
-    ['Live paths', 'no old relay when a device of the pair reports a direct tunnel'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-26',
-    'No critical; 1 high, 7 medium, 18 low (S-545 to S-570); all fixed in 0.55',
-    '!High',
-    'S-545 a new IdP login gives a step-up only with a fresh auth_time',
-    '!Upgrade',
-    'All server nodes first; the gate check/session-limit starts the new rules',
-    '!Next',
-    'Release 0.56: the encrypted keys of the server process (plan 69)',
-], size=13)
-
-s = new_slide('Release 0.56: the encrypted server keys', 'plan 69, ADR-0100, questions 607 to 615')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.56'], [
-    ['Server keys', 'the credential key, the share key, nebula.key: encrypted; wrapping keys in systemd credentials'],
-    ['TPM', 'the seal with the TPM when the host has one (credential), else the host key (host); no PCR'],
-    ['No downgrade', 'the first start encrypts the files; a binary of 0.55 or older stops'],
-    ['up', 'nebula.log at most 5 MB, one old file in gzip; the new lines after a failed start'],
-    ['serviceid', 'FileListener: the check on a socket of a systemd socket unit'],
-    ['Diagrams', 'Mermaid in the docs; the check doc-diagrams renders each one'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-26b',
-    'No critical; 1 high, 5 medium, 9 low (S-574 to S-588); all fixed in 0.56',
-    '!High',
-    'S-574 a new credential key alone does not protect against an old copy: replace each credential node',
-    '!Upgrade',
-    'The server nodes one after the other; a backup first; no way back',
-    '!Next',
-    'Release 0.57: the fixes of the external assessment (plan 70)',
-], size=13)
-
-s = new_slide('Release 0.57: limits, and the signed identity', 'plans 70 and 71, ADR-0101, questions 616 to 622')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.57'], [
-    ['API limits', 'a deadline for the body, a memory limit before the authentication, limits of the connections; the overlay has its own'],
-    ['State', 'a certificate leaves the issue log 7 days after its end; metrics and alerts for the disk'],
-    ['Devices', 'at most 20 devices for each user (default), also in a network that is there now'],
-    ['Signed identity', 'a backend on a loopback TCP port gets the signed header, as in Kubernetes (signed:127.0.0.1:<port>)'],
-    ['Verifier', 'the destination and the start are necessary for a loopback source; a header is valid once'],
-    ['Operation', 'alerts and runbooks for the signer, the checkpoints and the overload of the API'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={i: TEAL_LIGHT for i in range(7)})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!External assessment of 2026-12-27',
-    'S-589 (high): slow requests without credentials could use all the memory of a node',
-    '!Security round SR-2026-12-28',
-    'No critical; 2 high, 4 medium, 6 low (S-608 to S-619); all fixed in 0.57',
-    '!High',
-    'S-608 the connection limit could stop the other server nodes; S-609 revoked devices kept addresses',
-    '!Upgrade',
-    'All server nodes first; the gate check/fixes-0.57 starts the new rules',
-    '!Next',
-    'Release 0.58: dark services (plan 73)',
-], size=13)
-
-s = new_slide('Release 0.58: dark services', 'plans 73 and 74, ADR-0102, questions 624 to 638')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.58'], [
-    ['Workload class', 'the instances of one application: each one a device with mg:service, the groups of its class, no outbound rule'],
-    ['libmagrathea-embed', 'Nebula and the client in the process (C ABI, no root, no TUN, no agent); connections as socket pairs'],
-    ['Enrollment', 'a class token (only its hash in the state) or a Kubernetes ServiceAccount token; the quorum; a key directory or memory'],
-    ['Identity', 'one format of the identity of the caller on all transports (plan 74); accept gives it as JSON'],
-    ['Operation', 'the shared name of a class, metrics, alerts, runbooks, the network document, all frontends'],
-    ['Nebula', 'patch 0003: TCP keepalive for an accepted connection of the user-space stack'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={i: TEAL_LIGHT for i in range(7)})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-29',
-    'No critical; 1 high, 12 medium, 17 low (S-622 to S-651); all fixed in 0.58',
-    '!High',
-    'S-622: one server node could answer a renewal with a false certificate; now each client checks it',
-    '!Breaking',
-    'The field service and "v" of the identity: update the backends first, then the server nodes',
-    '!Next',
-    'Release 0.59: the local diagnostic capture (plan 75)',
-], size=13)
-
-s = new_slide('Release 0.59: the local diagnostic capture', 'plan 75, ADR-0103, questions 640 to 646')
-table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.59'], [
-    ['Capture', 'the user of a device records much data into one file on the device, up to 24 hours; nothing to the server nodes'],
-    ['Content', 'the log of the agent and of Nebula at debug, network events, DNS queries, new tunnels, snapshots, metrics'],
-    ['Rights', 'start and export need the right of the settings; an admin can not start it; debug.capture deny (lockable)'],
-    ['Frontends', 'CLI, web GUI of the device, TUI, the notice in status and the tray; Android with logcat at debug'],
-    ['Limits', '64 MiB, rotation, crash repair, a restart goes on; never keys or the traffic'],
-    ['Plan 74', 'the readers refuse "v":2; the agent reads only identity_name'],
-], [1.5, 4.8], size=12, row_h=0.6, highlight={i: TEAL_LIGHT for i in range(6)})
-add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
-    '!Security round SR-2026-12-29b',
-    'No critical, no high; 4 medium, 9 low (S-652 to S-664); all fixed in 0.59',
-    '!Medium',
-    'Nebula debug lines only in the capture; the shared copy on Android; the revocation of an instance; the repair memory',
-    '!Upgrade',
-    'All server nodes first; the gate check/fixes-0.59; proxies with 0.58 before the backends of 0.59',
-    '!Next',
-    'Phase 9, hardening (plan 05); post-quantum (plans 62, 63) is parked',
-], size=13)
-
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -2174,10 +1480,12 @@ for i, (n, name, desc) in enumerate(phases):
     fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "9" else (TEAL_LIGHT, TEAL))
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
-add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19; 0.52 ✓ the identity of the caller, SR-2026-12-22; 0.53 ✓ required diagnosis data, SR-2026-12-23; 0.54 ✓ the caller in Kubernetes, SR-2026-12-25; 0.55 ✓ the network access limit, SR-2026-12-26; 0.56 ✓ the encrypted keys of the server process, SR-2026-12-26b; 0.57 ✓ the limits and the signed identity, SR-2026-12-28; 0.58 ✓ dark services, SR-2026-12-29; 0.59 ✓ the local diagnostic capture, SR-2026-12-29b). Next: Phase 9.",
-    "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
-    size=13, color=GREY, bullets=False)
+add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(1.2), [
+    "The changes of each release are in CHANGELOG.md. The findings of the security rounds and their fixes are in "
+    "plan 30: a security round before each release, the last one SR-2026-12-29b for 0.59.",
+    "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, "
+    "iOS (ADR-0011)."],
+    size=14, color=GREY, bullets=False)
 
 # 16 Decisions
 s = new_slide("Decisions (ADRs)", "adr/")
@@ -2318,36 +1626,24 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.59"],
-    fill=TEAL_LIGHT, line=TEAL, size=18)
-add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
-    "!Done",
-    "0.1–0.5: CA, Raft + SQLite, compiler, enrollment; governance, TUI, overlay DNS, MCP",
-    "0.6–0.9.5: more server nodes, gateways and exit nodes, client settings, unmanaged clients",
-    "0.10: Android; 0.11, 0.12, 0.16, 0.17: the web GUI, passkeys, all admin functions, debug mode",
-    "0.13, 0.14, 0.17.1, 0.18, 0.20: security fixes, hardening; 0.14: backup; 0.15: migration",
-    "0.19: presence; 0.21–0.23: OIDC, the edge, SCIM; 0.23.1, 0.24: the fixes of two assessments",
-    "0.25: the topology view; 0.25.1: security fixes; 0.26: backlog, new designs; 0.27: live path graph",
-    "0.28: idle limits, direct paths; 0.29: the desktop app; 0.30–0.32: hardening, guided onboarding",
-    "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
-    "0.33: the user switch, Forget network, webhooks, the minimal agent; 0.39.1, 0.39.2: Raft, SR-2026-12-08",
-    "0.40: the network as a file, consent grants; 0.40.1: usability; 0.41: host firewall, hooks",
-    "0.42: apt, dnf; 0.43: parity; 0.44: macOS join; 0.45: soft release; 0.46: ghcr.io; 0.47: k8s; 0.48: BSD; 0.49: Windows",
-    "0.50: WireGuard bridge; 0.51: k8s names, HTTPS, attachments, services of a device",
-    "0.52: the identity of the caller for a service, diagnosis data, the Android local networks",
-    "0.53: new tunnels, the reporting and debug grants; 0.54: the caller in Kubernetes, the C library",
-    "0.55: access limit; 0.56: server keys; 0.57: signed identity; 0.58: dark services; 0.59: capture",
-    "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
-], size=9)
-add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
-    "!Next steps",
-    "0.45 was the soft release; 0.49: Windows; 0.52: the identity of the caller; 0.53: required diagnosis data; 0.54: the caller in Kubernetes; 0.55: the network access limit; 0.58: dark services; 0.59: the local diagnostic capture.",
-    "Next: Phase 9, hardening (plan 05).",
-    "Exit tests of the phases on real networks and phones; records in plan 14.",
-    "!Limits now",
-    "Linux, Android, macOS and Windows (devices, not signed), OpenBSD, FreeBSD; no independent security audit",
-    "The repository is public since 0.42; the soft release is for friends and early users",
-], size=14)
+y = row(s, 1.45, [
+    ("Phases 1 to 8", ["Releases 0.2 to 0.59. The changes of each release are in CHANGELOG.md."], SURE),
+    ("Platforms", ["Linux, Android, macOS, Windows, OpenBSD and FreeBSD as a device. Linux, OpenBSD and FreeBSD as a "
+                   "server node."], DEVICE),
+    ("Frontends", ["CLI, TUI, web GUI, MCP, the tray and the Android app. Each function is in each frontend."], ORG),
+], size=15)
+y = row(s, y + 0.2, [
+    ("Tests", ["VM tests of NixOS, an Android emulator, a browser, VMs of Windows, OpenBSD and FreeBSD, the unit tests "
+               "on a Mac. The exit tests of the phases run on real networks and phones (plan 14)."], PLAIN),
+    ("Releases", ["Signed tarballs, packages (deb, rpm, apk) and repositories, the APK, the edge image, Homebrew and "
+                  "Scoop. The repository is public. A security round before each release (plan 30)."], PLAIN),
+], size=15)
+y = row(s, y + 0.2, [
+    ("Next", ["Phase 9: hardening (plan 05). A cleanup release that removes old formats (IDEA-0072 to IDEA-0075)."],
+     OPEN),
+    ("Limits now", ["No independent security audit. The macOS and Windows builds are not signed. The soft release "
+                    "is for friends and early users."], LIMIT),
+], size=15)
 
 out = sys.argv[1] if len(sys.argv) > 1 else "magrathea.pptx"
 prs.save(out)
