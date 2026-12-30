@@ -19,6 +19,7 @@ with signed backends) must have 0.58 or later (refer to the break below).
 - Security (S-654, SR-2026-12-29b): the revocation of an instance of a workload class also revokes the class token
   that enrolled it (after the gate `check/fixes-0.59`). Before, a token with uses left and without a fixed name could
   enroll the same instance again. The revocation names the other instances of that token in a warning.
+- Two logins of the owner on a device in the same millisecond both confirm it (the second one was "refused" before).
 
 - The user of a device can record much data of the device into one file on the device for up to 24 hours: the log of
   the agent and of Nebula at the level debug, the events of the network, the DNS queries with their names, the new
