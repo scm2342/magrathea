@@ -111,7 +111,8 @@ runCommand "magrathea-${os}-level-a"
         echo "ok   $n ($(( $(date +%s) - start ))s)" | tee -a $out/report
       else
         echo "FAIL $n ($(( $(date +%s) - start ))s)" | tee -a $out/report
-        grep -E -A4 '^(--- FAIL|panic:)' "$out/$n.log" | grep -v '@module' | head -n 30
+        # The lines of the failure and the server log of the test (the reason of a refusal is often in it).
+        grep -E -A60 '^(--- FAIL|panic:)' "$out/$n.log" | grep -v '@module' | head -n 150
         failed="$failed $n"
       fi
     done
