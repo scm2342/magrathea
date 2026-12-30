@@ -639,7 +639,7 @@ for i in range(2):
              color=TEAL, bullets=False, align=PP_ALIGN.CENTER)
 
 cli_top = cl_top + cl_h + Inches(1.0)
-clients = [("magrathea agent", "+ magrathea nebula (2 units)"), ("CLI of the users", "login, admin, change (Phase 1)"),
+clients = [("magrathea agent", "+ magrathea nebula (2 units)"), ("CLI of the users", "login, admin, change"),
            ("Android app", "VpnService + Nebula library"), ("TUI / web GUI / MCP", "admin, user, AI tools")]
 cw = Inches(2.75)
 cgap = (cl_w - 4 * cw) / 3
@@ -652,12 +652,12 @@ add_text(s, cl_left, cl_top + cl_h + Inches(0.2), cl_w, Inches(0.5),
          size=13, color=NAVY, bullets=False, align=PP_ALIGN.CENTER)
 
 # 5a Roles
-s = new_slide("What do server, agent and nebula mean?", "Phase 1, ADR-0009")
+s = new_slide("What do server, agent and nebula mean?", "ADR-0009")
 roles = [
     ("magrathea server", "the server node", TEAL_LIGHT, TEAL, [
         "CA of the node: issues and renews all certificates",
         "API: TCP 4242 (TLS with pins, signed requests)",
-        "State: Raft (one voter in Phase 1) + SQLite",
+        "State: Raft (3 or 5 voters) + SQLite",
         "Policy compiler: a Nebula config for each host",
         "Audit log, issue log, metrics on 127.0.0.1:9464",
         "User magrathea, no capabilities",
@@ -675,7 +675,7 @@ roles = [
         "Renewal, configuration, reload of Nebula",
         "Dead-man rollback of a bad configuration",
         "Agent socket for the CLI of the users",
-        "DNS stub resolver, port 53 (0.4)",
+        "DNS stub resolver, port 53",
         "User magrathea, only CAP_NET_BIND_SERVICE",
     ]),
 ]
@@ -1245,7 +1245,7 @@ table(s, MARGIN, BODY_TOP, Inches(8.0), ["Operation", "Quorum?", "Without quorum
     ["Enrollment: profile token, OIDC", "!no", "IP pool lease + local counters"],
     ["Enrollment: single-use user token", "yes", "clear error message"],
     ["Admin changes", "yes", "read-only UI, 'cluster degraded'"],
-    ["Immediate revocation", "yes (commit)", "revoke --local on the node"],
+    ["Immediate revocation", "yes (commit)", "revoke -local on the node"],
 ], [3.4, 1.4, 3.2], size=14, row_h=0.55,
       highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT})
 add_text(s, Inches(8.95), BODY_TOP, Inches(3.8), Inches(5.3), [
@@ -1254,8 +1254,7 @@ add_text(s, Inches(8.95), BODY_TOP, Inches(3.8), Inches(5.3), [
     "Each node applies them to its local SQLite.",
     "One node = cluster with one voter.",
     "Non-voters renew, but do not change the quorum.",
-    "recover --from-local after a permanent loss of quorum.",
-    "Fallback: embedded etcd.",
+    "magrathea server recover after a permanent loss of quorum.",
 ], size=15)
 
 # 9a DNS and routing
@@ -1281,7 +1280,7 @@ table(s, Inches(6.9), BODY_TOP + Inches(0.5), Inches(5.83), ["Mode", "Effect"], 
 ], [1.6, 4.2], size=13, row_h=0.45)
 add_text(s, Inches(6.9), BODY_TOP + Inches(2.9), Inches(5.83), Inches(2.4), [
     "Settings: allow local network (default on), kill switch (default: off for default-on, on for required).",
-    "The agent must prevent routing loops (fwmark, excludeRoute). Phase 0 spike.",
+    "The agent prevents routing loops (fwmark, excludeRoute).",
     "Policy: allow from group:remote to exit:eu-1 any.",
 ], size=15)
 
@@ -1313,29 +1312,29 @@ callout(s, Inches(7.7), BODY_TOP + Inches(1.05), Inches(5.0), Inches(2.6),
         fill=CORAL_LIGHT, line=CORAL, size=15)
 
 # 9f Monitoring
-s = new_slide("Monitoring", "ADR-0023")
+s = new_slide("Monitoring", "doc/admin/monitoring.md, ADR-0023")
 table(s, MARGIN, BODY_TOP, Inches(6.6), ["Signal", "How"], [
-    ["!Prometheus", "Phase 1: node 127.0.0.1:9464 (optional token), agent 127.0.0.1:9465. Later: Nebula IP + mg:monitoring, Nebula stats"],
-    ["!Logs", "Phase 1: log/slog, JSON or text, journald; audit log separate. 0.6: ring buffer, OTLP"],
-    ["!OpenTelemetry", "0.6: OTLP traces and logs of the nodes. Later: trace context agent → server → leader"],
-    ["!Health", "/healthz, /readyz on the metrics port and on the API port (Phase 1)"],
+    ["!Prometheus", "node 127.0.0.1:9464 (an optional bearer token), agent 127.0.0.1:9465"],
+    ["!Logs", "JSON on stderr (journald). Each node keeps its last 5000 lines. The audit log is separate."],
+    ["!OpenTelemetry", "OTLP/HTTP: the logs, the traces and the audit events of all nodes (a change of risk high)"],
+    ["!Health", "/healthz, /readyz on both, and on the API port of the node"],
 ], [1.6, 5.0], size=13, row_h=0.75)
 add_text(s, MARGIN, BODY_TOP + Inches(3.95), Inches(6.6), Inches(1.5), [
     "Exporters never block. Each node exports itself.",
     "No secrets; no names or emails in labels by default.",
-    "User devices: metrics on 127.0.0.1; remote access only in debug mode.",
+    "User devices: metrics on 127.0.0.1; remote access only with a debug session.",
 ], size=14)
 box(s, Inches(7.5), BODY_TOP, Inches(5.23), Inches(2.3),
-    ["magrathea monitor (admin workstation)",
-     "serve: Prometheus of all nodes on 127.0.0.1:9464, service discovery, OTLP forwarding",
-     "logs / traces: tail all nodes, with filters",
-     "top: live summary in the terminal"],
+    ["magrathea monitor (the device of an admin)",
+     "logs, traces: the recent records of all nodes, with filters",
+     "top: nodes, leader, quorum, staleness, renewals",
+     "serve: Prometheus of all nodes on 127.0.0.1:9466"],
     fill=WHITE, line=NAVY, size=15, align=PP_ALIGN.LEFT)
 add_text(s, Inches(7.5), BODY_TOP + Inches(2.55), Inches(5.23), Inches(2.8), [
-    "Release 0.6. Uses the admin session through Nebula, like magrathea mcp.",
-    "Continues when a node is not reachable.",
-    "We supply Grafana dashboards and alert rules.",
-    "nix run .#monitoring-stack: local Prometheus, Grafana, Loki, Tempo.",
+    "Through the session of the user: the roles owner, admin, viewer, or monitor (only telemetry).",
+    "The web GUI page Monitor shows the same data.",
+    "Alert rules and a dashboard in contrib/monitoring/. Each alert links to its runbook.",
+    "nix run .#monitoring-stack: a local Prometheus and Grafana.",
 ], size=14)
 
 # 10 Resilience
@@ -1348,41 +1347,41 @@ table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["#", "Guarantee", "Mechanism in Magr
     ["G5", "Start without network", "Last-known-good state. Nebula starts first."],
     ["G6", "No lighthouse, no DNS", "Server nodes in static_host_map and the endpoint cache."],
     ["G7", "A central error must not stop the fleet", "Invariants, rollback in the agent, canary rollout."],
-    ["G8", "Permanent loss of nodes or quorum", "Non-voters, recover --from-local."],
+    ["G8", "Permanent loss of nodes or quorum", "Non-voters, magrathea server recover, restore from a backup."],
 ], [0.6, 5.0, 6.4], size=14, row_h=0.5)
 add_text(s, MARGIN, BODY_TOP + Inches(4.75), W - 2 * MARGIN, Inches(0.6), [
-    "NixOS VM tests (local check): one node done – outage for B, kill -9 agent, restart, offline > L, clock ±30 min. "
-    "More nodes: Phase 3."],
+    "NixOS VM tests: resilience-single (one node: the outage for B, kill -9 of the agent, a restart, offline longer than "
+    "L, the clock ±30 min), cluster (3 nodes: a partition 2/1, the loss of 2 voters, server recover), restore, chaos."],
     size=14, color=GREY, bullets=False)
 
 # 11 Security (1/2)
-s = new_slide("Security (1/2): infrastructure", "always on the agenda")
+s = new_slide("Security (1/2): infrastructure", "plan 30, plan 39")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
-    ["Attacker gets access to a node / CA key", "One CA for each node (0.6); keys in a signer process, encrypted; CA and key rotation (0.14). Later: TPM/HSM.", "0.14 ✓"],
-    ["Unauthorized node joins the cluster", "Signed cluster manifest with a version (offline root by default).", "Phase 1 ✓"],
-    ["Compromised node forges admin changes", "Change sets signed by users; the FSM verifies them (ADR-0027). Snapshots: checkpoints attested by the voters (ADR-0042).", "0.13 ✓"],
-    ["One compromised node misleads devices", "Agents check a second node, a typed allowlist, freshness of the voters (ADR-0043).", "0.14 ✓"],
-    ["False API caller", "Request signature with the device key, replay check, overlay source check.", "Phase 1 ✓"],
-    ["Admin error or stolen admin account", "Revisions, rollback, audit, TOTP; risk classes, four-eyes, step-up (0.2); passkeys (0.12).", "0.12 ✓"],
-    ["Change of the audit history", "Hash chain of the revisions.", "Phase 1 ✓"],
-    ["Supply chain", "Reproducible Nix builds, minisign (Phase 1). cosign, SLSA, SBOM later.", "partly"],
-    ["Attack on the public endpoint", "Only enrollment + agent API. Rate limits, delays, alerts.", "Phase 1 ✓"],
-    ["Isolated node issues to revoked devices", "After max_replica_staleness = B, the node stops all renewals.", "Phase 3 ✓"],
-    ["Telemetry leaks data", "Metrics only on 127.0.0.1, optional token; no secrets, no names in labels.", "Phase 1 ✓"],
+    ["Attacker gets access to a node / CA key", "One CA for each node; CA keys in a separate signer process, encrypted; the keys of the server process encrypted; CA rotation. HSM: Phase 9.", "done"],
+    ["Unauthorized node joins the cluster", "Signed cluster manifest with a version (offline root by default).", "done"],
+    ["Compromised node forges admin changes", "Change sets signed by users; the FSM verifies them (ADR-0027). Snapshots: checkpoints attested by the voters (ADR-0042).", "done"],
+    ["One compromised node misleads devices", "Agents check a second node, a typed allowlist, freshness of the voters (ADR-0043).", "done"],
+    ["False API caller", "Request signature with the device key, replay check, overlay source check.", "done"],
+    ["Admin error or stolen admin account", "Revisions, rollback, audit, TOTP, passkeys; risk classes, four-eyes, step-up, approval requirements.", "done"],
+    ["Change of the audit history", "Hash chain of the revisions.", "done"],
+    ["Supply chain", "Reproducible Nix builds, minisign signatures, SBOMs, govulncheck. No cosign or SLSA.", "partly"],
+    ["Attack on the public endpoint", "Only enrollment + agent API; the edge has no secret. Rate limits, API limits, alerts.", "done"],
+    ["Isolated node issues to revoked devices", "After max_replica_staleness = B, the node stops all renewals.", "done"],
+    ["Telemetry leaks data", "Metrics only on 127.0.0.1, optional token; no secrets, no names in labels.", "done"],
 ], [3.6, 6.8, 1.4], size=13, row_h=0.44)
 
 # 11b Security (2/2)
-s = new_slide("Security (2/2): clients, users and AI", "always on the agenda")
+s = new_slide("Security (2/2): clients, users and AI", "plan 30, plan 39")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Threat", "Countermeasure", "State"], [
-    ["Stolen device", "Short lifetime, suspend, revoke + blocklist (Phase 1). Later: key in TPM / Keystore.", "Phase 1 ✓"],
-    ["Leaked join token", "Hash only, expiry, uses, rate limits, audit (Phase 1). URL fragment: Phase 7.", "Phase 1 ✓"],
-    ["Join link from an attacker", "Confirmation with the network fingerprint in the CLI. Never automatic.", "Phase 1 ✓"],
+    ["Stolen device", "Short lifetime, suspend, revoke + blocklist, the idle and confirmation limits. Keys in systemd credentials (TPM2) or the Android Keystore.", "done"],
+    ["Leaked join token", "Hash only, expiry, uses, rate limits, audit.", "done"],
+    ["Join link from an attacker", "Confirmation with the network fingerprint. Never automatic.", "done"],
     ["Malicious client or user override", "No control on the client: certificates, gateways, other hosts (ADR-0014).", "accepted"],
-    ["False DNS answers in the overlay", "The agent answers the zone itself, from the signed configuration.", "0.4 ✓"],
-    ["Prompt injection through MCP", "MCP only proposes. A human approves the diff, with a step-up for this change set (0.13).", "0.13 ✓"],
-    ["Secrets go to the LLM provider", "Keys and tokens never go through MCP. Admin can hide fields.", "accepted"],
-    ["Abuse of the debug mode", "Opt-in by the user, time limit, read-only, visible queries, audit log.", "accepted"],
-    ["Device with only a bootstrap certificate", "Only the agent API (server check) and the API port (firewall).", "Phase 1 ✓"],
+    ["False DNS answers in the overlay", "The agent answers the zone itself, from the signed configuration.", "done"],
+    ["Prompt injection through MCP", "MCP only proposes. A human approves the diff, with a step-up for this change set.", "done"],
+    ["Secrets go to the LLM provider", "Keys and tokens never go through MCP. Names and emails are hidden by default.", "accepted"],
+    ["Abuse of the debug mode", "A debug grant that the user accepts, time limits, scopes, the session in the status, the end by the user, audit.", "done"],
+    ["Device with only a bootstrap certificate", "Only the agent API (server check) and the API port (firewall).", "done"],
 ], [3.6, 6.8, 1.4], size=13, row_h=0.5)
 
 # 12 Ease of use
@@ -1396,7 +1395,7 @@ left = [
     "Simple mode by default. Advanced mode only after a warning.",
     "Names instead of IPs: device.acme.internal.",
     "Ask an AI tool: 'why can my laptop not reach the NAS?'",
-    "Packages for each platform: Nix, Homebrew, Scoop, F-Droid, OCI.",
+    "Packages for each platform: Nix, deb, rpm, apk, Homebrew, Scoop, the APK, OCI.",
 ]
 right = [
     "!For admins",
@@ -1418,37 +1417,36 @@ s = new_slide("Platforms, build and distribution", "ADR-0005, 0010–0013")
 add_text(s, MARGIN, BODY_TOP, Inches(4.6), Inches(5.3), [
     "!Nix flake",
     "flake-parts, numtide/devshell, local pre-push hook",
-    "Static Go binary (no cgo). The same binary in all formats.",
-    "check: tests, lint, NixOS VM tests, release build.",
-    "Release: 11 Linux tarballs, SHA256SUMS, minisign.",
+    "Static Go binary (no cgo). The same binary in all formats. cgo only in the C libraries.",
+    "check: tests, lint, NixOS VM tests, release build. VMs of Windows, OpenBSD, FreeBSD; a Mac.",
+    "Release: binaries for Linux, macOS, Windows, OpenBSD, FreeBSD; deb, rpm, apk; the APK; SHA256SUMS, minisign.",
     "!Not used",
     "AppImage, Flatpak, Snap: no system service, no TUN.",
     "DMG: only for a later macOS .app.",
 ], size=15)
 order = [("1", "Linux"), ("2", "Android"), ("3", "macOS, Windows, BSD")]
 for i, (n, name) in enumerate(order):
-    box(s, Inches(5.5) + i * Inches(2.45), BODY_TOP, Inches(2.3), Inches(0.75), [f"Platform stage {n}", name],
-        fill=CORAL_LIGHT if n == "1" else TEAL_LIGHT, line=CORAL if n == "1" else TEAL, size=14)
+    box(s, Inches(5.5) + i * Inches(2.45), BODY_TOP, Inches(2.3), Inches(0.75), [f"Platform stage {n} ✓", name],
+        fill=TEAL_LIGHT, line=TEAL, size=14)
 table(s, Inches(5.5), BODY_TOP + Inches(1.0), Inches(7.23), ["Channel stage", "Channels"], [
-    ["!now (v0.1.1)", "local release: tarballs with contrib/ (systemd), flake + NixOS module"],
-    ["!start (GitHub)", "GitHub Releases, flake + cache, OCI (ghcr.io), Homebrew tap, Scoop, F-Droid (own + main), APK"],
-    ["!later", "hosted deb/rpm/apk repositories (service), AUR, nixpkgs, homebrew-core, FreeBSD ports"],
+    ["!now", "GitHub Releases (binaries, packages, the APK, the C libraries), the apt and dnf repositories, a Homebrew tap, Scoop, the edge image on ghcr.io, the flake + NixOS module"],
+    ["!later", "AUR, nixpkgs, homebrew-core, FreeBSD ports, F-Droid"],
     ["!delayed: purchase", "notarized macOS .pkg, signed MSI + winget, Google Play, iOS"],
-], [1.6, 5.6], size=13, row_h=0.7,
-      highlight={0: CORAL_LIGHT, 1: TEAL_LIGHT, 3: SAND_LIGHT})
+], [1.6, 5.6], size=13, row_h=0.8,
+      highlight={0: TEAL_LIGHT, 2: SAND_LIGHT})
 
 # 14 Trade-offs
 s = new_slide("Trade-offs and deficiencies", "what we accept")
 table(s, MARGIN, BODY_TOP, W - 2 * MARGIN, ["Trade-off / deficiency", "Effect", "Mitigation"], [
     ["Outage budget against revocation speed", "Expiry revokes only after days", "blocklist for urgent cases"],
-    ["Online CAs on many nodes", "Larger attack surface than an offline Nebula CA", "one CA for each node, offline root, TPM later"],
-    ["Renewals without quorum (AP)", "Isolated node can renew a revoked device", "max_replica_staleness, revoke --local"],
+    ["Online CAs on many nodes", "Larger attack surface than an offline Nebula CA", "one CA for each node, offline root, HSM in Phase 9"],
+    ["Renewals without quorum (AP)", "Isolated node can renew a revoked device", "max_replica_staleness, revoke -local"],
     ["Admin writes need quorum", "No changes during a large outage", "the fleet continues to operate"],
     ["Central configuration", "One error can go to all hosts", "invariants, rollback, canary (G7)"],
     ["Go instead of Rust", "Weaker type and memory safety", "linters, fuzzing, tests"],
-    ["Own Raft state machine", "More code to test", "NixOS VM tests; etcd as fallback"],
-    ["Delayed platforms", "Warnings on macOS/Windows; no iOS, no Play", "Homebrew, Scoop, F-Droid"],
-    ["Nebula assumptions not verified", "The design can change", "Phase 0 spikes"],
+    ["Own Raft state machine", "More code to test", "NixOS VM tests, chaos test"],
+    ["Delayed platforms", "Warnings on macOS/Windows; no iOS, no Play", "Homebrew, Scoop, the APK on GitHub"],
+    ["Nebula assumptions", "The design can change with Nebula", "spikes, patches in third_party (ADR-0040)"],
     ["Locked settings are not enforceable", "A modified client can ignore them", "controls on gateways and hosts (ADR-0014)"],
     ["DNS and routing for each OS", "Much platform-specific code", "interfaces; Linux and Android first"],
     ["Review for all changes", "More steps for admins", "risk classes; low risk = one step"],
