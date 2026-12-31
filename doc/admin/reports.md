@@ -83,10 +83,10 @@ the grant to a group.
 - In the web GUI, the page "Documents" has the same settings in the form "Publish a document" (the type "reporting
   grant"). The MCP tool `propose_document_put` has them too, but not `-mcp`: an MCP session can not give MCP sessions
   access to the reports, and its next version turns this setting off.
-- A version that is narrower in each setting (fewer classes, `identified` to `anonymous`, a shorter retention, a
-  longer interval, a smaller report, a larger group size, fewer readers, MCP off, an earlier end) the agent of a device
-  accepts itself, and it tells the user. A version that is wider in one setting waits for the user; until then the
-  device keeps the old version.
+- The agent of a device accepts a version that is narrower in each setting itself, and it tells the user. Narrower
+  is: fewer classes, `identified` to `anonymous`, a shorter retention, a longer interval, a smaller report, a larger
+  group size, fewer readers, MCP off, an earlier end. A version that is wider in one setting waits for the user;
+  until then the device keeps the old version.
 - The device feature `device/reporting` stays in its phase until the first reporting grant exists.
 - To stop all reports, retire the grant: `magrathea admin document retire <doc>`. The server nodes then delete the
   identified values ([The reports](#the-reports)). The statistics of the past days stay until the end of their

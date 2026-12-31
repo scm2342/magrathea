@@ -122,5 +122,11 @@ the web GUI, each alert, each error message that tells the reader to do somethin
 - A new or changed page obeys the rules in the same commit.
 - A documentation review checks the pages against the IDs of this plan. A finding names the page, the line, the ID
   and a proposal. When a fix makes a text shorter and easier, prefer it to a fix that adds text.
-- A rule that a tool can check gets a test in `internal/userdocs` (as `TestMermaidRules`). Candidates: the sentence
-  length (W1), "we" (W3), the words of W7, link texts "here" (W5), `$` in command blocks (E2), the page size (S9).
+- A rule that a program can check has a test in `internal/userdocs`:
+  - `TestStyleRules`: a sentence of more than 45 words (W1; the limit catches only the worst sentences), "we" and
+    "our" outside a quoted model text (W3), the link texts "here" and "this page" (W5), history words (W7; "the update
+    from release …" is permitted), a prompt `$` in a command block (E2), a page of more than 700 lines (S9), and a
+    prose line of more than 120 characters.
+  - `TestAnchorsResolve`: each link to a section (`page.md#section`) in `doc/` and in the Go code goes to a heading.
+  - `TestMermaidRules` and the check `doc-diagrams`: the format of the diagrams (G1).
+- The other rules need a review by a person or an agent.

@@ -1,10 +1,14 @@
 # The network configuration as a document
 
-You can keep the network configuration as one YAML document in git, and change the network through it. The document
-has the policy, the groups and their users, the profiles, the DNS records, the routes, the exit nodes and their offers,
-the client settings of the network, the profiles and the groups, the settings of the server nodes as participants, the
-identity providers, the identity rules, the network options, the Kubernetes clusters, the WireGuard bridges, the
-services of devices and the workload classes. Git shows what changed and when.
+You can keep the network configuration as one YAML document in git, and change the network through it. Git shows what
+changed and when. The document has:
+
+- the policy, the groups and their users, the profiles;
+- the DNS records, the routes, the exit nodes and their offers;
+- the client settings of the network, of the profiles and of the groups;
+- the settings of the server nodes as participants, the network options;
+- the identity providers and the identity rules;
+- the Kubernetes clusters, the WireGuard bridges, the services of devices and the workload classes.
 
 ## Change the network with a document
 

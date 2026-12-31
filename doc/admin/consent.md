@@ -214,10 +214,10 @@ magrathea admin consent export -format csv <doc>   # or json
 
 - The web GUI, page "Documents" (group "My device"):
   - for each user: the own documents (read, accept, withdraw);
-  - for the reading roles: the documents of the network with their counts, "Publish a document" (each type, also the
-    limits of a debug grant), "Required" (with the grace period), "Retire", "Enforce now", who accepted, an older
-    version with its text ("Version", as `consent show -version`), and the export of the records of all versions
-    ("Export the signed records" as JSON, "Export as CSV");
+  - for the reading roles: the documents of the network with their counts, and who accepted. The actions are "Publish
+    a document" (each type, also the limits of a debug grant), "Required" (with the grace period), "Retire" and
+    "Enforce now". "Version" shows an older version with its text (as `consent show -version`). "Export the signed
+    records" (JSON) and "Export as CSV" export the records of all versions;
   - the form "Publish a document" has up to four fields "CA certificate N (PEM file)" with a label, and "No
     attachments (the next version has none)";
   - a document with attachments shows the section "Attachments" (after the check of the agent) and the button "Save
