@@ -569,6 +569,7 @@ the uninstall.
   `magrathea-backup`. Read it with a backup tool as root. Do not put the user of the tool into the group
   `_magrathea_server`: that group can also read the state of the node.
 
+## The minimal build for devices
 
 The release also has the tarballs `magrathea-agent-<version>-linux-<arch>.tar.gz` (with their SBOM
 `magrathea-agent-<version>.cdx.json` and the minisign signatures). Their binary is also `magrathea`, with only the
