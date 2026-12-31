@@ -246,6 +246,8 @@ These rules come from earlier work with the owner. They are in addition to the r
 - The documentation is in `doc/`, by role: the general pages (`getting-started.md`, `concepts.md`,
   `installation.md`, `frontends.md`), the guide for admins (`doc/admin/`) and the guide for users (`doc/user/`).
   One topic has one page; other pages link to it. Write all of it in ASD-STE100 too.
+- The rules for the content and the structure of `doc/` are in `plans/76-documentation-rules.md` (IDs L, S, W,
+  E, G, C). The main aim: a low load on the reader. A documentation review quotes the IDs.
 - `doc/` describes the code of the same commit: no history ("from release 0.21", "(release 0.25)", "since …"),
   and no references to plans, ADRs, questions, findings or ideas. A reader of an older release reads the `doc/` of
   its git tag. A version number stays only where the reader compares it with a version in the own network (older
