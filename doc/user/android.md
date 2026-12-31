@@ -170,8 +170,8 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
   new release of the app before that date, else the phone gets no new certificate after it
   ([Daily use](daily-use.md#the-status-of-your-device)).
 - **Account** (the tab "Settings"): the first credentials of the user (password, TOTP and the recovery codes), the
-  login, the logout. The phone needs a login for the credentials and the admin functions. The setup asks for the new
-  password two times (12 characters or more).
+  login, the logout, and "Make new recovery codes" (the old codes stop). The phone needs a login for the credentials
+  and the admin functions. The setup asks for the new password two times (12 characters or more).
   - A user with an account at an IdP has "Log in with <IdP>": the login page opens in a Custom Tab of the browser, and
     the IdP sends it back to the app.
   - With `oidc.local_credentials refused`, the network accepts no password and TOTP of Magrathea for the users of an
@@ -183,7 +183,7 @@ a narrow screen, the rows of buttons wrap, the text of a dialog scrolls, and the
     valid) and, after the login, its result (for example "Network access until 17:30.").
 - **Admin** (the tab "Admin"):
   - "Devices" lists the devices that wait: approve (or promote an auto-restricted device) or reject a device, with its
-    verification code.
+    verification code. "Confirm …" confirms an idle service device.
   - "Changes" lists the proposed change sets with their risk: approve or reject a proposal (your own proposal shows
     "Your proposal").
   - "Add a device", below the lists, makes a token for one new device of yours, valid 24 hours, and shows its QR code

@@ -112,6 +112,7 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
      on a copy of the policy (`policy_dup`: one copy for each connection, the same replay cache).
    - In the mode UNIX, the policy needs the uid of the sender: `policy_set_sender_uid` (the user
      `magrathea-services`, or the uid of the sidecar). Without it, the policy is not complete (`ERR_POLICY`).
+     **The header of a unix socket has no signature, so the check of the sender uid is the only control.**
      `accept` checks the sender itself; `read` checks the uid that `policy_set_peer_fd` got from the socket, and
      refuses a read without it (`ERR_PEER`). `magrathea_serviceid_check_peer(fd, uid)` stays for an event loop that
      checks the sender before the first read.
@@ -121,7 +122,7 @@ The header `magrathea_serviceid.h` has the full API with a comment for each func
 5. Read the identity with the accessors (`identity_kind`, `identity_device`, `identity_node`, `identity_login`,
    `identity_group_count` and `identity_group`, `identity_source`, `identity_network`, `identity_service`) and
    release it with `magrathea_serviceid_identity_free`. The strings live until the free. An absent field is `""`.
-   Use `identity_attributable`: it is `0` for the kind `unknown`, which is not a confirmed caller.
+   **Do not authorize a caller when `identity_attributable` is `0`: the kind `unknown` is not a confirmed caller.**
    `identity_json` gives the identity as one JSON object: the value of the TLV `0xE0` (refer to
    [The TLV 0xE0](service-identity.md#the-tlv-0xe0)), without the addresses. Use it to give the identity to another
    part of the application.
@@ -415,7 +416,6 @@ if __name__ == "__main__":
   `fsGroup`; both 10001 in [the Deployment](kubernetes.md#a-deployment-with-the-sidecar)), for example
   `--unix /run/magrathea/app/magrathea.sock --sender-uid 10001 --socket-group 10001`. The example makes the folder
   with the mode `0750` and that group, and gives the socket the mode `0666`. The chain is not necessary. Without
-  `--sender-uid`, the example does not start: the header of a unix socket has no signature, so the check of the
-  sender is the control.
+  `--sender-uid`, the example does not start.
 - Do not use `socket.socket.makefile` or another reader on the connection before `accept`: the header must come out
   of the socket first.

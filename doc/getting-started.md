@@ -235,3 +235,4 @@ Other distributions are not tested.
 - Groups and a larger policy: [Policy](admin/policy.md).
 - A second and third server node for resilience: [Server nodes](admin/server-nodes.md).
 - The TUI and the web GUI: [Frontends](frontends.md).
+- To remove the test network: [Remove a whole network](installation.md#remove-a-whole-network).

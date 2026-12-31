@@ -77,9 +77,9 @@ sender logs it and counts it (`magrathea_webhook_deliveries_total{result="secret
 | `alert.idp_auth_time` | an IdP did not ask for the login again (no fresh `auth_time`) in a login of a user with a confirmation limit of 24 hours or shorter: no network access started (at most once a day for each IdP and node) | the node and the IdP |
 | `alert.reports_missing` | a device that accepted the reporting grant was connected for more than 3 intervals of the grant and sent no report in that time; the leader sends the devices of a UTC day after its end; only with the view of the connected devices on ([Reports](reports.md#missing-reports)) | the leader and the device |
 
-The alerts of one node (`alert.log_diverged`, `alert.old_voter`, `alert.config_rollback`, `alert.limit_longer`,
-`alert.idp_auth_time`) go into the state through the cluster, so a node without quorum can not send them. Each node
-sends an alert of one kind and object at most once an hour. The [Runbooks](runbooks.md) have the steps for each alert (the table "The alerts").
+The alerts (`alert.*`) go into the state through the cluster, so a node without quorum can not send them. Each node
+sends an alert of one kind and object at most once an hour. The [Runbooks](runbooks.md#the-alerts) have the steps
+for each alert.
 
 ## The body
 

@@ -111,7 +111,8 @@ The class of a policy comes from its effects. The review shows the class before 
   of an admin is refused. These changes are: the backup recipients, a backup target and its removal, a shorter
   waiting time of the backups, the cancel of new backup recipients (refer to [Backups](backups.md)), a new owner, the
   role owner given or taken, and a change of the state of an owner (disable, remove). With one owner, an owner or an
-  admin approves them as for four-eyes. The review shows "needs: a second owner". Give the network two owners.
+  admin approves them as for four-eyes. The review warns: "this change needs the approval of a second owner (an
+  admin can not approve it)". Give the network two owners.
   The rule applies when all server nodes have the feature `check/owner-approval` (refer to
   [Server nodes](server-nodes.md#upgrade)).
 - **Conflict**: a proposal is for one revision. When another change came first, propose it again at the current

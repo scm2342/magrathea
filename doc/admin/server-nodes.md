@@ -20,13 +20,18 @@ sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com 
   file for the root (the first manifest and the node key) and waits for the path of the signature file. Sign the
   request with `magrathea root sign` on your machine.
 - `-no-offline-root`: no root. The fingerprint in the invitation is then the only trust anchor (trust on first use).
+  Such a network can not restore a backup. `magrathea admin root set` adds a root later.
 - `-root-on-node -root-key /root/magrathea-root.key`: only for a lab. Makes the root key on the node (asks for the
   passphrase two times). Move the file off the node.
 - `-cidr4`, `-cidr6`: the overlay networks (default: random private networks). `-node-name`: the node name.
 
 The command makes the CA of the node, the state and an **invitation** for the first device of `alice`. It shows the
 **network fingerprint** and the invitation (`MGJ1:` text, also in `/var/lib/magrathea-server/owner.mgjoin`). The
-invitation is valid for 24 hours and for one device. Then the units start the node and its lighthouse. To check:
+invitation is valid for 24 hours and for one device. No command makes a new one. When it expired, or a wrong device
+used it, and no other device joined: stop the units of the node, remove `/var/lib/magrathea-server` and
+`/var/lib/magrathea-signer`, and run `magrathea-server-init` again. Not tested.
+
+After the init, the units start the node and its lighthouse. To check:
 
 ```sh
 systemctl status magrathea-server magrathea-server-nebula
@@ -115,7 +120,9 @@ sequenceDiagram
 **Manifest freshness.** Each hour, a majority of the voters signs that the newest manifest (the list of the server
 nodes) is current. A device also asks a second node for newer manifests. When a device has no such statement for
 more than 7 days, it asks each node and warns (`magrathea status`, line `Manifest:`). Thus a removed or compromised
-node can not keep its devices on an old list of server nodes.
+node can not keep its devices on an old list of server nodes. When a device warns, check that
+`magrathea admin node list` shows a leader ([The loss of the quorum](runbooks.md#the-loss-of-the-quorum)), and that
+the device reaches a server node.
 
 **Clocks.** Keep the clocks of the server nodes correct (NTP). Each entry of the state has the time of the node that
 made it. The state refuses an entry that is more than 10 minutes older than the time of the state. When all server
@@ -230,7 +237,13 @@ The nodes renew device certificates from their copy of the state. A node whose c
 newest revocations. It also stops them when its clock is more than 10 seconds before the last confirmation, until
 the other nodes confirm its state again. The devices then use a different node. Without quorum, a new device can join
 only with a profile token: the node uses its own address range and its part of the token uses, and sends the
-enrollment to the cluster when quorum returns. A user token needs quorum. To change the staleness limit (high risk):
+enrollment to the cluster when quorum returns. A user token needs quorum.
+
+When the cluster rejects a queued enrollment, the node logs "queued enrollment rejected by the cluster: the device has
+certificates, but the cluster does not know it" (`magrathea_security_alerts_total{kind="queued_enrollment_rejected"}`).
+Then join the device again with a new token.
+
+To change the staleness limit (high risk):
 
 ```sh
 magrathea admin node setting -max-staleness 48h     # or: budget, off
@@ -239,6 +252,9 @@ magrathea admin node setting -max-staleness 48h     # or: budget, off
 **Revocation without quorum:** an owner or admin (with a step-up) can revoke a device on the node that answers. The
 node blocks the device immediately and sends the revocation to the cluster when quorum returns. As root on a node,
 without a session, the revocation stays on that node: also revoke the device in the cluster.
+When the cluster rejects a local revocation, the node logs "local revocation rejected by the cluster; this node still
+blocks the device" (`magrathea_security_alerts_total{kind="local_revocation_rejected"}`). Then revoke the device in
+the cluster (`magrathea admin device revoke laptop`).
 
 ```sh
 magrathea admin device revoke -local laptop
@@ -594,16 +610,28 @@ the manifest chain without the key check (at most each 5 minutes). It accepts on
 
 ## Recovery
 
-When the quorum is lost permanently (for example, 2 of 3 voters are destroyed), stop the node with the newest data and
-make it a new cluster with one voter. Then stop each other node and let it join:
+When the quorum is lost permanently (for example, 2 of 3 voters are destroyed), make the node with the newest data a
+new cluster with one voter. Then let each other node join it. With an offline root, the root signs before the recovery
+changes anything (only for a lab: `-root-on-node -root-key <file>`).
 
-```sh
-sudo magrathea server recover -root-detached                       # shows the age of its data; asks; the root signs
-sudo chown -R magrathea:magrathea /var/lib/magrathea-server        # the files of the node user
-sudo -u magrathea magrathea server rejoin https://n1.example.org:4242   # on each other node
-```
+1. Stop each server node: `sudo systemctl stop magrathea-server.path magrathea-server`.
+2. On the node with the newest data (here `n1`), recover, and start it:
 
-The root signs before the recovery changes anything. Only for a lab: `-root-on-node -root-key <file>`.
+   ```sh
+   sudo magrathea server recover -root-detached                  # shows the age of its data; asks; the root signs
+   sudo chown -R magrathea:magrathea /var/lib/magrathea-server   # the files of the node user
+   sudo systemctl start magrathea-server.path magrathea-server
+   ```
+
+3. On each other node, join the recovered cluster, and start the node:
+
+   ```sh
+   sudo -u magrathea magrathea server rejoin https://n1.example.org:4242
+   sudo systemctl reset-failed magrathea-server
+   sudo systemctl restart magrathea-server.path magrathea-server
+   ```
+
+4. Check: `magrathea admin node list` shows `n1` as the `leader`, and the other nodes with the role `nonvoter`.
 
 Do not start an old node with its old data: it can make a second cluster with a different old node. A voter protects
 itself against this mistake. Before its Raft starts, and each 5 minutes while it runs, it asks the other nodes of its
@@ -637,13 +665,8 @@ the newer manifest, and stop with the file `stale-voter` and the exit code 78 (t
 `magrathea server rejoin` on each of them. Until then, an agent does not use a node that is a non-voter in the newest
 manifest of the agent and serves an older manifest. The changes that the old cluster accepted in this time are lost.
 
-systemd does not start a unit again after the exit code 78. After `magrathea server rejoin` on a node that stopped as
-an old voter, start it again (tested in the VM test `cluster`):
-
-```sh
-sudo systemctl reset-failed magrathea-server
-sudo systemctl restart magrathea-server.path magrathea-server
-```
+systemd does not start a unit again after the exit code 78. Start such a node as in step 3 (tested in the VM test
+`cluster`).
 
 Without an offline root, the cluster can not add nodes after a recovery until the old voters are back.
 

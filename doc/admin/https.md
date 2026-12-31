@@ -164,6 +164,10 @@ cat wiki.pem desk-ca.pem > wiki-chain.pem   # the web server sends the certifica
   in the cluster (the simple recipe of cert-manager: an issuer of the type `SelfSigned` makes the root), the same
   person can make them for the full zone. Use that variant only for a test.
 - Thus a compromised cluster is also a risk for the web sites of its part of the zone in the browsers of the users.
+- **There is no revocation of an intermediate.** After a compromise, make a new root, publish it as a
+  [new version](consent.md#a-ca-certificate-for-the-web-sites) of the announcement, and tell the users to remove the
+  old root.
+- The intermediate ends after 365 days (`-days 365`). Before the end, sign a new one and replace the Secret.
 - The trust store of each device enforces the limits of the root, not Magrathea. Refer to [the
   platforms](consent.md#the-platforms).
 

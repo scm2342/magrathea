@@ -5,6 +5,8 @@ library [`libmagrathea-embed`](workload-library.md). Each instance is a device o
 address, keys and certificate, and it only accepts connections. The application needs no root, no TUN device and no
 agent on its host.
 An owner or admin makes the class and the tokens with which new instances enroll.
+Use a class when the application can not run with the agent on its host. Else use a
+[service of a device](services.md), or for a Kubernetes Service, [Kubernetes Services](kubernetes.md).
 
 ## The parts
 
@@ -130,10 +132,10 @@ configuration before the end. An instance with a valid certificate in its key di
 to start. The server nodes record each join text in the audit log. A class without a ServiceAccount has no join text:
 its instances join with a token of the class. The agent of a device refuses the join text of a class.
 
-In the ServiceAccount mode, one server node checks the ServiceAccount token, and the other nodes trust its signed
-statement of the check. Thus one compromised server node can enroll an instance of the class with a key of its own,
-and get the traffic to the shared name of the class. With a token of the class, one node can not do this: the state
-has only the hash of the token, and all nodes check the proof of the token.
+**In the ServiceAccount mode, one compromised server node can enroll an instance of the class with a key of its
+own, and get the traffic to the shared name of the class.** The reason: one server node checks the ServiceAccount
+token, and the other nodes trust its signed statement of the check. With a token of the class, one node can not do
+this: the state has only the hash of the token, and all nodes check the proof of the token.
 
 The ServiceAccount mode is not tested in a Kubernetes cluster: only the unit tests of the server nodes check it. The
 test of the library in a VM uses a token of the class.
@@ -181,8 +183,6 @@ To revoke one instance, revoke its device (`magrathea admin device revoke <name>
 - The class token that enrolled the instance is revoked too, when it is still open (a token without a fixed name
   with uses left). The other instances of that token keep their certificates; the review says how many there are.
   This needs all server nodes with release 0.59.
-
-The review of the revocation says both.
 
 The web GUI has the same functions on the page **Workloads**, and MCP has the tools `list_workload_classes` and
 `propose_workload_class_put` to `propose_workload_token_revoke` (refer to [MCP](mcp.md)).

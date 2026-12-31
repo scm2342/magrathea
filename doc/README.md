@@ -66,7 +66,7 @@ You are a user when you have a login in a network, or when you use a device that
 
 | Document | Content |
 |----------|---------|
-| [Join a device](user/join.md) | Join a Linux device with a join file, `MGJ1:` text or a QR code. |
+| [Join a device](user/join.md) | Join a device (Linux, macOS, Windows) with a join file, `MGJ1:` text or a QR code. |
 | [Your account](user/account.md) | The password, TOTP, recovery codes, passkeys, the login. |
 | [Daily use](user/daily-use.md) | The status of your device, names, the exit node, your settings, a new device. |
 | [Android](user/android.md) | The Android app. |

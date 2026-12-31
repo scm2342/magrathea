@@ -10,6 +10,8 @@ the method `request`, the discovery also offers [access requests](devices.md#acc
 The edge keeps no secret of a network and makes no decision. The server nodes publish a signed bundle to it, and they
 poll the requests that it holds (a pull relay). The server nodes need only outbound HTTPS to the edge. The edge keeps
 no data of a network on disk.
+**The edge sees the SCIM token, the SCIM data and the OIDC codes in transit: its operator is a trusted party.**
+Refer to [Security](#security).
 
 ```sh
 magrathea edge -config /etc/magrathea/edge.yaml
@@ -316,6 +318,8 @@ sequenceDiagram
 | `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
 | `/n/<network>/scim/v2/…` | SCIM 2.0: relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim)). The relay request has only the SHA-256 of the token |
 | `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key |
+
+## Security
 
 - The edge keeps the bundle of a network only when its manifest chain starts at the configured fingerprint and a
   node of its current manifest signed it. It keeps the newest one. A node that is not in the current manifest gets

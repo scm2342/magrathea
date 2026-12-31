@@ -1,10 +1,10 @@
 # Runbooks
 
 Each section is for one incident: the signs, the steps, and the check at the end. The commands need a login with
-the role owner or admin (`magrathea login`), unless the section says otherwise. A change of the risk class high or
-critical needs a step-up, and with two owners also the approval of the second owner (refer to
-[Change sets](changes.md)). Each alert of `contrib/monitoring/prometheus/alerts.yml` has the annotation
-`runbook_url` with its section (refer to [the alerts](#the-alerts)).
+the role owner or admin (`magrathea login`), unless the section says otherwise. A high or critical change needs a
+step-up. With two or more owners or admins, it also needs the approval of a second one (refer to
+[Change sets](changes.md#risk-classes-and-approvals)). Each alert of `contrib/monitoring/prometheus/alerts.yml` has
+the annotation `runbook_url` with its section (refer to [the alerts](#the-alerts)).
 
 Write down what you do and when. The audit log has the changes: `magrathea admin audit list -since 24h`.
 
@@ -27,6 +27,11 @@ Check: `magrathea admin device list -state revoked` shows the device. A device w
 at the idle limit or at the end of its network access (the confirmation limit, refer to
 [Devices](devices.md#the-idle-limit-and-the-confirmation-limit)), but do not wait for it.
 
+The steps need a session of an owner or admin on another device. When the only owner or admin lost all devices and
+can not join through an IdP, no command makes a new device for this user. Only a restore from a backup gives the
+owner a new invitation. The restore loses all changes after the backup and the credentials of all users (refer to
+[Backup](server-nodes.md#backup)). Thus keep a second owner or admin, or a second admin device.
+
 ## A compromised device
 
 Signs: malware on a device, a report of a scanner, changes that its user did not make.
@@ -42,8 +47,8 @@ Check: the audit log has no new change of the user after the disable.
 
 ## A compromised server node
 
-Signs: an alert `MagratheaIssueAnomaly` or `MagratheaSecurityAlert`, a "Certificate anomaly" in
-`magrathea admin node list`, a report of the host.
+Signs: an alert `MagratheaIssueAnomaly`, a "Certificate anomaly" in `magrathea admin node list`, a report of the
+host. The alert `MagratheaSecurityAlert` has many kinds: [the alerts](#the-alerts) give the section of each kind.
 
 One node can not issue certificates alone (the entitlements), and the devices apply a configuration only when a
 second node agrees. Still, remove the node fast:
@@ -52,14 +57,17 @@ second node agrees. Still, remove the node fast:
 2. When it is the only credential node (`magrathea admin node list`), first give the role to a clean node:
    `magrathea admin node credentials <clean node> on`. The removal of the last credential node is refused.
 3. Remove the node: `magrathea admin node remove [-root-key <file> | -root-detached] <name>` (critical; with an
-   offline root, the root signs). The removal of a credential node makes a new credential key. A credential node
-   seals the credentials, the client secrets of the IdPs, the refresh tokens and the webhook to this key.
+   offline root, the root signs). The removal of a credential node makes a new credential key. The secrets
+   sealed to this key are the credentials, the client secrets of the IdPs, the refresh tokens, the webhook and the
+   secrets of the backup targets.
 4. A removed credential node could read each secret that is sealed to the credential key. Change them:
    - Ask the users to change their passwords and TOTP secrets (`magrathea credential password`,
      `magrathea credential totp`).
    - Make new client secrets at the IdP and set them (`magrathea admin idp put …`).
    - Make a new SCIM token (`magrathea admin idp scim-token <idp>`).
    - Set the webhook with a new secret (`magrathea admin webhook put …`).
+   - Make new secrets at the backup targets and set them
+     (`magrathea admin backup target put <name> -secret-file <file>`).
    - End the refresh tokens at the IdP; the OIDC users then log in again.
 5. Examine the issue logs: `magrathea admin node list` (the anomalies) and the certificates of the node (refer to
    [Certificate checks](server-nodes.md#certificate-checks)).
@@ -608,16 +616,24 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaReplicaStale` | [The renewals fail](#the-renewals-fail) |
 | `MagratheaCAExpiresSoon`, `MagratheaCARotationWaiting`, `MagratheaCAExpiresVerySoon` | [The expiry of a CA](#the-expiry-of-a-ca) |
 | `MagratheaDeviceFeatureDeadline` | the devices that need an update: `magrathea admin feature list` (refer to [Device features](server-nodes.md#device-features)) |
-| `MagratheaAuditExportFailing` | the syslog target of the audit export (refer to [Monitoring](monitoring.md)) |
+| `MagratheaAuditExportFailing` | the export to the target in the label `sink` fails: the node log has "audit export" with the error. Check the target, its address and its TLS certificate (`?ca=`). The node keeps the events and sends them when the target is back ([Export of the audit log](monitoring.md#export-of-the-audit-log)) |
 | `MagratheaFleetValidityLow`, `MagratheaRenewalFailures` | [The renewals fail](#the-renewals-fail) |
-| `MagratheaIPLeaseLow` | the address range of the profile is nearly full: a larger range or fewer devices (refer to [Devices](devices.md)) |
+| `MagratheaIPLeaseLow` | the IP pool lease of a node has fewer than 8 addresses for joins without quorum: the overlay network is nearly full (revoke unused devices), or the node used its lease (restore the quorum; the node then fills its lease again). Refer to [Join tokens](devices.md#join-tokens) |
 | `MagratheaOldProposal` | a change set waits for an approval: `magrathea change list` (refer to [Change sets](changes.md)) |
 | `MagratheaIssueAnomaly`, `MagratheaIssueLogSilent` | [A compromised server node](#a-compromised-server-node), [Certificate checks](server-nodes.md#certificate-checks) |
 | `MagratheaLocalRevocationOpen` | a revocation without quorum waits: revoke the device in the cluster too ([Without quorum](server-nodes.md#without-quorum)) |
 | `MagratheaRolloutHalted` | the staged rollout of a policy stopped: `magrathea admin rollout status`, then `rollout continue` or a fix (refer to [Policy](policy.md)) |
 | `MagratheaLimitLonger`, the webhook event `alert.limit_longer` | [A limit got longer through the IdP](#a-limit-got-longer-through-the-idp) |
 | `MagratheaIdpAuthTime`, the webhook event `alert.idp_auth_time` | [The IdP does not answer](#the-idp-does-not-answer) |
-| `MagratheaSecurityAlert` | [A compromised server node](#a-compromised-server-node), [A compromised device](#a-compromised-device) |
+| `MagratheaSecurityAlert` | the label `kind` selects the row below; the node log has the details (`magrathea monitor logs -level warn`) |
+| `MagratheaSecurityAlert` `login_failures`, `enroll_failures` | each 20 failed logins or joins of one user or source: the audit events `alert.login_failures` and `alert.enroll_failures` name the source ([A compromised device](#a-compromised-device)) |
+| `MagratheaSecurityAlert` `idp_unreachable`, `idp_faulty`, `idp_mass_refusal` | [The IdP does not answer](#the-idp-does-not-answer) |
+| `MagratheaSecurityAlert` `identity_rules` | [Identity rules](users.md#identity-rules) |
+| `MagratheaSecurityAlert` `scim_mass` | [SCIM](users.md#scim): `magrathea admin idp scim-held <idp>` |
+| `MagratheaSecurityAlert` `break_glass` | [Break-glass and device approvals](consent.md#break-glass-and-device-approvals) |
+| `MagratheaSecurityAlert` `local_revocation_rejected`, `queued_enrollment_rejected` | [Without quorum](server-nodes.md#without-quorum) |
+| `MagratheaSecurityAlert` `k8s_unknown_key`, `k8s_unpinned_key` | [The signing keys of the cluster](kubernetes.md#the-signing-keys-of-the-cluster) |
+| `MagratheaSecurityAlert` `edge_publish` | [The edge does not answer](#the-edge-does-not-answer) |
 | `MagratheaBackupTooOld`, the webhook events `backup.failed`, `alert.backup_stale` | [A backup is too old](#a-backup-is-too-old) |
 | `MagratheaBackupTargetPending`, the webhook event `backup.target_pending` | [An unknown backup target waits](#an-unknown-backup-target-waits) |
 | `MagratheaBackupMissing`, the webhook event `alert.backup_missing` | [A backup is missing on the target](#a-backup-is-missing-on-the-target) |
@@ -626,5 +642,8 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaServiceProxyDown` | [The proxy of a service does not run](#the-proxy-of-a-service-does-not-run) |
 | `MagratheaWorkloadClassFull`, `MagratheaWorkloadTokenUsedUp` | [A workload class is full or its token is used up](#a-workload-class-is-full-or-its-token-is-used-up) |
 | the webhook events `alert.log_diverged`, `alert.signer_refused`, `alert.config_rollback` | [A log that differs, a signer that refuses, a rollback](#a-log-that-differs-a-signer-that-refuses-a-rollback) |
+| the webhook event `scim.held` | [SCIM](users.md#scim) |
+| the webhook event `role.lapsed` | [The attestation of a role](consent.md#the-attestation-of-a-role), [The access review](consent.md#the-access-review) |
+| the webhook event `consent.restricted` | [Devices restricted by the documents](#devices-restricted-by-the-documents) |
 | the webhook event `alert.reports_missing` | [Missing reports](reports.md#missing-reports) |
 | the webhook events `alert.old_voter`, `alert.unlogged_certificate` | [An old voter](#an-old-voter), [A compromised server node](#a-compromised-server-node) |

@@ -646,6 +646,19 @@ sudo usermod -a -G magrathea-users alice
   or `magrathea admin node list`). `magrathea join -fingerprint <hex>` does the same by hand. Tested in the VM test
   `plain-systemd` (on NixOS, with `-runtime`: `/run/magrathea-etc/`).
 
+### Change a flag of a service
+
+To add a flag to a unit of the packages or of `magrathea install` (for example `-audit-syslog` of
+`magrathea server run`):
+
+1. Run `sudo systemctl edit magrathea-server`.
+2. In the section `[Service]`, add an empty `ExecStart=`. Then add the line `ExecStart=` of
+   `systemctl cat magrathea-server` with the flag at the end.
+3. Run `sudo systemctl restart magrathea-server`.
+
+On Alpine (OpenRC), set the flags of `magrathea service` in `MAGRATHEA_SERVICE_ARGS` in `/etc/conf.d/magrathea`.
+Then run `rc-service magrathea restart`. Not tested.
+
 ## The NixOS module
 
 ```nix
@@ -688,6 +701,7 @@ The module makes the same users, units and command as the systemd installation. 
 |--------|---------|-----|
 | `services.magrathea.server.enable` | `false` | a server node and its lighthouse |
 | `services.magrathea.server.openFirewall` | `true` | open TCP and UDP 4242 |
+| `services.magrathea.server.apiPort` | `4242` | the TCP port of the API (the firewall, `magrathea-server-init` and `magrathea-server-join`) |
 | `services.magrathea.server.metricsListen` | `127.0.0.1:9464` | metrics and health of the node |
 | `services.magrathea.server.auditSyslog` | `""` | the syslog target of the audit events of the node (refer to [monitoring](admin/monitoring.md#export-of-the-audit-log)) |
 | `services.magrathea.server.networkFingerprint` | `null` | the network fingerprint for the check of the signer (null: from `node.json` at the first start; refer to [entitlements](admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates)) |
@@ -743,8 +757,12 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 
 `install` writes the new binary, units and files (for example the polkit rule of the overlay DNS), but does not
 restart the running services. The restart of Nebula stops the tunnels for some seconds. A server node migrates its
-state database at the start. Upgrade the server nodes first, one after the other ([Server
-nodes](admin/server-nodes.md#upgrade)).
+state database at the start. Update the parts in this order:
+
+1. The server nodes, one after the other ([Server nodes](admin/server-nodes.md#upgrade)).
+2. The edge and the Kubernetes operator ([Update the operator](admin/kubernetes.md#update-the-operator)). From an
+   edge of 0.23.0 or older: [the edge first](admin/edge.md#the-update-from-release-0230-or-older).
+3. The devices, also the hosts of a WireGuard bridge, and the Android app.
 
 - An update from 0.32 or older opens the agent socket to the user of the active local session through polkit (`use`
   and `join`; [Devices](admin/devices.md#who-can-join-a-host)). On a host of more persons where only the group may use
@@ -775,3 +793,15 @@ nodes](admin/server-nodes.md#upgrade)).
 
 Before you remove the state of a device, remove the device from its network: `magrathea forget` on the device, or
 `magrathea admin device revoke <name>` by an admin.
+
+### Remove a whole network
+
+1. On each device: `magrathea forget`, then remove Magrathea (the table above).
+2. Detach the network from the edge (`magrathea admin edge detach <URL>`), and remove it from `networks` in the
+   configuration of the edge ([The edge](admin/edge.md#attach-a-network)).
+3. Remove each Kubernetes cluster (`magrathea admin k8s cluster remove <name>`), then
+   `helm uninstall magrathea-k8s -n magrathea-system`.
+4. Purge each server node (the table above). The purge of the last server node removes the network.
+
+Some data stays outside the hosts: the backups on the backup targets, the client of the network at each IdP, and the
+offline root key. Delete them yourself. Not tested.

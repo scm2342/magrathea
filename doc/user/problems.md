@@ -87,6 +87,29 @@ user, and you have this number. Pending devices count too. Do one of these steps
 The message "the user … has 40 revoked devices whose addresses are not free yet" comes after many joins and "Forget
 network" in the last 90 days. Ask an admin to set a higher limit for you, or wait.
 
+## A join or a start fails
+
+| Message | Meaning and next step |
+|---------|-----------------------|
+| "unknown token", "token … is revoked", "token … is expired" or "token … has no uses left" | The invitation is not valid any more. Ask your admin for a new invitation. |
+| "the certificates of this device are expired and no server node answered …" | The device was offline for too long. Connect to the internet and try again. When it stays, use [Forget network](daily-use.md#forget-network) and join again with a new invitation. |
+| "this device is already enrolled" | A device is in one network. Use [Forget network](daily-use.md#forget-network) first. |
+
+## Your device is restricted or off the network
+
+`magrathea status` (the line `Notice:`) tells the next step. The details:
+
+- restricted by a document or a grant: [Documents of your network](documents.md);
+- `lapsed`: [Your account](account.md#log-in-with-the-account-of-your-organization-oidc);
+- `pending`, `quarantined`, `auto-restricted`, `suspended` or `revoked`: [After the join](join.md#after-the-join).
+
+## A configuration was rolled back
+
+> A new configuration was rolled back; the device uses the last good one
+
+The device continues to operate with its last good configuration. Tell your admin
+([Rollback of a broken configuration](../admin/policy.md#rollback-of-a-broken-configuration)).
+
 ## The network access
 
 These messages come after a login or a join on a device whose network has a confirmation limit

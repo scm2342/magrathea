@@ -7,6 +7,14 @@ command line, the TUI and the web GUI, and the server nodes check each change ag
 Android, the app is the frontend ([Android](user/android.md)); it also shows the web GUI
 ([In the Android app](#in-the-android-app)).
 
+| Frontend | Use it for |
+|----------|------------|
+| [Command line](#command-line) | scripts (`-json`), the commands of the host, and the [functions only in the CLI](#only-in-the-cli) |
+| [TUI](#the-tui) | the work in a terminal, also through SSH |
+| [Web GUI](#the-web-gui) | the daily work in a browser |
+| [Tray](#the-tray) | the state of this device on the desktop |
+| [MCP](#mcp) | an AI tool that reads the state and proposes changes |
+
 ## Command line
 
 - `magrathea` without arguments shows the commands. `magrathea admin` shows all admin commands and their flags,

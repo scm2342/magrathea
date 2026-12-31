@@ -2,12 +2,14 @@
 
 With the debug mode, a user with the role `debugger` can read diagnostic data of one device: its state, its network,
 its logs and its metrics. The user of the device turns it on, for a limited time and for some scopes. With the debug
-grant, an admin can turn it on in the limits that the user accepted. The data never contains keys, tokens or the
-content of the traffic, and a debugger can not send commands to the device. The data tells where the device is: the
-local networks and the DNS servers of the local network, and the addresses in the internet of the peers. At the log
-level `debug` (the client setting `log.level`), the lines of Nebula also have the addresses and the ports of dropped
-packets. For much more data that stays on the device, the user can start a
-[local diagnostic capture](#the-local-diagnostic-capture).
+grant, an admin can turn it on in the limits that the user accepted. For much more data that stays on the device, the
+user can start a [local diagnostic capture](#the-local-diagnostic-capture).
+
+- **The data never contains keys, tokens or the content of the traffic.**
+- **A debugger can not send commands to the device.**
+- **The data tells where the device is:** the local networks and the DNS servers of the local network, and the
+  addresses in the internet of the peers. At the log level `debug` (the client setting `log.level`), the lines of
+  Nebula also have the addresses and the ports of dropped packets.
 
 The diagram shows a session and one query, and the place of each check:
 

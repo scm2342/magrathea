@@ -19,6 +19,8 @@ two ways:
   service together. Not tested as a whole (the VM test `token-address` tests a `/24` and a host at `.254`). An
   address in the IP pool lease of a server node (the highest addresses) waits some seconds until that node releases
   it ([Devices](devices.md#join-tokens)).
+  Keep the old `config.yml` and certificate until the host works in Magrathea. To go back, run
+  `magrathea disconnect`, then start the old Nebula.
 
 For each host, write down: its overlay address, its groups (`nebula-cert print`), its firewall rules, its unsafe
 routes, whether it is a lighthouse, a relay, a gateway or an exit node, and whether it listens on a fixed port behind
@@ -98,7 +100,9 @@ policy line:
 
 To scrape a host over the overlay (for example with Prometheus on a server of the network), allow the port in the
 policy (`allow from device:prometheus to group:servers tcp/9100`), and scrape the overlay address or the name in the
-zone. The metrics of the agent and the server node listen on `127.0.0.1` by default ([Monitoring](monitoring.md)).
+zone. This works for your own exporters (for example node_exporter on 9100). The metrics of the agent and the server
+node listen only on `127.0.0.1` by default. For the metrics of all server nodes, use `magrathea monitor serve`
+([Monitoring](monitoring.md#the-telemetry-of-all-server-nodes)).
 
 ## Remove the old network
 

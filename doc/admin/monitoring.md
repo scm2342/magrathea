@@ -140,6 +140,11 @@ magrathea monitor serve &
 nix run "git+https://<repository URL>#monitoring-stack"   # Prometheus :9090, Grafana :3000
 ```
 
+Without Nix, configure your Prometheus as `nix/monitoring.nix` does. Load `contrib/monitoring/prometheus/alerts.yml` of
+your release tag in `rule_files`. Get the targets from `http://127.0.0.1:9466/sd` (`http_sd_configs`, with
+`honor_labels: true`), and give the token file to the scrape and to the discovery (`authorization.credentials_file`).
+Import `contrib/monitoring/grafana/magrathea-cluster.json` into Grafana.
+
 ## OpenTelemetry
 
 To send the logs and traces of all server nodes to an OpenTelemetry collector (OTLP/HTTP):

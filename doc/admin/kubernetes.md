@@ -529,12 +529,13 @@ not turn it on.
   to [the format page](service-identity.md#the-signed-header-on-a-tcp-port)). At a renewal, the signer of the server
   node signs it only when a majority of the voters signed the entitlement of the proxy with its signing key and its
   field `service`. At an enrollment, the keys come with the ServiceAccount token of the proxy: the signer signs the
-  statement for the keys of the first use of a valid token of the publication. Thus a server process that gets the
-  token of a proxy (one compromised server node, at an enrollment of the proxy at that node) can get the certificate
-  and the statement for its own keys, and then sign each identity for the backend of that publication. Without a
-  statement, the proxy gets its certificate. A renewal without a statement keeps the old statement until its end (the
-  end of the earlier certificate), and the proxy asks again each 10 minutes (each minute when no server node answers).
-  Without a valid statement, the proxy writes the header with only the addresses.
+  statement for the keys of the first use of a valid token of the publication.
+- **One compromised server node can sign each identity for the backend of a publication.** It must get the token of
+  the proxy at an enrollment of the proxy at that node. Then it can get the certificate and the statement for its own
+  keys.
+- Without a statement, the proxy gets its certificate. A renewal without a statement keeps the old statement until
+  its end (the end of the earlier certificate), and the proxy asks again each 10 minutes (each minute when no server
+  node answers). Without a valid statement, the proxy writes the header with only the addresses.
 - A backend accepts only a statement of a server node of the newest manifest. After `magrathea admin node
   rotate-keys` or the removal of the server node that signed the statement, each backend with the identity refuses all
   connections of the Service (`bad-chain`) until the proxy has a statement of the new manifest and the backend has the
@@ -1069,6 +1070,9 @@ members of a group that adds or removes it.
 A publication stays when the operator goes away (the chart removed, the cluster deleted). `service list` marks a
 publication as stale when its device was last connected more than 24 hours ago. A device that was never connected is
 not stale. Remove a stale publication with `service remove`.
+
+`service remove` does not stop the operator: it publishes each Service of the class `magrathea.io/lb` again. To
+unpublish a Service for good, delete the Service in the cluster or change its type to `ClusterIP`.
 
 The web GUI has the same functions on the page Kubernetes, and the TUI in its command palette. MCP has
 `list_k8s_clusters` and the proposals `propose_k8s_cluster_put`, `propose_k8s_cluster_remove` and

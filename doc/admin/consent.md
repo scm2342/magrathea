@@ -335,8 +335,9 @@ magrathea admin document put -type exit-notice -title "Your traffic and the exit
   `magrathea admin feature enable device/consent` enables it at once (critical). Agents and apps of release 0.35 or
   later have the feature. When the feature is enabled, a device without it (an agent older than 0.35) gets no
   certificate (refer to [Server nodes](server-nodes.md#device-features)).
-- A device of a user who did not accept a required document shows the notice: `magrathea status` ("Documents: 1 to
-  accept before <date>"), and the frontends. The deadline is the publication of the version plus the grace period.
+- A device of a user who did not accept a required document shows the notice in the frontends. `magrathea status`
+  shows: `Documents:   1 document to accept before <date>; after it, this device is restricted (magrathea consent
+  list)`. The deadline is the publication of the version plus the grace period.
   When the device joined later, the deadline is the join plus the grace period.
 - After the deadline, the leader restricts the device with the next freshness statement of the voters (about each
   hour). Each operational certificate of the device with other groups goes on the blocklist, and its new certificate

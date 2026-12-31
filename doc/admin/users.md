@@ -60,6 +60,8 @@ magrathea admin group members admins alice bob     # the complete list of users
 magrathea admin group list
 ```
 
+To delete a group, remove it from `groups` in the network document ([Network configuration as a file](config.md)).
+
 Each device of a member gets the group in its certificate. Use the group in the policy: `allow from group:admins
 to group:servers tcp/22`. A membership of a group that is a source in the policy gives access: it has the risk class
 high.

@@ -69,8 +69,8 @@ magrathea config export -types policy,groups         # only some object types
 - The network option `maxDevicesPerUser` is the number of devices that each user can have; `0` means "no limit". It
   needs release 0.57 or later on all server nodes (the feature gate `check/device-limit`). The own value of one user
   is not in the document (`magrathea admin user device-limit`).
-- Durations have one unit: `d`, `h`, `m`, `s` or `ms`, for example `30d`. `-1ms` means "off" or "unlimited", as the
-  setting says.
+- Durations have one unit: `d`, `h`, `m`, `s` or `ms`, for example `30d`. `-1ms` means "off" for `browserMaxAge`
+  and "unlimited" for `unreachableGrace` of an IdP.
 
 ## The plan of a document
 

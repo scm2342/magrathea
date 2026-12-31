@@ -49,8 +49,7 @@ The confirmation shows the network, the domain, the **fingerprint**, and whether
 Without an offline root, the line "Offline root: none" also tells you to compare the fingerprint. Type `y` to join.
 The confirmation shows the fingerprint in groups of 4 hex digits; `magrathea admin node list` shows the same digits
 without spaces. `magrathea-join -fingerprint <hex>` (or `magrathea join -fingerprint <hex>`) compares the fingerprint
-for you; it accepts both forms.
-`magrathea up` without an argument has no such flag (its `-fingerprint` is for a join file without a question).
+for you; it accepts both forms. `magrathea up` has no `-fingerprint` flag.
 
 For the login at the IdP, the command opens the browser of this computer in a graphical session. Else it shows a link
 for a browser on any device (with an edge of your organization) or a code for another device.
@@ -201,8 +200,8 @@ the e-mail address are not verified, and the admin compares the code before the 
 - A request ends after 7 days. Ctrl-C stops the wait; then start again with a new request.
 
 When the network has required documents (for example, the terms of use or a guest document), the command shows them
-before the request and asks you to accept them (type yes; `-accept-documents`: no question). Through the agent
-(macOS, Alpine, and `magrathea-join` of the other installations), the command does not ask:
+before the request and asks you to accept them (type yes; `magrathea join -accept-documents`: no question). Through
+the agent (macOS, Alpine, and `magrathea-join` of the other installations), the command does not ask:
 
 - without `-accept-documents`, it shows the titles, and you accept the documents after the join;
 - with `-accept-documents`, it shows the text of each document and accepts it.
@@ -214,13 +213,19 @@ documents: accept them after the join.
 
 ## After the join
 
-The output shows the state:
+The output and `magrathea status` show the state:
 
 - `active`: the device has its certificate and is in the network.
 - `quarantined` or `pending`: the device waits for the approval of an admin. Give the admin the **verification
   code** of the output; the admin compares it before the approval. Until then, the device can reach only the API of
   the server nodes. While the device waits, `magrathea status` (the line `Notice:`), the page "This device" of the
   web GUI, the TUI and the Android app show the code again.
+- `auto-restricted`: the device has restricted access until an admin approves it. Give the admin the verification code.
+- `suspended`: the device has no access to the network. Ask your admin to activate it again.
+- `revoked`: [forget the network](daily-use.md#forget-network) and join again.
+
+A device is in one network. To join another network, or to leave the network, use
+[Forget network](daily-use.md#forget-network) first.
 
 Check the device with `magrathea status` (with `up`) or `sudo magrathea status`. If the invitation is for your user
 and you have no credentials yet, set them now: [Your account](account.md).

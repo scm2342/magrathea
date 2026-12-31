@@ -19,6 +19,7 @@ magrathea admin profile put -name servers -outage-budget 72h -groups servers -mo
 
 `magrathea admin profile list` shows each profile with these values, its idle and confirmation limits, and the number
 of its devices that are not revoked. Look at the current values before `profile put` changes an existing profile.
+No command removes a profile.
 
 A device of a profile belongs to the profile, not to a user. Its DNS name is `<device>.<zone>`.
 
@@ -33,9 +34,10 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
   quarantine until you approve it), `approval` (`pending` until you approve it).
 - `-uses N` (default 1), `-valid 24h`: the number of devices, the lifetime of the token.
 - `-out` writes the join file. The command also prints the `MGJ1:` text.
-- `-qr` also shows a QR code in the terminal, as does `magrathea admin token show -qr <ID>`. The TUI and the GUI show
-  it at "add device". With an edge, the QR code has the join link `https://<edge>/j#v1.…` (a phone camera opens it;
-  the token is after `#`, which the edge never sees), else the `MGJ1:` text. **The QR code of a token is a secret: do
+- `-qr` also shows a QR code in the terminal. `magrathea admin token show -qr <ID>` shows only a token that an MCP
+  session of this user proposed. The TUI and the GUI show it at "add device". With an edge, the QR code has the join
+  link `https://<edge>/j#v1.…` (a phone camera opens it; the token is after `#`, which the edge never sees), else the
+  `MGJ1:` text. **The QR code of a token is a secret: do
   not share your screen.**
 - Risk class high: a token for a device of another user, and a profile token with the mode `auto` and more than one
   use.
@@ -53,6 +55,9 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
   address of the old one. If the old device is not revoked, the same change set revokes it: its certificates go on
   the blocklist, and its address is free at once (not after its reuse time). The token is single-use; `-profile`,
   `-user`, `-ip4` and `-uses` are not possible with it.
+- No command revokes a token. To revoke it, roll back its change set: `magrathea change rollback <revision>` (the
+  revision is in `magrathea change list`; [Revisions and rollback](changes.md#revisions-and-rollback)). Use a short
+  `-valid` and one use.
 
 The new device joins with the token ([Join a device](../user/join.md)) and shows a **verification code**. In
 quarantine, it can reach only the API of the server nodes.
@@ -64,8 +69,13 @@ magrathea admin invite -qr                 # the invitation link of the edge: ht
 magrathea admin invite -qr -idp corp       # the join descriptor of the IdP corp (the link with an edge, else MGJ1)
 ```
 
-An invitation without a token is not a secret. The device joins through a login at the IdP or an access request, as
-the network offers them; the identity rules or an approver decide.
+An invitation without a token is not a secret. The device joins through a login at the IdP
+([Identity providers](users.md#identity-providers-oidc)) or through an [access request](#access-requests). The
+identity rules or an approver decide. When the network has no IdP and access requests are off, the device shows "the
+network offers no way to join for this invitation (no token, no IdP, no access requests): ask your admin".
+
+An invitation can not be revoked. To stop the joins through it, change the `enroll` rules
+([Identity rules](users.md#identity-rules)) or run `magrathea admin access off`.
 
 - The landing page of the edge (`https://<edge>/n/<network>/j`) shows the QR code of its own address, so a user can
   open it on a computer and scan it with the phone.
@@ -123,8 +133,8 @@ polkit.addRule(function(action, subject) {
 ```
 
 Without polkit, or without its file of the actions (`/usr/share/polkit-1/actions/org.magrathea.agent.policy`), the
-agent logs "polkit does not answer" and keeps the socket at the mode 0660: only root and the groups. Tested in the
-VM test `polkit`.
+agent logs a warning that starts with "polkit does not answer". It keeps the socket at the mode 0660: only root and
+the groups. Tested in the VM test `polkit`.
 
 **The NetworkManager plugin.** NetworkManager starts the plugin as root. Its polkit action
 `org.freedesktop.NetworkManager.network-control` decides who can use the menu (default: the user of the active local

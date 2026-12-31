@@ -117,6 +117,7 @@ magrathea admin exit offer -group remote -mode default-on -exits eu-1          #
 echo 'allow from group:remote to exit:eu-1 any' >> net.mgpolicy
 magrathea admin policy set net.mgpolicy
 magrathea admin exit list
+magrathea admin exit remove eu-1                                               # high: also removes it from the offers
 ```
 
 The user selects the exit node on the device (refer to [Daily use](../user/daily-use.md#exit-node)).

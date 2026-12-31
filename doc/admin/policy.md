@@ -7,6 +7,9 @@ change with `magrathea admin policy set` waits, and only break-glass applies it.
 
 ## Write and set the policy
 
+Each rule is one line: `allow from <selectors> to <selectors> <ports>`. There is no `deny`. Separate selectors with
+commas. `#` starts a comment.
+
 ```
 # home.mgpolicy
 allow from user:alice to any icmp, tcp/22
@@ -32,7 +35,9 @@ show the same review.
 | `group:g` | devices and server nodes whose certificate has group `g` | devices and server nodes with group `g` |
 | `user:u` | all devices of user `u` | all devices of user `u` |
 | `device:d` | the device `d` | the device `d` |
-| `device:<svc>.<ns>.<cluster>` | | the device of a published Kubernetes Service (only a destination) |
+| `device:<svc>.<ns>.<cluster>` | | the device of a published [Kubernetes Service](kubernetes.md) (only a destination) |
+| `device:<service>.<host>` | | a [service of a device](services.md) (only a destination) |
+| `group:mg:new-device` | the [restricted devices](devices.md#restricted-devices) | the restricted devices |
 | `node:n` | the server node `n` | the server node `n` |
 | `any` | each device with an operational certificate, but not the device of a Kubernetes Service and not a WireGuard peer | each device, also the device of a Kubernetes Service; not a WireGuard peer |
 | `route:r` | | the networks of the route `r` (refer to [Routing](routing.md)) |

@@ -9,8 +9,11 @@ renew. Thus the network must allow unmanaged devices first (a gate), and their c
 magrathea admin unmanaged gate 90d          # critical: allow unmanaged devices, certificates of at most 90 days
 magrathea admin unmanaged create -name simon -user alice -pubkey device.pub -out simon   # high; -lifetime 30d
 magrathea admin unmanaged renew -out simon simon                                      # before the end
-magrathea admin unmanaged gate off
+magrathea admin unmanaged gate off           # no new certificates; the existing ones stay valid
 ```
+
+The web GUI has the same functions in Advanced, **Unmanaged devices**. `gate off` does not stop the existing
+devices. To stop a device at once, revoke it with `magrathea admin device revoke`.
 
 - Way 1 (recommended): the device makes its key.
   - In Mobile Nebula, make a new site, open "Certificate" and share the public key (`device.pub`). After `create`, scan

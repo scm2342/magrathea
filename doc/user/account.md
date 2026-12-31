@@ -93,7 +93,13 @@ GUI, the button "Log out on this device" on the page **Account** does the same. 
 results of the GUI: a join text, a token or a key that a result page showed is not available after the logout. A login
 of another user in the same GUI deletes them too.
 
-The session file is `~/.cache/magrathea/session.pb`, one for each operating-system user. A session is for one device.
+When you lose your TOTP app, log in with `magrathea login -recovery`, then run `magrathea credential totp` and
+`magrathea credential recovery`. An admin can not reset your credentials. When you have no password, no recovery code
+and no account at an IdP, ask your admin
+([A lost passkey or TOTP device of a user](../admin/runbooks.md#a-lost-passkey-or-totp-device-of-a-user)).
+
+The session file is `~/.cache/magrathea/session.pb`, one for each operating-system user; the environment variable
+`MAGRATHEA_SESSION_FILE` sets another file. A session is for one device.
 After a change of the device (for example from `magrathea up` to the systemd or NixOS agent, a new join, or another
 network), the commands do not use the old session. `whoami` operates without it. A command that needs a session says
 "your session is not valid on this device (…): magrathea login".

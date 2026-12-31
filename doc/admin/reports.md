@@ -70,6 +70,8 @@ magrathea admin document require -grace 7d <doc> on   # high, only owners
   accepts itself, and it tells the user. A version that is wider in one setting waits for the user; until then the
   device keeps the old version.
 - The device feature `device/reporting` stays in its phase until the first reporting grant exists.
+- To stop all reports, retire the grant: `magrathea admin document retire <doc>`. The server nodes then delete the
+  identified values ([The reports](#the-reports)). The closed statistics stay until the end of their retention.
 
 ## The device
 

@@ -27,7 +27,7 @@ magrathea admin service remove gitlab                       # low
   capability `device/service-proxy`), the TCP ports, the destination-only groups (`-to`), and the names directly in
   the zone (`-zone`). A `put` with the name of an existing service of an admin changes it; the name does not change.
   `-identity` gives the [identity of the caller](#the-identity-of-the-caller) to the backends on a unix socket (off by
-  default; a `put` without the flag keeps the current value).
+  default; a `put` without the flag keeps the current value). `-identity=false` turns it off.
 - **An offer** `service offer -profile <name>`: the devices of the profile publish their own services (refer to
   [A service that a server publishes](#a-service-that-a-server-publishes)). `-to` lists the groups that a service can
   have, `-max` the most services of one device (default 5), `-lifetime` the longest time until the end of a service

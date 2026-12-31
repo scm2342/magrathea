@@ -282,7 +282,8 @@ magrathea settings reset                               # remove your values
 
 The admin sets the rule of each setting: `simple` (you can change it), `advanced` (only in the advanced mode), or
 `locked` (no change). In the advanced mode, a wrong value can stop the network of this device; `magrathea settings
-reset` removes your values. The admin sees that the device has custom settings.
+reset` removes your values. The admin sees that the device has custom settings. The meaning of each setting is in
+[Client settings](../admin/client-settings.md#all-settings).
 
 In the web GUI, the page "This device" links the settings ("show and change"): the same table, your values, "Reset all
 my values …" (it asks first) and the advanced mode (after the warning).
