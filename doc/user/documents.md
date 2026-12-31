@@ -10,23 +10,27 @@ magrathea consent accept <document>    # the text, then the question; type yes
 magrathea consent withdraw <document>
 ```
 
+Accept and withdraw:
+
 - `accept` shows the text first, then asks. Your device signs the acceptance with its key and your session (log in
   first: `magrathea login`). The server nodes record which version (its hash) you accepted, and when.
-- `magrathea status` shows "Documents: …" when a document waits for you.
-- A **required** document has a deadline. After it, your devices are restricted until you accept: they reach only the
-  server nodes of the network, not the other hosts. After the acceptance, they get their access back in some minutes.
+- `magrathea status` shows `Documents: …` when a document waits for you. The tray shows a notice.
 - When the admin changes the text, accept the new version. The admin can also set an end of an acceptance.
 - You can withdraw your acceptance. For a required document, your devices are then restricted at once. The command
   asks first.
+- The web GUI (the page **Documents**) and the Android app (the tab **Settings**, **Documents**) have the same
+  functions. On the minimal build `magrathea-agent` (Alpine), accept on another device of yours.
+
+The kinds of documents:
+
+- A **required** document has a deadline. After it, your devices are restricted until you accept: they reach only the
+  server nodes of the network, not the other hosts. After the acceptance, they get their access back in some minutes.
 - Magrathea writes some documents from the settings of the network: the privacy notice (what the network records
   about you; each part names its setting) and the notice before the full tunnel (when all the internet traffic of
   your device goes through an exit node). When a setting changes, the text changes, and you accept the new version.
 - A guest document ends. After its end, your devices are restricted at the next step (about each hour), until the
   admin extends your access.
 - An announcement can have an end of display. After it, the frontends do not show it.
-- On the minimal build `magrathea-agent` (Alpine), accept on another device of yours.
-- The web GUI (the page "Documents") and the Android app (the tab Settings, "Documents") have the same functions. The
-  tray shows a notice when a document waits.
 
 The admins see who accepted which version and when ([Security and privacy](security.md)).
 
@@ -49,12 +53,12 @@ magrathea consent save <document> [-attachment 1] [-out <file>]
 - `save` writes the file `<network>-ca-<fingerprint>.crt` (PEM) in the current directory, or the file of `-out`. It
   does not replace a file. Then add the file to the trust store of your device, as the text of the admin tells you.
   Select only the trust for web sites where the platform asks.
-- The web GUI: the page of the document, the section "Attachments" and the button "Save the certificate". The TUI:
+- The web GUI: the page of the document, the section **Attachments** and the button **Save the certificate**. The TUI:
   the view Documents, `a` (show) and `s` (save). The Android app shows the attachments without save.
 - On Android, OpenBSD and FreeBSD, there is no "save": the trust store there does not apply the limits of the
   certificate, and a trusted certificate would be valid for all web sites.
-- A certificate of your network is always an attachment with the text of Magrathea under it. Do not trust a
-  certificate from the text of a document or from a link.
+- A certificate of your network is always an attachment with the text of Magrathea under it. **Do not trust a
+  certificate from the text of a document or from a link.**
 - When you leave the network, remove the certificate from the trust store. Outside the network, a person with the
   key of the CA could show you a false web site of these names.
 
@@ -73,13 +77,14 @@ magrathea debug status                 # the session, the admin who started it, 
 magrathea debug off                    # end the session now
 ```
 
-- This device shows each session of an admin: `magrathea status` ("Debug: …"), the tray (a notification and the menu
-  item "End the debug session now"), the web GUI ("This device", "End now"), and the Android app (a notification with
-  "End now", a card on the tab Home; the tab Settings, "Debug mode", "End now"). A session longer than one day gives a
-  new notification each day. Under a grant without your end of a session, there is no "End now": only the withdrawal of
-  the grant ends it, and you cannot start your own session (`magrathea debug on`) while it is open. You can turn the
-  notifications off; `magrathea status` and the app always show the session. The notifications do not name the admin;
-  `magrathea debug status` does.
+- This device shows each session of an admin: `magrathea status` (`Debug: …`), the tray (a notification and the menu
+  item **End the debug session now**), the web GUI (**This device**, **End now**) and the Android app (a notification,
+  a card on the tab **Home**, and **End now** in **Debug mode**).
+- A session longer than one day gives a new notification each day. You can turn the notifications off;
+  `magrathea status` and the app always show the session.
+- The notifications do not name the admin; `magrathea debug status` does.
+- Some grants do not let you end a session. Then there is no **End now**: only the withdrawal of the grant ends the
+  session. While such a session is open, you can not start your own session (`magrathea debug on`).
 - 14 days before the end of the grant, the device shows the end ("the debug grant of this device ends on …").
 - When you end a session, no admin can start a new one for the pause of the grant (for example 24 hours).
 - The agent of the device checks each query against its own copy of the grant. A server node can not make the grant
@@ -94,10 +99,10 @@ magrathea debug off                    # end the session now
   is restricted: it reaches only the server nodes of the network. When you withdraw a required grant, the device is
   restricted at once. `magrathea consent list` shows the grant and its deadline; `magrathea consent accept <doc>`
   accepts it for this device.
-- A grant without an end of a session, or without your end of a session, shows in the documents at once, also when
+- A grant whose sessions have no end, or whose sessions you can not end, shows in the documents at once, also when
   it is not required. The text of the grant names these limits.
-- The web GUI ("This device", "The debug grant of the network") and the Android app (the tab Settings, "Debug mode",
-  "Debug grant"; the lock of the phone) have the same functions.
+- The web GUI (**This device**, **The debug grant of the network**) and the Android app (the tab **Settings**,
+  **Debug mode**, **Debug grant**; the lock of the phone) have the same functions.
 
 ## The reporting grant
 
@@ -120,9 +125,9 @@ magrathea reports grant withdraw       # this device sends no report from then o
   more waits for you; until then the device uses the old version.
 - Your network can require the grant. Then each of your devices must accept it before the deadline, else the device is
   restricted. When you withdraw a required grant, the device is restricted at once.
-- The web GUI (the page "Grants of this device"), the command palette of the TUI and the Android app (the tab
-  Settings, "Debug mode", "Grants of this phone"; the lock of the phone) have the same functions. The page of the
-  document and the Android screen "Documents" do not accept a grant: they send you to the grants of the device.
+- The web GUI (the page **Grants of this device**), the command palette of the TUI and the Android app (the tab
+  **Settings**, **Debug mode**, **Grants of this phone**; the lock of the phone) have the same functions. The page of
+  the document and the Android screen **Documents** do not accept a grant: they send you to the grants of the device.
 
 You can see what your devices sent and who read it:
 
@@ -140,17 +145,14 @@ magrathea reports export    # the reads and the stored identified values of your
 - `magrathea reports reads` also names the persons who can read identified values now (the login and the classes,
   from their roles), when the reporting grant applies to one of your devices. They read only the classes that your
   device accepted.
-- The web GUI has the page "Reports" with the same data, and a link for the export. The Android app shows this page
+- The web GUI has the page **Reports** with the same data, and a link for the export. The Android app shows this page
   in its web GUI. The MCP tool `list_own_report_reads` gives the reads and the persons.
-- The device tells you about a read of its identified values in the last 24 hours: `magrathea status` ("Reports:
-  …"), the page "This device" of the web GUI, the TUI, a notification of the tray (the event "A person read the
-  identified values of this device" on the page "Desktop") and a notification of the Android app (the channel "Reads
-  of the reports of this phone"). A new reader gives a new notification; more reads of the same reader do not. The
-  notifications do not name the readers; `magrathea reports reads` does. The device learns of a read when it reads
-  its grants from a server node: while it sends reports, at most one hour after the read, and at each `magrathea
-  reports` (or the page "Grants of this device").
-- The reads come from the server nodes, and the values come from the devices: both are not verified. A compromised
-  server node can read the values in its store without an audit event.
+- The device tells you when a person read its identified values in the last 24 hours: `magrathea status`
+  (`Reports: …`), the page **This device** of the web GUI, the TUI, the tray and the Android app. A new reader gives
+  a new notification; more reads of the same reader do not. The notifications do not name the readers;
+  `magrathea reports reads` does.
+- The reads come from the server nodes, and the values come from the devices: both are not verified. **A compromised
+  server node can read the values in its store without an audit event.**
 
 ## The grants of this device
 
@@ -171,5 +173,5 @@ magrathea consent withdraw carrier
 magrathea consent accept locked-settings
 ```
 
-The web GUI has the page "Grants of this device" (on "This device"). The Android app shows the grants in the
-settings, "Debug mode". The agent applies only what this device accepted.
+The web GUI has the page **Grants of this device** (on **This device**). The Android app shows the grants in the
+tab **Settings**, **Debug mode**. The agent applies only what this device accepted.

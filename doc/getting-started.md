@@ -6,21 +6,19 @@
 In this tutorial, you make a network with one server node and two devices. Then you write a policy that lets one
 device reach a web service on the other device. It takes about 30 minutes.
 
-```
-                 vpn.example.com
-               ┌──────────────────┐
-               │ server node      │  CA, API, state, lighthouse
-               └──────────────────┘
-                 ▲              ▲
-   ┌─────────────┴──┐        ┌──┴─────────────┐
-   │ laptop         │ ─────► │ nas            │
-   │ alice (owner)  │  tcp/  │ web service    │
-   └────────────────┘  8080  └────────────────┘
+The diagram shows the three hosts and the connection that the policy allows at the end:
+
+```mermaid
+flowchart LR
+    S["server node vpn.example.com<br/>CA, API, state, lighthouse"]
+    L["laptop<br/>the device of the owner alice"]
+    N["nas<br/>a web service on port 8080"]
+    L --> S
+    N --> S
+    L -->|"tcp/8080"| N
 ```
 
-- **server node** (`vpn.example.com`): the CA, the API, the state of the network, and the lighthouse.
-- **laptop**: the device of the owner `alice`. You do the admin work on it.
-- **nas**: a server with a web service on port 8080.
+You do the admin work on the laptop.
 
 The VM test `getting-started` runs these steps ([Tested](#tested)).
 
@@ -38,51 +36,56 @@ The VM test `getting-started` runs these steps ([Tested](#tested)).
 The tutorial uses the systemd installation. For NixOS and for `magrathea up`, refer to
 [Installation](installation.md); the other steps do not change.
 
-## Step 1: make the network on the server host
+## Step 1: make the root key and the network
 
 The **offline root key** confirms the server nodes of the network. Make it on the laptop, never on a server node.
-In the unpacked release on the laptop:
+Keep the key file offline later (for example on a USB drive): you need it to add server nodes and for emergencies.
+Keep a backup of the key file and of its passphrase in a second place. **Without the key, you can not restore a
+backup of the network.**
 
-```sh
-./magrathea root init -out ~/magrathea-root.key
-```
+1. On the laptop, in the unpacked release, make the root key. The command asks for a passphrase two times and prints
+   the public key (`MGK1:…`).
 
-The command asks for a passphrase two times and prints the public key (`MGK1:…`). Later, keep the key file offline
-(for example on a USB drive): you need it to add server nodes and for emergencies. Keep a backup of the key file and
-of its passphrase in a second place. Without the key, you can not restore a backup of the network.
+   ```sh
+   ./magrathea root init -out ~/magrathea-root.key
+   ```
 
-On the server host, with the public key:
+2. On the server host, install the binary, the users and the units of a server node:
 
-```sh
-sudo ./magrathea install -server
-sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com -root-pub MGK1:…
-```
+   ```sh
+   sudo ./magrathea install -server
+   ```
 
-- `install -server` installs the binary, the users and the units of a server node.
-- `magrathea-server-init` makes the network `home` with the owner `alice`. The root must sign the first manifest of
-  the network. The command writes a request file (`root-request-1.mgroot`), shows its path, and waits for the path of
-  the signature file. Copy the request to the laptop (for example with `scp`) and sign it there:
+3. On the server host, make the network `home` with the owner `alice`. Give the public key of step 1:
 
-  ```sh
-  ./magrathea root sign -root-key ~/magrathea-root.key root-request-1.mgroot
-  ```
+   ```sh
+   sudo magrathea-server-init -network home -owner alice -endpoint vpn.example.com -root-pub MGK1:…
+   ```
 
-  `root sign` shows what it signs (the manifest of the network `home` with one node, and the key of the node) and
-  asks for confirmation. Then it writes `root-request-1.mgroot.sig` (mode 0644: a signature is not secret). Copy it
-  back into the directory of the request on the server host, and type its path at the command. The command runs as
-  the user `magrathea`. When it can not read the file, or the path or the signature is wrong, it gives the reason and
-  asks again.
-- The command shows the **network fingerprint**: write it down. It also writes the invitation for the first device
-  of `alice` to `/var/lib/magrathea-server/owner.mgjoin` (valid for 24 hours and one device).
+   The root must sign the first manifest of the network. The command writes a request file
+   (`root-request-1.mgroot`), shows its path, and waits for the path of the signature file.
+4. Copy the request file to the laptop (for example with `scp`).
+5. On the laptop, sign the request. `root sign` shows what it signs (the manifest of the network `home` with one
+   node, and the key of the node) and asks for confirmation.
 
-Check that the node runs:
+   ```sh
+   ./magrathea root sign -root-key ~/magrathea-root.key root-request-1.mgroot
+   ```
 
-```sh
-systemctl status magrathea-server magrathea-server-nebula
-curl -sk https://127.0.0.1:4242/healthz
-```
+   It writes `root-request-1.mgroot.sig` (mode 0644: a signature is not secret).
+6. Copy the signature file back into the directory of the request on the server host. Type its path at the command
+   of step 3. When the user `magrathea` can not read the file, or the path or the signature is wrong, the command
+   gives the reason and asks again.
+7. The command shows the **network fingerprint**: write it down. It also writes the invitation for the first device
+   of `alice` to `/var/lib/magrathea-server/owner.mgjoin` (valid for 24 hours and one device).
+8. Check that the node runs:
 
-Copy `/var/lib/magrathea-server/owner.mgjoin` to the laptop (for example with `scp`).
+   ```sh
+   systemctl status magrathea-server magrathea-server-nebula
+   curl -sk https://127.0.0.1:4242/healthz
+   ```
+
+9. Copy `/var/lib/magrathea-server/owner.mgjoin` to the laptop (for example with `scp`).
 
 ## Step 2: join the laptop
 
@@ -213,18 +216,8 @@ The rule has one direction: `nas` can not open connections to the laptop. To all
 
 ## Tested
 
-The VM test `getting-started` (`nix/tests/getting-started.nix`) runs these steps with three NixOS VMs and the
-systemd installation. The differences:
-
-- `install -runtime`, because NixOS has a read-only `/etc/systemd/system`.
-- `-yes` instead of the comparison of the fingerprint and the confirmation of each change (`magrathea admin -yes`:
-  the test has no terminal).
-- Files for the passphrase and the password.
-- `oathtool` instead of the authenticator app.
-- A FIFO for the path of the signature file.
-- The overlay address instead of the name.
-
-Other distributions are not tested.
+The VM test `getting-started` runs these steps on three NixOS VMs with the systemd installation. Other distributions
+are not tested.
 
 ## Next steps
 

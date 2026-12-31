@@ -1,11 +1,9 @@
 # The edge (the public component)
 
-> The VM test `edge` tests the NixOS module, the TLS mode `acme`, the discovery by domain and an access request. The
-> OIDC redirect through the edge has only unit tests.
-
 The edge is the optional public part of the networks of an organization: one small web server, `magrathea edge`. It
 serves the discovery document, the landing page of the join links, the HTTPS redirect URI of the IdP and SCIM. With
-the method `request`, the discovery also offers [access requests](devices.md#access-requests).
+the method `request`, the discovery also offers [access requests](devices.md#access-requests). Without an edge, the
+devices join with a join token or the `MGJ1:` text, and the login at an IdP uses a browser on the device.
 
 The edge keeps no secret of a network and makes no decision. The server nodes publish a signed bundle to it, and they
 poll the requests that it holds (a pull relay). The server nodes need only outbound HTTPS to the edge. The edge keeps
@@ -13,11 +11,55 @@ no data of a network on disk.
 **The edge sees the SCIM token, the SCIM data and the OIDC codes in transit: its operator is a trusted party.**
 Refer to [Security](#security).
 
+## Set up the edge
+
+Before you start, you must have a public host name for the edge (for example `join.example.org`), and the role owner
+or admin in the network.
+
+1. Install the edge on its host ([The installation](#the-installation)).
+2. Write its configuration with the network and its fingerprint ([The configuration](#the-configuration)).
+3. Attach the network to the edge: `magrathea admin edge attach https://join.example.org/n/prod`
+   ([Attach a network](#attach-a-network)).
+4. For a login through the edge, register the redirect URI at the IdP ([OIDC through the edge](#oidc-through-the-edge)).
+
+`magrathea admin edge list` then shows the edge.
+
+## The configuration
+
+A minimal configuration with certificates from Let's Encrypt (`/etc/magrathea/edge.yaml`):
+
+```yaml
+tls:
+  mode: acme
+  acme:
+    accept_terms: true                          # necessary: you accept the terms of the CA
+    state_dir: /var/lib/magrathea-edge/acme     # necessary: the account key and the certificates (0700)
+hosts:
+  - name: join.example.org
+networks:
+  - host: join.example.org
+    network: prod          # the name in the paths: /n/prod/…
+    fingerprint: 033bc0c0…  # the network fingerprint (magrathea admin node list): the trust anchor of the bundles
+    listed: true           # in /.well-known/magrathea of the host (default false: only /n/prod/.well-known/magrathea)
+```
+
 ```sh
 magrathea edge -config /etc/magrathea/edge.yaml
 ```
 
-## The configuration
+SIGHUP reads the configuration again. The edge reads a changed certificate file again at the next connection.
+
+The TLS modes:
+
+- `acme`: the edge gets the certificates of its configured hosts from Let's Encrypt or another ACME CA, with the
+  challenges TLS-ALPN-01 (port 443) and HTTP-01 (port 80). The state directory has no data of a network, but it must
+  stay after a restart: else the rate limits of the CA stop new certificates. Use `acme` for one instance only.
+- `files`: the certificates come from files, for example from certbot or `security.acme` of NixOS.
+- `proxy`: the edge speaks HTTP, and a proxy ends TLS. The proxy is a trusted party. It must wait 60 seconds or more
+  for an answer (the long poll of the server nodes), and it must route `/.well-known/magrathea`,
+  `/.well-known/assetlinks.json`, `/j`, `/n/` and `/edge/v1/`.
+
+### All keys
 
 ```yaml
 tls:
@@ -59,27 +101,14 @@ peers:                   # more replicas; empty addresses: one replica (the defa
   key_file: /etc/magrathea-peer/key   # the shared key of the replicas (32 bytes or more; the same on all)
 ```
 
-The edge has no path `access`: an access request goes to the API of the server nodes. The edge ignores the key
-`paths.access` of an older configuration, and the path gets HTTP 404.
-
-SIGHUP reads the configuration again. The edge reads a changed certificate file again at the next connection.
-
-The TLS modes:
-
-- `files`: the certificates come from files, for example from certbot or `security.acme` of NixOS.
-- `acme`: the edge gets the certificates of its configured hosts from Let's Encrypt or another ACME CA, with the
-  challenges TLS-ALPN-01 (port 443) and HTTP-01 (port 80). The state directory has no data of a network, but it must
-  stay after a restart: else the rate limits of the CA stop new certificates. Use `acme` for one instance only.
-- `proxy`: the edge speaks HTTP, and a proxy ends TLS. The proxy is a trusted party. It must wait 60 seconds or more
-  for an answer (the long poll of the server nodes), and it must route `/.well-known/magrathea`,
-  `/.well-known/assetlinks.json`, `/j`, `/n/` and `/edge/v1/`.
+The edge has no path `access`: an access request goes to the API of the server nodes. The path gets HTTP 404.
 
 ## The installation
 
 Each installation runs `magrathea edge -config <file>` as the user `magrathea-edge`, with only the capability
 `CAP_NET_BIND_SERVICE`. The edge needs no other component of Magrathea on its host.
 
-NixOS (the module of the flake):
+### NixOS
 
 ```nix
 services.magrathea.edge = {
@@ -95,10 +124,12 @@ services.magrathea.edge = {
 ```
 
 `configFile` replaces `settings` with a file outside the store. `extraGroups` gives the user more groups, for example
-`acme` for the certificate files of `security.acme` (the mode `files`). Tested in the VM test `edge`.
+`acme` for the certificate files of `security.acme` (the mode `files`).
 
-Debian, Ubuntu and Fedora: the package `magrathea-edge` from the release. It has no binary and needs the package
-`magrathea` of the same version. Give both files, also at an update:
+### Debian, Ubuntu and Fedora
+
+Install the package `magrathea-edge` from the release. It has no binary and needs the package `magrathea` of the same
+version. Give both files, also at an update:
 
 ```sh
 sudo apt install ./magrathea_<version>_amd64.deb ./magrathea-edge_<version>_all.deb
@@ -111,9 +142,8 @@ sudo systemctl start magrathea-edge
 - An update restarts the edge. `apt remove` (`dnf remove`) stops it and keeps the configuration file.
 - `apt purge` also deletes `/var/lib/magrathea-edge`, but not while an edge of `magrathea install -edge` uses it.
 - `magrathea install -edge` refuses a host with the package.
-- The VM test `pkg-edge` tests the package on Fedora 43 (SELinux enforcing).
 
-Other Linux distributions with systemd:
+### Other Linux distributions with systemd
 
 ```sh
 sudo magrathea install -edge      # the user magrathea-edge and the unit magrathea-edge (enabled)
@@ -126,40 +156,34 @@ sudo systemctl reload magrathea-edge   # after a change of the configuration (SI
   (for `tls.acme.state_dir: /var/lib/magrathea-edge/acme`).
 - `sudo magrathea uninstall -edge` removes the unit, and the binary when no device or server node is on the host.
   `-purge` also removes the state directory and the user. The configuration file stays.
-- The VM test `plain-systemd` tests `install -edge` and `uninstall -edge -purge`.
 
-Kubernetes: the Helm chart `contrib/helm/magrathea-edge` (in the source and in the release tarballs). The image is on
-the GitHub Container Registry: `ghcr.io/scm2342/magrathea-edge:<version>` (the default of the chart; only version
-tags, no `latest`). The chart pins the image to the digest of the release. The release has the file
+### Kubernetes
+
+Use the Helm chart `contrib/helm/magrathea-edge` (in the source and in the release tarballs). The image is on the
+GitHub Container Registry: `ghcr.io/scm2342/magrathea-edge:<version>` (the default of the chart; only version tags, no
+`latest`).
+
+**The chart pins the image to the digest of the release.** The release has the file
 `magrathea-edge-image-<version>.digest`, signed with the release key, so the cluster pulls only the signed image. The
 chart refuses to install without `image.digest`. `image.unpinned=true` accepts the image of the tag; then the cluster
 trusts the registry, not the release key.
 
-```sh
-minisign -Vm magrathea-edge-image-<version>.digest -p minisign.pub   # the key: release/minisign.pub
-```
+1. Verify the digest file (the key: `release/minisign.pub`):
 
-The chart runs one replica by default (`replicaCount`; for more, refer to [More replicas](#more-replicas)), in the
-mode `proxy` on port 8080, behind your Ingress:
+   ```sh
+   minisign -Vm magrathea-edge-image-<version>.digest -p minisign.pub
+   ```
 
-```sh
-helm install edge contrib/helm/magrathea-edge \
-  --set image.digest="$(cat magrathea-edge-image-<version>.digest)" \
-  -f values.yaml     # config.hosts, config.networks, config.proxy.trusted, ingress (see values.yaml of the chart)
-```
+2. Install the chart. It runs one replica by default (`replicaCount`), in the mode `proxy` on port 8080, behind your
+   Ingress:
 
-With your own registry: the release also has the image as a tarball, signed with the release key. Or build it from
-the source with `nix build .#edge-image`.
+   ```sh
+   helm install edge contrib/helm/magrathea-edge \
+     --set image.digest="$(cat magrathea-edge-image-<version>.digest)" \
+     -f values.yaml     # config.hosts, config.networks, config.proxy.trusted, ingress (see values.yaml of the chart)
+   ```
 
-```sh
-minisign -Vm magrathea-edge-image-<version>.tar.gz -p minisign.pub
-docker load < magrathea-edge-image-<version>.tar.gz                  # then push it to your registry
-```
-
-Then set `image.repository` (for example `registry.example.org/magrathea-edge`) and `image.digest` to the digest in
-your registry, or set `image.unpinned=true`. The digest file has the digest of the image on ghcr.io; a push to another
-registry can change it. The VM tests do not use the registry; the check `release-tool-rules` tests the digest of the
-image and its copy without the network.
+The values of the chart:
 
 - Select one: `ingress.enabled`, or `httpRoute.enabled` with `httpRoute.parentRefs`. `httpRoute` makes an
   `HTTPRoute` of the Gateway API that attaches to your Gateway. The chart never owns the Gateway. `httpRoute.timeout`
@@ -172,66 +196,17 @@ image and its copy without the network.
   Ingress; cert-manager then makes the TLS secret of `ingress.tls`. With the Gateway API, TLS is on your Gateway: set
   cert-manager there.
 
-### More replicas
-
-A waiting request stays in the replica where the client waits. A server node polls one replica through the
-Ingress. More replicas share the requests without an external queue:
-
-- A replica with a waiting request and no poll of a node tells the other replicas (its peers).
-- A replica with a waiting poll takes a lease of the request and gives the request to its node. The answer goes back
-  the same way.
-- A bundle that a node publishes to one replica goes to all replicas: at once, and again each 10 seconds for a
-  replica that started later. Each replica checks the signature of the bundle and its manifest chain.
+With your own registry: the release also has the image as a tarball, signed with the release key. Or build it from
+the source with `nix build .#edge-image`.
 
 ```sh
-helm upgrade edge contrib/helm/magrathea-edge --reuse-values --set replicaCount=2
+minisign -Vm magrathea-edge-image-<version>.tar.gz -p minisign.pub
+docker load < magrathea-edge-image-<version>.tar.gz                  # then push it to your registry
 ```
 
-With `replicaCount` 2 or more, the chart adds:
-
-- a headless Service of the peers (`<release>-peers`);
-- a Secret with the shared peer key (made one time, kept at an upgrade);
-- a PodDisruptionBudget (`minAvailable: 1`) and a preferred anti-affinity across the nodes;
-- the peer rules of the NetworkPolicy: ingress and egress on the peer port only between the replicas of the release,
-  and egress to the DNS (port 53) of the cluster for the headless Service (`peers.dnsTo`, default: the pods
-  `k8s-app: kube-dns` in `kube-system`; change it for another DNS of the cluster).
-
-With one replica, the chart has none of these, and the NetworkPolicy has no egress.
-
-The chart keeps the key with `lookup`, which finds nothing with `helm template` or Argo CD. There, each render makes a
-new key, and the replicas stop sharing requests until all of them restarted. With these tools, make a Secret with 32
-or more random bytes in `key`, and set `peers.existingSecret` to its name.
-
-- The peers use TLS with a key that all replicas derive from the shared key (each replica pins it), and each call has
-  a value from the shared key. A replica with another key gets nothing. A peer is not more trusted than its replica:
-  the cluster checks each request and each answer.
-- The rate limits and the quotas (`limits`) apply in each replica: with N replicas, a client gets N times the limit.
-  The limits of the server nodes and the mass brake of SCIM do not change. The peer requests that a replica holds do
-  not use its places (`limits.waiting`). They have their own limit of the same size, so the places for SCIM stay free
-  when the other replicas get many requests without authentication.
-- The loss of a replica loses only the requests that wait in it. The clients try again (a login again; the IdP sends
-  SCIM again).
-- Outside Kubernetes: use the section `peers` of the configuration, with a list of the other replicas and a key file
-  (mode 0600) on each host. The peer port (default 8444) listens on all addresses of the host. Only the replicas need
-  it: set `peers.listen` to the address of the internal network, or close the port for all other hosts with a firewall.
-  The chart does this with its NetworkPolicy.
-- `GET /readyz` (on the public listener, for any host name) answers 200 when the replica has a bundle of each attached
-  network, else 503. A new replica gets the bundles from its peers in some seconds. With peers, a replica is also
-  ready after 20 seconds (the first replica, or a network that no node publishes); without peers, at once. The
-  readiness probe of the chart uses `/readyz`, so the Ingress sends no request to a replica that can only refuse it.
-  Outside Kubernetes, use it as the health check of a load balancer.
-
-`helm lint` and `helm template` check the chart (the check `helm-lint`). The VM test `edge-k3s` tests it in a k3s
-cluster with two replicas behind the Traefik Ingress. Other Ingress controllers and the Gateway API are not tested in a
-cluster.
-
-### The update from release 0.23.0 or older
-
-The edge sends only the SHA-256 of a SCIM bearer token to the nodes, not the token. A node of release 0.23.1 or later
-refuses a SCIM request with the token itself (HTTP 502 to the IdP). A newer edge sends no token to a node of 0.23.0 or
-older (HTTP 401 to the IdP). The two are not compatible. Update the edge first, then the server nodes. Between the two
-steps, SCIM requests fail, and the IdP sends them again later. The OIDC redirect and back-channel logout work in each
-order.
+Then set `image.repository` (for example `registry.example.org/magrathea-edge`) and `image.digest` to the digest in
+your registry, or set `image.unpinned=true`. The digest file has the digest of the image on ghcr.io; a push to another
+registry can change it.
 
 ## Attach a network
 
@@ -253,11 +228,10 @@ magrathea admin edge detach https://join.example.org/n/prod
   sha256sum`.
 - Each credential node publishes the bundle each minute and polls the requests. The bundle has the manifest chain, a
   descriptor without a token, and the methods: `oidc` with an IdP, `request` when the network accepts access requests.
-  A node logs a failed publish and counts it (`magrathea_security_alerts_total{kind="edge_publish"}`).
+- A node logs a failed publish and counts it (`magrathea_security_alerts_total{kind="edge_publish"}`).
 - When the manifest has the credential nodes, the edge accepts the bundle, the poll and the answer only from a
-  credential node. With an older manifest, it accepts each server node. After an update from a release before 0.26,
-  run `magrathea admin node credential-roles` (refer to [Server nodes](server-nodes.md#credential-nodes)).
-- The web GUI: Advanced, "The edge".
+  credential node. With an older manifest, it accepts each server node.
+- The web GUI: **Advanced**, **The edge**.
 
 ## OIDC through the edge
 
@@ -272,15 +246,15 @@ sequenceDiagram
     participant I as IdP
     participant E as Edge
     D->>N: Begin the login
-    Note over N: Record the hash of the state (at most 1000 open logins, 10 minutes)
+    Note over N: Record the hash of the state
     N-->>D: Link to the IdP, signed challenge
     D->>B: The user opens the link
     B->>I: Log in
     I-->>B: Redirect to the edge: code and state
-    B->>E: Callback (the edge holds it, default at most 30 seconds)
+    B->>E: Callback (the edge holds it)
     N->>E: Poll (signed with the node key)
     E-->>N: The callback
-    Note over N: Check: a begun login has this state<br/>Seal the code to the credential key, keep it in the state (10 minutes)
+    Note over N: Check: a begun login has this state<br/>Seal the code to the credential key
     N-->>B: Page "the login continues on your device" (through the edge)
     D->>N: Complete the login with the challenge (each 2 seconds)
     Note over N: Check: the state is used only one time
@@ -289,23 +263,70 @@ sequenceDiagram
     N-->>D: Session or certificate
 ```
 
-- **The flow `web`**: a login or an enrollment with a link for a browser on any device (`magrathea login -idp corp
-  -web`, `magrathea join -web`).
-  - It needs the client `web` of the IdP (`magrathea admin idp put … -web-client <ID>`), with the redirect URI
-    `https://<host>[<prefix>]/n/<network>/oidc/callback` (the first attachment of the network). Keep
-    `paths.oidc_callback` at its default.
-  - A callback without a begun login writes nothing (HTTP 400). At most 1000 web logins are open at one time; a
-    begun login and its code stay 10 minutes.
-- **Back-channel logout**: register `https://<host>[<prefix>]/n/<network>/oidc/backchannel-logout` at the IdP.
-  - The node checks the logout token: the signature of the IdP of its issuer, the audience, the event, the time, and
-    the `jti` (one time only).
-  - The sessions of the user (the admin functions, MCP) end. With the logout effect `devices` (the coupling
-    `session`), the user lapses (`logout`) until a login. A token with only `sid` does nothing.
-  - The node finds the user by the claim `sub` of the logout token: by the key claim when the key claim is `sub`,
-    else by the `sub` that the node records at each login. A user who did not log in after an update from release
-    0.23.0 or older has no recorded `sub` yet.
-  - A token that names no user gives the audit event `logout.unmatched` and a warning in the log.
-  - The state machine also refuses a session from before the logout (for example in an approval or a debug query).
+**The flow `web`**: a login or an enrollment with a link for a browser on any device (`magrathea login -idp corp
+-web`, `magrathea join -web`).
+
+- It needs the client `web` of the IdP (`magrathea admin idp put … -web-client <ID>`), with the redirect URI
+  `https://<host>[<prefix>]/n/<network>/oidc/callback` (the first attachment of the network). Keep
+  `paths.oidc_callback` at its default.
+- The edge holds a callback for at most 30 seconds by default (`limits.answer_wait`).
+- A callback without a begun login writes nothing (HTTP 400). At most 1000 web logins are open at one time. A begun
+  login and its sealed code stay 10 minutes in the state.
+
+**Back-channel logout**: register `https://<host>[<prefix>]/n/<network>/oidc/backchannel-logout` at the IdP.
+
+- The node checks the logout token: the signature of the IdP of its issuer, the audience, the event, the time, and
+  the `jti` (one time only).
+- The sessions of the user (the admin functions, MCP) end. With the logout effect `devices` (the coupling `session`),
+  the user lapses (`logout`) until a login. A token with only `sid` does nothing.
+- The node finds the user by the claim `sub` of the logout token: by the key claim when the key claim is `sub`, else
+  by the `sub` that the node records at each login.
+- A token that names no user gives the audit event `logout.unmatched` and a warning in the log.
+- The state machine also refuses a session from before the logout (for example in an approval or a debug query).
+
+## More replicas
+
+The replicas of the edge share the waiting requests and the bundles through each other (the peers), without an
+external queue. A bundle that a node publishes to one replica goes to all replicas, and each replica checks its
+signature and its manifest chain. In Kubernetes:
+
+```sh
+helm upgrade edge contrib/helm/magrathea-edge --reuse-values --set replicaCount=2
+```
+
+With `replicaCount` 2 or more, the chart adds a headless Service of the peers (`<release>-peers`), a Secret with the
+shared peer key (made one time, kept at an upgrade), a PodDisruptionBudget (`minAvailable: 1`), a preferred
+anti-affinity across the nodes, and the peer rules of the NetworkPolicy:
+
+- Ingress and egress on the peer port only between the replicas of the release.
+- Egress to the DNS (port 53) of the cluster for the headless Service: `peers.dnsTo`, default the pods
+  `k8s-app: kube-dns` in `kube-system`. Change it for another DNS of the cluster.
+
+**With `helm template` or Argo CD, make the peer key yourself.** The chart keeps the key with `lookup`, which finds
+nothing with these tools: each render then makes a new key, and the replicas stop sharing requests until all of them
+restarted. Make a Secret with 32 or more random bytes in `key`, and set `peers.existingSecret` to its name.
+
+- **The rate limits and the quotas (`limits`) apply in each replica:** with N replicas, a client gets N times the
+  limit. The limits of the server nodes and the mass brake of SCIM do not change.
+- The peer requests that a replica holds have their own limit of the size of `limits.waiting`. Thus the places for
+  SCIM stay free when the other replicas get many requests without authentication.
+- The peers use TLS with a key that all replicas derive from the shared key, and each call has a value from the shared
+  key. A replica with another key gets nothing. A peer is not more trusted than its replica: the cluster checks each
+  request and each answer.
+- The loss of a replica loses only the requests that wait in it. The clients try again (a login again; the IdP sends
+  SCIM again).
+- `GET /readyz` (on the public listener, for any host name) answers 200 when the replica has a bundle of each attached
+  network, else 503. A new replica gets the bundles from its peers in some seconds. With peers, a replica is also
+  ready after 20 seconds (the first replica, or a network that no node publishes); without peers, at once. The
+  readiness probe of the chart uses `/readyz`.
+
+Outside Kubernetes:
+
+- Use the section `peers` of the configuration, with a list of the other replicas and a key file (mode 0600) on each
+  host.
+- The peer port (default 8444) listens on all addresses of the host. Only the replicas need it: set `peers.listen` to
+  the address of the internal network, or close the port for all other hosts with a firewall.
+- Use `/readyz` as the health check of a load balancer.
 
 ## The endpoints
 
@@ -318,9 +339,14 @@ sequenceDiagram
 | `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
 | `/n/<network>/scim/v2/…` | SCIM 2.0: relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim)). The relay request has only the SHA-256 of the token |
 | `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key |
+| `/readyz` | 200 when the replica has a bundle of each attached network, else 503 ([More replicas](#more-replicas)) |
 
 ## Security
 
+- **TLS ends at the edge** (or at the proxy in the mode `proxy`), so the edge sees in transit what the clients and the
+  IdP send to these paths. Its operator is a trusted party for them. This includes the SCIM requests (the users, their
+  e-mail addresses, the groups) and the codes of the OIDC redirect. The SCIM token itself does not go to the nodes,
+  but the edge and the TLS terminator see it.
 - The edge keeps the bundle of a network only when its manifest chain starts at the configured fingerprint and a
   node of its current manifest signed it. It keeps the newest one. A node that is not in the current manifest gets
   HTTP 403 at the relay API.
@@ -332,15 +358,35 @@ sequenceDiagram
   In the mode `proxy`, set it at the proxy.
 - The pages have a strict Content-Security-Policy. The answers of a node are text, HTML without scripts, or JSON, and
   a redirect goes only to HTTPS.
-- TLS ends at the edge (or at the proxy in the mode `proxy`), so the edge sees in transit what the clients and the IdP
-  send to these paths. Its operator is a trusted party for them. This includes the SCIM requests (the users, their
-  e-mail addresses, the groups) and the codes of the OIDC redirect. The SCIM token itself does not go to the nodes,
-  but the edge and the TLS terminator see it.
-- Protect `tls.acme.state_dir` of the mode `acme`: it has the ACME account key and the certificates. The unit gives
-  it only to the user `magrathea-edge`.
+- **Protect `tls.acme.state_dir` of the mode `acme`:** it has the ACME account key and the certificates. The unit
+  gives it only to the user `magrathea-edge`.
 - The waiting requests are only in memory: a restart of the edge loses them (the IdP and the browser try again).
 - Put `relay_listen` on an address that only the server nodes reach (for example a private network or a firewall
   rule). On the public listener, the relay API counts only the calls that fail the check of the signature against
   the rate limit of the client address (`limits.rate`), not the signed calls of the nodes. Each relay request needs
   the signature of a node of the manifest.
 - A node tries a refused answer two more times, and logs a lost answer ("edge: the answer is lost").
+
+## Tests
+
+- The VM test `edge` tests the NixOS module, the TLS mode `acme`, the discovery by domain and an access request. The
+  OIDC redirect through the edge has only unit tests.
+- The VM test `pkg-edge` tests the package on Fedora 43 (SELinux enforcing). The VM test `plain-systemd` tests
+  `install -edge` and `uninstall -edge -purge`.
+- `helm lint` and `helm template` check the chart (the check `helm-lint`). The VM test `edge-k3s` tests it in a k3s
+  cluster with two replicas behind the Traefik Ingress. Other Ingress controllers and the Gateway API are not tested
+  in a cluster.
+- The VM tests do not use the registry; the check `release-tool-rules` tests the digest of the image and its copy
+  without the network.
+
+## Networks with older server nodes
+
+- **The update from release 0.23.0 or older:** update the edge first, then the server nodes. The edge sends only the
+  SHA-256 of a SCIM bearer token to the nodes. A node of release 0.23.1 or later refuses a SCIM request with the token
+  itself (HTTP 502 to the IdP). A newer edge sends no token to a node of 0.23.0 or older (HTTP 401 to the IdP). Between
+  the two steps, SCIM requests fail, and the IdP sends them again later. The OIDC redirect and back-channel logout work
+  in each order.
+- A user who did not log in after an update from release 0.23.0 or older has no recorded `sub` yet (refer to
+  back-channel logout in [OIDC through the edge](#oidc-through-the-edge)).
+- After an update from a release before 0.26, run `magrathea admin node credential-roles` (refer to
+  [Server nodes](server-nodes.md#credential-nodes)).

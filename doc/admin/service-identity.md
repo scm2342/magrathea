@@ -1,10 +1,11 @@
-# The identity of the caller: the format for a backend
+# The identity of the caller for a backend
 
-The proxy of a [service of a device](services.md) sends each connection from the overlay to a local backend. When the
-backend is on a unix socket, the proxy also gives the identity of the caller: the device or the server node, the
-login of the user of the device, and the groups of the caller that the audience of the service names. A backend can
-then make a decision by user or by group, and write the user into its log, without a login of its own. A backend on a
-TCP port gets the identity only in [the signed header](#the-signed-header-on-a-tcp-port).
+The proxy of a [service of a device](services.md) sends each connection from the overlay to a local backend. It can
+also give the backend the identity of the caller: the device or the server node, the login of the user of the device,
+and the groups of the caller that the audience of the service names. The backend can then make a decision by user or
+by group, and write the user into its log, without a login of its own. To read the identity, use the Go package
+`github.com/scm2342/magrathea/pkg/serviceid` or the C library [libmagrathea-serviceid](service-identity-library.md);
+for your own reader, refer to [The format of the identity of the caller](service-identity-format.md).
 
 The diagram shows one connection to a backend on a unix socket, and where each check is:
 
@@ -17,7 +18,7 @@ sequenceDiagram
     C->>P: Nebula tunnel and TCP connection
     Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)
     P->>S: Request a connection to the backend of the port
-    Note over S: Check the path again: no symbolic link, the owners of the directories
+    Note over S: Check the path again (symbolic links, owners)
     S->>B: Connect
     Note over S: Check: the listener has the recorded uid
     S-->>P: Give the connection
@@ -25,7 +26,7 @@ sequenceDiagram
     Note over P: Find the caller in the table of the callers<br/>Compare the row with the certificate of the tunnel
     alt the certificate confirms the row
         Note over P: kind device or node, the login, the groups
-    else no row, a difference, or a service without the table (no option identity, no audience own)
+    else not confirmed
         Note over P: kind unknown
     end
     P->>B: Header (TLV 0xE0, v 1)
@@ -34,13 +35,9 @@ sequenceDiagram
     B-->>C: Data, through the proxy
 ```
 
-This page is the format for the authors of a backend. The Go package `github.com/scm2342/magrathea/pkg/serviceid`
-reads and checks it. For other languages, use the C library
-[libmagrathea-serviceid](service-identity-library.md), or the rules of this page. A backend on a TCP port can not use
-the check of the sender: for it, the header has a signature ([the signed header](#the-signed-header-on-a-tcp-port)),
-and the Go package `github.com/scm2342/magrathea/pkg/serviceid/signed` and the C library verify it.
-
-The API and the format have the version 0: there is no promise of compatibility before Magrathea 1.0.
+A backend on a unix socket checks the sender ([The check of the sender](#the-check-of-the-sender)). A backend on a TCP
+port can not do this check. It gets [the signed header](#the-signed-header-on-a-tcp-port), and the Go package
+`github.com/scm2342/magrathea/pkg/serviceid/signed` or the C library verifies its signature.
 
 ## When the backend gets the identity
 
@@ -48,10 +45,10 @@ The form of the backend selects what it gets (refer to [The local backends](serv
 
 | The backend | The backend gets | The check of the backend |
 |-------------|------------------|--------------------------|
-| a unix socket (`unix:<path>`): recommended | this header, without a TLV `0xE1` | the uid of the sender (below) |
-| a loopback TCP port with the form `signed:<address>` | [the signed header](#the-signed-header-on-a-tcp-port): this header and a TLV `0xE1` | the signature, the destination and the start |
+| a unix socket (`unix:<path>`): recommended | [the header](service-identity-format.md#the-header), without a TLV `0xE1` | the uid of the sender (below) |
+| a loopback TCP port with the form `signed:<address>` | [the signed header](#the-signed-header-on-a-tcp-port): the header and a TLV `0xE1` | the signature, the destination and the start |
 | a loopback TCP port without `signed:` | no header and no identity | none |
-| a Kubernetes Service with the option `identity=` | the signed header | the signature ([Kubernetes Services](kubernetes.md#the-identity-of-the-caller)) |
+| a Kubernetes Service with the option `identity=` | the signed header | the signature ([The identity of the caller in Kubernetes](kubernetes-caller-identity.md#the-identity-of-the-caller)) |
 
 - Each local process can connect to a loopback port and write a false header. Thus a header on a TCP port without a
   verified signature proves nothing.
@@ -59,6 +56,31 @@ The form of the backend selects what it gets (refer to [The local backends](serv
   the caller. Then the kind is `unknown`. A connection without the header is never a connection of the proxy.
 - The supervisor of the proxies (the user `magrathea-services`) connects to the socket. The proxy of the service
   itself can not open a unix socket: a seccomp filter refuses `AF_UNIX` sockets and io_uring.
+
+## The identity
+
+The identity has these parts:
+
+- The kind: `device` (a device), `node` (a server node) or `unknown` (no confirmed caller).
+- For the kind `device`: the device name and the login of the user. A device of a profile has no login.
+- For the kind `node`: the name of the server node. It comes from the table of the network, because the certificate of
+  a server node has only its ID.
+- The groups of the caller that a rule of the policy for this service names. The identity never has all groups of the
+  caller. The proxy never cuts the list: when it is too long, the kind is `unknown`.
+- The network fingerprint and the name of the service. The reader compares them with its policy.
+- The overlay address and port of the caller.
+
+**Read the kind `unknown` as "no user"**, not as a user with fewer rights. The proxy could not confirm the caller, for
+example for these causes:
+
+- The table of the callers has no row for the caller.
+- The certificate of the tunnel does not agree with the row.
+- The service has no table of the callers (no option `identity`, no audience `own`).
+
+The backend can not see the cause. The log of the proxy has it. A backend on a unix socket gets `unknown` in each
+case, and it can decide to admit the connection as "no user". The transports differ in one case: when the proxy has no
+valid statement for its signing key, a backend on a TCP port gets a signed header with only the addresses, and its
+reader closes the connection.
 
 ## The state of the identity
 
@@ -81,76 +103,20 @@ device (each identity on a host), a Kubernetes Service and a [workload class](wo
   Kubernetes proxy and an instance of a workload class do not keep the table: after a restart, each caller is
   `unknown` until the first configuration that a second server node confirms.
 
-## The header
+### The names of the features and the capabilities
 
-The header is a header of the PROXY protocol version 2, with one TLV of the type `0xE0`. All numbers are big-endian.
+The identity of the caller has three features of the gate (all server nodes must know them) and four capabilities (a
+host or a proxy reports them). The names are similar, but each name has one function:
 
-| Bytes | Content |
-|-------|---------|
-| 0 to 11 | The signature `0D 0A 0D 0A 00 0D 0A 51 55 49 54 0A`. |
-| 12 | `0x21`: the version 2 and the command PROXY. The proxy never sends the command LOCAL. |
-| 13 | The family: `0x11` (TCP over IPv4), `0x21` (TCP over IPv6), or `0x00` (no addresses). |
-| 14 and 15 | The length of the rest of the header (the addresses and the TLVs). |
-| 16 and more | The addresses: for `0x11`, the source address (4 bytes), the destination address (4 bytes), the source port and the destination port (2 bytes each); for `0x21`, the same with addresses of 16 bytes; for `0x00`, none. |
-| after the addresses | The TLVs: each has a type (1 byte), a length (2 bytes) and the value. |
-
-The source address and port are the overlay address and port of the caller. The destination is the overlay address
-and port of the service. An IPv4 address is never in the family `0x21`.
-
-## The TLV 0xE0
-
-The value of the TLV `0xE0` is a JSON object in UTF-8, at most 8192 bytes:
-
-```json
-{"v":1,"network":"<fingerprint>","service":"gitlab.web1","kind":"device",
- "device":"laptop","login":"anna","groups":["dev","ops"]}
-```
-
-| Field | Content |
-|-------|---------|
-| `v` | The version of the value: `1`. |
-| `network` | The fingerprint of the network. |
-| `service` | The name of the service with its place, the same on each transport: `<service>.<device>` for a service of a device, `<service>.<namespace>.<cluster>` for a Kubernetes Service (refer to [The signed header](#the-signed-header-on-a-tcp-port)). |
-| `kind` | `device`, `node` or `unknown`. |
-| `device` | The device name of the caller. Only for the kind `device`. |
-| `node` | The name of the server node. Only for the kind `node`. The certificate of a server node has its ID, not its name: the name comes from the table of the network. |
-| `login` | The login of the user of the device. Only for the kind `device`; not there for a device of a profile. |
-| `groups` | The groups of the caller that a rule of the policy for this service names. Not there when there is none. |
-
-- `unknown` has only `v`, `network`, `service` and `kind`. The proxy could not confirm the caller: for example, the
-  certificate of the tunnel does not agree with the table of the network, or the service does not have the option
-  `identity`. Do not read `unknown` as a user with fewer rights. Read it as "no user".
-- `unknown` has many causes, and the backend can not see the cause. The log of the proxy has it. The transports
-  differ in one case: when the proxy has no valid statement for its signing key, a backend on a TCP port gets a signed
-  header with only the addresses, and its reader closes the connection. A backend on a unix socket gets `unknown` in
-  each case: it can decide to admit the connection as "no user".
-- The proxy never cuts the list of the groups. When the value is too long, the kind is `unknown`.
-- The groups are the groups of the audience of the service only. The value never has all groups of the caller.
-
-## The rules of a reader
-
-A reader must refuse the connection (close it, and send no byte to the application) when one of these is true:
-
-- The signature is wrong, or the version is not 2.
-- The command is not PROXY (for example LOCAL).
-- The family is not `0x11`, `0x21` or `0x00`, or the address block is shorter than its family needs.
-- The length is over 11486 bytes (the addresses of the family unix, one TLV of the identity, one TLV `0xE1` and 1024
-  bytes for other TLVs).
-- A TLV is longer than the rest of the header.
-- There is no TLV `0xE0`, or there are two.
-- There are two TLVs `0xE1`, or a TLV `0xE1` is longer than 2048 bytes.
-- The value is longer than 8192 bytes, is not UTF-8, or is not one JSON object.
-- The object has a field that this page does not name, or `v` is not `1`.
-- There is a TLV `0xE1`: the header is a signed header, and only a reader of the signed header takes it (below).
-- `kind` is not `device`, `node` or `unknown`.
-- `network` or `service` is empty.
-- A `device` has no `device` field, or has a `node` field.
-- A `node` has no `node` field, or has a `device` or a `login` field.
-- An `unknown` has a `device`, `node`, `login` or `groups` field.
-- A string has a control character, a group is empty, or a group is in the list two times.
-
-A reader skips the TLVs of other types. It reads the header with a time limit (the Go package: 10 seconds), and it
-reads no byte after the header for the header.
+| Name | Type | Function |
+|------|------|----------|
+| `services/identity` | a feature of the gate | The option `identity` of a service and of an offer, and the table of the callers. |
+| `services/identity-signed` | a feature of the gate | The signed header for a backend of a device service on a TCP port (`signed:`). |
+| `k8s/identity` | a feature of the gate | The identity of the caller for a Kubernetes Service. |
+| `device/service-proxy` | a capability of a host | The agent runs the proxies of the services of its host. |
+| `device/service-identity` | a capability of a host | The identity for a backend on a unix socket. |
+| `device/service-identity-tcp` | a capability of a host | The signed header for a backend on a TCP port of the host. |
+| `device/service-identity-signed` | a capability of the proxy of a Kubernetes publication | The signed header for a Kubernetes Service. It is not the capability of a host for `signed:`. |
 
 ## The check of the sender
 
@@ -160,28 +126,32 @@ A backend must check that the peer of each connection is the user `magrathea-ser
   `magrathea-services`. Use the number, not the name: in a container, a name can have another uid.
 - Get the number with `id -u magrathea-services`. Give it to the backend in its configuration.
 
-The supervisor of the proxies does a check too: the owner of the socket (the uid of the process that listens) must be
-the owner that the host recorded for the backend. The recorded owner is the user who joined the host through the
-agent socket, when that user is not root (also on a device of a profile, and also when root sets the backend). Else
-it is the user who sets the backend (root: 0). With a systemd socket unit, systemd makes the socket: the owner is
-root. Such a backend works only on a host that root joined (for example with `sudo magrathea-join`), set as root.
+The supervisor of the proxies also does checks at each connection. The path of the socket must have no symbolic link,
+and the owners of its directories must be root or the recorded owner. The owner of the socket (the uid of the process
+that listens) must be the recorded owner of the backend. The recorded owner depends on who joined the host:
 
-Thus the owner of the listener and the user who joined the host must agree:
+| Who joined the host | The recorded owner | The socket of a backend |
+|---------------------|--------------------|-------------------------|
+| root (for example with `sudo magrathea-join`) | the user who sets the backend (root: 0) | A backend that does not run as root uses a systemd socket unit, and root sets the backend. A Go backend uses `serviceid.FileListener` ([Go with a socket of systemd](#go-with-a-socket-of-systemd)). |
+| a user other than root, through the agent socket | that user. This is also true on a device of a profile, and when root sets the backend. | The backend runs as that user and makes its own socket, for example with `serviceid.Listen`. A socket of systemd does not agree. |
 
-- On a host that root joined, a backend that does not run as root uses a systemd socket unit. A Go backend uses
-  `serviceid.FileListener` on that socket (refer to [Go with a socket of systemd](#go-with-a-socket-of-systemd)).
-- On a host that a user joined through the agent socket, the backend runs as that user and makes its own socket, for
-  example with `serviceid.Listen`.
+With a systemd socket unit, systemd makes the socket, and the owner of the listener is root.
 
 ### A backend without code for the check
 
 A backend that you can not change (for example nginx or a Python server) can not check the peer credentials. Use a
 second control: a socket directory that only the application and the supervisor of the proxies can open.
 
+You need a host that root joined (refer to the table above). To set up the backend `myapp`:
+
+1. Make the directory for the socket:
+
 ```ini
 # /etc/tmpfiles.d/myapp.conf: the directory for the socket
 d /run/myapp 0750 root magrathea-services -
 ```
+
+2. Make the socket unit:
 
 ```ini
 # /etc/systemd/system/myapp-magrathea.socket
@@ -199,18 +169,22 @@ DirectoryMode=0750
 WantedBy=sockets.target
 ```
 
-- The directory has the owner root, the group `magrathea-services` and the mode `0750`: other local users can not
-  open the socket. The supervisor of the proxies is in the group `magrathea-services` (the unit `magrathea-services`
-  has `SupplementaryGroups=magrathea-services`). Do not give the socket or the directory to all users (for example
-  the mode `0666`): a backend without the check then accepts a false header from each local user.
-- `DirectoryMode` applies only when systemd makes the directory; the line of tmpfiles.d makes it with the correct
-  owner and group first. The supervisor refuses a directory that a user other than root or the recorded owner owns.
-- systemd listens on the socket and gives it to `myapp`: the owner of the listener is root. The application must use
-  the socket as it is: a new `listen(2)` on it makes the application the listener, and the supervisor then refuses
-  the socket ("not the recorded owner"). On a host that root joined, set the backend as root:
-  `sudo magrathea services backend <service> <port>=unix:/run/myapp/magrathea.sock`. On a host that another user
-  joined through the agent socket, the recorded owner is always that user: a socket of systemd does not agree.
-- The backend must still read the header and refuse each connection without a valid header.
+3. Make the application use the socket of systemd as it is. The application must also read the header and refuse each
+   connection without a valid header.
+4. Set the backend as root:
+   `sudo magrathea services backend <service> <port>=unix:/run/myapp/magrathea.sock`.
+
+When it works, the caller gets its identity, and other local users can not open the socket.
+
+- **Security:** the directory has the owner root, the group `magrathea-services` and the mode `0750`: other local users
+  can not open the socket. Do not give the socket or the directory to all users (for example the mode `0666`): a
+  backend without the check then accepts a false header from each local user.
+- The supervisor of the proxies is in the group `magrathea-services` (the unit `magrathea-services` has
+  `SupplementaryGroups=magrathea-services`).
+- `DirectoryMode` applies only when systemd makes the directory. The line of tmpfiles.d makes it with the correct owner
+  and group first. The supervisor refuses a directory that a user other than root or the recorded owner owns.
+- When the application calls `listen(2)` on the socket again, the application becomes the listener. The supervisor
+  then refuses the socket ("not the recorded owner").
 - A Go backend with the check uses the same socket unit with `serviceid.FileListener` (refer to
   [Go with a socket of systemd](#go-with-a-socket-of-systemd)). The check of the uid then is a third control. The
   owner of the socket file can also be root (`SocketUser=root`).
@@ -290,8 +264,8 @@ if err != nil {
   identity.
 - It does not change the mode of the socket, and `Close` does not remove the socket file: systemd owns them. The
   mode `0660` and the group `magrathea-services` of the socket unit stay.
-- The backend must not listen on the socket again. The owner of the listener stays root, and the supervisor accepts
-  it when root set the backend.
+- The backend must not listen on the socket again: the owner of the listener must stay root
+  ([The check of the sender](#the-check-of-the-sender)).
 
 ## The signed header on a TCP port
 
@@ -301,7 +275,7 @@ proves that the proxy wrote it: the proxy has a signing key, and a server node s
 
 The diagram shows one connection to a backend on a loopback TCP port of the host (the form `signed:`), and where each
 check is. For a Kubernetes Service, refer to
-[How a backend gets the identity](kubernetes.md#how-a-backend-gets-the-identity).
+[How a backend gets the identity](kubernetes-caller-identity.md#how-a-backend-gets-the-identity).
 
 ```mermaid
 sequenceDiagram
@@ -316,7 +290,7 @@ sequenceDiagram
     Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)<br/>Compare the certificate with the table of the callers
     P->>B: TCP connection from 127.0.0.1 to 127.0.0.1:8080
     P->>B: Signed header (0xE0, 0xE1)<br/>without a valid statement: only the addresses
-    Note over B: Statement: a server node of the newest manifest signed it<br/>Signature: made with the key of the statement<br/>Network, service and time agree<br/>src is the remote address<br/>dst is a destination of the policy<br/>Time after the start, header not used before
+    Note over B: Check the signed header (table below)
     alt a check fails (also a header with only the addresses)
         B--xP: Close the connection (reason code in the log)
     else all checks pass
@@ -325,71 +299,31 @@ sequenceDiagram
     end
 ```
 
-The signed header is the header of this page with two changes:
-
-- The value of the TLV `0xE0` is the same, with `"v":1`. A reader of a unix socket refuses a header with a TLV `0xE1`:
-  a backend on a unix socket does not take a header that needs a proof. The signed header is not compatible with
-  release 0.57 or older in both directions: a reader of release 0.57 refuses it, and a reader refuses the value with
-  `"v":2` of a proxy of release 0.57 (the reason `bad-header`). Do not mix the versions: update the proxies (the agents
-  on the hosts of the services, and `magrathea-k8s` in Kubernetes) and the backends (the Go package, the sidecar, the C
-  library) together.
-- A second TLV of the type `0xE1` comes after the TLV `0xE0`. Its value is a JSON object in UTF-8, at most 2048
-  bytes:
-
-```json
-{"v":1,"signed":"<base64 of the signed bytes>","sig":"<base64>","statement":"<base64>"}
-```
-
-| Field | Content |
-|-------|---------|
-| `v` | The version of the value: `1`. |
-| `signed` | The signed bytes (below), in base64 (standard, with padding). |
-| `sig` | The Ed25519 signature of the proxy over `magrathea/v1/serviceid`, one byte `0x00`, and the signed bytes. |
-| `statement` | The statement of the server node, in base64: the protobuf message `magrathea.sign.v1.Signed` with the body `magrathea.sign.v1.ServiceIdKey` (in `proto/magrathea/sign/v1/sign.proto`), signed by the node key with the purpose `serviceid-key`. |
-
-The signed bytes are one JSON object. The reader verifies the signature over these exact bytes, and parses them only
-after that:
-
-```json
-{"time":1767225600,"src":"10.244.1.7:40000","dst":"10.244.2.9:8080",
- "value":"<base64>","addresses":"<base64>","statement":"<base64>"}
-```
-
-| Field | Content |
-|-------|---------|
-| `time` | The time of the connection, in Unix seconds. |
-| `src` | The source address and port of the TCP connection from the proxy to the backend. |
-| `dst` | The destination address and port of that connection. In Kubernetes, the reader does not check it: the backend sees its own address, not the address of the Kubernetes Service. A policy can have the permitted destinations (below). |
-| `value` | The SHA-256 of the value of the TLV `0xE0`, in base64. |
-| `addresses` | The SHA-256 of the address block of the header (the overlay addresses of the caller), in base64. |
-| `statement` | The SHA-256 of the statement (the bytes after the base64 decoding), in base64. |
-
-The statement has these fields: the network ID, the ID of the server node that signed it, `service`, the Ed25519
-signing key of the proxy, its Nebula key, and the start and the end of the certificate of the proxy.
-
-The field `service` has the place of the proxy in it, in the statement and in the TLV `0xE0` (on each transport):
-
-| The service | The field `service` |
-|-------------|---------------------|
-| a service of a device | `<service>.<device>`, for example `gitlab.web1` or `preview.laptop.alice`, also on a unix socket |
-| a Kubernetes Service | `<service>.<namespace>.<cluster>` |
-
-Two hosts can have a service with the same name. The device in the field prevents that one host signs for the backend
-of the other host.
+The byte format is in [The signed header](service-identity-format.md#the-signed-header). A backend on a unix socket
+does not take a signed header.
 
 ### The policy of the reader
 
 The reader of the signed header needs these settings:
 
-- The **network fingerprint** (64 hex digits): the pin. It is the field `network` of the TLV `0xE0`.
-- The **service**: the field `service` of the statement and of the TLV `0xE0`.
-- The **chain**: the signed manifests of the network from the version 1. The chain file is the protobuf message
-  `magrathea.sign.v1.ManifestChain` in base64; blanks and line ends are permitted. The reader verifies the chain from
-  the pin. A person who can change the chain file can only cause a refusal, or give an older chain.
+- The **network fingerprint** (64 hex digits): the pin. It is the field `network` of the identity.
+- The **service**: the name of the service with its place (the table below).
+- The **chain**: the signed manifests of the network from the version 1, in the chain file. The reader verifies the
+  chain from the pin. A person who can change the chain file can only cause a refusal, or give an older chain.
 - The **permitted source prefixes** (optional): the addresses of a NAT between the proxy and the backend.
 - The **destinations** (optional; necessary for a proxy on the same host): the addresses that the proxy connects to,
   for example `127.0.0.1:8080`.
 - The **start** (optional; necessary for a proxy on the same host): the time after the backend opened its port.
+
+The name of the service has the place of the proxy in it, in the statement and in the identity (on each transport):
+
+| The service | The name of the service |
+|-------------|-------------------------|
+| a service of a device | `<service>.<device>`, for example `gitlab.web1` or `preview.laptop.alice`, also on a unix socket |
+| a Kubernetes Service | `<service>.<namespace>.<cluster>` |
+
+Two hosts can have a service with the same name. The device in the name prevents that one host signs for the backend
+of the other host.
 
 A backend on the same host as the proxy needs the destinations and the start. All processes of a host have the same
 source address. Without the start, a local process that had the port before the backend can send a header that it got.
@@ -411,12 +345,12 @@ flowchart TD
 
 ### The checks of the reader
 
-The reader does all these checks before it uses a field of the TLV `0xE0`. Each failure closes the connection, and has
-a reason code:
+The reader does all these checks before it uses a field of the identity. Each failure closes the connection, and the
+log has its reason code:
 
 | Reason code | The check |
 |-------------|-----------|
-| `bad-header` | The header obeys the rules of a reader (above). The values of `0xE1` and of the signed bytes are JSON objects with only the fields of this page. |
+| `bad-header` | The header obeys [the rules of a reader](service-identity-format.md#the-rules-of-a-reader). The values of `0xE1` and of the signed bytes are JSON objects with only the fields of the format. |
 | `no-signature` | The header has a TLV `0xE1`. |
 | `bad-chain` | The chain leads to the pin. A server node of the newest manifest of the chain signed the statement, and the statement names that node. The statement has a signing key. |
 | `wrong-network` | The statement is for the network of the chain. The field `network` of the TLV `0xE0` is the pin. |
@@ -439,7 +373,7 @@ a reason code:
   replica, or a process that reads a header on the path, can use the header of a caller once at each other replica.
   The reader can not bind the header to one backend behind a NAT. Keep the prefixes as small as the addresses of the
   NAT, and use the sidecar in the pod of the backend when you can: the sidecar has no prefix.
-- An error never has a field of the value of `0xE0`.
+- An error never has a field of the identity.
 
 ### A backend on the host of the proxy
 
@@ -541,7 +475,7 @@ _ = c.SetReadDeadline(time.Time{})
 A backend that can not verify the signature can use the sidecar `magrathea-serviceid` in its pod. The sidecar
 verifies the signed header, and gives the header of the version 1 to the backend on a unix socket. The backend then
 checks the sender as on a host. The flags, the counters and a Deployment are in
-[Kubernetes Services](kubernetes.md#the-sidecar).
+[The identity of the caller in Kubernetes](kubernetes-caller-identity.md#the-sidecar).
 
 The sidecar can also run on the host of the proxy, for a backend with the form `signed:` that forks workers. Then
 `-listen` must be the loopback address of the backend of the port (for example `127.0.0.1:8080`): only then the sidecar
@@ -625,21 +559,6 @@ the other proxy. Use this only when the other proxy runs as a service that start
 watch its port. In a container, the address of the other proxy is the address that the backend sees (refer to
 [A container](#a-container)).
 
-## The names of the features and the capabilities
-
-The identity of the caller has three features of the gate (all server nodes must know them) and four capabilities (a
-host or a proxy reports them). The names are similar, but each name has one function:
-
-| Name | Type | Function |
-|------|------|----------|
-| `services/identity` | a feature of the gate | The option `identity` of a service and of an offer, and the table of the callers. |
-| `services/identity-signed` | a feature of the gate | The signed header for a backend of a device service on a TCP port (`signed:`). |
-| `k8s/identity` | a feature of the gate | The identity of the caller for a Kubernetes Service. |
-| `device/service-proxy` | a capability of a host | The agent runs the proxies of the services of its host. |
-| `device/service-identity` | a capability of a host | The identity for a backend on a unix socket. |
-| `device/service-identity-tcp` | a capability of a host | The signed header for a backend on a TCP port of the host. |
-| `device/service-identity-signed` | a capability of the proxy of a Kubernetes publication | The signed header for a Kubernetes Service. It is not the capability of a host for `signed:`. |
-
 ## Limits
 
 - The identity is as strong as the host. Root on the host can write each identity to the backends of the host. On a
@@ -648,7 +567,7 @@ host or a proxy reports them). The names are similar, but each name has one func
   proxy and the backend can change the data after the header. TLS from the client to the backend with only a server
   certificate does not stop this for the identity: the process can send the header of a caller and then its own TLS
   session. Only a client authentication (a client certificate, a login of the application) binds the data to the
-  caller. In Kubernetes, refer to [The pod network](kubernetes.md#the-pod-network).
+  caller. In Kubernetes, refer to [The pod network](kubernetes-caller-identity.md#the-pod-network).
 - Nobody checks the owner of a TCP port on a host. When the backend does not run, another local process can take the
   port and get the connections and the identities of the callers. It can not write a valid header.
 - There is no revocation of a statement before its end (the end of the certificate of the proxy). A person who was
@@ -658,3 +577,11 @@ host or a proxy reports them). The names are similar, but each name has one func
 - The proxy closes an open connection when the identity of its caller changes (for example, a group is removed). The
   close comes with the next configuration of the host: when no server node is available, it comes later.
 - The backend learns the device names and logins of its callers.
+- The API and the format have the version 0: there is no promise of compatibility before Magrathea 1.0.
+
+## Networks with older proxies or backends
+
+- Release 0.57 or older: the signed header is not compatible in both directions. A reader of release 0.57 refuses the
+  signed header. A proxy of release 0.57 sends a value with `"v":2`, and a reader refuses it (the reason `bad-header`).
+  Update the proxies (the agents on the hosts of the services, and `magrathea-k8s` in Kubernetes) and the backends (the
+  Go package, the sidecar, the C library) together.

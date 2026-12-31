@@ -3,8 +3,8 @@
 # show` into a namespace with the Pod Security Standard restricted. A Service with the class magrathea.io/lb gets a
 # proxy, a device and an overlay address; the owner (a device with a rule) connects to it. After the deletion of the
 # proxy pod, the Service has the same address. The deletion of the Service unpublishes it.
-# Release 0.54 (plan 66 step h): the identity of the caller. The Deployment of doc/admin/kubernetes.md (the sidecar)
-# as it is in the page (only the two image names and the fingerprint change), and the Python example of
+# Release 0.54 (plan 66 step h): the identity of the caller. The Deployment of doc/admin/kubernetes-caller-identity.md
+# (the sidecar) as it is in the page (only the two image names and the fingerprint change), and the Python example of
 # doc/admin/service-identity-library.md (the library in the mode TCP) as a second backend. The statement of the
 # enrollment (the guarded signer of the server node) verifies; the backend sees the login, the device, the groups and
 # the overlay address of the caller; a header used again (from the node and from a pod) and the false headers of the

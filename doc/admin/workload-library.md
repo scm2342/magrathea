@@ -5,7 +5,8 @@ application is then an instance of a [workload class](workloads.md): a service o
 keys and certificate. It needs no root, no TUN device, no agent and no open port on its host. It only accepts
 connections: the firewall of the class has no outbound rules.
 Use the library only when the application can not run with the agent on its host. Else use a
-[service of a device](services.md).
+[service of a device](services.md). This page is for the developer of the application. The admin makes the class and
+its tokens ([Workload classes](workloads.md)).
 
 The diagram shows the parts in the process of the application and the connections to the server nodes and to a
 caller.
@@ -178,8 +179,8 @@ The identity of the caller is JSON in the form of the [service identity](service
 
 ## C
 
-The example accepts the connections on the port 443 of the overlay and answers each one with the identity of the
-caller (JSON). It uses a key directory and a class token in the join text of the file `join.txt`.
+The example accepts the connections on the port 443 of the overlay. It answers each one with `hello` and the identity
+of the caller (JSON). It uses a key directory and a class token in the join text of the file `join.txt`.
 
 <!-- example: example.c -->
 ```c
@@ -250,7 +251,8 @@ A real application parses the identity with its JSON library and decides with th
 
 ## Python
 
-The same with `ctypes`, for an application without a binding. The tests only compile this example: the test in a VM
+The same calls with `ctypes`, for an application without a binding. This example answers with `hello` and only the
+login of the caller. The tests only compile this example: the test in a VM
 runs another Python program with the same calls.
 
 <!-- example: example.py -->

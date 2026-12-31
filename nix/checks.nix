@@ -1500,7 +1500,7 @@
             k8sImage = config.legacyPackages.testImages.k8s;
             chart = ../contrib/helm/magrathea-k8s;
             serviceidLib = config.packages.libmagrathea-serviceid;
-            kubernetesPage = ../doc/admin/kubernetes.md;
+            kubernetesPage = ../doc/admin/kubernetes-caller-identity.md;
             libraryPage = ../doc/admin/service-identity-library.md;
           }
         );

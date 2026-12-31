@@ -1,5 +1,5 @@
 # The backend of the VM test device-services for the identity of the caller (plan 64 §12): a reader of the format of
-# doc/admin/service-identity.md in another language than Go. Each line of /run/idb/log is one event.
+# doc/admin/service-identity-format.md in another language than Go. Each line of /run/idb/log is one event.
 #
 #   identity-backend.py good: /run/idb/magrathea.sock (it admits only the uid of magrathea-services, reads the PROXY
 #                             header and answers with the JSON of the TLV 0xE0) and 127.0.0.1:8090 (TCP: it answers

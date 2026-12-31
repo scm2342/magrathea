@@ -2,8 +2,7 @@
 
 Magrathea denies all traffic that the policy does not allow. The policy is one text file for the network; the server
 nodes compile the Nebula firewall of each host from it. This page describes the language: the rules, the selectors
-and the ports. The [network document](config.md) can contain the policy. When a file manages the type `policy`, a
-change with `magrathea admin policy set` waits, and only break-glass applies it.
+and the ports.
 
 ## Write and set the policy
 
@@ -27,6 +26,21 @@ magrathea admin policy show
 for a confirmation (`-yes`: no question). Then it makes a signed change set, and the server node compiles a Nebula
 firewall for each device. The agents apply it in some seconds. The TUI and the GUI edit the policy in an editor and
 show the same review.
+
+The [network document](config.md) can contain the policy. When a file manages the type `policy`, a change with
+`magrathea admin policy set` waits, and only break-glass applies it.
+
+## Check a path
+
+To see whether the policy permits a packet between two hosts, and which lines of the policy permit it:
+
+```sh
+magrathea admin path laptop nas tcp/5432       # permitted or not, with the lines of the policy (default: icmp)
+```
+
+The web GUI has the form "The path between two hosts" on the page "Topology". MCP has the tool
+`explain_reachability`. The path of the policy says whether a packet is permitted, not how it travels. The topology
+and the live paths of the tunnels are on the page [Topology and live paths](topology.md).
 
 ## Selectors
 
@@ -78,74 +92,4 @@ When a new configuration breaks the connection of a device to the server nodes, 
 configuration (a dead-man check) and reports it. The policy stays. Correct it with a new `policy set`, or roll the
 revision back (refer to [Changes and audit](changes.md)).
 
-## The topology and the path between two hosts
-
-The intended topology shows the server nodes (voters, the leader, the relays), the groups with their hosts, the
-gateways with the networks of their routes, and the exit nodes. The roles `owner`, `admin`, `approver` and `viewer`
-can read it.
-
-```sh
-magrathea admin topology                       # the server nodes, the groups with their hosts, gateways, exit nodes,
-                                               # services, the instances of each workload class
-magrathea admin path laptop nas tcp/5432       # permitted or not, with the lines of the policy (default: icmp)
-```
-
-- The web GUI has the page "Topology": a drawing of the topology (an SVG of the server; no script library) with the
-  server nodes and their roles (voter or non-voter, leader, relay) and the hosts of each group below it, and the form
-  "The path between two hosts". A line from a gateway or an exit node is dashed; a line from a lower row goes around
-  the boxes of the groups. MCP has the tools `get_topology`, and
-  `explain_reachability` for the path.
-- The path of the policy says whether a packet is permitted, not how it travels. The live path of a tunnel (direct,
-  or through a relay) is on the device: `magrathea status -peers` and "This device" (refer to
-  [Daily use](../user/daily-use.md#the-status-of-your-device)).
-
-### The live paths
-
-```sh
-magrathea admin paths                                   # each pair: direct or via a relay, the source, the age
-magrathea admin paths -host laptop                      # only the paths of laptop (at one end, or as the relay)
-magrathea admin paths -group servers                    # only the paths of the hosts of the group servers
-magrathea admin paths -dot | dot -Tsvg > paths.svg      # the graph for Graphviz
-magrathea admin paths reports on                        # the devices report their paths too (high)
-magrathea admin paths reports -history 24h on           # keep the paths for 24 hours (at most 168h; high)
-magrathea admin paths reports off                       # off deletes the reports of the devices
-```
-
-- Each minute, the server nodes report the paths of their own tunnels and the pairs that a relay carries. This is
-  always on: the nodes have these data.
-- The reports of the devices are off by default, because they say who talks to whom. When they are on, each agent
-  sends the paths of its tunnels with its long-poll: the peer and the relays, but no underlay addresses and no
-  traffic counters.
-- The switch is in the configuration of each device (the configuration agreement of a second node covers it), so
-  one server node can not turn the reports on alone.
-- The data of a device is not verified, and a compromised server node can report false paths (for example a pair
-  that it says it relays). The paths only change a picture: no decision of the cluster uses them.
-- Without a history, the state keeps only the current path of each pair. A path without a report for 10 minutes is
-  stale, then gone.
-- The roles `owner`, `admin`, `approver` and `viewer` see all paths. Each user sees the paths of the own devices.
-- The data is at most about one minute old: the server nodes read their tunnels each minute.
-
-The web GUI shows the live paths and the setting on the page "Topology", with an update each minute. It draws the
-paths as a graph: the server nodes in the center, the hosts on a ring (by group, then by name).
-
-- A solid line is a direct path.
-- A dashed curve is a path through a relay. It bends toward its relay, and the relay shows the number of the pairs
-  that it relays.
-- A grey line is stale. A thin line is only the report of a device.
-- Each pair is one line. When a server node and a device report a pair, the line shows the report of the node.
-  Exception: Nebula keeps the relay entry of a pair after the two hosts made a direct tunnel. When a device of the
-  pair reported a direct tunnel at that time, the list and the graph do not show this relay entry of the server node.
-- A click on a host shows only its paths. The form above the drawing also has the filters by host and by group.
-- Above 60 hosts, the page asks for a filter. The list of the paths is below the drawing.
-
-`admin paths -dot` writes the same graph for Graphviz (no limit of hosts; a cluster for each group). The TUI shows
-the live paths as a table (the view "Paths"). MCP has the tool `get_paths` (the same data, as JSON).
-
-A relayed pair of two hosts in one underlay network is marked "should be direct". One underlay network is the same
-public address, or both private in one /24 or /64 (the relay knows the addresses). The mark is a red curve in the
-graph, red in `-dot`, and a text in the list, in `admin paths`, in the TUI and in MCP (`should_be_direct`). Check the
-firewalls of the hosts and the client setting `punchy` (refer to
-[Server nodes](server-nodes.md#direct-paths-first)).
-
-Tested: the unit tests and the VM test `relay` (`admin topology`, `admin path`, `status -peers`, the paths of the
-relay, the reports of the devices, `admin paths -dot` and `-host`).
+Tested: the unit tests and the VM test `relay` (`admin path`).

@@ -21,7 +21,7 @@ var Version = "dev"
 
 const usage = `usage: magrathea-serviceid <command> [flags]
 
-The identity of the caller of a published Kubernetes Service (doc/admin/kubernetes.md).
+The identity of the caller of a published Kubernetes Service (doc/admin/kubernetes-caller-identity.md).
 
 Commands:
   sidecar      verify the signed header and give the identity to the backend on a unix socket

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestDurationFieldsAcceptDays: each duration field of the GUI accepts days and the text form (doc/frontends.md),
+// TestDurationFieldsAcceptDays: each duration field of the GUI accepts days and the text form (doc/web-gui.md),
 // also the fields of Advanced.
 func TestDurationFieldsAcceptDays(t *testing.T) {
 	e := newEnv(t)

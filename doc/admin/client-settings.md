@@ -1,7 +1,7 @@
 # Client settings
 
 The admin sets client settings in layers: the network, a profile or a group, a device. The user can change a
-setting on the device when the admin permits it. Tested on NixOS (VM test `settings`). The
+setting on the device when the admin permits it ([Override rules](#override-rules)). The
 [network document](config.md) can contain the settings of the network, the profiles and the groups (the type
 `settings`).
 
@@ -11,6 +11,26 @@ magrathea admin setting list                                           # all lay
 magrathea admin setting list -device laptop                            # the effective settings and their source
 magrathea admin setting clear -group remote tun.mtu
 ```
+
+The user changes the settings on the device with `magrathea settings` (refer to
+[Daily use](../user/daily-use.md#settings)).
+
+## Override rules
+
+The override rule (`-rule`) of a setting tells what the user of the device can do:
+
+- `simple`: the user can change it.
+- `advanced`: the user can change it only in the advanced mode.
+- `locked`: the user can not change it on the device. The lock removes the value of the user.
+
+A `locked` setting is a change of risk high; else the risk is medium. With the grant of the locked settings, a lock on
+a device of a user applies only after the device accepts it (refer to
+[The grants of a device](device-grants.md#the-grants-of-a-device)).
+
+**A rule is not a security control: the user controls the device.**
+
+In the layer of the profiles and groups, the highest `-priority` wins, then the profile, then the first group name. The
+review warns about two values with the same priority.
 
 ## All settings
 
@@ -39,72 +59,81 @@ magrathea admin setting clear -group remote tun.mtu
 | `routes.unused` | `[]` | up to 32 names of routes | advanced | Routes that the device does not use. |
 | `tun.mtu` | `1300` | 1280 to 9000 | advanced | The MTU of the Nebula interface. |
 
-The column "Rule" is the default override rule (refer to "Override rules" below). In the command, separate the
-items of a list (`[]`) with commas (`magrathea admin setting set -network dns.servers 192.0.2.53,192.0.2.54`). The
-feature gate: `punchy` needs release 0.28 or later on all server nodes, `connection.user_disconnect` 0.33 or later,
-`connection.end_session` 0.55 or later, `debug.capture` 0.59 or later.
+The column "Rule" is the default [override rule](#override-rules). In the command, separate the items of a list
+(`[]`) with commas (`magrathea admin setting set -network dns.servers 192.0.2.53,192.0.2.54`).
 
-## The details
+## Connect and disconnect
 
-- `connection.end_session`: with `on` and a confirmation limit of 24 hours or shorter on the device, an explicit
-  disconnect of the user (the CLI, the TUI, the tray, the web GUI, the NetworkManager menu, the Android app) ends the
-  network access on this device: the agent removes the operational certificate and asks for a new one only after a
-  login on the device. A sleep, a reboot, a loss of the network or a stop by the operating system does not end it.
-  It is not a control: a modified client keeps its certificate until the end of the network access. Example:
-  `magrathea admin setting set -network -rule locked connection.end_session on`.
-  - The disconnect tells the user "You must log in at the next connect.". After the next connect, the device has
-    only its bootstrap certificate: it reaches the server nodes and the login, and the status shows "Network access
-    ended at the disconnect. Log in to start it again.". Before the connect, the status shows "Network access ended at
-    the disconnect. Connect, then log in on this device to start it again.". A login on the device (the user of the
-    agent, a member of `magrathea-users`, or the user who joined) starts the renewal at once. A login without a
-    confirmation result (the device has no confirmation limit) ends this state too.
-  - With a longer confirmation limit, the setting has no effect. An agent before release 0.55 ignores the key.
-  - When an admin turns the setting off, or removes the short limit, the agent removes the mark of an earlier
-    disconnect. With the mark, the agent asks the server nodes for the current limit once an hour, without a
-    certificate.
-  - Tested in the VM tests `auto-restricted` (the CLI) and `nm-plugin` (the NetworkManager menu). Not tested: the
-    disconnect in the TUI, the tray, the web GUI and the Android app, and the devices on macOS, Windows, OpenBSD and
-    FreeBSD.
 - `connection.user_disconnect`: `allow` lets the user disconnect the device (`magrathea disconnect`); `deny` keeps
   it always on. On a device with `exit.mode required` or the kill switch on, the default is `deny`, unless an admin
   sets the key. Example: `magrathea admin setting set -network -rule locked connection.user_disconnect deny`.
   - The agent knows the value from its last configuration: a lock that comes while a device is disconnected applies
     at its next connect.
-  - It is not a security control: root on the device can always stop Nebula.
-  - Tested in the VM test `switch`.
-- `debug.capture`: `allow` lets the user of the device start a local diagnostic capture
-  ([The debug mode](debug.md#the-local-diagnostic-capture)); `deny` refuses a start, and stops a capture that runs.
-  The file of an earlier capture stays until the user deletes it. Example:
-  `magrathea admin setting set -network -rule locked debug.capture deny`.
-  - It is not a security control: root on the device can capture the same data with other tools. An agent before
-    release 0.59 ignores the key.
-  - Tested: a capture in the VM test `debug-mode`; the value `deny` only in the unit tests of the agent.
-- `listen.port` and `listen.advertise` (only the admin; risk medium, locked: high) are for a device behind a port
-  forward of its router (for example a home server). `listen.advertise` is the public address with the port of the
-  forward; the device reports it to the lighthouses. Example:
-  `magrathea admin setting set -device homeserver listen.port 4243` and
-  `magrathea admin setting set -device homeserver listen.advertise home.example.org:4243`.
-  - On Linux, Nebula starts again when the port changes (some seconds without tunnels). On Android, the new port
-    applies at the next start of the VPN.
-  - Open the port in the firewall of the host.
-  - The kill switch and the full tunnel work with a fixed port (VM test `gateway-exit`).
+  - **It is not a security control: root on the device can always stop Nebula.**
+- `connection.end_session`: with `on`, an explicit disconnect of the user ends the network access on this device. The
+  device must then log in again. Example: `magrathea admin setting set -network -rule locked connection.end_session on`.
+  - The setting has an effect only with a confirmation limit of 24 hours or shorter on the device.
+  - All frontends count as an explicit disconnect: the CLI, the TUI, the tray, the web GUI, the NetworkManager menu
+    and the Android app. A sleep, a reboot, a loss of the network or a stop by the operating system does not end the
+    network access.
+  - After the next connect, the device reaches only the server nodes and the login. A login on the device (the user of
+    the agent, a member of `magrathea-users`, or the user who joined) starts the network access again at once. The
+    user sees the messages in [Daily use](../user/daily-use.md#connect-and-disconnect). Before the connect, the status
+    shows "Network access ended at the disconnect. Connect, then log in on this device to start it again.".
+  - **It is not a control: a modified client keeps its certificate until the end of the network access.**
+
+## The local diagnostic capture
+
+`debug.capture`: `allow` lets the user of the device start a local diagnostic capture
+([The local diagnostic capture](capture.md)); `deny` refuses a start, and stops a capture that runs. The
+file of an earlier capture stays until the user deletes it. Example:
+`magrathea admin setting set -network -rule locked debug.capture deny`.
+
+**It is not a security control: root on the device can capture the same data with other tools.**
+
+## A device behind a port forward
+
+`listen.port` and `listen.advertise` are for a device behind a port forward of its router (for example a home
+server). Only the admin sets them (risk medium; locked: high). `listen.advertise` is the public address with the port
+of the forward; the device reports it to the lighthouses.
+
+```sh
+magrathea admin setting set -device homeserver listen.port 4243
+magrathea admin setting set -device homeserver listen.advertise home.example.org:4243
+```
+
+- Open the port in the firewall of the host.
+- On Linux, Nebula starts again when the port changes (some seconds without tunnels). On Android, the new port
+  applies at the next start of the VPN.
+- The kill switch and the full tunnel work with a fixed port.
+
+## DNS
+
 - `dns.mode full` (with `dns.servers`): systemd-resolved sends all names to the stub resolver of the agent. It
   answers the overlay zone and sends the other names to these servers. Write a policy rule that lets the devices
   reach the servers (udp/53, tcp/53); the review warns when it is missing.
 - In the mode `split`, `dns.search` can only have the zone and names in it.
-- Override rules (`-rule`):
-  - `simple`: the user can change it.
-  - `advanced`: the user can change it only in the advanced mode.
-  - `locked`: the user can not change it on the device. The lock removes the value of the user.
 
-  With the grant of the locked settings, a lock on a device of a user applies only after the device accepts it (refer
-  to [The grants of a device](consent.md#the-grants-of-a-device)). A rule is not a security control: the user controls
-  the device.
-- In the layer of the profiles and groups, the highest `-priority` wins, then the profile, then the first group name.
-  The review warns about two values with the same priority.
-- The posture report: each agent reports its effective settings and the values of the user, with each new
-  configuration and each hour. `magrathea admin device list`, the TUI and MCP show "custom settings" for a device with
-  the advanced mode or a value of the user. This is information only: the user controls the device.
+## The posture report
 
-The user changes the settings on the device with `magrathea settings` (refer to
-[Daily use](../user/daily-use.md#settings)).
+Each agent reports its effective settings and the values of the user, with each new configuration and each hour.
+`magrathea admin device list`, the TUI and MCP show "custom settings" for a device with the advanced mode or a value of
+the user. This is information only: the user controls the device.
+
+## Tests
+
+- Tested on NixOS: the settings (VM test `settings`), `connection.user_disconnect` (VM test `switch`), a fixed port
+  with the kill switch and the full tunnel (VM test `gateway-exit`), a capture (VM test `debug-mode`).
+- `connection.end_session`: tested in the VM tests `auto-restricted` (the CLI) and `nm-plugin` (the NetworkManager
+  menu). Not tested: the disconnect in the TUI, the tray, the web GUI and the Android app, and the devices on macOS,
+  Windows, OpenBSD and FreeBSD.
+- `debug.capture deny`: tested only in the unit tests of the agent.
+
+## Networks with older server nodes
+
+A key applies only when all server nodes have this release or later:
+
+- `punchy`: 0.28.
+- `connection.user_disconnect`: 0.33.
+- `connection.end_session`: 0.55. An agent before release 0.55 ignores the key.
+- `debug.capture`: 0.59. An agent before release 0.59 ignores the key.

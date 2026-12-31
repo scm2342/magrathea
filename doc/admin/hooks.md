@@ -5,9 +5,8 @@ firewall rules for the Nebula interface when the device connects, or start a ser
 are local files of root. The network can not start, name, change or send a hook: Magrathea does not run code of the
 network on a host.
 
-Platforms: Linux with systemd, Alpine (OpenRC), macOS, OpenBSD and FreeBSD. The VM test `gateway-exit` covers the
-hooks on NixOS, the VM test `pkg-alpine` covers them on Alpine, and the level B tests of the BSDs cover them on OpenBSD
-and FreeBSD (a pf hook). The hooks on macOS are not tested on a Mac. A server node on OpenBSD or FreeBSD has no hooks.
+Platforms: Linux with systemd, Alpine (OpenRC), macOS, OpenBSD and FreeBSD. A server node on OpenBSD or FreeBSD has
+no hooks.
 
 ## Turn it on
 
@@ -39,13 +38,19 @@ The service `magrathea-hooks.service` is off by default.
 - macOS: run `sudo magrathea install -hooks`. The launchd daemon then runs `magrathea service -hooks`, and the service
   runs the hooks as root. `sudo magrathea install -hooks=false` turns them off. `sudo magrathea install` without the
   flag (for example after `brew upgrade`) keeps the choice. The log of the hooks is in `/var/log/magrathea.log`. A
-  hook on a Mac uses the programs of macOS (`pfctl` for firewall rules). On a Mac, the input has no `interface`,
-  because Nebula takes the next free `utun` device. A hook finds the device by an address of `addresses`, for example
-  `ifconfig | awk -v a="$addr" '/^utun/{i=$1} $1=="inet" && $2==a {sub(":","",i); print i}'`.
+  hook on a Mac uses the programs of macOS (`pfctl` for firewall rules; the interface: refer to
+  [The input](#the-input)).
 - OpenBSD and FreeBSD: run `magrathea install -hooks` as root. The rc.d service then runs `magrathea service -hooks`,
   and the service runs the hooks as root. `magrathea install -hooks=false` turns them off; `magrathea install` without
   the flag keeps the choice. The log of the hooks is in `/var/log/magrathea.log`. The Nebula device is in the interface
   group `magrathea`: a pf hook uses the group (refer to [pf](routing.md#pf-on-openbsd-and-freebsd)).
+
+### Test your hooks
+
+1. To see the input of the current state, run `sudo magrathea hooks -print`.
+2. To run the hooks once with the current state, run `sudo magrathea hooks -run connected`.
+3. Read the log of the hooks: `journalctl -u magrathea-hooks` on Linux with systemd; on Alpine, macOS, OpenBSD and
+   FreeBSD, the log of the service (above).
 
 ## The hooks
 
@@ -104,6 +109,9 @@ change it. When one status read has more events, `disconnected` comes first and 
 }
 ```
 
+- `interface`: not on a Mac, because Nebula takes the next free `utun` device there. A hook on a Mac finds the device
+  by an address of `addresses`, for example
+  `ifconfig | awk -v a="$addr" '/^utun/{i=$1} $1=="inet" && $2==a {sub(":","",i); print i}'`.
 - `exit`: only when this device uses an exit node. `firewall_mode` is in it only when the firewall mode of this host
   is not `managed`. With `off`, Magrathea does not enforce the kill switch: your rules do.
 - `gateway`: only when this host is a gateway (`routes`) or an exit node (`exit_node`). `nat: false` is a route with
@@ -120,5 +128,7 @@ When a value fails the check, no hook runs, and the log gives the reason. Still,
 and do not give a value to `eval` or `sh -c`. The service reads at most 1 MiB of `routing.json` of the agent. It keeps
 at most 2 KiB of the output of a hook for the log.
 
-To see the input of the current state, run `sudo magrathea hooks -print`. To run the hooks once with the current
-state, run `sudo magrathea hooks -run connected`.
+## Tests
+
+The VM test `gateway-exit` covers the hooks on NixOS, the VM test `pkg-alpine` covers them on Alpine, and the level B
+tests of the BSDs cover them on OpenBSD and FreeBSD (a pf hook). The hooks on macOS are not tested on a Mac.

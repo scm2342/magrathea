@@ -174,7 +174,7 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "Logins through an IdP start no network access on {{ $labels.node }}{{ $labels.instance }}: the IdP does not send a fresh auth_time (the audit event idp.auth_time; magrathea admin idp list)."
-          runbook_url: "doc/admin/runbooks.md#the-idp-does-not-answer"
+          runbook_url: "doc/admin/runbooks.md#the-idp-does-not-ask-for-the-login-again"
       - alert: MagratheaSecurityAlert
         expr: increase(magrathea_security_alerts_total{kind!="rollout_halted"}[15m]) > 0
         labels: {severity: warning}

@@ -139,7 +139,8 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 	}
 	if accepted > 0 {
 		fmt.Fprintf(stdout, "The backend accepted %d of %d false headers. A backend must verify the signed header "+
-			"(the sidecar, the Go package or the library): refer to doc/admin/kubernetes.md.\n", accepted, len(probeCases))
+			"(the sidecar, the Go package or the library): refer to doc/admin/kubernetes-caller-identity.md.\n",
+			accepted, len(probeCases))
 		return 1
 	}
 	fmt.Fprintln(stdout, "The backend refused each false header.")

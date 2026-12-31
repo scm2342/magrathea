@@ -52,11 +52,11 @@ only the MCP server of Magrathea: a reader can copy the data into other programs
 ## The local diagnostic capture stays on the device
 
 The user of a device can start a local diagnostic capture
-([The debug mode](admin/debug.md#the-local-diagnostic-capture)). It writes much more data than the debug mode into a file on the device: the log at the level `debug`, the changes of
-the network interfaces, the DNS queries with the names that the device looked up, the addresses of the local networks
-and of the peers, and the names of the devices of the network. The file never goes to the server nodes, and an admin
-can not start a capture. The user exports the file and selects who gets it. An admin can forbid new captures with the
-client setting `debug.capture`.
+([The local diagnostic capture](admin/capture.md)). It writes much more data than the debug mode into a
+file on the device: the log at the level `debug`, the changes of the network interfaces, the DNS queries with the
+names that the device looked up, the addresses of the local networks and of the peers, and the names of the devices
+of the network. **The file never goes to the server nodes, and an admin can not start a capture.** The user exports
+the file and selects who gets it. An admin can forbid new captures with the client setting `debug.capture`.
 
 ## Other services, only when an admin sets them
 
@@ -66,14 +66,14 @@ The admins of a network can connect it to other services. Each service then gets
 - a certificate authority (ACME, for example Let's Encrypt, in the TLS mode `acme` of the edge): the names of the
   edge;
 - the host of a service with the identity of the caller (a service of a device, the cluster of a Kubernetes
-  Service, or an instance of a workload class with the option `identity`): the login, the device names, the groups,
-  the overlay addresses and the Nebula public keys of each user whom the policy admits to the service, also before a
-  connection; its backend (or the application of the instance) gets the login, the device name and the groups of the
-  caller at each connection;
-- an instance of a workload class: Nebula runs in the process of the application, also without the option
-  `identity`. At each tunnel it gets the certificate of the caller (the device name with the login, and all groups of
-  the device) and the underlay address of the caller (its public IP address and port, or the address of a relay). The
-  operator of the application can read them, as on each other Nebula host;
+  Service, or an instance of a workload class with the option `identity`): it gets the login, the device names, the
+  groups, the overlay addresses and the Nebula public keys of each user whom the policy admits to the service. It
+  gets them also before a connection. Its backend (or the application of the instance) gets the login, the device
+  name and the groups of the caller at each connection;
+- an instance of a workload class, also without the option `identity`: Nebula runs in the process of the
+  application. At each tunnel, the instance gets the certificate of the caller: the device name with the login, and
+  all groups of the device. It also gets the underlay address of the caller: its public IP address and port, or the
+  address of a relay. The operator of the application can read them, as on each other Nebula host;
 - the targets of the automatic backups, webhooks, a log or metrics collector (OpenTelemetry, syslog);
 - the provider of an AI tool (an MCP session, `magrathea mcp`): the data that the tools of the session read, for
   example the devices, the audit log or the reports that a version of the reporting grant permits for MCP.

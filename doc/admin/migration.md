@@ -16,10 +16,13 @@ two ways:
 - **The same addresses, host by host**: make the Magrathea network with the old range, and give each host its old
   address (`token create -ip4`, [Devices](devices.md#join-tokens)). On each host, stop the old Nebula before the host
   joins. The services keep their addresses, but the old and the new network are not connected: move the hosts of a
-  service together. Not tested as a whole (the VM test `token-address` tests a `/24` and a host at `.254`). An
-  address in the IP pool lease of a server node (the highest addresses) waits some seconds until that node releases
-  it ([Devices](devices.md#join-tokens)).
-  Keep the old `config.yml` and certificate until the host works in Magrathea. To go back, run
+  service together. Not tested as a whole.
+
+For the same addresses:
+
+- An address among the highest of the range can be in the IP pool lease of a server node. Such an address waits
+  some seconds until that node releases it ([Devices](devices.md#join-tokens)).
+- Keep the old `config.yml` and certificate until the host works in Magrathea. To go back, run
   `magrathea disconnect`, then start the old Nebula.
 
 For each host, write down: its overlay address, its groups (`nebula-cert print`), its firewall rules, its unsafe
@@ -56,6 +59,12 @@ magrathea admin token create -user alice -out laptop.mgjoin             # a devi
   <host>` ([Devices](devices.md#join-tokens)).
 - A device that can not run the agent (for example Mobile Nebula): an unmanaged device
   ([Unmanaged devices](unmanaged-clients.md)).
+
+Check each host before you move its services:
+
+- On the host, `magrathea status` shows the overlay address in the line `Operational:` and
+  `In use:      the operational certificate`.
+- `magrathea admin device list` shows the host as `active`.
 
 A service that binds to the overlay address of the host can not bind it when it starts first. Start it after
 `magrathea-nebula.service` (this unit tells systemd that it is ready after the interface is up), or set

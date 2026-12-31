@@ -7,48 +7,137 @@ service does not reach the device itself or its other ports.
 
 The function is off until an admin turns on the gate.
 
+## Publish a service of an admin
+
+You need: the role owner or admin, and a Linux device of a profile with the capability `device/service-proxy` (refer
+to [How a service runs](#how-a-service-runs)). A server node can not be a host.
+
+1. Turn on the gate for the devices of profiles (critical):
+
+   ```sh
+   magrathea admin service gate profiles
+   ```
+
+2. Define the service (high). The example makes port 443 of `web1` reachable as `gitlab.web1.<zone>` and
+   `gitlab.<zone>`, in the group `share-git`:
+
+   ```sh
+   magrathea admin service put -name gitlab -hosts web1 -port 443 -to share-git -zone gitlab
+   ```
+
+3. Admit the clients to the group of the service in the policy (refer to [Policy](policy.md)):
+
+   ```text
+   allow from group:dev to group:share-git tcp/443
+   ```
+
+4. On the host, root sets the local backend of the port. **A port without a backend is closed.**
+
+   ```sh
+   sudo magrathea services backend gitlab 443=127.0.0.1:8443
+   ```
+
+Check: `magrathea admin service list` shows the identity `gitlab.web1` as `runs` (refer to
+[Check the state of a service](#check-the-state-of-a-service)).
+
+To remove the service: `magrathea admin service remove gitlab` (low).
+
 ## The admin commands
 
 ```sh
-magrathea admin service gate profiles                       # critical: services on devices of profiles
-magrathea admin service put -name gitlab -hosts web1 -port 443 -to share-git -zone git   # high
-magrathea admin service offer -profile web -to share-web -max 3 -zone 'wiki,web*'        # critical
 magrathea admin service list                                # the gate, the offers, the services
 magrathea admin service show gitlab.web1                    # one service, its identities and its ID
+magrathea admin service offer -profile web -to share-web -max 3 -zone 'wiki,web*'        # critical
 magrathea admin service approve wiki.web2                   # high: a service that waits
 magrathea admin service remove gitlab                       # low
 ```
 
-- **The gate** `service gate off|profiles|all`: `profiles` permits services on the devices of profiles, `all` also on
-  the devices of users. To turn it on is critical. With `off`, no service is in the overlay; the services and their
-  addresses stay. With `profiles`, the services of the devices of users are not in the overlay, also the services
-  that were active before the change.
-- **A service of an admin** `service put`: the name (a DNS label), the hosts (devices of profiles, with the
-  capability `device/service-proxy`), the TCP ports, the destination-only groups (`-to`), and the names directly in
-  the zone (`-zone`). A `put` with the name of an existing service of an admin changes it; the name does not change.
-  `-identity` gives the [identity of the caller](#the-identity-of-the-caller) to the backends on a unix socket (off by
-  default; a `put` without the flag keeps the current value). `-identity=false` turns it off.
-- **An offer** `service offer -profile <name>`: the devices of the profile publish their own services (refer to
-  [A service that a server publishes](#a-service-that-a-server-publishes)). `-to` lists the groups that a service can
-  have, `-max` the most services of one device (default 5), `-lifetime` the longest time until the end of a service
-  (default 0: no end), `-approval admin` (the default) or `none`, `-zone` the names and patterns directly in the
-  zone, `-identity` the [identity of the caller](#the-identity-of-the-caller) for the services of the offer. The
-  offer of a group (`-group <name>`, the devices of its users) has the defaults 3 services and 8 hours.
-  The defaults apply to a new offer. A change of an offer changes only the flags that you give; the other fields
-  keep their current values. An offer is critical: its devices put hosts into its groups.
-  `service offer -clear -profile <name>` removes it (medium): its services stop.
-- **The approval** `service approve <service>`: a service that waits becomes active (high). The approval has the
-  ports, the groups and the names that the list showed: when the host changed the service in the meantime, the
-  approval is refused; look at it again. The approval also refuses a service when one of its new names directly in
-  the zone is not free now (for example a new login or device has it).
-- `<service>` is the name of the service, `<service>.<host>` (a service that devices publish can have the same name
-  on more hosts), or its ID.
-- The policy admits clients to a group of the service, for example `allow from group:dev to group:share-git tcp/443`.
-  The selector `any` does not select a service.
-- The same functions are in the web GUI (the page Services), in the TUI (the command palette) and in MCP (as
-  proposals, refer to [AI tools (MCP)](mcp.md)). The network document has the gate, the offers and the services of
-  the admins, not the services that devices publish (refer to [The configuration as a
-  document](config.md)).
+The same functions are in the web GUI (the page Services), in the TUI (the command palette) and in MCP (as proposals,
+refer to [AI tools (MCP)](mcp.md)). The network document has the gate, the offers and the services of the admins,
+not the services that devices publish (refer to [The configuration as a document](config.md)).
+
+`<service>` is the name of the service, `<service>.<host>` (a service that devices publish can have the same name on
+more hosts), or its ID.
+
+### The gate
+
+`service gate off|profiles|all`:
+
+- `profiles` permits services on the devices of profiles. `all` also permits them on the devices of users. To turn
+  the gate on is critical.
+- With `off`, no service is in the overlay. The services and their addresses stay.
+- With `profiles`, the services of the devices of users are not in the overlay, also the services that were active
+  before the change.
+
+### A service of an admin
+
+`service put` sets:
+
+- the name (a DNS label);
+- the hosts (`-hosts`: devices of profiles, with the capability `device/service-proxy`);
+- the TCP ports (`-port`);
+- the destination-only groups (`-to`);
+- the names directly in the zone (`-zone`);
+- `-identity`: the [identity of the caller](#the-identity-of-the-caller) for the backends (off by default).
+
+A `put` with the name of an existing service of an admin changes it; the name does not change. A `put` without
+`-identity` keeps the current value; `-identity=false` turns it off.
+
+### An offer
+
+`service offer -profile <name>` lets the devices of the profile publish their own services (refer to
+[A service that a server publishes](#a-service-that-a-server-publishes)). **An offer is critical: its devices put hosts
+into its groups.**
+
+| Flag | Content | Default |
+|------|---------|---------|
+| `-to` | the groups that a service can have | |
+| `-max` | the most services of one device | 5 (the offer of a group: 3) |
+| `-lifetime` | the longest time until the end of a service | 0: no end (the offer of a group: 8 hours) |
+| `-approval` | `admin` (each new service waits for an approver) or `none` | `admin` |
+| `-zone` | the names and patterns directly in the zone | |
+| `-identity` | the [identity of the caller](#the-identity-of-the-caller) for the services of the offer | off |
+
+- The offer of a group (`-group <name>`) is for the devices of its users (refer to
+  [The services of the devices of users](#the-services-of-the-devices-of-users)).
+- The defaults apply to a new offer. A change of an offer changes only the flags that you give; the other fields keep
+  their current values.
+- `service offer -clear -profile <name>` removes the offer (medium): its services stop.
+
+### The approval
+
+`service approve <service>` makes a service that waits active (high).
+
+- The approval has the ports, the groups and the names that the list showed. When the host changed the service in
+  the meantime, the approval is refused: look at it again.
+- The approval also refuses a service when one of its new names directly in the zone is not free now (for example a
+  new login or device has it).
+
+### The policy
+
+The policy admits clients to a group of the service, for example `allow from group:dev to group:share-git tcp/443`, or
+to `device:<service>.<host>`. **The selector `any` does not select a service.**
+
+## Check the state of a service
+
+`magrathea admin service list`, the page Services of the web GUI, the TUI (through its command palette) and the MCP
+tool `list_services` show the state of each identity. The agent of the host reports the state of the proxy at each
+change, else each hour.
+
+| State | Meaning | Next action |
+|-------|---------|-------------|
+| `runs` | the identity is in the overlay, and its proxy runs | none |
+| `stopped` | the device is disconnected, or the unit `magrathea-services` does not run | refer to [Runbooks](runbooks.md#the-proxy-of-a-service-does-not-run) |
+| `fails` | the proxy stops again and again, for example without Landlock | read the log of the unit `magrathea-services` |
+| `starts` | the proxy starts | wait |
+| unknown | the host sent no report for two hours, or another state | examine the host |
+
+Each state other than `runs` shows as "in the overlay, but the proxy" and the state, with the reason of the host. The
+metric `magrathea_service_proxy_up` and the alert `MagratheaServiceProxyDown` are in [Monitoring](monitoring.md).
+
+The device lists (`magrathea admin device list`, the page Devices of the web GUI, the tab Devices of the TUI and the
+MCP tool `list_devices`) show each identity after the devices, with its host. The topology (`magrathea admin
+topology`, the page Topology and the MCP tool `get_topology`) lists them under "Services of devices".
 
 ## How a service runs
 
@@ -75,8 +164,8 @@ flowchart LR
 ```
 
 - Each service has one identity for each device that runs it (its host): the name `<service>.<host>`, an address of
-  the overlay, and the groups of the service and `mg:device-service`. The selector `any` of the policy does not
-  select an identity: a rule must name a group of the service, or `device:<service>.<host>`.
+  the overlay, and the groups of the service and `mg:device-service`. A rule of the policy must name a group of the
+  service, or `device:<service>.<host>`.
 - The agent of the host makes a Nebula key for each identity, records it with a statement that the device key signs,
   and gets the certificate of the identity. The certificate has the lifetime of the certificates of the host, and it
   ends never after the end of the service. A new device key of the host ends the keys of its services: the agent
@@ -85,36 +174,22 @@ flowchart LR
 - The unit `magrathea-services` runs one proxy process for each service: Nebula in user space with a listener for
   each port. The proxy connects each connection to the local backend of its port. The unit starts when the device has
   a service with a key and a certificate. Refer to [Installation](../installation.md) for its user and its sandbox,
-  and to [The keys of a device](devices.md#the-keys-of-a-device) for the keys of the services.
+  and to [The keys of a device](hosts.md#the-keys-of-a-device) for the keys of the services.
 - A host runs services only when its agent reports the capability `device/service-proxy`: a Linux device with the
   unit `magrathea-services` and a kernel with Landlock (Linux 5.13 or later, with `landlock` in the list of the LSMs).
   Each proxy refuses to run without Landlock, except when the admin of the device adds `-without-landlock` to
-  `magrathea services supervise` in the unit (or in a drop-in of it). A server node can not be a host.
+  `magrathea services supervise` in the unit (or in a drop-in of it).
 - The identity follows its host: while the host is pending, suspended, lapsed or restricted, the service is not in
   the overlay.
 - A revocation of the host (also the removal of its user, or the pending expiry) ends the identities of the host: a
   service that the host published is removed, and the host leaves each service of an admin. The names are free at
   once; the addresses are held until the end of the last certificates. A new device with the name of the old host
-  (for example a replacement) can publish the same services again. Each server node must have release 0.52 or later
-  (the gate `check/fixes-0.52`); before that, the identities of a revoked host stay until an admin removes the
-  service or changes its hosts.
+  (for example a replacement) can publish the same services again.
 - "Not in the overlay" means: no name, no rule of the policy and no new certificate. When the service can come back
-  (a stop, the gate, the offer, a suspended host), its last certificate is not in the blocklist: root on the host can
-  answer at the address of the service until the end of that certificate (the certificate lifetime of the profile of
-  the host). A removal of the service, or a revocation of the host, puts its certificates into the blocklist at once.
-- **The state of the proxy.** The agent of the host reports the state of the proxy of each service (with each
-  posture report: at each change, else each hour). `admin service list`, the page Services of the web GUI, the TUI
-  (through its command palette) and the MCP tool `list_services` show an identity as `runs` when it is in the
-  overlay and its proxy runs. Else "in the overlay, but the proxy" and the state: `stopped` (the device is
-  disconnected, or the unit `magrathea-services` does not run), `fails` (the proxy stops again and again, for example
-  without Landlock; the log of the unit `magrathea-services` has the details), `starts`, or unknown (the host sent no
-  report for two hours, or a state that is not one of these). The server gives at most 200 characters of the reason
-  of the host, with each control character as a visible escape. An agent older than release 0.52 does not report the
-  state. The metric `magrathea_service_proxy_up` and the alert `MagratheaServiceProxyDown` are in
-  [Monitoring](monitoring.md); the steps are in [Runbooks](runbooks.md#the-proxy-of-a-service-does-not-run).
-- The device lists (`magrathea admin device list`, the page Devices of the web GUI, the tab Devices of the TUI and
-  the MCP tool `list_devices`) show each identity after the devices, with its host. The topology (`magrathea admin
-  topology`, the page Topology and the MCP tool `get_topology`) lists them under "Services of devices".
+  (a stop, the gate, the offer, a suspended host), its last certificate is not in the blocklist. **Root on the host
+  can answer at the address of the service until the end of that certificate** (the certificate lifetime of the
+  profile of the host). A removal of the service, or a revocation of the host, puts its certificates into the
+  blocklist at once.
 
 ## A service that a server publishes
 
@@ -167,21 +242,21 @@ sudo magrathea services remove wiki
   is not in the names of the offer. Then the service waits for an approver of the network. Its name
   `<service>.<host>` and its address are reserved. Its new names directly in the zone are not reserved: they stay
   in the request until the approval, so a waiting service does not block a login, a device or a record. The request
-  refuses a name that is not free; the approval checks each name again. With server nodes older than release 0.52
-  (the gate `check/fixes-0.52`), a waiting service reserves its names at once. When the offer has a lifetime, the
-  time starts when the service becomes active.
+  refuses a name that is not free; the approval checks each name again. When the offer has a lifetime, the time
+  starts when the service becomes active.
 - A change of an active service can not add a name directly in the zone outside the offer: remove the service and
   publish it again.
-- The limits: the services of a device that are not removed are at most the number of the offer. The addresses of
-  the services of a device that are in use or held after a removal are at most two times that number. After a
-  removal, the address is held until the end of the last certificate of the service (the certificate lifetime of
-  the profile of the device). At most 10
-  requests of a device that publish or start a service are applied in one hour; a stop and a removal do not count,
-  and this limit does not refuse them. The time of each request must be later than the time of the last
-  applied request of the device, and inside the permitted clock difference. The API of the server nodes also limits
-  the requests of a device to 10 at once, then one each 6 minutes (the limit `request` of
-  `magrathea_rate_limited_total`); the automatic renewals of the host have their own limit and do not use it. A stop
-  and a removal have a separate limit with the same values (`request_stop`): other requests do not use it.
+- The limits of a device:
+  - At most the `-max` of the offer: the services of the device that are not removed.
+  - At most two times that number of addresses: in use, or held after a removal. After a removal, the address is held
+    until the end of the last certificate of the service (the certificate lifetime of the profile of the device).
+  - At most 10 requests that publish or start a service in one hour. A stop and a removal do not count, and this
+    limit does not refuse them.
+  - The time of each request must be later than the time of the last applied request of the device, and inside the
+    permitted clock difference.
+  - The API of the server nodes allows 10 requests of a device at once, then one each 6 minutes. A stop and a removal
+    have a separate limit with the same values. The automatic renewals of the host have their own limit. The metric
+    `magrathea_rate_limited_total` counts the refusals (the limits `request` and `request_stop`).
 - A device whose name is the login of a user (also of a removed user) can not have a service: the name
   `<service>.<host>` would be the name of a device of that user. Rename the device first. A new login can not be the
   name of a device with a service.
@@ -259,7 +334,8 @@ magrathea admin service offer -group devs -own -to share-dev -max 2 -lifetime 8h
 - The name of a service of a device of a user is `<service>.<device>.<login>` in the zone, for example
   `preview.laptop.alice.home.internal`. It has no other name.
 - A service of a user stops at its end, and when the device disconnects or leaves the network. While the user is
-  disabled or removed, the service is not in the overlay. The user can stop and start it (refer to [Services of your device](../user/services.md)).
+  disabled or removed, the service is not in the overlay. The user can stop and start it (refer to
+  [Services of your device](../user/services.md)).
 - A start that adds a group waits for an approver when the offer requires one.
 
 ## The local backends
@@ -280,7 +356,7 @@ sudo magrathea services backend gitlab 443=          # no backend: the port is c
   backend, and the end of the service.
 - `services backend` needs the polkit action `org.magrathea.agent.service` (the user who joined the host, with the own
   password) or `org.magrathea.agent.service-other` (another user: the password of an admin). Root and the user of the
-  agent need no check. Refer to [Who can join a host](devices.md#who-can-join-a-host) for the polkit actions.
+  agent need no check. Refer to [Who can join a host](hosts.md#who-can-join-a-host) for the polkit actions.
 - The proxy of the service gets the new backend at once (the agent writes a new generation).
 
 A backend has one of three forms:
@@ -299,10 +375,10 @@ connections.
 ## The identity of the caller
 
 A backend on a unix socket, or on a TCP port with the form `signed:`, gets the identity of the caller at the start of
-each connection: the device or the server node, the login of the user of the device, and the groups of the caller that the rules of the service name. The
-backend can then decide by user or by group without a login of its own. The format, the checks of a backend, a
-systemd socket unit as an example and the Go package are on the page [The identity of the caller: the format for a
-backend](service-identity.md).
+each connection: the device or the server node, the login of the user of the device, and the groups of the caller that
+the rules of the service name. The backend can then decide by user or by group without a login of its own. The
+format, the checks of a backend, a systemd socket unit as an example and the Go package are on the page
+[The identity of the caller: the format for a backend](service-identity.md).
 
 ```sh
 magrathea admin service put -name wiki -hosts web1 -port 443 -to share-web -identity    # high
@@ -310,16 +386,18 @@ magrathea admin service offer -profile web -to share-web -identity              
 sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock                 # on the host
 ```
 
-- **The option `identity`.** A service of an admin and an offer have the option (off by default). The review of an offer
-  with the option says "the host learns the logins and devices of each source that the policy admits to these groups,
-  also after a later change of the policy": the host gets a table of the callers of its services (their overlay
-  addresses, device names, logins, groups and Nebula public keys). The table has each device and server node that a rule
-  of the policy admits to a group of the service (a rule with a group, a device name or `any` as the source), not only
-  the members of a group. A later change of the policy that admits more sources adds them to the table with the next
-  configuration, and the review of that change does not name the identity. Before you widen a rule to a service with the
-  option, look at `admin service list` for the option. A service of a device of a user with the audience `own` has the
-  identity also without the option: the table then has only the devices of the same user. Without the option, the
-  backend gets the kind `unknown`, and the host gets no rows.
+- **The option `identity`.** A service of an admin and an offer have the option (off by default). The host then gets
+  a table of the callers of its services: their overlay addresses, device names, logins, groups and Nebula public
+  keys. The table has each device and server node that a rule of the policy admits to a group of the service (a rule
+  with a group, a device name or `any` as the source), not only the members of a group. The review of an offer with the
+  option says "the host learns the logins and devices of each source that the policy admits to these groups, also
+  after a later change of the policy".
+- **A later change of the policy that admits more sources gives the host their logins and devices, with the next
+  configuration. The review of that change does not warn.** Before you widen a rule to a service, look at
+  `admin service list` for the option.
+- **The audience `own`.** A service of a device of a user with the audience `own` has the identity also without the
+  option: the table then has only the devices of the same user. Without the option and without `own`, the backend
+  gets the kind `unknown`, and the host gets no rows.
 - **The privacy notice.** The privacy notice that Magrathea writes names the services and the offers with the option.
   A change set that turns the option on makes a new version of the notice, and the users accept it again (refer to
   [The documents that Magrathea writes](consent.md#the-documents-that-magrathea-writes)).
@@ -384,7 +462,7 @@ sequenceDiagram
 - **The backend must verify the signature.** Each local process can connect to the port. A backend that reads the
   header and does not verify it accepts false identities. The verifier is in the Go package and in the C library; the
   settings and the checks are on the page
-  [The signed header on a TCP port](service-identity.md#a-backend-on-the-host-of-the-proxy).
+  [A backend on the host of the proxy](service-identity.md#a-backend-on-the-host-of-the-proxy).
 - **The permission** is the same as for a unix socket: the option `identity` of the service or of the offer, or the
   audience `own`.
 - **The gate.** It needs all server nodes with the feature `services/identity-signed`, and a host with the capability
@@ -427,3 +505,12 @@ sequenceDiagram
   call the agent.
 - The server nodes check each key statement against the device key of the host. One compromised server process can
   not set the key of a service.
+
+## Networks with older server nodes
+
+- The removal of the services of a revoked host needs 0.52 or later on each server node (the gate
+  `check/fixes-0.52`). With older nodes, the identities of a revoked host stay until an admin removes the service or
+  changes its hosts.
+- With server nodes older than 0.52 (the gate `check/fixes-0.52`), a waiting service reserves its names directly in
+  the zone at once.
+- An agent older than 0.52 does not report the state of the proxy.

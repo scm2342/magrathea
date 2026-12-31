@@ -24,14 +24,27 @@ flowchart LR
 A peer has weaker guarantees than a device with the agent (refer to [Security](#security)). The function is off until
 an admin turns on the gate.
 
-```sh
-magrathea admin wireguard range 10.99.0.0/16 fd99::/48        # critical, once
-magrathea admin wireguard gate 30d                             # critical: on, a peer lives at most 30 days
-magrathea admin wireguard bridge put -name home -device gw -endpoint vpn.example.org:51820   # critical
-magrathea admin wireguard offer -group family -bridges home   # high: the users of the group add own peers
-magrathea admin policy set policy.txt                          # for example: allow from wireguard:home to device:nas tcp/445
-magrathea admin wireguard list
-```
+## Set up a bridge
+
+You need:
+
+- the role owner or admin (most steps are critical changes);
+- a host for the bridge: a Linux device with the agent or a server node, in the firewall mode `managed` (refer to
+  [The bridge](#the-bridge) for the rules of a host);
+- the kernel module `wireguard` on the host;
+- an open UDP port on the host and on the firewall in front of it.
+
+1. Set the address ranges of the peers (critical, once):
+   `magrathea admin wireguard range 10.99.0.0/16 fd99::/48`
+2. Turn on the gate; a peer then lives at most 30 days (critical): `magrathea admin wireguard gate 30d`
+3. Add the bridge (critical):
+   `magrathea admin wireguard bridge put -name home -device gw -endpoint vpn.example.org:51820`
+4. Let the users of a group add their own peers (high): `magrathea admin wireguard offer -group family -bridges home`
+5. Add a policy rule for the peers, for example `allow from wireguard:home to device:nas tcp/445`, with
+   `magrathea admin policy set policy.txt`.
+6. The users add their peers ([WireGuard peers](../user/wireguard.md)).
+7. Check the result: `magrathea admin wireguard list` shows the bridge in the state `runs`, with the last handshake
+   of a peer. Refer to [Check the state of a bridge](#check-the-state-of-a-bridge).
 
 ## The ranges and the gate
 
@@ -42,7 +55,7 @@ magrathea admin wireguard list
   them.
 - `admin wireguard gate <days>d` turns the function on: a peer lives at most this time (1 to 90 days) after its last
   renewal. `-peers-per-user` is the quota of a user on all bridges together (0 to 100; without it, the current
-  quota: 3 in a new network). The gate needs release 0.50 or later on all server nodes. `gate off` stops all peers
+  quota: 3 in a new network). `gate off` stops all peers
   until the gate is on again.
 
 ## The bridge
@@ -59,24 +72,6 @@ changes it. The host of a bridge does not change.
   `magrathea-wgbridge`, a server node with the unit `magrathea-server-wgbridge`). `admin wireguard list` shows a host
   that can not run the bridge. A disconnected device (`magrathea disconnect`) stops its bridges.
 - The host also needs the kernel module `wireguard`. Refer to [Installation](../installation.md) for the units.
-- **The state of a bridge.** The agent of a device that hosts a bridge reports the state of the bridge (with each
-  posture report: at each change, else each hour), and the newest handshake of a peer. `admin wireguard list`, the
-  page WireGuard of the web GUI, the TUI (through its command palette) and the MCP tool `list_wireguard` show it:
-  - `runs`, with the last handshake of a peer;
-  - `stopped` and the reason: the firewall mode of the host is not `managed`, the device is disconnected, or the
-    unit `magrathea-wgbridge` does not run;
-  - `fails` and the reason: the bridge process stops again and again (for example the UDP port is in use, or the
-    kernel has no module `wireguard`). The log of the unit `magrathea-wgbridge` on the host has the details;
-  - `starts`: the unit did not start the bridge yet;
-  - `the state is unknown`: the host sent no report for two hours (for example it is off), or it sent a state that
-    is not one of these.
-
-  The state and the reason come from the host. The server gives only the states above, and at most 200 characters
-  of the reason, with each control character as a visible escape (for example `\x1b`).
-
-  An agent older than release 0.52 does not report the state. A bridge on a server node has its state only in the
-  metric `magrathea_wireguard_bridge_up` of that node. The metric and the alert `MagratheaWireGuardBridgeDown` are in
-  [Monitoring](monitoring.md); the steps are in [Runbooks](runbooks.md#a-wireguard-bridge-does-not-run).
 - A bridge on a server node needs `admin node routing on` ([Routing](routing.md)). A separate device is the better
   place; in a small network the server node can be the only host with a public address.
 - The endpoint is the address that the clients use: a DNS name or an address, and the UDP port (`[IPv6]:port` for an
@@ -95,6 +90,34 @@ changes it. The host of a bridge does not change.
 - A host keeps the keys of a bridge for 30 days after the bridge left its configuration (a removal, `node routing
   off`, a host that does not satisfy the rule for a bridge host). When the bridge comes back in this time, the
   configurations of its peers stay valid. After this time the host deletes the keys.
+
+## The bridge process on the host
+
+- The unit `magrathea-wgbridge` (a server node: `magrathea-server-wgbridge`) has `CAP_NET_ADMIN`,
+  `CAP_NET_BIND_SERVICE` and `CAP_SYS_ADMIN`, and only the namespace type `net`. It needs `CAP_SYS_ADMIN` to make the
+  network namespace of each bridge.
+- The supervisor keeps the capabilities. Each bridge process drops `CAP_SYS_ADMIN` before it reads from the network.
+- A path unit starts the unit only when the generation of the host has a bridge.
+- The supervisor writes the state of each bridge into its runtime directory
+  (`/run/magrathea-wgbridge/supervisor.json`). The agent reads it and reports it.
+
+## Check the state of a bridge
+
+The agent of a device that hosts a bridge reports the state of the bridge and the newest handshake of a peer. It
+reports at each change, else each hour. `admin wireguard list`, the page WireGuard of the web GUI, the TUI (through its
+command palette) and the MCP tool `list_wireguard` show the state:
+
+| State | Meaning | Next action |
+|-------|---------|-------------|
+| `runs` | The bridge runs. The list shows the last handshake of a peer. | None. |
+| `stopped` and a reason | The firewall mode of the host is not `managed`, the device is disconnected, or the unit `magrathea-wgbridge` does not run. | Correct the reason on the host. |
+| `fails` and a reason | The bridge process stops again and again, for example because the UDP port is in use or the kernel has no module `wireguard`. | Read the log of the unit `magrathea-wgbridge` on the host. |
+| `starts` | The unit did not start the bridge yet. | Wait for the next report. |
+| `the state is unknown` | The host sent no report for two hours (for example, it is off), or it sent a state that is not in this table. | Examine the host. |
+
+The state and the reason come from the host. A bridge on a server node has its state only in the metric
+`magrathea_wireguard_bridge_up` of that node. The metric and the alert `MagratheaWireGuardBridgeDown` are in
+[Monitoring](monitoring.md). The steps are in [Runbooks](runbooks.md#a-wireguard-bridge-does-not-run).
 
 ## The offers and the peers
 
@@ -117,13 +140,16 @@ groups of the peers that an admin adds for the profile. The groups setting of ea
 - `any` never selects a peer, as a source or as a destination. A rule for peers names `wireguard:<bridge>`, or a group
   or a user with `-groups inherit`.
 
-Each new peer, each renewal and each new key of a peer has the risk class high (a step-up). In a network with two or
-more owners and admins, a change of this class by a user also waits for the approval of one of them (a proposal), also
-with `-approval none`. A revocation is low. When the owner is removed or the bridge is deleted, the peers end at once;
-when the owner is disabled, or a required [document](consent.md) of the owner is past its deadline, the peers stop. A
-peer ends at its end. An ended peer keeps its addresses for 30 days. A user without a role holds at most the quota plus
-3 of these ended peers on a bridge: then the user adds a new peer there only after 30 days (an admin can add one at
-once).
+The risk and the end of a peer:
+
+- Each new peer, each renewal and each new key of a peer has the risk class high (a step-up). A revocation is low.
+- In a network with two or more owners and admins, such a change by a user also waits for the approval of one of
+  them (a proposal). This also applies with `-approval none`.
+- When the owner is removed or the bridge is deleted, the peers end at once.
+- When the owner is disabled, or a required [document](consent.md) of the owner is past its deadline, the peers stop.
+- A peer ends at its end. An ended peer keeps its addresses for 30 days.
+- A user without a role holds at most the quota plus 3 ended peers on a bridge. Then the user adds a new peer there
+  only after 30 days. An admin can add one at once.
 
 **Revocation without quorum:** an owner or admin (with a step-up) can revoke a peer on the node that answers:
 `magrathea wireguard revoke -local <peer>`, or in the web GUI on the page WireGuard, "Actions" of the peer, "Revoke on
@@ -140,7 +166,7 @@ allow from user:alice to wireguard:home icmp
 ```
 
 - A host reaches a peer, or a peer reaches a host, only with the rules of a host whose agent reports the device feature
-  `firewall-cidr` (release 0.50 or later). The check of the policy warns about each host without it. Unmanaged
+  `firewall-cidr`. The check of the policy warns about each host without it. Unmanaged
   Nebula clients never get these rules.
 - A peer can reach the networks of a route through its gateway. A peer can not reach another peer, and it can not use
   an exit node. A rule with peers on both sides (for example `from user:alice to wireguard:home` with `-groups
@@ -159,20 +185,22 @@ The bridge reports the last handshake of each peer. `magrathea wireguard list` s
 as to a device: an idle peer stops until its owner renews it. With the view of the connected devices off, the state
 keeps only the day of the last handshake.
 
-The [confirmation limit](devices.md) of the owner of a peer (the user, the groups of the user, then the network) gives
-the peer a network access: from the creation, the approval or the last renewal of the peer, for the duration of the
-limit. At the end of the network access the bridge stops the peer, and the list shows the state `access-ended`. The
-peer does not end: a renewal (a step-up) starts a new network access. A peer of a profile has no network access limit.
-The review of a change of a limit gives the number of peers that then end with the network access of their owners.
-With a limit of 24 hours or shorter, the owners must renew their peers at each network access: `magrathea wireguard
-renew -all` renews all peers of the user with one step-up (the web GUI: "Renew all my peers" on the page WireGuard;
-the TUI: `wireguard renew -all` in the command palette; the tray: "Renew all my WireGuard peers…" opens that page;
-MCP: the action `renew_all` of `propose_wireguard_peer`). After a login, `magrathea login` names the peers that end
-with the network access. A renewal is a change set: it needs the quorum, and in a network with two or more owners
-and admins, the renewal of a user also waits for an approval (below). When this is not acceptable for a user, give
-the user a longer value of their own (`magrathea admin user idle <login> -confirm 30d`, high). Tested in the VM test
-`wireguard` (a group with a confirmation limit of 1 hour, the review, "Renew all my peers"); the removal of a peer at
-the end of its network access is a unit test.
+The [confirmation limit](devices.md) of the owner of a peer gives the peer a network access. The value comes from the
+user, the groups of the user, then the network. The network access starts at the creation, the approval or the last
+renewal of the peer, and lasts for the duration of the limit. A peer of a profile has no network access limit.
+
+- At the end of the network access, the bridge stops the peer, and the list shows the state `access-ended`. The peer
+  does not end: a renewal (a step-up) starts a new network access.
+- The review of a change of a limit gives the number of peers that then end with the network access of their owners.
+- With a limit of 24 hours or shorter, the owners must renew their peers at each network access. To renew all peers
+  of the user with one step-up, run `magrathea wireguard renew -all`. The web GUI has "Renew all my peers" on
+  the page WireGuard, and the tray opens that page ("Renew all my WireGuard peers…"). The TUI has `wireguard renew
+  -all` in the command palette; MCP has the action `renew_all` of `propose_wireguard_peer`.
+- After a login, `magrathea login` names the peers that end with the network access.
+- A renewal is a change set: it needs the quorum. In a network with two or more owners and admins, the renewal of a
+  user also waits for an approval (refer to [The offers and the peers](#the-offers-and-the-peers)).
+- When this is not acceptable for a user, give the user a longer value of their own:
+  `magrathea admin user idle <login> -confirm 30d` (high).
 
 The confirmation limit of the host applies to the bridge too. When the host is a device of a user, the certificate of
 the bridge ends with the network access of that user: the bridge stops for all its peers until the user logs in on
@@ -197,3 +225,15 @@ service device of a profile or a server node as the host.
 
 `magrathea config export` has the type `wireguard`: the ranges, the gate, the bridges and the offers, not the peers
 ([The network configuration as a document](config.md)).
+
+## Tests
+
+The VM test `wireguard` tests a group with a confirmation limit of 1 hour, the review, and "Renew all my peers". A
+unit test tests the removal of a peer at the end of its network access.
+
+## Networks with older server nodes
+
+- The gate needs release 0.50 or later on all server nodes.
+- A host reaches a peer, or a peer reaches a host, only when its agent has release 0.50 or later (the device feature
+  `firewall-cidr`).
+- An agent older than release 0.52 does not report the state of its bridge.

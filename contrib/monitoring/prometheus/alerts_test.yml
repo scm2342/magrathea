@@ -367,7 +367,7 @@ tests:
           - exp_labels: {severity: warning, node: n1}
             exp_annotations:
               summary: "Logins through an IdP start no network access on n1: the IdP does not send a fresh auth_time (the audit event idp.auth_time; magrathea admin idp list)."
-              runbook_url: "doc/admin/runbooks.md#the-idp-does-not-answer"
+              runbook_url: "doc/admin/runbooks.md#the-idp-does-not-ask-for-the-login-again"
   # Plan 73: a workload class at its maximum alerts after 15 minutes; a class whose valid tokens with more than one use
   # are used up alerts after 5 minutes, but not when another token of the class has uses left.
   - interval: 1m

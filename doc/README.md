@@ -6,8 +6,8 @@ The binary has this documentation too:
 
 - `magrathea docs` lists the pages, and `magrathea docs <page>` shows one (for example `magrathea docs admin/policy`).
 - `magrathea docs -out <dir>` writes all pages as Markdown files.
-- `magrathea docs search <words>` finds the sections that have all the words (`-prefix admin/`, `-regex`, `-limit`).
-  Put `--` before a word that starts with `-`, for example `magrathea docs search -- -detailed-exitcode`.
+- `magrathea docs search <words>` finds the sections that have all the words. `magrathea docs search -h` shows the
+  options.
 
 The documentation has three parts: the general part for everyone, the guide for admins (the people who operate the
 network), and the guide for users (the people who use a device in the network).
@@ -19,7 +19,13 @@ network), and the guide for users (the people who use a device in the network).
 | [Getting started](getting-started.md) | A tutorial: one server node, two devices, a policy for a service. |
 | [Concepts](concepts.md) | How Magrathea works, and the terms of this documentation. |
 | [Installation](installation.md) | The requirements, the ways to run Magrathea, update, removal, shell completion. |
+| [Installation on macOS](installation/macos.md) | A Mac as a device: install, join, keys and Time Machine, DNS, tray, Homebrew, update, removal. |
+| [Installation on Windows](installation/windows.md) | A Windows computer as a device: install, services, security, DNS, tray, Scoop, update, removal. |
+| [Installation on OpenBSD and FreeBSD](installation/bsd.md) | A device or a server node on OpenBSD or FreeBSD: install, keys, the procedures on a BSD node, update, removal. |
 | [Frontends](frontends.md) | The command line, the TUI, the web GUI and the tray. |
+| [The TUI](tui.md) | `magrathea tui`: the views, the keys, the actions and the command palette in a terminal. |
+| [The web GUI](web-gui.md) | `magrathea gui`: the pages, the review, the updates and the protections of the web GUI. |
+| [The tray](tray.md) | `magrathea tray`: the icon, the menu, the notifications and NetworkManager on Linux, macOS and Windows. |
 | [Privacy](privacy.md) | Which data Magrathea sends, and to whom. |
 
 ## Guide for admins
@@ -27,37 +33,15 @@ network), and the guide for users (the people who use a device in the network).
 You are an admin when you have the role `owner` or `admin` (or `approver`, `viewer` or `monitor` for some tasks).
 Refer to [the admin guide](admin/README.md).
 
-| Document | Content |
-|----------|---------|
-| [Server nodes](admin/server-nodes.md) | Make a network, add server nodes, voters, quorum, recovery, upgrades. |
-| [Users and authentication](admin/users.md) | Users, roles, groups of users, the authentication methods, passkeys. |
-| [Devices](admin/devices.md) | Profiles, join tokens, approvals, groups, suspend and revoke. |
-| [Policy](admin/policy.md) | The policy language, server nodes in the policy, the staged rollout. |
-| [Changes and audit](admin/changes.md) | Change sets, the review, risk classes, step-up, four-eyes, rollback, the audit log. |
-| [The configuration as a document](admin/config.md) | `magrathea config export`, `plan`, `propose`: the network configuration in one YAML file; proposers for a CI job; managed scopes. |
-| [Overlay DNS](admin/dns.md) | The names of the overlay zone and the admin records. |
-| [Routing](admin/routing.md) | Subnet gateways and exit nodes, also on a server node. |
-| [WireGuard bridges](admin/wireguard.md) | Devices with a standard WireGuard app through a bridge: ranges, gate, bridges, offers. |
-| [Local hooks](admin/hooks.md) | Programs of the host admin that run at the events of the agent (connected, routes changed, …). |
-| [Client settings](admin/client-settings.md) | Settings in layers, override rules, the posture report. |
-| [Unmanaged devices](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
-| [Monitoring](admin/monitoring.md) | Metrics, health, logs, `magrathea monitor`, OpenTelemetry. |
-| [Backups](admin/backups.md) | The automatic encrypted backups to the spool folder, S3 and WebDAV; the owner rule and the waiting time. |
-| [Webhooks](admin/webhooks.md) | The events of the network (approvals that wait, alerts) to a receiver of yours, for example a chat. |
-| [Runbooks](admin/runbooks.md) | The steps for an incident: a lost or compromised device or node, the quorum, an old voter, the root key, the CA, the edge, the IdP, a full disk; the section of each alert. |
-| [AI tools (MCP)](admin/mcp.md) | `magrathea mcp`: an AI tool reads the network and proposes changes. |
-| [Documents](admin/consent.md) | Terms of use and announcements that the users accept; the gate of a required document. |
-| [The debug mode](admin/debug.md) | A debugger reads the state and the logs of a device, with the consent of its user. |
-| [Reports of the devices](admin/reports.md) | The reporting grant: the data that the devices send, its levels and settings. |
-| [From a plain Nebula network](admin/migration.md) | Move a network that you made by hand with Nebula to Magrathea. |
-| [The edge](admin/edge.md) | The public component of an organization: discovery, access requests, OIDC through the edge, SCIM. |
-| [Services of a device](admin/services.md) | TCP ports of a Linux device in the overlay under an own name, address and groups: the identity, the proxy, the local backends. |
-| [The identity of the caller](admin/service-identity.md) | The format of the identity that a backend on a unix socket gets from the proxy of a service; the Go package `pkg/serviceid`. |
-| [The C library libmagrathea-serviceid](admin/service-identity-library.md) | Read and verify the identity of the caller in C, Python or another language: the installation, the rules of the process, the API, examples. |
-| [Kubernetes Services](admin/kubernetes.md) | The Services of a Kubernetes cluster in the overlay: the cluster object, the operator, names, groups. |
-| [Workload classes](admin/workloads.md) | Applications with Nebula inside, without root: the class, its profile and its tokens. |
-| [The C library libmagrathea-embed](admin/workload-library.md) | Nebula and the client of a workload class in an application: the installation, the rules of the process, the API, examples. |
-| [HTTPS for the web sites](admin/https.md) | Certificates of a private CA for the web sites of the overlay: the offline root, an intermediate for each cluster, cert-manager and a Gateway. |
+| Topic | Pages |
+|-------|-------|
+| The network and the server nodes | [Server nodes](admin/server-nodes.md), [The keys of a server node](admin/node-keys.md), [Backup and recovery of server nodes](admin/recovery.md), [Backups](admin/backups.md), [Monitoring](admin/monitoring.md), [Runbooks](admin/runbooks.md), [Webhooks](admin/webhooks.md), [The edge](admin/edge.md), [From a plain Nebula network](admin/migration.md) |
+| Users and devices | [Users and authentication](admin/users.md), [Devices](admin/devices.md), [The host of a device](admin/hosts.md), [Idle devices and network access](admin/network-access.md), [Client settings](admin/client-settings.md), [Unmanaged devices](admin/unmanaged-clients.md), [WireGuard bridges](admin/wireguard.md), [Local hooks](admin/hooks.md) |
+| Policy and changes | [Policy](admin/policy.md), [Topology and live paths](admin/topology.md), [Changes and audit](admin/changes.md), [The configuration as a document](admin/config.md), [AI tools (MCP)](admin/mcp.md) |
+| Names and routing | [Overlay DNS](admin/dns.md), [Routing](admin/routing.md), [HTTPS for the web sites](admin/https.md) |
+| Documents, debug and reports | [Documents](admin/consent.md), [Device grants and CA certificates](admin/device-grants.md), [Governance documents](admin/governance-documents.md), [The debug mode](admin/debug.md), [The local diagnostic capture](admin/capture.md), [Reports of the devices](admin/reports.md) |
+| Services and applications | [Services of a device](admin/services.md), [The identity of the caller](admin/service-identity.md), [The format of the identity of the caller](admin/service-identity-format.md), [The C library libmagrathea-serviceid](admin/service-identity-library.md), [Workload classes](admin/workloads.md), [The C library libmagrathea-embed](admin/workload-library.md) |
+| Kubernetes | [Kubernetes Services](admin/kubernetes.md), [More names for a Kubernetes Service](admin/kubernetes-names.md), [The identity of the caller in Kubernetes](admin/kubernetes-caller-identity.md) |
 
 ## Guide for users
 

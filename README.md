@@ -24,8 +24,8 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   Magrathea calculates the lifetimes from it.
 - **Policy.** One policy for the network, for example `allow from group:web to group:db tcp/5432`. Magrathea compiles
   the Nebula firewall of each host. The default is deny.
-- **Enrollment.** Join files, `MGJ1:` text and QR codes with signed descriptors and TLS pins; approval modes,
-  verification codes and a quarantine for new devices.
+- **Enrollment.** A join file, a text or a QR code. The admin approves new devices, and each device checks that it
+  joins the correct network.
 - **Reviewed changes.** Each change is a change set, signed by the device of the admin, in a hash chain. Before a
   change applies, Magrathea shows its effects and its risk class. A higher risk needs a new login and, with two or more
   admins, the approval of a second admin. You can roll back a revision.
@@ -33,7 +33,25 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   fallback certificate for long offline times, more server nodes with Raft.
 - **Network services.** Overlay DNS, subnet gateways, exit nodes, client settings.
 - **Frontends.** A CLI, a terminal UI, a local web GUI, a tray (Linux, Windows) and the menu bar (macOS), an MCP
-  server for AI tools (the AI proposes, a person approves), and an Android app.
+  server for AI tools (the AI proposes, a person approves), and an Android app. The web GUI runs only on the local
+  device; there is no management service on the internet.
+- **Applications.** The C library `libmagrathea-embed` (Linux with glibc) puts Nebula into the process of an
+  application: an instance of a workload class, a service of the overlay without a port on its host.
+- **Diagnosis.** For a problem of the network, the user of a device can record a local diagnostic capture. The capture
+  stays on the device.
+
+## Platforms
+
+| Platform | Roles | Limits |
+|----------|-------|--------|
+| Linux | All functions | |
+| Android | A device | |
+| macOS | A device | No exit node. The binary has no signature of Apple. |
+| OpenBSD, FreeBSD (amd64) | A device, a gateway, a server node | No exit node in use. The host admin configures pf. The keys are files. |
+| Windows 10 and 11 | A device | No exit node. The binary has no signature of Microsoft. |
+| iOS | No client | Use a plain Nebula as an *unmanaged* device, or a WireGuard app as a *peer* of a WireGuard bridge. |
+
+**Root on the host of a WireGuard bridge can read the traffic of the peers of the bridge.**
 
 ## Get started
 
@@ -48,16 +66,6 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
 - **Release 0.59**, for early users. There is no promise of compatibility before release 1.0. A release can migrate
   the state of the server nodes; an older binary refuses a newer state. The changes are in the
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md).
-- **Platforms.** Linux (all functions), Android, macOS (a device without an exit node; the binary has no signature
-  of Apple), and OpenBSD and FreeBSD on amd64 (a device, a gateway or a server node; no exit node in use; pf by the
-  host admin; the keys are files), and Windows 10 and 11 (a device without an exit node; the binary has no signature of
-  Microsoft). There is no client for iOS: a device with a plain Nebula can join as an *unmanaged* device, or a phone
-  or a computer with a standard WireGuard app as a *peer* of a WireGuard bridge (root on the bridge host reads the
-  traffic of its peers).
-  The C library `libmagrathea-embed` (Linux with glibc) puts Nebula into the process of an application: an instance
-  of a workload class, a service of the overlay without a port on its host.
-  The web GUI runs only on the local device; there is no management service on the internet.
-  For a problem of the network, the user of a device can record a local diagnostic capture; it stays on the device.
 - **Tests.** Unit tests, and more than 50 NixOS VM tests with real hosts. The Kubernetes Services are tested only with
   k3s. OpenBSD, FreeBSD and Windows are tested in VMs, outside the automatic check. Real phones, real IdPs and real
   security keys are mostly not tested: the documentation marks these parts, and
@@ -66,10 +74,9 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   the releases fixed them ([plan 30](plans/30-security-fixes.md)). An attacker with root on a server node has the key
   of its CA; with one voter, that node is the majority. Report a vulnerability by email, not in a public issue
   ([SECURITY.md](SECURITY.md)).
-- **Nebula.** Magrathea embeds Nebula 1.12 with three patches ([`third_party/`](third_party/README.md)): a firewall
-  reload must also stop the running flows of a removed rule (it stays until a release of Nebula fixes the flaw), the
-  log lines of a handshake have the number of tries (for the measurement of new tunnels), and an accepted connection
-  of the user-space stack sends TCP keepalive after 5 minutes (so that an idle flow keeps its conntrack entry).
+- **Nebula.** Magrathea embeds Nebula 1.12 with three patches ([`third_party/`](third_party/README.md)). The first
+  patch closes a security flaw of Nebula: without it, a firewall reload does not stop the running flows of a removed
+  rule. This patch stays until a release of Nebula fixes the flaw.
 - **Who makes it.** One maintainer with an AI coding agent. The agent writes most of the code, the tests and the
   documentation; the maintainer directs and decides (`Co-Authored-By` in the git history). There is no team, no
   company and no service level.

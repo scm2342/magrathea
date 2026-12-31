@@ -1,26 +1,18 @@
 # Join a device
 
-You need an invitation from your admin: a join file (`.mgjoin`), `MGJ1:` text, or a QR code (Android:
-[Android](android.md)). By default, an invitation is valid for 24 hours and for one device. You also need the
-**network fingerprint** from your admin (or from `magrathea admin node list` on another device of the network).
+You need two things from your admin:
+
+- an invitation: a join file (`.mgjoin`), `MGJ1:` text, or a QR code (Android: [Android](android.md)). By default, an
+  invitation is valid for 24 hours and for one device;
+- the **network fingerprint**.
 
 The device makes its keys at the join; they never leave the device. Each way below shows the network name and the
 fingerprint first: compare the fingerprint, then type `y`.
 
 ## The guided way
 
-Start the join in a terminal without an argument, and answer the questions:
-
-```sh
-sudo magrathea up                  # no installation (refer to the next section)
-sudo magrathea-join                # the systemd or NixOS installation
-```
-
-On Windows, run `magrathea join` in a PowerShell with "Run as administrator" (after `magrathea install`,
-[Windows](../installation.md#windows)). The Windows user who joined can then use the device without elevation.
-
-Give the `MGJ1:` text, the join link, the name of the join file, or the domain of your organization (`example.org`,
-or `example.org/prod` for one network). The command selects the way to join, as the diagram shows:
+Start the join in a terminal without an argument, and answer the questions. The command selects the way to join from
+your input, as the diagram shows:
 
 ```mermaid
 flowchart TD
@@ -34,48 +26,61 @@ flowchart TD
     C -->|"an access request"| R["Access request<br/>your admin decides"]
 ```
 
-When the network offers both a login and access requests, the command asks (the login first). An invitation without
-a token and without an identity provider (IdP) gives an error: ask your admin.
+1. Start the command:
 
-Then it asks for the name of the device (default: the host name). For an access request, it also asks for your name
-and e-mail address for the admin (not verified; both can be empty).
+   ```sh
+   sudo magrathea up                  # no installation (refer to the next section)
+   sudo magrathea-join                # the systemd or NixOS installation
+   ```
 
-The confirmation shows the network, the domain, the **fingerprint**, and whether the fingerprint is verified:
+   On Windows, run `magrathea join` in a PowerShell with **Run as administrator** (after `magrathea install`,
+   [Windows](../installation/windows.md)). The Windows user who joined can then use the device without elevation.
+2. Give the `MGJ1:` text, the join link, the name of the join file, or the domain of your organization
+   (`example.org`, or `example.org/prod` for one network).
+3. When the network offers both a login and access requests, select one (the login is first). For an access request,
+   also type your name and e-mail address for the admin. They are not verified, and both can be empty.
+4. Type the name of the device (default: the host name).
+5. Compare the **fingerprint** with the fingerprint from your admin, then type `y`. The confirmation shows the
+   network, the domain, the fingerprint in groups of 4 hex digits, and whether the fingerprint is verified.
+6. Complete the login at the IdP or the access request (below).
+
+Then the device is in the network, or it waits for an admin: refer to [After the join](#after-the-join).
+
+An invitation without a token and without an identity provider (IdP) gives an error: ask your admin.
+
+### Verified or not verified
 
 - verified: the invitation has a secret of the network (a token);
-- **not verified**: the invitation came from the web site of a domain, or has no token. Anybody can make a public QR
-  code or link: compare the fingerprint with your admin.
+- **not verified**: the invitation came from the web site of a domain, or has no token. **Anybody can make a public
+  QR code or link: compare the fingerprint with your admin.**
 
-Without an offline root, the line "Offline root: none" also tells you to compare the fingerprint. Type `y` to join.
-The confirmation shows the fingerprint in groups of 4 hex digits; `magrathea admin node list` shows the same digits
-without spaces. `magrathea-join -fingerprint <hex>` (or `magrathea join -fingerprint <hex>`) compares the fingerprint
-for you; it accepts both forms. `magrathea up` has no `-fingerprint` flag.
+Without an offline root, the line `Offline root: none` also tells you to compare the fingerprint.
 
-For the login at the IdP, the command opens the browser of this computer in a graphical session. Else it shows a link
-for a browser on any device (with an edge of your organization) or a code for another device.
+### The login and the access request
 
-For an access request, the command shows the verification code: tell it to your admin through another channel. When a
-join stops while the request waits, the next join without an input shows the network and asks:
+- For the login at the IdP, the command opens the browser of this computer in a graphical session. Else it shows a
+  link for a browser on any device (with an edge of your organization) or a code for another device.
+- For an access request, the command shows the verification code. Tell it to your admin through another channel.
 
-- "Continue the request": the code again, then the decision;
-- "Start again": the request ends on this device. The network ends it at its time.
+When a join stops while the request waits, the next join without an input shows the network and asks:
+
+- **Continue the request**: the code again, then the decision;
+- **Start again**: the request ends on this device. The network ends it at its time.
 
 With the agent socket, only the user who made the request sees it.
 
+### The TUI, the web GUI and the tray
+
 The other frontends ask the same questions:
 
-- `magrathea tui` on a host with the systemd or NixOS installation that did not join, for a member of
-  `magrathea-users`, without `sudo`. The agent runs before the join (the mode "not joined") and makes the keys. The
-  TUI sends your answers and reads a join file of your user. Only the user who started a join can answer or cancel
-  it. One join runs at a time. The user of the active desktop session can do it without the group (polkit). In
-  another session (ssh), a user outside the group needs the password of an admin.
-- `magrathea gui` and the tray ("Join a network…"), in the browser.
+- `magrathea tui`, without `sudo`, on a host with the systemd or NixOS installation that did not join. It is for a
+  member of `magrathea-users`. The agent runs before the join (the mode "not joined") and makes the keys. The TUI
+  sends your answers and reads a join file of your user.
+- `magrathea gui` and the tray (**Join a network…**), in the browser.
 
-`sudo magrathea-join` runs the join as the user `magrathea`, which can not read a join file in your home directory.
-Give the file as the argument (`sudo magrathea-join invite.mgjoin`, next sections), or its `MGJ1:` text.
-
-Scripts use the flags of the next sections. The guided way starts only on a terminal, without an argument and without
-`-yes`, `-idp`, `-device`, `-web` or `-request`.
+Only the user who started a join can answer or cancel it. One join runs at a time. The user of the active desktop
+session can join without the group (polkit). In another session (ssh), a user outside the group needs the password of
+an admin.
 
 ## With `magrathea up` (no installation)
 
@@ -94,18 +99,24 @@ The state is in `~/.local/state/magrathea`.
 - `magrathea down -purge` stops it and deletes the state of the device (after a question). Then an admin revokes the
   device.
 
-The output of Nebula goes into `~/.local/state/magrathea/nebula.log`. When Nebula does not start, `up` shows the new
-lines of this file (at most 20). The file has a size limit of 5 MB: `up` examines the size each 5 seconds or later.
-Above the limit, `up` keeps the newest 5 MB as the old file `nebula.log.1.gz` (gzip; `zcat` shows it), and `nebula.log`
-starts again empty. There is only one old file: the next one replaces it. Some lines between the copy and the start
-of the empty file are lost. When `up` can not keep the old file (for example, the disk is full), it empties
-`nebula.log` without a copy and logs a warning. While the compression of the old file fails, `nebula.log` can become
-10 MB before `up` empties it. All sizes can be larger by the growth between two checks. `up` never follows a link and
-empties `nebula.log` only when it is a regular file of your user with one link; else it logs a warning, and the log
-has no limit until Nebula starts again (then `up` makes a new file). Another kind of file with the name of the old
-file (`nebula.log.1`) stops only the copy: `up` empties `nebula.log` without a copy at 10 MB. `up` replaces the names
-`nebula.log.1.gz`, `nebula.log.1.tmp` and `nebula.log.1.gz.tmp`. While `up` does not run, a Nebula that continues has
-no limit.
+The output of Nebula goes into `~/.local/state/magrathea/nebula.log`, with a size limit. When Nebula does not start,
+`up` shows the new lines of this file (at most 20). The older lines are in `nebula.log.1.gz` (`zcat` shows them).
+
+### The size limit of `nebula.log`
+
+- The limit is 5 MB. `up` examines the size each 5 seconds or later, so the file can be larger by the growth between
+  two checks.
+- Above the limit, `up` keeps the newest 5 MB as `nebula.log.1.gz`, and `nebula.log` starts again empty. There is only
+  one old file: the next one replaces it. Some lines between the copy and the start of the empty file are lost.
+- When `up` can not keep the old file (for example, the disk is full), it empties `nebula.log` without a copy and logs
+  a warning. While the compression fails, or when another kind of file has the name `nebula.log.1`, `nebula.log` can
+  become 10 MB before `up` empties it.
+- `up` never follows a link. It empties `nebula.log` only when it is a regular file of your user with one link. Else it
+  logs a warning, and the log has no limit until Nebula starts again (then `up` makes a new file).
+- `up` replaces the names `nebula.log.1.gz`, `nebula.log.1.tmp` and `nebula.log.1.gz.tmp`.
+- While `up` does not run, a Nebula that continues has no limit.
+
+### `up` on a host with the systemd installation
 
 `up` also operates on a host with the systemd or NixOS installation that did not join yet (for example, to make the
 first device of the owner before the host joins). The commands of the user (`status`, `login`, `admin`, the TUI, the
@@ -124,8 +135,9 @@ sudo magrathea-join -name laptop invite.mgjoin
 
 `magrathea-join` joins the device and writes the first configuration; then the units start. When the server node
 just started or does not answer, the join tries again for up to 60 seconds. The join runs as the user
-`magrathea`, but `magrathea-join` opens the join file as the caller: a file in your home directory (mode 0600)
-operates.
+`magrathea`, but `magrathea-join` opens the join file of the argument as the caller: a file in your home directory
+(mode 0600) operates. In the guided way, the user `magrathea` can not read a join file in your home directory: give
+the file as the argument, or give its `MGJ1:` text.
 
 ### The `MGJ1:` text without the command line
 
@@ -138,8 +150,14 @@ token. Give the text on stdin:
 The confirmation reads the next line. On a terminal, these commands start the guided way, which also asks for the
 text. A join file is not visible: the argument is its name, not its content.
 
-`-yes` confirms each network without a check, and `magrathea join` gives a warning for it. For automation, use
-`-fingerprint <hex>`: the join then confirms only the network with this fingerprint.
+### Joins in scripts
+
+Scripts use the flags of these sections. The guided way starts only on a terminal, without an argument and without
+`-yes`, `-idp`, `-device`, `-web` or `-request`.
+
+- `-fingerprint <hex>` (`magrathea-join` and `magrathea join`): the join confirms only the network with this
+  fingerprint. It accepts the hex digits with or without spaces. `magrathea up` has no `-fingerprint` flag.
+- `-yes` confirms each network without a check, and `magrathea join` gives a warning for it. Use `-fingerprint`.
 
 ## With NixOS
 
@@ -152,16 +170,16 @@ Then `sudo nixos-rebuild switch` and `sudo magrathea-join -name laptop invite.mg
 
 ## With the account of your organization (OIDC)
 
-Your admin can give you a join file **without a token** for the identity provider (IdP) of your organization
-(`magrathea admin idp descriptor`). It is not a secret and is valid for a long time. You log in at the IdP, and the
-identity rules of the network decide whether the device joins, and in which state (active, pending for an approval,
-or quarantined):
+Your admin can give you a join file **without a token** for the identity provider (IdP) of your organization. It is
+not a secret and is valid for a long time. You log in at the IdP, and the identity rules of the network decide
+whether the device joins, and in which state (active, pending for an approval, or quarantined):
 
 ```sh
 sudo magrathea up -name laptop corp.mgjoin              # opens the browser; log in at the IdP
-sudo magrathea up -name laptop -no-browser corp.mgjoin  # only prints the link of the IdP
 sudo magrathea up -name server -device corp.mgjoin      # a code to type in a browser on another device
 ```
+
+`-no-browser` only prints the link of the IdP.
 
 - `magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-web`, `-no-browser`).
 - On a Mac, `magrathea join -name laptop corp.mgjoin` (without `sudo`) does the same through the agent of the Mac.

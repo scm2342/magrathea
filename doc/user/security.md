@@ -17,24 +17,32 @@ confirm. The keys never leave the device.
 
 ## What the admins of the network can see
 
+The admins always see these data:
+
 | They see | Details |
 |----------|---------|
 | Your devices | the name, the overlay addresses, the state, the groups, the end of the certificates |
-| Which devices are connected | "online via n1" or "seen 3h ago": a server node saw a tunnel or the agent (the admins can turn it off). Only the newest time, no history. |
-| The posture report | the platform, the agent version, the client settings that you changed, the advanced mode, how your device keeps its keys (the TPM, the host key, plain files or the Android Keystore), and on Android the switches "Always-on VPN" and "Block connections without VPN" |
+| Which devices are connected | "online via n1" or "seen 3h ago": a server node saw a tunnel or the agent. Only the newest time, no history. The admins can turn this view off. |
+| The posture report | the platform, the agent version, the client settings that you changed, the advanced mode, how your device keeps its keys (the TPM, the host key, plain files or the Android Keystore), and on Android the switches **Always-on VPN** and **Block connections without VPN** |
 | Your documents | which version of each document of the network you accepted or withdrew, when, and on which device, with the signature of that device ([Documents](documents.md)) |
 | The audit log | your logins, your changes and approvals, with the time |
 | The public addresses | the lighthouses (the server nodes) see the internet address of each device, as in each Nebula network |
-| DNS names | with `dns.mode full`, the DNS servers of the network get all names that your device looks up; with `split` (the default), only the names of the network zone |
+| The relayed tunnels | the server nodes see the tunnels that they carry as a relay, as in each Nebula network |
+| DNS names | with `split` (the default), the DNS servers of the network get only the names of the network zone. With `dns.mode full`, they get all names that your device looks up. |
+
+The admins see these data only when a feature is on, or when you use it:
+
+| They see | Details |
+|----------|---------|
 | Internet traffic through an exit node | when you use an exit node, that host carries your internet traffic (as a VPN provider). Without an exit node, your internet traffic does not go through the network. |
-| Your paths | the server nodes see the tunnels that they carry as a relay (as in each Nebula network). Only when the admins turn the reports on, your device also reports the paths of its tunnels: which devices it talks to, directly or through a relay (no traffic, no addresses). |
-| Your identity at a service | only when an admin turned on the identity of the caller for a service of a device or a Kubernetes Service: the host of the service (or its Kubernetes cluster) keeps a table with the login, the device names, the groups, the overlay addresses and the Nebula public keys of each of your devices that the policy admits to the service, also before a connection and also when you never connect. The backend gets your login, the name of your device and your groups at each connection. The operator of the host, of the cluster or of the backend can record them. |
 | Traffic to a site through a gateway | the gateway host carries the traffic to the networks of its route |
-| The traffic of a [WireGuard peer](wireguard.md) | the host of the bridge decrypts the traffic of each of its peers before it goes into the network, also the traffic of a device of the network to a peer: root on that host can read it |
-| The last handshake of a WireGuard peer | the bridge reports it; the admins see it (only the day when they turned off the view of the connected devices) |
-| The DNS names of a WireGuard peer | the configuration of a peer makes the DNS of the bridge the resolver of the client: the bridge gets the names that the client looks up while the tunnel is on. With the option `-dns-forward` of the bridge, it sends the names outside the network zone to the resolvers of its host. |
-| The reports of your device | only when your device accepted the reporting grant of the network: the classes of the grant ([Documents](documents.md#the-reporting-grant)). The values of the level `identified` name the device; the owners, the admins, the role `debugger` or the role `viewer` read them, as the text of the grant says. Each read is in the audit log, and you see it (`magrathea reports reads`, a notification of the device without the name of the reader). |
-| The state of your device in a debug session | only when you turn on the debug mode, or when you accepted the debug grant on the device and an admin starts a session in its limits: a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end (`magrathea debug status` shows who read what). The network data and the logs tell where the device is: the local networks, the DNS servers of the local network and the addresses in the internet of the peers. |
+| Your paths | only when the admins turn the reports on: your device reports the paths of its tunnels, that is which devices it talks to, directly or through a relay. No traffic, no addresses. |
+| Your identity at a service | only when an admin turned on the identity of the caller for a service of a device or a Kubernetes Service. The host of the service (or its Kubernetes cluster) keeps a table with the login, the device names, the groups, the overlay addresses and the Nebula public keys of each of your devices that the policy admits to the service. **It has the table also before a connection, and also when you never connect.** The backend gets your login, the name of your device and your groups at each connection. **The operator of the host, of the cluster or of the backend can record them.** |
+| The reports of your device | only when your device accepted the reporting grant of the network: the classes of the grant ([Documents](documents.md#the-reporting-grant)). The values of the level `identified` name the device. The owners, the admins, the role `debugger` or the role `viewer` read them, as the text of the grant says. Each read is in the audit log, and you see it (`magrathea reports reads`, and a notification of the device without the name of the reader). |
+| The state of your device in a debug session | only when you turn on the debug mode, or when you accepted the debug grant on the device and an admin starts a session in its limits. A user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end (`magrathea debug status` shows who read what). **The network data and the logs tell where the device is:** the local networks, the DNS servers of the local network and the addresses in the internet of the peers. |
+| The traffic of a [WireGuard peer](wireguard.md) | the host of the bridge decrypts the traffic of each of its peers before it goes into the network, also the traffic of a device of the network to a peer. **Root on that host can read it.** |
+| The last handshake of a WireGuard peer | the bridge reports it, and the admins see it. When they turned off the view of the connected devices, they see only the day. |
+| The DNS names of a WireGuard peer | the configuration of a peer makes the DNS of the bridge the resolver of the client. The bridge gets the names that the client looks up while the tunnel is on. With the option `-dns-forward` of the bridge, it sends the names outside the network zone to the resolvers of its host. |
 
 ## What they can not see
 
@@ -94,20 +102,28 @@ other things.
   on an unlocked device with a valid login at the IdP of your organization, a thief can log in and start a new network
   access. Log in at the IdP only for a login that you started, and type a code of `magrathea login -device` only at
   the address that the command shows.
-- On a computer with more persons, the members of the group `magrathea-users` can use the device for Magrathea (for
-  example, log in as themselves). With polkit (the default of the installation), each person who is logged in at the
-  screen of the computer (the active local session) can do this too: read the status, log in as themselves, use the
-  admin commands with their own login, and join the computer to a network while it has none. Without the password of
-  an admin, a person outside the group can not sign the calls of the device, set the first password of your user,
-  connect, disconnect or forget the network. Ask the admin of the computer who is in the group and whether polkit is
-  on ([Devices](../admin/devices.md#who-can-join-a-host)). A person with the right to change the settings (root,
-  the group `magrathea-settings`) can start a local diagnostic capture: it records the names that all users of the
-  computer look up through the DNS of the network.
-- On a Mac, root and each administrator of the Mac (the group `admin`) can use the device for Magrathea, also change
-  its settings, connect, disconnect and forget the network, without a password dialog. The user who joined the Mac can
-  also connect, disconnect and forget. Other users of the Mac can not use the device
-  ([macOS](../installation.md#macos)).
-- On Windows, SYSTEM and each administrator in a shell with "Run as administrator" can use the device for Magrathea,
-  also change its settings, connect, disconnect and forget the network, without a password of Magrathea. The Windows
-  user who joined can use the device without elevation, also connect, disconnect and forget. Other users of the
-  computer can not use the device ([Windows](../installation.md#windows)).
+- On a computer with more persons, other persons can use the device for Magrathea. Who can do what is in
+  [Who can use this device](#who-can-use-this-device).
+
+## Who can use this device
+
+On a computer with more persons, these persons can use the device for Magrathea:
+
+| Action | Linux | macOS | Windows |
+|--------|-------|-------|---------|
+| Read the status, log in as themselves, admin commands with their own login | root, the members of `magrathea-users`; with polkit (the default), each person who is logged in at the screen (the active local session) | root, the administrators of the Mac (the group `admin`) | SYSTEM, the administrators in a shell with **Run as administrator**, the user who joined (without elevation) |
+| Connect and disconnect | the user who joined, root, the members of `magrathea-users`; other users need the password of an admin (polkit) | root, the administrators, the user who joined; no password dialog | SYSTEM, the administrators (**Run as administrator**), the user who joined |
+| Forget the network | the user who joined (polkit asks for the password), root, the members of `magrathea-users`; other users need the password of an admin | as connect | as connect |
+| Read the settings | the members of `magrathea-users`; with polkit, the active local session | the administrators | the user who joined, the administrators |
+| Change the settings, `magrathea exit use`, `magrathea tunnel close` | root, the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), the user of `magrathea up` | the administrators | the administrators (**Run as administrator**) |
+
+- With polkit, each person at the screen can also join the computer to a network while it has none.
+- Without the password of an admin, a person outside the group `magrathea-users` can not sign the calls of the
+  device, set the first password of your user, connect, disconnect or forget the network.
+- **On Linux, a person with the right to change the settings (root, the group `magrathea-settings`) can start a local
+  diagnostic capture. It records the names that all users of the computer look up through the DNS of the network.**
+- On macOS and Windows, other users of the computer can not use the device
+  ([macOS](../installation/macos.md), [Windows](../installation/windows.md)).
+
+Ask the admin of the computer who is in the groups and whether polkit is on
+([The host of a device](../admin/hosts.md#who-can-join-a-host)).

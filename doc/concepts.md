@@ -4,16 +4,21 @@ This page explains how Magrathea works and defines the terms of the other pages.
 
 ## The parts
 
-```
- server host                                   each device
-┌─────────────────────────────┐             ┌──────────────────────────────┐
-│ magrathea server   (API,    │  API (TLS,  │ magrathea agent              │
-│   CA, Raft + SQLite state)  │◄────────────┤   renews, downloads config,  │
-│ magrathea nebula            │  pins,      │   writes generations         │
-│   (lighthouse)              │  signed     │ magrathea nebula             │
-└─────────────────────────────┘  requests)  │   (data plane, from the      │
-                                            │    last-known-good config)   │
-                                            └──────────────────────────────┘
+A network has server nodes and devices. The diagram shows the processes on each host and how they connect:
+
+```mermaid
+flowchart LR
+    subgraph S["Server node"]
+        SV["magrathea server<br/>API, CA, Raft and SQLite state"]
+        SN["magrathea nebula<br/>lighthouse"]
+    end
+    subgraph D["Each device"]
+        A["magrathea agent<br/>renews, downloads the configuration"]
+        DN["magrathea nebula<br/>data plane"]
+    end
+    A -->|"API: TLS, pins, signed requests"| SV
+    A -->|"writes generations of the configuration"| DN
+    DN -->|"Nebula: finds the other hosts"| SN
 ```
 
 - **Network**: one Nebula overlay network with a name (for example `home`) and a DNS zone (`home.internal`).
@@ -22,8 +27,10 @@ This page explains how Magrathea works and defines the terms of the other pages.
 - **Device**: a host in the network that runs the agent (`magrathea agent`) and Nebula (`magrathea nebula`), for
   example a laptop, a server or a phone. A device of a user belongs to that user; a service device belongs to a
   profile.
-- Nebula and the Magrathea process are separate processes. Nebula starts from the last configuration on the disk.
-  It does not need Magrathea to start or to operate.
+- Nebula and the Magrathea process are separate processes. Nebula starts from the last configuration on the disk
+  (the last-known-good configuration). It does not need Magrathea to start or to operate.
+- **Unmanaged device**: a host with a plain Nebula and without the agent, for example Mobile Nebula on a phone. Refer
+  to [Unmanaged devices](admin/unmanaged-clients.md).
 
 ## Trust
 
@@ -138,13 +145,18 @@ Refer to [Changes and audit](admin/changes.md) for the details.
   example in git (`magrathea config export`, `plan`, `propose`). A **proposer** is a service identity for a CI job:
   it only proposes documents of its object types, and an owner or admin approves each one. A **managed** object type
   changes only through a document. Refer to [The network configuration as a document](admin/config.md).
+- **Debug mode**: the user of a device lets a user with the role `debugger` read diagnostic data of the device, for
+  a limited time. Refer to [The debug mode](admin/debug.md).
 
-## Network services and access
+## Server nodes
 
 - **Voter**: a server node that takes part in the decisions of the cluster (Raft). The **quorum** is more than half
   of the voters. Refer to [Server nodes](admin/server-nodes.md#voters).
 - **Feature gate**: a new function operates only when all active server nodes have it. A **device feature** also
   needs the new agent on the devices. Refer to [Server nodes](admin/server-nodes.md#upgrade).
+
+## Network services and access
+
 - **Subnet gateway**: a device or a server node that makes a site network (for example the office LAN) reachable
   through the overlay. Refer to [Routing](admin/routing.md#subnet-gateways).
 - **Exit node**: a device or a server node that sends the internet traffic of other devices. Refer to
@@ -165,5 +177,9 @@ Refer to [Changes and audit](admin/changes.md) for the details.
   [Services of your device](user/services.md).
 - **Invitation without a token**: a link or QR code that is not a secret. The device joins through the IdP or an
   access request. Refer to [Devices](admin/devices.md#invitations-without-a-token).
-- **Debug mode**: the user of a device lets a user with the role `debugger` read diagnostic data of the device, for
-  a limited time. Refer to [The debug mode](admin/debug.md).
+- **WireGuard bridge**: it runs on a Linux device or a server node, and it gives a device with a standard WireGuard
+  client (a **peer**) access to the overlay. The peer has no software of Magrathea. Refer to
+  [WireGuard bridges](admin/wireguard.md).
+- **Workload class**: a group of instances of one application with Nebula in its process, through the library
+  `libmagrathea-embed`. Each instance is a device of the class and only accepts connections. Refer to
+  [Workload classes](admin/workloads.md).

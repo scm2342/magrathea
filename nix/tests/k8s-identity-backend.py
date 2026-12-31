@@ -1,8 +1,8 @@
 # The backend behind the sidecar in the VM test k8s-services (plan 66 §6): the container "gitlab" of the Deployment of
-# doc/admin/kubernetes.md. As the Go example of that page, it makes the folder /run/magrathea/app (the mode 0750, the
-# group 10001 of the sidecar) and its socket in it, admits only the uid 10001 (SO_PEERCRED), reads the PROXY header
-# of the version 1 that the sidecar writes, and answers with the TLV 0xE0 and the source address of the header. Each
-# line on stdout (kubectl logs) is one event:
+# doc/admin/kubernetes-caller-identity.md. As the Go example of that page, it makes the folder /run/magrathea/app
+# (the mode 0750, the group 10001 of the sidecar) and its socket in it, admits only the uid 10001 (SO_PEERCRED),
+# reads the PROXY header of the version 1 that the sidecar writes, and answers with the TLV 0xE0 and the source
+# address of the header. Each line on stdout (kubectl logs) is one event:
 #   identity <JSON of 0xE0> src <the source address of the header>
 #   hold <JSON>, closed <JSON>    (the path /hold: the connection stays open until the sidecar closes it)
 #   refused uid <uid>, error <text>

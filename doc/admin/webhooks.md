@@ -14,14 +14,19 @@ the IDs and the names of the objects of the events.
 magrathea admin webhook put -url https://hooks.example.com/magrathea -secret-file webhook.secret \
     -events device.pending,change_set.proposed,alert.unlogged_certificate   # without -events: all events
 magrathea admin webhook show
-# URL:       https://hooks.example.com (the origin; the full URL is sealed)
-# Events:    alert.unlogged_certificate, change_set.proposed, device.pending
-# Set:       …
-# Waiting:   0
-# Failed:    0 (no delivery in 1 hour; the last day)
-# Delivered: …
-# Sender:    nod_01…
 magrathea admin webhook remove
+```
+
+The output of `magrathea admin webhook show` is:
+
+```text
+URL:       https://hooks.example.com (the origin; the full URL is sealed)
+Events:    alert.unlogged_certificate, change_set.proposed, device.pending
+Set:       …
+Waiting:   0
+Failed:    0 (no delivery in 1 hour; the last day)
+Delivered: …
+Sender:    nod_01…
 ```
 
 The HMAC key is the content of the secret file as it is, without the line ends at its end (in the example: the
@@ -56,16 +61,16 @@ sender logs it and counts it (`magrathea_webhook_deliveries_total{result="secret
 | `change_set.proposed` | a change set waits for more approvals (four-eyes) | the change set and its author (IDs) |
 | `access.requested` | an access request waits | the request (ID); the device name and the claimed name of the person (not verified) |
 | `scim.held` | the SCIM brake holds a deactivation | the IdP and the user (IDs) |
-| `consent.restricted` | the gate of the documents restricted devices ("enforce now" or the step after a deadline); the webhook can select it only when all server nodes have release 0.35 or later | the devices (IDs and names, at most 20) |
-| `role.lapsed` | roles lapsed: their holders did not attest the duties of the role (a required attestation of a role), or nobody confirmed their entry of the access review in its period (the name in the event is, for example, `dave (viewer, review)`); the webhook can select it only when all server nodes have release 0.40 or later | the users with the role (IDs, logins and roles, at most 20) |
-| `backup.target_pending` | a new or changed backup target, or new backup recipients, wait for the waiting time; the webhook can select the kinds `backup.*` and `alert.backup_*` only when all server nodes have release 0.37 or later | the target (its ID, its name, its kind and its location) or the recipients, the end of the waiting time, and the author |
+| `consent.restricted` | the gate of the documents restricted devices ("enforce now" or the step after a deadline) | the devices (IDs and names, at most 20) |
+| `role.lapsed` | roles lapsed: their holders did not attest the duties of the role (a required attestation of a role), or nobody confirmed their entry of the access review in its period (the name in the event is, for example, `dave (viewer, review)`) | the users with the role (IDs, logins and roles, at most 20) |
+| `backup.target_pending` | a new or changed backup target, or new backup recipients, wait for the waiting time | the target (its ID, its name, its kind and its location) or the recipients, the end of the waiting time, and the author |
 | `backup.target_active` | the waiting time of a target or of the recipients ended, or a root approval applied the target at once | the target or the recipients |
 | `backup.target_cancelled` | an owner cancelled a change that waited | the target or the recipients, and the owner |
 | `backup.disabled` | the automatic backups are off | the author |
 | `backup.failed` | an upload to a target failed (the first failure after a good upload, then at most once each 24 hours) | the target, the node and the fixed reason |
 | `alert.backup_stale` | a server node sees that the newest good backup of a target is older than the maximum age | the node and the target |
 | `alert.backup_missing` | the check of a second node did not find the newest backup on a target | the target, the node and the object name |
-| `approvals.lowering_pending` | a lowering of the approval requirements waits for the waiting time; the webhook can select the kinds `approvals.*` only when all server nodes have the feature `check/approval-requirements` | the end of the waiting time, and the author |
+| `approvals.lowering_pending` | a lowering of the approval requirements waits for the waiting time | the end of the waiting time, and the author |
 | `approvals.lowering_active` | the waiting time ended: the weaker requirements apply | none |
 | `approvals.lowering_cancelled` | an owner or an admin cancelled the lowering | the user |
 | `alert.unlogged_certificate` | a server node saw a certificate that is not in an issue log | the certificate (the start of its fingerprint; its name, not verified) and the node |
@@ -73,9 +78,12 @@ sender logs it and counts it (`magrathea_webhook_deliveries_total{result="secret
 | `alert.old_voter` | a server node is an old voter and stops its Raft ([Runbooks](runbooks.md#an-old-voter)) | the node |
 | `alert.signer_refused` | the signer of a server node starts to refuse | the node |
 | `alert.config_rollback` | a device reports a rollback of its configuration | the node that got the report, and the device |
-| `alert.limit_longer` | a group membership of the IdP (the identity rules or SCIM) made the idle limit or the confirmation limit of a user device longer; the webhook can select the kinds of the network access limit only when all server nodes have the feature `check/session-limit` | the node and the device |
+| `alert.limit_longer` | a group membership of the IdP (the identity rules or SCIM) made the idle limit or the confirmation limit of a user device longer | the node and the device |
 | `alert.idp_auth_time` | an IdP did not ask for the login again (no fresh `auth_time`) in a login of a user with a confirmation limit of 24 hours or shorter: no network access started (at most once a day for each IdP and node) | the node and the IdP |
 | `alert.reports_missing` | a device that accepted the reporting grant was connected for more than 3 intervals of the grant and sent no report in that time; the leader sends the devices of a UTC day after its end; only with the view of the connected devices on ([Reports](reports.md#missing-reports)) | the leader and the device |
+
+`webhook put` refuses a kind that a server node does not know yet. Update the server nodes first (refer to
+[Networks with older server nodes](#networks-with-older-server-nodes)).
 
 The alerts (`alert.*`) go into the state through the cluster, so a node without quorum can not send them. Each node
 sends an alert of one kind and object at most once an hour. The [Runbooks](runbooks.md#the-alerts) have the steps
@@ -131,3 +139,13 @@ day, and waiting events (no credential node sends) for one week.
 The receiver and the network between it and the nodes see the metadata of the events. A compromised credential node
 can send false events or read the secret. The secret only lets the receiver check the sender; it is not a control of
 Magrathea. The VM test `webhook` and the unit tests of the state machine and of the sender test the webhooks.
+
+## Networks with older server nodes
+
+The webhook can select these kinds only when all server nodes have the release or the feature:
+
+- `consent.restricted`: release 0.35 or later.
+- `backup.*` and `alert.backup_*`: release 0.37 or later.
+- `role.lapsed`: release 0.40 or later.
+- `approvals.*`: the feature `check/approval-requirements`.
+- `alert.limit_longer` and `alert.idp_auth_time`: the feature `check/session-limit`.

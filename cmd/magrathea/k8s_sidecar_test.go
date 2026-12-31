@@ -14,8 +14,8 @@ import (
 )
 
 // TestK8sSidecarBlock (plan 66 §6): admin k8s service show prints the block of the verifying sidecar with the values
-// of the Service when its namespace entry permits the identity, and the Deployment of doc/admin/kubernetes.md has
-// the same block.
+// of the Service when its namespace entry permits the identity, and the Deployment of
+// doc/admin/kubernetes-caller-identity.md has the same block.
 func TestK8sSidecarBlock(t *testing.T) {
 	k := &apiv1.K8SClusterInfo{Cluster: &raftv1.PutK8SCluster{Id: "k8c_1", Name: "prod",
 		ProxyNamespace: "magrathea-system"}}
@@ -55,7 +55,7 @@ func TestK8sSidecarBlock(t *testing.T) {
 		t.Errorf("off:\n%s", b.String())
 	}
 	// The documentation has the same block (the version as a placeholder).
-	doc, err := os.ReadFile("../../doc/admin/kubernetes.md")
+	doc, err := os.ReadFile("../../doc/admin/kubernetes-caller-identity.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,13 +69,13 @@ func TestK8sSidecarBlock(t *testing.T) {
 		}
 		n++
 		if !strings.Contains(string(doc), line+"\n") {
-			t.Errorf("doc/admin/kubernetes.md has not the line %q of the block", line)
+			t.Errorf("doc/admin/kubernetes-caller-identity.md has not the line %q of the block", line)
 		}
 	}
 	if n < 35 {
 		t.Errorf("the block has %d lines of YAML", n)
 	}
 	if strings.Contains(string(doc), "configMapKeyRef") {
-		t.Error("doc/admin/kubernetes.md takes a value from a ConfigMap into the environment (S-520)")
+		t.Error("doc/admin/kubernetes-caller-identity.md takes a value from a ConfigMap into the environment (S-520)")
 	}
 }

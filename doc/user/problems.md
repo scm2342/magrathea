@@ -51,7 +51,7 @@ The server node needs a session of your user. Log in:
 |----------|-------|
 | CLI | `magrathea login` |
 | TUI | the key `L` |
-| Web GUI | "Log in" in the header |
+| Web GUI | **Log in** in the header |
 | Android app | Settings, Account |
 | MCP | the user runs `magrathea login` in a terminal |
 
@@ -79,7 +79,7 @@ and the tool `whoami` of MCP show your roles.
 A join stops with "the user … has 20 devices, and the limit is 20". The network permits a number of devices for each
 user, and you have this number. Pending devices count too. Do one of these steps, then join again:
 
-- Use "Forget network" on a device that you do not need ([Daily use](daily-use.md#forget-network)).
+- Use **Forget network** on a device that you do not need ([Daily use](daily-use.md#forget-network)).
 - Ask an admin to revoke a device that you do not have any more, or to set a higher limit for you.
 
 `magrathea whoami`, the page Account of the web GUI and the TUI show a notice before you are at the limit.
@@ -97,11 +97,13 @@ network" in the last 90 days. Ask an admin to set a higher limit for you, or wai
 
 ## Your device is restricted or off the network
 
-`magrathea status` (the line `Notice:`) tells the next step. The details:
+`magrathea status` (the line `Notice:`) tells the next step.
 
-- restricted by a document or a grant: [Documents of your network](documents.md);
-- `lapsed`: [Your account](account.md#log-in-with-the-account-of-your-organization-oidc);
-- `pending`, `quarantined`, `auto-restricted`, `suspended` or `revoked`: [After the join](join.md#after-the-join).
+| State | Meaning | Next step |
+|-------|---------|-----------|
+| restricted by a document or a grant | The device reaches only the server nodes of the network, not the other hosts. | Accept the document or the grant ([Documents of your network](documents.md)). The access comes back in some minutes. |
+| `lapsed` | Your identity provider does not confirm your account any more. Your devices are off the network; nothing is lost. | Log in again with the IdP ([Your account](account.md#log-in-with-the-account-of-your-organization-oidc)). All your devices come back. |
+| `pending`, `quarantined`, `auto-restricted`, `suspended` or `revoked` | The state of the device after the join, or a decision of an admin. | Refer to [After the join](join.md#after-the-join). |
 
 ## A configuration was rolled back
 
@@ -113,8 +115,8 @@ The device continues to operate with its last good configuration. Tell your admi
 ## The network access
 
 These messages come after a login or a join on a device whose network has a confirmation limit
-([Your network access](daily-use.md#your-network-access)). The web GUI and the TUI show a message of a
-failure of a login as a warning, apart from "Logged in.":
+([Your network access](daily-use.md#your-network-access)). The web GUI and the TUI show a failure as a warning,
+after the message "Logged in.":
 
 | Message | Meaning and next step |
 |---------|-----------------------|
@@ -133,7 +135,7 @@ Your admin set a confirmation limit of 24 hours or shorter, for example 10 hours
 end of the network access, the tunnels of the device end; the device itself stays connected to the server nodes.
 
 1. Look at the state: `magrathea status` shows "Access: Network access ended. Log in to connect again.".
-2. Log in on the device: `magrathea login`, or "Log in" in the TUI, the web GUI, the tray or the Android app.
+2. Log in on the device: `magrathea login`, or **Log in** in the TUI, the web GUI, the tray or the Android app.
 3. The tunnels come back in some seconds. Your WireGuard peers need a renewal too
    (`magrathea wireguard renew -all`).
 
@@ -150,13 +152,13 @@ another limit.
 When a problem comes and goes (for example, a name does not resolve some times), and the messages and the logs do
 not explain it, record it with a local diagnostic capture:
 
-1. Start it: `sudo magrathea debug capture start -for 2h` (it needs the right of the settings), "Local diagnostic
-   capture" in the web GUI of the device, or the section of the same name in the Android app.
+1. Start it: `sudo magrathea debug capture start -for 2h` (it needs the right of the settings), **Local diagnostic
+   capture** in the web GUI of the device, or the section of the same name in the Android app.
 2. Use the device until the problem comes again. The capture also records an outage of the network.
 3. Stop it (`magrathea debug capture stop`), export the file (`sudo magrathea debug capture export capture.gz`) and
    give it to a person that you select, for example your admin.
 
-The file stays on the device; nothing goes to the server nodes. It has the names that the device looked up, the
+The file stays on the device; nothing goes to the server nodes. **It has the names that the device looked up, the
 addresses of the local networks and of the peers, and the names of the devices: give it only to a person that you
-trust. Delete it after the analysis (`magrathea debug capture delete`). Your admin can turn off the capture with the
-client setting `debug.capture`. Details: [The local diagnostic capture](../admin/debug.md#the-local-diagnostic-capture).
+trust.** Delete it after the analysis (`magrathea debug capture delete`). Your admin can turn off the capture with the
+client setting `debug.capture`. Details: [The local diagnostic capture](../admin/capture.md).

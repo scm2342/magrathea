@@ -11,21 +11,131 @@ Use a class when the application can not run with the agent on its host. Else us
 ## The parts
 
 - **The class**: its name, the profile of its instances, the maximum number of instances, the longest lifetime of
-  its tokens, the option `identity`, and the state (`active` or `suspended`). The name is a label of the overlay
-  zone: `<class>.<zone>` has the addresses of the instances (refer to [The shared name](#the-shared-name)). No user,
-  device, server node or other name can have it, and no name of a Kubernetes Service is at or below it. A new class
-  can not take the label of a name of a Kubernetes Service.
-- **The profile of the class**: it gives the groups, the certificate lifetime and the outage budget of the
-  instances. It must have strict outbound, and no lighthouse, relay or gateway flag. It has no join token and no
-  device that is not an instance of the class. Make a new profile for each class.
+  its tokens, the option `identity`, and the state (`active` or `suspended`).
+- **The profile of the class**: make a new profile for each class. It gives the groups, the certificate lifetime and
+  the outage budget of the instances.
 - **The groups of the profile are destination-only**: a policy rule can admit callers to them, but not use them as
-  a source. No user, other device, server node, other profile or IdP can have them.
-- **The class gives the name and the groups of each instance**: an instance has no device groups, and a change
-  set that gives it device groups, a group membership or another name is refused. An instance is not the host of a
-  service of a device or of a WireGuard bridge.
-- **The tokens of the class**: a token is a secret with which an instance enrolls. A token is not a join token: the
-  enrollment of a device refuses it, and the enrollment of an instance refuses a join token. The state keeps only
-  the hash of the value. Its join text starts with `MGJ1:` as the join text of a device.
+  a source.
+- **The tokens of the class**: a token is a secret with which an instance enrolls. A class token is not a join
+  token.
+
+[The rules of a class](#the-rules-of-a-class) has all limits.
+
+## Make a class
+
+You need the role owner or admin.
+
+1. Make a group and a profile for the instances. The profile must have strict outbound:
+
+   ```sh
+   magrathea admin group create app
+   magrathea admin profile put -name app -groups app -strict-outbound -outage-budget 24h
+   ```
+
+2. Make the class. It has the [risk class](changes.md#risk-classes-and-approvals) critical: the class makes devices
+   without a person.
+
+   ```sh
+   magrathea admin workload class put -name app -profile app -max-instances 10
+   ```
+
+3. Admit the callers in the policy, with a group of the class as the destination:
+
+   ```text
+   allow from group:staff to group:app tcp/443
+   ```
+
+4. Make a token for the instances (refer to [Tokens](#tokens)). A class with a Kubernetes ServiceAccount needs no
+   token (refer to [Enroll with a Kubernetes ServiceAccount](#enroll-with-a-kubernetes-serviceaccount)).
+5. Check the result: `magrathea admin workload class list` shows the class with the state `active`.
+
+The flags of `magrathea admin workload class put`:
+
+| Flag | Content | Default |
+|------|---------|---------|
+| `-name` | the name of the class, a DNS label. It does not change. | – |
+| `-profile` | the profile of the instances. It does not change. | – |
+| `-max-instances` | the maximum number of instances that are not revoked, 1 to 1000 | 10 |
+| `-token-lifetime` | the longest lifetime of a token of the class, at most `30d` | `24h` |
+| `-identity` | `on`: the library gives the identity of the caller to the application | `off` |
+| `-k8s-cluster`, `-k8s-namespace`, `-k8s-service-account`, `-k8s-service-account-uid` | a Kubernetes ServiceAccount whose tokens enroll instances (all four, or none) | none |
+| `-no-k8s` | remove the binding to a ServiceAccount | – |
+
+A change gives only the flags that change: the class keeps the other values.
+
+## Tokens
+
+```sh
+magrathea admin workload token create app
+```
+
+The command prints the join text with the token (with the API endpoints of all server nodes). Give it to the
+application, and keep it secret. The defaults: one use, and the token lifetime of the class.
+
+- `-uses N`: the number of enrollments (1 to 1000). A token with more uses is a long-lived secret: each person who
+  has it can enroll an instance until the end of the token or the maximum of the class. The review of such a token is
+  high; with one use it is medium.
+- `-instance <name>`: a fixed name of the instance (a slot). Each enrollment with the token enrolls into the same
+  device with new keys, and the old keys of the device end: the application can enroll again after the loss of its
+  key directory. When an instance with this name exists, the holder of the token takes its name, its address and its
+  groups: the review is high and says it.
+- `-valid <duration>`: a shorter validity than the token lifetime of the class.
+
+When the token waits for an approval, the value stays on the device that made it. After the approval, `magrathea
+admin token show <token ID>` on that device gives the join text. MCP proposes a token the same way: the AI never gets
+the value.
+
+`magrathea admin workload class show app` lists the open tokens (not revoked, not expired, not used up).
+`magrathea admin workload token revoke app <token ID>` revokes one (risk low).
+
+## Enroll with a Kubernetes ServiceAccount
+
+The instances of a class with a ServiceAccount enroll with their ServiceAccount token, not with a token of the class.
+
+You need a Kubernetes cluster of the network (refer to [Kubernetes Services](kubernetes.md)). The namespace must not
+be the namespace of the proxies, and the ServiceAccount must not be the operator. A cluster that a class names can
+not be removed.
+
+1. Bind the class to the ServiceAccount with the four flags `-k8s-cluster`, `-k8s-namespace`, `-k8s-service-account`
+   and `-k8s-service-account-uid` of `magrathea admin workload class put`.
+2. Make the join text of the class, and put it into the configuration of the application:
+
+   ```sh
+   magrathea admin workload class join -out app.mgjoin app
+   ```
+
+**In the ServiceAccount mode, one compromised server node can enroll an instance of the class with a key of its
+own, and get the traffic to the shared name of the class.** The reason: one server node checks the ServiceAccount
+token, and the other nodes trust its signed statement of the check. With a token of the class, one node can not do
+this: the state has only the hash of the token, and all nodes check the proof of the token.
+
+The join text:
+
+- It has no token and is not a secret.
+- It names the API endpoints of all server nodes, so that a pod enrolls also while one node is stopped. An instance
+  tries the endpoints of its join text first, then the other nodes of the verified network.
+- The default validity is `365d` (`-valid`, at most 3 years). After its end, a new instance does not enroll: the
+  library gives the error "the join text ended at <time>". Put a new join text into the configuration before the
+  end.
+- An instance with a valid certificate in its key directory does not need the join text to start.
+- The server nodes record each join text in the audit log.
+- A class without a ServiceAccount has no join text: its instances join with a token of the class.
+- The agent of a device refuses the join text of a class.
+
+The ServiceAccount mode is not tested in a Kubernetes cluster: only the unit tests of the server nodes check it. The
+test of the library in a VM uses a token of the class.
+
+## What the application sees
+
+Each instance runs Nebula in the process of the application, also without the option `identity`. At each tunnel
+Nebula gets the certificate of the caller (the device name with the login, and all groups of the device) and the
+underlay address of the caller (its public IP address and port, or the address of a relay). **The operator of the
+application can read them, as on each other Nebula host.** The option only adds the identity through the API of the
+library (and the table of the admitted users before a connection). The privacy page says this for the users.
+
+With `-identity on`, `magrathea admin workload class list` shows the effective identity of the caller after the
+option: `on (active)`, or `on (waits: more callers than the limit)` when an instance has more than 2000 callers and
+gets no table (refer to [The state of the identity](service-identity.md#the-state-of-the-identity)).
 
 ## The enrollment
 
@@ -65,114 +175,18 @@ newest certificate. An instance that does not renew goes out of the name first. 
 - The name is not a load balancer, and it does not know which instances run. A client can sort the addresses itself
   (glibc sorts them as in RFC 6724), and caches keep an answer for its TTL. A client that tries an address of an
   instance that stopped waits for its connect timeout, then tries the next address.
-- An instance that stopped without `leave` stays in the name until its end: the outage budget of the profile plus one
-  hour after the end of its last certificate (keys only in memory), or one more lifetime after it (a key directory).
-
-## Make a class
-
-1. Make a group and a profile for the instances. The profile must have strict outbound:
-
-   ```sh
-   magrathea admin group create app
-   magrathea admin profile put -name app -groups app -strict-outbound -outage-budget 24h
-   ```
-
-2. Make the class. It is a critical change: the class makes devices without a person.
-
-   ```sh
-   magrathea admin workload class put -name app -profile app -max-instances 10
-   ```
-
-3. Admit the callers in the policy, with a group of the class as the destination:
-
-   ```text
-   allow from group:staff to group:app tcp/443
-   ```
-
-The flags of `magrathea admin workload class put`:
-
-| Flag | Content | Default |
-|------|---------|---------|
-| `-name` | the name of the class, a DNS label. It does not change. | – |
-| `-profile` | the profile of the instances. It does not change. | – |
-| `-max-instances` | the maximum number of instances that are not revoked, 1 to 1000 | 10 |
-| `-token-lifetime` | the longest lifetime of a token of the class, at most `30d` | `24h` |
-| `-identity` | `on`: the library gives the identity of the caller to the application | `off` |
-| `-k8s-cluster`, `-k8s-namespace`, `-k8s-service-account`, `-k8s-service-account-uid` | a Kubernetes ServiceAccount whose tokens enroll instances (all four, or none) | none |
-| `-no-k8s` | remove the binding to a ServiceAccount | – |
-
-A change gives only the flags that change: the class keeps the other values.
-
-Each instance runs Nebula in the process of the application, also without the option `identity`. At each tunnel
-Nebula gets the certificate of the caller (the device name with the login, and all groups of the device) and the
-underlay address of the caller (its public IP address and port, or the address of a relay). The operator of the
-application can read them, as on each other Nebula host. The option only adds the identity through the API of the
-library (and the table of the admitted users before a connection). The privacy page says this for the users.
-
-With `-identity on`, `magrathea admin workload class list` shows the effective identity of the caller after the
-option: `on (active)`, or `on (waits: more callers than the limit)` when an instance has more than 2000 callers and
-gets no table (refer to [The state of the identity](service-identity.md#the-state-of-the-identity)).
-
-The binding to a ServiceAccount needs a Kubernetes cluster of the network (refer to
-[Kubernetes Services](kubernetes.md)). The namespace must not be the namespace of the proxies, and the ServiceAccount
-must not be the operator. A cluster that a class names can not be removed.
-
-The instances of a class with a ServiceAccount enroll with their ServiceAccount token, not with a token of the class.
-They need the join text of the class:
-
-```sh
-magrathea admin workload class join -out app.mgjoin app
-```
-
-The join text has no token and is not a secret. It names the API endpoints of all server nodes, so that a pod
-enrolls also while one node is stopped. An instance tries the endpoints of its join text first, then the other nodes
-of the verified network. The default validity is `365d` (`-valid`, at most 3 years). After its end, a new
-instance does not enroll: the library gives the error "the join text ended at <time>". Put a new join text into the
-configuration before the end. An instance with a valid certificate in its key directory does not need the join text
-to start. The server nodes record each join text in the audit log. A class without a ServiceAccount has no join text:
-its instances join with a token of the class. The agent of a device refuses the join text of a class.
-
-**In the ServiceAccount mode, one compromised server node can enroll an instance of the class with a key of its
-own, and get the traffic to the shared name of the class.** The reason: one server node checks the ServiceAccount
-token, and the other nodes trust its signed statement of the check. With a token of the class, one node can not do
-this: the state has only the hash of the token, and all nodes check the proof of the token.
-
-The ServiceAccount mode is not tested in a Kubernetes cluster: only the unit tests of the server nodes check it. The
-test of the library in a VM uses a token of the class.
-
-## Tokens
-
-```sh
-magrathea admin workload token create app
-```
-
-The command prints the join text with the token (with the API endpoints of all server nodes). Give it to the
-application, and keep it secret. The defaults: one use, and the token lifetime of the class.
-
-- `-uses N`: the number of enrollments (1 to 1000). A token with more uses is a long-lived secret: each person who
-  has it can enroll an instance until the end of the token or the maximum of the class. The review of such a token is
-  high; with one use it is medium.
-- `-instance <name>`: a fixed name of the instance (a slot). Each enrollment with the token enrolls into the same
-  device with new keys, and the old keys of the device end: the application can enroll again after the loss of its
-  key directory. When an instance with this name exists, the holder of the token takes its name, its address and its
-  groups: the review is high and says it.
-- `-valid <duration>`: a shorter validity than the token lifetime of the class.
-
-When the token waits for an approval, the value stays on the device that made it. After the approval, `magrathea
-admin token show <token ID>` on that device gives the join text. MCP proposes a token the same way: the AI never gets
-the value.
-
-`magrathea admin workload class show app` lists the open tokens (not revoked, not expired, not used up).
-`magrathea admin workload token revoke app <token ID>` revokes one (low).
+- An instance that stopped without `leave` stays in the name until its end:
+  - Keys only in memory: the end of its last certificate, plus the outage budget of the profile, plus one hour.
+  - A key directory: the end of its last certificate, plus one more certificate lifetime.
 
 ## Suspend, resume and remove
 
-- `magrathea admin workload class suspend app` (low): no new instance enrolls, and no instance gets a new
+- `magrathea admin workload class suspend app` (risk low): no new instance enrolls, and no instance gets a new
   certificate (no renewal, and no other path). The current certificates of the instances stay valid until their end.
   When the class stays suspended, the instances end as an instance that stopped (above). After a resume, they must
   enroll again. The review says when the first and the last instance go.
-- `magrathea admin workload class resume app` (high).
-- `magrathea admin workload class remove app` (critical): it revokes all instances and removes the tokens of the
+- `magrathea admin workload class resume app` (risk high).
+- `magrathea admin workload class remove app` (risk critical): it revokes all instances and removes the tokens of the
   class. The profile and the groups stay. The review shows the number of the instances and their names (at most 20).
 
 To revoke one instance, revoke its device (`magrathea admin device revoke <name>`). The revocation lasts:
@@ -182,7 +196,6 @@ To revoke one instance, revoke its device (`magrathea admin device revoke <name>
 - The open tokens with the fixed name of the instance are revoked too.
 - The class token that enrolled the instance is revoked too, when it is still open (a token without a fixed name
   with uses left). The other instances of that token keep their certificates; the review says how many there are.
-  This needs all server nodes with release 0.59.
 
 The web GUI has the same functions on the page **Workloads**, and MCP has the tools `list_workload_classes` and
 `propose_workload_class_put` to `propose_workload_token_revoke` (refer to [MCP](mcp.md)).
@@ -204,8 +217,8 @@ up](runbooks.md#a-workload-class-is-full-or-its-token-is-used-up).
 ## The network document
 
 The network document has the classes in `workloadClasses`, with the profile and the cluster by name (refer to
-[The network configuration as a file](config.md)). The defaults (`maxInstances: 10`, `tokenLifetime: 24h`, `identity:
-false`) are not in the document:
+[The network configuration as a document](config.md)). The defaults (`maxInstances: 10`, `tokenLifetime: 24h`,
+`identity: false`) are not in the document:
 
 ```yaml
 workloadClasses:
@@ -221,4 +234,25 @@ workloadClasses:
 - The tokens and the state (`active` or `suspended`) are not in the document: make and revoke tokens, and suspend
   and resume a class, with the commands above.
 - A class that is not in `workloadClasses` is removed (a deletion): its instances are revoked.
+
+## The rules of a class
+
+Magrathea refuses a change that breaks one of these rules.
+
+- **The name**: the name of the class is a label of the overlay zone (refer to [The shared name](#the-shared-name)).
+  No user, device, server node or other name can have it, and no name of a Kubernetes Service is at or below it. A
+  new class can not take the label of a name of a Kubernetes Service.
+- **The profile**: it must have strict outbound, and no lighthouse, relay or gateway flag. It has no join token and
+  no device that is not an instance of the class.
+- **The groups of the profile**: no user, other device, server node, other profile or IdP can have them.
+- **The instances**: the class gives the name and the groups of each instance. An instance has no device groups. A
+  change set that gives it device groups, a group membership or another name is refused. An instance is not the host
+  of a service of a device or of a WireGuard bridge.
+- **The tokens**: the enrollment of a device refuses a class token, and the enrollment of an instance refuses a join
+  token. The state keeps only the hash of the value. The join text of a token starts with `MGJ1:`, as the join text
+  of a device.
+
+## Networks with older server nodes
+
 - A document with `workloadClasses` needs release 0.58 or later on all server nodes.
+- The revocation of the class token with an instance needs all server nodes with release 0.59.

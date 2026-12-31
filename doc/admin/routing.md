@@ -1,10 +1,14 @@
 # Routing: subnet gateways and exit nodes
 
-The hosts need `nft` (nftables) and `ip` (iproute2); the NixOS module adds them. The
-[network document](config.md) has the types `routes` and `exits`.
+A subnet gateway makes a site network (for example the office LAN) reachable from the overlay. An exit node sends the
+internet traffic of other devices (a full tunnel).
 
-A device of a user as a gateway or an exit node needs the [carrier grant](consent.md#the-grants-of-a-device) when the
-network requires it (a new network does). Service devices and server nodes need none.
+Before you start:
+
+- The gateways and the exit nodes need `nft` (nftables) and `ip` (iproute2). The NixOS module adds them.
+- A device of a user as a gateway or an exit node needs the [carrier grant](device-grants.md#the-carrier-grant)
+  when the network requires it (a new network does). Service devices and server nodes need none.
+- The [network document](config.md) can contain the routes and the exit nodes (the types `routes` and `exits`).
 
 ## Subnet gateways
 
@@ -26,20 +30,40 @@ flowchart LR
     S -.-x|"a new connection into the overlay:<br/>blocked (not with -site-connections)"| F
 ```
 
-```sh
-magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1,gw2:3   # high: step-up, four-eyes
-echo 'allow from group:developers to route:office tcp/443' >> net.mgpolicy
-magrathea admin policy set net.mgpolicy
-magrathea admin route list
-magrathea admin route remove office
-```
+To add a route:
+
+1. Make the route with its gateways (high: step-up, four-eyes). `:3` is the weight of the gateway (its part of the
+   flows):
+
+   ```sh
+   magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1,gw2:3
+   ```
+
+2. Add a policy rule to the route:
+
+   ```sh
+   echo 'allow from group:developers to route:office tcp/443' >> net.mgpolicy
+   ```
+
+3. Set the policy:
+
+   ```sh
+   magrathea admin policy set net.mgpolicy
+   ```
+
+To check the result, run `magrathea admin route list`: it shows the route and its gateways. On a device of the group,
+`magrathea status` shows the route in the line `Routes:`.
+
+To remove the route: `magrathea admin route remove office`.
+
+How a route works:
 
 - The networks of the route go into the certificate of each gateway. The agent renews it when the routes change,
   at most once a minute (a second change in that minute waits). Until then, flows to a new gateway fail.
 - After the renewal, the gateway closes its tunnels once: only a new tunnel has the new networks. The same applies to
   an exit node, also on the host of a gateway.
 - A policy rule with `route:<name>` puts the route into the Nebula configuration of the device
-  (`tun.unsafe_routes`), through all gateways. `:3` is the weight of the gateway (its part of the flows).
+  (`tun.unsafe_routes`), through all gateways.
 - The gateways enforce the rules (`local_cidr`). A rule to a route gives no access to the gateway itself.
 - On the gateway, `magrathea nebula` sets the IP forwarding and the nftables table `magrathea`: the NAT (masquerade)
   to the site, and a block of new connections from the site into the overlay. Replies always pass. Without routes,
@@ -48,25 +72,39 @@ magrathea admin route remove office
   if necessary.
 - A firewall of the host, Docker, libvirt or LXD: refer to
   [The firewall of a gateway or an exit node](#the-firewall-of-a-gateway-or-an-exit-node).
+
+Options of `route put`:
+
 - `-site-connections` permits new connections from the site into the overlay. The site hosts then have the groups of
   the gateway: give the gateway a profile with few groups. On a device of a user, the user controls the block.
 - `-routed`: no NAT. The site network needs a route to the overlay through the gateways.
-- When the route is also a local network of the device (a laptop at home with the route to the home network), the
-  local network wins. The agent sets metric 30000 on the routes in the kernel; the route of the local link stays.
-  Away from that link, the overlay route applies. `magrathea status` shows "on the local network of eth0".
+
+### A route and the local network of the device
+
+When the route is also a local network of the device (a laptop at home with the route to the home network), the
+local network wins. Away from that link, the overlay route applies. `magrathea status` shows "on the local network
+of eth0".
+
+- The agent sets metric 30000 on the routes in the kernel; the route of the local link stays.
 - The client setting `routes.forced` (route names, rule `advanced`) sends a route through the overlay also on that
   link; Nebula replaces the local route. A local network that is more specific than the route always stays local.
   Tested on Linux (VM test `local-route`).
-- On Android without an exit node, a local network of the phone that is more specific than the route stays on the
-  local network (for example the Wi-Fi `192.168.1.0/24` and the route `192.168.0.0/16`): the DNS server and the
-  other hosts of that Wi-Fi stay reachable. A local network that is equal to the route or larger goes through the
-  overlay. The overlay networks always go through the overlay. With an exit node, the client setting
-  `exit.local_network` decides. Tested with unit tests of the Android core, not on a phone.
-- The local network (DHCP, router advertisements) selects these local networks. Thus the operator of a Wi-Fi can
-  take a part of a route out of the tunnel: it gives the phone a network inside the route and answers as a host of
-  the site. For a route that must stay in the tunnel at each place, put it into `routes.forced`. On Android, no part
-  of a route in `routes.forced` stays on the local network, also when a local network is more specific. On the
-  other platforms, a more specific local network wins also over a forced route (the rule of the kernel).
+- **The local network (DHCP, router advertisements) selects these local networks. Thus the operator of a Wi-Fi can
+  take a part of a route out of the tunnel**: it gives the phone a network inside the route and answers as a host of
+  the site. For a route that must stay in the tunnel at each place, put it into `routes.forced`.
+- On the platforms other than Android, a more specific local network wins also over a forced route (the rule of the
+  kernel).
+
+On Android:
+
+- Without an exit node, a local network of the phone that is more specific than the route stays on the local network
+  (for example the Wi-Fi `192.168.1.0/24` and the route `192.168.0.0/16`). The DNS server and the other hosts of that
+  Wi-Fi stay reachable.
+- A local network that is equal to the route or larger goes through the overlay. The overlay networks always go
+  through the overlay.
+- With an exit node, the client setting `exit.local_network` decides.
+- No part of a route in `routes.forced` stays on the local network, also when a local network is more specific.
+- Tested with unit tests of the Android core, not on a phone.
 
 ### A route that overlaps a local network
 
@@ -111,14 +149,34 @@ flowchart LR
     D -->|"directly (not with -block-local-network)"| L
 ```
 
-```sh
-magrathea admin exit put -name eu-1 -device exit1                              # high
-magrathea admin exit offer -group remote -mode default-on -exits eu-1          # high
-echo 'allow from group:remote to exit:eu-1 any' >> net.mgpolicy
-magrathea admin policy set net.mgpolicy
-magrathea admin exit list
-magrathea admin exit remove eu-1                                               # high: also removes it from the offers
-```
+To add an exit node:
+
+1. Make the exit node (high):
+
+   ```sh
+   magrathea admin exit put -name eu-1 -device exit1
+   ```
+
+2. Offer it to a group or a profile (high):
+
+   ```sh
+   magrathea admin exit offer -group remote -mode default-on -exits eu-1
+   ```
+
+3. Add a policy rule to the exit node, and set the policy:
+
+   ```sh
+   echo 'allow from group:remote to exit:eu-1 any' >> net.mgpolicy
+   magrathea admin policy set net.mgpolicy
+   ```
+
+4. Set `dns.servers` for the group of the offer (refer to
+   [The DNS while an exit node is in use](#the-dns-while-an-exit-node-is-in-use)).
+
+To check the result, run `magrathea admin exit list`. On a device of the group, `magrathea status` shows the line
+`Exit node:` when the exit node is in use.
+
+To remove the exit node: `magrathea admin exit remove eu-1` (high). This also removes it from the offers.
 
 The user selects the exit node on the device (refer to [Daily use](../user/daily-use.md#exit-node)).
 
@@ -138,14 +196,15 @@ node or a route with such a device as the gateway shows a warning.
   address). On OpenBSD and FreeBSD the host admin loads the rules, and they block only the networks of the interfaces
   ([pf](#pf-on-openbsd-and-freebsd)).
 - The certificate of an exit node has only the public address ranges, so that an exit node can not send with a
-  private source address (for example the address of a WireGuard peer). In a network with a server node of release
-  0.49 or older, the certificate has `0.0.0.0/0` and `::/0`; after the update of all server nodes, the exit node gets
-  the new certificate at its next renewal.
-- On the device, `magrathea nebula` makes route table 4647 with the default route through the Nebula interface, and
-  the rules of WireGuard. Nebula marks its own packets (`0x4d47`) to keep them out of the tunnel.
+  private source address (for example the address of a WireGuard peer).
 - The local network does not go through the exit node, unless the offer has `-block-local-network`.
+- For a conflict with other policy routing on the device: `magrathea nebula` makes route table 4647 with the
+  default route through the Nebula interface, and the rules of WireGuard. Nebula marks its own packets (`0x4d47`) to
+  keep them out of the tunnel.
 
-**The kill switch** (`-kill-switch on`; default on for `required`): an nftables chain blocks all traffic outside the
+### The kill switch
+
+The kill switch (`-kill-switch on`; default on for `required`): an nftables chain blocks all traffic outside the
 tunnel, except Nebula, DHCP and the local network.
 
 - Without it, the traffic goes directly after 30 seconds without the exit node, and back through it when it is
@@ -167,7 +226,7 @@ tunnel, except Nebula, DHCP and the local network.
 - Before you remove the NixOS module, stop Nebula, then run `sudo magrathea gateway release`
   ([Remove Magrathea](../installation.md#remove-magrathea)).
 
-**The DNS while an exit node is in use:**
+### The DNS while an exit node is in use
 
 - With `dns.servers`, all names go to these servers through the stub resolver of the agent (as in the mode `full`),
   so the local resolver does not see them. Without it, the other names go to the local resolver; `magrathea status`
@@ -179,9 +238,9 @@ tunnel, except Nebula, DHCP and the local network.
   `magrathea admin setting set -group home dns.servers 1.1.1.1,9.9.9.9` (risk high). They are public addresses, so
   the `exit:<name>` rule lets the devices reach them.
 - In the mode `split`, `dns.servers` has an effect only while an exit node is in use.
-- Android uses the same configuration. Tests: the VM test `dns` (the mode `full`), unit tests (the change with the
-  exit node), and an Android phone (2026-12-02): without `dns.servers`, the exit node operated (`http://1.1.1.1`
-  answered), but the names did not resolve; with `dns.servers`, they resolved.
+- Android uses the same configuration. In a test on an Android phone without `dns.servers`, the exit node operated,
+  but the names did not resolve. With `dns.servers`, they resolved.
+- Tested: the VM test `dns` (the mode `full`) and unit tests (the change with the exit node).
 
 ## The firewall of a gateway or an exit node
 
@@ -192,11 +251,23 @@ gateway or an exit node, and the rules of Magrathea can stop traffic of the host
 **The mode.** The host admin sets it; the network can not change it: `magrathea nebula -firewall <mode>`, in NixOS
 `services.magrathea.firewall.mode`. Set `-forward-other` (below) in the same way. On other hosts:
 
-- The packages and `magrathea install` (systemd): run `sudo systemctl edit magrathea-nebula`. In the section
-  `[Service]`, add an empty `ExecStart=`, then the line `ExecStart=` of `systemctl cat magrathea-nebula` with
-  `-firewall <mode>` at the end. Not tested.
 - Alpine (OpenRC, `magrathea service`): set `MAGRATHEA_SERVICE_ARGS="-firewall <mode>"` in `/etc/conf.d/magrathea`,
   then run `rc-service magrathea restart`. Not tested.
+- The packages and `magrathea install` (systemd): follow the steps below. Not tested.
+
+  1. Show the line `ExecStart=` of the unit:
+
+     ```sh
+     systemctl cat magrathea-nebula
+     ```
+
+  2. Run `sudo systemctl edit magrathea-nebula`. In the section `[Service]`, add an empty `ExecStart=`. Then add the
+     line `ExecStart=` of step 1 with `-firewall <mode>` at the end.
+  3. Restart the unit:
+
+     ```sh
+     sudo systemctl restart magrathea-nebula
+     ```
 
 | Mode | Magrathea writes | You set |
 |------|------------------|---------|
@@ -227,9 +298,8 @@ forwarding was on before, the table does not change the other traffic.
   (NixOS: `services.magrathea.firewall.forwardOther = true;`), else their containers have no network.
 - The counter of the rule with the comment `other forwarding` shows the dropped packets (`nft list table inet
   magrathea`).
-- `magrathea nebula` records the IP versions whose forwarding it turned on, in the table and in the file
-  `forwarding-markers` of `/run/magrathea` (the unit keeps it when it stops; a reboot removes it). Thus, after a flush
-  of the ruleset while `magrathea nebula` does not run, it sets the drop again and later turns the forwarding off.
+- After a flush of the ruleset while `magrathea nebula` does not run, `magrathea nebula` sets the drop again and later
+  turns the forwarding off. It records the IP versions whose forwarding it turned on until the next reboot.
 
 **The diagnosis.** Each 10 seconds, `magrathea nebula` reads the ruleset of the host (`nft -j list ruleset`). The
 device reports warnings; the device lists of the CLI, the TUI, the web GUI, MCP and the Android app show them
@@ -322,3 +392,8 @@ magrathea admin node routing off       # the routes and exit nodes stay, but the
   the node (`/var/db/magrathea-server/nebula/current/routing.json`). A server node has no local hooks: load the rules
   again after each change of the routes, the exit nodes or the addresses, for example each minute with cron. The log
   is `/var/log/magrathea-server.log`. Not tested.
+
+## Networks with older server nodes
+
+- With a server node of release 0.49 or older, the certificate of an exit node has `0.0.0.0/0` and `::/0`. After the
+  update of all server nodes, the exit node gets the certificate with only the public ranges at its next renewal.

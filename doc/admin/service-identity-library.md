@@ -6,9 +6,9 @@ backend in C, Python, Rust or another language with a C interface. It uses the c
 
 | The backend | Use |
 |-------------|-----|
-| One process (threads or an event loop) on the TCP port of a [Kubernetes Service](kubernetes.md#how-a-backend-gets-the-identity) | the library in the mode TCP: it verifies the signed header |
+| One process (threads or an event loop) on the TCP port of a [Kubernetes Service](kubernetes-caller-identity.md#how-a-backend-gets-the-identity) | the library in the mode TCP: it verifies the signed header |
 | One process on a loopback TCP port, behind the proxy of a [service of a device](services.md#a-backend-on-a-tcp-port) with the form `signed:` | the library in the mode TCP, with the destination and the start (refer to [A backend on the host of the proxy](service-identity.md#a-backend-on-the-host-of-the-proxy)) |
-| One process on a unix socket, behind the proxy of a [service of a device](services.md) or behind [the sidecar](kubernetes.md#the-sidecar) | the library in the mode UNIX, with the check of the sender |
+| One process on a unix socket, behind the proxy of a [service of a device](services.md) or behind [the sidecar](kubernetes-caller-identity.md#the-sidecar) | the library in the mode UNIX, with the check of the sender |
 | A server that forks workers (gunicorn, uWSGI, PHP-FPM, a prefork server) | the sidecar, and do not load the library before the fork (refer to [The rules of the process](#the-rules-of-the-process)). For a [service of a device](services.md), a unix socket behind the proxy is simpler (`unix:`) |
 | A Go backend | the Go packages, not the library (refer to [Go](service-identity.md#go)) |
 
@@ -81,51 +81,87 @@ installs signal handlers for `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGPIPE` and `SIGUR
 
 ## The API
 
-The header `magrathea_serviceid.h` has the full API with a comment for each function.
+The header `magrathea_serviceid.h` has the full API with a comment for each function. All function names start with
+`magrathea_serviceid_`; the short names below leave this out.
 
-1. Make a policy with `magrathea_serviceid_policy_new` and set it:
+You need these values:
 
-   | Function | Content |
-   |----------|---------|
-   | `policy_set_mode` | `MAGRATHEA_SERVICEID_MODE_TCP` (the default: the signed header) or `MAGRATHEA_SERVICEID_MODE_UNIX` (the header of a unix socket, without `0xE1`) |
-   | `policy_set_network` | the pinned network fingerprint (64 hex digits), necessary |
-   | `policy_set_service` | the field `service`, necessary, in both modes: `<service>.<device>` for a service of a device, `<service>.<namespace>.<cluster>` for a Kubernetes Service |
-   | `policy_set_chain` | the content of the chain file, necessary in the mode TCP |
-   | `policy_add_prefix` | a permitted source prefix behind a NAT (optional; with a prefix, a header is valid once at each replica, refer to [The checks of the reader](service-identity.md#the-checks-of-the-reader)) |
-   | `policy_add_destination` | an address that the proxy connects to, for example `127.0.0.1:8080` (necessary for a backend on the host of the proxy) |
-   | `policy_set_start` | the Unix time after `listen()` (necessary for a backend on the host of the proxy) |
-   | `policy_set_test_anchor` | `1`: accept the test network of `magrathea-serviceid testheader` (only for tests) |
+- For a [service of a device](services.md#the-identity-of-the-caller): `magrathea services identity <service>` on the
+  host prints the network fingerprint, the field `service`, the chain file, the destination of each port and the
+  sender user (`magrathea-services`).
+- For a Kubernetes Service: refer to [The sidecar](kubernetes-caller-identity.md#the-sidecar). Only the chain comes from
+  the ConfigMap `magrathea-identity`. **Write the network fingerprint and the field `service` literally into the
+  configuration of the backend: do not read the pin from the ConfigMap that it verifies.**
 
-   All function names start with `magrathea_serviceid_`. In Kubernetes, only the chain comes from the ConfigMap
-   `magrathea-identity`. The network fingerprint and the field `service` are literal in the configuration of the
-   backend: do not read the pin from the ConfigMap that it verifies (refer to [The sidecar](kubernetes.md#the-sidecar)).
-2. `magrathea_serviceid_policy_check` completes the policy and gives an error of the configuration, for example of the
-   chain, before the first connection. After the first use, the policy can not change, except the chain:
-   `policy_set_chain` replaces the chain only with a valid chain. Read the chain file again each few seconds: the
-   kubelet changes the file of a ConfigMap volume, and the agent of a host replaces its file.
-3. For each connection:
-   - `magrathea_serviceid_accept(fd, policy, &identity)` reads exactly the header from the socket, in at most 10
-     seconds, and gets the remote address itself. The data after the header stays in the socket.
-   - Or, for an event loop: `magrathea_serviceid_read(buf, len, policy, &consumed, &need, &identity)` reads the header
-     from a buffer. `MAGRATHEA_SERVICEID_NEED_MORE`: read more bytes until the buffer has `need` bytes. The data
-     starts after `consumed` bytes. Give the remote address with `policy_set_peer_fd` or `policy_set_peer_address`
-     on a copy of the policy (`policy_dup`: one copy for each connection, the same replay cache).
-   - In the mode UNIX, the policy needs the uid of the sender: `policy_set_sender_uid` (the user
-     `magrathea-services`, or the uid of the sidecar). Without it, the policy is not complete (`ERR_POLICY`).
-     **The header of a unix socket has no signature, so the check of the sender uid is the only control.**
-     `accept` checks the sender itself; `read` checks the uid that `policy_set_peer_fd` got from the socket, and
-     refuses a read without it (`ERR_PEER`). `magrathea_serviceid_check_peer(fd, uid)` stays for an event loop that
-     checks the sender before the first read.
-4. A status code `MAGRATHEA_SERVICEID_OK` gives the identity. Each negative code: close the connection.
-   `magrathea_serviceid_reason(code)` gives the reason code (for example `clock`) for the log, and
-   `magrathea_serviceid_strerror(code)` a static text.
-5. Read the identity with the accessors (`identity_kind`, `identity_device`, `identity_node`, `identity_login`,
-   `identity_group_count` and `identity_group`, `identity_source`, `identity_network`, `identity_service`) and
-   release it with `magrathea_serviceid_identity_free`. The strings live until the free. An absent field is `""`.
-   **Do not authorize a caller when `identity_attributable` is `0`: the kind `unknown` is not a confirmed caller.**
-   `identity_json` gives the identity as one JSON object: the value of the TLV `0xE0` (refer to
-   [The TLV 0xE0](service-identity.md#the-tlv-0xe0)), without the addresses. Use it to give the identity to another
-   part of the application.
+The common path:
+
+1. Make a policy: `policy_new`.
+2. Set the values: `policy_set_network`, `policy_set_service` and, in the mode TCP, `policy_set_chain` (refer to
+   [The settings of the policy](#the-settings-of-the-policy)).
+3. Check the policy: `policy_check` gives an error of the configuration, for example of the chain, before the first
+   connection.
+4. For each connection, read the header: `magrathea_serviceid_accept(fd, policy, &identity)`. A negative status code:
+   close the connection (refer to [The status codes](#the-status-codes)).
+5. Read the identity with the accessors, then release it with `identity_free`. **Do not authorize a caller when
+   `identity_attributable` is `0`: the kind `unknown` is not a confirmed caller.**
+
+### The settings of the policy
+
+| Function | Content |
+|----------|---------|
+| `policy_set_mode` | `MAGRATHEA_SERVICEID_MODE_TCP` (the default: the signed header) or `MAGRATHEA_SERVICEID_MODE_UNIX` (the header of a unix socket, without `0xE1`) |
+| `policy_set_network` | the pinned network fingerprint (64 hex digits), necessary |
+| `policy_set_service` | the field `service`, necessary, in both modes: `<service>.<device>` for a service of a device, `<service>.<namespace>.<cluster>` for a Kubernetes Service |
+| `policy_set_chain` | the content of the chain file, necessary in the mode TCP |
+| `policy_add_prefix` | a permitted source prefix behind a NAT (optional; with a prefix, a header is valid once at each replica, refer to [The checks of the reader](service-identity.md#the-checks-of-the-reader)) |
+| `policy_add_destination` | an address that the proxy connects to, for example `127.0.0.1:8080` (necessary for a backend on the host of the proxy) |
+| `policy_set_start` | the Unix time after `listen()` (necessary for a backend on the host of the proxy) |
+| `policy_set_sender_uid` | the uid of the sender, necessary in the mode UNIX (refer to [The mode UNIX](#the-mode-unix)) |
+| `policy_set_test_anchor` | `1`: accept the test network of `magrathea-serviceid testheader` (only for tests) |
+
+After the first use, the policy can not change, except the chain. `policy_set_chain` replaces the chain only with a
+valid chain. Read the chain file again each few seconds: the kubelet changes the file of a ConfigMap volume, and the
+agent of a host replaces its file.
+
+### The identity
+
+The accessors: `identity_kind`, `identity_device`, `identity_node`, `identity_login`, `identity_group_count` and
+`identity_group`, `identity_source`, `identity_network`, `identity_service`.
+
+- The strings live until `identity_free`. An absent field is `""`.
+- `identity_json` gives the identity as one JSON object: the value of the TLV `0xE0` (refer to [The TLV
+  0xE0](service-identity-format.md#the-tlv-0xe0)), without the addresses. Use it to give the identity to another part of
+  the application.
+
+### The mode UNIX
+
+**The header of a unix socket has no signature, so the check of the sender uid is the only control.**
+
+- Set `policy_set_sender_uid`: the user `magrathea-services`, or the uid of the sidecar. Without it, the policy is not
+  complete (`ERR_POLICY`).
+- `accept` checks the sender itself.
+- `read` (below) checks the uid that `policy_set_peer_fd` got from the socket, and refuses a read without it
+  (`ERR_PEER`).
+- `magrathea_serviceid_check_peer(fd, uid)` is for an event loop that checks the sender before the first read.
+
+### An event loop
+
+`magrathea_serviceid_read(buf, len, policy, &consumed, &need, &identity)` reads the header from a buffer instead of
+the socket.
+
+- `MAGRATHEA_SERVICEID_NEED_MORE`: read more bytes until the buffer has `need` bytes.
+- The data of the application starts after `consumed` bytes.
+- Give the remote address with `policy_set_peer_fd` or `policy_set_peer_address` on a copy of the policy
+  (`policy_dup`: one copy for each connection, the same replay cache).
+
+`accept`, in contrast, reads exactly the header from the socket, in at most 10 seconds, and gets the remote address
+itself. The data after the header stays in the socket.
+
+### The status codes
+
+`MAGRATHEA_SERVICEID_OK` gives the identity. For each negative code, close the connection.
+`magrathea_serviceid_reason(code)` gives the reason code (for example `clock`) for the log, and
+`magrathea_serviceid_strerror(code)` a static text.
 
 | Status code | Value | Meaning |
 |-------------|-------|---------|
@@ -145,9 +181,9 @@ The names of the error codes start with `MAGRATHEA_SERVICEID_`.
 ## Test a backend
 
 `magrathea-serviceid testheader -out <folder>` writes a header for each reason code with the keys of a test network
-(refer to [Test a backend](kubernetes.md#test-a-backend); the command is only in the image `magrathea-k8s` for amd64).
-Set `policy_set_test_anchor(policy, 1)` and the chain file of the folder in the tests. The headers are valid for 30
-seconds.
+(refer to [Test a backend](kubernetes-caller-identity.md#test-a-backend); the command is only in the image
+`magrathea-k8s` for amd64). Set `policy_set_test_anchor(policy, 1)` and the chain file of the folder in the tests. The
+headers are valid for 30 seconds.
 
 ## C
 
@@ -413,7 +449,7 @@ if __name__ == "__main__":
 - `ctypes` releases the lock of the interpreter during each call: `accept` of one connection does not stop the other
   threads.
 - Behind the sidecar (the mode UNIX), `--sender-uid` is the uid of the sidecar, and `--socket-group` its group (the
-  `fsGroup`; both 10001 in [the Deployment](kubernetes.md#a-deployment-with-the-sidecar)), for example
+  `fsGroup`; both 10001 in [the Deployment](kubernetes-caller-identity.md#a-deployment-with-the-sidecar)), for example
   `--unix /run/magrathea/app/magrathea.sock --sender-uid 10001 --socket-group 10001`. The example makes the folder
   with the mode `0750` and that group, and gives the socket the mode `0666`. The chain is not necessary. Without
   `--sender-uid`, the example does not start.

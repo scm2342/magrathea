@@ -13,9 +13,9 @@ import (
 
 // k8sSidecarBlock prints the parts of the pod template of a backend with the verifying sidecar (plan 66 §6), with the
 // values of the publication pub of the cluster cluster. The first line is the title; the YAML has the indentation of
-// the pod spec in a Deployment. doc/admin/kubernetes.md has the same lines (TestK8sSidecarBlock). The pin (the network
-// fingerprint that the agent of this device checked; nil: a placeholder) and the field service are literal (S-520):
-// only the chain comes from the ConfigMap, because the sidecar verifies the chain with the pin.
+// the pod spec in a Deployment. doc/admin/kubernetes-caller-identity.md has the same lines (TestK8sSidecarBlock).
+// The pin (the network fingerprint that the agent of this device checked; nil: a placeholder) and the field service
+// are literal (S-520): only the chain comes from the ConfigMap, because the sidecar verifies the chain with the pin.
 func k8sSidecarBlock(out io.Writer, version string, pub *raftv1.PublishService, cluster string, fingerprint []byte) {
 	service := pub.GetService() + "." + pub.GetNamespace() + "." + cluster
 	network := "<fingerprint>"

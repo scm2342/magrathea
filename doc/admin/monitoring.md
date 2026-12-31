@@ -7,16 +7,36 @@ nodes and the agents.
 
 | Endpoint | Default | Content |
 |----------|---------|---------|
-| node `/metrics` | `127.0.0.1:9464` | Raft, certificates, enrollments, renewals, logins, rate limits, audit log, device features (`magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds`; [Server nodes](server-nodes.md#device-features)), the numbered issue logs (`magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines`; [Certificate checks](server-nodes.md#certificate-checks)), the idle devices and the confirmations (`magrathea_device_idle{kind}`, `magrathea_device_confirmations_total{result, reason}`, `magrathea_device_limit_longer_total{by}`; [below](#the-limits-of-the-devices)), the devices that the gate of the documents restricted (`magrathea_consent_restricted_devices`; [Documents](consent.md)), the automatic backups (`magrathea_backup_*`; [Backups](backups.md#monitoring)), a lowering of the approval requirements that waits (`magrathea_approvals_lowering_until_timestamp_seconds`, 0: none; [Changes](changes.md#approval-requirements)), the WireGuard bridges and the proxies of the services that do not run (`magrathea_wireguard_bridge_up{bridge}`, `magrathea_service_proxy_up{service, host}`: 1 runs, 0 does not run or no report of the host for two hours; [WireGuard](wireguard.md#the-bridge), [Services of a device](services.md)), the workload classes (`magrathea_workload_instances{class}`, `magrathea_workload_instances_max{class}`, `magrathea_workload_token_uses_left{class}`, `magrathea_workload_tokens_used_up{class}`: the valid tokens with more than one use that are used up; [Workloads](workloads.md#monitoring)) |
+| node `/metrics` | `127.0.0.1:9464` | Raft, certificates, enrollments, renewals, logins, rate limits, audit log, and the metrics of the features ([below](#the-metrics-of-the-features)) |
 | agent `/metrics` | `127.0.0.1:9465` | certificate expiry, renewals, rollbacks, configuration version |
 | `/healthz`, `/readyz` | on both, and on the API port of the node | liveness and readiness; the API port gives no reason (the log of the node has it) |
 
 To require a bearer token for the metrics of the node: `magrathea server run -metrics-token-file <file>`. The logs
 are JSON on stderr (journald). For more detail, use `-log-format text` and `-log-level debug`.
 
+## The metrics of the features
+
+The node `/metrics` also has a metric for each of these features. The linked page tells how to use it.
+
+| Feature | Metrics |
+|---------|---------|
+| The device features ([Server nodes](server-nodes.md#device-features)) | `magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds` |
+| The numbered issue logs ([Certificate checks](node-keys.md#certificate-checks)) | `magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines` |
+| The idle devices and the confirmations ([The limits of the devices](#the-limits-of-the-devices)) | `magrathea_device_idle{kind}`, `magrathea_device_confirmations_total{result, reason}`, `magrathea_device_limit_longer_total{by}` |
+| The devices that the gate of the documents restricted ([Documents](consent.md)) | `magrathea_consent_restricted_devices` |
+| The automatic backups ([Backups](backups.md#monitoring)) | `magrathea_backup_*` |
+| A lowering of the approval requirements that waits ([Changes](changes.md#approval-requirements)) | `magrathea_approvals_lowering_until_timestamp_seconds` (0: none) |
+| The WireGuard bridges ([WireGuard](wireguard.md#the-bridge)) | `magrathea_wireguard_bridge_up{bridge}` |
+| The proxies of the services ([Services of a device](services.md)) | `magrathea_service_proxy_up{service, host}` |
+| The workload classes ([Workloads](workloads.md#monitoring)) | `magrathea_workload_instances{class}`, `magrathea_workload_instances_max{class}`, `magrathea_workload_token_uses_left{class}`, `magrathea_workload_tokens_used_up{class}` |
+
+- `magrathea_wireguard_bridge_up` and `magrathea_service_proxy_up` are 1 when the bridge or the proxy runs. They are 0
+  when it does not run, or when the host sent no report for two hours.
+- `magrathea_workload_tokens_used_up` counts the valid tokens with more than one use that are used up.
+
 ## The limits of the devices
 
-The [idle limit and the confirmation limit](devices.md#the-idle-limit-and-the-confirmation-limit) of the devices:
+The [idle limit and the confirmation limit](network-access.md#the-idle-limit-and-the-confirmation-limit) of the devices:
 
 | Metric or audit event | Content |
 |-----------------------|---------|
@@ -33,7 +53,7 @@ The [idle limit and the confirmation limit](devices.md#the-idle-limit-and-the-co
 Many `failed` confirmations with `no-quorum` at the start of a work day mean that the users can not start their
 network access: refer to [The loss of the quorum](runbooks.md#the-loss-of-the-quorum). Many with `auth-time`: refer to
 [The IdP does not answer](runbooks.md#the-idp-does-not-answer). An unexpected `device.limit_longer`: examine the
-identity rules and the groups at the IdP ([Devices](devices.md#a-short-limit-a-login-each-work-day)).
+identity rules and the groups at the IdP ([A short limit](network-access.md#a-short-limit-a-login-each-work-day)).
 
 The alert rules have two alerts for these events: `MagratheaLimitLonger` (a membership of the IdP made a limit of a
 device longer, at once) and `MagratheaIdpAuthTime` (logins through an IdP failed with `auth-time` and no login
@@ -53,10 +73,13 @@ certificate of each device and node. The audit log stays in the state.
 
 ## The size of the network
 
-After approximately each 1024 changes, a server node makes a checkpoint of its state. No change applies during the copy
-of the state; the calculation of the state hash after it does not stop the changes.
-`magrathea_raft_checkpoint_seconds{part}` is the duration of the last `copy` and `hash`. Measured on a fast
-development computer (a small server is slower):
+After approximately each 1024 changes, a server node makes a checkpoint of its state. No change applies during the
+copy of the state. `magrathea_raft_checkpoint_seconds{part}` is the duration of the last `copy` and `hash`.
+
+When the `copy` takes longer than some seconds, use a faster disk. A write through a server node that is not the
+leader fails after 10 seconds without a result, although the change can apply later.
+
+Measured on a fast development computer (a small server is slower):
 
 | Devices | Audit events | Size of the state | Copy | Hash |
 |---------|--------------|-------------------|------|------|
@@ -68,8 +91,7 @@ development computer (a small server is slower):
 `magrathea_raft_checkpoint_failures_total` the failed ones, and `magrathea_raft_snapshot_refused_total` the snapshots of
 other nodes that this node refused ([Runbooks](runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused)).
 
-Larger networks are not tested. A write through a server node that is not the leader fails after 10 seconds without a
-result, although the change can apply later: when the copy takes longer than some seconds, use a faster disk.
+Larger networks are not tested.
 
 ## Limits of the API
 
@@ -81,38 +103,44 @@ one source, thus the counter shows an attack, not the number of log lines. The a
 `MagratheaApiOverload` comes after more than 100 refusals with the reason `overload` in 10 minutes
 ([Runbooks](runbooks.md#the-api-refuses-many-requests)).
 
-The limits:
+A source is an IPv4 address or an IPv6 /64 network. Many devices behind one NAT are one source (for example, the
+Android app reaches the nodes on their public endpoints).
 
-- A source is an IPv4 address or an IPv6 /64 network. Many devices behind one NAT are one source (for example, the
-  Android app reaches the nodes on their public endpoints).
-- At most 256 open connections of one source, and 4096 of all sources on the internet; a connection over the limit
-  closes. The sources in the overlay have their own 4096. The connections of the other server nodes do not count: above
-  the limit, 256 more connections can do their TLS handshake, and only a server node stays connected. When these places
-  are full, the source with the most of them loses its oldest one. At most 16 TLS handshakes in progress of one source
-  and 1024 of all sources; a further connection waits up to 10 seconds for a free slot, then closes.
+**These limits stop one source, not many.** 16 sources together can use all connections of the internet on a node.
+Then a device can reach the API only through the overlay, and a new device can not join, until the flood ends. A
+filter before the node (the firewall of the provider) can limit a flood of many sources.
+
+The connections:
+
+- At most 256 open connections of one source, and 4096 of all sources on the internet. A connection over the limit
+  closes. The sources in the overlay have their own 4096. The connections of the other server nodes do not count.
+- At most 16 TLS handshakes in progress of one source, and 1024 of all sources. A further connection waits up to 10
+  seconds for a free slot, then closes.
+- At most 2 parallel long-polls of one device. A third one ends the oldest.
+
+The requests:
+
 - The body of a request must come in 30 seconds (HTTP 408), with at most 1 MiB (HTTP 413). The headers have at most
   64 KiB.
 - The requests that are not authenticated yet use at most 64 MiB of memory together, and 2 MiB for one source. A
   request over the limit gets HTTP 503, and the agent tries the next node. The requests through the overlay have
   their own 64 MiB: a flood from the internet does not stop them.
-- These limits stop one source, not many: 16 sources together can use all connections of the internet on a node. Then a
-  device can reach the API only through the overlay, and a new device can not join, until the flood ends. A filter
-  before the node (the firewall of the provider) can limit a flood of many sources.
-- At most 2 parallel long-polls of one device; a third one ends the oldest.
+
+The rates:
+
 - The manifest chain (open, without a signature): 60 requests of one address at once, then one each second.
-- Logins: increasing delays for each user and each source address after 3 failures; no lockout.
+- Logins: increasing delays for each user and each source address after 3 failures. There is no lockout.
 - Renewals (the limit `renew`): 10 of one device at once, then one each 6 minutes. A renewal that a limit of the
-  device refuses (idle, the confirmation is due, the end of a network access) does not count, for at most 20 such
-  refusals at once, then one each 30 seconds. A device that asks more often in a loop reaches the limit.
-- Change sets and approvals: 120 of one user at once, then one each second (the limit `change`). A script that makes
+  device refuses (idle, the confirmation is due, the end of a network access) does not count. This applies to at most
+  20 such refusals at once, then one each 30 seconds. A device that asks more often in a loop reaches the limit.
+- Change sets and approvals (the limit `change`): 120 of one user at once, then one each second. A script that makes
   many changes waits for the time in the answer (`Retry-After`).
 
 ## The telemetry of all server nodes
 
 `magrathea monitor` shows the telemetry of all server nodes on your device, through your session (the roles
 `owner`, `admin`, `viewer`, or `monitor` for telemetry only). Each node writes the first call of a session to the
-audit log. From the state, the role `monitor` reads only the IDs and the names of the server nodes (a server node
-older than release 0.43 refuses this).
+audit log. From the state, the role `monitor` reads only the IDs and the names of the server nodes.
 
 ```sh
 magrathea monitor logs -level warn -follow     # the recent logs of all nodes (their memory, 5000 lines each)
@@ -137,7 +165,7 @@ Magrathea (`contrib/monitoring/`). Each alert has the annotation `runbook_url` w
 
 ```sh
 magrathea monitor serve &
-nix run "git+https://<repository URL>#monitoring-stack"   # Prometheus :9090, Grafana :3000
+nix run github:scm2342/magrathea/v<version>#monitoring-stack   # Prometheus :9090, Grafana :3000
 ```
 
 Without Nix, configure your Prometheus as `nix/monitoring.nix` does. Load `contrib/monitoring/prometheus/alerts.yml` of
@@ -155,10 +183,9 @@ and `get_traces`.
 ## Export of the audit log
 
 Each server node exports its own audit events ([changes](changes.md#audit-log)) after they are in the hash chain,
-with their number and hash, so that the receiver can also check the chain. Audit events from a network older than
-release 0.14 have no number and are not exported. Each target has a cursor on the node: the node sends an event again
-until the target takes it (at least once). Syslog over TCP has no acknowledgment, so a lost connection can lose the
-last events.
+with their number and hash, so that the receiver can also check the chain. Each target has a cursor on the node: the
+node sends an event again until the target takes it (at least once). Syslog over TCP has no acknowledgment, so a lost
+connection can lose the last events.
 
 - **OTLP**: when the network has an OTLP endpoint (`-otlp` above), the audit events also go there, as log records
   of the scope `magrathea.audit` with the attributes `audit.id`, `audit.seq`, `audit.node`, `audit.actor`,
@@ -171,8 +198,13 @@ last events.
 
   The node refuses a plain target on a different host: the audit log does not go unencrypted over a network. The
   facility is 13 (log audit). The severity is alert for `alert.*`, warning for `*.failed`, else notice. The
-  structured data `audit@32473` has `id`, `seq`, `node`, `actor`, `target`, `prev` and `hash`. (32473 is the example
-  enterprise number of RFC 5612: Magrathea has no number of its own.)
+  structured data `audit@32473` has `id`, `seq`, `node`, `actor`, `target`, `prev` and `hash`.
 
 The metric `magrathea_audit_exported_total{sink, result}` counts the exported events (`ok`) and the failed sends
 (`error`).
+
+## Networks with older server nodes
+
+- A server node older than release 0.43 refuses the read of the IDs and the names of the server nodes by the role
+  `monitor`.
+- Audit events from a network older than release 0.14 have no number and are not exported.

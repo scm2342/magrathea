@@ -27,7 +27,7 @@ magrathea services list
   gets the time of the offer.
 - When the offer requires an approver, the service waits until an admin approves it. Its name and its address are
   reserved.
-- `magrathea status`, the web GUI and the tray show "this device offers N services in the network" while a service of
+- `magrathea status`, the web GUI and the tray show `this device offers N services in the network` while a service of
   the device is in the network.
 
 **Your program sees each connection from a loopback address.** A program that trusts local connections (a database
@@ -46,18 +46,19 @@ magrathea services remove preview
 - A stopped service is not in the network. Its name and its address stay reserved for 30 days; then the network
   removes it.
 - At its end, the service stops. `services start` starts it again with a new end.
-- A disconnect of the device (`magrathea disconnect`, the tray) and "Forget network" stop all services of the
-  device. The tray item "Stop all services" stops them too.
-- The page "This device", "Services" of the web GUI has the same functions.
+- A disconnect of the device (`magrathea disconnect`, the tray) and **Forget network** stop all services of the
+  device. The tray item **Stop all services** stops them too.
+- The page **This device**, **Services** of the web GUI has the same functions.
 
 ## Your consent
 
 - `services publish`, `services start` and `services remove` ask for your password (polkit), on the device that you
   joined. Another user of the computer needs the password of an admin of the computer. `services stop` asks for no
   password. Root and the members of the group of the agent socket get no question.
-- The consent protects you against the programs of your device: a program can not publish a port without you,
-  except inside a pre-approval that you set, and except a program of root or of a member of the group of the agent
-  socket (`magrathea-users`). It does not protect you against root on the device.
+- **The consent protects you against the programs of your device**: other programs can not publish a port without
+  your password. The exceptions: a pre-approval that you set ([The pre-approval](#the-pre-approval)), and the
+  programs of root or of a member of `magrathea-users`.
+- **The consent does not protect you against root on the device.**
 
 ## The pre-approval
 
