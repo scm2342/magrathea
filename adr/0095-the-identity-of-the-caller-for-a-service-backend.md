@@ -52,3 +52,5 @@ Variant H (questions 537 to 544, plan 64):
 - IDEA-0053: makes part 2 easier for Kubernetes (the same TLV); the proxy of Kubernetes does not change here.
 - IDEA-0055: makes it easier: an application gets the identity of the user without X.509.
 - IDEA-0031: no change.
+- IDEA-0076 (the identity behind a shared gateway): more difficult; a signed token for each request needs a change of
+  decision 6.

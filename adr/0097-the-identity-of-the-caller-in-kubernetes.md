@@ -55,3 +55,4 @@ device (questions 569 to 576; plan 66).
   decision.
 - IDEA-0072 (a cleanup release without the compatibility with old releases): it would remove the acceptance of the
   old version 2 of the signed value; no change of this decision.
+- IDEA-0076 (the identity behind a shared gateway): more difficult; a Service of a gateway gets no identity.
