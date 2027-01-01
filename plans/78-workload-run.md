@@ -277,14 +277,17 @@ the handlers use the test binary as the handler (the helper-process pattern: `Te
 an environment variable of the test is set), so that they need no shell of the build host. The sizes are estimates
 of the new and changed lines with the tests.
 
-- [ ] **(a) The core: the signal of the close, the limit for each caller, one JSON.** `internal/embed`: `Done()`
+- [x] **(a) The core: the signal of the close, the limit for each caller, one JSON.** `internal/embed`: `Done()`
   and the reason of the close on an accepted connection (§4.8); `Config.MaxConnsPerCaller` in `Listener.loop`, before
   the queue (§4.6); `IdentityJSON` moves from `cmd/libmagrathea-embed/lib.go` to `internal/embed`, and the library
   calls it. Tests first: a recheck after a new caller table closes `Done()` with `ErrIdentityChanged`; a close of the
   application closes `Done()` with another reason; with the limit 2, the third connection of one caller ends at once
   and a connection of another caller is accepted; 0 keeps the behavior of today (the existing `acceptlimit_test.go`);
   the JSON has the same bytes as before the move (a golden test in `lib_test.go` and in `internal/embed`). Docs: none
-  (no behavior for a user). Size: approximately 250 lines.
+  (no behavior for a user). Size: approximately 250 lines. Done: `embed.Conn` (the interface of an accepted
+  connection: `CloseWrite`, `Done`, `Err`), `ErrIdentityChanged` (also for the close of S-637 in the accept loop),
+  `Config.MaxConnsPerCaller` with one log line each 10 seconds for each caller, `embed.IdentityJSON`; the tests
+  `TestDoneAfterRecheck`, `TestMaxConnsPerCaller`, `TestIdentityJSONGolden` and `TestIdentityJSON` of the library.
 - [ ] **(b) The command and its checks.** `cmd/magrathea/workload_run.go`, `internal/workloadrun` with an interface for
   the instance (a fake instance in the tests: a listener of `net.Pipe` connections with an identity); the flags of §4.1;
   the start of §4.2 (the descriptors, not dumpable, the ambient set, `no_new_privs`, the checks, the exit codes);

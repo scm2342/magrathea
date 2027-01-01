@@ -60,6 +60,9 @@ type Config struct {
 	WrappingKey []byte
 	// MaxConns is the limit of the open connections of all listeners (0: overlayproxy.DefaultMaxConns).
 	MaxConns int
+	// MaxConnsPerCaller is the limit of the open connections of one caller (its overlay address), checked before the
+	// queue of Accept (plan 78 §4.6); 0: no limit.
+	MaxConnsPerCaller int
 	// Version is the version of the library (the status report; the feature gate).
 	Version string
 	Log     *slog.Logger
@@ -94,10 +97,13 @@ type Instance struct {
 	nebula    *overlayproxy.Nebula
 	conns     map[*conn]bool
 	nconns    int
-	lastErr   string
-	saveErr   string // S-639: the last write of the state failed (empty: it passed)
-	stopped   bool
-	manifests bool // ask for newer manifests at the next check
+	perCaller map[netip.Addr]int // the open connections of each caller
+	// callerWarned is the time of the last log line of the limit for each caller.
+	callerWarned map[netip.Addr]time.Time
+	lastErr      string
+	saveErr      string // S-639: the last write of the state failed (empty: it passed)
+	stopped      bool
+	manifests    bool // ask for newer manifests at the next check
 
 	cancel  context.CancelFunc
 	done    chan struct{} // closed when the goroutine of the instance ends

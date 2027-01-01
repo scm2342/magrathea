@@ -375,7 +375,7 @@ func (l *listener) accept(timeoutMs int) (int, int, []byte) {
 		_ = a.c.Close()
 		return codeFailed, -1, nil
 	}
-	return codeOK, fd, identityJSON(a.id)
+	return codeOK, fd, embed.IdentityJSON(a.id)
 }
 
 // close ends the listener and its accept goroutine.
@@ -479,21 +479,6 @@ func watchHangup(uc *net.UnixConn, done <-chan struct{}, abort func()) {
 			return
 		}
 	}
-}
-
-// identityJSON is the JSON of the identity: the form of libmagrathea-serviceid (the TLV 0xE0 with the version 1,
-// without the addresses; plan 74 step e, question 636).
-func identityJSON(id *serviceid.Identity) []byte {
-	cp := serviceid.Identity{Kind: serviceid.KindUnknown}
-	if id != nil {
-		cp = *id
-	}
-	cp.V = serviceid.Version
-	b, err := json.Marshal(&cp)
-	if err != nil {
-		return []byte("{}")
-	}
-	return b
 }
 
 // The C objects.

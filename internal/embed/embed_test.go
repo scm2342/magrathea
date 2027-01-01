@@ -94,7 +94,7 @@ func TestCallerRecheck(t *testing.T) {
 	}
 	a, b := net.Pipe()
 	defer b.Close()
-	c := &conn{Conn: a, in: in, remote: remote, id: id}
+	c := newConn(a, in, remote, id)
 	in.conns[c], in.nconns = true, 1
 	in.recheck() // the same table: the connection stays
 	if in.nconns != 1 {
@@ -179,7 +179,7 @@ func TestConnCloseWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := &Instance{conns: map[*conn]bool{}}
-	c := &conn{Conn: server, in: in}
+	c := newConn(server, in, netip.Addr{}, nil)
 	in.conns[c], in.nconns = true, 1
 	if err := c.CloseWrite(); err != nil {
 		t.Fatal(err)

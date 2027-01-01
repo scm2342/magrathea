@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -210,10 +211,18 @@ func TestPairAbort(t *testing.T) {
 	}
 }
 
-// TestIdentityJSON: an identity of the version 2 (signed) gives the version 1; no identity gives the kind unknown.
+// TestIdentityJSON: an identity of the version 2 (signed) gives the version 1 without the addresses; no identity gives
+// the kind unknown. The bytes are the bytes of the library before the JSON moved to internal/embed (plan 78 step a).
 func TestIdentityJSON(t *testing.T) {
-	if got := string(identityJSON(nil)); got != `{"v":1,"network":"","service":"","kind":"unknown"}` {
+	if got := string(embed.IdentityJSON(nil)); got != `{"v":1,"network":"","service":"","kind":"unknown"}` {
 		t.Errorf("no identity: %s", got)
+	}
+	id := &serviceid.Identity{V: 2, Network: "ab12", Service: "teapot", Kind: "device", Device: "laptop",
+		Login: "alice", Groups: []string{"ops"}, Source: netip.MustParseAddrPort("100.64.0.2:4000")}
+	want := `{"v":1,"network":"ab12","service":"teapot","kind":"device","device":"laptop","login":"alice",` +
+		`"groups":["ops"]}`
+	if got := string(embed.IdentityJSON(id)); got != want {
+		t.Errorf("a device: %s", got)
 	}
 }
 

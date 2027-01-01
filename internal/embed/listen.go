@@ -2,11 +2,13 @@ package embed
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/netip"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
@@ -35,6 +37,25 @@ type Listener struct {
 
 // ErrStopped is the error of Listen and Accept after Stop.
 var ErrStopped = errors.New("embed: the instance is stopped")
+
+// ErrIdentityChanged is the reason of the close of a connection whose caller identity changed (Conn.Err; plan 78
+// §4.8).
+var ErrIdentityChanged = errors.New("embed: the identity of the caller changed")
+
+// Conn is an accepted connection (Accept gives a net.Conn that is a Conn).
+type Conn interface {
+	net.Conn
+	// CloseWrite closes the write side (the caller reads the end of the data); the read side stays.
+	CloseWrite() error
+	// Done is closed at the close of the connection, also at a close of the instance (recheck).
+	Done() <-chan struct{}
+	// Err is the reason of the close (nil before it): ErrIdentityChanged after a change of the caller identity,
+	// net.ErrClosed after a close of the application.
+	Err() error
+}
+
+// perCallerWarnEach is the shortest time between two log lines of the limit for each caller of one caller.
+const perCallerWarnEach = 10 * time.Second
 
 // Listen opens a listener on a TCP port of the overlay. The firewall of the class decides which callers reach it.
 // Before Nebula runs, the listener opens with Nebula; a port that is in use is then the error of Accept.
@@ -101,10 +122,18 @@ func (l *Listener) loop(nl net.Listener) {
 			close(l.done)
 			return
 		}
+		remote := addrOf(c.RemoteAddr())
 		in.mu.Lock()
 		full := in.nconns >= most
-		if !full {
+		// Plan 78 §4.6: the limit for each caller, before the queue (one caller does not fill it for the others).
+		callerFull := !full && in.cfg.MaxConnsPerCaller > 0 && in.perCaller[remote] >= in.cfg.MaxConnsPerCaller
+		warnCaller := callerFull && in.warnCaller(remote)
+		if !full && !callerFull {
 			in.nconns++
+			if in.perCaller == nil {
+				in.perCaller = map[netip.Addr]int{}
+			}
+			in.perCaller[remote]++
 		}
 		in.mu.Unlock()
 		if full {
@@ -112,15 +141,22 @@ func (l *Listener) loop(nl net.Listener) {
 			_ = c.Close()
 			continue
 		}
-		remote := addrOf(c.RemoteAddr())
-		cc := &conn{Conn: c, in: in, remote: remote, id: in.caller(remote)}
+		if callerFull {
+			if warnCaller {
+				in.log.Warn("connection refused: the caller has its maximum of open connections", "caller", remote,
+					"max", in.cfg.MaxConnsPerCaller)
+			}
+			_ = c.Close()
+			continue
+		}
+		cc := newConn(c, in, remote, in.caller(remote))
 		in.mu.Lock()
 		in.conns[cc] = true
 		in.mu.Unlock()
 		// S-637: a new caller table between the identity and the record: its recheck did not see the connection.
 		if !callertable.SameIdentity(in.caller(remote), cc.id) {
 			in.log.Info("a connection closed: the identity of the caller changed", "caller", remote)
-			_ = cc.Close()
+			_ = cc.closeWith(ErrIdentityChanged)
 			continue
 		}
 		select {
@@ -243,29 +279,80 @@ func (in *Instance) recheck() {
 	for _, c := range all {
 		if !callertable.SameIdentity(in.caller(c.remote), c.id) {
 			in.log.Info("a connection closed: the identity of the caller changed", "caller", c.remote)
-			_ = c.Close()
+			_ = c.closeWith(ErrIdentityChanged)
 		}
 	}
 }
 
-// conn is an accepted connection: Close frees its place in the limit.
+// warnCaller reports whether the refusal of a caller at its limit gets a log line (at most one each
+// perCallerWarnEach for each caller). The caller holds in.mu.
+func (in *Instance) warnCaller(remote netip.Addr) bool {
+	now := time.Now()
+	if in.callerWarned == nil {
+		in.callerWarned = map[netip.Addr]time.Time{}
+	}
+	if last, ok := in.callerWarned[remote]; ok && now.Sub(last) < perCallerWarnEach {
+		return false
+	}
+	if len(in.callerWarned) >= 1024 { // keep the map small: remove the old entries
+		for a, t := range in.callerWarned {
+			if now.Sub(t) >= perCallerWarnEach {
+				delete(in.callerWarned, a)
+			}
+		}
+	}
+	in.callerWarned[remote] = now
+	return true
+}
+
+// conn is an accepted connection: Close frees its place in the limits.
 type conn struct {
 	net.Conn
 	in     *Instance
 	remote netip.Addr
 	id     *serviceid.Identity
 	once   sync.Once
+	done   chan struct{} // closed at the close
+	reason error         // set before done is closed
 }
 
-func (c *conn) Close() error {
+// newConn returns an accepted connection.
+func newConn(c net.Conn, in *Instance, remote netip.Addr, id *serviceid.Identity) *conn {
+	return &conn{Conn: c, in: in, remote: remote, id: id, done: make(chan struct{})}
+}
+
+func (c *conn) Close() error { return c.closeWith(net.ErrClosed) }
+
+// closeWith closes the connection; the first close sets the reason (Err) and closes Done.
+func (c *conn) closeWith(reason error) error {
 	err := c.Conn.Close()
 	c.once.Do(func() {
 		c.in.mu.Lock()
 		delete(c.in.conns, c)
 		c.in.nconns--
+		if n := c.in.perCaller[c.remote]; n > 1 {
+			c.in.perCaller[c.remote] = n - 1
+		} else {
+			delete(c.in.perCaller, c.remote)
+		}
 		c.in.mu.Unlock()
+		c.reason = reason
+		close(c.done)
 	})
 	return err
+}
+
+// Done is closed at the close of the connection (plan 78 §4.8).
+func (c *conn) Done() <-chan struct{} { return c.done }
+
+// Err is the reason of the close (nil before it).
+func (c *conn) Err() error {
+	select {
+	case <-c.done:
+		return c.reason
+	default:
+		return nil
+	}
 }
 
 // CloseWrite closes the write side of the connection (the peer reads the end of the data); the read side stays.
@@ -274,4 +361,20 @@ func (c *conn) CloseWrite() error {
 		return cw.CloseWrite()
 	}
 	return errors.ErrUnsupported
+}
+
+// IdentityJSON is the JSON of an identity for the application (magrathea_listener_accept) and for a handler of
+// workload run (MAGRATHEA_IDENTITY): the form of libmagrathea-serviceid (the TLV 0xE0 with the version 1, without the
+// addresses; plan 74 step e, question 636). nil gives the kind unknown.
+func IdentityJSON(id *serviceid.Identity) []byte {
+	cp := serviceid.Identity{Kind: serviceid.KindUnknown}
+	if id != nil {
+		cp = *id
+	}
+	cp.V = serviceid.Version
+	b, err := json.Marshal(&cp)
+	if err != nil {
+		return []byte("{}")
+	}
+	return b
 }
