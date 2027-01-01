@@ -57,43 +57,45 @@ func (keys CallerKeys) ServiceCallers(model *policy.Model, hc *policy.HostConfig
 	if hc == nil {
 		return nil
 	}
-	audience := map[string]bool{}
-	for _, r := range hc.Firewall.Inbound {
-		if r.CIDR == "" && r.LocalCIDR == "" && r.Group != "" && !strings.HasPrefix(r.Group, "u:") &&
-			!strings.HasPrefix(r.Group, "mg:") {
-			audience[r.Group] = true
-		}
-	}
+	audience := audienceOf(hc)
 	var res []*apiv1.ServiceCaller
 	for _, p := range model.Hosts {
-		// A service identity, a bridge identity and a proxy of a Kubernetes publication (mg:service) are not callers:
-		// the backend gets unknown for them (plan 66 §4).
-		if p.ID == self || !p.Operational || p.Service != "" || p.Bridge != "" || (p.Device == "" && p.Node == "") ||
-			slices.Contains(p.Groups, policy.GroupService) || !hc.Admits(p) {
-			continue
+		if c := keys.callerRow(p, hc, audience, self, only); c != nil {
+			res = append(res, c)
 		}
-		c := &apiv1.ServiceCaller{Ip4: p.IP4.String(), Ip6: p.IP6.String(), CertName: p.CertName}
-		for _, g := range p.Groups {
-			if l, ok := strings.CutPrefix(g, "u:"); ok && p.Device != "" {
-				c.Login = l
-			} else if audience[g] {
-				c.Groups = append(c.Groups, g)
-			}
-		}
-		if only != "" && c.Login != only {
-			continue
-		}
-		if p.Device != "" {
-			c.Kind, c.Name = "device", p.Device
-		} else {
-			c.Kind, c.Name = "node", p.Node
-		}
-		if c.NebulaPubkey = keys[p.ID]; len(c.NebulaPubkey) == 0 {
-			continue
-		}
-		slices.Sort(c.Groups)
-		res = append(res, c)
 	}
 	slices.SortFunc(res, func(a, b *apiv1.ServiceCaller) int { return strings.Compare(a.GetIp4(), b.GetIp4()) })
 	return res
+}
+
+// callerRow returns the row of the host p in the table of the callers of the service of hc (nil: no row).
+func (keys CallerKeys) callerRow(p policy.Host, hc *policy.HostConfig, audience map[string]bool, self,
+	only string) *apiv1.ServiceCaller {
+	// A service identity, a bridge identity and a proxy of a Kubernetes publication (mg:service) are not callers:
+	// the backend gets unknown for them (plan 66 §4).
+	if p.ID == self || !p.Operational || p.Service != "" || p.Bridge != "" || (p.Device == "" && p.Node == "") ||
+		slices.Contains(p.Groups, policy.GroupService) || !hc.Admits(p) {
+		return nil
+	}
+	c := &apiv1.ServiceCaller{Ip4: p.IP4.String(), Ip6: p.IP6.String(), CertName: p.CertName}
+	for _, g := range p.Groups {
+		if l, ok := strings.CutPrefix(g, "u:"); ok && p.Device != "" {
+			c.Login = l
+		} else if audience[g] {
+			c.Groups = append(c.Groups, g)
+		}
+	}
+	if only != "" && c.Login != only {
+		return nil
+	}
+	if p.Device != "" {
+		c.Kind, c.Name = "device", p.Device
+	} else {
+		c.Kind, c.Name = "node", p.Node
+	}
+	if c.NebulaPubkey = keys[p.ID]; len(c.NebulaPubkey) == 0 {
+		return nil
+	}
+	slices.Sort(c.Groups)
+	return c
 }
