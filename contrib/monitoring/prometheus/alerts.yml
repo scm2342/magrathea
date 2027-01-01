@@ -246,3 +246,21 @@ groups:
         annotations:
           summary: "The tokens of the workload class {{ $labels.class }} are used up: a new instance can not enroll."
           runbook_url: "doc/admin/runbooks.md#a-workload-class-is-full-or-its-token-is-used-up"
+      - alert: MagratheaIdentityCallerLimit
+        expr: max without (node, instance) (magrathea_identity_waiting{reason="limit"}) == 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "The identity of the caller of the {{ $labels.kind }} {{ $labels.name }} waits: more callers than the limit. The host gets no table, and each caller is unknown."
+          runbook_url: "doc/admin/runbooks.md#the-identity-of-the-caller-waits-for-the-limit"
+      - alert: MagratheaIdentityCallersNearLimit
+        expr: >-
+          max without (node, instance) (magrathea_identity_callers)
+          >= 0.8 * scalar(max(magrathea_identity_callers_max))
+          and max without (node, instance) (magrathea_identity_callers)
+          <= scalar(max(magrathea_identity_callers_max))
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "The identity of the caller of the {{ $labels.kind }} {{ $labels.name }} has {{ $value }} callers, 80 % of the limit or more."
+          runbook_url: "doc/admin/runbooks.md#the-identity-of-the-caller-waits-for-the-limit"

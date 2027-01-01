@@ -32,8 +32,13 @@ const (
 	waitsAnnotation = "annotation"
 )
 
-// identityState is the effective identity of the caller of a service of a device or of a workload class.
-type identityState struct{ state, waits string }
+// identityState is the effective identity of the caller of a service of a device or of a workload class. name is the
+// name in the metrics (the device name of the service identity, the name of the class); callers is the number of the
+// callers when the server nodes counted them (active or waits limit; of a class, the most of one instance), else -1.
+type identityState struct {
+	state, waits, name string
+	callers            int
+}
 
 // identityOf returns the effective identity from a map of the snapshot (off when the map does not name the ID).
 func identityOf(m map[string]identityState, id string) (state, waits string) {
@@ -48,6 +53,8 @@ type k8sIdentity struct {
 	state, waits string
 	device       string                   // the device of the proxy
 	config       *apiv1.K8SIdentityConfig // only when active
+	name         string                   // <cluster>/<namespace>/<Service>, the name in the metrics
+	callers      int                      // the number of the callers (active or waits limit), else -1
 }
 
 // k8sIdentities returns the effective identity of the caller of each publication that its namespace entry permits,
@@ -68,7 +75,8 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 	res := map[string]k8sIdentity{}
 	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
 	for _, p := range pubs {
-		st := k8sIdentity{state: identityWaits, device: p.Device}
+		st := k8sIdentity{state: identityWaits, device: p.Device, name: p.Cluster + "/" + p.Namespace + "/" + p.Service,
+			callers: -1}
 		var features string
 		var blob []byte
 		if p.Device != "" {
@@ -94,6 +102,7 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 				}
 			}
 			callers := keys.ServiceCallers(model, out.Hosts[p.Device], p.Device, "")
+			st.callers = len(callers)
 			if len(callers) > fsm.MaxIdentityCallers {
 				st.waits = waitsLimit
 				break
@@ -112,6 +121,40 @@ func (snap *snapshot) k8sIdentityOf(pub string) (state, waits string) {
 		return st.state, st.waits
 	}
 	return identityOff, ""
+}
+
+// The kinds of an identity of the caller in the metrics and the webhook event (ADR-0104 item 9).
+const (
+	identityKindService  = "service"
+	identityKindK8s      = "k8s"
+	identityKindWorkload = "workload"
+)
+
+// snapIdentity is the effective identity of the caller of one service identity, publication or workload class.
+type snapIdentity struct {
+	kind, id string
+	identityState
+}
+
+// identities returns the effective identity of the caller of each service identity, Kubernetes publication and
+// workload class whose option permits the identity, sorted by the kind and the ID.
+func (snap *snapshot) identities() []snapIdentity {
+	var out []snapIdentity
+	add := func(kind string, states map[string]identityState) {
+		n := len(out)
+		for id, st := range states {
+			out = append(out, snapIdentity{kind, id, st})
+		}
+		slices.SortFunc(out[n:], func(a, b snapIdentity) int { return strings.Compare(a.id, b.id) })
+	}
+	k8s := map[string]identityState{}
+	for id, st := range snap.k8sIdentity {
+		k8s[id] = identityState{state: st.state, waits: st.waits, name: st.name, callers: st.callers}
+	}
+	add(identityKindK8s, k8s)
+	add(identityKindService, snap.serviceIdentity)
+	add(identityKindWorkload, snap.workloadIdentity)
+	return out
 }
 
 // k8sIdentityFields returns the field identity of each namespace entry of the network ("<cluster>/<namespace>": the

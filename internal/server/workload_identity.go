@@ -30,7 +30,9 @@ func workloadIdentities(ctx context.Context, q querier, networkID string, model 
 			rows.Close()
 			return nil, nil, err
 		}
-		states[id] = identityState{state: identityActive}
+		if _, ok := states[id]; !ok {
+			states[id] = identityState{state: identityActive, name: class}
+		}
 		if dev != "" {
 			instances[dev] = instance{id, class}
 		}
@@ -51,11 +53,15 @@ func workloadIdentities(ctx context.Context, q querier, networkID string, model 
 		if hc == nil {
 			continue
 		}
-		if callers := keys.ServiceCallers(model, hc, dev, ""); len(callers) <= fsm.MaxIdentityCallers {
+		callers := keys.ServiceCallers(model, hc, dev, "")
+		st := states[in.classID]
+		st.callers = max(st.callers, len(callers))
+		if len(callers) <= fsm.MaxIdentityCallers {
 			res[dev] = &apiv1.K8SIdentityConfig{Service: in.class, Callers: callers}
 		} else {
-			states[in.classID] = identityState{identityWaits, waitsLimit}
+			st.state, st.waits = identityWaits, waitsLimit
 		}
+		states[in.classID] = st
 	}
 	return res, states, nil
 }

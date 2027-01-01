@@ -238,6 +238,17 @@ var (
 		"The uses left of the open tokens of a workload class (not revoked, not expired).", []string{"class"}, nil)
 	workloadUsedUpDesc = prometheus.NewDesc("magrathea_workload_tokens_used_up",
 		"The valid tokens of a workload class with more than one use that are used up.", []string{"class"}, nil)
+	// The identity of the caller (ADR-0104 item 9): the callers of each service identity, Kubernetes publication and
+	// workload class whose option permits the identity, against the limit of the table, and the identities that wait.
+	identityCallersDesc = prometheus.NewDesc("magrathea_identity_callers",
+		"The callers of the identity of the caller of a service (kind service, k8s or workload; of a workload class the "+
+			"most of one instance); only when the server nodes count them (active, or waits limit).",
+		[]string{"kind", "id", "name"}, nil)
+	identityMaxDesc = prometheus.NewDesc("magrathea_identity_callers_max",
+		"The most callers in one table of the identity of the caller; with more callers the host gets no table.", nil, nil)
+	identityWaitingDesc = prometheus.NewDesc("magrathea_identity_waiting",
+		"1 for each identity of the caller that waits, by the reason (gate, capability, annotation or limit).",
+		[]string{"kind", "id", "name", "reason"}, nil)
 	approvalsLoweringDesc = prometheus.NewDesc("magrathea_approvals_lowering_until_timestamp_seconds",
 		"The end of the waiting time of a lowering of the approval requirements (0: none waits; plan 50).", nil, nil)
 )
@@ -273,6 +284,9 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- workloadMaxDesc
 	ch <- workloadUsesLeftDesc
 	ch <- workloadUsedUpDesc
+	ch <- identityCallersDesc
+	ch <- identityMaxDesc
+	ch <- identityWaitingDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -295,6 +309,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	s.collectRuns(ctx, ch) // S-430
 	s.collectDeviceFeatures(ctx, ch)
 	s.collectWorkloads(ctx, ch)
+	s.collectIdentities(ctx, ch)
 	var anomalies float64
 	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM issue_anomalies WHERE resolved_index IS NULL`).Scan(&anomalies); err == nil {
 		ch <- prometheus.MustNewConstMetric(anomalyDesc, prometheus.GaugeValue, anomalies)
@@ -437,6 +452,27 @@ func (s *Server) collectWorkloads(ctx context.Context, ch chan<- prometheus.Metr
 		ch <- prometheus.MustNewConstMetric(workloadMaxDesc, prometheus.GaugeValue, limit, name)
 		ch <- prometheus.MustNewConstMetric(workloadUsesLeftDesc, prometheus.GaugeValue, left, name)
 		ch <- prometheus.MustNewConstMetric(workloadUsedUpDesc, prometheus.GaugeValue, usedUp, name)
+	}
+}
+
+// collectIdentities are the gauges of the identity of the caller (ADR-0104 item 9) from the snapshot of the
+// configuration (it compiles only when the applied index changed): the alerts "an identity waits for the limit" and
+// "an identity is near the limit".
+func (s *Server) collectIdentities(ctx context.Context, ch chan<- prometheus.Metric) {
+	ch <- prometheus.MustNewConstMetric(identityMaxDesc, prometheus.GaugeValue, float64(fsm.MaxIdentityCallers))
+	snap, err := s.config(ctx)
+	if err != nil {
+		return
+	}
+	for _, id := range snap.identities() {
+		if id.callers >= 0 {
+			ch <- prometheus.MustNewConstMetric(identityCallersDesc, prometheus.GaugeValue, float64(id.callers), id.kind,
+				id.id, id.name)
+		}
+		if id.state == identityWaits {
+			ch <- prometheus.MustNewConstMetric(identityWaitingDesc, prometheus.GaugeValue, 1, id.kind, id.id, id.name,
+				id.waits)
+		}
 	}
 }
 

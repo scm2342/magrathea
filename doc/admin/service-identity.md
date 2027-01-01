@@ -97,7 +97,11 @@ device (each identity on a host), a Kubernetes Service and a [workload class](wo
   and MCP in `identity_state` (`list_services`, `list_workload_classes`).
 - **The limit**: a table has at most 2000 callers. When the callers are more, the host gets no table, and the state
   is `on (waits: more callers than the limit)`. The table is never cut: a cut table would give `unknown` to some
-  callers by chance. For a Kubernetes Service, the review also refuses a change that gives it more callers.
+  callers by chance. For a Kubernetes Service, the review also refuses a change that gives it more callers. New
+  devices in the audience can also make the callers more than the limit. The alert `MagratheaIdentityCallerLimit`
+  starts when an identity waits for the limit, and `MagratheaIdentityCallersNearLimit` at 80 % of the limit
+  (refer to the runbook [The identity of the caller waits for the
+  limit](runbooks.md#the-identity-of-the-caller-waits-for-the-limit)).
 - **A stored table**: only a host with the keys of an agent keeps the table on its disk. The agent of a device keeps
   the tables of its services with its state, and the proxies use them after a restart without a server node. A
   Kubernetes proxy and an instance of a workload class do not keep the table: after a restart, each caller is

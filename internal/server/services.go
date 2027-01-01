@@ -342,9 +342,9 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		switch {
 		case !permitted || (!identity && h.OwnUser == ""):
 		case gate == 0:
-			states[h.ID] = identityState{identityWaits, waitsGate}
+			states[h.ID] = identityState{state: identityWaits, waits: waitsGate, name: label, callers: -1}
 		case !slices.Contains(caps, devfeature.ServiceIdentity) && !slices.Contains(caps, devfeature.ServiceIdentityTCP):
-			states[h.ID] = identityState{identityWaits, waitsCapability}
+			states[h.ID] = identityState{state: identityWaits, waits: waitsCapability, name: label, callers: -1}
 		default:
 			only := ""
 			if !identity {
@@ -356,10 +356,10 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 				}
 			}
 			if callers := keys.ServiceCallers(model, out.Hosts[h.ID], h.ID, only); len(callers) > fsm.MaxIdentityCallers {
-				states[h.ID] = identityState{identityWaits, waitsLimit}
+				states[h.ID] = identityState{state: identityWaits, waits: waitsLimit, name: label, callers: len(callers)}
 			} else {
 				c.Identity, c.Callers = true, callers
-				states[h.ID] = identityState{state: identityActive}
+				states[h.ID] = identityState{state: identityActive, name: label, callers: len(callers)}
 			}
 		}
 		res[host] = append(res[host], c) // model.Hosts has the identities sorted by ID

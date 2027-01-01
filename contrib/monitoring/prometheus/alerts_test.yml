@@ -409,3 +409,44 @@ tests:
             exp_annotations:
               summary: "The tokens of the workload class app are used up: a new instance can not enroll."
               runbook_url: "doc/admin/runbooks.md#a-workload-class-is-full-or-its-token-is-used-up"
+  # ADR-0104 item 9: an identity of the caller that waits for the limit alerts after 15 minutes (not for another
+  # reason); an identity with 80 % of the limit or more alerts after one hour, but not when it is over the limit.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_identity_waiting{node="n1",kind="service",id="dsi_a",name="gitlab.web1",reason="limit"}'
+        values: '1x90'
+      - series: 'magrathea_identity_waiting{node="n2",kind="service",id="dsi_a",name="gitlab.web1",reason="limit"}'
+        values: '1x90'
+      - series: 'magrathea_identity_waiting{node="n1",kind="k8s",id="k8p_b",name="prod/tools/git",reason="capability"}'
+        values: '1x90'
+      - series: 'magrathea_identity_callers{node="n1",kind="service",id="dsi_a",name="gitlab.web1"}'
+        values: '2001x90'
+      - series: 'magrathea_identity_callers{node="n1",kind="workload",id="wlc_c",name="app"}'
+        values: '1600x90'
+      - series: 'magrathea_identity_callers{node="n2",kind="workload",id="wlc_c",name="app"}'
+        values: '1600x90'
+      - series: 'magrathea_identity_callers{node="n1",kind="workload",id="wlc_d",name="web"}'
+        values: '1599x90'
+      - series: 'magrathea_identity_callers_max{node="n1"}'
+        values: '2000x90'
+      - series: 'magrathea_identity_callers_max{node="n2"}'
+        values: '2000x90'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MagratheaIdentityCallerLimit
+      - eval_time: 20m
+        alertname: MagratheaIdentityCallerLimit
+        exp_alerts:
+          - exp_labels: {severity: warning, kind: service, id: dsi_a, name: gitlab.web1, reason: limit}
+            exp_annotations:
+              summary: "The identity of the caller of the service gitlab.web1 waits: more callers than the limit. The host gets no table, and each caller is unknown."
+              runbook_url: "doc/admin/runbooks.md#the-identity-of-the-caller-waits-for-the-limit"
+      - eval_time: 50m
+        alertname: MagratheaIdentityCallersNearLimit
+      - eval_time: 70m
+        alertname: MagratheaIdentityCallersNearLimit
+        exp_alerts:
+          - exp_labels: {severity: warning, kind: workload, id: wlc_c, name: app}
+            exp_annotations:
+              summary: "The identity of the caller of the workload app has 1600 callers, 80 % of the limit or more."
+              runbook_url: "doc/admin/runbooks.md#the-identity-of-the-caller-waits-for-the-limit"

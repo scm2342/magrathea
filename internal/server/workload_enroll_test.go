@@ -381,6 +381,17 @@ func TestWorkloadIdentityTable(t *testing.T) {
 		t.Errorf("a table over the limit: %v", err)
 	}
 	effective("waits limit")
+	// ADR-0104 item 9: the metrics name the class.
+	text, err := telemetry.Text(e.reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{`magrathea_identity_callers{id="` + class + `",kind="workload",name="app"} 1`,
+		`magrathea_identity_waiting{id="` + class + `",kind="workload",name="app",reason="limit"} 1`} {
+		if !strings.Contains(text, w+"\n") {
+			t.Errorf("metrics: no %q", w)
+		}
+	}
 }
 
 // TestWorkloadSharedNameCap (plan 73 DR-11): the shared name of a class has the addresses of at most maxSharedAddrs

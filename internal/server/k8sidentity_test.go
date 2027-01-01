@@ -5,6 +5,7 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/telemetry"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -165,6 +167,15 @@ func TestK8sIdentityTable(t *testing.T) {
 	defer func(m int) { fsm.MaxIdentityCallers = m }(fsm.MaxIdentityCallers)
 	fsm.MaxIdentityCallers = 0
 	check("waits", "limit", -1)
+	// ADR-0104 item 9: the metrics name the publication as <cluster>/<namespace>/<Service>.
+	text, err := telemetry.Text(e.reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := `magrathea_identity_waiting{id="` + pubID + `",kind="k8s",name="` + cluster.Name +
+		`/tools/gitlab",reason="limit"} 1`; !strings.Contains(text, w+"\n") {
+		t.Errorf("metrics: no %q", w)
+	}
 	fsm.MaxIdentityCallers = 2000
 
 	// The gate: a node without k8s/identity (the field stays; the table goes).
