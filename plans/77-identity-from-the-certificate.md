@@ -480,7 +480,7 @@ The sizes are estimates of the new and changed lines with the tests.
   - For steps c to e: `IdentityCertFrom` gives the end of the warm-up; `identity_reductions` has the reductions (the
     builder compares no time); a reduction of a token has no row (§4.3); the queued device has a reduction of the whole
     device with the end of its token.
-- [ ] **(c) The rows and the mode for the device services.** `statemodel.IdentityRows` with the rows of the leases
+- [x] **(c) The rows and the mode for the device services.** `statemodel.IdentityRows` with the rows of the leases
   and `no_cert_hosts`; a row for each device with an unsafe network in the audience (gateways and exit nodes;
   `FromCert` refuses them, step a); the capability `device/service-identity-cert` of the agent (`devfeature`,
   `IsHostCapability`); `serviceConfigs` with the mode; migration 95 and `identity: strict` in the state, the admin API
@@ -496,6 +496,53 @@ The sizes are estimates of the new and changed lines with the tests.
   queued devices stay `unknown`, a diagram of the two paths), `doc/admin/services.md`, `doc/admin/runbooks.md` (the
   runbook of the limit: the mode first, the warm-up), `CHANGELOG.md` (the warm-up of 3 to 31 days after the gate; no
   gain for a network with only unmanaged devices). Size: approximately 1,400 lines.
+  Done (2027-01-01): `statemodel.IdentityData` (`LoadIdentityData`: the keys, the reductions with the addresses of
+  their devices, the unmanaged devices, the host numbers of the leases), `IdentityRows`, `IdentityCertPath`,
+  `IdentityModeOf` (`internal/statemodel/identityrows.go`); the capability `devfeature.ServiceIdentityCert` of the
+  agent; `serviceConfigs` with the mode; migration 95; `identity_strict` of `PutService` (8) and `PutServiceOffer`
+  (11); the admin API (`ServiceIdentityInfo` 17 to 19, `DeviceServiceInfo` and `ServiceOfferInfo` 21) and MCP; the
+  review (`identityLimitReview` counts the rows in the mode certificate and refuses a strict service over the limit);
+  the new page `doc/admin/service-identity-modes.md` (`service-identity.md` would have more than 700 lines, S9). The
+  differences from the text above:
+  - The function is a method of `IdentityData`, `IdentityRows(model, hc, self, only)`: one read of the state for all
+    services of a configuration. No epochs yet (step e).
+  - Each device with an unsafe network, each server node and each unmanaged device gets a row in each list, also
+    outside the audience (then a row with only the addresses). Reason: few rows, and no check of the audience can be
+    wrong.
+  - The builder never has a reduction that it can not place: a reduction of a whole lease (only from the error path of
+    step b) or of a device without addresses closes the path of the certificate for the list (`no_cert_hosts` is
+    0 to 2^32−1). A `host:<n>` reduction gives the row of each holder; n goes into `no_cert_hosts` when one of its
+    addresses has no holder. Two hosts of the model with one address give one row with only the address for each
+    address (`oneRowEach`).
+  - Migration 95 has all four columns of §3.2 (also `workload_classes.identity_strict` and
+    `k8s_namespaces.identity_strict`); step c writes only the columns of `services` and `service_offers`. Step d adds
+    the commands of the workload class and the namespace.
+  - `identity_strict` needs the gate `services/identity-cert` (a node of 0.59 ignores the field: the state would
+    differ) and the option `identity` (an offer: `identity` or `own`). A service of a device is strict when one offer
+    of its host (the offer of its profile, or an offer of a group of its user) is strict (`ServiceIdentityStrictSQL`).
+  - The bundle has `identity_mode` only after the gate (before it, the bundle of 0.59: the same agreement hash); after
+    it always explicit (`table` or `certificate`). The reasons of the mode `table` are `gate`, `warm-up` and
+    `capability`; the limit stays the reason of `waits` (`identity_waits`). `identity_cert_from_ms` 0 after the gate is
+    the warm-up.
+  - The metric `magrathea_identity_callers` has the number of the rows in the mode certificate (the count of the
+    limit), so the alerts of the limit stay correct for each mode.
+  - The review compares the end of the warm-up with `StateTime` of the state (as the server nodes), in the preview and
+    in the entry.
+  - The frontends are step f. `admin.PutServiceOp` and `admin.ServiceOfferOp` keep the current value of
+    `identity_strict`, so that an edit in the CLI, the web GUI or the TUI does not turn it off. The network document
+    (`internal/netdoc`, the export of `internal/fsm`) does not know the field yet: a plan of a document that changes a
+    service or an offer writes it without the option. Step f must add it.
+  - The oracle (`TestIdentityOracle`, `internal/server`) has one service (a group audience, then a rule to `any`), the
+    current and the old certificates of the devices and the nodes, and the certificates of the local queue from the
+    host numbers of the lease; the changes: a removed group of a user, a group removed from the profile, a rename, a
+    revocation, a suspension, a rule to `any`, a new device. Not in it: the audience `own`, a rotated key, a lapse, a
+    restriction, a revoked token, the commit of a queued device, a reused host number (they need the agent API or the
+    local queue in the test server; `TestIdentityRows*` test the builder for them, and step b tests the records).
+    `FuzzIdentityOracle` is not done: it needs a generator of random sequences through the test server (step g).
+  - The agreement test builds the configuration of the same state two times (the unit tests have one server).
+  - For steps d and e: `identityState` has the mode, the reason and the end; `identityModes.count` in
+    `internal/fsm/identitylimit.go` is the count of the review (the workload classes still count the table);
+    `IdentityData` loads the reductions without `since_ms` (step e needs it for the epoch entries).
 - [ ] **(d) The Kubernetes proxy and the library.** §4.7; `k8sIdentities` and `workloadIdentities` with the mode; the
   review of Kubernetes (§4.6). Tests: `withoutRows` gives the mode `table`, also with zero rows (a test with a restart
   from `state.pb` and a reduced caller: `unknown`); a proxy and an instance without the capability get the table; the
