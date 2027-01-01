@@ -1,6 +1,7 @@
 package callertable
 
 import (
+	"encoding/json"
 	"net/netip"
 	"slices"
 	"testing"
@@ -133,5 +134,56 @@ func TestSameIdentity(t *testing.T) {
 	b.Groups = []string{"dev", "ops"}
 	if SameIdentity(a, &b) {
 		t.Fatal("new group not seen")
+	}
+}
+
+// TestIdentityLookupIndex (plan 77 §4.1, F10): the rows are in an index by address (IPv4 and IPv6 after Unmap). Two
+// rows for one address give unknown, also when one of them would confirm the certificate. A table from JSON (the file
+// of the generation, the input of the proxy) and a table without the index give the same result.
+func TestIdentityLookupIndex(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	laptop := Caller{IP4: "10.0.0.5", IP6: "fd00::5", Kind: "device", CertName: "laptop.alice.home.internal",
+		Name: "laptop", Login: "alice", Groups: []string{"dev"}, Key: key}
+	cert := &PeerCert{Name: laptop.CertName, Key: key, Groups: []string{"mg:member", "u:alice", "dev"}}
+	other := Caller{IP4: "10.0.0.9", IP6: "fd00::5", Kind: "device", CertName: "kiosk.home.internal", Name: "kiosk",
+		Key: key}
+	one := TableOf("ab12", "wiki", nil)
+	one.Callers = []Caller{laptop}
+	two := &IdentityTable{Network: "ab12", Service: "wiki", Callers: []Caller{laptop, other}}
+	raw, err := json.Marshal(two)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fromJSON IdentityTable
+	if err := json.Unmarshal(raw, &fromJSON); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name   string
+		table  *IdentityTable
+		remote string
+		kind   string
+	}{
+		{"one row", one, "10.0.0.5", "device"},
+		{"one row v6", one, "fd00::5", "device"},
+		{"one row mapped", one, "::ffff:10.0.0.5", "device"},
+		{"two rows for the v6 address", two, "fd00::5", "unknown"},
+		{"two rows, the v4 address has one", two, "10.0.0.5", "device"},
+		{"from JSON: two rows", &fromJSON, "fd00::5", "unknown"},
+		{"from JSON: one row", &fromJSON, "10.0.0.5", "device"},
+		{"an invalid address in no row", two, "10.0.0.6", "unknown"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if id := c.table.Lookup(netip.MustParseAddr(c.remote), cert); id.Kind != c.kind {
+				t.Fatalf("got %+v, want the kind %q", id, c.kind)
+			}
+		})
+	}
+	// A row with an address that does not parse is in no index entry.
+	bad := &IdentityTable{Callers: []Caller{{IP4: "invalid IP", IP6: "", Kind: "device", CertName: laptop.CertName,
+		Name: "laptop", Login: "alice", Key: key}}}
+	if id := bad.Lookup(netip.Addr{}, cert); id.Kind != "unknown" {
+		t.Fatalf("an invalid address: %+v", id)
 	}
 }

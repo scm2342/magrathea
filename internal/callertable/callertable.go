@@ -5,6 +5,7 @@ package callertable
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -32,11 +33,71 @@ type Caller struct {
 }
 
 // IdentityTable is the input of the identity for the proxy of one service: the network, the name of the service and
-// its callers (only its own rows, R-06).
+// its callers (only its own rows, R-06). On the wire and in the file of the generation the rows are a list; in memory
+// they also have an index by address (plan 77 §4.1).
 type IdentityTable struct {
 	Network string   `json:"network"` // the fingerprint of the network (hex)
 	Service string   `json:"service"`
 	Callers []Caller `json:"callers,omitempty"`
+	// index is the row of each address (IPv4, and IPv6 after Unmap); -1: two or more rows have the address. TableOf
+	// and UnmarshalJSON make it for the rows in indexed; a table whose Callers are not these rows (a literal of a
+	// test, a changed list) gets a new index at each Lookup.
+	index   map[netip.Addr]int
+	indexed []Caller
+}
+
+// UnmarshalJSON reads a table and makes its index.
+func (t *IdentityTable) UnmarshalJSON(b []byte) error {
+	type plain IdentityTable // without the method
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*t = IdentityTable(p)
+	t.makeIndex()
+	return nil
+}
+
+// indexOf returns the row of each address of the rows: -1 for an address of two or more rows (plan 77 §4.1: two rows
+// for one address give unknown). An address that does not parse is in no entry.
+func indexOf(rows []Caller) map[netip.Addr]int {
+	idx := make(map[netip.Addr]int, 2*len(rows))
+	add := func(s string, i int) {
+		a, err := netip.ParseAddr(s)
+		if err != nil {
+			return
+		}
+		a = a.Unmap()
+		if j, ok := idx[a]; ok && j != i {
+			idx[a] = -1
+		} else if !ok {
+			idx[a] = i
+		}
+	}
+	for i, c := range rows {
+		add(c.IP4, i)
+		add(c.IP6, i)
+	}
+	return idx
+}
+
+// makeIndex makes the index of the current rows. Only TableOf and UnmarshalJSON call it, before the table is shared.
+func (t *IdentityTable) makeIndex() {
+	t.index, t.indexed = indexOf(t.Callers), t.Callers
+}
+
+// row returns the row of the address (false: none, or two or more rows have it).
+func (t *IdentityTable) row(remote netip.Addr) (Caller, bool) {
+	idx := t.index
+	if idx == nil || len(t.indexed) != len(t.Callers) ||
+		(len(t.Callers) > 0 && &t.indexed[0] != &t.Callers[0]) {
+		idx = indexOf(t.Callers)
+	}
+	i, ok := idx[remote.Unmap()]
+	if !ok || i < 0 {
+		return Caller{}, false
+	}
+	return t.Callers[i], true
 }
 
 // PeerCert is what the proxy knows of the certificate of the tunnel of a caller (nil: no tunnel or no certificate).
@@ -59,6 +120,7 @@ func TableOf(network, service string, rows []*apiv1.ServiceCaller) *IdentityTabl
 			CertName: c.GetCertName(), Name: c.GetName(), Login: c.GetLogin(), Groups: c.GetGroups(),
 			Key: c.GetNebulaPubkey()})
 	}
+	t.makeIndex()
 	return t
 }
 
@@ -72,14 +134,10 @@ func (t *IdentityTable) Lookup(remote netip.Addr, cert *PeerCert) *serviceid.Ide
 	if cert == nil {
 		return id
 	}
-	remote = remote.Unmap()
-	i := slices.IndexFunc(t.Callers, func(c Caller) bool {
-		return (c.IP4 != "" && c.IP4 == remote.String()) || (c.IP6 != "" && c.IP6 == remote.String())
-	})
-	if i < 0 {
+	c, ok := t.row(remote)
+	if !ok {
 		return id
 	}
-	c := t.Callers[i]
 	if c.CertName == "" || cert.Name != c.CertName || len(c.Key) == 0 || !bytes.Equal(cert.Key, c.Key) {
 		return id
 	}
