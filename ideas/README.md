@@ -82,7 +82,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0076](0076-the-identity-behind-a-shared-gateway.md) | The identity of the caller behind a shared gateway, by a lookup for each request | New | ADR-0085, ADR-0095, ADR-0097 |
 | [IDEA-0077](0077-block-the-old-certificate-at-a-group-removal.md) | Block the old certificate at each removal of a group (the firewall and the identity end together) | New | ADR-0104, ADR-0002 |
 | [IDEA-0078](0078-workload-run-for-any-executable.md) | `magrathea workload run`: an instance of a workload class for any executable, one process for each connection | Promoted to plan 78 / ADR-0106 (release 0.60) | ADR-0102, ADR-0004, ADR-0104, ADR-0106 |
-| [IDEA-0079](0079-an-external-gatekeeper-restricts-a-device.md) | An external gatekeeper (for example Wonko) can restrict the network access of a device, with a brake and a proof of the device ID | New | ADR-0077, ADR-0014, ADR-0018, ADR-0073, ADR-0053 |
+| [IDEA-0079](0079-an-external-gatekeeper-restricts-a-device.md) | An external gatekeeper (for example Wonko) can restrict the network access of a device, with a brake and a proof of the device ID | Promoted to plan 79 / ADR-0105 (release 0.60) | ADR-0077, ADR-0014, ADR-0018, ADR-0073, ADR-0053 |
 | [IDEA-0080](0080-a-network-wide-identity-epoch.md) | An identity epoch for the whole network, for a mass reduction of whole devices (ADR-0104) | New | ADR-0104 |
 | [IDEA-0081](0081-the-device-proof-on-android.md) | The proof of the device ID for an external gatekeeper on Android | New | ADR-0105 |
 

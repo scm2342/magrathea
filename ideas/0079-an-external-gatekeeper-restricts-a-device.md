@@ -1,6 +1,6 @@
 # IDEA-0079: An external gatekeeper can restrict the network access of a device
 
-- Status: New
+- Status: Promoted to plan 79 / ADR-0105 (release 0.60)
 - Date: 2027-01-01 (a request of the project Wonko of 2026-12-30, examined against release 0.60.0 commit 26d03173)
 - Related ADRs: ADR-0077 (makes it easier: the restriction of the consent gate is the wanted effect), ADR-0014 (stays:
   Magrathea does not evaluate a posture; the verdict comes from outside), ADR-0018 (no MDM in v1; this request gives
