@@ -138,3 +138,74 @@ a high rate of connections.
   the level `info`.
 - **Only a rule is removed** and the identity stays the same: the firewall of Nebula drops the packets of the
   connection. The handler gets no more data, and `-timeout` ends it.
+
+## The identity of the caller
+
+The command always sets four variables in the environment of the handler, also when they are empty:
+
+| Variable | Value |
+|----------|-------|
+| `MAGRATHEA_IDENTITY` | the identity as JSON, the same as `magrathea_listener_accept` of the [library](workload-library.md#the-connections) gives |
+| `MAGRATHEA_KIND` | `device`, `node` or `unknown` |
+| `MAGRATHEA_LOGIN` | the login of the user of the device; empty for a node, a device of a profile and `unknown` |
+| `MAGRATHEA_DEVICE` | the device name; empty for a node and `unknown` |
+
+The kind is `unknown` for each caller when the class has no option `identity`. The node name of a node is only in
+`MAGRATHEA_IDENTITY`. When the four values together are larger than 64 KiB, the command closes the connection without
+a handler and writes a line at the level `warn`.
+
+**The values come from outside.** Each caller that the policy admits can cause them. In a script, put each value in
+double quotes (`"$MAGRATHEA_LOGIN"`), and read `MAGRATHEA_IDENTITY` only with a JSON parser (for example `jq`). Never
+use a value in `eval`, in a command line without quotes, or in a file name without a check. The command never puts a
+value into the arguments of the handler.
+
+## Write a handler
+
+The example answers each HTTP request with `418 I'm a teapot`. The path `/id` gives the identity of the caller. The
+script does not read the body of a request: the command drops it.
+
+<!-- example: teapot.sh -->
+```bash
+#!/usr/bin/env bash
+# A teapot for magrathea workload run: one HTTP request on standard input, the answer on standard output.
+LC_ALL=C # ${#body} counts bytes
+read -r method path _ || exit 0
+while IFS= read -r line && [ -n "${line%$'\r'}" ]; do :; done # the header lines
+if [ "$method $path" = "GET /id" ]; then
+  body="$MAGRATHEA_IDENTITY"
+else
+  body="I'm a teapot. Hello, ${MAGRATHEA_LOGIN:-caller}."
+fi
+printf 'HTTP/1.1 418 I'\''m a teapot\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n' "$((${#body} + 1))"
+printf 'Connection: close\r\n\r\n%s\n' "$body"
+```
+
+Start it with `-port 80`, and call it from a device that the policy admits:
+
+```sh
+curl http://teapot.teapot.home.internal/id
+```
+
+## What the handler can not see
+
+The handler gets no join text, no token and no key: not in its environment, its arguments or an open descriptor.
+
+- **The environment** of the handler is the environment of the command without these variables:
+  - each variable that starts with `MAGRATHEA_` (then the command sets the four variables of the identity). Thus a
+    value of the command never looks like an identity;
+  - `CREDENTIALS_DIRECTORY`, `NOTIFY_SOCKET`, `LISTEN_FDS`, `LISTEN_PID`, `LISTEN_FDNAMES`, `WATCHDOG_USEC` and
+    `WATCHDOG_PID` (the variables of systemd for the command);
+  - each variable whose value contains the path of `-join-file`, `-token-file`, `-wrapping-key-file`,
+    `-k8s-token-file` or `-state-dir`.
+- **The descriptors:** the handler gets only 0, 1 and 2. At its start, the command makes each descriptor that it got
+  from its parent close-on-exec.
+- **The memory of the command:** the command is not dumpable. A process of the same user can not read its memory or
+  its environment.
+- **The privileges:** the handler has no capabilities, and `no_new_privs` is set. A set-user-ID program in a handler
+  gets no privileges.
+
+**A handler with the user of the command can read the key directory, the join file and the wrapping key file.** Use a
+separate user for the handlers (`-handler-user`).
+
+A handler that leaves its process group (`setsid`, a daemon) can live after the end of the connection. The full
+guarantee is the control group of a systemd unit (`KillMode=control-group`, the default) or of a container.

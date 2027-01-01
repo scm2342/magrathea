@@ -33,6 +33,12 @@ const (
 func (s *Server) handle(c net.Conn, id *serviceid.Identity) {
 	defer c.Close()
 	caller := callerOf(c)
+	env, err := s.environ(id)
+	if err != nil {
+		s.log.Warn("a connection closed without a handler: the identity of the caller is larger than 64 KiB",
+			"caller", caller)
+		return
+	}
 	inR, inW, err := os.Pipe()
 	if err != nil {
 		s.log.Error("a handler did not start", "caller", caller, "error", err)
@@ -45,7 +51,7 @@ func (s *Server) handle(c net.Conn, id *serviceid.Identity) {
 		return
 	}
 	cmd := exec.Command(s.cfg.Path, s.cfg.Args...)
-	cmd.Env = s.cfg.Env
+	cmd.Env = env // the arguments are only the arguments after --; the identity is never in them
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, s.cfg.Stderr
 	// Its own process group (the signals of the end go to the group); SIGKILL when the command ends without its stop.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}

@@ -322,7 +322,7 @@ of the new and changed lines with the tests.
   heartbeat file in place of `/proc`). Additions: `embed.conn` sets the reason of the close before it closes the
   socket (else a reader of the socket can see the close before `Err`); the drain also sets a write deadline on the
   pipe of the input (a child outside the group can hold the input).
-- [ ] **(d) The handlers: the environment and the secrets.** §4.4: the four variables, the removal, the size limit,
+- [x] **(d) The handlers: the environment and the secrets.** §4.4: the four variables, the removal, the size limit,
   the descriptors, the privileges. Tests first: the environment of the command has `MAGRATHEA_LOGIN=evil`,
   `CREDENTIALS_DIRECTORY`, `NOTIFY_SOCKET` and a variable with the path of the join file: the handler sees exactly the
   four values of the identity and none of the others; a caller of the kind `unknown` gives the four variables with
@@ -331,6 +331,12 @@ of the new and changed lines with the tests.
   `NoNewPrivs` is 1 (`/proc/self/status`); a login with shell characters arrives unchanged; an identity over the size
   limit closes the connection without a handler. Docs: `doc/admin/workload-run.md` (the environment, what the handler
   can not see, the quotes in scripts, a security section). Size: approximately 450 lines.
+  Done: `internal/workloadrun/env.go`; the tests `TestHandlerEnvironment`, `TestHandlerEnvironmentLimit`,
+  `TestHandlerDescriptorsAndPrivileges` (the command is a child process with an inherited descriptor; the handler
+  lists its descriptors with `fstat`, not `/proc`, and ignores the descriptors of its own Go runtime: epoll and
+  eventfd have no file type; it also checks that standard input and output are blocking). Additions: the removal also
+  takes the variables with the path of `-state-dir` (the acceptance point 5 of §6 checks the path of the key
+  directory), and each path also in its absolute form. The page has the example `teapot.sh` for the VM test.
 - [ ] **(e) The stop, and `workload leave`.** §4.7. Tests first (with the fake instance and a signal channel in place
   of the real signals): SIGTERM closes the listener, a running handler gets 10 seconds (a fake clock), then SIGTERM and
   SIGKILL to its group, `Stop` is called, exit code 0; a second SIGTERM skips the wait; `leave` calls `Leave` and

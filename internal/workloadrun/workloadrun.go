@@ -50,6 +50,9 @@ type Config struct {
 	Timeout     time.Duration
 	// Env is the environment of the command (nil: os.Environ()).
 	Env []string
+	// SecretPaths are the paths of the files of the secrets (the join file, the token files, the wrapping key, the
+	// key directory): a variable whose value contains one of them is not in the environment of a handler.
+	SecretPaths []string
 	// Stderr is the standard error of the handlers (nil: os.Stderr).
 	Stderr io.Writer
 	Log    *slog.Logger
@@ -59,6 +62,7 @@ type Config struct {
 type Server struct {
 	cfg       Config
 	log       *slog.Logger
+	env       []string      // the environment of the handlers without the identity
 	places    chan struct{} // a place for each handler
 	closing   chan struct{} // closed at Shutdown: no new handler
 	closeOnce sync.Once
@@ -88,7 +92,7 @@ func New(cfg Config) *Server {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Server{cfg: cfg, log: log, places: make(chan struct{}, cfg.MaxHandlers), closing: make(chan struct{}),
+	return &Server{cfg: cfg, log: log, env: baseEnv(cfg.Env, cfg.SecretPaths), places: make(chan struct{}, cfg.MaxHandlers), closing: make(chan struct{}),
 		killGrace: KillGrace, drain: Drain, groups: map[int]bool{}}
 }
 

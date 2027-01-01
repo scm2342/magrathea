@@ -66,6 +66,8 @@ func testHandler(mode string) int {
 		select {}
 	case "exit3":
 		return 3
+	case "env":
+		return envHandler()
 	case "echo": // copies its input to its output
 		_, _ = io.Copy(os.Stdout, os.Stdin)
 		return 0
@@ -176,7 +178,7 @@ func serve(t *testing.T, mode string, cfg Config) (*Server, *testListener, strin
 		cfg.Timeout = 20 * time.Second
 	}
 	cfg.Log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	cfg.Env = append(cfg.Env, append(os.Environ(), "WORKLOADRUN_HANDLER="+mode)...)
+	cfg.Env = append(append(os.Environ(), cfg.Env...), "WORKLOADRUN_HANDLER="+mode)
 	s := New(cfg)
 	s.killGrace, s.drain = 300*time.Millisecond, 2*time.Second
 	tl := &testListener{l: nl}

@@ -215,8 +215,18 @@ func workloadConfig(o workloadRunOptions, argv []string, log *slog.Logger) (embe
 		}
 		cfg.WrappingKey = b
 	}
+	var secrets []string // plan 78 §4.4: a variable with one of these paths is not for a handler
+	for _, p := range []string{o.joinFile, o.tokenFile, o.wrappingKeyFile, o.k8sTokenFile, o.stateDir} {
+		if p == "" {
+			continue
+		}
+		secrets = append(secrets, p)
+		if abs, err := filepath.Abs(p); err == nil && abs != p {
+			secrets = append(secrets, abs)
+		}
+	}
 	return cfg, workloadrun.Config{Path: path, Args: argv[1:], MaxHandlers: o.maxHandlers, Timeout: o.timeout,
-		Log: log}, nil
+		SecretPaths: secrets, Log: log}, nil
 }
 
 // workloadReport logs the last error of the start until the instance runs; then it logs the instance name and sends
