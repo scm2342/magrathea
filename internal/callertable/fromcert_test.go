@@ -125,6 +125,14 @@ func TestFromCert(t *testing.T) {
 		{name: "no epoch", cert: with(groups("mg:member", "u:alice", "dev", "ops")), groups: []string{"dev"}},
 		{name: "an epoch above the entry", cert: with(groups("mg:member", "u:alice", "dev", "ops", "mg:epoch-9")),
 			groups: []string{"dev", "ops"}},
+		// Only the rule of the group of an epoch entry admits the certificate: without the epoch, the group is not
+		// there, so no rule admits it (the table of today has no row for such a caller).
+		{name: "the rule of an epoch group without the epoch", table: func(t *IdentityTable) {
+			t.Cert.AdmitGroups = []string{"ops"}
+		}, cert: with(groups("mg:member", "u:alice", "ops", "mg:epoch-6")), unk: true},
+		{name: "the rule of an epoch group with the epoch", table: func(t *IdentityTable) {
+			t.Cert.AdmitGroups = []string{"ops"}
+		}, cert: with(groups("mg:member", "u:alice", "ops", "mg:epoch-7")), groups: []string{"ops"}},
 		{name: "no zone in the configuration", table: func(t *IdentityTable) { t.Cert.Zone = "" }, cert: good,
 			unk: true},
 		{name: "no path of the certificate", table: func(t *IdentityTable) { t.Cert = nil }, cert: good, unk: true},

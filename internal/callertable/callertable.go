@@ -353,7 +353,8 @@ func (t *IdentityTable) FromCert(remote netip.Addr, cert *PeerCert) *serviceid.I
 	if label == "" || strings.Contains(label, ".") || ids.Valid(ids.Node, label) || ids.Valid(ids.Node, cert.Name) {
 		return id
 	}
-	if !sourceOf(remote, cert, p.NoCertHosts) || !p.admits(cert) || (p.OnlyLogin != "" && login != p.OnlyLogin) {
+	if !sourceOf(remote, cert, p.NoCertHosts) || !p.admits(cert, epochs == 1, epoch) ||
+		(p.OnlyLogin != "" && login != p.OnlyLogin) {
 		return id
 	}
 	out := &serviceid.Identity{V: serviceid.Version, Network: t.Network, Service: t.Service,
@@ -388,13 +389,15 @@ func (p *CertPath) epochAllows(g string, has bool, m uint64) bool {
 	return true
 }
 
-// admits reports whether a rule of the service admits the certificate: a group of it, its name, or any.
-func (p *CertPath) admits(cert *PeerCert) bool {
+// admits reports whether a rule of the service admits the certificate: a group of it, its name, or any. A group of
+// an epoch entry that the certificate (with the epoch m, when has) does not satisfy does not admit it: the certificate
+// can be from an entitlement before the reduction of the group.
+func (p *CertPath) admits(cert *PeerCert, has bool, m uint64) bool {
 	if p.AdmitAny || slices.Contains(p.AdmitHosts, cert.Name) {
 		return true
 	}
 	for _, g := range cert.Groups {
-		if slices.Contains(p.AdmitGroups, g) {
+		if slices.Contains(p.AdmitGroups, g) && p.epochAllows(g, has, m) {
 			return true
 		}
 	}
