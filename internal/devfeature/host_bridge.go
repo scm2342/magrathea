@@ -33,10 +33,11 @@ const servicesUnit = "magrathea-services.service"
 // capability also needs Landlock, or the choice of the admin -without-landlock in the unit (S-451, SR-2026-12-19).
 func serviceCapabilities() []string {
 	if unitExists(servicesUnit) && (landlockABI() >= 1 || unitHas(servicesUnit, []byte("-without-landlock"))) {
+		// Plan 77 §4.3: the proxies of this binary take the identity of a caller without a row from the certificate.
 		if UnixBackends() {
-			return []string{ServiceProxy, ServiceIdentity, ServiceIdentityTCP}
+			return []string{ServiceProxy, ServiceIdentity, ServiceIdentityCert, ServiceIdentityTCP}
 		}
-		return []string{ServiceProxy, ServiceIdentityTCP} // plan 71 §5: no unix socket is necessary
+		return []string{ServiceProxy, ServiceIdentityCert, ServiceIdentityTCP} // plan 71 §5: no unix socket is necessary
 	}
 	return nil
 }

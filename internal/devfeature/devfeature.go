@@ -63,17 +63,23 @@ const ServiceIdentityTCP = "device/service-identity-tcp"
 // callers only to a proxy that reports it.
 const ServiceIdentitySigned = "device/service-identity-signed"
 
+// ServiceIdentityCert is a capability of the host, not a feature of the gate (plan 77 §4.3, ADR-0104 item 7): the
+// proxy takes the identity of a caller without a row from the certificate of the tunnel (the mode certificate). The
+// server nodes give the mode certificate only to a host that reports it; each other host gets the table of the
+// callers.
+const ServiceIdentityCert = "device/service-identity-cert"
+
 // ConsentAttachments is a capability of the agent, not a feature of the gate (plan 60 §7): it computes the hash of
 // a document version with its attachments and checks the statement of the voters. The server nodes give a version
 // with attachments only to a device that reports it; an older agent would refuse the hash.
 const ConsentAttachments = "device/consent-attachments"
 
 // IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard, ServiceProxy,
-// ServiceIdentity, ServiceIdentityTCP, ServiceIdentitySigned, ConsentAttachments), not a feature of the gate. The ratchet of the gate never
-// records it: one host without it must not stop the server node on it.
+// ServiceIdentity, ServiceIdentityTCP, ServiceIdentitySigned, ServiceIdentityCert, ConsentAttachments), not a feature
+// of the gate. The ratchet of the gate never records it: one host without it must not stop the server node on it.
 func IsHostCapability(f string) bool {
 	return f == WireGuardBridge || f == DNSWildcard || f == ServiceProxy || f == ServiceIdentity ||
-		f == ServiceIdentityTCP || f == ServiceIdentitySigned || f == ConsentAttachments
+		f == ServiceIdentityTCP || f == ServiceIdentitySigned || f == ServiceIdentityCert || f == ConsentAttachments
 }
 
 // The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).

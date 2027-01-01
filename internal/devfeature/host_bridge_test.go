@@ -61,6 +61,11 @@ func TestServiceCapability(t *testing.T) {
 	if !has(Report()) || has(Host()) {
 		t.Errorf("with the unit: the agent %v, the node %v", has(Report()), has(Host()))
 	}
+	// Plan 77 §4.3: the proxies of the agent take the identity from the certificate (a capability of the host).
+	if r := Report(); !slices.Contains(r, ServiceIdentityCert) || slices.Contains(Host(), ServiceIdentityCert) ||
+		!IsHostCapability(ServiceIdentityCert) {
+		t.Errorf("the capability %s: the agent %v, the node %v", ServiceIdentityCert, r, Host())
+	}
 	// S-451 (SR-2026-12-19): without Landlock each proxy stops at once, so the capability needs Landlock, or the choice
 	// of the admin -without-landlock in the unit or in a drop-in of it.
 	landlockABI = func() int { return 0 }
