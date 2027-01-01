@@ -7,6 +7,46 @@ service does not reach the device itself or its other ports.
 
 The function is off until an admin turns on the gate.
 
+To give access to the machine itself, use a port of the host and a rule of the policy. To share an application, use
+a service.
+
+## A service or a port of the host
+
+| | Port of the host | Service |
+|---|------------------|---------|
+| The policy admits clients to | the device or its groups, for the ports of the rule | the groups of the service, not the host |
+| Name and address | those of the host | its own, for example `gitlab.web1.<zone>` |
+| Protocols | TCP, UDP and ICMP | only TCP |
+| Host | each device, and each server node | a Linux device with the capability `device/service-proxy`, not a server node |
+| The application listens on | an address that the overlay reaches | a loopback address or a unix socket |
+| The application sees | the overlay address of the client | a local connection; with [the identity of the caller](#the-identity-of-the-caller), also the device, the login and the groups |
+| Who publishes it | an admin, with a rule | an admin, or the device inside an offer |
+| What you set up | a rule of the policy | the gate, the service, its backend on the host and a rule |
+
+Use a port of the host for:
+
+- the access to the machine: SSH, monitoring or backups;
+- UDP or ICMP;
+- a host that can not run services, for example a server node or a device without Linux.
+
+Use a service for:
+
+- applications on one host that have different audiences;
+- an application that must know its caller;
+- an application whose name must not depend on the host, for example `gitlab.<zone>`;
+- teams that publish their own applications inside the limits of an offer.
+
+For example, a GitLab server can have both: `tcp/22` of the host for its admins, and a service for the web page.
+
+**A service does not close the port of its application on the host.** When a rule of the policy also admits clients to
+that port, they reach the application without the service. Let the application listen only on a loopback address or
+on a unix socket, or remove the rule.
+
+Other functions put an application into the overlay without a service of a device:
+
+- For an application in a Kubernetes cluster, use a [Kubernetes Service](kubernetes.md).
+- For an application that can not run with the agent on its host, use a [workload class](workloads.md).
+
 ## Publish a service of an admin
 
 You need: the role owner or admin, and a Linux device of a profile with the capability `device/service-proxy` (refer

@@ -53,7 +53,7 @@ and the live paths of the tunnels are on the page [Topology and live paths](topo
 | `device:<service>.<host>` | | a [service of a device](services.md) (only a destination) |
 | `group:mg:new-device` | the [restricted devices](devices.md#restricted-devices) | the restricted devices |
 | `node:n` | the server node `n` | the server node `n` |
-| `any` | each device with an operational certificate, but not the device of a Kubernetes Service and not a WireGuard peer | each device, also the device of a Kubernetes Service; not a WireGuard peer |
+| `any` | each device with an operational certificate, but not the device of a Kubernetes Service and not a WireGuard peer | each device, also the device of a Kubernetes Service; not a [service of a device](services.md) and not a WireGuard peer |
 | `route:r` | | the networks of the route `r` (refer to [Routing](routing.md)) |
 | `exit:e` | | the internet through the exit node `e` (refer to [Routing](routing.md)) |
 | `wireguard:b` | the WireGuard peers of the bridge `b` | the WireGuard peers of the bridge `b` (refer to [WireGuard bridges](wireguard.md)) |
