@@ -277,6 +277,8 @@ message ConfigBundle {
 message K8sIdentityConfig {
   string service = 1; // the device name of the proxy: <service>.<namespace>.<cluster>
   repeated ServiceCaller callers = 2; // sorted by ip4; at most 2000 (plan 66 §4)
+  string mode = 3; // table (empty: a server node of an older release) or certificate (plan 77, ADR-0104)
+  IdentityCertPath cert_path = 4; // only in the mode certificate
 }
 
 // ReportHost is a host that is not a device of a user (plan 65 §3.1).
@@ -311,6 +313,39 @@ message ServiceConfig {
   // The device name of the identity (<service>.<host>, plan 74 step b, question 633): the field service of the
   // identity of the caller on each transport, also on a unix socket. Empty from an older server node.
   string identity_name = 25;
+  // The identity from the certificate of the tunnel (plan 77, ADR-0104): the mode table (empty: a server node of an
+  // older release) or certificate. In the mode certificate, callers has only the rows of the callers whose
+  // entitlement became smaller, of the server nodes and of the unmanaged devices; an empty list means "no row".
+  string identity_mode = 26;
+  IdentityCertPath cert_path = 27; // the data of the path of the certificate (only in the mode certificate)
+}
+
+// IdentityCertPath is the data of the path of the certificate (plan 77 §3.1, ADR-0104 item 2): a caller without a row
+// gets its identity from the certificate of the tunnel only when the certificate has the zone, a rule of the service
+// admits it, and (with only_login) it has the login. The groups are the groups of the certificate ∩ audience.
+message IdentityCertPath {
+  string zone = 1; // the DNS zone of the network: the certificate name is <label>.<login>.<zone> or <label>.<zone>
+  repeated string audience = 2; // the groups of the audience of the service, sorted
+  repeated string admit_groups = 3; // the groups of the inbound rules without a CIDR, sorted
+  repeated string admit_hosts = 4; // the certificate names of the inbound rules with a host, sorted
+  bool admit_any = 5; // an inbound rule to any
+  string only_login = 6; // the audience own without the option: only the devices of this login
+  repeated EpochEntry epochs = 7; // sorted by group
+  repeated HostRange no_cert_hosts = 8; // sorted, not overlapping (question 660)
+}
+
+// EpochEntry is an identity epoch of a group (plan 77 §4.4, ADR-0104 item 5): the group only from a row, or from a
+// certificate with the group mg:epoch-<m>, m >= epoch.
+message EpochEntry {
+  string group = 1;
+  uint64 epoch = 2;
+}
+
+// HostRange is a range of host numbers of the network (first <= last): a source with such a host number gets no
+// identity from a certificate (the IP pool leases of the server nodes, question 660).
+message HostRange {
+  uint32 first = 1;
+  uint32 last = 2;
 }
 
 // ServiceCaller is one source of a service with the identity (plan 64 §6): the certificate of the tunnel must confirm
