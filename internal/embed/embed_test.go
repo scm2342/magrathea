@@ -271,7 +271,7 @@ func TestCallerRecheckCertPath(t *testing.T) {
 	}
 	a, b := net.Pipe()
 	defer b.Close()
-	c := &conn{Conn: a, in: in, remote: remote, id: id}
+	c := newConn(a, in, remote, id)
 	in.conns[c], in.nconns = true, 1
 	in.recheck()
 	if in.nconns != 1 {
