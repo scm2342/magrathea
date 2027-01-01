@@ -7,6 +7,13 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- The identity of the caller that waits for the limit (more than 2000 callers: the host gets no table, each caller is
+  `unknown`) has signals: the metrics `magrathea_identity_callers`, `magrathea_identity_callers_max` and
+  `magrathea_identity_waiting`, the alerts `MagratheaIdentityCallerLimit` and `MagratheaIdentityCallersNearLimit` with
+  a runbook, the webhook event `alert.identity_limit` (after the gate `check/fixes-0.60`: all server nodes with this
+  release), and a warning in the review of a change set that gives a service identity, a Kubernetes Service or a
+  workload class 80 % of the limit or more. Before, only the admin lists showed it, and new devices alone could remove
+  the identity for all callers without a signal.
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
   certificate, `group:u:alice`). The effects hash does not change.
 

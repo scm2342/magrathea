@@ -109,8 +109,9 @@ number of the devices in the tables of the callers now.
 - The callers of a Service are the sources that the inbound rules of its device admit, also a rule to `any`.
 - The groups of a caller are the source groups of those rules.
 - A CIDR source, the identity of a service of a device and another proxy are not callers.
-- A Service has at most 2000 callers. The review refuses a change that gives a Service more callers. When the callers
-  increase without a change (for example, new devices), the Service gets no table, and its state shows `waits`.
+- A Service has at most 2000 callers. The review refuses a change that gives a Service more callers, and shows a
+  warning for a change that gives it 80 % of the limit or more. When the callers increase without a change (for
+  example, new devices), the Service gets no table, and its state shows `waits`.
 - Each change of the field writes the audit event `k8s.identity` with the cluster, the namespace, and the list before
   and after the change.
 

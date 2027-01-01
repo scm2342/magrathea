@@ -165,7 +165,7 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 	}
 	var was map[string]int
 	for _, p := range pubs {
-		if now[p.ID] <= MaxIdentityCallers {
+		if !nearIdentityLimit(now[p.ID]) { // ADR-0104 item 9: the warning at 80 % of the limit
 			continue
 		}
 		if was == nil {
@@ -173,7 +173,13 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 				return err
 			}
 		}
-		if now[p.ID] > was[p.ID] {
+		if now[p.ID] <= was[p.ID] {
+			continue
+		}
+		if now[p.ID] <= MaxIdentityCallers {
+			c.extraWarnings = append(c.extraWarnings, identityLimitWarning(fmt.Sprintf("the Service %s/%s of the "+
+				"Kubernetes cluster %s", p.Namespace, p.Service, p.Cluster), now[p.ID]))
+		} else {
 			return reject("the identity of the caller of the Service %s/%s of the Kubernetes cluster %s: %d callers, "+
 				"more than the limit %d (make the audience smaller, or remove the Service from the field identity)",
 				p.Namespace, p.Service, p.Cluster, now[p.ID], MaxIdentityCallers)

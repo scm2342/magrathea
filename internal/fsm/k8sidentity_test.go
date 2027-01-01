@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -105,6 +106,29 @@ func TestK8sIdentityField(t *testing.T) {
 	mustApply(t, n.applyV2(ops(&raftv1.SetPolicy{Text: ""})))
 	wantReject(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to group:db tcp/5432\n"})),
 		"more than the limit 0")
+	// ADR-0104 item 9: at 80 % of the limit or more, a warning.
+	MaxIdentityCallers = 2000
+	mustApply(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to group:db tcp/5432\n"})))
+	s, err := compileState(ctx, n.db, n.netID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts, err := k8sIdentityCallers(ctx, n.db, pubs, s)
+	if err != nil || counts[gitlab] == 0 {
+		t.Fatalf("the callers: %v %v", counts, err)
+	}
+	mustApply(t, n.applyV2(ops(&raftv1.SetPolicy{Text: ""})))
+	MaxIdentityCallers = counts[gitlab]
+	rv, err = Preview(ctx, n.db, n.owner.user, ops(&raftv1.SetPolicy{Text: "allow from any to group:db tcp/5432\n"}),
+		n.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(rv.Warnings, fmt.Sprintf("the identity of the caller of the Service tools/gitlab of the "+
+		"Kubernetes cluster prod: %d callers, 100 %% of the limit %d (with more callers, the host gets no table, and "+
+		"each caller is unknown)", counts[gitlab], counts[gitlab])) {
+		t.Errorf("the review near the limit: %q", rv.Warnings)
+	}
 	MaxIdentityCallers = 2000
 
 	// Off: the undo has the field.

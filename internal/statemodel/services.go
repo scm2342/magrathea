@@ -188,3 +188,28 @@ func serviceEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Enti
 	}
 	return e, nil
 }
+
+// ServiceIdentityPermittedSQL is the one condition of the identity of the caller for the service s of the identity i:
+// the option, or the audience own with its rule: the flag alone stays when the offer loses own or the user leaves the
+// group (S-610). The table of the callers, the statement of the signing key, the state and the review of the limit
+// (ADR-0104 item 9) use it.
+const ServiceIdentityPermittedSQL = `(` + ServiceIdentityOnSQL + ` OR (s.source = 'device' AND s.own = 1
+	AND EXISTS (SELECT 1 FROM devices d WHERE d.id = i.device_id AND ` + ServiceOwnRule + `)))`
+
+// ServiceIdentityOnSQL is the option identity of the service s of the identity i (plan 64 §7): the option of a service
+// of an admin; for a service of a device, the option of the offer of its profile, or for a device of a user (S-470):
+// an offer of a group of its user has the option, and each group of the service is a group of such an offer (as
+// identityFor in the state machine). An offer without the option gives no identity to its groups.
+const ServiceIdentityOnSQL = `CASE WHEN s.source = 'admin' THEN s.identity = 1 ELSE EXISTS (SELECT 1
+		FROM service_offers o JOIN devices od ON od.owner_profile_id = o.target_id WHERE o.network_id = s.network_id
+			AND o.target_kind = 'profile' AND o.identity = 1 AND od.id = i.device_id)
+		OR (EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id AND og.deleted_ms IS NULL
+			JOIN user_groups oug ON oug.group_id = o.target_id JOIN devices od ON od.owner_user_id = oug.user_id
+			WHERE o.network_id = s.network_id AND o.target_kind = 'group' AND o.identity = 1 AND od.id = i.device_id)
+		AND NOT EXISTS (SELECT 1 FROM service_groups sg WHERE sg.service_id = s.id AND NOT EXISTS (SELECT 1
+			FROM service_offers o JOIN groups og ON og.id = o.target_id AND og.deleted_ms IS NULL
+			JOIN user_groups oug ON oug.group_id = o.target_id JOIN devices od ON od.owner_user_id = oug.user_id
+			JOIN service_offer_groups osg ON osg.network_id = o.network_id AND osg.target_kind = o.target_kind
+				AND osg.target_id = o.target_id AND osg.group_id = sg.group_id
+			WHERE o.network_id = s.network_id AND o.target_kind = 'group' AND o.identity = 1 AND od.id = i.device_id)))
+	END`

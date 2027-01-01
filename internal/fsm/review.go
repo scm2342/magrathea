@@ -191,6 +191,10 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	if err != nil {
 		return nil, nil, false, err
 	}
+	permitted, err := identitiesPermitted(ctx, c.tx, c.net.id) // ADR-0104 item 9: the identities with the option before
+	if err != nil {
+		return nil, nil, false, err
+	}
 	codes, err := c.codeWarnings(ctx, ops) // S-17: before the operations
 	if err != nil {
 		return nil, nil, false, err
@@ -256,6 +260,9 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		return nil, nil, false, err
 	}
 	if err := c.k8sIdentityReview(ctx, before, after); err != nil { // plan 66 §4: the limit and the review text
+		return nil, nil, false, err
+	}
+	if err := c.identityLimitReview(ctx, before, after, permitted); err != nil { // ADR-0104 item 9
 		return nil, nil, false, err
 	}
 	eff := policy.Diff(before.model, before.out, after.model, after.out)
