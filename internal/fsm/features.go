@@ -66,7 +66,8 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	101: true, 102: true, 103: true, 104: true, 105: true,
 	106: true, 107: true, 108: true, 109: true, 110: true, 111: true,
 	112: true, 113: true, 114: true, 115: true, 116: true, 117: true, 118: true,
-	119: true, 120: true, 121: true, 122: true, 123: true}
+	119: true, 120: true, 121: true, 122: true, 123: true,
+	124: true, 125: true, 126: true, 127: true, 128: true, 129: true}
 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
@@ -88,7 +89,8 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureAttachments, featureFixes052, FeatureServiceIdentity, featureAdminSession,
 	featureGrantRequired, featureReporting, FeatureCountWaiting, FeatureK8sIdentity, featureSessionLimit,
 	featureEndSession, featureFixes057, featureDeviceLimit, FeatureServiceIdentitySigned,
-	FeatureFixes058, featureDocWorkload, featureDebugCapture, featureFixes059, FeatureFixes060, featureIdentityCert}
+	FeatureFixes058, featureDocWorkload, featureDebugCapture, featureFixes059, FeatureFixes060, featureIdentityCert,
+	featureGatekeeper}
 
 // FeatureCountWaiting (release 0.54, plan 67 B7, question 586) is the gate of the read call CountWaiting of the
 // server: a node answers it only when all nodes have it, so that each node gives the same answer.

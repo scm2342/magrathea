@@ -71,8 +71,24 @@ func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ow
 	if service {
 		return serviceGroups(ctx, q, deviceID, profileID)
 	}
-	// An auto-restricted device (release 0.17, plans/29): only mg:new-device until its promotion.
+	// Plan 79 §4.4 (G-06): after the gate gatekeeper/verdicts, a device with a cause (the consent gate or a gatekeeper,
+	// the view restricted_devices) gets only mg:restricted, also when it is auto-restricted: the blocklist then blocks
+	// its certificate with mg:new-device. Before the gate, the order of release 0.59.
+	gate, err := gatekeeperGate(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	var restricted bool
+	if gate {
+		if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM restricted_devices WHERE device_id = ?)`,
+			deviceID).Scan(&restricted); err != nil {
+			return nil, err
+		}
+	}
+	if restricted {
+		return []string{policy.GroupRestricted}, nil
+	}
+	// An auto-restricted device (release 0.17, plans/29): only mg:new-device until its promotion.
 	if err := q.QueryRowContext(ctx, `SELECT restricted_until_ms IS NOT NULL FROM devices WHERE id = ?`, deviceID).
 		Scan(&restricted); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -136,6 +152,18 @@ func IdentityEpochs(ctx context.Context, q Querier) (map[string]int64, error) {
 		out[id] = e
 	}
 	return out, rows.Err()
+}
+
+// FeatureGatekeeper is the gate of plan 79 (fsm.FeatureGatekeeper).
+const FeatureGatekeeper = "gatekeeper/verdicts"
+
+// gatekeeperGate reports whether the gate gatekeeper/verdicts is enabled. Before it, the readers do not read the tables
+// and the views of the gatekeepers: the network has no gatekeeper.
+func gatekeeperGate(ctx context.Context, q Querier) (bool, error) {
+	var gate bool
+	err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`, FeatureGatekeeper).
+		Scan(&gate)
+	return gate, err
 }
 
 // FeatureIdentityCert is the gate of plan 77 (fsm.FeatureIdentityCert).
@@ -233,9 +261,19 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	}
 	// The documents (release 0.35, plan 47 §4.4): the server nodes accept mg:restricted at the API port when the
 	// network has a document (PutDocument needs the gate op/78; the rows stay after a retirement), so that a
-	// restricted device can accept. Before, all nodes compile the same configuration as before.
-	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM documents`).Scan(&model.Consent); err != nil {
+	// restricted device can accept. Before, all nodes compile the same configuration as before. Plan 79 §4.4 (G-01):
+	// also when the network has a gatekeeper that is not revoked (CreateGatekeeper needs the gate gatekeeper/verdicts),
+	// so that a device that a gatekeeper restricts renews and sees the reason.
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM documents)`).Scan(&model.Consent); err != nil {
 		return nil, err
+	}
+	if gate, err := gatekeeperGate(ctx, q); err != nil {
+		return nil, err
+	} else if gate && !model.Consent {
+		if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gatekeepers WHERE network_id = ?
+			AND revoked_ms IS NULL)`, networkID).Scan(&model.Consent); err != nil {
+			return nil, err
+		}
 	}
 	// Kubernetes Services (release 0.47, plan 56 §11.1): the server nodes accept mg:service at the API port when the
 	// network has a cluster (PutK8sCluster needs the gate op/97). Before, all nodes compile the same configuration.

@@ -348,6 +348,8 @@ func identityDevices(ctx context.Context, q querier, out map[string]*identityNow
 	lifetimes bool) error {
 	rows, err := q.QueryContext(ctx, `SELECT d.id, n.cidr4, n.cidr6, n.dns_zone, d.name, d.state, d.ip4, d.ip6,
 			coalesce(u.login, ''), d.nebula_pubkey, d.restricted_until_ms IS NOT NULL, d.consent_restricted_ms IS NOT NULL,
+			EXISTS (SELECT 1 FROM enabled_features WHERE feature = ?)
+				AND EXISTS (SELECT 1 FROM restricted_devices r WHERE r.device_id = d.id),
 			EXISTS (SELECT 1 FROM k8s_proxies WHERE device_id = d.id) OR EXISTS (SELECT 1 FROM workload_instances
 				WHERE device_id = d.id),
 			EXISTS (SELECT 1 FROM workload_instances i JOIN workload_classes w ON w.id = i.class_id
@@ -356,7 +358,7 @@ func identityDevices(ctx context.Context, q querier, out map[string]*identityNow
 			um.device_id IS NOT NULL, n.unmanaged_max_lifetime_ms, coalesce(um.issue_lifetime_ms, 0)
 		FROM identity_dirty x JOIN devices d ON d.id = x.subject_id JOIN networks n ON n.id = d.network_id
 		LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
-		LEFT JOIN unmanaged_devices um ON um.device_id = d.id`)
+		LEFT JOIN unmanaged_devices um ON um.device_id = d.id`, featureGatekeeper)
 	if err != nil {
 		return err
 	}
@@ -364,10 +366,10 @@ func identityDevices(ctx context.Context, q querier, out map[string]*identityNow
 	for rows.Next() {
 		var id, cidr4, cidr6, zone, name, state, ip4, ip6, login string
 		var pub []byte
-		var restricted, consent, service, suspended, hasProfile, profileFound, unmanaged bool
+		var restricted, consent, cause, service, suspended, hasProfile, profileFound, unmanaged bool
 		var budget, unmanagedMax, issueLifetime int64
 		if err := rows.Scan(&id, &cidr4, &cidr6, &zone, &name, &state, &ip4, &ip6, &login, &pub, &restricted, &consent,
-			&service, &suspended, &hasProfile, &budget, &profileFound, &unmanaged, &unmanagedMax, &issueLifetime); err != nil {
+			&cause, &service, &suspended, &hasProfile, &budget, &profileFound, &unmanaged, &unmanagedMax, &issueLifetime); err != nil {
 			return err
 		}
 		now := out[id]
@@ -419,6 +421,8 @@ func identityDevices(ctx context.Context, q querier, out map[string]*identityNow
 		switch {
 		case service:
 			all, now.err = pki.ServiceGroups(g['p'], g['d'])
+		case cause: // plan 79 §4.4 (G-06), as statemodel.Groups
+			all = []string{policy.GroupRestricted}
 		case restricted:
 			all = []string{policy.GroupNewDevice}
 		case consent:

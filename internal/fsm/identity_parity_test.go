@@ -45,10 +45,7 @@ var identityParityExceptions = map[raftv1.CommandType]string{
 var identityTablesWithoutTrigger = map[string]string{
 	"node_groups":        "a server node always has a row, and FromCert never accepts its name",
 	"workload_classes":   "its instances have mg:service, not mg:member",
-	"unmanaged_devices":  "only the lifetimes; an unmanaged device always has a row",
 	"routes":             "the unsafe networks are not identity fields (question 651)",
-	"route_gateways":     "the unsafe networks are not identity fields (question 651)",
-	"exit_nodes":         "the unsafe networks are not identity fields (question 651)",
 	"enabled_features":   "the gates of the content change only with a release (the lifetimes, the Kubernetes fields)",
 	"k8s_publications":   "the Kubernetes fields are not identity fields; the device of a proxy has mg:service",
 	"device_grants":      "the carrier grant changes only the unsafe networks",
@@ -194,7 +191,10 @@ func TestIdentityTriggers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"devices", "users", "groups", "device_groups", "user_groups", "profile_groups",
-		"networks", "tokens", "ip_leases", "nodes", "k8s_proxies", "workload_instances", "profiles"} {
+		"networks", "tokens", "ip_leases", "nodes", "k8s_proxies", "workload_instances", "profiles",
+		// Plan 79 §4.12: the causes of the gatekeepers and the roles that take a device out of a scope.
+		"device_restrictions", "device_exemptions", "gatekeeper_verdicts", "gatekeeper_join_grace", "gatekeepers",
+		"gatekeeper_destinations", "route_gateways", "exit_nodes", "wireguard_bridges", "unmanaged_devices"} {
 		if !slices.Contains(tables, want) {
 			t.Errorf("no trigger on %s", want)
 		}

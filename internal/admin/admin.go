@@ -1254,6 +1254,18 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: v}}
 	case *raftv1.RevokeProposer:
 		return &raftv1.Operation{Op: &raftv1.Operation_RevokeProposer{RevokeProposer: v}}
+	case *raftv1.CreateGatekeeper: // release 0.60 (plan 79 §4.7)
+		return &raftv1.Operation{Op: &raftv1.Operation_CreateGatekeeper{CreateGatekeeper: v}}
+	case *raftv1.SetGatekeeper:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetGatekeeper{SetGatekeeper: v}}
+	case *raftv1.RotateGatekeeperKey:
+		return &raftv1.Operation{Op: &raftv1.Operation_RotateGatekeeperKey{RotateGatekeeperKey: v}}
+	case *raftv1.PauseGatekeeper:
+		return &raftv1.Operation{Op: &raftv1.Operation_PauseGatekeeper{PauseGatekeeper: v}}
+	case *raftv1.ResumeGatekeeper:
+		return &raftv1.Operation{Op: &raftv1.Operation_ResumeGatekeeper{ResumeGatekeeper: v}}
+	case *raftv1.RevokeGatekeeper:
+		return &raftv1.Operation{Op: &raftv1.Operation_RevokeGatekeeper{RevokeGatekeeper: v}}
 	case *raftv1.SetManagedScopes:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetManagedScopes{SetManagedScopes: v}}
 	case *raftv1.SetEdgeAttachment:

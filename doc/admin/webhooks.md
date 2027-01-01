@@ -81,6 +81,7 @@ sender logs it and counts it (`magrathea_webhook_deliveries_total{result="secret
 | `alert.limit_longer` | a group membership of the IdP (the identity rules or SCIM) made the idle limit or the confirmation limit of a user device longer | the node and the device |
 | `alert.idp_auth_time` | an IdP did not ask for the login again (no fresh `auth_time`) in a login of a user with a confirmation limit of 24 hours or shorter: no network access started (at most once a day for each IdP and node) | the node and the IdP |
 | `alert.identity_limit` | the identity of the caller of a service identity, a Kubernetes Service or a workload class started to wait for the limit: more callers than the limit, the host gets no table, and each caller is `unknown` ([Runbooks](runbooks-backups-and-services.md#the-identity-of-the-caller-waits-for-the-limit)). The leader sends it when the state changes to the limit, and a new leader again for each identity that waits. No event comes when the identity is active again: the metric `magrathea_identity_waiting` shows it | the leader, and the identity (its type `service_identity`, `k8s_publication` or `workload_class`, its ID and its name) |
+| `alert.gatekeeper_ended` | a gatekeeper was revoked: all its restrictions of devices ended | the gatekeeper (its ID and its name) and the devices whose restriction ended (IDs and names, at most 20; a device that another cause still restricts is not in the list) |
 | `alert.reports_missing` | a device that accepted the reporting grant was connected for more than 3 intervals of the grant and sent no report in that time; the leader sends the devices of a UTC day after its end; only with the view of the connected devices on ([Reports](reports.md#missing-reports)) | the leader and the device |
 
 `webhook put` refuses a kind that a server node does not know yet. Update the server nodes first (refer to
@@ -151,3 +152,4 @@ The webhook can select these kinds only when all server nodes have the release o
 - `approvals.*`: the feature `check/approval-requirements`.
 - `alert.limit_longer` and `alert.idp_auth_time`: the feature `check/session-limit`.
 - `alert.identity_limit`: the feature `check/fixes-0.60`.
+- `alert.gatekeeper_ended`: the feature `gatekeeper/verdicts`.

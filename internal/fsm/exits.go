@@ -50,6 +50,15 @@ func (c *changeSet) putExitNode(ctx context.Context, o *raftv1.PutExitNode) erro
 		} else if !ok {
 			return reject("exit node %s: no device %s that is not revoked", o.GetName(), o.GetDeviceId())
 		}
+		// ADR-0105 item 2: a new exit node is not in the scope of a gatekeeper (the same device of the exit node stays).
+		if had, err := c.exists(ctx, `SELECT 1 FROM exit_nodes WHERE id = ? AND device_id = ?`, o.GetId(),
+			o.GetDeviceId()); err != nil {
+			return err
+		} else if !had {
+			if err := c.refuseInScope(ctx, "exit node "+o.GetName(), o.GetDeviceId()); err != nil {
+				return err
+			}
+		}
 		device = o.GetDeviceId()
 	}
 	return c.exec(ctx, `INSERT INTO exit_nodes (id, network_id, name, device_id, node_id, created_ms) VALUES (?, ?, ?, ?, ?, ?)

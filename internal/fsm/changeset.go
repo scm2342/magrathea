@@ -187,6 +187,16 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
+	// Plan 79 §4.7 (G-10): an owner as the author or an approver, also in version 1.
+	if gatekeeperOwnerNeeded(ctx, a.tx, net.id, cs.GetOperations()) {
+		var users []string
+		for _, ap := range approvals {
+			users = append(users, ap.user)
+		}
+		if err := activeOwnerAmong(ctx, a, users); err != nil {
+			return err
+		}
+	}
 	c := &changeSet{apply: a, net: net, id: cs.GetId(), author: author, roles: roles, now: now, revision: current + 1}
 	// S-406 (SR-2026-12-18): the peers after their end are ended before the operations (plan 58 §6).
 	if err := c.endExpiredPeers(ctx); err != nil {

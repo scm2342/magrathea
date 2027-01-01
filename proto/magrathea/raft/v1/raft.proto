@@ -316,7 +316,75 @@ message Operation {
     CreateWorkloadToken create_workload_token = 121; // medium with one use, high with more uses
     RevokeWorkloadToken revoke_workload_token = 122; // low
     SetWorkloadClassState set_workload_class_state = 123; // low to suspend, high to resume
+    // Release 0.60 (plan 79 §4.7, ADR-0105 item 7): the gatekeepers, after the gate gatekeeper/verdicts. The creation and
+    // each larger power need an owner as the author or an approver.
+    CreateGatekeeper create_gatekeeper = 124; // critical
+    SetGatekeeper set_gatekeeper = 125; // critical for more power, else medium
+    RotateGatekeeperKey rotate_gatekeeper_key = 126; // critical
+    PauseGatekeeper pause_gatekeeper = 127; // high with an active cause or the mode required, else low
+    ResumeGatekeeper resume_gatekeeper = 128; // high
+    RevokeGatekeeper revoke_gatekeeper = 129; // high with an active cause or the mode required, else low
   }
+}
+
+// GatekeeperSettings are the settings of a gatekeeper (plan 79 §4.2, §4.5 to §4.9). SetGatekeeper replaces all of
+// them.
+message GatekeeperSettings {
+  string scope_kind = 1; // group or profile
+  string scope_id = 2; // the ID of the group or of the profile
+  string mode = 3; // verdict or required
+  int64 fresh_ms = 4; // the mode required: an ok is fresh for this time (1 hour to 30 days); 0: 24 hours
+  int64 grace_ms = 5; // the mode required: the grace period after the notice (1 day to 30 days); 0: 7 days
+  int64 join_grace_ms = 6; // the mode required: the grace period after a join (at most 7 days); 0: none
+  uint32 brake_count = 7; // the brake of one hour (1 to 100); 0: 10
+  uint32 brake_percent = 8; // the percent of the scope for the brake of one hour (0 to 20)
+  uint32 window_count = 9; // the brake of 72 hours (1 to 500); 0: 30
+  uint32 window_percent = 10; // the percent of the scope for the brake of 72 hours (0 to 50)
+  bool presence = 11; // the gatekeeper can read the presence of the devices of its scope
+  string help = 12; // plain text for the user of a restricted device, at most 200 characters
+  int64 expires_ms = 13; // at most 365 days after the change set
+  repeated GatekeeperDestination destinations = 14; // at most 8
+}
+
+// GatekeeperDestination is a destination for the repair (plan 79 §4.8).
+message GatekeeperDestination {
+  string target_kind = 1; // device or k8s-service
+  string target_id = 2;
+  string proto = 3; // tcp or udp
+  repeated uint32 ports = 4; // 1 to 8 ports
+}
+
+// CreateGatekeeper makes a gatekeeper (plan 79 §4.7): a machine identity that restricts the devices of its scope.
+message CreateGatekeeper {
+  string id = 1; // gtk_<ULID>
+  string name = 2; // a DNS label, unique in the network
+  bytes public_key = 3; // Ed25519, 32 bytes; not the key of a device or of another machine identity
+  GatekeeperSettings settings = 4;
+}
+
+message SetGatekeeper {
+  string gatekeeper_id = 1;
+  GatekeeperSettings settings = 2;
+}
+
+// RotateGatekeeperKey replaces the key of a gatekeeper: the old key is refused at once; the causes stay.
+message RotateGatekeeperKey {
+  string gatekeeper_id = 1;
+  bytes public_key = 2; // Ed25519, 32 bytes
+}
+
+// PauseGatekeeper stops the new causes of a gatekeeper; the existing causes stay.
+message PauseGatekeeper {
+  string gatekeeper_id = 1;
+}
+
+message ResumeGatekeeper {
+  string gatekeeper_id = 1;
+}
+
+// RevokeGatekeeper refuses the key of a gatekeeper and ends its causes.
+message RevokeGatekeeper {
+  string gatekeeper_id = 1;
 }
 
 // PutWorkloadClass makes or changes a workload class (plan 73 §2, §12, ADR-0102): the instances of an application

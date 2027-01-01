@@ -7,6 +7,16 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- The state of the gatekeepers (plan 79, ADR-0105; the verdicts and the frontends come in the next steps): the
+  operations `CreateGatekeeper`, `SetGatekeeper`, `RotateGatekeeperKey`, `PauseGatekeeper`, `ResumeGatekeeper` and
+  `RevokeGatekeeper` after the gate `gatekeeper/verdicts`. The creation, the key rotation and each larger power are
+  critical and need an owner as the author or an approver, also with one owner. A device has a list of causes of
+  `mg:restricted`: the consent gate and each gatekeeper of its scope. A cause comes before the auto-restriction
+  (`mg:new-device`). With a gatekeeper, the server nodes accept `mg:restricted` at the API port also without a
+  document. A device in the scope of a gatekeeper can not become a gateway, an exit node or the host of a WireGuard
+  bridge. The revocation of a gatekeeper ends its causes with the webhook event `alert.gatekeeper_ended`. The proposer
+  and the gatekeeper share one base of machine identities (the token `MGP1:` or `MGK1:`; a key is never the key of a
+  device or of another machine identity).
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

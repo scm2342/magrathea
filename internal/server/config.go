@@ -490,12 +490,13 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 			}
 		}
 	}
-	// A device that the gate of the documents restricted (release 0.35, plan 47 §4.4): each operational certificate
+	// A device that the gate of the documents or a gatekeeper restricted (release 0.35, plan 47 §4.4; plan 79 §4.4, the
+	// view restricted_devices): each operational certificate
 	// that has another group than mg:restricted is blocked (S-111: by the groups, not by the time: the step has the
 	// time of the hour of the freshness statement, and a renewal before its apply has all groups).
 	rows, err = s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
 		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch OR (d.state IN ('suspended', 'lapsed') AND c.kind = 'operational')
-			OR (d.consent_restricted_ms IS NOT NULL AND c.kind = 'operational' AND NOT (
+			OR (d.id IN (SELECT device_id FROM restricted_devices) AND c.kind = 'operational' AND NOT (
 				EXISTS (SELECT 1 FROM issued_cert_groups g WHERE g.fingerprint = c.fingerprint AND g.group_name = ?)
 				AND NOT EXISTS (SELECT 1 FROM issued_cert_groups g WHERE g.fingerprint = c.fingerprint AND g.group_name <> ?))))
 		AND c.not_after_ms > ?`, policy.GroupRestricted, policy.GroupRestricted, now)
@@ -512,7 +513,7 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 	}
 	rows.Close()
 	// The certificates of this node that are not replicated yet (S-111): the same rule for a restricted device.
-	restricted, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE consent_restricted_ms IS NOT NULL`)
+	restricted, err := column(ctx, s.cfg.State, `SELECT device_id FROM restricted_devices`) // plan 79 §4.4: each cause
 	if err != nil {
 		return nil, err
 	}

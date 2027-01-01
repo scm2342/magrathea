@@ -119,6 +119,8 @@ var mcpProposable = []string{
 	// release 0.58 (plan 73 §12): as put_k8s_cluster and create_token, proposals that a person approves
 	"put_workload_class", "remove_workload_class", "create_workload_token", "revoke_workload_token",
 	"set_workload_class_state",
+	// plan 79 step b: the settings and the state of a gatekeeper, as proposals that an owner approves
+	"set_gatekeeper", "pause_gatekeeper", "resume_gatekeeper", "revoke_gatekeeper",
 }
 
 // TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the

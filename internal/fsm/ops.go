@@ -223,6 +223,18 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.unpublishService(ctx, o.UnpublishService)
 	case *raftv1.Operation_RevokeProposer:
 		return c.revokeProposer(ctx, o.RevokeProposer)
+	case *raftv1.Operation_CreateGatekeeper: // release 0.60 (plan 79 §4.7)
+		return c.createGatekeeper(ctx, o.CreateGatekeeper)
+	case *raftv1.Operation_SetGatekeeper:
+		return c.setGatekeeper(ctx, o.SetGatekeeper)
+	case *raftv1.Operation_RotateGatekeeperKey:
+		return c.rotateGatekeeperKey(ctx, o.RotateGatekeeperKey)
+	case *raftv1.Operation_PauseGatekeeper:
+		return c.pauseGatekeeper(ctx, o.PauseGatekeeper)
+	case *raftv1.Operation_ResumeGatekeeper:
+		return c.resumeGatekeeper(ctx, o.ResumeGatekeeper)
+	case *raftv1.Operation_RevokeGatekeeper:
+		return c.revokeGatekeeper(ctx, o.RevokeGatekeeper)
 	case *raftv1.Operation_SetManagedScopes:
 		return c.setManagedScopes(ctx, o.SetManagedScopes)
 	case *raftv1.Operation_SetEdgeAttachment:

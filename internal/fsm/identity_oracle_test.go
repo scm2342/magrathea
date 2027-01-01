@@ -43,10 +43,18 @@ func TestIdentityFieldsOracle(t *testing.T) {
 		state, created_ms, updated_ms) SELECT 'wlc_1', network_id, 'w', ?, 10, 1000, 1, 'active', 1, 1 FROM profiles WHERE id = ?`,
 		profiles[2], profiles[2])
 	n.exec(`INSERT INTO unmanaged_devices VALUES (?, 86400000, 0, 172800000)`, devices[1])
+	// Plan 79 §4.12: a gatekeeper of the group g0 (its causes, the exemptions, a device that leaves the scope).
+	n.exec(`INSERT INTO gatekeepers (id, network_id, name, public_key, key_id, scope_kind, scope_id, mode, fresh_ms,
+		grace_ms, join_grace_ms, brake_count, brake_percent, window_count, window_percent, presence, help, created_ms,
+		expires_ms) SELECT 'gtk_1', id, 'wonko', randomblob(32), 'k1', 'group', ?, 'verdict', 1, 1, 0, 1, 0, 1, 0, 0, '', 1,
+		9e15 FROM networks`, groups[0])
 
 	rnd := rand.New(rand.NewPCG(77, 2))
 	pick := func(list []string) string { return list[rnd.IntN(len(list))] }
+	rg := rand.New(rand.NewPCG(79, 1))
+	gpick := func(list []string) string { return list[rg.IntN(len(list))] }
 	states := []string{"active", "active", "active", "pending", "quarantined", "lapsed", "suspended", "revoked"}
+	gkRounds := 0
 	for round := range 60 {
 		for range 4 {
 			switch rnd.IntN(14) {
@@ -88,8 +96,33 @@ func TestIdentityFieldsOracle(t *testing.T) {
 				n.exec(`INSERT INTO workload_instances (device_id, class_id, name, keys, enrolled_ms) VALUES (?, 'wlc_1', 'i', 'memory', 1)`, d)
 				n.exec(`UPDATE workload_classes SET state = ?`, []string{"active", "suspended"}[rnd.IntN(2)])
 			}
+			switch rg.IntN(3) { // plan 79 §4.12: the gatekeeper
+			case 0: // a cause of the gatekeeper
+				if rg.IntN(2) == 0 {
+					n.exec(`INSERT OR IGNORE INTO device_restrictions VALUES (?, 'gtk_1', 'verdict', 1, 0, 'r', '')`, gpick(devices))
+				} else {
+					n.exec(`DELETE FROM device_restrictions WHERE device_id = ?`, gpick(devices))
+				}
+			case 1: // an exemption, and the time of the state
+				n.exec(`INSERT OR REPLACE INTO device_exemptions VALUES (?, ?, 'x', 'r', 0)`, gpick(devices),
+					[]int64{0, 1 << 50}[rg.IntN(2)])
+				n.exec(`UPDATE networks SET consent_step_ms = ?`, []int64{0, 1 << 51}[rg.IntN(2)])
+			case 2: // the scope, the mode and the pause; a first verdict
+				n.exec(`UPDATE gatekeepers SET scope_id = ?, mode = ?, paused_ms = ?`, gpick(groups),
+					[]string{"verdict", "required"}[rg.IntN(2)], []any{nil, 5}[rg.IntN(2)])
+				n.exec(`INSERT OR IGNORE INTO gatekeeper_verdicts VALUES ('gtk_1', ?, 'ok', '', '', 1, 0, '', 1)`, gpick(devices))
+			}
 		}
 		compareIdentityOracle(t, n, round)
+		var c int
+		if err := n.db.QueryRow(`SELECT count(*) FROM restricted_devices r JOIN devices d ON d.id = r.device_id
+			WHERE d.consent_restricted_ms IS NULL AND d.state = 'active'`).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		gkRounds += min(c, 1)
+	}
+	if gkRounds == 0 {
+		t.Error("no round with a device that a gatekeeper restricts")
 	}
 }
 

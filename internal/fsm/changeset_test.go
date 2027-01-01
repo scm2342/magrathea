@@ -360,6 +360,18 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetServiceReporting{SetServiceReporting: v}}
 		case *raftv1.SetDeviceLimit:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetDeviceLimit{SetDeviceLimit: v}}
+		case *raftv1.CreateGatekeeper:
+			op = &raftv1.Operation{Op: &raftv1.Operation_CreateGatekeeper{CreateGatekeeper: v}}
+		case *raftv1.SetGatekeeper:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetGatekeeper{SetGatekeeper: v}}
+		case *raftv1.RotateGatekeeperKey:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RotateGatekeeperKey{RotateGatekeeperKey: v}}
+		case *raftv1.PauseGatekeeper:
+			op = &raftv1.Operation{Op: &raftv1.Operation_PauseGatekeeper{PauseGatekeeper: v}}
+		case *raftv1.ResumeGatekeeper:
+			op = &raftv1.Operation{Op: &raftv1.Operation_ResumeGatekeeper{ResumeGatekeeper: v}}
+		case *raftv1.RevokeGatekeeper:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RevokeGatekeeper{RevokeGatekeeper: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

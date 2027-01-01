@@ -183,6 +183,15 @@ func (c *changeSet) putRoute(ctx context.Context, o *raftv1.PutRoute) error {
 		if !ok {
 			return reject("gateway %s: no device that is not revoked", g.GetDeviceId())
 		}
+		// ADR-0105 item 2: a new gateway is not in the scope of a gatekeeper (a gateway of the route before stays).
+		if had, err := c.exists(ctx, `SELECT 1 FROM route_gateways WHERE route_id = ? AND device_id = ?`, o.GetId(),
+			g.GetDeviceId()); err != nil {
+			return err
+		} else if !had {
+			if err := c.refuseInScope(ctx, "gateway", g.GetDeviceId()); err != nil {
+				return err
+			}
+		}
 	}
 	if err := c.exec(ctx, `INSERT INTO routes (id, network_id, name, cidrs, routed, site_connections, created_ms)
 		VALUES (?, ?, ?, ?, ?, ?, ?)

@@ -205,7 +205,8 @@ type ReportingAcceptance struct {
 // the caller checks ReportingOn.
 func DeviceReporting(ctx context.Context, q querier, deviceID string, now int64) (*ReportingAcceptance, error) {
 	return deviceReporting(ctx, q, deviceID, now, `SELECT network_id, owner_user_id FROM devices WHERE id = ?
-		AND state = 'active' AND restricted_until_ms IS NULL AND consent_restricted_ms IS NULL`)
+		AND state = 'active' AND restricted_until_ms IS NULL
+		AND NOT EXISTS (SELECT 1 FROM restricted_devices r WHERE r.device_id = devices.id)`) // plan 79 §4.4
 }
 
 // ReportingKept returns the accepted version of the reporting grant of a device that is not removed (nil: its

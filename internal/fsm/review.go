@@ -66,6 +66,8 @@ type Review struct {
 	// Guard: after the change a class of the approval requirements can not be met (plan 50 §5): only break-glass
 	// applies the change set.
 	Guard string
+	// GatekeeperOwner: an owner must be the author or an approver (plan 79 §4.7, G-10), from the state before.
+	GatekeeperOwner bool
 }
 
 // ownerOperation reports whether op has the approver role owner (plan 44 §3.2): the change set needs the approval
@@ -202,6 +204,12 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	if err := c.limitsBefore(ctx); err != nil { // plan 68 §4.4
 		return nil, nil, false, err
 	}
+	// Plan 79 §4.4, §4.7: the causes of the gatekeepers and the owner rule of a gatekeeper, from the state before.
+	gkOwner := gatekeeperOwnerNeeded(ctx, c.tx, c.net.id, ops)
+	gkBefore, gkRestricted, err := c.gatekeeperBefore(ctx)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
 	var undo []*raftv1.Operation
 	reversible := true
@@ -304,7 +312,15 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			warnings = append(warnings, "policy "+w)
 		}
 	}
-	risk := max(c.operationsRisk(ops), riskBefore, effectsRisk(eff, len(after.model.Hosts)), c.idleRisk, c.extraRisk)
+	gr, gw, err := c.gatekeeperReview(ctx, gkBefore, gkRestricted, ops)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	warnings = append(warnings, gw...)
+	if gkOwner {
+		warnings = append(warnings, gatekeeperOwnerWarning)
+	}
+	risk := max(c.operationsRisk(ops), riskBefore, effectsRisk(eff, len(after.model.Hosts)), c.idleRisk, c.extraRisk, gr)
 	warnings = append(warnings, c.idleWarnings...)
 	warnings = append(warnings, c.extraWarnings...)
 	lw, err := c.localOwnerWarnings(ctx, ops) // S-133
@@ -333,7 +349,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		}
 		risk, warnings = max(risk, dr), append(warnings, dw...)
 	}
-	return &Review{Effects: eff, Risk: risk, Warnings: warnings}, undo, reversible, nil
+	return &Review{Effects: eff, Risk: risk, Warnings: warnings, GatekeeperOwner: gkOwner}, undo, reversible, nil
 }
 
 // serverNodeGrants are the warnings for added grants on a server node (question 116): a server node has a CA key,
@@ -515,6 +531,23 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskCritical // plan 43 §6.6: a new principal that puts change sets into the queue of the admins
 		case *raftv1.Operation_RevokeProposer:
 			r = RiskLow // less access
+		case *raftv1.Operation_CreateGatekeeper, *raftv1.Operation_RotateGatekeeperKey:
+			r = RiskCritical // plan 79 §4.7: a principal that restricts devices without a human; a new key
+		case *raftv1.Operation_SetGatekeeper:
+			r = RiskCritical // plan 79 §4.7: by the effect (the state before the operation)
+			if c.apply != nil && c.tx != nil && c.net != nil {
+				r = setGatekeeperRisk(context.Background(), c.tx, c.net.id, v.SetGatekeeper)
+			}
+		case *raftv1.Operation_ResumeGatekeeper:
+			r = RiskHigh // plan 79 §4.7: new causes, and the mode required starts again
+		case *raftv1.Operation_PauseGatekeeper, *raftv1.Operation_RevokeGatekeeper:
+			r = RiskHigh // question 663: high with an active cause or the mode required, else low
+			id := op.GetPauseGatekeeper().GetGatekeeperId() + op.GetRevokeGatekeeper().GetGatekeeperId()
+			if c.apply != nil && c.tx != nil {
+				if on, err := gatekeeperActive(context.Background(), c.tx, id); err == nil && !on {
+					r = RiskLow
+				}
+			}
 		case *raftv1.Operation_PutK8SCluster:
 			r = RiskCritical // plan 56 §4: a new principal that makes devices without a person
 		case *raftv1.Operation_RemoveK8SCluster:

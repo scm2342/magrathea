@@ -106,8 +106,10 @@ const ServiceIdentityPrefix = "dsi_"
 const KindDeviceService = "device-service"
 
 // serviceHostRule is the follow rule of the entitlement (plan 61 §3, R-07; the same as in Services): the host is an
-// active device without a restriction, of a profile or of a user who is not disabled.
-const serviceHostRule = `d.state = 'active' AND d.restricted_until_ms IS NULL AND d.consent_restricted_ms IS NULL
+// active device without a restriction (also without a cause of a gatekeeper, plan 79 §4.4), of a profile or of a user
+// who is not disabled.
+const serviceHostRule = `d.state = 'active' AND d.restricted_until_ms IS NULL
+	AND NOT EXISTS (SELECT 1 FROM restricted_devices rd WHERE rd.device_id = d.id)
 	AND (d.owner_profile_id IS NOT NULL OR EXISTS (SELECT 1 FROM users hu WHERE hu.id = d.owner_user_id
 		AND hu.state <> 'disabled' AND hu.deleted_ms IS NULL))`
 

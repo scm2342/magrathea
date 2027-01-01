@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -36,6 +37,19 @@ func FuzzApply(f *testing.F) {
 	// Plan 77 §4.4: START_IDENTITY_EPOCH (the state machine checks the condition with the state).
 	if b, err := proto.Marshal(&raftv1.StartIdentityEpoch{Group: "fuzz", TimeMs: n.now}); err == nil {
 		f.Add(uint8(raftv1.CommandType_COMMAND_TYPE_START_IDENTITY_EPOCH), uint8(1), b)
+	}
+	// Plan 79 §4.7: the operations of a gatekeeper (a valid creation of the group fuzz, and the others on its ID).
+	gk := newID(f, ids.Gatekeeper, n.f.now)
+	gkKey, _, _ := sign.GenerateEd25519()
+	for _, op := range ops(&raftv1.CreateGatekeeper{Id: gk, Name: "fuzz", PublicKey: gkKey.Public().Key,
+		Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: g.Id, Mode: "required",
+			ExpiresMs: n.now + 86400_000}},
+		&raftv1.SetGatekeeper{GatekeeperId: gk, Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: g.Id,
+			Mode: "verdict", Presence: true, ExpiresMs: n.now + 3600_000}},
+		&raftv1.RotateGatekeeperKey{GatekeeperId: gk, PublicKey: make([]byte, 32)}, &raftv1.PauseGatekeeper{GatekeeperId: gk},
+		&raftv1.ResumeGatekeeper{GatekeeperId: gk}, &raftv1.RevokeGatekeeper{GatekeeperId: gk}) {
+		b, _ := proto.Marshal(op)
+		f.Add(uint8(0), uint8(1), b)
 	}
 	index := n.index
 	f.Fuzz(func(t *testing.T, kind, version uint8, data []byte) {

@@ -406,6 +406,11 @@ func (c *changeSet) putWireGuardBridge(ctx context.Context, o *raftv1.PutWireGua
 	}
 	var devArg, nodeArg any
 	if o.GetDeviceId() != "" {
+		if !existing || deleted.Valid { // ADR-0105 item 2: a new host of a bridge is not in a scope
+			if err := c.refuseInScope(ctx, "bridge "+o.GetName(), o.GetDeviceId()); err != nil {
+				return err
+			}
+		}
 		devArg = o.GetDeviceId()
 	} else {
 		nodeArg = o.GetNodeId()

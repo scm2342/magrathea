@@ -24,6 +24,8 @@ const (
 	// publication or a workload class started to wait for the limit (more callers than the limit: no table); the leader
 	// records it at the change from another state, and again after a change of the leader.
 	IdentityLimit = "alert.identity_limit"
+	// GatekeeperEnded (release 0.60, plan 79 §4.7, question 659): the causes of a revoked or expired gatekeeper ended.
+	GatekeeperEnded = "alert.gatekeeper_ended"
 	// ConsentRestricted: the gate of the documents restricted devices (release 0.35, plan 47 §4.6, S-116).
 	ConsentRestricted = "consent.restricted"
 	// RoleLapsed: roles lapsed without their attestation (release 0.40, plan 47 §7.1).
@@ -43,7 +45,7 @@ const (
 )
 
 // Kinds are all kinds, sorted.
-var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, IdentityLimit, IdpAuthTime, LimitLonger, LogDiverged,
+var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, GatekeeperEnded, IdentityLimit, IdpAuthTime, LimitLonger, LogDiverged,
 	OldVoter, ReportsMissing, SignerRefused,
 	UnloggedCert, ApprovalsLoweringActive, ApprovalsLoweringCancelled, ApprovalsLoweringPending, BackupDisabled, BackupFailed, BackupTargetActive, BackupTargetCancelled, BackupTargetPending,
 	ChangeProposed, ConsentRestricted, DevicePending, RoleLapsed, ScimHeld}
