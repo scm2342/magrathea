@@ -105,6 +105,11 @@ type PeerCert struct {
 	Name   string
 	Key    []byte
 	Groups []string
+	// The networks of the certificate (the overlay addresses with the prefix of the network) and its unsafe networks
+	// (the routes of a gateway): the path of the certificate gives an identity only to a source address of a network
+	// (plan 77 §4.1).
+	Networks       []netip.Prefix
+	UnsafeNetworks []netip.Prefix
 }
 
 // nameRE is the character set of a name of the state (plan 15: labels and dotted names, logins, groups) that goes to

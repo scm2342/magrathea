@@ -532,9 +532,15 @@ func CallerOf(t *callertable.IdentityTable, peer *callertable.PeerCert, remote n
 // Peer returns the certificate of the tunnel of a remote overlay address for callertable.Lookup (nil: none, or n is
 // nil).
 func (n *Nebula) Peer(remote netip.Addr) *callertable.PeerCert {
-	c := n.PeerCert(remote)
+	return peerOf(n.PeerCert(remote))
+}
+
+// peerOf is what the proxy knows of a certificate: the name, the key, the groups, and for the path of the certificate
+// (plan 77 §4.1) its networks and unsafe networks (nil: no certificate).
+func peerOf(c cert.Certificate) *callertable.PeerCert {
 	if c == nil {
 		return nil
 	}
-	return &callertable.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups()}
+	return &callertable.PeerCert{Name: c.Name(), Key: c.PublicKey(), Groups: c.Groups(), Networks: c.Networks(),
+		UnsafeNetworks: c.UnsafeNetworks()}
 }
