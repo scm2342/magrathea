@@ -2676,3 +2676,22 @@ library first.
      requirements, also R-8, R-9 and R-16, in 0.60.
 659. ~~The restrictions of a revoked or expired gatekeeper~~: **Recommendation:** they end, with an alert. **Decision
      (the owner, 2027-01-01):** the recommendation.
+
+#### The review of plan 77 (Fable, 2027-01-01; the owner, 2027-01-01)
+
+660. ~~The certificates of a token and of a lease~~ (77; the review of plan 77, F1): the signer issues the operational
+     certificate of a queued device with the name that the enroller selects and with the groups of the token, and the
+     rows do not cover it. **Recommendation:** a queued device stays `unknown`, as today: the entitlements of a token
+     and of a lease are subjects of the reductions; the free host numbers of the leases get no identity from a
+     certificate (a short list of ranges); a queued device that commits gets a row with its key until its token
+     signature and its certificate can not exist any more. **Decision (the owner, 2027-01-01):** the recommendation.
+661. ~~The gaps of the identity epoch~~ (77 step e; the review of plan 77, F7): an epoch can repeat each hour; groups
+     just under the threshold keep a service over the limit for days; a mass reduction of whole devices has no entry.
+     **Recommendation:** count only the reductions of a group after its last epoch; also accept the group with the most
+     reductions when the state has many reduced subjects; the time of the state, not of a node; a mass reduction of
+     whole devices stays `waits: limit`, with the alert and the runbook. **Decision (the owner, 2027-01-01):** the
+     recommendation; an epoch for the whole network is IDEA-0080.
+662. ~~The size of release 0.60~~ (the review of plan 77, F14: plan 77 approximately 7,000 to 9,000 lines; plan 78
+     approximately 2,750; plan 79 approximately 8,300). **Recommendation:** 0.60 with plan 77 without the epoch, plan
+     78 and the first steps of plan 79; the rest in 0.61. **Decision (the owner, 2027-01-01):** all three plans
+     completely in 0.60 (question 655 stays).
