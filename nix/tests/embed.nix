@@ -5,11 +5,17 @@
 # a Python instance (ctypes) holds connections. The test covers: the enrollment with a class token, the identity,
 # a used token, the maximum of the class, an idle connection, a start from the key directory without the server
 # process, the removal of the rule (the connection stops), leave, and the removal of the class.
+# Release 0.60 (plan 78 §6, ADR-0106): `magrathea workload run` of the minimal build magrathea-agent on the same host,
+# with the teapot of doc/admin/workload-run.md (as it is in the page) and a handler of the test (/hang, /env): the
+# identity, a large body, the time limit, the maximum of handlers, no secret in the handler, the stop and the restart,
+# a separate user of the handlers (a unit as in the page), and the stop of a handler when the identity changes.
 {
   magratheaModule,
   magrathea,
+  magratheaAgent,
   embedLib,
   libraryPage,
+  runPage,
 }:
 let
   common = {
@@ -39,6 +45,36 @@ let
       $CC -std=gnu11 -Wall -Wextra -Werror -I${embedLib}/include example.c -L${embedLib}/lib -lmagrathea-embed \
         -Wl,-rpath,${embedLib}/lib -o $out/bin/embed-example
     '';
+  # The teapot of doc/admin/workload-run.md, as it is in the page.
+  teapot =
+    pkgs:
+    pkgs.runCommand "teapot" { } ''
+      awk '$0 == "<!-- example: teapot.sh -->" { p = 1; next } p && /^```/ { if (n++) exit; next } p' \
+        ${runPage} > teapot.sh
+      [ -s teapot.sh ] || { echo "the page has no teapot.sh"; exit 1; }
+      mkdir -p $out/bin
+      install -m 0755 teapot.sh $out/bin/teapot.sh
+    '';
+  # The handler of the test: /hang (a child and the handler sleep), /env (the environment, the descriptors, and whether
+  # the handler can read the key directory $1); each other request goes to the teapot of the page.
+  handlerTest =
+    pkgs:
+    pkgs.writeShellScript "handler-test" ''
+      read -r method path rest || exit 0
+      case "$path" in
+      /hang)
+        sleep 1000 &
+        sleep 1000
+        ;;
+      /env)
+        printf 'HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n'
+        env
+        for f in /proc/$$/fd/*; do echo "fd ''${f##*/} $(readlink "$f")"; done
+        if ls "$1" > /dev/null 2>&1; then echo "keys: readable"; else echo "keys: not readable"; fi
+        ;;
+      *) exec ${teapot pkgs}/bin/teapot.sh < <(printf '%s %s %s\n' "$method" "$path" "$rest"; exec cat) ;;
+      esac
+    '';
 in
 {
   name = "embed";
@@ -63,7 +99,8 @@ in
           pkgs.python3
         ];
       };
-    # The host of the instances: no Magrathea, only the library, the example and Python.
+    # The host of the instances: no service of Magrathea, only the library, the example, Python, and the binary of the
+    # minimal build (workload run) with the handler of the test.
     inst =
       { pkgs, ... }:
       {
@@ -74,10 +111,18 @@ in
           createHome = true;
           homeMode = "700";
         };
+        # The user of the handlers of -handler-user (plan 78 §4.9).
+        users.users.teapot = {
+          isSystemUser = true;
+          group = "teapot";
+        };
+        users.groups.teapot = { };
         environment.systemPackages = [
           pkgs.python3
+          pkgs.procps
           (example pkgs)
         ];
+        environment.etc."magrathea-test/handler-test".source = handlerTest pkgs;
       };
   };
 
@@ -91,6 +136,8 @@ in
         m.wait_for_unit("multi-user.target")
 
     LIB = "${embedLib}/lib/libmagrathea-embed.so.0"
+    AGENT = "${magratheaAgent}/bin/magrathea"
+    HANDLER = "/etc/magrathea-test/handler-test"
     INSTANCE = "${./embed-instance.py}"
     CLIENT = "${./embed-client.py}"
 
@@ -106,6 +153,10 @@ in
             show(f"clienta {unit}", out)
         _, out = inst.execute("for f in /var/lib/app/*.log /var/lib/app/*.status; do echo \"== $f\"; tail -n 60 $f; done")
         show("inst: the logs and the status of the instances", out)
+
+    def journal(unit):
+        _, out = inst.execute(f"journalctl -u {unit}.service --no-pager")
+        return out
 
     def as_alice(cmd):
         return "su - alice -c " + shlex.quote(cmd)
@@ -303,8 +354,152 @@ in
             assert instances() == [], instances()
             clienta.wait_until_fails(f"python3 -c \"import socket; socket.create_connection(('{web}', 443), timeout=10)"
                          ".makefile().readline()\"", timeout=180)
+
+        # Release 0.60 (plan 78 §6): magrathea workload run of the minimal build, the class teapot.
+        def teapot_instances():
+            out = json.loads(admin("device list -json"))
+            return [d for d in out.get("result", {}).get("devices", [])
+                    if d.get("workload_class") == "teapot" and d.get("state") != "revoked"]
+
+        def teapot_instance(name):
+            for d in teapot_instances():
+                if d.get("name", "").split(".")[0] == name:
+                    return d
+            raise Exception(f"no instance {name}: {teapot_instances()}")
+
+        def teapot_token(name):
+            out = admin(f"workload token create -uses 1 -instance {name} teapot")
+            found = re.search(r"^(MGJ1:.*)$", out, re.M)
+            assert found is not None, out
+            return found.group(1)
+
+        def start_tea():
+            # A transient unit of the user app: Type=notify (systemd-run waits for READY=1), the join file and the
+            # wrapping key as credentials, MAGRATHEA_LOGIN=evil and a variable with the path of the join file.
+            inst.succeed("systemd-run --collect -u tea --uid app --gid users -p Type=notify -p TimeoutStartSec=300 "
+                         "-p LoadCredential=join:/root/tea.join -p LoadCredential=wrap:/root/tea.wrap "
+                         "-E PATH=/run/current-system/sw/bin -E MAGRATHEA_LOGIN=evil "
+                         "-E JOIN_PATH=/run/credentials/tea.service/join "
+                         f"{AGENT} workload run -join-file /run/credentials/tea.service/join "
+                         "-wrapping-key-file /run/credentials/tea.service/wrap -state-dir /var/lib/app/tea-keys "
+                         f"-port 80 -timeout 5s -max-handlers 2 -log-format text -- {HANDLER} /var/lib/app/tea-keys")
+
+        def curl(url, extra=""):
+            # The HTTP code and the time of a request from the device of alice.
+            out = clienta.succeed(f"curl -s -m 60 -o /tmp/curl.out -w '%{{http_code}} %{{time_total}}' {extra} {url}"
+                                  " || true")
+            code, secs = out.split()
+            return code, float(secs), clienta.succeed("cat /tmp/curl.out")
+
+        with subtest("workload run: the class teapot, the minimal build, the start as the user app (Type=notify)"):
+            show("the minimal build", inst.succeed(f"{AGENT} version"))
+            assert "minimal build magrathea-agent" in inst.succeed(f"{AGENT} version")
+            login(step_up=True)
+            admin("group create teapot")
+            admin("group create tea")
+            admin("group members tea alice")
+            admin("profile put -name teapot -groups teapot -strict-outbound -outage-budget 24h")
+            admin("workload class put -name teapot -profile teapot -max-instances 3 -identity on")
+            clienta.succeed("printf 'allow from user:alice to group:app tcp/443\\nallow from group:tea to group:teapot "
+                            "tcp/80\\n' > /tmp/policy.mgpolicy")
+            admin("policy set /tmp/policy.mgpolicy")
+            inst.succeed(f"echo {shlex.quote(teapot_token('tea'))} > /root/tea.join && chmod 0600 /root/tea.join")
+            inst.succeed("head -c 32 /dev/urandom > /root/tea.wrap && chmod 0600 /root/tea.wrap")
+            start_tea()
+            show("the log of tea", journal("tea"))
+            assert "use -handler-user" in journal("tea")
+            tea = teapot_instance("tea")["ip4"]
+
+        with subtest("workload run 1: the teapot of the page and the identity of the caller"):
+            code, _, body = curl(f"http://{tea}/")
+            assert code == "418", (code, body)
+            code, _, body = curl(f"http://{tea}/id")
+            show("/id", body)
+            ident = json.loads(body)
+            assert ident["kind"] == "device" and ident["login"] == "alice" and ident["device"] == "clienta", ident
+            assert "tea" in ident.get("groups", []), ident
+
+        with subtest("workload run 2: a body of 8 MiB that the teapot does not read: the full answer, no reset"):
+            clienta.succeed("head -c 8M /dev/zero > /tmp/big")
+            out = clienta.succeed(f"curl -s -m 60 -H 'Expect:' --data-binary @/tmp/big -o /tmp/big.out "
+                                  f"-w '%{{http_code}}' http://{tea}/; echo \" rc=$?\"")
+            show("the large body", out)
+            assert out.startswith("418") and "rc=0" in out, out
+
+        with subtest("workload run 3: a handler that hangs ends after -timeout, with its child"):
+            code, secs, _ = curl(f"http://{tea}/hang")
+            show("/hang", f"{code} {secs}")
+            assert 4 <= secs < 30, secs
+            inst.wait_until_fails("pgrep -u app -x sleep", timeout=10)
+            assert "it reached the time limit" in journal("tea")
+
+        with subtest("workload run 4: -max-handlers 2: the third connection waits, the command goes on"):
+            for _ in range(2):
+                clienta.succeed(f"curl -s -m 60 http://{tea}/hang > /dev/null 2>&1 &")
+            inst.wait_until_succeeds("test $(pgrep -u app -x sleep | wc -l) -ge 4", timeout=30)
+            code, secs, _ = curl(f"http://{tea}/")
+            show("the third connection", f"{code} {secs}")
+            assert code == "418" and secs >= 2, (code, secs)
+            code, secs, _ = curl(f"http://{tea}/")
+            assert code == "418" and secs < 2, (code, secs)
+            inst.succeed("systemctl is-active tea.service")
+
+        with subtest("workload run 5: no secret in the handler"):
+            join_text = inst.succeed("cat /root/tea.join").strip()
+            code, _, body = curl(f"http://{tea}/env")
+            show("/env", body)
+            assert code == "200", code
+            for secret in (join_text, "mgw_", "/run/credentials", "CREDENTIALS_DIRECTORY", "NOTIFY_SOCKET",
+                           "JOIN_PATH", "tea-keys", "MAGRATHEA_LOGIN=evil"):
+                assert secret not in body, secret
+            assert "MAGRATHEA_LOGIN=alice" in body and "MAGRATHEA_KIND=device" in body, body
+            for line in body.splitlines():
+                if line.startswith("fd "):
+                    _, num, target = (line.split(" ", 2) + [""])[:3]
+                    assert int(num) <= 2 or target.endswith("handler-test"), line
+
+        with subtest("workload run 6: stop (exit code 0) and restart with the same key directory"):
+            device = teapot_instance("tea")["device_id"]
+            inst.succeed("systemctl stop tea.service")
+            inst.wait_until_fails("systemctl is-active tea.service", timeout=30)
+            out = journal("tea")
+            assert "the command stopped" in out and "status=1" not in out, out
+            start_tea()
+            names = [d.get("name", "").split(".")[0] for d in teapot_instances()]
+            assert names.count("tea") == 1 and teapot_instance("tea")["device_id"] == device, teapot_instances()
+            code, _, _ = curl(f"http://{tea}/")
+            assert code == "418", code
+
+        with subtest("workload run: -handler-user in a unit as in the page (DynamicUser, credentials)"):
+            login(step_up=True)
+            inst.succeed(f"echo {shlex.quote(teapot_token('teau'))} > /root/teau.join && chmod 0600 /root/teau.join")
+            inst.succeed("systemd-run --collect -u teau -p Type=notify -p TimeoutStartSec=300 -p DynamicUser=yes "
+                         "-p StateDirectory=teau -p StateDirectoryMode=0700 -p LoadCredential=join:/root/teau.join "
+                         "-p 'AmbientCapabilities=CAP_SETUID CAP_SETGID' "
+                         "-p 'CapabilityBoundingSet=CAP_SETUID CAP_SETGID' -p KillMode=control-group "
+                         "-p MemoryMax=256M -p TasksMax=64 -E PATH=/run/current-system/sw/bin "
+                         f"{AGENT} workload run -join-file /run/credentials/teau.service/join "
+                         "-state-dir /var/lib/teau/keys -port 80 -timeout 120s -handler-user teapot "
+                         f"-log-format text -- {HANDLER} /var/lib/teau/keys")
+            teau = teapot_instance("teau")["ip4"]
+            code, _, body = curl(f"http://{teau}/env")
+            show("/env with -handler-user", body)
+            assert "keys: not readable" in body, body
+            assert "use -handler-user" not in journal("teau")
+
+        with subtest("workload run: the identity of the caller changes: the handler stops"):
+            clienta.succeed(f"curl -s -m 100 http://{teau}/hang > /dev/null 2>&1 &")
+            inst.wait_until_succeeds("pgrep -u teapot -x sleep", timeout=30)
+            login(step_up=True)
+            admin("group members tea")
+            inst.wait_until_succeeds("journalctl -u teau.service --no-pager | "
+                                     "grep -q 'a handler stopped: the identity of the caller changed'", timeout=120)
+            inst.wait_until_fails("pgrep -u teapot -x sleep", timeout=10)
+            show("the log of teau", journal("teau"))
     except Exception:
         diagnose()
+        for unit in ("tea", "teau"):
+            show(f"inst {unit}", journal(unit))
         raise
   '';
 }

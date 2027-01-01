@@ -9,7 +9,8 @@ import (
 // the device name, all groups) and its underlay address through Nebula, also without the option identity; the privacy
 // page and the pages of the admin say so.
 func TestWorkloadCallerData(t *testing.T) {
-	for _, p := range []string{"doc/privacy.md", "doc/admin/workloads.md", "doc/admin/workload-library.md"} {
+	for _, p := range []string{"doc/privacy.md", "doc/admin/workloads.md", "doc/admin/workload-library.md",
+		"doc/admin/workload-run.md"} {
 		page, err := Read(p)
 		if err != nil {
 			t.Fatal(err)

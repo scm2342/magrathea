@@ -37,6 +37,8 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   device; there is no management service on the internet.
 - **Applications.** The C library `libmagrathea-embed` (Linux with glibc) puts Nebula into the process of an
   application: an instance of a workload class, a service of the overlay without a port on its host.
+  `magrathea workload run` (Linux) makes an instance for each executable, also a shell script: one process for each
+  connection, with the identity of the caller in its environment.
 - **Diagnosis.** For a problem of the network, the user of a device can record a local diagnostic capture. The capture
   stays on the device.
 

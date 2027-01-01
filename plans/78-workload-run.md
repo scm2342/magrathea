@@ -364,6 +364,11 @@ of the new and changed lines with the tests.
   executable); `CHANGELOG.md`; `internal/userdocs` (the new page in the list of `workloadpeer_test.go`: the operator
   sees the certificate of each caller); the review of all changed pages of `doc/` against the code (plan 76). Size:
   approximately 400 lines.
+  Written, not run yet: the part "workload run" of `nix/tests/embed.nix` (the class `teapot`; the unit `tea` of the
+  user `app` with `Type=notify`, the join file and the wrapping key as credentials, `-timeout 5s -max-handlers 2`; the
+  unit `teau` as the unit of the page, with `DynamicUser=yes` and `-handler-user teapot`, `-timeout 120s`, for the
+  change of the identity: the test empties the group `tea` of the rule). Plan 39 (§2, A3, A12, §4), `README.md`,
+  `CHANGELOG.md` and `workloadpeer_test.go` are done. Open: the run of the VM test (`vm-test embed`).
 
 Total: approximately 2,750 lines. The order is a, b, c, d, e, f, g. All steps are in release 0.60 (question 662).
 

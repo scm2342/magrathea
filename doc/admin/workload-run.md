@@ -36,8 +36,8 @@ and an executable.
    magrathea workload run -join-file teapot.mgjoin -state-dir /var/lib/teapot/keys -port 80 -- ./teapot.sh
    ```
 
-3. Check the log: the line `the instance runs` has the instance name. `magrathea admin workload class show teapot`
-   shows the instance.
+3. Check the log: the line `the instance runs` has the instance name. The device list of each frontend shows the
+   instance with its class (refer to [Monitoring](workloads.md#monitoring)).
 
 The first start enrolls the instance. A later start with the same key directory uses the stored keys and certificate:
 no server node is necessary while the certificate is valid. Until the instance runs, the log shows the last error of
@@ -131,7 +131,7 @@ a high rate of connections.
 
 ## When the caller or its identity changes
 
-- **The caller ends the connection** (a reset, or the caller stops): the command sends `SIGTERM`, then `SIGKILL`, to
+- **The connection of the caller fails** (for example a reset): the command sends `SIGTERM`, then `SIGKILL`, to
   the process group of the handler.
 - **The identity of the caller changes** (a new configuration of the class, for example the caller left a group of
   the rule): the instance closes the connection, and the command stops the handler in the same way, also when the
@@ -152,8 +152,12 @@ The command always sets four variables in the environment of the handler, also w
 | `MAGRATHEA_DEVICE` | the device name; empty for a node and `unknown` |
 
 The kind is `unknown` for each caller when the class has no option `identity`. The node name of a node is only in
-`MAGRATHEA_IDENTITY`. When the four values together are larger than 64 KiB, the command closes the connection without
-a handler and writes a line at the level `warn`.
+`MAGRATHEA_IDENTITY`. But Nebula runs in the process of the command, also without the option `identity`: the command
+has the certificate of each caller (the device name with the login, and all groups) and its underlay address. A
+handler gets only the four variables.
+
+When the four values together are larger than 64 KiB, the command closes the connection without a handler and writes
+a line at the level `warn`.
 
 **The values come from outside.** Each caller that the policy admits can cause them. In a script, put each value in
 double quotes (`"$MAGRATHEA_LOGIN"`), and read `MAGRATHEA_IDENTITY` only with a JSON parser (for example `jq`). Never

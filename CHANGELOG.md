@@ -7,6 +7,15 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
+  workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
+  as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and
+  `MAGRATHEA_DEVICE`. The handler gets no secret (environment, arguments, descriptors), no capabilities and
+  `no_new_privs`; the limits `-max-handlers` (32), `-max-handlers-per-caller` (8) and `-timeout` (30 s); a handler stops
+  when the identity of its caller changes; `-handler-user` gives the handlers a separate user (without it, a warning:
+  the handlers can read the key directory). `magrathea workload leave` removes the device of an instance and its
+  keys. No change of the server nodes: for them, the command is an instance of the library with the version of
+  `magrathea` (plan 78, ADR-0106).
 - The identity of the caller that waits for the limit (more than 2000 callers: the host gets no table, each caller is
   `unknown`) has signals: the metrics `magrathea_identity_callers`, `magrathea_identity_callers_max` and
   `magrathea_identity_waiting`, the alerts `MagratheaIdentityCallerLimit` and `MagratheaIdentityCallersNearLimit` with
