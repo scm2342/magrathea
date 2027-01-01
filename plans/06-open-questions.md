@@ -2652,3 +2652,23 @@ library first.
      days with the defaults, approximately 31 days with `max_replica_staleness` off). Until then, each host gets the
      table of today; the state of each service says `waits: warm-up`. Alternative: no warm-up, with the risk in plan
      39 (a network with few users now).
+
+#### The content of release 0.60 and the external gatekeeper (IDEA-0078, IDEA-0079; the owner, 2027-01-01)
+
+655. ~~The release of plan 77, IDEA-0078 and IDEA-0079~~: **Decision (the owner, 2027-01-01):** all three in the next
+     release, 0.60.
+656. ~~Can a machine identity (the gatekeeper of IDEA-0079) restrict a device and end its own restriction without a
+     human~~? **Recommendation:** yes, only less access, with a scope (never a server node, never the last active
+     owner), signed verdicts and a brake in the state machine; a new ADR. **Decision (the owner, 2027-01-01):** yes,
+     with these limits. The owner asked whether it is a concept similar to the proposer (ADR-0073). **Answer of the
+     agent:** yes: the gatekeeper and the proposer share one base of a machine identity (the token, the key, the
+     expiry, the authentication, the audit); each kind has its own allow-list of procedures and its own rules in the
+     state machine. The proposer only proposes; the gatekeeper applies a verdict in its scope.
+657. ~~The mark of a restriction of a gatekeeper~~: **Recommendation:** the same `mg:restricted` as the consent gate,
+     with a list of causes for each device; each cause ends alone, and the causes add up. **Decision (the owner,
+     2027-01-01):** the recommendation.
+658. ~~The parts of IDEA-0079 in 0.60~~: **Recommendation:** the MUST requirements; R-8 (the required verdict), R-9 (the
+     presence) and R-16 (the destinations for the repair) later. **Decision (the owner, 2027-01-01):** all
+     requirements, also R-8, R-9 and R-16, in 0.60.
+659. ~~The restrictions of a revoked or expired gatekeeper~~: **Recommendation:** they end, with an alert. **Decision
+     (the owner, 2027-01-01):** the recommendation.
