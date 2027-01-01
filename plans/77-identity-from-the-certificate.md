@@ -375,7 +375,7 @@ in the same commit. Each behavior starts with a test that fails. Before each com
 and of `internal/mcp` (`TestParity`), gofmt, the lint (also with `--build-tags magrathea_agent` for `cmd/magrathea`).
 The sizes are estimates of the new and changed lines with the tests.
 
-- [ ] **(a) The proxy and the agent delay.** The proto fields of §3.1 (`gen-proto`); `callertable`: the index by
+- [x] **(a) The proxy and the agent delay.** The proto fields of §3.1 (`gen-proto`); `callertable`: the index by
   address (IPv4 and IPv6 after `Unmap`), two rows for one address give `unknown`, `Mode`, `Cert`, `FromCert`, the
   epoch entries, `no_cert_hosts`; `PeerCert.Networks` and `UnsafeNetworks` in `overlayproxy.Nebula.Peer`; the JSON of
   `identities.json` (`callers` stays a list); the random delay of the agent for an `mg:epoch-` change (§4.1). No
@@ -388,6 +388,24 @@ The sizes are estimates of the new and changed lines with the tests.
   clock: only an epoch change waits); `FuzzFromCert` (random certificates: the result is `unknown` or has only groups
   of the certificate and of the audience) with a differential check (the result of `FromCert` ⊆ the result of
   `Lookup` with the full row of the same subject). Docs: none (no behavior yet). Size: approximately 900 lines.
+  Done (2027-01-01): the fields of `enroll.proto` (`ServiceConfig` 26, 27; `K8sIdentityConfig` 3, 4;
+  `IdentityCertPath`, `EpochEntry`, `HostRange`); `callertable` (the index, `Mode`, `Cert`, `WithCert`, `FromCert`);
+  `PeerCert` with the networks; the three proxies pass the mode of their bundle; the agent delay
+  (`internal/agent/loop.go`, `pki.GroupEpochPrefix`); `FuzzFromCert` in the check `fuzz` and in `fuzz-long`. The
+  differences from the text above:
+  - The admin API fields of §3.1 (`identity_mode` in `ServiceIdentityInfo`, `WorkloadClassInfo`, the publication;
+    `identity_strict`) are not in step a: no server node fills them yet, and `TestParity` needs them in MCP. Steps c
+    and f add them.
+  - The source address: `FromCert` refuses a source in an unsafe network of the certificate also when it is the own
+    address of the certificate. Thus an exit node (the unsafe networks `0.0.0.0/0` and `::/0`) gets no identity on
+    the path of the certificate (the secure reading of ADR-0104 item 2). Step c examines a row for such a device (a
+    row only removes rights), else the documentation says it.
+  - The host number of the source is the address minus the address of the network of the certificate (the prefix of
+    the certificate; the low bits of IPv6). A number that does not fit into 32 bits gives `unknown`.
+  - `admit_groups` is compared with each group of the certificate, also `u:` and `mg:member` (as
+    `policy.HostConfig.Admits`). The audience never gives a `u:` or an `mg:` group.
+  - An address of a row that does not parse is in no entry of the index. Before, the text `invalid IP` of a row
+    without an IPv6 address matched a zero source address.
 - [ ] **(b) The reductions in the state machine.** Migration 94; the gate `services/identity-cert`; the triggers of
   §4.2; the empty `identity_dirty` before and after each entry; `recordReductions` in `FSM.Apply` and in
   `applySignEntitlements`; the set queries; the shadow; the rule and the end of §4.2; the subjects token and lease and
