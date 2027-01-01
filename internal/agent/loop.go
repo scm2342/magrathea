@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -485,10 +486,23 @@ func (a *Agent) renew(ctx context.Context, c *client) error {
 	// New groups (plans/01: a change of the groups gives a new certificate), or a new or changed gateway or exit node
 	// (plans/24: the networks of its routes). At most once in unsafeRetry, so that a node that does not issue them
 	// (an older release) does not get a renewal at each step.
+	// Plan 77 §4.1 (review F8): a change of only an mg:epoch- group (an identity epoch of a group renews each device
+	// of the group) renews after a random delay of up to epochDelay; each other change at once.
 	unsafeChanged := false
 	if !opDue && len(cur.operational) > 0 && now.Sub(a.unsafeTry) >= unsafeRetry {
 		b := a.currentBundle()
-		if !groupsMatch(cur.operational, b) {
+		groups, epochWait := groupsMatch(cur.operational, b), false
+		if !groups && epochOnly(cur.operational, b) {
+			if a.epochRenewAt.IsZero() {
+				a.epochRenewAt = now.Add(a.epochDelay())
+				a.log.Info("the identity epoch of this device changed: renewal of the operational certificate later",
+					"at", a.epochRenewAt)
+			}
+			epochWait = now.Before(a.epochRenewAt)
+		} else {
+			a.epochRenewAt = time.Time{}
+		}
+		if !groups && !epochWait {
 			a.log.Info("the groups of this device changed: renewal of the operational certificate")
 			a.unsafeTry, opDue = now, true
 		} else if !unsafeMatch(cur.operational, b) {
@@ -744,6 +758,37 @@ func groupsMatch(pemBytes []byte, b *apiv1.ConfigBundle) bool {
 		return true
 	}
 	return slices.Equal(slices.Sorted(slices.Values(c.Groups())), b.GetCertGroups())
+}
+
+// epochDelay is the longest delay of a renewal after a change of only an mg:epoch- group (plan 77 §4.1).
+const epochDelay = 10 * time.Minute
+
+// epochDelay returns the random delay of a renewal after a change of only an mg:epoch- group: [0, epochDelay).
+func (a *Agent) epochDelay() time.Duration {
+	if a.epochJitter != nil {
+		return a.epochJitter()
+	}
+	return time.Duration(rand.Int64N(int64(epochDelay)))
+}
+
+// epochOnly reports whether the groups of the certificate and of the bundle are the same without the mg:epoch- groups
+// (only an identity epoch changed).
+func epochOnly(pemBytes []byte, b *apiv1.ConfigBundle) bool {
+	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)
+	if err != nil {
+		return false
+	}
+	without := func(groups []string) []string {
+		var out []string
+		for _, g := range groups {
+			if !strings.HasPrefix(g, pki.GroupEpochPrefix) {
+				out = append(out, g)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	return slices.Equal(without(c.Groups()), without(b.GetCertGroups()))
 }
 
 // issuerRemoved reports whether the CA of the certificate is not in the current manifest (RemoveNode, plans/23).

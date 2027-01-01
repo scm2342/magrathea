@@ -27,6 +27,8 @@ const (
 	GroupService    = "mg:service"   // the device of a Kubernetes Service, in place of mg:member (plan 56 §11.1)
 	UserGroupPrefix = "u:"           // per-user groups u:<login>
 	SystemPrefix    = "mg:"
+	// GroupEpochPrefix is the prefix of the group of an identity epoch, mg:epoch-<n> (plan 77 §4.4, ADR-0104 item 5).
+	GroupEpochPrefix = "mg:epoch-"
 )
 
 // ClockTolerance: notBefore is this much before the time of issue (plans/08).
