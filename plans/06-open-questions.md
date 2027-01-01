@@ -2595,3 +2595,15 @@ library first.
 646. ~~The releases of the findings of SR-2026-12-29b~~ (30, the round of 2026-12-29b): S-652 to S-655 (medium) and
      S-656 to S-664 (low). **Recommendation (§6 of the standard):** all into 0.59; S-654 is in the code of 0.58 too, but
      a medium finding needs no patch release. **Decision by the agent (auto mode, SR-2026-12-29b):** the recommendation.
+
+#### The identity of the caller from the certificate (ADR-0104; the limit of 2000 callers; the owner, 2027-01-01)
+
+647. ~~The key of the caller on the path of the certificate~~ (ADR-0104 item 4): without a row, the proxy does not
+     compare the key of the certificate with a recorded key. A holder of the key of a CA of a node can make a
+     certificate for each login and each audience group; the firewall of each host has the same trust today.
+     **Recommendation:** accept it, and give the option `identity: strict` (the table of today, with the key and the
+     limit) for a service with a small audience and a high damage.
+     **Decision (the owner, 2027-01-01):** the recommendation. Plan 39 records it for A6 with the key of a signer.
+648. ~~Block the old certificate at each removal of a group~~ (ADR-0104, open point): the firewall and the identity end
+     together, but a device without a reachable server node loses the overlay after a change of its groups.
+     **Recommendation:** not in ADR-0104; an idea. **Decision (the owner, 2027-01-01):** the recommendation (IDEA-0077).

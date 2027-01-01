@@ -76,7 +76,8 @@ comparison with a time. This text has the form that the review recommended.
    of a CA of a node (A6 with the key of the signer; a thief of a backup) can make a certificate for each login and
    each audience group. The firewall of each host has the same trust in that certificate today. An admin can mark a
    service `identity: strict`: then the host gets the table of today for all callers (with the key and the limit).
-   This is the choice for a service with a small audience and a high damage.
+   This is the choice for a service with a small audience and a high damage. The owner accepted this on
+   2027-01-01 (question 647).
 5. **A mass change.** When the rows are more than the limit (for example after SCIM removed a group from 10,000
    users), the server nodes do not cut the list. They send one group entry "group G: only with a row" (the group comes
    only from a row, not from a certificate), and each device that keeps G gets a renewal trigger in its configuration
@@ -120,11 +121,12 @@ comparison with a time. This text has the form that the review recommended.
 Open points:
 
 - Block the old certificate of each group removal on the blocklist (the firewall and the identity end together)?
-  This is a conflict of security and resilience: a device without a reachable server node loses the overlay after a
-  change of its groups. A decision of the owner; not part of this ADR.
+  Not part of this ADR (the owner, 2027-01-01, question 648): IDEA-0077.
 - The groups from an IdP and from the identity rules in CEL: the review did not check that they are in
   `user_groups` before the certificate is issued.
 
 ## Related ideas
 
 - IDEA-0057 (an SDK for the identity): easier; the host needs less data for the identity.
+- IDEA-0077 (block the old certificate at each removal of a group): less necessary; the rows already remove the group
+  from the identity, not from the firewall.

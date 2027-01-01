@@ -80,6 +80,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0074](0074-a-debug-query-that-waits-for-an-offline-device.md) | A debug query that waits for an offline device | New | ADR-0022, ADR-0103 |
 | [IDEA-0075](0075-a-local-diagnostic-capture-in-the-release-build.md) | A local diagnostic capture in the release build | Promoted to plan 75 / ADR-0103 | ADR-0022, ADR-0077, ADR-0103 |
 | [IDEA-0076](0076-the-identity-behind-a-shared-gateway.md) | The identity of the caller behind a shared gateway, by a lookup for each request | New | ADR-0085, ADR-0095, ADR-0097 |
+| [IDEA-0077](0077-block-the-old-certificate-at-a-group-removal.md) | Block the old certificate at each removal of a group (the firewall and the identity end together) | New | ADR-0104, ADR-0002 |
 
 ## Rules (ADR-0031)
 
