@@ -69,7 +69,8 @@ let
       /env)
         printf 'HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n'
         env
-        for f in /proc/$$/fd/*; do echo "fd ''${f##*/} $(readlink "$f")"; done
+        # find runs as a child: a glob of bash would open the directory as its own fd 3, and $(…) a pipe.
+        find /proc/$$/fd -mindepth 1 -printf 'fd %f %l\n'
         if ls "$1" > /dev/null 2>&1; then echo "keys: readable"; else echo "keys: not readable"; fi
         ;;
       *) exec ${teapot pkgs}/bin/teapot.sh < <(printf '%s %s %s\n' "$method" "$path" "$rest"; exec cat) ;;
@@ -433,13 +434,18 @@ in
             inst.wait_until_fails("pgrep -u app -x sleep", timeout=10)
             assert "it reached the time limit" in journal("tea")
 
-        with subtest("workload run 4: -max-handlers 2: the third connection waits, the command goes on"):
+        # With -max-handlers 2 the limit of one caller is 2 too (the default: 8, or -max-handlers when it is smaller).
+        # The only caller of this test is alice on clienta, so her third connection meets the limit of one caller
+        # and ends at once. The wait at -max-handlers needs a second caller: TestHandlerMax (internal/workloadrun).
+        with subtest("workload run 4: the limit of one caller: the third connection ends, the command goes on"):
             for _ in range(2):
                 clienta.succeed(f"curl -s -m 60 http://{tea}/hang > /dev/null 2>&1 &")
             inst.wait_until_succeeds("test $(pgrep -u app -x sleep | wc -l) -ge 4", timeout=30)
             code, secs, _ = curl(f"http://{tea}/")
             show("the third connection", f"{code} {secs}")
-            assert code == "418" and secs >= 2, (code, secs)
+            assert code != "418" and secs < 2, (code, secs)
+            assert "the caller has its maximum of open connections" in journal("tea")
+            inst.wait_until_fails("pgrep -u app -x sleep", timeout=30)
             code, secs, _ = curl(f"http://{tea}/")
             assert code == "418" and secs < 2, (code, secs)
             inst.succeed("systemctl is-active tea.service")
@@ -449,9 +455,9 @@ in
             code, _, body = curl(f"http://{tea}/env")
             show("/env", body)
             assert code == "200", code
-            for secret in (join_text, "mgw_", "/run/credentials", "CREDENTIALS_DIRECTORY", "NOTIFY_SOCKET",
+            for leaked in (join_text, "mgw_", "/run/credentials", "CREDENTIALS_DIRECTORY", "NOTIFY_SOCKET",
                            "JOIN_PATH", "tea-keys", "MAGRATHEA_LOGIN=evil"):
-                assert secret not in body, secret
+                assert leaked not in body, leaked
             assert "MAGRATHEA_LOGIN=alice" in body and "MAGRATHEA_KIND=device" in body, body
             for line in body.splitlines():
                 if line.startswith("fd "):
@@ -459,14 +465,14 @@ in
                     assert int(num) <= 2 or target.endswith("handler-test"), line
 
         with subtest("workload run 6: stop (exit code 0) and restart with the same key directory"):
-            device = teapot_instance("tea")["device_id"]
+            device = teapot_instance("tea")["id"]
             inst.succeed("systemctl stop tea.service")
             inst.wait_until_fails("systemctl is-active tea.service", timeout=30)
             out = journal("tea")
             assert "the command stopped" in out and "status=1" not in out, out
             start_tea()
             names = [d.get("name", "").split(".")[0] for d in teapot_instances()]
-            assert names.count("tea") == 1 and teapot_instance("tea")["device_id"] == device, teapot_instances()
+            assert names.count("tea") == 1 and teapot_instance("tea")["id"] == device, teapot_instances()
             code, _, _ = curl(f"http://{tea}/")
             assert code == "418", code
 
