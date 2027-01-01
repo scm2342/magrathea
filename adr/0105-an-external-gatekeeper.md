@@ -1,6 +1,6 @@
 # ADR-0105: An external gatekeeper can restrict a device without a human
 
-- Status: Proposed
+- Status: Accepted (the owner, 2027-01-01, question 673)
 - Date: 2027-01-01 (after the review of 2027-01-01, G-01 to G-17, and questions 663 to 669)
 
 ## Context
@@ -74,7 +74,9 @@ ADR-0053 (the brake of a mass lapse), ADR-0068 (webhooks), ADR-0104 (a restricti
    scope:
    - one hour: more new causes of this gatekeeper than the larger of the count and the percent;
    - 72 hours: the causes of this gatekeeper that started in the last 72 hours are at most the larger of the count and
-     the percent, never more than half of the scope, and at most 500 (question 665).
+     the percent, never more than half of the scope, and at most 500 (question 665);
+   - the whole network: the causes of all gatekeepers that started in the last 72 hours are at most 1,000
+     (question 672).
    Over a limit, the state machine holds each new `restrict` of this gatekeeper, gives an alert and the webhook event
    `alert.gatekeeper_brake`. A human applies or drops the held verdicts. `ok` verdicts continue to apply.
 6. **The required verdict (R-8).** A gatekeeper in the mode `required` must send a fresh `ok` for each device of its
@@ -130,8 +132,9 @@ ADR-0053 (the brake of a mass lapse), ADR-0068 (webhooks), ADR-0104 (a restricti
   of a gatekeeper is plain text of at most 200 characters; a client never loads an address from it.
 - **ADR-0104.** A restriction is a reduction of the entitlement (question 651): each restricted device gets a row in
   the configuration of each service with the identity until the end of the reduction (approximately 3 days with the
-  defaults). The limit of 72 hours (at most 500 for each gatekeeper) keeps one gatekeeper far below the limit of 2000
-  rows. A new device that never had an `ok` never had the groups, so its cause is no reduction.
+  defaults). The limit of 72 hours (at most 500 for each gatekeeper, at most 1,000 for all gatekeepers of the network)
+  keeps the rows far below the limit of 2000. A new device that never had an `ok` never had the groups, so its cause
+  is no reduction.
 - **The proposer.** The proposer code moves to the common base; its behaviour, its token and its table do not change.
 - **New state and API.** New tables, a Raft command, operations, a Connect service `GatekeeperService`, three sign
   purposes, a device feature, a public package and frontends (plan 79). Plans 11, 15, 16, 19, 22, 23 and 47 and the

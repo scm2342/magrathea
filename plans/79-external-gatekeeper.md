@@ -250,11 +250,13 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   - one hour: L1 = max(`brake_count`, ⌊`brake_percent` × S / 100⌋);
   - 72 hours: L72 = min(500, max(1, ⌊S / 2⌋), max(`window_count`, ⌊`window_percent` × S / 100⌋)). The value 1 for a
     scope of one device is a small default of this plan: else a gatekeeper of one device could never restrict it.
+  - the whole network (question 672): the rows of `gatekeeper_restricts` of all gatekeepers of the network in the
+    last 72 hours are at most 1,000 (`LN`). Over `LN`, a new cause of each gatekeeper is held as over L72.
 - Each new cause of a gatekeeper (a `restrict` that adds a row, or a `missing` of the step after a stale `ok`) first
   deletes the rows of `gatekeeper_restricts` older than 72 hours (the time of the state), then counts the rows of the
-  last hour and of 72 hours. When a count is at least its limit, the entry goes into `gatekeeper_held`, `braked_ms` is
-  set, and the state machine writes the audit line and the event `alert.gatekeeper_brake` (one time until the
-  decision). Else the row goes into `gatekeeper_restricts` too.
+  last hour and of 72 hours, and the rows of all gatekeepers of the network. When a count is at least its limit, the
+  entry goes into `gatekeeper_held`, `braked_ms` is set, and the state machine writes the audit line and the event
+  `alert.gatekeeper_brake` (one time until the decision). Else the row goes into `gatekeeper_restricts` too.
 - The computed cause of a new device (question 664) is not counted: the device never had the groups, so it is no
   reduction (ADR-0104) and no loss of access.
 - While `braked_ms` is set, each new `restrict` and `missing` goes into `gatekeeper_held`; `ok` applies and deletes a
@@ -405,8 +407,8 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   its groups makes one row in the list of each service with the identity until its end (approximately 3 days with the
   defaults). The end of a cause gives the groups back: no reduction. The computed cause of a new device is no
   reduction (the device never had the groups).
-- The limit of 72 hours (question 665) keeps the rows of one gatekeeper at most 500, far below the limit of 2000. With
-  8 gatekeepers at their limits, the sum can go over it; then the host waits (`waits: limit`, the alert of plan 77).
+- The limit of 72 hours (question 665) keeps the rows of one gatekeeper at most 500, and the limit of the network
+  (question 672) keeps the rows of all gatekeepers at most 1,000, far below the limit of 2000.
   The epoch of plan 77 can not replace a restriction (it is not a group reduction; IDEA-0080).
 - Plan 77 step b: the triggers of `identity_dirty` must also be on `device_restrictions`, `device_exemptions`,
   `gatekeeper_verdicts`, `gatekeepers` (the scope, the mode, the pause) and the consent column. The parity test of plan
@@ -597,7 +599,7 @@ Step i adds the row "An external gatekeeper (release 0.60, plan 79, ADR-0105)" t
 | A stolen token ends all restrictions of its gatekeeper | the rotation (critical); the runbook; the events `gatekeeper.released` show it |
 | A gatekeeper locks out the owners | the rule of the last active owner at the verdict and in the step; the way out through the API (VM test item 8); the exemption |
 | A required scope restricts each new device (also of a user who joins for the first time) | the join grace option; the notice in the guided onboarding; the docs |
-| Many restrictions make the lists of plan 77 go over the limit | the limit of 72 hours (at most 500 for each gatekeeper, at most 8 gatekeepers); the warning of the review at a held apply |
+| Many restrictions make the lists of plan 77 go over the limit | the limit of 72 hours (at most 500 for each gatekeeper, at most 1,000 in the network, question 672); the warning of the review at a held apply |
 | The views make `statemodel.Groups` and the blocklist slower | indexes on `device_restrictions (device_id)`, `gatekeeper_verdicts (device_id)` and `device_exemptions`; a benchmark of `statemodel.Groups` with 10,000 devices and 8 gatekeepers |
 | A reader of the consent column is missed | the table of §4.4; a test for each reader; a grep check in the review of step b |
 | A text of a gatekeeper misleads the user (phishing) | plain text, at most 200 characters, the label "not verified", the help text of the admins |
@@ -619,6 +621,7 @@ The owner decided these questions (`plans/06-open-questions.md`); this plan foll
   the alerts 30 and 7 days before the expiry and while paused.
 - 664 (G-03): a new device in a required scope has the cause `missing` until its first `ok`, not counted by the brake;
   an option gives a grace period after the join; the docs say that the mode `verdict` alone does not stop a new join.
+- 672: the limit of the network: at most 1,000 causes of all gatekeepers in 72 hours.
 - 665 (G-07, in place of Q-e): the second limit of 72 hours: at most max(count, percent of the scope), never more than
   half of the scope, at most 500.
 - 669 (Q-a, Q-b, Q-c, Q-d, Q-g, Q-h, Q-i, with the additions of the review):

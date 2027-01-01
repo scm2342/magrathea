@@ -1,6 +1,6 @@
 # ADR-0106: `magrathea workload run`, an instance of a workload class for each executable
 
-- Status: Proposed
+- Status: Accepted (the owner, 2027-01-01, question 673)
 - Date: 2027-01-01
 
 ## Context

@@ -157,6 +157,20 @@ Tasks for the plan of the implementation:
 - The documentation: `doc/admin/service-identity.md` (the two paths, the rows, the mode, `identity: strict`, the
   epoch), the runbook of the limit, and the page of the format for the backends (no change of the format).
 
+## Implementation notes
+
+Plan 77 implements this decision. Its review (2027-01-01, questions 660 and 670) makes these rules stricter than the
+text above; the decision does not change:
+
+- The end of a reduction is also at least the time of the state + the time tolerance + `SignedValidity` of the subject
+  (for signatures that only the Raft log has), not only the stored signatures + the lifetime.
+- The entitlements of a token and of a lease are subjects of the reductions too (question 660): a queued device stays
+  `unknown` until it commits, and then gets a row with its key.
+- The host numbers of the leases that no device holds get no identity from a certificate (a list of ranges in the
+  configuration).
+- The warm-up after the gate is at least the longest end that a lost signature can have; the short bound (approximately
+  3 days) only when the state shows that no setting became shorter in the last 30 days (question 670).
+
 ## Related ideas
 
 - IDEA-0057 (an SDK for the identity): easier; the host needs less data for the identity.

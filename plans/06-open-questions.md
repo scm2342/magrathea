@@ -2727,3 +2727,20 @@ library first.
      larger power are critical and need an owner as the author or the approver; a device without a server node keeps
      its certificate until its end (documented); an owner or an admin gives an exemption of at most 7 days, not for
      the own device without a second person. **Decision (the owner, 2027-01-01):** the recommendation.
+
+#### The revised plans 77 and 79 (the owner, 2027-01-01)
+
+670. ~~The length of the warm-up~~ (77 §4.5; the review of plan 77, F6): **Recommendation:** at least the longest end
+     that a lost signature can have; the short bound (approximately 3 days) only when the state shows that
+     `max_replica_staleness_ms` and the outage budgets of the profiles did not become shorter in the last 30 days, else
+     approximately 31 days + the longest lifetime. Until then the hosts keep the table. **Decision (the owner,
+     2027-01-01):** the recommendation.
+671. ~~The rules of plan 77 that are stricter than ADR-0104~~ (the end of a reduction, the tokens and the leases, the
+     free host numbers of the leases): **Recommendation:** a section "Implementation notes" in ADR-0104, no new ADR.
+     **Decision (the owner, 2027-01-01):** the recommendation.
+672. ~~A limit of the brake for the whole network~~ (79 §4.5): with at most 500 causes for each gatekeeper in 72 hours
+     and at most 8 gatekeepers, the sum can go over the limit of 2000 rows of plan 77. **Recommendation:** at most 1,000
+     causes of all gatekeepers of a network in 72 hours; over it, a new cause is held as over the limit of a
+     gatekeeper. **Decision (the owner, 2027-01-01):** the recommendation.
+673. ~~The acceptance of ADR-0105 and ADR-0106~~ after the reviews and questions 663 to 672: **Decision (the owner,
+     2027-01-01):** both accepted.
