@@ -38,6 +38,8 @@ const (
 	KillGrace = 2 * time.Second
 	// Drain is the longest time that the command reads and drops the input after the end of a handler.
 	Drain = 2 * time.Second
+	// StopGrace is the time of the running handlers at the stop of the command (less than TimeoutStopSec of systemd).
+	StopGrace = 10 * time.Second
 )
 
 // Config is the configuration of the handlers.
@@ -125,9 +127,10 @@ func (s *Server) Serve(l Listener) error {
 	}
 }
 
-// Shutdown ends Serve (the caller closes the listener), gives the running handlers the time grace, then sends SIGTERM
-// and SIGKILL to each process group, and waits until all handlers ended.
-func (s *Server) Shutdown(grace time.Duration) {
+// Shutdown ends Serve (the caller closes the listener), gives the running handlers the time grace (a close of skip
+// ends it: a second signal), then sends SIGTERM and SIGKILL to each process group, and waits until all handlers ended
+// (plan 78 §4.7).
+func (s *Server) Shutdown(grace time.Duration, skip <-chan struct{}) {
 	s.closeOnce.Do(func() { close(s.closing) })
 	ended := make(chan struct{})
 	go func() { s.wg.Wait(); close(ended) }()
@@ -137,6 +140,7 @@ func (s *Server) Shutdown(grace time.Duration) {
 	case <-ended:
 		return
 	case <-t.C:
+	case <-skip:
 	}
 	s.mu.Lock()
 	groups := make([]int, 0, len(s.groups))

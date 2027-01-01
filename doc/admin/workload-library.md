@@ -5,8 +5,9 @@ application is then an instance of a [workload class](workloads.md): a service o
 keys and certificate. It needs no root, no TUN device, no agent and no open port on its host. It only accepts
 connections: the firewall of the class has no outbound rules.
 Use the library only when the application can not run with the agent on its host. Else use a
-[service of a device](services.md). This page is for the developer of the application. The admin makes the class and
-its tokens ([Workload classes](workloads.md)).
+[service of a device](services.md). For a script or a program without a C binding, use
+[magrathea workload run](workload-run.md). This page is for the developer of the application. The admin makes the
+class and its tokens ([Workload classes](workloads.md)).
 
 The diagram shows the parts in the process of the application and the connections to the server nodes and to a
 caller.

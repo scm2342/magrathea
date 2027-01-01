@@ -337,13 +337,17 @@ of the new and changed lines with the tests.
   eventfd have no file type; it also checks that standard input and output are blocking). Additions: the removal also
   takes the variables with the path of `-state-dir` (the acceptance point 5 of §6 checks the path of the key
   directory), and each path also in its absolute form. The page has the example `teapot.sh` for the VM test.
-- [ ] **(e) The stop, and `workload leave`.** §4.7. Tests first (with the fake instance and a signal channel in place
+- [x] **(e) The stop, and `workload leave`.** §4.7. Tests first (with the fake instance and a signal channel in place
   of the real signals): SIGTERM closes the listener, a running handler gets 10 seconds (a fake clock), then SIGTERM and
   SIGKILL to its group, `Stop` is called, exit code 0; a second SIGTERM skips the wait; `leave` calls `Leave` and
   refuses a key directory that another process uses (the error of the lock). Docs: `doc/admin/workload-run.md` (stop,
   restart, leave), `doc/admin/workloads.md` (the two ways to run an instance: the library or the command; the
   intro and "Suspend, resume and remove"), `doc/admin/workload-library.md` (one sentence: for a script or a program
   without a C binding, use the command). Size: approximately 300 lines.
+  Done: `Server.Shutdown` with the grace time and the skip of a second signal; `magrathea workload leave`
+  (`-join-file`, `-state-dir`, `-wrapping-key-file`, `-wait`); the tests `TestShutdownGrace`, `TestShutdownSkip`,
+  `TestWorkloadRunStop`, `TestWorkloadLeave` (short and long grace times in place of a fake clock). `leave` needs
+  `-join-file` too: `embed.Start` refuses a configuration without a join text.
 - [ ] **(f) The user of the handlers (question 667).** §4.9: `-handler-user`, the check of the capabilities at the
   start, the refusals, the warning without the flag. Tests first: the attributes of the start (`SysProcAttr.Credential`
   with the user, the group and the supplementary groups of a fake user database); the refusals (root, the own user, no

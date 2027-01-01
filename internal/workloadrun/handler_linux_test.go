@@ -186,7 +186,7 @@ func serve(t *testing.T, mode string, cfg Config) (*Server, *testListener, strin
 	go func() { served <- s.Serve(tl) }()
 	t.Cleanup(func() {
 		_ = nl.Close()
-		s.Shutdown(0)
+		s.Shutdown(0, nil)
 		select {
 		case <-served:
 		case <-time.After(10 * time.Second):

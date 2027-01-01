@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -243,5 +245,106 @@ func TestWorkloadRunStart(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "teapot-1.teapot.home.internal") {
 		t.Errorf("the log has no instance name: %s", out.String())
+	}
+}
+
+// TestWorkloadSleep is a handler of the tests of workload run: it sleeps.
+func TestWorkloadSleep(t *testing.T) {
+	if os.Getenv("WORKLOAD_TEST_SLEEP") == "" {
+		t.Skip("only as a handler")
+	}
+	time.Sleep(time.Hour)
+}
+
+// TestWorkloadRunStop (plan 78 §4.7): SIGTERM closes the listener at once; a running handler gets the grace time; a
+// second signal skips it; the instance stops (the keys stay) and the exit code is 0.
+func TestWorkloadRunStop(t *testing.T) {
+	f, sig := workloadTest(t, 1000)
+	oldGrace := workloadStopGrace
+	workloadStopGrace = time.Hour
+	t.Cleanup(func() { workloadStopGrace = oldGrace })
+	t.Setenv("WORKLOAD_TEST_SLEEP", "1")
+	join, dir, _ := workloadFiles(t)
+	exe, _ := os.Executable()
+	var out syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run([]string{"workload", "run", "-join-file", join, "-state-dir", dir, "-port", "80", "--", exe,
+			"-test.run=^TestWorkloadSleep$"}, &out, &out)
+	}()
+	caller, conn := net.Pipe()
+	defer caller.Close()
+	select {
+	case f.conns <- conn:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the command does not accept: %s", out.String())
+	}
+	time.Sleep(300 * time.Millisecond) // the handler starts
+	sig <- syscall.SIGTERM
+	select {
+	case <-f.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the listener did not close")
+	}
+	select {
+	case code := <-done:
+		t.Fatalf("the command ended before the grace time: %d", code)
+	case <-time.After(500 * time.Millisecond):
+	}
+	f.mu.Lock()
+	stopped := f.stopped
+	f.mu.Unlock()
+	if stopped {
+		t.Error("the instance stopped before the handlers ended")
+	}
+	sig <- os.Interrupt // the second signal
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("exit code %d: %s", code, out.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the second signal did not end the grace time")
+	}
+	if !f.stopped || f.left {
+		t.Errorf("stopped %v, left %v", f.stopped, f.left)
+	}
+}
+
+// TestWorkloadLeave (plan 78 §4.7, question 668): leave starts the instance from the key directory, waits until it
+// runs and calls Leave; it refuses a key directory that another process uses (the error of the lock), and an error of
+// Leave gives exit code 1.
+func TestWorkloadLeave(t *testing.T) {
+	f, _ := workloadTest(t, 1000)
+	join, dir, _ := workloadFiles(t)
+	var out bytes.Buffer
+	if code := run([]string{"workload", "leave", "-join-file", join, "-state-dir", dir}, &out, &out); code != 0 ||
+		!f.left || f.cfg.StateDir != dir || !strings.Contains(out.String(), "left") {
+		t.Errorf("leave: %d, left %v: %s", code, f.left, out.String())
+	}
+
+	f, _ = workloadTest(t, 1000)
+	f.leaveErr = errors.New("embed: leave: no server node answered")
+	out.Reset()
+	if code := run([]string{"workload", "leave", "-join-file", join, "-state-dir", dir}, &out, &out); code != 1 ||
+		!strings.Contains(out.String(), "no server node answered") {
+		t.Errorf("an error of Leave: %d: %s", code, out.String())
+	}
+
+	workloadTest(t, 1000)
+	workloadStart = func(embed.Config) (workloadInstance, error) {
+		return nil, errors.New("embed: another process uses the key directory: resource temporarily unavailable")
+	}
+	out.Reset()
+	if code := run([]string{"workload", "leave", "-join-file", join, "-state-dir", dir}, &out, &out); code != 1 ||
+		!strings.Contains(out.String(), "another process uses the key directory") ||
+		!strings.Contains(out.String(), "stop") {
+		t.Errorf("a key directory in use: %d: %s", code, out.String())
+	}
+
+	out.Reset()
+	if code := run([]string{"workload", "leave", "-join-file", join}, &out, &out); code != 1 ||
+		!strings.Contains(out.String(), "-state-dir") {
+		t.Errorf("no key directory: %d: %s", code, out.String())
 	}
 }

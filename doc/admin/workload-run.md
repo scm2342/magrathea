@@ -209,3 +209,32 @@ separate user for the handlers (`-handler-user`).
 
 A handler that leaves its process group (`setsid`, a daemon) can live after the end of the connection. The full
 guarantee is the control group of a systemd unit (`KillMode=control-group`, the default) or of a container.
+
+## Stop, restart and leave
+
+- **Stop:** at `SIGTERM` or `SIGINT` (Ctrl-C), the command closes the port: no new connection, and the connections that
+  wait close. The running handlers get 10 seconds. Then the command sends `SIGTERM` to each process group, and
+  `SIGKILL` 2 seconds later. It stops the instance and exits with the code 0. A second `SIGTERM` or `SIGINT` ends the
+  10 seconds at once. The key directory stays.
+- **Restart:** a new start with the same key directory uses the stored keys and certificate. No server node is
+  necessary while the certificate is valid.
+- **Leave:** to remove the instance (for example when you do not need the service any more), stop the command first.
+  Then run `magrathea workload leave`. It starts the instance from the key directory, waits until it runs (at most
+  `-wait`, default `30s`), and removes its device and its keys. The key directory and its lock file stay.
+
+  ```sh
+  magrathea workload leave -join-file teapot.mgjoin -state-dir /var/lib/teapot/keys
+  ```
+
+  The output is:
+
+  ```text
+  The instance left its network: its device and its keys are removed.
+  ```
+
+  When `magrathea workload run` still uses the key directory, `leave` stops with the message
+  `another process uses the key directory … (stop magrathea workload run of this key directory first)`. The leave
+  needs a server node that answers.
+
+An instance that stops without `leave` stays a device of the class until the server nodes revoke it (refer to
+[The shared name](workloads.md#the-shared-name)).

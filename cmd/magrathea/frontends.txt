@@ -38,6 +38,7 @@ signer	no: a command of the host	no: a command of the host	no: a command of the 
 uninstall	no: a command of the host	no: a command of the host	no: a command of the host
 up	no: a command of the host	no: a command of the host	no: a command of the host
 version	no: a command of the host	no: a command of the host	no: a command of the host
+workload leave	no: a command of the host (an instance of a workload class)	no: a command of the host (an instance of a workload class)	no: a command of the host (an instance of a workload class)
 workload run	no: a command of the host (an instance of a workload class)	no: a command of the host (an instance of a workload class)	no: a command of the host (an instance of a workload class)
 wgbridge run	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)
 wgbridge supervise	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)

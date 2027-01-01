@@ -245,7 +245,7 @@ Join and run this device:
   wgbridge   run the WireGuard bridges of this host (the unit magrathea-wgbridge): wgbridge supervise
   services   run the proxies of the services of this device (the unit magrathea-services): services supervise
   workload   run an instance of a workload class with a process of an executable for each connection (Linux):
-             workload run -join-file <file> -state-dir <dir> -port <port> -- <executable>
+             workload run -join-file <file> -state-dir <dir> -port <port> -- <executable> | workload leave
 
 Administration (with the key of this device and a login):
   login      log in with password and TOTP (or -recovery, or -idp <name>)

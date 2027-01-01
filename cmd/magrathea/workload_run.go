@@ -23,9 +23,11 @@ import (
 // workloadCommand is magrathea workload (plan 78, ADR-0106): an instance of a workload class for each executable. In
 // both builds (question 668).
 func workloadCommand() *command {
-	c := group("workload", &command{name: "run", setup: workloadRunMain, values: logValues})
-	c.usage = "usage: magrathea workload run [flags] -- <executable> [<argument> …]\n" +
-		"  run    run an instance of a workload class: one process of the executable for each connection of the port\n"
+	c := group("workload", &command{name: "run", setup: workloadRunMain, values: logValues},
+		&command{name: "leave", setup: workloadLeaveMain, values: logValues})
+	c.usage = "usage: magrathea workload run [flags] -- <executable> [<argument> …] | workload leave [flags]\n" +
+		"  run    run an instance of a workload class: one process of the executable for each connection of the port\n" +
+		"  leave  remove the device of the instance of a key directory, and its keys (stop workload run first)\n"
 	return c
 }
 
@@ -145,21 +147,41 @@ func runWorkload(o workloadRunOptions, argv []string, log *slog.Logger) error {
 	var serveErr error
 	select {
 	case s := <-sig:
-		log.Info("the command stops", "signal", s.String())
-		_ = l.Close()
-		<-served
+		log.Info("the command stops: no new connections; the running handlers get the grace time", "signal",
+			s.String(), "grace", workloadStopGrace.String())
 	case serveErr = <-served:
 		log.Error("the listener ended", "error", serveErr)
-		_ = l.Close()
 	}
-	srv.Shutdown(10 * time.Second)
+	// Plan 78 §4.7: the listener closes (the waiting connections close too), the running handlers get the grace time
+	// (a second signal skips it), then SIGTERM and SIGKILL to each group; the instance stops and keeps its keys.
+	_ = l.Close()
+	skip, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		select {
+		case <-sig:
+			log.Info("a second signal: the handlers stop now")
+			close(skip)
+		case <-stopped:
+		}
+	}()
+	srv.Shutdown(workloadStopGrace, skip)
+	close(stopped)
+	if serveErr == nil {
+		if err := <-served; err != nil && !errors.Is(err, net.ErrClosed) {
+			serveErr = err
+		}
+	}
 	cancel()
 	in.Stop()
 	if serveErr != nil && !errors.Is(serveErr, net.ErrClosed) {
 		return serveErr
 	}
+	log.Info("the command stopped")
 	return nil
 }
+
+// workloadStopGrace is the time of the running handlers at a stop (plan 78 §4.7; the tests change it).
+var workloadStopGrace = workloadrun.StopGrace
 
 // workloadConfig checks the flags and the executable (plan 78 §4.2 step 2) and returns the configuration of the
 // instance and of the handlers.
@@ -190,31 +212,12 @@ func workloadConfig(o workloadRunOptions, argv []string, log *slog.Logger) (embe
 	if workloadGetuid() == 0 {
 		return cfg, workloadrun.Config{}, errors.New("the command runs as root: a handler as root is refused")
 	}
-	join, err := os.ReadFile(o.joinFile)
+	cfg, err = workloadReadFiles(o, log)
 	if err != nil {
-		return cfg, workloadrun.Config{}, fmt.Errorf("-join-file: %w", err)
+		return cfg, workloadrun.Config{}, err
 	}
-	cfg = embed.Config{Join: strings.TrimSpace(string(join)), K8sTokenFile: o.k8sTokenFile, Class: o.class,
-		Instance: o.instance, StateDir: o.stateDir, MaxConns: o.maxHandlers + workloadrun.AcceptQueue,
-		MaxConnsPerCaller: o.maxPerCaller, Version: Version, Log: log}
-	if o.tokenFile != "" {
-		b, err := os.ReadFile(o.tokenFile)
-		if err != nil {
-			return cfg, workloadrun.Config{}, fmt.Errorf("-token-file: %w", err)
-		}
-		cfg.Token = strings.TrimSpace(string(b))
-	}
-	if o.wrappingKeyFile != "" {
-		b, err := os.ReadFile(o.wrappingKeyFile)
-		if err != nil {
-			return cfg, workloadrun.Config{}, fmt.Errorf("-wrapping-key-file: %w", err)
-		}
-		if len(b) != 32 {
-			return cfg, workloadrun.Config{}, fmt.Errorf("-wrapping-key-file: the file has %d bytes, not 32 bytes",
-				len(b))
-		}
-		cfg.WrappingKey = b
-	}
+	cfg.K8sTokenFile, cfg.Class, cfg.Instance = o.k8sTokenFile, o.class, o.instance
+	cfg.MaxConns, cfg.MaxConnsPerCaller = o.maxHandlers+workloadrun.AcceptQueue, o.maxPerCaller
 	var secrets []string // plan 78 §4.4: a variable with one of these paths is not for a handler
 	for _, p := range []string{o.joinFile, o.tokenFile, o.wrappingKeyFile, o.k8sTokenFile, o.stateDir} {
 		if p == "" {
@@ -257,4 +260,95 @@ func workloadReport(ctx context.Context, in workloadInstance, log *slog.Logger, 
 	close(running)
 	log.Info("the instance runs", "name", in.Status().Name, "port", port)
 	nebularun.NotifyReady()
+}
+
+// workloadReadFiles returns the configuration of the instance with the contents of the files of the flags: the join
+// text, the class token and the wrapping key.
+func workloadReadFiles(o workloadRunOptions, log *slog.Logger) (embed.Config, error) {
+	join, err := os.ReadFile(o.joinFile)
+	if err != nil {
+		return embed.Config{}, fmt.Errorf("-join-file: %w", err)
+	}
+	cfg := embed.Config{Join: strings.TrimSpace(string(join)), StateDir: o.stateDir, Version: Version, Log: log}
+	if o.tokenFile != "" {
+		b, err := os.ReadFile(o.tokenFile)
+		if err != nil {
+			return embed.Config{}, fmt.Errorf("-token-file: %w", err)
+		}
+		cfg.Token = strings.TrimSpace(string(b))
+	}
+	if o.wrappingKeyFile != "" {
+		b, err := os.ReadFile(o.wrappingKeyFile)
+		if err != nil {
+			return embed.Config{}, fmt.Errorf("-wrapping-key-file: %w", err)
+		}
+		if len(b) != 32 {
+			return embed.Config{}, fmt.Errorf("-wrapping-key-file: the file has %d bytes, not 32 bytes", len(b))
+		}
+		cfg.WrappingKey = b
+	}
+	return cfg, nil
+}
+
+// workloadLeaveMain is magrathea workload leave (plan 78 §4.7, question 668): it starts the instance from its key
+// directory, waits until it runs, and removes its device and its keys (embed.Instance.Leave).
+func workloadLeaveMain(fs *flag.FlagSet, x cmdIO) func() int {
+	var o workloadRunOptions
+	fs.StringVar(&o.joinFile, "join-file", "", "the `file` of the join text of the class (necessary)")
+	fs.StringVar(&o.stateDir, "state-dir", "", "the key `directory` of the instance (necessary)")
+	fs.StringVar(&o.wrappingKeyFile, "wrapping-key-file", "", "the `file` with the 32 bytes that encrypt the state "+
+		"file")
+	wait := durationFlag(fs, "wait", 30*time.Second, "the longest time until the instance runs and the server nodes "+
+		"answer")
+	lf := addLogFlags(fs)
+	return func() int {
+		if fs.NArg() != 0 {
+			fmt.Fprintln(x.stderr, "usage: magrathea workload leave -join-file <file> -state-dir <dir> "+
+				"[-wrapping-key-file <file>] [-wait <duration>]")
+			return codeUsage
+		}
+		log, err := lf.logger(x.stderr)
+		if err != nil {
+			fmt.Fprintln(x.stderr, "magrathea workload leave:", err)
+			return codeUsage
+		}
+		if err := workloadLeave(o, *wait, log); err != nil {
+			fmt.Fprintln(x.stderr, "magrathea workload leave:", err)
+			return codeError
+		}
+		fmt.Fprintln(x.stdout, "The instance left its network: its device and its keys are removed.")
+		return codeOK
+	}
+}
+
+// workloadLeave is workload leave after the parse of the flags.
+func workloadLeave(o workloadRunOptions, wait time.Duration, log *slog.Logger) error {
+	switch {
+	case o.joinFile == "":
+		return errors.New("the flag -join-file is necessary")
+	case o.stateDir == "":
+		return errors.New("the flag -state-dir is necessary (the key directory of the instance)")
+	}
+	cfg, err := workloadReadFiles(o, log)
+	if err != nil {
+		return err
+	}
+	in, err := workloadStart(cfg)
+	if err != nil {
+		if strings.Contains(err.Error(), "another process uses the key directory") {
+			return fmt.Errorf("%w (stop magrathea workload run of this key directory first)", err)
+		}
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	if err := in.Wait(ctx); err != nil {
+		in.Stop()
+		return fmt.Errorf("the instance does not run: %w", err)
+	}
+	if err := in.Leave(ctx); err != nil {
+		in.Stop()
+		return err
+	}
+	return nil
 }

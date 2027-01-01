@@ -1,9 +1,15 @@
 # Workload classes
 
-A workload class is a group of instances of one application that contains Nebula and a small agent through the
-library [`libmagrathea-embed`](workload-library.md). Each instance is a device of the class: it has its own overlay
-address, keys and certificate, and it only accepts connections. The application needs no root, no TUN device and no
-agent on its host.
+A workload class is a group of instances of one application, each with Nebula and a small agent in its own process.
+Each instance is a device of the class: it has its own overlay address, keys and certificate, and it only accepts
+connections. The application needs no root, no TUN device and no agent on its host. There are two ways to run an
+instance:
+
+- [The C library libmagrathea-embed](workload-library.md) in the process of the application: for a server that
+  accepts its own connections.
+- [magrathea workload run](workload-run.md): for an executable or a script. The command starts one process of it for
+  each connection, with the identity of the caller in its environment.
+
 An owner or admin makes the class and the tokens with which new instances enroll.
 Use a class when the application can not run with the agent on its host. Else use a
 [service of a device](services.md), or for a Kubernetes Service, [Kubernetes Services](kubernetes.md).
@@ -188,6 +194,9 @@ newest certificate. An instance that does not renew goes out of the name first. 
 - `magrathea admin workload class resume app` (risk high).
 - `magrathea admin workload class remove app` (risk critical): it revokes all instances and removes the tokens of the
   class. The profile and the groups stay. The review shows the number of the instances and their names (at most 20).
+
+An instance removes itself with `magrathea_embed_leave` of the library or with `magrathea workload leave`: its device
+is removed, and it leaves the shared name.
 
 To revoke one instance, revoke its device (`magrathea admin device revoke <name>`). The revocation lasts:
 
