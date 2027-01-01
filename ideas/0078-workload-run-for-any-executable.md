@@ -1,9 +1,10 @@
 # IDEA-0078: `magrathea workload run`, an instance of a workload class for any executable
 
-- Status: New
+- Status: Promoted to plan 78 (release 0.60) and ADR-0106 (Proposed)
 - Date: 2027-01-01
 - Related ADRs: ADR-0102 (makes it easier: the Go core `internal/embed` exists; decision 7 stays: only a listener),
-  ADR-0004 (no cgo: the command uses `internal/embed` directly), ADR-0104 (the identity of the caller of an instance)
+  ADR-0004 (no cgo: the command uses `internal/embed` directly), ADR-0104 (the identity of the caller of an instance),
+  ADR-0106 (promotes this idea)
 
 ## Idea
 

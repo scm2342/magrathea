@@ -108,3 +108,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0102](0102-dark-services-as-a-c-library.md) | Dark services: Nebula and an agent core in an application, as a C library | Accepted |
 | [ADR-0103](0103-a-local-diagnostic-capture.md) | A local diagnostic capture beside the debug mode | Accepted |
 | [ADR-0104](0104-the-identity-of-the-caller-from-the-certificate.md) | The identity of the caller from the certificate, with rows only for changed callers | Accepted |
+| [ADR-0106](0106-workload-run.md) | `magrathea workload run`: an instance of a workload class for each executable, one process for each connection | Proposed |
