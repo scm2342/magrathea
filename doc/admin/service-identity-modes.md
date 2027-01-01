@@ -1,9 +1,10 @@
 # The identity of the caller: a row or the certificate
 
-The proxy of a service of a device gives the backend the [identity of the caller](service-identity.md). It finds the
-identity on one of two paths: a row of the configuration of the host, or the certificate of the tunnel. The mode of
-the service selects whether the second path is open. Read this page to understand the mode of a service, the warm-up,
-and the option `identity: strict`.
+The proxy of a service of a device gives the backend the [identity of the caller](service-identity.md). The proxy of
+a [Kubernetes Service](kubernetes-caller-identity.md) and the library in an instance of a
+[workload class](workloads.md) do the same. Each finds the identity on one of two paths: a row of the configuration of
+the host, or the certificate of the tunnel. The mode of the service selects whether the second path is open. Read this
+page to understand the mode of a service, the warm-up, and the option `identity: strict`.
 
 The flowchart shows the decision for one connection, and where each check is:
 
@@ -69,12 +70,18 @@ A host gets the mode `certificate` for a service only when all of these are true
 
 - All server nodes have the feature of the gate `services/identity-cert`.
 - The warm-up after the gate has ended (below).
-- The agent of the host reports the capability `device/service-identity-cert`.
+- The host reports the capability `device/service-identity-cert`: the agent of the host, the proxy of a Kubernetes
+  Service, or the library in an instance of a workload class.
 - The service is not strict ([`identity: strict`](#identity-strict)).
 
-Else the host gets the mode `table`. An agent without the capability ignores the mode, and it uses the rows as a
-table: each caller without a row is `unknown`. This is the safe direction. The proxy of a Kubernetes Service and an
-instance of a workload class get the mode `table`.
+Else the host gets the mode `table`. An agent, a proxy or a library without the capability ignores the mode, and it
+uses the rows as a table: each caller without a row is `unknown`. This is the safe direction.
+
+- A workload class has one mode for each instance. The class shows the mode `certificate` only when each instance has
+  it, else the mode `table` with the reason of an instance.
+- The proxy of a Kubernetes Service and an instance of a workload class do not keep the rows and the mode in their
+  stored state. After a restart without a server node, they use the mode `table` with no rows: each caller is
+  `unknown` until the first configuration that a second server node confirms.
 
 **The warm-up.** The state of the network does not show each old certificate from before the gate. Thus the hosts
 keep the mode `table` until each certificate from before the gate has ended: approximately 31 days plus the longest
@@ -85,26 +92,38 @@ A network with only unmanaged devices gets no gain from the mode `certificate`: 
 
 ## See the mode
 
-MCP `list_services` shows these fields for each identity of a service:
+MCP shows these fields: `list_services` for each identity of a service, `list_k8s_clusters` for each Service, and
+`list_workload_classes` for each class:
 
 | Field | Content |
 |-------|---------|
 | `identity_mode` | `certificate`, `table` or `strict` (empty: off) |
-| `identity_mode_reason` | the reason of the mode `table`: `gate` (a server node lacks `services/identity-cert`), `warm-up` or `capability` (the agent of the host is too old) |
+| `identity_mode_reason` | the reason of the mode `table`: `gate` (a server node lacks `services/identity-cert`), `warm-up` or `capability` (the agent, the proxy or the library of an instance is too old) |
 | `identity_cert_from` | the end of the warm-up |
 
 ## identity: strict
 
-The option `identity: strict` of a service of an admin or of an offer gives the host the mode `table` for the
-service, also after the warm-up and with the capability. Each caller then needs a row with its key. Use it for a
-service with a small audience and a high damage.
+The option `identity: strict` gives the host the mode `table` for the service, also after the warm-up and with the
+capability. Each caller then needs a row with its key. Use it for a service with a small audience and a high damage.
+These objects have the option:
 
-- The admin API has the option: `identity_strict` of `PutService` and of `PutServiceOffer`. It needs the option
-  `identity` (an offer: the option `identity` or the audience `own`), and the feature of the gate
-  `services/identity-cert`. MCP shows it in `list_services`.
+| Object | Where | Needs |
+|--------|-------|-------|
+| a service of an admin | `identity_strict` of `PutService` in the admin API | the option `identity` |
+| an offer | `identity_strict` of `PutServiceOffer` in the admin API | the option `identity` or the audience `own` |
+| a workload class | `identity_strict` of `PutWorkloadClass` in the admin API | the option `identity` |
+| a namespace entry of a Kubernetes cluster | the option `identity-strict=<service>,…` of the entry (`magrathea admin k8s cluster put -namespace`) | the option `identity=` |
+
+- Each needs the feature of the gate `services/identity-cert`.
 - A service of a device is strict when one offer of its host is strict.
+- A Kubernetes Service is strict when a name or a pattern of `identity-strict=` of its namespace entry matches it. An
+  entry without the option `identity-strict=` in `magrathea admin k8s cluster put` keeps its current value; an empty
+  option (`identity-strict=`) removes it.
 - The review text says that the host learns the logins, the devices and the keys of each source.
 - The review refuses a change set that gives a strict service more callers than the limit: a service that becomes
   strict, or a change that adds callers to a strict service.
+- MCP shows the option: `identity_strict` in `list_services`, `list_k8s_clusters` and `list_workload_classes`.
+- A change of a workload class with `magrathea admin workload class put` keeps the option. `-identity off` removes it.
 
-To stop it, set the option `identity_strict` to false in a new `PutService` or `PutServiceOffer`.
+To stop it, set the option `identity_strict` to false in a new `PutService`, `PutServiceOffer` or `PutWorkloadClass`,
+or give the namespace entry without a Service in `identity-strict=`.

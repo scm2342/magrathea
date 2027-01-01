@@ -259,7 +259,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	if err != nil {
 		return nil, nil, false, err
 	}
-	if err := c.k8sIdentityReview(ctx, before, after); err != nil { // plan 66 §4: the limit and the review text
+	if err := c.k8sIdentityReview(ctx, before, after, permitted); err != nil { // plan 66 §4: the limit and the review text
 		return nil, nil, false, err
 	}
 	if err := c.identityLimitReview(ctx, before, after, permitted); err != nil { // ADR-0104 item 9

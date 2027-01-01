@@ -575,6 +575,13 @@ message WorkloadClassInfo {
   // table: it gets no table).
   string identity_state = 7;
   string identity_waits = 8;
+  // Plan 77 §4.3 (ADR-0104 items 1, 7): the mode of the identity of the caller of the instances: certificate (each
+  // instance gets the mode certificate), table or strict (the option identity_strict of the class); empty: off, or a
+  // node of an older release. identity_mode_reason is the reason of the mode table: gate, warm-up (until
+  // identity_cert_from_ms) or capability (an instance does not report device/service-identity-cert).
+  string identity_mode = 9;
+  string identity_mode_reason = 10;
+  int64 identity_cert_from_ms = 11; // the end of the warm-up (0: the gate is not enabled)
 }
 
 // WorkloadTokenInfo is an open token of a class. The value is never in the state.

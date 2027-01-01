@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
@@ -56,6 +58,35 @@ func TestWorkloadClasses(t *testing.T) {
 	if err != nil || w == nil || w.GetClass().GetMaxInstances() != 4 || !w.GetClass().GetIdentity() || w.GetProfile() != "app" ||
 		w.GetState() != "active" {
 		t.Fatalf("WorkloadClass: %v %v", w, err)
+	}
+	// Plan 77 §4.6: a change keeps identity: strict; the option identity off turns it off.
+	strict := proto.Clone(w.GetClass()).(*raftv1.PutWorkloadClass)
+	strict.IdentityStrict = true
+	if _, err := alice.Submit(ctx, Op(strict)); err != nil {
+		t.Fatal(err)
+	}
+	if ch, err = alice.PutWorkloadClassOp(ctx, WorkloadClassSpec{Name: "app", MaxInstances: 5}); err != nil ||
+		!ch.GetIdentityStrict() {
+		t.Fatalf("a change of a strict class: %v %v", ch, err)
+	}
+	if _, err := alice.Submit(ctx, Op(ch)); err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := alice.WorkloadClass(ctx, "app"); !w.GetClass().GetIdentityStrict() {
+		t.Fatalf("the class after a change: %v", w)
+	}
+	if ch, err = alice.PutWorkloadClassOp(ctx, WorkloadClassSpec{Name: "app", Identity: "off"}); err != nil ||
+		ch.GetIdentityStrict() {
+		t.Fatalf("identity off: %v %v", ch, err)
+	}
+	if _, err := alice.Submit(ctx, Op(ch)); err != nil {
+		t.Fatal(err)
+	}
+	if ch, err = alice.PutWorkloadClassOp(ctx, WorkloadClassSpec{Name: "app", Identity: "on"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.Submit(ctx, Op(ch)); err != nil {
+		t.Fatal(err)
 	}
 	// A class without a ServiceAccount has no join text: its instances join with a token of the class.
 	if _, err := alice.WorkloadClassJoin(ctx, "app", time.Hour); err == nil ||

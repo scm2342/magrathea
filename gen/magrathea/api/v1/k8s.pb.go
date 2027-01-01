@@ -371,8 +371,15 @@ type K8SPublication struct {
 	// than the limit) or annotation (the Service does not request it).
 	Identity      string `protobuf:"bytes,8,opt,name=identity,proto3" json:"identity,omitempty"`
 	IdentityWaits string `protobuf:"bytes,9,opt,name=identity_waits,json=identityWaits,proto3" json:"identity_waits,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Plan 77 §4.3 (ADR-0104 items 1, 7): the mode of the identity of the caller: certificate, table or strict (the
+	// field identity_strict of the namespace entry); empty: off, or a node of an older release. identity_mode_reason
+	// is the reason of the mode table: gate, warm-up (until identity_cert_from_ms) or capability (the proxy does not
+	// report device/service-identity-cert).
+	IdentityMode       string `protobuf:"bytes,10,opt,name=identity_mode,json=identityMode,proto3" json:"identity_mode,omitempty"`
+	IdentityModeReason string `protobuf:"bytes,11,opt,name=identity_mode_reason,json=identityModeReason,proto3" json:"identity_mode_reason,omitempty"`
+	IdentityCertFromMs int64  `protobuf:"varint,12,opt,name=identity_cert_from_ms,json=identityCertFromMs,proto3" json:"identity_cert_from_ms,omitempty"` // the end of the warm-up (0: the gate is not enabled)
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *K8SPublication) Reset() {
@@ -466,6 +473,27 @@ func (x *K8SPublication) GetIdentityWaits() string {
 		return x.IdentityWaits
 	}
 	return ""
+}
+
+func (x *K8SPublication) GetIdentityMode() string {
+	if x != nil {
+		return x.IdentityMode
+	}
+	return ""
+}
+
+func (x *K8SPublication) GetIdentityModeReason() string {
+	if x != nil {
+		return x.IdentityModeReason
+	}
+	return ""
+}
+
+func (x *K8SPublication) GetIdentityCertFromMs() int64 {
+	if x != nil {
+		return x.IdentityCertFromMs
+	}
+	return 0
 }
 
 // K8sNameResult is the result of an extra name of a publication (plan 59 §3.1).
@@ -982,7 +1010,7 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\x10unpinned_key_ids\x18\x04 \x03(\tR\x0eunpinnedKeyIds\x121\n" +
 	"\x15unused_pinned_key_ids\x18\x05 \x03(\tR\x12unusedPinnedKeyIds\x127\n" +
 	"\tmanifests\x18\x06 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\x12\x12\n" +
-	"\x04zone\x18\a \x01(\tR\x04zone\"\xe9\x02\n" +
+	"\x04zone\x18\a \x01(\tR\x04zone\"\xf3\x03\n" +
 	"\x0eK8sPublication\x12C\n" +
 	"\vpublication\x18\x01 \x01(\v2!.magrathea.raft.v1.PublishServiceR\vpublication\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1a\n" +
@@ -993,7 +1021,11 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"lastSeenMs\x12B\n" +
 	"\fname_results\x18\a \x03(\v2\x1f.magrathea.api.v1.K8sNameResultR\vnameResults\x12\x1a\n" +
 	"\bidentity\x18\b \x01(\tR\bidentity\x12%\n" +
-	"\x0eidentity_waits\x18\t \x01(\tR\ridentityWaits\"\x9f\x01\n" +
+	"\x0eidentity_waits\x18\t \x01(\tR\ridentityWaits\x12#\n" +
+	"\ridentity_mode\x18\n" +
+	" \x01(\tR\fidentityMode\x120\n" +
+	"\x14identity_mode_reason\x18\v \x01(\tR\x12identityModeReason\x121\n" +
+	"\x15identity_cert_from_ms\x18\f \x01(\x03R\x12identityCertFromMs\"\x9f\x01\n" +
 	"\rK8sNameResult\x123\n" +
 	"\x04name\x18\x01 \x01(\v2\x1f.magrathea.raft.v1.K8sExtraNameR\x04name\x12\x16\n" +
 	"\x06result\x18\x02 \x01(\tR\x06result\x12\x16\n" +

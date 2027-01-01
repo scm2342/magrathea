@@ -44,7 +44,7 @@ type identityCount struct {
 
 // identityBefore are the identities of the caller before the operations of a change set: the service identities and
 // the workload classes whose option permits the identity (an identity that was off had no callers), and the strict
-// service identities (plan 77 §4.6).
+// service identities, workload classes and Kubernetes publications (plan 77 §4.6).
 type identityBefore struct {
 	permitted, strict map[string]bool
 }
@@ -62,13 +62,38 @@ func identitiesPermitted(ctx context.Context, q querier, networkID string) (iden
 		out.permitted[id] = true
 	}
 	if list, err = column(ctx, q, `SELECT i.id FROM service_identities i JOIN services s ON s.id = i.service_id
-		WHERE i.network_id = ? AND i.removed_ms IS NULL AND `+strictSQL(), networkID); err != nil {
+		WHERE i.network_id = ?1 AND i.removed_ms IS NULL AND `+strictSQL()+`
+		UNION SELECT id FROM workload_classes WHERE network_id = ?1 AND identity = 1 AND `+
+		workloadStrictColumn("identity_strict")+` = 1`, networkID); err != nil {
 		return out, err
 	}
 	for _, id := range list {
 		out.strict[id] = true
 	}
+	var k8sStrict bool
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM k8s_namespaces WHERE `+
+		k8sStrictColumn("identity_strict")+` <> ''`).Scan(&k8sStrict); err != nil || !k8sStrict {
+		return out, err
+	}
+	pubs, err := K8sIdentityPublications(ctx, q, networkID)
+	if err != nil {
+		return out, err
+	}
+	for _, p := range pubs {
+		if p.Strict {
+			out.strict[p.ID] = true
+		}
+	}
 	return out, nil
+}
+
+// workloadStrictColumn is the column identity_strict of workload_classes (col: with the alias); 0 on the schema of a
+// release before 0.60 (only the tests of before94: migration 95 adds the column).
+func workloadStrictColumn(col string) string {
+	if before94 {
+		return "0"
+	}
+	return col
 }
 
 // strictSQL is statemodel.ServiceIdentityStrictSQL; 0 on the schema of a release before 0.60 (only the tests of
@@ -116,19 +141,26 @@ func loadIdentityModes(ctx context.Context, q querier, networkID string, nowMs i
 // the table of today.
 func (m *identityModes) count(ctx context.Context, q querier, model *policy.Model, hc *policy.HostConfig, self,
 	only, features string, strict bool) (int, error) {
+	n, _, err := m.countMode(ctx, q, model, hc, self, only, features, strict)
+	return n, err
+}
+
+// countMode is count with the mode (statemodel.IdentityMode*) of the host with the features.
+func (m *identityModes) countMode(ctx context.Context, q querier, model *policy.Model, hc *policy.HostConfig, self,
+	only, features string, strict bool) (int, string, error) {
 	mode, _ := statemodel.IdentityModeOf(m.gate, m.certFrom, m.nowMs,
 		slices.Contains(strings.Split(features, "\n"), devfeature.ServiceIdentityCert), strict)
 	if mode != statemodel.IdentityModeCertificate {
-		return len(m.keys.ServiceCallers(model, hc, self, only)), nil
+		return len(m.keys.ServiceCallers(model, hc, self, only)), mode, nil
 	}
 	if m.data == nil {
 		var err error
 		if m.data, err = statemodel.LoadIdentityData(ctx, q, m.networkID, m.zone); err != nil {
-			return 0, err
+			return 0, "", err
 		}
 	}
 	rows, _ := m.data.IdentityRows(model, hc, self, only)
-	return len(rows), nil
+	return len(rows), mode, nil
 }
 
 // identityCallers returns the number of the callers of each service identity and workload class with the option in
@@ -137,7 +169,6 @@ func (m *identityModes) count(ctx context.Context, q querier, model *policy.Mode
 // option; of a workload class, the most callers of one instance.
 func identityCallers(ctx context.Context, q querier, networkID string, s *compiled, modes *identityModes) (
 	[]identityCount, error) {
-	keys := modes.keys
 	hosts := map[string]policy.Host{}
 	for _, h := range s.model.Hosts {
 		if h.Service != "" {
@@ -185,30 +216,46 @@ func identityCallers(ctx context.Context, q querier, networkID string, s *compil
 		}
 		out = append(out, identityCount{r.id, "the service identity " + r.name, n, r.strict})
 	}
-	rows, err = q.QueryContext(ctx, `SELECT w.id, w.name, i.device_id FROM workload_classes w
-		JOIN workload_instances i ON i.class_id = w.id WHERE w.network_id = ? AND w.identity = 1 ORDER BY w.id`,
-		networkID)
+	// Plan 77 §4.3: each instance in its mode (the capability of the instance, identity: strict of the class).
+	rows, err = q.QueryContext(ctx, `SELECT w.id, w.name, i.device_id, `+workloadStrictColumn("w.identity_strict")+`,
+			coalesce((SELECT p.features FROM device_postures p WHERE p.device_id = i.device_id), '')
+		FROM workload_classes w JOIN workload_instances i ON i.class_id = w.id
+		WHERE w.network_id = ? AND w.identity = 1 ORDER BY w.id, i.device_id`, networkID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	type instance struct {
+		id, name, dev, features string
+		strict                  bool
+	}
+	var instances []instance
 	for rows.Next() {
-		var id, name, dev string
-		if err := rows.Scan(&id, &name, &dev); err != nil {
+		var r instance
+		if err := rows.Scan(&r.id, &r.name, &r.dev, &r.strict, &r.features); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		hc := s.out.Hosts[dev]
+		instances = append(instances, r)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, r := range instances {
+		hc := s.out.Hosts[r.dev]
 		if hc == nil {
 			continue
 		}
-		n := len(keys.ServiceCallers(s.model, hc, dev, ""))
-		if l := len(out); l > 0 && out[l-1].id == id {
+		n, err := modes.count(ctx, q, s.model, hc, r.dev, "", r.features, r.strict)
+		if err != nil {
+			return nil, err
+		}
+		if l := len(out); l > 0 && out[l-1].id == r.id {
 			out[l-1].n = max(out[l-1].n, n)
 			continue
 		}
-		out = append(out, identityCount{id, "the workload class " + name, n, false})
+		out = append(out, identityCount{r.id, "the workload class " + r.name, n, r.strict})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // identityLimitReview adds the warning of the limit for each service identity and workload class that the change set

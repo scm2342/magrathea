@@ -2968,9 +2968,13 @@ type PutWorkloadClass struct {
 	K8SServiceAccount    string `protobuf:"bytes,9,opt,name=k8s_service_account,json=k8sServiceAccount,proto3" json:"k8s_service_account,omitempty"`
 	K8SServiceAccountUid string `protobuf:"bytes,10,opt,name=k8s_service_account_uid,json=k8sServiceAccountUid,proto3" json:"k8s_service_account_uid,omitempty"`
 	// As PutK8sCluster.keep (S-345): the fields 4 to 10 of the state, for the fields that the person did not give.
-	Keep          []string `protobuf:"bytes,11,rep,name=keep,proto3" json:"keep,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Keep []string `protobuf:"bytes,11,rep,name=keep,proto3" json:"keep,omitempty"`
+	// Plan 77 §4.6 (ADR-0104 item 4; the gate services/identity-cert): the library gives the identity of the caller
+	// only from the table of the callers (with the key and the limit), never from the certificate of the tunnel. Only
+	// with identity.
+	IdentityStrict bool `protobuf:"varint,12,opt,name=identity_strict,json=identityStrict,proto3" json:"identity_strict,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PutWorkloadClass) Reset() {
@@ -3078,6 +3082,13 @@ func (x *PutWorkloadClass) GetKeep() []string {
 		return x.Keep
 	}
 	return nil
+}
+
+func (x *PutWorkloadClass) GetIdentityStrict() bool {
+	if x != nil {
+		return x.IdentityStrict
+	}
+	return false
 }
 
 type RemoveWorkloadClass struct {
@@ -9782,9 +9793,13 @@ type K8SNamespace struct {
 	Wildcards []string `protobuf:"bytes,6,rep,name=wildcards,proto3" json:"wildcards,omitempty"`
 	// Release 0.54 (plan 66 §4, ADR-0097; the gate k8s/identity): the names or patterns (as short_names) of the Services
 	// of the namespace whose backends get the identity of the caller, sorted, without a duplicate. Only an admin sets it.
-	Identity      []string `protobuf:"bytes,7,rep,name=identity,proto3" json:"identity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Identity []string `protobuf:"bytes,7,rep,name=identity,proto3" json:"identity,omitempty"`
+	// Plan 77 §4.6 (ADR-0104 item 4; the gate services/identity-cert): the names or patterns (as identity) of the
+	// Services whose proxies get the identity of the caller only from the table of the callers (with the key and the
+	// limit), never from the certificate of the tunnel. Only with identity; sorted, without a duplicate.
+	IdentityStrict []string `protobuf:"bytes,8,rep,name=identity_strict,json=identityStrict,proto3" json:"identity_strict,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *K8SNamespace) Reset() {
@@ -9862,6 +9877,13 @@ func (x *K8SNamespace) GetWildcards() []string {
 func (x *K8SNamespace) GetIdentity() []string {
 	if x != nil {
 		return x.Identity
+	}
+	return nil
+}
+
+func (x *K8SNamespace) GetIdentityStrict() []string {
+	if x != nil {
+		return x.IdentityStrict
 	}
 	return nil
 }
@@ -18996,7 +19018,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x15create_workload_token\x18y \x01(\v2&.magrathea.raft.v1.CreateWorkloadTokenH\x00R\x13createWorkloadToken\x12\\\n" +
 	"\x15revoke_workload_token\x18z \x01(\v2&.magrathea.raft.v1.RevokeWorkloadTokenH\x00R\x13revokeWorkloadToken\x12c\n" +
 	"\x18set_workload_class_state\x18{ \x01(\v2(.magrathea.raft.v1.SetWorkloadClassStateH\x00R\x15setWorkloadClassStateB\x04\n" +
-	"\x02op\"\x88\x03\n" +
+	"\x02op\"\xb1\x03\n" +
 	"\x10PutWorkloadClass\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -19010,7 +19032,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x13k8s_service_account\x18\t \x01(\tR\x11k8sServiceAccount\x125\n" +
 	"\x17k8s_service_account_uid\x18\n" +
 	" \x01(\tR\x14k8sServiceAccountUid\x12\x12\n" +
-	"\x04keep\x18\v \x03(\tR\x04keep\"0\n" +
+	"\x04keep\x18\v \x03(\tR\x04keep\x12'\n" +
+	"\x0fidentity_strict\x18\f \x01(\bR\x0eidentityStrict\"0\n" +
 	"\x13RemoveWorkloadClass\x12\x19\n" +
 	"\bclass_id\x18\x01 \x01(\tR\aclassId\"\xcd\x01\n" +
 	"\x13CreateWorkloadToken\x12\x0e\n" +
@@ -19497,7 +19520,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"C\n" +
 	"\x0fAttestBackupKey\x12\x1c\n" +
 	"\trecipient\x18\x01 \x01(\tR\trecipient\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"\xd7\x01\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"\x80\x02\n" +
 	"\fK8sNamespace\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x1b\n" +
 	"\tgroup_ids\x18\x02 \x03(\tR\bgroupIds\x12\x1f\n" +
@@ -19507,7 +19530,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\n" +
 	"zone_names\x18\x05 \x03(\tR\tzoneNames\x12\x1c\n" +
 	"\twildcards\x18\x06 \x03(\tR\twildcards\x12\x1a\n" +
-	"\bidentity\x18\a \x03(\tR\bidentity\"\xb3\x04\n" +
+	"\bidentity\x18\a \x03(\tR\bidentity\x12'\n" +
+	"\x0fidentity_strict\x18\b \x03(\tR\x0eidentityStrict\"\xb3\x04\n" +
 	"\rPutK8sCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +

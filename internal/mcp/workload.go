@@ -63,15 +63,21 @@ type WorkloadClassList struct {
 
 // WorkloadClass is a class of list_workload_classes.
 type WorkloadClass struct {
-	ID                   string          `json:"id"`
-	Name                 string          `json:"name"`
-	Profile              string          `json:"profile"`
-	State                string          `json:"state"`
-	MaxInstances         uint32          `json:"max_instances"`
-	Instances            uint32          `json:"instances"`
-	TokenLifetime        string          `json:"token_lifetime"`
-	Identity             bool            `json:"identity"`
-	IdentityState        string          `json:"identity_state,omitempty"` // plan 74 step f: off, on (active), on (waits: …)
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Profile       string `json:"profile"`
+	State         string `json:"state"`
+	MaxInstances  uint32 `json:"max_instances"`
+	Instances     uint32 `json:"instances"`
+	TokenLifetime string `json:"token_lifetime"`
+	Identity      bool   `json:"identity"`
+	IdentityState string `json:"identity_state,omitempty"` // plan 74 step f: off, on (active), on (waits: …)
+	// Plan 77 §4.3, §4.6: identity: strict (MCP reads it and does not set it), the mode (certificate, table or
+	// strict), the reason of the mode table (gate, warm-up or capability) and the end of the warm-up.
+	IdentityStrict       bool            `json:"identity_strict,omitempty"`
+	IdentityMode         string          `json:"identity_mode,omitempty"`
+	IdentityModeReason   string          `json:"identity_mode_reason,omitempty"`
+	IdentityCertFrom     string          `json:"identity_cert_from,omitempty"`
 	K8sCluster           string          `json:"k8s_cluster,omitempty"`
 	K8sNamespace         string          `json:"k8s_namespace,omitempty"`
 	K8sServiceAccount    string          `json:"k8s_service_account,omitempty"`
@@ -107,6 +113,8 @@ func (t *tools) listWorkloadClasses(ctx context.Context, _ struct{}) (WorkloadCl
 			Identity: c.GetIdentity(), IdentityState: admin.IdentityText(admin.IdentityKindWorkload, w.GetIdentityState(),
 				w.GetIdentityWaits()), K8sCluster: textsafe.Clean(w.GetK8SCluster()), K8sNamespace: c.GetK8SNamespace(),
 			K8sServiceAccount: c.GetK8SServiceAccount(), K8sServiceAccountUID: c.GetK8SServiceAccountUid(),
+			IdentityStrict: c.GetIdentityStrict(), IdentityMode: w.GetIdentityMode(),
+			IdentityModeReason: w.GetIdentityModeReason(), IdentityCertFrom: ms(w.GetIdentityCertFromMs()),
 			Tokens: []WorkloadToken{}}
 		for _, x := range w.GetTokens() {
 			wc.Tokens = append(wc.Tokens, WorkloadToken{ID: x.GetId(), Instance: textsafe.Clean(x.GetInstance()),

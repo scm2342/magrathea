@@ -72,6 +72,9 @@ k8s cluster put` (critical). The cluster can not set it. An annotation alone doe
 - The option has the names of the Services, or patterns with `*` (as the short names).
 - Only an entry of the kind `services` can have it. A Service of a controller namespace gets no identity.
 - It needs all server nodes with the feature gate `k8s/identity`.
+- The option `identity-strict=` of the entry has the Services (names or patterns) that get the identity only from the
+  table of the callers, never from the certificate of the tunnel. It needs the option `identity=`. Refer to
+  [identity: strict](service-identity-modes.md#identity-strict).
 
 ### Turn on the identity
 
@@ -109,9 +112,11 @@ number of the devices in the tables of the callers now.
 - The callers of a Service are the sources that the inbound rules of its device admit, also a rule to `any`.
 - The groups of a caller are the source groups of those rules.
 - A CIDR source, the identity of a service of a device and another proxy are not callers.
-- A Service has at most 2000 callers. The review refuses a change that gives a Service more callers, and shows a
-  warning for a change that gives it 80 % of the limit or more. When the callers increase without a change (for
-  example, new devices), the Service gets no table, and its state shows `waits`.
+- A Service has at most 2000 rows. In the mode `table`, each caller is a row: the review refuses a change that gives
+  a Service more callers, and shows a warning for a change that gives it 80 % of the limit or more. In the mode
+  `certificate`, only the changed callers and the server nodes are rows, and the review only shows the warning. A
+  strict Service is always in the mode `table`. When the rows increase without a change (for example, new devices),
+  the Service gets no table, and its state shows `waits`.
 - Each change of the field writes the audit event `k8s.identity` with the cluster, the namespace, and the list before
   and after the change.
 
@@ -125,6 +130,10 @@ number of the devices in the tables of the callers now.
 - the Service without the annotation `magrathea.io/proxy-protocol: v2`;
 - more callers than the limit.
 
+The mode of the identity is `certificate`, `table` or `strict`, with the reason of the mode `table` (refer to
+[The identity of the caller: a row or the certificate](service-identity-modes.md)). MCP shows it in
+`list_k8s_clusters` (`identity_mode`, `identity_mode_reason`, `identity_cert_from`).
+
 The web GUI (the page Kubernetes), the TUI (the device tab) and MCP (`list_k8s_clusters`) show the same state. The
 operator sets the conditions `Identity` and `IdentityWaitsForProxyProtocol` on the Service (refer to
 [The conditions of a Service](kubernetes.md#the-conditions-of-a-service)).
@@ -136,14 +145,18 @@ a ConfigMap `magrathea-identity` exists. Thus the conditions and the ConfigMap c
 ### What the proxy does
 
 - The proxy sends a status report to a server node at each start and after each renewal of its certificate. The
-  report has the capability `device/service-identity-signed`, the protection of its keys (`memory` or `k8s-secret`,
-  refer to [The keys of the proxies](kubernetes.md#the-keys-of-the-proxies)) and the annotation.
+  report has the capabilities `device/service-identity-signed` and `device/service-identity-cert`, the protection of
+  its keys (`memory` or `k8s-secret`, refer to [The keys of the proxies](kubernetes.md#the-keys-of-the-proxies)) and
+  the annotation.
 - A server node records the report of a proxy only with the feature gate `k8s/identity`. A proxy is not an active
   device of the device features.
 - The proxy writes the signed header only with the annotation and the table. With the annotation and without the
   table (the state `off` or `waits`), the header has only the addresses.
-- The proxy does not keep the table in its Secret (`proxy_keys: secret`). After a restart, each caller is `unknown`
+- The proxy does not keep the table in its Secret (`proxy_keys: secret`). The stored state always has the mode
+  `table` with no rows, also when the proxy had the mode `certificate`. After a restart, each caller is `unknown`
   until the proxy has the first configuration that a second server node confirms. This is the secure option.
+- In the mode `certificate`, a caller without a row gets the identity of the certificate of its tunnel (refer to
+  [The mode certificate](service-identity-modes.md#the-mode-certificate)).
 - When a new configuration changes the identity of a caller (a removed row, other groups), the proxy closes the open
   connections of that caller, also when the reload of Nebula fails.
 - When the identity turns on for a Service, the proxy renews at once for its first statement.
@@ -214,7 +227,7 @@ sequenceDiagram
     C->>P: Nebula tunnel and TCP connection
     Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)
     P->>S: TCP connection through the Kubernetes Service
-    Note over P: Compare the certificate with the table of the callers
+    Note over P: Compare the certificate with the row of the source<br/>no row, the mode certificate: check the certificate
     P->>S: Signed header (0xE0, 0xE1)<br/>without the table or a valid statement: only the addresses
     Note over S: Statement: signed by a server node of the newest manifest<br/>Signature: made with the key of the statement<br/>Network, service, time and source address agree
     alt a check fails (also a header with only the addresses)
@@ -241,7 +254,7 @@ sequenceDiagram
     O->>B: ConfigMap magrathea-identity (the chain file, as a volume)
     Note over B: Load the chain file again (for example each 10 s)<br/>Verify it from the pin in the pod template
     C->>P: Nebula tunnel and TCP connection
-    Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)<br/>Compare the certificate with the table of the callers
+    Note over P: Check the certificate of the client (Nebula)<br/>Check the policy (Nebula firewall)<br/>Compare the certificate with the row of the source<br/>no row, the mode certificate: check the certificate
     P->>B: TCP connection through the Kubernetes Service
     P->>B: Signed header (0xE0, 0xE1)<br/>without the table or a valid statement: only the addresses
     Note over B: Statement: a server node of the newest manifest signed it<br/>Signature: made with the key of the statement<br/>Network, service and time agree<br/>src is the address of the proxy pod<br/>No check of dst (the backend sees its own address)

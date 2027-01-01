@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // countingQuerier counts the queries of a querier.
@@ -47,8 +48,12 @@ func TestK8sIdentityCallersQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	keys, err := statemodel.LoadCallerKeys(ctx, n.db) // one query of the review for all kinds
+	if err != nil {
+		t.Fatal(err)
+	}
 	q := &countingQuerier{q: n.db}
-	callers, err := k8sIdentityCallers(ctx, q, pubs, s)
+	callers, _, err := k8sIdentityCallers(ctx, q, pubs, s, &identityModes{keys: keys})
 	if err != nil {
 		t.Fatal(err)
 	}

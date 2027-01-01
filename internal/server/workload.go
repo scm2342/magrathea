@@ -34,6 +34,9 @@ func (a *adminService) ListWorkloadClasses(ctx context.Context, _ *connect.Reque
 		}
 		info := &apiv1.WorkloadClassInfo{Class: c}
 		info.IdentityState, info.IdentityWaits = identityOf(snap.workloadIdentity, id)
+		if st, ok := snap.workloadIdentity[id]; ok { // plan 77 §4.3: the mode, its reason, the end of the warm-up
+			info.IdentityMode, info.IdentityModeReason, info.IdentityCertFromMs = st.mode, st.modeReason, st.certFrom
+		}
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT w.state, coalesce(p.name, ''), coalesce(k.name, ''),
 			(SELECT count(*) FROM devices d WHERE d.owner_profile_id = w.profile_id AND d.state <> 'revoked')
 			FROM workload_classes w LEFT JOIN profiles p ON p.id = w.profile_id

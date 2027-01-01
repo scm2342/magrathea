@@ -114,7 +114,7 @@ You must be an owner or an admin, and you need `kubectl` access to the cluster.
 | `-issuer` | the `iss` of the ServiceAccount tokens | – |
 | `-jwks-file` | the public signing keys of the cluster | – |
 | `-profile` | the profile of the devices of the Services. It does not change. | – |
-| `-namespace` | the scope: `<namespace>[:<group>,…[:<short name>,…]][:kind=<kind>][:zone-names=<name>,…][:wildcards=<parent>,…][:identity=<service>,…]`; `*` for each other namespace. Repeat it. Refer to [The entries of the namespaces](kubernetes-names.md#the-entries-of-the-namespaces). | none: no Service |
+| `-namespace` | the scope: `<namespace>[:<group>,…[:<short name>,…]][:kind=<kind>][:zone-names=<name>,…][:wildcards=<parent>,…][:identity=<service>,…][:identity-strict=<service>,…]`; `*` for each other namespace. Repeat it. Refer to [The entries of the namespaces](kubernetes-names.md#the-entries-of-the-namespaces). | none: no Service |
 | `-zone-name` | a name or pattern in the zone, outside the cluster label, that each namespace of the cluster can use without an approval. Repeat it. | none |
 | `-free-label` | a label below the cluster label that the namespaces share (refer to [More names](kubernetes-names.md#more-names-the-annotation-magratheaiohostnames)). Repeat it. | none |
 | `-gateway-api` | `on`: the cluster can publish names with the source `route` (the routes of the Gateway API); `off` | `off` |
@@ -132,7 +132,8 @@ You must be an owner or an admin, and you need `kubectl` access to the cluster.
 - Some settings need a feature gate on all server nodes. `-free-label`, `-gateway-api`, `-max-names`, the options
   `kind=` and `zone-names=` of a namespace, and patterns with more than one label need `k8s/names`. The option
   `wildcards=` needs `k8s/names` and `dns/wildcard`. The option `identity=` needs `k8s/identity` (refer to
-  [The identity of the caller](kubernetes-caller-identity.md#the-identity-of-the-caller)).
+  [The identity of the caller](kubernetes-caller-identity.md#the-identity-of-the-caller)). The option
+  `identity-strict=` needs `services/identity-cert`.
 - The change set of a change has only the given values. It is critical.
 - A smaller scope removes the Services, the groups and the names outside it.
 - The cluster label is reserved: no user, device, node, WireGuard peer or admin record can have it.

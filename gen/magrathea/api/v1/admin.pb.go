@@ -4213,8 +4213,15 @@ type WorkloadClassInfo struct {
 	// table: it gets no table).
 	IdentityState string `protobuf:"bytes,7,opt,name=identity_state,json=identityState,proto3" json:"identity_state,omitempty"`
 	IdentityWaits string `protobuf:"bytes,8,opt,name=identity_waits,json=identityWaits,proto3" json:"identity_waits,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Plan 77 §4.3 (ADR-0104 items 1, 7): the mode of the identity of the caller of the instances: certificate (each
+	// instance gets the mode certificate), table or strict (the option identity_strict of the class); empty: off, or a
+	// node of an older release. identity_mode_reason is the reason of the mode table: gate, warm-up (until
+	// identity_cert_from_ms) or capability (an instance does not report device/service-identity-cert).
+	IdentityMode       string `protobuf:"bytes,9,opt,name=identity_mode,json=identityMode,proto3" json:"identity_mode,omitempty"`
+	IdentityModeReason string `protobuf:"bytes,10,opt,name=identity_mode_reason,json=identityModeReason,proto3" json:"identity_mode_reason,omitempty"`
+	IdentityCertFromMs int64  `protobuf:"varint,11,opt,name=identity_cert_from_ms,json=identityCertFromMs,proto3" json:"identity_cert_from_ms,omitempty"` // the end of the warm-up (0: the gate is not enabled)
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *WorkloadClassInfo) Reset() {
@@ -4301,6 +4308,27 @@ func (x *WorkloadClassInfo) GetIdentityWaits() string {
 		return x.IdentityWaits
 	}
 	return ""
+}
+
+func (x *WorkloadClassInfo) GetIdentityMode() string {
+	if x != nil {
+		return x.IdentityMode
+	}
+	return ""
+}
+
+func (x *WorkloadClassInfo) GetIdentityModeReason() string {
+	if x != nil {
+		return x.IdentityModeReason
+	}
+	return ""
+}
+
+func (x *WorkloadClassInfo) GetIdentityCertFromMs() int64 {
+	if x != nil {
+		return x.IdentityCertFromMs
+	}
+	return 0
 }
 
 // WorkloadTokenInfo is an open token of a class. The value is never in the state.
@@ -10806,7 +10834,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x10ListEdgesRequest\"\x1c\n" +
 	"\x1aListWorkloadClassesRequest\"\\\n" +
 	"\x1bListWorkloadClassesResponse\x12=\n" +
-	"\aclasses\x18\x01 \x03(\v2#.magrathea.api.v1.WorkloadClassInfoR\aclasses\"\xc8\x02\n" +
+	"\aclasses\x18\x01 \x03(\v2#.magrathea.api.v1.WorkloadClassInfoR\aclasses\"\xd2\x03\n" +
 	"\x11WorkloadClassInfo\x129\n" +
 	"\x05class\x18\x01 \x01(\v2#.magrathea.raft.v1.PutWorkloadClassR\x05class\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x14\n" +
@@ -10816,7 +10844,11 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\tinstances\x18\x05 \x01(\rR\tinstances\x12;\n" +
 	"\x06tokens\x18\x06 \x03(\v2#.magrathea.api.v1.WorkloadTokenInfoR\x06tokens\x12%\n" +
 	"\x0eidentity_state\x18\a \x01(\tR\ridentityState\x12%\n" +
-	"\x0eidentity_waits\x18\b \x01(\tR\ridentityWaits\"\xcb\x01\n" +
+	"\x0eidentity_waits\x18\b \x01(\tR\ridentityWaits\x12#\n" +
+	"\ridentity_mode\x18\t \x01(\tR\fidentityMode\x120\n" +
+	"\x14identity_mode_reason\x18\n" +
+	" \x01(\tR\x12identityModeReason\x121\n" +
+	"\x15identity_cert_from_ms\x18\v \x01(\x03R\x12identityCertFromMs\"\xcb\x01\n" +
 	"\x11WorkloadTokenInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\binstance\x18\x02 \x01(\tR\binstance\x12\x19\n" +

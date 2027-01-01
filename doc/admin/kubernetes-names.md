@@ -7,8 +7,8 @@ and the cluster admin. The basic names are in [Kubernetes Services](kubernetes.m
 ## The entries of the namespaces
 
 The flag `-namespace` of `magrathea admin k8s cluster put` gives the scope of each namespace. An entry has these
-parts: the namespace (or `*`), the groups, the short names, and the options `kind=`, `zone-names=`, `wildcards=` and
-`identity=` at the end. Examples:
+parts: the namespace (or `*`), the groups, the short names, and the options `kind=`, `zone-names=`, `wildcards=`,
+`identity=` and `identity-strict=` at the end. Examples:
 
 - `tools:db:gitlab*,*.apps`: the namespace `tools` with the group `db` and two patterns of short names.
 - `docs:::zone-names=docs,help`: the namespace `docs` can have `docs.<zone>` and `help.<zone>` without an approval.
@@ -16,8 +16,11 @@ parts: the namespace (or `*`), the groups, the short names, and the options `kin
 - `web::*.apps:wildcards=apps`: the namespace `web` can have the wildcard name `*.apps.<cluster>.<zone>`.
 - `tools:db:gitlab*:identity=gitlab`: the backend of the Service `tools/gitlab` can get the identity of the caller
   (refer to [The identity of the caller](kubernetes-caller-identity.md#the-identity-of-the-caller)).
+- `tools:db:gitlab*:identity=gitlab:identity-strict=gitlab`: the same, but only from the table of the callers (refer
+  to [identity: strict](service-identity-modes.md#identity-strict)).
 
-The flag replaces the list: give all entries in each change.
+The flag replaces the list: give all entries in each change. Only the option `identity-strict=` is different: an entry
+without it keeps its current value, and `identity-strict=` without a Service removes it.
 
 The kinds:
 

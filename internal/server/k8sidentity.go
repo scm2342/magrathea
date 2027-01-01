@@ -38,8 +38,8 @@ const (
 type identityState struct {
 	state, waits, name string
 	callers            int
-	// Plan 77 §4.3: the mode (statemodel.IdentityMode*; empty: not decided, for example a kind of step d), the
-	// reason of the mode table, and the end of the warm-up (0: the gate is not enabled).
+	// Plan 77 §4.3: the mode (statemodel.IdentityMode*; empty: before the gate services/identity-cert), the reason of
+	// the mode table, and the end of the warm-up (0: the gate is not enabled).
 	mode, modeReason string
 	certFrom         int64
 }
@@ -59,14 +59,70 @@ type k8sIdentity struct {
 	config       *apiv1.K8SIdentityConfig // only when active
 	name         string                   // <cluster>/<namespace>/<Service>, the name in the metrics
 	callers      int                      // the number of the callers (active or waits limit), else -1
+	// Plan 77 §4.3: the mode, the reason of the mode table and the end of the warm-up (as identityState).
+	mode, modeReason string
+	certFrom         int64
+}
+
+// identityCert is the data of the mode certificate of a network (plan 77 §4.3): the gate services/identity-cert and
+// the end of the warm-up (0 before the gate).
+type identityCert struct {
+	gate     bool
+	certFrom int64
+}
+
+// loadIdentityCert reads the gate services/identity-cert and the end of the warm-up of the network.
+func loadIdentityCert(ctx context.Context, q querier, networkID string) (identityCert, error) {
+	var c identityCert
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`,
+		fsm.FeatureIdentityCert).Scan(&c.gate); err != nil || !c.gate {
+		return c, err
+	}
+	var err error
+	c.certFrom, err = fsm.IdentityCertFrom(ctx, q, networkID)
+	return c, err
+}
+
+// mode returns the mode and the reason of the mode table of a host with the features (plan 77 §4.3); empty before the
+// gate (the bundle of release 0.59: the same agreement hash on all nodes).
+func (c identityCert) mode(stateMs int64, features string, strict bool) (mode, reason string) {
+	if !c.gate {
+		return "", ""
+	}
+	return statemodel.IdentityModeOf(c.gate, c.certFrom, stateMs,
+		slices.Contains(strings.Split(features, "\n"), devfeature.ServiceIdentityCert), strict)
+}
+
+// identityRows returns the rows of the service of hc (the host self) in the mode: in the mode certificate the rows of
+// IdentityRows and the path of the certificate, else the table of today (ServiceCallers) and no path.
+func identityRows(data *statemodel.IdentityData, mode string, model *policy.Model, hc *policy.HostConfig, self,
+	only string) ([]*apiv1.ServiceCaller, *apiv1.IdentityCertPath) {
+	if mode == statemodel.IdentityModeCertificate {
+		return data.IdentityRows(model, hc, self, only)
+	}
+	return data.Keys.ServiceCallers(model, hc, self, only), nil
+}
+
+// bundleMode returns the mode of the bundle (ADR-0104 item 6): after the gate always explicit, table or certificate
+// (a strict service gets the table); before the gate empty.
+func bundleMode(mode string) string {
+	switch mode {
+	case "":
+		return ""
+	case statemodel.IdentityModeCertificate:
+		return statemodel.IdentityModeCertificate
+	}
+	return statemodel.IdentityModeTable
 }
 
 // k8sIdentities returns the effective identity of the caller of each publication that its namespace entry permits,
 // by publication ID; the other publications are off. The table of the callers is the one of a service of a device
 // (statemodel.ServiceCallers): the sources that an inbound rule of the proxy admits, also a rule to any. The proxy
-// gets it only with the gate, the capability, and at most fsm.MaxIdentityCallers rows.
-func k8sIdentities(ctx context.Context, q querier, networkID string, model *policy.Model, out *policy.Output) (
-	map[string]k8sIdentity, error) {
+// gets it only with the gate, the capability, and at most fsm.MaxIdentityCallers rows. Plan 77 §4.3, §4.7: a proxy
+// that reports device/service-identity-cert gets the mode certificate after the gate and the warm-up, unless the
+// namespace entry makes the Service strict. stateMs is the time of the state.
+func k8sIdentities(ctx context.Context, q querier, networkID, zone string, stateMs int64, model *policy.Model,
+	out *policy.Output) (map[string]k8sIdentity, error) {
 	pubs, err := fsm.K8sIdentityPublications(ctx, q, networkID)
 	if err != nil || len(pubs) == 0 {
 		return nil, err
@@ -76,11 +132,15 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 		fsm.FeatureK8sIdentity).Scan(&gate); err != nil {
 		return nil, err
 	}
+	cert, err := loadIdentityCert(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
 	res := map[string]k8sIdentity{}
-	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
+	var data *statemodel.IdentityData // read at the first use: one read for all tables (S-530)
 	for _, p := range pubs {
 		st := k8sIdentity{state: identityWaits, device: p.Device, name: p.Cluster + "/" + p.Namespace + "/" + p.Service,
-			callers: -1}
+			callers: -1, certFrom: cert.certFrom}
 		var features string
 		var blob []byte
 		if p.Device != "" {
@@ -90,6 +150,7 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 				return nil, err
 			}
 		}
+		st.mode, st.modeReason = cert.mode(stateMs, features, p.Strict)
 		posture := &apiv1.Posture{}
 		_ = proto.Unmarshal(blob, posture) // a report of the proxy: informational (ADR-0014); bad: no annotation
 		switch {
@@ -100,18 +161,20 @@ func k8sIdentities(ctx context.Context, q querier, networkID string, model *poli
 		case posture.GetK8SProxyProtocol() != "v2":
 			st.waits = waitsAnnotation
 		default:
-			if keys == nil {
-				if keys, err = statemodel.LoadCallerKeys(ctx, q); err != nil {
+			if data == nil {
+				if data, err = statemodel.LoadIdentityData(ctx, q, networkID, zone); err != nil {
 					return nil, err
 				}
 			}
-			callers := keys.ServiceCallers(model, out.Hosts[p.Device], p.Device, "")
+			callers, path := identityRows(data, st.mode, model, out.Hosts[p.Device], p.Device, "")
 			st.callers = len(callers)
 			if len(callers) > fsm.MaxIdentityCallers {
 				st.waits = waitsLimit
 				break
 			}
-			st.state, st.config = identityActive, &apiv1.K8SIdentityConfig{Service: p.ProxyName, Callers: callers}
+			st.state, st.waits = identityActive, ""
+			st.config = &apiv1.K8SIdentityConfig{Service: p.ProxyName, Callers: callers, Mode: bundleMode(st.mode),
+				CertPath: path}
 		}
 		res[p.ID] = st
 	}
@@ -153,7 +216,8 @@ func (snap *snapshot) identities() []snapIdentity {
 	}
 	k8s := map[string]identityState{}
 	for id, st := range snap.k8sIdentity {
-		k8s[id] = identityState{state: st.state, waits: st.waits, name: st.name, callers: st.callers}
+		k8s[id] = identityState{state: st.state, waits: st.waits, name: st.name, callers: st.callers, mode: st.mode,
+			modeReason: st.modeReason, certFrom: st.certFrom}
 	}
 	add(identityKindK8s, k8s)
 	add(identityKindService, snap.serviceIdentity)

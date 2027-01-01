@@ -42,13 +42,14 @@ const qWorkloadGroups = `SELECT pg.group_id FROM profile_groups pg JOIN workload
 // workloadClassRow is a class object.
 type workloadClassRow struct {
 	id, name, profile, state string
-	identity                 bool
+	identity, strict         bool
 }
 
 func loadWorkloadClass(ctx context.Context, q querier, networkID, id string) (*workloadClassRow, error) {
 	w := &workloadClassRow{id: id}
-	err := q.QueryRowContext(ctx, `SELECT name, profile_id, state, identity FROM workload_classes
-		WHERE id = ? AND network_id = ?`, id, networkID).Scan(&w.name, &w.profile, &w.state, &w.identity)
+	err := q.QueryRowContext(ctx, `SELECT name, profile_id, state, identity, `+workloadStrictColumn("identity_strict")+`
+		FROM workload_classes WHERE id = ? AND network_id = ?`, id, networkID).Scan(&w.name, &w.profile, &w.state,
+		&w.identity, &w.strict)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -96,6 +97,17 @@ func (c *changeSet) putWorkloadClass(ctx context.Context, o *raftv1.PutWorkloadC
 		c.extraWarnings = append(c.extraWarnings, "the workload class "+o.GetName()+" gives the identity of the "+
 			"caller to its application: "+fmt.Sprintf(identityReview, "each instance", "the groups of the class"))
 	}
+	if o.GetIdentityStrict() { // plan 77 §4.6
+		if !o.GetIdentity() {
+			return reject("PutWorkloadClass: identity: strict needs the option identity")
+		}
+		if err := c.checkStrictGate(ctx, "PutWorkloadClass"); err != nil {
+			return err
+		}
+		if old == nil || !old.strict {
+			c.extraWarnings = append(c.extraWarnings, "the workload class "+o.GetName()+": "+strictWarning)
+		}
+	}
 	life := o.GetTokenLifetimeMs()
 	if life == 0 {
 		life = defWorkloadTokenLife.Milliseconds()
@@ -105,16 +117,26 @@ func (c *changeSet) putWorkloadClass(ctx context.Context, o *raftv1.PutWorkloadC
 		cluster = o.GetK8SClusterId()
 	}
 	if old == nil {
-		return c.exec(ctx, `INSERT INTO workload_classes (id, network_id, name, profile_id, max_instances,
+		if err := c.exec(ctx, `INSERT INTO workload_classes (id, network_id, name, profile_id, max_instances,
 			token_lifetime_ms, identity, state, k8s_cluster_id, k8s_namespace, k8s_service_account,
 			k8s_service_account_uid, created_ms, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
 			o.GetId(), c.net.id, o.GetName(), o.GetProfileId(), o.GetMaxInstances(), life, o.GetIdentity(), cluster,
-			o.GetK8SNamespace(), o.GetK8SServiceAccount(), o.GetK8SServiceAccountUid(), c.now, c.now)
-	}
-	return c.exec(ctx, `UPDATE workload_classes SET max_instances = ?, token_lifetime_ms = ?, identity = ?,
+			o.GetK8SNamespace(), o.GetK8SServiceAccount(), o.GetK8SServiceAccountUid(), c.now, c.now); err != nil {
+			return err
+		}
+	} else if err := c.exec(ctx, `UPDATE workload_classes SET max_instances = ?, token_lifetime_ms = ?, identity = ?,
 		k8s_cluster_id = ?, k8s_namespace = ?, k8s_service_account = ?, k8s_service_account_uid = ?, updated_ms = ?
 		WHERE id = ?`, o.GetMaxInstances(), life, o.GetIdentity(), cluster, o.GetK8SNamespace(),
-		o.GetK8SServiceAccount(), o.GetK8SServiceAccountUid(), c.now, o.GetId())
+		o.GetK8SServiceAccount(), o.GetK8SServiceAccountUid(), c.now, o.GetId()); err != nil {
+		return err
+	}
+	// Plan 77 §4.6: the column only when it is set or was set (a node before the gate never writes it; the
+	// check above needs the gate for a value).
+	if o.GetIdentityStrict() || (old != nil && old.strict) {
+		return c.exec(ctx, `UPDATE workload_classes SET identity_strict = ? WHERE id = ?`, o.GetIdentityStrict(),
+			o.GetId())
+	}
+	return nil
 }
 
 // checkWorkloadClass checks the fields of a PutWorkloadClass (plan 73 §12).
@@ -405,9 +427,10 @@ func WorkloadClassOf(ctx context.Context, q querier, id string) (*raftv1.PutWork
 	var cluster sql.NullString
 	var identity int
 	err := q.QueryRowContext(ctx, `SELECT name, profile_id, max_instances, token_lifetime_ms, identity, k8s_cluster_id,
-		k8s_namespace, k8s_service_account, k8s_service_account_uid FROM workload_classes WHERE id = ?`, id).Scan(
+		k8s_namespace, k8s_service_account, k8s_service_account_uid, `+workloadStrictColumn("identity_strict")+`
+		FROM workload_classes WHERE id = ?`, id).Scan(
 		&w.Name, &w.ProfileId, &w.MaxInstances, &w.TokenLifetimeMs, &identity, &cluster, &w.K8SNamespace,
-		&w.K8SServiceAccount, &w.K8SServiceAccountUid)
+		&w.K8SServiceAccount, &w.K8SServiceAccountUid, &w.IdentityStrict)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

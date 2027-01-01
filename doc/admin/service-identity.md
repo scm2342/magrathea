@@ -106,9 +106,9 @@ device (each identity on a host), a Kubernetes Service and a [workload class](wo
 
 - `magrathea admin service list` shows it after each identity of a service, the web GUI in the column of the state,
   and MCP in `identity_state` (`list_services`, `list_workload_classes`).
-- The mode of a service of a device: MCP shows `identity_mode` (`certificate`, `table` or `strict`),
-  `identity_mode_reason` (the reason of the mode `table`: `gate`, `warm-up` or `capability`) and `identity_cert_from`
-  (the end of the warm-up) in `list_services`.
+- The mode: MCP shows `identity_mode` (`certificate`, `table` or `strict`), `identity_mode_reason` (the reason of the
+  mode `table`: `gate`, `warm-up` or `capability`) and `identity_cert_from` (the end of the warm-up) in
+  `list_services`, `list_k8s_clusters` and `list_workload_classes`.
 
 ### The limit
 
@@ -124,7 +124,8 @@ more callers than the limit)`. The list is never cut: a cut list would give `unk
 The signals:
 
 - The review of a change set shows a warning when the change gives an identity 80 % of the limit or more. The review
-  refuses a change that gives a Kubernetes Service or a strict service more callers than the limit.
+  refuses a change that gives a strict service more callers than the limit, and a change that gives a Kubernetes
+  Service in the mode `table` more callers than the limit.
 - The metric `magrathea_identity_callers` has the number of the rows. The alert `MagratheaIdentityCallersNearLimit`
   starts at 80 % of the limit, and `MagratheaIdentityCallerLimit` when an identity waits for the limit.
 - The webhook event `alert.identity_limit` comes when an identity starts to wait for the limit.
@@ -136,8 +137,8 @@ The steps are in the runbook [The identity of the caller waits for the
 
 Only a host with the keys of an agent keeps the rows on its disk. The agent of a device keeps the rows and the mode
 of its services with its state, and the proxies use them after a restart without a server node. A Kubernetes proxy
-and an instance of a workload class do not keep the rows: after a restart, each caller is `unknown` until the first
-configuration that a second server node confirms.
+and an instance of a workload class do not keep the rows and the mode: after a restart, each caller is `unknown` until
+the first configuration that a second server node confirms.
 
 ### The names of the features and the capabilities
 
@@ -153,7 +154,7 @@ host or a proxy reports them). The names are similar, but each name has one func
 | `device/service-proxy` | a capability of a host | The agent runs the proxies of the services of its host. |
 | `device/service-identity` | a capability of a host | The identity for a backend on a unix socket. |
 | `device/service-identity-tcp` | a capability of a host | The signed header for a backend on a TCP port of the host. |
-| `device/service-identity-cert` | a capability of a host | The proxies of the host read the identity from the certificate (the mode `certificate`). |
+| `device/service-identity-cert` | a capability of a host, of the proxy of a Kubernetes publication and of the library of a workload instance | The proxy reads the identity from the certificate (the mode `certificate`). |
 | `device/service-identity-signed` | a capability of the proxy of a Kubernetes publication | The signed header for a Kubernetes Service. It is not the capability of a host for `signed:`. |
 
 ## The check of the sender

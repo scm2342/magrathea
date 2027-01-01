@@ -94,7 +94,9 @@ type K8sNamespace struct {
 	Wildcards  []string `json:"wildcards,omitempty"` // the parents of the wildcard names below the cluster label
 	// Identity: the Services (names or patterns) whose backends get the identity of the caller.
 	Identity []string `json:"identity,omitempty"`
-	Entry    string   `json:"entry"`
+	// IdentityStrict: the Services with identity: strict (plan 77 §4.6); MCP reads it and does not set it.
+	IdentityStrict []string `json:"identity_strict,omitempty"`
+	Entry          string   `json:"entry"`
 }
 
 // K8sNameResult is the result of an extra name of a publication.
@@ -130,6 +132,11 @@ type K8sService struct {
 	Stale           bool            `json:"stale"`
 	// Identity is the effective identity of the caller for the backend: on (active), on (waits: <reason>) or off.
 	Identity string `json:"identity,omitempty"`
+	// Plan 77 §4.3: the mode (certificate, table or strict), the reason of the mode table (gate, warm-up or
+	// capability) and the end of the warm-up.
+	IdentityMode       string `json:"identity_mode,omitempty"`
+	IdentityModeReason string `json:"identity_mode_reason,omitempty"`
+	IdentityCertFrom   string `json:"identity_cert_from,omitempty"`
 }
 
 // K8sWaitingRequest is a request of the operator that waits for an admin.
@@ -180,7 +187,7 @@ func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, er
 		for _, n := range c.GetNamespaces() {
 			e := K8sNamespace{Namespace: n.GetNamespace(), Kind: cmp.Or(n.GetKind(), "services"), Groups: []string{},
 				ShortNames: n.GetShortNames(), ZoneNames: n.GetZoneNames(), Wildcards: n.GetWildcards(),
-				Identity: n.GetIdentity(), Entry: admin.K8sNamespaceText(n, group)}
+				Identity: n.GetIdentity(), IdentityStrict: n.GetIdentityStrict(), Entry: admin.K8sNamespaceText(n, group)}
 			for _, id := range n.GetGroupIds() {
 				e.Groups = append(e.Groups, group[id])
 			}
@@ -193,7 +200,9 @@ func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, er
 				Ports: k8sPorts(pub), Groups: pub.GetGroups(), ShortName: pub.GetShortName(), ZoneName: pub.GetZoneName(),
 				Device: p.GetDeviceId(), Address4: p.GetAddress4(), Address6: p.GetAddress6(), Names: p.GetNames(),
 				Stale: admin.K8sPublicationStale(p, now), SourceNamespace: pub.GetSourceNamespace(),
-				Identity: admin.K8sIdentityText(p.GetIdentity(), p.GetIdentityWaits())}
+				Identity:     admin.K8sIdentityText(p.GetIdentity(), p.GetIdentityWaits()),
+				IdentityMode: p.GetIdentityMode(), IdentityModeReason: p.GetIdentityModeReason(),
+				IdentityCertFrom: ms(p.GetIdentityCertFromMs())}
 			for _, r := range p.GetNameResults() {
 				nr := k8sNameResult(r.GetName(), r.GetResult(), r.GetReason())
 				nr.WithoutWildcard = r.GetWithoutWildcard()
@@ -240,7 +249,7 @@ type K8sClusterInput struct {
 	Issuer            string   `json:"issuer,omitempty" jsonschema:"the iss of the ServiceAccount tokens"`
 	JWKS              string   `json:"jwks,omitempty" jsonschema:"the public signing keys of the cluster (a JSON Web Key Set)"`
 	Profile           string   `json:"profile,omitempty" jsonschema:"the profile of the devices of the Services; it does not change"`
-	Namespaces        []string `json:"namespaces,omitempty" jsonschema:"the scope: <namespace>[:<group>,...[:<short name>,...]][:kind=services|routes|controller][:zone-names=<name>,...][:wildcards=<parent>,...][:identity=<service>,...]; * for each other namespace; identity= gives the identity of the caller to the backends of these Services (the cluster learns the logins and devices of the callers)"`
+	Namespaces        []string `json:"namespaces,omitempty" jsonschema:"the scope: <namespace>[:<group>,...[:<short name>,...]][:kind=services|routes|controller][:zone-names=<name>,...][:wildcards=<parent>,...][:identity=<service>,...][:identity-strict=<service>,...]; * for each other namespace; identity= gives the identity of the caller to the backends of these Services (the cluster learns the logins and devices of the callers); identity-strict= gives it to these Services only from the table of the callers (without the option, an entry keeps its current value)"`
 	ReplaceNamespaces bool     `json:"replace_namespaces,omitempty" jsonschema:"replace the scope also with an empty list (no Service)"`
 	ZoneNames         []string `json:"zone_names,omitempty" jsonschema:"names or patterns directly in the zone without an approval"`
 	ReplaceZoneNames  bool     `json:"replace_zone_names,omitempty" jsonschema:"replace the zone names also with an empty list"`

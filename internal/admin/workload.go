@@ -138,6 +138,8 @@ func (c *Client) PutWorkloadClassOp(ctx context.Context, s WorkloadClassSpec) (*
 		o.K8SNamespace, o.K8SServiceAccount, o.K8SServiceAccountUid = s.K8sNamespace, s.K8sServiceAccount,
 			s.K8sServiceAccountUID
 	}
+	// Plan 77 §4.6: identity: strict keeps its value (the frontends do not show it yet); off with the option identity.
+	o.IdentityStrict = old.GetClass().GetIdentityStrict() && s.Identity != "off"
 	if old != nil {
 		keep := func(name string, given bool) {
 			if !given {

@@ -322,6 +322,13 @@ func (c *changeSet) putK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster) 
 			strings.Join(ns.GetIdentity(), ",")); err != nil {
 			return err
 		}
+		// Plan 77 §4.6: only with the gate (checkK8sIdentity), so a node of 0.59 never sees a value.
+		if len(ns.GetIdentityStrict()) > 0 {
+			if err := c.exec(ctx, `UPDATE k8s_namespaces SET identity_strict = ? WHERE cluster_id = ? AND namespace = ?`,
+				strings.Join(ns.GetIdentityStrict(), ","), o.GetId(), ns.GetNamespace()); err != nil {
+				return err
+			}
+		}
 		for _, g := range ns.GetGroupIds() {
 			if err := c.exec(ctx, `INSERT INTO k8s_namespace_groups VALUES (?, ?, ?)`, o.GetId(), ns.GetNamespace(),
 				g); err != nil {
@@ -627,19 +634,19 @@ func K8sClusterOf(ctx context.Context, q querier, id string) (*raftv1.PutK8SClus
 	if maxNames != defK8sNamesCluster {
 		k.MaxNames = maxNames
 	}
-	rows, err := q.QueryContext(ctx, `SELECT namespace, short_names, kind, zone_names, wildcards, identity
-		FROM k8s_namespaces WHERE cluster_id = ? ORDER BY namespace`, id)
+	rows, err := q.QueryContext(ctx, `SELECT namespace, short_names, kind, zone_names, wildcards, identity, `+
+		k8sStrictColumn("identity_strict")+` FROM k8s_namespaces WHERE cluster_id = ? ORDER BY namespace`, id)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var ns, short, kind, zn, wc, ident string
-		if err := rows.Scan(&ns, &short, &kind, &zn, &wc, &ident); err != nil {
+		var ns, short, kind, zn, wc, ident, strict string
+		if err := rows.Scan(&ns, &short, &kind, &zn, &wc, &ident, &strict); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		e := &raftv1.K8SNamespace{Namespace: ns, ShortNames: splitList(short), ZoneNames: splitList(zn),
-			Wildcards: splitList(wc), Identity: splitList(ident)}
+			Wildcards: splitList(wc), Identity: splitList(ident), IdentityStrict: splitList(strict)}
 		if kind != k8sKindServices {
 			e.Kind = kind
 		}

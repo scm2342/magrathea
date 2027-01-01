@@ -161,6 +161,10 @@ The identity of the caller is JSON in the form of the [service identity](service
 
 - The kind is `device` or `node`, or `unknown` when the class has no option `identity`, when the caller is not
   known, or when the server nodes did not send the table of the callers yet (after a start from the key directory).
+- The library reports the capability `device/service-identity-cert`. Thus the instance can get the mode
+  `certificate`: a caller without a row gets the identity of the certificate of its tunnel (refer to
+  [The identity of the caller: a row or the certificate](service-identity-modes.md)). The key directory does not keep
+  the rows and the mode.
 - `groups` has only the groups of the caller that a rule of the class names.
 - When the identity of a caller changes (a new configuration), the library closes the open connections of that
   caller: the application reads the end or an error.

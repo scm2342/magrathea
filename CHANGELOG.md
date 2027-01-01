@@ -33,7 +33,14 @@ state of the server nodes automatically; an older binary refuses a newer state.
   then the hosts keep the table, and a service over the limit stays `unknown`. A network with only unmanaged devices
   gets no gain. The option `identity: strict` of a service and of an offer keeps the table (with the key of each
   caller); the review refuses a change that gives a strict service more callers than the limit. MCP shows the mode,
-  its reason and the end of the warm-up. The Kubernetes proxy and the workload library keep the table.
+  its reason and the end of the warm-up.
+- The Kubernetes proxy and the workload library have the mode `certificate` too (plan 77 step d): both report the
+  capability `device/service-identity-cert`, and the server nodes give them the mode under the same conditions. The
+  proxy stores its configuration always in the mode `table` without rows, so a restart without a server node gives
+  `unknown` for each caller. `identity: strict` of a workload class (`identity_strict` of `PutWorkloadClass`) and of a
+  namespace entry (`identity-strict=<service>,…`; an entry without the option keeps its value) keep the table. In the
+  mode `certificate` the review of a Kubernetes Service counts the rows and only warns; it refuses a strict Service
+  over the limit. MCP `list_k8s_clusters` and `list_workload_classes` show the mode and the option.
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
   certificate, `group:u:alice`). The effects hash does not change.
 

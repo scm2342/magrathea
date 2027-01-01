@@ -301,7 +301,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
-	if snap.k8sIdentity, err = k8sIdentities(ctx, q, n.id, model, out); err != nil {
+	if snap.k8sIdentity, err = k8sIdentities(ctx, q, n.id, n.zone, stateMs, model, out); err != nil {
 		return nil, err
 	}
 	k8sTables := map[string]*apiv1.K8SIdentityConfig{} // by the device of the proxy
@@ -310,7 +310,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			k8sTables[st.device] = st.config
 		}
 	}
-	workloadTables, workloadStates, err := workloadIdentities(ctx, q, n.id, model, out)
+	workloadTables, workloadStates, err := workloadIdentities(ctx, q, n.id, n.zone, stateMs, model, out)
 	if err != nil {
 		return nil, err
 	}

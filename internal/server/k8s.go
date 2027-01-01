@@ -372,6 +372,9 @@ func (s *Server) k8sPublications(ctx context.Context, cluster string) ([]*apiv1.
 	for _, r := range list {
 		p := &apiv1.K8SPublication{Publication: &raftv1.PublishService{}, DeviceId: r.device}
 		p.Identity, p.IdentityWaits = snap.k8sIdentityOf(r.id) // plan 66 §4
+		if st, ok := snap.k8sIdentity[r.id]; ok {              // plan 77 §4.3: the mode, its reason, the end of the warm-up
+			p.IdentityMode, p.IdentityModeReason, p.IdentityCertFromMs = st.mode, st.modeReason, st.certFrom
+		}
 		if err := proto.Unmarshal(r.request, p.Publication); err != nil {
 			return nil, err
 		}

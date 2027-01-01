@@ -296,16 +296,9 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, networkID, zone 
 	}
 	// Plan 77 §4.3: the mode certificate after the gate services/identity-cert and its warm-up. Before the gate, the
 	// bundle of release 0.59 (no mode: the same agreement hash on all nodes).
-	var certGate bool
-	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`,
-		fsm.FeatureIdentityCert).Scan(&certGate); err != nil {
+	cert, err := loadIdentityCert(ctx, q, networkID)
+	if err != nil {
 		return nil, nil, err
-	}
-	var certFrom int64
-	if certGate {
-		if certFrom, err = fsm.IdentityCertFrom(ctx, q, networkID); err != nil {
-			return nil, nil, err
-		}
 	}
 	res := map[string][]*apiv1.ServiceConfig{}
 	states := map[string]identityState{}
@@ -356,11 +349,8 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, networkID, zone 
 		// Plan 74 step f: the effective identity, and the limit of the table (no cut).
 		// Plan 77 §4.3: the mode certificate with the gate, after the warm-up, with the capability, and not strict.
 		caps := strings.Split(features, "\n")
-		st := identityState{name: label, callers: -1, certFrom: certFrom}
-		if certGate {
-			st.mode, st.modeReason = statemodel.IdentityModeOf(certGate, certFrom, stateMs,
-				slices.Contains(caps, devfeature.ServiceIdentityCert), strict)
-		}
+		st := identityState{name: label, callers: -1, certFrom: cert.certFrom}
+		st.mode, st.modeReason = cert.mode(stateMs, features, strict)
 		switch {
 		case !permitted || (!identity && h.OwnUser == ""):
 		case gate == 0:
@@ -379,24 +369,14 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, networkID, zone 
 					return nil, nil, err
 				}
 			}
-			var callers []*apiv1.ServiceCaller
-			var path *apiv1.IdentityCertPath
-			if st.mode == statemodel.IdentityModeCertificate {
-				callers, path = data.IdentityRows(model, out.Hosts[h.ID], h.ID, only)
-			} else {
-				callers = data.Keys.ServiceCallers(model, out.Hosts[h.ID], h.ID, only)
-			}
+			callers, path := identityRows(data, st.mode, model, out.Hosts[h.ID], h.ID, only)
 			st.callers = len(callers)
 			if len(callers) > fsm.MaxIdentityCallers {
 				st.state, st.waits = identityWaits, waitsLimit
 			} else {
+				// ADR-0104 item 6: the mode is an explicit field after the gate.
 				c.Identity, c.Callers, st.state = true, callers, identityActive
-				if certGate { // ADR-0104 item 6: the mode is an explicit field after the gate
-					c.IdentityMode, c.CertPath = statemodel.IdentityModeTable, nil
-					if st.mode == statemodel.IdentityModeCertificate {
-						c.IdentityMode, c.CertPath = statemodel.IdentityModeCertificate, path
-					}
-				}
+				c.IdentityMode, c.CertPath = bundleMode(st.mode), path
 			}
 			states[h.ID] = st
 		}

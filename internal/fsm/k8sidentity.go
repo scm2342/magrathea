@@ -27,29 +27,37 @@ const FeatureK8sIdentity = statemodel.FeatureK8sIdentity
 // tests.
 var MaxIdentityCallers = 2000
 
-// checkK8sIdentity checks the field identity of the namespace entries of a PutK8sCluster: names or patterns as the
-// short names, sorted, without a duplicate, at most maxK8sPatterns, only in an entry of the kind services, and only
-// with the gate. The review of the change names the groups of each entry with the field.
+// checkK8sIdentity checks the fields identity and identity_strict of the namespace entries of a PutK8sCluster: names
+// or patterns as the short names, sorted, without a duplicate, at most maxK8sPatterns, only in an entry of the kind
+// services, and only with the gate (identity_strict: the gate services/identity-cert and the field identity, plan 77
+// §4.6). The review of the change names the groups of each entry with the field.
 func (c *changeSet) checkK8sIdentity(ctx context.Context, o *raftv1.PutK8SCluster) error {
 	var entries []string
 	for _, ns := range o.GetNamespaces() {
 		list := ns.GetIdentity()
+		n := ns.GetNamespace()
+		if strict := ns.GetIdentityStrict(); len(strict) > 0 {
+			if len(list) == 0 {
+				return reject("PutK8sCluster: identity: strict of the namespace %s needs the field identity", n)
+			}
+			if err := checkK8sPatterns("identity_strict", n, strict); err != nil {
+				return err
+			}
+			if err := c.checkStrictGate(ctx, "PutK8sCluster"); err != nil {
+				return err
+			}
+			c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("the namespace %s of the Kubernetes cluster %s, "+
+				"the Services %s: %s", n, o.GetName(), strings.Join(strict, ", "), strictWarning))
+		}
 		if len(list) == 0 {
 			continue
 		}
-		n := ns.GetNamespace()
-		switch {
-		case len(list) > maxK8sPatterns || !sortedUnique(list):
-			return reject("PutK8sCluster: the identity of the namespace %s must be sorted, without a duplicate, at "+
-				"most %d", n, maxK8sPatterns)
-		case ns.GetKind() != "" && ns.GetKind() != k8sKindServices:
+		if ns.GetKind() != "" && ns.GetKind() != k8sKindServices {
 			return reject("PutK8sCluster: the identity is only for a namespace of the kind services (%s is %s)", n,
 				ns.GetKind())
 		}
-		for _, p := range list {
-			if !validPattern(p) {
-				return reject("PutK8sCluster: the identity %q of the namespace %s (a-z, 0-9, '-', '*')", p, n)
-			}
+		if err := checkK8sPatterns("identity", n, list); err != nil {
+			return err
 		}
 		entries = append(entries, n)
 	}
@@ -66,6 +74,29 @@ func (c *changeSet) checkK8sIdentity(ctx context.Context, o *raftv1.PutK8SCluste
 	return nil
 }
 
+// checkK8sPatterns checks a list of names or patterns of Services of the namespace n (the field f of the entry).
+func checkK8sPatterns(f, n string, list []string) error {
+	if len(list) > maxK8sPatterns || !sortedUnique(list) {
+		return reject("PutK8sCluster: the %s of the namespace %s must be sorted, without a duplicate, at most %d", f, n,
+			maxK8sPatterns)
+	}
+	for _, p := range list {
+		if !validPattern(p) {
+			return reject("PutK8sCluster: the %s %q of the namespace %s (a-z, 0-9, '-', '*')", f, p, n)
+		}
+	}
+	return nil
+}
+
+// k8sStrictColumn is the column identity_strict of k8s_namespaces (col: with the alias); an empty text on the schema
+// of a release before 0.60 (only the tests of before94: migration 95 adds the column).
+func k8sStrictColumn(col string) string {
+	if before94 {
+		return "''"
+	}
+	return col
+}
+
 // K8sIdentityPub is a publication whose namespace entry permits the identity of the caller (plan 66 §4).
 type K8sIdentityPub struct {
 	ID        string
@@ -76,6 +107,9 @@ type K8sIdentityPub struct {
 	// ProxyName is the device name of the proxy, <service>.<namespace>.<cluster> (plan 56 §7.1): the field service of
 	// the TLV 0xE0 (plan 66 §4).
 	ProxyName string
+	// Strict: the field identity_strict of the namespace entry matches the Service (plan 77 §4.6): the proxy always
+	// gets the table of the callers.
+	Strict bool
 }
 
 // K8sIdentityPublications returns the publications of the network whose namespace entry permits the identity of the
@@ -116,7 +150,8 @@ func K8sIdentityPublications(ctx context.Context, q querier, networkID string) (
 				continue // a publication outside the scope is removed by the change that shrinks the scope
 			}
 			out = append(out, K8sIdentityPub{ID: pub, Cluster: k.name, Namespace: o.GetNamespace(),
-				Service: o.GetService(), Device: device, ProxyName: k.proxyName(o.GetNamespace(), o.GetService())})
+				Service: o.GetService(), Device: device, ProxyName: k.proxyName(o.GetNamespace(), o.GetService()),
+				Strict: matchAny(scope.strict, o.GetService())})
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -127,31 +162,55 @@ func K8sIdentityPublications(ctx context.Context, q querier, networkID string) (
 	return out, nil
 }
 
-// k8sIdentityCallers returns the number of callers of the proxy of each permitted publication in a compiled state,
-// by publication ID (a publication without a proxy in the model has none).
-func k8sIdentityCallers(ctx context.Context, q querier, pubs []K8sIdentityPub, s *compiled) (map[string]int, error) {
-	out := map[string]int{}
+// k8sIdentityCallers returns the number of callers of the proxy of each permitted publication in a compiled state, by
+// publication ID (a publication without a proxy in the model has none), as the server nodes count them
+// (internal/server: k8sIdentities): in the mode certificate the number of the rows (plan 77 §4.3), else the table. It
+// also returns the mode of each publication (statemodel.IdentityMode*).
+func k8sIdentityCallers(ctx context.Context, q querier, pubs []K8sIdentityPub, s *compiled, modes *identityModes) (
+	map[string]int, map[string]string, error) {
+	out, mode := map[string]int{}, map[string]string{}
 	if !slices.ContainsFunc(pubs, func(p K8sIdentityPub) bool { return p.Device != "" }) {
-		return out, nil
+		return out, mode, nil
 	}
-	keys, err := statemodel.LoadCallerKeys(ctx, q) // S-530: one query, not one for each caller
+	// S-530: one query for the features of all proxies, not one for each publication.
+	rows, err := q.QueryContext(ctx, `SELECT p.device_id, p.features FROM device_postures p
+		WHERE p.device_id IN (SELECT device_id FROM k8s_proxies)`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	features := map[string]string{}
+	for rows.Next() {
+		var dev, f string
+		if err := rows.Scan(&dev, &f); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		features[dev] = f
+	}
+	if err := rows.Close(); err != nil {
+		return nil, nil, err
 	}
 	for _, p := range pubs {
 		if p.Device == "" {
 			continue
 		}
-		out[p.ID] = len(keys.ServiceCallers(s.model, s.out.Hosts[p.Device], p.Device, ""))
+		n, m, err := modes.countMode(ctx, q, s.model, s.out.Hosts[p.Device], p.Device, "", features[p.Device], p.Strict)
+		if err != nil {
+			return nil, nil, err
+		}
+		out[p.ID], mode[p.ID] = n, m
 	}
-	return out, nil
+	return out, mode, nil
 }
 
 // k8sIdentityReview is the part of the review of the identity of the caller of Kubernetes publications (plan 66 §4),
-// after the operations: a change that gives a publication more callers than MaxIdentityCallers is refused, and each
-// namespace entry with the field identity of a changed cluster gets the review text of the services of a device, the
-// groups that the namespace can select, and the number of the devices in the tables now.
-func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compiled) error {
+// after the operations: a change that gives a publication in the mode table more callers than MaxIdentityCallers is
+// refused, and each namespace entry with the field identity of a changed cluster gets the review text of the services
+// of a device, the groups that the namespace can select, and the number of the devices in the tables now. Plan 77
+// §4.6: in the mode certificate the count is the number of the rows, and the review only warns (as the other kinds);
+// a strict publication is refused over the limit when it becomes strict or gets more callers (prior: the strict
+// publications before the operations).
+func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compiled, prior identityBefore) error {
 	if any, err := c.exists(ctx, `SELECT 1 FROM k8s_namespaces WHERE identity <> ''`); err != nil || !any {
 		return err
 	}
@@ -159,7 +218,19 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 	if err != nil {
 		return err
 	}
-	now, err := k8sIdentityCallers(ctx, c.tx, pubs, after)
+	keys, err := statemodel.LoadCallerKeys(ctx, c.tx) // S-530: one query, not one for each caller
+	if err != nil {
+		return err
+	}
+	stateMs, err := StateTime(ctx, c.tx) // as the server nodes (the same in a preview and in the entry)
+	if err != nil {
+		return err
+	}
+	modes, err := loadIdentityModes(ctx, c.tx, c.net.id, stateMs, keys)
+	if err != nil {
+		return err
+	}
+	now, mode, err := k8sIdentityCallers(ctx, c.tx, pubs, after, modes)
 	if err != nil {
 		return err
 	}
@@ -169,23 +240,23 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 			continue
 		}
 		if was == nil {
-			if was, err = k8sIdentityCallers(ctx, c.tx, pubs, before); err != nil {
+			if was, _, err = k8sIdentityCallers(ctx, c.tx, pubs, before, modes); err != nil {
 				return err
 			}
 		}
-		if now[p.ID] <= was[p.ID] {
-			continue
-		}
-		if now[p.ID] <= MaxIdentityCallers {
-			c.extraWarnings = append(c.extraWarnings, identityLimitWarning(fmt.Sprintf("the Service %s/%s of the "+
-				"Kubernetes cluster %s", p.Namespace, p.Service, p.Cluster), now[p.ID]))
-		} else {
-			return reject("the identity of the caller of the Service %s/%s of the Kubernetes cluster %s: %d callers, "+
-				"more than the limit %d (make the audience smaller, or remove the Service from the field identity)",
-				p.Namespace, p.Service, p.Cluster, now[p.ID], MaxIdentityCallers)
+		what := fmt.Sprintf("the Service %s/%s of the Kubernetes cluster %s", p.Namespace, p.Service, p.Cluster)
+		switch {
+		case p.Strict && now[p.ID] > MaxIdentityCallers && (!prior.strict[p.ID] || now[p.ID] > was[p.ID]):
+			return reject("the identity of the caller of %s: identity: strict with %d callers, more than the limit %d "+
+				"(make the audience smaller, or turn identity: strict off)", what, now[p.ID], MaxIdentityCallers)
+		case now[p.ID] <= was[p.ID]:
+		case now[p.ID] <= MaxIdentityCallers || mode[p.ID] == statemodel.IdentityModeCertificate:
+			c.extraWarnings = append(c.extraWarnings, identityLimitWarning(what, now[p.ID]))
+		default:
+			return reject("the identity of the caller of %s: %d callers, more than the limit %d (make the audience "+
+				"smaller, or remove the Service from the field identity)", what, now[p.ID], MaxIdentityCallers)
 		}
 	}
-	var keys statemodel.CallerKeys // read at the first use (S-530)
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(c.k8sIdentity))) {
 		k, err := K8sClusterOf(ctx, c.tx, id)
 		if err != nil || k == nil {
@@ -206,11 +277,6 @@ func (c *changeSet) k8sIdentityReview(ctx context.Context, before, after *compil
 					continue
 				}
 				count++
-				if keys == nil {
-					if keys, err = statemodel.LoadCallerKeys(ctx, c.tx); err != nil {
-						return err
-					}
-				}
 				for _, x := range keys.ServiceCallers(after.model, after.out.Hosts[p.Device], p.Device, "") {
 					if x.GetKind() == "device" {
 						devices[x.GetName()] = true

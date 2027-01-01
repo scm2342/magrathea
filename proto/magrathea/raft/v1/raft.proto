@@ -334,6 +334,10 @@ message PutWorkloadClass {
   string k8s_service_account_uid = 10;
   // As PutK8sCluster.keep (S-345): the fields 4 to 10 of the state, for the fields that the person did not give.
   repeated string keep = 11;
+  // Plan 77 §4.6 (ADR-0104 item 4; the gate services/identity-cert): the library gives the identity of the caller
+  // only from the table of the callers (with the key and the limit), never from the certificate of the tunnel. Only
+  // with identity.
+  bool identity_strict = 12;
 }
 
 message RemoveWorkloadClass {
@@ -1194,6 +1198,10 @@ message K8sNamespace {
   // Release 0.54 (plan 66 §4, ADR-0097; the gate k8s/identity): the names or patterns (as short_names) of the Services
   // of the namespace whose backends get the identity of the caller, sorted, without a duplicate. Only an admin sets it.
   repeated string identity = 7;
+  // Plan 77 §4.6 (ADR-0104 item 4; the gate services/identity-cert): the names or patterns (as identity) of the
+  // Services whose proxies get the identity of the caller only from the table of the callers (with the key and the
+  // limit), never from the certificate of the tunnel. Only with identity; sorted, without a duplicate.
+  repeated string identity_strict = 8;
 }
 
 // PutK8sCluster makes or changes a Kubernetes cluster (plan 56 §4). The name and the profile do not change after the

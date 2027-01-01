@@ -46,7 +46,8 @@ func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			fs.Var(&namespaces, "namespace", "one `entry` of the scope: "+admin.K8sNamespaceSyntax+"; a namespace or *, "+
 				"its groups, short names (patterns with *), the kind of the entry, its names directly in the zone, the "+
 				"parents of its wildcard names, and the Services (patterns with *) whose backends get the identity of "+
-				"the caller (the cluster learns the logins and devices of the callers); "+
+				"the caller (the cluster learns the logins and devices of the callers), and of them the Services with "+
+				"identity: strict (only from the table of the callers; without the option, an entry keeps its value); "+
 				"repeat it; it replaces the list")
 			noNamespaces = fs.Bool("no-namespaces", false, "remove all namespaces of the scope")
 			fs.Var(&zoneNames, "zone-name", "a `name` or pattern directly in the zone that the cluster can use without an "+

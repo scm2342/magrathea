@@ -110,6 +110,25 @@ func TestK8sClusters(t *testing.T) {
 		"tools:db:*.apps,gitlab*:zone-names=docs" || kc.GetPublish() != "approval" {
 		t.Fatalf("the names fields: %v", kc)
 	}
+	// Plan 77 §4.6: a new list of the namespaces keeps identity_strict of an entry with the field identity.
+	strict := proto.Clone(kn.GetCluster()).(*raftv1.PutK8SCluster)
+	strict.Namespaces[0].Identity, strict.Namespaces[0].IdentityStrict = []string{"gitlab*"}, []string{"gitlab"}
+	if _, err := alice.Submit(ctx, Op(strict)); err != nil {
+		t.Fatal(err)
+	}
+	o, err = alice.PutK8sClusterOp(ctx, K8sClusterSpec{Name: "prod", Namespaces: []string{
+		"tools:db:*.apps,gitlab*:zone-names=docs:identity=gitlab*"}})
+	if err != nil || len(o.GetNamespaces()) != 1 || strings.Join(o.GetNamespaces()[0].GetIdentityStrict(), ",") != "gitlab" {
+		t.Fatalf("a change of a strict entry: %v %v", o, err)
+	}
+	o, err = alice.PutK8sClusterOp(ctx, K8sClusterSpec{Name: "prod", Namespaces: []string{
+		"tools:db:*.apps,gitlab*:zone-names=docs"}})
+	if err != nil || len(o.GetNamespaces()[0].GetIdentityStrict()) != 0 {
+		t.Fatalf("an entry without the field identity: %v %v", o, err)
+	}
+	if _, err := alice.Submit(ctx, Op(o)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := alice.K8sServiceOp(ctx, "prod", "tools/gitlab", false, ""); err == nil {
 		t.Error("K8sServiceOp: a Service without a publication")
 	}
@@ -145,27 +164,33 @@ func TestK8sClusters(t *testing.T) {
 // TestParseK8sNamespace: the entry of a namespace with the options kind= and zone-names= at the end.
 func TestParseK8sNamespace(t *testing.T) {
 	for in, want := range map[string]string{
-		"tools":                           "tools [] [] '' [] [] []",
-		"tools:db,web:gitlab*":            "tools [db web] [gitlab*] '' [] [] []",
-		"web::*.apps:kind=routes":         "web [] [*.apps] 'routes' [] [] []",
-		"docs:::zone-names=docs, help":    "docs [] [] '' [docs help] [] []",
-		"web:::wildcards=apps,a.apps":     "web [] [] '' [] [apps a.apps] []",
-		"tools:db:identity=web,git*":      "tools [db] [] '' [] [] [web git*]",
-		"tools:identity=a:identity=b":     "error",
-		"tools:db:kind=services":          "tools [db] [] '' [] [] []",
-		"gw:kind=controller:zone-names=":  "gw [] [] 'controller' [] [] []",
-		"tools:kind=routes:db":            "error",
-		"tools:a:b:c":                     "error",
-		"tools:kind=x=y:kind=routes":      "error",
-		"tools:size=3":                    "error",
-		":db":                             "error",
-		"tools:zone-names=a:zone-names=b": "error",
+		"tools":                                      "tools [] [] '' [] [] [] nil",
+		"tools:db,web:gitlab*":                       "tools [db web] [gitlab*] '' [] [] [] nil",
+		"web::*.apps:kind=routes":                    "web [] [*.apps] 'routes' [] [] [] nil",
+		"docs:::zone-names=docs, help":               "docs [] [] '' [docs help] [] [] nil",
+		"web:::wildcards=apps,a.apps":                "web [] [] '' [] [apps a.apps] [] nil",
+		"tools:db:identity=web,git*":                 "tools [db] [] '' [] [] [web git*] nil",
+		"tools:identity=a:identity=b":                "error",
+		"tools:db:kind=services":                     "tools [db] [] '' [] [] [] nil",
+		"gw:kind=controller:zone-names=":             "gw [] [] 'controller' [] [] [] nil",
+		"tools:kind=routes:db":                       "error",
+		"tools:a:b:c":                                "error",
+		"tools:kind=x=y:kind=routes":                 "error",
+		"tools:size=3":                               "error",
+		":db":                                        "error",
+		"tools:zone-names=a:zone-names=b":            "error",
+		"tools:identity=git*:identity-strict=gitlab": "tools [] [] '' [] [] [git*] [gitlab]",
+		"tools:identity=git*:identity-strict=":       "tools [] [] '' [] [] [git*] []",
 	} {
 		n, err := ParseK8sNamespace(in)
 		got := "error"
 		if err == nil {
-			got = fmt.Sprintf("%s %v %v '%s' %v %v %v", n.Namespace, n.Groups, n.ShortNames, n.Kind, n.ZoneNames, n.Wildcards,
-				n.Identity)
+			strict := "nil" // nil keeps the value of the state
+			if n.IdentityStrict != nil {
+				strict = fmt.Sprint(n.IdentityStrict)
+			}
+			got = fmt.Sprintf("%s %v %v '%s' %v %v %v %s", n.Namespace, n.Groups, n.ShortNames, n.Kind, n.ZoneNames,
+				n.Wildcards, n.Identity, strict)
 		}
 		if got != want {
 			t.Errorf("%q: %s, want %s (%v)", in, got, want, err)

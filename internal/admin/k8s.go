@@ -107,14 +107,17 @@ type K8sNamespaceSpec struct {
 	ZoneNames  []string // the names directly in the zone for this namespace
 	Wildcards  []string // the parents of the wildcard names below the cluster label
 	Identity   []string // the Services (names or patterns) whose backends get the identity of the caller (plan 66)
+	// IdentityStrict are the Services with identity: strict (plan 77 §4.6): nil keeps the value of the entry of the
+	// same namespace in the state (only with Identity); an empty list: none.
+	IdentityStrict []string
 }
 
 // K8sNamespaceSyntax is the syntax of a namespace entry of a cluster object.
 const K8sNamespaceSyntax = "<namespace>[:<group>,…[:<short name>,…]][:kind=services|routes|controller]" +
-	"[:zone-names=<name>,…][:wildcards=<parent>,…][:identity=<service>,…]"
+	"[:zone-names=<name>,…][:wildcards=<parent>,…][:identity=<service>,…][:identity-strict=<service>,…]"
 
 // ParseK8sNamespace parses <namespace>[:<group>,…[:<short name>,…]] with the options kind=<kind>, zone-names=<name>,…,
-// wildcards=<parent>,… and identity=<service>,… at the end (for example tools:db,web:gitlab*, or
+// wildcards=<parent>,…, identity=<service>,… and identity-strict=<service>,… at the end (for example tools:db,web:gitlab*, or
 // gw::*.apps:kind=routes:zone-names=shop).
 func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 	all := strings.Split(s, ":")
@@ -124,7 +127,7 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 		k, v, ok := strings.Cut(p, "=")
 		if !ok {
 			if len(parts) < i {
-				return K8sNamespaceSpec{}, fmt.Errorf("%q: the options (kind=, zone-names=, wildcards=, identity=) are at the end: %s",
+				return K8sNamespaceSpec{}, fmt.Errorf("%q: the options (kind=, zone-names=, wildcards=, identity=, identity-strict=) are at the end: %s",
 					s, K8sNamespaceSyntax)
 			}
 			parts = append(parts, p)
@@ -136,13 +139,15 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 				return K8sNamespaceSpec{}, fmt.Errorf("%q: one kind: services, routes or controller", s)
 			}
 			n.Kind = v
-		case "zone-names", "wildcards", "identity":
+		case "zone-names", "wildcards", "identity", "identity-strict":
 			dst := &n.ZoneNames
 			switch k {
 			case "wildcards":
 				dst = &n.Wildcards
 			case "identity":
 				dst = &n.Identity
+			case "identity-strict":
+				dst = &n.IdentityStrict
 			}
 			if *dst != nil {
 				return K8sNamespaceSpec{}, fmt.Errorf("%q: %s twice", s, k)
@@ -197,7 +202,8 @@ func (c *Client) K8sNamespaces(ctx context.Context, specs []K8sNamespaceSpec) ([
 	for _, s := range specs {
 		// The state wants each list sorted and without a duplicate.
 		n := &raftv1.K8SNamespace{Namespace: s.Namespace, ShortNames: sortedSet(s.ShortNames), Kind: s.Kind,
-			ZoneNames: sortedSet(s.ZoneNames), Wildcards: sortedSet(s.Wildcards), Identity: sortedSet(s.Identity)}
+			ZoneNames: sortedSet(s.ZoneNames), Wildcards: sortedSet(s.Wildcards), Identity: sortedSet(s.Identity),
+			IdentityStrict: sortedSet(s.IdentityStrict)}
 		for _, g := range s.Groups {
 			id, err := c.GroupID(ctx, g)
 			if err != nil {
@@ -294,6 +300,9 @@ func K8sNamespaceText(n *raftv1.K8SNamespace, groups map[string]string) string {
 	}
 	if len(n.GetIdentity()) > 0 {
 		e += ":identity=" + strings.Join(n.GetIdentity(), ",")
+	}
+	if len(n.GetIdentityStrict()) > 0 {
+		e += ":identity-strict=" + strings.Join(n.GetIdentityStrict(), ",")
 	}
 	return e
 }
@@ -396,6 +405,15 @@ func (c *Client) PutK8sClusterOp(ctx context.Context, s K8sClusterSpec) (*raftv1
 		}
 		if o.Namespaces, err = c.K8sNamespaces(ctx, specs); err != nil {
 			return nil, err
+		}
+		// Plan 77 §4.6: an entry without the option identity-strict keeps the value of the state, only with the field
+		// identity.
+		for i, n := range o.Namespaces {
+			for _, cur := range k.GetCluster().GetNamespaces() {
+				if specs[i].IdentityStrict == nil && cur.GetNamespace() == n.GetNamespace() && len(n.GetIdentity()) > 0 {
+					n.IdentityStrict = cur.GetIdentityStrict()
+				}
+			}
 		}
 	}
 	if s.SetZoneNames || len(s.ZoneNames) > 0 {

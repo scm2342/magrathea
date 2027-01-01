@@ -113,7 +113,11 @@ func TestK8sIdentityField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	counts, err := k8sIdentityCallers(ctx, n.db, pubs, s)
+	keys, err := statemodel.LoadCallerKeys(ctx, n.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts, _, err := k8sIdentityCallers(ctx, n.db, pubs, s, &identityModes{keys: keys})
 	if err != nil || counts[gitlab] == 0 {
 		t.Fatalf("the callers: %v %v", counts, err)
 	}

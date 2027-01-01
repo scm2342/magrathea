@@ -78,6 +78,13 @@ message K8sPublication {
   // than the limit) or annotation (the Service does not request it).
   string identity = 8;
   string identity_waits = 9;
+  // Plan 77 §4.3 (ADR-0104 items 1, 7): the mode of the identity of the caller: certificate, table or strict (the
+  // field identity_strict of the namespace entry); empty: off, or a node of an older release. identity_mode_reason
+  // is the reason of the mode table: gate, warm-up (until identity_cert_from_ms) or capability (the proxy does not
+  // report device/service-identity-cert).
+  string identity_mode = 10;
+  string identity_mode_reason = 11;
+  int64 identity_cert_from_ms = 12; // the end of the warm-up (0: the gate is not enabled)
 }
 
 // K8sNameResult is the result of an extra name of a publication (plan 59 §3.1).
