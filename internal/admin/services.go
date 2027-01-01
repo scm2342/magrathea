@@ -77,6 +77,9 @@ type ServiceSpec struct {
 	// Identity is the option identity of the caller (plan 64 §7); nil keeps the value of an existing service (a new
 	// service: off). MCP never sets it (question 515).
 	Identity *bool
+	// IdentityStrict is the option identity: strict (plan 77 §4.6); nil keeps the value of an existing service (a new
+	// service: off).
+	IdentityStrict *bool
 }
 
 // PutServiceOp is the operation of a service of an admin: a change when an admin service with the name exists, else
@@ -103,11 +106,17 @@ func PutServiceOp(v *apiv1.ListDeviceServicesResponse, l ServiceLookup, s Servic
 	}
 	for _, sv := range v.GetServices() {
 		if sv.GetSource() == "admin" && sv.GetName() == s.Name && sv.GetState() != "removed" {
-			op.Id, op.Identity = sv.GetId(), sv.GetIdentity()
+			op.Id, op.Identity, op.IdentityStrict = sv.GetId(), sv.GetIdentity(), sv.GetIdentityStrict()
 		}
 	}
 	if s.Identity != nil {
 		op.Identity = *s.Identity
+	}
+	if s.IdentityStrict != nil {
+		op.IdentityStrict = *s.IdentityStrict
+	}
+	if !op.Identity {
+		op.IdentityStrict = false // the state machine refuses identity: strict without the option
 	}
 	if op.Id == "" {
 		if op.Id, err = l.NewID(ids.DeviceService); err != nil {
@@ -127,9 +136,10 @@ type ServiceOfferSpec struct {
 	Approval       string        // admin or none
 	ZoneNames      []string      // names and patterns (only a profile)
 	Identity       bool          // the identity of the caller for the backends (plan 64 §7)
+	IdentityStrict bool          // the identity only from the table of the callers (plan 77 §4.6)
 	Clear          bool
 	// Given has the fields that the caller gives (OfferGroups, OfferOwn, OfferMax, OfferLifetime, OfferApproval,
-	// OfferZone, OfferIdentity); nil: all of them.
+	// OfferZone, OfferIdentity, OfferIdentityStrict); nil: all of them.
 	Given map[string]bool
 }
 
@@ -142,6 +152,8 @@ const (
 	OfferApproval = "approval"
 	OfferZone     = "zone"
 	OfferIdentity = "identity"
+	// OfferIdentityStrict is the option identity: strict (plan 77 §4.6).
+	OfferIdentityStrict = "identity-strict"
 )
 
 // ServiceOfferOp is the operation of an offer.
@@ -171,7 +183,7 @@ func ServiceOfferOp(l ServiceLookup, s ServiceOfferSpec) (*raftv1.PutServiceOffe
 		return op, nil
 	}
 	op.Own, op.Max, op.LifetimeMs, op.Approval = s.Own, s.Max, s.Lifetime.Milliseconds(), s.Approval
-	op.Identity = s.Identity
+	op.Identity, op.IdentityStrict = s.Identity, s.IdentityStrict
 	groups, zone := s.Groups, s.ZoneNames
 	given := func(f string) bool { return s.Given == nil || s.Given[f] }
 	i := slices.IndexFunc(l.Offers, func(o *apiv1.ServiceOfferInfo) bool {
@@ -199,6 +211,9 @@ func ServiceOfferOp(l ServiceLookup, s ServiceOfferSpec) (*raftv1.PutServiceOffe
 		}
 		if !given(OfferIdentity) {
 			op.Identity = cur.GetIdentity()
+		}
+		if !given(OfferIdentityStrict) {
+			op.IdentityStrict = cur.GetIdentityStrict()
 		}
 	} else { // a new offer: the defaults of question 518
 		if !given(OfferMax) {

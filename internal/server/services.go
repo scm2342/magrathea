@@ -275,9 +275,11 @@ func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, ide
 
 // serviceConfigs returns the service identities of each host (by host ID) that are in the model (plan 61 §5, R-07):
 // the Nebula configuration of the identity, the ports and the recorded key; with the identity of the caller (plan 64
-// §6), the table of the callers.
-func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Model, out *policy.Output,
-	nebulaYAML func(policy.Host) ([]byte, error)) (map[string][]*apiv1.ServiceConfig, map[string]identityState, error) {
+// §6), the table of the callers, or in the mode certificate the rows and the path of the certificate (plan 77 §4.3).
+// stateMs is the time of the state (the end of the warm-up compares with it, never with the clock of a node).
+func (s *Server) serviceConfigs(ctx context.Context, q querier, networkID, zone string, stateMs int64,
+	model *policy.Model, out *policy.Output, nebulaYAML func(policy.Host) ([]byte, error)) (
+	map[string][]*apiv1.ServiceConfig, map[string]identityState, error) {
 	var gate int
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`,
 		fsm.FeatureServiceIdentity).Scan(&gate); err != nil {
@@ -292,9 +294,22 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		fsm.FeatureFixes058).Scan(&named); err != nil {
 		return nil, nil, err
 	}
+	// Plan 77 §4.3: the mode certificate after the gate services/identity-cert and its warm-up. Before the gate, the
+	// bundle of release 0.59 (no mode: the same agreement hash on all nodes).
+	var certGate bool
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`,
+		fsm.FeatureIdentityCert).Scan(&certGate); err != nil {
+		return nil, nil, err
+	}
+	var certFrom int64
+	if certGate {
+		if certFrom, err = fsm.IdentityCertFrom(ctx, q, networkID); err != nil {
+			return nil, nil, err
+		}
+	}
 	res := map[string][]*apiv1.ServiceConfig{}
 	states := map[string]identityState{}
-	var keys statemodel.CallerKeys // read at the first use: one query for all tables (S-530)
+	var data *statemodel.IdentityData // read at the first use: one read for all tables (S-530)
 	for _, h := range model.Hosts {
 		if h.Service == "" {
 			continue
@@ -302,15 +317,16 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		c := &apiv1.ServiceConfig{IdentityId: h.ID, ServiceId: h.Service, CertName: h.CertName, Ip4: h.IP4.String(),
 			Ip6: h.IP6.String()}
 		var host, ports, features string
-		var identity, permitted bool
+		var identity, permitted, strict bool
 		var label string
 		var signing []byte
 		if err := q.QueryRowContext(ctx, `SELECT i.device_id, i.nebula_pubkey, s.name, s.ports, s.end_ms,
 				coalesce((SELECT p.features FROM device_postures p WHERE p.device_id = i.device_id), ''),
-				`+qServiceIdentityOn+`, `+qServiceIdentityPermitted+`, i.name, i.signing_pubkey
+				`+qServiceIdentityOn+`, `+qServiceIdentityPermitted+`, i.name, i.signing_pubkey,
+				`+statemodel.ServiceIdentityStrictSQL+`
 			FROM service_identities i JOIN services s ON s.id = i.service_id WHERE i.id = ?`, h.ID).
 			Scan(&host, &c.NebulaPubkey, &c.Name, &ports, &c.EndMs, &features, &identity, &permitted,
-				&label, &signing); err != nil {
+				&label, &signing, &strict); err != nil {
 			return nil, nil, err
 		}
 		for _, l := range strings.Split(ports, "\n") {
@@ -338,29 +354,51 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, model *policy.Mo
 		// (or the audience own of a device of a user: only the devices of the same user).
 		// Without the option and without the user of the audience own, there is no filter: no table (S-610).
 		// Plan 74 step f: the effective identity, and the limit of the table (no cut).
+		// Plan 77 §4.3: the mode certificate with the gate, after the warm-up, with the capability, and not strict.
 		caps := strings.Split(features, "\n")
+		st := identityState{name: label, callers: -1, certFrom: certFrom}
+		if certGate {
+			st.mode, st.modeReason = statemodel.IdentityModeOf(certGate, certFrom, stateMs,
+				slices.Contains(caps, devfeature.ServiceIdentityCert), strict)
+		}
 		switch {
 		case !permitted || (!identity && h.OwnUser == ""):
 		case gate == 0:
-			states[h.ID] = identityState{state: identityWaits, waits: waitsGate, name: label, callers: -1}
+			st.state, st.waits = identityWaits, waitsGate
+			states[h.ID] = st
 		case !slices.Contains(caps, devfeature.ServiceIdentity) && !slices.Contains(caps, devfeature.ServiceIdentityTCP):
-			states[h.ID] = identityState{state: identityWaits, waits: waitsCapability, name: label, callers: -1}
+			st.state, st.waits = identityWaits, waitsCapability
+			states[h.ID] = st
 		default:
 			only := ""
 			if !identity {
 				only = h.OwnUser
 			}
-			if keys == nil {
-				if keys, err = statemodel.LoadCallerKeys(ctx, q); err != nil {
+			if data == nil {
+				if data, err = statemodel.LoadIdentityData(ctx, q, networkID, zone); err != nil {
 					return nil, nil, err
 				}
 			}
-			if callers := keys.ServiceCallers(model, out.Hosts[h.ID], h.ID, only); len(callers) > fsm.MaxIdentityCallers {
-				states[h.ID] = identityState{state: identityWaits, waits: waitsLimit, name: label, callers: len(callers)}
+			var callers []*apiv1.ServiceCaller
+			var path *apiv1.IdentityCertPath
+			if st.mode == statemodel.IdentityModeCertificate {
+				callers, path = data.IdentityRows(model, out.Hosts[h.ID], h.ID, only)
 			} else {
-				c.Identity, c.Callers = true, callers
-				states[h.ID] = identityState{state: identityActive, name: label, callers: len(callers)}
+				callers = data.Keys.ServiceCallers(model, out.Hosts[h.ID], h.ID, only)
 			}
+			st.callers = len(callers)
+			if len(callers) > fsm.MaxIdentityCallers {
+				st.state, st.waits = identityWaits, waitsLimit
+			} else {
+				c.Identity, c.Callers, st.state = true, callers, identityActive
+				if certGate { // ADR-0104 item 6: the mode is an explicit field after the gate
+					c.IdentityMode, c.CertPath = statemodel.IdentityModeTable, nil
+					if st.mode == statemodel.IdentityModeCertificate {
+						c.IdentityMode, c.CertPath = statemodel.IdentityModeCertificate, path
+					}
+				}
+			}
+			states[h.ID] = st
 		}
 		res[host] = append(res[host], c) // model.Hosts has the identities sorted by ID
 	}

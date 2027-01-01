@@ -57,6 +57,8 @@ type ServiceOffer struct {
 	Approval  string   `json:"approval"`
 	ZoneNames []string `json:"zone_names,omitempty"`
 	Identity  bool     `json:"identity,omitempty"` // the backends get the identity of the caller (plan 64 §7)
+	// IdentityStrict: the identity only from the table of the callers (plan 77 §4.6); MCP reads it and does not set it.
+	IdentityStrict bool `json:"identity_strict,omitempty"`
 }
 
 // Service is a service of list_services.
@@ -76,6 +78,8 @@ type Service struct {
 	LifetimeMs int64             `json:"lifetime_ms,omitempty"` // the requested lifetime (0: the lifetime of the offer)
 	// Identity: the backends get the identity of the caller (plan 64 §7); MCP reads it and does not set it.
 	Identity bool `json:"identity,omitempty"`
+	// IdentityStrict: the identity only from the table of the callers (plan 77 §4.6); MCP reads it and does not set it.
+	IdentityStrict bool `json:"identity_strict,omitempty"`
 }
 
 // ServiceIdentity is the identity of a service on one host.
@@ -99,6 +103,11 @@ type ServiceIdentity struct {
 	// Plan 74 step f: the effective identity of the caller for the backend: off, "on (active)" or "on (waits:
 	// <reason>)"; empty from a server node of an older release.
 	IdentityState string `json:"identity_state,omitempty"`
+	// Plan 77 §4.3: the mode (certificate, table or strict), the reason of the mode table (gate, warm-up or
+	// capability) and the end of the warm-up.
+	IdentityMode       string `json:"identity_mode,omitempty"`
+	IdentityModeReason string `json:"identity_mode_reason,omitempty"`
+	IdentityCertFrom   string `json:"identity_cert_from,omitempty"`
 }
 
 // ServiceListInput is the input of list_services.
@@ -114,7 +123,8 @@ func (t *tools) listServices(ctx context.Context, in ServiceListInput) (ServiceL
 	out := ServiceList{Gate: v.GetMode(), Offers: []ServiceOffer{}, Services: []Service{}}
 	for _, o := range v.GetOffers() {
 		x := ServiceOffer{Target: o.GetTargetKind() + " " + o.GetTargetName(), Groups: o.GetGroups(), Own: o.GetOwn(),
-			Max: o.GetMax(), Approval: o.GetApproval(), ZoneNames: o.GetZoneNames(), Identity: o.GetIdentity()}
+			Max: o.GetMax(), Approval: o.GetApproval(), ZoneNames: o.GetZoneNames(), Identity: o.GetIdentity(),
+			IdentityStrict: o.GetIdentityStrict()}
 		if o.GetLifetimeMs() > 0 {
 			x.Lifetime = (time.Duration(o.GetLifetimeMs()) * time.Millisecond).String()
 		}
@@ -124,13 +134,15 @@ func (t *tools) listServices(ctx context.Context, in ServiceListInput) (ServiceL
 		x := Service{ID: s.GetId(), Name: s.GetName(), Source: s.GetSource(), State: s.GetState(),
 			Summary: admin.ServiceState(s), Ports: s.GetPorts(), Groups: s.GetGroups(), ZoneNames: s.GetZoneNames(),
 			Created: ms(s.GetCreatedMs()), End: ms(s.GetEndMs()), Identities: []ServiceIdentity{}, Own: s.GetOwn(),
-			LifetimeMs: s.GetLifetimeMs(), Identity: s.GetIdentity()}
+			LifetimeMs: s.GetLifetimeMs(), Identity: s.GetIdentity(), IdentityStrict: s.GetIdentityStrict()}
 		for _, i := range s.GetIdentities() {
 			x.Identities = append(x.Identities, ServiceIdentity{Name: i.GetName(), Host: i.GetHostName(),
 				HostState: i.GetHostState(), Address4: i.GetIp4(), Address6: i.GetIp6(), Key: i.GetKey(),
 				Capable: i.GetCapable(), Runs: i.GetRuns(), SigningKey: i.GetSigningKey(), ProxyState: i.GetProxyState(),
 				ProxyReason: i.GetProxyReason(), ProxyReported: ms(i.GetProxyReportedMs()), Summary: admin.IdentityState(i),
-				IdentityState: admin.IdentityText(admin.IdentityKindService, i.GetIdentityState(), i.GetIdentityWaits())})
+				IdentityState: admin.IdentityText(admin.IdentityKindService, i.GetIdentityState(), i.GetIdentityWaits()),
+				IdentityMode:  i.GetIdentityMode(), IdentityModeReason: i.GetIdentityModeReason(),
+				IdentityCertFrom: ms(i.GetIdentityCertFromMs())})
 		}
 		out.Services = append(out.Services, x)
 	}

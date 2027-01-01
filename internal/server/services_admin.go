@@ -65,7 +65,9 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 	// Plan 64 §7: the identity of the caller; for a service of a device, the option of its offer, or own.
 	rows, err := q.QueryContext(ctx, `SELECT id, name, source, ports, state, created_ms, end_ms, own, lifetime_ms,
 			coalesce((SELECT `+qServiceIdentityPermitted+` FROM service_identities i
-				WHERE i.service_id = s.id ORDER BY i.removed_ms IS NULL DESC LIMIT 1), s.identity = 1)
+				WHERE i.service_id = s.id ORDER BY i.removed_ms IS NULL DESC LIMIT 1), s.identity = 1),
+			coalesce((SELECT `+statemodel.ServiceIdentityStrictSQL+` FROM service_identities i
+				WHERE i.service_id = s.id ORDER BY i.removed_ms IS NULL DESC LIMIT 1), s.identity_strict = 1)
 		FROM services s WHERE network_id = ?`+filter+` ORDER BY name, id`, n.id)
 	if err != nil {
 		return nil, err
@@ -74,7 +76,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 		sv := &apiv1.DeviceServiceInfo{}
 		var ports string
 		if err := rows.Scan(&sv.Id, &sv.Name, &sv.Source, &ports, &sv.State, &sv.CreatedMs, &sv.EndMs, &sv.Own,
-			&sv.LifetimeMs, &sv.Identity); err != nil {
+			&sv.LifetimeMs, &sv.Identity, &sv.IdentityStrict); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -147,6 +149,9 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 			}
 			id.Runs = runs[id.Id]
 			id.IdentityState, id.IdentityWaits = identityOf(snap.serviceIdentity, id.Id)
+			if st, ok := snap.serviceIdentity[id.Id]; ok { // plan 77 §4.3: the mode, its reason, the end of the warm-up
+				id.IdentityMode, id.IdentityModeReason, id.IdentityCertFromMs = st.mode, st.modeReason, st.certFrom
+			}
 			id.Capable = slices.Contains(strings.Split(features, "\n"), devfeature.ServiceProxy)
 			sv.Identities = append(sv.Identities, id)
 		}
@@ -166,7 +171,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 	}
 
 	orows, err := q.QueryContext(ctx, `SELECT o.target_kind, o.target_id, coalesce(p.name, g.name, ''), o.own, o.max,
-			o.lifetime_ms, o.approval, o.zone_names, o.identity
+			o.lifetime_ms, o.approval, o.zone_names, o.identity, o.identity_strict
 		FROM service_offers o LEFT JOIN profiles p ON o.target_kind = 'profile' AND p.id = o.target_id
 			LEFT JOIN groups g ON o.target_kind = 'group' AND g.id = o.target_id
 		WHERE o.network_id = ? ORDER BY o.target_kind, 3`, n.id)
@@ -177,7 +182,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 		o := &apiv1.ServiceOfferInfo{}
 		var zone string
 		if err := orows.Scan(&o.TargetKind, &o.TargetId, &o.TargetName, &o.Own, &o.Max, &o.LifetimeMs, &o.Approval,
-			&zone, &o.Identity); err != nil {
+			&zone, &o.Identity, &o.IdentityStrict); err != nil {
 			orows.Close()
 			return nil, err
 		}

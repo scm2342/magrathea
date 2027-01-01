@@ -23,8 +23,8 @@ sequenceDiagram
     Note over S: Check: the listener has the recorded uid
     S-->>P: Give the connection
     Note over B: Check: the peer has the uid of magrathea-services
-    Note over P: Find the caller in the table of the callers<br/>Compare the row with the certificate of the tunnel
-    alt the certificate confirms the row
+    Note over P: Find the row of the caller, or (mode certificate) check the certificate<br/>Compare the row with the certificate of the tunnel
+    alt the certificate confirms the row, or passes the checks of the certificate
         Note over P: kind device or node, the login, the groups
     else not confirmed
         Note over P: kind unknown
@@ -73,14 +73,25 @@ The identity has these parts:
 **Read the kind `unknown` as "no user"**, not as a user with fewer rights. The proxy could not confirm the caller, for
 example for these causes:
 
-- The table of the callers has no row for the caller.
+- The caller has no row, and the host has the mode `table` (refer to [A row or the
+  certificate](service-identity-modes.md)).
+- The caller has no row, and its certificate does not pass the checks of the mode `certificate`.
 - The certificate of the tunnel does not agree with the row.
-- The service has no table of the callers (no option `identity`, no audience `own`).
+- The service has no identity of the caller (no option `identity`, no audience `own`).
 
 The backend can not see the cause. The log of the proxy has it. A backend on a unix socket gets `unknown` in each
 case, and it can decide to admit the connection as "no user". The transports differ in one case: when the proxy has no
 valid statement for its signing key, a backend on a TCP port gets a signed header with only the addresses, and its
 reader closes the connection.
+
+## A row or the certificate
+
+The proxy finds the identity of a caller on one of two paths: a row of the configuration of the host, or the
+certificate of the tunnel. In the mode `table`, the host gets a row for each caller, with its Nebula key. In the mode
+`certificate`, the host gets rows only for the callers whose rights became smaller, the server nodes, the unmanaged
+devices and the gateways; each other caller gets its identity from its certificate. The two paths, the conditions of
+the mode `certificate`, its warm-up and the option `identity: strict` are on the page [The identity of the caller: a
+row or the certificate](service-identity-modes.md).
 
 ## The state of the identity
 
@@ -90,40 +101,59 @@ device (each identity on a host), a Kubernetes Service and a [workload class](wo
 | State | Content |
 |-------|---------|
 | `off` | the option does not permit it: the backend gets the kind `unknown` (or a signed header without the identity) |
-| `on (active)` | the host has the table of the callers |
-| `on (waits: <reason>)` | the option permits it, but the host has no table. The reasons: a feature gate (`services/identity`, `k8s/identity`), the capability of the host (its agent or proxy is too old), more callers than the limit, and for Kubernetes the annotation of the Service |
+| `on (active)` | the host has the rows of the callers (in the mode `table` or `certificate`) |
+| `on (waits: <reason>)` | the option permits it, but the host has no rows. The reasons: a feature gate (`services/identity`, `k8s/identity`), the capability of the host (its agent or proxy is too old), more callers than the limit, and for Kubernetes the annotation of the Service |
 
 - `magrathea admin service list` shows it after each identity of a service, the web GUI in the column of the state,
   and MCP in `identity_state` (`list_services`, `list_workload_classes`).
-- **The limit**: a table has at most 2000 callers. When the callers are more, the host gets no table, and the state
-  is `on (waits: more callers than the limit)`. The table is never cut: a cut table would give `unknown` to some
-  callers by chance. New devices in the audience alone can make the callers more than the limit. The signals:
-  - The review of a change set shows a warning when the change gives an identity 80 % of the limit or more. For a
-    Kubernetes Service, the review refuses a change that gives it more callers than the limit.
-  - The alert `MagratheaIdentityCallersNearLimit` starts at 80 % of the limit, and `MagratheaIdentityCallerLimit`
-    when an identity waits for the limit.
-  - The webhook event `alert.identity_limit` comes when an identity starts to wait for the limit.
+- The mode of a service of a device: MCP shows `identity_mode` (`certificate`, `table` or `strict`),
+  `identity_mode_reason` (the reason of the mode `table`: `gate`, `warm-up` or `capability`) and `identity_cert_from`
+  (the end of the warm-up) in `list_services`.
 
-  The steps are in the runbook [The identity of the caller waits for the
+### The limit
+
+A list of rows has at most 2000 rows. When the rows are more, the host gets no rows, and the state is `on (waits:
+more callers than the limit)`. The list is never cut: a cut list would give `unknown` to some callers by chance.
+
+- In the mode `table`, and for a strict service, each caller is a row. New devices in the audience alone can make
+  the callers more than the limit.
+- In the mode `certificate`, only the rows of [the changed callers](service-identity-modes.md#the-mode-certificate)
+  count. A removal
+  of a group from many users (for example through SCIM) can make the rows more than the limit until the rows end.
+
+The signals:
+
+- The review of a change set shows a warning when the change gives an identity 80 % of the limit or more. The review
+  refuses a change that gives a Kubernetes Service or a strict service more callers than the limit.
+- The metric `magrathea_identity_callers` has the number of the rows. The alert `MagratheaIdentityCallersNearLimit`
+  starts at 80 % of the limit, and `MagratheaIdentityCallerLimit` when an identity waits for the limit.
+- The webhook event `alert.identity_limit` comes when an identity starts to wait for the limit.
+
+The steps are in the runbook [The identity of the caller waits for the
   limit](runbooks-backups-and-services.md#the-identity-of-the-caller-waits-for-the-limit).
-- **A stored table**: only a host with the keys of an agent keeps the table on its disk. The agent of a device keeps
-  the tables of its services with its state, and the proxies use them after a restart without a server node. A
-  Kubernetes proxy and an instance of a workload class do not keep the table: after a restart, each caller is
-  `unknown` until the first configuration that a second server node confirms.
+
+### The stored rows
+
+Only a host with the keys of an agent keeps the rows on its disk. The agent of a device keeps the rows and the mode
+of its services with its state, and the proxies use them after a restart without a server node. A Kubernetes proxy
+and an instance of a workload class do not keep the rows: after a restart, each caller is `unknown` until the first
+configuration that a second server node confirms.
 
 ### The names of the features and the capabilities
 
-The identity of the caller has three features of the gate (all server nodes must know them) and four capabilities (a
+The identity of the caller has four features of the gate (all server nodes must know them) and five capabilities (a
 host or a proxy reports them). The names are similar, but each name has one function:
 
 | Name | Type | Function |
 |------|------|----------|
 | `services/identity` | a feature of the gate | The option `identity` of a service and of an offer, and the table of the callers. |
 | `services/identity-signed` | a feature of the gate | The signed header for a backend of a device service on a TCP port (`signed:`). |
+| `services/identity-cert` | a feature of the gate | The mode `certificate` (after the warm-up) and the option `identity: strict`. |
 | `k8s/identity` | a feature of the gate | The identity of the caller for a Kubernetes Service. |
 | `device/service-proxy` | a capability of a host | The agent runs the proxies of the services of its host. |
 | `device/service-identity` | a capability of a host | The identity for a backend on a unix socket. |
 | `device/service-identity-tcp` | a capability of a host | The signed header for a backend on a TCP port of the host. |
+| `device/service-identity-cert` | a capability of a host | The proxies of the host read the identity from the certificate (the mode `certificate`). |
 | `device/service-identity-signed` | a capability of the proxy of a Kubernetes publication | The signed header for a Kubernetes Service. It is not the capability of a host for `signed:`. |
 
 ## The check of the sender
@@ -588,6 +618,8 @@ watch its port. In a container, the address of the other proxy is the address th
 - The API and the format have the version 0: there is no promise of compatibility before Magrathea 1.0.
 
 ## Networks with older proxies or backends
+
+- An agent of release 0.59 or older does not report `device/service-identity-cert`: its host keeps the mode `table`.
 
 - Release 0.57 or older: the signed header is not compatible in both directions. A reader of release 0.57 refuses the
   signed header. A proxy of release 0.57 sends a value with `"v":2`, and a reader refuses it (the reason `bad-header`).

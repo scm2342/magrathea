@@ -81,7 +81,7 @@ func TestIdentityLimitReview(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		list, err := identityCallers(ctx, n.db, n.netID(), s, keys)
+		list, err := identityCallers(ctx, n.db, n.netID(), s, &identityModes{keys: keys})
 		if err != nil || len(list) != 1 || list[0].n == 0 {
 			t.Fatalf("the callers: %+v %v", list, err)
 		}

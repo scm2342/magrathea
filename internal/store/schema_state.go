@@ -1939,6 +1939,17 @@ var stateMigrations = []Migration{
 		`CREATE TRIGGER identity_workload_instances_delete AFTER DELETE ON workload_instances BEGIN
 			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END`,
 	)},
+	// Release 0.60 (plan 77 §4.6, ADR-0104 item 4): the option identity: strict. A strict service gets the table of the
+	// callers (with the key and the limit), never the mode certificate. k8s_namespaces: the names or patterns of the
+	// Services (as identity).
+	{Version: 95, Name: "identity strict", Up: execAll(
+		`ALTER TABLE services ADD COLUMN identity_strict INTEGER NOT NULL DEFAULT 0 CHECK (identity_strict IN (0, 1))`,
+		`ALTER TABLE service_offers ADD COLUMN identity_strict INTEGER NOT NULL DEFAULT 0
+			CHECK (identity_strict IN (0, 1))`,
+		`ALTER TABLE workload_classes ADD COLUMN identity_strict INTEGER NOT NULL DEFAULT 0
+			CHECK (identity_strict IN (0, 1))`,
+		`ALTER TABLE k8s_namespaces ADD COLUMN identity_strict TEXT NOT NULL DEFAULT ''`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

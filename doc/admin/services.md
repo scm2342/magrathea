@@ -387,11 +387,17 @@ sudo magrathea services backend wiki 443=unix:/run/wiki/magrathea.sock          
 ```
 
 - **The option `identity`.** A service of an admin and an offer have the option (off by default). The host then gets
-  a table of the callers of its services: their overlay addresses, device names, logins, groups and Nebula public
-  keys. The table has each device and server node that a rule of the policy admits to a group of the service (a rule
-  with a group, a device name or `any` as the source), not only the members of a group. The review of an offer with the
-  option says "the host learns the logins and devices of each source that the policy admits to these groups, also
-  after a later change of the policy".
+  the data of the callers of its services: their overlay addresses, device names, logins, groups and Nebula public
+  keys. The data is for each device and server node that a rule of the policy admits to a group of the service (a
+  rule with a group, a device name or `any` as the source), not only the members of a group. The review of an offer
+  with the option says "the host learns the logins and devices of each source that the policy admits to these groups,
+  also after a later change of the policy".
+- **The mode.** In the mode `table`, the host gets a row for each caller. In the mode `certificate`, the host gets
+  rows only for the callers whose rights became smaller, the server nodes, the unmanaged devices and the gateways;
+  each other caller gets its identity from the certificate of its tunnel. The mode `certificate` needs the feature of
+  the gate `services/identity-cert`, the end of its warm-up, and the capability `device/service-identity-cert` of the
+  host. The option `identity: strict` keeps the mode `table` for a service. Refer to [A row or the
+  certificate](service-identity-modes.md).
 - **A later change of the policy that admits more sources gives the host their logins and devices, with the next
   configuration. The review of that change does not warn.** Before you widen a rule to a service, look at
   `admin service list` for the option.

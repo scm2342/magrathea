@@ -38,6 +38,10 @@ const (
 type identityState struct {
 	state, waits, name string
 	callers            int
+	// Plan 77 §4.3: the mode (statemodel.IdentityMode*; empty: not decided, for example a kind of step d), the
+	// reason of the mode table, and the end of the warm-up (0: the gate is not enabled).
+	mode, modeReason string
+	certFrom         int64
 }
 
 // identityOf returns the effective identity from a map of the snapshot (off when the map does not name the ID).

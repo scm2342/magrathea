@@ -857,7 +857,7 @@ CREATE TABLE k8s_namespaces (
 			cluster_id  TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
 			namespace   TEXT NOT NULL,
 			short_names TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'services'
-				CHECK (kind IN ('services', 'routes', 'controller')), zone_names TEXT NOT NULL DEFAULT '', wildcards TEXT NOT NULL DEFAULT '', identity TEXT NOT NULL DEFAULT '',
+				CHECK (kind IN ('services', 'routes', 'controller')), zone_names TEXT NOT NULL DEFAULT '', wildcards TEXT NOT NULL DEFAULT '', identity TEXT NOT NULL DEFAULT '', identity_strict TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (cluster_id, namespace)
 		) STRICT, WITHOUT ROWID;
 
@@ -1407,7 +1407,8 @@ CREATE TABLE service_offers (
 			max         INTEGER NOT NULL CHECK (max BETWEEN 1 AND 100),
 			lifetime_ms INTEGER NOT NULL CHECK (lifetime_ms >= 0),
 			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
-			zone_names  TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)),
+			zone_names  TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)), identity_strict INTEGER NOT NULL DEFAULT 0
+			CHECK (identity_strict IN (0, 1)),
 			PRIMARY KEY (network_id, target_kind, target_id),
 			CHECK (target_kind = 'group' OR own = 0),
 			CHECK (target_kind = 'profile' OR (zone_names = '' AND lifetime_ms > 0))
@@ -1432,7 +1433,7 @@ CREATE TABLE services (
 			state      TEXT NOT NULL CHECK (state IN ('pending', 'active', 'stopped', 'removed')),
 			created_ms INTEGER NOT NULL,
 			end_ms     INTEGER NOT NULL DEFAULT 0,
-			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0), pending_names TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)),
+			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0), pending_names TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)), identity_strict INTEGER NOT NULL DEFAULT 0 CHECK (identity_strict IN (0, 1)),
 			CHECK ((state = 'removed') = (removed_ms IS NOT NULL))
 		) STRICT;
 
@@ -1671,7 +1672,8 @@ CREATE TABLE workload_classes (
 			k8s_service_account     TEXT NOT NULL DEFAULT '',
 			k8s_service_account_uid TEXT NOT NULL DEFAULT '',
 			created_ms              INTEGER NOT NULL,
-			updated_ms              INTEGER NOT NULL,
+			updated_ms              INTEGER NOT NULL, identity_strict INTEGER NOT NULL DEFAULT 0
+			CHECK (identity_strict IN (0, 1)),
 			UNIQUE (network_id, name),
 			CHECK ((k8s_cluster_id IS NULL) = (k8s_namespace = '') AND (k8s_namespace = '') = (k8s_service_account = '')
 				AND (k8s_service_account = '') = (k8s_service_account_uid = ''))

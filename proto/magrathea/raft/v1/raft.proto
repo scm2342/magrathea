@@ -427,6 +427,10 @@ message PutServiceOffer {
   // The identity of the caller for the backends of the services of the offer (plan 64 §7, the gate services/identity):
   // the host learns the logins and devices of each source that the policy admits to the groups of the audience.
   bool identity = 10;
+  // Plan 77 §4.6 (ADR-0104 item 4): the backends of the services of the offer get the identity of the caller only
+  // from the table of the callers (with the key and the limit), never from the certificate of the tunnel. Only with
+  // identity or own.
+  bool identity_strict = 11;
 }
 
 // PutService adds or changes a service that an admin defines (plan 61 §4.1). Each host gets one identity with its own
@@ -439,6 +443,9 @@ message PutService {
   repeated string groups = 5; // destination-only groups (IDs); sorted, unique
   repeated string zone_names = 6; // names directly in the zone, relative to the zone; sorted, unique
   bool identity = 7; // the identity of the caller for the backend (plan 64 §7, the gate services/identity)
+  // Plan 77 §4.6 (ADR-0104 item 4): the identity of the caller only from the table of the callers (with the key and
+  // the limit), never from the certificate of the tunnel. Only with identity.
+  bool identity_strict = 8;
 }
 
 // RemoveService removes a service with its identities (plan 61 §4.1). The address of each identity is held until the

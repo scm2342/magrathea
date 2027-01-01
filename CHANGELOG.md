@@ -23,6 +23,17 @@ state of the server nodes automatically; an older binary refuses a newer state.
   release), and a warning in the review of a change set that gives a service identity, a Kubernetes Service or a
   workload class 80 % of the limit or more. Before, only the admin lists showed it, and new devices alone could remove
   the identity for all callers without a signal.
+- The identity of the caller for the services of devices has the mode `certificate` (plan 77, ADR-0104): the proxy
+  takes the identity of a caller without a row from the certificate of the tunnel, and the host gets rows only for
+  the callers whose rights became smaller (until their old certificates end), the server nodes, the unmanaged devices
+  and the gateways. Thus the limit of 2000 rows does not stop the identity in a large network. A host gets the mode
+  only with the feature of the gate `services/identity-cert` (all server nodes with this release), the capability
+  `device/service-identity-cert` of its agent (this release) and after a warm-up: approximately 31 days plus the
+  longest lifetime of a certificate of a device with an agent, after the gate (a restore starts a new warm-up). Until
+  then the hosts keep the table, and a service over the limit stays `unknown`. A network with only unmanaged devices
+  gets no gain. The option `identity: strict` of a service and of an offer keeps the table (with the key of each
+  caller); the review refuses a change that gives a strict service more callers than the limit. MCP shows the mode,
+  its reason and the end of the warm-up. The Kubernetes proxy and the workload library keep the table.
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
   certificate, `group:u:alice`). The effects hash does not change.
 

@@ -45,6 +45,8 @@ The restored state has the time of the backup. Do these steps before you tell th
 3. Compare the devices with your list: `magrathea admin device list`. Revoke each device that you do not know.
 4. The credentials, the secrets of the IdPs and the targets of the backups: refer to
    [Restore from a backup](recovery.md#restore-from-a-backup).
+5. The identity of the caller: the hosts get the mode `table` until a new warm-up ends ([When a host gets the mode
+   certificate](service-identity-modes.md#when-a-host-gets-the-mode-certificate)).
 
 Check: `magrathea admin device list` and `magrathea admin user list` show no device and no user that you removed.
 
@@ -157,12 +159,20 @@ Check: `magrathea admin service list` shows the identity as `runs`.
 
 Signs: the alert `MagratheaIdentityCallerLimit` or `MagratheaIdentityCallersNearLimit`, the webhook event
 `alert.identity_limit`; an admin list shows `on (waits: more callers than the limit)`; the backends get `unknown`. The
-cause: more than 2000 callers, also only from new devices ([The state of the
-identity](service-identity.md#the-state-of-the-identity)). The labels `kind` and `name` of the alert name the identity.
+cause: more than 2000 rows, also only from new devices ([The limit](service-identity.md#the-limit)). The labels
+`kind` and `name` of the alert name the identity.
 
-1. Make the audience smaller: the rules of the policy to the service admit fewer sources, for example a group and
+1. Find the mode of the service of a device: MCP `list_services` shows `identity_mode` and `identity_mode_reason`.
+   - `table` with the reason `warm-up`: wait until `identity_cert_from`. After it, the host gets the mode
+     `certificate`, and only the changed callers count.
+   - `table` with the reason `capability`: update the agent of the host.
+   - `strict`: the option `identity: strict` keeps the table. Remove the option when the service does not need it.
+   - `certificate`: the rows of the changed callers are more than the limit, for example after a removal of a group
+     from many users. The state waits until the rows end ([A row or the
+     certificate](service-identity-modes.md)).
+2. Make the audience smaller: the rules of the policy to the service admit fewer sources, for example a group and
    not `any` ([Policy](policy.md)).
-2. When the backend does not need the identity, turn the option off: of the service or its offer, the field identity
+3. When the backend does not need the identity, turn the option off: of the service or its offer, the field identity
    of the namespace entry, or the option of the workload class.
 
 Check: the alert ends, and the admin list shows `on (active)`.

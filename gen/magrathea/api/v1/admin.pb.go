@@ -894,9 +894,12 @@ type DeviceServiceInfo struct {
 	LifetimeMs int64                  `protobuf:"varint,13,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // the lifetime that the host requested (0: the lifetime of the offer); a stopped service: end_ms is the stop
 	// The identity of the caller for the backend (plan 64 §7): the option of a service of an admin; for a service of a
 	// device, the option of its offer, or the audience own on a device of a user.
-	Identity      bool `protobuf:"varint,20,opt,name=identity,proto3" json:"identity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Identity bool `protobuf:"varint,20,opt,name=identity,proto3" json:"identity,omitempty"`
+	// Plan 77 §4.6: the identity of the caller only from the table of the callers (a service of an admin: its option;
+	// a service of a device: an offer of its host has the option).
+	IdentityStrict bool `protobuf:"varint,21,opt,name=identity_strict,json=identityStrict,proto3" json:"identity_strict,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DeviceServiceInfo) Reset() {
@@ -1027,6 +1030,13 @@ func (x *DeviceServiceInfo) GetIdentity() bool {
 	return false
 }
 
+func (x *DeviceServiceInfo) GetIdentityStrict() bool {
+	if x != nil {
+		return x.IdentityStrict
+	}
+	return false
+}
+
 // ServiceIdentityInfo is the identity of a service on one host.
 type ServiceIdentityInfo struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
@@ -1053,8 +1063,16 @@ type ServiceIdentityInfo struct {
 	// device/service-identity or device/service-identity-tcp) or limit (more callers than the limit of the table).
 	IdentityState string `protobuf:"bytes,15,opt,name=identity_state,json=identityState,proto3" json:"identity_state,omitempty"`
 	IdentityWaits string `protobuf:"bytes,16,opt,name=identity_waits,json=identityWaits,proto3" json:"identity_waits,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Plan 77 §4.3 (ADR-0104 items 1, 7): the mode of the identity of the caller: certificate (the identity from the
+	// certificate of the tunnel, a row only for a changed caller), table (the table of all callers) or strict (the
+	// table, the option identity_strict); empty: off, or a node of an older release. identity_mode_reason is the reason
+	// of the mode table: gate (not all server nodes have services/identity-cert), warm-up (until
+	// identity_cert_from_ms) or capability (the agent of the host does not report device/service-identity-cert).
+	IdentityMode       string `protobuf:"bytes,17,opt,name=identity_mode,json=identityMode,proto3" json:"identity_mode,omitempty"`
+	IdentityModeReason string `protobuf:"bytes,18,opt,name=identity_mode_reason,json=identityModeReason,proto3" json:"identity_mode_reason,omitempty"`
+	IdentityCertFromMs int64  `protobuf:"varint,19,opt,name=identity_cert_from_ms,json=identityCertFromMs,proto3" json:"identity_cert_from_ms,omitempty"` // the end of the warm-up (0: the gate is not enabled)
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ServiceIdentityInfo) Reset() {
@@ -1199,21 +1217,43 @@ func (x *ServiceIdentityInfo) GetIdentityWaits() string {
 	return ""
 }
 
+func (x *ServiceIdentityInfo) GetIdentityMode() string {
+	if x != nil {
+		return x.IdentityMode
+	}
+	return ""
+}
+
+func (x *ServiceIdentityInfo) GetIdentityModeReason() string {
+	if x != nil {
+		return x.IdentityModeReason
+	}
+	return ""
+}
+
+func (x *ServiceIdentityInfo) GetIdentityCertFromMs() int64 {
+	if x != nil {
+		return x.IdentityCertFromMs
+	}
+	return 0
+}
+
 // ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).
 type ServiceOfferInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TargetKind    string                 `protobuf:"bytes,1,opt,name=target_kind,json=targetKind,proto3" json:"target_kind,omitempty"` // profile or group
-	TargetId      string                 `protobuf:"bytes,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
-	TargetName    string                 `protobuf:"bytes,3,opt,name=target_name,json=targetName,proto3" json:"target_name,omitempty"`
-	Groups        []string               `protobuf:"bytes,4,rep,name=groups,proto3" json:"groups,omitempty"` // the names of the groups
-	Own           bool                   `protobuf:"varint,5,opt,name=own,proto3" json:"own,omitempty"`
-	Max           uint32                 `protobuf:"varint,6,opt,name=max,proto3" json:"max,omitempty"`
-	LifetimeMs    int64                  `protobuf:"varint,7,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // 0: no end
-	Approval      string                 `protobuf:"bytes,8,opt,name=approval,proto3" json:"approval,omitempty"`                        // admin or none
-	ZoneNames     []string               `protobuf:"bytes,9,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"`     // names and patterns
-	Identity      bool                   `protobuf:"varint,20,opt,name=identity,proto3" json:"identity,omitempty"`                      // the identity of the caller for the backends of its services (plan 64 §7)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TargetKind     string                 `protobuf:"bytes,1,opt,name=target_kind,json=targetKind,proto3" json:"target_kind,omitempty"` // profile or group
+	TargetId       string                 `protobuf:"bytes,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	TargetName     string                 `protobuf:"bytes,3,opt,name=target_name,json=targetName,proto3" json:"target_name,omitempty"`
+	Groups         []string               `protobuf:"bytes,4,rep,name=groups,proto3" json:"groups,omitempty"` // the names of the groups
+	Own            bool                   `protobuf:"varint,5,opt,name=own,proto3" json:"own,omitempty"`
+	Max            uint32                 `protobuf:"varint,6,opt,name=max,proto3" json:"max,omitempty"`
+	LifetimeMs     int64                  `protobuf:"varint,7,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"`              // 0: no end
+	Approval       string                 `protobuf:"bytes,8,opt,name=approval,proto3" json:"approval,omitempty"`                                     // admin or none
+	ZoneNames      []string               `protobuf:"bytes,9,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"`                  // names and patterns
+	Identity       bool                   `protobuf:"varint,20,opt,name=identity,proto3" json:"identity,omitempty"`                                   // the identity of the caller for the backends of its services (plan 64 §7)
+	IdentityStrict bool                   `protobuf:"varint,21,opt,name=identity_strict,json=identityStrict,proto3" json:"identity_strict,omitempty"` // plan 77 §4.6: the identity of the caller only from the table of the callers
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ServiceOfferInfo) Reset() {
@@ -1312,6 +1352,13 @@ func (x *ServiceOfferInfo) GetZoneNames() []string {
 func (x *ServiceOfferInfo) GetIdentity() bool {
 	if x != nil {
 		return x.Identity
+	}
+	return false
+}
+
+func (x *ServiceOfferInfo) GetIdentityStrict() bool {
+	if x != nil {
+		return x.IdentityStrict
 	}
 	return false
 }
@@ -10441,7 +10488,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aListDeviceServicesResponse\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12?\n" +
 	"\bservices\x18\x02 \x03(\v2#.magrathea.api.v1.DeviceServiceInfoR\bservices\x12:\n" +
-	"\x06offers\x18\x03 \x03(\v2\".magrathea.api.v1.ServiceOfferInfoR\x06offers\"\x9b\x03\n" +
+	"\x06offers\x18\x03 \x03(\v2\".magrathea.api.v1.ServiceOfferInfoR\x06offers\"\xc4\x03\n" +
 	"\x11DeviceServiceInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -10462,7 +10509,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x03own\x18\f \x01(\bR\x03own\x12\x1f\n" +
 	"\vlifetime_ms\x18\r \x01(\x03R\n" +
 	"lifetimeMs\x12\x1a\n" +
-	"\bidentity\x18\x14 \x01(\bR\bidentity\"\xd1\x03\n" +
+	"\bidentity\x18\x14 \x01(\bR\bidentity\x12'\n" +
+	"\x0fidentity_strict\x18\x15 \x01(\bR\x0eidentityStrict\"\xdb\x04\n" +
 	"\x13ServiceIdentityInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12\x1b\n" +
@@ -10483,7 +10531,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\vsigning_key\x18\x0e \x01(\bR\n" +
 	"signingKey\x12%\n" +
 	"\x0eidentity_state\x18\x0f \x01(\tR\ridentityState\x12%\n" +
-	"\x0eidentity_waits\x18\x10 \x01(\tR\ridentityWaits\"\xa5\x02\n" +
+	"\x0eidentity_waits\x18\x10 \x01(\tR\ridentityWaits\x12#\n" +
+	"\ridentity_mode\x18\x11 \x01(\tR\fidentityMode\x120\n" +
+	"\x14identity_mode_reason\x18\x12 \x01(\tR\x12identityModeReason\x121\n" +
+	"\x15identity_cert_from_ms\x18\x13 \x01(\x03R\x12identityCertFromMs\"\xce\x02\n" +
 	"\x10ServiceOfferInfo\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
@@ -10498,7 +10549,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\bapproval\x18\b \x01(\tR\bapproval\x12\x1d\n" +
 	"\n" +
 	"zone_names\x18\t \x03(\tR\tzoneNames\x12\x1a\n" +
-	"\bidentity\x18\x14 \x01(\bR\bidentity\"\x16\n" +
+	"\bidentity\x18\x14 \x01(\bR\bidentity\x12'\n" +
+	"\x0fidentity_strict\x18\x15 \x01(\bR\x0eidentityStrict\"\x16\n" +
 	"\x14ListWireGuardRequest\"\x8d\x03\n" +
 	"\x15ListWireGuardResponse\x12\x16\n" +
 	"\x06range4\x18\x01 \x01(\tR\x06range4\x12\x16\n" +

@@ -297,7 +297,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
-	services, serviceStates, err := s.serviceConfigs(ctx, q, model, out, nebulaYAML)
+	services, serviceStates, err := s.serviceConfigs(ctx, q, n.id, n.zone, stateMs, model, out, nebulaYAML)
 	if err != nil {
 		return nil, err
 	}

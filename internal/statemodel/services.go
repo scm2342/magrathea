@@ -196,6 +196,18 @@ func serviceEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Enti
 const ServiceIdentityPermittedSQL = `(` + ServiceIdentityOnSQL + ` OR (s.source = 'device' AND s.own = 1
 	AND EXISTS (SELECT 1 FROM devices d WHERE d.id = i.device_id AND ` + ServiceOwnRule + `)))`
 
+// ServiceIdentityStrictSQL is the option identity: strict of the service s of the identity i (plan 77 §4.6): the option
+// of a service of an admin; for a service of a device, an offer of its host (the offer of its profile, or an offer of a
+// group of its user) has the option. One strict offer is enough: the safe direction.
+const ServiceIdentityStrictSQL = `CASE WHEN s.source = 'admin' THEN s.identity_strict = 1 ELSE EXISTS (SELECT 1
+		FROM service_offers o JOIN devices od ON od.owner_profile_id = o.target_id WHERE o.network_id = s.network_id
+			AND o.target_kind = 'profile' AND o.identity_strict = 1 AND od.id = i.device_id)
+		OR EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id AND og.deleted_ms IS NULL
+			JOIN user_groups oug ON oug.group_id = o.target_id JOIN devices od ON od.owner_user_id = oug.user_id
+			WHERE o.network_id = s.network_id AND o.target_kind = 'group' AND o.identity_strict = 1
+				AND od.id = i.device_id)
+	END`
+
 // ServiceIdentityOnSQL is the option identity of the service s of the identity i (plan 64 §7): the option of a service
 // of an admin; for a service of a device, the option of the offer of its profile, or for a device of a user (S-470):
 // an offer of a group of its user has the option, and each group of the service is a group of such an offer (as

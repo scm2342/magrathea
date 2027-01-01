@@ -3751,9 +3751,13 @@ type PutServiceOffer struct {
 	Clear      bool                   `protobuf:"varint,9,opt,name=clear,proto3" json:"clear,omitempty"`                             // remove the offer (the other fields are empty)
 	// The identity of the caller for the backends of the services of the offer (plan 64 §7, the gate services/identity):
 	// the host learns the logins and devices of each source that the policy admits to the groups of the audience.
-	Identity      bool `protobuf:"varint,10,opt,name=identity,proto3" json:"identity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Identity bool `protobuf:"varint,10,opt,name=identity,proto3" json:"identity,omitempty"`
+	// Plan 77 §4.6 (ADR-0104 item 4): the backends of the services of the offer get the identity of the caller only
+	// from the table of the callers (with the key and the limit), never from the certificate of the tunnel. Only with
+	// identity or own.
+	IdentityStrict bool `protobuf:"varint,11,opt,name=identity_strict,json=identityStrict,proto3" json:"identity_strict,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PutServiceOffer) Reset() {
@@ -3856,19 +3860,29 @@ func (x *PutServiceOffer) GetIdentity() bool {
 	return false
 }
 
+func (x *PutServiceOffer) GetIdentityStrict() bool {
+	if x != nil {
+		return x.IdentityStrict
+	}
+	return false
+}
+
 // PutService adds or changes a service that an admin defines (plan 61 §4.1). Each host gets one identity with its own
 // address and the device name <name>.<host>; the backend of each host is only in its local configuration (§8).
 type PutService struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                // dsv_<ULID>
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                            // a DNS label
-	HostIds       []string               `protobuf:"bytes,3,rep,name=host_ids,json=hostIds,proto3" json:"host_ids,omitempty"`       // active devices of a profile; sorted, unique, at least one
-	Ports         []uint32               `protobuf:"varint,4,rep,packed,name=ports,proto3" json:"ports,omitempty"`                  // TCP ports; sorted, unique, at least one
-	Groups        []string               `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`                        // destination-only groups (IDs); sorted, unique
-	ZoneNames     []string               `protobuf:"bytes,6,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // names directly in the zone, relative to the zone; sorted, unique
-	Identity      bool                   `protobuf:"varint,7,opt,name=identity,proto3" json:"identity,omitempty"`                   // the identity of the caller for the backend (plan 64 §7, the gate services/identity)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                // dsv_<ULID>
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                            // a DNS label
+	HostIds   []string               `protobuf:"bytes,3,rep,name=host_ids,json=hostIds,proto3" json:"host_ids,omitempty"`       // active devices of a profile; sorted, unique, at least one
+	Ports     []uint32               `protobuf:"varint,4,rep,packed,name=ports,proto3" json:"ports,omitempty"`                  // TCP ports; sorted, unique, at least one
+	Groups    []string               `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`                        // destination-only groups (IDs); sorted, unique
+	ZoneNames []string               `protobuf:"bytes,6,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // names directly in the zone, relative to the zone; sorted, unique
+	Identity  bool                   `protobuf:"varint,7,opt,name=identity,proto3" json:"identity,omitempty"`                   // the identity of the caller for the backend (plan 64 §7, the gate services/identity)
+	// Plan 77 §4.6 (ADR-0104 item 4): the identity of the caller only from the table of the callers (with the key and
+	// the limit), never from the certificate of the tunnel. Only with identity.
+	IdentityStrict bool `protobuf:"varint,8,opt,name=identity_strict,json=identityStrict,proto3" json:"identity_strict,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PutService) Reset() {
@@ -3946,6 +3960,13 @@ func (x *PutService) GetZoneNames() []string {
 func (x *PutService) GetIdentity() bool {
 	if x != nil {
 		return x.Identity
+	}
+	return false
+}
+
+func (x *PutService) GetIdentityStrict() bool {
+	if x != nil {
+		return x.IdentityStrict
 	}
 	return false
 }
@@ -19036,7 +19057,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bapproval\x18\x05 \x01(\tR\bapproval\x12\x14\n" +
 	"\x05clear\x18\x06 \x01(\bR\x05clear\"'\n" +
 	"\x11SetDeviceServices\x12\x12\n" +
-	"\x04mode\x18\x01 \x01(\tR\x04mode\"\x99\x02\n" +
+	"\x04mode\x18\x01 \x01(\tR\x04mode\"\xc2\x02\n" +
 	"\x0fPutServiceOffer\x12\x1f\n" +
 	"\vtarget_kind\x18\x01 \x01(\tR\n" +
 	"targetKind\x12\x1b\n" +
@@ -19051,7 +19072,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"zone_names\x18\b \x03(\tR\tzoneNames\x12\x14\n" +
 	"\x05clear\x18\t \x01(\bR\x05clear\x12\x1a\n" +
 	"\bidentity\x18\n" +
-	" \x01(\bR\bidentity\"\xb4\x01\n" +
+	" \x01(\bR\bidentity\x12'\n" +
+	"\x0fidentity_strict\x18\v \x01(\bR\x0eidentityStrict\"\xdd\x01\n" +
 	"\n" +
 	"PutService\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -19061,7 +19083,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x06groups\x18\x05 \x03(\tR\x06groups\x12\x1d\n" +
 	"\n" +
 	"zone_names\x18\x06 \x03(\tR\tzoneNames\x12\x1a\n" +
-	"\bidentity\x18\a \x01(\bR\bidentity\"\x1f\n" +
+	"\bidentity\x18\a \x01(\bR\bidentity\x12'\n" +
+	"\x0fidentity_strict\x18\b \x01(\bR\x0eidentityStrict\"\x1f\n" +
 	"\rRemoveService\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"m\n" +
 	"\x0eApproveService\x12\x0e\n" +

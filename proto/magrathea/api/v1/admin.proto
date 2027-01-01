@@ -209,6 +209,9 @@ message DeviceServiceInfo {
   // The identity of the caller for the backend (plan 64 §7): the option of a service of an admin; for a service of a
   // device, the option of its offer, or the audience own on a device of a user.
   bool identity = 20;
+  // Plan 77 §4.6: the identity of the caller only from the table of the callers (a service of an admin: its option;
+  // a service of a device: an offer of its host has the option).
+  bool identity_strict = 21;
 }
 
 // ServiceIdentityInfo is the identity of a service on one host.
@@ -236,6 +239,14 @@ message ServiceIdentityInfo {
   // device/service-identity or device/service-identity-tcp) or limit (more callers than the limit of the table).
   string identity_state = 15;
   string identity_waits = 16;
+  // Plan 77 §4.3 (ADR-0104 items 1, 7): the mode of the identity of the caller: certificate (the identity from the
+  // certificate of the tunnel, a row only for a changed caller), table (the table of all callers) or strict (the
+  // table, the option identity_strict); empty: off, or a node of an older release. identity_mode_reason is the reason
+  // of the mode table: gate (not all server nodes have services/identity-cert), warm-up (until
+  // identity_cert_from_ms) or capability (the agent of the host does not report device/service-identity-cert).
+  string identity_mode = 17;
+  string identity_mode_reason = 18;
+  int64 identity_cert_from_ms = 19; // the end of the warm-up (0: the gate is not enabled)
 }
 
 // ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).
@@ -250,6 +261,7 @@ message ServiceOfferInfo {
   string approval = 8; // admin or none
   repeated string zone_names = 9; // names and patterns
   bool identity = 20; // the identity of the caller for the backends of its services (plan 64 §7)
+  bool identity_strict = 21; // plan 77 §4.6: the identity of the caller only from the table of the callers
 }
 
 message ListWireGuardRequest {}
