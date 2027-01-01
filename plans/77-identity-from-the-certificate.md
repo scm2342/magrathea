@@ -1,11 +1,11 @@
 # 77. The identity of the caller from the certificate, with rows only for changed callers
 
-Status: draft (2027-01-01), for release 0.60. The decision is ADR-0104 (Accepted). This plan
-does not change a decision of ADR-0104. Questions 651 to 654 are open: they are points where the text of the ADR and
-the code do not agree, or where the ADR gives no rule.
+Status: draft (2027-01-01), for release 0.60 (all steps, question 662). The decision is ADR-0104 (Accepted). This plan
+does not change a decision of ADR-0104. Questions 651 to 654 and 660 to 662 are decided; the review of 2027-01-01
+(§12) changed the plan.
 Related: ADR-0095 (item 3 superseded), ADR-0097, ADR-0101, ADR-0102, ADR-0052 (the entitlements), plan 64 (the table
 of the callers), plan 66, plan 71, plan 73, plan 74 step f (the limit of 2000), plan 39 (A3, A6), IDEA-0057,
-IDEA-0077 (question 648).
+IDEA-0077 (question 648), IDEA-0080 (an epoch for the whole network).
 
 ## 1. The goal and the non-goals
 
@@ -20,34 +20,57 @@ unmanaged devices (ADR-0104).
 | the two paths on the proxy: a row, or the certificate (ADR-0104 items 1, 2) | a change of the wire format to the backend, of `pkg/serviceid` or of the signed identity of ADR-0101 |
 | the reductions in the state machine, with their end (item 3) | a block of the old certificate at a removal of a group (IDEA-0077, question 648) |
 | the option `identity: strict` (item 4) | a key check on the path of the certificate (question 647) |
-| the identity epoch for a mass change (item 5) | the removal of the table code (it stays until the oldest supported host has the capability) |
+| the identity epoch for a mass change of one group (item 5) | an epoch for a mass reduction of whole devices (IDEA-0080, question 661) |
 | the gate, the capability and the state of each service (items 6, 7, 9) | a source that only a rule with a CIDR admits (it stays `unknown`, question 650) |
 | the close of open connections after a change (item 8, as today) | Android, macOS, Windows and BSD as a proxy (they are only callers) |
+| the certificates of a token and of a lease stay `unknown` (question 660) | the removal of the table code (it stays until the oldest supported host has the capability) |
 
 ## 2. The facts of the code (2027-01-01)
 
-- `callertable.Lookup` (`internal/callertable/callertable.go`) scans the rows linearly. It checks only that the name of
-  the certificate starts with `<device>.<login>.`: the zone is not in the configuration. `PeerCert` has the name, the
-  key and the groups, not the networks of the certificate.
-- `statemodel.CallerKeys.ServiceCallers` (`internal/statemodel/callers.go`) makes the rows. Four places use it:
-  `serviceConfigs` (`internal/server/services.go`), `k8sIdentities` (`internal/server/k8sidentity.go`),
-  `workloadIdentities` (`internal/server/workload_identity.go`) and the review (`internal/fsm/identitylimit.go`,
-  `internal/fsm/k8sidentity.go`).
+- `callertable.Lookup` (`internal/callertable/callertable.go`) scans the rows linearly; the first row of the address
+  wins. It checks only that the name of the certificate starts with `<device>.<login>.`: the zone is not in the
+  configuration. `PeerCert` has the name, the key and the groups, not the networks of the certificate.
+- `statemodel.CallerKeys.ServiceCallers` (`internal/statemodel/callers.go`) makes the rows. It puts only the groups
+  without `u:` and `mg:` into the audience. Four places use it: `serviceConfigs` (`internal/server/services.go`),
+  `k8sIdentities` (`internal/server/k8sidentity.go`), `workloadIdentities` (`internal/server/workload_identity.go`)
+  and the review (`internal/fsm/identitylimit.go`, `internal/fsm/k8sidentity.go`).
 - Three proxies read the rows: the device services (`internal/devservice/identity.go`, the file `identities.json` of
   the generation), the Kubernetes proxy (`internal/k8sproxy/identity.go`) and an instance of `libmagrathea-embed`
-  (`internal/embed/listen.go`). All three use `overlayproxy.CallerOf`.
-- The Kubernetes proxy writes its bundle into `state.pb` without the rows (`withoutRows`, plan 66 §4). After a restart
-  without a server node, it has the identity with an empty table: each caller is `unknown`.
+  (`internal/embed/listen.go`). All three use `overlayproxy.CallerOf`. The agent of 0.59 and the Android core read
+  the list `callers` of `identities.json`.
+- `overlayproxy.Forwarder.Recheck` compares the identity of each open connection again only after a new
+  configuration, not after a new certificate of the tunnel.
+- The Kubernetes proxy writes its bundle into `state.pb` without the rows (`withoutRows`, plan 66 §4). With an empty
+  list it returns the answer unchanged. After a restart without a server node, it has the identity with an empty
+  table: each caller is `unknown`.
 - `entitlement_signatures` (migration 33) keeps the newest signature of each voter for each subject. Only
-  `applySignEntitlements` (`internal/fsm/entitlements.go`) writes it, with an upsert. No command deletes a row.
-- `FSM.Apply` (`internal/fsm/fsm.go`) runs each handler in the savepoint `command`. This is the one place after each
-  command. `a.hwm` is the time of the state; `timeToleranceMs` (`internal/fsm/seal.go`) is the time tolerance.
-- The signer guard (`internal/signer/guard.go`, `matches`) requires the groups of the request to be the groups of the
-  entitlement. A system group that `statemodel.Groups` gives is in the entitlement, so the guard needs no change.
+  `applySignEntitlements` (`internal/fsm/entitlements.go`) writes it, with an upsert. No command deletes a row. A voter
+  signs the content of its own replica (`internal/server/entitlements.go`); a batch that the state machine refuses
+  stays in the Raft log with its valid signatures. A stored signature has 5/6 to 1 × `SignedValidity` left.
+- `statemodel.Entitlement` takes approximately 183 µs for one device (3.7 s for 20,000). There is no benchmark in
+  `internal/fsm`, `internal/statemodel` or `internal/server`.
+- The periodic steps write the table `networks` (for example `device_expiry_step_ms`, `idle_start_ms`,
+  `consent_step_ms`, `backup_step_ms`, `device_feature_step_ms`) and the table `devices` (`confirmed_ms`,
+  `login_confirmed_ms`, `debug_until_ms`).
+- `tokenEntitlement` gives an `auto` token of a profile the groups of the profile with `mg:member`. The signer
+  (`checkQueued`, `internal/signer/guard.go`) issues the certificate of a queued device with the name
+  `<name of the enroller>.<zone>`, the groups of the token, any key and any host number of the IP pool lease of the
+  node. `applyEnrollDevice` deletes the host number from `ip_leases` when the device commits. A lease has at most 256
+  host numbers for each node (`maxLease`, `internal/fsm/ipalloc.go`).
+- `FSM.Apply` (`internal/fsm/fsm.go`) runs each handler in the savepoint `command`. An error of a handler that is not
+  a halt is a rejection of the command. `a.hwm` is the time of the state before the entry (`StateTime`,
+  `internal/fsm/seal.go`); `timeToleranceMs` is the time tolerance.
+- The gate writes a feature into `enabled_features` at two places (`internal/fsm/features.go`): the enable of a
+  feature and `recordEnabled` after a report. The state hash (`internal/fsm/statehash.go`) covers all tables.
+  `applyRestoreCluster` and `RecoverCluster` (`internal/fsm/restore.go`) give a state from a backup.
 - `pki.CheckGroupName` refuses `mg:` in a group of an admin. `policy.Check` accepts other `mg:` groups on a device.
   The web GUI and the TUI hide `mg:` groups in the group editors (`internal/gui/admin.go`, `internal/tui/actions.go`).
+- The signer guard (`matches`) requires the groups of the request to be the groups of the entitlement. A system group
+  that `statemodel.Groups` gives is in the entitlement, so the guard needs no change.
 - The agent renews at once when `cert_groups` of the bundle changes (`groupsMatch`, `internal/agent/loop.go`), without
   a random delay.
+- `recordAnomaly` (`internal/fsm/issued.go`) compares the groups of an issued certificate with the state at the time
+  of the log line.
 - The last migration is 93 (`internal/store/schema_state.go`). The last gate is `check/fixes-0.60`.
 - `libmagrathea-embed` reports only `devfeature.Features` (`internal/embed/run.go`), no host capability.
   `workloadIdentities` checks no capability.
@@ -56,13 +79,13 @@ unmanaged devices (ADR-0104).
 
 | ADR-0104 | Change |
 |----------|--------|
-| item 1, two paths | `callertable.IdentityTable` gets `Mode` (`table` or `certificate`) and `Cert` (the data of the path of the certificate). The rows become a map by address (IPv4 and IPv6). A row for the source: the rule of today. No row and the mode `certificate`: the path of item 2. |
-| item 2, the path of the certificate | new `callertable.FromCert`: `mg:member`, no other `mg:` group except one `mg:epoch-<n>`; the name exactly `<label>.<login>.<zone>` with exactly one `u:<login>`, or `<label>.<zone>` without `u:`; the source address is the address of a network of the certificate (not of an unsafe network); a rule of the service admits the certificate; the login for the audience `own`; the groups = certificate ∩ audience, minus each epoch entry that the certificate does not satisfy (item 5). `PeerCert` gets `Networks` and `UnsafeNetworks` (`overlayproxy.Nebula.Peer`). |
-| item 3, the reductions | migration 94: the table `identity_reductions` and the table `identity_dirty`. `recordReductions` in `FSM.Apply` after each handler, and in `applySignEntitlements` before the upsert. The builder `statemodel.IdentityRows`. |
+| item 1, two paths | `callertable.IdentityTable` gets `Mode` (`table` or `certificate`) and `Cert` (the data of the path of the certificate). In memory, an index of the rows by address (IPv4 and IPv6 after `Unmap`); on the wire and in `identities.json` the rows stay a list. A row for the source: the rule of today. Two rows for one address: `unknown`. No row and the mode `certificate`: the path of item 2. |
+| item 2, the path of the certificate | new `callertable.FromCert`: `mg:member`, no other `mg:` group except one `mg:epoch-<n>`; the name exactly `<label>.<login>.<zone>` with exactly one `u:<login>`, or `<label>.<zone>` without `u:`; the source address is the address of a network of the certificate (not of an unsafe network) and not a host number of the list `no_cert_hosts` (question 660); a rule of the service admits the certificate; the login for the audience `own`; the groups = certificate ∩ audience, minus each epoch entry that the certificate does not satisfy (item 5). `PeerCert` gets `Networks` and `UnsafeNetworks` (`overlayproxy.Nebula.Peer`). |
+| item 3, the reductions | migration 94: `identity_reductions`, `identity_dirty`, `identity_shadow`, `networks.identity_cert_from_ms`; column-scoped triggers. `recordReductions` in `FSM.Apply` after each handler, and in `applySignEntitlements` before the upsert. The subjects are the devices, the tokens and the leases (question 660). The builder `statemodel.IdentityRows`. |
 | item 4, `identity: strict` | migration 95: the column `identity_strict` of `services`, `service_offers`, `workload_classes`; `identity_strict` of `k8s_namespaces` (names or patterns, as `identity`). A strict service gets the table of today. The review refuses a strict service over the limit. |
 | item 5, the identity epoch | migration 96: `identity_epochs` and the column `devices.identity_epoch`. The command `COMMAND_TYPE_START_IDENTITY_EPOCH` of the leader. `statemodel.Groups` adds `mg:epoch-<n>`. The configuration gets the epoch entries. |
-| item 6, no list never means no rows | the mode is an explicit field. The Kubernetes proxy writes the mode `table` without rows into `state.pb`. |
-| item 7, the migration | the gate `services/identity-cert` (in `otherFeatures`); the capability `device/service-identity-cert` (`internal/devfeature`) of the agent, the Kubernetes proxy and the library; the field `identity_mode` in the state of each service. |
+| item 6, no list never means no rows | the mode is an explicit field. The Kubernetes proxy writes the mode `table` into `state.pb`, also with no rows. |
+| item 7, the migration | the gate `services/identity-cert` (in `otherFeatures`); the capability `device/service-identity-cert` (`internal/devfeature`) of the agent, the Kubernetes proxy and the library; the warm-up; the field `identity_mode` in the state of each service, with the reason and the end of the warm-up. |
 | item 8, open connections | no change: `Recheck` of the three proxies compares the identity again. The tests add the path of the certificate. |
 | item 9, the signals | the metric, the alert, `alert.identity_limit` and the warning of the review stay for the mode `table`, for `identity: strict` and for a list over the limit. |
 | item 10 | done in commit 7cf553d4 (ADR-0095 item 3). |
@@ -74,26 +97,39 @@ unmanaged devices (ADR-0104).
 - `K8sIdentityConfig`: `string mode = 3`; `IdentityCertPath cert_path = 4`.
 - New `IdentityCertPath`: `string zone = 1`; `repeated string audience = 2` (the groups of the audience, sorted);
   `repeated string admit_groups = 3`; `repeated string admit_hosts = 4` (certificate names); `bool admit_any = 5`;
-  `string only_login = 6` (the audience `own` without the option); `repeated EpochEntry epochs = 7`.
+  `string only_login = 6` (the audience `own` without the option); `repeated EpochEntry epochs = 7`;
+  `repeated HostRange no_cert_hosts = 8` (question 660).
 - New `EpochEntry`: `string group = 1`; `uint64 epoch = 2` (the group only from a row, or from a certificate with
   `mg:epoch-<m>`, m ≥ epoch).
+- New `HostRange`: `uint32 first = 1`; `uint32 last = 2` (host numbers of the network, sorted, not overlapping). A
+  source with such a host number gets no identity from a certificate.
 - `ServiceCaller` does not change. A row with only the addresses has no `cert_name` and no key: `Lookup` gives
   `unknown` for it already.
 - The admin API (`admin.proto`, `k8s.proto`): `identity_mode` in `ServiceIdentityInfo` (17), `WorkloadClassInfo` (9)
-  and the Kubernetes publication (10): `table`, `certificate` or `strict`; the option `identity_strict` in the specs
-  of a service, an offer and a workload class.
+  and the Kubernetes publication (10): `table`, `certificate` or `strict`; the reason of the mode `table` (no
+  capability, the gate, the warm-up, the limit) and the end of the warm-up (`identity_cert_from_ms`); the option
+  `identity_strict` in the specs of a service, an offer and a workload class.
 
 ### 3.2 The state (`proto/magrathea/raft/v1`, `internal/store/schema_state.go`)
 
 The numbers of the migrations are the next free numbers on 2027-01-01. A step takes the next free number when it
 starts.
 
-- Migration 94, `identity_reductions (subject_id, group_name, end_ms)`, primary key `(subject_id, group_name)`.
-  `group_name` is empty for a reduction that is not a group (the name, the login, the key, the networks, the removal,
-  the revocation, the suspension, the lapse, the restriction). A new record of the same key keeps the larger end.
-  `identity_dirty (subject_id)`: the subjects that the command changed; triggers on the tables of the entitlement
-  write it (§4.2). The table is empty after each command, also in a snapshot. `networks.identity_cert_from_ms`: the
-  end of the warm-up (question 654).
+- Migration 94:
+  - `identity_reductions (subject_id, group_name, since_ms, end_ms)`, primary key `(subject_id, group_name)`.
+    `group_name` is empty for a reduction of the whole subject; a group name for a removed group; `host:<n>` for a host
+    number that left the lease of a node (the subject `lease:<node>`). `since_ms` is the time of the state of the last
+    record (question 661 counts with it). A new record of the same key sets `since_ms` to the time of the state and
+    keeps the larger end.
+  - `identity_dirty (subject_id)`: the subjects that the current entry changed; the triggers of §4.2 write it.
+    `FSM.Apply` empties it before and after each entry, also before the gate. Thus it is empty between two entries,
+    in each snapshot and in each state hash.
+  - `identity_shadow (subject_id PRIMARY KEY, fields BLOB, lifetime_ms)`: the identity fields of the last compare of
+    each subject (a `raftv1.IdentityFields` with a deterministic encoding: operational with `mg:member`, the name,
+    the key, the networks, the groups, the host numbers of a lease) and the largest lifetime of that content. Only
+    the state machine writes it, after the gate.
+  - `networks.identity_cert_from_ms`: the end of the warm-up (question 654, §4.5). NULL before the gate.
+  - The triggers of §4.2.
 - Migration 95: the columns of `identity: strict`.
 - Migration 96: `identity_epochs (network_id, epoch, group_name, started_ms, end_ms)`; `devices.identity_epoch`
   (NULL: none). The raft command `StartIdentityEpoch { string group = 1; int64 time_ms = 2; }`.
@@ -102,45 +138,145 @@ starts.
 
 ### 4.1 The proxy
 
-- `IdentityTable.Lookup(remote, cert)`: the row of the address when there is one (the rule of today); else in the
-  mode `certificate` `FromCert`; else `unknown`. The result goes through `nameRE` as today.
+- `IdentityTable.Lookup(remote, cert)`: the row of the address when there is one (the rule of today); two rows for
+  the address: `unknown`; else in the mode `certificate` `FromCert`; else `unknown`. The result goes through `nameRE`
+  as today.
 - `FromCert` refuses (the kind `unknown`): no certificate, no `mg:member`, another `mg:` group, two epoch groups, two
   `u:` groups, a name that is not exactly one of the two forms with the zone of the configuration, a label with a
-  dot, a node ID as the name, a source address that is not the address of a network of the certificate, no rule that
-  admits the certificate, another login for `only_login`.
+  dot, a node ID as the name, a source address that is not the address of a network of the certificate, a host
+  number of the source in `no_cert_hosts`, no rule that admits the certificate, another login for `only_login`.
 - The groups: each group of the certificate that is in `audience`. An `EpochEntry` for the group G removes G when the
   certificate has no `mg:epoch-<m>` with m ≥ the epoch of the entry.
 - The proxy never compares a time. It does not compare the key (question 647).
+- The agent: a change of `cert_groups` that adds or changes only an `mg:epoch-` group renews after a random delay of
+  up to 10 minutes (`internal/agent/loop.go`; the Android core uses the same loop). Each other change renews at once,
+  as today. The delay is in step a, so that the agents of 0.60 have it before a server node starts an epoch.
 
 ### 4.2 The reductions (the state machine)
 
-- **The one place.** `recordReductions(ctx, a)` runs in `FSM.Apply` after a handler that did not fail, in the same
-  savepoint, only after the gate. It reads `identity_dirty`, empties it, and for each subject (a device or a server
-  node) compares each stored signature in `entitlement_signatures` with `statemodel.Entitlement`. It records each
-  reduction (question 651). `applySignEntitlements` calls the same compare for the signature that it overwrites.
-- **The dirty subjects.** SQL triggers of migration 94 on `devices`, `users`, `device_groups`, `user_groups`,
-  `profile_groups`, `groups`, `networks`, the unsafe networks of gateways and exit nodes, `unmanaged_devices`,
-  `workload_instances`, `workload_classes` and `nodes` insert the IDs of the subjects that the row touches (a group:
-  all its members). A trigger finds each path of each command; a hook in each command would miss one. The parity
-  test checks it (§6).
-- **The end.** end = the largest `valid_until_ms` of the signatures on an old entitlement that differs + the largest
-  lifetime that the old entitlement permits (`max_lifetime_ms`; 0: `statemodel.EntitlementLimit`) +
-  `pki.ClockTolerance` + `timeToleranceMs`. The state machine never makes an end shorter.
-- **The removal.** `recordReductions` deletes each reduction with `end_ms < a.hwm` (the time of the state, not the
-  clock of a node). The builder compares no time: it uses each reduction in the state.
-- **The cost.** A change of a group of a profile with 20,000 devices computes 20,000 entitlements in one command. A
-  benchmark of step b measures it; the limit is 2 seconds on the test host. Above it, the compare reads only the
-  fields of §4.2 with set queries, not `statemodel.Entitlement` (the same result; the oracle test of §6 checks it).
+**The subjects.** The devices (`dev_`), the tokens (`tok_`) and the leases (`lease:<node>`) (question 660). The other
+kinds have no entitlement with `mg:member` and are never on the path of the certificate: a server node (its name is
+the node ID, and it always has a row), a publication, a cluster, a bridge, a service identity and a workload class.
+The parity test lists them as exceptions, with this reason.
+
+**The identity fields.** The compare uses only the fields of question 651, as a `raftv1.IdentityFields`:
+
+- operational with `mg:member` (a bool);
+- the name (thus the login and the zone), the Nebula key, the networks;
+- the groups without `mg:epoch-<n>`;
+- for a lease: its host numbers. For a token: the name is empty, the groups are the groups of the token.
+
+The lifetimes, the unsafe networks, the signing key and the Kubernetes fields are not identity fields.
+
+**The rule of a reduction.** A difference between an old content O and the current content C is a reduction only
+when O is operational with `mg:member`. Then:
+
+| The difference | The record |
+|----------------|------------|
+| C does not exist, is not operational, or has no `mg:member` (the removal, the revocation, the suspension, the lapse, the restriction, `auto-restricted`, the consent restriction) | the whole subject (`group_name` empty) |
+| another name, another key, other networks | the whole subject |
+| a removed `u:` group or a removed `mg:` group (not `mg:epoch-<n>`) | the whole subject: the audience filter of `ServiceCallers` drops `u:` and `mg:` groups, so a group record would be lost |
+| a removed other group G | the group G |
+| a host number that left a lease | `host:<n>` |
+| an added group, an added host number, a change of an `mg:epoch-<n>` group | none |
+
+Thus these are not reductions: `pending` → `active`, `lapsed` → `active`, the promotion of an `auto-restricted`
+device, the end of a consent restriction (the old content has no `mg:member` or is not operational).
+
+**The compares.** `recordReductions(ctx, a)` compares, for each subject in `identity_dirty`:
+
+1. each stored signature in `entitlement_signatures` (its content, as identity fields) with the current fields;
+2. the shadow (`identity_shadow`) with the current fields. This finds a change for which no signature is stored
+   (a signature in a refused batch of the Raft log, a signature that a voter overwrote). Then it writes the current
+   fields into the shadow.
+
+`applySignEntitlements` compares the signature that it overwrites with the current fields, before the upsert.
+
+**The current fields come from set queries.** `recordReductions` reads the identity fields of all dirty subjects with
+a few set queries (one query for each source table, joined with `identity_dirty`), not with one
+`statemodel.Entitlement` for each subject. An oracle test proves that the set queries give the same fields as the
+projection of `statemodel.Entitlement` (§6).
+
+**An error of one subject.** When the fields of one subject can not be computed from the state (for example a group
+name that `pki.CheckGroupName` refuses, a content that does not decode), `recordReductions` records a reduction of the
+whole subject with the longest end (the end below with `EntitlementLimit` as the validity and the largest lifetime of
+the network), and the command continues. The compare never rejects a command of an admin. An error of the database is
+a halt, as today.
+
+**The end.** T is the time of the state (`a.hwm`). For an old content O of the subject:
+
+end = max(the largest `valid_until_ms` of the stored signatures on O, T + `timeToleranceMs` +
+`SignedValidity(EntitlementValidity(subject))`) + the largest lifetime that O permits (`max_lifetime_ms`; 0:
+`statemodel.EntitlementLimit`; for a lease: the largest operational lifetime of a profile of the network) +
+`pki.ClockTolerance` + `timeToleranceMs`.
+
+The second term covers a signature on O that never reached the table (a refused batch) or that a voter overwrote. For
+the shadow compare, the lifetime is `identity_shadow.lifetime_ms`. The state machine never makes an end shorter.
+
+**The queued devices (question 660).** `applyEnrollDevice` of a device of the local queue of a node (its host number
+was in the lease of the signer) records a reduction of the whole new device. Its end is the end above for the token
+of the enrollment (the signatures on the token, its record in `identity_reductions`, its lifetime). The builder gives
+the device its row of today, with its key: the certificate of the queue has the name of the enroller and the groups
+of the token, and it meets the row. The host number that left the lease records `host:<n>` of the lease, too.
+
+**The removal.** `recordReductions` deletes each reduction with `end_ms < T`. The builder compares no time: it uses
+each reduction in the state.
+
+**The triggers.** Migration 94 adds column-scoped triggers. An `UPDATE` trigger is `AFTER UPDATE OF <columns>` with
+`WHEN OLD.<c> IS NOT NEW.<c>` for one of the columns. A trigger only inserts subject IDs into `identity_dirty`
+(`INSERT OR IGNORE`). A periodic step that writes other columns fires no trigger.
+
+| Table | Events and columns | The dirty subjects |
+|-------|--------------------|--------------------|
+| `devices` | `INSERT`, `DELETE`; `UPDATE OF state, name, ip4, ip6, owner_user_id, owner_profile_id, nebula_pubkey, restricted_until_ms, consent_restricted_ms` (for the two restriction columns only the change between NULL and not NULL); migration 96 adds `identity_epoch` | the device |
+| `users` | `UPDATE OF login` | the devices of the user |
+| `groups` | `UPDATE OF name, deleted_ms` | the devices with the group in `device_groups`, in `user_groups` of the owner or in `profile_groups` of the profile; the tokens of the profiles with the group |
+| `device_groups` | `INSERT`, `DELETE`, `UPDATE` | the device |
+| `user_groups` | `INSERT`, `DELETE`, `UPDATE` | the devices of the user |
+| `profile_groups` | `INSERT`, `DELETE`, `UPDATE` | the devices and the tokens of the profile |
+| `networks` | `UPDATE OF cidr4, cidr6, dns_zone` | each device, token and lease of the network |
+| `tokens` | `INSERT`, `DELETE`; `UPDATE OF kind, approval_mode, profile_id, revoked_ms, host_number, proof_pubkey` | the token |
+| `ip_leases` | `INSERT`, `DELETE`, `UPDATE OF node_id` | `lease:<node>` (the old and the new node) |
+| `nodes` | `DELETE`; `UPDATE OF state` | `lease:<node>` |
+| `k8s_proxies`, `workload_instances` | `INSERT`, `DELETE` | the device |
+
+Not in the triggers, with the reason in the exceptions of the parity test: `node_groups` and the other columns of
+`nodes` (a server node always has a row, and its name is never accepted by `FromCert`), `workload_classes` (its
+instances have `mg:service`, not `mg:member`), `profiles` (only lifetimes), `unmanaged_devices` (only lifetimes; an
+unmanaged device always has a row), the unsafe networks of gateways and exit nodes (question 651). Step b checks the
+list against the queries of `statemodel.Entitlement`; the parity test (§6) finds a missing trigger.
+
+**The determinism (F2).** The triggers exist on a node of 0.60 also before the gate, and the nodes migrate at
+different indexes. Thus `FSM.Apply` empties `identity_dirty` before and after each entry (also a rejected entry and
+an entry before the gate), and `recordReductions` runs only after the gate. The other new tables change only after
+the gate.
+
+**The start at the gate.** At both places that insert `services/identity-cert` into `enabled_features` (the enable
+and `recordEnabled`), the function `startIdentityCert` runs once (as `startIdle`): it compares each stored signature
+of each subject with the current fields, writes the shadow of each subject, and sets the end of the warm-up (§4.5).
+
+**The cost.** The triggers only insert IDs, and only for the columns above. The set queries read the fields of all
+dirty subjects together. The benchmarks of step b: a lifecycle step with 20,000 devices (no dirty subject, no measurable
+change), the removal of a group from a profile with 20,000 devices (the limit is 2 seconds on the test host), and
+one enrollment.
 
 ### 4.3 The rows and the mode (the server nodes)
 
-- `statemodel.IdentityRows(model, hc, self, only, reductions, epochs)` gives the rows of item 3: each subject with a
+- `statemodel.IdentityRows(model, hc, self, only, reductions, epochs)` gives the rows of item 3: each device with a
   reduction (filtered by the groups of the audience: a reduction of a group is only in the list of a service that
   has the group in its audience), each server node, each unmanaged device (also after it left the audience, until
   its end). The row is the row of `ServiceCallers` for the subject; without such a row, a row with only the
   addresses. One row for each address: the current holder of a reused address, else only the addresses.
-- The mode `certificate`: the gate `services/identity-cert` is enabled, the warm-up is over (question 654), the host
-  reports `device/service-identity-cert`, and the service is not strict. Else the table of today, with the limit.
+- A reduction `host:<n>` of a lease: the address of host number n gets the row of its current holder (with its key);
+  without a holder, n goes into `no_cert_hosts`. A reduction of a token has no row: it keeps the end of the old
+  signatures of the token for the queued devices of §4.2.
+- `no_cert_hosts` (question 660): the host numbers of all leases of the network (`ip_leases`, at most 256 for each
+  node) and the host numbers of the `host:<n>` reductions without a holder, as sorted ranges. A certificate of the
+  local queue of a node (the name of the enroller, the groups of the token) thus stays `unknown`, as today.
+- The mode `certificate`: the gate `services/identity-cert` is enabled, the time of the state is after
+  `identity_cert_from_ms`, the host reports `device/service-identity-cert`, and the service is not strict. Else the
+  table of today, with the limit, and the state of the service gives the reason (`waits: warm-up` with the end, no
+  capability, strict).
 - The rows over the limit: the epoch entries replace the rows of the reductions of their groups (§4.4). Still over
   the limit: `waits: limit`, no identity, as today.
 - `serviceConfigs`, `k8sIdentities` and `workloadIdentities` use one function for the three kinds. The review
@@ -149,24 +285,66 @@ starts.
 ### 4.4 The identity epoch
 
 - The leader computes the rows of each service in its snapshot of the configuration (as `IdentityLimitStep`). When
-  a list is over the limit, it submits `START_IDENTITY_EPOCH` for the group with the most reductions in the list
-  (then by name). The state machine checks the condition of question 652 with the state, not with the data of the
-  leader.
+  a list is over the limit, it submits `START_IDENTITY_EPOCH` for the group with the most counted reductions in the
+  list (then by name).
+- The condition of the state machine (questions 652, 661), with the state, not with the data of the leader:
+  - The state machine counts only the reductions of G with `since_ms` after `started_ms` of the last epoch of G
+    (all of them when G has no epoch). It accepts G when the count is at least 500, or when G has the largest count
+    of all groups of the network (then by name) and the state has more than 1,000 subjects with a reduction that did
+    not end (technical default: half of the limit; groups just under 500 each can not keep a service over the limit
+    for days).
+  - No epoch of G started in the last hour.
+  - The time is the time of the state: `started_ms` is T, and the hour compares with T. `time_ms` of the command must
+    be in the bounds of the other commands (not older than T minus the tolerance, not ahead).
 - The state machine sets the next epoch N of the network and writes N into `devices.identity_epoch` of each device
-  that keeps G (question 653). `statemodel.Groups` adds `mg:epoch-<N>` for a device with an epoch. A device that gets
-  G while the entry is active gets N too (the triggers of §4.2 mark it; `recordReductions` sets it).
-- The entry ends with the last reduction of G that it replaces (`identity_epochs.end_ms`). The state machine removes it
-  at the time of the state, as a reduction.
-- The consumers of `statemodel.Groups` accept `mg:epoch-<n>`: `issued.go` (the compare of the issue log: the group
-  comes from the same function, a test proves it), `unmanagedBlocked` (an unmanaged device gets no epoch, question
-  653; a test proves that an epoch group does not block), `policy.Check` and the compiler (no rule can name it:
-  `pki.CheckGroupName`), the compare of the reductions (question 651), the frontends (they show the groups without
+  with an agent that keeps G (question 653: not an unmanaged device, a server node, a device of a Kubernetes Service
+  or a workload instance). `statemodel.Groups` adds `mg:epoch-<N>` for a device with an epoch. A device that gets G
+  while the entry is active gets N too (the triggers of §4.2 mark it; `recordReductions` sets it). A device keeps the
+  largest epoch: the entry rule is m ≥ epoch.
+- `devices.identity_epoch` is not cleared when an entry ends: a clear changes `cert_groups` of each keeper and gives
+  one more renewal of each device, and a lower or missing epoch is never more access. The value goes with the
+  device.
+- A token entitlement has no epoch (`Groups` with an empty device ID): a certificate of the queue is in
+  `no_cert_hosts`, and a committed queued device has its row (§4.2).
+- The entry replaces only the reductions of G with `since_ms` up to `started_ms` (question 653). It ends with the
+  last of these reductions (`identity_epochs.end_ms`). The state machine removes it at the time of the state, as a
+  reduction.
+- A mass reduction of whole devices (for example a deadline of a document, the idle limit) has no entry: the list
+  stays `waits: limit` with the alert until the reductions end (question 661). The runbook of the limit says it.
+  An epoch for the whole network is IDEA-0080.
+- The consumers of `statemodel.Groups` accept `mg:epoch-<n>`: `issued.go`, `unmanagedBlocked` (an unmanaged device
+  gets no epoch; a test proves that an epoch group does not block), `policy.Check` and the compiler (no rule can name
+  it: `pki.CheckGroupName`), the compare of the reductions (question 651), the frontends (they show the groups without
   `mg:epoch-` in the group editors, as the other `mg:` groups).
-- The agent: a change of `cert_groups` that adds or changes only an `mg:epoch-` group renews after a random delay of
-  up to 10 minutes (`internal/agent/loop.go`; the Android core uses the same loop). An agent of an older release
-  renews at once; the renewal limits of each device stay.
+- `recordAnomaly` (`issued.go`) compares with the state at the time of the log line: a missing or lower epoch group
+  in the certificate is not an anomaly (the device got the epoch after the issue). A higher epoch than the state, or
+  an epoch for a device without one, is an anomaly.
+- The open connections at the start of an epoch: the new configuration has the entry, and `Recheck` closes each open
+  connection of a keeper whose certificate has no `mg:epoch-<N>` (its identity loses G). A new connection before the
+  renewal of the keeper gets no G, and it keeps "no G" after the renewal, because `Recheck` runs only after a new
+  configuration. The documentation says both. Step e examines a recheck after a new certificate of the peer (a
+  handshake with a new certificate); it goes into step e when Nebula gives the event at a low cost, else the gap stays
+  documented.
 
-### 4.5 `identity: strict`
+### 4.5 The warm-up and the restore (question 654)
+
+- `startIdentityCert` (§4.2) sets `identity_cert_from_ms` = T + B, with
+  B = max(the largest stored `valid_until_ms` − T, V) + L + `pki.ClockTolerance` + `timeToleranceMs`:
+  - V is the largest `SignedValidity` of the current settings when the state shows that no setting of the validity
+    (`max_replica_staleness_ms` of the network, `outage_budget_ms` of a profile) became smaller in the
+    `EntitlementLimit` before T. Step b examines whether `audit_events` show each such change for that time. When the
+    state can not show it, V is `EntitlementLimit`.
+  - L is the largest operational lifetime of a device with an agent (the profiles of the network).
+  - With the defaults and the proof this is approximately 3 days; else approximately 31 days + L.
+- Each `RecoverCluster` and each restore (`applyRestoreCluster`) starts a new warm-up: the state is from a backup, and
+  the signatures and the changes after the backup are lost. It runs `startIdentityCert` again with V =
+  `EntitlementLimit`.
+- The time is always the time of the state, never the clock of a node.
+- Until the end, each host gets the table of today; the state of each service says `waits: warm-up` with the end
+  time. A network over the limit thus stays `unknown` for 3 to 31 days after the gate. A network that came from the
+  migration of a plain Nebula network with only unmanaged devices gets no gain: an unmanaged device always has a row.
+
+### 4.6 `identity: strict`
 
 - The option of a service, an offer, a workload class and a namespace entry of a cluster (technical default: the
   same form as the option `identity` of each kind). A strict service always gets the table of today, with the key
@@ -176,97 +354,146 @@ starts.
   at 80 % of the rows, as the other kinds (technical default: the refusal of plan 66 §4 protected the table).
 - The review text of `identity: strict` says "the host learns the logins, the devices and the keys of each source".
 
-### 4.6 The Kubernetes proxy and the library
+### 4.7 The Kubernetes proxy and the library
 
 - The Kubernetes proxy reports `device/service-identity-cert` in its posture (`k8sproxy.posture`).
-  `withoutRows` writes the mode `table` and no `cert_path` into `state.pb`: after a restart without a server node,
-  each caller stays `unknown`, as today (item 6). Without this, an empty list in the mode `certificate` would give
-  each reduced caller the identity of its old certificate.
+  `withoutRows` always writes the mode `table` and no `cert_path` into `state.pb`, also when the list is empty
+  (today it returns the answer unchanged then): after a restart without a server node, each caller stays `unknown`,
+  as today (item 6). Without this, an empty list in the mode `certificate` would give each reduced caller the
+  identity of its old certificate.
 - `libmagrathea-embed` reports the capability (`internal/embed/run.go`). `workloadIdentities` gives the mode
   `certificate` only to an instance whose posture has it.
-- The device services: `identities.json` gets the mode and the path of the certificate. The supervisor keeps the
+- The device services: `identities.json` gets the mode and the path of the certificate; `callers` stays a list. An
+  agent of 0.59 reads the list and ignores the mode: each caller without a row is `unknown`. The supervisor keeps the
   stored table after a restart (plan 74 step f): the stored file has its rows, so the rule "no list never means no
   rows" holds.
 
 ## 5. The steps
 
-Each step ends with a working and tested state, with its documentation in the same commit. Each behavior starts with
-a test that fails. Before each commit: `go test` of each changed package and of `internal/mcp` (`TestParity`),
-gofmt, the lint (also with `--build-tags magrathea_agent` for `cmd/magrathea`). The sizes are estimates of the new and
-changed lines with the tests.
+All steps are in release 0.60 (question 662). Each step ends with a working and tested state, with its documentation
+in the same commit. Each behavior starts with a test that fails. Before each commit: `go test` of each changed package
+and of `internal/mcp` (`TestParity`), gofmt, the lint (also with `--build-tags magrathea_agent` for `cmd/magrathea`).
+The sizes are estimates of the new and changed lines with the tests.
 
-- [ ] **(a) The proxy.** The proto fields of §3.1 (`gen-proto`); `callertable`: the map by address, `Mode`, `Cert`,
-  `FromCert`, the epoch entries; `PeerCert.Networks` and `UnsafeNetworks` in `overlayproxy.Nebula.Peer`; the JSON
-  of `identities.json`. No server node writes the mode yet, so no host changes its behavior.
-  Tests: each refusal of §4.1 (a table test); a row wins over the certificate; a row with only the addresses gives
-  `unknown`; a source in an unsafe network; a zone of another network; `only_login`; an epoch entry (below, equal,
-  above); a future `mg:` group; the close after a change on the path of the certificate (`Recheck` of the three
-  proxies); a fuzz target `FuzzFromCert` (random certificates: the result is `unknown` or has only groups of the
-  certificate and of the audience). Docs: none (no behavior yet). Size: approximately 600 lines.
-- [ ] **(b) The reductions in the state machine.** Migration 94; the gate `services/identity-cert`; the triggers;
-  `recordReductions` in `FSM.Apply` and in `applySignEntitlements`; the end; the removal by the time of the state;
-  the warm-up (question 654). Tests: a failing test for each kind of reduction of question 651 (a removed group, a
-  rename, another login, a rotated key, another address, the removal, the revocation, the suspension, the lapse, the
-  restriction of a device, the removal of a server node) and for each change that is not one (an added group, a
-  lifetime, an unsafe network); the end with `max_replica_staleness` on, off and for an unmanaged device; a later
-  change of a setting does not make an end shorter; the removal at the time of the state; the parity test (§6); the
-  same state on a node that replays the log and on a node from a snapshot (`agreement_test.go`); `FuzzApply` with the
-  new command types; a benchmark with 20,000 devices. Docs: none (the state only). Size: approximately 1,000 lines.
-- [ ] **(c) The rows and the mode for the device services.** `statemodel.IdentityRows`; the capability
-  `device/service-identity-cert` of the agent (`devfeature`, `IsHostCapability`); `serviceConfigs` with the mode;
-  migration 95 and `identity: strict` in the state, the admin API and the review; `identity_mode` in the state of each
-  service; the metric and the alert only for the cases of item 9. Tests: the oracle (§6) for the device services;
-  the rows of item 3 (a server node outside the audience, an unmanaged device that left the audience, a reused
-  address, a reduction of a group outside the audience); a host without the capability gets the table; a strict
-  service gets the table, and the review refuses it over the limit; two server nodes give the same bundle (the
-  agreement hash). Docs: `doc/admin/service-identity.md` (the two paths, the rows, the mode, `identity: strict`, a
-  diagram of the two paths), `doc/admin/services.md`, `doc/admin/runbooks.md` (the runbook of the limit: the mode
-  first), `CHANGELOG.md`. Size: approximately 900 lines.
-- [ ] **(d) The Kubernetes proxy and the library.** §4.6; `k8sIdentities` and `workloadIdentities` with the mode; the
-  review of Kubernetes (§4.5). Tests: `withoutRows` gives the mode `table` (a test with a restart from `state.pb`
-  and a reduced caller: `unknown`); a proxy and an instance without the capability get the table; the oracle for the
-  two kinds. Docs: `doc/admin/kubernetes-caller-identity.md`, `doc/admin/workloads.md`,
-  `doc/admin/workload-library.md`. Size: approximately 350 lines.
-- [ ] **(e) The identity epoch.** Migration 96; `START_IDENTITY_EPOCH` and its step of the leader; the epoch in
-  `statemodel.Groups`; the entries in the configuration; the consumers of §4.4; the delay in the agent. Tests: the
-  condition of question 652 (a false leader is refused); the devices of question 653; a device that gets G during
-  the entry; a later reduction of G during the entry (question 653); the end of the entry; the compare of the issue
-  log without a false anomaly; `unmanagedBlocked` with an epoch group; the signer guard with an epoch group; the
-  agent delay (a fake clock); the oracle with a mass change of 3,000 devices. Docs: `doc/admin/service-identity.md`
-  (the epoch, the renewals), `doc/admin/runbooks.md`. Size: approximately 800 lines.
+- [ ] **(a) The proxy and the agent delay.** The proto fields of §3.1 (`gen-proto`); `callertable`: the index by
+  address (IPv4 and IPv6 after `Unmap`), two rows for one address give `unknown`, `Mode`, `Cert`, `FromCert`, the
+  epoch entries, `no_cert_hosts`; `PeerCert.Networks` and `UnsafeNetworks` in `overlayproxy.Nebula.Peer`; the JSON of
+  `identities.json` (`callers` stays a list); the random delay of the agent for an `mg:epoch-` change (§4.1). No
+  server node writes the mode yet, so no host changes its behavior.
+  Tests: each refusal of §4.1 (a table test); a row wins over the certificate; two rows for one address; a row with
+  only the addresses gives `unknown`; a source in an unsafe network; a source in `no_cert_hosts`; a zone of another
+  network; `only_login`; an epoch entry (below, equal, above); a future `mg:` group; an IPv4-mapped IPv6 source; the
+  close after a change on the path of the certificate (`Recheck` of the three proxies); a reader of 0.59 (the JSON
+  decoder of the old struct) of a file of 0.60 gives `unknown` for a caller without a row; the agent delay (a fake
+  clock: only an epoch change waits); `FuzzFromCert` (random certificates: the result is `unknown` or has only groups
+  of the certificate and of the audience) with a differential check (the result of `FromCert` ⊆ the result of
+  `Lookup` with the full row of the same subject). Docs: none (no behavior yet). Size: approximately 900 lines.
+- [ ] **(b) The reductions in the state machine.** Migration 94; the gate `services/identity-cert`; the triggers of
+  §4.2; the empty `identity_dirty` before and after each entry; `recordReductions` in `FSM.Apply` and in
+  `applySignEntitlements`; the set queries; the shadow; the rule and the end of §4.2; the subjects token and lease and
+  the queued devices (question 660); an error of one subject; the removal by the time of the state;
+  `startIdentityCert` at both places of the gate; the warm-up and the restore of §4.5. Tests:
+  - a failing test for each reduction of the table of §4.2 (a removed group, a removed `u:` group, a rename, another
+    login, a rotated key, another address, the removal, the revocation, the suspension, the lapse, `auto-restricted`,
+    the consent restriction, a revoked token, a group removed from the profile of a token, a host number that left a
+    lease, the commit of a queued device);
+  - for each change that is not one, in both directions: an added group, a lifetime, an unsafe network, `pending` →
+    `active`, `lapsed` → `active`, the promotion of `auto-restricted`, the end of a consent restriction, a change of
+    an epoch group;
+  - the end: with `max_replica_staleness` on and off, without a stored signature (the shadow compare), with a
+    signature that only a refused batch has, for a token and for a lease; a later change of a setting does not make
+    an end shorter; the removal at the time of the state;
+  - an invalid group name in the state: a reduction of the whole subject with the longest end, and the command is
+    not rejected;
+  - the gate: two nodes that migrate at different indexes have the same state hash before and after the gate;
+    `startIdentityCert` at the enable and at `recordEnabled`;
+  - the warm-up: B with the largest stored signature, with V from the settings and with `EntitlementLimit`; a
+    restore and a `RecoverCluster` start a new warm-up;
+  - the oracle of the set queries: for random states, the fields of the set queries = the projection of
+    `statemodel.Entitlement` for each subject;
+  - the parity test (§6); the same state on a node that replays the log and on a node from a snapshot
+    (`agreement_test.go`); `FuzzApply` with the new command types;
+  - the benchmarks of §4.2 (a lifecycle step, a group of a profile with 20,000 devices, one enrollment).
+  Docs: none (the state only). Size: approximately 2,000 lines.
+- [ ] **(c) The rows and the mode for the device services.** `statemodel.IdentityRows` with the rows of the leases
+  and `no_cert_hosts`; the capability `device/service-identity-cert` of the agent (`devfeature`,
+  `IsHostCapability`); `serviceConfigs` with the mode; migration 95 and `identity: strict` in the state, the admin API
+  and the review; `identity_mode` in the state of each service, with the reason and the end of the warm-up; the metric
+  and the alert only for the cases of item 9. Tests: the oracle (§6) for the device services, with the cases of
+  question 660; the rows of item 3 (a server node outside the audience, an unmanaged device that left the audience, a
+  reused address, a reduction of a group outside the audience, a removed `u:` group); `no_cert_hosts` (the ranges of
+  two leases, a released host number without a holder); a host without the capability gets the table; the warm-up
+  gives the table with the reason and the end; a strict service gets the table, and the review refuses it over the
+  limit; two server nodes give the same bundle (the agreement hash). Docs: `doc/admin/service-identity.md` (the two
+  paths, the rows, the mode, the warm-up with its duration and the reason in the state, `identity: strict`, the
+  queued devices stay `unknown`, a diagram of the two paths), `doc/admin/services.md`, `doc/admin/runbooks.md` (the
+  runbook of the limit: the mode first, the warm-up), `CHANGELOG.md` (the warm-up of 3 to 31 days after the gate; no
+  gain for a network with only unmanaged devices). Size: approximately 1,400 lines.
+- [ ] **(d) The Kubernetes proxy and the library.** §4.7; `k8sIdentities` and `workloadIdentities` with the mode; the
+  review of Kubernetes (§4.6). Tests: `withoutRows` gives the mode `table`, also with zero rows (a test with a restart
+  from `state.pb` and a reduced caller: `unknown`); a proxy and an instance without the capability get the table; the
+  oracle for the two kinds. Docs: `doc/admin/kubernetes-caller-identity.md`, `doc/admin/workloads.md`,
+  `doc/admin/workload-library.md`. Size: approximately 450 lines.
+- [ ] **(e) The identity epoch.** Migration 96; `START_IDENTITY_EPOCH` and its step of the leader; the condition of
+  §4.4 (questions 652, 661); the epoch in `statemodel.Groups`; the entries in the configuration; the consumers of
+  §4.4; `recordAnomaly` with an epoch group; the examination of a recheck after a new certificate of the peer.
+  Tests: the condition (a false leader is refused; a second epoch of G in the same hour is refused; only reductions
+  after the last epoch of G count; the group with the most reductions when more than 1,000 subjects have one; the
+  time of the state, a command with a time ahead is refused); the devices of question 653; a device that gets G
+  during the entry; a later reduction of G during the entry (question 653); a device keeps its largest epoch, and no
+  clear at the end of the entry; a token entitlement has no epoch; the end of the entry; `recordAnomaly` without a
+  false anomaly for a missing or lower epoch, and with an anomaly for a higher epoch; `unmanagedBlocked` with an
+  epoch group; the signer guard with an epoch group; the close of the open connections of a keeper at the start; a
+  mass reduction of whole devices stays `waits: limit`; the oracle with a mass change of 3,000 devices. Docs:
+  `doc/admin/service-identity.md` (the epoch, the renewals, the close of the connections and the gap until the
+  renewal), `doc/admin/runbooks.md` (the epoch; a mass reduction of whole devices waits until the ends). Size:
+  approximately 1,200 lines.
 - [ ] **(f) The frontends.** `identity: strict` and the mode in the CLI (`-identity-strict`, a pointer as
   `ServiceSpec.Identity`), the web GUI, the TUI (through its palette), MCP (it reads both, question 515), the network
-  document (`internal/netdoc`); `admin.IdentityText` with the mode. Tests: `TestParity`, the tests of the network
-  document (export, plan, propose), the gallery of the web GUI (the state of a service). Docs: `doc/frontends.md` if a
-  command changes, the help texts. Size: approximately 500 lines.
+  document (`internal/netdoc`); `admin.IdentityText` with the mode, the reason and the end of the warm-up. Tests:
+  `TestParity`, the tests of the network document (export, plan, propose), the gallery of the web GUI (the state of a
+  service, also `waits: warm-up`). Docs: `doc/frontends.md` if a command changes, the help texts. Size:
+  approximately 700 lines.
 - [ ] **(g) The VM tests, plan 39 and the status.** The VM tests of §6; plan 39 (the text of ADR-0104 becomes
-  "implemented in 0.60"); `README.md` (the status: no limit of the callers in the normal case); the review of all
-  changed pages of `doc/` against the code. Size: approximately 400 lines.
+  "implemented in 0.60"); `README.md` (the status: no limit of the callers in the normal case, after the warm-up);
+  the review of all changed pages of `doc/` against the code. Size: approximately 500 lines.
 
-Total: approximately 4,500 lines. The order is a, b, c, d, e, f, g; d and e can change their order. Steps a to d
-alone already remove the limit for the normal case; step e is necessary only for a mass change.
+Total: approximately 7,000 to 9,000 lines (the sum of the steps is approximately 7,150; the review expects more in
+steps b and c). The order is a, b, c, d, e, f, g; d and e can change their order.
 
 ## 6. Tests
 
 - **The oracle (ADR-0104, task 1).** `TestIdentityOracle` in `internal/server`: the builder of the table of today
-  (`ServiceCallers` and `Lookup`) stays in the tests. A test network with users, groups, a profile, server nodes,
-  unmanaged devices and three services (a group audience, `own`, a rule to `any`). A sequence of changes, and after
-  each change each certificate that is not expired: the current certificates, and the certificates that a node with
-  an old replica issues from each old entitlement with valid signatures (a removed group, a rotated key, a revoked
-  device, a reused address, a rename, another login, a lapse, a restriction). For each certificate and each service:
-  the identity of the new model ⊆ the identity of the old model (the same kind, device and login, or `unknown`; the
-  groups a subset). A fuzz target `FuzzIdentityOracle` runs random sequences (`fuzz-long`).
+  (`ServiceCallers` and `Lookup`) stays in the tests. A test network with users, groups, a profile, a token of the
+  profile, server nodes with leases, unmanaged devices and three services (a group audience, `own`, a rule to `any`).
+  A sequence of changes, and after each change each certificate that is not expired: the current certificates, and
+  the certificates that a node with an old replica issues from each old entitlement with valid signatures (a removed
+  group, a removed `u:` group, a rotated key, a revoked device, a reused address, a rename, another login, a lapse, a
+  restriction). The cases of question 660: a certificate of the queue (the groups of the token, the name of the
+  enroller equal to the label of a device of the profile) from a host number of a lease; the same after the commit
+  of the queued device (with its key) and after a group removal from the profile; the same host number after a
+  release and the enrollment of another device; a certificate from the signature of a revoked token. For each
+  certificate and each service: the identity of the new model ⊆ the identity of the old model (the same kind, device
+  and login, or `unknown`; the groups a subset). A fuzz target `FuzzIdentityOracle` runs random sequences
+  (`fuzz-long`).
+- **The oracle of the set queries.** `TestIdentityFieldsOracle` in `internal/fsm`: for random states, the identity
+  fields of the set queries of §4.2 = the projection of `statemodel.Entitlement`, for devices, tokens and leases.
 - **The parity of the command types (ADR-0104 item 3).** In the tests of `internal/fsm`, a hook after each applied
   command writes signatures of all voters on the entitlements before the command, and after it checks the invariant:
-  each stored signature that is a reduction of the current entitlement has a record with a correct end. `TestMain`
-  fails when a command type of `commands` (`internal/fsm/fsm.go`) did not run through the hook; a list of exceptions
-  gives a reason for each type (for example a command that changes no subject).
+  each stored signature that is a reduction of the current entitlement (the rule of §4.2) has a record with a correct
+  end, and `identity_dirty` is empty. `TestMain` fails when a command type of `commands` (`internal/fsm/fsm.go`) did
+  not run through the hook; a list of exceptions gives a reason for each type (for example a command that changes no
+  subject) and for each table of §4.2 without a trigger.
+- **The determinism.** Two nodes that migrate at different indexes have the same state hash before and after the
+  gate; a node from a snapshot and a node that replays the log have the same state.
 - **The agreement.** Two server nodes make the same list and the same mode (the hash of the bundle).
+- **The benchmarks** of §4.2 (`BenchmarkLifecycleStep`, `BenchmarkRemoveProfileGroup20000`, `BenchmarkEnroll`).
 - **VM tests** (one at a time, `flock .cache/vm.lock`):
-  - `device-services`: the host `other` gets the mode `certificate`; a caller of a group gets its identity with no row
-    in `identities.json`; after the removal of a group, the row of the caller is in the file, and its open
-    connection closes; `identity: strict` gives the table; an agent without the capability (the option of the test
-    that removes it from the report) gets the table.
+  - `device-services`: the host `other` gets the mode `certificate` after the warm-up (the test sets short settings,
+    so that the warm-up ends in the test); a caller of a group gets its identity with no row in `identities.json`;
+    after the removal of a group, the row of the caller is in the file, and its open connection closes;
+    `identity: strict` gives the table; an agent without the capability (the option of the test that removes it from
+    the report) gets the table.
   - `k8s-services`: the proxy gets the mode `certificate`; a restart without a server node gives `unknown`.
   - `embed`: an instance gets the mode `certificate` and the identity of a caller without a row.
   - `signed-identity`: the signed header has the same values on the path of the certificate (no change of the format).
@@ -276,9 +503,10 @@ alone already remove the limit for the normal case; step e is necessary only for
 ## 7. The migration and the compatibility
 
 - The gate `services/identity-cert`: before it, no node records reductions, and each host gets the table of today.
-  A node of 0.59 does not know the triggers and the command; the gate waits for all server nodes.
-- The warm-up (question 654): after the gate, the hosts keep the table until the state has seen each old entitlement
-  that can still give a certificate.
+  A node of 0.59 does not know the triggers and the command; the gate waits for all server nodes. The triggers of a
+  node of 0.60 fire before the gate, but `identity_dirty` is empty after each entry (§4.2).
+- The warm-up (§4.5): after the gate, the hosts keep the table until the state has seen each old entitlement that can
+  still give a certificate. A restore starts a new warm-up.
 - The capability: a host without `device/service-identity-cert` (an agent, a Kubernetes proxy or an application with
   the library of 0.59 or older) gets the table of today, with the limit. A downgraded agent gets a configuration in
   the mode `certificate` until its next report: it ignores the mode and uses the rows as a table, so each caller
@@ -291,40 +519,74 @@ alone already remove the limit for the normal case; step e is necessary only for
 ## 8. The documentation
 
 `doc/admin/service-identity.md`, `doc/admin/services.md`, `doc/admin/kubernetes-caller-identity.md`,
-`doc/admin/workloads.md`, `doc/admin/workload-library.md`, `doc/admin/runbooks.md` (the limit), `doc/admin/webhooks.md`
-(`alert.identity_limit`: only for the cases of item 9), `doc/admin/service-identity-format.md` (one sentence: the
-format does not change; the values come from the certificate or a row), `CHANGELOG.md`, `README.md`. The page of the
-two paths gets a flowchart (the row, the certificate, `unknown`; where each check is).
+`doc/admin/workloads.md`, `doc/admin/workload-library.md`, `doc/admin/runbooks.md` (the limit, the warm-up, the epoch,
+a mass reduction of whole devices), `doc/admin/webhooks.md` (`alert.identity_limit`: only for the cases of item 9),
+`doc/admin/service-identity-format.md` (one sentence: the format does not change; the values come from the
+certificate or a row), `CHANGELOG.md`, `README.md`. The page of the two paths gets a flowchart (the row, the
+certificate, `unknown`; where each check is).
 
 ## 9. The threat model (plan 39)
 
 Step g changes the text of ADR-0104 in plan 39 from "not implemented yet" to "implemented in 0.60", with these points:
 
 - A3: a certificate from an old entitlement meets the row of the subject until the old entitlement and its
-  certificates can not exist any more (the end of §4.2). The oracle test is the proof in the code.
+  certificates can not exist any more (the end of §4.2, also for a signature that only the Raft log has). The oracle
+  test is the proof in the code.
+- A3 with a queued device: a certificate of the local queue of a node gets no identity (`no_cert_hosts`), and after
+  the commit it meets the row with the key (question 660).
 - A6 without a CA key: the same result as today. The configuration agreement compares the list; one node can not
-  leave out a row. One false leader can start an epoch only under the condition of question 652; the effect is a
-  renewal of the devices, not a group.
+  leave out a row. One false leader can start an epoch only under the condition of §4.4; the effect is a renewal of
+  the devices, not a group.
 - A6 with the key of a signer: a certificate for each login and each audience group (question 647); `identity: strict`
   is the control for a service with a high damage.
 - A new risk that stays: a keeper of a group is `unknown` for that group from the start of an epoch until its renewal
-  (at most 10 minutes for a new agent).
+  (at most 10 minutes for a new agent), and a connection that it opened in that time keeps "no G" until it closes.
 
 ## 10. Risks
 
 | Risk | Control |
 |------|---------|
-| A command changes a subject and the triggers miss it: a reduction without a row | the parity test over all command types; the oracle test |
-| `recordReductions` is slow for a large change (20,000 entitlements in one command) | the benchmark of step b; the set queries of §4.2 |
-| The triggers make each write of the state slower | the benchmark of the existing fuzz and Apply tests; the triggers only insert IDs |
-| A mass change makes 20,000 renewals; old agents renew at once | the delay in the new agent; the renewal limits of each device; the entry ends with the last reduction |
-| An error in `FromCert` gives a false identity | the oracle test (new ⊆ old), the fuzz targets, the review of step a |
-| The Kubernetes proxy after a restart without a server node | the mode `table` in `state.pb` (§4.6) and its test |
-| The size of 0.60: the steps are large | the steps a to d are sufficient for the normal case; e can follow in a patch release if 0.60 is late (the owner decides) |
+| A command changes a subject and the triggers miss it: a reduction without a row | the parity test over all command types; the oracle test; the shadow compare |
+| A signature on an old content is not in the table (a refused batch, an overwritten signature) | the second term of the end (§4.2); the shadow compare |
+| The state differs between the nodes before the gate (the triggers, the migration at different indexes) | `identity_dirty` empty before and after each entry; the test of the state hash |
+| `recordReductions` is slow for a large change (20,000 subjects in one command) | the set queries; the benchmarks of step b |
+| The triggers make each write of the state slower | column-scoped triggers; the benchmark of a lifecycle step |
+| An error of one subject rejects a command of an admin | a reduction of the whole subject with the longest end; the test with an invalid group name |
+| A mass change makes 20,000 renewals; old agents renew at once | the delay in the new agent (step a); the renewal limits of each device; the entry ends with the last reduction |
+| A mass reduction of whole devices (a deadline of a document, the idle limit) keeps a service over the limit | no remedy in this plan: `waits: limit`, the alert, the runbook; IDEA-0080 (question 661) |
+| A network over the limit stays `unknown` during the warm-up (3 to 31 days) | the state of each service shows the reason and the end; the CHANGELOG and the runbook say it |
+| An error in `FromCert` gives a false identity | the oracle test (new ⊆ old), the fuzz targets with the differential check, the review of step a |
+| The Kubernetes proxy after a restart without a server node | the mode `table` in `state.pb` also with zero rows (§4.7) and its test |
+| The size of 0.60 (plan 77 approximately 7,000 to 9,000 lines, with plans 78 and 79) | the owner decided all of it in 0.60 (question 662); the steps are in order, each step is tested alone |
 
-## 11. Open questions
+## 11. Decided questions
 
-- 651: which differences of an entitlement are a reduction.
-- 652: the condition of the state machine for a new identity epoch.
-- 653: which devices get the epoch, and a later reduction of the group during the entry.
+- 651: which differences of an entitlement are a reduction (only the identity fields).
+- 652: the condition of the state machine for a new identity epoch (the leader proposes, the state machine checks).
+- 653: which devices get the epoch (only the devices with an agent), and a later reduction of the group during the
+  entry (its own row).
 - 654: the start of the mode `certificate` after the gate (the warm-up).
+- 660: the certificates of a token and of a lease (a queued device stays `unknown`).
+- 661: the gaps of the identity epoch (§4.4; an epoch for the whole network is IDEA-0080).
+- 662: all of plan 77 in 0.60.
+
+## 12. The review of 2027-01-01
+
+A review by an agent (Fable) found F1 to F14. The place of each fix:
+
+| Finding | Where the plan handles it |
+|---------|---------------------------|
+| F1 (high): the certificates of a token and of a lease | question 660; §4.2 (the subjects, the queued devices, the trigger table), §4.3 (`no_cert_hosts`, the rows of a lease), §3.1 (`HostRange`); steps a, b, c; the oracle cases of §6 |
+| F2 (high): `identity_dirty` and the triggers are not deterministic before the gate | §3.2, §4.2 (the determinism, the start at the gate); step b; §6 (the determinism) |
+| F3: the exact rule of a reduction | §4.2 (the rule table); step b (the tests in both directions) |
+| F4: signatures that never reach the table | §4.2 (the end, the shadow compare); step b |
+| F5: the cost | §4.2 (the column-scoped triggers, the set queries, the benchmarks); `node_groups` in the exceptions; step b |
+| F6: the bound of the warm-up and the restore | §4.5; step b |
+| F7: the gaps of the epoch | question 661; §4.4 (the condition, the time, the mass reduction of whole devices); step e; §10 |
+| F8: the epoch closes connections | §4.1 (the delay in step a), §4.4 (the close and the gap, the recheck after a new certificate, no clear of `devices.identity_epoch`, no epoch for a token); step e; §9 |
+| F9: `withoutRows` with zero rows | §4.7; step d |
+| F10: the list on the wire, two rows for one address, the index, the fuzz target | §3, §4.1, §4.7; step a |
+| F11: an error of `statemodel.Entitlement` rejects the command | §4.2 (an error of one subject); step b |
+| F12: the display of the warm-up | §3.1, §4.3, §4.5; steps c, f |
+| F13: `recordAnomaly` with an epoch group | §4.4; step e |
+| F14: the sizes | §5 (the sizes of the steps, the total); question 662 |
