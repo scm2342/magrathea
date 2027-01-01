@@ -43,6 +43,16 @@
       "enabled": false
     },
     {
+      "description": "Not a dependency: Renovate reads the abiFilters list of android/app/build.gradle.kts as a Maven name.",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "arm64-v8a:armeabi-v7a"
+      ],
+      "enabled": false
+    },
+    {
       "description": "The cryptography and the consensus: a separate change each, with the label for a careful review.",
       "matchPackageNames": [
         "filippo.io/age",
