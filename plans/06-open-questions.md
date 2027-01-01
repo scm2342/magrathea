@@ -2607,3 +2607,13 @@ library first.
 648. ~~Block the old certificate at each removal of a group~~ (ADR-0104, open point): the firewall and the identity end
      together, but a device without a reachable server node loses the overlay after a change of its groups.
      **Recommendation:** not in ADR-0104; an idea. **Decision (the owner, 2027-01-01):** the recommendation (IDEA-0077).
+649. ~~The rule for a mass change~~ (ADR-0104 item 5; the second review): a group entry with a time ("a certificate
+     issued after T") gives a node with an old replica a way to give the removed group back for approximately 3 days.
+     **Recommendation:** an identity epoch: the devices that keep the group get `mg:epoch-<N>` in the certificate, and
+     the entry gives the group only from a row or from an epoch of N or more; no time is compared. Alternative: the
+     time rule, with the residual risk in plan 39 and an alert. **Decision (the owner, 2027-01-01):** the
+     recommendation.
+650. ~~A source that only a rule with a CIDR admits~~ (ADR-0104 item 2; the second review, F4): today it has no row and
+     is `unknown`; on the path of the certificate it would get an identity. **Recommendation:** keep today: the
+     configuration has the group rules, the host rules and the rules to `any` of the service, and the proxy gives an
+     identity only when one of them admits the certificate. **Decision (the owner, 2027-01-01):** the recommendation.
