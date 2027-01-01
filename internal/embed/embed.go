@@ -32,6 +32,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/callertable"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/overlayproxy"
@@ -70,8 +71,10 @@ type Config struct {
 	Now func() time.Time
 }
 
-// Capabilities are the capabilities of this core (WorkloadEnrollBody.capabilities, the status report).
-var Capabilities = []string{"workload/listen-v1"}
+// Capabilities are the capabilities of this core (WorkloadEnrollBody.capabilities, the status report), sorted. The
+// server nodes read device/service-identity-cert from the status report: only then an instance gets the mode
+// certificate (plan 77 §4.7, ADR-0104 item 7).
+var Capabilities = []string{devfeature.ServiceIdentityCert, "workload/listen-v1"}
 
 // Instance is a running instance.
 type Instance struct {

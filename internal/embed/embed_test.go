@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/callertable"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/pkg/serviceid"
@@ -284,5 +286,13 @@ func TestCallerRecheckCertPath(t *testing.T) {
 	in.recheck()
 	if in.nconns != 0 || len(in.conns) != 0 {
 		t.Error("the connection of a reduced caller stays open")
+	}
+}
+
+// TestCapabilityCert (plan 77 §4.7): the status report of an instance has the capability of the mode certificate, so
+// that the server nodes can send it the mode certificate. The stored state has no table of the callers (persist).
+func TestCapabilityCert(t *testing.T) {
+	if !slices.Contains(Capabilities, devfeature.ServiceIdentityCert) {
+		t.Errorf("the capabilities: %v", Capabilities)
 	}
 }

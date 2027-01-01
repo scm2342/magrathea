@@ -3,7 +3,8 @@ package k8sproxy
 // The identity of the caller for the backend of the Service (plan 66 §4, §5, ADR-0097): with the table of the callers
 // in the bundle (ConfigBundle.k8s_identity; only with the permission, the gate, the capability and the annotation),
 // the proxy writes the header of the PROXY protocol version 2 with the TLV 0xE0 of the version 2 and its signature
-// 0xE1. The rows are not stored in state.pb: after a start from it, each caller is unknown until the first agreed
+// 0xE1. In the mode certificate (plan 77 §4.7) a caller without a row gets the identity of its certificate. The rows
+// and the mode are not stored in state.pb: after a start from it, each caller is unknown until the first agreed
 // configuration (ADR-0002: the secure default).
 
 import (
@@ -109,13 +110,17 @@ func (p *Proxy) applyBundle(b *apiv1.ConfigBundle) error {
 	return err
 }
 
-// withoutRows returns the answer of an enrollment for state.pb: the table without its rows (plan 66 §4).
+// withoutRows returns the answer of an enrollment for state.pb: the table without its rows (plan 66 §4), always in the
+// mode table and without the path of the certificate, also with no rows (plan 77 §4.7, ADR-0104 item 6). After a
+// start from state.pb each caller is thus unknown: an empty list in the mode certificate would give a reduced caller
+// the identity of its old certificate.
 func withoutRows(res *apiv1.K8SServiceEnrollProxyResponse) *apiv1.K8SServiceEnrollProxyResponse {
-	if len(res.GetConfig().GetK8SIdentity().GetCallers()) == 0 {
+	if res.GetConfig().GetK8SIdentity() == nil {
 		return res
 	}
 	c := proto.CloneOf(res)
-	c.Config.K8SIdentity.Callers = nil
+	id := c.Config.K8SIdentity
+	id.Callers, id.Mode, id.CertPath = nil, callertable.ModeTable, nil
 	return c
 }
 
@@ -127,13 +132,14 @@ func (p *Proxy) keyProtection() string {
 	return "memory"
 }
 
-// posture is the status report of the proxy (plan 66 §4): the capability device/service-identity-signed, the
-// protection of its keys and the annotation of its Service.
+// posture is the status report of the proxy (plan 66 §4): the capabilities device/service-identity-signed and
+// device/service-identity-cert (plan 77 §4.7), the protection of its keys and the annotation of its Service.
 func (p *Proxy) posture() *apiv1.Posture {
 	p.mu.Lock()
 	version := p.bundle.GetConfigVersion()
 	p.mu.Unlock()
-	return &apiv1.Posture{Platform: runtime.GOOS + "/" + runtime.GOARCH, Features: []string{devfeature.ServiceIdentitySigned},
+	return &apiv1.Posture{Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		Features:     []string{devfeature.ServiceIdentityCert, devfeature.ServiceIdentitySigned},
 		AgentVersion: p.version, KeyProtection: p.keyProtection(), ConfigVersion: version,
 		K8SProxyProtocol: p.cfg.ProxyProtocol}
 }
