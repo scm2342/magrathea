@@ -446,7 +446,7 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   buckets (the IDs of the kinds have different prefixes, so each identity has its own bucket). A device can still
   enroll with the key of a machine identity: the server finds the device first, so only the holder of the seed can
   block its own identity (no change of the enrollment).
-- [ ] **(b) The state and the causes.** Migration 97; the gate `gatekeeper/verdicts`; `CreateGatekeeper`,
+- [x] **(b) The state and the causes.** Migration 97; the gate `gatekeeper/verdicts`; `CreateGatekeeper`,
   `SetGatekeeper`, `RotateGatekeeperKey`, `PauseGatekeeper`, `ResumeGatekeeper`, `RevokeGatekeeper` with their classes
   and the rule "an owner as the author or an approver"; the views `gatekeeper_scope` and `restricted_devices`; the
   readers of §4.4 (the table); `model.Consent` with a gatekeeper (G-01); the cause before `mg:new-device` (G-06); the
@@ -460,6 +460,24 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   rotation (the old key refused, the causes stay); the revocation ends the causes with the alert; `FuzzApply` with the
   new operations; a snapshot and a replay give the same state (`agreement_test.go`). Docs: none yet (no way to make a
   verdict). Size: approximately 1,700 lines.
+  Done (2027-01-02). Deviations and small defaults: migration 97 has all tables and views of §4.2 (the view
+  `machine_identities` of step a changes in the same migration: no release has it), and two more views:
+  `gatekeeper_members` (the devices of a scope) and `device_exempt` (an exemption until the next consent step). A
+  destination for the repair is refused until step g. In the operation, a count or a time of 0 gets its default; a
+  percent of 0 stays 0 (the defaults 2 and 5 come from the CLI, step f1). `SetGatekeeper` replaces all settings. The
+  mode required: the switch to it and `ResumeGatekeeper` write the rows "pending" of the scope; the switch back deletes
+  them; the view has the computed cause too. The owner rule: an active owner is the author or an approver; the
+  break-glass path passes; a change set of version 1 with such an operation needs an active owner among the approvers
+  too. The review also warns for a device that becomes restricted and for the mode required without a destination;
+  a device that leaves the scope with its cause makes the review high. The readers of the gatekeeper tables read them
+  only after the gate (a node before the gate has the order of 0.59). The identity triggers also cover the traffic
+  roles and the unmanaged devices (they leave a scope); a change of a gatekeeper marks all devices of its network. A
+  traffic role is refused only when it is new (an existing gateway, exit node or bridge stays). The alert
+  `alert.gatekeeper_ended` has the gatekeeper and at most 20 devices with their names (no count). MCP: the create and
+  the rotation are refused by the guard rail (the token is a secret), the other four are proposals that a person
+  approves. The metric of the restricted devices does not change until step e. The replay and snapshot test is in
+  `gatekeeper_test.go`, not in `agreement_test.go`; the tests write rows of `device_restrictions` directly (no verdict
+  yet). Docs: the alert in `doc/admin/webhooks.md` and `CHANGELOG.md`.
 - [ ] **(c) The verdicts and the client CLI.** The proto of §4.2 (`gen-proto`); `COMMAND_TYPE_GATEKEEPER_VERDICTS`;
   `applyGatekeeperVerdicts` with the checks of §4.3; `GatekeeperService` (`SetVerdicts`, `ListVerdicts`, `ListScope`,
   `GetGatekeeper`, `GetChain`); the rate limits; the webhook events `gatekeeper.restricted` and `gatekeeper.released`;
