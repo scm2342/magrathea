@@ -323,10 +323,16 @@ func newConn(c net.Conn, in *Instance, remote netip.Addr, id *serviceid.Identity
 
 func (c *conn) Close() error { return c.closeWith(net.ErrClosed) }
 
-// closeWith closes the connection; the first close sets the reason (Err) and closes Done.
+// closeWith closes the connection; the first close sets the reason (Err), closes Done and frees the places.
 func (c *conn) closeWith(reason error) error {
+	first := false
+	c.once.Do(func() { // the reason before the close of the socket: a reader of the socket then sees it
+		first = true
+		c.reason = reason
+		close(c.done)
+	})
 	err := c.Conn.Close()
-	c.once.Do(func() {
+	if first {
 		c.in.mu.Lock()
 		delete(c.in.conns, c)
 		c.in.nconns--
@@ -336,9 +342,7 @@ func (c *conn) closeWith(reason error) error {
 			delete(c.in.perCaller, c.remote)
 		}
 		c.in.mu.Unlock()
-		c.reason = reason
-		close(c.done)
-	})
+	}
 	return err
 }
 

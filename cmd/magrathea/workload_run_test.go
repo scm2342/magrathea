@@ -193,8 +193,7 @@ func TestWorkloadRunRefusals(t *testing.T) {
 }
 
 // TestWorkloadRunStart (plan 78 §4.1, §4.2): the configuration of the instance from the flags; the command sends
-// READY=1 to NOTIFY_SOCKET when the instance runs; in step b a connection closes at once; SIGTERM stops the instance
-// with exit code 0.
+// READY=1 to NOTIFY_SOCKET when the instance runs; SIGTERM stops the instance with exit code 0.
 func TestWorkloadRunStart(t *testing.T) {
 	f, sig := workloadTest(t, 1000)
 	join, dir, _ := workloadFiles(t)

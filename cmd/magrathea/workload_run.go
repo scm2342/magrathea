@@ -152,6 +152,7 @@ func runWorkload(o workloadRunOptions, argv []string, log *slog.Logger) error {
 		log.Error("the listener ended", "error", serveErr)
 		_ = l.Close()
 	}
+	srv.Shutdown(10 * time.Second)
 	cancel()
 	in.Stop()
 	if serveErr != nil && !errors.Is(serveErr, net.ErrClosed) {

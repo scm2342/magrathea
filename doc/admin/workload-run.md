@@ -77,3 +77,64 @@ the exit code 1. A wrong use of the command (an unknown flag, or no executable a
 | `-wrapping-key-file: the file has … bytes, not 32 bytes` | The file must have exactly 32 bytes. |
 | `the command runs as root: a handler as root is refused` | Run the command as a user that is not root. |
 | `embed: …` | The library refuses the configuration or the key directory, for example `another process uses the key directory`. |
+
+## The handler
+
+The command starts the executable directly, without a shell, with the arguments after `--`. The sequence shows one
+connection from the accept to the close, and where each check is:
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant I as Instance
+    participant R as workload run
+    participant H as Handler
+    C->>I: TCP connection (the firewall of the class admits it)
+    I->>I: limit of the open connections and of each caller
+    R->>I: accept when a handler place is free
+    R->>H: start in a new process group
+    C->>R: data, then the end of the data
+    R->>H: standard input, then end of file
+    H->>R: standard output, then close or exit
+    R->>C: the output, then the end of the output
+    R->>R: read and drop the input (at most 2 seconds), then close
+    R->>H: SIGTERM, then SIGKILL, to the group that stays
+```
+
+- **Standard input** is the data of the caller: the plain TCP stream. The handler reads end of file when the caller
+  ends its data.
+- **Standard output** goes to the caller. When the handler closes its standard output or exits, the caller gets the
+  end of the data at once, also when the handler still runs.
+- **Standard error** is the standard error of the command (its log).
+- **After the end of the output and the exit of the handler**, the command reads and drops the rest of the input for
+  at most 2 seconds, then closes the connection. Thus a caller that still sends (for example the body of a request that
+  the handler does not read) gets the full answer, not a reset.
+- **The end of the handler:** when its main process exits, the command sends `SIGTERM` to its process group, and
+  `SIGKILL` 2 seconds later. A child that stays in the group does not keep the output open.
+- **The log:** the exit code 0 is a line at the level `debug`. Another exit code or a signal is a line at the level
+  `warn` with the overlay address of the caller, the process ID and the code.
+
+## The limits
+
+| Limit | Default | When it is reached |
+|-------|---------|--------------------|
+| `-max-handlers` | 32 | The command accepts the next connection only when a handler ended. At most 64 connections wait; over that, a new connection ends at once. The command goes on. |
+| `-max-handlers-per-caller` | 8 | A new connection of that caller (its overlay address) ends at once, with a line at the level `warn` (at most one each 10 seconds for each caller). The connections of the other callers do not wait for it. |
+| `-timeout` | `30s` | The command sends `SIGTERM` to the process group of the handler, `SIGKILL` 2 seconds later, and closes the connection without the end of the data. A line at the level `warn`: `a handler stopped: it reached the time limit`. |
+
+The time limit counts from the start of the handler. There is no value without a limit.
+
+The command has no limit for the memory or the CPU of the handlers. Use the limits of the systemd unit or of the
+container (`MemoryMax=`, `TasksMax=`). Each connection starts a process: use the command for small services, not for
+a high rate of connections.
+
+## When the caller or its identity changes
+
+- **The caller ends the connection** (a reset, or the caller stops): the command sends `SIGTERM`, then `SIGKILL`, to
+  the process group of the handler.
+- **The identity of the caller changes** (a new configuration of the class, for example the caller left a group of
+  the rule): the instance closes the connection, and the command stops the handler in the same way, also when the
+  handler neither reads nor writes. The log has the line `a handler stopped: the identity of the caller changed` at
+  the level `info`.
+- **Only a rule is removed** and the identity stays the same: the firewall of Nebula drops the packets of the
+  connection. The handler gets no more data, and `-timeout` ends it.

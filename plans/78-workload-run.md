@@ -306,7 +306,7 @@ of the new and changed lines with the tests.
   The size of `magrathea-agent` (linux/amd64, `-s -w`): 28,602,528 bytes before, 28,790,944 bytes after
   (+188,416 bytes, +0.7 %; `internal/embed` and its packages were already in the build through `internal/overlayproxy`,
   except the core itself).
-- [ ] **(c) The handlers: the process model.** `internal/workloadrun`: the pipes, the copy in both directions, the
+- [x] **(c) The handlers: the process model.** `internal/workloadrun`: the pipes, the copy in both directions, the
   half-close, the drain, the process group, the end of the handler, `-timeout`, `-max-handlers`, the log lines of
   §4.3; `-max-handlers-per-caller` into `Config.MaxConnsPerCaller`; the stop at a change of the identity (§4.8).
   Tests first: a handler that reads only the first line of a request of 1 MiB and answers: the caller gets the full
@@ -316,6 +316,12 @@ of the new and changed lines with the tests.
   one line at the level `warn`; a close of the fake connection with `ErrIdentityChanged` stops a handler that neither
   reads nor writes; a reset of the caller stops the handler. Docs: `doc/admin/workload-run.md` (the handler contract,
   the limits, the sequence diagram of one connection). Size: approximately 650 lines.
+  Done: `internal/workloadrun` (`Server.Serve`, `Server.Shutdown`, `handle`); the tests `TestHandlerDrain`,
+  `TestHandlerCloseOutput`, `TestHandlerTimeout`, `TestHandlerMax`, `TestHandlerExitCode`,
+  `TestHandlerIdentityChanged`, `TestHandlerCallerReset` (the handler is the test binary through `TestMain`; a
+  heartbeat file in place of `/proc`). Additions: `embed.conn` sets the reason of the close before it closes the
+  socket (else a reader of the socket can see the close before `Err`); the drain also sets a write deadline on the
+  pipe of the input (a child outside the group can hold the input).
 - [ ] **(d) The handlers: the environment and the secrets.** §4.4: the four variables, the removal, the size limit,
   the descriptors, the privileges. Tests first: the environment of the command has `MAGRATHEA_LOGIN=evil`,
   `CREDENTIALS_DIRECTORY`, `NOTIFY_SOCKET` and a variable with the path of the join file: the handler sees exactly the

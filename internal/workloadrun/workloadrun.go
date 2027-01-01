@@ -5,8 +5,11 @@ package workloadrun
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 	"net"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/scm2342/magrathea/pkg/serviceid"
@@ -21,7 +24,7 @@ type Listener interface {
 	Close() error
 }
 
-// The limits of the command (plan 78 §4.1).
+// The limits of the command (plan 78 §4.1) and the technical defaults of §4.3.
 const (
 	DefaultMaxHandlers          = 32
 	MaxMaxHandlers              = 1024
@@ -31,6 +34,10 @@ const (
 	MaxTimeout                  = 24 * time.Hour
 	// AcceptQueue is the queue of the listener of internal/embed: Config.MaxConns is MaxHandlers plus it.
 	AcceptQueue = 64
+	// KillGrace is the time between SIGTERM and SIGKILL to the process group of a handler.
+	KillGrace = 2 * time.Second
+	// Drain is the longest time that the command reads and drops the input after the end of a handler.
+	Drain = 2 * time.Second
 )
 
 // Config is the configuration of the handlers.
@@ -41,13 +48,26 @@ type Config struct {
 	// MaxHandlers is the limit of the handlers at the same time; Timeout the longest time of a handler.
 	MaxHandlers int
 	Timeout     time.Duration
-	Log         *slog.Logger
+	// Env is the environment of the command (nil: os.Environ()).
+	Env []string
+	// Stderr is the standard error of the handlers (nil: os.Stderr).
+	Stderr io.Writer
+	Log    *slog.Logger
 }
 
 // Server runs the handlers of the connections of a listener.
 type Server struct {
-	cfg Config
-	log *slog.Logger
+	cfg       Config
+	log       *slog.Logger
+	places    chan struct{} // a place for each handler
+	closing   chan struct{} // closed at Shutdown: no new handler
+	closeOnce sync.Once
+	wg        sync.WaitGroup
+	killGrace time.Duration
+	drain     time.Duration
+
+	mu     sync.Mutex
+	groups map[int]bool // the process groups of the running handlers
 }
 
 // New returns a server.
@@ -58,20 +78,87 @@ func New(cfg Config) *Server {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = DefaultTimeout
 	}
+	if cfg.Env == nil {
+		cfg.Env = os.Environ()
+	}
+	if cfg.Stderr == nil {
+		cfg.Stderr = os.Stderr
+	}
 	log := cfg.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Server{cfg: cfg, log: log}
+	return &Server{cfg: cfg, log: log, places: make(chan struct{}, cfg.MaxHandlers), closing: make(chan struct{}),
+		killGrace: KillGrace, drain: Drain, groups: map[int]bool{}}
 }
 
-// Serve accepts the connections of l until Accept fails, and returns its error.
+// Serve accepts the connections of l until Accept fails or Shutdown, and returns the error of Accept (nil after
+// Shutdown). It calls Accept only when a place for a handler is free (plan 78 §4.6): the other connections wait in
+// the queue of the listener.
 func (s *Server) Serve(l Listener) error {
 	for {
-		c, _, err := l.Accept()
-		if err != nil {
-			return err
+		select {
+		case s.places <- struct{}{}:
+		case <-s.closing:
+			return nil
 		}
-		_ = c.Close() // no handler yet (plan 78 step b)
+		c, id, err := l.Accept()
+		if err != nil {
+			<-s.places
+			select {
+			case <-s.closing:
+				return nil
+			default:
+				return err
+			}
+		}
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			defer func() { <-s.places }()
+			s.handle(c, id)
+		}()
 	}
+}
+
+// Shutdown ends Serve (the caller closes the listener), gives the running handlers the time grace, then sends SIGTERM
+// and SIGKILL to each process group, and waits until all handlers ended.
+func (s *Server) Shutdown(grace time.Duration) {
+	s.closeOnce.Do(func() { close(s.closing) })
+	ended := make(chan struct{})
+	go func() { s.wg.Wait(); close(ended) }()
+	t := time.NewTimer(grace)
+	defer t.Stop()
+	select {
+	case <-ended:
+		return
+	case <-t.C:
+	}
+	s.mu.Lock()
+	groups := make([]int, 0, len(s.groups))
+	for g := range s.groups {
+		groups = append(groups, g)
+	}
+	s.mu.Unlock()
+	for _, g := range groups {
+		s.terminate(g)
+	}
+	<-ended
+}
+
+// track records the process group of a running handler (add) or removes it.
+func (s *Server) track(pgid int, add bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if add {
+		s.groups[pgid] = true
+	} else {
+		delete(s.groups, pgid)
+	}
+}
+
+// terminate sends SIGTERM to a process group, and SIGKILL after the grace time.
+func (s *Server) terminate(pgid int) {
+	signalGroup(pgid, false)
+	time.AfterFunc(s.killGrace, func() { signalGroup(pgid, true) })
 }
