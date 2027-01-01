@@ -88,7 +88,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureAttachments, featureFixes052, FeatureServiceIdentity, featureAdminSession,
 	featureGrantRequired, featureReporting, FeatureCountWaiting, FeatureK8sIdentity, featureSessionLimit,
 	featureEndSession, featureFixes057, featureDeviceLimit, FeatureServiceIdentitySigned,
-	FeatureFixes058, featureDocWorkload, featureDebugCapture, featureFixes059, FeatureFixes060}
+	FeatureFixes058, featureDocWorkload, featureDebugCapture, featureFixes059, FeatureFixes060, featureIdentityCert}
 
 // FeatureCountWaiting (release 0.54, plan 67 B7, question 586) is the gate of the read call CountWaiting of the
 // server: a node answers it only when all nodes have it, so that each node gives the same answer.
@@ -422,10 +422,16 @@ func featureLack(ctx context.Context, a *apply, f string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 || f != featureFixes030 {
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return nil, err
 	}
-	return nil, enabledFixes030(ctx, a)
+	switch f {
+	case featureFixes030:
+		return nil, enabledFixes030(ctx, a)
+	case featureIdentityCert: // plan 77 §4.2: the start at the gate (also in recordEnabled)
+		return nil, startIdentityCert(ctx, a, false)
+	}
+	return nil, nil
 }
 
 // recorded reports whether the ratchet recorded the feature f.
@@ -481,6 +487,10 @@ func recordEnabled(ctx context.Context, a *apply) error {
 			}
 		} else if n == 1 && f == featurePrivacy2 {
 			if err := enabledPrivacy2(ctx, a); err != nil { // S-525: the notice names the identity at once
+				return err
+			}
+		} else if n == 1 && f == featureIdentityCert {
+			if err := startIdentityCert(ctx, a, false); err != nil { // plan 77 §4.2, §4.5
 				return err
 			}
 		}

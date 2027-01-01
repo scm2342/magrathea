@@ -151,7 +151,11 @@ func applyRestoreCluster(ctx context.Context, a *apply) error {
 	if err := clearBackupSecrets(ctx, a, net.id); err != nil {
 		return err
 	}
-	return insertNode(ctx, a, net, req, "voter", 1, caFP, ca.NotAfter().UnixMilli(), now)
+	if err := insertNode(ctx, a, net, req, "voter", 1, caFP, ca.NotAfter().UnixMilli(), now); err != nil {
+		return err
+	}
+	// Plan 77 §4.5: the signatures and the changes after the backup are lost: a new warm-up.
+	return restartIdentityCert(ctx, a)
 }
 
 // restoreSealKey returns the key of the seal of a restore entry (the node is not in the state yet), or nil.

@@ -1467,6 +1467,21 @@ message Entitlement {
   string k8s_publication_id = 32;
 }
 
+// IdentityFields (plan 77 §4.2, ADR-0104 item 3, question 651) are the fields of an entitlement that the identity of
+// the caller uses: the state machine compares them to find a reduction. Only the state machine writes them
+// (identity_shadow), with a deterministic encoding and sorted lists. A device: member (operational with mg:member),
+// and only for a member the name, the key, the networks and the groups without mg:epoch-<n>. A token (kind "token"):
+// member (the groups have mg:member) and the groups. The IP pool lease of a node: member (the lease has host numbers),
+// the networks of the lease (cidr4, cidr6) and the host numbers.
+message IdentityFields {
+  bool member = 1;
+  string name = 2;
+  bytes nebula_pubkey = 3;
+  repeated string networks = 4;
+  repeated string groups = 5; // sorted
+  repeated uint32 hosts = 6; // sorted
+}
+
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.
 message SignEntitlements {
   repeated magrathea.sign.v1.Signed entitlements = 1; // Entitlement, signed by the vote key of voter_id

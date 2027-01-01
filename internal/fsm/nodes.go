@@ -1018,7 +1018,8 @@ func applyRecoverCluster(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
-	return nil
+	// Plan 77 §4.5: the entries that the lost voters did not replicate are lost: a new warm-up.
+	return restartIdentityCert(ctx, a)
 }
 
 // setTelemetryExport sets the OTLP endpoint of the server nodes (plans/12; risk high: logs and traces go out of the

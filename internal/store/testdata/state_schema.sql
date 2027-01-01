@@ -465,6 +465,193 @@ CREATE TABLE host_paths (
 -- index host_paths_seen
 CREATE INDEX host_paths_seen ON host_paths (seen_ms);
 
+-- table identity_bounds
+CREATE TABLE identity_bounds (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			kind        TEXT NOT NULL CHECK (kind IN ('device', 'unmanaged')),
+			bound_ms    INTEGER NOT NULL CHECK (bound_ms >= 0),
+			lost_end_ms INTEGER NOT NULL,
+			PRIMARY KEY (network_id, kind)
+		) STRICT;
+
+-- trigger identity_device_groups_delete
+CREATE TRIGGER identity_device_groups_delete AFTER DELETE ON device_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_device_groups_insert
+CREATE TRIGGER identity_device_groups_insert AFTER INSERT ON device_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_device_groups_update
+CREATE TRIGGER identity_device_groups_update AFTER UPDATE ON device_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id), (NEW.device_id); END;
+
+-- trigger identity_devices_delete
+CREATE TRIGGER identity_devices_delete AFTER DELETE ON devices BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.id); END;
+
+-- trigger identity_devices_insert
+CREATE TRIGGER identity_devices_insert AFTER INSERT ON devices BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- trigger identity_devices_update
+CREATE TRIGGER identity_devices_update AFTER UPDATE OF state, name, ip4, ip6, owner_user_id, owner_profile_id,
+				nebula_pubkey, restricted_until_ms, consent_restricted_ms ON devices
+			WHEN OLD.state IS NOT NEW.state OR OLD.name IS NOT NEW.name OR OLD.ip4 IS NOT NEW.ip4 OR OLD.ip6 IS NOT NEW.ip6
+				OR OLD.owner_user_id IS NOT NEW.owner_user_id OR OLD.owner_profile_id IS NOT NEW.owner_profile_id
+				OR OLD.nebula_pubkey IS NOT NEW.nebula_pubkey
+				OR (OLD.restricted_until_ms IS NULL) IS NOT (NEW.restricted_until_ms IS NULL)
+				OR (OLD.consent_restricted_ms IS NULL) IS NOT (NEW.consent_restricted_ms IS NULL)
+			BEGIN INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- table identity_dirty
+CREATE TABLE identity_dirty (subject_id TEXT PRIMARY KEY) STRICT;
+
+-- trigger identity_groups_update
+CREATE TRIGGER identity_groups_update AFTER UPDATE OF name, deleted_ms ON groups
+			WHEN OLD.name IS NOT NEW.name OR (OLD.deleted_ms IS NULL) IS NOT (NEW.deleted_ms IS NULL) BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT device_id FROM device_groups WHERE group_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT d.id FROM user_groups ug JOIN devices d ON d.owner_user_id = ug.user_id
+				WHERE ug.group_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT d.id FROM profile_groups pg
+				JOIN devices d ON d.owner_profile_id = pg.profile_id WHERE pg.group_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT t.id FROM profile_groups pg JOIN tokens t ON t.profile_id = pg.profile_id
+				WHERE pg.group_id = NEW.id; END;
+
+-- trigger identity_ip_leases_delete
+CREATE TRIGGER identity_ip_leases_delete AFTER DELETE ON ip_leases BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || OLD.node_id); END;
+
+-- trigger identity_ip_leases_insert
+CREATE TRIGGER identity_ip_leases_insert AFTER INSERT ON ip_leases BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || NEW.node_id); END;
+
+-- trigger identity_ip_leases_update
+CREATE TRIGGER identity_ip_leases_update AFTER UPDATE OF node_id, host_number, network_id ON ip_leases BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || OLD.node_id), ('lease:' || NEW.node_id); END;
+
+-- trigger identity_k8s_proxies_delete
+CREATE TRIGGER identity_k8s_proxies_delete AFTER DELETE ON k8s_proxies WHEN OLD.device_id IS NOT NULL BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_k8s_proxies_insert
+CREATE TRIGGER identity_k8s_proxies_insert AFTER INSERT ON k8s_proxies WHEN NEW.device_id IS NOT NULL BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_k8s_proxies_update
+CREATE TRIGGER identity_k8s_proxies_update AFTER UPDATE OF device_id ON k8s_proxies
+			WHEN OLD.device_id IS NOT NEW.device_id BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT v FROM (SELECT OLD.device_id AS v UNION ALL SELECT NEW.device_id)
+				WHERE v IS NOT NULL; END;
+
+-- trigger identity_networks_bounds
+CREATE TRIGGER identity_networks_bounds AFTER UPDATE OF max_replica_staleness_ms, unmanaged_max_lifetime_ms ON networks
+			WHEN OLD.max_replica_staleness_ms IS NOT NEW.max_replica_staleness_ms
+				OR OLD.unmanaged_max_lifetime_ms IS NOT NEW.unmanaged_max_lifetime_ms BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('net:' || NEW.id); END;
+
+-- trigger identity_networks_update
+CREATE TRIGGER identity_networks_update AFTER UPDATE OF cidr4, cidr6, dns_zone ON networks
+			WHEN OLD.cidr4 IS NOT NEW.cidr4 OR OLD.cidr6 IS NOT NEW.cidr6 OR OLD.dns_zone IS NOT NEW.dns_zone BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE network_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM tokens WHERE network_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT 'lease:' || id FROM nodes WHERE network_id = NEW.id; END;
+
+-- trigger identity_nodes_delete
+CREATE TRIGGER identity_nodes_delete AFTER DELETE ON nodes BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || OLD.id); END;
+
+-- trigger identity_nodes_update
+CREATE TRIGGER identity_nodes_update AFTER UPDATE OF state ON nodes WHEN OLD.state IS NOT NEW.state BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || NEW.id); END;
+
+-- trigger identity_profile_groups_delete
+CREATE TRIGGER identity_profile_groups_delete AFTER DELETE ON profile_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_profile_id = OLD.profile_id;
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM tokens WHERE profile_id = OLD.profile_id; END;
+
+-- trigger identity_profile_groups_insert
+CREATE TRIGGER identity_profile_groups_insert AFTER INSERT ON profile_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_profile_id = NEW.profile_id;
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM tokens WHERE profile_id = NEW.profile_id; END;
+
+-- trigger identity_profile_groups_update
+CREATE TRIGGER identity_profile_groups_update AFTER UPDATE ON profile_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_profile_id IN (OLD.profile_id, NEW.profile_id);
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM tokens WHERE profile_id IN (OLD.profile_id, NEW.profile_id); END;
+
+-- trigger identity_profiles_delete
+CREATE TRIGGER identity_profiles_delete AFTER DELETE ON profiles BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('net:' || OLD.network_id); END;
+
+-- trigger identity_profiles_insert
+CREATE TRIGGER identity_profiles_insert AFTER INSERT ON profiles BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('net:' || NEW.network_id); END;
+
+-- trigger identity_profiles_update
+CREATE TRIGGER identity_profiles_update AFTER UPDATE OF outage_budget_ms ON profiles
+			WHEN OLD.outage_budget_ms IS NOT NEW.outage_budget_ms BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('net:' || NEW.network_id); END;
+
+-- table identity_reductions
+CREATE TABLE identity_reductions (
+			subject_id TEXT NOT NULL,
+			group_name TEXT NOT NULL, -- empty: the whole subject; host:<n>: a host number that left a lease
+			since_ms   INTEGER NOT NULL,
+			end_ms     INTEGER NOT NULL,
+			PRIMARY KEY (subject_id, group_name)
+		) STRICT;
+
+-- index identity_reductions_end
+CREATE INDEX identity_reductions_end ON identity_reductions (end_ms);
+
+-- table identity_shadow
+CREATE TABLE identity_shadow (
+			subject_id  TEXT PRIMARY KEY,
+			fields      BLOB NOT NULL, -- magrathea.raft.v1.IdentityFields, deterministic
+			lifetime_ms INTEGER NOT NULL CHECK (lifetime_ms >= 0)
+		) STRICT;
+
+-- trigger identity_tokens_delete
+CREATE TRIGGER identity_tokens_delete AFTER DELETE ON tokens BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.id); END;
+
+-- trigger identity_tokens_insert
+CREATE TRIGGER identity_tokens_insert AFTER INSERT ON tokens BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- trigger identity_tokens_update
+CREATE TRIGGER identity_tokens_update AFTER UPDATE OF kind, approval_mode, profile_id, revoked_ms, host_number,
+				proof_pubkey ON tokens
+			WHEN OLD.kind IS NOT NEW.kind OR OLD.approval_mode IS NOT NEW.approval_mode OR OLD.profile_id IS NOT NEW.profile_id
+				OR OLD.revoked_ms IS NOT NEW.revoked_ms OR OLD.host_number IS NOT NEW.host_number
+				OR OLD.proof_pubkey IS NOT NEW.proof_pubkey
+			BEGIN INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- trigger identity_user_groups_delete
+CREATE TRIGGER identity_user_groups_delete AFTER DELETE ON user_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_user_id = OLD.user_id; END;
+
+-- trigger identity_user_groups_insert
+CREATE TRIGGER identity_user_groups_insert AFTER INSERT ON user_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_user_id = NEW.user_id; END;
+
+-- trigger identity_user_groups_update
+CREATE TRIGGER identity_user_groups_update AFTER UPDATE ON user_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_user_id IN (OLD.user_id, NEW.user_id); END;
+
+-- trigger identity_users_login
+CREATE TRIGGER identity_users_login AFTER UPDATE OF login ON users WHEN OLD.login IS NOT NEW.login BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_user_id = NEW.id; END;
+
+-- trigger identity_workload_instances_delete
+CREATE TRIGGER identity_workload_instances_delete AFTER DELETE ON workload_instances BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_workload_instances_insert
+CREATE TRIGGER identity_workload_instances_insert AFTER INSERT ON workload_instances BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
 -- table idp_clients
 CREATE TABLE idp_clients (
 			idp_id    TEXT NOT NULL REFERENCES idps (id) ON DELETE CASCADE,
@@ -823,7 +1010,7 @@ CREATE TABLE networks (
 			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0, backup_run_ms INTEGER NOT NULL DEFAULT 0, credential_pubkey BLOB, approval_requirements BLOB, wireguard_cidr4 TEXT NOT NULL DEFAULT '', wireguard_cidr6 TEXT NOT NULL DEFAULT '', wireguard_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (wireguard_max_lifetime_ms BETWEEN 0 AND 7776000000), wireguard_peers_per_user INTEGER NOT NULL DEFAULT 3
 			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100), device_services TEXT NOT NULL DEFAULT 'off'
-			CHECK (device_services IN ('off', 'profiles', 'all')), device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0)) STRICT;
+			CHECK (device_services IN ('off', 'profiles', 'all')), device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0), identity_cert_from_ms INTEGER) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

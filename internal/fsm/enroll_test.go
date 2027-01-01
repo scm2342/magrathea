@@ -24,6 +24,9 @@ type testNet struct {
 	now   int64
 	log   [][]byte // all applied entries, in order
 	seals int64    // the entries that seal added a seal to (a new time for each)
+	// The parity hook of plan 77 (identity_parity_test.go): the snapshot after the last entry; off for benchmarks.
+	idAfter        *identitySnap
+	noIdentityHook bool
 }
 
 func newNet(t testing.TB) *testNet { t.Helper(); return newNetWith(t, nil) }
@@ -80,10 +83,12 @@ func (n *testNet) apply(data []byte) Result {
 	data = n.seal(data)
 	n.index++
 	n.log = append(n.log, data)
+	before := n.identityHookBefore()
 	res, err := n.m.Apply(ctx, n.index, 1, data)
 	if err != nil {
 		n.t.Fatalf("Apply: %v", err)
 	}
+	n.identityHookAfter(before, data, res)
 	return res
 }
 
@@ -312,6 +317,8 @@ func (n *testNet) enrollOther(name string) {
 
 // dumpWithout is dump without the bookkeeping tables of Apply.
 func dumpWithout(t *testing.T, db *sql.DB, tables ...string) string {
+	// A direct write of a test (not an entry) fires the triggers of migration 94; Apply empties identity_dirty.
+	tables = append(tables, "identity_dirty")
 	var keep []string
 	for _, line := range strings.Split(dump(t, db), "\n") {
 		skip := false

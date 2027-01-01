@@ -99,6 +99,8 @@ type apply struct {
 	rotated map[string][]byte
 	// events counts the webhook events of this entry (their IDs, webhook.go).
 	events int
+	// queued are the devices of the local queue of a node that commit in this entry (identity.go, question 660).
+	queued []queuedCommit
 }
 
 // commands lists the command versions that this binary knows.
@@ -203,6 +205,11 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 		every = DefaultCheckpointEvery
 	}
 	res.Checkpoint = applied > 0 && index/every > applied/every
+	// F2 of plan 77: the triggers of migration 94 write identity_dirty also before the gate; it is empty between two
+	// entries, so the state is the same on nodes that migrated at different indexes.
+	if err := emptyIdentityDirty(ctx, tx); err != nil {
+		return res, err
+	}
 
 	// The ratchet of the feature gate (F23): a feature that the cluster enabled and that this binary does not know
 	// stops this node, as an unknown command does, until an upgrade.
@@ -242,7 +249,12 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 			if err := checkSeal(ctx, a); err != nil {
 				return err
 			}
-			return h(ctx, a)
+			if err := h(ctx, a); err != nil {
+				return err
+			}
+			// Plan 77 §4.2: the reductions of the identity of the callers, after each accepted handler. An error of the
+			// database halts as in a handler; a bug is a rejection: the command changes nothing, no reduction is missed.
+			return recordReductions(ctx, a)
 		}, &apply{tx: tx, cfg: &f.cfg, index: index, env: env})
 		if r := asRejection(herr); r != nil {
 			res.Reason = r.reason
@@ -270,6 +282,9 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 			index, int64(env.GetType()), env.GetVersion(), env.GetSigner(), res.Reason); err != nil {
 			return res, err
 		}
+	}
+	if err := emptyIdentityDirty(ctx, tx); err != nil {
+		return res, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE fsm_state SET applied_index = ?, applied_term = ?`, index, term); err != nil {
 		return res, err

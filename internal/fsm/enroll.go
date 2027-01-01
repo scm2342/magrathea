@@ -227,6 +227,9 @@ func enrollRows(ctx context.Context, a *apply, net *network, p *raftv1.EnrollDev
 		if _, err := a.tx.ExecContext(ctx, `DELETE FROM ip_leases WHERE network_id = ? AND host_number = ?`, net.id, host); err != nil {
 			return err
 		}
+		// Question 660: a device of the local queue of the node commits; its certificate of the queue has the name of
+		// the enroller and the groups of the token (recordReductions).
+		a.queued = append(a.queued, queuedCommit{device: p.GetDeviceId(), token: tokID})
 	}
 
 	// A token that replaces a revoked device (question 168): the name of the old device.

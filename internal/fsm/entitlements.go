@@ -54,6 +54,12 @@ func applySignEntitlements(ctx context.Context, a *apply) error {
 		return reject("SignEntitlements: %s is not a voter of the current manifest", a.env.GetSigner())
 	}
 	vote := sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}
+	// Plan 77 §4.2: the signature that a new one overwrites is compared with the current content first.
+	identity, err := identityCertOn(ctx, a)
+	if err != nil {
+		return err
+	}
+	var bounds identityBounds
 	for i, s := range p.GetEntitlements() {
 		e := &raftv1.Entitlement{}
 		if err := proto.Unmarshal(s.GetBody(), e); err != nil {
@@ -81,6 +87,11 @@ func applySignEntitlements(ctx context.Context, a *apply) error {
 		}
 		if end, most := e.GetValidUntilMs(), statemodel.SignedValidity(validity); end <= e.GetTimeMs() || end > e.GetTimeMs()+most.Milliseconds() {
 			return reject("entitlement %d of %s: the end %d (at most %s after its time)", i, e.GetSubjectId(), end, most)
+		}
+		if identity {
+			if err := reduceOverwritten(ctx, a, &bounds, want, e); err != nil {
+				return err
+			}
 		}
 		// The newest signature of each voter stays.
 		if _, err := a.tx.ExecContext(ctx, `INSERT INTO entitlement_signatures (subject_id, node_id, time_ms, valid_until_ms,

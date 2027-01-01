@@ -98,6 +98,30 @@ func Open(ctx context.Context, path string, kind Kind) (*sql.DB, error) {
 	return db, nil
 }
 
+// OpenAt is Open with the schema version at most version (the tests of a node that runs an older release and
+// migrates later, at another Raft index).
+func OpenAt(ctx context.Context, path string, kind Kind, version int) (*sql.DB, error) {
+	if kind != KindState && kind != KindLocal {
+		return nil, fmt.Errorf("store: unknown kind %d", int(kind))
+	}
+	ms := kind.migrations()
+	if version < 1 || version > len(ms) {
+		return nil, fmt.Errorf("store: schema version %d (1 to %d)", version, len(ms))
+	}
+	if err := ownerOnly(path); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	if err := Migrate(ctx, db, kind.appID(), ms[:version]); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
 // ownerOnly makes the database and the files next to it readable only for their user (S-599): the Nebula of a server
 // node has the group of the server process. SQLite gives new files the mode of the database.
 func ownerOnly(path string) error {
