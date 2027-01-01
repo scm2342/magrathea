@@ -51,7 +51,8 @@ func (p *Proxy) table() *callertable.IdentityTable {
 	if id == nil {
 		return nil
 	}
-	return callertable.TableOf(hex.EncodeToString(p.fp), id.GetService(), id.GetCallers())
+	return callertable.TableOf(hex.EncodeToString(p.fp), id.GetService(), id.GetCallers()).
+		WithCert(id.GetMode(), id.GetCertPath())
 }
 
 // peer returns what the proxy knows of the certificate of the tunnel of a caller (nil: none).

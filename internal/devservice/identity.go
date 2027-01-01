@@ -26,7 +26,8 @@ func identityTables(b *apiv1.ConfigBundle, network string, ids map[string]bool) 
 		if !ids[s.GetIdentityId()] {
 			continue
 		}
-		t := callertable.TableOf(network, IdentityName(s), s.GetCallers())
+		// Plan 77 §4.7: the mode and the path of the certificate; the rows stay a list.
+		t := callertable.TableOf(network, IdentityName(s), s.GetCallers()).WithCert(s.GetIdentityMode(), s.GetCertPath())
 		out[s.GetIdentityId()] = t
 	}
 	return out

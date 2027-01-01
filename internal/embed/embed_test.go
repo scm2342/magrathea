@@ -247,3 +247,42 @@ func TestFetchChainNoEndpoint(t *testing.T) {
 		t.Errorf("no endpoint: %v", err)
 	}
 }
+
+// TestCallerRecheckCertPath (plan 77 §4.1): an instance in the mode certificate gives a caller without a row the
+// identity of its certificate; a new configuration with a row of the caller (a reduction) closes its connection.
+func TestCallerRecheckCertPath(t *testing.T) {
+	remote := netip.MustParseAddr("10.87.0.16")
+	path := &apiv1.IdentityCertPath{Zone: "home.internal", Audience: []string{"dev", "ops"}, AdmitGroups: []string{"dev"}}
+	in := &Instance{log: slog.Default(), fp: bytes.Repeat([]byte{0xab}, 32), conns: map[*conn]bool{},
+		bundle: &apiv1.ConfigBundle{WorkloadIdentity: &apiv1.K8SIdentityConfig{Service: "app", Mode: "certificate",
+			CertPath: path}}}
+	in.peerCert = func(a netip.Addr) *callertable.PeerCert {
+		if a != remote {
+			return nil
+		}
+		return &callertable.PeerCert{Name: "laptop.alice.home.internal", Key: bytes.Repeat([]byte{3}, 32),
+			Groups:   []string{"mg:member", "u:alice", "dev", "ops"},
+			Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.16/16")}}
+	}
+	id := in.caller(remote)
+	if id.Kind != serviceid.KindDevice || id.Device != "laptop" || id.Login != "alice" ||
+		strings.Join(id.Groups, ",") != "dev,ops" {
+		t.Fatalf("the identity from the certificate: %+v", id)
+	}
+	a, b := net.Pipe()
+	defer b.Close()
+	c := &conn{Conn: a, in: in, remote: remote, id: id}
+	in.conns[c], in.nconns = true, 1
+	in.recheck()
+	if in.nconns != 1 {
+		t.Fatal("a connection closed without a change")
+	}
+	in.bundle = &apiv1.ConfigBundle{WorkloadIdentity: &apiv1.K8SIdentityConfig{Service: "app", Mode: "certificate",
+		CertPath: path, Callers: []*apiv1.ServiceCaller{{Ip4: remote.String(), Kind: "device", Name: "laptop",
+			Login: "alice", CertName: "laptop.alice.home.internal", Groups: []string{"dev"},
+			NebulaPubkey: bytes.Repeat([]byte{3}, 32)}}}}
+	in.recheck()
+	if in.nconns != 0 || len(in.conns) != 0 {
+		t.Error("the connection of a reduced caller stays open")
+	}
+}

@@ -7,10 +7,14 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/callertable"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 )
 
@@ -104,4 +108,63 @@ type failDialer struct{}
 
 func (failDialer) DialContext(context.Context, string, string) (net.Conn, error) {
 	return nil, errors.New("no TCP backend in this test")
+}
+
+// TestRecheckCertPath (plan 77 §4.1, ADR-0104 item 8): the proxy of a device service (CallerOf with the table of the
+// generation) in the mode certificate. A caller without a row gets the identity of its certificate. After a new
+// table with the same identity the connection stays; after a new table with a row of the caller (a reduction: fewer
+// groups), the connection closes.
+func TestRecheckCertPath(t *testing.T) {
+	backends := make(chan net.Conn, 4)
+	path := &apiv1.IdentityCertPath{Zone: "home.internal", Audience: []string{"dev", "ops"}, AdmitGroups: []string{"dev"}}
+	var table atomic.Pointer[callertable.IdentityTable]
+	table.Store(callertable.TableOf("ab", "gitlab", nil).WithCert(callertable.ModeCertificate, path))
+	key := []byte("0123456789abcdef0123456789abcdef")
+	peer := &callertable.PeerCert{Name: "laptop.anna.home.internal", Key: key,
+		Groups: []string{"mg:member", "u:anna", "dev", "ops"}, Networks: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}}
+	p := &Forwarder{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Dial: failDialer{},
+		Unix: func(context.Context, uint16) (net.Conn, error) {
+			a, b := net.Pipe()
+			backends <- b
+			return a, nil
+		},
+		Caller: func(a netip.Addr) *serviceid.Identity { return CallerOf(table.Load(), peer, a, "", "") }}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go p.Serve(l, Port{Port: 443, Unix: true})
+	c, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	b := <-backends
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	id, err := serviceid.ReadHeader(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.Kind != serviceid.KindDevice || id.Device != "laptop" || id.Login != "anna" ||
+		strings.Join(id.Groups, ",") != "dev,ops" {
+		t.Fatalf("the identity from the certificate: %+v", id)
+	}
+	// A new table with the same identity: the connection stays.
+	table.Store(callertable.TableOf("ab", "gitlab", nil).WithCert(callertable.ModeCertificate, path))
+	p.Recheck()
+	buf := make([]byte, 2)
+	go func() { _, _ = c.Write([]byte("ok")) }()
+	if _, err := io.ReadFull(b, buf); err != nil {
+		t.Fatalf("a connection without a change closed: %v", err)
+	}
+	// A reduction: the row of the caller without ops.
+	table.Store(callertable.TableOf("ab", "gitlab", []*apiv1.ServiceCaller{{Ip4: "127.0.0.1", Kind: "device",
+		CertName: peer.Name, Name: "laptop", Login: "anna", Groups: []string{"dev"}, NebulaPubkey: key}}).
+		WithCert(callertable.ModeCertificate, path))
+	p.Recheck()
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Read(buf); err == nil {
+		t.Fatal("a connection with a reduced identity is open")
+	}
 }

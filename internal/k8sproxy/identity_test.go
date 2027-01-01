@@ -493,3 +493,65 @@ func TestIdentityRenewalKeepsStatement(t *testing.T) {
 		t.Error("an expired statement was kept")
 	}
 }
+
+// TestIdentityCertPath (plan 77 §4.1, §4.7): the bundle in the mode certificate gives a caller without a row the
+// identity of its certificate. A new configuration with a row of the caller (a reduction) closes its connection.
+func TestIdentityCertPath(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	p := identityProxy(t, time.Now())
+	path := &apiv1.IdentityCertPath{Zone: "home.internal", Audience: []string{"dev", "ops"}, AdmitGroups: []string{"dev"}}
+	p.bundle.K8SIdentity.Mode, p.bundle.K8SIdentity.CertPath = "certificate", path
+	p.peerCert = func(netip.Addr) *callertable.PeerCert {
+		return &callertable.PeerCert{Name: "laptop.anna.home.internal", Key: key,
+			Groups:   []string{"mg:member", "u:anna", "dev", "ops"},
+			Networks: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}}
+	}
+	backend, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.Close()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ports := (&Config{Backend: "127.0.0.1", ProxyProtocol: "v2", Ports: []Port{{Protocol: "tcp", Port: 443,
+		Target: uint16(backend.Addr().(*net.TCPAddr).Port)}}}).forwardPorts()
+	go p.fwd.Serve(l, ports[0])
+	c, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	b, err := backend.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	policy := signedtest.Policy()
+	policy.Start = time.Now().Add(-2 * time.Second)
+	policy.Destinations = []netip.AddrPort{netip.MustParseAddrPort(backend.Addr().String())}
+	v, err := signed.New(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	id, err := v.ReadHeader(b, netip.MustParseAddrPort(b.RemoteAddr().String()))
+	if err != nil {
+		t.Fatalf("the verifier of the backend: %v", err)
+	}
+	if id.Kind != serviceid.KindDevice || id.Device != "laptop" || id.Login != "anna" ||
+		!slices.Equal(id.Groups, []string{"dev", "ops"}) {
+		t.Fatalf("the identity from the certificate: %+v", id)
+	}
+	// A new configuration with the row of the caller without ops: the connection closes.
+	_ = p.applyBundle(&apiv1.ConfigBundle{ConfigVersion: 2, K8SIdentity: &apiv1.K8SIdentityConfig{
+		Service: signedtest.Service, Mode: "certificate", CertPath: path, Callers: []*apiv1.ServiceCaller{{
+			Ip4: "127.0.0.1", Kind: "device", CertName: "laptop.anna.home.internal", Name: "laptop", Login: "anna",
+			Groups: []string{"dev"}, NebulaPubkey: key}}}})
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err == nil {
+		t.Fatal("a connection with a reduced identity is open")
+	}
+}

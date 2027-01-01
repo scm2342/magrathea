@@ -245,7 +245,8 @@ func (in *Instance) caller(remote netip.Addr) *serviceid.Identity {
 	in.mu.Unlock()
 	var t *callertable.IdentityTable
 	if id != nil {
-		t = callertable.TableOf(hex.EncodeToString(in.fp), id.GetService(), id.GetCallers())
+		t = callertable.TableOf(hex.EncodeToString(in.fp), id.GetService(), id.GetCallers()).
+			WithCert(id.GetMode(), id.GetCertPath())
 	}
 	var peer *callertable.PeerCert
 	if in.peerCert != nil {

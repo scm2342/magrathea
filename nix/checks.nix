@@ -553,6 +553,9 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzCheck$" -fuzztime 5s ./internal/reports
             # S-568: the reader of the durations and limits of the frontends (an input of an admin or an MCP client).
             go test -run XXX -parallel 2 -fuzz "^FuzzParseDuration$" -fuzztime 5s ./internal/admin
+            # Plan 77 §4.1: the identity of the caller from the certificate of the tunnel (a differential check with the
+            # table of today).
+            go test -run XXX -parallel 2 -fuzz "^FuzzFromCert$" -fuzztime 10s ./internal/callertable
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done
