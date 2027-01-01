@@ -61,9 +61,11 @@ var (
 		}
 		return embedInstance{in}, nil
 	}
-	workloadHarden  = workloadrun.Harden
-	workloadGetuid  = os.Getuid
-	workloadSignals = func() (<-chan os.Signal, func()) {
+	workloadHarden     = workloadrun.Harden
+	workloadGetuid     = os.Getuid
+	workloadLookupUser = workloadrun.LookupUser
+	workloadCanSetID   = workloadrun.CanSetID
+	workloadSignals    = func() (<-chan os.Signal, func()) {
 		c := make(chan os.Signal, 2)
 		signal.Notify(c, syscall.SIGTERM, os.Interrupt)
 		return c, func() { signal.Stop(c) }
@@ -72,9 +74,9 @@ var (
 
 // workloadRunOptions are the flags of workload run.
 type workloadRunOptions struct {
-	joinFile, tokenFile, stateDir, wrappingKeyFile, k8sTokenFile, class, instance string
-	port, maxHandlers, maxPerCaller                                               int
-	timeout                                                                       time.Duration
+	joinFile, tokenFile, stateDir, wrappingKeyFile, k8sTokenFile, class, instance, handlerUser string
+	port, maxHandlers, maxPerCaller                                                            int
+	timeout                                                                                    time.Duration
 }
 
 func workloadRunMain(fs *flag.FlagSet, x cmdIO) func() int {
@@ -95,6 +97,8 @@ func workloadRunMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Sprint(workloadrun.MaxMaxHandlers))
 	fs.IntVar(&o.maxPerCaller, "max-handlers-per-caller", workloadrun.DefaultMaxHandlersPerCaller, "the handlers of "+
 		"one caller at the same time, 1 to -max-handlers")
+	fs.StringVar(&o.handlerUser, "handler-user", "", "the `user` of the handlers (its groups too; needs CAP_SETUID and "+
+		"CAP_SETGID; default: the user of the command, which can read the key directory)")
 	timeout := durationFlag(fs, "timeout", workloadrun.DefaultTimeout, "the longest time of a handler from its start, "+
 		"1s to 24h")
 	lf := addLogFlags(fs)
@@ -209,8 +213,9 @@ func workloadConfig(o workloadRunOptions, argv []string, log *slog.Logger) (embe
 	if path, err = filepath.Abs(path); err != nil {
 		return cfg, workloadrun.Config{}, fmt.Errorf("the executable %s: %w", argv[0], err)
 	}
-	if workloadGetuid() == 0 {
-		return cfg, workloadrun.Config{}, errors.New("the command runs as root: a handler as root is refused")
+	hu, err := workloadHandlerUser(o.handlerUser, log)
+	if err != nil {
+		return cfg, workloadrun.Config{}, err
 	}
 	cfg, err = workloadReadFiles(o, log)
 	if err != nil {
@@ -229,7 +234,36 @@ func workloadConfig(o workloadRunOptions, argv []string, log *slog.Logger) (embe
 		}
 	}
 	return cfg, workloadrun.Config{Path: path, Args: argv[1:], MaxHandlers: o.maxHandlers, Timeout: o.timeout,
-		SecretPaths: secrets, Log: log}, nil
+		SecretPaths: secrets, User: hu, Log: log}, nil
+}
+
+// workloadHandlerUser returns the user of the handlers (plan 78 §4.9, question 667): nil without -handler-user (with
+// a warning; the command as root is refused). The command refuses root and its own user as -handler-user, and a
+// command without CAP_SETUID and CAP_SETGID.
+func workloadHandlerUser(name string, log *slog.Logger) (*workloadrun.User, error) {
+	own := workloadGetuid()
+	if name == "" {
+		if own == 0 {
+			return nil, errors.New("the command runs as root: a handler as root is refused (give -handler-user)")
+		}
+		log.Warn("the handlers run as the user of the command and can read the key directory; use -handler-user")
+		return nil, nil
+	}
+	u, err := workloadLookupUser(name)
+	if err != nil {
+		return nil, fmt.Errorf("-handler-user: %w", err)
+	}
+	switch {
+	case u.UID == 0:
+		return nil, errors.New("-handler-user: a handler as root is refused")
+	case int(u.UID) == own:
+		return nil, errors.New("-handler-user: the user of the command is refused: the handlers could read the key " +
+			"directory")
+	case !workloadCanSetID():
+		return nil, errors.New("-handler-user: the command can not change the user: it needs CAP_SETUID and " +
+			"CAP_SETGID (for example AmbientCapabilities=CAP_SETUID CAP_SETGID in the unit)")
+	}
+	return &u, nil
 }
 
 // workloadReport logs the last error of the start until the instance runs; then it logs the instance name and sends

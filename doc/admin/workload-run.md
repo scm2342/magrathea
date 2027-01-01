@@ -58,6 +58,7 @@ unit with `Type=notify`), the command sends `READY=1` when the instance runs.
 | `-max-handlers` | 32 | the handlers at the same time, 1 to 1024 |
 | `-max-handlers-per-caller` | 8 | the handlers of one caller at the same time, 1 to the value of `-max-handlers` |
 | `-timeout` | `30s` | the longest time of a handler from its start, `1s` to `24h` |
+| `-handler-user` | the user of the command | the user of the handlers ([The user of the handlers](#the-user-of-the-handlers)) |
 | `-log-format`, `-log-level` | `json`, `info` | the log of the command on standard error |
 
 No flag has a secret value: the secrets are in files.
@@ -75,7 +76,7 @@ the exit code 1. A wrong use of the command (an unknown flag, or no executable a
 | `the flag -join-file is necessary`, `-join-file: …` | Give a file with the join text that the user of the command can read. |
 | `the flag -state-dir is necessary …` | Give a key directory. Only the ServiceAccount mode can keep the keys in memory. |
 | `-wrapping-key-file: the file has … bytes, not 32 bytes` | The file must have exactly 32 bytes. |
-| `the command runs as root: a handler as root is refused` | Run the command as a user that is not root. |
+| `the command runs as root: a handler as root is refused …` | Run the command as a user that is not root, or give `-handler-user`. |
 | `embed: …` | The library refuses the configuration or the key directory, for example `another process uses the key directory`. |
 
 ## The handler
@@ -205,7 +206,7 @@ The handler gets no join text, no token and no key: not in its environment, its 
   gets no privileges.
 
 **A handler with the user of the command can read the key directory, the join file and the wrapping key file.** Use a
-separate user for the handlers (`-handler-user`).
+separate user for the handlers (refer to [The user of the handlers](#the-user-of-the-handlers)).
 
 A handler that leaves its process group (`setsid`, a daemon) can live after the end of the connection. The full
 guarantee is the control group of a systemd unit (`KillMode=control-group`, the default) or of a container.
@@ -238,3 +239,62 @@ guarantee is the control group of a systemd unit (`KillMode=control-group`, the 
 
 An instance that stops without `leave` stays a device of the class until the server nodes revoke it (refer to
 [The shared name](workloads.md#the-shared-name)).
+
+## The user of the handlers
+
+Without `-handler-user`, the handlers run as the user of the command. They can then read the key directory, the join
+file and the wrapping key file, but not the memory of the command. The command writes this line at the level `warn`
+at its start: `the handlers run as the user of the command and can read the key directory; use -handler-user`.
+
+**To keep the keys from the handlers, give them a separate user with `-handler-user`.** The handlers then get the user
+ID, the group ID and the supplementary groups of that user (from `/etc/passwd` and `/etc/group`). The command needs
+the capabilities `CAP_SETUID` and `CAP_SETGID` for it. The handlers get no capabilities.
+
+The command refuses these configurations at the start (exit code 1):
+
+| Message | Cause and action |
+|---------|------------------|
+| `-handler-user: a handler as root is refused` | Give a user that is not root. |
+| `-handler-user: the user of the command is refused …` | Give another user than the user of the command. |
+| `-handler-user: the command can not change the user …` | Give the command `CAP_SETUID` and `CAP_SETGID`, or run it as root. |
+| `-handler-user: user: unknown user …` | Make the user in `/etc/passwd` (a fixed user, not a dynamic user of systemd). |
+
+## Run it as a systemd unit
+
+You need a fixed user for the handlers (here `teapot`), the join file in `/etc/teapot/teapot.mgjoin` (mode 0600,
+owner root), and the script in `/usr/local/bin/teapot.sh`. The command runs as a dynamic user of systemd, with its
+own key directory that the handlers can not open.
+
+```ini
+[Unit]
+Description=teapot, an instance of the workload class teapot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+TimeoutStartSec=5min
+DynamicUser=yes
+StateDirectory=teapot
+StateDirectoryMode=0700
+LoadCredential=join:/etc/teapot/teapot.mgjoin
+ExecStart=/usr/bin/magrathea workload run -join-file %d/join -state-dir /var/lib/teapot/keys -port 80 \
+  -handler-user teapot -- /usr/local/bin/teapot.sh
+AmbientCapabilities=CAP_SETUID CAP_SETGID
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+KillMode=control-group
+MemoryMax=256M
+TasksMax=64
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+- `Type=notify`: the unit is active when the instance runs. The first start enrolls the instance: it needs the quorum
+  of the server nodes.
+- `KillMode=control-group` (the default) ends each process of the handlers at the stop, also a process that left its
+  process group.
+- `MemoryMax=` and `TasksMax=` limit all handlers together. The command has no limit of its own for them.
+- The dynamic user can use the key directory only through `StateDirectory=`: keep the same name after a change of the
+  unit.

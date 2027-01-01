@@ -94,3 +94,15 @@ func clearInheritable() error {
 	runtime.KeepAlive(&data)
 	return nil
 }
+
+// CanSetID reports whether the process can change the user of its children: CAP_SETUID and CAP_SETGID in its
+// effective set (plan 78 §4.9).
+func CanSetID() bool {
+	hdr := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var data [2]unix.CapUserData
+	if err := unix.Capget(&hdr, &data[0]); err != nil {
+		return false
+	}
+	need := uint32(1)<<unix.CAP_SETUID | uint32(1)<<unix.CAP_SETGID // both are below 32
+	return data[0].Effective&need == need
+}

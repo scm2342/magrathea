@@ -53,8 +53,7 @@ func (s *Server) handle(c net.Conn, id *serviceid.Identity) {
 	cmd := exec.Command(s.cfg.Path, s.cfg.Args...)
 	cmd.Env = env // the arguments are only the arguments after --; the identity is never in them
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, s.cfg.Stderr
-	// Its own process group (the signals of the end go to the group); SIGKILL when the command ends without its stop.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	cmd.SysProcAttr = sysProcAttr(s.cfg.User)
 	err = cmd.Start()
 	_, _ = inR.Close(), outW.Close()
 	if err != nil {
@@ -218,4 +217,14 @@ func signalGroup(pgid int, kill bool) {
 		sig = syscall.SIGKILL
 	}
 	_ = syscall.Kill(-pgid, sig)
+}
+
+// sysProcAttr are the attributes of the start of a handler: its own process group (the signals of the end go to the
+// group), SIGKILL when the command ends without its stop, and the user of the handlers (plan 78 §4.5, §4.9).
+func sysProcAttr(u *User) *syscall.SysProcAttr {
+	a := &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	if u != nil {
+		a.Credential = &syscall.Credential{Uid: u.UID, Gid: u.GID, Groups: u.Groups}
+	}
+	return a
 }

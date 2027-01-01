@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -346,5 +348,63 @@ func TestWorkloadLeave(t *testing.T) {
 	if code := run([]string{"workload", "leave", "-join-file", join}, &out, &out); code != 1 ||
 		!strings.Contains(out.String(), "-state-dir") {
 		t.Errorf("no key directory: %d: %s", code, out.String())
+	}
+}
+
+// TestWorkloadHandlerUser (plan 78 §4.9, question 667): -handler-user gives the handlers the user, its group and its
+// supplementary groups; the command refuses root, its own user, and a command without CAP_SETUID and CAP_SETGID;
+// without the flag, the command writes a warning at the start.
+func TestWorkloadHandlerUser(t *testing.T) {
+	workloadTest(t, 1000)
+	join, dir, _ := workloadFiles(t)
+	exe, _ := os.Executable()
+	oldLookup, oldCan := workloadLookupUser, workloadCanSetID
+	t.Cleanup(func() { workloadLookupUser, workloadCanSetID = oldLookup, oldCan })
+	users := map[string]workloadrun.User{"teapot": {UID: 1001, GID: 1002, Groups: []uint32{1002, 50}},
+		"root": {UID: 0, GID: 0}, "app": {UID: 1000, GID: 1000}}
+	workloadLookupUser = func(name string) (workloadrun.User, error) {
+		if u, ok := users[name]; ok {
+			return u, nil
+		}
+		return workloadrun.User{}, errors.New("user: unknown user " + name)
+	}
+	can := true
+	workloadCanSetID = func() bool { return can }
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	opts := func(user string) workloadRunOptions {
+		return workloadRunOptions{joinFile: join, stateDir: dir, port: 80, maxHandlers: 32, maxPerCaller: 8,
+			timeout: 30 * time.Second, handlerUser: user}
+	}
+	_, h, err := workloadConfig(opts("teapot"), []string{exe}, log)
+	if err != nil || h.User == nil || h.User.UID != 1001 || h.User.GID != 1002 ||
+		!slices.Equal(h.User.Groups, []uint32{1002, 50}) {
+		t.Errorf("-handler-user teapot: %+v %v", h.User, err)
+	}
+	if strings.Contains(logs.String(), "-handler-user") {
+		t.Errorf("a warning with -handler-user: %s", logs.String())
+	}
+	for _, c := range []struct{ user, want string }{{"root", "root"}, {"app", "the user of the command"},
+		{"nobody-here", "unknown user"}} {
+		if _, _, err := workloadConfig(opts(c.user), []string{exe}, log); err == nil ||
+			!strings.Contains(err.Error(), c.want) {
+			t.Errorf("-handler-user %s: %v", c.user, err)
+		}
+	}
+	can = false
+	if _, _, err := workloadConfig(opts("teapot"), []string{exe}, log); err == nil ||
+		!strings.Contains(err.Error(), "CAP_SETUID") {
+		t.Errorf("no capabilities: %v", err)
+	}
+	logs.Reset()
+	if _, h, err := workloadConfig(opts(""), []string{exe}, log); err != nil || h.User != nil ||
+		!strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "use -handler-user") {
+		t.Errorf("no -handler-user: %v %+v: %s", err, h.User, logs.String())
+	}
+	// The command as root with -handler-user: permitted.
+	workloadGetuid = func() int { return 0 }
+	can = true
+	if _, h, err := workloadConfig(opts("teapot"), []string{exe}, log); err != nil || h.User == nil {
+		t.Errorf("root with -handler-user: %v", err)
 	}
 }

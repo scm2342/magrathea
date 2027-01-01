@@ -55,6 +55,8 @@ type Config struct {
 	// SecretPaths are the paths of the files of the secrets (the join file, the token files, the wrapping key, the
 	// key directory): a variable whose value contains one of them is not in the environment of a handler.
 	SecretPaths []string
+	// User is the user of the handlers (nil: the user of the command).
+	User *User
 	// Stderr is the standard error of the handlers (nil: os.Stderr).
 	Stderr io.Writer
 	Log    *slog.Logger

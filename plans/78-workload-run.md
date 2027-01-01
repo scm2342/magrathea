@@ -348,12 +348,18 @@ of the new and changed lines with the tests.
   (`-join-file`, `-state-dir`, `-wrapping-key-file`, `-wait`); the tests `TestShutdownGrace`, `TestShutdownSkip`,
   `TestWorkloadRunStop`, `TestWorkloadLeave` (short and long grace times in place of a fake clock). `leave` needs
   `-join-file` too: `embed.Start` refuses a configuration without a join text.
-- [ ] **(f) The user of the handlers (question 667).** §4.9: `-handler-user`, the check of the capabilities at the
+- [x] **(f) The user of the handlers (question 667).** §4.9: `-handler-user`, the check of the capabilities at the
   start, the refusals, the warning without the flag. Tests first: the attributes of the start (`SysProcAttr.Credential`
   with the user, the group and the supplementary groups of a fake user database); the refusals (root, the own user, no
   capabilities: a fake of the capability check); the warning line. The change of the user itself needs root: the VM test
   covers it. Docs: `doc/admin/workload-run.md` (a systemd unit with a separate user of the handlers, `MemoryMax=`,
   `TasksMax=`, `KillMode=control-group`). Size: approximately 250 lines.
+  Done: `-handler-user` (a name or a user ID; `os/user` reads `/etc/passwd` and `/etc/group`: a fixed user, not a
+  dynamic user of systemd), `workloadrun.LookupUser`, `workloadrun.CanSetID` (`CAP_SETUID` and `CAP_SETGID` in the
+  effective set); the tests `TestWorkloadHandlerUser`, `TestSysProcAttr`, `TestLookupUser`. The unit of the page uses
+  `DynamicUser=yes`, `LoadCredential=` for the join file (`%d/join`), `StateDirectory=` and
+  `AmbientCapabilities=CAP_SETUID CAP_SETGID`. The size of `magrathea-agent` after the steps a to f: 28,840,096 bytes
+  (+237,568 bytes, +0.8 % against the state before step b).
 - [ ] **(g) The VM test, plan 39 and the status.** §6; plan 39 (§7); `README.md` (the status: an instance for each
   executable); `CHANGELOG.md`; `internal/userdocs` (the new page in the list of `workloadpeer_test.go`: the operator
   sees the certificate of each caller); the review of all changed pages of `doc/` against the code (plan 76). Size:
