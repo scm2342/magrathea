@@ -81,6 +81,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0075](0075-a-local-diagnostic-capture-in-the-release-build.md) | A local diagnostic capture in the release build | Promoted to plan 75 / ADR-0103 | ADR-0022, ADR-0077, ADR-0103 |
 | [IDEA-0076](0076-the-identity-behind-a-shared-gateway.md) | The identity of the caller behind a shared gateway, by a lookup for each request | New | ADR-0085, ADR-0095, ADR-0097 |
 | [IDEA-0077](0077-block-the-old-certificate-at-a-group-removal.md) | Block the old certificate at each removal of a group (the firewall and the identity end together) | New | ADR-0104, ADR-0002 |
+| [IDEA-0078](0078-workload-run-for-any-executable.md) | `magrathea workload run`: an instance of a workload class for any executable, one process for each connection | New | ADR-0102, ADR-0004, ADR-0104 |
+| [IDEA-0079](0079-an-external-gatekeeper-restricts-a-device.md) | An external gatekeeper (for example Wonko) can restrict the network access of a device, with a brake and a proof of the device ID | New | ADR-0077, ADR-0014, ADR-0018, ADR-0073, ADR-0053 |
 
 ## Rules (ADR-0031)
 
