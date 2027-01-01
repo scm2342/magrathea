@@ -1,6 +1,6 @@
 # ADR-0095: The identity of the caller for the backend of a service
 
-- Status: Accepted (2026-12-22, after the security review of plan 64 §11)
+- Status: Accepted (2026-12-22, after the security review of plan 64 §11); superseded in item 3 by ADR-0104
 - Date: 2026-12-22
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0104: The identity of the caller from the certificate, with rows only for changed callers
 
-- Status: Proposed
+- Status: Accepted (the owner, 2027-01-01, after two reviews)
 - Date: 2027-01-01
 
 ## Context
@@ -51,7 +51,7 @@ rows are necessary for the callers whose entitlement became smaller, and for the
 
 ## Decision
 
-Proposed; for the review of the owner. Two reviews by agents on 2027-01-01 (first: four lenses; second: the whole
+Two reviews by agents on 2027-01-01 (first: four lenses; second: the whole
 text) changed the text: no comparison with a time, the end of a row in the state, and an identity epoch for a mass
 change (questions 647 to 650).
 

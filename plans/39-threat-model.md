@@ -163,6 +163,15 @@ of plan 30, or the limits of the documentation).
 - **Release 0.52 (plan 64 §10):** the table of the callers of a service can only remove rights: one node can not add
   a group or change the login or the device of a caller (the certificate of the tunnel confirms each entry). It can
   delay the close after a change, as a change of the firewall.
+- **ADR-0104 (accepted 2027-01-01, not implemented yet):** without a row, the identity comes from the certificate of
+  the tunnel; the rows are only for the callers whose entitlement became smaller (until the old entitlement and its
+  certificates can not exist any more), the server nodes and the unmanaged devices, and the configuration agreement
+  compares them. One node without a CA key has the same result as today: a certificate from an old entitlement meets
+  the row. A mass change uses an identity epoch in the certificate, not a time. **Changed (question 647):** a node
+  with the key of its signer (or a thief of a backup with a CA key) can make a certificate for each login and each
+  audience group, and a caller without a row gets that identity: the key of the certificate is not compared with a
+  recorded key. The firewall of each host has the same trust in that certificate. A service with `identity: strict`
+  keeps the table with the key.
 - **Release 0.54 (plan 66 §5, §12):** the same for the table of a Kubernetes proxy. At a renewal, one node can issue
   the statement `serviceid-key` of a proxy only with the entitlement of the proxy that the voters signed (the signer
   checks the Nebula key, the signing key and the field `service`); a backend accepts a statement only of a node of

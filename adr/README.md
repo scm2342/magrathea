@@ -98,7 +98,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0092](0092-typed-attachments-of-documents.md) | Typed attachments of documents; a CA certificate only for the zone | Accepted |
 | [ADR-0093](0093-services-of-a-device-with-their-own-identity.md) | Services of a device with their own identity, published inside an offer | Accepted |
 | [ADR-0094](0094-hybrid-post-quantum-cryptography.md) | Hybrid post-quantum cryptography in the formats of Magrathea; Nebula waits for upstream | Proposed |
-| [ADR-0095](0095-the-identity-of-the-caller-for-a-service-backend.md) | The identity of the caller for the backend of a service | Accepted (amended by ADR-0097) |
+| [ADR-0095](0095-the-identity-of-the-caller-for-a-service-backend.md) | The identity of the caller for the backend of a service | Accepted (amended by ADR-0097; item 3 superseded by ADR-0104) |
 | [ADR-0096](0096-required-reports-and-debug-grants.md) | Required reports of the devices and required debug grants | Accepted |
 | [ADR-0097](0097-the-identity-of-the-caller-in-kubernetes.md) | The identity of the caller in Kubernetes: a signed TLV and a verifying sidecar | Accepted |
 | [ADR-0098](0098-cgo-only-for-the-c-abi-library.md) | cgo only for the C ABI library | Accepted |
@@ -107,4 +107,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0101](0101-the-signed-identity-for-a-device-service.md) | The signed identity of the caller for a TCP backend of a device service | Accepted |
 | [ADR-0102](0102-dark-services-as-a-c-library.md) | Dark services: Nebula and an agent core in an application, as a C library | Accepted |
 | [ADR-0103](0103-a-local-diagnostic-capture.md) | A local diagnostic capture beside the debug mode | Accepted |
-| [ADR-0104](0104-the-identity-of-the-caller-from-the-certificate.md) | The identity of the caller from the certificate, with rows only for changed callers | Proposed |
+| [ADR-0104](0104-the-identity-of-the-caller-from-the-certificate.md) | The identity of the caller from the certificate, with rows only for changed callers | Accepted |
