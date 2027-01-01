@@ -543,11 +543,41 @@ The sizes are estimates of the new and changed lines with the tests.
   - For steps d and e: `identityState` has the mode, the reason and the end; `identityModes.count` in
     `internal/fsm/identitylimit.go` is the count of the review (the workload classes still count the table);
     `IdentityData` loads the reductions without `since_ms` (step e needs it for the epoch entries).
-- [ ] **(d) The Kubernetes proxy and the library.** §4.7; `k8sIdentities` and `workloadIdentities` with the mode; the
+- [x] **(d) The Kubernetes proxy and the library.** §4.7; `k8sIdentities` and `workloadIdentities` with the mode; the
   review of Kubernetes (§4.6). Tests: `withoutRows` gives the mode `table`, also with zero rows (a test with a restart
   from `state.pb` and a reduced caller: `unknown`); a proxy and an instance without the capability get the table; the
   oracle for the two kinds. Docs: `doc/admin/kubernetes-caller-identity.md`, `doc/admin/workloads.md`,
   `doc/admin/workload-library.md`. Size: approximately 450 lines.
+  Done (2027-01-01): `k8sproxy.posture` and `embed.Capabilities` report `device/service-identity-cert`; `withoutRows`
+  always writes the mode `table` without `cert_path` and without rows (`TestWithoutRowsMode`, `TestCertModeRestart`);
+  `k8sIdentities`, `workloadIdentities` and `serviceConfigs` use the same helpers (`loadIdentityCert`,
+  `identityCert.mode` with `statemodel.IdentityModeOf`, `identityRows`, `bundleMode`; `internal/server/k8sidentity.go`);
+  `PutWorkloadClass.identity_strict` (12) and `K8sNamespace.identity_strict` (8) with the gate
+  `services/identity-cert`, the option identity, the review text and the undo; the admin API
+  (`WorkloadClassInfo` 9 to 11, `K8sPublication` 10 to 12) and MCP; the review of both kinds in their modes
+  (`identityModes.countMode`). Tests: `TestK8sWorkloadIdentityCertMode`, `TestIdentityCertKindsBeforeGate`,
+  `TestIdentityOracleKinds` (`internal/server`), `TestIdentityStrictWorkload`, `TestIdentityStrictK8s`
+  (`internal/fsm`). No migration (migration 95 had the columns). The differences from the text above:
+  - The entry syntax of a namespace gets the option `identity-strict=<service>,…` (`admin.ParseK8sNamespace`,
+    `K8sNamespaceText`, the CLI help, the label of the web GUI, the schema of MCP). Reason: S-439 needs each field of
+    an entry in its text (`TestK8sNamespaceRoundTrip` of MCP), else a proposal from the list turns the option off. An
+    entry without the option keeps the value of the state (only with `identity=`); `identity-strict=` without a
+    Service removes it. This is the rule "nil keeps the value" of `admin.PutServiceOp`. The other frontends (the TUI,
+    the flag of the workload class) are step f.
+  - `admin.PutWorkloadClassOp` keeps `identity_strict` of the class; `-identity off` turns it off. `PutWorkloadClass`
+    has no `keep` of the field: the op copies the value of the state (as `admin.PutServiceOp`).
+  - The mode of a workload class in the admin list: `certificate` only when each instance has it, else the mode and the
+    reason of an instance; a class without instances shows the mode of an instance with the capability.
+  - The review of Kubernetes (§4.6): in the mode `certificate` it counts the rows and warns over the limit (no
+    refusal); in the mode `table` it refuses as before; a strict publication is refused over the limit when it becomes
+    strict or gets more callers (`identityBefore.strict` has the strict publications before the operations).
+  - The count of the callers of a Kubernetes proxy reads the features of all proxies with one query (S-530:
+    `TestK8sIdentityCallersQueries`).
+  - The library needs no change of its stored state: `persist` removed the table already (`WorkloadIdentity` is not in
+    the key directory).
+  - For steps e and f: the network document (`internal/netdoc`: `K8sNamespace`, `WorkloadClass`) does not know
+    `identity_strict`; a plan of a document writes a class or an entry without it (as for the services, step c).
+    `admin.IdentityText` and the CLI, the web GUI and the TUI do not show the mode of a publication or a class yet.
 - [ ] **(e) The identity epoch.** Migration 96; `START_IDENTITY_EPOCH` and its step of the leader; the condition of
   §4.4 (questions 652, 661); the epoch in `statemodel.Groups`; the entries in the configuration; the consumers of
   §4.4; `recordAnomaly` with an epoch group; the examination of a recheck after a new certificate of the peer.
