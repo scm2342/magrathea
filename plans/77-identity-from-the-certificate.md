@@ -578,7 +578,7 @@ The sizes are estimates of the new and changed lines with the tests.
   - For steps e and f: the network document (`internal/netdoc`: `K8sNamespace`, `WorkloadClass`) does not know
     `identity_strict`; a plan of a document writes a class or an entry without it (as for the services, step c).
     `admin.IdentityText` and the CLI, the web GUI and the TUI do not show the mode of a publication or a class yet.
-- [ ] **(e) The identity epoch.** Migration 96; `START_IDENTITY_EPOCH` and its step of the leader; the condition of
+- [x] **(e) The identity epoch.** Migration 96; `START_IDENTITY_EPOCH` and its step of the leader; the condition of
   §4.4 (questions 652, 661); the epoch in `statemodel.Groups`; the entries in the configuration; the consumers of
   §4.4; `recordAnomaly` with an epoch group; the examination of a recheck after a new certificate of the peer.
   Tests: the condition (a false leader is refused; a second epoch of G in the same hour is refused; only reductions
@@ -592,6 +592,52 @@ The sizes are estimates of the new and changed lines with the tests.
   `doc/admin/service-identity.md` (the epoch, the renewals, the close of the connections and the gap until the
   renewal), `doc/admin/runbooks.md` (the epoch; a mass reduction of whole devices waits until the ends). Size:
   approximately 1,200 lines.
+  Done (2027-01-01): migration 96 (`identity_epochs`, `devices.identity_epoch`, `networks.identity_epoch_last`, the
+  trigger on `devices.identity_epoch`); `COMMAND_TYPE_START_IDENTITY_EPOCH` (70) with `applyStartIdentityEpoch` and
+  `IdentityEpochRefusal` (`internal/fsm/identityepoch.go`); the join of a device that gets the group
+  (`identityEpochJoin` in `recordReductions`); `statemodel.Groups` with `mg:epoch-<n>` after the gate;
+  `statemodel.IdentityList` (the entries over the limit, `EpochGroups`); the leader step in `IdentityLimitStep`
+  (`identityEpochStep`); `recordAnomaly` (`epochAnomaly`). Tests: `TestIdentityEpochCondition`,
+  `TestIdentityEpochLargestGroup`, `TestIdentityEpochBeforeGate`, `TestIdentityEpochDevices`,
+  `TestIdentityEpochAnomaly`, `TestIdentityEpochEndAfterAnHour` (`internal/fsm`), `TestIdentityListEpoch`
+  (`internal/statemodel`), `TestIdentityEpochOracle` (3,000 devices through the real change, the leader step, the
+  oracle) and `TestIdentityEpochUnmanaged` (`internal/server`), `TestGuard` with an epoch group (`internal/signer`),
+  `TestRecheckEpoch` (`internal/overlayproxy`). The docs are in `doc/admin/service-identity-modes.md` (the page of the
+  modes; `service-identity.md` has a short paragraph in the limit) and `doc/admin/runbooks-backups-and-services.md`
+  (the runbooks were split). The differences from the text above:
+  - A bug of step a, fixed first (with a failing test): `FromCert` removed the group of an epoch entry from the
+    groups, but the rule check (`admits`) still used it. A certificate without the epoch, admitted only by the rule of
+    the group, got the kind device with the login; the table of today has no row for it. Now the group of an epoch
+    entry admits only a certificate that satisfies the entry.
+  - The order of a reduction and the start: the entry replaces the reductions with `since_ms` strictly before
+    `started_ms`, and the state machine counts the reductions with `since_ms` from `started_ms` of the last epoch of
+    the group and before T. Reason: `since_ms` is the time of the state before an entry, and two entries can have
+    the same time of the state; a reduction in a later entry with the same time must get its own row (question 653).
+  - The count has only the group reductions of devices (`dev_`): a reduction of a token has no row (§4.3). The number
+    of the subjects with a reduction (the 1,000) counts all kinds. The state has one network, so the count is of the
+    state.
+  - The entry ends with the last replaced reduction, and not before one hour after its start: the rule of one hour
+    reads the entries. An entry without a reduction to replace is never in a configuration.
+  - The epoch number comes from `networks.identity_epoch_last` (new column; technical default): the entries go at
+    their end, and a number used two times would let an old certificate satisfy a new entry.
+  - The builder uses an entry only when the list is over the limit without it (ADR-0104 item 5: "in place of the
+    rows"), in the fixed order of the most replaced reductions, then the name, and only until the list is at the
+    limit. Under the limit the rows stay: a keeper before its renewal keeps the group.
+  - The leader submits at most one epoch in each round, for the first group of a waiting list (sorted by the kind and
+    the ID) that `IdentityEpochRefusal` accepts on its replica; the state machine checks it again.
+  - The keepers: each device that has the group through `device_groups`, `user_groups` or `profile_groups`, in each
+    state (a device that becomes active again keeps the epoch), except the unmanaged devices, the devices of a
+    Kubernetes proxy and the workload instances.
+  - The compiler model has no epoch group (`statemodel.WithoutEpochGroups`; the effects hash and the checks of the
+    compiler do not change), and the texts of the review neither. `cert_groups` of the bundle has it
+    (`statemodel.WithEpochGroup`), else the agent would renew in a loop.
+  - `statemodel.Groups` reads the epoch only after the gate (also the schema of the test switch `before94`).
+  - The recheck after a new certificate of a peer: Nebula has no event of a handshake with a new certificate (the
+    control API has only queries, `GetCertByVpnIp`), so the gap until the renewal of a keeper stays, and the
+    documentation says it.
+  - For step f: the admin API and MCP do not show the epoch of a device or the entries (§3.1 has no field); the
+    frontends hide `mg:epoch-` groups already with the other `mg:` groups. For step g: the VM test `device-services`
+    can add an epoch (it needs 500 reductions; the unit tests measure it).
 - [ ] **(f) The frontends.** `identity: strict` and the mode in the CLI (`-identity-strict`, a pointer as
   `ServiceSpec.Identity`), the web GUI, the TUI (through its palette), MCP (it reads both, question 515), the network
   document (`internal/netdoc`); `admin.IdentityText` with the mode, the reason and the end of the warm-up. Tests:
