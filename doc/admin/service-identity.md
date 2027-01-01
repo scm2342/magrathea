@@ -118,8 +118,10 @@ more callers than the limit)`. The list is never cut: a cut list would give `unk
 - In the mode `table`, and for a strict service, each caller is a row. New devices in the audience alone can make
   the callers more than the limit.
 - In the mode `certificate`, only the rows of [the changed callers](service-identity-modes.md#the-mode-certificate)
-  count. A removal
-  of a group from many users (for example through SCIM) can make the rows more than the limit until the rows end.
+  count. After a removal of a group from many users (for example through SCIM), the server nodes start an
+  [identity epoch](service-identity-modes.md#the-identity-epoch) of the group: one entry replaces the rows of that
+  group. A reduction of many whole devices (for example many revocations or restrictions) has no such entry: the
+  identity waits until the rows end.
 
 The signals:
 

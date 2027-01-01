@@ -93,6 +93,7 @@ enum CommandType {
   COMMAND_TYPE_REPORT_WINDOW = 67; // release 0.53 (plan 65 §3.6): the shown cells of a closed window of anonymous reports
   COMMAND_TYPE_REPORT_READ = 68; // release 0.53 (plan 65 §4): the ticket of a read of identified values (the audit)
   COMMAND_TYPE_ENROLL_WORKLOAD = 69; // release 0.58 (plan 73 §3): an instance of a workload class with a class token
+  COMMAND_TYPE_START_IDENTITY_EPOCH = 70; // release 0.60 (plan 77 §4.4): the leader starts an identity epoch of a group
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -1495,6 +1496,16 @@ message IdentityFields {
   repeated string networks = 4;
   repeated string groups = 5; // sorted
   repeated uint32 hosts = 6; // sorted
+}
+
+// StartIdentityEpoch (node-signed, the leader; plan 77 §4.4, ADR-0104 item 5, questions 652, 653, 661): a new identity
+// epoch N of the network for the group. The state machine checks the condition with the state, not with the data of
+// the leader: enough reductions of the group after its last epoch, and no epoch of the group in the last hour. Each
+// device with an agent that keeps the group gets mg:epoch-<N>; the entry replaces the reductions of the group before
+// the start. time_ms: the time of the leader (in the bounds of the other commands); the start is the time of the state.
+message StartIdentityEpoch {
+  string group = 1; // the name of the group
+  int64 time_ms = 2;
 }
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.

@@ -167,9 +167,13 @@ cause: more than 2000 rows, also only from new devices ([The limit](service-iden
      `certificate`, and only the changed callers count.
    - `table` with the reason `capability`: update the agent of the host.
    - `strict`: the option `identity: strict` keeps the table. Remove the option when the service does not need it.
-   - `certificate`: the rows of the changed callers are more than the limit, for example after a removal of a group
-     from many users. The state waits until the rows end ([A row or the
-     certificate](service-identity-modes.md)).
+   - `certificate`: the rows of the changed callers are more than the limit. After a removal of a group from many
+     users, the server nodes start an [identity epoch](service-identity-modes.md#the-identity-epoch) of the group
+     within a few minutes, and the identity becomes active again. The devices that keep the group renew their
+     certificates in the next 10 minutes. The identity waits when the rows come from a reduction of many whole
+     devices (revocations, suspensions, restrictions, the idle limit, a deadline of a document): it waits until the
+     rows end (approximately 3 days with the defaults). Also when the groups had an epoch in the last hour, or have
+     too few reductions for an epoch, it waits.
 2. Make the audience smaller: the rules of the policy to the service admit fewer sources, for example a group and
    not `any` ([Policy](policy.md)).
 3. When the backend does not need the identity, turn the option off: of the service or its offer, the field identity

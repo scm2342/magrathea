@@ -41,6 +41,15 @@ state of the server nodes automatically; an older binary refuses a newer state.
   namespace entry (`identity-strict=<service>,…`; an entry without the option keeps its value) keep the table. In the
   mode `certificate` the review of a Kubernetes Service counts the rows and only warns; it refuses a strict Service
   over the limit. MCP `list_k8s_clusters` and `list_workload_classes` show the mode and the option.
+- The identity epoch (plan 77 step e, ADR-0104 item 5): when the rows of a service in the mode `certificate` are more
+  than the limit after a removal of a group from many devices, the leader starts an epoch of the group (the new raft
+  command `START_IDENTITY_EPOCH`; the state machine accepts it only with 500 reductions of the group after its last
+  epoch, or with the most reductions when more than 1,000 subjects have one, and at most once an hour for each
+  group). Each device with an agent that keeps the group gets the system group `mg:epoch-<n>` and renews within 10
+  minutes; one entry of the configuration replaces the rows of the group. A reduction of many whole devices gets no
+  epoch: the identity waits until the rows end. The issue log accepts a missing or lower epoch, and records a higher
+  one as an anomaly. Fix: on the path of the certificate, the rule of the group of an epoch entry admitted a
+  certificate without the epoch (the caller got its device and login).
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
   certificate, `group:u:alice`). The effects hash does not change.
 

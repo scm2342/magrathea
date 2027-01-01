@@ -139,6 +139,25 @@ func TestGuard(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// Plan 77 §4.4: the identity epoch mg:epoch-<n> is a group of the entitlement: the request must have exactly it.
+	withEpoch := func(e *raftv1.Entitlement) { e.Groups = append(e.Groups, "mg:epoch-3") }
+	epochSigs := []*signv1.Signed{signed(vs[0], withEpoch), signed(vs[1], withEpoch)}
+	for name, c := range map[string]struct {
+		groups []string
+		sigs   []*signv1.Signed
+		ok     bool
+	}{
+		"the epoch of the entitlement":      {[]string{"u:alice", "mg:member", "mg:epoch-3"}, epochSigs, true},
+		"no epoch in the request":           {[]string{"u:alice", "mg:member"}, epochSigs, false},
+		"another epoch in the request":      {[]string{"u:alice", "mg:member", "mg:epoch-4"}, epochSigs, false},
+		"an epoch without one in the state": {[]string{"u:alice", "mg:member", "mg:epoch-3"}, []*signv1.Signed{signed(vs[0], nil), signed(vs[1], nil)}, false},
+	} {
+		r := req()
+		r.Groups, r.Entitlements = c.groups, c.sigs
+		if err := g.check(r); (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 	// The bootstrap certificate: the device ID, only mg:bootstrap.
 	b := req()
 	b.Kind, b.Name, b.Groups = "bootstrap", "dev_1", []string{"mg:bootstrap"}

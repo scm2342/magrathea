@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -242,9 +243,12 @@ func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.Is
 		}
 	}
 	reasons := extra
-	if !slices.Equal(got, want) {
+	if !slices.Equal(statemodel.WithoutEpochGroups(got), statemodel.WithoutEpochGroups(want)) {
 		reasons = append(reasons, fmt.Sprintf("groups %v, the state has %v (also after a group change during the issue)",
 			got, want))
+	}
+	if r := epochAnomaly(got, want); r != "" {
+		reasons = append(reasons, r)
 	}
 	// An unmanaged device (plans/25): the limit is the lifetime of its authorization, or of the device.
 	var umLife, umIssue int64
@@ -260,6 +264,37 @@ func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.Is
 		reasons = append(reasons, fmt.Sprintf("lifetime %v, the limit is %v", life, limit))
 	}
 	return insertAnomaly(ctx, a, networkID, c, reasons)
+}
+
+// epochAnomaly compares the identity epoch of a certificate with the state at the time of the log line (plan 77 §4.4):
+// a missing or lower epoch is not an anomaly (the device got the epoch after the issue); a higher epoch than the state,
+// an epoch of a device without one, two epoch groups or an epoch group that is not a number is.
+func epochAnomaly(got, want []string) string {
+	epochOf := func(groups []string) (n int64, count int, ok bool) {
+		ok = true
+		for _, g := range groups {
+			if s, found := strings.CutPrefix(g, pki.GroupEpochPrefix); found {
+				count++
+				v, err := strconv.ParseInt(s, 10, 64)
+				if err != nil || v <= 0 || strconv.FormatInt(v, 10) != s {
+					ok = false
+				}
+				n = v
+			}
+		}
+		return n, count, ok
+	}
+	m, count, ok := epochOf(got)
+	n, _, _ := epochOf(want)
+	switch {
+	case count == 0:
+		return ""
+	case count > 1 || !ok:
+		return fmt.Sprintf("the epoch groups of %v are not valid", got)
+	case m > n:
+		return fmt.Sprintf("the identity epoch %d, the state has %d", m, n)
+	}
+	return ""
 }
 
 // insertAnomaly records the reasons of a certificate as an anomaly of its content (none: nothing).

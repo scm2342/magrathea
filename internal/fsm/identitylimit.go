@@ -155,7 +155,7 @@ func (m *identityModes) countMode(ctx context.Context, q querier, model *policy.
 	}
 	if m.data == nil {
 		var err error
-		if m.data, err = statemodel.LoadIdentityData(ctx, q, m.networkID, m.zone); err != nil {
+		if m.data, err = statemodel.LoadIdentityData(ctx, q, m.networkID, m.zone, MaxIdentityCallers); err != nil {
 			return 0, "", err
 		}
 	}

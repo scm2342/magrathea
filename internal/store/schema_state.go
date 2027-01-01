@@ -1950,6 +1950,27 @@ var stateMigrations = []Migration{
 			CHECK (identity_strict IN (0, 1))`,
 		`ALTER TABLE k8s_namespaces ADD COLUMN identity_strict TEXT NOT NULL DEFAULT ''`,
 	)},
+	// Release 0.60 (plan 77 §4.4, ADR-0104 item 5): the identity epoch. An entry replaces the reductions of its group
+	// with since_ms before started_ms; it ends with the last of them
+	// (at least one hour after its start). devices.identity_epoch: the largest epoch of the
+	// device (NULL: none; never cleared). networks.identity_epoch_last: the last epoch number (an epoch number is never
+	// used two times, also after the removal of its entry).
+	{Version: 96, Name: "identity epochs", Up: execAll(
+		`CREATE TABLE identity_epochs (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			epoch      INTEGER NOT NULL CHECK (epoch > 0),
+			group_name TEXT NOT NULL,
+			started_ms INTEGER NOT NULL,
+			end_ms     INTEGER NOT NULL,
+			PRIMARY KEY (network_id, epoch)
+		) STRICT`,
+		`CREATE INDEX identity_epochs_group ON identity_epochs (network_id, group_name, started_ms)`,
+		`ALTER TABLE devices ADD COLUMN identity_epoch INTEGER CHECK (identity_epoch > 0)`,
+		`ALTER TABLE networks ADD COLUMN identity_epoch_last INTEGER NOT NULL DEFAULT 0 CHECK (identity_epoch_last >= 0)`,
+		`CREATE TRIGGER identity_devices_epoch AFTER UPDATE OF identity_epoch ON devices
+			WHEN OLD.identity_epoch IS NOT NEW.identity_epoch BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

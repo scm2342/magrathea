@@ -365,18 +365,18 @@ func (s *Server) serviceConfigs(ctx context.Context, q querier, networkID, zone 
 				only = h.OwnUser
 			}
 			if data == nil {
-				if data, err = statemodel.LoadIdentityData(ctx, q, networkID, zone); err != nil {
+				if data, err = statemodel.LoadIdentityData(ctx, q, networkID, zone, fsm.MaxIdentityCallers); err != nil {
 					return nil, nil, err
 				}
 			}
-			callers, path := identityRows(data, st.mode, model, out.Hosts[h.ID], h.ID, only)
-			st.callers = len(callers)
-			if len(callers) > fsm.MaxIdentityCallers {
-				st.state, st.waits = identityWaits, waitsLimit
+			l := identityRows(data, st.mode, model, out.Hosts[h.ID], h.ID, only)
+			st.callers = len(l.Rows)
+			if len(l.Rows) > fsm.MaxIdentityCallers {
+				st.state, st.waits, st.epochGroups = identityWaits, waitsLimit, l.EpochGroups
 			} else {
 				// ADR-0104 item 6: the mode is an explicit field after the gate.
-				c.Identity, c.Callers, st.state = true, callers, identityActive
-				c.IdentityMode, c.CertPath = bundleMode(st.mode), path
+				c.Identity, c.Callers, st.state = true, l.Rows, identityActive
+				c.IdentityMode, c.CertPath = bundleMode(st.mode), l.Path
 			}
 			states[h.ID] = st
 		}

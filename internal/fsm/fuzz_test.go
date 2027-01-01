@@ -33,6 +33,10 @@ func FuzzApply(f *testing.F) {
 			f.Add(t, uint8(1), b)
 		}
 	}
+	// Plan 77 §4.4: START_IDENTITY_EPOCH (the state machine checks the condition with the state).
+	if b, err := proto.Marshal(&raftv1.StartIdentityEpoch{Group: "fuzz", TimeMs: n.now}); err == nil {
+		f.Add(uint8(raftv1.CommandType_COMMAND_TYPE_START_IDENTITY_EPOCH), uint8(1), b)
+	}
 	index := n.index
 	f.Fuzz(func(t *testing.T, kind, version uint8, data []byte) {
 		n.t = t // the helpers of the net report to this iteration

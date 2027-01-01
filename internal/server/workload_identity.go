@@ -60,11 +60,12 @@ func workloadIdentities(ctx context.Context, q querier, networkID, zone string, 
 	if len(instances) == 0 {
 		return nil, states, nil
 	}
-	data, err := statemodel.LoadIdentityData(ctx, q, networkID, zone)
+	data, err := statemodel.LoadIdentityData(ctx, q, networkID, zone, fsm.MaxIdentityCallers)
 	if err != nil {
 		return nil, nil, err
 	}
 	res := map[string]*apiv1.K8SIdentityConfig{}
+	epochDev := map[string]string{} // the class ID → the device of its epochGroups
 	for dev, in := range instances {
 		hc := out.Hosts[dev]
 		if hc == nil {
@@ -75,13 +76,17 @@ func workloadIdentities(ctx context.Context, q querier, networkID, zone string, 
 		if st.mode == statemodel.IdentityModeCertificate && mode != statemodel.IdentityModeCertificate {
 			st.mode, st.modeReason = mode, reason // an instance without the capability: the class says it
 		}
-		callers, path := identityRows(data, mode, model, hc, dev, "")
-		st.callers = max(st.callers, len(callers))
-		if len(callers) <= fsm.MaxIdentityCallers {
-			res[dev] = &apiv1.K8SIdentityConfig{Service: in.class, Callers: callers, Mode: bundleMode(mode),
-				CertPath: path}
+		l := identityRows(data, mode, model, hc, dev, "")
+		st.callers = max(st.callers, len(l.Rows))
+		if len(l.Rows) <= fsm.MaxIdentityCallers {
+			res[dev] = &apiv1.K8SIdentityConfig{Service: in.class, Callers: l.Rows, Mode: bundleMode(mode),
+				CertPath: l.Path}
 		} else {
 			st.state, st.waits = identityWaits, waitsLimit
+			// The groups of a new epoch: of the instance with the first device ID (the same on each node).
+			if first, ok := epochDev[in.classID]; !ok || dev < first {
+				epochDev[in.classID], st.epochGroups = dev, l.EpochGroups
+			}
 		}
 		states[in.classID] = st
 	}

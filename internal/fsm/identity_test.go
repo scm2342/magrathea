@@ -84,8 +84,9 @@ func (n *adminNet) tick(ms int64) {
 // ended), a user bob with a device in the group ops.
 type identityNet struct {
 	*adminNet
-	bob party
-	ops *raftv1.CreateGroup
+	bob   party
+	ops   *raftv1.CreateGroup
+	fakes int // the number of the reductions of fakeReductions
 }
 
 func newIdentityNet(t *testing.T) *identityNet {

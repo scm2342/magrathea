@@ -42,6 +42,9 @@ type identityState struct {
 	// the mode table, and the end of the warm-up (0: the gate is not enabled).
 	mode, modeReason string
 	certFrom         int64
+	// epochGroups: over the limit in the mode certificate, the groups for a new identity epoch in the order of the
+	// leader (statemodel.IdentityList.EpochGroups).
+	epochGroups []string
 }
 
 // identityOf returns the effective identity from a map of the snapshot (off when the map does not name the ID).
@@ -62,6 +65,7 @@ type k8sIdentity struct {
 	// Plan 77 §4.3: the mode, the reason of the mode table and the end of the warm-up (as identityState).
 	mode, modeReason string
 	certFrom         int64
+	epochGroups      []string // as identityState
 }
 
 // identityCert is the data of the mode certificate of a network (plan 77 §4.3): the gate services/identity-cert and
@@ -93,14 +97,15 @@ func (c identityCert) mode(stateMs int64, features string, strict bool) (mode, r
 		slices.Contains(strings.Split(features, "\n"), devfeature.ServiceIdentityCert), strict)
 }
 
-// identityRows returns the rows of the service of hc (the host self) in the mode: in the mode certificate the rows of
-// IdentityRows and the path of the certificate, else the table of today (ServiceCallers) and no path.
+// identityRows returns the rows of the service of hc (the host self) in the mode: in the mode certificate the list of
+// IdentityList (the rows, the path of the certificate with the epoch entries, and the groups for a new epoch over the
+// limit), else the table of today (ServiceCallers) and no path.
 func identityRows(data *statemodel.IdentityData, mode string, model *policy.Model, hc *policy.HostConfig, self,
-	only string) ([]*apiv1.ServiceCaller, *apiv1.IdentityCertPath) {
+	only string) *statemodel.IdentityList {
 	if mode == statemodel.IdentityModeCertificate {
-		return data.IdentityRows(model, hc, self, only)
+		return data.IdentityList(model, hc, self, only)
 	}
-	return data.Keys.ServiceCallers(model, hc, self, only), nil
+	return &statemodel.IdentityList{Rows: data.Keys.ServiceCallers(model, hc, self, only)}
 }
 
 // bundleMode returns the mode of the bundle (ADR-0104 item 6): after the gate always explicit, table or certificate
@@ -162,19 +167,19 @@ func k8sIdentities(ctx context.Context, q querier, networkID, zone string, state
 			st.waits = waitsAnnotation
 		default:
 			if data == nil {
-				if data, err = statemodel.LoadIdentityData(ctx, q, networkID, zone); err != nil {
+				if data, err = statemodel.LoadIdentityData(ctx, q, networkID, zone, fsm.MaxIdentityCallers); err != nil {
 					return nil, err
 				}
 			}
-			callers, path := identityRows(data, st.mode, model, out.Hosts[p.Device], p.Device, "")
-			st.callers = len(callers)
-			if len(callers) > fsm.MaxIdentityCallers {
-				st.waits = waitsLimit
+			l := identityRows(data, st.mode, model, out.Hosts[p.Device], p.Device, "")
+			st.callers = len(l.Rows)
+			if len(l.Rows) > fsm.MaxIdentityCallers {
+				st.waits, st.epochGroups = waitsLimit, l.EpochGroups
 				break
 			}
 			st.state, st.waits = identityActive, ""
-			st.config = &apiv1.K8SIdentityConfig{Service: p.ProxyName, Callers: callers, Mode: bundleMode(st.mode),
-				CertPath: path}
+			st.config = &apiv1.K8SIdentityConfig{Service: p.ProxyName, Callers: l.Rows, Mode: bundleMode(st.mode),
+				CertPath: l.Path}
 		}
 		res[p.ID] = st
 	}
@@ -217,7 +222,7 @@ func (snap *snapshot) identities() []snapIdentity {
 	k8s := map[string]identityState{}
 	for id, st := range snap.k8sIdentity {
 		k8s[id] = identityState{state: st.state, waits: st.waits, name: st.name, callers: st.callers, mode: st.mode,
-			modeReason: st.modeReason, certFrom: st.certFrom}
+			modeReason: st.modeReason, certFrom: st.certFrom, epochGroups: st.epochGroups}
 	}
 	add(identityKindK8s, k8s)
 	add(identityKindService, snap.serviceIdentity)

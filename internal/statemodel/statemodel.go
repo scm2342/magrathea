@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/scm2342/magrathea/internal/pki"
@@ -88,7 +89,80 @@ func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ow
 	if restricted {
 		return []string{policy.GroupRestricted}, nil
 	}
-	return baseGroups(ctx, q, deviceID, profileID, ownerUserID, ownerLogin)
+	groups, err := baseGroups(ctx, q, deviceID, profileID, ownerUserID, ownerLogin)
+	if err != nil {
+		return nil, err
+	}
+	// Plan 77 §4.4 (ADR-0104 item 5): the identity epoch of the device, mg:epoch-<n>. A token entitlement (no device
+	// ID) has none. Only after the gate services/identity-cert (the column of migration 96; before the gate no device
+	// has an epoch).
+	epoch, err := identityEpoch(ctx, q, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	return WithEpochGroup(groups, epoch), nil
+}
+
+// WithEpochGroup returns the groups with mg:epoch-<epoch>, sorted, when the groups are the groups of a member
+// (mg:member: not a restricted device and not a device of a service) and epoch > 0; else the groups unchanged.
+func WithEpochGroup(groups []string, epoch int64) []string {
+	if epoch <= 0 || !slices.Contains(groups, pki.GroupMember) {
+		return groups
+	}
+	out := append(slices.Clone(groups), pki.GroupEpochPrefix+strconv.FormatInt(epoch, 10))
+	slices.Sort(out)
+	return out
+}
+
+// IdentityEpochs returns the identity epoch of each device with one (empty before the gate services/identity-cert).
+func IdentityEpochs(ctx context.Context, q Querier) (map[string]int64, error) {
+	out := map[string]int64{}
+	var gate bool
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`, FeatureIdentityCert).
+		Scan(&gate); err != nil || !gate {
+		return out, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT id, identity_epoch FROM devices WHERE identity_epoch IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var e int64
+		if err := rows.Scan(&id, &e); err != nil {
+			return nil, err
+		}
+		out[id] = e
+	}
+	return out, rows.Err()
+}
+
+// FeatureIdentityCert is the gate of plan 77 (fsm.FeatureIdentityCert).
+const FeatureIdentityCert = "services/identity-cert"
+
+// identityEpoch returns the identity epoch of the device (0: none, or the gate services/identity-cert is not enabled).
+func identityEpoch(ctx context.Context, q Querier, deviceID string) (int64, error) {
+	if deviceID == "" {
+		return 0, nil
+	}
+	var gate bool
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`, FeatureIdentityCert).
+		Scan(&gate); err != nil || !gate {
+		return 0, err
+	}
+	var epoch sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT identity_epoch FROM devices WHERE id = ?`, deviceID).Scan(&epoch)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return epoch.Int64, err
+}
+
+// WithoutEpochGroups returns the groups without mg:epoch-<n> (the compiler model and the texts of the review: an epoch
+// changes only the certificate).
+func WithoutEpochGroups(groups []string) []string {
+	return slices.DeleteFunc(slices.Clone(groups), func(g string) bool { return strings.HasPrefix(g, pki.GroupEpochPrefix) })
 }
 
 // baseGroups are the groups of a device without a restriction: of its profile, of the device and of its owner.
@@ -258,6 +332,7 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 			if h.Groups, err = Groups(ctx, q, d.id, d.profile, d.user, d.login, false); err != nil {
 				return nil, err
 			}
+			h.Groups = WithoutEpochGroups(h.Groups) // plan 77 §4.4: the epoch is not a group of the policy
 			if slices.Equal(h.Groups, []string{policy.GroupNewDevice}) {
 				model.Restricted = true // (the gate is open: the device exists)
 			}

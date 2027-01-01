@@ -52,8 +52,25 @@ func IdentityModeOf(gate bool, certFrom, stateMs int64, capable, strict bool) (m
 }
 
 // Reduction is a reduction of the state (identity_reductions): the subject and "" (the whole subject), a group name,
-// or host:<n> (a host number that left the IP pool lease of a node).
-type Reduction struct{ Subject, Group string }
+// or host:<n> (a host number that left the IP pool lease of a node); SinceMs is the time of the state of its last
+// record.
+type Reduction struct {
+	Subject, Group string
+	SinceMs        int64
+}
+
+// IdentityEpoch is the newest entry of the identity epoch of a group (identity_epochs, plan 77 §4.4): it replaces the
+// reductions of the group with SinceMs before StartedMs.
+type IdentityEpoch struct {
+	Group     string
+	Epoch     uint64
+	StartedMs int64
+}
+
+// replaces reports whether the entry e replaces the reduction r (a group reduction of a device before the start).
+func (e IdentityEpoch) replaces(r Reduction) bool {
+	return r.Group == e.Group && strings.HasPrefix(r.Subject, "dev_") && r.SinceMs < e.StartedMs
+}
 
 // IdentityData is the data of the rows of all services of a network: one read for a configuration build or a review.
 type IdentityData struct {
@@ -65,12 +82,17 @@ type IdentityData struct {
 	Unmanaged  map[string]bool          // the unmanaged devices
 	Addrs      map[string][2]netip.Addr // the addresses of each device with a reduction (also a revoked one)
 	Leases     []uint32                 // the host numbers of the IP pool leases of the nodes, sorted
+	Epochs     map[string]IdentityEpoch // the newest epoch entry of each group
+	// Limit is the limit of the rows (fsm.MaxIdentityCallers): over it, the epoch entries replace the rows of the
+	// reductions of their groups. 0: no entry is used (the safe side).
+	Limit int
 }
 
-// LoadIdentityData reads the data of the rows of the network (zone: its DNS zone). The builder compares no time: the
-// state machine removes each reduction at its end.
-func LoadIdentityData(ctx context.Context, q Querier, networkID, zone string) (*IdentityData, error) {
-	d := &IdentityData{Zone: zone, Unmanaged: map[string]bool{}, Addrs: map[string][2]netip.Addr{}}
+// LoadIdentityData reads the data of the rows of the network (zone: its DNS zone; limit: the limit of the rows). The
+// builder compares no time: the state machine removes each reduction and each epoch entry at its end.
+func LoadIdentityData(ctx context.Context, q Querier, networkID, zone string, limit int) (*IdentityData, error) {
+	d := &IdentityData{Zone: zone, Unmanaged: map[string]bool{}, Addrs: map[string][2]netip.Addr{},
+		Epochs: map[string]IdentityEpoch{}, Limit: limit}
 	var err error
 	if d.Keys, err = LoadCallerKeys(ctx, q); err != nil {
 		return nil, err
@@ -81,7 +103,7 @@ func LoadIdentityData(ctx context.Context, q Querier, networkID, zone string) (*
 	}
 	d.Prefix4, _ = netip.ParsePrefix(c4) // invalid: no address of a host number (the safe side: no_cert_hosts)
 	d.Prefix6, _ = netip.ParsePrefix(c6)
-	rows, err := q.QueryContext(ctx, `SELECT r.subject_id, r.group_name, d.ip4, d.ip6 FROM identity_reductions r
+	rows, err := q.QueryContext(ctx, `SELECT r.subject_id, r.group_name, r.since_ms, d.ip4, d.ip6 FROM identity_reductions r
 		LEFT JOIN devices d ON d.id = r.subject_id ORDER BY r.subject_id, r.group_name`)
 	if err != nil {
 		return nil, err
@@ -90,7 +112,7 @@ func LoadIdentityData(ctx context.Context, q Querier, networkID, zone string) (*
 	for rows.Next() {
 		var r Reduction
 		var ip4, ip6 *string
-		if err := rows.Scan(&r.Subject, &r.Group, &ip4, &ip6); err != nil {
+		if err := rows.Scan(&r.Subject, &r.Group, &r.SinceMs, &ip4, &ip6); err != nil {
 			return nil, err
 		}
 		d.Reductions = append(d.Reductions, r)
@@ -104,6 +126,23 @@ func LoadIdentityData(ctx context.Context, q Querier, networkID, zone string) (*
 		return nil, err
 	}
 	rows.Close()
+	erows, err := q.QueryContext(ctx, `SELECT group_name, epoch, started_ms FROM identity_epochs WHERE network_id = ?
+		ORDER BY epoch`, networkID)
+	if err != nil {
+		return nil, err
+	}
+	defer erows.Close()
+	for erows.Next() {
+		var e IdentityEpoch
+		if err := erows.Scan(&e.Group, &e.Epoch, &e.StartedMs); err != nil {
+			return nil, err
+		}
+		d.Epochs[e.Group] = e // the newest entry of the group replaces more and asks for more
+	}
+	if err := erows.Err(); err != nil {
+		return nil, err
+	}
+	erows.Close()
 	ids, err := queryColumn(ctx, q, `SELECT u.device_id FROM unmanaged_devices u JOIN devices d ON d.id = u.device_id
 		WHERE d.network_id = ?`, networkID)
 	if err != nil {
@@ -207,6 +246,74 @@ func (d *IdentityData) IdentityCertPath(hc *policy.HostConfig, only string) *api
 // reduced subject, no_cert_hosts has each host number: no caller without a row gets an identity (the safe side).
 func (d *IdentityData) IdentityRows(model *policy.Model, hc *policy.HostConfig, self, only string) (
 	[]*apiv1.ServiceCaller, *apiv1.IdentityCertPath) {
+	l := d.IdentityList(model, hc, self, only)
+	return l.Rows, l.Path
+}
+
+// IdentityList is the list of the mode certificate of one service: the rows, the path of the certificate, and the
+// groups for a new identity epoch.
+type IdentityList struct {
+	Rows []*apiv1.ServiceCaller
+	Path *apiv1.IdentityCertPath
+	// EpochGroups: only when the rows are still more than the limit: the groups of the audience with a group reduction
+	// of a device that no epoch entry replaces, the most reductions first, then by name (plan 77 §4.4: the leader
+	// submits START_IDENTITY_EPOCH for the first group that the state machine accepts).
+	EpochGroups []string
+}
+
+// IdentityList returns the rows and the path of IdentityRows. Over the limit, the epoch entries replace the rows of the
+// reductions of their groups (plan 77 §4.3, §4.4, ADR-0104 item 5), in a fixed order: the most replaced reductions
+// first, then the name, until the rows are at most the limit. Each used entry is in the path: its group comes only
+// from a row, or from a certificate with the epoch of the entry or a higher one.
+func (d *IdentityData) IdentityList(model *policy.Model, hc *policy.HostConfig, self, only string) *IdentityList {
+	rows, path := d.rows(model, hc, self, only, nil)
+	l := &IdentityList{Rows: rows, Path: path}
+	if hc == nil || d.Limit <= 0 || len(rows) <= d.Limit {
+		return l
+	}
+	audience := audienceOf(hc)
+	replaced := map[string]int{} // the reductions that the entry of the group replaces
+	pending := map[string]int{}  // the reductions that no entry replaces
+	for _, r := range d.Reductions {
+		if r.Group == "" || !audience[r.Group] || !strings.HasPrefix(r.Subject, "dev_") {
+			continue
+		}
+		if e, ok := d.Epochs[r.Group]; ok && e.replaces(r) {
+			replaced[r.Group]++
+		} else {
+			pending[r.Group]++
+		}
+	}
+	order := func(m map[string]int) []string {
+		out := make([]string, 0, len(m))
+		for g := range m {
+			out = append(out, g)
+		}
+		slices.SortFunc(out, func(a, b string) int {
+			if m[a] != m[b] {
+				return m[b] - m[a]
+			}
+			return strings.Compare(a, b)
+		})
+		return out
+	}
+	used := map[string]IdentityEpoch{}
+	for _, g := range order(replaced) {
+		used[g] = d.Epochs[g]
+		l.Rows, l.Path = d.rows(model, hc, self, only, used)
+		if len(l.Rows) <= d.Limit {
+			break
+		}
+	}
+	if len(l.Rows) > d.Limit {
+		l.EpochGroups = order(pending)
+	}
+	return l
+}
+
+// rows is the builder of IdentityRows; used are the epoch entries that replace the rows of their reductions.
+func (d *IdentityData) rows(model *policy.Model, hc *policy.HostConfig, self, only string,
+	used map[string]IdentityEpoch) ([]*apiv1.ServiceCaller, *apiv1.IdentityCertPath) {
 	path := d.IdentityCertPath(hc, only)
 	if hc == nil {
 		path.NoCertHosts = []*apiv1.HostRange{{First: 0, Last: math.MaxUint32}}
@@ -262,6 +369,9 @@ func (d *IdentityData) IdentityRows(model *policy.Model, hc *policy.HostConfig, 
 			if r.Group != "" && !audience[r.Group] {
 				continue // a group outside the audience: the path of the certificate does not give it
 			}
+			if e, ok := used[r.Group]; ok && e.replaces(r) {
+				continue // the epoch entry of the group (in the path) replaces the row
+			}
 			a, ok := d.Addrs[r.Subject]
 			if i, inModel := byID[r.Subject]; inModel {
 				a, ok = [2]netip.Addr{model.Hosts[i].IP4, model.Hosts[i].IP6}, true
@@ -304,6 +414,10 @@ func (d *IdentityData) IdentityRows(model *policy.Model, hc *policy.HostConfig, 
 		}
 	}
 	rows = oneRowEach(rows)
+	for _, e := range used {
+		path.Epochs = append(path.Epochs, &apiv1.EpochEntry{Group: e.Group, Epoch: e.Epoch})
+	}
+	slices.SortFunc(path.Epochs, func(a, b *apiv1.EpochEntry) int { return strings.Compare(a.GetGroup(), b.GetGroup()) })
 	if closed {
 		path.NoCertHosts = []*apiv1.HostRange{{First: 0, Last: math.MaxUint32}}
 	} else {

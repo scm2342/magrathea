@@ -28,7 +28,7 @@ import (
 
 // FeatureIdentityCert is the gate of plan 77 (ADR-0104 item 7): after it, the state machine records the reductions,
 // and (step c) a host with the capability gets the mode certificate after the warm-up.
-const FeatureIdentityCert = "services/identity-cert"
+const FeatureIdentityCert = statemodel.FeatureIdentityCert
 
 const featureIdentityCert = FeatureIdentityCert
 
@@ -574,7 +574,11 @@ func recordReductions(ctx context.Context, a *apply) error {
 		return err
 	}
 	if !dirty && len(a.queued) == 0 { // the usual entry: only the removal by the time of the state
-		_, err := a.tx.ExecContext(ctx, `DELETE FROM identity_reductions WHERE end_ms < ?`, t)
+		return removeEndedIdentity(ctx, a, t)
+	}
+	// Plan 77 §4.4: a dirty device that has a group of an epoch entry gets the epoch (before the compare: the epoch
+	// is not an identity field).
+	if err := identityEpochJoin(ctx, a); err != nil {
 		return err
 	}
 	b, err := loadIdentityBounds(ctx, a, t)
@@ -604,8 +608,7 @@ func recordReductions(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
-	_, err = a.tx.ExecContext(ctx, `DELETE FROM identity_reductions WHERE end_ms < ?`, t)
-	return err
+	return removeEndedIdentity(ctx, a, t)
 }
 
 // compareDirty compares the stored signatures and the shadow of the subjects in now with their current fields.

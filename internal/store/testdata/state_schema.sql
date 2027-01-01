@@ -297,7 +297,7 @@ CREATE TABLE devices (
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
-			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0, service_reporting_ms INTEGER, confirm_floor_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_floor_ms >= 0), login_confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (login_confirmed_ms >= 0), access_from_ms INTEGER NOT NULL DEFAULT 0 CHECK (access_from_ms >= 0),
+			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0, service_reporting_ms INTEGER, confirm_floor_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_floor_ms >= 0), login_confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (login_confirmed_ms >= 0), access_from_ms INTEGER NOT NULL DEFAULT 0 CHECK (access_from_ms >= 0), identity_epoch INTEGER CHECK (identity_epoch > 0),
 			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 
@@ -490,6 +490,11 @@ CREATE TRIGGER identity_device_groups_update AFTER UPDATE ON device_groups BEGIN
 CREATE TRIGGER identity_devices_delete AFTER DELETE ON devices BEGIN
 			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.id); END;
 
+-- trigger identity_devices_epoch
+CREATE TRIGGER identity_devices_epoch AFTER UPDATE OF identity_epoch ON devices
+			WHEN OLD.identity_epoch IS NOT NEW.identity_epoch BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
 -- trigger identity_devices_insert
 CREATE TRIGGER identity_devices_insert AFTER INSERT ON devices BEGIN
 			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
@@ -506,6 +511,19 @@ CREATE TRIGGER identity_devices_update AFTER UPDATE OF state, name, ip4, ip6, ow
 
 -- table identity_dirty
 CREATE TABLE identity_dirty (subject_id TEXT PRIMARY KEY) STRICT;
+
+-- table identity_epochs
+CREATE TABLE identity_epochs (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			epoch      INTEGER NOT NULL CHECK (epoch > 0),
+			group_name TEXT NOT NULL,
+			started_ms INTEGER NOT NULL,
+			end_ms     INTEGER NOT NULL,
+			PRIMARY KEY (network_id, epoch)
+		) STRICT;
+
+-- index identity_epochs_group
+CREATE INDEX identity_epochs_group ON identity_epochs (network_id, group_name, started_ms);
 
 -- trigger identity_groups_update
 CREATE TRIGGER identity_groups_update AFTER UPDATE OF name, deleted_ms ON groups
@@ -1010,7 +1028,7 @@ CREATE TABLE networks (
 			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0, backup_run_ms INTEGER NOT NULL DEFAULT 0, credential_pubkey BLOB, approval_requirements BLOB, wireguard_cidr4 TEXT NOT NULL DEFAULT '', wireguard_cidr6 TEXT NOT NULL DEFAULT '', wireguard_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (wireguard_max_lifetime_ms BETWEEN 0 AND 7776000000), wireguard_peers_per_user INTEGER NOT NULL DEFAULT 3
 			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100), device_services TEXT NOT NULL DEFAULT 'off'
-			CHECK (device_services IN ('off', 'profiles', 'all')), device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0), identity_cert_from_ms INTEGER) STRICT;
+			CHECK (device_services IN ('off', 'profiles', 'all')), device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0), identity_cert_from_ms INTEGER, identity_epoch_last INTEGER NOT NULL DEFAULT 0 CHECK (identity_epoch_last >= 0)) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

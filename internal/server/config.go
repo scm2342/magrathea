@@ -203,6 +203,10 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	epochs, err := statemodel.IdentityEpochs(ctx, q) // plan 77 §4.4: the epoch group of cert_groups
+	if err != nil {
+		return nil, err
+	}
 	grants, err := statemodel.LoadGrants(ctx, q, n.id)
 	if err != nil {
 		return nil, err
@@ -358,7 +362,9 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 				}
 			}
 			if h.Device != "" {
-				b.CertGroups = slices.Sorted(slices.Values(h.Groups))
+				// The groups of the model have no epoch group (it is not a group of the policy); the certificate has
+				// it (statemodel.Groups), so the agent renews after the start of an epoch.
+				b.CertGroups = slices.Sorted(slices.Values(statemodel.WithEpochGroup(h.Groups, epochs[h.ID])))
 			}
 		}
 		for _, node := range nodes {

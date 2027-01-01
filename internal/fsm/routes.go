@@ -277,7 +277,7 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 		if err != nil {
 			return nil, err
 		}
-		d.groups = strings.Join(groups, ", ")
+		d.groups = strings.Join(statemodel.WithoutEpochGroups(groups), ", ")
 		return &d, nil
 	}
 	var out []string

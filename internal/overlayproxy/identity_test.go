@@ -168,3 +168,68 @@ func TestRecheckCertPath(t *testing.T) {
 		t.Fatal("a connection with a reduced identity is open")
 	}
 }
+
+// TestRecheckEpoch (plan 77 §4.4, ADR-0104 items 5, 8): the start of an identity epoch of a group closes the open
+// connection of a keeper whose certificate has no epoch of the entry (its identity loses the group); the connection of
+// a keeper with the epoch stays open.
+func TestRecheckEpoch(t *testing.T) {
+	path := func(epochs ...*apiv1.EpochEntry) *callertable.IdentityTable {
+		return callertable.TableOf("ab", "gitlab", nil).WithCert(callertable.ModeCertificate, &apiv1.IdentityCertPath{
+			Zone: "home.internal", Audience: []string{"dev", "ops"}, AdmitGroups: []string{"dev"}, Epochs: epochs})
+	}
+	key := []byte("0123456789abcdef0123456789abcdef")
+	for _, c := range []struct {
+		name   string
+		groups []string
+		open   bool
+	}{
+		{"no epoch", []string{"mg:member", "u:anna", "dev", "ops"}, false},
+		{"the epoch of the entry", []string{"mg:member", "u:anna", "dev", "ops", "mg:epoch-4"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			backends := make(chan net.Conn, 4)
+			var table atomic.Pointer[callertable.IdentityTable]
+			table.Store(path())
+			peer := &callertable.PeerCert{Name: "laptop.anna.home.internal", Key: key, Groups: c.groups,
+				Networks: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}}
+			p := &Forwarder{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Dial: failDialer{},
+				Unix: func(context.Context, uint16) (net.Conn, error) {
+					a, b := net.Pipe()
+					backends <- b
+					return a, nil
+				},
+				Caller: func(a netip.Addr) *serviceid.Identity { return CallerOf(table.Load(), peer, a, "", "") }}
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.Close()
+			go p.Serve(l, Port{Port: 443, Unix: true})
+			conn, err := net.Dial("tcp", l.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			b := <-backends
+			_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+			if id, err := serviceid.ReadHeader(b); err != nil || strings.Join(id.Groups, ",") != "dev,ops" {
+				t.Fatalf("the identity before the epoch: %+v %v", id, err)
+			}
+			// The start of the epoch 4 of ops: the new configuration has the entry.
+			table.Store(path(&apiv1.EpochEntry{Group: "ops", Epoch: 4}))
+			p.Recheck()
+			buf := make([]byte, 2)
+			if c.open {
+				go func() { _, _ = conn.Write([]byte("ok")) }()
+				if _, err := io.ReadFull(b, buf); err != nil {
+					t.Fatalf("the connection of a keeper with the epoch closed: %v", err)
+				}
+				return
+			}
+			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+			if _, err := conn.Read(buf); err == nil {
+				t.Fatal("the connection of a keeper without the epoch is open")
+			}
+		})
+	}
+}

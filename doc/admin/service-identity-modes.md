@@ -42,16 +42,19 @@ only its address: it is `unknown`. Thus a row never gives more than the mode `ta
 
 A caller without a row gets its identity from the certificate of the tunnel only when all of these checks pass:
 
-- The certificate has the group `mg:member`, and no other system group (`mg:`).
+- The certificate has the group `mg:member`, and no other system group (`mg:`) except one group `mg:epoch-<n>` of
+  an [identity epoch](#the-identity-epoch).
 - The name of the certificate is `<device>.<login>.<zone>` with exactly one group `u:<login>`, or `<device>.<zone>`
   without `u:`. The zone is the zone of the network.
 - The source address is an address of the certificate, not an address of its unsafe networks.
 - The host number of the source is not in an IP pool lease of a server node.
 - A rule of the service admits the certificate: a rule with a group of the certificate, with its name, or to `any`. A
-  source that only a rule with a CIDR admits stays `unknown`.
+  source that only a rule with a CIDR admits stays `unknown`. The group of an epoch entry counts only when the
+  certificate has the epoch of the entry or a higher one.
 - For the audience `own` without the option `identity`: the login of the certificate is the login of the host.
 
-The groups of the identity are the groups of the certificate that the audience of the service names.
+The groups of the identity are the groups of the certificate that the audience of the service names, without the
+group of each epoch entry whose epoch the certificate does not have.
 
 These sources stay `unknown` in the mode `certificate`:
 
@@ -63,6 +66,56 @@ These sources stay `unknown` in the mode `certificate`:
 key. A person with the key of a CA of a server node can make a certificate for each login and each group of the
 audience. The firewall of each host has the same trust in that certificate. For a service with a high damage, use
 [`identity: strict`](#identity-strict).
+
+## The identity epoch
+
+A removal of a group from many devices (for example SCIM removes a group from 3,000 users) gives a row for each of
+these devices. When the rows of a service in the mode `certificate` are more than the limit, the server nodes start an
+identity epoch of the group. The sequence diagram shows the start and the renewals:
+
+```mermaid
+sequenceDiagram
+    participant L as Leader
+    participant S as State of the server nodes
+    participant A as Agent of a device that keeps the group
+    participant P as Proxy of the service
+    L->>S: start an epoch of the group (at most one each round)
+    S->>S: check the condition with the state; the next epoch number N
+    S->>A: the groups of the certificate now have mg:epoch-N
+    S->>P: one entry "the group only from a row or with an epoch of N or higher" in place of the rows
+    P->>P: close the open connections whose identity changed
+    A->>S: a new certificate after a random delay of up to 10 minutes
+```
+
+**The condition.** The state of the server nodes checks it, not the leader. It counts only the reductions of the group
+after the start of its last epoch. It accepts the epoch when one of these is true:
+
+- the group has 500 or more of these reductions;
+- the group has the most of these reductions of all groups (then the first name), and more than 1,000 devices, tokens
+  or leases have a reduction.
+
+There is no second epoch of the same group in one hour. All times are the time of the state.
+
+**The devices.** Each device with an agent that keeps the group gets the epoch N: the system group `mg:epoch-N` in its
+certificate. A device that gets the group while the entry is there gets N too. Unmanaged devices, the devices of
+Kubernetes Services and the instances of a workload class get no epoch: they always have their rows, or they are never
+a caller on the path of the certificate. A device keeps its largest epoch, also after the end of the entry. The group
+editors do not show `mg:epoch-` groups, and no rule of the policy can name one.
+
+**The entry.** The configuration of the host has the entry only while the rows are more than the limit without it.
+The entry replaces only the rows of the reductions of the group from before the start of its epoch. A device that
+loses the group after the start gets its own row. When these new rows are more than the limit again, the server nodes
+can start the next epoch after one hour. The entry ends with the last reduction that it replaces, and not before one
+hour after its start.
+
+**The gap until the renewal.** From the start of an epoch until its renewal, a device that keeps the group is a caller
+without the group: its certificate does not have the epoch yet. An open connection of such a device closes at the
+start; a connection that it opens before its renewal keeps "no group" until the connection closes, also after the
+renewal. The proxy gets no signal of a new certificate of a peer, so it checks the identity of an open connection
+again only after a new configuration. An agent renews at most 10 minutes after the start.
+
+**A reduction of whole devices** (for example many revocations, the idle limit or a deadline of a document) has no
+entry. The identity waits (`on (waits: more callers than the limit)`) until the rows end.
 
 ## When a host gets the mode certificate
 

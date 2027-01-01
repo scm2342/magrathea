@@ -97,8 +97,8 @@ func TestIdentityRows(t *testing.T) {
 	// The reductions: a group outside the audience (no row), a group of the audience, the whole subject of a device
 	// that is not in the audience (a row with only the addresses), a revoked device whose address has a new holder
 	// (the row of the holder), a revoked device without a holder, a token (no row).
-	r.data.Reductions = []Reduction{{"dev_alice", "ops"}, {"dev_bob", ""}, {"dev_old", ""}, {"dev_gone", ""},
-		{"tok_x", ""}}
+	r.data.Reductions = []Reduction{{Subject: "dev_alice", Group: "ops"}, {Subject: "dev_bob"}, {Subject: "dev_old"},
+		{Subject: "dev_gone"}, {Subject: "tok_x"}}
 	r.data.Addrs["dev_old"] = [2]netip.Addr{addr4(25), addr6(25)}
 	r.data.Addrs["dev_gone"] = [2]netip.Addr{addr4(40), addr6(40)}
 	rows, _ = r.rows("")
@@ -107,7 +107,7 @@ func TestIdentityRows(t *testing.T) {
 		"addr@/fd00::28"; got != sortedText(want) {
 		t.Errorf("the rows with reductions:\n%s\nwant\n%s", got, sortedText(want))
 	}
-	r.data.Reductions = []Reduction{{"dev_alice", "dev"}}
+	r.data.Reductions = []Reduction{{Subject: "dev_alice", Group: "dev"}}
 	if rows, _ = r.rows(""); !strings.Contains(rowsText(rows), "laptop@10.87.0.20/fd00::14") {
 		t.Errorf("a reduction of a group of the audience: %s", rowsText(rows))
 	}
@@ -140,8 +140,8 @@ func TestIdentityRowsLeases(t *testing.T) {
 	r := newRowsNet()
 	r.device("dev_alice", "laptop", "alice", 50, "dev")
 	r.data.Leases = []uint32{16, 17, 18, 30}
-	r.data.Reductions = []Reduction{{LeasePrefix + "nod_a", HostReductionPrefix + "40"},
-		{LeasePrefix + "nod_a", HostReductionPrefix + "50"}, {LeasePrefix + "nod_b", HostReductionPrefix + "41"}}
+	r.data.Reductions = []Reduction{{Subject: LeasePrefix + "nod_a", Group: HostReductionPrefix + "40"},
+		{Subject: LeasePrefix + "nod_a", Group: HostReductionPrefix + "50"}, {Subject: LeasePrefix + "nod_b", Group: HostReductionPrefix + "41"}}
 	rows, path := r.rows("")
 	if got := rowsText(rows); got != "laptop@10.87.0.50/fd00::32" {
 		t.Errorf("the rows: %s", got)
@@ -160,9 +160,9 @@ func TestIdentityRowsLeases(t *testing.T) {
 			t.Errorf("%s: no_cert_hosts %v, want each host number", what, h)
 		}
 	}
-	r.data.Reductions = []Reduction{{LeasePrefix + "nod_a", ""}}
+	r.data.Reductions = []Reduction{{Subject: LeasePrefix + "nod_a"}}
 	closed("a reduction of the whole lease")
-	r.data.Reductions = []Reduction{{"dev_unknown", ""}}
+	r.data.Reductions = []Reduction{{Subject: "dev_unknown"}}
 	closed("a reduced device without addresses")
 }
 
@@ -233,6 +233,72 @@ func TestIdentityModeOf(t *testing.T) {
 	} {
 		if m, r := IdentityModeOf(c.gate, c.from, c.now, c.capable, c.strict); m != c.mode || r != c.reason {
 			t.Errorf("%+v: %s %s", c, m, r)
+		}
+	}
+}
+
+// TestIdentityListEpoch (plan 77 §4.3, §4.4, ADR-0104 item 5): over the limit, the epoch entry of a group replaces the
+// rows of the reductions of the group before its start, and the path has the entry; a later reduction of the group and
+// a reduction of the whole subject keep their rows; at or under the limit (and without a limit) no entry is used.
+// Still over the limit, EpochGroups has the groups of the audience with reductions that no entry replaces, the most
+// first.
+func TestIdentityListEpoch(t *testing.T) {
+	r := newRowsNet()
+	r.hc.Firewall.Inbound = append(r.hc.Firewall.Inbound, policy.FirewallRule{Port: "443", Proto: "tcp", Group: "ops"})
+	for i := range 8 {
+		id := fmt.Sprintf("dev_%d", i)
+		r.device(id, fmt.Sprintf("d%d", i), "alice", 50+i, "dev", "ops")
+		switch {
+		case i < 6:
+			r.data.Reductions = append(r.data.Reductions, Reduction{Subject: id, Group: "dev", SinceMs: 100})
+		case i == 6: // a later reduction of the group (after the start of the epoch)
+			r.data.Reductions = append(r.data.Reductions, Reduction{Subject: id, Group: "dev", SinceMs: 200})
+		default: // the whole subject
+			r.data.Reductions = append(r.data.Reductions, Reduction{Subject: id, SinceMs: 100})
+		}
+	}
+	r.data.Reductions = append(r.data.Reductions, Reduction{Subject: "dev_0", Group: "ops", SinceMs: 100},
+		Reduction{Subject: "dev_1", Group: "ops", SinceMs: 100}, Reduction{Subject: "dev_2", Group: "other", SinceMs: 1})
+	slices.SortFunc(r.data.Reductions, func(a, b Reduction) int {
+		return strings.Compare(a.Subject+"/"+a.Group, b.Subject+"/"+b.Group)
+	})
+	list := func() *IdentityList { return r.data.IdentityList(r.model, r.hc, "svc_self", "") }
+	names := func(l *IdentityList) string {
+		var out []string
+		for _, c := range l.Rows {
+			out = append(out, c.GetName())
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+
+	// No entry: 8 rows; over the limit the groups for a new epoch (dev: 7 reductions, ops: 2; other is not in the
+	// audience).
+	r.data.Limit = 3
+	if l := list(); len(l.Rows) != 8 || strings.Join(l.EpochGroups, ",") != "dev,ops" || len(l.Path.GetEpochs()) != 0 {
+		t.Errorf("without an entry: %s, %v, %v", names(l), l.EpochGroups, l.Path.GetEpochs())
+	}
+	r.data.Epochs = map[string]IdentityEpoch{"dev": {Group: "dev", Epoch: 7, StartedMs: 200}}
+	// The entry: the rows of d2 to d5 go (d0 and d1 keep the reduction of ops); d6 (a later reduction) and d7 (the
+	// whole subject) stay.
+	r.data.Limit = 4
+	l := list()
+	if got := names(l); got != "d0 d1 d6 d7" {
+		t.Errorf("with the entry: %s", got)
+	}
+	if e := l.Path.GetEpochs(); len(e) != 1 || e[0].GetGroup() != "dev" || e[0].GetEpoch() != 7 || l.EpochGroups != nil {
+		t.Errorf("the path: %v, the groups %v", e, l.EpochGroups)
+	}
+	// Still over the limit: the entry stays in the path; the groups of the reductions that no entry replaces.
+	r.data.Limit = 3
+	if l = list(); len(l.Rows) != 4 || len(l.Path.GetEpochs()) != 1 || strings.Join(l.EpochGroups, ",") != "ops,dev" {
+		t.Errorf("over the limit with the entry: %s, %v, %v", names(l), l.Path.GetEpochs(), l.EpochGroups)
+	}
+	// At the limit, and without a limit: no entry.
+	for _, limit := range []int{8, 0} {
+		r.data.Limit = limit
+		if l = list(); len(l.Rows) != 8 || len(l.Path.GetEpochs()) != 0 || l.EpochGroups != nil {
+			t.Errorf("the limit %d: %s, %v, %v", limit, names(l), l.Path.GetEpochs(), l.EpochGroups)
 		}
 	}
 }
