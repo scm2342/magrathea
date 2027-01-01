@@ -20,6 +20,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/machine"
 	"github.com/scm2342/magrathea/internal/ratelimit"
 	"github.com/scm2342/magrathea/internal/sign"
 )
@@ -67,18 +68,14 @@ func (s *Server) limitPoll(p *proposerCaller) error {
 
 // lookupProposer finds the active proposer with the key ID (a signed request without a device).
 func (s *Server) lookupProposer(ctx context.Context, id sign.KeyID) (*proposerCaller, sign.PublicKey, error) {
-	var pub []byte
-	var types string
-	p := &proposerCaller{}
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT id, name, public_key, types FROM proposers WHERE key_id = ?
-		AND revoked_ms IS NULL AND expires_ms > ?`, id.String(), s.cfg.Now().UnixMilli()).Scan(&p.id, &p.name, &pub, &types)
+	m, err := s.lookupMachine(ctx, id)
 	if err != nil {
 		return nil, sign.PublicKey{}, err
 	}
-	if types != "" {
-		p.types = strings.Split(types, ",")
+	if m.kind != machine.Proposer {
+		return nil, sign.PublicKey{}, sql.ErrNoRows
 	}
-	return p, sign.DeviceKey(pub), nil
+	return m.proposer, m.key, nil
 }
 
 // proposerTypes checks the object types of a request of a proposer: each in its types; empty: all its types.

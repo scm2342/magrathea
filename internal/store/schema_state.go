@@ -1971,6 +1971,13 @@ var stateMigrations = []Migration{
 			WHEN OLD.identity_epoch IS NOT NEW.identity_epoch BEGIN
 			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END`,
 	)},
+	// Release 0.60 (plan 79 §4.1, ADR-0105 item 1): the base of the machine identities. The view has the identities of
+	// each kind; the server finds the key of a signed request in it, and a new key is checked against it. No data
+	// moves: each kind keeps its table.
+	{Version: 97, Name: "machine identities", Up: execAll(
+		`CREATE VIEW machine_identities (id, network_id, kind, name, key_id, public_key, expires_ms, revoked_ms) AS
+			SELECT id, network_id, 'proposer', name, key_id, public_key, expires_ms, revoked_ms FROM proposers`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

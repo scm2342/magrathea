@@ -16,18 +16,17 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/machine"
 	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/sign"
 )
 
 const (
-	// MaxProposerLife and DefaultProposerLife are the expiry of a proposer (plan 43 §6.1).
-	MaxProposerLife     = 365 * 24 * time.Hour
+	// MaxProposerLife and DefaultProposerLife are the expiry of a proposer (plan 43 §6.1; the base of plan 79 §4.1).
+	MaxProposerLife     = machine.MaxLife
 	DefaultProposerLife = 90 * 24 * time.Hour
 	// maxOpenProposals is the number of open proposals of a proposer on the current base revision (§6.5).
 	maxOpenProposals = 3
-	// maxProposers limits the proposers of a network that are not revoked.
-	maxProposers = 32
 )
 
 // proposerRow is a proposer that is not revoked and not expired.
@@ -38,7 +37,23 @@ type proposerRow struct {
 }
 
 // ProposerKeyID is the key ID of a proposer key (the column proposers.key_id; the lookup of a signed request).
-func ProposerKeyID(pub []byte) string { return sign.DeviceKey(pub).ID().String() }
+func ProposerKeyID(pub []byte) string { return machine.KeyID(pub) }
+
+// machineCheck is the first refusal of the checks of the base of the machine identities (plan 79 §4.1), as a
+// rejection of the operation op; an error of the state stays an error.
+func machineCheck(op string, errs ...error) error {
+	for _, err := range errs {
+		var inv *machine.Invalid
+		switch {
+		case err == nil:
+		case errors.As(err, &inv):
+			return reject("%s: %s", op, inv.Reason)
+		default:
+			return err
+		}
+	}
+	return nil
+}
 
 // loadProposer returns the proposer id of the network at now, or a rejection when it is unknown, revoked or expired.
 func loadProposer(ctx context.Context, q querier, networkID, id string, now int64) (*proposerRow, error) {
@@ -77,11 +92,8 @@ func (c *changeSet) createProposer(ctx context.Context, o *raftv1.CreateProposer
 	if !ids.Valid(ids.Proposer, o.GetId()) {
 		return reject("CreateProposer: proposer ID %q", o.GetId())
 	}
-	if !validName(o.GetName()) {
-		return reject("CreateProposer: the name %q is not a DNS label", o.GetName())
-	}
-	if len(o.GetPublicKey()) != 32 {
-		return reject("CreateProposer: the public key is not an Ed25519 key (32 bytes)")
+	if err := machineCheck("CreateProposer", machine.CheckName(o.GetName()), machine.CheckKey(o.GetPublicKey())); err != nil {
+		return err
 	}
 	types := o.GetTypes()
 	if len(types) == 0 || !slices.IsSorted(types) || len(slices.Compact(slices.Clone(types))) != len(types) {
@@ -95,19 +107,12 @@ func (c *changeSet) createProposer(ctx context.Context, o *raftv1.CreateProposer
 			return prefixed("CreateProposer", err)
 		}
 	}
-	if e := o.GetExpiresMs(); e <= c.now || e > c.now+MaxProposerLife.Milliseconds() {
-		return reject("CreateProposer: the expiry must be after now and at most %s later", MaxProposerLife)
-	}
-	keyID := sign.DeviceKey(o.GetPublicKey()).ID()
-	var n int
-	if err := c.tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM devices WHERE signing_key_id = ?) +
-		(SELECT count(*) FROM proposers WHERE key_id = ?) + (SELECT count(*) FROM proposers WHERE id = ?)`, keyID[:],
-		keyID.String(), o.GetId()).Scan(&n); err != nil {
+	// G-17 (plan 79 §4.1): the key is not the key of a device or of another machine identity of each kind.
+	if err := machineCheck("CreateProposer", machine.CheckExpiry(o.GetExpiresMs(), c.now),
+		machine.CheckUnused(ctx, c.tx, o.GetPublicKey(), o.GetId())); err != nil {
 		return err
 	}
-	if n > 0 {
-		return reject("CreateProposer: the key or the ID is in use")
-	}
+	var n int
 	if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM proposers WHERE network_id = ? AND name = ?`, c.net.id,
 		o.GetName()).Scan(&n); err != nil {
 		return err
@@ -119,12 +124,12 @@ func (c *changeSet) createProposer(ctx context.Context, o *raftv1.CreateProposer
 		c.net.id).Scan(&n); err != nil {
 		return err
 	}
-	if n >= maxProposers {
-		return reject("CreateProposer: at most %d proposers (revoke one first)", maxProposers)
+	if n >= machine.MaxProposers {
+		return reject("CreateProposer: at most %d proposers (revoke one first)", machine.MaxProposers)
 	}
 	return c.exec(ctx, `INSERT INTO proposers (id, network_id, name, public_key, key_id, types, created_by, created_ms,
 		expires_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, o.GetId(), c.net.id, o.GetName(), o.GetPublicKey(),
-		keyID.String(), strings.Join(types, ","), c.author, c.now, o.GetExpiresMs())
+		machine.KeyID(o.GetPublicKey()), strings.Join(types, ","), c.author, c.now, o.GetExpiresMs())
 }
 
 // revokeProposer is operation 91 (low): the proposer is refused from then on; its open proposals end.

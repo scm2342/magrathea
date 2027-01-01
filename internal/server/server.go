@@ -388,21 +388,27 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 			return
 		}
 		body := rb.bytes
-		d, prop, err := s.verifyRequest(r, body)
+		d, m, err := s.verifyRequest(r, body)
 		if err != nil {
 			s.refuse(r, "signature", err)
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
-		rb.release()     // authenticated: the budget is for the requests before this point
-		if prop != nil { // plan 43 §6.2: a proposer calls only its procedures (fail closed)
-			if !proposerProcedures[r.URL.Path] {
-				s.log.Info("request of a proposer refused", "path", short(r.URL.Path), "proposer", prop.name)
-				http.Error(w, "a proposer can not call this procedure", http.StatusForbidden)
+		rb.release() // authenticated: the budget is for the requests before this point
+		// Plan 43 §6.2, plan 79 §4.1: a machine identity calls only the procedures of its kind (fail closed).
+		if m != nil {
+			if !m.allowed(r.URL.Path) {
+				s.log.Info("request of a machine identity refused", "path", short(r.URL.Path), "kind", string(m.kind),
+					"name", m.name)
+				http.Error(w, "a "+string(m.kind)+" can not call this procedure", http.StatusForbidden)
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), proposerKey{}, prop)))
+			ctx := context.WithValue(r.Context(), machineKey{}, m)
+			if m.proposer != nil {
+				ctx = context.WithValue(ctx, proposerKey{}, m.proposer)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
 		if d.state != "active" && !inactiveAllowed(r.URL.Path) && !(d.state == "lapsed" && lapsedAllowed(r.URL.Path)) {
@@ -428,10 +434,10 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 	})
 }
 
-func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, *proposerCaller, error) {
+func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, *machineCaller, error) {
 	ctx := r.Context()
 	var d *device
-	var prop *proposerCaller
+	var mach *machineCaller
 	var lookupErr error
 	lookup := func(id sign.KeyID) (sign.PublicKey, bool) {
 		var key []byte
@@ -445,11 +451,11 @@ func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, *proposer
 					WHERE signing_key_id = ?`, id[:]).Scan(&dd.id, &dd.state, &key, &ip4, &ip6)
 			}
 		}
-		if errors.Is(err, sql.ErrNoRows) { // plan 43 §6.3: a proposer (no device has the key)
-			p, key, perr := s.lookupProposer(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) { // plan 43 §6.3, plan 79 §4.1: a machine identity (no device has the key)
+			m, perr := s.lookupMachine(ctx, id)
 			if perr == nil {
-				prop = p
-				return key, true
+				mach = m
+				return m.key, true
 			}
 			if !errors.Is(perr, sql.ErrNoRows) {
 				lookupErr = perr
@@ -477,8 +483,8 @@ func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, *proposer
 		}
 		return nil, nil, err
 	}
-	if prop != nil {
-		return nil, prop, nil
+	if mach != nil {
+		return nil, mach, nil
 	}
 	d.osUser = h.OSUser
 	// Through Nebula, the source address must be the address of the device (plans/16). A request from the

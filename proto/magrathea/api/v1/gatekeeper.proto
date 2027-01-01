@@ -1,0 +1,19 @@
+// The gatekeeper (plan 79, ADR-0105): a machine identity that restricts a device of its scope with a signed verdict.
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+import "magrathea/api/v1/config.proto";
+
+// GatekeeperToken is the secret of a gatekeeper (plan 79 §4.1): the text MGK1:<base64url of this message>. The other
+// system keeps it in its store of secrets; the state has only the public key. The same fields as ProposerToken.
+message GatekeeperToken {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  bytes network_fingerprint = 3; // SHA-256 of the body of manifest version 1: the client checks the chain
+  repeated ProposerTarget targets = 4; // the API of the server nodes
+  string gatekeeper_id = 5;
+  bytes seed = 6; // the Ed25519 seed (32 bytes)
+}

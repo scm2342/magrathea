@@ -971,6 +971,10 @@ CREATE TABLE logout_tokens (
 			PRIMARY KEY (idp_id, jti)
 		) STRICT, WITHOUT ROWID;
 
+-- view machine_identities
+CREATE VIEW machine_identities (id, network_id, kind, name, key_id, public_key, expires_ms, revoked_ms) AS
+			SELECT id, network_id, 'proposer', name, key_id, public_key, expires_ms, revoked_ms FROM proposers;
+
 -- table managed_scopes
 CREATE TABLE managed_scopes (
 			network_id   TEXT NOT NULL REFERENCES networks (id),

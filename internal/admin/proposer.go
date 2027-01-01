@@ -7,8 +7,6 @@ package admin
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -27,15 +25,13 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/machine"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
 )
 
 // DefaultProposerLife is the default expiry of a proposer (plan 43 §6.1; the state machine permits at most 365 days).
 const DefaultProposerLife = 90 * 24 * time.Hour
-
-// proposerPrefix is the prefix of the text of a proposer token.
-const proposerPrefix = "MGP1:"
 
 // The environment variables of the token (plan 43, the review of 2026-12-05): the file first.
 const (
@@ -44,36 +40,18 @@ const (
 )
 
 // NewProposerSeed makes the seed of a new proposer and its public key.
-func NewProposerSeed() (seed, pub []byte, err error) {
-	seed = make([]byte, ed25519.SeedSize)
-	if _, err := rand.Read(seed); err != nil {
-		return nil, nil, err
-	}
-	return seed, ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey), nil
-}
+func NewProposerSeed() (seed, pub []byte, err error) { return NewMachineSeed() }
 
 // EncodeProposerToken is the text of a token.
 func EncodeProposerToken(t *apiv1.ProposerToken) (string, error) {
-	b, err := proto.Marshal(t)
-	if err != nil {
-		return "", err
-	}
-	return proposerPrefix + base64.RawURLEncoding.EncodeToString(b), nil
+	return machine.EncodeToken(machine.Proposer, t)
 }
 
 // ParseProposerToken reads the text of a token.
 func ParseProposerToken(text string) (*apiv1.ProposerToken, error) {
-	rest, ok := strings.CutPrefix(strings.TrimSpace(text), proposerPrefix)
-	if !ok {
-		return nil, errors.New("admin: not a proposer token (MGP1:…)")
-	}
-	b, err := base64.RawURLEncoding.DecodeString(rest)
-	if err != nil {
-		return nil, fmt.Errorf("admin: the proposer token: %w", err)
-	}
 	t := &apiv1.ProposerToken{}
-	if err := proto.Unmarshal(b, t); err != nil {
-		return nil, fmt.Errorf("admin: the proposer token: %w", err)
+	if err := machine.DecodeToken(machine.Proposer, text, t); err != nil {
+		return nil, fmt.Errorf("admin: %w", err)
 	}
 	if t.GetVersion() != 1 || len(t.GetSeed()) != ed25519.SeedSize || !ids.Valid(ids.Proposer, t.GetProposerId()) ||
 		len(t.GetNetworkFingerprint()) != 32 || len(t.GetTargets()) == 0 {

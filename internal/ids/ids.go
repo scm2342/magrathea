@@ -44,6 +44,7 @@ const (
 	ReportRead      = "rrd" // release 0.53 (plan 65 §4): the ticket of a read of identified values
 	WorkloadClass   = "wlc" // release 0.58 (plan 73 §12)
 	WorkloadToken   = "wlt" // release 0.58 (plan 73 §12)
+	Gatekeeper      = "gtk" // release 0.60 (plan 79 §4.2)
 	encodedLen      = 26
 	crockford       = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	maxTimestamp    = 1<<48 - 1
