@@ -113,7 +113,8 @@ sequenceDiagram
 - **The end of the handler:** when its main process exits, the command sends `SIGTERM` to its process group, and
   `SIGKILL` 2 seconds later. A child that stays in the group does not keep the output open.
 - **The log:** the exit code 0 is a line at the level `debug`. Another exit code or a signal is a line at the level
-  `warn` with the overlay address of the caller, the process ID and the code.
+  `warn` with the overlay address of the caller, the process ID and the code. When the kernel refuses a signal to a
+  handler, the line `a handler does not stop: the signal was refused` has the level `warn`: the handler still runs.
 
 ## The limits
 
@@ -252,7 +253,9 @@ at its start: `the handlers run as the user of the command and can read the key 
 
 **To keep the keys from the handlers, give them a separate user with `-handler-user`.** The handlers then get the user
 ID, the group ID and the supplementary groups of that user (from `/etc/passwd` and `/etc/group`). The command needs
-the capabilities `CAP_SETUID` and `CAP_SETGID` for it. The handlers get no capabilities.
+the capabilities `CAP_SETUID` and `CAP_SETGID` to start the handlers, and `CAP_KILL` to stop them (the signals of the
+time limit, of a change of the identity and of the stop go to the processes of the other user). The handlers get no
+capabilities.
 
 The command refuses these configurations at the start (exit code 1):
 
@@ -260,7 +263,7 @@ The command refuses these configurations at the start (exit code 1):
 |---------|------------------|
 | `-handler-user: a handler as root is refused` | Give a user that is not root. |
 | `-handler-user: the user of the command is refused …` | Give another user than the user of the command. |
-| `-handler-user: the command can not change the user …` | Give the command `CAP_SETUID` and `CAP_SETGID`, or run it as root. |
+| `-handler-user: the command can not change the user …` | Give the command `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL`, or run it as root. |
 | `-handler-user: user: unknown user …` | Make the user in `/etc/passwd` (a fixed user, not a dynamic user of systemd). |
 
 ## Run it as a systemd unit
@@ -284,8 +287,8 @@ StateDirectoryMode=0700
 LoadCredential=join:/etc/teapot/teapot.mgjoin
 ExecStart=/usr/bin/magrathea workload run -join-file %d/join -state-dir /var/lib/teapot/keys -port 80 \
   -handler-user teapot -- /usr/local/bin/teapot.sh
-AmbientCapabilities=CAP_SETUID CAP_SETGID
-CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_KILL
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL
 KillMode=control-group
 MemoryMax=256M
 TasksMax=64

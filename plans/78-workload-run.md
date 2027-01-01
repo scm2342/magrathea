@@ -104,7 +104,7 @@ the listener), so that the numbers in the log and in the documentation agree. `C
    - the executable is not found (`exec.LookPath`) or is not executable; a relative path becomes absolute now;
    - a flag is out of its range; `-port` is missing; `-join-file` can not be read;
    - the command runs as root (uid 0) and `-handler-user` is not set: a handler as root is refused;
-   - `-handler-user` is set and the command can not change the user (no `CAP_SETUID` and `CAP_SETGID`);
+   - `-handler-user` is set and the command can not change the user (no `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL`);
    - `embed.Start` refuses the configuration or the key directory (the rules of the library, also "another process
      uses the key directory");
    - the system is not Linux.
@@ -242,8 +242,11 @@ sequenceDiagram
   file and the wrapping key file (the same user), but not the memory of the command (not dumpable). This is not worse
   than the library (the key is in the memory of the application). The command writes a line at the level `warn` at
   the start: "the handlers run as the user of the command and can read the key directory; use -handler-user".
-- With `-handler-user <user>`: the command needs `CAP_SETUID` and `CAP_SETGID` (for example
-  `AmbientCapabilities=CAP_SETUID CAP_SETGID` in the unit, or root in a container). The handler gets the user ID, the
+- With `-handler-user <user>`: the command needs `CAP_SETUID` and `CAP_SETGID` for the start, and `CAP_KILL` for the
+  end of a handler (for example `AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_KILL` in the unit, or root in a
+  container). Without `CAP_KILL` the kernel refuses the signals to the processes of the other user: the time limit, a
+  change of the identity and the stop do not end a handler (the VM test found it; a refused signal is a line at the
+  level `warn`). The handler gets the user ID, the
   group ID and the supplementary groups of that user (`SysProcAttr.Credential`), no capabilities (the ambient set is
   clear; a change of the user ID from 0 clears all), and `no_new_privs`. The command refuses a `-handler-user` that is
   root or that is the user of the command.
@@ -355,11 +358,11 @@ of the new and changed lines with the tests.
   covers it. Docs: `doc/admin/workload-run.md` (a systemd unit with a separate user of the handlers, `MemoryMax=`,
   `TasksMax=`, `KillMode=control-group`). Size: approximately 250 lines.
   Done: `-handler-user` (a name or a user ID; `os/user` reads `/etc/passwd` and `/etc/group`: a fixed user, not a
-  dynamic user of systemd), `workloadrun.LookupUser`, `workloadrun.CanSetID` (`CAP_SETUID` and `CAP_SETGID` in the
-  effective set); the tests `TestWorkloadHandlerUser`, `TestSysProcAttr`, `TestLookupUser`. The unit of the page uses
-  `DynamicUser=yes`, `LoadCredential=` for the join file (`%d/join`), `StateDirectory=` and
-  `AmbientCapabilities=CAP_SETUID CAP_SETGID`. The size of `magrathea-agent` after the steps a to f: 28,840,096 bytes
-  (+237,568 bytes, +0.8 % against the state before step b).
+  dynamic user of systemd), `workloadrun.LookupUser`, `workloadrun.CanSetID` (`CAP_SETUID`, `CAP_SETGID` and, after
+  the VM test, `CAP_KILL` in the effective set); the tests `TestWorkloadHandlerUser`, `TestSysProcAttr`,
+  `TestLookupUser`. The unit of the page uses `DynamicUser=yes`, `LoadCredential=` for the join file (`%d/join`),
+  `StateDirectory=` and `AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_KILL`. The size of `magrathea-agent` after the
+  steps a to f: 28,840,096 bytes (+237,568 bytes, +0.8 % against the state before step b).
 - [ ] **(g) The VM test, plan 39 and the status.** §6; plan 39 (§7); `README.md` (the status: an instance for each
   executable); `CHANGELOG.md`; `internal/userdocs` (the new page in the list of `workloadpeer_test.go`: the operator
   sees the certificate of each caller); the review of all changed pages of `doc/` against the code (plan 76). Size:
@@ -392,9 +395,10 @@ The six points of the acceptance (IDEA-0078), each a subtest with its diagnostic
    and no reset (`curl` exit code 0).
 3. **A handler that hangs.** `GET /hang`: after 5 seconds the connection closes; `pgrep -u app sleep` (or
    `-u teapot`) finds no process; the log of the command has the line of the time limit.
-4. **The maximum of handlers.** Two connections to `/hang` and a third to `/`: the third gets its answer only after
-   one of the first two ends (the time of the answer), and the command still runs; a connection after that gets 418
-   at once.
+4. **The limit of one caller.** Two connections to `/hang` and a third to `/`: with `-max-handlers 2` the limit of one
+   caller is 2 too, so the third connection ends at once, and the log has the line of the limit; the command still
+   runs; after the two handlers end, a connection gets 418 at once. The wait at `-max-handlers` needs a second
+   caller: the Go test `TestHandlerMax` has it (the VM test has only the caller alice; the first run found this).
 5. **No secret in the handler.** `GET /env`: the output has none of the join text, the class token, the wrapping key,
    the key directory path, `CREDENTIALS_DIRECTORY`, `NOTIFY_SOCKET`; the descriptors are only 0, 1 and 2; the unit
    sets `MAGRATHEA_LOGIN=evil`, and the handler sees the login of the caller. With `-handler-user`: the

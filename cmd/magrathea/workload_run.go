@@ -97,8 +97,8 @@ func workloadRunMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Sprint(workloadrun.MaxMaxHandlers))
 	fs.IntVar(&o.maxPerCaller, "max-handlers-per-caller", workloadrun.DefaultMaxHandlersPerCaller, "the handlers of "+
 		"one caller at the same time, 1 to -max-handlers (default: 8, or -max-handlers when it is smaller)")
-	fs.StringVar(&o.handlerUser, "handler-user", "", "the `user` of the handlers (its groups too; needs CAP_SETUID and "+
-		"CAP_SETGID; default: the user of the command, which can read the key directory)")
+	fs.StringVar(&o.handlerUser, "handler-user", "", "the `user` of the handlers (its groups too; needs CAP_SETUID, CAP_SETGID and "+
+		"CAP_KILL; default: the user of the command, which can read the key directory)")
 	timeout := durationFlag(fs, "timeout", workloadrun.DefaultTimeout, "the longest time of a handler from its start, "+
 		"1s to 24h")
 	lf := addLogFlags(fs)
@@ -265,8 +265,8 @@ func workloadHandlerUser(name string, log *slog.Logger) (*workloadrun.User, erro
 		return nil, errors.New("-handler-user: the user of the command is refused: the handlers could read the key " +
 			"directory")
 	case !workloadCanSetID():
-		return nil, errors.New("-handler-user: the command can not change the user: it needs CAP_SETUID and " +
-			"CAP_SETGID (for example AmbientCapabilities=CAP_SETUID CAP_SETGID in the unit)")
+		return nil, errors.New("-handler-user: the command can not change the user: it needs CAP_SETUID, CAP_SETGID " +
+			"and CAP_KILL (for example AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_KILL in the unit)")
 	}
 	return &u, nil
 }

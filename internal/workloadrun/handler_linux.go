@@ -210,13 +210,19 @@ func (s *Server) logExit(caller string, pid int, err error) {
 	}
 }
 
-// signalGroup sends SIGTERM (kill: SIGKILL) to a process group.
-func signalGroup(pgid int, kill bool) {
+// killGroup sends a signal (the tests change it).
+var killGroup = syscall.Kill
+
+// signalGroup sends SIGTERM (kill: SIGKILL) to a process group. A group that no longer exists is no error.
+func signalGroup(pgid int, kill bool) error {
 	sig := syscall.SIGTERM
 	if kill {
 		sig = syscall.SIGKILL
 	}
-	_ = syscall.Kill(-pgid, sig)
+	if err := killGroup(-pgid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return err
+	}
+	return nil
 }
 
 // sysProcAttr are the attributes of the start of a handler: its own process group (the signals of the end go to the

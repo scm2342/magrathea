@@ -168,7 +168,14 @@ func (s *Server) track(pgid int, add bool) {
 }
 
 // terminate sends SIGTERM to a process group, and SIGKILL after the grace time.
+// A refused signal gives a line at the level warn: the handlers then still run.
 func (s *Server) terminate(pgid int) {
-	signalGroup(pgid, false)
-	time.AfterFunc(s.killGrace, func() { signalGroup(pgid, true) })
+	if err := signalGroup(pgid, false); err != nil {
+		s.log.Warn("a handler does not stop: the signal was refused", "pgid", pgid, "error", err)
+	}
+	time.AfterFunc(s.killGrace, func() {
+		if err := signalGroup(pgid, true); err != nil {
+			s.log.Warn("a handler does not stop: the signal was refused", "pgid", pgid, "error", err)
+		}
+	})
 }

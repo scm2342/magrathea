@@ -81,3 +81,24 @@ func privileges() string {
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
+
+// TestHandlerUserCaps: -handler-user needs CAP_SETUID and CAP_SETGID for the start of a handler, and CAP_KILL for its
+// end: without CAP_KILL the signals of the time limit, of a change of the identity and of the stop do not reach the
+// processes of the other user (the VM test embed found it).
+func TestHandlerUserCaps(t *testing.T) {
+	bit := func(c int) uint32 { return uint32(1) << c }
+	for _, c := range []struct {
+		eff  uint32
+		want bool
+	}{
+		{0, false},
+		{bit(unix.CAP_SETUID) | bit(unix.CAP_SETGID), false},
+		{bit(unix.CAP_SETUID) | bit(unix.CAP_KILL), false},
+		{bit(unix.CAP_SETGID) | bit(unix.CAP_KILL), false},
+		{bit(unix.CAP_SETUID) | bit(unix.CAP_SETGID) | bit(unix.CAP_KILL), true},
+	} {
+		if got := hasHandlerUserCaps(c.eff); got != c.want {
+			t.Errorf("effective %#x: %v, want %v", c.eff, got, c.want)
+		}
+	}
+}

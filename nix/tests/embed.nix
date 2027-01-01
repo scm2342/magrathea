@@ -475,8 +475,8 @@ in
             inst.succeed(f"echo {shlex.quote(teapot_token('teau'))} > /root/teau.join && chmod 0600 /root/teau.join")
             inst.succeed("systemd-run --collect -u teau -p Type=notify -p TimeoutStartSec=300 -p DynamicUser=yes "
                          "-p StateDirectory=teau -p StateDirectoryMode=0700 -p LoadCredential=join:/root/teau.join "
-                         "-p 'AmbientCapabilities=CAP_SETUID CAP_SETGID' "
-                         "-p 'CapabilityBoundingSet=CAP_SETUID CAP_SETGID' -p KillMode=control-group "
+                         "-p 'AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_KILL' "
+                         "-p 'CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL' -p KillMode=control-group "
                          "-p MemoryMax=256M -p TasksMax=64 -E PATH=/run/current-system/sw/bin "
                          f"{AGENT} workload run -join-file /run/credentials/teau.service/join "
                          "-state-dir /var/lib/teau/keys -port 80 -timeout 120s -handler-user teapot "

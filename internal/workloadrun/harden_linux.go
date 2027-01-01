@@ -95,14 +95,20 @@ func clearInheritable() error {
 	return nil
 }
 
-// CanSetID reports whether the process can change the user of its children: CAP_SETUID and CAP_SETGID in its
-// effective set (plan 78 §4.9).
+// CanSetID reports whether the process can run its handlers as another user: CAP_SETUID and CAP_SETGID for the start,
+// CAP_KILL for the end (the signals to the processes of the other user), in its effective set (plan 78 §4.9).
 func CanSetID() bool {
 	hdr := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
 	var data [2]unix.CapUserData
 	if err := unix.Capget(&hdr, &data[0]); err != nil {
 		return false
 	}
-	need := uint32(1)<<unix.CAP_SETUID | uint32(1)<<unix.CAP_SETGID // both are below 32
-	return data[0].Effective&need == need
+	return hasHandlerUserCaps(data[0].Effective)
+}
+
+// hasHandlerUserCaps reports whether the lower word of an effective set has CAP_SETUID, CAP_SETGID and CAP_KILL (all
+// three are below 32).
+func hasHandlerUserCaps(eff uint32) bool {
+	need := uint32(1)<<unix.CAP_SETUID | uint32(1)<<unix.CAP_SETGID | uint32(1)<<unix.CAP_KILL
+	return eff&need == need
 }

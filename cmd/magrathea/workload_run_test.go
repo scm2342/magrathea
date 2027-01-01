@@ -381,7 +381,7 @@ func TestWorkloadLeave(t *testing.T) {
 }
 
 // TestWorkloadHandlerUser (plan 78 §4.9, question 667): -handler-user gives the handlers the user, its group and its
-// supplementary groups; the command refuses root, its own user, and a command without CAP_SETUID and CAP_SETGID;
+// supplementary groups; the command refuses root, its own user, and a command without CAP_SETUID, CAP_SETGID and CAP_KILL;
 // without the flag, the command writes a warning at the start.
 func TestWorkloadHandlerUser(t *testing.T) {
 	workloadTest(t, 1000)
