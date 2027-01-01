@@ -20,6 +20,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/egress"
 	"github.com/scm2342/magrathea/internal/hookevent"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
@@ -42,6 +43,8 @@ const (
 	// S-567: the network access limit (plan 68).
 	EventLimitLonger = hookevent.LimitLonger
 	EventIdpAuthTime = hookevent.IdpAuthTime
+	// EventIdentityLimit: the identity of the caller waits for the limit (ADR-0104 item 9).
+	EventIdentityLimit = hookevent.IdentityLimit
 )
 
 const (
@@ -67,11 +70,12 @@ var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035,
 	EventBackupFailed: featureBackupEvents, EventBackupStale: featureBackupEvents, EventBackupMissing: featureBackupEvents,
 	EventApprovalsLoweringPending: featureApprovals, EventApprovalsLoweringActive: featureApprovals,
 	EventApprovalsLoweringCancelled: featureApprovals, EventRoleLapsed: featureRoleAttestation,
-	EventReportsMissing: FeatureReportRead, EventLimitLonger: featureSessionLimit, EventIdpAuthTime: featureSessionLimit}
+	EventReportsMissing: FeatureReportRead, EventLimitLonger: featureSessionLimit, EventIdpAuthTime: featureSessionLimit,
+	EventIdentityLimit: FeatureFixes060}
 
 // alertKinds are the kinds of RecordAlert.
 var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused, EventBackupStale,
-	EventReportsMissing, EventLimitLonger, EventIdpAuthTime}
+	EventReportsMissing, EventLimitLonger, EventIdpAuthTime, EventIdentityLimit}
 
 // WebhookObject is an object of an event: its type, ID and name. A name that a person chose without a check (the
 // claimed name of an access request) has Verified false (P-05).
@@ -332,6 +336,13 @@ func applyRecordAlert(ctx context.Context, a *apply) error {
 	}
 	obj := WebhookObject{Type: "node", ID: a.env.GetSigner(), Verified: true}
 	objects := []WebhookObject{obj}
+	if p.GetKind() == EventIdentityLimit { // behind the gate of the kind
+		o, err := identityLimitObject(ctx, a, net.id, p.GetObjectId())
+		if err != nil {
+			return err
+		}
+		return webhookEvent(ctx, a, net.id, p.GetKind(), p.GetTimeMs(), a.env.GetSigner(), obj, o)
+	}
 	if id := p.GetObjectId(); id != "" {
 		t := "device"
 		switch {
@@ -350,6 +361,30 @@ func applyRecordAlert(ctx context.Context, a *apply) error {
 		objects = append(objects, WebhookObject{Type: t, ID: id, Verified: true})
 	}
 	return webhookEvent(ctx, a, net.id, p.GetKind(), p.GetTimeMs(), a.env.GetSigner(), objects...)
+}
+
+// identityLimitObject is the object of the event alert.identity_limit (ADR-0104 item 9): a service identity, a
+// Kubernetes publication or a workload class of the network, with its name from the state.
+func identityLimitObject(ctx context.Context, a *apply, networkID, id string) (WebhookObject, error) {
+	var t, q string
+	switch {
+	case strings.HasPrefix(id, ids.ServiceIdentity+"_"):
+		t, q = "service_identity", `SELECT name FROM service_identities WHERE id = ? AND network_id = ?`
+	case strings.HasPrefix(id, ids.Publication+"_"):
+		t, q = "k8s_publication", `SELECT c.name || '/' || p.namespace || '/' || p.service FROM k8s_publications p
+			JOIN k8s_clusters c ON c.id = p.cluster_id WHERE p.id = ? AND c.network_id = ?`
+	case strings.HasPrefix(id, ids.WorkloadClass+"_"):
+		t, q = "workload_class", `SELECT name FROM workload_classes WHERE id = ? AND network_id = ?`
+	default:
+		return WebhookObject{}, reject("RecordAlert: %s needs a service identity, a publication or a workload class",
+			EventIdentityLimit)
+	}
+	var name string
+	err := a.tx.QueryRowContext(ctx, q, id, networkID).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WebhookObject{}, reject("RecordAlert: unknown %s %q", t, id)
+	}
+	return WebhookObject{Type: t, ID: id, Name: name, Verified: true}, err
 }
 
 // WebhookEventRow is an event that waits for its delivery.

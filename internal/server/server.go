@@ -169,10 +169,11 @@ type Server struct {
 	oidcUsed     usedChallenges // the OIDC logins that this node completed (plan 32)
 	oidcCache    oidcProviders  // the discovery documents and the keys of the IdPs
 
-	refresher refresherState // the refresher of the refresh tokens (plan 32 §2.6)
-	webhook   webhookState   // the sender of the webhook (plan 41 §2.3)
-	backups   backupState    // the automatic backups (plan 44 §3.5)
-	edges     edgeRelays     // the relays to the attached edges (plan 32 §4.3)
+	refresher     refresherState     // the refresher of the refresh tokens (plan 32 §2.6)
+	webhook       webhookState       // the sender of the webhook (plan 41 §2.3)
+	identityLimit identityLimitState // the identities that wait for the limit at the last step of the leader (ADR-0104)
+	backups       backupState        // the automatic backups (plan 44 §3.5)
+	edges         edgeRelays         // the relays to the attached edges (plan 32 §4.3)
 
 	rulesMu       sync.Mutex // the last compiled identity rules (plan 32 §7.4)
 	rulesText     string

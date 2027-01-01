@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -48,6 +49,55 @@ func TestIdentityLimitMetrics(t *testing.T) {
 	setHostFeatures(t, e, web.id, devfeature.ServiceProxy) // no capability: waits, not counted
 	metrics([]string{`magrathea_identity_waiting{` + labels + `,reason="capability"} 1`},
 		[]string{`magrathea_identity_callers{`})
+}
+
+// TestIdentityLimitEvent (ADR-0104 item 9): the leader records alert.identity_limit when an identity of the caller
+// starts to wait for the limit: not again while it waits, again after it was active, and again after a change of the
+// leader. A node that is not the leader records nothing.
+func TestIdentityLimitEvent(t *testing.T) {
+	e, _, _, _, identity := identityLimitEnv(t)
+	ctx := context.Background()
+	if _, err := e.state.Exec(`INSERT INTO webhooks (network_id, url, events, sealed_secret, set_ms, sealed_url)
+		SELECT id, 'https://hooks.example.com', '', x'04', 1, x'05' FROM networks`); err != nil {
+		t.Fatal(err)
+	}
+	step := func(leader bool, want int) {
+		t.Helper()
+		if err := e.srv.IdentityLimitStep(ctx, leader); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := e.state.QueryRow(`SELECT count(*) FROM webhook_events WHERE kind = ? AND objects LIKE ?`,
+			fsm.EventIdentityLimit, `%"type":"service_identity","id":"`+identity+`"%`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != want {
+			t.Errorf("events alert.identity_limit: %d, want %d", n, want)
+		}
+	}
+	forget := func() { // RecordAlert sends one kind and object at most once an hour
+		e.srv.webhook.mu.Lock()
+		e.srv.webhook.alerts = nil
+		e.srv.webhook.mu.Unlock()
+	}
+	limit := func(m int) {
+		fsm.MaxIdentityCallers = m
+		dropConfigCache(e)
+	}
+	defer func(m int) { fsm.MaxIdentityCallers = m }(fsm.MaxIdentityCallers)
+	step(true, 0) // active
+	limit(0)
+	step(false, 0) // not the leader
+	step(true, 1)
+	forget()
+	step(true, 1) // it still waits: no new event
+	limit(2000)
+	step(true, 1)
+	limit(0)
+	step(true, 2) // active, then waits again
+	forget()
+	step(false, 2)
+	step(true, 3) // a new leader
 }
 
 // identityLimitEnv is serviceEnv with the option identity and the capability of the host: the service identity is

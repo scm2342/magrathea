@@ -100,6 +100,8 @@ func webhookText(network, kind string, count int) string {
 		what = "alert: a signer refuses to sign"
 	case fsm.EventConfigRollback:
 		what = "alert: " + one("device", "devices") + " rolled back the configuration"
+	case fsm.EventIdentityLimit:
+		what = "alert: " + one("identity of the caller waits", "identities of the caller wait") + " for the limit"
 	default:
 		what = one("event", "events")
 	}

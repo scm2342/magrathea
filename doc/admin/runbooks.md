@@ -491,10 +491,10 @@ Check: the alert ends, and a new instance enrolls.
 
 ## The identity of the caller waits for the limit
 
-Signs: the alert `MagratheaIdentityCallerLimit` or `MagratheaIdentityCallersNearLimit`; an admin list shows
-`on (waits: more callers than the limit)`; the backends get `unknown`. The cause: more than 2000 callers, also only
-from new devices ([The state of the identity](service-identity.md#the-state-of-the-identity)). The labels `kind` and
-`name` of the alert name the identity.
+Signs: the alert `MagratheaIdentityCallerLimit` or `MagratheaIdentityCallersNearLimit`, the webhook event
+`alert.identity_limit`; an admin list shows `on (waits: more callers than the limit)`; the backends get `unknown`. The
+cause: more than 2000 callers, also only from new devices ([The state of the
+identity](service-identity.md#the-state-of-the-identity)). The labels `kind` and `name` of the alert name the identity.
 
 1. Make the audience smaller: the rules of the policy to the service admit fewer sources, for example a group and
    not `any` ([Policy](policy.md)).
@@ -691,7 +691,7 @@ Check: `magrathea admin node list` shows all nodes with the same revision, and n
 | `MagratheaWireGuardBridgeDown` | [A WireGuard bridge does not run](#a-wireguard-bridge-does-not-run) |
 | `MagratheaServiceProxyDown` | [The proxy of a service does not run](#the-proxy-of-a-service-does-not-run) |
 | `MagratheaWorkloadClassFull`, `MagratheaWorkloadTokenUsedUp` | [A workload class is full or its token is used up](#a-workload-class-is-full-or-its-token-is-used-up) |
-| `MagratheaIdentityCallerLimit`, `MagratheaIdentityCallersNearLimit` | [The identity of the caller waits for the limit](#the-identity-of-the-caller-waits-for-the-limit) |
+| `MagratheaIdentityCallerLimit`, `MagratheaIdentityCallersNearLimit`, the webhook event `alert.identity_limit` | [The identity of the caller waits for the limit](#the-identity-of-the-caller-waits-for-the-limit) |
 | the webhook events `alert.log_diverged`, `alert.signer_refused`, `alert.config_rollback` | [A log that differs, a signer that refuses, a rollback](#a-log-that-differs-a-signer-that-refuses-a-rollback) |
 | the webhook event `scim.held` | [SCIM](users.md#scim) |
 | the webhook event `role.lapsed` | [The attestation of a role](governance-documents.md#the-attestation-of-a-role), [The access review](governance-documents.md#the-access-review) |

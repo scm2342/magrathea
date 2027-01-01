@@ -145,6 +145,10 @@ func TestWebhookText(t *testing.T) {
 	if got := webhookText("home", fsm.EventDevicePending, 1); got != "Magrathea home: 1 device waits for an approval" {
 		t.Error(got)
 	}
+	if got := webhookText("home", fsm.EventIdentityLimit, 2); got != "Magrathea home: alert: 2 identities of the caller "+
+		"wait for the limit" {
+		t.Error(got)
+	}
 	if got := webhookText("<https://evil|click>*x*", fsm.EventOldVoter, 1); strings.ContainsAny(got, "<>|*:/") &&
 		!strings.HasPrefix(got, "Magrathea httpsevilclickx: ") {
 		t.Error(got)

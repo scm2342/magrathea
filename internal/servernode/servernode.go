@@ -1138,6 +1138,12 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			log.Warn("webhook", "error", err)
 		}
 		wcancel()
+		// The webhook event alert.identity_limit (ADR-0104 item 9): the leader compares the snapshot with its last step.
+		ictx, icancel := context.WithTimeout(ctx, 50*time.Second)
+		if err := rt.srv.IdentityLimitStep(ictx, rt.raft.IsLeader()); err != nil && ctx.Err() == nil {
+			log.Warn("the limit of the identity of the caller", "error", err)
+		}
+		icancel()
 		// The reports of the devices (plan 65 §3.6): the window of the day on the leader, the deletion on each node.
 		rpctx, rpcancel := context.WithTimeout(ctx, 50*time.Second)
 		if err := rt.srv.ReportStep(rpctx, rt.raft.IsLeader()); err != nil && ctx.Err() == nil {
