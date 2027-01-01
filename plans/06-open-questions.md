@@ -2617,7 +2617,7 @@ library first.
      is `unknown`; on the path of the certificate it would get an identity. **Recommendation:** keep today: the
      configuration has the group rules, the host rules and the rules to `any` of the service, and the proxy gives an
      identity only when one of them admits the certificate. **Decision (the owner, 2027-01-01):** the recommendation.
-651. Which differences of an entitlement are a reduction (77 §4.2; ADR-0104 item 3): the ADR says "each difference
+651. ~~Which differences of an entitlement are a reduction~~ (77 §4.2; ADR-0104 item 3): the ADR says "each difference
      except added groups". The entitlement (`raftv1.Entitlement`) also has the lifetimes, the unsafe networks, the
      signing key and the Kubernetes fields. A change of the lifetime of a profile or of the network would then be a
      reduction of each device, and the rows of each service would be over the limit. The epoch group of item 5 is a
@@ -2628,14 +2628,16 @@ library first.
      and the Kubernetes fields are not: the path of the certificate does not use them (an unsafe network gives no
      identity). The end of a reduction still uses the lifetime of the old entitlement. Alternative: the text of the
      ADR, with an epoch after each change of a lifetime.
-652. The condition for a new identity epoch (77 §4.4; ADR-0104 item 5): the ADR says "when the rows of a service are
+     **Decision (the owner, 2027-01-01):** the recommendation.
+652. ~~The condition for a new identity epoch~~ (77 §4.4; ADR-0104 item 5): the ADR says "when the rows of a service are
      more than the limit", but the state machine does not compile the policy after each command. **Recommendation:**
      the leader computes the rows (as the step of `alert.identity_limit`) and submits `START_IDENTITY_EPOCH` for one
      group; the state machine accepts it only when the group has at least 500 reductions that did not end (a quarter
      of the limit) and no epoch of the group started in the last hour. Thus a false leader can not start an epoch for
      each change (each epoch renews the certificates of the devices). Alternative: the state machine counts the rows
      of each service after each command (a compile of the policy in each command).
-653. Which devices get the epoch, and a later reduction during the entry (77 §4.4; ADR-0104 item 5): the ADR says
+     **Decision (the owner, 2027-01-01):** the recommendation.
+653. ~~Which devices get the epoch, and a later reduction during the entry~~ (77 §4.4; ADR-0104 item 5): the ADR says
      "each device that keeps the group G". **Recommendation:** (1) only the devices with an agent; not an unmanaged
      device and not a server node (they always have a row, and an unmanaged client can not renew by itself), and not
      a device of a Kubernetes Service or a workload instance (never a caller on the path of the certificate). (2) The
@@ -2643,7 +2645,8 @@ library first.
      device that had the epoch and then lost G has a certificate with the epoch and G, and the entry alone would give
      G back. When these rows go over the limit again, the leader can start the next epoch (question 652).
      Alternative for (2): each later reduction of G starts a new epoch (a renewal of all keepers each time).
-654. The start of the mode `certificate` after the gate (77 §7; ADR-0104 item 7): before the gate, no node records
+     **Decision (the owner, 2027-01-01):** the recommendation.
+654. ~~The start of the mode `certificate` after the gate~~ (77 §7; ADR-0104 item 7): before the gate, no node records
      the reductions, and a signature that a voter overwrote is gone. A device whose group was removed in the last days
      before the gate can have an old certificate, and the state does not know it. **Recommendation:** a warm-up: at
      the enable of the gate the state machine compares each stored signature once (as a reduction) and records the end
@@ -2652,6 +2655,7 @@ library first.
      days with the defaults, approximately 31 days with `max_replica_staleness` off). Until then, each host gets the
      table of today; the state of each service says `waits: warm-up`. Alternative: no warm-up, with the risk in plan
      39 (a network with few users now).
+     **Decision (the owner, 2027-01-01):** the recommendation.
 
 #### The content of release 0.60 and the external gatekeeper (IDEA-0078, IDEA-0079; the owner, 2027-01-01)
 
