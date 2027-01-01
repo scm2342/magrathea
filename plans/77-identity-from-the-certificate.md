@@ -398,8 +398,9 @@ The sizes are estimates of the new and changed lines with the tests.
     and f add them.
   - The source address: `FromCert` refuses a source in an unsafe network of the certificate also when it is the own
     address of the certificate. Thus an exit node (the unsafe networks `0.0.0.0/0` and `::/0`) gets no identity on
-    the path of the certificate (the secure reading of ADR-0104 item 2). Step c examines a row for such a device (a
-    row only removes rights), else the documentation says it.
+    the path of the certificate (the secure reading of ADR-0104 item 2). Decision (the agent, a small technical
+    default, 2027-01-01): the check stays strict, because a gateway forwards the packets of other hosts; step c gives
+    each device with an unsafe network, in the audience, a row (as the table of today: the name and the key pinned).
   - The host number of the source is the address minus the address of the network of the certificate (the prefix of
     the certificate; the low bits of IPv6). A number that does not fit into 32 bits gives `unknown`.
   - `admit_groups` is compared with each group of the certificate, also `u:` and `mg:member` (as
@@ -434,12 +435,14 @@ The sizes are estimates of the new and changed lines with the tests.
   - the benchmarks of §4.2 (a lifecycle step, a group of a profile with 20,000 devices, one enrollment).
   Docs: none (the state only). Size: approximately 2,000 lines.
 - [ ] **(c) The rows and the mode for the device services.** `statemodel.IdentityRows` with the rows of the leases
-  and `no_cert_hosts`; the capability `device/service-identity-cert` of the agent (`devfeature`,
+  and `no_cert_hosts`; a row for each device with an unsafe network in the audience (gateways and exit nodes;
+  `FromCert` refuses them, step a); the capability `device/service-identity-cert` of the agent (`devfeature`,
   `IsHostCapability`); `serviceConfigs` with the mode; migration 95 and `identity: strict` in the state, the admin API
   and the review; `identity_mode` in the state of each service, with the reason and the end of the warm-up; the metric
   and the alert only for the cases of item 9. Tests: the oracle (§6) for the device services, with the cases of
   question 660; the rows of item 3 (a server node outside the audience, an unmanaged device that left the audience, a
-  reused address, a reduction of a group outside the audience, a removed `u:` group); `no_cert_hosts` (the ranges of
+  reused address, a reduction of a group outside the audience, a removed `u:` group; an exit node of the audience
+  gets its row); `no_cert_hosts` (the ranges of
   two leases, a released host number without a holder); a host without the capability gets the table; the warm-up
   gives the table with the reason and the end; a strict service gets the table, and the review refuses it over the
   limit; two server nodes give the same bundle (the agreement hash). Docs: `doc/admin/service-identity.md` (the two
