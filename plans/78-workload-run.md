@@ -1,7 +1,7 @@
 # 78. `magrathea workload run`: an instance of a workload class for each executable
 
-Status: draft (2027-01-01), for release 0.60 (question 655). The decision is ADR-0106 (Proposed). The questions Q-a to
-Q-d at the end are open.
+Status: draft (2027-01-01), for release 0.60 (questions 655 and 662). The decision is ADR-0106 (Proposed). The
+questions Q-a to Q-d are decided (questions 667 and 668, the owner, 2027-01-01; §9).
 Related: ADR-0102 (dark services; decision 7: only a listener), ADR-0004 and ADR-0098 (no cgo in `magrathea`),
 ADR-0067 (the minimal build), ADR-0104 and plan 77 (the identity of the caller of an instance), plan 73 (dark
 services), plan 55 (the parity of the frontends), plan 39 (A12), plan 76 (the rules of the documentation), IDEA-0078
@@ -71,8 +71,8 @@ new. An important decision gets an ADR (AGENTS.md).
 
 `magrathea workload run [flags] -- <executable> [<argument> …]`, in `cmd/magrathea/workload_run.go` (the flags, the
 checks, the start of the instance) and `internal/workloadrun` (the handlers; Linux code in `*_linux.go`, an error on the
-other systems). A top-level command `workload` with the sub-command `run` (and `leave`, Q-c) in `main.go`, thus in both
-builds; `agentUsage` keeps `workload`.
+other systems). A top-level command `workload` with the sub-command `run` (and `leave`, question 668) in `main.go`, thus
+in both builds; `agentUsage` keeps `workload`.
 
 | Flag | Default | Meaning |
 |------|---------|---------|
@@ -84,9 +84,9 @@ builds; `agentUsage` keeps `workload`.
 | `-instance` | the name of the token, else a name of the server node | the instance name (a DNS label) |
 | `-port` | necessary | the TCP port of the overlay, 1 to 65535 |
 | `-max-handlers` | 32 | the handlers at the same time, 1 to 1024 |
-| `-max-handlers-per-caller` | 8 | the handlers of one caller at the same time, 1 to `-max-handlers` (Q-b) |
+| `-max-handlers-per-caller` | 8 | the handlers of one caller at the same time, 1 to `-max-handlers` (question 668) |
 | `-timeout` | 30s | the longest time of a handler from its start, 1s to 24h |
-| `-handler-user` | the user of the command | the user (and its groups) of the handlers (Q-a) |
+| `-handler-user` | the user of the command | the user (and its groups) of the handlers (question 667) |
 | `-log-format`, `-log-level` | as `hooks` | the log of the command (`addLogFlags`) |
 
 Technical defaults (decided here): one port; no flag with a secret value; `-timeout` has no "no limit" value; the
@@ -205,10 +205,10 @@ sequenceDiagram
 - **`-max-handlers`** (default 32): the command calls `Accept` only when a place is free. The other connections wait
   in the queue of the listener (64). Over the queue, a new connection ends at once (the message of the library). The
   command goes on.
-- **`-max-handlers-per-caller`** (default 8, Q-b): `internal/embed` gets `Config.MaxConnsPerCaller` (0: no limit, as
-  today). The listener checks it before the queue, by the overlay address of the caller: thus one caller can not fill
-  the queue for all others. Over the limit, the connection ends at once with a line at the level `warn` (at most one
-  line each 10 seconds for each caller, technical default). The library keeps 0 (no change of its ABI in 0.60).
+- **`-max-handlers-per-caller`** (default 8, question 668): `internal/embed` gets `Config.MaxConnsPerCaller` (0: no
+  limit, as today). The listener checks it before the queue, by the overlay address of the caller: thus one caller can
+  not fill the queue for all others. Over the limit, the connection ends at once with a line at the level `warn` (at
+  most one line each 10 seconds for each caller, technical default). The library keeps 0 (no change of its ABI in 0.60).
 - **`-timeout`** (default 30 seconds): §4.3.
 - A limit of the memory or of the CPU of the handlers is not in the command: the limits of the systemd unit or of the
   container (the documentation shows `MemoryMax=` and `TasksMax=`).
@@ -221,7 +221,7 @@ sequenceDiagram
   A second SIGTERM or SIGINT skips the 10 seconds.
 - A new start with the same key directory uses the stored keys and certificate (the library rule: no server node is
   necessary while the certificate is valid).
-- `magrathea workload leave` (Q-c): starts the instance from the key directory, waits until it runs (at most
+- `magrathea workload leave` (question 668): starts the instance from the key directory, waits until it runs (at most
   `-wait`, default 30 seconds), calls `Instance.Leave` (the device and the keys are removed), and exits. It refuses a
   key directory that another process uses (the lock): stop the `run` command first.
 
@@ -236,7 +236,7 @@ sequenceDiagram
   keepalive of the library ends the connection, and `-timeout` ends the handler.
 - Plan 77: the recheck operates in both modes (`table` and `certificate`), so this needs no change for ADR-0104.
 
-### 4.9 The user of the handlers (Q-a)
+### 4.9 The user of the handlers (question 667)
 
 - Without `-handler-user`, the handler runs as the user of the command. It can then read the key directory, the join
   file and the wrapping key file (the same user), but not the memory of the command (not dumpable). This is not worse
@@ -261,6 +261,8 @@ workload class)", and `doc/frontends.md` lists them in "Only in the CLI".
 - Plan 77 step d changes `internal/embed/run.go` (the capability) and the VM test `embed`; this plan changes
   `internal/embed/listen.go` (§4.6, §4.8) and adds a part to the same VM test. The changes do not overlap; the step that
   comes second adapts to the first.
+- Plan 77 is in revision (questions 660 to 662). The revision keeps the capability `device/service-identity-cert`
+  that `internal/embed` reports in its step d; the command gets it through `internal/embed`, with no change of its own.
 - The command needs no change for the mode `certificate`: the identity comes from `Accept`, and its JSON does not
   change (plan 77 §7).
 - The VM test of this plan checks the identity of a caller through the command after plan 77 step d (the mode
@@ -283,12 +285,13 @@ of the new and changed lines with the tests.
   and a connection of another caller is accepted; 0 keeps the behavior of today (the existing `acceptlimit_test.go`);
   the JSON has the same bytes as before the move (a golden test in `lib_test.go` and in `internal/embed`). Docs: none
   (no behavior for a user). Size: approximately 250 lines.
-- [ ] **(b) The command and its checks.** `cmd/magrathea/workload_run.go`, `internal/workloadrun` with an interface
-  for the instance (a fake instance in the tests: a listener of `net.Pipe` connections with an identity); the flags of
-  §4.1; the start of §4.2 (the descriptors, not dumpable, the ambient set, `no_new_privs`, the checks, the exit
-  codes); `NOTIFY_SOCKET`; `frontends.txt`, `agentUsage`, the help text. In this step a connection gets no handler
-  yet: it closes at once. Tests first: each refusal of §4.2 step 2 gives exit code 1 and its message, and no handler
-  starts (a handler that writes a marker file); a usage error gives 2; an inherited descriptor without `FD_CLOEXEC` is
+- [ ] **(b) The command and its checks.** `cmd/magrathea/workload_run.go`, `internal/workloadrun` with an interface for
+  the instance (a fake instance in the tests: a listener of `net.Pipe` connections with an identity); the flags of §4.1;
+  the start of §4.2 (the descriptors, not dumpable, the ambient set, `no_new_privs`, the checks, the exit codes);
+  `NOTIFY_SOCKET`; `frontends.txt`, `agentUsage` (the command is in both builds, question 668), the help text; the size
+  of `magrathea-agent` before and after the step, written into this plan. In this step a connection gets no handler yet:
+  it closes at once. Tests first: each refusal of §4.2 step 2 gives exit code 1 and its message, and no handler starts
+  (a handler that writes a marker file); a usage error gives 2; an inherited descriptor without `FD_CLOEXEC` is
   close-on-exec after the start; the process is not dumpable; `TestFrontendParity`; the help of both builds. Docs: the
   new page `doc/admin/workload-run.md` (what it is, the start, the flags, the errors of the start), a line in
   `doc/README.md`, `doc/frontends.md`. Size: approximately 450 lines.
@@ -318,19 +321,18 @@ of the new and changed lines with the tests.
   restart, leave), `doc/admin/workloads.md` (the two ways to run an instance: the library or the command; the
   intro and "Suspend, resume and remove"), `doc/admin/workload-library.md` (one sentence: for a script or a program
   without a C binding, use the command). Size: approximately 300 lines.
-- [ ] **(f) The user of the handlers (Q-a).** §4.9: `-handler-user`, the check of the capabilities at the start, the
-  refusals, the warning without the flag. Tests first: the attributes of the start (`SysProcAttr.Credential` with the
-  user, the group and the supplementary groups of a fake user database); the refusals (root, the own user, no
-  capabilities: a fake of the capability check); the warning line. The change of the user itself needs root: the VM
-  test covers it. Docs: `doc/admin/workload-run.md` (a systemd unit with a separate user of the handlers,
-  `MemoryMax=`, `TasksMax=`, `KillMode=control-group`). Size: approximately 250 lines.
+- [ ] **(f) The user of the handlers (question 667).** §4.9: `-handler-user`, the check of the capabilities at the
+  start, the refusals, the warning without the flag. Tests first: the attributes of the start (`SysProcAttr.Credential`
+  with the user, the group and the supplementary groups of a fake user database); the refusals (root, the own user, no
+  capabilities: a fake of the capability check); the warning line. The change of the user itself needs root: the VM test
+  covers it. Docs: `doc/admin/workload-run.md` (a systemd unit with a separate user of the handlers, `MemoryMax=`,
+  `TasksMax=`, `KillMode=control-group`). Size: approximately 250 lines.
 - [ ] **(g) The VM test, plan 39 and the status.** §6; plan 39 (§7); `README.md` (the status: an instance for each
   executable); `CHANGELOG.md`; `internal/userdocs` (the new page in the list of `workloadpeer_test.go`: the operator
   sees the certificate of each caller); the review of all changed pages of `doc/` against the code (plan 76). Size:
   approximately 400 lines.
 
-Total: approximately 2,750 lines. The order is a, b, c, d, e, f, g. Steps a to e are sufficient for the request
-without a separate user of the handlers; f depends on Q-a.
+Total: approximately 2,750 lines. The order is a, b, c, d, e, f, g. All steps are in release 0.60 (question 662).
 
 ## 6. The VM test
 
@@ -342,7 +344,7 @@ command in that build). The handler is the bash teapot of the page `doc/admin/wo
 environment and `/proc/self/fd`) in a second handler of the test, not in the page.
 
 The command runs as a transient unit of the user `app` with `-timeout 5s -max-handlers 2`, a class token and a key
-directory; with `-handler-user teapot` in a second unit (the capabilities of the unit) when Q-a gives the option.
+directory; a second unit runs it with `-handler-user teapot` (with the capabilities `CAP_SETUID` and `CAP_SETGID`).
 
 The six points of the acceptance (IDEA-0078), each a subtest with its diagnostic data in the log:
 
@@ -402,27 +404,18 @@ Step g changes plan 39:
 | `ambient` capabilities go into a handler through a path that the command does not clear | the test of step d reads the capabilities of the handler; the change of the user clears them |
 | A conflict with plan 77 in `internal/embed` and in the VM test `embed` | §4.11: different files; the second step adapts |
 
-## 9. Open questions
+## 9. Decisions
 
-- **Q-a. The user of the handlers.** A handler that runs as the user of the command can read the key directory, the
-  join file and the wrapping key file (not the memory of the command). Options: (1) `-handler-user` as an option; the
-  command warns at the start without it; the documentation and the unit example use a separate user. (2)
-  `-handler-user` necessary: secure by default, but each simple use (a container, a test) needs a second user and
-  `CAP_SETUID`/`CAP_SETGID`. (3) No option in 0.60; only the documentation. Recommendation: (1). The risk of the
-  default is the risk of the library (the key is in the memory of the application, ADR-0102), and the warning and the
-  documented unit give the secure way (ADR-0002: ease of use is very close to security; the conflict is written down
-  here and in ADR-0106).
-- **Q-b. A limit for each caller.** Without it, one permitted caller can take all 32 handlers and fill the queue of
-  the listener, and the other callers get no service until `-timeout`. Options: (1) `-max-handlers-per-caller`,
-  default 8, checked in `internal/embed` before the queue (§4.6); (2) no limit for each caller in 0.60.
-  Recommendation: (1); it is approximately 60 lines in step a, and the caller is known by its overlay address (also
-  for the kind `unknown`).
-- **Q-c. `magrathea workload leave` in 0.60.** Without it, a stopped instance stays in the shared name of the class
-  until the state machine removes it (after two lifetimes with a key directory), or until an admin revokes it. The
-  library has `magrathea_embed_leave`. Options: (1) the sub-command `workload leave -join-file … -state-dir …` (§4.7);
-  (2) later. Recommendation: (1); it uses `Instance.Leave` and is approximately 100 lines of step e.
-- **Q-d. The command in the minimal build.** ADR-0067 gives the minimal build "the local commands of the device".
-  The command is a local command of a host without the agent; the minimal build is the better binary for a small
-  host or an image. Options: (1) in both builds; (2) only in the full build. Recommendation: (1); `internal/embed`
-  uses only packages that the agent already has, so the minimal build grows little (step b measures it and writes the
-  size into this plan).
+- **Question 667 (Q-a), the user of the handlers.** `-handler-user` is an option. Without it, the command writes a
+  warning at the start; the documented systemd unit uses a separate user of the handlers (§4.9, step f). Reason: the
+  risk of the default is the risk of the library (the key is in the memory of the application, ADR-0102); a
+  necessary second user and `CAP_SETUID`/`CAP_SETGID` make each simple use harder. The conflict between security and
+  ease of use is written down here and in ADR-0106 (ADR-0002).
+- **Question 668 (Q-b), a limit for each caller.** `-max-handlers-per-caller`, default 8, checked in `internal/embed`
+  before the queue of the listener (§4.6, step a), by the overlay address of the caller (also for the kind `unknown`).
+  Reason: else one permitted caller can take all handlers and fill the queue for all others.
+- **Question 668 (Q-c), `magrathea workload leave`.** In release 0.60 (§4.7, step e), with `Instance.Leave`. Reason:
+  else a stopped instance stays in the shared name of the class for up to two lifetimes of its certificate.
+- **Question 668 (Q-d), the minimal build.** The command is in the full build and in `magrathea-agent` (ADR-0067: the
+  local commands of the device). Step b measures the growth of the minimal build and writes it into this plan.
+- **Question 662.** Plans 77, 78 and 79 are all in release 0.60.
