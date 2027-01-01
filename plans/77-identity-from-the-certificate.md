@@ -407,7 +407,7 @@ The sizes are estimates of the new and changed lines with the tests.
     `policy.HostConfig.Admits`). The audience never gives a `u:` or an `mg:` group.
   - An address of a row that does not parse is in no entry of the index. Before, the text `invalid IP` of a row
     without an IPv6 address matched a zero source address.
-- [ ] **(b) The reductions in the state machine.** Migration 94; the gate `services/identity-cert`; the triggers of
+- [x] **(b) The reductions in the state machine.** Migration 94; the gate `services/identity-cert`; the triggers of
   §4.2; the empty `identity_dirty` before and after each entry; `recordReductions` in `FSM.Apply` and in
   `applySignEntitlements`; the set queries; the shadow; the rule and the end of §4.2; the subjects token and lease and
   the queued devices (question 660); an error of one subject; the removal by the time of the state;
@@ -434,6 +434,52 @@ The sizes are estimates of the new and changed lines with the tests.
     (`agreement_test.go`); `FuzzApply` with the new command types;
   - the benchmarks of §4.2 (a lifecycle step, a group of a profile with 20,000 devices, one enrollment).
   Docs: none (the state only). Size: approximately 2,000 lines.
+  Done (2027-01-01): migration 94 (`internal/store/schema_state.go`), the gate `services/identity-cert`
+  (`fsm.FeatureIdentityCert`), `raftv1.IdentityFields`, `statemodel.IdentityFieldsOf` and
+  `statemodel.IdentityReductions` (the rule), `internal/fsm/identity.go` (the set queries `identityCurrent`,
+  `recordReductions`, `startIdentityCert`, the bounds), the compare of an overwritten signature in
+  `applySignEntitlements`, the queued devices in `enrollRows`, the new warm-up in `applyRestoreCluster` and
+  `applyRecoverCluster`. The numbers of the code fit the plan: the last migration was 93, the last gate
+  `check/fixes-0.60`. The benchmarks (20,000 devices, the test host): a lifecycle step 7 ms, the removal of a group of
+  a profile 0.43 s (with the change set; the limit is 2 s), one enrollment 23 ms. The differences from the text above:
+  - The end of a lost signature (the second term of the end) uses the largest bound of the network, not the one of
+    the subject: the largest `SignedValidity` plus the largest operational lifetime of the profiles and of a device
+    without a profile (a second bound with the lifetime of an unmanaged device). Reason: a signature that a voter
+    overwrote, or a signature of a refused batch, has the settings of its time. `SignedValidity` of the subject now
+    is too short when a setting became smaller in the last `EntitlementLimit`, or when the device changed its profile.
+    Migration 94 thus also has the table `identity_bounds` (the bound at the last check and `lost_end_ms`, the latest
+    end of a certificate from a signature with the old bound). The triggers on `profiles` (insert, delete,
+    `outage_budget_ms`) and on `networks` (`max_replica_staleness_ms`, `unmanaged_max_lifetime_ms`) mark
+    `net:<network>` in `identity_dirty`; when the bound becomes smaller, the old bound stays in `lost_end_ms`. A stored
+    signature keeps its exact end (its `valid_until_ms` and the lifetime of its content). The cost: in a network with
+    profiles of different outage budgets, the reductions of the short profiles end later (more rows in step c).
+  - The warm-up: V is always `EntitlementLimit`. The state can not show that no setting of the validity became smaller
+    in the last `EntitlementLimit`: the nodes write `audit_events` (RECORD_AUDIT_EVENTS, and PruneAudit removes
+    them), and the change sets do not keep the old values in a form that the state machine reads. Thus the warm-up
+    after the gate is approximately 31 days + L (question 670: "else"). The start also sets `lost_end_ms` to the same
+    bound, so the reductions of the first approximately 31 days have the long end too (they end with the warm-up).
+  - An error in `recordReductions` that is not of the database and not of one subject (a bug) rejects the command
+    ("internal error"); it does not halt the node. `recordReductions` runs in the savepoint of the handler, so the
+    command then changes nothing and no reduction is missed (F15, the state machine is total).
+  - The restore: T is the larger of the time of the state and the seal time of the restore entry (the state is from
+    an older backup; after the entry, the state time is the seal time of the new node).
+  - No command changes the address of a device, or removes a `u:` group without a change of the name. The test of
+    these rules is `statemodel.TestIdentityReductions`; the tests through `FSM.Apply` are the other rows of §4.2
+    (`TestIdentityReductions`, `TestIdentityTokenAndLease`). The lapse, the consent restriction and the idle limit:
+    their existing tests run with the gate, and the parity hook checks each entry.
+  - The parity hook does not write signatures of all voters before each command (the fixture has one voter, and a
+    write outside an entry changes the results of the other tests). It takes the entitlements before each entry and
+    checks the records and their ends after it: this is the path of the shadow, which needs each trigger. The path of
+    the signatures has its own tests (`TestIdentityOverwrittenSignature`, `TestIdentityEnds`,
+    `TestIdentityTokenAndLease`). A subject that a test changed with a direct SQL write between two entries is not
+    checked. The exceptions of the command types write no table of a subject (`identityParityExceptions`).
+  - More triggers than the table of §4.2: `k8s_proxies` `UPDATE OF device_id`, `ip_leases` `UPDATE OF host_number,
+    network_id`. The identity fields of a content without `mg:member` are only `member` (false).
+  - `FuzzApply`: step b has no new command type (`START_IDENTITY_EPOCH` is step e). For the test of the migration at
+    different indexes: `store.OpenAt` and the test switch `before94` in `internal/fsm`.
+  - For steps c to e: `IdentityCertFrom` gives the end of the warm-up; `identity_reductions` has the reductions (the
+    builder compares no time); a reduction of a token has no row (§4.3); the queued device has a reduction of the whole
+    device with the end of its token.
 - [ ] **(c) The rows and the mode for the device services.** `statemodel.IdentityRows` with the rows of the leases
   and `no_cert_hosts`; a row for each device with an unsafe network in the audience (gateways and exit nodes;
   `FromCert` refuses them, step a); the capability `device/service-identity-cert` of the agent (`devfeature`,
