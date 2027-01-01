@@ -433,12 +433,19 @@ a test that fails. Before each commit: `go test` of each changed package and of 
 gofmt, the lint (also with `--build-tags magrathea_agent` for `cmd/magrathea`). The sizes are estimates of the new and
 changed lines with the tests. All steps are in 0.60 (question 662).
 
-- [ ] **(a) The base of machine identities.** `internal/machine`; the view `machine_identities` (the first part of
+- [x] **(a) The base of machine identities.** `internal/machine`; the view `machine_identities` (the first part of
   migration 97); `lookupMachine` and the allow-list of each kind in `internal/server`; `internal/admin/machine.go`;
   the key check of `createProposer` reads the view (G-17). The proposer moves to the base without a change of its
   behaviour. Tests: the existing proposer tests pass unchanged; a procedure outside the allow-list of the kind is
   refused; a key of a device or of a gatekeeper can not be a proposer, and the reverse. Docs: none (no behaviour
   change). Size: approximately 450 lines.
+  Done (2027-01-02). Deviations: the test "a key of a gatekeeper can not be a proposer, and the reverse" is in step
+  b (no gatekeeper exists in step a); the token message `GatekeeperToken` and the ID prefix `gtk` are in step a (the
+  admin client reads both tokens); the audit lines of the proposer do not change (no behaviour change; the kind in
+  the audit line comes with the audit lines of the gatekeeper, step c); the rate limits of the proposer keep their
+  buckets (the IDs of the kinds have different prefixes, so each identity has its own bucket). A device can still
+  enroll with the key of a machine identity: the server finds the device first, so only the holder of the seed can
+  block its own identity (no change of the enrollment).
 - [ ] **(b) The state and the causes.** Migration 97; the gate `gatekeeper/verdicts`; `CreateGatekeeper`,
   `SetGatekeeper`, `RotateGatekeeperKey`, `PauseGatekeeper`, `ResumeGatekeeper`, `RevokeGatekeeper` with their classes
   and the rule "an owner as the author or an approver"; the views `gatekeeper_scope` and `restricted_devices`; the
