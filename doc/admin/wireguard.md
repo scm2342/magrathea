@@ -117,7 +117,8 @@ command palette) and the MCP tool `list_wireguard` show the state:
 
 The state and the reason come from the host. A bridge on a server node has its state only in the metric
 `magrathea_wireguard_bridge_up` of that node. The metric and the alert `MagratheaWireGuardBridgeDown` are in
-[Monitoring](monitoring.md). The steps are in [Runbooks](runbooks.md#a-wireguard-bridge-does-not-run).
+[Monitoring](monitoring.md). The steps are in
+[A WireGuard bridge does not run](runbooks-backups-and-services.md#a-wireguard-bridge-does-not-run).
 
 ## The offers and the peers
 

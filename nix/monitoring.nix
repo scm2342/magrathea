@@ -39,12 +39,21 @@
             cp ${../contrib/monitoring/prometheus/alerts_test.yml} alerts_test.yml
             promtool check rules alerts.yml
             promtool test rules alerts_test.yml
-            # Plan 41 §2.4: each alert has a runbook_url, and its anchor is a heading of doc/admin/runbooks.md.
-            sed -n 's/^#\{1,6\} //p' ${../doc/admin/runbooks.md} | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 -]//g; s/ /-/g' > anchors
+            # Plan 41 §2.4: each alert has a runbook_url, and its anchor is a heading of its runbook page
+            # (doc/admin/runbooks.md or doc/admin/runbooks-<topic>.md).
             [ "$(grep -c '^ *- alert:' alerts.yml)" = "$(grep -c 'runbook_url:' alerts.yml)" ] ||
               { echo "an alert without runbook_url"; exit 1; }
-            for a in $(sed -n 's/.*runbook_url: "doc\/admin\/runbooks.md#\([^"]*\)".*/\1/p' alerts.yml); do
-              grep -qx "$a" anchors || { echo "runbook_url: no section #$a in doc/admin/runbooks.md"; exit 1; }
+            for u in $(sed -n 's/.*runbook_url: "\([^"]*\)".*/\1/p' alerts.yml); do
+              page=''${u%%#*}
+              a=''${u#*#}
+              case "$page" in
+                doc/admin/runbooks.md | doc/admin/runbooks-*.md) ;;
+                *) echo "runbook_url: $u is not a runbook page"; exit 1 ;;
+              esac
+              f=${../doc/admin}/''${page#doc/admin/}
+              [ -f "$f" ] || { echo "runbook_url: no page $page"; exit 1; }
+              sed -n 's/^#\{1,6\} //p' "$f" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 -]//g; s/ /-/g' > anchors
+              grep -qx "$a" anchors || { echo "runbook_url: no section #$a in $page"; exit 1; }
             done
             echo token > token
             cat > prometheus.yml <<EOF

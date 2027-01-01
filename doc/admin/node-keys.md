@@ -179,9 +179,9 @@ it uses a key, the server process encrypts each plain key file and removes the p
 - `magrathea server -make-wrapping-keys` refuses to make a new credential while encrypted key files are there,
   because a new key can not open them.
 - When a plain file and an encrypted file have different keys, the node does not start and names both files
-  ([Runbooks](runbooks.md#two-key-files-with-different-keys)).
+  ([Runbooks](runbooks-server-nodes.md#two-key-files-with-different-keys)).
 - The loss of the TPM or of a credential file is the loss of the node
-  ([Runbooks](runbooks.md#the-wrapping-keys-of-a-server-node-are-lost)).
+  ([Runbooks](runbooks-server-nodes.md#the-wrapping-keys-of-a-server-node-are-lost)).
 - At its first start, the signer moves the key files of the node into itself (from
   `/var/lib/magrathea-server/keys/`). Such key files that appear there later stay, and the signer logs a warning: the
   server process does not write them, so check the node.
@@ -307,8 +307,9 @@ signer (the key files of a lab), there is no check.
 `admin node list` (and the web GUI and MCP) shows "the signer of n2 refuses certificates: …" with the reason; the TUI
 shows it in its status line. Each node reports the state of its signer at the start and each 5 minutes.
 
-- When the signer does not run, refer to [the runbook](runbooks.md#the-signer-of-a-node-does-not-run): it has the time
-  until the certificates end.
+- When the signer does not run, refer to
+  [the runbook](runbooks-certificates.md#the-signer-of-a-node-does-not-run): it has the time until the certificates
+  end.
 - When the refusal names the file `manifest-chain.pb`, remove this file in `/var/lib/magrathea-signer`. The next
   certificate brings the chain again (the mark stays). The signer keeps the newest manifest chain and verifies it from
   the network fingerprint at each use.

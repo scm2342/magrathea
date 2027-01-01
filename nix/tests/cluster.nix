@@ -316,7 +316,7 @@ in
                 re.search(r"^n3 +nonvoter", out, re.M), out
             laptop.wait_until_succeeds(as_alice("magrathea admin -yes group create after-old-voters-stopped"), timeout=120)
 
-        with subtest("runbook \"An old voter\" (doc/admin/runbooks.md): rejoin, then the start of the units"):
+        with subtest("runbook \"An old voter\" (doc/admin/runbooks-server-nodes.md): rejoin, then the start of the units"):
             n2.succeed(f"sudo -u magrathea magrathea server rejoin https://{ips['n1']}:4242")
             n2.succeed("test ! -e /var/lib/magrathea-server/stale-voter")
             n2.succeed("systemctl reset-failed magrathea-server")

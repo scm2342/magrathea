@@ -202,9 +202,9 @@ sequenceDiagram
   (`contrib/monitoring/prometheus/alerts.yml`).
 - Webhook events: `backup.target_pending`, `backup.target_active`, `backup.target_cancelled`, `backup.disabled`,
   `backup.failed`, `alert.backup_stale`, `alert.backup_missing` ([Webhooks](webhooks.md)).
-- Runbooks: [A backup is too old](runbooks.md#a-backup-is-too-old), [An unknown backup target
-  waits](runbooks.md#an-unknown-backup-target-waits), [A backup is missing on the
-  target](runbooks.md#a-backup-is-missing-on-the-target).
+- Runbooks: [A backup is too old](runbooks-backups-and-services.md#a-backup-is-too-old), [An unknown backup target
+  waits](runbooks-backups-and-services.md#an-unknown-backup-target-waits), [A backup is missing on the
+  target](runbooks-backups-and-services.md#a-backup-is-missing-on-the-target).
 
 ## Check and restore
 
@@ -216,7 +216,7 @@ magrathea backup verify -fingerprint 033bc0c0… home-20261204T020000Z-r812-i903
 ```
 
 The changes after the time of the backup, also the revocations, are not in the restored state: refer to
-[the runbook](runbooks.md#after-a-restore-from-a-backup).
+[the runbook](runbooks-backups-and-services.md#after-a-restore-from-a-backup).
 
 After a restore, the remote targets have the state `credentials-missing`: set their secrets again (no waiting time).
 The spool target continues immediately.

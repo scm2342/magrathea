@@ -212,7 +212,7 @@ Each server node gives the instances, the maximum and the uses left of the open 
 of instances for 15 minutes. The alert `MagratheaWorkloadTokenUsedUp` starts when a valid token with more than one use
 is used up and no other open token of the class has uses left. A used token with one use is the usual case and gives
 no alert. Refer to the runbook [A workload class is full or its token is used
-up](runbooks.md#a-workload-class-is-full-or-its-token-is-used-up).
+up](runbooks-devices.md#a-workload-class-is-full-or-its-token-is-used-up).
 
 ## The network document
 

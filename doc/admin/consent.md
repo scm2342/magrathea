@@ -208,7 +208,7 @@ magrathea admin consent export -format csv <doc>   # or json
   the step of the leader restricts.
 - The webhook event `consent.restricted` and the metric `magrathea_consent_restricted_devices` tell the admins about a
   restriction. Refer to the runbook
-  [Devices restricted by the documents](runbooks.md#devices-restricted-by-the-documents).
+  [Devices restricted by the documents](runbooks-devices.md#devices-restricted-by-the-documents).
 
 ## The frontends
 

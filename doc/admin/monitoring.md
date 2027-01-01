@@ -57,9 +57,10 @@ The [idle limit and the confirmation limit](network-access.md#the-idle-limit-and
 | the audit event `idp.auth_time` | an IdP did not ask for the login again or sent no `auth_time` (at most once a day for each IdP and node) |
 
 Many `failed` confirmations with `no-quorum` at the start of a work day mean that the users can not start their
-network access: refer to [The loss of the quorum](runbooks.md#the-loss-of-the-quorum). Many with `auth-time`: refer to
-[The IdP does not answer](runbooks.md#the-idp-does-not-answer). An unexpected `device.limit_longer`: examine the
-identity rules and the groups at the IdP ([A short limit](network-access.md#a-short-limit-a-login-each-work-day)).
+network access: refer to [The loss of the quorum](runbooks-server-nodes.md#the-loss-of-the-quorum). Many with
+`auth-time`: refer to [The IdP does not answer](runbooks-certificates.md#the-idp-does-not-answer). An unexpected
+`device.limit_longer`: examine the identity rules and the groups at the IdP
+([A short limit](network-access.md#a-short-limit-a-login-each-work-day)).
 
 The alert rules have two alerts for these events: `MagratheaLimitLonger` (a membership of the IdP made a limit of a
 device longer, at once) and `MagratheaIdpAuthTime` (logins through an IdP failed with `auth-time` and no login
@@ -72,7 +73,7 @@ A full disk stops a server node. `magrathea_state_bytes` is the size of the data
 checkpoints and the Raft log), `magrathea_state_free_bytes` the free space of its file system, and
 `magrathea_state_disk_bytes` the size of the file system. The alert `MagratheaStateDiskLow` comes when less than 10 %
 is free, or less than two times the size of the data directory. The steps are in the
-[Runbooks](runbooks.md#a-full-disk).
+[Runbooks](runbooks-server-nodes.md#a-full-disk).
 
 The state keeps a certificate in its issue log for 7 days after the end of the certificate, and always the newest
 certificate of each device and node. The audit log stays in the state.
@@ -95,7 +96,7 @@ Measured on a fast development computer (a small server is slower):
 
 `magrathea_raft_checkpoint_index` and `magrathea_raft_checkpoint_timestamp_seconds` show the newest checkpoint,
 `magrathea_raft_checkpoint_failures_total` the failed ones, and `magrathea_raft_snapshot_refused_total` the snapshots of
-other nodes that this node refused ([Runbooks](runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused)).
+other nodes that this node refused ([Runbooks](runbooks-server-nodes.md#a-checkpoint-fails-or-a-snapshot-is-refused)).
 
 Larger networks are not tested.
 
@@ -107,7 +108,7 @@ requests that the API refuses before or at the authentication, by the reason: `s
 `overload` or `body` (another error of the body). The log has at most one line "request refused" each 10 seconds for
 one source, thus the counter shows an attack, not the number of log lines. The alert
 `MagratheaApiOverload` comes after more than 100 refusals with the reason `overload` in 10 minutes
-([Runbooks](runbooks.md#the-api-refuses-many-requests)).
+([Runbooks](runbooks-server-nodes.md#the-api-refuses-many-requests)).
 
 A source is an IPv4 address or an IPv6 /64 network. Many devices behind one NAT are one source (for example, the
 Android app reaches the nodes on their public endpoints).
@@ -166,8 +167,8 @@ stream and shows "the node sent too many records".
 
 `serve` listens only on a loopback address and needs the bearer token in `~/.config/magrathea/monitor.token` (it makes
 the file with mode 0600). With Nix, a local Prometheus and Grafana use it, with the alert rules and the dashboard of
-Magrathea (`contrib/monitoring/`). Each alert has the annotation `runbook_url` with its section in
-[Runbooks](runbooks.md):
+Magrathea (`contrib/monitoring/`). Each alert has the annotation `runbook_url` with its runbook (refer to
+[Runbooks](runbooks.md#the-alerts)):
 
 ```sh
 magrathea monitor serve &

@@ -10,20 +10,20 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "No node knows a Raft leader: admin changes are not possible (renewals continue, plans/08 G3)."
-          runbook_url: "doc/admin/runbooks.md#the-loss-of-the-quorum"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#the-loss-of-the-quorum"
       - alert: MagratheaNodeDown
         expr: magrathea_monitor_node_up == 0 or up{job=~"magrathea.*"} == 0
         for: 5m
         labels: {severity: warning}
         annotations:
           summary: "A server node does not answer: {{ $labels.node }}{{ $labels.instance }}."
-          runbook_url: "doc/admin/runbooks.md#a-full-disk"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#a-full-disk"
       - alert: MagratheaFSMStopped
         expr: magrathea_fsm_stopped == 1
         labels: {severity: critical}
         annotations:
           summary: "The state machine of {{ $labels.node }}{{ $labels.instance }} stopped (an unknown command: upgrade the node)."
-          runbook_url: "doc/admin/runbooks.md#the-state-machine-stopped"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#the-state-machine-stopped"
       # S-592 of plan 30: a full disk stops the state machine, on all server nodes at approximately the same time.
       - alert: MagratheaStateDiskLow
         expr: magrathea_state_free_bytes / magrathea_state_disk_bytes < 0.1 or magrathea_state_free_bytes < 2 * magrathea_state_bytes
@@ -31,27 +31,27 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "The disk of the data directory of {{ $labels.node }}{{ $labels.instance }} is nearly full: a full disk stops the node."
-          runbook_url: "doc/admin/runbooks.md#a-full-disk"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#a-full-disk"
       # S-589, S-608 of plan 30: one client over its own limit gives few refusals; an attack gives many.
       - alert: MagratheaApiOverload
         expr: increase(magrathea_api_refused_total{reason="overload"}[10m]) > 100
         labels: {severity: warning}
         annotations:
           summary: "The API of {{ $labels.node }}{{ $labels.instance }} refuses many requests before the authentication (its memory limit): perhaps an attack from the internet."
-          runbook_url: "doc/admin/runbooks.md#the-api-refuses-many-requests"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#the-api-refuses-many-requests"
       # S-601, S-602 of plan 30: without a new checkpoint, a node can not send a snapshot or make a backup from a new state.
       - alert: MagratheaCheckpointFailed
         expr: increase(magrathea_raft_checkpoint_failures_total[6h]) > 0
         labels: {severity: warning}
         annotations:
           summary: "A checkpoint of the state of {{ $labels.node }}{{ $labels.instance }} failed: examine the log and the disk of the node."
-          runbook_url: "doc/admin/runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#a-checkpoint-fails-or-a-snapshot-is-refused"
       - alert: MagratheaSnapshotRefused
         expr: increase(magrathea_raft_snapshot_refused_total[1h]) > 0
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.node }}{{ $labels.instance }} refuses the snapshot of another server node and does not get new changes: examine its log (an old release: upgrade it)."
-          runbook_url: "doc/admin/runbooks.md#a-checkpoint-fails-or-a-snapshot-is-refused"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#a-checkpoint-fails-or-a-snapshot-is-refused"
       # S-596 of plan 30: the node renews its certificate after 7.5 of 30 days; 20 days: it did not happen.
       - alert: MagratheaNodeCertNotRenewed
         expr: magrathea_node_cert_expiry_seconds / 86400 < 20
@@ -59,34 +59,34 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "The Nebula certificate of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days and the node did not renew it: examine its signer."
-          runbook_url: "doc/admin/runbooks.md#the-signer-of-a-node-does-not-run"
+          runbook_url: "doc/admin/runbooks-certificates.md#the-signer-of-a-node-does-not-run"
       - alert: MagratheaReplicaStale
         expr: magrathea_replica_staleness_seconds > 3600
         for: 5m
         labels: {severity: warning}
         annotations:
           summary: "The state of {{ $labels.node }}{{ $labels.instance }} was not confirmed for {{ $value | humanizeDuration }}; at max_replica_staleness it stops the renewals."
-          runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
+          runbook_url: "doc/admin/runbooks-certificates.md#the-renewals-fail"
       # F11 of plan 30, ADR-0047: the node rotates its CA six months before the end; 150 days: it did not happen.
       - alert: MagratheaCAExpiresSoon
         expr: magrathea_ca_expiry_seconds / 86400 < 150 and magrathea_ca_expiry_seconds / 86400 >= 30
         labels: {severity: warning}
         annotations:
           summary: "The CA of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days and the automatic rotation did not happen: examine the log of the node (magrathea admin node list)."
-          runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
+          runbook_url: "doc/admin/runbooks-certificates.md#the-expiry-of-a-ca"
       - alert: MagratheaCARotationWaiting
         expr: max without (node, instance) (magrathea_ca_rotations_waiting) > 0
         for: 1d
         labels: {severity: warning}
         annotations:
           summary: "A new CA of a server node waits for signatures for a day; with an offline root, sign it (magrathea admin node list, magrathea admin node rotate-ca)."
-          runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
+          runbook_url: "doc/admin/runbooks-certificates.md#the-expiry-of-a-ca"
       - alert: MagratheaCAExpiresVerySoon
         expr: magrathea_ca_expiry_seconds / 86400 < 30
         labels: {severity: critical}
         annotations:
           summary: "The CA of {{ $labels.node }}{{ $labels.instance }} ends in {{ printf \"%.0f\" $value }} days: after it, the node issues no certificates; replace it now."
-          runbook_url: "doc/admin/runbooks.md#the-expiry-of-a-ca"
+          runbook_url: "doc/admin/runbooks-certificates.md#the-expiry-of-a-ca"
       # Question 174: a device feature is enabled in less than 3 days, and active devices lack it: they drop out.
       - alert: MagratheaDeviceFeatureDeadline
         expr: max without (node, instance) (magrathea_device_feature_deadline_seconds) < 3 * 86400 and max without (node, instance) (magrathea_device_feature_lacking) > 0
@@ -107,14 +107,14 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "A device has less than 50 % of its outage budget of certificate validity left (ratio {{ $value }})."
-          runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
+          runbook_url: "doc/admin/runbooks-certificates.md#the-renewals-fail"
       - alert: MagratheaRenewalFailures
         expr: sum without (result) (rate(magrathea_renewals_total{result!~"ok|rate_limited|limit"}[15m])) > 0.05
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "Renewals fail on {{ $labels.node }}{{ $labels.instance }} ({{ $value }} each second)."
-          runbook_url: "doc/admin/runbooks.md#the-renewals-fail"
+          runbook_url: "doc/admin/runbooks-certificates.md#the-renewals-fail"
       - alert: MagratheaIPLeaseLow
         expr: magrathea_ip_lease_free < 8
         for: 30m
@@ -133,7 +133,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "{{ $value }} certificates differ from the issue logs or the state (magrathea admin node list): examine the issuing node."
-          runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#a-compromised-server-node"
       # S-01a (release 0.18): a node does not send its numbered issue log for a day, while another node issued in the
       # last hour. The tail of a log can not be proven: a compromised node can issue and keep the lines back.
       - alert: MagratheaIssueLogSilent
@@ -144,7 +144,7 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "{{ $labels.issuer }} sent no line of its issue log for {{ $value | humanizeDuration }}, while other nodes issue certificates: examine the node (its devices may only use other nodes)."
-          runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#a-compromised-server-node"
       - alert: MagratheaLocalRevocationOpen
         expr: magrathea_local_revocations_open > 0
         for: 1h
@@ -165,7 +165,7 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "A group membership of the IdP ({{ $labels.by }}) made the limit of a device longer: read the audit events device.limit_longer (magrathea admin audit list -since 24h)."
-          runbook_url: "doc/admin/runbooks.md#a-limit-got-longer-through-the-idp"
+          runbook_url: "doc/admin/runbooks-certificates.md#a-limit-got-longer-through-the-idp"
       # S-567 (plan 68 §4.3, SEC-15): logins through an IdP fail to confirm (no fresh auth_time) and no login of the node
       # confirms a device: the IdP ignores max_age and prompt=login, and no network access starts.
       - alert: MagratheaIdpAuthTime
@@ -174,13 +174,13 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "Logins through an IdP start no network access on {{ $labels.node }}{{ $labels.instance }}: the IdP does not send a fresh auth_time (the audit event idp.auth_time; magrathea admin idp list)."
-          runbook_url: "doc/admin/runbooks.md#the-idp-does-not-ask-for-the-login-again"
+          runbook_url: "doc/admin/runbooks-certificates.md#the-idp-does-not-ask-for-the-login-again"
       - alert: MagratheaSecurityAlert
         expr: increase(magrathea_security_alerts_total{kind!="rollout_halted"}[15m]) > 0
         labels: {severity: warning}
         annotations:
           summary: "Security alert {{ $labels.kind }} on {{ $labels.node }}{{ $labels.instance }}: read the logs (magrathea monitor logs -level warn)."
-          runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
+          runbook_url: "doc/admin/runbooks-server-nodes.md#a-compromised-server-node"
       # Plan 44 §3.8: the newest good backup of a target is older than the maximum age of the policy (each node reads it
       # from its replica: a leader that stops the backups does not stop the alert). A new target without a backup
       # alerts after the maximum age too. S-161: the highest age of all nodes (one node can not hide it).
@@ -193,27 +193,27 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "The newest good backup to the target {{ $labels.target }} is {{ $value | humanizeDuration }} old: magrathea admin backup show."
-          runbook_url: "doc/admin/runbooks.md#a-backup-is-too-old"
+          runbook_url: "doc/admin/runbooks-backups-and-services.md#a-backup-is-too-old"
       - alert: MagratheaBackupTargetPending
         expr: max without (node, instance) (magrathea_backup_targets{state="pending"}) > 0
         labels: {severity: info}
         annotations:
           summary: "A change of a backup target or of the backup recipients waits for the waiting time: each owner checks it (magrathea admin backup show) and cancels an unknown one."
-          runbook_url: "doc/admin/runbooks.md#an-unknown-backup-target-waits"
+          runbook_url: "doc/admin/runbooks-backups-and-services.md#an-unknown-backup-target-waits"
       # Plan 50 (ADR-0079): a lowering of the approval requirements waits; each owner or admin can cancel it alone.
       - alert: MagratheaApprovalsLowering
         expr: max without (node, instance) (magrathea_approvals_lowering_until_timestamp_seconds) > 0
         labels: {severity: warning}
         annotations:
           summary: "A lowering of the approval requirements waits: each owner and admin checks it (magrathea admin approval show) and cancels an unknown one (magrathea admin approval cancel)."
-          runbook_url: "doc/admin/runbooks.md#a-lowering-of-the-approval-requirements-waits"
+          runbook_url: "doc/admin/runbooks-backups-and-services.md#a-lowering-of-the-approval-requirements-waits"
       # S-152 (SR-2026-12-05b): the check of a second node did not find the newest backup of a target.
       - alert: MagratheaBackupMissing
         expr: min without (node, instance) (magrathea_backup_check_ok) == 0
         labels: {severity: critical}
         annotations:
           summary: "The newest backup of the target {{ $labels.target }} is not on the target (the check of a second node): magrathea admin backup show."
-          runbook_url: "doc/admin/runbooks.md#a-backup-is-missing-on-the-target"
+          runbook_url: "doc/admin/runbooks-backups-and-services.md#a-backup-is-missing-on-the-target"
       # S-430 (SR-2026-12-18): a WireGuard bridge or the proxy of a service does not run: its host reports it, or the
       # host sent no report for two hours. Each node reports a bridge of a device; only its node a bridge of a node.
       - alert: MagratheaWireGuardBridgeDown
@@ -222,21 +222,21 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "The WireGuard bridge {{ $labels.bridge }} does not run: magrathea admin wireguard list shows why."
-          runbook_url: "doc/admin/runbooks.md#a-wireguard-bridge-does-not-run"
+          runbook_url: "doc/admin/runbooks-backups-and-services.md#a-wireguard-bridge-does-not-run"
       - alert: MagratheaServiceProxyDown
         expr: max without (node, instance) (magrathea_service_proxy_up) == 0
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "The proxy of the service {{ $labels.service }} on {{ $labels.host }} does not run: magrathea admin service list shows why."
-          runbook_url: "doc/admin/runbooks.md#the-proxy-of-a-service-does-not-run"
+          runbook_url: "doc/admin/runbooks-backups-and-services.md#the-proxy-of-a-service-does-not-run"
       - alert: MagratheaWorkloadClassFull
         expr: max without (node, instance) (magrathea_workload_instances - magrathea_workload_instances_max) >= 0
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "The workload class {{ $labels.class }} has its maximum of instances: a new instance can not enroll."
-          runbook_url: "doc/admin/runbooks.md#a-workload-class-is-full-or-its-token-is-used-up"
+          runbook_url: "doc/admin/runbooks-devices.md#a-workload-class-is-full-or-its-token-is-used-up"
       - alert: MagratheaWorkloadTokenUsedUp
         expr: >-
           max without (node, instance) (magrathea_workload_tokens_used_up) > 0
@@ -245,14 +245,14 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "The tokens of the workload class {{ $labels.class }} are used up: a new instance can not enroll."
-          runbook_url: "doc/admin/runbooks.md#a-workload-class-is-full-or-its-token-is-used-up"
+          runbook_url: "doc/admin/runbooks-devices.md#a-workload-class-is-full-or-its-token-is-used-up"
       - alert: MagratheaIdentityCallerLimit
         expr: max without (node, instance) (magrathea_identity_waiting{reason="limit"}) == 1
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "The identity of the caller of the {{ $labels.kind }} {{ $labels.name }} waits: more callers than the limit. The host gets no table, and each caller is unknown."
-          runbook_url: "doc/admin/runbooks.md#the-identity-of-the-caller-waits-for-the-limit"
+          runbook_url: "doc/admin/runbooks-backups-and-services.md#the-identity-of-the-caller-waits-for-the-limit"
       - alert: MagratheaIdentityCallersNearLimit
         expr: >-
           max without (node, instance) (magrathea_identity_callers)
@@ -263,4 +263,4 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "The identity of the caller of the {{ $labels.kind }} {{ $labels.name }} has {{ $value }} callers, 80 % of the limit or more."
-          runbook_url: "doc/admin/runbooks.md#the-identity-of-the-caller-waits-for-the-limit"
+          runbook_url: "doc/admin/runbooks-backups-and-services.md#the-identity-of-the-caller-waits-for-the-limit"

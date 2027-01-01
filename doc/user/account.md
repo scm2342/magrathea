@@ -125,7 +125,7 @@ login of another user in the same GUI deletes them too.
 - You lost your password or all recovery codes, and you have an account at an IdP: log in with the IdP, then set new
   credentials.
 - You have no password, no recovery code and no account at an IdP: you can not log in again. Ask your admin
-  ([A lost passkey or TOTP device of a user](../admin/runbooks.md#a-lost-passkey-or-totp-device-of-a-user)).
+  ([A lost passkey or TOTP device of a user](../admin/runbooks-devices.md#a-lost-passkey-or-totp-device-of-a-user)).
 - You lost a passkey: remove it on the page **Account** of the web GUI ([Passkeys](#passkeys)).
 
 ## The session file

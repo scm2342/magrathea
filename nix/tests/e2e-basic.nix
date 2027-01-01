@@ -249,7 +249,7 @@ in
             show("revisions", laptop.succeed(as_alice("magrathea change list")))
             show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
 
-        with subtest("runbook \"A device revoked by mistake\" (doc/admin/runbooks.md): a token that replaces it"):
+        with subtest("runbook \"A device revoked by mistake\" (doc/admin/runbooks-devices.md): a token that replaces it"):
             step_up()
             laptop.succeed(as_alice("magrathea admin -yes token create -replace db -mode auto -out /tmp/db2.mgjoin"))
             copy_join(laptop.succeed("cat /tmp/db2.mgjoin"), db, "/tmp/db2.mgjoin")

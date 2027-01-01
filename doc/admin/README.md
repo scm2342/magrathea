@@ -21,6 +21,10 @@ A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and m
 - [Backups](backups.md): the automatic encrypted backups to the spool folder, S3 and WebDAV, and the restore.
 - [Monitoring](monitoring.md): metrics, health, logs, `magrathea monitor`, OpenTelemetry.
 - [Runbooks](runbooks.md): the steps for an incident and for each alert.
+  - [Runbooks: server nodes](runbooks-server-nodes.md): the quorum, the disk, the state machine, the key files.
+  - [Runbooks: certificates and login](runbooks-certificates.md): the root key, the CA, the renewals, the edge, the IdP.
+  - [Runbooks: devices and users](runbooks-devices.md): a lost or compromised device, a lost passkey, workload classes.
+  - [Runbooks: backups, configuration and services](runbooks-backups-and-services.md): backups, approvals, services.
 - [Webhooks](webhooks.md): the events of the network (approvals that wait, alerts) to your receiver, for example a
   chat.
 - [The edge](edge.md): the public component of an organization: discovery, access requests, OIDC, SCIM.

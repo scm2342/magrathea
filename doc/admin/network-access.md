@@ -227,7 +227,7 @@ For the differences to the liveness settings of an IdP, refer to
   network access now (no quorum). Try again later.", and the devices stop at the end of their network access.
 - An admin with credentials is not locked out while the server nodes have a quorum. Tell the users through another
   channel (for example a status page) when the server nodes have no quorum
-  ([Runbooks](runbooks.md#the-loss-of-the-quorum)).
+  ([Runbooks](runbooks-server-nodes.md#the-loss-of-the-quorum)).
 - The devices of the admins stop too. Keep a path to the server nodes outside the overlay, or give the devices that
   you use for a repair a long value of their own. The default (180 days) is the resilient choice.
 - **A stolen user device keeps its access for at most the rest of its network access.** On an unlocked device with a

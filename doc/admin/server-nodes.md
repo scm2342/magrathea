@@ -105,7 +105,7 @@ Each hour, a majority of the voters signs that the newest manifest (the list of 
 also asks a second node for newer manifests. When a device has no such statement for more than 7 days, it asks each
 node and warns (`magrathea status`, line `Manifest:`). **Thus a removed or compromised node can not keep its devices on
 an old list of server nodes.** When a device warns, check that `magrathea admin node list` shows a leader
-([The loss of the quorum](runbooks.md#the-loss-of-the-quorum)), and that the device reaches a server node.
+([The loss of the quorum](runbooks-server-nodes.md#the-loss-of-the-quorum)), and that the device reaches a server node.
 
 ### Clocks
 

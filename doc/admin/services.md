@@ -127,7 +127,7 @@ change, else each hour.
 | State | Meaning | Next action |
 |-------|---------|-------------|
 | `runs` | the identity is in the overlay, and its proxy runs | none |
-| `stopped` | the device is disconnected, or the unit `magrathea-services` does not run | refer to [Runbooks](runbooks.md#the-proxy-of-a-service-does-not-run) |
+| `stopped` | the device is disconnected, or the unit `magrathea-services` does not run | refer to [Runbooks](runbooks-backups-and-services.md#the-proxy-of-a-service-does-not-run) |
 | `fails` | the proxy stops again and again, for example without Landlock | read the log of the unit `magrathea-services` |
 | `starts` | the proxy starts | wait |
 | unknown | the host sent no report for two hours, or another state | examine the host |
