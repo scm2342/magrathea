@@ -84,6 +84,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0078](0078-workload-run-for-any-executable.md) | `magrathea workload run`: an instance of a workload class for any executable, one process for each connection | New | ADR-0102, ADR-0004, ADR-0104 |
 | [IDEA-0079](0079-an-external-gatekeeper-restricts-a-device.md) | An external gatekeeper (for example Wonko) can restrict the network access of a device, with a brake and a proof of the device ID | New | ADR-0077, ADR-0014, ADR-0018, ADR-0073, ADR-0053 |
 | [IDEA-0080](0080-a-network-wide-identity-epoch.md) | An identity epoch for the whole network, for a mass reduction of whole devices (ADR-0104) | New | ADR-0104 |
+| [IDEA-0081](0081-the-device-proof-on-android.md) | The proof of the device ID for an external gatekeeper on Android | New | ADR-0105 |
 
 ## Rules (ADR-0031)
 

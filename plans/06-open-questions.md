@@ -2695,3 +2695,35 @@ library first.
      approximately 2,750; plan 79 approximately 8,300). **Recommendation:** 0.60 with plan 77 without the epoch, plan
      78 and the first steps of plan 79; the rest in 0.61. **Decision (the owner, 2027-01-01):** all three plans
      completely in 0.60 (question 655 stays).
+
+#### The review of ADR-0105 and of plans 78 and 79 (Fable, 2027-01-01; the owner, 2027-01-01)
+
+663. ~~The paths that end all restrictions of a gatekeeper~~ (79; the review, G-02): a revocation or a pause (low),
+     the expiry, and a stolen key (`ok` for the whole scope, a sequence number at its maximum). **Recommendation:**
+     `RotateGatekeeperKey` (critical: a new key, the old key refused at once, the causes stay); the order of the
+     verdicts by their time, not by a sequence number; a revocation and a pause are high when the gatekeeper has an
+     active cause or the required mode, else low; alerts 30 and 7 days before the expiry and while a gatekeeper is
+     paused. Question 659 stays. **Decision (the owner, 2027-01-01):** the recommendation.
+664. ~~A new device in a required scope~~ (79; the review, G-03): **Recommendation:** a new device (a new join, or a
+     device that enters the scope) is restricted (`missing`) until the first `ok`, not counted by the brake; an option
+     gives a grace period after the join; the documentation says that the mode `verdict` alone does not stop a new
+     join. **Decision (the owner, 2027-01-01):** the recommendation.
+665. ~~The limit of the brake~~ (79; the review, G-07; replaces Q-e of plan 79): **Recommendation:** the brake of one
+     hour stays, and a second limit: the causes of the gatekeeper that started in the last 72 hours are at most
+     max(the count, the part of the scope), never more than half of the scope, and at most 500 (far below the limit
+     of 2000 rows of plan 77). **Decision (the owner, 2027-01-01):** the recommendation.
+666. ~~The proof of the device ID on Android~~ (79 Q-f): **Recommendation:** 0.60 without Android; Android later.
+     **Decision (the owner, 2027-01-01):** the recommendation; IDEA-0081.
+667. ~~The user of the handlers of `magrathea workload run`~~ (78 Q-a): **Recommendation:** an optional flag
+     `-handler-user`, a warning at the start without it, and a separate user in the documented unit. **Decision (the
+     owner, 2027-01-01):** the recommendation.
+668. ~~The limit of each caller, `workload leave`, the minimal build~~ (78 Q-b, Q-c, Q-d): **Recommendation:**
+     `-max-handlers-per-caller` (default 8) in `internal/embed`; `magrathea workload leave` in 0.60; the command also
+     in `magrathea-agent`. **Decision (the owner, 2027-01-01):** the recommendation.
+669. ~~The other questions of plan 79~~ (79 Q-a, Q-b, Q-c, Q-d, Q-g, Q-h, Q-i): **Recommendation:** a majority of
+     the voters signs the statement of a device key; a pause keeps the causes (the risk class by effect, question
+     663); the destinations for the repair are the union of the gatekeepers, none with a cause of the consent gate;
+     gateways, exit nodes, bridge hosts and destinations for the repair are never in a scope; the creation and a
+     larger power are critical and need an owner as the author or the approver; a device without a server node keeps
+     its certificate until its end (documented); an owner or an admin gives an exemption of at most 7 days, not for
+     the own device without a second person. **Decision (the owner, 2027-01-01):** the recommendation.
