@@ -84,7 +84,7 @@ in both builds; `agentUsage` keeps `workload`.
 | `-instance` | the name of the token, else a name of the server node | the instance name (a DNS label) |
 | `-port` | necessary | the TCP port of the overlay, 1 to 65535 |
 | `-max-handlers` | 32 | the handlers at the same time, 1 to 1024 |
-| `-max-handlers-per-caller` | 8 | the handlers of one caller at the same time, 1 to `-max-handlers` (question 668) |
+| `-max-handlers-per-caller` | 8, or `-max-handlers` when it is smaller | the handlers of one caller at the same time, 1 to `-max-handlers` (question 668) |
 | `-timeout` | 30s | the longest time of a handler from its start, 1s to 24h |
 | `-handler-user` | the user of the command | the user (and its groups) of the handlers (question 667) |
 | `-log-format`, `-log-level` | as `hooks` | the log of the command (`addLogFlags`) |

@@ -96,7 +96,7 @@ func workloadRunMain(fs *flag.FlagSet, x cmdIO) func() int {
 	fs.IntVar(&o.maxHandlers, "max-handlers", workloadrun.DefaultMaxHandlers, "the handlers at the same time, 1 to "+
 		fmt.Sprint(workloadrun.MaxMaxHandlers))
 	fs.IntVar(&o.maxPerCaller, "max-handlers-per-caller", workloadrun.DefaultMaxHandlersPerCaller, "the handlers of "+
-		"one caller at the same time, 1 to -max-handlers")
+		"one caller at the same time, 1 to -max-handlers (default: 8, or -max-handlers when it is smaller)")
 	fs.StringVar(&o.handlerUser, "handler-user", "", "the `user` of the handlers (its groups too; needs CAP_SETUID and "+
 		"CAP_SETGID; default: the user of the command, which can read the key directory)")
 	timeout := durationFlag(fs, "timeout", workloadrun.DefaultTimeout, "the longest time of a handler from its start, "+
@@ -104,6 +104,11 @@ func workloadRunMain(fs *flag.FlagSet, x cmdIO) func() int {
 	lf := addLogFlags(fs)
 	return func() int {
 		o.timeout = *timeout
+		perCallerSet := false
+		fs.Visit(func(f *flag.Flag) { perCallerSet = perCallerSet || f.Name == "max-handlers-per-caller" })
+		if !perCallerSet {
+			o.maxPerCaller = min(workloadrun.DefaultMaxHandlersPerCaller, o.maxHandlers)
+		}
 		if fs.NArg() == 0 {
 			fmt.Fprintln(x.stderr, "usage: magrathea workload run [flags] -- <executable> [<argument> …]")
 			return codeUsage

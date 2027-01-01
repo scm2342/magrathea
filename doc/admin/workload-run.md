@@ -56,7 +56,7 @@ unit with `Type=notify`), the command sends `READY=1` when the instance runs.
 | `-instance` | the name of the token, else a name of the server node | the instance name (a DNS label) |
 | `-port` | necessary | the TCP port of the overlay, 1 to 65535 |
 | `-max-handlers` | 32 | the handlers at the same time, 1 to 1024 |
-| `-max-handlers-per-caller` | 8 | the handlers of one caller at the same time, 1 to the value of `-max-handlers` |
+| `-max-handlers-per-caller` | 8, or the value of `-max-handlers` when it is smaller | the handlers of one caller at the same time, 1 to the value of `-max-handlers` |
 | `-timeout` | `30s` | the longest time of a handler from its start, `1s` to `24h` |
 | `-handler-user` | the user of the command | the user of the handlers ([The user of the handlers](#the-user-of-the-handlers)) |
 | `-log-format`, `-log-level` | `json`, `info` | the log of the command on standard error |
@@ -120,7 +120,7 @@ sequenceDiagram
 | Limit | Default | When it is reached |
 |-------|---------|--------------------|
 | `-max-handlers` | 32 | The command accepts the next connection only when a handler ended. At most 64 connections wait; over that, a new connection ends at once. The command goes on. |
-| `-max-handlers-per-caller` | 8 | A new connection of that caller (its overlay address) ends at once, with a line at the level `warn` (at most one each 10 seconds for each caller). The connections of the other callers do not wait for it. |
+| `-max-handlers-per-caller` | 8 (at most `-max-handlers`) | A new connection of that caller (its overlay address) ends at once, with a line at the level `warn` (at most one each 10 seconds for each caller). The connections of the other callers do not wait for it. |
 | `-timeout` | `30s` | The command sends `SIGTERM` to the process group of the handler, `SIGKILL` 2 seconds later, and closes the connection without the end of the data. A line at the level `warn`: `a handler stopped: it reached the time limit`. |
 
 The time limit counts from the start of the handler. There is no value without a limit.

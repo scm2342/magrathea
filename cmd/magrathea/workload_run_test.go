@@ -199,6 +199,39 @@ func TestWorkloadRunRefusals(t *testing.T) {
 // TestWorkloadRunStart (plan 78 §4.1, §4.2): the configuration of the instance from the flags; the command sends
 // READY=1 to NOTIFY_SOCKET when the instance runs; SIGTERM stops the instance with exit code 0.
 func TestWorkloadRunStart(t *testing.T) {
+	cfg, out := workloadStartStop(t, "-max-handlers", "4", "-max-handlers-per-caller", "2", "-instance", "teapot-1")
+	if cfg.Join != "MGJ1:test" || cfg.Instance != "teapot-1" || cfg.MaxConns != 4+64 ||
+		cfg.MaxConnsPerCaller != 2 || cfg.Version != Version {
+		t.Errorf("the configuration of the instance: %+v", cfg)
+	}
+	if !strings.Contains(out, "teapot-1.teapot.home.internal") {
+		t.Errorf("the log has no instance name: %s", out)
+	}
+}
+
+// TestWorkloadRunPerCallerDefault: without -max-handlers-per-caller, the limit of one caller is 8 or -max-handlers when
+// it is smaller. An admin who sets only -max-handlers 2 gets no refusal (the VM test embed found it).
+func TestWorkloadRunPerCallerDefault(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want int
+	}{
+		{nil, 8},
+		{[]string{"-max-handlers", "2"}, 2},
+		{[]string{"-max-handlers", "8"}, 8},
+		{[]string{"-max-handlers", "100"}, 8},
+	} {
+		cfg, _ := workloadStartStop(t, c.args...)
+		if cfg.MaxConnsPerCaller != c.want {
+			t.Errorf("%v: the limit of one caller is %d, want %d", c.args, cfg.MaxConnsPerCaller, c.want)
+		}
+	}
+}
+
+// workloadStartStop starts workload run with the flags, waits for READY=1, stops it with a signal and returns the
+// configuration of the instance and the log.
+func workloadStartStop(t *testing.T, flags ...string) (embed.Config, string) {
+	t.Helper()
 	f, sig := workloadTest(t, 1000)
 	join, dir, _ := workloadFiles(t)
 	sockDir, err := os.MkdirTemp("", "notify")
@@ -216,9 +249,8 @@ func TestWorkloadRunStart(t *testing.T) {
 	var out syncBuffer
 	done := make(chan int, 1)
 	go func() {
-		done <- run([]string{"workload", "run", "-join-file", join, "-state-dir", dir, "-port", "80",
-			"-max-handlers", "4", "-max-handlers-per-caller", "2", "-instance", "teapot-1", "--", exe,
-			"-test.run=^TestWorkloadMarker$"}, &out, &out)
+		args := append([]string{"workload", "run", "-join-file", join, "-state-dir", dir, "-port", "80"}, flags...)
+		done <- run(append(args, "--", exe, "-test.run=^TestWorkloadMarker$"), &out, &out)
 	}()
 	_ = notify.SetReadDeadline(time.Now().Add(5 * time.Second))
 	b := make([]byte, 64)
@@ -229,9 +261,8 @@ func TestWorkloadRunStart(t *testing.T) {
 	f.mu.Lock()
 	cfg := f.cfg
 	f.mu.Unlock()
-	if cfg.Join != "MGJ1:test" || cfg.StateDir != dir || cfg.Instance != "teapot-1" || cfg.MaxConns != 4+64 ||
-		cfg.MaxConnsPerCaller != 2 || cfg.Version != Version {
-		t.Errorf("the configuration of the instance: %+v", cfg)
+	if cfg.StateDir != dir {
+		t.Errorf("the key directory of the instance: %q", cfg.StateDir)
 	}
 	sig <- os.Interrupt
 	select {
@@ -245,9 +276,7 @@ func TestWorkloadRunStart(t *testing.T) {
 	if !f.stopped {
 		t.Error("the instance did not stop")
 	}
-	if !strings.Contains(out.String(), "teapot-1.teapot.home.internal") {
-		t.Errorf("the log has no instance name: %s", out.String())
-	}
+	return cfg, out.String()
 }
 
 // TestWorkloadSleep is a handler of the tests of workload run: it sleeps.
