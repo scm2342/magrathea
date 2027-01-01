@@ -92,6 +92,7 @@ func commands() *command {
 		gatewayCommand(),
 		wgbridgeCommand(),
 		servicesCommand(),
+		workloadCommand(),
 		exitCommand(),
 		tunnelCommand(),
 		settingsCommand(),
@@ -160,7 +161,7 @@ func usage(w io.Writer) {
 func agentUsage(text string) string {
 	keep := map[string]bool{}
 	for _, n := range []string{"nebula", "join", "agent", "up", "down", "service", "status", "connect", "disconnect", "forget", "exit",
-		"tunnel", "settings", "hooks", "gateway", "wgbridge", "services", "install", "uninstall", "version", "licenses", "help"} {
+		"tunnel", "settings", "hooks", "gateway", "wgbridge", "services", "workload", "install", "uninstall", "version", "licenses", "help"} {
 		keep[n] = true
 	}
 	var out []string
@@ -243,6 +244,8 @@ Join and run this device:
              gateway check | gateway release
   wgbridge   run the WireGuard bridges of this host (the unit magrathea-wgbridge): wgbridge supervise
   services   run the proxies of the services of this device (the unit magrathea-services): services supervise
+  workload   run an instance of a workload class with a process of an executable for each connection (Linux):
+             workload run -join-file <file> -state-dir <dir> -port <port> -- <executable>
 
 Administration (with the key of this device and a login):
   login      log in with password and TOTP (or -recovery, or -idp <name>)

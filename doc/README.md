@@ -40,7 +40,7 @@ Refer to [the admin guide](admin/README.md).
 | Policy and changes | [Policy](admin/policy.md), [Topology and live paths](admin/topology.md), [Changes and audit](admin/changes.md), [The configuration as a document](admin/config.md), [AI tools (MCP)](admin/mcp.md) |
 | Names and routing | [Overlay DNS](admin/dns.md), [Routing](admin/routing.md), [HTTPS for the web sites](admin/https.md) |
 | Documents, debug and reports | [Documents](admin/consent.md), [Device grants and CA certificates](admin/device-grants.md), [Governance documents](admin/governance-documents.md), [The debug mode](admin/debug.md), [The local diagnostic capture](admin/capture.md), [Reports of the devices](admin/reports.md) |
-| Services and applications | [Services of a device](admin/services.md), [The identity of the caller](admin/service-identity.md), [The format of the identity of the caller](admin/service-identity-format.md), [The C library libmagrathea-serviceid](admin/service-identity-library.md), [Workload classes](admin/workloads.md), [The C library libmagrathea-embed](admin/workload-library.md) |
+| Services and applications | [Services of a device](admin/services.md), [The identity of the caller](admin/service-identity.md), [The format of the identity of the caller](admin/service-identity-format.md), [The C library libmagrathea-serviceid](admin/service-identity-library.md), [Workload classes](admin/workloads.md), [The C library libmagrathea-embed](admin/workload-library.md), [magrathea workload run](admin/workload-run.md) |
 | Kubernetes | [Kubernetes Services](admin/kubernetes.md), [More names for a Kubernetes Service](admin/kubernetes-names.md), [The identity of the caller in Kubernetes](admin/kubernetes-caller-identity.md) |
 
 ## Guide for users

@@ -288,7 +288,7 @@ of the new and changed lines with the tests.
   connection: `CloseWrite`, `Done`, `Err`), `ErrIdentityChanged` (also for the close of S-637 in the accept loop),
   `Config.MaxConnsPerCaller` with one log line each 10 seconds for each caller, `embed.IdentityJSON`; the tests
   `TestDoneAfterRecheck`, `TestMaxConnsPerCaller`, `TestIdentityJSONGolden` and `TestIdentityJSON` of the library.
-- [ ] **(b) The command and its checks.** `cmd/magrathea/workload_run.go`, `internal/workloadrun` with an interface for
+- [x] **(b) The command and its checks.** `cmd/magrathea/workload_run.go`, `internal/workloadrun` with an interface for
   the instance (a fake instance in the tests: a listener of `net.Pipe` connections with an identity); the flags of §4.1;
   the start of §4.2 (the descriptors, not dumpable, the ambient set, `no_new_privs`, the checks, the exit codes);
   `NOTIFY_SOCKET`; `frontends.txt`, `agentUsage` (the command is in both builds, question 668), the help text; the size
@@ -298,6 +298,14 @@ of the new and changed lines with the tests.
   close-on-exec after the start; the process is not dumpable; `TestFrontendParity`; the help of both builds. Docs: the
   new page `doc/admin/workload-run.md` (what it is, the start, the flags, the errors of the start), a line in
   `doc/README.md`, `doc/frontends.md`. Size: approximately 450 lines.
+  Done: `cmd/magrathea/workload_run.go`, `internal/workloadrun` (`Harden`: `close_range` with the fallback of
+  `/proc/self/fd`, not dumpable, the inheritable and the ambient capabilities cleared on each thread, `no_new_privs`);
+  the tests `TestWorkloadRunRefusals`, `TestWorkloadRunStart` (READY=1 through a `NOTIFY_SOCKET`) and `TestHarden`
+  (in a child process; the fallback only where `/proc/self/fd` can be read). Addition: `Harden` also clears the
+  inheritable set, because a unit with `AmbientCapabilities=` sets it and it stays over `execve` (§4.4: `CapInh` 0).
+  The size of `magrathea-agent` (linux/amd64, `-s -w`): 28,602,528 bytes before, 28,790,944 bytes after
+  (+188,416 bytes, +0.7 %; `internal/embed` and its packages were already in the build through `internal/overlayproxy`,
+  except the core itself).
 - [ ] **(c) The handlers: the process model.** `internal/workloadrun`: the pipes, the copy in both directions, the
   half-close, the drain, the process group, the end of the handler, `-timeout`, `-max-handlers`, the log lines of
   §4.3; `-max-handlers-per-caller` into `Config.MaxConnsPerCaller`; the stop at a change of the identity (§4.8).

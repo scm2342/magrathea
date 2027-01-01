@@ -21,7 +21,7 @@ func TestVariant(t *testing.T) {
 		names[c.name] = true
 	}
 	for _, n := range []string{"agent", "nebula", "join", "up", "down", "status", "connect", "disconnect", "forget",
-		"exit", "tunnel", "settings", "install", "uninstall", "version", "licenses", "help"} {
+		"exit", "tunnel", "settings", "workload", "install", "uninstall", "version", "licenses", "help"} {
 		if !names[n] {
 			t.Errorf("the build %s has no command %s", Variant, n)
 		}

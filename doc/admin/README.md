@@ -82,6 +82,8 @@ A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and m
   tokens.
 - [The C library libmagrathea-embed](workload-library.md): Nebula and the client of a workload class in the process
   of an application.
+- [magrathea workload run](workload-run.md): an instance of a workload class for an executable or a script, with one
+  process for each connection.
 
 ### Kubernetes
 

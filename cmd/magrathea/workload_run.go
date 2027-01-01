@@ -1,0 +1,249 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/embed"
+	"github.com/scm2342/magrathea/internal/nebularun"
+	"github.com/scm2342/magrathea/internal/workloadrun"
+)
+
+// workloadCommand is magrathea workload (plan 78, ADR-0106): an instance of a workload class for each executable. In
+// both builds (question 668).
+func workloadCommand() *command {
+	c := group("workload", &command{name: "run", setup: workloadRunMain, values: logValues})
+	c.usage = "usage: magrathea workload run [flags] -- <executable> [<argument> …]\n" +
+		"  run    run an instance of a workload class: one process of the executable for each connection of the port\n"
+	return c
+}
+
+// workloadInstance is the part of an embed.Instance that the command uses (a fake in the tests).
+type workloadInstance interface {
+	Listen(port uint16) (workloadrun.Listener, error)
+	Wait(ctx context.Context) error
+	Status() embed.Status
+	Stop()
+	Leave(ctx context.Context) error
+}
+
+// embedInstance is a workloadInstance of internal/embed.
+type embedInstance struct{ *embed.Instance }
+
+func (e embedInstance) Listen(port uint16) (workloadrun.Listener, error) {
+	l, err := e.Instance.Listen(port)
+	if err != nil {
+		return nil, err
+	}
+	return l, nil
+}
+
+// The parts of workload run that the tests replace: the start of the instance, the preparation of the process, the
+// user ID and the signals of the stop.
+var (
+	workloadStart = func(cfg embed.Config) (workloadInstance, error) {
+		in, err := embed.Start(cfg)
+		if err != nil {
+			return nil, err
+		}
+		return embedInstance{in}, nil
+	}
+	workloadHarden  = workloadrun.Harden
+	workloadGetuid  = os.Getuid
+	workloadSignals = func() (<-chan os.Signal, func()) {
+		c := make(chan os.Signal, 2)
+		signal.Notify(c, syscall.SIGTERM, os.Interrupt)
+		return c, func() { signal.Stop(c) }
+	}
+)
+
+// workloadRunOptions are the flags of workload run.
+type workloadRunOptions struct {
+	joinFile, tokenFile, stateDir, wrappingKeyFile, k8sTokenFile, class, instance string
+	port, maxHandlers, maxPerCaller                                               int
+	timeout                                                                       time.Duration
+}
+
+func workloadRunMain(fs *flag.FlagSet, x cmdIO) func() int {
+	var o workloadRunOptions
+	fs.StringVar(&o.joinFile, "join-file", "", "the `file` of the join text of the class (MGJ1 or a join link; necessary)")
+	fs.StringVar(&o.tokenFile, "token-file", "", "a `file` with a class token, in place of the token of the join text "+
+		"(only the first enrollment)")
+	fs.StringVar(&o.stateDir, "state-dir", "", "the key `directory` (an absolute path; necessary, except with "+
+		"-k8s-token-file)")
+	fs.StringVar(&o.wrappingKeyFile, "wrapping-key-file", "", "a `file` with 32 bytes that encrypt the state file")
+	fs.StringVar(&o.k8sTokenFile, "k8s-token-file", "", "the `file` of a projected ServiceAccount token (the "+
+		"ServiceAccount mode)")
+	fs.StringVar(&o.class, "class", "", "the `name` of the class (necessary in the ServiceAccount mode)")
+	fs.StringVar(&o.instance, "instance", "", "the instance `name` (a DNS label; default: the name of the token, else "+
+		"a name of the server node)")
+	fs.IntVar(&o.port, "port", 0, "the TCP `port` of the overlay, 1 to 65535 (necessary)")
+	fs.IntVar(&o.maxHandlers, "max-handlers", workloadrun.DefaultMaxHandlers, "the handlers at the same time, 1 to "+
+		fmt.Sprint(workloadrun.MaxMaxHandlers))
+	fs.IntVar(&o.maxPerCaller, "max-handlers-per-caller", workloadrun.DefaultMaxHandlersPerCaller, "the handlers of "+
+		"one caller at the same time, 1 to -max-handlers")
+	timeout := durationFlag(fs, "timeout", workloadrun.DefaultTimeout, "the longest time of a handler from its start, "+
+		"1s to 24h")
+	lf := addLogFlags(fs)
+	return func() int {
+		o.timeout = *timeout
+		if fs.NArg() == 0 {
+			fmt.Fprintln(x.stderr, "usage: magrathea workload run [flags] -- <executable> [<argument> …]")
+			return codeUsage
+		}
+		log, err := lf.logger(x.stderr)
+		if err != nil {
+			fmt.Fprintln(x.stderr, "magrathea workload run:", err)
+			return codeUsage
+		}
+		if err := runWorkload(o, fs.Args(), log); err != nil {
+			fmt.Fprintln(x.stderr, "magrathea workload run:", err)
+			return codeError
+		}
+		return codeOK
+	}
+}
+
+// runWorkload is workload run after the parse of the flags (plan 78 §4.2): the preparation of the process, the checks,
+// the start of the instance and of its listener, the handlers until a signal of the stop.
+func runWorkload(o workloadRunOptions, argv []string, log *slog.Logger) error {
+	if err := workloadHarden(); err != nil {
+		return err
+	}
+	cfg, hcfg, err := workloadConfig(o, argv, log)
+	if err != nil {
+		return err
+	}
+	in, err := workloadStart(cfg)
+	if err != nil {
+		return err
+	}
+	l, err := in.Listen(uint16(o.port))
+	if err != nil {
+		in.Stop()
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go workloadReport(ctx, in, log, o.port)
+	srv := workloadrun.New(hcfg)
+	sig, stopSignals := workloadSignals()
+	defer stopSignals()
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(l) }()
+	var serveErr error
+	select {
+	case s := <-sig:
+		log.Info("the command stops", "signal", s.String())
+		_ = l.Close()
+		<-served
+	case serveErr = <-served:
+		log.Error("the listener ended", "error", serveErr)
+		_ = l.Close()
+	}
+	cancel()
+	in.Stop()
+	if serveErr != nil && !errors.Is(serveErr, net.ErrClosed) {
+		return serveErr
+	}
+	return nil
+}
+
+// workloadConfig checks the flags and the executable (plan 78 §4.2 step 2) and returns the configuration of the
+// instance and of the handlers.
+func workloadConfig(o workloadRunOptions, argv []string, log *slog.Logger) (embed.Config, workloadrun.Config, error) {
+	var cfg embed.Config
+	switch {
+	case o.port < 1 || o.port > 65535:
+		return cfg, workloadrun.Config{}, errors.New("the flag -port is necessary: a TCP port of the overlay, 1 to 65535")
+	case o.maxHandlers < 1 || o.maxHandlers > workloadrun.MaxMaxHandlers:
+		return cfg, workloadrun.Config{}, fmt.Errorf("-max-handlers must be 1 to %d", workloadrun.MaxMaxHandlers)
+	case o.maxPerCaller < 1 || o.maxPerCaller > o.maxHandlers:
+		return cfg, workloadrun.Config{}, errors.New("-max-handlers-per-caller must be 1 to -max-handlers")
+	case o.timeout < workloadrun.MinTimeout || o.timeout > workloadrun.MaxTimeout:
+		return cfg, workloadrun.Config{}, errors.New("-timeout must be 1s to 24h")
+	case o.joinFile == "":
+		return cfg, workloadrun.Config{}, errors.New("the flag -join-file is necessary")
+	case o.stateDir == "" && o.k8sTokenFile == "":
+		return cfg, workloadrun.Config{}, errors.New("the flag -state-dir is necessary (the key directory; only the " +
+			"ServiceAccount mode with -k8s-token-file can keep the keys in memory)")
+	}
+	path, err := exec.LookPath(argv[0])
+	if err != nil {
+		return cfg, workloadrun.Config{}, fmt.Errorf("the executable %s: %w", argv[0], err)
+	}
+	if path, err = filepath.Abs(path); err != nil {
+		return cfg, workloadrun.Config{}, fmt.Errorf("the executable %s: %w", argv[0], err)
+	}
+	if workloadGetuid() == 0 {
+		return cfg, workloadrun.Config{}, errors.New("the command runs as root: a handler as root is refused")
+	}
+	join, err := os.ReadFile(o.joinFile)
+	if err != nil {
+		return cfg, workloadrun.Config{}, fmt.Errorf("-join-file: %w", err)
+	}
+	cfg = embed.Config{Join: strings.TrimSpace(string(join)), K8sTokenFile: o.k8sTokenFile, Class: o.class,
+		Instance: o.instance, StateDir: o.stateDir, MaxConns: o.maxHandlers + workloadrun.AcceptQueue,
+		MaxConnsPerCaller: o.maxPerCaller, Version: Version, Log: log}
+	if o.tokenFile != "" {
+		b, err := os.ReadFile(o.tokenFile)
+		if err != nil {
+			return cfg, workloadrun.Config{}, fmt.Errorf("-token-file: %w", err)
+		}
+		cfg.Token = strings.TrimSpace(string(b))
+	}
+	if o.wrappingKeyFile != "" {
+		b, err := os.ReadFile(o.wrappingKeyFile)
+		if err != nil {
+			return cfg, workloadrun.Config{}, fmt.Errorf("-wrapping-key-file: %w", err)
+		}
+		if len(b) != 32 {
+			return cfg, workloadrun.Config{}, fmt.Errorf("-wrapping-key-file: the file has %d bytes, not 32 bytes",
+				len(b))
+		}
+		cfg.WrappingKey = b
+	}
+	return cfg, workloadrun.Config{Path: path, Args: argv[1:], MaxHandlers: o.maxHandlers, Timeout: o.timeout,
+		Log: log}, nil
+}
+
+// workloadReport logs the last error of the start until the instance runs; then it logs the instance name and sends
+// READY=1 to systemd (Type=notify).
+func workloadReport(ctx context.Context, in workloadInstance, log *slog.Logger, port int) {
+	running := make(chan struct{})
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		last := ""
+		for {
+			select {
+			case <-running:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if e := in.Status().LastError; e != "" && e != last {
+					log.Warn("the instance does not run yet", "error", e)
+					last = e
+				}
+			}
+		}
+	}()
+	if in.Wait(ctx) != nil {
+		return
+	}
+	close(running)
+	log.Info("the instance runs", "name", in.Status().Name, "port", port)
+	nebularun.NotifyReady()
+}
