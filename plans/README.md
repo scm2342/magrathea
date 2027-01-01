@@ -80,6 +80,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [74-one-identity-format.md](74-one-identity-format.md) | One format of the identity of the caller for all transports (draft): the meaning of `service`, one version, readers that fail closed, JSON in the C libraries; questions 633 to 636 (decided) |
 | [75-local-diagnostic-capture.md](75-local-diagnostic-capture.md) | The local diagnostic capture (implemented for 0.59, ADR-0103, IDEA-0075): the user starts it on the device, all data of Magrathea and of the network into one file, nothing to the server nodes; questions 640 to 645 |
 | [76-documentation-rules.md](76-documentation-rules.md) | The rules for the user documentation: the load on the reader, the structure, the words, the examples, the graphics (Mermaid), the completeness; the base of a documentation review |
+| [77-identity-from-the-certificate.md](77-identity-from-the-certificate.md) | The identity of the caller from the certificate (draft, release 0.60, ADR-0104): two paths on the proxy, rows only for the callers whose entitlement became smaller, the server nodes and the unmanaged devices; the reductions in the state machine with their end; `identity: strict`; the identity epoch; questions 651 to 654 |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).
