@@ -44,7 +44,7 @@ func workloadRows(l *lists, v *listView) {
 		row.Fields = map[string]string{"name": c.GetName(), "max": strconv.Itoa(int(c.GetMaxInstances())),
 			"lifetime": life, "cluster": w.GetK8SCluster(), "namespace": c.GetK8SNamespace(),
 			"account": c.GetK8SServiceAccount(), "uid": c.GetK8SServiceAccountUid()}
-		row.Checks = map[string]bool{"identity": c.GetIdentity()}
+		row.Checks = map[string]bool{"identity": c.GetIdentity(), "identitystrict": c.GetIdentityStrict()}
 		v.Rows = append(v.Rows, row)
 		for _, t := range w.GetTokens() {
 			d := fmt.Sprintf("%d of %d uses, until %s", t.GetUses(), t.GetMaxUses(),
@@ -67,6 +67,8 @@ func (s *Server) workloadPut(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("identity") != "" {
 		spec.Identity = "on"
 	}
+	// The form has the current value of identity: strict (plan 77 step f).
+	spec.IdentityStrict = map[bool]string{true: "on", false: "off"}[r.PostFormValue("identitystrict") != ""]
 	spec.NoK8s = spec.K8sCluster == "" && spec.K8sNamespace == "" && spec.K8sServiceAccount == "" &&
 		spec.K8sServiceAccountUID == ""
 	if m := f("max"); m != "" {

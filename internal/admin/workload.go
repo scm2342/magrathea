@@ -74,6 +74,9 @@ type WorkloadClassSpec struct {
 	MaxInstances  uint32
 	TokenLifetime time.Duration
 	Identity      string // on, off or empty
+	// IdentityStrict is the option identity: strict (plan 77 §4.6): on, off or empty. The option identity off turns
+	// it off.
+	IdentityStrict string
 	// The Kubernetes binding (all four, or none); NoK8s removes it.
 	K8sCluster, K8sNamespace, K8sServiceAccount, K8sServiceAccountUID string
 	NoK8s                                                             bool
@@ -87,6 +90,9 @@ func (c *Client) PutWorkloadClassOp(ctx context.Context, s WorkloadClassSpec) (*
 	}
 	if s.Identity != "" && s.Identity != "on" && s.Identity != "off" {
 		return nil, fmt.Errorf("identity %q: on or off", s.Identity)
+	}
+	if s.IdentityStrict != "" && s.IdentityStrict != "on" && s.IdentityStrict != "off" {
+		return nil, fmt.Errorf("identity-strict %q: on or off", s.IdentityStrict)
 	}
 	old, err := c.WorkloadClass(ctx, s.Name)
 	if err != nil {
@@ -138,8 +144,14 @@ func (c *Client) PutWorkloadClassOp(ctx context.Context, s WorkloadClassSpec) (*
 		o.K8SNamespace, o.K8SServiceAccount, o.K8SServiceAccountUid = s.K8sNamespace, s.K8sServiceAccount,
 			s.K8sServiceAccountUID
 	}
-	// Plan 77 §4.6: identity: strict keeps its value (the frontends do not show it yet); off with the option identity.
-	o.IdentityStrict = old.GetClass().GetIdentityStrict() && s.Identity != "off"
+	// Plan 77 §4.6: identity: strict keeps its value when it is not given; the option identity off turns it off. The
+	// state machine refuses it without the option identity.
+	identity := s.Identity == "on" || (s.Identity == "" && old.GetClass().GetIdentity())
+	o.IdentityStrict = identity && (s.IdentityStrict == "on" || (s.IdentityStrict == "" &&
+		old.GetClass().GetIdentityStrict()))
+	if s.IdentityStrict == "on" && !identity {
+		return nil, fmt.Errorf("identity: strict needs the option identity (-identity on)")
+	}
 	if old != nil {
 		keep := func(name string, given bool) {
 			if !given {
@@ -244,8 +256,11 @@ func WorkloadClassText(w *apiv1.WorkloadClassInfo) string {
 		w.GetInstances(), c.GetMaxInstances(), len(w.GetTokens()), life, w.GetState())
 	if c.GetIdentity() {
 		s += ", identity of the caller"
+		if c.GetIdentityStrict() {
+			s += ", " + StrictText
+		}
 		// Plan 74 step f: the effective identity (empty from a server node of an older release).
-		if id := IdentityText(IdentityKindWorkload, w.GetIdentityState(), w.GetIdentityWaits()); id != "" {
+		if id := IdentityText(IdentityKindWorkload, WorkloadIdentityStatus(w)); id != "" {
 			s += " " + id
 		}
 	}

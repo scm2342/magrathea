@@ -280,6 +280,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   <label>Destination-only groups of the service (separated by commas) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label>
   <label>Names directly in the zone (separated by commas) <input name="zone" value="{{index .Fields "zone"}}"></label>
   <label><input type="checkbox" name="identity"{{if index .Checks "identity"}} checked{{end}}> Identity of the caller: a backend on a unix socket gets the login, the device and the groups of each caller (the hosts learn them)</label>
+  <label><input type="checkbox" name="identitystrict"{{if index .Checks "identitystrict"}} checked{{end}}> Identity: strict: the identity of the caller only from the table of the callers, not from the certificate (needs the identity of the caller; the hosts also learn the keys of the callers)</label>
 {{end}}
 
 {{define "service-offer-fields"}}
@@ -290,6 +291,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   <label>Names directly in the zone that a service can get (names or patterns such as web*, separated by commas; only a profile) <input name="zone" value="{{index .Fields "zone"}}"></label>
   <label><input type="checkbox" name="own"{{if index .Checks "own"}} checked{{end}}> Audience own: the other devices of the same user (only a group)</label>
   <label><input type="checkbox" name="identity"{{if index .Checks "identity"}} checked{{end}}> Identity of the caller: the host learns the logins and devices of each source that the policy admits to these groups, also after a later change of the policy</label>
+  <label><input type="checkbox" name="identitystrict"{{if index .Checks "identitystrict"}} checked{{end}}> Identity: strict: the identity of the caller only from the table of the callers, not from the certificate (needs the identity of the caller or the audience own; the host also learns the keys of the callers)</label>
 {{end}}
 
 {{define "k8s-fields"}}
@@ -309,6 +311,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   <label>Maximum number of instances (1 to 1000) <input name="max" value="{{with index .Fields "max"}}{{.}}{{else}}10{{end}}" inputmode="numeric"></label>
   <label>Longest lifetime of a token (empty: 24h; at most 30d) <input name="lifetime" value="{{index .Fields "lifetime"}}"></label>
   <label><input type="checkbox" name="identity"{{if index .Checks "identity"}} checked{{end}}> Identity of the caller: the application learns the logins and devices of its callers</label>
+  <label><input type="checkbox" name="identitystrict"{{if index .Checks "identitystrict"}} checked{{end}}> Identity: strict: the identity of the caller only from the table of the callers, not from the certificate (needs the identity of the caller; the application also learns the keys of the callers)</label>
   <details><summary>A Kubernetes ServiceAccount whose tokens enroll instances (optional)</summary>
   <label>Cluster <input name="cluster" value="{{index .Fields "cluster"}}"></label>
   <label>Namespace <input name="namespace" value="{{index .Fields "namespace"}}"></label>

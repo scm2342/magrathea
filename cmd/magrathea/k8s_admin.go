@@ -411,7 +411,7 @@ func k8sPublicationText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPubl
 	}
 	fmt.Fprintf(out, "Ports:            %s\n", dashJoin(ports))
 	fmt.Fprintf(out, "Groups:           %s\n", dashJoin(pub.GetGroups()))
-	if id := admin.K8sIdentityText(p.GetIdentity(), p.GetIdentityWaits()); id != "" { // plan 66 §4
+	if id := admin.IdentityText(admin.IdentityKindK8s, admin.K8sIdentityStatus(p)); id != "" { // plans 66, 77
 		fmt.Fprintf(out, "Identity:         %s\n", id)
 	}
 	if st := p.GetIdentity(); st == "active" || st == "waits" { // plan 66 §6

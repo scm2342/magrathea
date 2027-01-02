@@ -18,7 +18,7 @@ func (f *fake) WorkloadClasses(context.Context) (*apiv1.ListWorkloadClassesRespo
 	return &apiv1.ListWorkloadClassesResponse{Classes: []*apiv1.WorkloadClassInfo{{
 		Class: &raftv1.PutWorkloadClass{Id: "wlc_01M8T0K3R4Q5W6E7R8T9Y0U1I2", Name: "app", ProfileId: "prf_app", MaxInstances: 10,
 			Identity: true},
-		Profile: "app", State: "active", Instances: 3,
+		Profile: "app", State: "active", Instances: 3, IdentityState: "active", IdentityMode: "certificate",
 		Tokens: []*apiv1.WorkloadTokenInfo{{Id: "wlt_1", MaxUses: 5, Uses: 2, Instance: "web1",
 			ExpiresMs: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC).UnixMilli()}},
 	}, {

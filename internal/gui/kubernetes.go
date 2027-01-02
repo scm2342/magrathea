@@ -90,7 +90,7 @@ func k8sRows(l *lists, v *listView) {
 				r.Cells[3] += "; names not applied: " + strings.Join(open, "; ")
 			}
 			// Plan 66 §4: the effective identity of the caller for the backend.
-			if id := admin.K8sIdentityText(p.GetIdentity(), p.GetIdentityWaits()); id != "" && id != "off" {
+			if id := admin.IdentityText(admin.IdentityKindK8s, admin.K8sIdentityStatus(p)); id != "" && id != "off" {
 				r.Cells[3] += "; identity of the caller " + id
 			}
 			if strings.HasPrefix(st, "stale") || len(open) > 0 {

@@ -24,7 +24,7 @@ func (f *fake) K8sClusters(context.Context) (*apiv1.ListK8SClustersResponse, err
 			Profile: "k8s-prod", UnpinnedKeyIds: []string{"k9"},
 			Publications: []*apiv1.K8SPublication{{Publication: pub, DeviceId: "dev_gitlab", Address4: "10.87.0.17",
 				Names: []string{"gitlab.prod.home.internal"}, LastSeenMs: time.Now().Add(-48 * time.Hour).UnixMilli(),
-				Identity: "waits", IdentityWaits: "capability"}},
+				Identity: "waits", IdentityWaits: "capability", IdentityMode: "strict"}},
 			Pending: []*apiv1.K8SPendingRequest{{Namespace: "tools", Service: "wiki", Reason: "NamePending",
 				Request: wikiRequest}},
 		}}}, nil
@@ -82,7 +82,7 @@ func TestKubernetesPage(t *testing.T) {
 		`name="request" value="` + admin.K8sRequestHash(wikiRequest) + `"`, "request " + admin.K8sRequestHash(wikiRequest),
 		// Plan 66 §4: the option identity= and the effective identity of a Service.
 		"[:identity=&lt;service&gt;,…]",
-		"identity of the caller on (waits: the proxy version without the capability device/service-identity-signed)"} {
+		"identity of the caller on (waits: the proxy version without the capability device/service-identity-signed; mode strict: only the table of the callers)"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page Kubernetes has no %q", want)
 		}

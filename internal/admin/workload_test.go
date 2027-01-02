@@ -88,6 +88,30 @@ func TestWorkloadClasses(t *testing.T) {
 	if _, err := alice.Submit(ctx, Op(ch)); err != nil {
 		t.Fatal(err)
 	}
+	// Plan 77 step f: the flag -identity-strict (on, off; empty keeps the value).
+	for _, c := range []struct{ identity, strict, want string }{
+		{"", "bad", "on or off"},
+		{"off", "on", "needs the option identity"},
+	} {
+		if _, err := alice.PutWorkloadClassOp(ctx, WorkloadClassSpec{Name: "app", Identity: c.identity,
+			IdentityStrict: c.strict}); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("identity %q, strict %q: %v", c.identity, c.strict, err)
+		}
+	}
+	if ch, err = alice.PutWorkloadClassOp(ctx, WorkloadClassSpec{Name: "app", IdentityStrict: "on"}); err != nil ||
+		!ch.GetIdentityStrict() {
+		t.Fatalf("strict on: %v %v", ch, err)
+	}
+	if _, err := alice.Submit(ctx, Op(ch)); err != nil {
+		t.Fatal(err)
+	}
+	if ch, err = alice.PutWorkloadClassOp(ctx, WorkloadClassSpec{Name: "app", IdentityStrict: "off"}); err != nil ||
+		ch.GetIdentityStrict() {
+		t.Fatalf("strict off: %v %v", ch, err)
+	}
+	if _, err := alice.Submit(ctx, Op(ch)); err != nil {
+		t.Fatal(err)
+	}
 	// A class without a ServiceAccount has no join text: its instances join with a token of the class.
 	if _, err := alice.WorkloadClassJoin(ctx, "app", time.Hour); err == nil ||
 		!strings.Contains(err.Error(), "Kubernetes") {

@@ -351,20 +351,64 @@ func TestK8sIdentityText(t *testing.T) {
 	}
 }
 
-// TestIdentityText (plan 74 step f): the same words for each kind; the gate and the capability of the kind.
+// TestIdentityText (plan 74 step f, plan 77 step f): the same words for each kind; the gate and the capability of the
+// kind; the mode of the identity, its reason and the end of the warm-up.
 func TestIdentityText(t *testing.T) {
-	for _, c := range []struct{ kind, state, waits, want string }{
-		{IdentityKindService, "active", "", "on (active)"},
-		{IdentityKindService, "waits", "gate", "on (waits: the gate services/identity)"},
-		{IdentityKindService, "waits", "capability", "on (waits: the agent of the host without the capability " +
-			"device/service-identity or device/service-identity-tcp)"},
-		{IdentityKindService, "waits", "limit", "on (waits: more callers than the limit)"},
-		{IdentityKindWorkload, "waits", "limit", "on (waits: more callers than the limit)"},
-		{IdentityKindWorkload, "off", "", "off"},
-		{IdentityKindWorkload, "", "", ""},
+	end := time.Date(2027, 2, 3, 4, 5, 6, 0, time.UTC).UnixMilli()
+	for _, c := range []struct {
+		kind string
+		s    IdentityStatus
+		want string
+	}{
+		{IdentityKindService, IdentityStatus{State: "active"}, "on (active)"},
+		{IdentityKindService, IdentityStatus{State: "waits", Waits: "gate"}, "on (waits: the gate services/identity)"},
+		{IdentityKindService, IdentityStatus{State: "waits", Waits: "capability"}, "on (waits: the agent of the host " +
+			"without the capability device/service-identity or device/service-identity-tcp)"},
+		{IdentityKindService, IdentityStatus{State: "waits", Waits: "limit"}, "on (waits: more callers than the limit)"},
+		{IdentityKindWorkload, IdentityStatus{State: "waits", Waits: "limit"}, "on (waits: more callers than the limit)"},
+		{IdentityKindWorkload, IdentityStatus{State: "off"}, "off"},
+		{IdentityKindWorkload, IdentityStatus{}, ""},
+		// Plan 77: the mode.
+		{IdentityKindService, IdentityStatus{State: "active", Mode: "certificate"}, "on (active; mode certificate)"},
+		{IdentityKindService, IdentityStatus{State: "active", Mode: "strict"},
+			"on (active; mode strict: only the table of the callers)"},
+		{IdentityKindService, IdentityStatus{State: "active", Mode: "table", ModeReason: "warm-up", CertFromMs: end},
+			"on (active; mode table: waits for the warm-up until 2027-02-03T04:05:06Z)"},
+		{IdentityKindService, IdentityStatus{State: "active", Mode: "table", ModeReason: "warm-up"},
+			"on (active; mode table: waits for the warm-up)"},
+		{IdentityKindService, IdentityStatus{State: "active", Mode: "table", ModeReason: "gate"},
+			"on (active; mode table: waits for the gate services/identity-cert)"},
+		{IdentityKindService, IdentityStatus{State: "active", Mode: "table", ModeReason: "capability"},
+			"on (active; mode table: waits for the capability device/service-identity-cert of the agent of the host)"},
+		{IdentityKindK8s, IdentityStatus{State: "active", Mode: "table", ModeReason: "capability"},
+			"on (active; mode table: waits for the capability device/service-identity-cert of the proxy version)"},
+		{IdentityKindWorkload, IdentityStatus{State: "active", Mode: "table", ModeReason: "capability"},
+			"on (active; mode table: waits for the capability device/service-identity-cert of each instance)"},
+		{IdentityKindService, IdentityStatus{State: "waits", Waits: "limit", Mode: "table", ModeReason: "warm-up",
+			CertFromMs: end}, "on (waits: more callers than the limit; mode table: waits for the warm-up until " +
+			"2027-02-03T04:05:06Z)"},
+		{IdentityKindService, IdentityStatus{State: "active", Mode: "table"}, "on (active; mode table)"},
+		{IdentityKindService, IdentityStatus{State: "off", Mode: "certificate"}, "off"},
 	} {
-		if got := IdentityText(c.kind, c.state, c.waits); got != c.want {
-			t.Errorf("%s %s %s: %q, want %q", c.kind, c.state, c.waits, got, c.want)
+		if got := IdentityText(c.kind, c.s); got != c.want {
+			t.Errorf("%s %+v: %q, want %q", c.kind, c.s, got, c.want)
+		}
+	}
+}
+
+// TestIdentityStatusOf (plan 77 step f): the status of each kind has the fields of its info.
+func TestIdentityStatusOf(t *testing.T) {
+	want := IdentityStatus{State: "waits", Waits: "limit", Mode: "table", ModeReason: "warm-up", CertFromMs: 7}
+	for name, got := range map[string]IdentityStatus{
+		"service": ServiceIdentityStatus(&apiv1.ServiceIdentityInfo{IdentityState: "waits", IdentityWaits: "limit",
+			IdentityMode: "table", IdentityModeReason: "warm-up", IdentityCertFromMs: 7}),
+		"workload": WorkloadIdentityStatus(&apiv1.WorkloadClassInfo{IdentityState: "waits", IdentityWaits: "limit",
+			IdentityMode: "table", IdentityModeReason: "warm-up", IdentityCertFromMs: 7}),
+		"k8s": K8sIdentityStatus(&apiv1.K8SPublication{Identity: "waits", IdentityWaits: "limit",
+			IdentityMode: "table", IdentityModeReason: "warm-up", IdentityCertFromMs: 7}),
+	} {
+		if got != want {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }

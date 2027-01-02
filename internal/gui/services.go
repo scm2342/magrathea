@@ -61,12 +61,16 @@ func serviceRows(l *lists, v *listView) {
 		if o.GetIdentity() {
 			desc += ", identity of the caller"
 		}
+		if o.GetIdentityStrict() {
+			desc += ", " + admin.StrictText
+		}
 		v.Rows = append(v.Rows, listRow{ID: o.GetTargetKind() + "-" + o.GetTargetId(), Kind: "serviceoffer",
 			Cells: []string{o.GetTargetName(), "offer of the " + o.GetTargetKind(), desc, "-"}, Details: details(o),
 			Fields: map[string]string{"kind": o.GetTargetKind(), "target": o.GetTargetName(),
 				"groups": strings.Join(o.GetGroups(), ","), "max": strconv.FormatUint(uint64(o.GetMax()), 10),
 				"lifetime": lifetime, "approval": o.GetApproval(), "zone": strings.Join(o.GetZoneNames(), ",")},
-			Checks: map[string]bool{"own": o.GetOwn(), "identity": o.GetIdentity()}})
+			Checks: map[string]bool{"own": o.GetOwn(), "identity": o.GetIdentity(),
+				"identitystrict": o.GetIdentityStrict()}})
 	}
 	for _, sv := range l.services.GetServices() {
 		var ports, hosts []string
@@ -86,6 +90,9 @@ func serviceRows(l *lists, v *listView) {
 		if sv.GetIdentity() {
 			desc += "; identity of the caller"
 		}
+		if sv.GetIdentityStrict() {
+			desc += "; " + admin.StrictText
+		}
 		if ms := sv.GetEndMs(); ms > 0 && sv.GetState() == "stopped" {
 			desc += "; stopped " + time.UnixMilli(ms).Local().Format(time.DateTime)
 		} else if ms > 0 {
@@ -98,7 +105,8 @@ func serviceRows(l *lists, v *listView) {
 			Fields: map[string]string{"name": sv.GetName(), "hosts": strings.Join(hosts, ","),
 				"ports": strings.Join(ports, ","), "groups": strings.Join(sv.GetGroups(), ","),
 				"zone": strings.Join(sv.GetZoneNames(), ",")},
-			Checks: map[string]bool{"admin": sv.GetSource() == "admin", "identity": sv.GetIdentity()}}
+			Checks: map[string]bool{"admin": sv.GetSource() == "admin", "identity": sv.GetIdentity(),
+				"identitystrict": sv.GetIdentityStrict()}}
 		if row.Waiting || strings.HasPrefix(state, "active,") {
 			row.Class = "warn"
 		}
@@ -118,12 +126,16 @@ func serviceRows(l *lists, v *listView) {
 				st = word + ", the proxy " + admin.RunStateText(i.GetProxyState(), i.GetProxyReason(),
 					i.GetProxyReportedMs())
 			}
+			var notes []string
 			if i.GetSigningKey() {
-				st += "; " + admin.SigningKeyText
+				notes = append(notes, admin.SigningKeyText)
 			}
-			if id := admin.IdentityText(admin.IdentityKindService, i.GetIdentityState(), i.GetIdentityWaits()); id != "" &&
+			if id := admin.IdentityText(admin.IdentityKindService, admin.ServiceIdentityStatus(i)); id != "" &&
 				id != "off" {
-				st += "; the identity of the caller " + id // plan 74 step f
+				notes = append(notes, "the identity of the caller "+id) // plan 74 step f
+			}
+			for _, n := range notes {
+				st += "; " + n
 			}
 			addr := dash(i.GetIp4())
 			if i.GetIp6() != "" {
@@ -186,9 +198,9 @@ func (s *Server) servicePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The form has the current value of the option identity (plan 64 §7).
-	identity := r.PostFormValue("identity") != ""
+	identity, strict := r.PostFormValue("identity") != "", r.PostFormValue("identitystrict") != "" // plan 77 step f
 	spec := admin.ServiceSpec{Name: f("name"), Hosts: fields(f("hosts")), Ports: ports, Groups: fields(f("groups")),
-		ZoneNames: fields(f("zone")), Identity: &identity}
+		ZoneNames: fields(f("zone")), Identity: &identity, IdentityStrict: &strict}
 	var op *raftv1.PutService
 	verb, title := "Add", "Add the service "+spec.Name
 	err = s.do(r, func(ctx context.Context) error {
@@ -266,9 +278,10 @@ func (s *Server) serviceOffer(w http.ResponseWriter, r *http.Request) {
 	// a new offer (S-454: 5 for a profile, 3 for a group).
 	spec := admin.ServiceOfferSpec{Clear: clear, Groups: fields(f("groups")), Own: r.PostFormValue("own") != "",
 		Approval: or(f("approval"), "admin"), ZoneNames: fields(f("zone")),
-		Identity: r.PostFormValue("identity") != "", Given: map[string]bool{
-			admin.OfferGroups: true, admin.OfferOwn: true, admin.OfferLifetime: true, admin.OfferApproval: true,
-			admin.OfferZone: true, admin.OfferMax: f("max") != "", admin.OfferIdentity: true}}
+		Identity: r.PostFormValue("identity") != "", IdentityStrict: r.PostFormValue("identitystrict") != "",
+		Given: map[string]bool{admin.OfferGroups: true, admin.OfferOwn: true, admin.OfferLifetime: true,
+			admin.OfferApproval: true, admin.OfferZone: true, admin.OfferMax: f("max") != "", admin.OfferIdentity: true,
+			admin.OfferIdentityStrict: true}}
 	if kind == "profile" {
 		spec.Profile = target
 	} else {

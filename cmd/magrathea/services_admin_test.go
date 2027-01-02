@@ -10,6 +10,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/tui"
 )
 
 // TestServiceOfferKeepsFields (S-454): admin service offer changes only the given flags of an existing offer; a new
@@ -62,5 +63,42 @@ func TestServiceOfferKeepsFields(t *testing.T) {
 	}
 	if o = op("-profile", "web", "-clear"); !o.GetClear() || o.GetMax() != 0 {
 		t.Errorf("the removal: %v", o)
+	}
+	// Plan 77 step f: -identity-strict; a change without it keeps it, -identity=false turns it off.
+	if o = op("-profile", "web", "-identity", "-identity-strict"); !o.GetIdentity() || !o.GetIdentityStrict() {
+		t.Errorf("-identity-strict: %v", o)
+	}
+	if o = op("-group", "staff", "-identity-strict"); !o.GetIdentityStrict() || o.GetIdentity() {
+		t.Errorf("-identity-strict with own: %v", o)
+	}
+	l.Offers[0].Identity, l.Offers[0].IdentityStrict = true, true
+	if o = op("-profile", "web", "-max", "3"); !o.GetIdentityStrict() {
+		t.Errorf("a change keeps identity: strict: %v", o)
+	}
+	if o = op("-profile", "web", "-identity-strict=false"); o.GetIdentityStrict() || !o.GetIdentity() {
+		t.Errorf("-identity-strict=false: %v", o)
+	}
+	if o = op("-profile", "web", "-identity=false"); o.GetIdentityStrict() || o.GetIdentity() {
+		t.Errorf("-identity=false: %v", o)
+	}
+}
+
+// TestTUIIdentityStrictFlags (plan 77 step f): the palette of the TUI has the flag -identity-strict of admin service
+// put and offer (a bool) and of admin workload class put (on or off).
+func TestTUIIdentityStrictFlags(t *testing.T) {
+	want := map[string]bool{"admin service put": true, "admin service offer": true, "admin workload class put": false}
+	for _, c := range tuiCatalog("/home/x/.local/share/magrathea", "/run/s.sock") {
+		isBool, ok := want[c.Path]
+		if !ok {
+			continue
+		}
+		i := slices.IndexFunc(c.Flags, func(f tui.Flag) bool { return f.Name == "identity-strict" })
+		if i < 0 || c.Flags[i].Bool != isBool {
+			t.Errorf("%s: the flag identity-strict %v", c.Path, c.Flags)
+		}
+		delete(want, c.Path)
+	}
+	if len(want) != 0 {
+		t.Errorf("not in the palette: %v", want)
 	}
 }

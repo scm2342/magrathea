@@ -17,6 +17,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -308,7 +309,9 @@ func K8sNamespaceText(n *raftv1.K8SNamespace, groups map[string]string) string {
 }
 
 // K8sIdentityText is the effective identity of the caller of a publication for the lists (plan 66 §4).
-func K8sIdentityText(state, waits string) string { return IdentityText(IdentityKindK8s, state, waits) }
+func K8sIdentityText(state, waits string) string {
+	return IdentityText(IdentityKindK8s, IdentityStatus{State: state, Waits: waits})
+}
 
 // The kinds of IdentityText: they name the gate and the capability of a reason.
 const (
@@ -317,12 +320,41 @@ const (
 	IdentityKindWorkload = "workload"
 )
 
+// IdentityStatus is the effective identity of the caller of a service, a publication or a workload class: the state
+// (off, active or waits), the reason of waits, the mode (certificate, table or strict; plan 77 §4.3), the reason of
+// the mode table and the end of the warm-up.
+type IdentityStatus struct {
+	State, Waits, Mode, ModeReason string
+	CertFromMs                     int64
+}
+
+// ServiceIdentityStatus is the status of an identity of a service on its host.
+func ServiceIdentityStatus(i *apiv1.ServiceIdentityInfo) IdentityStatus {
+	return IdentityStatus{State: i.GetIdentityState(), Waits: i.GetIdentityWaits(), Mode: i.GetIdentityMode(),
+		ModeReason: i.GetIdentityModeReason(), CertFromMs: i.GetIdentityCertFromMs()}
+}
+
+// WorkloadIdentityStatus is the status of the instances of a workload class.
+func WorkloadIdentityStatus(w *apiv1.WorkloadClassInfo) IdentityStatus {
+	return IdentityStatus{State: w.GetIdentityState(), Waits: w.GetIdentityWaits(), Mode: w.GetIdentityMode(),
+		ModeReason: w.GetIdentityModeReason(), CertFromMs: w.GetIdentityCertFromMs()}
+}
+
+// K8sIdentityStatus is the status of a Kubernetes publication.
+func K8sIdentityStatus(p *apiv1.K8SPublication) IdentityStatus {
+	return IdentityStatus{State: p.GetIdentity(), Waits: p.GetIdentityWaits(), Mode: p.GetIdentityMode(),
+		ModeReason: p.GetIdentityModeReason(), CertFromMs: p.GetIdentityCertFromMs()}
+}
+
 // IdentityText is the effective identity of the caller for the lists, with the same words for each kind (plan 74 step
-// f): off, "on (active)" or "on (waits: <reason>)"; empty without a state (a node of an older release).
-func IdentityText(kind, state, waits string) string {
-	switch state {
+// f): off, "on (active)" or "on (waits: <reason>)"; empty without a state (a node of an older release). Plan 77 step f:
+// with a mode, "; mode <mode>" after the state, and for the mode table the reason ("waits for the warm-up until
+// <end>").
+func IdentityText(kind string, s IdentityStatus) string {
+	var out string
+	switch s.State {
 	case "active":
-		return "on (active)"
+		out = "on (active"
 	case "waits":
 		reasons := map[string]string{"limit": "more callers than the limit"}
 		switch kind {
@@ -335,9 +367,48 @@ func IdentityText(kind, state, waits string) string {
 			reasons["capability"] = "the agent of the host without the capability device/service-identity or " +
 				"device/service-identity-tcp"
 		}
-		return "on (waits: " + cmp.Or(reasons[waits], waits) + ")"
+		out = "on (waits: " + cmp.Or(reasons[s.Waits], s.Waits)
+	default:
+		return s.State
 	}
-	return state
+	if m := IdentityModeText(kind, s.Mode, s.ModeReason, s.CertFromMs); m != "" {
+		out += "; " + m
+	}
+	return out + ")"
+}
+
+// IdentityModeText is the mode of the identity of the caller (plan 77 §4.3): "mode certificate", "mode strict: only
+// the table of the callers", or "mode table: waits for <reason>" (the gate, the warm-up with its end, or the
+// capability of the kind); empty without a mode (off, or a node of an older release).
+func IdentityModeText(kind, mode, reason string, certFromMs int64) string {
+	switch mode {
+	case "":
+		return ""
+	case "strict":
+		return "mode strict: only the table of the callers"
+	case "table":
+	default:
+		return "mode " + mode
+	}
+	// No comma in the text: the web GUI shows the part before the first comma of a state as its badge.
+	var why string
+	switch reason {
+	case "":
+		return "mode table"
+	case "gate":
+		why = "the gate services/identity-cert"
+	case "warm-up":
+		why = "the warm-up"
+		if certFromMs > 0 {
+			why += " until " + time.UnixMilli(certFromMs).UTC().Format(time.RFC3339)
+		}
+	case "capability":
+		who := map[string]string{IdentityKindK8s: "the proxy version", IdentityKindWorkload: "each instance"}[kind]
+		why = "the capability " + devfeature.ServiceIdentityCert + " of " + cmp.Or(who, "the agent of the host")
+	default:
+		why = reason
+	}
+	return "mode table: waits for " + why
 }
 
 // PutK8sClusterOp returns the operation of a new or changed cluster object.

@@ -110,8 +110,8 @@ func (t *tools) listWorkloadClasses(ctx context.Context, _ struct{}) (WorkloadCl
 		}
 		wc := WorkloadClass{ID: c.GetId(), Name: textsafe.Clean(c.GetName()), Profile: textsafe.Clean(w.GetProfile()), State: w.GetState(),
 			MaxInstances: c.GetMaxInstances(), Instances: w.GetInstances(), TokenLifetime: life.String(),
-			Identity: c.GetIdentity(), IdentityState: admin.IdentityText(admin.IdentityKindWorkload, w.GetIdentityState(),
-				w.GetIdentityWaits()), K8sCluster: textsafe.Clean(w.GetK8SCluster()), K8sNamespace: c.GetK8SNamespace(),
+			Identity: c.GetIdentity(), IdentityState: admin.IdentityText(admin.IdentityKindWorkload,
+				admin.IdentityStatus{State: w.GetIdentityState(), Waits: w.GetIdentityWaits()}), K8sCluster: textsafe.Clean(w.GetK8SCluster()), K8sNamespace: c.GetK8SNamespace(),
 			K8sServiceAccount: c.GetK8SServiceAccount(), K8sServiceAccountUID: c.GetK8SServiceAccountUid(),
 			IdentityStrict: c.GetIdentityStrict(), IdentityMode: w.GetIdentityMode(),
 			IdentityModeReason: w.GetIdentityModeReason(), IdentityCertFrom: ms(w.GetIdentityCertFromMs()),

@@ -140,8 +140,9 @@ func (t *tools) listServices(ctx context.Context, in ServiceListInput) (ServiceL
 				HostState: i.GetHostState(), Address4: i.GetIp4(), Address6: i.GetIp6(), Key: i.GetKey(),
 				Capable: i.GetCapable(), Runs: i.GetRuns(), SigningKey: i.GetSigningKey(), ProxyState: i.GetProxyState(),
 				ProxyReason: i.GetProxyReason(), ProxyReported: ms(i.GetProxyReportedMs()), Summary: admin.IdentityState(i),
-				IdentityState: admin.IdentityText(admin.IdentityKindService, i.GetIdentityState(), i.GetIdentityWaits()),
-				IdentityMode:  i.GetIdentityMode(), IdentityModeReason: i.GetIdentityModeReason(),
+				IdentityState: admin.IdentityText(admin.IdentityKindService, admin.IdentityStatus{
+					State: i.GetIdentityState(), Waits: i.GetIdentityWaits()}),
+				IdentityMode: i.GetIdentityMode(), IdentityModeReason: i.GetIdentityModeReason(),
 				IdentityCertFrom: ms(i.GetIdentityCertFromMs())})
 		}
 		out.Services = append(out.Services, x)

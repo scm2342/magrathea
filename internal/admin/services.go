@@ -116,6 +116,9 @@ func PutServiceOp(v *apiv1.ListDeviceServicesResponse, l ServiceLookup, s Servic
 		op.IdentityStrict = *s.IdentityStrict
 	}
 	if !op.Identity {
+		if s.IdentityStrict != nil && *s.IdentityStrict {
+			return nil, errors.New("identity: strict needs the option identity")
+		}
 		op.IdentityStrict = false // the state machine refuses identity: strict without the option
 	}
 	if op.Id == "" {
@@ -226,6 +229,12 @@ func ServiceOfferOp(l ServiceLookup, s ServiceOfferSpec) (*raftv1.PutServiceOffe
 			op.Approval = "admin"
 		}
 	}
+	if !op.Identity && !op.Own { // the state machine refuses identity: strict without the option identity or own
+		if given(OfferIdentityStrict) && s.IdentityStrict {
+			return nil, errors.New("identity: strict needs the option identity or the audience own")
+		}
+		op.IdentityStrict = false
+	}
 	op.ZoneNames = sortedNames(zone)
 	var err error
 	if op.Groups, err = l.groupIDs(groups); err != nil {
@@ -320,6 +329,9 @@ func ServiceLines(v *apiv1.ListDeviceServicesResponse) []string {
 		if o.GetIdentity() {
 			line += ", identity of the caller"
 		}
+		if o.GetIdentityStrict() {
+			line += ", " + StrictText
+		}
 		out = append(out, line)
 	}
 	if len(v.GetServices()) == 0 {
@@ -348,6 +360,9 @@ func ServiceDetailLines(s *apiv1.DeviceServiceInfo) []string {
 	if s.GetIdentity() {
 		line += ", identity of the caller"
 	}
+	if s.GetIdentityStrict() {
+		line += ", " + StrictText
+	}
 	switch {
 	case s.GetEndMs() > 0 && s.GetState() == "stopped":
 		line += ", stopped " + time.UnixMilli(s.GetEndMs()).UTC().Format(time.RFC3339)
@@ -362,13 +377,17 @@ func ServiceDetailLines(s *apiv1.DeviceServiceInfo) []string {
 		if i.GetSigningKey() {
 			l += "; " + SigningKeyText
 		}
-		if id := IdentityText(IdentityKindService, i.GetIdentityState(), i.GetIdentityWaits()); id != "" && id != "off" {
+		if id := IdentityText(IdentityKindService, ServiceIdentityStatus(i)); id != "" && id != "off" {
 			l += "; the identity of the caller " + id // plan 74 step f
 		}
 		out = append(out, l)
 	}
 	return out
 }
+
+// StrictText says in the lists that a service, an offer or a workload class has the option identity: strict (plan 77
+// §4.6).
+const StrictText = "identity: strict"
 
 // SigningKeyText says in the lists that an identity has a signing key (plan 71 §8).
 const SigningKeyText = "it has a signing key (the signed identity of the caller for a TCP backend)"

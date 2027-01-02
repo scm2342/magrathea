@@ -21,10 +21,10 @@ import (
 func workloadClassAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		var (
-			name, profile, identity, cluster, namespace, account, uid *string
-			maxInstances                                              *uint
-			lifetime                                                  *time.Duration
-			noK8s                                                     *bool
+			name, profile, identity, strict, cluster, namespace, account, uid *string
+			maxInstances                                                      *uint
+			lifetime                                                          *time.Duration
+			noK8s                                                             *bool
 		)
 		if verb == "put" {
 			name = fs.String("name", "", "the name of the class: a DNS label, <class>.<zone> has all its instances (does not change)")
@@ -33,6 +33,9 @@ func workloadClassAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 				admin.DefaultWorkloadInstances))
 			lifetime = durationFlag(fs, "token-lifetime", 0, "the longest lifetime of a token of the class (default 24h, at most 30d)")
 			identity = fs.String("identity", "", "on: the library gives the identity of the caller to the application; off (default)")
+			strict = fs.String("identity-strict", "", "on: identity: strict, the identity of the caller only from the table of "+
+				"the callers; the instances learn the logins, the devices and the keys of each source (needs -identity on); "+
+				"off (default); not given: a change keeps it")
 			cluster = fs.String("k8s-cluster", "", "the Kubernetes cluster of the ServiceAccount whose tokens enroll instances")
 			namespace = fs.String("k8s-namespace", "", "the namespace of that ServiceAccount")
 			account = fs.String("k8s-service-account", "", "the name of that ServiceAccount")
@@ -99,7 +102,7 @@ func workloadClassAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 				return errUsage
 			}
 			spec := admin.WorkloadClassSpec{Name: *name, Profile: *profile, MaxInstances: uint32(*maxInstances),
-				TokenLifetime: *lifetime, Identity: *identity, K8sCluster: *cluster, K8sNamespace: *namespace,
+				TokenLifetime: *lifetime, Identity: *identity, IdentityStrict: *strict, K8sCluster: *cluster, K8sNamespace: *namespace,
 				K8sServiceAccount: *account, K8sServiceAccountUID: *uid, NoK8s: *noK8s}
 			o, err := c.PutWorkloadClassOp(ctx, spec)
 			if err != nil {

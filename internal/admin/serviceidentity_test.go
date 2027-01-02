@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
 // TestServiceIdentities (plan 61 §10): the identities for each state filter of the device lists; a removed service
@@ -62,5 +63,30 @@ func TestServiceIdentities(t *testing.T) {
 	}
 	if _, err := ServiceIdentitiesOf(nil, connect.NewError(connect.CodeUnavailable, errors.New("x")), ""); err == nil {
 		t.Error("an unavailable node: no error")
+	}
+}
+
+// TestIdentityStrictLines (plan 77 step f): the lists show identity: strict of a service, an offer and a workload
+// class, and the mode of each identity with the end of the warm-up.
+func TestIdentityStrictLines(t *testing.T) {
+	v := &apiv1.ListDeviceServicesResponse{Mode: "profiles",
+		Offers: []*apiv1.ServiceOfferInfo{{TargetKind: "group", TargetName: "staff", Own: true, IdentityStrict: true}},
+		Services: []*apiv1.DeviceServiceInfo{{Name: "gitlab", Source: "admin", State: "active", Identity: true,
+			IdentityStrict: true, Identities: []*apiv1.ServiceIdentityInfo{{Name: "gitlab.web1", HostName: "web1",
+				Capable: true, Key: true, Runs: true, IdentityState: "active", IdentityMode: "table",
+				IdentityModeReason: "warm-up", IdentityCertFromMs: 1_800_000_000_000}}}}}
+	text := strings.Join(ServiceLines(v), "\n")
+	for _, want := range []string{"offer group staff: groups , at most 0 services, approval , own, identity: strict",
+		"service gitlab (admin, active): ports , groups , identity of the caller, identity: strict",
+		"; the identity of the caller on (active; mode table: waits for the warm-up until 2027-01-15T08:00:00Z)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the lines have no %q:\n%s", want, text)
+		}
+	}
+	w := &apiv1.WorkloadClassInfo{Class: &raftv1.PutWorkloadClass{Identity: true, IdentityStrict: true},
+		IdentityState: "active", IdentityMode: "strict"}
+	if got := WorkloadClassText(w); !strings.Contains(got, ", identity of the caller, identity: strict on (active; "+
+		"mode strict: only the table of the callers)") {
+		t.Errorf("the class: %q", got)
 	}
 }

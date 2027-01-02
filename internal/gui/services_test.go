@@ -19,13 +19,14 @@ func (f *fake) DeviceServices(_ context.Context, removed bool) (*apiv1.ListDevic
 			{TargetKind: "group", TargetId: "grp_dev", TargetName: "dev", Own: true, Max: 3, LifetimeMs: 8 * 3_600_000,
 				Approval: "admin"},
 			{TargetKind: "profile", TargetId: "prf_servers", TargetName: "servers", Groups: []string{"db"}, Max: 5,
-				Approval: "none", ZoneNames: []string{"web*"}}},
+				Approval: "none", ZoneNames: []string{"web*"}, Identity: true, IdentityStrict: true}},
 		Services: []*apiv1.DeviceServiceInfo{
 			{Id: "dsv_gitlab", Name: "gitlab", Source: "admin", Ports: []uint32{22, 443}, Groups: []string{"db"},
-				GroupIds: []string{"grp_db"}, ZoneNames: []string{"git"}, State: "active",
+				GroupIds: []string{"grp_db"}, ZoneNames: []string{"git"}, State: "active", Identity: true,
 				Identities: []*apiv1.ServiceIdentityInfo{{Id: "dsi_1", HostId: "dev_laptop", HostName: "laptop",
 					Name: "gitlab.laptop", Ip4: "10.87.0.40", Key: true, SigningKey: true, Runs: true, Capable: true, HostState: "active",
-					IdentityState: "waits", IdentityWaits: "limit"}}},
+					IdentityState: "waits", IdentityWaits: "limit", IdentityMode: "table", IdentityModeReason: "warm-up",
+					IdentityCertFromMs: time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC).UnixMilli()}}},
 			{Id: "dsv_preview", Name: "preview", Source: "device", Ports: []uint32{3000}, Groups: []string{"dev"},
 				GroupIds: []string{"grp_dev"}, State: "pending", EndMs: time.Now().Add(8 * time.Hour).UnixMilli(),
 				Identities: []*apiv1.ServiceIdentityInfo{{Id: "dsi_2", HostId: "dev_phone", HostName: "phone",
@@ -49,7 +50,9 @@ func TestServicesPage(t *testing.T) {
 		"lifetime 8 h, own (the other devices of the same user)", "gitlab", "service (admin)",
 		"ports 22, 443; groups db; zone names git", "preview", "service (device)", "pending (waits for an approver)",
 		"gitlab.laptop", "10.87.0.40 on laptop", "identity of gitlab", "waits for the key of the host", "active; it has a signing key",
-		"the identity of the caller on (waits: more callers than the limit)",
+		"the identity of the caller on (waits: more callers than the limit; mode table: waits for the warm-up until " +
+			"2026-12-20T09:30:00Z)", "approval none, zone names web*, identity of the caller, identity: strict",
+		"ports 22, 443; groups db; zone names git; identity of the caller", `name="identitystrict"`,
 		"/services/gate", "/services/dsv_gitlab/remove", "/services/dsv_preview/approve", "/services/offers",
 		"Add or change a service", "Set an offer", "Set the gate", "Remove the offer", `name="removed"`,
 		`<datalist id="hosts">`, `<datalist id="targets">`} {

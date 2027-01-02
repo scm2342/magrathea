@@ -64,6 +64,7 @@ The flags of `magrathea admin workload class put`:
 | `-max-instances` | the maximum number of instances that are not revoked, 1 to 1000 | 10 |
 | `-token-lifetime` | the longest lifetime of a token of the class, at most `30d` | `24h` |
 | `-identity` | `on`: the library gives the identity of the caller to the application | `off` |
+| `-identity-strict` | `on`: [`identity: strict`](service-identity-modes.md#identity-strict), the identity only from the table of the callers; needs `-identity on`. `-identity off` turns it off too. | `off` |
 | `-k8s-cluster`, `-k8s-namespace`, `-k8s-service-account`, `-k8s-service-account-uid` | a Kubernetes ServiceAccount whose tokens enroll instances (all four, or none) | none |
 | `-no-k8s` | remove the binding to a ServiceAccount | – |
 
@@ -141,12 +142,12 @@ library (and the table of the admitted users before a connection). The privacy p
 
 With `-identity on`, `magrathea admin workload class list` shows the effective identity of the caller after the
 option: `on (active)`, or `on (waits: more callers than the limit)` when an instance has more than 2000 rows and gets
-no table (refer to [The state of the identity](service-identity.md#the-state-of-the-identity)).
+no table (refer to [The state of the identity](service-identity.md#the-state-of-the-identity)). The mode follows the
+state, for example `on (active; mode certificate)`.
 
 An instance with the capability `device/service-identity-cert` gets the mode `certificate`: it has rows only for the
 changed callers and the server nodes, and it takes the identity of each other caller from the certificate of the
-tunnel. The option `identity_strict` of the class (`PutWorkloadClass` in the admin API) keeps the mode `table` with a
-row for each caller. MCP `list_workload_classes` shows the option and the mode. Refer to
+tunnel. The option `-identity-strict on` keeps the mode `table` with a row for each caller. Refer to
 [The identity of the caller: a row or the certificate](service-identity-modes.md).
 
 ## The enrollment

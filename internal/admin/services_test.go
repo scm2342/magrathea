@@ -75,3 +75,67 @@ func TestServiceOps(t *testing.T) {
 		t.Error("the approval of an active service")
 	}
 }
+
+// TestServiceStrictOps (plan 77 step f): identity: strict of a service and of an offer. A change without the option
+// keeps it; the option identity off turns it off; strict without the option identity (an offer: or own) is an error.
+func TestServiceStrictOps(t *testing.T) {
+	l := ServiceLookup{
+		Hosts:    []*apiv1.Device{{Id: "dev_a", Name: "web1"}},
+		Groups:   []*apiv1.Group{{Id: "grp_1", Name: "share-git"}},
+		Profiles: []*apiv1.Profile{{Id: "prf_1", Name: "web"}},
+		Offers: []*apiv1.ServiceOfferInfo{{TargetKind: "profile", TargetId: "prf_1", Max: 3, Approval: "admin",
+			Identity: true, IdentityStrict: true}},
+		NewID: func(p string) (string, error) { return p + "_new", nil },
+	}
+	v := &apiv1.ListDeviceServicesResponse{Services: []*apiv1.DeviceServiceInfo{{Id: "dsv_1", Name: "gitlab",
+		Source: "admin", State: "active", Identity: true, IdentityStrict: true}}}
+	on, off := true, false
+	put := func(identity, strict *bool) (bool, error) {
+		op, err := PutServiceOp(v, l, ServiceSpec{Name: "gitlab", Hosts: []string{"web1"}, Ports: []uint32{443},
+			Identity: identity, IdentityStrict: strict})
+		return op.GetIdentityStrict(), err
+	}
+	for _, c := range []struct {
+		identity, strict *bool
+		want             bool
+	}{{nil, nil, true}, {nil, &off, false}, {&on, nil, true}, {&off, nil, false}, {nil, &on, true}} {
+		if got, err := put(c.identity, c.strict); err != nil || got != c.want {
+			t.Errorf("a change %v %v: %v %v, want %v", c.identity, c.strict, got, err, c.want)
+		}
+	}
+	if _, err := put(&off, &on); err == nil || !strings.Contains(err.Error(), "needs the option identity") {
+		t.Errorf("strict without identity: %v", err)
+	}
+	if op, err := PutServiceOp(v, l, ServiceSpec{Name: "mail", Hosts: []string{"web1"}, Ports: []uint32{25},
+		Identity: &on, IdentityStrict: &on}); err != nil || !op.GetIdentityStrict() {
+		t.Errorf("a new strict service: %v %v", op, err)
+	}
+
+	offer := func(s ServiceOfferSpec) (bool, error) {
+		s.Profile = "web"
+		o, err := ServiceOfferOp(l, s)
+		return o.GetIdentityStrict(), err
+	}
+	for name, c := range map[string]struct {
+		s    ServiceOfferSpec
+		want bool
+	}{
+		"keep":         {ServiceOfferSpec{Max: 4, Given: map[string]bool{OfferMax: true}}, true},
+		"strict off":   {ServiceOfferSpec{Given: map[string]bool{OfferIdentityStrict: true}}, false},
+		"identity off": {ServiceOfferSpec{Given: map[string]bool{OfferIdentity: true}}, false},
+	} {
+		if got, err := offer(c.s); err != nil || got != c.want {
+			t.Errorf("an offer, %s: %v %v", name, got, err)
+		}
+	}
+	if _, err := offer(ServiceOfferSpec{IdentityStrict: true, Given: map[string]bool{OfferIdentity: true,
+		OfferIdentityStrict: true}}); err == nil || !strings.Contains(err.Error(), "needs the option identity") {
+		t.Errorf("a strict offer without identity: %v", err)
+	}
+	// An offer of a group with the audience own can be strict without the option identity.
+	l.Offers = nil
+	if o, err := ServiceOfferOp(l, ServiceOfferSpec{Group: "share-git", Own: true, IdentityStrict: true,
+		Given: map[string]bool{OfferOwn: true, OfferIdentityStrict: true}}); err != nil || !o.GetIdentityStrict() {
+		t.Errorf("a strict offer with own: %v %v", o, err)
+	}
+}

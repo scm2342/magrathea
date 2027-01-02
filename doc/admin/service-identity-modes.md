@@ -145,8 +145,26 @@ A network with only unmanaged devices gets no gain from the mode `certificate`: 
 
 ## See the mode
 
-MCP shows these fields: `list_services` for each identity of a service, `list_k8s_clusters` for each Service, and
-`list_workload_classes` for each class:
+The lists show the mode after the state of the identity:
+
+| Frontend | Where |
+|----------|-------|
+| the CLI | `magrathea admin service list` and `show` for each identity of a service, `magrathea admin k8s service show` for a Kubernetes Service, `magrathea admin workload class list` and `show` for a class |
+| the web GUI | the state of each identity of a service on the page Services, of each Kubernetes Service on the page Kubernetes, and of each class on the page Workloads |
+| the TUI | the commands of the CLI above in the palette |
+| MCP | `list_services` for each identity of a service, `list_k8s_clusters` for each Service, `list_workload_classes` for each class |
+
+The text of the lists, for example:
+
+| Text | Meaning |
+|------|---------|
+| `on (active; mode certificate)` | the identity from the certificate of the tunnel, and rows only for the changed callers |
+| `on (active; mode table: waits for the warm-up until 2027-02-03T04:05:06Z)` | the table of all callers until the end of the warm-up |
+| `on (active; mode table: waits for the gate services/identity-cert)` | a server node lacks the feature of the gate |
+| `on (active; mode table: waits for the capability device/service-identity-cert of the agent of the host)` | the agent, the proxy or the library of an instance is too old |
+| `on (active; mode strict: only the table of the callers)` | the option [`identity: strict`](#identity-strict) |
+
+MCP has the same data in fields:
 
 | Field | Content |
 |-------|---------|
@@ -160,23 +178,28 @@ The option `identity: strict` gives the host the mode `table` for the service, a
 capability. Each caller then needs a row with its key. Use it for a service with a small audience and a high damage.
 These objects have the option:
 
-| Object | Where | Needs |
-|--------|-------|-------|
-| a service of an admin | `identity_strict` of `PutService` in the admin API | the option `identity` |
-| an offer | `identity_strict` of `PutServiceOffer` in the admin API | the option `identity` or the audience `own` |
-| a workload class | `identity_strict` of `PutWorkloadClass` in the admin API | the option `identity` |
+| Object | The CLI | Needs |
+|--------|---------|-------|
+| a service of an admin | `magrathea admin service put -identity-strict` | the option `identity` |
+| an offer | `magrathea admin service offer -identity-strict` | the option `identity` or the audience `own` |
+| a workload class | `magrathea admin workload class put -identity-strict on` | the option `identity` |
 | a namespace entry of a Kubernetes cluster | the option `identity-strict=<service>,…` of the entry (`magrathea admin k8s cluster put -namespace`) | the option `identity=` |
 
 - Each needs the feature of the gate `services/identity-cert`.
+- The web GUI has the option in the forms of a service, an offer, a workload class and a cluster (the field of the
+  namespaces). The TUI has the flags of the CLI in its palette.
+- The network document has the key `identityStrict` of each object (refer to
+  [The network configuration as a document](config.md#object-types-that-are-not-always-in-the-export)). An object
+  without the key is not strict.
+- MCP shows the option (`identity_strict` in `list_services`, `list_k8s_clusters` and `list_workload_classes`). A
+  proposal of MCP keeps the value of the object; only the entry of a namespace in `propose_k8s_cluster_put` can
+  change it (the entry has each option).
+- A change without the option keeps its value: `put` and `offer` without `-identity-strict`, a class without
+  `-identity-strict`, and a namespace entry without `identity-strict=` in `magrathea admin k8s cluster put`. To stop
+  it, give `-identity-strict=false` (a service, an offer), `-identity-strict off` (a class), or the entry with an
+  empty `identity-strict=`. The option `identity` off turns it off too.
 - A service of a device is strict when one offer of its host is strict.
-- A Kubernetes Service is strict when a name or a pattern of `identity-strict=` of its namespace entry matches it. An
-  entry without the option `identity-strict=` in `magrathea admin k8s cluster put` keeps its current value; an empty
-  option (`identity-strict=`) removes it.
+- A Kubernetes Service is strict when a name or a pattern of `identity-strict=` of its namespace entry matches it.
 - The review text says that the host learns the logins, the devices and the keys of each source.
 - The review refuses a change set that gives a strict service more callers than the limit: a service that becomes
   strict, or a change that adds callers to a strict service.
-- MCP shows the option: `identity_strict` in `list_services`, `list_k8s_clusters` and `list_workload_classes`.
-- A change of a workload class with `magrathea admin workload class put` keeps the option. `-identity off` removes it.
-
-To stop it, set the option `identity_strict` to false in a new `PutService`, `PutServiceOffer` or `PutWorkloadClass`,
-or give the namespace entry without a Service in `identity-strict=`.

@@ -118,10 +118,12 @@ more hosts), or its ID.
 - the TCP ports (`-port`);
 - the destination-only groups (`-to`);
 - the names directly in the zone (`-zone`);
-- `-identity`: the [identity of the caller](#the-identity-of-the-caller) for the backends (off by default).
+- `-identity`: the [identity of the caller](#the-identity-of-the-caller) for the backends (off by default);
+- `-identity-strict`: [`identity: strict`](service-identity-modes.md#identity-strict), the identity only from the
+  table of the callers (off by default; needs `-identity`).
 
 A `put` with the name of an existing service of an admin changes it; the name does not change. A `put` without
-`-identity` keeps the current value; `-identity=false` turns it off.
+`-identity` or `-identity-strict` keeps the current value; `-identity=false` turns both off.
 
 ### An offer
 
@@ -137,6 +139,7 @@ into its groups.**
 | `-approval` | `admin` (each new service waits for an approver) or `none` | `admin` |
 | `-zone` | the names and patterns directly in the zone | |
 | `-identity` | the [identity of the caller](#the-identity-of-the-caller) for the services of the offer | off |
+| `-identity-strict` | [`identity: strict`](service-identity-modes.md#identity-strict) for the services of the offer; needs `-identity` or `-own` | off |
 
 - The offer of a group (`-group <name>`) is for the devices of its users (refer to
   [The services of the devices of users](#the-services-of-the-devices-of-users)).
