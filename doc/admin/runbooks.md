@@ -63,7 +63,7 @@ Write down what you do and when. The audit log has the changes: `magrathea admin
 | the webhook event `scim.held` | [SCIM](users.md#scim) |
 | the webhook event `role.lapsed` | [The attestation of a role](governance-documents.md#the-attestation-of-a-role), [The access review](governance-documents.md#the-access-review) |
 | the webhook event `consent.restricted` | [Devices restricted by the documents](runbooks-devices.md#devices-restricted-by-the-documents) |
-| the webhook events `alert.gatekeeper_brake`, `alert.gatekeeper_exemption_repeated` | [A gatekeeper restricts too many devices](runbooks-devices.md#a-gatekeeper-restricts-too-many-devices) |
+| `MagratheaGatekeeperBraked`, the webhook events `alert.gatekeeper_brake`, `alert.gatekeeper_exemption_repeated` | [A gatekeeper restricts too many devices](runbooks-devices.md#a-gatekeeper-restricts-too-many-devices) |
 | the webhook events `alert.gatekeeper_expiring`, `alert.gatekeeper_ended` | a new expiry (`SetGatekeeper`) or a new gatekeeper ([The revocation and the expiry](gatekeepers.md#the-revocation-and-the-expiry)) |
 | the webhook event `alert.gatekeeper_paused` | `ResumeGatekeeper` when the other system is correct ([The pause](gatekeepers.md#the-pause)) |
 | the webhook event `alert.reports_missing` | [Missing reports](reports.md#missing-reports) |

@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/prometheus/client_golang/prometheus"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -37,6 +39,7 @@ type metrics struct {
 	webhooks    *prometheus.CounterVec // result: ok, error (a post), failed (events), secret
 	issueLog    *prometheus.CounterVec // result
 	reports     *prometheus.CounterVec // result: taken, refused, store-full (plan 65 §3.6; no device label)
+	verdicts    *prometheus.CounterVec // gatekeeper (the name), result: the entries of the batches (plan 79 §4.10)
 	auditLog    *prometheus.CounterVec // result
 	postureLog  *prometheus.CounterVec // result
 	audit       *prometheus.CounterVec // result of the local write (ok, error)
@@ -103,10 +106,20 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 	m.reports = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_device_reports_total",
 		Help: "Reports of the devices under the reporting grant, by result (taken, refused, store-full)."},
 		[]string{"result"})
-	reg.MustRegister(m.backupUploads, m.backupSize, m.reports, m.confirmations, m.limitLonger)
+	m.verdicts = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_gatekeeper_verdicts_total",
+		Help: "The entries of the batches of verdicts that this node took from a gatekeeper, by gatekeeper and result."},
+		[]string{"gatekeeper", "result"})
+	reg.MustRegister(m.backupUploads, m.backupSize, m.reports, m.confirmations, m.limitLonger, m.verdicts)
 	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.apiRefused, m.alerts, m.k8sRefused, m.webhooks, m.issueLog,
 		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m
+}
+
+// verdict counts an entry of a batch of verdicts of a gatekeeper (plan 79 §4.10).
+func (m *metrics) verdict(gatekeeper, result string) {
+	if m != nil && m.verdicts != nil {
+		m.verdicts.WithLabelValues(gatekeeper, result).Inc()
+	}
 }
 
 // report counts a report of a device (plan 65 §3.6).
@@ -197,9 +210,14 @@ var (
 	caWaitingDesc = prometheus.NewDesc("magrathea_ca_rotations_waiting",
 		"Proposed rotations of node CAs that wait for signatures (ADR-0047; with an offline root: admin node rotate-ca).", nil, nil)
 	issueLogDesc = prometheus.NewDesc("magrathea_issue_log_unreplicated", "Entries of the local issue log that are not replicated yet.", nil, nil)
-	// S-116 (release 0.35, plan 47 §4.6): the devices that the gate of the documents restricted.
+	// S-116 (release 0.35, plan 47 §4.6): the devices that the gate of the documents restricted; plan 79 §4.10: by the
+	// cause (consent, gatekeeper). A device with both causes counts in both.
 	consentRestrictedDesc = prometheus.NewDesc("magrathea_consent_restricted_devices",
-		"Active devices that the gate of the documents restricted (only mg:restricted).", nil, nil)
+		"Active restricted devices (only mg:restricted), by cause: consent (the gate of the documents) or gatekeeper.",
+		[]string{"cause"}, nil)
+	gatekeeperBrakedDesc = prometheus.NewDesc("magrathea_gatekeeper_braked",
+		"1 while the brake of a gatekeeper holds its new restrictions (a decision of an admin ends it), else 0.",
+		[]string{"gatekeeper"}, nil)
 	auditLogDesc = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
 	localRevDesc = prometheus.NewDesc("magrathea_local_revocations_open",
 		"Devices that this node revoked locally and the state has not revoked yet (plans/07).", nil, nil)
@@ -253,6 +271,56 @@ var (
 		"The end of the waiting time of a lowering of the approval requirements (0: none waits; plan 50).", nil, nil)
 )
 
+// restrictedDevices gives the restricted active devices by cause, and the brake of each gatekeeper that is not revoked
+// (plan 79 §4.10). Before the gate gatekeeper/verdicts: only the consent cause, and the cause gatekeeper 0.
+func (c *stateCollector) restrictedDevices(ctx context.Context, ch chan<- prometheus.Metric) {
+	s := c.s
+	var consent float64
+	if s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE consent_restricted_ms IS NOT NULL
+		AND state = 'active'`).Scan(&consent) != nil {
+		return
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return
+	}
+	causes, err := statemodel.Restrictions(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return
+	}
+	active, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE state = 'active'`)
+	if err != nil {
+		return
+	}
+	var gatekeeper float64
+	for _, id := range active {
+		if statemodel.Restricted(slices.DeleteFunc(slices.Clone(causes[id]), func(r *apiv1.Restriction) bool {
+			return r.GetCause() == statemodel.CauseConsent
+		})) {
+			gatekeeper++
+		}
+	}
+	ch <- prometheus.MustNewConstMetric(consentRestrictedDesc, prometheus.GaugeValue, consent, statemodel.CauseConsent)
+	ch <- prometheus.MustNewConstMetric(consentRestrictedDesc, prometheus.GaugeValue, gatekeeper, statemodel.CauseGatekeeper)
+	if causes == nil { // before the gate: no gatekeeper
+		return
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT name, braked_ms IS NOT NULL FROM gatekeepers
+		WHERE network_id = ? AND revoked_ms IS NULL ORDER BY name`, n.id)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var braked float64 // 0 or 1
+		if rows.Scan(&name, &braked) != nil {
+			return
+		}
+		ch <- prometheus.MustNewConstMetric(gatekeeperBrakedDesc, prometheus.GaugeValue, braked, name)
+	}
+}
+
 func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- devicesDesc
 	ch <- idleDesc
@@ -261,6 +329,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- caWaitingDesc
 	ch <- issueLogDesc
 	ch <- consentRestrictedDesc
+	ch <- gatekeeperBrakedDesc
 	ch <- auditLogDesc
 	ch <- auditAgeDesc
 	ch <- stalenessDesc
@@ -349,11 +418,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	if s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(max(number), 0) FROM revisions`).Scan(&rev) == nil {
 		ch <- prometheus.MustNewConstMetric(revisionDesc, prometheus.GaugeValue, rev)
 	}
-	var restricted float64
-	if s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE consent_restricted_ms IS NOT NULL
-		AND state = 'active'`).Scan(&restricted) == nil {
-		ch <- prometheus.MustNewConstMetric(consentRestrictedDesc, prometheus.GaugeValue, restricted)
-	}
+	c.restrictedDevices(ctx, ch)
 	var unrep float64
 	if s.cfg.Local.QueryRowContext(ctx, `SELECT count(*) FROM local_issued_certs WHERE replicated_ms IS NULL`).Scan(&unrep) == nil {
 		ch <- prometheus.MustNewConstMetric(issueLogDesc, prometheus.GaugeValue, unrep)

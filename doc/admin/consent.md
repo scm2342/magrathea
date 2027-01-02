@@ -206,8 +206,9 @@ magrathea admin consent export -format csv <doc>   # or json
   (`magrathea consent list`).
 - The audit log has the events `consent.accept` and `consent.withdraw`, and `consent.restricted` for each device that
   the step of the leader restricts.
-- The webhook event `consent.restricted` and the metric `magrathea_consent_restricted_devices` tell the admins about a
-  restriction. Refer to the runbook
+- The webhook event `consent.restricted` and the metric `magrathea_consent_restricted_devices{cause="consent"}` tell
+  the admins about a restriction. A device can also have the restriction of a [gatekeeper](gatekeepers.md); each cause
+  ends alone. Refer to the runbook
   [Devices restricted by the documents](runbooks-devices.md#devices-restricted-by-the-documents).
 
 ## The frontends

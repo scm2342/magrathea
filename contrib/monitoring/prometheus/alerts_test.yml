@@ -450,3 +450,21 @@ tests:
             exp_annotations:
               summary: "The identity of the caller of the workload app has 1600 callers, 80 % of the limit or more."
               runbook_url: "doc/admin/runbooks-backups-and-services.md#the-identity-of-the-caller-waits-for-the-limit"
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_gatekeeper_braked{node="n1",gatekeeper="wonko"}'
+        values: '0x5 1x20'
+      - series: 'magrathea_gatekeeper_braked{node="n2",gatekeeper="wonko"}'
+        values: '0x5 1x20'
+      - series: 'magrathea_gatekeeper_braked{node="n1",gatekeeper="zaphod"}'
+        values: '0x25'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MagratheaGatekeeperBraked
+      - eval_time: 15m
+        alertname: MagratheaGatekeeperBraked
+        exp_alerts:
+          - exp_labels: {severity: warning, gatekeeper: wonko}
+            exp_annotations:
+              summary: "The brake of the gatekeeper wonko holds its new restrictions: an admin must apply or drop the held entries."
+              runbook_url: "doc/admin/runbooks-devices.md#a-gatekeeper-restricts-too-many-devices"

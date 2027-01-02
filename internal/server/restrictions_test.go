@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/telemetry"
 )
 
 // TestRestrictionsDisplay (plan 79 §4.10, step e): the bundle of a device has its causes (consent, a verdict with the
@@ -153,6 +155,22 @@ func TestRestrictionsDisplay(t *testing.T) {
 	}
 	if d := devices()[laptop.id]; d.GetRestrictionNotShown() {
 		t.Error("an agent with device/restriction-causes: the reason not shown")
+	}
+	// The metrics: the restricted active devices by cause (the exempt phone does not count), the brake of each
+	// gatekeeper.
+	if _, err := e.state.Exec(`UPDATE gatekeepers SET braked_ms = 1 WHERE id = ?`, zaphod); err != nil {
+		t.Fatal(err)
+	}
+	text, err := telemetry.Text(e.reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`magrathea_consent_restricted_devices{cause="consent"} 1`,
+		`magrathea_consent_restricted_devices{cause="gatekeeper"} 1`, `magrathea_gatekeeper_braked{gatekeeper="wonko"} 0`,
+		`magrathea_gatekeeper_braked{gatekeeper="zaphod"} 1`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %s in:\n%s", want, grepLines(text, "restricted_devices")+grepLines(text, "gatekeeper_braked"))
+		}
 	}
 }
 

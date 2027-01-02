@@ -264,3 +264,10 @@ groups:
         annotations:
           summary: "The identity of the caller of the {{ $labels.kind }} {{ $labels.name }} has {{ $value }} callers, 80 % of the limit or more."
           runbook_url: "doc/admin/runbooks-backups-and-services.md#the-identity-of-the-caller-waits-for-the-limit"
+      - alert: MagratheaGatekeeperBraked
+        expr: max without (node, instance) (magrathea_gatekeeper_braked) == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "The brake of the gatekeeper {{ $labels.gatekeeper }} holds its new restrictions: an admin must apply or drop the held entries."
+          runbook_url: "doc/admin/runbooks-devices.md#a-gatekeeper-restricts-too-many-devices"

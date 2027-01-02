@@ -23,6 +23,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/machine"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/telemetry"
 )
 
 // TestGatekeeperRestriction (plan 79 §4.4, step b): a cause of a gatekeeper restricts the device as the consent gate:
@@ -207,6 +208,12 @@ func TestGatekeeperAPI(t *testing.T) {
 	}
 	if want := []string{"applied", "unknown-device", "outside-scope", "unknown-device", "invalid-state"}; !slices.Equal(got, want) {
 		t.Errorf("the results %v, want %v", got, want)
+	}
+	// Plan 79 §4.10: the metric of the entries by gatekeeper and result.
+	if text, err := telemetry.Text(e.reg); err != nil || !strings.Contains(text,
+		`magrathea_gatekeeper_verdicts_total{gatekeeper="wonko",result="unknown-device"} 2`) || !strings.Contains(text,
+		`magrathea_gatekeeper_verdicts_total{gatekeeper="wonko",result="applied"} 1`) {
+		t.Errorf("the metric of the verdicts (%v):\n%s", err, grepLines(text, "magrathea_gatekeeper_verdicts_total"))
 	}
 	restricted := func(dev string) bool {
 		var on bool

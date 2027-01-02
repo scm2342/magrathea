@@ -23,7 +23,8 @@ The node `/metrics` also has a metric for each of these features. The linked pag
 | The device features ([Server nodes](server-nodes.md#device-features)) | `magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds` |
 | The numbered issue logs ([Certificate checks](node-keys.md#certificate-checks)) | `magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines` |
 | The idle devices and the confirmations ([The limits of the devices](#the-limits-of-the-devices)) | `magrathea_device_idle{kind}`, `magrathea_device_confirmations_total{result, reason}`, `magrathea_device_limit_longer_total{by}` |
-| The devices that the gate of the documents restricted ([Documents](consent.md)) | `magrathea_consent_restricted_devices` |
+| The restricted devices by cause: the gate of the documents ([Documents](consent.md)) or a gatekeeper ([Gatekeepers](gatekeepers.md#the-display)) | `magrathea_consent_restricted_devices{cause}` (`consent`, `gatekeeper`; a device with both causes counts in both) |
+| The gatekeepers ([Gatekeepers](gatekeepers.md#the-display)) | `magrathea_gatekeeper_braked{gatekeeper}` (1 while the brake holds new restrictions), `magrathea_gatekeeper_verdicts_total{gatekeeper, result}` (the entries of the batches that this node took, by result) |
 | The automatic backups ([Backups](backups.md#monitoring)) | `magrathea_backup_*` |
 | A lowering of the approval requirements that waits ([Changes](changes.md#approval-requirements)) | `magrathea_approvals_lowering_until_timestamp_seconds` (0: none) |
 | The WireGuard bridges ([WireGuard](wireguard.md#the-bridge)) | `magrathea_wireguard_bridge_up{bridge}` |

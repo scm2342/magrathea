@@ -50,7 +50,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   Android app show "restricted by <gatekeeper> since <time>", "Message of <gatekeeper>, not verified: <text>" and
   "Help: <help>"; the tray has the notification `restricted` with only the names of the gatekeepers. The agent reports
   the capability `device/restriction-causes`. The device list of the admins (CLI, web GUI, TUI, MCP; the API field
-  `Device.restrictions`) shows the causes, and "the agent can not show the reason to its user" for an older agent.
+  `Device.restrictions`) shows the causes, and "the agent can not show the reason to its user" for an older agent. The
+  metric `magrathea_consent_restricted_devices` has the label `cause` (`consent`, `gatekeeper`); new metrics
+  `magrathea_gatekeeper_braked{gatekeeper}` and `magrathea_gatekeeper_verdicts_total{gatekeeper, result}`, and the
+  alert `MagratheaGatekeeperBraked`.
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

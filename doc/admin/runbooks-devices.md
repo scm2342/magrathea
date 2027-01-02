@@ -60,7 +60,7 @@ Check: the user logs in, and `magrathea login` asks for the new TOTP code.
 ## Devices restricted by the documents
 
 Signs: users report that their devices reach only the server nodes; the webhook event `consent.restricted`; the audit
-event `consent.restricted` of the leader; the metric `magrathea_consent_restricted_devices`.
+event `consent.restricted` of the leader; the metric `magrathea_consent_restricted_devices{cause="consent"}`.
 
 1. `magrathea admin consent list`: which required document waits, and how many users are restricted.
 2. `magrathea admin consent show <doc> -missing`: the users and their state.
@@ -75,8 +75,9 @@ Check: `magrathea admin consent list` shows no restricted users.
 
 ## A gatekeeper restricts too many devices
 
-Signs: the webhook event `alert.gatekeeper_brake`; many webhook events `gatekeeper.restricted`; users report that their
-devices reach only the server nodes; the audit lines `gatekeeper.brake` and `gatekeeper.restricted`
+Signs: the webhook event `alert.gatekeeper_brake` and the Prometheus alert `MagratheaGatekeeperBraked`; the metric
+`magrathea_consent_restricted_devices{cause="gatekeeper"}` rises; many webhook events `gatekeeper.restricted`; users
+report that their devices reach only the server nodes; the audit lines `gatekeeper.brake` and `gatekeeper.restricted`
 (`magrathea admin audit list -since 24h`). The steps use the operations of a gatekeeper in a change set (refer to
 [Gatekeepers](gatekeepers.md#the-operations-of-the-admins)).
 

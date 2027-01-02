@@ -123,6 +123,7 @@ func (g *gatekeeperService) SetVerdicts(ctx context.Context, req *connect.Reques
 			}
 		}
 		resp.Results = append(resp.Results, &apiv1.VerdictResult{DeviceId: v.GetDeviceId(), Result: r})
+		s.metrics.verdict(m.name, r) // plan 79 §4.10
 	}
 	if resp.StateTimeMs, err = fsm.StateTime(ctx, s.cfg.State); err != nil {
 		return nil, err
