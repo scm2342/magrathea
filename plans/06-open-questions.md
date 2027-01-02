@@ -2752,3 +2752,15 @@ library first.
      owner reviews and sends them. Patch 0004 stays until a release of Nebula has a fix.
 675. ~~The release of patch 0004~~ (question 674; the flaw is also in release 0.59 and older): with 0.60, or a patch
      release 0.59.1. **Decision (the owner, 2027-01-02):** with 0.60, no patch release.
+676. ~~The releases of the findings of SR-2027-01-02~~ (30, the round of 2027-01-02): S-665 to S-694.
+     **Recommendation:** all with 0.60; the high findings are only in code that no release has, and a medium or low
+     finding needs no patch release. **Decision by the agent (auto mode, SR-2027-01-02):** the recommendation.
+677. ~~Devices that enter a required scope through an identity provider~~ (79, ADR-0105 item 6, S-685): SCIM or an
+     identity rule can add many users to the group of a gatekeeper in the mode `required`; their devices lose their
+     access at once, outside the brake. **Recommendation:** count them in the brake. **Decision (the owner,
+     2027-01-02):** the recommendation: each device stays restricted until its first `ok`; over the limits, the mode
+     `required` stops with the alert, until a person resumes it.
+678. **The attacker of a machine identity in the standard of the security rounds** (`classification.md` §1, E-08): a
+     gatekeeper or a proposer of another system has no attacker ID; A9 is only "an IdP or a SCIM client".
+     **Recommendation:** A9 becomes "an IdP, a SCIM client or another system with a machine identity (a gatekeeper, a
+     proposer)".

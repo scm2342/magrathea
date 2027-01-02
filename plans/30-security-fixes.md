@@ -4558,3 +4558,88 @@ the plan, the ADR and the code are from one day without a design review), B-08 (
   Done: the texts of the list; a state diagram of the capture in debug.md; the Mermaid rule against a word in angle
   brackets; TestCaptureForUsers; the reader rule and Windows in debug.md; plan 39 (the places of the data, A7a, the
   reader, the title, §6); a note in ADR-0103. Not done: C-06 (4), a test of the routes with InApp (info, no defect).
+
+## The security round of 2027-01-02 (SR-2027-01-02; questions 676 to 678)
+
+The thirty-first round with the skill `security-round`, the round of release 0.60 before the tag (auto mode).
+Baseline: `v0.59.0`; HEAD `82f693ee`. Six reviewers: area A in two parts (A1: the identity of the caller, A2: the
+external gatekeeper), and the areas B to E. Verdict: **home lab** (no change); the maturity table has no change of a
+level. Found: no critical, 3 high, 13 medium, 14 low; none rejected. The three high findings are in the new functions
+of 0.60 (plans 77 and 79), which no release has. In the released versions: S-694 and the cause of S-672 (medium: no
+patch release, question 675), and a small part of S-691. All go into 0.60 (question 676). The report files stay in
+`.cache/security-round/SR-2027-01-02/`. Info without an ID: A1-04 (`store.OpenAt` is a test helper), A1-05 (the cost
+of the gate before it opens), B-05 (the cost of patch 0004), C-08 (the consent depends on polkit), E-06 and E-08 (fuzz
+targets, plans 14, 39 and 78: done in the round), E-09 (controls with only unit tests), E-10 (the process).
+
+- [ ] S-665 (high, P-AUTHZ; A5; A2-02): one admin alone ends all restrictions of a gatekeeper: an earlier expiry
+  (`SetGatekeeper`) has the class medium, and the next step ends the gatekeeper as a revocation, which is high. Fix:
+  an earlier expiry has the class of the revocation; the same check for the other fields. Tests: the change set of one
+  admin stays proposed.
+- [ ] S-666 (high, P-I; A6; A2-01, C-02): one server node with a false time: the client signs a batch with the time
+  after the `last_time_ms` that one node gives, and the state machine takes the seal time of one node for the window.
+  The node keeps a signed old verdict for later, or blocks the gatekeeper until that time. Fix: the client refuses a
+  time after its own clock; a bound in the state machine; the key rotation sets the last time again. Tests: a batch 30
+  days ahead, in the client and in the state machine.
+- [ ] S-691 (high, P-A; A6; A1-01): the time of an entitlement signature has no upper bound: one signature years ahead
+  makes the warm-up and the ends of the reductions years long, also after the removal of the node. In 0.59 the same
+  signature only blocks the later signatures of this voter. Fix: the bound behind a gate, and the new code does not
+  use a signature that is ahead. Tests: the two tests of the reviewer.
+- [ ] S-667 (medium, P-AUTHZ; A5; A2-03): the computed cause of a new device in a required scope ends without the
+  rules of the other causes: a change of the scope, the own device, the change from `required` to `verdict`. Fix: the
+  review compares the restricted devices before and after. Tests: three change sets of one admin stay proposed.
+- [ ] S-668 (medium, P-AUTHZ; A3; A2-04): the mode `required` does not restrict a device whose last verdict is a
+  `restrict` without a cause (ended, outside the scope, dropped). Fix: such a row counts as no fresh `ok`. Tests: the
+  test of the reviewer.
+- [ ] S-669 (medium, P-A; A2-05): a resume after a long pause restricts devices at the next step; `required_from_ms`
+  is never read. Fix: the deadline starts at the resume. Tests: no cause one step after the resume.
+- [ ] S-670 (medium, P-I; A6; C-01, A2-06): the check of a batch on another server node does not run when the first
+  node gives no result, an unknown result or another device ID. Fix: no answer of the first node can skip the check,
+  and the results are compared. Tests: a false first node.
+- [ ] S-671 (medium, P-AUTHN; A2; D-02): `gatekeeper verify-proof -nonce-file` has no lock: two calls at the same time
+  accept the same proof. Fix: a lock. Tests: parallel calls.
+- [ ] S-672 (medium, P-AUTHZ; A3; B-01): a denied flow operates again after its conntrack entry expired (12 minutes
+  without packets), when the server side sends the next packet. Fix: a denied TCP entry stays for 24 hours (the Nebula
+  patches); the limit is in the docs. Tests: in the patch.
+- [ ] S-673 (medium, P-DOC; D-01): the docs do not say that an open connection stops only on a host with release 0.60.
+  Fix: the texts.
+- [ ] S-685 (medium, P-A; A9; E-01): a group change from SCIM or an identity rule restricts the devices that enter a
+  required scope, without a review and outside the brake. Fix (the owner, question 677): these causes count in the
+  brake. Tests: SCIM adds many users.
+- [ ] S-686 (medium, P-ACC; A6; E-02): the start of an identity epoch has no audit line and no metric. Fix: both, and
+  the runbook. Tests: the audit line.
+- [ ] S-687 (medium, P-DOC; E-03): after a restore, a rotated key or a revoked gatekeeper (or proposer) of the time
+  after the backup operates again; the runbook does not say so. Fix: the runbook and `recovery.md`.
+- [ ] S-692 (medium, P-AUTHZ; A6 with A3; A1-02): a voter with an old replica signs the old content of a device after
+  the end that the reduction assumes. Fix: a voter signs only with a current replica; the rest is a limit in ADR-0104
+  and plan 39, or a later end. Tests: a voter with an old replica gives no signature.
+- [ ] S-693 (medium, P-AUTHZ; A3; A1-03): the warm-up after a restore does not cover the lifetime of unmanaged devices
+  that the backup does not know. Fix: the larger lifetime. Tests: a restore with unmanaged devices.
+- [ ] S-694 (medium, P-AUTHZ; A3; plan 79 step i): an open connection continued after the certificate of the peer lost
+  the group of the rule (Nebula; also in release 0.59 and older; questions 674 and 675). Fix: the Nebula patch 0004.
+  Tests: `conntrack_peercert_test.go`, the VM test `gatekeeper`.
+- [ ] S-674 (low, P-A; A2-07): the rule of the last owner counts unmanaged devices. Fix: count only devices that can
+  call the API.
+- [ ] S-675 (low, P-AUTHN; A7a; A2-08): after the consent, each user of the socket gets a proof of the device;
+  `Verify` has no expected nonce. Fix: `prove-other` at each proof of another user; a verification with the nonce.
+- [ ] S-676 (low, P-DOC; D-03): `verify-proof -chain` needs a server node, although the docs say offline. Fix: it
+  operates without one.
+- [ ] S-677 (low, P-PRIV; D-04): `ListScope` shows a gatekeeper the restrictions of other causes. Fix: only its own
+  cause.
+- [ ] S-678 (low, P-OPS; C-03): `admin gatekeeper create|rotate -out` writes the token after the change: a wrong path
+  loses it. Fix: open the file first.
+- [ ] S-679 (low, P-A; A3; B-02): the stop path of `workload run` can wait for a child of a handler for ever. Fix:
+  close the input.
+- [ ] S-680 (low, P-A; A12; B-03): the late SIGKILL of `workload run` can go to another process group. Fix: no signal
+  to an empty group.
+- [ ] S-681 (low, P-I; A6; B-04, C-07): strings of a server node go to the terminal without the filter. Fix:
+  `textsafe`.
+- [ ] S-682 (low, P-DOC; C-04, C-05, C-06): a wrong label in the web GUI, flags that the usage texts do not have,
+  commands of the host in the palette of the TUI. Fix: the texts and the list.
+- [ ] S-683 (low, P-DOC; D-05, D-06, D-08): the unit name of the page `workload-run.md`, the polkit actions `prove`
+  and `prove-other`, two inexact sentences. Fix: the texts.
+- [ ] S-684 (low, P-SUPPLY; D-07, B-06): two files of a Go build cache are in git. Fix: remove them; a check.
+- [ ] S-688 (low, P-AUTHZ; A12; E-04): no test fails when a handler keeps the capabilities of the unit. Fix: the test.
+- [ ] S-689 (low, P-OPS; E-05): the end of a gatekeeper has no metric, a refused batch has no counter. Fix: metrics,
+  alerts, the runbook.
+- [ ] S-690 (low, P-DOC; E-07): the pages of `device prove` do not say who can consent and what is not tested. Fix:
+  the texts and a subtest of the VM test `polkit`.
