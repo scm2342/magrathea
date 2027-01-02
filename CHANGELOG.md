@@ -151,7 +151,7 @@ state of the server nodes automatically; an older binary refuses a newer state.
   service identity has its notes in the column of the details.
 - **Security:** a device that loses a group also loses its open connections (Nebula patch 0004). Before, a peer
   refused new connections after the certificate of the device changed, but an open connection continued until it ended.
-  This applied to each loss of a group: a restriction, a removal from a group, a policy change. Each device and server
+  This applied to each loss of a group: a restriction or a removal from a group. Each device and server
   node needs the new release for its own inbound connections. The VM test `gatekeeper` found it; it tests the nine
   acceptance criteria of the gatekeeper.
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
