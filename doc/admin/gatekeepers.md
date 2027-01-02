@@ -260,8 +260,8 @@ new certificate of the device.
   TCP and 3 minutes for UDP), a packet that the destination sends first, for example a keepalive of the server, starts
   it again. The same applies after a restart of Nebula on the destination. A restricted device can use this: it stays
   silent.
-- A stopped TCP connection stays stopped for 24 hours after its last packet, or for the configured TCP timeout of the
-  connection tracking if that is longer. A stopped UDP flow stays stopped for the usual timeout.
+- A stopped TCP connection stays stopped for at least 24 hours after its last packet, or for the configured TCP timeout
+  of the connection tracking if that is longer. A stopped UDP flow stays stopped for at least the usual timeout.
 
 **Give the hosts with important services strict outbound rules.** Such a host sends no packet first to a device that the
 policy does not let it reach, and no rule lets it reach a restricted device. Use a profile with `-strict-outbound`

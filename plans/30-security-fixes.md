@@ -4618,8 +4618,8 @@ accepted risk: the signatures of the voters expire, so the signer refuses).
   accept the same proof. Fix: a lock. Tests: parallel calls.
   Done: a lock file around the read, the check and the write. Tests: parallel calls.
 - [x] S-672 (medium, P-AUTHZ; A3; B-01): a denied flow operates again after its conntrack entry expired (12 minutes
-  without packets), when the server side sends the next packet. Fix: a denied TCP entry stays for 24 hours (the Nebula
-  patches); the limit is in the docs. Tests: in the patch.
+  without packets), when the server side sends the next packet. Fix: a denied TCP entry stays for at least 24 hours
+  (the Nebula patches); the limit is in the docs. Tests: in the patch.
   Done: the Nebula patch 0005 (at most 65,536 entries with the long lifetime). A connection without a packet between
   the change and the end of its usual timeout can still start again: strict outbound prevents it, and IDEA-0082 has
   the change of the default (a decision of the owner, and a risk for each host).
