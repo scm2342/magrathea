@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -101,14 +102,39 @@ func waitDone(t *testing.T, c doneConn) {
 	}
 }
 
+// memListener is a listener in the memory: the test selects the address of each caller (macOS and the BSDs have only
+// 127.0.0.1 on the loopback interface).
+type memListener struct {
+	conns chan net.Conn
+	done  chan struct{}
+	once  sync.Once
+}
+
+type memConn struct {
+	net.Conn
+	remote net.Addr
+}
+
+func (c *memConn) RemoteAddr() net.Addr { return c.remote }
+
+func (l *memListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.conns:
+		return c, nil
+	case <-l.done:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *memListener) Close() error { l.once.Do(func() { close(l.done) }); return nil }
+
+func (l *memListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 443} }
+
 // TestMaxConnsPerCaller (plan 78 §4.6, question 668): with the limit 2, the third connection of one caller ends at
 // once (before the queue: nothing accepts), and a connection of another caller waits in the queue; a close frees the
 // place of the caller.
 func TestMaxConnsPerCaller(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ln := &memListener{conns: make(chan net.Conn), done: make(chan struct{})}
 	in := &Instance{log: slog.New(slog.DiscardHandler), conns: map[*conn]bool{}, running: make(chan struct{}),
 		cfg: Config{MaxConnsPerCaller: 2}, peerCert: func(netip.Addr) *callertable.PeerCert { return nil }}
 	l, err := in.Listen(443)
@@ -117,13 +143,12 @@ func TestMaxConnsPerCaller(t *testing.T) {
 	}
 	l.started(ln, nil)
 	defer l.Close()
+	port := 40000
 	dial := func(src string) net.Conn {
 		t.Helper()
-		d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(src)}}
-		c, err := d.Dial("tcp", ln.Addr().String())
-		if err != nil {
-			t.Fatal(err)
-		}
+		c, server := net.Pipe()
+		port++
+		ln.conns <- &memConn{Conn: server, remote: &net.TCPAddr{IP: net.ParseIP(src), Port: port}}
 		t.Cleanup(func() { _ = c.Close() })
 		return c
 	}
