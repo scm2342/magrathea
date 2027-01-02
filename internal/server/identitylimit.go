@@ -102,6 +102,7 @@ func (s *Server) identityEpochStep(ctx context.Context, snap *snapshot) error {
 				s.log.Warn("the identity epoch", "group", g, "reason", res.Reason)
 				continue
 			}
+			s.metrics.epoch(g)
 			s.log.Info("an identity epoch started", "group", g, "identity", id.kind+"/"+id.id)
 			return nil
 		}

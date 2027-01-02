@@ -30,7 +30,7 @@ The node `/metrics` also has a metric for each of these features. The linked pag
 | The WireGuard bridges ([WireGuard](wireguard.md#the-bridge)) | `magrathea_wireguard_bridge_up{bridge}` |
 | The proxies of the services ([Services of a device](services.md)) | `magrathea_service_proxy_up{service, host}` |
 | The workload classes ([Workloads](workloads.md#monitoring)) | `magrathea_workload_instances{class}`, `magrathea_workload_instances_max{class}`, `magrathea_workload_token_uses_left{class}`, `magrathea_workload_tokens_used_up{class}` |
-| The identity of the caller ([The state of the identity](service-identity.md#the-state-of-the-identity)) | `magrathea_identity_callers{kind, id, name}`, `magrathea_identity_callers_max`, `magrathea_identity_waiting{kind, id, name, reason}` |
+| The identity of the caller ([The state of the identity](service-identity.md#the-state-of-the-identity)) | `magrathea_identity_callers{kind, id, name}`, `magrathea_identity_callers_max`, `magrathea_identity_waiting{kind, id, name, reason}`, `magrathea_identity_epochs_total{group}` |
 
 - `magrathea_wireguard_bridge_up` and `magrathea_service_proxy_up` are 1 when the bridge or the proxy runs. They are 0
   when it does not run, or when the host sent no report for two hours.
@@ -45,6 +45,8 @@ The node `/metrics` also has a metric for each of these features. The linked pag
   callers of one instance). It is there only when the server nodes count the callers: the state is active or waits for
   the limit. `magrathea_identity_waiting` is 1 for each identity that waits; the label `reason` is `gate`,
   `capability`, `annotation` or `limit`.
+- `magrathea_identity_epochs_total` counts the [identity epochs](service-identity-modes.md#the-identity-epoch) that
+  this node started as the leader, by group. The audit event `identity.epoch` has each epoch.
 
 ## The limits of the devices
 

@@ -108,6 +108,10 @@ loses the group after the start gets its own row. When these new rows are more t
 can start the next epoch after one hour. The entry ends with the last reduction that it replaces, and not before one
 hour after its start.
 
+**The record.** No person starts an epoch. The state of the server nodes writes the audit event `identity.epoch`: the
+node that started it, the group, the number N, the devices that keep the group (they renew), the reductions that the
+entry replaces, and the end of the entry. The metric `magrathea_identity_epochs_total{group}` counts the epochs.
+
 **The gap until the renewal.** From the start of an epoch until its renewal, a device that keeps the group is a caller
 without the group: its certificate does not have the epoch yet. An open connection of such a device closes at the
 start; a connection that it opens before its renewal keeps "no group" until the connection closes, also after the

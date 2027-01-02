@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
+	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 )
 
@@ -119,6 +121,9 @@ func TestIdentityEpochOracle(t *testing.T) {
 	if err := c.state.QueryRow(`SELECT group_name, epoch FROM identity_epochs`).Scan(&group, &epoch); err != nil ||
 		group != "dev" || epoch != 1 {
 		t.Fatalf("the epoch: %q %d %v", group, epoch, err)
+	}
+	if text, err := telemetry.Text(c.reg); err != nil || !strings.Contains(text, `magrathea_identity_epochs_total{group="dev"} 1`) {
+		t.Errorf("the metric of the epoch: %v\n%s", err, grepLines(text, "identity_epochs"))
 	}
 	dropConfigCache(c.env)
 	snap, err := c.srv.config(ctx)

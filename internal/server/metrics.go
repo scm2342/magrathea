@@ -40,6 +40,7 @@ type metrics struct {
 	issueLog    *prometheus.CounterVec // result
 	reports     *prometheus.CounterVec // result: taken, refused, store-full (plan 65 §3.6; no device label)
 	verdicts    *prometheus.CounterVec // gatekeeper (the name), result: the entries of the batches (plan 79 §4.10)
+	epochs      *prometheus.CounterVec // group (the name): the identity epochs that this node started (S-686)
 	// refusedBatches are the batches of verdicts that were refused (S-689): gatekeeper (the name), reason.
 	refusedBatches *prometheus.CounterVec
 	auditLog       *prometheus.CounterVec // result
@@ -114,7 +115,9 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 	m.refusedBatches = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_gatekeeper_batches_refused_total",
 		Help: "The batches of verdicts that this node or the state machine refused, by gatekeeper and reason (form, " +
 			"gatekeeper, signature, time, state)."}, []string{"gatekeeper", "reason"})
-	reg.MustRegister(m.backupUploads, m.backupSize, m.reports, m.confirmations, m.limitLonger, m.verdicts, m.refusedBatches)
+	m.epochs = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_identity_epochs_total",
+		Help: "The identity epochs that this node started as the leader, by group."}, []string{"group"})
+	reg.MustRegister(m.backupUploads, m.backupSize, m.reports, m.confirmations, m.limitLonger, m.verdicts, m.refusedBatches, m.epochs)
 	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.apiRefused, m.alerts, m.k8sRefused, m.webhooks, m.issueLog,
 		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m
@@ -124,6 +127,13 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 func (m *metrics) verdict(gatekeeper, result string) {
 	if m != nil && m.verdicts != nil {
 		m.verdicts.WithLabelValues(gatekeeper, result).Inc()
+	}
+}
+
+// epoch counts an identity epoch that this node started (S-686).
+func (m *metrics) epoch(group string) {
+	if m != nil && m.epochs != nil {
+		m.epochs.WithLabelValues(group).Inc()
 	}
 }
 

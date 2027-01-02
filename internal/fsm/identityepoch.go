@@ -19,6 +19,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// auditIdentityEpoch is the audit action of a new identity epoch (the actor is the node that submitted the command, the
+// target is the group).
+const auditIdentityEpoch = "identity.epoch"
+
 // The condition of a new identity epoch (questions 652, 661; technical defaults of plan 77 §4.4).
 const (
 	// IdentityEpochMin: the reductions of the group after its last epoch that are always enough (a quarter of the
@@ -164,6 +168,11 @@ func applyStartIdentityEpoch(ctx context.Context, a *apply) error {
 		FROM networks n WHERE n.id = ?`, net.id).Scan(&epoch); err != nil {
 		return err
 	}
+	var reductions int // that the entry replaces
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM identity_reductions
+		WHERE subject_id LIKE 'dev\_%' ESCAPE '\' AND group_name = ? AND since_ms < ?`, p.GetGroup(), t).Scan(&reductions); err != nil {
+		return err
+	}
 	// The entry ends with the last reduction of the group that it replaces (since_ms before T), and not before one
 	// hour: the rule "no second epoch of the group in one hour" reads the entries. An entry without a reduction to
 	// replace is never in a configuration (statemodel.IdentityList).
@@ -182,10 +191,20 @@ func applyStartIdentityEpoch(ctx context.Context, a *apply) error {
 	}
 	// Each device with an agent that keeps the group (its state does not matter: a device that becomes active again
 	// keeps the epoch). A device keeps its largest epoch.
-	_, err = a.tx.ExecContext(ctx, `UPDATE devices AS d SET identity_epoch = ?1
+	res, err := a.tx.ExecContext(ctx, `UPDATE devices AS d SET identity_epoch = ?1
 		WHERE d.network_id = ?2 AND coalesce(d.identity_epoch, 0) < ?1 AND `+identityEpochAgent+` AND `+
 		sprintfGroupOf("?3"), epoch, net.id, groupID)
-	return err
+	if err != nil {
+		return err
+	}
+	devices, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	// S-686: no person starts an epoch, so the state machine writes the record: the node, the group, the devices that
+	// keep the group and renew, and the reductions that the entry replaces.
+	return stateAudit(ctx, a, net.id, t, a.env.GetSigner(), auditIdentityEpoch, groupID, map[string]any{
+		"group": p.GetGroup(), "epoch": epoch, "reductions": reductions, "devices": devices, "end_ms": end})
 }
 
 // sprintfGroupOf is identityEpochGroupOf with the group ID param.

@@ -3,6 +3,7 @@ package fsm
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -107,6 +108,43 @@ func TestIdentityEpochCondition(t *testing.T) {
 	if e := n.epochOf(n.bob.device); e != 1 {
 		t.Errorf("the epoch of the keeper: %d", e)
 	}
+	// S-686: one audit line of the state machine, only for the accepted command.
+	type line struct {
+		Group      string `json:"group"`
+		Epoch      int64  `json:"epoch"`
+		Reductions int    `json:"reductions"`
+		Devices    int64  `json:"devices"`
+		EndMs      int64  `json:"end_ms"`
+	}
+	lines := func() (out []line) {
+		t.Helper()
+		rows, err := n.db.Query(`SELECT actor, target, time_ms, details FROM audit_events WHERE action = 'identity.epoch'
+			ORDER BY seq`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var actor, target string
+			var ms int64
+			var raw []byte
+			var l line
+			if err := rows.Scan(&actor, &target, &ms, &raw); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(raw, &l); err != nil {
+				t.Fatal(err)
+			}
+			if actor != n.nodeID() || target != n.ops.Id || ms < at {
+				t.Errorf("the audit line: actor %s, target %s, time %d", actor, target, ms)
+			}
+			out = append(out, l)
+		}
+		return out
+	}
+	if got := lines(); len(got) != 1 || got[0] != (line{Group: "ops", Epoch: 1, Reductions: 500, Devices: 1, EndMs: end}) {
+		t.Errorf("the audit lines after the first epoch: %+v", got)
+	}
 	// A second epoch of the group in the same hour, also with new reductions after the start.
 	n.fakeReductions("ops", 600, started)
 	n.tick(started + 30*60_000)
@@ -120,6 +158,9 @@ func TestIdentityEpochCondition(t *testing.T) {
 	mustApply(t, epoch("ops", n.now))
 	if g, _, _, ok := n.entry(2); !ok || g != "ops" || n.epochOf(n.bob.device) != 2 {
 		t.Errorf("the second epoch: %q %v, the keeper %d", g, ok, n.epochOf(n.bob.device))
+	}
+	if got := lines(); len(got) != 2 || got[1].Epoch != 2 {
+		t.Errorf("the audit lines after the second epoch: %+v", got)
 	}
 }
 
