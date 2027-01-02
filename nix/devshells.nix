@@ -134,7 +134,7 @@
                 "internal/wgconf FuzzFile" \
                 "internal/cacert FuzzParse" "pkg/serviceid FuzzReadHeader" "pkg/serviceid/signed FuzzVerify" \
                 "internal/reports FuzzCheck" "internal/admin FuzzParseDuration" \
-                "internal/callertable FuzzFromCert"; do
+                "internal/callertable FuzzFromCert" "internal/server FuzzIdentityOracle"; do
                 set -- $t
                 echo "fuzz-long: $2 ($1) for $d" | tee -a "$log"
                 if ! go test -run XXX -fuzz "^$2\$" -fuzztime "$d" "./$1" 2>&1 | tee -a "$log"; then

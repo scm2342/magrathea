@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -19,7 +18,6 @@ import (
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
-	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/pkg/serviceid"
 )
@@ -278,167 +276,5 @@ func TestServiceIdentityCertAgreement(t *testing.T) {
 	}
 	if a.GetServices()[0].GetIdentityMode() != callertable.ModeCertificate || len(a.GetServices()[0].GetCallers()) < 2 {
 		t.Errorf("the bundle: %v", a.GetServices()[0])
-	}
-}
-
-// TestIdentityOracle (plan 77 §6, ADR-0104 task 1): after each change, for each certificate that can exist (the
-// current entitlement of each subject, each old entitlement, and the certificates of the local queue of a node from
-// the host numbers of its IP pool lease with the groups of the token and the name of a device of the profile), the
-// identity of the mode certificate is a subset of the identity of the table of today (the same kind, device, node
-// and login, or unknown; the groups a subset).
-func TestIdentityOracle(t *testing.T) {
-	c := newCertEnv(t)
-	ctx := context.Background()
-	if err := c.srv.KeepLease(ctx, 8); err != nil {
-		t.Fatal(err)
-	}
-	if res := c.changeSet(c.laptop, op(&raftv1.PutProfile{Id: c.prf, Name: "web", OutageBudgetMs: 24 * 3600_000,
-		BootstrapLifetimeMs: 90 * 24 * 3600_000, ApprovalMode: "auto", GroupIds: []string{c.dev}})); res.Rejected() {
-		t.Fatal(res.Reason)
-	}
-	web2 := c.enroll(c.value, "web2")
-	web3 := c.enroll(c.value, "web3")
-	type cert struct {
-		what string
-		peer *callertable.PeerCert
-		src  []netip.Addr
-	}
-	var certs []cert
-	seen := map[string]bool{}
-	collect := func(step string) {
-		t.Helper()
-		ids, err := column(ctx, c.state, `SELECT id FROM devices UNION ALL SELECT id FROM nodes ORDER BY 1`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, id := range ids {
-			e, err := statemodel.Entitlement(ctx, c.state, id)
-			if err != nil || e == nil || !e.GetOperational() {
-				continue
-			}
-			p, src := peerOf(t, e)
-			k := fmt.Sprint(p.Name, p.Key, p.Groups, p.Networks)
-			if !seen[k] {
-				seen[k] = true
-				certs = append(certs, cert{step + ": " + id, p, src})
-			}
-		}
-		// Question 660: a certificate of the local queue: the groups of the token, the name of the enroller equal to
-		// the label of a device of the profile, a host number of the lease.
-		tok, err := column(ctx, c.state, `SELECT id FROM tokens WHERE profile_id = ?`, c.prf)
-		if err != nil || len(tok) == 0 {
-			t.Fatal(err)
-		}
-		te, err := statemodel.Entitlement(ctx, c.state, tok[0])
-		if err != nil || te == nil {
-			t.Fatal(err)
-		}
-		hosts, err := column(ctx, c.state, `SELECT host_number FROM ip_leases ORDER BY host_number`)
-		if err != nil || len(hosts) == 0 {
-			t.Fatalf("the lease: %v %v", hosts, err)
-		}
-		nw, _ := c.srv.network(ctx)
-		for _, h := range hosts {
-			var num uint32
-			if _, err := fmt.Sscan(h, &num); err != nil {
-				t.Fatal(err)
-			}
-			a4, a6, err := statemodel.HostAddrs(nw.cidr4, nw.cidr6, num)
-			if err != nil {
-				t.Fatal(err)
-			}
-			p := &callertable.PeerCert{Name: "web2." + nw.zone, Key: []byte("queue"), Groups: te.GetGroups(),
-				Networks: []netip.Prefix{netip.PrefixFrom(a4, nw.cidr4.Bits()), netip.PrefixFrom(a6, nw.cidr6.Bits())}}
-			k := fmt.Sprint(p.Name, p.Groups, p.Networks)
-			if !seen[k] {
-				seen[k] = true
-				certs = append(certs, cert{step + ": queue " + h, p, []netip.Addr{a4, a6}})
-			}
-		}
-	}
-	check := func(step string) {
-		t.Helper()
-		collect(step)
-		dropConfigCache(c.env)
-		snap, err := c.srv.config(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var cfg *apiv1.ServiceConfig
-		for _, s := range snap.bundles[c.web.id].GetServices() {
-			if s.GetServiceId() == c.svc {
-				cfg = s
-			}
-		}
-		if cfg == nil || cfg.GetIdentityMode() != callertable.ModeCertificate {
-			t.Fatalf("%s: the mode: %v", step, cfg)
-		}
-		// The table of today from the same state.
-		nw, _ := c.srv.network(ctx)
-		model, err := statemodel.Model(ctx, c.state, nw.id, nw.zone, c.srv.cfg.APIPort)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text, _ := statemodel.Policy(ctx, c.state, nw.id)
-		pol, _ := policy.Parse(text)
-		out, err := policy.Compile(pol, model)
-		if err != nil {
-			t.Fatal(err)
-		}
-		keys, _ := statemodel.LoadCallerKeys(ctx, c.state)
-		oldT := callertable.TableOf("net", "gitlab", keys.ServiceCallers(model, out.Hosts[c.identity], c.identity, ""))
-		newT := callertable.TableOf("net", "gitlab", cfg.GetCallers()).WithCert(cfg.GetIdentityMode(), cfg.GetCertPath())
-		for _, x := range certs {
-			for _, a := range x.src {
-				n, o := newT.Lookup(a, x.peer), oldT.Lookup(a, x.peer)
-				if n.Kind == serviceid.KindUnknown {
-					continue
-				}
-				if n.Kind != o.Kind || n.Device != o.Device || n.Node != o.Node || n.Login != o.Login {
-					t.Errorf("%s: the certificate %s from %s: the mode certificate %+v, the table %+v", step, x.what, a, n, o)
-					continue
-				}
-				for _, g := range n.Groups {
-					if !slices.Contains(o.Groups, g) {
-						t.Errorf("%s: the certificate %s from %s: the group %s is not in the table %+v", step, x.what, a,
-							g, o)
-					}
-				}
-			}
-		}
-	}
-	var user string
-	if err := c.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, c.laptop.id).Scan(&user); err != nil {
-		t.Fatal(err)
-	}
-	check("start")
-	for _, s := range []struct {
-		step string
-		ops  []*raftv1.Operation
-	}{
-		{"a removed group of a user", []*raftv1.Operation{op(&raftv1.SetGroupMembers{GroupId: c.dev})}},
-		{"the group again", []*raftv1.Operation{op(&raftv1.SetGroupMembers{GroupId: c.dev, UserIds: []string{user}})}},
-		{"a group removed from the profile", []*raftv1.Operation{op(&raftv1.PutProfile{Id: c.prf, Name: "web",
-			OutageBudgetMs: 24 * 3600_000, BootstrapLifetimeMs: 90 * 24 * 3600_000, ApprovalMode: "auto"})}},
-		{"a rename", []*raftv1.Operation{op(&raftv1.RenameDevice{DeviceId: web2.id, Name: "web2b"}),
-			op(&raftv1.SetDeviceGroups{DeviceId: web2.id, GroupIds: []string{c.dev}})}},
-		{"a revocation", []*raftv1.Operation{op(&raftv1.SetDeviceState{DeviceId: web3.id, State: "revoked"})}},
-		{"a rule to any", []*raftv1.Operation{op(&raftv1.SetPolicy{Text: "allow from any to group:share-git tcp/443\n" +
-			"allow from any to any icmp\n"})}},
-		{"a suspension", []*raftv1.Operation{op(&raftv1.SetDeviceState{DeviceId: web2.id, State: "suspended"})}},
-	} {
-		if res := c.changeSet(c.laptop, s.ops...); res.Rejected() {
-			t.Fatalf("%s: %s", s.step, res.Reason)
-		}
-		check(s.step)
-	}
-	// A new device of the audience after the reductions.
-	web4 := c.enroll(c.value, "web4")
-	if res := c.changeSet(c.laptop, op(&raftv1.SetDeviceGroups{DeviceId: web4.id, GroupIds: []string{c.dev}})); res.Rejected() {
-		t.Fatal(res.Reason)
-	}
-	check("a new device")
-	if len(certs) < 10 {
-		t.Errorf("only %d certificates", len(certs))
 	}
 }
