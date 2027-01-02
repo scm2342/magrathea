@@ -613,11 +613,36 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   test (no finding). Because of it, the device list at 1024 px scrolls in its box (the actions column stays in view).
   The test `TestRestrictionDetails` of the TUI depended on the spaces of protojson and failed after the new messages;
   it is fixed.
-- [ ] **(g) The destinations and the presence.** §4.8 and §4.9; `gatekeeper_destinations` in the compiler; the
+- [x] **(g) The destinations and the presence.** §4.8 and §4.9; `gatekeeper_destinations` in the compiler; the
   refusal of a destination in a scope; `ListPresence`. Tests: a device with only gatekeeper causes reaches its
   destinations and nothing else; a consent cause removes them; two gatekeepers: the union; a destination in a scope is
   refused; a destination that is removed; the compile benchmark; `ListPresence` without the right and with the
   presence view off. Docs: `doc/admin/gatekeepers.md`, the privacy page. Size: approximately 650 lines.
+  Done (2027-01-02). No migration (migration 97 has the table). Deviations and small defaults:
+  - The compiler gets the destinations as `Host.Repairs` (from `statemodel.Repairs`, only after the gate): a host
+    with only `mg:restricted` and a repair gets an inbound rule `host: <its certificate name>` on the destination for
+    each port. The compiler skips a destination that is not operational, a server node, a bridge, a service identity
+    or a restricted host. `validateModel` refuses repairs on another host and a wrong protocol or port. The
+    benchmark (1,000 restricted devices with 8 destinations in 2,000 hosts) takes approximately 30 ms.
+  - A device with a cause of the documents or with an exemption gets no destination. The ports of two gatekeepers
+    for the same destination and protocol are merged (the union).
+  - A destination device can not be the device of a Kubernetes Service or an instance of a workload class: the admin
+    names the Service (`k8s-service`, its replica 0). An unmanaged device can be a destination.
+  - The refusal of a destination in a scope is a check after the operations of each change set (v1 and v2): it
+    refuses only new pairs of a device and a gatekeeper. A change from outside a change set (SCIM) is not blocked;
+    the view `gatekeeper_scope` excludes the destination then. A new destination, port or protocol is critical.
+  - `ListPresence` gives the newest `seen_ms` of the scope, rounded down to `PresenceInterval` (5 minutes), and 0
+    for a revoked device. The privacy notice names the gatekeepers and the ones with the presence; the generator
+    version stays (the text without gatekeepers does not change, and gatekeepers exist only after the gate).
+  - The frontends: `-presence` and `-destination` (repeated; `none` removes all) of `admin gatekeeper create|set`,
+    the check box and the field of the web GUI (the field has the destinations separated by spaces; empty: none), the
+    inputs `presence` and `destinations` of `propose_gatekeeper_set` (an empty list keeps; `["none"]` removes all).
+    `ListGatekeepers` loads the destinations and gives `destination_names` (field 22): the device name or
+    `<cluster>/<namespace>/<service>`, empty for a gone target (a revoked device, a removed Service). Before this
+    step `ListGatekeepers` did not load the destinations; `set` would then remove them. A change of the settings
+    removes the gone targets (else the state machine refuses the change); `show` marks them `(gone)`.
+  - The test of the identity oracle (plan 77) changes the destinations at random; the compiler tests check the
+    negative cases (another gatekeeper, two gatekeepers, the end of the cause, a device that is not restricted).
 - [ ] **(h) The proof of the device ID.** Migration 98; the purposes `device-key` and `device-proof`; the statements
   of the voters in `SignEntitlements`; `GetOwnKeyStatements`; `ProveDevice` in the agent with the consent and the
   polkit action; `magrathea device prove`; `pkg/deviceproof` with the longest chain; `magrathea gatekeeper
