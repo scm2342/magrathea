@@ -74,6 +74,9 @@ const (
 	// AgentServiceRenewServiceProcedure is the fully-qualified name of the AgentService's RenewService
 	// RPC.
 	AgentServiceRenewServiceProcedure = "/magrathea.api.v1.AgentService/RenewService"
+	// AgentServiceGetOwnKeyStatementsProcedure is the fully-qualified name of the AgentService's
+	// GetOwnKeyStatements RPC.
+	AgentServiceGetOwnKeyStatementsProcedure = "/magrathea.api.v1.AgentService/GetOwnKeyStatements"
 )
 
 // AgentServiceClient is a client for the magrathea.api.v1.AgentService service.
@@ -102,6 +105,9 @@ type AgentServiceClient interface {
 	// RequestService (release 0.51, plan 61 §4.3): the device publishes, changes or removes a service of its own.
 	RequestService(context.Context, *connect.Request[v1.RequestServiceRequest]) (*connect.Response[v1.RequestServiceResponse], error)
 	RenewService(context.Context, *connect.Request[v1.RenewServiceRequest]) (*connect.Response[v1.RenewServiceResponse], error)
+	// Release 0.60 (plan 79 §4.11): the statements of the voters on the current signing key of this device (for the
+	// proof of the device ID). Only for an active device.
+	GetOwnKeyStatements(context.Context, *connect.Request[v1.GetOwnKeyStatementsRequest]) (*connect.Response[v1.GetOwnKeyStatementsResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the magrathea.api.v1.AgentService service. By
@@ -199,6 +205,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("RenewService")),
 			connect.WithClientOptions(opts...),
 		),
+		getOwnKeyStatements: connect.NewClient[v1.GetOwnKeyStatementsRequest, v1.GetOwnKeyStatementsResponse](
+			httpClient,
+			baseURL+AgentServiceGetOwnKeyStatementsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("GetOwnKeyStatements")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -218,6 +230,7 @@ type agentServiceClient struct {
 	recordServiceKeys         *connect.Client[v1.RecordServiceKeysRequest, v1.RecordServiceKeysResponse]
 	requestService            *connect.Client[v1.RequestServiceRequest, v1.RequestServiceResponse]
 	renewService              *connect.Client[v1.RenewServiceRequest, v1.RenewServiceResponse]
+	getOwnKeyStatements       *connect.Client[v1.GetOwnKeyStatementsRequest, v1.GetOwnKeyStatementsResponse]
 }
 
 // WatchConfig calls magrathea.api.v1.AgentService.WatchConfig.
@@ -290,6 +303,11 @@ func (c *agentServiceClient) RenewService(ctx context.Context, req *connect.Requ
 	return c.renewService.CallUnary(ctx, req)
 }
 
+// GetOwnKeyStatements calls magrathea.api.v1.AgentService.GetOwnKeyStatements.
+func (c *agentServiceClient) GetOwnKeyStatements(ctx context.Context, req *connect.Request[v1.GetOwnKeyStatementsRequest]) (*connect.Response[v1.GetOwnKeyStatementsResponse], error) {
+	return c.getOwnKeyStatements.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the magrathea.api.v1.AgentService service.
 type AgentServiceHandler interface {
 	// Long-poll: returns when the configuration version is higher than known_version, or after a timeout.
@@ -316,6 +334,9 @@ type AgentServiceHandler interface {
 	// RequestService (release 0.51, plan 61 §4.3): the device publishes, changes or removes a service of its own.
 	RequestService(context.Context, *connect.Request[v1.RequestServiceRequest]) (*connect.Response[v1.RequestServiceResponse], error)
 	RenewService(context.Context, *connect.Request[v1.RenewServiceRequest]) (*connect.Response[v1.RenewServiceResponse], error)
+	// Release 0.60 (plan 79 §4.11): the statements of the voters on the current signing key of this device (for the
+	// proof of the device ID). Only for an active device.
+	GetOwnKeyStatements(context.Context, *connect.Request[v1.GetOwnKeyStatementsRequest]) (*connect.Response[v1.GetOwnKeyStatementsResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -409,6 +430,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("RenewService")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceGetOwnKeyStatementsHandler := connect.NewUnaryHandler(
+		AgentServiceGetOwnKeyStatementsProcedure,
+		svc.GetOwnKeyStatements,
+		connect.WithSchema(agentServiceMethods.ByName("GetOwnKeyStatements")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceWatchConfigProcedure:
@@ -439,6 +466,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceRequestServiceHandler.ServeHTTP(w, r)
 		case AgentServiceRenewServiceProcedure:
 			agentServiceRenewServiceHandler.ServeHTTP(w, r)
+		case AgentServiceGetOwnKeyStatementsProcedure:
+			agentServiceGetOwnKeyStatementsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -502,4 +531,8 @@ func (UnimplementedAgentServiceHandler) RequestService(context.Context, *connect
 
 func (UnimplementedAgentServiceHandler) RenewService(context.Context, *connect.Request[v1.RenewServiceRequest]) (*connect.Response[v1.RenewServiceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.RenewService is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) GetOwnKeyStatements(context.Context, *connect.Request[v1.GetOwnKeyStatementsRequest]) (*connect.Response[v1.GetOwnKeyStatementsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.GetOwnKeyStatements is not implemented"))
 }

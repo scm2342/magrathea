@@ -12851,8 +12851,11 @@ func (x *GatekeeperVerdicts) GetBatch() *v1.Signed {
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.
 type SignEntitlements struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entitlements  []*v1.Signed           `protobuf:"bytes,1,rep,name=entitlements,proto3" json:"entitlements,omitempty"` // Entitlement, signed by the vote key of voter_id
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Entitlements []*v1.Signed           `protobuf:"bytes,1,rep,name=entitlements,proto3" json:"entitlements,omitempty"` // Entitlement, signed by the vote key of voter_id
+	// Release 0.60 (plan 79 §4.11): DeviceKeyStatement, signed by the vote key of voter_id (purpose "device-key"). Only
+	// after the gate gatekeeper/verdicts; before it, the state machine ignores them (as a node of 0.59).
+	DeviceKeys    []*v1.Signed `protobuf:"bytes,2,rep,name=device_keys,json=deviceKeys,proto3" json:"device_keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12890,6 +12893,13 @@ func (*SignEntitlements) Descriptor() ([]byte, []int) {
 func (x *SignEntitlements) GetEntitlements() []*v1.Signed {
 	if x != nil {
 		return x.Entitlements
+	}
+	return nil
+}
+
+func (x *SignEntitlements) GetDeviceKeys() []*v1.Signed {
+	if x != nil {
+		return x.DeviceKeys
 	}
 	return nil
 }
@@ -20683,9 +20693,11 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x17\n" +
 	"\atime_ms\x18\x02 \x01(\x03R\x06timeMs\"E\n" +
 	"\x12GatekeeperVerdicts\x12/\n" +
-	"\x05batch\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x05batch\"Q\n" +
+	"\x05batch\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x05batch\"\x8d\x01\n" +
 	"\x10SignEntitlements\x12=\n" +
-	"\fentitlements\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\fentitlements\"A\n" +
+	"\fentitlements\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\fentitlements\x12:\n" +
+	"\vdevice_keys\x18\x02 \x03(\v2\x19.magrathea.sign.v1.SignedR\n" +
+	"deviceKeys\"A\n" +
 	"\x0eReportPresence\x12/\n" +
 	"\x04seen\x18\x01 \x03(\v2\x1b.magrathea.raft.v1.PresenceR\x04seen\"\xa9\x01\n" +
 	"\fReportWindow\x12\x15\n" +
@@ -21788,79 +21800,80 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	256, // 189: magrathea.raft.v1.DebugAnswer.answer:type_name -> magrathea.sign.v1.Signed
 	256, // 190: magrathea.raft.v1.GatekeeperVerdicts.batch:type_name -> magrathea.sign.v1.Signed
 	256, // 191: magrathea.raft.v1.SignEntitlements.entitlements:type_name -> magrathea.sign.v1.Signed
-	165, // 192: magrathea.raft.v1.ReportPresence.seen:type_name -> magrathea.raft.v1.Presence
-	159, // 193: magrathea.raft.v1.ReportWindow.classes:type_name -> magrathea.raft.v1.ReportWindowClass
-	160, // 194: magrathea.raft.v1.ReportWindowClass.cells:type_name -> magrathea.raft.v1.ReportWindowCell
-	262, // 195: magrathea.raft.v1.ReportWindowCell.times:type_name -> magrathea.sign.v1.ReportHistogram
-	256, // 196: magrathea.raft.v1.ReportRead.session:type_name -> magrathea.sign.v1.Signed
-	263, // 197: magrathea.raft.v1.ForwardReport.report:type_name -> magrathea.sign.v1.DeviceReport
-	164, // 198: magrathea.raft.v1.ReportPaths.paths:type_name -> magrathea.raft.v1.HostPath
-	256, // 199: magrathea.raft.v1.SetNodeEndpoints.manifest:type_name -> magrathea.sign.v1.Signed
-	255, // 200: magrathea.raft.v1.EnrollDevice.token_proof:type_name -> magrathea.sign.v1.Signature
-	256, // 201: magrathea.raft.v1.EnrollWorkload.body:type_name -> magrathea.sign.v1.Signed
-	255, // 202: magrathea.raft.v1.EnrollWorkload.token_proof:type_name -> magrathea.sign.v1.Signature
-	256, // 203: magrathea.raft.v1.EnrollWorkload.k8s_enrollment:type_name -> magrathea.sign.v1.Signed
-	180, // 204: magrathea.raft.v1.EnrollOidcDevice.device:type_name -> magrathea.raft.v1.EnrollDevice
-	193, // 205: magrathea.raft.v1.EnrollOidcDevice.proof:type_name -> magrathea.raft.v1.RecordIdpLogin
-	256, // 206: magrathea.raft.v1.RecordAccessRequest.enroll:type_name -> magrathea.sign.v1.Signed
-	185, // 207: magrathea.raft.v1.ApplyScim.user:type_name -> magrathea.raft.v1.ScimUserChange
-	186, // 208: magrathea.raft.v1.ApplyScim.group:type_name -> magrathea.raft.v1.ScimGroupChange
-	187, // 209: magrathea.raft.v1.ScimGroupChange.member_ops:type_name -> magrathea.raft.v1.ScimMemberOp
-	192, // 210: magrathea.raft.v1.RecordIdpRefresh.results:type_name -> magrathea.raft.v1.IdpRefreshResult
-	194, // 211: magrathea.raft.v1.IdpRefreshResult.rules:type_name -> magrathea.raft.v1.RuleGroups
-	194, // 212: magrathea.raft.v1.RecordIdpLogin.rules:type_name -> magrathea.raft.v1.RuleGroups
-	256, // 213: magrathea.raft.v1.IssuedCert.line:type_name -> magrathea.sign.v1.Signed
-	195, // 214: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
-	256, // 215: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
-	256, // 216: magrathea.raft.v1.RevokeDeviceSelf.revocation:type_name -> magrathea.sign.v1.Signed
-	256, // 217: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
-	256, // 218: magrathea.raft.v1.RecoverCluster.join_request:type_name -> magrathea.sign.v1.Signed
-	65,  // 219: magrathea.raft.v1.RecoverCluster.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	206, // 220: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
-	256, // 221: magrathea.raft.v1.ProposeCARotation.manifest:type_name -> magrathea.sign.v1.Signed
-	255, // 222: magrathea.raft.v1.SignCARotation.signature:type_name -> magrathea.sign.v1.Signature
-	255, // 223: magrathea.raft.v1.SignCARotation.vote_signature:type_name -> magrathea.sign.v1.Signature
-	256, // 224: magrathea.raft.v1.ApproveCARotation.manifest:type_name -> magrathea.sign.v1.Signed
-	212, // 225: magrathea.raft.v1.SetBackupTarget.target:type_name -> magrathea.raft.v1.BackupTarget
-	217, // 226: magrathea.raft.v1.ApprovalRequirements.low:type_name -> magrathea.raft.v1.ApprovalRequirement
-	217, // 227: magrathea.raft.v1.ApprovalRequirements.medium:type_name -> magrathea.raft.v1.ApprovalRequirement
-	217, // 228: magrathea.raft.v1.ApprovalRequirements.high:type_name -> magrathea.raft.v1.ApprovalRequirement
-	217, // 229: magrathea.raft.v1.ApprovalRequirements.critical:type_name -> magrathea.raft.v1.ApprovalRequirement
-	218, // 230: magrathea.raft.v1.SetApprovalRequirements.requirements:type_name -> magrathea.raft.v1.ApprovalRequirements
-	256, // 231: magrathea.raft.v1.BackupStep.freshness:type_name -> magrathea.sign.v1.Signed
-	256, // 232: magrathea.raft.v1.ProposeNodeKeys.keys:type_name -> magrathea.sign.v1.Signed
-	256, // 233: magrathea.raft.v1.ProposeNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
-	255, // 234: magrathea.raft.v1.SignNodeKeys.signature:type_name -> magrathea.sign.v1.Signature
-	255, // 235: magrathea.raft.v1.SignNodeKeys.vote_signature:type_name -> magrathea.sign.v1.Signature
-	256, // 236: magrathea.raft.v1.ApproveNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
-	256, // 237: magrathea.raft.v1.ApproveNodeKeys.node_cert:type_name -> magrathea.sign.v1.Signed
-	255, // 238: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
-	255, // 239: magrathea.raft.v1.SignManifest.vote_signature:type_name -> magrathea.sign.v1.Signature
-	236, // 240: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
-	231, // 241: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
-	234, // 242: magrathea.raft.v1.RotateCredentialKey.idp_clients:type_name -> magrathea.raft.v1.SealedIdpClient
-	235, // 243: magrathea.raft.v1.RotateCredentialKey.refresh_tokens:type_name -> magrathea.raft.v1.SealedRefreshToken
-	225, // 244: magrathea.raft.v1.RotateCredentialKey.backup_secrets:type_name -> magrathea.raft.v1.SealedBackupSecret
-	237, // 245: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
-	256, // 246: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
-	256, // 247: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
-	56,  // 248: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
-	65,  // 249: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	256, // 250: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
-	256, // 251: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
-	243, // 252: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
-	247, // 253: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
-	248, // 254: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
-	246, // 255: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
-	256, // 256: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
-	256, // 257: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
-	8,   // 258: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
-	254, // 259: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
-	260, // [260:260] is the sub-list for method output_type
-	260, // [260:260] is the sub-list for method input_type
-	260, // [260:260] is the sub-list for extension type_name
-	260, // [260:260] is the sub-list for extension extendee
-	0,   // [0:260] is the sub-list for field type_name
+	256, // 192: magrathea.raft.v1.SignEntitlements.device_keys:type_name -> magrathea.sign.v1.Signed
+	165, // 193: magrathea.raft.v1.ReportPresence.seen:type_name -> magrathea.raft.v1.Presence
+	159, // 194: magrathea.raft.v1.ReportWindow.classes:type_name -> magrathea.raft.v1.ReportWindowClass
+	160, // 195: magrathea.raft.v1.ReportWindowClass.cells:type_name -> magrathea.raft.v1.ReportWindowCell
+	262, // 196: magrathea.raft.v1.ReportWindowCell.times:type_name -> magrathea.sign.v1.ReportHistogram
+	256, // 197: magrathea.raft.v1.ReportRead.session:type_name -> magrathea.sign.v1.Signed
+	263, // 198: magrathea.raft.v1.ForwardReport.report:type_name -> magrathea.sign.v1.DeviceReport
+	164, // 199: magrathea.raft.v1.ReportPaths.paths:type_name -> magrathea.raft.v1.HostPath
+	256, // 200: magrathea.raft.v1.SetNodeEndpoints.manifest:type_name -> magrathea.sign.v1.Signed
+	255, // 201: magrathea.raft.v1.EnrollDevice.token_proof:type_name -> magrathea.sign.v1.Signature
+	256, // 202: magrathea.raft.v1.EnrollWorkload.body:type_name -> magrathea.sign.v1.Signed
+	255, // 203: magrathea.raft.v1.EnrollWorkload.token_proof:type_name -> magrathea.sign.v1.Signature
+	256, // 204: magrathea.raft.v1.EnrollWorkload.k8s_enrollment:type_name -> magrathea.sign.v1.Signed
+	180, // 205: magrathea.raft.v1.EnrollOidcDevice.device:type_name -> magrathea.raft.v1.EnrollDevice
+	193, // 206: magrathea.raft.v1.EnrollOidcDevice.proof:type_name -> magrathea.raft.v1.RecordIdpLogin
+	256, // 207: magrathea.raft.v1.RecordAccessRequest.enroll:type_name -> magrathea.sign.v1.Signed
+	185, // 208: magrathea.raft.v1.ApplyScim.user:type_name -> magrathea.raft.v1.ScimUserChange
+	186, // 209: magrathea.raft.v1.ApplyScim.group:type_name -> magrathea.raft.v1.ScimGroupChange
+	187, // 210: magrathea.raft.v1.ScimGroupChange.member_ops:type_name -> magrathea.raft.v1.ScimMemberOp
+	192, // 211: magrathea.raft.v1.RecordIdpRefresh.results:type_name -> magrathea.raft.v1.IdpRefreshResult
+	194, // 212: magrathea.raft.v1.IdpRefreshResult.rules:type_name -> magrathea.raft.v1.RuleGroups
+	194, // 213: magrathea.raft.v1.RecordIdpLogin.rules:type_name -> magrathea.raft.v1.RuleGroups
+	256, // 214: magrathea.raft.v1.IssuedCert.line:type_name -> magrathea.sign.v1.Signed
+	195, // 215: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
+	256, // 216: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
+	256, // 217: magrathea.raft.v1.RevokeDeviceSelf.revocation:type_name -> magrathea.sign.v1.Signed
+	256, // 218: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
+	256, // 219: magrathea.raft.v1.RecoverCluster.join_request:type_name -> magrathea.sign.v1.Signed
+	65,  // 220: magrathea.raft.v1.RecoverCluster.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	206, // 221: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
+	256, // 222: magrathea.raft.v1.ProposeCARotation.manifest:type_name -> magrathea.sign.v1.Signed
+	255, // 223: magrathea.raft.v1.SignCARotation.signature:type_name -> magrathea.sign.v1.Signature
+	255, // 224: magrathea.raft.v1.SignCARotation.vote_signature:type_name -> magrathea.sign.v1.Signature
+	256, // 225: magrathea.raft.v1.ApproveCARotation.manifest:type_name -> magrathea.sign.v1.Signed
+	212, // 226: magrathea.raft.v1.SetBackupTarget.target:type_name -> magrathea.raft.v1.BackupTarget
+	217, // 227: magrathea.raft.v1.ApprovalRequirements.low:type_name -> magrathea.raft.v1.ApprovalRequirement
+	217, // 228: magrathea.raft.v1.ApprovalRequirements.medium:type_name -> magrathea.raft.v1.ApprovalRequirement
+	217, // 229: magrathea.raft.v1.ApprovalRequirements.high:type_name -> magrathea.raft.v1.ApprovalRequirement
+	217, // 230: magrathea.raft.v1.ApprovalRequirements.critical:type_name -> magrathea.raft.v1.ApprovalRequirement
+	218, // 231: magrathea.raft.v1.SetApprovalRequirements.requirements:type_name -> magrathea.raft.v1.ApprovalRequirements
+	256, // 232: magrathea.raft.v1.BackupStep.freshness:type_name -> magrathea.sign.v1.Signed
+	256, // 233: magrathea.raft.v1.ProposeNodeKeys.keys:type_name -> magrathea.sign.v1.Signed
+	256, // 234: magrathea.raft.v1.ProposeNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
+	255, // 235: magrathea.raft.v1.SignNodeKeys.signature:type_name -> magrathea.sign.v1.Signature
+	255, // 236: magrathea.raft.v1.SignNodeKeys.vote_signature:type_name -> magrathea.sign.v1.Signature
+	256, // 237: magrathea.raft.v1.ApproveNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
+	256, // 238: magrathea.raft.v1.ApproveNodeKeys.node_cert:type_name -> magrathea.sign.v1.Signed
+	255, // 239: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
+	255, // 240: magrathea.raft.v1.SignManifest.vote_signature:type_name -> magrathea.sign.v1.Signature
+	236, // 241: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
+	231, // 242: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
+	234, // 243: magrathea.raft.v1.RotateCredentialKey.idp_clients:type_name -> magrathea.raft.v1.SealedIdpClient
+	235, // 244: magrathea.raft.v1.RotateCredentialKey.refresh_tokens:type_name -> magrathea.raft.v1.SealedRefreshToken
+	225, // 245: magrathea.raft.v1.RotateCredentialKey.backup_secrets:type_name -> magrathea.raft.v1.SealedBackupSecret
+	237, // 246: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
+	256, // 247: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
+	256, // 248: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
+	56,  // 249: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
+	65,  // 250: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	256, // 251: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
+	256, // 252: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
+	243, // 253: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
+	247, // 254: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
+	248, // 255: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
+	246, // 256: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
+	256, // 257: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
+	256, // 258: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
+	8,   // 259: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
+	254, // 260: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
+	261, // [261:261] is the sub-list for method output_type
+	261, // [261:261] is the sub-list for method input_type
+	261, // [261:261] is the sub-list for extension type_name
+	261, // [261:261] is the sub-list for extension extendee
+	0,   // [0:261] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_raft_v1_raft_proto_init() }

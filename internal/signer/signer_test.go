@@ -27,6 +27,9 @@ func TestPurposes(t *testing.T) {
 		{vote, sign.PurposeEntitlement, true}, {node, sign.PurposeEntitlement, true}, // ADR-0052
 		{node, sign.PurposeK8sSession, false}, {node, sign.PurposeK8sEnrollment, false}, // S-331, S-333: only AttestK8s
 		{node, sign.PurposeK8sRequest, false}, // plan 56
+		// Plan 79 §4.11: only the vote key signs a statement of a device key; no key of a node signs a device proof.
+		{vote, sign.PurposeDeviceKey, true}, {node, sign.PurposeDeviceKey, false}, {node, sign.PurposeDeviceProof, false},
+		{vote, sign.PurposeDeviceProof, false},
 	} {
 		sig, err := c.s.Sign(sign.Message(c.p, []byte("body")))
 		if (err == nil) != c.ok {

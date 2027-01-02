@@ -29,9 +29,10 @@ var NodePurposes = []sign.Purpose{sign.PurposeRaftCommand, sign.PurposeRaftEnvel
 	sign.PurposeRequest, sign.PurposeEdgeBundle, sign.PurposeBackupFile, sign.PurposeCredentialKey,
 	sign.PurposeAttachments, sign.PurposeAdminSession, sign.PurposeWireGuardBridge}
 
-// VotePurposes are the purposes of the vote key (ADR-0048): the manifests, the proof of a new vote key, and the
-// entitlements (ADR-0052).
-var VotePurposes = []sign.Purpose{sign.PurposeManifest, sign.PurposeNodeKeys, sign.PurposeEntitlement}
+// VotePurposes are the purposes of the vote key (ADR-0048): the manifests, the proof of a new vote key, the
+// entitlements (ADR-0052), and the statements of the device keys (plan 79 §4.11).
+var VotePurposes = []sign.Purpose{sign.PurposeManifest, sign.PurposeNodeKeys, sign.PurposeEntitlement,
+	sign.PurposeDeviceKey}
 
 // ErrPurpose: the key does not sign the message.
 var ErrPurpose = errors.New("signer: the key does not sign this purpose")

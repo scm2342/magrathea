@@ -36,8 +36,19 @@ func applySignEntitlements(ctx context.Context, a *apply) error {
 	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
 		return reject("malformed SignEntitlements")
 	}
-	if n := len(p.GetEntitlements()); n == 0 || n > MaxEntitlementsBatch {
-		return reject("%d entitlements in the batch (1 to %d)", n, MaxEntitlementsBatch)
+	// Plan 79 §4.11: the statements of the device keys only after the gate; before it, a node ignores them (as a node
+	// of 0.59, which does not know the field).
+	gate, err := gateOpen(ctx, a, featureGatekeeper)
+	if err != nil {
+		return err
+	}
+	keys := p.GetDeviceKeys()
+	if !gate {
+		keys = nil
+	}
+	if n := len(p.GetEntitlements()); n+len(keys) == 0 || n > MaxEntitlementsBatch || len(keys) > MaxEntitlementsBatch {
+		return reject("%d entitlements and %d statements of device keys in the batch (1 to %d of each)", n, len(keys),
+			MaxEntitlementsBatch)
 	}
 	chain, err := loadChain(ctx, a, net.id)
 	if err != nil {
@@ -101,7 +112,105 @@ func applySignEntitlements(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
+	return applyDeviceKeys(ctx, a, net.id, vote, keys)
+}
+
+// applyDeviceKeys stores the statements of the voter of the envelope on the device keys (plan 79 §4.11). A statement
+// with a false signature, of another voter or network, with a time outside the tolerance or a wrong validity refuses
+// the command. A statement whose content is not the state any more (a key rotation, a device that left the scope or is
+// not active) is ignored: the voter signs again in its next round.
+func applyDeviceKeys(ctx context.Context, a *apply, networkID string, vote sign.PublicKey, keys []*signv1.Signed) error {
+	for i, s := range keys {
+		st := &signv1.DeviceKeyStatement{}
+		if err := proto.Unmarshal(s.GetBody(), st); err != nil {
+			return reject("device key %d: malformed", i)
+		}
+		if err := sign.VerifyAll(sign.PurposeDeviceKey, s, vote); err != nil {
+			return reject("device key %d: the signature of the voter: %v", i, err)
+		}
+		if st.GetVersion() != statemodel.DeviceKeyVersion || st.GetVoterId() != a.env.GetSigner() ||
+			st.GetNetworkId() != networkID {
+			return reject("device key %d: of another version, voter or network", i)
+		}
+		if err := a.fresh(st.GetTimeMs()); err != nil {
+			return err
+		}
+		if err := a.notAhead(st.GetTimeMs()); err != nil {
+			return err
+		}
+		validity, err := statemodel.EntitlementValidity(ctx, a.tx, st.GetDeviceId())
+		if err != nil {
+			return err
+		}
+		if end, most := st.GetValidUntilMs(), statemodel.SignedValidity(validity); end <= st.GetTimeMs() ||
+			end > st.GetTimeMs()+most.Milliseconds() {
+			return reject("device key %d of %s: the end %d (at most %s after its time)", i, st.GetDeviceId(), end, most)
+		}
+		want, err := statemodel.DeviceKey(ctx, a.tx, st.GetDeviceId())
+		if err != nil {
+			return err
+		}
+		if !statemodel.SameDeviceKey(want, st) {
+			continue // not the state now: no row
+		}
+		// The newest statement of each voter stays; a statement of the current key epoch replaces one of an older epoch.
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO device_key_signatures (device_id, voter_id, key_epoch, time_ms,
+			valid_until_ms, signed) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (device_id, voter_id) DO UPDATE SET
+			key_epoch = excluded.key_epoch, time_ms = excluded.time_ms, valid_until_ms = excluded.valid_until_ms,
+			signed = excluded.signed WHERE excluded.time_ms > time_ms OR excluded.key_epoch != key_epoch`, st.GetDeviceId(), st.GetVoterId(), st.GetKeyEpoch(),
+			st.GetTimeMs(), st.GetValidUntilMs(), mustMarshal(s)); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// DeviceKeyStatements returns the statements of the voters on the current device key of the device that are valid at
+// now, with the voter of each one (plan 79 §4.11). A caller counts only the voters of its manifest.
+func DeviceKeyStatements(ctx context.Context, q querier, deviceID string, now time.Time) (map[string]*signv1.Signed, error) {
+	want, err := statemodel.DeviceKey(ctx, q, deviceID)
+	if err != nil || want == nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT voter_id, signed FROM device_key_signatures WHERE device_id = ?
+		AND valid_until_ms > ? ORDER BY voter_id`, deviceID, now.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]*signv1.Signed{}
+	for rows.Next() {
+		var voter string
+		var raw []byte
+		if err := rows.Scan(&voter, &raw); err != nil {
+			return nil, err
+		}
+		s, st := &signv1.Signed{}, &signv1.DeviceKeyStatement{}
+		if proto.Unmarshal(raw, s) != nil || proto.Unmarshal(s.GetBody(), st) != nil || !statemodel.SameDeviceKey(want, st) ||
+			st.GetVoterId() != voter {
+			continue // an older key
+		}
+		out[voter] = s
+	}
+	return out, rows.Err()
+}
+
+// OwnDeviceKey returns the newest statement of the voter on the device key of the device (nil: none).
+func OwnDeviceKey(ctx context.Context, q querier, deviceID, nodeID string) (*signv1.DeviceKeyStatement, *signv1.Signed, error) {
+	var raw []byte
+	err := q.QueryRowContext(ctx, `SELECT signed FROM device_key_signatures WHERE device_id = ? AND voter_id = ?`,
+		deviceID, nodeID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	s, st := &signv1.Signed{}, &signv1.DeviceKeyStatement{}
+	if proto.Unmarshal(raw, s) != nil || proto.Unmarshal(s.GetBody(), st) != nil {
+		return nil, nil, nil
+	}
+	return st, s, nil
 }
 
 func mustMarshal(m proto.Message) []byte {

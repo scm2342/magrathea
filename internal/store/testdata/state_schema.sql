@@ -275,6 +275,17 @@ CREATE TABLE device_groups (
 -- index device_groups_group
 CREATE INDEX device_groups_group ON device_groups (group_id);
 
+-- table device_key_signatures
+CREATE TABLE device_key_signatures (
+			device_id      TEXT NOT NULL,
+			voter_id       TEXT NOT NULL,
+			key_epoch      INTEGER NOT NULL CHECK (key_epoch >= 0),
+			time_ms        INTEGER NOT NULL,
+			valid_until_ms INTEGER NOT NULL,
+			signed         BLOB NOT NULL,
+			PRIMARY KEY (device_id, voter_id)
+		) STRICT;
+
 -- table device_postures
 CREATE TABLE device_postures (
 			device_id       TEXT PRIMARY KEY REFERENCES devices (id),

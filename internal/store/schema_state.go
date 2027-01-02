@@ -2171,6 +2171,20 @@ var stateMigrations = []Migration{
 			INSERT OR IGNORE INTO identity_dirty SELECT e.device_id FROM device_exemptions e JOIN devices d
 				ON d.id = e.device_id WHERE d.network_id = NEW.id; END`,
 	)},
+	// Release 0.60 (plan 79 §4.11, ADR-0105 item 11): the statements of the voters on the signing key of a device in
+	// the scope of a gatekeeper (DeviceKeyStatement, purpose "device-key"): the newest of each voter. The device gives
+	// them in its proof of the device ID; a verifier needs a majority of the voters.
+	{Version: 98, Name: "device key statements", Up: execAll(
+		`CREATE TABLE device_key_signatures (
+			device_id      TEXT NOT NULL,
+			voter_id       TEXT NOT NULL,
+			key_epoch      INTEGER NOT NULL CHECK (key_epoch >= 0),
+			time_ms        INTEGER NOT NULL,
+			valid_until_ms INTEGER NOT NULL,
+			signed         BLOB NOT NULL,
+			PRIMARY KEY (device_id, voter_id)
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

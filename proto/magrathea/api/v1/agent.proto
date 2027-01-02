@@ -33,6 +33,20 @@ service AgentService {
   // RequestService (release 0.51, plan 61 §4.3): the device publishes, changes or removes a service of its own.
   rpc RequestService(RequestServiceRequest) returns (RequestServiceResponse);
   rpc RenewService(RenewServiceRequest) returns (RenewServiceResponse);
+  // Release 0.60 (plan 79 §4.11): the statements of the voters on the current signing key of this device (for the
+  // proof of the device ID). Only for an active device.
+  rpc GetOwnKeyStatements(GetOwnKeyStatementsRequest) returns (GetOwnKeyStatementsResponse);
+}
+
+message GetOwnKeyStatementsRequest {}
+
+message GetOwnKeyStatementsResponse {
+  // DeviceKeyStatement (purpose "device-key") of the voters of the current manifest for the current key and key
+  // epoch of the device, not expired, one for each voter.
+  repeated magrathea.sign.v1.Signed statements = 1;
+  // The voters of the current manifest without such a statement (their names): an older voter, or a voter that did
+  // not sign yet. The device is not in the scope of a gatekeeper: no voter signs.
+  repeated string missing_voters = 2;
 }
 
 message RecordServiceKeysRequest {

@@ -68,15 +68,29 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 	signed, checked := 0, false
 	batch := &raftv1.SignEntitlements{}
 	flush := func() error {
-		if len(batch.GetEntitlements()) == 0 {
+		if len(batch.GetEntitlements())+len(batch.GetDeviceKeys()) == 0 {
 			return nil
 		}
 		err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_SIGN_ENTITLEMENTS, batch)
 		if err == nil {
-			signed += len(batch.GetEntitlements())
+			signed += len(batch.GetEntitlements()) + len(batch.GetDeviceKeys())
 		}
 		batch = &raftv1.SignEntitlements{}
 		return err
+	}
+	// S-528: after a rotation of the node keys, the manifest has the new vote key before the signer of this node
+	// changes to it. The state machine refuses signatures of the old key, and the refused batches stay in the Raft log:
+	// skip the round until the signer has the key of the manifest.
+	voteOK := func(p sign.Purpose, sig *signv1.Signed) bool {
+		if checked {
+			return true
+		}
+		if sign.VerifyAll(p, sig, vote) != nil {
+			s.log.Warn("entitlement signatures: the vote key of the signer is not the key of the manifest; skip the round")
+			return false
+		}
+		checked = true
+		return true
 	}
 	for _, id := range devices {
 		content, err := statemodel.Entitlement(ctx, s.cfg.State, id)
@@ -106,18 +120,53 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 		if err != nil {
 			return signed, fmt.Errorf("server: the signature of an entitlement: %w", err)
 		}
-		// S-528: after a rotation of the node keys, the manifest has the new vote key before the signer of this node
-		// changes to it. The state machine refuses signatures of the old key, and the refused batches stay in the
-		// Raft log: skip the round until the signer has the key of the manifest.
-		if !checked {
-			if sign.VerifyAll(sign.PurposeEntitlement, sig, vote) != nil {
-				s.log.Warn("entitlement signatures: the vote key of the signer is not the key of the manifest; skip the round")
-				return signed, nil
-			}
-			checked = true
+		if !voteOK(sign.PurposeEntitlement, sig) {
+			return signed, nil
 		}
 		batch.Entitlements = append(batch.Entitlements, sig)
 		if len(batch.GetEntitlements()) == fsm.MaxEntitlementsBatch {
+			if err := flush(); err != nil {
+				return signed, err
+			}
+		}
+	}
+	// Plan 79 §4.11: the statements of the device keys of the devices in the scope of a gatekeeper, at a new key or
+	// key epoch and before the end of the last statement (none before the gate gatekeeper/verdicts).
+	keyDevices, err := statemodel.DeviceKeyDevices(ctx, s.cfg.State)
+	if err != nil {
+		return signed, err
+	}
+	for _, id := range keyDevices {
+		content, err := statemodel.DeviceKey(ctx, s.cfg.State, id)
+		if err != nil || content == nil {
+			if err != nil {
+				return signed, err
+			}
+			continue
+		}
+		validity, err := statemodel.EntitlementValidity(ctx, s.cfg.State, id)
+		if err != nil {
+			return signed, err
+		}
+		own, ownSigned, err := fsm.OwnDeviceKey(ctx, s.cfg.State, id, s.cfg.NodeID)
+		if err != nil {
+			return signed, err
+		}
+		if own != nil && statemodel.SameDeviceKey(content, own) && sign.VerifyAll(sign.PurposeDeviceKey, ownSigned, vote) == nil &&
+			own.GetValidUntilMs()-now.UnixMilli() > statemodel.ResignBelow(validity).Milliseconds() {
+			continue
+		}
+		content.VoterId, content.TimeMs = s.cfg.NodeID, now.UnixMilli()
+		content.ValidUntilMs = now.Add(statemodel.SignedValidity(validity)).UnixMilli()
+		sig, err := sign.SignMessage(sign.PurposeDeviceKey, content, s.cfg.VoteSigner)
+		if err != nil {
+			return signed, fmt.Errorf("server: the statement of a device key: %w", err)
+		}
+		if !voteOK(sign.PurposeDeviceKey, sig) {
+			return signed, nil
+		}
+		batch.DeviceKeys = append(batch.DeviceKeys, sig)
+		if len(batch.GetDeviceKeys()) == fsm.MaxEntitlementsBatch {
 			if err := flush(); err != nil {
 				return signed, err
 			}

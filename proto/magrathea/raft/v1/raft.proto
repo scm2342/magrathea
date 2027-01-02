@@ -1604,6 +1604,9 @@ message GatekeeperVerdicts {
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.
 message SignEntitlements {
   repeated magrathea.sign.v1.Signed entitlements = 1; // Entitlement, signed by the vote key of voter_id
+  // Release 0.60 (plan 79 §4.11): DeviceKeyStatement, signed by the vote key of voter_id (purpose "device-key"). Only
+  // after the gate gatekeeper/verdicts; before it, the state machine ignores them (as a node of 0.59).
+  repeated magrathea.sign.v1.Signed device_keys = 2;
 }
 
 // ReportPresence (node-signed, plan 33): the devices that the node saw (a tunnel in its hostmap, a long-poll of the

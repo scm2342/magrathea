@@ -61,6 +61,13 @@ func FuzzApply(f *testing.F) {
 		b, _ := proto.Marshal(&raftv1.GatekeeperVerdicts{Batch: s})
 		f.Add(uint8(raftv1.CommandType_COMMAND_TYPE_GATEKEEPER_VERDICTS), uint8(1), b)
 	}
+	// Plan 79 §4.11: a statement of the voter on the key of the owner device.
+	if st, err := sign.SignMessage(sign.PurposeDeviceKey, &signv1.DeviceKeyStatement{Version: 1,
+		NetworkId: n.f.payload.GetNetworkId(), DeviceId: n.owner.device, SigningPubkey: n.owner.key.Public().Key,
+		VoterId: node, TimeMs: n.now, ValidUntilMs: n.now + 3600_000}, n.f.node); err == nil {
+		b, _ := proto.Marshal(&raftv1.SignEntitlements{DeviceKeys: []*signv1.Signed{st}})
+		f.Add(uint8(raftv1.CommandType_COMMAND_TYPE_SIGN_ENTITLEMENTS), uint8(1), b)
+	}
 	index := n.index
 	f.Fuzz(func(t *testing.T, kind, version uint8, data []byte) {
 		n.t = t // the helpers of the net report to this iteration
