@@ -132,6 +132,7 @@ func (s *Server) handle(c net.Conn, id *serviceid.Identity) {
 			<-outDone
 		}
 		if inDone != nil {
+			_ = inW.Close() // a child outside the group can hold the input: the close ends a blocked write
 			<-inDone
 		}
 		return

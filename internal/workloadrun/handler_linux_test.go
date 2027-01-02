@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -64,6 +65,16 @@ func testHandler(mode string) int {
 	case "sleep":
 		beat(os.Getenv("WORKLOADRUN_BEAT_TAG"))
 		select {}
+	case "escape": // a child in its own session keeps the input and does not read it; the handler hangs
+		c := exec.Command(os.Args[0])
+		c.Env = append(os.Environ(), "WORKLOADRUN_HANDLER=sleep12")
+		c.Stdin = os.Stdin
+		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		_ = c.Start()
+		time.Sleep(time.Hour)
+	case "sleep12":
+		time.Sleep(12 * time.Second)
+		return 0
 	case "exit3":
 		return 3
 	case "env":
@@ -375,5 +386,26 @@ func TestHandlerCallerReset(t *testing.T) {
 	time.Sleep(time.Second)
 	if !stopsBeating(t, beat, "handler") {
 		t.Error("the handler runs after the reset of the caller")
+	}
+}
+
+// TestHandlerEscapedChildHoldsInput: a child of the handler outside the process group holds the input and does not
+// read it, and the caller sent more than the pipe holds. After the time limit, the place of the handler is free.
+func TestHandlerEscapedChildHoldsInput(t *testing.T) {
+	s, _, addr, logs := serve(t, "escape", Config{Timeout: time.Second, MaxHandlers: 1})
+	c := dial(t, addr)
+	go func() { _, _ = c.Write(bytes.Repeat([]byte("x"), 4<<20)) }()
+	ended := make(chan struct{})
+	go func() {
+		for strings.Count(logs.String(), "time limit") == 0 {
+			time.Sleep(20 * time.Millisecond)
+		}
+		s.wg.Wait()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(6 * time.Second):
+		t.Fatalf("the handler keeps its place after the time limit; log: %s", logs)
 	}
 }
