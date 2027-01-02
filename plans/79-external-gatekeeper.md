@@ -418,12 +418,14 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   `ProveDevice`. The agent checks the audience (a DNS label), the data (32 bytes), the nonce (16 to 64 bytes). The
   first proof for an audience needs the consent of the user: the CLI shows the audience and asks (or `-yes` for a
   script of root), and the local API needs the new polkit action for the proof (as the action `grant`). The agent
-  records the audience in its state; `magrathea device prove -forget <audience>` withdraws it. The agent signs
+  records the audience in its state; `magrathea device prove -forget <audience>` withdraws it. A user who did not join
+  needs the action `prove-other` for each proof, also after the consent (S-675). The agent signs
   `DeviceProofBody { version, network_id, device_id, key_epoch, audience, data, nonce, time_ms }` (purpose
   `device-proof`) and prints `MGD1:<base64url of DeviceProof { body, key_statements }>`. Linux, macOS, Windows and
   BSD (the same Go code); not Android (question 666, IDEA-0081).
 - `pkg/deviceproof` (public, API version 0, as `pkg/serviceid/signed`): `New(Policy{Pin, Chain, Audience, MaxAge,
-  Nonces, Now})`, `Verify(proof, data) (Result, error)`. The checks, each with a `Reason`: the chain to the pin; a
+  Nonces, Now})`, `Verify(proof, data) (Result, error)`, `VerifyNonce(proof, data, nonce)` (also the nonce of the
+  own request; `verify-proof -nonce`). The checks, each with a `Reason`: the chain to the pin; a
   majority of the voters of the current manifest signed the same key and key epoch, not expired; the device signature
   with this key; the network ID; the audience; the data; the time (at most `MaxAge` old, default 5 minutes; at most 1
   minute in the future); the nonce was not used (`Nonces`, an interface; the default is a store in memory for

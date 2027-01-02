@@ -13,7 +13,8 @@
 // The Verifier checks the manifest chain from the pinned network fingerprint (it keeps the longest chain that it saw
 // and refuses a shorter one), the statements of a majority of the voters of the current manifest on the same key and
 // key epoch (not expired), the signature of the device with this key, the network, the audience, the data, the time
-// and the nonce (each nonce one time). Each failure is an *Error with a Reason. No field of the proof is given before
+// and the nonce (each nonce one time). Give your nonce to VerifyNonce: only then a proof is the answer to your own
+// request. Each failure is an *Error with a Reason. No field of the proof is given before
 // all checks pass.
 //
 // A proof says "this device had this key at the time of the proof", not "this device is active": the other system
@@ -95,6 +96,8 @@ const (
 	ReasonOld Reason = "old"
 	// ReasonFuture: the time of the proof is more than Future after the clock of the verifier.
 	ReasonFuture Reason = "future"
+	// ReasonWrongNonce: the nonce of the proof is not the nonce that this system gave (VerifyNonce).
+	ReasonWrongNonce Reason = "wrong-nonce"
 	// ReasonReplay: the nonce was used before.
 	ReasonReplay Reason = "replay"
 )
@@ -343,9 +346,22 @@ func parseChain(file, pin []byte) (*chain, error) {
 	return out, nil
 }
 
-// Verify verifies the text of a proof for the data of this system (32 bytes). It returns the result only when all
-// checks pass; the nonce is recorded only then.
+// VerifyNonce verifies the text of a proof for the data of this system (32 bytes) and the nonce that this system gave
+// for this proof (16 to 64 random bytes, new for each request). It returns the result only when all checks pass; the
+// nonce is recorded only then. Use it when you know the nonce: it accepts only the answer to your own request, also
+// after a restart and with more than one instance of your system.
+func (v *Verifier) VerifyNonce(text string, data, nonce []byte) (*Result, error) {
+	return v.verify(text, data, func(got []byte) bool { return subtle.ConstantTimeCompare(got, nonce) == 1 })
+}
+
+// Verify is VerifyNonce without the expected nonce: it refuses only a nonce that is in the store (Policy.Nonces). The
+// device selects the nonce then. The default store is in memory, so another instance, or this one after a restart,
+// accepts the same proof again until its MaxAge.
 func (v *Verifier) Verify(text string, data []byte) (*Result, error) {
+	return v.verify(text, data, func([]byte) bool { return true })
+}
+
+func (v *Verifier) verify(text string, data []byte, nonceOK func([]byte) bool) (*Result, error) {
 	p, err := Decode(text)
 	if err != nil {
 		return nil, err
@@ -386,6 +402,8 @@ func (v *Verifier) Verify(text string, data []byte) (*Result, error) {
 		return nil, fail(ReasonWrongData, "the data of the proof is not the data of the verifier")
 	case len(body.GetNonce()) < MinNonce || len(body.GetNonce()) > MaxNonce:
 		return nil, fail(ReasonBadFormat, "the nonce has %d bytes", len(body.GetNonce()))
+	case !nonceOK(body.GetNonce()):
+		return nil, fail(ReasonWrongNonce, "the nonce of the proof is not the nonce of this system")
 	case t.After(now.Add(Future)):
 		return nil, fail(ReasonFuture, "the time of the proof is %v after the clock", t.Sub(now))
 	case t.Before(now.Add(-v.maxAge)):

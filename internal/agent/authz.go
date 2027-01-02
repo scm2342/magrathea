@@ -96,7 +96,8 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/StopCapture":   actionUse,
 	"/magrathea.local.v1.LocalAgentService/DeleteCapture": actionUse,
 	// Plan 79 §4.11: a proof for an audience with the consent of the user: the use; the handler asks for the action
-	// prove (and prove-other) for a new consent and for its withdrawal.
+	// prove (and prove-other) for a new consent and for its withdrawal, and for prove-other at each proof of a user who
+	// did not join (S-675).
 	"/magrathea.local.v1.LocalAgentService/ProveDevice":         actionUse,
 	"/magrathea.local.v1.LocalAgentService/ForgetProofAudience": actionUse,
 }

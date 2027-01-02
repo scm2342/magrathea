@@ -29,7 +29,8 @@ import (
 
 const gatekeeperUsage = "usage: magrathea gatekeeper [-token-file <file>] verdict -device <ID> (-restrict | -ok)\n" +
 	"  [-reason <code>] [-text <text>] [-end <time>] | sync -file <file> | verdicts | scope | presence | show |\n" +
-	"  chain [-out <file>] | verify-proof -audience <name> -data <hex> [-chain <file>] [-nonce-file <file>] <proof>\n" +
+	"  chain [-out <file>] | verify-proof -audience <name> -data <hex> [-nonce <hex>] [-chain <file>]\n" +
+	"  [-nonce-file <file>] <proof>\n" +
 	"The token of the gatekeeper (MGK1:…) comes from -token-file, MAGRATHEA_GATEKEEPER_TOKEN_FILE or\n" +
 	"MAGRATHEA_GATEKEEPER_TOKEN. The file of sync is a JSON list: [{\"device\": \"dev_…\", \"state\": \"restrict\",\n" +
 	"\"reason\": \"no-agent\", \"text\": \"…\", \"end\": \"2027-01-31T00:00:00Z\"}, …].\n"
@@ -269,6 +270,8 @@ func gatekeeperCommand() *command {
 			leaf("verify-proof", func(fs *flag.FlagSet, x cmdIO) func() int {
 				audience := fs.String("audience", "", "the `name` of this system (the audience of the proof)")
 				dataHex := fs.String("data", "", "the data that this system gave: a SHA-256 in `hex`")
+				nonceHex := fs.String("nonce", "", "the nonce that this system gave, in `hex`: a proof with another nonce is "+
+					"refused (default: no check of the nonce, except -nonce-file)")
 				chainFile := fs.String("chain", "", "the chain `file` of gatekeeper chain: no server node is necessary "+
 					"(default: the chain of the server nodes)")
 				nonceFile := fs.String("nonce-file", "", "a `file` of the used nonces: a nonce in it is refused, and a "+
@@ -278,7 +281,17 @@ func gatekeeperCommand() *command {
 						fmt.Fprint(x.stderr, gatekeeperUsage)
 						return codeUsage
 					}
-					return gatekeeperVerifyProof(st, x, fs.Arg(0), *audience, *dataHex, *chainFile, *nonceFile, fail)
+					// An empty value (a variable of a script that is not set) must not switch a check off.
+					var empty error
+					fs.Visit(func(f *flag.Flag) {
+						if f.Value.String() == "" {
+							empty = fmt.Errorf("-%s is empty", f.Name)
+						}
+					})
+					if empty != nil {
+						return fail(x.stderr, empty)
+					}
+					return gatekeeperVerifyProof(st, x, fs.Arg(0), *audience, *dataHex, *nonceHex, *chainFile, *nonceFile, fail)
 				}
 			}),
 			online("chain", func(fs *flag.FlagSet, x cmdIO) func() int {
@@ -436,11 +449,15 @@ func dash(s string) string {
 
 // gatekeeperVerifyProof verifies a proof of the device ID (plan 79 §4.11) with pkg/deviceproof: the pin of the token,
 // the chain of the server nodes, or the chain of the file without a server node. proof is the text or - (the standard input).
-func gatekeeperVerifyProof(st *gatekeeperCtx, x cmdIO, proof, audience, dataHex, chainFile, nonceFile string,
+func gatekeeperVerifyProof(st *gatekeeperCtx, x cmdIO, proof, audience, dataHex, nonceHex, chainFile, nonceFile string,
 	fail func(io.Writer, error) int) int {
 	data, err := hex.DecodeString(dataHex)
 	if err != nil {
 		return fail(x.stderr, errors.New("-data is hex"))
+	}
+	nonce, err := hex.DecodeString(nonceHex)
+	if err != nil {
+		return fail(x.stderr, errors.New("-nonce is hex"))
 	}
 	if proof == "-" {
 		b, err := io.ReadAll(io.LimitReader(x.stdin, deviceproof.MaxProof+1))
@@ -472,7 +489,11 @@ func gatekeeperVerifyProof(st *gatekeeperCtx, x cmdIO, proof, audience, dataHex,
 	if err != nil {
 		return fail(x.stderr, err)
 	}
-	res, err := v.Verify(proof, data)
+	verify := v.Verify
+	if nonceHex != "" {
+		verify = func(text string, data []byte) (*deviceproof.Result, error) { return v.VerifyNonce(text, data, nonce) }
+	}
+	res, err := verify(proof, data)
 	if err != nil {
 		if j := jsonResult(x.stdout); j != nil {
 			j.set("valid", false)

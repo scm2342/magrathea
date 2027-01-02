@@ -163,7 +163,7 @@ func TestProveDevice(t *testing.T) {
 
 // TestProveDeviceRight (plan 79 §4.11): the consent and its withdrawal need the action prove of polkit; a user who did
 // not join the host needs prove-other too; a refusal records nothing. A proof for a consented audience needs only the
-// use.
+// use for the user who joined, and prove-other each time for another user.
 func TestProveDeviceRight(t *testing.T) {
 	pk := &fakePolkit{res: polkit.Result{Authorized: false}}
 	p := newProveAgent(t, pk)
@@ -187,8 +187,17 @@ func TestProveDeviceRight(t *testing.T) {
 		t.Fatalf("another user: %v %v", err, pk.asked)
 	}
 	pk.asked = nil
-	if _, err := l.ProveDevice(other, proofReq("wonko", false, 3)); err != nil || len(pk.asked) != 0 {
+	if _, err := l.ProveDevice(joined, proofReq("wonko", false, 3)); err != nil || len(pk.asked) != 0 {
 		t.Fatalf("a proof for a consented audience: %v %v", err, pk.asked)
+	}
+	// S-675: the consent of the user who joined is not for another user: prove-other at each proof.
+	if _, err := l.ProveDevice(stranger(4245, 103, 77), proofReq("wonko", false, 4)); err != nil ||
+		!slices.Equal(pk.asked, []string{actionProveOther}) {
+		t.Fatalf("a proof of another user for a consented audience: %v %v", err, pk.asked)
+	}
+	pk.res, p.calls = polkit.Result{Authorized: false}, 0
+	if r, err := l.ProveDevice(stranger(4246, 104, 77), proofReq("wonko", false, 5)); connect.CodeOf(err) != connect.CodePermissionDenied || p.calls != 0 {
+		t.Fatalf("polkit refuses prove-other: %v %v", r, err)
 	}
 	pk.res, pk.asked = polkit.Result{Authorized: false}, nil // a new process (the agent keeps a "yes" for 5 minutes)
 	if _, err := l.ForgetProofAudience(stranger(4244, 102, 77), connect.NewRequest(&localv1.ForgetProofAudienceRequest{Audience: "wonko"})); connect.CodeOf(err) != connect.CodePermissionDenied ||

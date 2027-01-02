@@ -191,7 +191,14 @@ func TestGatekeeperVerifyProof(t *testing.T) {
 		!strings.Contains(errs, "wrong-data") {
 		t.Errorf("another data: %d %q", code, errs)
 	}
-	code, out, errs := cmd("-audience", "wonko", "-data", d, "-nonce-file", nonces, proof)
+	if code, _, errs := cmd("-audience", "wonko", "-data", d, "-nonce", strings.Repeat("08", 16), proof); code != 1 ||
+		!strings.Contains(errs, "wrong-nonce") {
+		t.Errorf("another nonce: %d %q", code, errs)
+	}
+	if code, _, errs := cmd("-audience", "wonko", "-data", d, "-nonce", "", proof); code == 0 || !strings.Contains(errs, "-nonce is empty") {
+		t.Errorf("an empty nonce: %d %q", code, errs)
+	}
+	code, out, errs := cmd("-audience", "wonko", "-data", d, "-nonce", strings.Repeat("07", 16), "-nonce-file", nonces, proof)
 	if code != 0 || !strings.Contains(out, "valid: the device dev_laptop (key epoch 1") {
 		t.Fatalf("a valid proof: %d %q %q", code, out, errs)
 	}

@@ -267,6 +267,31 @@ func TestVerify(t *testing.T) {
 }
 
 // TestVerifyP256: a device with a P-256 key (the Android Keystore, a TPM) can prove.
+func TestVerifyNonce(t *testing.T) {
+	n := newNetwork(t)
+	now := time.Now()
+	dev, _, _ := sign.GenerateEd25519()
+	c := proofCase{signer: dev, statements: []*signv1.Signed{n.statement(t, "n1", nil, dev.Public().Key, 2, now),
+		n.statement(t, "n2", nil, dev.Public().Key, 2, now)}}
+	v, err := deviceproof.New(deviceproof.Policy{Pin: n.pin, Chain: n.v2, Audience: audience})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, d := n.proof(t, c, now, nonce(1)), data("the key of wonko")
+	for name, want := range map[string][]byte{"another nonce": nonce(2), "no nonce": nil, "a prefix": nonce(1)[:15]} {
+		if _, err := v.VerifyNonce(text, d, want); deviceproof.ReasonOf(err) != deviceproof.ReasonWrongNonce {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// The refused calls did not record the nonce.
+	if r, err := v.VerifyNonce(text, d, nonce(1)); err != nil || r.DeviceID != deviceID {
+		t.Errorf("the nonce of this system: %v %v", r, err)
+	}
+	if _, err := v.VerifyNonce(text, d, nonce(1)); deviceproof.ReasonOf(err) != deviceproof.ReasonReplay {
+		t.Errorf("the same proof again: %v", err)
+	}
+}
+
 func TestVerifyP256(t *testing.T) {
 	n := newNetwork(t)
 	now := time.Now()

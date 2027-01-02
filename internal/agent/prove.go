@@ -3,7 +3,7 @@ package agent
 // The proof of the device ID (release 0.60, plan 79 §4.11, ADR-0105 item 11): the agent signs, with the signing key of
 // the device, a statement for another system (the audience) and adds the statements of the voters on its key. The
 // user consents one time for each audience (the polkit action prove, as the action grant); the agent records the
-// audience in its state. The agent signs the purpose device-proof only here: never for the call Sign of the socket
+// audience in its state. A user who did not join the host needs prove-other for each proof. The agent signs the purpose device-proof only here: never for the call Sign of the socket
 // and never for a server node. Linux, macOS, Windows and BSD; not Android (the Go core has no socket).
 
 import (
@@ -48,6 +48,13 @@ func (a *Agent) proveRight(ctx context.Context, interactive bool) error {
 	if err := a.authorizeCall(ctx, actionProve, interactive); err != nil {
 		return err
 	}
+	return a.proveOtherRight(ctx, interactive)
+}
+
+// proveOtherRight checks the action prove-other for a caller who is not root, not the user of the agent and not the user
+// who joined the host. It is also for each proof with an earlier consent (S-675): the data of the proof links a key of
+// the other system to this device, so the consent of the user who joined is not for the data of another user.
+func (a *Agent) proveOtherRight(ctx context.Context, interactive bool) error {
 	c, ok := ctx.Value(callerKey{}).(caller)
 	if !ok {
 		return errors.New("agent: unknown caller")
@@ -75,11 +82,16 @@ func (l *localService) ProveDevice(ctx context.Context, req *connect.Request[loc
 	if !active {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the device is not active: no proof"))
 	}
-	if !consented {
+	interactive := req.Header().Get(InteractiveHeader) == "1"
+	if consented {
+		if err := a.proveOtherRight(ctx, interactive); err != nil {
+			return nil, connect.NewError(connect.CodePermissionDenied, err)
+		}
+	} else {
 		if !m.GetConsent() {
 			return connect.NewResponse(&localv1.ProveDeviceResponse{ConsentNeeded: true}), nil
 		}
-		if err := a.proveRight(ctx, req.Header().Get(InteractiveHeader) == "1"); err != nil {
+		if err := a.proveRight(ctx, interactive); err != nil {
 			return nil, connect.NewError(connect.CodePermissionDenied, err)
 		}
 		if err := a.addProofAudience(m.GetAudience()); err != nil {

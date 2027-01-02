@@ -397,8 +397,8 @@ sequenceDiagram
   entitlements. A statement has the network ID, the device ID, the public key, the key epoch, the voter and an end.
   A voter signs again at a new key epoch and before the end. Without a gatekeeper, no voter signs a key.
 - The agent gives a proof only for an active device, with the statements of a majority of the voters of the current
-  manifest. The first proof for an audience needs the consent of the user
-  ([Daily use](../user/daily-use.md#the-proof-of-the-device-id)).
+  manifest. The first proof for an audience needs the consent of the user. Another user of the device needs the
+  password of an admin for each proof ([Daily use](../user/daily-use.md#the-proof-of-the-device-id)).
 - The proof `MGD1:…` is the base64url text (without padding) of the protobuf `DeviceProof`
   (`proto/magrathea/sign/v1/sign.proto`). It has two parts:
   - the body `DeviceProofBody`: the network ID, the device ID, the key epoch, the audience, the data, the nonce and
@@ -416,32 +416,35 @@ before each decision.
 ### Verify a proof
 
 ```sh
-magrathea gatekeeper verify-proof -audience mdm -data 3f7a… -nonce-file /var/lib/mdm/nonces 'MGD1:…'
+magrathea gatekeeper verify-proof -audience mdm -data 3f7a… -nonce 9c41… -nonce-file /var/lib/mdm/nonces 'MGD1:…'
 magrathea gatekeeper chain -out chain.txt
-magrathea gatekeeper verify-proof -audience mdm -data 3f7a… -chain chain.txt - < proof.txt
+magrathea gatekeeper verify-proof -audience mdm -data 3f7a… -nonce 9c41… -chain chain.txt - < proof.txt
 ```
 
 - The command checks the manifest chain from the fingerprint of the gatekeeper token. Without `-chain`, it reads the
-  chain from the server nodes. With `-chain`, it uses the file and needs no server node. It prints the device ID, the key epoch, the key ID, the time and the voters. A refused
-  proof gives the reason and the exit code 1.
+  chain from the server nodes. With `-chain`, it uses the file and needs no server node. It prints the device ID, the
+  key epoch, the key ID, the time and the voters. A refused proof gives the reason and the exit code 1.
 - **Renew the chain file after each change of the server nodes**, for example each day with `magrathea gatekeeper chain
   -out chain.txt`. With an old file, the command accepts the statements of a voter that is not in the network any more,
   and it refuses proofs with the statements of new voters. `chain -out` does not replace the file with a shorter chain:
   then it ends with the error `shorter-chain`.
+- **Give the nonce of your request with `-nonce`.** The command then refuses a proof with another nonce. Without it, the
+  device selects the nonce, and a proof is not surely the answer to your request.
 - `-nonce-file` keeps the used nonces in a file until the end of their time. Parallel calls on one host can use the
   same file: each call locks the file `<nonce file>.lock`, so only one call accepts a nonce. Use a local file system,
   because a lock on a network file system is not safe on each system. Without `-nonce-file`, the command does not know
   the nonces of earlier calls, and the same proof is valid again: the other system must then refuse a nonce that it
   did not give, or that it got before.
 - The Go package `github.com/scm2342/magrathea/pkg/deviceproof` does the same checks in the other system, without a
-  server node: `New(Policy{Pin, Chain, Audience, MaxAge, Nonces, Now})`, `SetChain`, `Verify(proof, data)`. The pin
-  is the fingerprint of the network (`Pin` in the token). The verifier keeps the longest chain that it saw and refuses
-  a shorter one, so that an old chain with old voters does not come back. The default store of the nonces is in
-  memory; `Nonces` is an interface for a shared store.
+  server node: `New(Policy{Pin, Chain, Audience, MaxAge, Nonces, Now})`, `SetChain`, `VerifyNonce(proof, data, nonce)`
+  and `Verify(proof, data)`. Use `VerifyNonce` with the nonce of your request.
+  `Verify` refuses only a nonce that is in the store. The pin is the fingerprint of the network (`Pin` in the token).
+  The verifier keeps the longest chain that it saw and refuses a shorter one, so that an old chain with old voters does
+  not come back. The default store of the nonces is in memory; `Nonces` is an interface for a shared store.
 - The reasons of a refusal: `bad-format`, `old-reader` (a newer format), `bad-chain`, `shorter-chain`, `no-majority`
   (the key of the device does not have the statements of a majority of the voters), `bad-signature`, `wrong-network`,
-  `wrong-audience`, `wrong-data`, `old` (more than 5 minutes old; `MaxAge`), `future` (more than 1 minute in the
-  future) and `replay` (a used nonce).
+  `wrong-audience`, `wrong-data`, `wrong-nonce` (not the nonce of `-nonce` or `VerifyNonce`), `old` (more than 5 minutes
+  old; `MaxAge`), `future` (more than 1 minute in the future) and `replay` (a used nonce).
 
 ### The link after a change of the device
 
