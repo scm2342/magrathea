@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -36,5 +37,9 @@ func TestRestrictionDetails(t *testing.T) {
 	wantScreen(t, m, "restricted: gatekeeper wonko (disk-unencrypted); the agent can not show the reason",
 		"wonko, not verified: Turn on the disk encryption.")
 	keys(t, m, "enter")
-	wantScreen(t, m, `"restrictionNotShown":  true`)
+	// protojson puts one or two spaces after the colon (it changes with the binary on purpose): the test checks the
+	// field and the value separately.
+	if s := strings.Join(strings.Fields(screen(m)), " "); !strings.Contains(s, `"restrictionNotShown": true`) {
+		t.Fatalf("the details have no restrictionNotShown: true:\n%s", screen(m))
+	}
 }
