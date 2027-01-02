@@ -255,10 +255,19 @@ new certificate of the device.
   `magrathea admin device list` shows the agent version of each device.
 - An [unmanaged device](unmanaged-clients.md) is a plain Nebula: it gets no new blocklist, and it does
   not check its open connections again.
-- **A connection that stopped can operate again after a long idle time.** The destination keeps the mark of a stopped
-  TCP connection for 24 hours without a packet, and of a stopped UDP flow for 3 minutes. If the server of the connection
-  then sends a packet first, the destination sees a new outbound connection and permits it. To be sure, restart the
-  service on the destination.
+- **A silent connection is not surely stopped.** The destination stops a connection when it sees a packet of it after
+  the change. If the connection is silent from the change until the end of the usual timeout (by default 12 minutes for
+  TCP and 3 minutes for UDP), a packet that the destination sends first, for example a keepalive of the server, starts
+  it again. The same applies after a restart of Nebula on the destination. A restricted device can use this: it stays
+  silent.
+- A stopped TCP connection stays stopped for 24 hours after its last packet, or for the configured TCP timeout of the
+  connection tracking if that is longer. A stopped UDP flow stays stopped for the usual timeout.
+
+**Give the hosts with important services strict outbound rules.** Such a host sends no packet first to a device that the
+policy does not let it reach, and no rule lets it reach a restricted device. Use a profile with `-strict-outbound`
+([Devices](devices.md#profiles)), and for a server node `magrathea admin node strict-outbound`
+([Server nodes in the policy](policy.md#server-nodes-in-the-policy)). Without these rules, restart the service on the
+destination after the change: this ends its old connections.
 
 ## The destinations for the repair
 

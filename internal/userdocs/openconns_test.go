@@ -18,5 +18,8 @@ func TestOpenConnectionsNeedARelease(t *testing.T) {
 		if !strings.Contains(page, "a destination with release 0.60 or later") || !strings.Contains(page, "#the-open-connections") {
 			t.Errorf("%s does not say which release stops the open connections", p)
 		}
+		if p == "doc/admin/gatekeepers.md" && !strings.Contains(page, "`-strict-outbound`") {
+			t.Errorf("%s does not say what closes a silent connection", p)
+		}
 	}
 }
