@@ -109,7 +109,8 @@ endpoints of their manifest.
 
 **The changes after the time of the backup are not in the restored state.** A device that was revoked or suspended
 after it is active again, a removed or disabled user is back, and an unmanaged device whose end was after it works
-again. Do these actions again directly after the restore: refer to
+again. The token of a gatekeeper or a proposer that you rotated or revoked after it is valid again, and the later
+verdicts of the gatekeepers are lost. Do these actions again directly after the restore: refer to
 [the runbook](runbooks-backups-and-services.md#after-a-restore-from-a-backup).
 
 What changes with the restore:

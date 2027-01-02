@@ -41,14 +41,27 @@ The restored state has the time of the backup. Do these steps before you tell th
    - the changes of the policy and of the groups that took access away;
    - the revocations of the tokens of workload classes (`magrathea admin workload token revoke <class> <token ID>`):
      a token that an admin revoked or that instances used after the backup is open again;
-   - the removals and the suspensions of workload classes (`magrathea admin workload class remove|suspend <name>`).
+   - the removals and the suspensions of workload classes (`magrathea admin workload class remove|suspend <name>`);
+   - the key rotations, the revocations and the pauses of [gatekeepers](gatekeepers.md): `magrathea admin gatekeeper
+     rotate|revoke|pause`. **A key that you rotated away or revoked after the backup is valid again**: a person with
+     the old token can end the restrictions of the gatekeeper and make new ones up to its brake;
+   - the revocations of proposers: `magrathea admin proposer revoke <name>`. The old token is valid again.
 3. Compare the devices with your list: `magrathea admin device list`. Revoke each device that you do not know.
 4. The credentials, the secrets of the IdPs and the targets of the backups: refer to
    [Restore from a backup](recovery.md#restore-from-a-backup).
 5. The identity of the caller: the hosts get the mode `table` until a new warm-up ends ([When a host gets the mode
    certificate](service-identity-modes.md#when-a-host-gets-the-mode-certificate)).
+6. The verdicts of the gatekeepers after the backup are lost: a device that a gatekeeper restricted after it has its
+   groups again. After the rotations of step 2, let the other system of each gatekeeper send the verdicts of all its
+   devices again (`magrathea gatekeeper sync -file <file>`). Do it soon: in the mode `required`, the hourly step
+   restricts a device whose last `ok` in the backup is too old.
+
+The restore does not pause the gatekeepers: a pause also ends the restriction of each new device that waits for its
+first `ok` in the mode `required`.
 
 Check: `magrathea admin device list` and `magrathea admin user list` show no device and no user that you removed.
+`magrathea admin gatekeeper list` and `magrathea admin proposer list` show each gatekeeper and each proposer in the
+state that you want.
 
 These steps are not tested.
 
