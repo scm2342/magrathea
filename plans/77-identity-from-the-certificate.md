@@ -1,8 +1,8 @@
 # 77. The identity of the caller from the certificate, with rows only for changed callers
 
-Status: draft (2027-01-01), for release 0.60 (all steps, question 662). The decision is ADR-0104 (Accepted). This plan
-does not change a decision of ADR-0104. Questions 651 to 654 and 660 to 662 are decided; the review of 2027-01-01
-(§12) changed the plan.
+Status: implemented (2027-01-02, all steps), for release 0.60 (question 662). The decision is ADR-0104 (Accepted).
+This plan does not change a decision of ADR-0104. Questions 651 to 654 and 660 to 662 are decided; the review of
+2027-01-01 (§12) changed the plan.
 Related: ADR-0095 (item 3 superseded), ADR-0097, ADR-0101, ADR-0102, ADR-0052 (the entitlements), plan 64 (the table
 of the callers), plan 66, plan 71, plan 73, plan 74 step f (the limit of 2000), plan 39 (A3, A6), IDEA-0057,
 IDEA-0077 (question 648), IDEA-0080 (an epoch for the whole network).
@@ -695,9 +695,42 @@ The sizes are estimates of the new and changed lines with the tests.
     the full run of `internal/fsm` passed): its check "no round with a device that a gatekeeper restricts" depends on
     the order of the device IDs, which have random bits. This step does not change the test or its code. An open
     point for the owner (plan 79).
-- [ ] **(g) The VM tests, plan 39 and the status.** The VM tests of §6; plan 39 (the text of ADR-0104 becomes
+- [x] **(g) The VM tests, plan 39 and the status.** The VM tests of §6; plan 39 (the text of ADR-0104 becomes
   "implemented in 0.60"); `README.md` (the status: no limit of the callers in the normal case, after the warm-up);
   the review of all changed pages of `doc/` against the code. Size: approximately 500 lines.
+  Done (2027-01-02): the four VM tests of §6 and the round trip of `identityStrict` through the network document (in
+  `device-services`: export, plan, propose, approve); `TestIdentityOracle` and `FuzzIdentityOracle`
+  (`internal/server/identityoracle_test.go`); plan 39, `README.md`; corrections in `doc/admin/` (the lists of the CLI
+  and the web GUI show the mode, not only MCP; the metric counts the rows; a workload instance gets the mode only
+  after the warm-up). The differences from the text above:
+  - The warm-up is always approximately 31 days plus the longest lifetime, and no setting makes it shorter. The VM
+    tests do not weaken it: the clocks of the network start 33 days in the past, and after the joins the hosts are
+    off two times (20 and 13 days) and come back (`nix/tests/lib/warm-up.nix`). Two times, because a user device
+    without a renewal for 30 days needs a login at the device (the default idle limit).
+  - The host without the capability is a device with the agent of release 0.59, not a test option. Thus
+    `device-services` needs the flake input of v0.59.0 also after the next rotation of the upgrade test
+    (`release/README.md`).
+  - `k8s-services`: the restart without a server node needs the proxy keys in Secrets; the test changes the cluster to
+    `-proxy-keys secret` for this part. Only the server process stops; the Nebula of the node is the relay.
+  - A bug of step b found by the VM test `signed-identity`, in its own commit with a failing test
+    (`TestIdentityGateStartNewNetwork`): in a new network, the time of the state is 0 until the first sealed entry.
+    When the version report was this entry, the warm-up ended in 1970. `identityTime` now uses the seal time of the
+    entry then. An updated network had its correct warm-up.
+  - A bug of `magrathea up` found by the VM test `k8s-services`, in its own commit (`TestUpCertEnded`): after a time off
+    longer than the operational certificate, `up` ended, because Nebula refuses an ended certificate. Now the agent
+    starts first and takes the bootstrap certificate.
+  - The tests `embed` and `dns` stopped only `magrathea-server.service`; its path unit started it again at once, so the
+    part "without the server process" did not test it. They now stop the path unit too.
+  - In `device-services`, the host without the capability gets its service from an offer: an admin can put a service
+    only on a device of a profile.
+  - A bug found by the seeds of the fuzz target, in its own commit: a data directory with `#`, `?` or `%` in its path
+    gave the state and the local database the same file (`store.URI`, `TestOpenSpecialPath`).
+  - `FuzzIdentityOracle` is only in `fuzz-long`, not in the check `fuzz`: one input takes some seconds (18 inputs in
+    150 seconds on a busy host). `go-test` runs its seeds.
+  - Cases that the oracle does not have: another login of a user (no command changes a login; the unit test
+    `TestIdentityReductions` has it). The restriction is the one of a gatekeeper; the restriction of a document is in
+    the parity hook of step a. The oracle sets the time of the release of a host number with SQL, because a number is
+    free again only after a long time.
 
 Total: approximately 7,000 to 9,000 lines (the sum of the steps is approximately 7,150; the review expects more in
 steps b and c). The order is a, b, c, d, e, f, g; d and e can change their order.
@@ -730,11 +763,12 @@ steps b and c). The order is a, b, c, d, e, f, g; d and e can change their order
 - **The agreement.** Two server nodes make the same list and the same mode (the hash of the bundle).
 - **The benchmarks** of §4.2 (`BenchmarkLifecycleStep`, `BenchmarkRemoveProfileGroup20000`, `BenchmarkEnroll`).
 - **VM tests** (one at a time, `flock .cache/vm.lock`):
-  - `device-services`: the host `other` gets the mode `certificate` after the warm-up (the test sets short settings,
-    so that the warm-up ends in the test); a caller of a group gets its identity with no row in `identities.json`;
+  - `device-services`: the host `other` gets the mode `certificate` after the warm-up (the network starts 33 days
+    in the past, `nix/tests/lib/warm-up.nix`; no setting makes the warm-up shorter); a caller of a group gets
+    its identity with no row in `identities.json`;
     after the removal of a group, the row of the caller is in the file, and its open connection closes;
-    `identity: strict` gives the table; an agent without the capability (the option of the test that removes it from
-    the report) gets the table.
+    `identity: strict` gives the table; an agent without the capability (a device with the agent of
+    release 0.59) gets the table.
   - `k8s-services`: the proxy gets the mode `certificate`; a restart without a server node gives `unknown`.
   - `embed`: an instance gets the mode `certificate` and the identity of a caller without a row.
   - `signed-identity`: the signed header has the same values on the path of the certificate (no change of the format).
