@@ -1,4 +1,4 @@
-# 39 – The threat model (release 0.31; updated for 0.35, 0.41, 0.42, 0.46, 0.47, 0.54, 0.55, 0.58 and 0.59)
+# 39 – The threat model (release 0.31; updated for 0.35, 0.41, 0.42, 0.46, 0.47, 0.54, 0.55, 0.58, 0.59 and 0.60)
 
 This document is the threat model of Magrathea (E-05 of the security round SR-2026-12-02; plan 38 §2.5). It uses the
 attackers A1 to A12 and the properties of the classification of the security rounds
@@ -59,7 +59,8 @@ of plan 30, or the limits of the documentation).
 ### A1 – Internet, unauthenticated
 
 - **Entry points:** the API of the nodes (enroll, the discovery, the login), Nebula UDP, the edge; with a stolen
-  proposer token (plan 43): the five procedures of a proposer (§4); `EnrollWorkload` without a login (release 0.58:
+  proposer token (plan 43): the five procedures of a proposer (§4); with a stolen gatekeeper token (plan 79): the six
+  procedures of a gatekeeper (§4); `EnrollWorkload` without a login (release 0.58:
   a class token with its proof or a ServiceAccount token; the limits of the source, of the token and of the instance
   name come before the Raft log, and an unknown or closed token does not go into it).
 - **Controls:** each API call is signed by a device key or a session bound to it; a join needs a token (its hash
@@ -96,6 +97,8 @@ of plan 30, or the limits of the documentation).
 - **`magrathea workload run` (release 0.60, plan 78):** a permitted caller of a class with the command can start
   handlers up to `-max-handlers-per-caller` (default 8), and each process start costs the host more than a connection
   to the library.
+- **An external gatekeeper (release 0.60, plan 79, ADR-0105):** a device can not make or end a verdict, and its proof of
+  the device ID binds only its own ID, with its device key.
 
 ### A4 – A user without a role
 
@@ -187,6 +190,10 @@ of plan 30, or the limits of the documentation).
   the host signs the record of its signing key, and each statement needs the entitlement that the voters signed. With
   the holder of an old signing key, one node gets new statements only as long as it can keep the old signatures of the
   voters (the bound of ADR-0052).
+- **Release 0.60 (plan 79, ADR-0105):** one node can not make, change or replay a verdict of a gatekeeper (the state
+  machine of each node checks the signature and the time of the batch) or make a statement of a device key (a proof
+  needs a majority of the voters); it can refuse a batch, or answer "applied" and not submit it: the client reads the
+  verdicts from another server node of the token and reports the difference (not with one server node).
 
 ### A7 – A local attacker on a device
 
@@ -251,6 +258,8 @@ of plan 30, or the limits of the documentation).
   read the status, stop and delete a capture, but not start or export one (the rights of the settings). Stays: A7a
   can stop and delete a capture that root started (the safe direction: less data); the processes with the group
   `magrathea` (`magrathea-nebula`, `magrathea-services`) can read the stream file of Nebula while a capture runs.
+- **The proof of the device ID (release 0.60, plan 79 §4.11):** the first proof for an audience needs the consent of the
+  user, and polkit (or the group) decides the call. Stays: root on a device can sign a proof for each audience.
 - **Stays:** root on the device gets the keys (the protection is for the keys at rest); A7b with the session of the
   user can do what the user can do without a step-up.
 
@@ -276,6 +285,8 @@ of plan 30, or the limits of the documentation).
   audit event `device.limit_longer` and counts it, and the fail-closed pattern (the short limit on the network, a
   longer value on a group) limits the effect. An IdP that does not ask for the login again can not start a network
   access with a short limit (the node checks `auth_time`).
+- **A device management system (release 0.60, plan 79, ADR-0105):** a false or broken gatekeeper is a signal as an IdP,
+  but it can only remove access, and only for the devices of its scope, up to the brake (§4).
 
 ### A10 – The supply chain
 
@@ -446,6 +457,7 @@ of plan 30, or the limits of the documentation).
 | Workload classes and `libmagrathea-embed` (release 0.58, plan 73, ADR-0102) | A12 (the application, a token of the class), A6 (one node: the statement in the ServiceAccount mode, a false renewal answer), A1 (`EnrollWorkload` without a login), A7a (the key directory) | §3 A12; the library checks each renewed certificate (the key, the CA, the time; S-622); the class tokens only as a hash with a proof key; the limits before the log; the state machine removes ended instances; the revocation of an instance records the pod and revokes the tokens with its name (S-625) | §3 A12 "Stays"; the ServiceAccount mode trusts each node for the enrollment (A6) |
 | `magrathea workload run` (release 0.60, plan 78, ADR-0106) | A12 (a compromised handler), A3 (a permitted caller: process starts), A7a (a local user of the same user as the command) | The limits `-max-handlers`, `-max-handlers-per-caller` (checked in `internal/embed` before the queue) and `-timeout`; a handler gets only the descriptors 0, 1 and 2, no `MAGRATHEA_` variable of the command, no variable of systemd for the command and no variable with the path of a secret; the identity only in four variables that are always set, never in the arguments; the command is not dumpable and clears its inheritable and ambient capabilities and sets `no_new_privs`; a process group for each handler with SIGTERM, then SIGKILL; the stop of a handler when its caller identity changes; `-handler-user` with a warning without it, and the refusal of root and of the own user | A handler with the user of the command reads the key directory and the files of the secrets (the default, with a warning: the risk of the library, ADR-0002); a child outside the process group lives until the control group of the unit ends it; a caller can use the CPU and the memory of the host up to the limits of the unit |
 | The local diagnostic capture (release 0.59, plan 75, ADR-0103) | A7 (a local attacker: the file, a start without the knowledge of the user), A5 (an admin who wants the data), the receiver of an exported file; the reader of a capture file (a person or a tool: other parties control a part of its text, for example the DNS names of web pages and the names in the certificates of the peers) | Only the local user starts it: the rights of a change of the settings (root, the group `magrathea-settings`, the user of `up`, polkit), on Android the user of the app and the lock of the phone for the share; an admin can not start it and its data never goes to the server nodes; the device shows a running capture in each frontend; a fixed end (at most 24 hours) and a size limit; the file has the mode 0600 and the user of the agent, never keys, tokens or the content of the traffic; the export shows a warning with the content first; the client setting `debug.capture` (an admin can lock `deny`) | A person with the rights of the settings captures the DNS names of all users of a computer (as with `tcpdump` as root); `debug.capture deny` is not a control (ADR-0014); an exported file is outside the control of Magrathea; on Android, logcat has the lines of a running capture (readable through `adb` and in a bug report of Android); the reader of a file: `show` escapes the control characters on a terminal and in the TUI, the reader has a limit of the line and of the memory (S-655), and `doc/admin/debug.md` says that the content is data, not instructions (not for a tool that can run admin commands); a reader that does not obey it can act on a text of another party |
+| An external gatekeeper (release 0.60, plan 79, ADR-0105) | A1 with a stolen gatekeeper token, A9 (a false or broken device management system), A6 (a false server node), A5 (an admin), A7 (root on a device), A3 | The key reaches only the six procedures of its kind (fail closed), with rate limits; the scope is one group or one profile, without the devices that carry traffic or have no agent; never a server node, never the last free device of the active owners, and a restricted owner reaches the API of the server nodes (the exemption, the pause); only less access: each cause ends alone, `ok` ends only the cause of the same gatekeeper; the state machine of each node checks the signature of the batch and its time (later than the last batch, near the time of the state); the other hosts close the tunnels of the old certificates and check the open flows again with the new certificate (Nebula patch 0004); the brake with the limits of one hour and of 72 hours (at most half of the scope, at most 500), and 1,000 in 72 hours for all gatekeepers of the network; a brake by missing verdicts stops the mode `required`; the creation, the key rotation and each larger power are critical and need an owner; the exemption of the own device needs a second person; the expiry (at most 365 days) with alerts before it; the revocation ends all causes with an alert; the texts are plain text with the label "not verified"; the proof of a device ID needs the statements of a majority of the voters, and the verifier keeps the longest chain that it saw; the client checks the result on another server node | Up to the brake of restrictions for each gatekeeper; a thief of the token can end each restriction of this gatekeeper until the rotation or the revocation (the event `gatekeeper.released` shows it), and reads the scope (device IDs, names, key IDs) and, with the right, the presence; a verdict is only as good as the reports of the other system (ADR-0014): root on a device can run the agent of the other system on another machine, and can sign a proof for each audience; a proof does not say that the device is active; the mode `verdict` does not stop a new join (a new device ID); without quorum no restriction starts or ends; with one server node, no other node checks the answer |
 
 ## 5. The accepted risks (plan 30)
 
