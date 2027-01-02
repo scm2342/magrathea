@@ -223,9 +223,10 @@ func (c *changeSet) createGatekeeper(ctx context.Context, o *raftv1.CreateGateke
 	return nil
 }
 
-// startRequired is the start of the mode required (at the creation, the switch and the resume, §4.6): a row pending
-// for each device of the scope without a row, so that the start restricts nobody at once; the step gives the notice
-// and the grace period.
+// startRequired is the start of the mode required (at the creation, the switch and the resume, §4.6): a row pending for
+// each device of the scope without a row, and required_from_ms, the earliest start of each deadline (the view
+// gatekeeper_deadlines; an old ok also starts again, S-669). So the start restricts nobody at once; the step gives the
+// notice and the grace period.
 func (c *changeSet) startRequired(ctx context.Context, id string) error {
 	if err := c.exec(ctx, `UPDATE gatekeepers SET required_from_ms = ? WHERE id = ?`, c.now, id); err != nil {
 		return err

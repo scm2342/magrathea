@@ -313,11 +313,12 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
     `ok` gets a notice `fresh_ms` after the start of its deadline (the deadline = the start + `fresh_ms` + `grace_ms`,
     in the bundle); after the deadline, the cause `missing`, through the brake and the rule of the last active owner.
     The start is the time of the last `ok` or `pending`, or, for a `restrict` that ended or that a person dropped, the
-    time of the end or the drop (S-668).
+    time of the end or the drop (S-668); it is never before `required_from_ms` (S-669).
 - A fresh `ok` ends the cause `missing` at once.
 - The pause: no new cause of the gatekeeper, no `missing` and no computed cause; the existing rows stay (question 669).
-  The resume sets `required_from_ms` to the time of the resume and writes `pending` for the devices without a row, so
-  a long pause does not restrict the whole scope at once.
+  The resume sets `required_from_ms` to the time of the resume and writes `pending` for the devices without a row. The
+  deadline of each device starts at `required_from_ms` or later, also with an old `ok` (S-669), so a long pause does not
+  restrict the whole scope at once.
 
 ### 4.7 The human keeps control (R-12; questions 663, 669)
 

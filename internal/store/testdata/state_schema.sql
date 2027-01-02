@@ -488,7 +488,8 @@ CREATE VIEW gatekeeper_causes (gatekeeper_id, device_id, computed) AS
 
 -- view gatekeeper_deadlines
 CREATE VIEW gatekeeper_deadlines (gatekeeper_id, device_id, deadline_ms) AS
-			SELECT g.id, v.device_id, CASE v.state WHEN 'restrict' THEN v.changed_ms ELSE v.time_ms END + g.fresh_ms + g.grace_ms
+			SELECT g.id, v.device_id, max(coalesce(g.required_from_ms, 0),
+				CASE v.state WHEN 'restrict' THEN v.changed_ms ELSE v.time_ms END) + g.fresh_ms + g.grace_ms
 			FROM gatekeeper_verdicts v JOIN gatekeeper_scope s ON s.gatekeeper_id = v.gatekeeper_id AND s.device_id = v.device_id
 				JOIN gatekeepers g ON g.id = v.gatekeeper_id
 			WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL

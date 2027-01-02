@@ -2116,10 +2116,11 @@ var stateMigrations = []Migration{
 						OR EXISTS (SELECT 1 FROM gatekeeper_held h WHERE h.gatekeeper_id = g.id AND h.device_id = s.device_id)))
 				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id)`,
 		// The devices of a required scope that wait for a fresh ok, without a cause now: the cause missing comes after
-		// deadline_ms (the last ok or the start of the mode, or the end or the drop of a restrict; plus the fresh time and the
-		// grace period).
+		// deadline_ms (the last ok, or the end or the drop of a restrict, but not before the start of the mode: the creation,
+		// the switch or the resume (S-669); plus the fresh time and the grace period).
 		`CREATE VIEW gatekeeper_deadlines (gatekeeper_id, device_id, deadline_ms) AS
-			SELECT g.id, v.device_id, CASE v.state WHEN 'restrict' THEN v.changed_ms ELSE v.time_ms END + g.fresh_ms + g.grace_ms
+			SELECT g.id, v.device_id, max(coalesce(g.required_from_ms, 0),
+				CASE v.state WHEN 'restrict' THEN v.changed_ms ELSE v.time_ms END) + g.fresh_ms + g.grace_ms
 			FROM gatekeeper_verdicts v JOIN gatekeeper_scope s ON s.gatekeeper_id = v.gatekeeper_id AND s.device_id = v.device_id
 				JOIN gatekeepers g ON g.id = v.gatekeeper_id
 			WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL

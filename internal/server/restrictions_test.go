@@ -101,6 +101,7 @@ func TestRestrictionsDisplay(t *testing.T) {
 			[]any{laptop.id, wonko, now - 3600_000}},
 		{`UPDATE gatekeeper_verdicts SET state = 'ok', time_ms = ? WHERE gatekeeper_id = ? AND device_id = ?`,
 			[]any{okMs, zaphod, laptop.id}},
+		{`UPDATE gatekeepers SET required_from_ms = ? WHERE id = ?`, []any{okMs - 3600_000, zaphod}},
 		{`DELETE FROM gatekeeper_verdicts WHERE gatekeeper_id = ? AND device_id = ?`, []any{zaphod, phone.id}},
 		{`UPDATE networks SET consent_step_ms = ?`, []any{now}},
 		{`INSERT INTO device_exemptions VALUES (?, ?, 'usr_x', 'travel', 1)`, []any{phone.id, now + 3600_000}},

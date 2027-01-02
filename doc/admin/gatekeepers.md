@@ -170,8 +170,8 @@ In the mode `verdict`, only a `restrict` restricts a device. In the mode `requir
   device the cause `missing`, through the rule of [the last owner](#the-last-owner) and the brake. A fresh `ok` ends it
   at once.
 - The start of the mode (the creation, the change of the mode, or the resume) records the verdict `pending` for each
-  device of the scope, with the time of the start. The deadline of these devices starts then, so the start restricts
-  no device at once.
+  device of the scope without a verdict. The deadline of each device starts at this time or later, also when its last
+  `ok` is older. Thus the start restricts no device at once because of a missing `ok`.
 - A new device of the scope (a new join, or a device that enters the scope, for example with a new group) has no
   verdict: it is restricted until the first `ok` of the gatekeeper. The same applies to a device that enters the scope
   and whose last verdict is a `restrict`. The brake does not count this restriction: the
@@ -277,9 +277,9 @@ on each server node). The user of the device sees them (refer to
 - For each gatekeeper: "restricted by <gatekeeper> since <time>", with the end and the reason code of the verdict; then
   "Message of <gatekeeper>, not verified: <text>" (the text of the verdict); then "Help: <help>" (the help text of the
   gatekeeper, from the admins).
-- A notice: "<gatekeeper> has no current report of this device: after <time>, this device is restricted". The time
-  is the time of the last `ok` (or of the start of the mode required) plus the fresh time and the grace period. The
-  notice shows after the hourly step that comes after the end of the fresh time.
+- A notice: "<gatekeeper> has no current report of this device: after <time>, this device is restricted". The time is
+  the time of the last `ok` (or of the start of the mode required, when it is later) plus the fresh time and the grace
+  period. The notice shows after the hourly step that comes after the end of the fresh time.
 - A new device in a required scope: "has no report of this device yet". An exemption: the cause shows with the note
   that it has no effect.
 - The gate of the documents shows as before, with the documents.
@@ -487,8 +487,8 @@ or the mode `required`, these changes have the class high, as the revocation and
 During a pause the restrictions of the gatekeeper stay. A `restrict` is recorded (the result `recorded`), and no missing
 verdict and no restriction of a new device start; `ok` applies. The webhook event `alert.gatekeeper_paused` comes one
 time for each full day of the pause. `magrathea admin gatekeeper resume` applies the recorded `restrict` entries
-through the rule of the last owner and the brake, and it starts the mode `required` again (the verdict `pending` for
-the devices without a verdict).
+through the rule of the last owner and the brake, and it starts the mode `required` again: the fresh time and the grace
+period of each device start at the resume.
 
 ### The revocation and the expiry
 

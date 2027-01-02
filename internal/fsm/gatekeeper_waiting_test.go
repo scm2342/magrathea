@@ -187,3 +187,58 @@ func TestGatekeeperRequiredEnded(t *testing.T) {
 		t.Error("the ok did not end the cause")
 	}
 }
+
+// TestGatekeeperResumeLongPause (S-669, SR-2027-01-02, plan 79 §4.6): after a pause that is longer than the fresh time
+// and the grace period, the resume starts the deadline of each device again: the next step restricts none, and the
+// cause missing comes only after the fresh time and the grace period from the resume. The switch to the mode required
+// does the same with the old verdicts ok of the mode verdict.
+func TestGatekeeperResumeLongPause(t *testing.T) {
+	for _, resume := range []bool{true, false} {
+		t.Run(map[bool]string{true: "resume", false: "switch"}[resume], func(t *testing.T) {
+			n := newGkNet(t)
+			fleet := n.fleet(29)
+			s := n.settings(n.managed)
+			s.FreshMs, s.GraceMs = 3600_000, 86400_000
+			if resume {
+				s.Mode = "required"
+			}
+			gk, key := n.createGatekeeper("wonko", s)
+			oks := []*signv1.GatekeeperVerdict{okV(n.carol.device)}
+			for _, d := range fleet {
+				oks = append(oks, okV(d))
+			}
+			mustApply(t, n.verdicts(gk, key, oks...))
+			if resume {
+				mustApply(t, n.apply(n.cs(ops(&raftv1.PauseGatekeeper{GatekeeperId: gk}))))
+			}
+			start := n.now
+			for h := int64(1); h <= 50; h += 7 {
+				n.step(start + h*3600_000)
+			}
+			op := ops(&raftv1.ResumeGatekeeper{GatekeeperId: gk})
+			if !resume {
+				s.Mode = "required"
+				op = ops(&raftv1.SetGatekeeper{GatekeeperId: gk, Settings: s})
+			}
+			mustApply(t, n.apply(n.cs(op)))
+			at := n.now
+			n.step(at + 3600_000)
+			if c := count(t, n.db, "device_restrictions"); c != 0 {
+				braked, stopped := n.braked(gk)
+				t.Fatalf("the first step: %d causes, braked %v, stopped %v", c, braked, stopped)
+			}
+			n.step(at + 2*3600_000)
+			if got, want := n.notice(fleet[0]), at+25*3600_000; got < want-60_000 || got > want+60_000 {
+				t.Errorf("the deadline of the notice: %d, want %d", got, want)
+			}
+			n.step(at + 24*3600_000)
+			if c := count(t, n.db, "device_restrictions"); c != 0 {
+				t.Errorf("before the deadline: %d causes", c)
+			}
+			n.step(at + 27*3600_000)
+			if c := count(t, n.db, "device_restrictions"); c != 10 || len(n.held(gk)) != 1 {
+				t.Errorf("after the deadline: %d causes (the limit of one hour is 10), %d held", c, len(n.held(gk)))
+			}
+		})
+	}
+}
