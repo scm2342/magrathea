@@ -556,6 +556,12 @@
             # Plan 77 §4.1: the identity of the caller from the certificate of the tunnel (a differential check with the
             # table of today).
             go test -run XXX -parallel 2 -fuzz "^FuzzFromCert$" -fuzztime 10s ./internal/callertable
+            # E-06 (SR-2027-01-02): the batch of a gatekeeper, the proof of a device ID (another system verifies it),
+            # and the signed identity for a backend on the host of the proxy. Without a limit of the minimization (default
+            # 60 s), a short run uses all its time for the first new inputs.
+            go test -run XXX -parallel 2 -fuzz "^FuzzGatekeeperBatch$" -fuzztime 5s -fuzzminimizetime 10x ./internal/fsm
+            go test -run XXX -parallel 2 -fuzz "^FuzzVerifyProof$" -fuzztime 5s -fuzzminimizetime 10x ./pkg/deviceproof
+            go test -run XXX -parallel 2 -fuzz "^FuzzVerifyHost$" -fuzztime 5s -fuzzminimizetime 10x ./pkg/serviceid/signed
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done
@@ -563,6 +569,20 @@
           '';
           installPhase = "touch $out";
         });
+        # E-06 (SR-2027-01-02): each fuzz target of the repository is in the list of fuzz-long (nix/devshells.nix).
+        fuzz-targets = pkgs.runCommand "fuzz-targets" { src = config.packages.magrathea.passthru.fullSrc; } ''
+          grep -rno '^func Fuzz[A-Za-z0-9_]*(' --include='*_test.go' $src |
+            sed -E "s|^$src/(.*)/[^/]*:[0-9]+:func (Fuzz[A-Za-z0-9_]*)\($|\1 \2|" | sort > targets
+          n=$(wc -l < targets)
+          [ "$n" -ge 30 ] || { echo "only $n fuzz targets found"; exit 1; }
+          bad=""
+          while read -r t; do
+            grep -qF "\"$t\"" ${./devshells.nix} || { echo "not in the list of fuzz-long: $t"; bad=1; }
+          done < targets
+          [ -z "$bad" ] || exit 1
+          echo "$n fuzz targets, all in the list of fuzz-long"
+          touch $out
+        '';
         gen-up-to-date =
           pkgs.runCommand "gen-up-to-date"
             {

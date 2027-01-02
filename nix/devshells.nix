@@ -117,6 +117,7 @@
             # its package: commit it with the fix (it is then a normal test case). The log is in .cache/fuzz/.
             # E-07 (SR-2026-12-02b): after each target, the 50 smallest inputs of its corpus (the cache of go) go into
             # testdata/fuzz/<target>/ of its package: commit them, so that go-test runs them as test cases.
+            # The check fuzz-targets compares the list with the fuzz targets of the repository.
             command = ''
               set -o pipefail # the result of go test, not of tee
               d=''${1:-1h}
@@ -134,7 +135,9 @@
                 "internal/wgconf FuzzFile" \
                 "internal/cacert FuzzParse" "pkg/serviceid FuzzReadHeader" "pkg/serviceid/signed FuzzVerify" \
                 "internal/reports FuzzCheck" "internal/admin FuzzParseDuration" \
-                "internal/callertable FuzzFromCert" "internal/server FuzzIdentityOracle"; do
+                "internal/callertable FuzzFromCert" "internal/server FuzzIdentityOracle" \
+                "internal/fsm FuzzGatekeeperBatch" "pkg/deviceproof FuzzVerifyProof" \
+                "pkg/serviceid/signed FuzzVerifyHost"; do
                 set -- $t
                 echo "fuzz-long: $2 ($1) for $d" | tee -a "$log"
                 if ! go test -run XXX -fuzz "^$2\$" -fuzztime "$d" "./$1" 2>&1 | tee -a "$log"; then
