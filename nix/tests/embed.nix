@@ -498,17 +498,19 @@ in
             code, _, _ = curl(f"http://{tea}/")
             assert code == "418", code
 
+        # The unit, its state directory and the handler user have the names of the page: with DynamicUser, a unit with the
+        # name of the handler user would run as that user (S-683).
         with subtest("workload run: -handler-user in a unit as in the page (DynamicUser, credentials)"):
             login(step_up=True)
             inst.succeed(f"echo {shlex.quote(teapot_token('teau'))} > /root/teau.join && chmod 0600 /root/teau.join")
-            inst.succeed("systemd-run --collect -u teau -p Type=notify -p TimeoutStartSec=300 -p DynamicUser=yes "
-                         "-p StateDirectory=teau -p StateDirectoryMode=0700 -p LoadCredential=join:/root/teau.join "
+            inst.succeed("systemd-run --collect -u teapot-run -p Type=notify -p TimeoutStartSec=300 -p DynamicUser=yes "
+                         "-p StateDirectory=teapot -p StateDirectoryMode=0700 -p LoadCredential=join:/root/teau.join "
                          "-p 'AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_KILL' "
                          "-p 'CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_KILL' -p KillMode=control-group "
                          "-p MemoryMax=256M -p TasksMax=64 -E PATH=/run/current-system/sw/bin "
-                         f"{AGENT} workload run -join-file /run/credentials/teau.service/join "
-                         "-state-dir /var/lib/teau/keys -port 80 -timeout 120s -handler-user teapot "
-                         f"-log-format text -- {HANDLER} /var/lib/teau/keys")
+                         f"{AGENT} workload run -join-file /run/credentials/teapot-run.service/join "
+                         "-state-dir /var/lib/teapot/keys -port 80 -timeout 120s -handler-user teapot "
+                         f"-log-format text -- {HANDLER} /var/lib/teapot/keys")
             teau = teapot_instance("teau")["ip4"]
             code, _, body = curl(f"http://{teau}/env")
             show("/env with -handler-user", body)
@@ -517,20 +519,20 @@ in
             for line in ("CapInh:\t" + "0" * 16, "CapPrm:\t" + "0" * 16, "CapEff:\t" + "0" * 16,
                          "CapAmb:\t" + "0" * 16, "NoNewPrivs:\t1"):
                 assert line in body.splitlines(), (line, body)
-            assert "use -handler-user" not in journal("teau")
+            assert "use -handler-user" not in journal("teapot-run")
 
         with subtest("workload run: the identity of the caller changes: the handler stops"):
             clienta.succeed(f"curl -s -m 100 http://{teau}/hang > /dev/null 2>&1 &")
             inst.wait_until_succeeds("pgrep -u teapot -x sleep", timeout=30)
             login(step_up=True)
             admin("group members tea")
-            inst.wait_until_succeeds("journalctl -u teau.service --no-pager | "
+            inst.wait_until_succeeds("journalctl -u teapot-run.service --no-pager | "
                                      "grep -q 'a handler stopped: the identity of the caller changed'", timeout=120)
             inst.wait_until_fails("pgrep -u teapot -x sleep", timeout=10)
-            show("the log of teau", journal("teau"))
+            show("the log of teapot-run", journal("teapot-run"))
     except Exception:
         diagnose()
-        for unit in ("tea", "teau"):
+        for unit in ("tea", "teapot-run"):
             show(f"inst {unit}", journal(unit))
         raise
   '';

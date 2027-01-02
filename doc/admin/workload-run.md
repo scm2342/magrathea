@@ -270,7 +270,7 @@ The command refuses these configurations at the start (exit code 1):
 
 You need a fixed user for the handlers (here `teapot`), the join file in `/etc/teapot/teapot.mgjoin` (mode 0600,
 owner root), and the script in `/usr/local/bin/teapot.sh`. The command runs as a dynamic user of systemd, with its
-own key directory that the handlers can not open.
+own key directory that the handlers can not open. Write this unit as `/etc/systemd/system/teapot-run.service`:
 
 ```ini
 [Unit]
@@ -297,6 +297,10 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 ```
+
+**Do not give the unit the name of the handler user** (here not `teapot.service`). With `DynamicUser=yes`, systemd uses
+the name of the unit as the name of the user, and it takes a user with this name that exists. The command then runs as
+the handler user, and it refuses `-handler-user`.
 
 - `Type=notify`: the unit is active when the instance runs. The first start enrolls the instance: it needs the quorum
   of the server nodes.

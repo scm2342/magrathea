@@ -465,7 +465,8 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   node, §4.3), `verdicts`, `scope`, `presence`, `chain`, `verify-proof -audience -data <proof>` (the package of
   §4.11). The time of a batch is the clock of the client, at least 1 ms after the time of its last batch; a refusal by
   the time shows the time of the state.
-- The rate limits on each node: 120 calls in one hour, of which 60 `SetVerdicts`.
+- The rate limits on each node: 120 calls at once, then one each 30 seconds; of these 60 `SetVerdicts` at once, then one
+  each minute.
 
 ## 5. The steps
 

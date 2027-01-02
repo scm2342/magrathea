@@ -19,8 +19,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   device or of another machine identity).
 - The verdicts of a gatekeeper (plan 79 step c, ADR-0105): the Connect service `GatekeeperService` (`SetVerdicts`,
   `ListVerdicts`, `ListScope`, `GetGatekeeper`, `GetChain`) for a signed request of a gatekeeper key only, after the
-  gate `gatekeeper/verdicts`, with 120 calls in one hour of which 60 `SetVerdicts` on each node. A batch of at most
-  1000 verdicts (`restrict` or `ok`, a reason code, a text for the user, an optional end) is signed by the gatekeeper
+  gate `gatekeeper/verdicts`, with a limit of the calls on each node (120 at once, then one each 30 seconds; of these
+  60 `SetVerdicts` at once, then one each minute). A batch of at most 1000 verdicts
+  (`restrict` or `ok`, a reason code, a text for the user, an optional end) is signed by the gatekeeper
   (purpose `gatekeeper-verdict`); the state machine of each node checks the key, the network and the time (later than
   the last batch, within 10 minutes of the time of the state) in the new node command `GATEKEEPER_VERDICTS`. `restrict`
   adds the cause of the gatekeeper to a device of its scope; `ok` ends only this cause; a device of the last active

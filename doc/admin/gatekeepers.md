@@ -374,8 +374,9 @@ magrathea gatekeeper verify-proof -audience mdm -data 3f7a… 'MGD1:…'  # a pr
 The Connect service `magrathea.api.v1.GatekeeperService` (`proto/magrathea/api/v1/gatekeeper.proto`) accepts only a
 signed request with the key of an active gatekeeper (the request signature of the agent, with the key ID of the
 gatekeeper). It has these procedures: `SetVerdicts`, `ListVerdicts`, `ListScope`, `GetGatekeeper`, `GetChain` and
-`ListPresence`. Each other procedure of the API refuses the key. Each server node permits 120 calls in one hour for each
-gatekeeper, of which 60 `SetVerdicts`.
+`ListPresence`. Each other procedure of the API refuses the key. Each server node limits the calls of each
+gatekeeper: 120 calls at once, then one more each 30 seconds; of these, 60 `SetVerdicts` at once, then one more each
+minute.
 
 - `SetVerdicts` gives the result of each entry in the order of the batch, and the time of the state. A refusal of the
   whole batch is `FailedPrecondition`; its metadata `Magrathea-State-Time-Ms` has the time of the state.

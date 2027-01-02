@@ -34,7 +34,7 @@ has the mode 0666. Polkit decides the calls of users that are not root and not i
 | Actions `org.magrathea.agent.…` | The active local session | Another session (ssh, an inactive one) |
 |---------------------------------|--------------------------|----------------------------------------|
 | `use`, `join`, `switch` | yes | the password of an admin |
-| `grant`, `service`, `forget` | the password of the user | the password of an admin |
+| `grant`, `service`, `forget`, `prove` | the password of the user | the password of an admin |
 | `settings`, and each action that ends with `-other` | the password of an admin | the password of an admin |
 
 The actions:
@@ -45,9 +45,11 @@ The actions:
   the locked settings (`magrathea consent accept carrier`).
 - `service`: the services of the host: `magrathea services publish`, `start` and `remove` outside the pre-approval,
   `backend` and `allow`.
+- `prove`: permit proofs of the device ID for another system, or withdraw the permission (`magrathea device prove`).
 - `settings`: the settings, the exit node, the debug consent.
-- `switch`, `grant`, `service` and `forget` are for the user who joined the host. On a host that another user joined,
-  the same function is `switch-other`, `grant-other`, `service-other` or `forget-other`.
+- `switch`, `grant`, `service`, `forget` and `prove` are for the user who joined the host. On a host that another user
+  joined, the same function is `switch-other`, `grant-other`, `service-other`, `forget-other` or `prove-other`.
+  `prove-other` is also necessary for each proof of a user who did not join, after a permission too.
 - `credential-other`: the first password and TOTP of a user (`magrathea credential setup`) on a host that another user
   joined.
 

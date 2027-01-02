@@ -331,11 +331,12 @@ magrathea device prove -forget mdm     # withdraw the consent for the audience m
   agent gives proofs for this audience without a question, until `-forget`. `-yes` gives the consent without a
   question (for a script of root). The agent keeps at most 64 audiences.
 - The proof (`MGD1:…`) contains the ID of this device and the statements of the server nodes about the key of the
-  device. It does not contain the key, your name or other data of the device. With the proof, the other system knows
-  the device also later: the ID stays the same after a new key of the device, and changes only with a new join.
-- The consent and `-forget` need the right of [Who can use this device](security.md#who-can-use-this-device). On
-  Linux, polkit asks for your password. A user who did not join the device needs the password of an admin, also for
-  each proof after your consent.
+  device. It contains the public key, but not the private key, your name or other data of the device. With the proof,
+  the other system knows the device also later: the ID stays the same after a new key of the device, and changes only
+  with a new join.
+- The consent and `-forget` need the right of [Who can use this device](security.md#who-can-use-this-device). On Linux,
+  polkit asks for your password, except for a member of `magrathea-users`. A user who did not join the device needs the
+  password of an admin, also for each proof after your consent.
 - The agent gives a proof only when the device is active and a majority of the server nodes signed its key. The server
   nodes sign the keys only of the devices in the scope of a [gatekeeper](../admin/gatekeepers.md). A new device or a
   new key waits for the next round of signatures of the server nodes.
