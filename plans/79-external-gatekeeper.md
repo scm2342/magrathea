@@ -196,7 +196,9 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
      seal, so the seal counts at most 3 hours after the later one of `a.hwm` and the last consent step
      (`consent_step_ms`: a majority of the voters signs this time each hour). Thus one false node with the key of the
      gatekeeper can move `last_time_ms` approximately 3 hours ahead, not more, and a rotation of the key sets it back
-     (S-666).
+     (S-666). The window bounds only the time of the apply, not what a client signs: the client takes `last_time_ms`
+     from a server node, so it refuses a time that is more than the tolerance after its own clock and signs nothing
+     (§4.13).
   4. For each entry: a device ID of `devices` in the network (else `unknown-device`; a server node is never in
      `devices`); the state `ok` or `restrict`; the reason `[a-z0-9-]{1,32}`; the text plain text of at most 200
      characters (`textsafe`); `end_ms` 0 or after `time_ms` and at most 365 days later.

@@ -339,7 +339,10 @@ magrathea gatekeeper verify-proof -audience mdm -data 3f7a… 'MGD1:…'  # a pr
 - `-end` accepts a time (RFC 3339) or a duration (`72h`, `7d`).
 - The file of `sync` is a JSON list of objects with `device`, `state`, `reason`, `text` and `end` (the same values as
   the flags): `[{"device": "dev_01…", "state": "restrict", "reason": "no-agent", "end": "2027-02-01T00:00:00Z"}]`.
-- The time of a batch is the clock of the host, and at least 1 ms after the time of the last batch.
+- The time of a batch is the clock of the host, and at least 1 ms after the time of the last batch. The command reads
+  the time of the last batch from two server nodes of the token (when two answer) and uses the lower one. When a server
+  node gives a time that puts a batch more than 10 minutes after the clock of the host, the command signs nothing. It
+  ends with an error that names the server node and both times.
 - After each batch, the command reads the verdicts of the batch from another server node of the token. A server node
   can answer "applied" and not submit the batch; the other node then does not have the verdicts. The command waits at
   most 30 seconds for the replication, prints each difference and ends with an error. A token with one server node
@@ -356,6 +359,9 @@ gatekeeper, of which 60 `SetVerdicts`.
 
 - `SetVerdicts` gives the result of each entry in the order of the batch, and the time of the state. A refusal of the
   whole batch is `FailedPrecondition`; its metadata `Magrathea-State-Time-Ms` has the time of the state.
+- **Compare `last_time_ms` of `GetGatekeeper` with your own clock before you sign a batch.** One compromised server
+  node can give a time far in the future. Do not sign a batch with a time that is more than 10 minutes after your
+  clock: a server node could keep this batch and submit it at that time, out of its order.
 - A device ID stays the same across a key rotation of the device (`ListScope` shows a higher key epoch). A new join is
   a new device ID. A device that is not in `ListScope` left the scope or was removed.
 - `restricted` in `ListScope` says that this gatekeeper restricts the device: with a verdict, or because the device has

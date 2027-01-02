@@ -2,8 +2,11 @@ package admin
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -17,12 +20,20 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/sign"
 )
 
-// staleNode is a false other node: it answers ListVerdicts with the verdicts of list (and nothing else).
+// staleNode is another node of the token: it answers ListVerdicts with the verdicts of list, ListScope with the devices
+// of scope and GetGatekeeper with the last time.
 type staleNode struct {
 	apiv1connect.GatekeeperServiceClient
-	list []*apiv1.VerdictRecord
+	list  []*apiv1.VerdictRecord
+	scope []*apiv1.ScopeDevice
+	last  int64
+}
+
+func (s *staleNode) GetGatekeeper(context.Context, *connect.Request[apiv1.GetGatekeeperRequest]) (*connect.Response[apiv1.GetGatekeeperResponse], error) {
+	return connect.NewResponse(&apiv1.GetGatekeeperResponse{LastTimeMs: s.last}), nil
 }
 
 func (s *staleNode) ListVerdicts(context.Context, *connect.Request[apiv1.ListVerdictsRequest]) (*connect.Response[apiv1.ListVerdictsResponse], error) {
@@ -129,6 +140,7 @@ func TestGatekeeperClient(t *testing.T) {
 		t.Fatalf("the check of a false applied: %+v %v", res3, err)
 	}
 	stale.list = []*apiv1.VerdictRecord{{DeviceId: bob.GetId(), State: "ok", TimeMs: res3[0].TimeMs + 1}}
+	stale.last = res3[0].TimeMs
 	g.Now = func() time.Time { return time.UnixMilli(res3[0].TimeMs) }
 	res4, err := g.Send(ctx, []*signv1.GatekeeperVerdict{ok})
 	if err != nil || len(res4[0].Differences) != 0 {
@@ -173,5 +185,92 @@ func TestGatekeeperCheckRecorded(t *testing.T) {
 		if err := g.check(context.Background(), res, list); err != nil || len(res.Differences) != want {
 			t.Errorf("%s: %q %v, want %d differences", result, res.Differences, err, want)
 		}
+	}
+}
+
+// timeNode answers GetGatekeeper with a last time and records each signed batch.
+type timeNode struct {
+	apiv1connect.GatekeeperServiceClient
+	last    int64
+	down    bool
+	batches []*signv1.GatekeeperVerdictBatch
+}
+
+func (n *timeNode) GetGatekeeper(context.Context, *connect.Request[apiv1.GetGatekeeperRequest]) (*connect.Response[apiv1.GetGatekeeperResponse], error) {
+	if n.down {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("down"))
+	}
+	return connect.NewResponse(&apiv1.GetGatekeeperResponse{LastTimeMs: n.last}), nil
+}
+
+func (n *timeNode) SetVerdicts(_ context.Context, r *connect.Request[apiv1.SetVerdictsRequest]) (*connect.Response[apiv1.SetVerdictsResponse], error) {
+	b := &signv1.GatekeeperVerdictBatch{}
+	if err := proto.Unmarshal(r.Msg.GetBatch().GetBody(), b); err != nil {
+		return nil, err
+	}
+	n.batches = append(n.batches, b)
+	return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("refused"))
+}
+
+// TestGatekeeperFutureTime (S-666): a server node that gives a last time far after the clock of the client gets no
+// signed batch: it could keep the batch and submit it later, or lock the gatekeeper until this time. The error names
+// the node and the two times. The time of a batch comes from the lower time of two nodes.
+func TestGatekeeperFutureTime(t *testing.T) {
+	now := time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)
+	ahead := now.Add(30 * 24 * time.Hour).UnixMilli()
+	_, priv, _ := ed25519.GenerateKey(nil)
+	many := make([]*signv1.GatekeeperVerdict, 2500) // 3 batches
+	for i := range many {
+		many[i] = &signv1.GatekeeperVerdict{DeviceId: fmt.Sprintf("dev_%d", i), State: "ok"}
+	}
+	limit := now.Add(gatekeeperClockTolerance).UnixMilli()
+	for _, c := range []struct {
+		name          string
+		first, second *timeNode // second nil: the token has one node
+		list          []*signv1.GatekeeperVerdict
+		refused       string // the node in the error ("": the batch is signed)
+		time          int64  // the time of the signed batch
+	}{
+		{"one node, far ahead", &timeNode{last: ahead}, nil, many[:1], "nod_first", 0},
+		{"the first node far ahead", &timeNode{last: ahead}, &timeNode{last: 5}, many[:1], "nod_first", 0},
+		{"the second node far ahead", &timeNode{last: 5}, &timeNode{last: ahead}, many[:1], "nod_second", 0},
+		{"the largest time", &timeNode{last: int64(^uint64(0) >> 1)}, nil, many[:1], "nod_first", 0},
+		{"the last time of the tolerance", &timeNode{last: limit - 1}, nil, many[:1], "", limit},
+		{"three batches go over the tolerance", &timeNode{last: limit - 1}, nil, many, "nod_first", 0},
+		{"the lower time of two nodes", &timeNode{last: limit - 1}, &timeNode{last: 5}, many[:1], "", now.UnixMilli()},
+		{"the second node is down", &timeNode{last: 5}, &timeNode{down: true}, many[:1], "", now.UnixMilli()},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := &GatekeeperClient{tok: &apiv1.GatekeeperToken{NetworkId: "net_x", GatekeeperId: "gtk_x"},
+				signer: sign.NewEd25519Signer(priv), Now: func() time.Time { return now },
+				targets: []*apiv1.ProposerTarget{{NodeId: "nod_first"}}}
+			if c.second != nil {
+				g.targets = append(g.targets, &apiv1.ProposerTarget{NodeId: "nod_second"})
+			}
+			g.service = func(t *apiv1.ProposerTarget) apiv1connect.GatekeeperServiceClient {
+				if t.GetNodeId() == "nod_second" {
+					return c.second
+				}
+				return c.first
+			}
+			_, err := g.Send(context.Background(), c.list)
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if c.refused != "" {
+				if len(c.first.batches) != 0 {
+					t.Errorf("signed a batch with the time %d", c.first.batches[0].GetTimeMs())
+				}
+				for _, want := range []string{c.refused, "2027-01-02T10:00:00Z"} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("the error %q has no %q", err, want)
+					}
+				}
+				return
+			}
+			if len(c.first.batches) != 1 || c.first.batches[0].GetTimeMs() != c.time {
+				t.Errorf("the batches %v, want one with the time %d (%v)", c.first.batches, c.time, err)
+			}
+		})
 	}
 }

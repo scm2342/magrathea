@@ -2,8 +2,9 @@ package admin
 
 // The client of a gatekeeper (release 0.60, plan 79 §4.13): signed requests with the key of the token MGK1:… to the
 // GatekeeperService. A batch of verdicts has the clock of the client as its time, at least 1 ms after the time of the
-// last batch. After a batch, the client reads the verdicts from another server node of the token and reports each
-// difference (G-12): a false node can answer "applied" and not submit the batch.
+// last batch; when a server node gives a last time far after this clock, the client signs nothing (S-666). After a
+// batch, the client reads the verdicts from another server node of the token and reports each difference (G-12): a
+// false node can answer "applied" and not submit the batch.
 
 import (
 	"context"
@@ -181,17 +182,20 @@ type BatchResult struct {
 	Differences []string // the entries whose verdict the other node does not have
 }
 
+// gatekeeperClockTolerance is the largest time of a batch after the clock of this host (the window of the state machine).
+const gatekeeperClockTolerance = 10 * time.Minute
+
 // Send sends the verdicts in batches (at most machine.MaxVerdicts entries and machine.MaxVerdictBatchBytes bytes each), each
-// with a new time, and checks each batch on another node.
+// with a new time, and checks each batch on another node. It signs nothing when a server node gives a last time that is
+// too far after the clock of this host (lastTime).
 func (g *GatekeeperClient) Send(ctx context.Context, verdicts []*signv1.GatekeeperVerdict) ([]*BatchResult, error) {
-	var out []*BatchResult
-	var last int64
-	if info, err := g.Info(ctx); err != nil {
+	parts := splitVerdicts(verdicts)
+	last, err := g.lastTime(ctx, len(parts))
+	if err != nil {
 		return nil, err
-	} else {
-		last = info.GetLastTimeMs()
 	}
-	for _, part := range splitVerdicts(verdicts) {
+	var out []*BatchResult
+	for _, part := range parts {
 		last = max(g.Now().UnixMilli(), last+1)
 		r, err := g.sendBatch(ctx, last, part)
 		if err != nil {
@@ -200,6 +204,71 @@ func (g *GatekeeperClient) Send(ctx context.Context, verdicts []*signv1.Gatekeep
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// lastTimeWait is the longest wait for the last time of the second node.
+const lastTimeWait = 10 * time.Second
+
+// lastTime is the time of the last accepted batch for the times of n new batches: the lower time of the first node that
+// answers and of a second node of the token (when one answers). A false node can not get a batch with a time far in the
+// future (S-666): such a batch is valid later, out of its order, and it refuses each batch before its time. So a time
+// that puts a batch more than gatekeeperClockTolerance after the clock of this host is an error.
+func (g *GatekeeperClient) lastTime(ctx context.Context, n int) (int64, error) {
+	now := g.Now()
+	read := func(ctx context.Context, t *apiv1.ProposerTarget) (int64, error) {
+		r, err := g.service(t).GetGatekeeper(ctx, connect.NewRequest(&apiv1.GetGatekeeperRequest{}))
+		if err != nil {
+			return 0, err
+		}
+		last := r.Msg.GetLastTimeMs()
+		if last > now.Add(gatekeeperClockTolerance).UnixMilli()-int64(n) {
+			return 0, &futureTimeError{node: t.GetNodeId(), last: last, now: now}
+		}
+		return last, nil
+	}
+	var last int64
+	var err error
+	first := -1
+	for i, t := range g.targets {
+		if last, err = read(ctx, t); err == nil {
+			first = i
+			break
+		}
+		if connect.CodeOf(err) != connect.CodeUnavailable {
+			return 0, err
+		}
+	}
+	if first < 0 {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, lastTimeWait)
+	defer cancel()
+	for _, t := range g.targets[first+1:] {
+		second, err := read(ctx, t)
+		var future *futureTimeError
+		if errors.As(err, &future) {
+			return 0, err
+		}
+		if err == nil {
+			return min(last, second), nil
+		}
+	}
+	return last, nil // no second node answered: the time of the first one is in the tolerance
+}
+
+// futureTimeError: a server node gives a time of the last batch that is too far after the clock of this host.
+type futureTimeError struct {
+	node string
+	last int64
+	now  time.Time
+}
+
+func (e *futureTimeError) Error() string {
+	return fmt.Sprintf("admin: the server node %s gives %s as the time of the last batch, but the clock of this host is "+
+		"%s: no batch is signed (the time of a batch is at most %v after the clock). Compare the clock of this host; if it is "+
+		"correct, the server node can be false, or a batch with this time was accepted: tell the admins of the network",
+		e.node, time.UnixMilli(e.last).UTC().Format(time.RFC3339), e.now.UTC().Format(time.RFC3339),
+		gatekeeperClockTolerance)
 }
 
 // splitVerdicts splits the list into batches below the limits (with a margin for the other fields of the body).
