@@ -140,12 +140,12 @@ of plan 30, or the limits of the documentation).
 ### A6 – One compromised server node
 
 - **Entry points:** its keys, its replica, its process, its answers to the agents and to the edge.
-- **Controls:** ADR-0042 (attested checkpoints), ADR-0043 (an agent applies a configuration only with the agreement
-  of a second node; not at the join: the first configuration comes from the node of the join, B-05 of
-  SR-2026-12-12, a recorded risk), ADR-0052 (the signer issues only with the entitlements of the voters), ADR-0057; the debug mode
+- **Controls:** ADR-0042 (attested checkpoints), ADR-0043 (an agent applies a configuration only with the agreement of a
+  second node; not at the join: the first configuration comes from the node of the join, B-05 of SR-2026-12-12, a
+  recorded risk), ADR-0052 (the signer issues only with the entitlements of the voters), ADR-0057; the debug mode
   answers only with a local consent on the device (S-01; S-37: scopes and an end for the consent of a service device);
-  the guard against old voters after a recovery and the agent rule (ADR-0063); the frontends encrypt secrets only to
-  the credential key in a statement of the voters (ADR-0078, S-157).
+  the guard against old voters after a recovery and the agent rule (ADR-0063); the frontends encrypt secrets only to the
+  credential key in a statement of the voters (ADR-0078, S-157).
 - **Node commands (SR-2026-12-08):** each time and counter of a command of a node needs a bound that one node can not
   set: the time of the state from a majority of the nodes (S-177), the TOTP steps only from a credential node
   (S-178), the time of a posture report (S-179), the end of a rollout after the canaries (S-180), the freshness
@@ -275,22 +275,22 @@ of plan 30, or the limits of the documentation).
   bridges) are encrypted with the wrapping keys `server-key` and `nebula-key` in systemd credentials (a file on
   OpenBSD and FreeBSD); the node reports the weaker value of the signer and of the server process. Stays: without a
   TPM a copy of the full disk opens them; old copies from before the migration keep the plain keys (IDEA-0068).
-- **Windows (release 0.49, plan 52, ADR-0083, ADR-0088; SR-2026-12-17):** the agent socket is a named pipe with a DACL (SYSTEM,
-  Administrators, the user who joined), and the agent checks the SID in the token of the client (impersonation); an
-  administrator without elevation is a normal user (UAC). A false agent (a pipe of another user with the name, made
-  before the agent starts) gets no request: the agent makes the first instance, and the clients check that the owner of
-  the pipe is the service SID of the agent. The agent runs as a virtual service account; Nebula and the DNS keeper run
-  as LocalSystem. The keys at rest: DPAPI with the scope of the machine (not against an administrator or a copy of the
-  whole disk). The files with secrets of the frontends get a protected DACL (S-386). Nebula lets the traffic of its
-  adapter pass the Windows Firewall (a WFP filter): the policy of the network is the only filter of the overlay. The
-  user who joined has only the rights of a client on the pipe (`winpipe.ClientAccess`, no `FILE_CREATE_PIPE_INSTANCE`;
-  S-382), so it can not add a false instance to the pipe of the agent; a pipe of another program with the name stops
-  the agent, and the service manager starts it again (S-384). The NRPT rule of the zone exists only while the agent
-  holds port 53 of the overlay address (as S-181), and the service removes an old rule at its start (S-393). The
-  store of the generations uses a folder `current` with the file `.target` (no symbolic links; two renames, S-394).
-  The tray window takes the messages of each program of the user (the same user: no new right). The service
-  `Magrathea` (LocalSystem) runs the binary in `%ProgramFiles%\Magrathea` (only the administrators can write it).
-  **Stays:** an elevated administrator is root; a program of the user who joined can fill the connection limit of
+- **Windows (release 0.49, plan 52, ADR-0083, ADR-0088; SR-2026-12-17):** the agent socket is a named pipe with a DACL
+  (SYSTEM, Administrators, the user who joined), and the agent checks the SID in the token of the client
+  (impersonation); an administrator without elevation is a normal user (UAC). A false agent (a pipe of another user with
+  the name, made before the agent starts) gets no request: the agent makes the first instance, and the clients check
+  that the owner of the pipe is the service SID of the agent. The agent runs as a virtual service account; Nebula and
+  the DNS keeper run as LocalSystem. The keys at rest: DPAPI with the scope of the machine (not against an administrator
+  or a copy of the whole disk). The files with secrets of the frontends get a protected DACL (S-386). Nebula lets the
+  traffic of its adapter pass the Windows Firewall (a WFP filter): the policy of the network is the only filter of the
+  overlay. The user who joined has only the rights of a client on the pipe (`winpipe.ClientAccess`, no
+  `FILE_CREATE_PIPE_INSTANCE`; S-382), so it can not add a false instance to the pipe of the agent; a pipe of another
+  program with the name stops the agent, and the service manager starts it again (S-384). The NRPT rule of the zone
+  exists only while the agent holds port 53 of the overlay address (as S-181), and the service removes an old rule at
+  its start (S-393). The store of the generations uses a folder `current` with the file `.target` (no symbolic links;
+  two renames, S-394). The tray window takes the messages of each program of the user (the same user: no new right). The
+  service `Magrathea` (LocalSystem) runs the binary in `%ProgramFiles%\Magrathea` (only the administrators can write
+  it). **Stays:** an elevated administrator is root; a program of the user who joined can fill the connection limit of
   the pipe (S-399, backlog).
 - **The local diagnostic capture (release 0.59, plan 75, ADR-0103):** A7a with only the right to use the agent can
   read the status, stop and delete a capture, but not start or export one (the rights of the settings). Stays: A7a
@@ -331,7 +331,8 @@ of plan 30, or the limits of the documentation).
   group without a change set, so no person sees a review. When the group is the scope of a gatekeeper in the mode
   `required`, a device that enters it is restricted until the first `ok`, and it counts in the brake: a false IdP that
   adds many users stops at the limit. **Stays:** the IdP can take a user out of the scope; the restrictions of this
-  gatekeeper then end for the devices of the user (the IdP is trusted for the memberships).
+  gatekeeper then end for the devices of the user without a review (the IdP is trusted for the memberships); the event
+  `gatekeeper.released` shows it.
 - **A proposer (plan 43):** a false CI can only propose changes of its object types; a person approves each one (§4).
 
 ### A10 – The supply chain
@@ -433,11 +434,12 @@ of plan 30, or the limits of the documentation).
 - **Controls:** the class is critical and signed by the voters; the signer issues for an instance only with an
   entitlement that binds its key (with a class token, an entitlement of the voters for each instance; with a
   ServiceAccount token, the class entitlement and the token, as for a proxy); the first enrollment and each enrollment
-  into a slot need the quorum (the uses and the maximum are serialized); the state keeps only the hash of a class
-  token, in its own table that the device enrollment refuses, with a proof key, a number of uses (default one) and an
-  end; the state machine removes an instance whose certificate ended without a renewal; the groups of a class are only destinations, and the certificate of an
-  instance has `mg:service`, not `mg:member` (`from any` does not admit it); the instance has no outbound rules
-  (defense in depth only, ADR-0014: the control is the policy of the callers); the maximum number of instances.
+  into a slot need the quorum (the uses and the maximum are serialized); the state keeps only the hash of a class token,
+  in its own table that the device enrollment refuses, with a proof key, a number of uses (default one) and an end; the
+  state machine removes an instance whose certificate ended without a renewal; the groups of a class are only
+  destinations, and the certificate of an instance has `mg:service`, not `mg:member` (`from any` does not admit it); the
+  instance has no outbound rules (defense in depth only, ADR-0014: the control is the policy of the callers); the
+  maximum number of instances.
 - **Can not:** be a source of traffic to another host of the overlay (only the API port of the server nodes); get other
   groups or names than its class; change the policy, the class or other devices.
 - **Stays:** the callers trust the application with the data that they send; a token with many uses gives instances

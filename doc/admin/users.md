@@ -413,7 +413,9 @@ magrathea admin idp scim-token -remove corp
   remove a user; use `magrathea admin user remove`.
 - **Groups**: a SCIM group is a value of the IdP for its members, as a value of `give groups from`. It is a candidate
   (`magrathea admin idp candidates corp`) until an admin adopts it (`admin group idp <group> corp <displayName>`);
-  then the group gets the members from SCIM at once. Only OIDC users of the IdP are members.
+  then the group gets the members from SCIM at once. Only OIDC users of the IdP are members. When the group is the
+  scope of a gatekeeper, a change of the members starts or ends restrictions: refer to
+  [A scope from an identity provider](gatekeepers.md#a-scope-from-an-identity-provider).
 - The audit log has each change with the actor `scim:<idp>`.
 - The supported part of SCIM: `/Users`, `/Groups` (filters `userName`, `externalId`, `displayName` with `eq`; at most
   100 results), PATCH (`add`, `replace`, `remove`, in the order of the request; also the form of Entra ID without a

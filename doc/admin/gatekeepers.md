@@ -42,6 +42,24 @@ device that leaves the scope (another group, another profile) loses the restrict
 review of such a change set has at least the risk class high, and it names the devices. When the device is a restricted
 device of the author, another owner or admin must approve, as for [the exemption](#the-exemption).
 
+### A scope from an identity provider
+
+The scope can be a group whose members come from an identity provider: a group that the identity provider manages (also
+through [SCIM](users.md#scim)), or a group of the identity rules. Then the devices enter and leave the scope without a
+change set, and no person sees a review:
+
+- **Into the group:** in the mode `required`, each device of the user is restricted until the first `ok`. The
+  [brake](#the-brake) counts these devices, also the limit of half of the scope. When one change puts more devices into
+  the scope than the limits permit, the mode `required` stops, and no device of the change stays restricted. The alert
+  and the next steps are the same as for a held missing verdict. A new join does not count.
+- **Out of the group:** the restrictions of the devices of the user by this gatekeeper end at once, also without an
+  `ok`. The audit line and the webhook event `gatekeeper.released` show it. A person who can change the group at the
+  identity provider can thus end a restriction.
+
+Fill the group before you set the mode `required`: the members at the start of the mode are not restricted at once. When
+a person must approve each new member, set `approve` for the group (refer to
+[SCIM](users.md#scim) and [Identity rules](users.md#identity-rules)).
+
 ## The verdicts
 
 A verdict is the wanted state of one device: `restrict` or `ok`, a reason code, a short text for the user and an
@@ -144,7 +162,9 @@ When a count is at its limit, the state machine holds the new restriction:
 - While the gatekeeper is braked, each new restriction is held. `ok` applies and removes a held entry of the same
   device. A new text or a new end of an existing restriction applies.
 - A held missing verdict also stops the mode `required` until `magrathea admin gatekeeper resume`: a broken other
-  system can not restrict more devices each hour.
+  system can not restrict more devices each hour. Too many devices that
+  [an identity provider puts into the scope](#a-scope-from-an-identity-provider) do the same; the audit line
+  `gatekeeper.brake` then has their number (`entered`).
 
 A person decides with `magrathea admin gatekeeper decide`, and both decisions end the brake:
 
@@ -174,8 +194,10 @@ In the mode `verdict`, only a `restrict` restricts a device. In the mode `requir
   `ok` is older. Thus the start restricts no device at once because of a missing `ok`.
 - A new device of the scope (a new join, or a device that enters the scope, for example with a new group) has no
   verdict: it is restricted until the first `ok` of the gatekeeper. The same applies to a device that enters the scope
-  and whose last verdict is a `restrict`. The brake does not count this restriction: the
-  device never had its groups. A `restrict` of such a device is no new restriction, so the brake does not hold it.
+  and whose last verdict is a `restrict`. The brake does not count this restriction: a new join never had its groups,
+  and a person sees the devices that enter with a change set in its review. Only the devices that [an identity provider
+  puts into the scope](#a-scope-from-an-identity-provider) count. A `restrict` of such a device is no new restriction,
+  so the brake does not hold it.
 - With `join_grace_ms`, a new join gets a grace period. The first hourly step after its end starts the restriction. A
   device that enters the scope with a change of its groups gets no grace period.
 

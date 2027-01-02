@@ -155,6 +155,7 @@ type verdictRun struct {
 	g                    *gatekeeperRow
 	now                  int64
 	restricted, released []WebhookObject
+	entered              int64 // the devices of an automatic change that entered the scope (gatekeeper_auto.go)
 }
 
 // entry applies one entry of a batch with the time t.
@@ -182,6 +183,9 @@ func (r *verdictRun) entry(ctx context.Context, v *signv1.GatekeeperVerdict, t i
 	var result, action string
 	switch v.GetState() {
 	case "ok": // G-04: only the cause of this gatekeeper, also outside the scope
+		if err := r.keepComputed(ctx, dev); err != nil { // the first ok ends the computed cause as a row
+			return err
+		}
 		n, err := r.exec(ctx, `DELETE FROM device_restrictions WHERE device_id = ? AND gatekeeper_id = ?`, dev, r.g.id)
 		if err != nil {
 			return err

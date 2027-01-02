@@ -269,8 +269,17 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   last hour and of 72 hours, and the rows of all gatekeepers of the network. When a count is at least its limit, the
   entry goes into `gatekeeper_held`, `braked_ms` is set, and the state machine writes the audit line and the event
   `alert.gatekeeper_brake` (one time until the decision). Else the row goes into `gatekeeper_restricts` too.
-- The computed cause of a new device (question 664) is not counted: the device never had the groups, so it is no
-  reduction (ADR-0104) and no loss of access.
+- The computed cause of a new join (question 664) is not counted: the device never had the groups, so it is no
+  reduction (ADR-0104) and no loss of access. A device that enters the scope with a change set is not counted: a person
+  saw it in the review. Such a device had its groups, so its cause is a reduction.
+- An automatic change of a scope (S-685): SCIM, the identity rules of a login and the refresh of the accounts change
+  the members of a group without a change set (`internal/fsm/gatekeeper_auto.go`). Each device that gets a cause in this
+  way is restricted until its first `ok` (ADR-0105 item 6), and it counts in the brake, with the audit line and the
+  event `gatekeeper.restricted`. When the devices of one change go over L1, L72 or `LN`, the mode `required` stops as
+  for a broken watcher (below): no device of the change stays restricted, and a person resumes the mode. The audit
+  line `gatekeeper.brake` has the number of these devices (`entered`). After the resume, each device has the full
+  deadline (§4.6). The device that joins with the login is a new join. A device that leaves the scope in this way loses
+  its cause at once, with the audit line and the event `gatekeeper.released`, and without a review.
 - While `braked_ms` is set, each new `restrict` and `missing` goes into `gatekeeper_held`; `ok` applies and deletes a
   held entry of the same device.
 - A brake because of `missing` entries (G-08) also sets `required_stopped_ms`: the required mode stops (no new
@@ -293,9 +302,9 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   then the grace period), so the switch does not restrict the whole scope at once.
 - A new device (question 664): a device of the scope without a row of this gatekeeper (a new join, or a device that
   enters the scope later) has the computed cause `missing` until its first `ok` (§4.2). With `join_grace_ms`, the
-  enrollment command writes a row in `gatekeeper_join_grace` with its end; the grace is only after a join, not after a
-  change of the groups. The documentation says that the mode `verdict` alone does not stop a new join of a restricted
-  user: the new device has a new ID.
+  enrollment command writes a row in `gatekeeper_join_grace` with its end (after the identity rules of the login); the
+  grace is only after a join, not after a change of the groups. The documentation says that the mode `verdict` alone
+  does not stop a new join of a restricted user: the new device has a new ID.
 - The gatekeeper step (`gatekeeperStep`, in `applyConsentStep` after the gate, with the time of the voters) does, for
   each gatekeeper of the network:
   - the expiry: the alerts `alert.gatekeeper_expiring` 30 and 7 days before the expiry (`expiry_alert_ms`); an
@@ -314,7 +323,8 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
     in the bundle); after the deadline, the cause `missing`, through the brake and the rule of the last active owner.
     The start is the time of the last `ok` or `pending`, or, for a `restrict` that ended or that a person dropped, the
     time of the end or the drop (S-668); it is never before `required_from_ms` (S-669).
-- A fresh `ok` ends the cause `missing` at once.
+- A fresh `ok` ends the cause `missing` at once, also the computed cause: the result is `applied`, with the audit line
+  and the event `gatekeeper.released`.
 - The pause: no new cause of the gatekeeper, no `missing` and no computed cause; the existing rows stay (question 669).
   The resume sets `required_from_ms` to the time of the resume and writes `pending` for the devices without a row. The
   deadline of each device starts at `required_from_ms` or later, also with an old `ok` (S-669), so a long pause does not
@@ -428,8 +438,10 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
 
 - A restriction is a reduction (question 651: "the restriction"). Each new cause of a gatekeeper on a device that had
   its groups makes one row in the list of each service with the identity until its end (approximately 3 days with the
-  defaults). The end of a cause gives the groups back: no reduction. The computed cause of a new device is no
-  reduction (the device never had the groups).
+  defaults). The end of a cause gives the groups back: no reduction. The computed cause of a new join is no reduction
+  (the device never had the groups). The computed cause of a device that enters a required scope later is a reduction:
+  the device had its groups. SCIM and the identity rules can move at most as many devices as the brake permits (§4.5);
+  a change set has the review and the limit of plan 77.
 - The limit of 72 hours (question 665) keeps the rows of one gatekeeper at most 500, and the limit of the network
   (question 672) keeps the rows of all gatekeepers at most 1,000, far below the limit of 2000.
   The epoch of plan 77 can not replace a restriction (it is not a group reduction; IDEA-0080).

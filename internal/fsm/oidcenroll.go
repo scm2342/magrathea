@@ -179,6 +179,9 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 		if err := recordIdpLogin(ctx, a, net.id, pr); err != nil {
 			return err
 		}
+		if err := joinGrace(ctx, a); err != nil { // the identity rules can put the new device into a required scope
+			return err
+		}
 	}
 	return enrollAuthTime(ctx, a, o)
 }

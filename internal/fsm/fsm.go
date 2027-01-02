@@ -103,6 +103,10 @@ type apply struct {
 	audits int
 	// queued are the devices of the local queue of a node that commit in this entry (identity.go, question 660).
 	queued []queuedCommit
+	// scopes: the causes of the gatekeepers before an automatic change of a scope in this entry; joined: the device that
+	// this entry enrolled (gatekeeper_auto.go).
+	scopes *autoScopes
+	joined string
 }
 
 // commands lists the command versions that this binary knows.
@@ -254,6 +258,10 @@ func (f *FSM) Apply(ctx context.Context, index, term uint64, data []byte) (res R
 				return err
 			}
 			if err := h(ctx, a); err != nil {
+				return err
+			}
+			// S-685: SCIM and the identity rules changed the scope of a gatekeeper (the brake, the audit lines, the events).
+			if err := settleScopes(ctx, a); err != nil {
 				return err
 			}
 			// Plan 77 §4.2: the reductions of the identity of the callers, after each accepted handler. An error of the

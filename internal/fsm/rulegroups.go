@@ -93,6 +93,9 @@ func ruleGroups(ctx context.Context, a *apply, networkID, userID, idpID string, 
 			continue
 		}
 		if have[g] == "member" {
+			if err := a.scopeChange(ctx, g); err != nil {
+				return err
+			}
 			if _, err := a.tx.ExecContext(ctx, `DELETE FROM user_groups WHERE user_id = ? AND group_id = ?`, userID, g); err != nil {
 				return err
 			}
@@ -121,6 +124,8 @@ func ruleGroups(ctx context.Context, a *apply, networkID, userID, idpID string, 
 		state := "member"
 		if want[g] {
 			state = "proposed"
+		} else if err := a.scopeChange(ctx, g); err != nil {
+			return err
 		} else if _, err := a.tx.ExecContext(ctx, `INSERT INTO user_groups (user_id, group_id) VALUES (?, ?)`, userID, g); err != nil {
 			return err
 		}
@@ -271,6 +276,9 @@ func syncIdpGroupsNow(ctx context.Context, a *apply, userID, idpID string, now i
 		if slices.Contains(want, g) {
 			continue
 		}
+		if err := a.scopeChange(ctx, g); err != nil {
+			return err
+		}
 		for _, q := range []string{`DELETE FROM user_groups WHERE user_id = ? AND group_id = ?`,
 			`DELETE FROM rule_memberships WHERE user_id = ? AND group_id = ?`} {
 			if _, err := a.tx.ExecContext(ctx, q, userID, g); err != nil {
@@ -284,6 +292,9 @@ func syncIdpGroupsNow(ctx context.Context, a *apply, userID, idpID string, now i
 		}
 		approve, err := groupApprove(ctx, a, g)
 		if err != nil {
+			return err
+		}
+		if err := a.scopeChange(ctx, g); err != nil {
 			return err
 		}
 		if err := addIdpMembership(ctx, a, userID, g, approve, now); err != nil {

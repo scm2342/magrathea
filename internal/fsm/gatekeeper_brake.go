@@ -124,9 +124,12 @@ func (r *verdictRun) hold(ctx context.Context, dev, cause, reason, text string, 
 		return err
 	}
 	hour, window := brakeLimits(r.g, c.scope)
-	if err := stateAudit(ctx, r.a, r.net, r.now, r.g.id, auditGatekeeperBrake, r.g.id, map[string]any{
-		"kind": "gatekeeper", "gatekeeper": r.g.name, "hour": c.hour, "hour_limit": hour, "window": c.window,
-		"window_limit": window, "network": c.network, "network_limit": networkBrakeLimit}); err != nil {
+	details := map[string]any{"kind": "gatekeeper", "gatekeeper": r.g.name, "hour": c.hour, "hour_limit": hour,
+		"window": c.window, "window_limit": window, "network": c.network, "network_limit": networkBrakeLimit}
+	if r.entered > 0 {
+		details["entered"] = r.entered
+	}
+	if err := stateAudit(ctx, r.a, r.net, r.now, r.g.id, auditGatekeeperBrake, r.g.id, details); err != nil {
 		return err
 	}
 	var name string
