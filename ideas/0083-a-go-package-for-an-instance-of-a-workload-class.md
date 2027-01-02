@@ -1,6 +1,6 @@
 # IDEA-0083: A Go package for an instance of a workload class
 
-- Status: New (a feature request for 0.60.0; proposed for release 0.61)
+- Status: New (a feature request for 0.60.0; no release yet: the owner, 2027-01-02)
 - Date: 2027-01-02
 - Related ADRs: ADR-0102 (makes it easier: the core `internal/embed` exists; decision 7 stays: only a listener),
   ADR-0040 (makes it more difficult: Go ignores a `replace` in a dependency, so the program gets Nebula without the
@@ -54,7 +54,7 @@ When one of them fails, the decision is open again.
 
 ### The module
 
-The main module. The import then uses the usual tag (`v0.61.0`). The application gets the minimum Go version and the
+The main module. The import then uses the usual tag of a release. The application gets the minimum Go version and the
 minimum versions of our dependencies, but compiles only the packages that it imports.
 
 ### Security
