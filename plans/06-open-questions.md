@@ -362,7 +362,7 @@ with the context.
      (`SECURITY.md` of Nebula), with the unit tests and patch 0001; remove the patch when a release has a fix.
      **Status (2026-12-04, the owner):** not yet; the question stays open until the owner reviewed the flaw and the
      patch. **Decision (2026-12-13, the owner):** the owner reported the flaw to upstream. Patch 0001 stays until a
-     release of Nebula has a fix.
+     release of Nebula has a fix. The fix is the pull request slackhq/nebula#2132 (open on 2027-01-02).
 
 ### Questions of Phase 6, frontends on more devices (29)
 
