@@ -152,12 +152,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
   is now an error of the frontend, not of the review. Fix: in the web GUI, the state of a service identity or a
   Kubernetes Service with notes was one long badge that the table cut; now the badge has only the state, and a
   service identity has its notes in the column of the details.
-- **Security:** a device that loses a group also loses its open connections (Nebula patches 0004 and 0005). Before, a peer
-  refused new connections after the certificate of the device changed, but an open connection continued until it ended.
-  This applied to each loss of a group: a restriction or a removal from a group. Each device and server
-  node needs the new release for its own inbound connections. A limit stays: a connection without a packet for 12
-  minutes after the change can start again when the host of the service sends first; strict outbound prevents it. The VM test `gatekeeper` found it; it tests the nine
-  acceptance criteria of the gatekeeper.
+- **Security:** a device that loses a group also loses its open connections (Nebula patches 0004 and 0005). Before, a
+  peer refused new connections after the certificate of the device changed, but an open connection continued until it
+  ended. This applied to each loss of a group: a restriction or a removal from a group. Each device and server node
+  needs the new release for its own inbound connections. A limit stays: a connection without a packet for 12 minutes
+  after the change can start again when the host of the service sends first; strict outbound prevents it. The VM test
+  `gatekeeper` found it; it tests the nine acceptance criteria of the gatekeeper.
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
   certificate, `group:u:alice`). The effects hash does not change.
 - **Fixed (`magrathea up`):** after a time off that was longer than the lifetime of the certificate (approximately one
