@@ -583,6 +583,16 @@
           echo "$n fuzz targets, all in the list of fuzz-long"
           touch $out
         '';
+        # No tracked file is in a directory .cache (the caches of the devshell): the source of the flake has only the
+        # files that git tracks.
+        no-tracked-cache = pkgs.runCommand "no-tracked-cache" { } ''
+          found=$(find ${inputs.self} -name .cache)
+          if [ -n "$found" ]; then
+            echo "a tracked path has the component .cache: $found"
+            exit 1
+          fi
+          touch $out
+        '';
         gen-up-to-date =
           pkgs.runCommand "gen-up-to-date"
             {

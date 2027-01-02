@@ -7,7 +7,8 @@
 /result
 /result-*
 /.direnv/
-/.cache/
+# The caches of the devshell, in each directory (the check no-tracked-cache).
+.cache/
 /magrathea
 /third_party/nebula
 /assessment/
@@ -17,4 +18,3 @@ __pycache__/
 
 # Disk images (for example the Windows ISO of plan 52 in .cache/windows/): never in git.
 *.iso
-/spikes/*/.cache/
