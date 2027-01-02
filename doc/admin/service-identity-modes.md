@@ -80,7 +80,7 @@ sequenceDiagram
     participant A as Agent of a device that keeps the group
     participant P as Proxy of the service
     L->>S: start an epoch of the group (at most one each round)
-    S->>S: check the condition with the state; the next epoch number N
+    S->>S: check the condition with the state, take the next epoch number N
     S->>A: the groups of the certificate now have mg:epoch-N
     S->>P: one entry "the group only from a row or with an epoch of N or higher" in place of the rows
     P->>P: close the open connections whose identity changed

@@ -76,6 +76,9 @@ func mermaidProblems(page, text string) []string {
 					page, i+1, m[0]))
 			}
 		}
+		if first == "sequenceDiagram" && strings.Contains(t, ";") {
+			out = append(out, fmt.Sprintf("%s:%d: a semicolon ends the statement in a sequence diagram: %q", page, i+1, t))
+		}
 		if first == "sequenceDiagram" && (strings.HasPrefix(t, "participant ") || strings.HasPrefix(t, "actor ")) {
 			if participants++; participants == mermaidMaxParticipants+1 {
 				out = append(out, fmt.Sprintf("%s:%d: more than %d participants: make two diagrams", page, i+1,
@@ -136,6 +139,7 @@ func TestMermaidRulesFindBadBlocks(t *testing.T) {
 		"next fence": "```mermaid\nflowchart LR\n    A --> B\n```sh\nls\n```\n",
 		"empty":      "```mermaid\n```\n",
 		"tag":        "```mermaid\nsequenceDiagram\n    A->>B: magrathea debug capture export <file>\n```\n",
+		"semicolon":  "```mermaid\nsequenceDiagram\n    A->>A: check; the next number N\n```\n",
 		"participants": "```mermaid\nsequenceDiagram\n" + strings.Repeat("    participant P\n", mermaidMaxParticipants+1) +
 			"```\n",
 	} {
