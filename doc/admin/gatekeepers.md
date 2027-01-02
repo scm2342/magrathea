@@ -230,8 +230,8 @@ not hold the restriction of the documents. A restriction does this:
 - Each operational certificate of the device with other groups goes on the blocklist of the other hosts. A new
   certificate has only the group `mg:restricted`. The agent renews at once when its groups change, or up to
   two minutes later when they changed a second time in one minute.
-- The other hosts close the tunnels of the old certificates. They check the open connections again with the new
-  certificate, so an open connection to a service that needs a group stops too.
+- The other hosts close the tunnels of the old certificates and refuse new connections to a service that needs a group.
+  A host with release 0.60 or later also stops [the open connections](#the-open-connections).
 - The device reaches only the API of the server nodes and the
   [destinations for the repair](#the-destinations-for-the-repair) of its gatekeepers. The user sees the reason, and
   the device gets its groups back without a new join.
@@ -242,6 +242,23 @@ A device that does not reach a server node keeps its certificate until its end. 
 certificates with their new blocklist, and they close its tunnels.
 
 A suspension, a lapse and a revocation are states of the device, not causes: no verdict changes them.
+
+### The open connections
+
+A connection that is open when a device loses a group stops only at a destination with release 0.60 or later. This
+applies to a restriction, and to each removal from a group. The destination checks the open connection again with the
+new certificate of the device.
+
+- **A destination with an older release refuses new connections, but an open connection continues until it ends.** The
+  release of the destination counts: the agent, the Android app, the server node, the image of the Kubernetes proxy, or
+  the library of a workload. Update these hosts, or restart the service on the destination after a restriction.
+  `magrathea admin device list` shows the agent version of each device.
+- An [unmanaged device](unmanaged-clients.md) is a plain Nebula: it gets no new blocklist, and it does
+  not check its open connections again.
+- **A connection that stopped can operate again after a long idle time.** The destination keeps the mark of a stopped
+  TCP connection for 24 hours without a packet, and of a stopped UDP flow for 3 minutes. If the server of the connection
+  then sends a packet first, the destination sees a new outbound connection and permits it. To be sure, restart the
+  service on the destination.
 
 ## The destinations for the repair
 

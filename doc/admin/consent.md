@@ -183,7 +183,8 @@ What a restriction does:
 
 - Each operational certificate of the device with other groups goes on the blocklist. Its new certificate has only
   the group `mg:restricted`.
-- **The device reaches only the API of the server nodes**, so that the user can accept.
+- **The device reaches only the API of the server nodes**, so that the user can accept. An open connection stops only at
+  a destination with release 0.60 or later ([The open connections](gatekeepers.md#the-open-connections)).
 - The policy can not select `mg:restricted`, and a rule with `device:<name>` does not apply to a restricted device.
 
 Exceptions:

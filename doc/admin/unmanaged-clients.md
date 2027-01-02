@@ -74,5 +74,8 @@ A renewal blocks the older certificate of the device.
 
 - The device has no overlay DNS, no client settings and no exit node selection. It gets only the fixed unsafe routes
   of its `route:` rules.
+- The unmanaged device gets no new blocklist, and it does not check its open connections again. When another device
+  loses a group or is restricted, that device can use its old certificate here until the end of the certificate. Its
+  open connections can continue after that time.
 - The steps in Mobile Nebula are not tested. The VM test `unmanaged` uses the Nebula CLI of nixpkgs (1.10) with the
   files of both ways: the policy, the renewal and a revocation.

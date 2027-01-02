@@ -410,6 +410,12 @@ A device does not report these addresses:
   time (critical; with an offline root, also `-root-key`): `magrathea admin node credential-roles`, or in the web GUI
   **Advanced** › **Cluster** › **Credential nodes in the manifest**.
 
+### Upgrade from 0.59 or older
+
+Update each device and server node that other hosts connect to, not only the server nodes. A destination with release
+0.59 or older does not stop the open connections of a device that lost a group or that is restricted
+([The open connections](gatekeepers.md#the-open-connections)).
+
 ### Upgrade from 0.55 or older
 
 The server process encrypts its key files ([The keys of a node](node-keys.md#the-keys-of-a-node)). The update

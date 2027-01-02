@@ -245,6 +245,9 @@ magrathea admin device groups db servers postgres     # the complete list of gro
 magrathea admin device rename db db1
 ```
 
+When you remove a group from a device, its open connections stop only at a destination with release 0.60 or later
+([The open connections](gatekeepers.md#the-open-connections)).
+
 ## Suspend, revoke or reject a device
 
 ```sh
