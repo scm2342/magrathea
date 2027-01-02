@@ -638,12 +638,63 @@ The sizes are estimates of the new and changed lines with the tests.
   - For step f: the admin API and MCP do not show the epoch of a device or the entries (§3.1 has no field); the
     frontends hide `mg:epoch-` groups already with the other `mg:` groups. For step g: the VM test `device-services`
     can add an epoch (it needs 500 reductions; the unit tests measure it).
-- [ ] **(f) The frontends.** `identity: strict` and the mode in the CLI (`-identity-strict`, a pointer as
+- [x] **(f) The frontends.** `identity: strict` and the mode in the CLI (`-identity-strict`, a pointer as
   `ServiceSpec.Identity`), the web GUI, the TUI (through its palette), MCP (it reads both, question 515), the network
   document (`internal/netdoc`); `admin.IdentityText` with the mode, the reason and the end of the warm-up. Tests:
   `TestParity`, the tests of the network document (export, plan, propose), the gallery of the web GUI (the state of a
   service, also `waits: warm-up`). Docs: `doc/frontends.md` if a command changes, the help texts. Size:
   approximately 700 lines.
+  Done (2027-01-02): the key `identityStrict` of the network document (a service, an offer, a workload class: a bool;
+  a namespace entry: the Services) in the export, the plan and the proposal (`internal/netdoc`,
+  `internal/fsm/netdoc.go`), with `Document.UsesIdentityStrict` and the gate `services/identity-cert` in
+  `useDocument`; the flag `-identity-strict` of `admin service put` and `offer` and `-identity-strict on|off` of
+  `admin workload class put`;
+  `admin.IdentityStatus`, `IdentityText(kind, status)` and `IdentityModeText`; the option in the lists of the CLI and
+  the web GUI (`admin.StrictText`) and in the forms of the web GUI; the gallery data (an offer with the option, an
+  identity in the warm-up, a class in the mode certificate, a strict publication). Tests: `TestIdentityStrictDocument`,
+  `TestIdentityStrictDocumentGate` (`internal/fsm`), `TestUsesIdentityStrict` and the round trip (`internal/netdoc`),
+  `TestServiceStrictOps`, `TestIdentityText`, `TestIdentityStatusOf`, `TestIdentityStrictLines`, `TestWorkloadClasses`
+  (`internal/admin`), `TestServiceOfferKeepsFields`, `TestTUIIdentityStrictFlags` (`cmd/magrathea`), `TestServicesPage`,
+  `TestKubernetesPage` (`internal/gui`). The differences from the text above:
+  - A bug of steps c and d, fixed first (with a failing test): the network document did not know `identity_strict`, so
+    the plan of a document that changed a strict object wrote it without the option and turned it off. The rule of a
+    missing key (technical default): off, as the key `identity` and each other default of the document. The document
+    describes the whole object; a plan of a document without the key shows the change (`~ service <name>`) and turns
+    the option off. `doc/admin/config.md` says it. A document with the key needs the gate `services/identity-cert`
+    (a node of 0.59 does not know the key; the same rule as the keys of `k8s/names`).
+  - The flag of a workload class is `-identity-strict on|off` (a string, not a bool pointer): the same form as the
+    flag `-identity on|off` of the same command. The empty value keeps the value of the class.
+  - `identity: strict` with the option `identity` off (an offer: also without `own`) is an error of the frontend
+    when the person gives it; without it, the option `identity` off turns `identity: strict` off (as before). The web
+    GUI sends the value of the check box of the form (the form shows the current value).
+  - The text of the mode: `on (<state>; mode certificate)`, `mode strict: only the table of the callers`, and
+    `mode table: waits for <the gate services/identity-cert | the warm-up until <RFC 3339 time> | the capability
+    device/service-identity-cert of <the agent of the host | the proxy version | each instance>>`. The text has no
+    comma: the web GUI shows the part of a state before the first comma as its badge. MCP keeps `identity_state`
+    without the mode: it has the fields `identity_mode`, `identity_mode_reason` and `identity_cert_from` (step c).
+  - MCP reads the option and the mode, and it does not set `identity: strict` (the same rule as the option
+    `identity`, plan 64 §7, question 515): `propose_service_put`, `propose_service_offer` and
+    `propose_workload_class_put` keep the value of the object. Only the entry of a namespace in
+    `propose_k8s_cluster_put` has the option, because the entry text has each option (step d, S-439).
+  - The TUI has no own form: the palette has the flags of the CLI, and the reads of the palette show the mode. The
+    device list of the TUI shows the identities of the services without the identity of the caller (as before).
+  - No field of the admin API or MCP for the identity epoch of a device or the epoch entries: §3.1 has no field, and
+    step f does not ask for one (the step e note). The frontends hide `mg:epoch-` groups with the other `mg:` groups.
+  - The gallery did not shoot the pages Services, Workloads and Kubernetes; `nix/gallery/gallery.py` now has them.
+    Their first screens showed a defect of the state column: a state without a comma and with notes (`active; it has a
+    signing key; …`, `stale: …; identity of the caller …`) was one long badge that the table cut, and the column of
+    the details became narrow. Fixed with a failing test first (`TestServicesPage`, `TestKubernetesPage`): a service
+    identity has the signing key and the identity of the caller in the column of the details (a long note of the
+    state made that column narrow at 1024 px); a waiting service has the state `pending, waits for an approver` (the
+    badge `pending`); `withStateNote` puts the first note of a Kubernetes Service after a comma, so the badge has only
+    the state; the text of the gate in the list is shorter. One finding of the gallery stays: at 1024 px the column
+    of the details of the page Services is 197 px, and the offer of the group `dev` (its text is from plan 61, without
+    an option of this step) is a "narrow text box". The page has five columns and long details; a fix is a change of
+    the layout of the list, for the next review of the web GUI (the skill gui-review), not of this step.
+  - `TestIdentityFieldsOracle` (`internal/fsm`, plan 79) failed in some runs (1 of 7 runs here; all other runs and
+    the full run of `internal/fsm` passed): its check "no round with a device that a gatekeeper restricts" depends on
+    the order of the device IDs, which have random bits. This step does not change the test or its code. An open
+    point for the owner (plan 79).
 - [ ] **(g) The VM tests, plan 39 and the status.** The VM tests of §6; plan 39 (the text of ADR-0104 becomes
   "implemented in 0.60"); `README.md` (the status: no limit of the callers in the normal case, after the warm-up);
   the review of all changed pages of `doc/` against the code. Size: approximately 500 lines.
