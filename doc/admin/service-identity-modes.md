@@ -150,7 +150,7 @@ The lists show the mode after the state of the identity:
 | Frontend | Where |
 |----------|-------|
 | the CLI | `magrathea admin service list` and `show` for each identity of a service, `magrathea admin k8s service show` for a Kubernetes Service, `magrathea admin workload class list` and `show` for a class |
-| the web GUI | the state of each identity of a service on the page Services, of each Kubernetes Service on the page Kubernetes, and of each class on the page Workloads |
+| the web GUI | the details of each identity of a service on the page Services, the state of each Kubernetes Service on the page Kubernetes, and the details of each class on the page Workloads |
 | the TUI | the commands of the CLI above in the palette |
 | MCP | `list_services` for each identity of a service, `list_k8s_clusters` for each Service, `list_workload_classes` for each class |
 
