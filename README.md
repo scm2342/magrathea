@@ -39,6 +39,9 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   application: an instance of a workload class, a service of the overlay without a port on its host.
   `magrathea workload run` (Linux) makes an instance for each executable, also a shell script: one process for each
   connection, with the identity of the caller in its environment.
+- **Device checks of another system.** A device management system can be a *gatekeeper*: with a signed verdict, it
+  restricts a device of its scope, and it ends only its own restriction. It can not give a device more access. A limit
+  (the brake) holds its restrictions when they are too many. Magrathea itself does not examine or manage a device.
 - **Diagnosis.** For a problem of the network, the user of a device can record a local diagnostic capture. The capture
   stays on the device.
 
@@ -70,15 +73,16 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md).
 - **Tests.** Unit tests, and more than 50 NixOS VM tests with real hosts. The Kubernetes Services are tested only with
   k3s. OpenBSD, FreeBSD and Windows are tested in VMs, outside the automatic check. Real phones, real IdPs and real
-  security keys are mostly not tested: the documentation marks these parts, and
+  security keys are mostly not tested, and a gatekeeper is tested only with the client of Magrathea, not with a real
+  device management system. The documentation marks these parts, and
   [plan 14](plans/14-testing.md#tests-outside-check-release-0231-s-07) records the tests on real hardware.
 - **Security.** There is no independent audit. Security rounds by AI reviewers with a fixed standard found points, and
   the releases fixed them ([plan 30](plans/30-security-fixes.md)). An attacker with root on a server node has the key
   of its CA; with one voter, that node is the majority. Report a vulnerability by email, not in a public issue
   ([SECURITY.md](SECURITY.md)).
-- **Nebula.** Magrathea embeds Nebula 1.12 with three patches ([`third_party/`](third_party/README.md)). The first
-  patch closes a security flaw of Nebula: without it, a firewall reload does not stop the running flows of a removed
-  rule. This patch stays until a release of Nebula fixes the flaw.
+- **Nebula.** Magrathea embeds Nebula 1.12 with four patches ([`third_party/`](third_party/README.md)). Two of
+  them close security flaws of Nebula: without them, a running flow continues after the removal of its rule, or after
+  its peer lost the group that the rule needs. They stay until a release of Nebula fixes the flaws.
 - **Who makes it.** One maintainer with an AI coding agent. The agent writes most of the code, the tests and the
   documentation; the maintainer directs and decides (`Co-Authored-By` in the git history). There is no team, no
   company and no service level.

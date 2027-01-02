@@ -74,8 +74,9 @@ machine of each server node refuses the whole batch, with no change of the state
   rotation).
 - The network ID or the gatekeeper ID is another one.
 - The time of the batch is not later than the time of the last accepted batch of this gatekeeper (an old or a repeated
-  batch), or it is more than 10 minutes from the time of the state. The message of the refusal has the time of the
-  state, so that you can compare the clock of the other system.
+  batch), or it is more than 10 minutes from the time of the state. When the state did not change for some time, the
+  time of the server node that took the batch counts. The message of the refusal has this time, so that you can
+  compare the clock of the other system.
 
 Thus one server node alone can not make, change or replay a verdict. Each entry has these checks:
 
@@ -196,7 +197,10 @@ An exemption holds all restrictions of the gatekeepers of a device (refer to [Th
 not hold the restriction of the documents. A restriction does this:
 
 - Each operational certificate of the device with other groups goes on the blocklist of the other hosts. A new
-  certificate has only the group `mg:restricted`. The agent renews at once when its groups change.
+  certificate has only the group `mg:restricted`. The agent renews at once when its groups change, or up to
+  two minutes later when they changed a second time in one minute.
+- The other hosts close the tunnels of the old certificates. They check the open connections again with the new
+  certificate, so an open connection to a service that needs a group stops too.
 - The device reaches only the API of the server nodes and the
   [destinations for the repair](#the-destinations-for-the-repair) of its gatekeepers. The user sees the reason, and
   the device gets its groups back without a new join.
@@ -204,7 +208,7 @@ not hold the restriction of the documents. A restriction does this:
 - A restricted host serves no [service of a device](services.md), and a restricted device sends no reports.
 
 A device that does not reach a server node keeps its certificate until its end. The other hosts refuse its old
-certificates with their new blocklist.
+certificates with their new blocklist, and they close its tunnels.
 
 A suspension, a lapse and a revocation are states of the device, not causes: no verdict changes them.
 
