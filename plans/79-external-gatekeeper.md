@@ -579,8 +579,10 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   for each gatekeeper that is not revoked, `magrathea_gatekeeper_verdicts_total{gatekeeper, result}` (the name, each
   entry of a batch on the node that took it); the Prometheus alert `MagratheaGatekeeperBraked` (5 minutes) with the
   runbook of step d. The gallery has the variant `/device?gallery-access=restricted` and a restricted host in the
-  device list. Not tested: the Kotlin card "Restricted" (no Gradle test in Nix; the Go core has a unit test), the
-  gallery screenshots (not built in this step).
+  device list. The gallery ran (`nix build .#gui-gallery`): the new finding is the narrow `span.state-note` of the
+  restricted host in the device list at 1024 px, the same kind as the existing finding "IdP account lapsed" of the
+  user list (the note is cut; the full text is on the device page). Not tested: the Kotlin card "Restricted" (no
+  Gradle test in Nix; the Go core has a unit test).
 - [ ] **(f1) The admin CLI (core).** `magrathea admin gatekeeper` with the subcommands `create`, `list`, `show`,
   `set`, `rotate`, `pause`, `resume`, `revoke`, `held` and `decide`; `magrathea admin device exempt|unexempt`.
   Without it, no admin can make a gatekeeper. Tests: the CLI tests with a fake backend.
