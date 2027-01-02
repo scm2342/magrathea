@@ -101,6 +101,23 @@ func newIdentityNet(t testing.TB) *identityNet {
 	return n
 }
 
+// TestIdentityGateStartNewNetwork: the version report of the node is the first sealed entry of a new network, before
+// the state has a time. The warm-up starts at the time of this entry, not at 0 (then it ended in 1970).
+func TestIdentityGateStartNewNetwork(t *testing.T) {
+	n := &adminNet{testNet: newNet(t)}
+	if at := n.stateTime(); at != 0 {
+		t.Fatalf("the time of a new state is %d, want 0", at)
+	}
+	node := n.f.manifest.GetNodes()[0].GetId()
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.60.0",
+		Features: Features()})))
+	life := pki.OperationalLifetime(pki.DefaultOutageBudget).Milliseconds()
+	want := n.stateTime() + timeToleranceMs + entitlementLimitMs + life + clockToleranceMs + timeToleranceMs
+	if n.warmUpEnd() != want {
+		t.Errorf("the end of the warm-up %d, want %d", n.warmUpEnd(), want)
+	}
+}
+
 // TestIdentityGateStart (plan 77 §4.2, §4.5): before the gate nothing is recorded; the enable writes the shadow of each
 // subject and the end of the warm-up: B = max(the largest stored end, T + V) + L + the tolerances, V = EntitlementLimit
 // (the state can not show that no setting became smaller).

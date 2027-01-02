@@ -196,8 +196,15 @@ func identityCertOn(ctx context.Context, a *apply) (bool, error) {
 	return gateOpen(ctx, a, featureIdentityCert)
 }
 
-// identityTime is the time of the state for the reductions of this entry.
-func identityTime(a *apply) int64 { return max(a.hwm, 1) }
+// identityTime is the time of the state for the reductions of this entry. Before the first sealed entry of a new network
+// the state has no time (0): then it is the time of the seal of this entry. Else the warm-up and each end of a reduction
+// ended in 1970. The InitNetwork has no seal (1).
+func identityTime(a *apply) int64 {
+	if a.hwm > 0 {
+		return a.hwm
+	}
+	return max(a.env.GetSubmittedMs(), 1)
+}
 
 // startIdentityCert runs once when the gate services/identity-cert opens (the enable in featureLack and
 // recordEnabled), and again at each restore and RecoverCluster (restore; question 654, 670, plan 77 §4.5): it marks
