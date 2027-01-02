@@ -1,0 +1,262 @@
+diff -ruN a/conntrack_denied_lifetime_test.go b/conntrack_denied_lifetime_test.go
+--- a/conntrack_denied_lifetime_test.go
++++ b/conntrack_denied_lifetime_test.go
+@@ -0,0 +1,175 @@
++package nebula
++
++// Magrathea patch: a denied TCP entry stays much longer than the conntrack timeout. After its end, a packet of this host
++// (a TCP keepalive) makes a new entry from the outbound rules, and the old connection operates again.
++
++import (
++	"bytes"
++	"testing"
++	"testing/synctest"
++	"time"
++
++	"github.com/slackhq/nebula/cert"
++	"github.com/slackhq/nebula/firewall"
++	"github.com/slackhq/nebula/iputil"
++	"github.com/slackhq/nebula/test"
++	"github.com/stretchr/testify/require"
++)
++
++// purgeConntrack turns the timer wheel for some time without packets of the flow under test: other packets come, and
++// each of them purges one expired item.
++func purgeConntrack(fw *Firewall, h *HostInfo, cp *cert.CAPool, d time.Duration) {
++	const step = 5 * time.Second
++	other := peerCertPacket()
++	other.LocalPort = 9 // no rule allows it
++	for range int(d / step) {
++		time.Sleep(step)
++		fw.Conntrack.Lock()
++		fw.Conntrack.TimerWheel.Advance(time.Now())
++		fw.Conntrack.Unlock()
++		_ = fw.Drop(other, true, h, cp, nil)
++	}
++}
++
++func hasConn(fw *Firewall, p firewall.Packet) bool {
++	fw.Conntrack.Lock()
++	defer fw.Conntrack.Unlock()
++	_, ok := fw.Conntrack.Conns[p]
++	return ok
++}
++
++// keepFirewall is a firewall with the rules for TCP and UDP to port 22 from the group "managed", and each outgoing
++// packet.
++func keepFirewall(t *testing.T, h *HostInfo, tcp time.Duration, inbound bool) *Firewall {
++	fw := NewFirewall(test.NewLoggerWithOutput(&bytes.Buffer{}), tcp, time.Minute, time.Minute,
++		h.ConnectionState.peerCert.Certificate)
++	require.NoError(t, fw.AddRule(false, firewall.ProtoAny, 0, 0, []string{}, "any", "", "", "", ""))
++	if inbound {
++		require.NoError(t, fw.AddRule(true, firewall.ProtoAny, 22, 22, []string{"managed"}, "", "", "", "", ""))
++	}
++	return fw
++}
++
++// A denied TCP flow must not operate again after the conntrack timeout: a keepalive of the server would make a new
++// entry from the outbound rules.
++func TestConntrackDeniedTCP_KeptAfterTheTimeout(t *testing.T) {
++	for _, cause := range []string{"certificate", "rules"} {
++		t.Run(cause, func(t *testing.T) {
++			synctest.Test(t, func(t *testing.T) {
++				cp := cert.NewCAPool()
++				h := peerCertHost("a", "managed")
++				fw := keepFirewall(t, h, 12*time.Minute, true)
++				p := peerCertPacket()
++				require.NoError(t, fw.Drop(p, true, h, cp, nil), "request in")
++				if cause == "certificate" {
++					h = peerCertHost("b", "restricted")
++				} else {
++					next := keepFirewall(t, h, 12*time.Minute, false)
++					next.Conntrack, next.rulesVersion = fw.Conntrack, fw.rulesVersion+1
++					fw = next
++				}
++				require.ErrorIs(t, fw.Drop(p, true, h, cp, nil), ErrNoMatchingRule, "denied")
++
++				purgeConntrack(fw, h, cp, 23*time.Hour)
++				require.ErrorIs(t, fw.Drop(p, false, h, cp, nil), ErrNoMatchingRule, "a keepalive of the server")
++				require.ErrorIs(t, fw.Drop(p, true, h, cp, nil), ErrNoMatchingRule, "the answer of the peer")
++
++				// The lifetime starts at the last packet, and it ends.
++				purgeConntrack(fw, h, cp, 23*time.Hour)
++				require.True(t, hasConn(fw, p), "23 hours after the last packet")
++				purgeConntrack(fw, h, cp, 90*time.Minute)
++				require.False(t, hasConn(fw, p), "more than 24 hours after the last packet")
++			})
++		})
++	}
++}
++
++func TestConntrackDeniedTCP_LongerConfiguredTimeout(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		cp := cert.NewCAPool()
++		before, after := peerCertHost("a", "managed"), peerCertHost("b", "restricted")
++		fw := keepFirewall(t, before, 48*time.Hour, true)
++		p := peerCertPacket()
++		require.NoError(t, fw.Drop(p, true, before, cp, nil))
++		require.ErrorIs(t, fw.Drop(p, true, after, cp, nil), ErrNoMatchingRule)
++		purgeConntrack(fw, after, cp, 47*time.Hour)
++		require.True(t, hasConn(fw, p))
++		purgeConntrack(fw, after, cp, 2*time.Hour)
++		require.False(t, hasConn(fw, p))
++	})
++}
++
++func TestConntrackDeniedUDP_KeepsItsTimeout(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		cp := cert.NewCAPool()
++		before, after := peerCertHost("a", "managed"), peerCertHost("b", "restricted")
++		fw := keepFirewall(t, before, 12*time.Minute, true)
++		p := peerCertPacket()
++		p.Protocol = iputil.IPProtocolUDP
++		require.NoError(t, fw.Drop(p, true, before, cp, nil))
++		require.ErrorIs(t, fw.Drop(p, true, after, cp, nil), ErrNoMatchingRule)
++		purgeConntrack(fw, after, cp, 3*time.Minute)
++		require.False(t, hasConn(fw, p))
++	})
++}
++
++// The peer got its group back: the same tuple operates again, and the entry has the usual timeout from that packet.
++func TestConntrackDeniedTCP_AllowedAgain(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		cp := cert.NewCAPool()
++		before, after, again := peerCertHost("a", "managed"), peerCertHost("b", "restricted"), peerCertHost("c", "managed")
++		fw := keepFirewall(t, before, 12*time.Minute, true)
++		p := peerCertPacket()
++		require.NoError(t, fw.Drop(p, true, before, cp, nil))
++		require.ErrorIs(t, fw.Drop(p, true, after, cp, nil), ErrNoMatchingRule)
++		purgeConntrack(fw, after, cp, 2*time.Hour)
++
++		require.NoError(t, fw.Drop(p, true, again, cp, nil), "request in")
++		require.NoError(t, fw.Drop(p, false, again, cp, nil), "reply out")
++		fw.Conntrack.Lock()
++		left := time.Until(fw.Conntrack.Conns[p].Expires)
++		fw.Conntrack.Unlock()
++		require.Equal(t, 12*time.Minute, left)
++		purgeConntrack(fw, again, cp, 25*time.Minute) // at most one more turn of the wheel
++		require.False(t, hasConn(fw, p), "the usual timeout")
++	})
++}
++
++// A peer with two tunnels (the old certificate with the group and the new one without it) can make denied entries: the
++// number of the entries with the long lifetime has a limit, and the places come back.
++func TestConntrackDeniedTCP_Limit(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		const limit, more = 65536, 100
++		cp := cert.NewCAPool()
++		before, after := peerCertHost("a", "managed"), peerCertHost("b", "restricted")
++		fw := peerCertFirewall(t, before)
++		p := peerCertPacket()
++		long := func() (n int) {
++			for _, c := range fw.Conntrack.Conns {
++				if time.Until(c.Expires) > time.Hour {
++					n++
++				}
++			}
++			return n
++		}
++		for i := range limit + more {
++			p.RemotePort, p.LocalPort = uint16(i), uint16(1+i>>16)
++			require.NoError(t, fw.Drop(p, true, before, cp, nil))
++			require.ErrorIs(t, fw.Drop(p, true, after, cp, nil), ErrNoMatchingRule)
++		}
++		require.Equal(t, limit, long())
++
++		again := peerCertHost("c", "managed")
++		for i := range more { // allowed again: these places are free
++			p.RemotePort, p.LocalPort = uint16(i), 1
++			require.NoError(t, fw.Drop(p, true, again, cp, nil))
++		}
++		require.Equal(t, limit-more, long())
++		for i := range 2 * more {
++			p.RemotePort, p.LocalPort = uint16(i), 3
++			require.NoError(t, fw.Drop(p, true, before, cp, nil))
++			require.ErrorIs(t, fw.Drop(p, true, after, cp, nil), ErrNoMatchingRule)
++		}
++		require.Equal(t, limit, long())
++	})
++}
+diff -ruN a/firewall.go b/firewall.go
+--- a/firewall.go
++++ b/firewall.go
+@@ -47,8 +47,22 @@
+ 	// a handshake with another certificate of the same host (for example with fewer groups), the entry is checked
+ 	// again.
+ 	peer string
++
++	// keptDenied is set while this denied entry has the lifetime deniedTCPTimeout (Magrathea patch).
++	keptDenied bool
+ }
+ 
++const (
++	// deniedTCPTimeout is the lifetime of a denied TCP entry after its last packet (Magrathea patch). When the entry
++	// is gone, the next packet of this host (for example a TCP keepalive, by default after 2 hours) makes a new entry
++	// from the outbound rules, and the old connection operates again. Thus, the lifetime is much longer than the
++	// conntrack timeout. The other protocols keep their timeout: a tuple with fixed ports is used again.
++	deniedTCPTimeout = 24 * time.Hour
++
++	// maxKeptDenied is the limit of the entries with this lifetime. More denied entries get the usual timeout.
++	maxKeptDenied = 65536
++)
++
+ // peerFingerprint returns the fingerprint of the certificate of h, or "" if h has none.
+ func peerFingerprint(h *HostInfo) string {
+ 	if h.ConnectionState == nil || h.ConnectionState.peerCert == nil {
+@@ -106,6 +120,22 @@
+ 
+ 	Conns      map[firewall.Packet]*conn
+ 	TimerWheel *TimerWheel[firewall.Packet]
++
++	// keptDenied is the number of the entries with conn.keptDenied (Magrathea patch).
++	keptDenied int
++}
++
++// keepDenied sets or clears the long lifetime of a denied entry and counts it (Magrathea patch). It returns false if
++// the entry does not have the long lifetime. Caller must own the lock!
++func (ct *FirewallConntrack) keepDenied(c *conn, keep bool) bool {
++	if keep && !c.keptDenied && ct.keptDenied < maxKeptDenied {
++		c.keptDenied = true
++		ct.keptDenied++
++	} else if !keep && c.keptDenied {
++		c.keptDenied = false
++		ct.keptDenied--
++	}
++	return c.keptDenied
+ }
+ 
+ // FirewallTable is the entry point for a rule, the evaluation order is:
+@@ -611,7 +641,11 @@
+ 
+ 	switch fp.Protocol {
+ 	case iputil.IPProtocolTCP:
+-		c.Expires = time.Now().Add(f.TCPTimeout)
++		timeout := f.TCPTimeout
++		if conntrack.keepDenied(c, c.denied) {
++			timeout = max(timeout, deniedTCPTimeout)
++		}
++		c.Expires = time.Now().Add(timeout)
+ 	case iputil.IPProtocolUDP:
+ 		c.Expires = time.Now().Add(f.UDPTimeout)
+ 	default:
+@@ -647,9 +681,11 @@
+ 
+ 	conntrack := f.Conntrack
+ 	conntrack.Lock()
+-	if _, ok := conntrack.Conns[fp]; !ok {
++	if old, ok := conntrack.Conns[fp]; !ok {
+ 		conntrack.TimerWheel.Advance(time.Now())
+ 		conntrack.TimerWheel.Add(fp, timeout)
++	} else {
++		conntrack.keepDenied(old, false)
+ 	}
+ 
+ 	// Record which rulesVersion allowed this connection, so we can retest after
+@@ -682,6 +718,7 @@
+ 	}
+ 
+ 	// This conn is done
++	conntrack.keepDenied(t, false)
+ 	delete(conntrack.Conns, p)
+ }
+ 

@@ -28,10 +28,33 @@ the code of the other projects.
 
 | Patch | Problem | Upstream |
 |-------|---------|----------|
-| `0001-conntrack-denied.patch` | A firewall reload that removes the rule of a running flow does not stop the flow, when the first packet of the flow after the reload goes in the other direction (for example the reply, or data of a TCP server). Upstream deletes the conntrack entry that fails the new rules; the packet of the other direction then makes a new entry from the rules of its own direction (often the outbound rule `any`). The patch keeps the entry and marks it denied: the packets of the flow in both directions are dropped until the entry expires or a later rule set allows the flow again. Tests: `conntrack_denied_test.go` (in the patch), the VM tests `spike-pki-reload` and `embedded-pki-reload` (H2, H2b). | Pull request [slackhq/nebula#2132](https://github.com/slackhq/nebula/pull/2132), open (the owner, 2026-12-13; question 130). |
+| `0001-conntrack-denied.patch` | A firewall reload that removes the rule of a running flow does not stop the flow, when the first packet of the flow after the reload goes in the other direction (for example the reply, or data of a TCP server). Upstream deletes the conntrack entry that fails the new rules; the packet of the other direction then makes a new entry from the rules of its own direction (often the outbound rule `any`). The patch keeps the entry and marks it denied: the packets of the flow in both directions are dropped until the entry expires (for TCP, refer to patch 0005) or a later rule set allows the flow again. Tests: `conntrack_denied_test.go` (in the patch), the VM tests `spike-pki-reload` and `embedded-pki-reload` (H2, H2b). | Pull request [slackhq/nebula#2132](https://github.com/slackhq/nebula/pull/2132), open (the owner, 2026-12-13; question 130). |
 | `0002-handshake-tries.patch` | The log lines of a completed and of a timed-out handshake do not have the number of tries. Magrathea measures each new tunnel from these lines (plan 65 §2): the time (`durationNs`), the path and the tries. The patch adds the field `tries`. Tests: `TestHandshakeTimedOutTries` in the patch (the line of a timed-out handshake; it fails on the upstream release, the check `nebula-patches-needed`), `internal/connstat` (the lines), the VM test of plan 65 §10 (a real handshake). | Not reported (a field for a log line). |
 | `0003-accepted-keepalive.patch` | The user-space stack (`service`) turns TCP keepalive on for an accepted connection, but with the default of gVisor: the first probe after 2 hours. The conntrack entry of an idle flow ends after `firewall.conntrack.tcp_timeout` (default 12 minutes), so the next packet of an idle connection to a proxy or to an instance of a workload class (plan 73 DR-8) is dropped. The patch sets the first probe after 5 minutes and the interval to 75 seconds. Tests: `TestAcceptedKeepalive` (in the patch; it reads the option of the endpoint of the stack, and fails on the upstream release), the VM test `embed` (an idle connection of 60 seconds; not longer than `tcp_timeout`, refer to plan 73 §15). | Not reported (a default of an embedded stack). |
 | `0004-conntrack-peer-certificate.patch` | A handshake with a new certificate of the peer does not stop a running flow. Upstream checks a conntrack entry again only after a reload of the rules; the rules did not change, so the flow continues in the new tunnel when the peer lost the group that the rule needs (for example, a device with only `mg:restricted`). New connections were refused already. The patch keeps the fingerprint of the certificate of the peer in the entry, and checks the entry again when it changes; an entry that fails is denied as in patch 0001. Tests: `conntrack_peercert_test.go` (in the patch), the VM test `gatekeeper` (criterion 1). | Pull request [slackhq/nebula#2174](https://github.com/slackhq/nebula/pull/2174), open, on top of #2132 (the owner, 2027-01-02; question 674). |
+| `0005-conntrack-denied-lifetime.patch` | A denied entry (patches 0001 and 0004) expires after the usual conntrack timeout, and a packet of the host itself then starts the old connection again. The patch keeps a denied TCP entry for 24 hours after its last packet, or for `firewall.conntrack.tcp_timeout` if that is longer: refer to [The lifetime of a denied entry](#the-lifetime-of-a-denied-entry). Tests: `conntrack_denied_lifetime_test.go` (in the patch, with a fake clock; it uses a helper of the tests of 0004). | Not reported (it needs 0001 and 0004). |
+
+### The lifetime of a denied entry
+
+When a denied entry is gone, the next packet of the host itself (for example a TCP keepalive of the server, by default
+after 2 hours) is a new outbound flow. The outbound rules usually allow it, and the old connection operates again in
+both directions. With the usual timeout (12 minutes for TCP), a peer that sends nothing for that time gets its
+connection back. Thus:
+
+- A denied TCP entry stays for 24 hours after its last packet (or the configured TCP timeout, if that is longer).
+- UDP and the other protocols keep their timeout, because a tuple with fixed ports is used again.
+- A flow that the rules allow again (the peer has its group back, or a new rule) gets the usual timeout at its next
+  packet.
+- The timer wheel has the length of the longest configured timeout. An entry with a longer lifetime goes around: at
+  the end of each turn, `evict` puts it back until it expires.
+- The memory: only a flow that the rules allowed before can become a denied entry; a packet of a new tuple that the
+  rules refuse makes no entry. A peer with two tunnels (the old certificate with the group and the new one without
+  it) can make more, so at most 65,536 entries have the long lifetime (some 10 MB). More denied entries get the usual
+  timeout.
+
+The limits: Nebula denies an entry only when it sees a packet of the flow after the change. A flow without a packet
+from the change until the end of its usual timeout has no denied entry, and a packet of the host itself can then start
+it again. The same applies after a restart of Nebula (the conntrack is only in the memory).
 
 ## Check
 

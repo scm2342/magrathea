@@ -49,6 +49,8 @@ no longer allows (plans/spikes/pki-reload.md).
   identifier) is blocked too. For a ping with a new identifier or a TCP connection with a new source port this has
   no effect. The entry expires after the conntrack timeout without packets (`firewall.conntrack`, default 12 min
   for TCP, 3 min for UDP, 10 min for others).
+  (Note of 2027-01-02: a denied TCP entry now stays for 24 hours after its last packet, because a packet of the host
+  itself after the expiry started the flow again; `third_party/README.md`, "The lifetime of a denied entry".)
 - The per-routine conntrack cache (`firewall.conntrack.routine_cache_timeout`, on by default only with more than
   one routine) can let packets of a flow pass for up to one cache interval after a reload. The patch does not change
   this.
