@@ -22,6 +22,7 @@ PAGES = ["/dashboard", "/device", "/account", "/credentials", "/devices", "/user
          "/certificates", "/audit", "/changes", "/policy", "/policy/edit", "/dns", "/routes", "/exits", "/topology",
          "/profiles", "/settings", "/debug", "/advanced", "/login", "/wireguard",
          "/gatekeepers",  # plan 79
+         "/services", "/workloads", "/kubernetes",  # plan 77: the mode of the identity and identity: strict
          # Plan 68: the network access of this device (gallery-access) and the notice after a login (gallery-login);
          # TestGallery selects the variant from the query (galleryHandler in internal/gui/gallery_test.go).
          "/device?gallery-access=info", "/device?gallery-access=warning", "/device?gallery-access=ended",

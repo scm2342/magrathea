@@ -82,7 +82,9 @@ func TestKubernetesPage(t *testing.T) {
 		`name="request" value="` + admin.K8sRequestHash(wikiRequest) + `"`, "request " + admin.K8sRequestHash(wikiRequest),
 		// Plan 66 §4: the option identity= and the effective identity of a Service.
 		"[:identity=&lt;service&gt;,…]",
-		"identity of the caller on (waits: the proxy version without the capability device/service-identity-signed; mode strict: only the table of the callers)"} {
+		"identity of the caller on (waits: the proxy version without the capability device/service-identity-signed; mode strict: only the table of the callers)",
+		// The badge of a state has only the state: the notes follow it (plan 77 step f, the gallery).
+		`(unpublish it when the Service is gone)</span> <span class="state-note">identity of the caller on`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page Kubernetes has no %q", want)
 		}

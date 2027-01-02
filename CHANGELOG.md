@@ -146,7 +146,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   the option in the forms of a service, an offer and a workload class. The lists of the CLI, the web GUI and the TUI
   show the option and the mode after the state of the identity, for example `on (active; mode certificate)` or
   `on (active; mode table: waits for the warm-up until <time>)`. `identity: strict` without the option `identity`
-  is now an error of the frontend, not of the review.
+  is now an error of the frontend, not of the review. Fix: in the web GUI, the state of a service identity or a
+  Kubernetes Service with notes was one long badge that the table cut; now the badge has only the state.
 - The review names a user as the policy does: `user:alice gets tcp/22 on 3 hosts` (it showed the group of the
   certificate, `group:u:alice`). The effects hash does not change.
 

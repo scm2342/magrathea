@@ -135,7 +135,7 @@ func serviceRows(l *lists, v *listView) {
 				notes = append(notes, "the identity of the caller "+id) // plan 74 step f
 			}
 			for _, n := range notes {
-				st += "; " + n
+				st = withStateNote(st, n)
 			}
 			addr := dash(i.GetIp4())
 			if i.GetIp6() != "" {
@@ -160,6 +160,15 @@ func (s *Server) serviceGate(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, servicesBack, "Apply", "Set the gate of the services of devices to "+mode, note,
 		admin.Op(&raftv1.SetDeviceServices{Mode: mode}))
+}
+
+// withStateNote adds a note to the state of a list: after ", " when the state has no note yet, else after "; ". The web GUI
+// shows the part of a state before the first comma as its badge (stateWord), and the rest as its note.
+func withStateNote(state, note string) string {
+	if strings.Contains(state, ",") {
+		return state + "; " + note
+	}
+	return state + ", " + note
 }
 
 // serviceLookup gets the lists that the operations of the services need.
