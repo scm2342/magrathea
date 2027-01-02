@@ -4569,7 +4569,9 @@ of 0.60 (plans 77 and 79), which no release has. In the released versions: S-694
 patch release, question 675), and a small part of S-691. All go into 0.60 (question 676). The report files stay in
 `.cache/security-round/SR-2027-01-02/`. Info without an ID: A1-04 (`store.OpenAt` is a test helper), A1-05 (the cost
 of the gate before it opens), B-05 (the cost of patch 0004), C-08 (the consent depends on polkit), E-06 and E-08 (fuzz
-targets, plans 14, 39 and 78: done in the round), E-09 (controls with only unit tests), E-10 (the process).
+targets, plans 14, 39 and 78: done in the round), E-09 (controls with only unit tests), E-10 (the process), and the
+remark of the fixes: `raftnode.CheckFresh` can report a current replica during a catch-up after a time off (an
+accepted risk: the signatures of the voters expire, so the signer refuses).
 
 - [ ] S-665 (high, P-AUTHZ; A5; A2-02): one admin alone ends all restrictions of a gatekeeper: an earlier expiry
   (`SetGatekeeper`) has the class medium, and the next step ends the gatekeeper as a revocation, which is high. Fix:
@@ -4580,10 +4582,12 @@ targets, plans 14, 39 and 78: done in the round), E-09 (controls with only unit 
   The node keeps a signed old verdict for later, or blocks the gatekeeper until that time. Fix: the client refuses a
   time after its own clock; a bound in the state machine; the key rotation sets the last time again. Tests: a batch 30
   days ahead, in the client and in the state machine.
-- [ ] S-691 (high, P-A; A6; A1-01): the time of an entitlement signature has no upper bound: one signature years ahead
+- [x] S-691 (high, P-A; A6; A1-01): the time of an entitlement signature has no upper bound: one signature years ahead
   makes the warm-up and the ends of the reductions years long, also after the removal of the node. In 0.59 the same
   signature only blocks the later signatures of this voter. Fix: the bound behind a gate, and the new code does not
   use a signature that is ahead. Tests: the two tests of the reviewer.
+  Done: `notAhead` behind the gate `check/fixes-0.60`; the gate deletes the stored signatures that are ahead; the new
+  code limits a stored end to 30 days and the warm-up does not read them. Tests: `entitlementtime_test.go`.
 - [ ] S-667 (medium, P-AUTHZ; A5; A2-03): the computed cause of a new device in a required scope ends without the
   rules of the other causes: a change of the scope, the own device, the change from `required` to `verdict`. Fix: the
   review compares the restricted devices before and after. Tests: three change sets of one admin stay proposed.
@@ -4597,26 +4601,37 @@ targets, plans 14, 39 and 78: done in the round), E-09 (controls with only unit 
   and the results are compared. Tests: a false first node.
 - [ ] S-671 (medium, P-AUTHN; A2; D-02): `gatekeeper verify-proof -nonce-file` has no lock: two calls at the same time
   accept the same proof. Fix: a lock. Tests: parallel calls.
-- [ ] S-672 (medium, P-AUTHZ; A3; B-01): a denied flow operates again after its conntrack entry expired (12 minutes
+- [x] S-672 (medium, P-AUTHZ; A3; B-01): a denied flow operates again after its conntrack entry expired (12 minutes
   without packets), when the server side sends the next packet. Fix: a denied TCP entry stays for 24 hours (the Nebula
   patches); the limit is in the docs. Tests: in the patch.
+  Done: the Nebula patch 0005 (at most 65,536 entries with the long lifetime). A connection without a packet between
+  the change and the end of its usual timeout can still start again: strict outbound prevents it, and IDEA-0082 has
+  the change of the default (a decision of the owner, and a risk for each host).
 - [ ] S-673 (medium, P-DOC; D-01): the docs do not say that an open connection stops only on a host with release 0.60.
   Fix: the texts.
 - [ ] S-685 (medium, P-A; A9; E-01): a group change from SCIM or an identity rule restricts the devices that enter a
   required scope, without a review and outside the brake. Fix (the owner, question 677): these causes count in the
   brake. Tests: SCIM adds many users.
-- [ ] S-686 (medium, P-ACC; A6; E-02): the start of an identity epoch has no audit line and no metric. Fix: both, and
+- [x] S-686 (medium, P-ACC; A6; E-02): the start of an identity epoch has no audit line and no metric. Fix: both, and
   the runbook. Tests: the audit line.
-- [ ] S-687 (medium, P-DOC; E-03): after a restore, a rotated key or a revoked gatekeeper (or proposer) of the time
+  Done: the audit event `identity.epoch`, the metric `magrathea_identity_epochs_total`, the runbook.
+- [x] S-687 (medium, P-DOC; E-03): after a restore, a rotated key or a revoked gatekeeper (or proposer) of the time
   after the backup operates again; the runbook does not say so. Fix: the runbook and `recovery.md`.
-- [ ] S-692 (medium, P-AUTHZ; A6 with A3; A1-02): a voter with an old replica signs the old content of a device after
+  Done: the runbook of the restore and `recovery.md`. A restore does not pause the gatekeepers: a pause ends the
+  restrictions of new devices.
+- [x] S-692 (medium, P-AUTHZ; A6 with A3; A1-02): a voter with an old replica signs the old content of a device after
   the end that the reduction assumes. Fix: a voter signs only with a current replica; the rest is a limit in ADR-0104
   and plan 39, or a later end. Tests: a voter with an old replica gives no signature.
-- [ ] S-693 (medium, P-AUTHZ; A3; A1-03): the warm-up after a restore does not cover the lifetime of unmanaged devices
+  Done: a voter signs only with an own entry of the last 5 minutes in its replica. A false leader that keeps a voter
+  behind stays as a limit (a note in ADR-0104, plan 39). Tests: `TestSignEntitlementsBehind`.
+- [x] S-693 (medium, P-AUTHZ; A3; A1-03): the warm-up after a restore does not cover the lifetime of unmanaged devices
   that the backup does not know. Fix: the larger lifetime. Tests: a restore with unmanaged devices.
-- [ ] S-694 (medium, P-AUTHZ; A3; plan 79 step i): an open connection continued after the certificate of the peer lost
+  Done: after a restore, the warm-up includes the longest lifetime of an unmanaged device. Tests:
+  `TestIdentityRestoreWarmUp`.
+- [x] S-694 (medium, P-AUTHZ; A3; plan 79 step i): an open connection continued after the certificate of the peer lost
   the group of the rule (Nebula; also in release 0.59 and older; questions 674 and 675). Fix: the Nebula patch 0004.
   Tests: `conntrack_peercert_test.go`, the VM test `gatekeeper`.
+  Done: with plan 79 step i.
 - [ ] S-674 (low, P-A; A2-07): the rule of the last owner counts unmanaged devices. Fix: count only devices that can
   call the API.
 - [ ] S-675 (low, P-AUTHN; A7a; A2-08): after the consent, each user of the socket gets a proof of the device;
@@ -4627,19 +4642,26 @@ targets, plans 14, 39 and 78: done in the round), E-09 (controls with only unit 
   cause.
 - [ ] S-678 (low, P-OPS; C-03): `admin gatekeeper create|rotate -out` writes the token after the change: a wrong path
   loses it. Fix: open the file first.
-- [ ] S-679 (low, P-A; A3; B-02): the stop path of `workload run` can wait for a child of a handler for ever. Fix:
+- [x] S-679 (low, P-A; A3; B-02): the stop path of `workload run` can wait for a child of a handler for ever. Fix:
   close the input.
-- [ ] S-680 (low, P-A; A12; B-03): the late SIGKILL of `workload run` can go to another process group. Fix: no signal
+  Done: the stop path closes the input of the handler. Tests: a child outside the process group.
+- [x] S-680 (low, P-A; A12; B-03): the late SIGKILL of `workload run` can go to another process group. Fix: no signal
   to an empty group.
+  Done: an empty group gets no late signal; the signals go through the pidfd (Linux 6.9 or newer). Tests:
+  `terminate_linux_test.go`.
 - [ ] S-681 (low, P-I; A6; B-04, C-07): strings of a server node go to the terminal without the filter. Fix:
   `textsafe`.
 - [ ] S-682 (low, P-DOC; C-04, C-05, C-06): a wrong label in the web GUI, flags that the usage texts do not have,
   commands of the host in the palette of the TUI. Fix: the texts and the list.
 - [ ] S-683 (low, P-DOC; D-05, D-06, D-08): the unit name of the page `workload-run.md`, the polkit actions `prove`
   and `prove-other`, two inexact sentences. Fix: the texts.
-- [ ] S-684 (low, P-SUPPLY; D-07, B-06): two files of a Go build cache are in git. Fix: remove them; a check.
-- [ ] S-688 (low, P-AUTHZ; A12; E-04): no test fails when a handler keeps the capabilities of the unit. Fix: the test.
-- [ ] S-689 (low, P-OPS; E-05): the end of a gatekeeper has no metric, a refused batch has no counter. Fix: metrics,
+- [x] S-684 (low, P-SUPPLY; D-07, B-06): two files of a Go build cache are in git. Fix: remove them; a check.
+  Done: the files are gone; the check `no-tracked-cache`.
+- [x] S-688 (low, P-AUTHZ; A12; E-04): no test fails when a handler keeps the capabilities of the unit. Fix: the test.
+  Done: the VM test `embed` reads the capabilities of a handler with `-handler-user`.
+- [x] S-689 (low, P-OPS; E-05): the end of a gatekeeper has no metric, a refused batch has no counter. Fix: metrics,
   alerts, the runbook.
+  Done: three gauges, a counter of the refused batches, three alerts and a runbook section. Tests: `alerts_test.yml`,
+  `TestGatekeeperAPI`.
 - [ ] S-690 (low, P-DOC; E-07): the pages of `device prove` do not say who can consent and what is not tested. Fix:
   the texts and a subtest of the VM test `polkit`.

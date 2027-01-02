@@ -85,6 +85,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0079](0079-an-external-gatekeeper-restricts-a-device.md) | An external gatekeeper (for example Wonko) can restrict the network access of a device, with a brake and a proof of the device ID | Promoted to plan 79 / ADR-0105 (release 0.60) | ADR-0077, ADR-0014, ADR-0018, ADR-0073, ADR-0053 |
 | [IDEA-0080](0080-a-network-wide-identity-epoch.md) | An identity epoch for the whole network, for a mass reduction of whole devices (ADR-0104) | New | ADR-0104 |
 | [IDEA-0081](0081-the-device-proof-on-android.md) | The proof of the device ID for an external gatekeeper on Android | New | ADR-0105 |
+| [IDEA-0082](0082-no-outbound-to-restricted-devices.md) | No outbound traffic to a restricted device by default | New | ADR-0040, ADR-0105 |
 
 ## Rules (ADR-0031)
 
