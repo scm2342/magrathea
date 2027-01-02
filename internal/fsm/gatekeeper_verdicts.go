@@ -170,6 +170,20 @@ func (r *verdictRun) entry(ctx context.Context, v *signv1.GatekeeperVerdict, t i
 			r.released = append(r.released, WebhookObject{Type: "device", ID: dev, Name: name, Verified: true})
 		}
 	case "restrict":
+		computed := false // the computed cause of a new device in a required scope (the first verdict ends it)
+		if !hadRow {
+			if computed, err = r.computedCause(ctx, dev); err != nil {
+				return err
+			}
+		}
+		// The verdict row ends the computed cause. The device is restricted already, so the restrict is no new cause:
+		// the computed cause becomes a row, and the restrict changes it (not counted by the brake; question 664).
+		if computed {
+			if _, err := r.exec(ctx, `INSERT OR IGNORE INTO device_restrictions (device_id, gatekeeper_id, cause, since_ms,
+				end_ms, reason, text) VALUES (?, ?, 'missing', ?, 0, '', '')`, dev, r.g.id, r.now); err != nil {
+				return err
+			}
+		}
 		if result, action, err = r.restrict(ctx, dev, v.GetReason(), v.GetText(), v.GetEndMs()); err != nil {
 			return err
 		}
@@ -235,26 +249,61 @@ func (r *verdictRun) restrict(ctx context.Context, dev, reason, text string, end
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", "", err
 	}
-	return r.startCause(ctx, dev, reason, text, end)
+	return r.startCause(ctx, dev, causeVerdict, reason, text, end)
 }
 
-// startCause writes a new cause of the gatekeeper, unless the rule of the last active owner refuses it (§4.3, G-09):
-// then the verdict is recorded with the result last-owner, and the step tries again.
-func (r *verdictRun) startCause(ctx context.Context, dev, reason, text string, end int64) (result, action string, err error) {
+// The causes of a gatekeeper in device_restrictions (§4.2): a verdict restrict, or a missing verdict of the mode
+// required (its reason and its text are empty).
+const (
+	causeVerdict = "verdict"
+	causeMissing = "missing"
+)
+
+// computedCause reports whether the device has the computed cause of the gatekeeper now (a device of a required scope
+// without a row in gatekeeper_verdicts and without a join grace; the caller knows that it has no row).
+func (r *verdictRun) computedCause(ctx context.Context, dev string) (bool, error) {
+	var on bool
+	err := r.a.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gatekeeper_scope s JOIN gatekeepers g
+		ON g.id = s.gatekeeper_id WHERE g.id = ?1 AND s.device_id = ?2 AND g.mode = 'required' AND g.paused_ms IS NULL
+		AND g.required_stopped_ms IS NULL AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = ?1
+		AND j.device_id = ?2))`, r.g.id, dev).Scan(&on)
+	return on, err
+}
+
+// startCause writes a new cause of the gatekeeper (a verdict, or a missing verdict of the step), in the order of §4.3
+// item 6: the rule of the last active owner (G-09: the result last-owner, and the step tries again), then the brake
+// (§4.5: the result held, in gatekeeper_held), then the row, counted in gatekeeper_restricts.
+func (r *verdictRun) startCause(ctx context.Context, dev, cause, reason, text string, end int64) (result, action string,
+	err error) {
 	if _, err := r.exec(ctx, `INSERT INTO device_restrictions (device_id, gatekeeper_id, cause, since_ms, end_ms, reason,
-		text) VALUES (?, ?, 'verdict', ?, ?, ?, ?)`, dev, r.g.id, r.now, end, reason, text); err != nil {
+		text) VALUES (?, ?, ?, ?, ?, ?, ?)`, dev, r.g.id, cause, r.now, end, reason, text); err != nil {
 		return "", "", err
 	}
 	last, err := lastOwnerDevice(ctx, r.a.tx, r.net, dev)
 	if err != nil {
 		return "", "", err
 	}
-	if last {
+	held := false
+	if !last {
+		if held, err = r.brakeHolds(ctx); err != nil {
+			return "", "", err
+		}
+	}
+	if last || held {
 		if _, err := r.exec(ctx, `DELETE FROM device_restrictions WHERE device_id = ? AND gatekeeper_id = ?`, dev,
 			r.g.id); err != nil {
 			return "", "", err
 		}
+	}
+	switch {
+	case last:
 		return machine.VerdictLastOwner, "", nil
+	case held:
+		return machine.VerdictHeld, "", r.hold(ctx, dev, cause, reason, text, end)
+	}
+	if _, err := r.exec(ctx, `INSERT INTO gatekeeper_restricts (gatekeeper_id, device_id, at_ms) VALUES (?, ?, ?)`, r.g.id,
+		dev, r.now); err != nil {
+		return "", "", err
 	}
 	return machine.VerdictApplied, auditGatekeeperRestricted, nil
 }
@@ -351,13 +400,21 @@ func stateAudit(ctx context.Context, a *apply, networkID string, timeMs int64, a
 		Actor: actor, Action: action, Target: target, Details: raw})
 }
 
-// gatekeeperStep is the part of the gatekeepers in the hourly step (applyConsentStep, with the time of the voters):
-// the end of the verdicts with an end, and the verdicts with the result last-owner that the rule permits now (§4.6).
-func gatekeeperStep(ctx context.Context, a *apply, networkID string, now int64) error {
+// gatekeeperStep is the part of the gatekeepers in the hourly step (applyConsentStep, with the time of the voters;
+// §4.6). last is the time of the step before (0: none). For each gatekeeper that is not revoked: the expiry (the end of
+// the causes) and the alerts before it, the alert of a pause, the end of the verdicts, the causes of devices that left
+// the scope, the ended join grace, the verdicts that wait for the rule of the last active owner, and the mode required.
+// The ended exemptions go 30 days after their end (the alert of a repeated exemption needs them).
+func gatekeeperStep(ctx context.Context, a *apply, networkID string, last, now int64) error {
 	if open, err := gateOpen(ctx, a, featureGatekeeper); err != nil || !open {
 		return err
 	}
-	list, err := column(ctx, a.tx, `SELECT id FROM gatekeepers WHERE network_id = ? ORDER BY id`, networkID)
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM device_exemptions WHERE until_ms <= ? AND device_id IN
+		(SELECT id FROM devices WHERE network_id = ?)`, now-exemptionMemoryMs, networkID); err != nil {
+		return err
+	}
+	list, err := column(ctx, a.tx, `SELECT id FROM gatekeepers WHERE network_id = ? AND revoked_ms IS NULL ORDER BY id`,
+		networkID)
 	if err != nil {
 		return err
 	}
@@ -366,13 +423,34 @@ func gatekeeperStep(ctx context.Context, a *apply, networkID string, now int64) 
 		if err != nil {
 			return err
 		}
+		if g.expiresMs <= now {
+			if err := expireGatekeeper(ctx, a, networkID, g, now); err != nil {
+				return err
+			}
+			continue
+		}
 		r := &verdictRun{a: a, net: networkID, g: g, now: now}
+		if err := r.alerts(ctx, last); err != nil {
+			return err
+		}
 		if err := r.endVerdicts(ctx); err != nil {
 			return err
 		}
-		if !g.revoked.Valid && !g.paused.Valid && g.expiresMs > now {
-			if err := r.retryLastOwner(ctx); err != nil {
+		if err := r.leftScope(ctx); err != nil {
+			return err
+		}
+		if _, err := r.exec(ctx, `DELETE FROM gatekeeper_join_grace WHERE gatekeeper_id = ? AND until_ms <= ?`, g.id,
+			now); err != nil {
+			return err
+		}
+		if !g.paused.Valid {
+			if err := r.retryWaiting(ctx, machine.VerdictLastOwner); err != nil {
 				return err
+			}
+			if g.mode == gatekeeperModeRequired && !g.stopped.Valid {
+				if err := r.requiredStep(ctx); err != nil {
+					return err
+				}
 			}
 		}
 		if err := r.events(ctx); err != nil {
@@ -401,17 +479,23 @@ func (r *verdictRun) endVerdicts(ctx context.Context) error {
 			return err
 		}
 	}
+	if _, err := r.exec(ctx, `DELETE FROM gatekeeper_held WHERE gatekeeper_id = ? AND end_ms > 0 AND end_ms <= ?`, r.g.id,
+		r.now); err != nil {
+		return err
+	}
 	_, err = r.exec(ctx, `UPDATE gatekeeper_verdicts SET result = ?, changed_ms = ? WHERE gatekeeper_id = ?
 		AND state = 'restrict' AND end_ms > 0 AND end_ms <= ? AND result <> ?`, machine.VerdictEnded, r.now, r.g.id, r.now,
 		machine.VerdictEnded)
 	return err
 }
 
-// retryLastOwner writes the causes of the verdicts with the result last-owner when the rule permits them now.
-func (r *verdictRun) retryLastOwner(ctx context.Context) error {
+// retryWaiting writes the causes of the restrict verdicts with the result (last-owner: the rule of the last active
+// owner permits them now; recorded: a restrict of a paused gatekeeper after the resume), through the rule and the
+// brake. A device outside the scope, or with a cause of the gatekeeper, is skipped.
+func (r *verdictRun) retryWaiting(ctx context.Context, waitingResult string) error {
 	rows, err := r.a.tx.QueryContext(ctx, `SELECT v.device_id, v.reason, v.text, v.end_ms, d.name FROM gatekeeper_verdicts v
 		JOIN devices d ON d.id = v.device_id WHERE v.gatekeeper_id = ? AND v.state = 'restrict' AND v.result = ?
-		ORDER BY v.device_id`, r.g.id, machine.VerdictLastOwner)
+		ORDER BY v.device_id`, r.g.id, waitingResult)
 	if err != nil {
 		return err
 	}
@@ -442,16 +526,22 @@ func (r *verdictRun) retryLastOwner(ctx context.Context) error {
 		if !inScope || hasCause {
 			continue
 		}
-		result, action, err := r.startCause(ctx, w.dev, w.reason, w.text, w.end)
+		if w.end > 0 && w.end <= r.now {
+			continue // the verdict ended while it waited
+		}
+		result, action, err := r.startCause(ctx, w.dev, causeVerdict, w.reason, w.text, w.end)
 		if err != nil {
 			return err
 		}
-		if result != machine.VerdictApplied {
+		if result == waitingResult {
 			continue
 		}
 		if _, err := r.exec(ctx, `UPDATE gatekeeper_verdicts SET result = ?, changed_ms = ? WHERE gatekeeper_id = ?
 			AND device_id = ?`, result, r.now, r.g.id, w.dev); err != nil {
 			return err
+		}
+		if action == "" {
+			continue
 		}
 		r.restricted = append(r.restricted, WebhookObject{Type: "device", ID: w.dev, Name: w.name, Verified: true})
 		if err := r.audit(ctx, action, w.dev, "restrict", w.reason, result); err != nil {

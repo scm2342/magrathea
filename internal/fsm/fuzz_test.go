@@ -48,7 +48,9 @@ func FuzzApply(f *testing.F) {
 		&raftv1.SetGatekeeper{GatekeeperId: gk, Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: g.Id,
 			Mode: "verdict", Presence: true, ExpiresMs: n.now + 3600_000}},
 		&raftv1.RotateGatekeeperKey{GatekeeperId: gk, PublicKey: make([]byte, 32)}, &raftv1.PauseGatekeeper{GatekeeperId: gk},
-		&raftv1.ResumeGatekeeper{GatekeeperId: gk}, &raftv1.RevokeGatekeeper{GatekeeperId: gk}) {
+		&raftv1.ResumeGatekeeper{GatekeeperId: gk}, &raftv1.RevokeGatekeeper{GatekeeperId: gk},
+		&raftv1.ExemptDevice{DeviceId: n.owner.device, Reason: "repair"}, &raftv1.ExemptDevice{DeviceId: n.owner.device, End: true},
+		&raftv1.DecideGatekeeperHold{GatekeeperId: gk, Apply: true}, &raftv1.DecideGatekeeperHold{GatekeeperId: gk}) {
 		b, _ := proto.Marshal(op)
 		f.Add(uint8(0), uint8(1), b)
 	}

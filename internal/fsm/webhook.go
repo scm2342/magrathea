@@ -72,7 +72,9 @@ var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035,
 	EventApprovalsLoweringCancelled: featureApprovals, EventRoleLapsed: featureRoleAttestation,
 	EventReportsMissing: FeatureReportRead, EventLimitLonger: featureSessionLimit, EventIdpAuthTime: featureSessionLimit,
 	EventIdentityLimit: FeatureFixes060, EventGatekeeperEnded: featureGatekeeper,
-	EventGatekeeperRestricted: featureGatekeeper, EventGatekeeperReleased: featureGatekeeper}
+	EventGatekeeperRestricted: featureGatekeeper, EventGatekeeperReleased: featureGatekeeper,
+	EventGatekeeperBrake: featureGatekeeper, EventGatekeeperExpiring: featureGatekeeper,
+	EventGatekeeperPaused: featureGatekeeper, EventGatekeeperExemptionRepeated: featureGatekeeper}
 
 // alertKinds are the kinds of RecordAlert.
 var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused, EventBackupStale,

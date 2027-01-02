@@ -36,6 +36,8 @@ const (
 	VerdictUnknownDevice  = "unknown-device"  // no device with the ID in the network (also a server node)
 	VerdictEnded          = "ended"           // the end of the verdict came (the step)
 	VerdictSuperseded     = "superseded"      // a later batch of the gatekeeper replaced the entry before the answer
+	VerdictHeld           = "held"            // the brake holds the restrict: a person applies or drops it
+	VerdictDropped        = "dropped"         // a person dropped the held restrict (the state machine)
 )
 
 var verdictReason = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)

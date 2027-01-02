@@ -30,6 +30,19 @@ state of the server nodes automatically; an older binary refuses a newer state.
   verdicts|scope|show|chain` is the client with the token (`-token-file`, `MAGRATHEA_GATEKEEPER_TOKEN_FILE` or
   `MAGRATHEA_GATEKEEPER_TOKEN`); it checks each batch on another server node of the token. The page
   `doc/admin/gatekeepers.md`.
+- The brake, the mode required and the exemption of a gatekeeper (plan 79 step d, ADR-0105): the new restrictions of
+  a gatekeeper have a limit of one hour, a limit of 72 hours (at most half of the scope and 500) and a limit of 1,000
+  for all gatekeepers of the network; over a limit they are held (the result `held`, the webhook event
+  `alert.gatekeeper_brake`) until the operation `DecideGatekeeperHold` applies (high; over the limit of 72 hours with
+  an owner) or drops (low) them. In the mode `required`, a device without a fresh `ok` gets the cause `missing` after
+  the grace period; a new device is restricted until its first `ok` (not counted by the brake), with an optional
+  grace period after the join; a brake by a missing verdict stops the mode until `ResumeGatekeeper`. The resume
+  applies the recorded `restrict` entries of a pause. The hourly step ends an expired gatekeeper as a revoked one,
+  gives the alerts `alert.gatekeeper_expiring` (30 and 7 days before) and `alert.gatekeeper_paused` (each day), and
+  deletes the causes of devices that left the scope. The operation `ExemptDevice` (medium; its end low) holds all
+  gatekeeper causes of a device for at most 7 days; the own device needs a second person; a second exemption in 30
+  days gives `alert.gatekeeper_exemption_repeated`. `SetVerdicts` gives the result `superseded` when a later batch
+  replaced the entry before the answer (before: `unknown-device`).
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

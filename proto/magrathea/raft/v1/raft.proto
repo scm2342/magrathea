@@ -325,6 +325,8 @@ message Operation {
     PauseGatekeeper pause_gatekeeper = 127; // high with an active cause or the mode required, else low
     ResumeGatekeeper resume_gatekeeper = 128; // high
     RevokeGatekeeper revoke_gatekeeper = 129; // high with an active cause or the mode required, else low
+    ExemptDevice exempt_device = 130; // medium, its end low; the own device needs an approver who is not the author
+    DecideGatekeeperHold decide_gatekeeper_hold = 131; // apply high (over the limit of 72 hours: an owner), drop low
   }
 }
 
@@ -386,6 +388,22 @@ message ResumeGatekeeper {
 // RevokeGatekeeper refuses the key of a gatekeeper and ends its causes.
 message RevokeGatekeeper {
   string gatekeeper_id = 1;
+}
+
+// ExemptDevice holds all causes of the gatekeepers of a device until until_ms (plan 79 §4.7), or ends the exemption.
+// The exemption does not hold the consent cause.
+message ExemptDevice {
+  string device_id = 1;
+  int64 until_ms = 2; // at most 7 days after the change set; 0: 24 hours
+  string reason = 3; // plain text of one line, at most 200 characters; necessary (empty for the end)
+  bool end = 4; // the end of the exemption (at once)
+}
+
+// DecideGatekeeperHold applies the restrictions that the brake of a gatekeeper held, or drops them (plan 79 §4.5).
+// Both end the brake.
+message DecideGatekeeperHold {
+  string gatekeeper_id = 1;
+  bool apply = 2; // true: apply the held restrictions; false: drop them
 }
 
 // PutWorkloadClass makes or changes a workload class (plan 73 §2, §12, ADR-0102): the instances of an application

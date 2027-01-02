@@ -274,6 +274,17 @@ func enrollRows(ctx context.Context, a *apply, net *network, p *raftv1.EnrollDev
 			return err
 		}
 	}
+	// Plan 79 §4.6 (question 664): the grace period after a join of each required gatekeeper of the new device, from the
+	// time of the state (the step ends it).
+	if open, err := gateOpen(ctx, a, featureGatekeeper); err != nil {
+		return err
+	} else if open {
+		if _, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO gatekeeper_join_grace (gatekeeper_id, device_id, until_ms)
+			SELECT g.id, s.device_id, ? + g.join_grace_ms FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
+			WHERE s.device_id = ? AND g.mode = 'required' AND g.join_grace_ms > 0`, a.hwm, p.GetDeviceId()); err != nil {
+			return err
+		}
+	}
 	if tokID == "" {
 		return nil
 	}

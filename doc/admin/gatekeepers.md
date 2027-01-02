@@ -89,7 +89,8 @@ The result of each entry:
 |--------|---------|
 | `applied` | the state of the device changed: the restriction of this gatekeeper started, changed (a new reason, text or end) or ended |
 | `unchanged` | the same state as before: no audit line, no webhook event |
-| `recorded` | a `restrict` of a paused gatekeeper: recorded, no new restriction |
+| `recorded` | a `restrict` of a paused gatekeeper: recorded, no new restriction (the resume applies it) |
+| `held` | the brake holds the `restrict`: no restriction until a person applies it (refer to [The brake](#the-brake)) |
 | `last-owner` | a `restrict` of the last free device of the active owners: recorded, no restriction yet (refer to [The last owner](#the-last-owner)) |
 | `outside-scope` | the device is not in the scope (also a device without an agent) |
 | `carries-traffic` | the device is in the group or the profile, but it is a gateway, an exit node or the host of a bridge |
@@ -99,7 +100,7 @@ The result of each entry:
 
 `ok` ends only the restriction of the same gatekeeper, also when the device left the scope. An `ok` of a paused
 gatekeeper applies too. A verdict with an end stops at the next hourly step after the end (at most about one hour
-later; the result becomes `ended`).
+later; the result becomes `ended`). `ListVerdicts` also shows the result `dropped`: a person dropped the held entry.
 
 ### The last owner
 
@@ -108,11 +109,87 @@ other active device of an active owner is free of all restrictions. Such a verdi
 state machine tries again in each hourly step, and it starts the restriction when another active owner device is free.
 An owner can always reach the API of the server nodes from a restricted device.
 
+## The brake
+
+The brake limits the new restrictions of a gatekeeper, so that a wrong or a stolen gatekeeper can not restrict its
+whole scope. The state machine counts each new restriction of the gatekeeper (a `restrict` that starts a restriction,
+or a missing verdict of the [mode `required`](#the-mode-required-and-new-devices)) with the time of the state. S is
+the number of devices in the scope.
+
+| Limit | The new restrictions are at most |
+|-------|----------------------------------|
+| One hour | the larger value of `brake_count` (1 to 100) and `brake_percent` (0 to 20) percent of S |
+| 72 hours | the larger value of `window_count` (1 to 500) and `window_percent` (0 to 50) percent of S, but not more than half of S (at least 1) and not more than 500 |
+| The network | 1,000 new restrictions of all gatekeepers of the network in 72 hours |
+
+In the operation, a count of 0 gets the default (10 for one hour, 30 for 72 hours); a percent of 0 stays 0. A higher
+value is a weaker brake, so a larger value is a critical change.
+
+When a count is at its limit, the state machine holds the new restriction:
+
+- The result is `held`. The entry goes into the list of the held entries, and the gatekeeper is braked.
+- The audit log gets the line `gatekeeper.brake` (the counts and the limits), and the
+  [webhook event](webhooks.md#the-events) `alert.gatekeeper_brake` comes. Both come one time until the decision.
+- While the gatekeeper is braked, each new restriction is held. `ok` applies and removes a held entry of the same
+  device. A new text or a new end of an existing restriction applies.
+- A held missing verdict also stops the mode `required` until `ResumeGatekeeper`: a broken other system can not
+  restrict more devices each hour.
+
+A person decides with the operation `DecideGatekeeperHold`, and both decisions end the brake:
+
+- Apply (high): the held entries become restrictions, and the brake counts them. When the apply goes over the limit of
+  72 hours, an owner must be the author or an approver.
+- Drop (low): the held entries go. Their result becomes `dropped`.
+
+A held entry of a device that left the scope, or whose end came, does not apply.
+
+## The mode required and new devices
+
+In the mode `verdict`, only a `restrict` restricts a device. In the mode `required`, the gatekeeper must send a fresh
+`ok` for each device of its scope:
+
+| Setting | Meaning | Default |
+|---------|---------|---------|
+| `fresh_ms` | an `ok` is fresh for this time (1 hour to 30 days) | 24 hours |
+| `grace_ms` | the grace period after the fresh time (1 day to 30 days) | 7 days |
+| `join_grace_ms` | the grace period after a new join (at most 7 days) | 0 (none) |
+
+- The deadline of a device is the time of its last `ok` plus `fresh_ms` plus `grace_ms`. The first hourly step after
+  the deadline gives the device the cause `missing`, through the rule of [the last owner](#the-last-owner) and the
+  brake. A fresh `ok` ends it at once.
+- The start of the mode (the creation, the change of the mode, or the resume) records the verdict `pending` for each
+  device of the scope, with the time of the start. The deadline of these devices starts then, so the start restricts
+  no device at once.
+- A new device of the scope (a new join, or a device that enters the scope, for example with a new group) has no
+  verdict: it is restricted until the first `ok` of the gatekeeper. The brake does not count this restriction: the
+  device never had its groups. A `restrict` of such a device is no new restriction, so the brake does not hold it.
+- With `join_grace_ms`, a new join gets a grace period. The first hourly step after its end starts the restriction. A
+  device that enters the scope with a change of its groups gets no grace period.
+
+The mode `verdict` alone does not stop a new join of a restricted user: the new device has a new device ID and no
+verdict. Use the mode `required` when each new device must wait for the other system.
+
 ## The causes of a restriction
 
 A device can have more causes of a restriction at the same time: the gate of the [documents](consent.md#the-gate) and
-the verdict of each gatekeeper. Each cause ends alone, and the device stays restricted while it has one cause. A
-restriction does this:
+the verdict of each gatekeeper. Each cause ends alone, and the device stays restricted while it has one cause. This
+diagram shows the states of one device for one gatekeeper:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Free: a device of the scope (mode verdict)
+    [*] --> Restricted: a new device of a required scope, no ok
+    Free --> Restricted: restrict, in the limits of the brake
+    Free --> Held: a new restriction over a limit of the brake
+    Held --> Restricted: a person applies the held entries
+    Held --> Free: ok, or a person drops the held entries
+    Free --> Restricted: mode required, no fresh ok after the grace period
+    Restricted --> Free: ok, the end of the verdict, the device leaves the scope
+    Restricted --> Free: the revocation or the expiry of the gatekeeper
+```
+
+An exemption holds all restrictions of the gatekeepers of a device (refer to [The exemption](#the-exemption)); it does
+not hold the restriction of the documents. A restriction does this:
 
 - Each operational certificate of the device with other groups goes on the blocklist of the other hosts. A new
   certificate has only the group `mg:restricted`. The agent renews at once when its groups change.
@@ -171,13 +248,54 @@ other procedure of the API refuses the key. Each server node permits 120 calls i
 The state machine writes an audit line for each change of the state of a device: `gatekeeper.restricted`,
 `gatekeeper.released` and `gatekeeper.verdict` (a new reason, text or end of a restriction). The actor is the ID of
 the gatekeeper; the details have the kind `gatekeeper`, its name, the state, the reason and the result. A repeated
-verdict writes no line. The [webhook events](webhooks.md#the-events) `gatekeeper.restricted` and
-`gatekeeper.released` name the gatekeeper and the devices.
+verdict writes no line. The state machine also writes `gatekeeper.brake`, `gatekeeper.required_stopped` (a brake by a
+missing verdict) and `gatekeeper.expired`. The [webhook events](webhooks.md#the-events) `gatekeeper.restricted` and
+`gatekeeper.released` name the gatekeeper and the devices; the alerts are `alert.gatekeeper_brake`,
+`alert.gatekeeper_ended`, `alert.gatekeeper_expiring`, `alert.gatekeeper_paused` and
+`alert.gatekeeper_exemption_repeated`. The [runbooks](runbooks-devices.md#a-gatekeeper-restricts-too-many-devices)
+have the steps.
 
-## Make a gatekeeper
+## The operations of the admins
 
-An owner makes a gatekeeper with the operation `CreateGatekeeper` in a change set (critical; an owner must be the
-author or an approver, also in a network with one owner). The operation has the name, the public key, the scope, the
-mode, the limits of the brake, the help text and the expiry. The CLI, the TUI and the web GUI have no command that makes
-a gatekeeper; MCP does not propose it (the token is a secret). The revocation (`RevokeGatekeeper`) ends all
-restrictions of the gatekeeper with the webhook event `alert.gatekeeper_ended`.
+The admins control a gatekeeper with operations in a change set. The CLI, the TUI, the web GUI and MCP have no
+commands for these operations; a program sends them in a change set through the admin API. MCP never proposes
+`CreateGatekeeper` and `RotateGatekeeperKey` (the token is a secret).
+
+| Operation | Risk class | Effect |
+|-----------|------------|--------|
+| `CreateGatekeeper` | critical, an owner as the author or an approver (also in a network with one owner) | the name, the public key, the scope, the mode and its times, the limits of the brake, the help text and the expiry |
+| `SetGatekeeper` | critical for more power (for example another scope, a weaker brake, a later expiry, the mode `required`, a longer `join_grace_ms`), with an owner; else medium | all settings |
+| `RotateGatekeeperKey` | critical, with an owner | a new key; the old key is refused at once; the restrictions stay |
+| `PauseGatekeeper` | high with a restriction or the mode `required`, else low | no new restriction |
+| `ResumeGatekeeper` | high | the end of the pause and of a stop of the mode `required` |
+| `RevokeGatekeeper` | high with a restriction or the mode `required`, else low | the key is refused at once; all restrictions end |
+| `ExemptDevice` | medium; its end low | all restrictions of the gatekeepers of one device stop for a time |
+| `DecideGatekeeperHold` | apply high, drop low | refer to [The brake](#the-brake) |
+
+### The pause
+
+During a pause the restrictions of the gatekeeper stay. A `restrict` is recorded (the result `recorded`), and no missing
+verdict and no restriction of a new device start; `ok` applies. The webhook event `alert.gatekeeper_paused` comes one
+time for each full day of the pause. `ResumeGatekeeper` applies the recorded `restrict` entries through the rule of the
+last owner and the brake, and it starts the mode `required` again (the verdict `pending` for the devices without a
+verdict).
+
+### The revocation and the expiry
+
+The revocation ends all restrictions of the gatekeeper at once: its held entries and its grace periods go, and the
+webhook event `alert.gatekeeper_ended` names the devices whose restriction ended. An expired gatekeeper can not send a
+batch; the first hourly step after the expiry ends it in the same way (the audit line `gatekeeper.expired`). The
+webhook event `alert.gatekeeper_expiring` comes 30 days and 7 days before the expiry, one time each. A new expiry
+(`SetGatekeeper`) gives the alerts again.
+
+### The exemption
+
+`ExemptDevice` (an owner or an admin) holds all restrictions of the gatekeepers of one device until its end, with a
+reason (plain text, at most 200 characters). The end is at most 7 days later (default 24 hours). The device gets its
+groups back at once. New verdicts are recorded, and they apply after the end. The exemption does not hold the
+restriction of the documents.
+
+- The exemption stops at the first hourly step after its end. `ExemptDevice` with `end` stops it at once.
+- An exemption of a device of the author needs the approval of another owner or admin, also when the risk class alone
+  does not need one.
+- A second exemption of the same device in 30 days gives the webhook event `alert.gatekeeper_exemption_repeated`.

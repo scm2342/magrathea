@@ -26,6 +26,12 @@ const (
 	IdentityLimit = "alert.identity_limit"
 	// GatekeeperEnded (release 0.60, plan 79 §4.7, question 659): the causes of a revoked or expired gatekeeper ended.
 	GatekeeperEnded = "alert.gatekeeper_ended"
+	// The alerts of a gatekeeper (release 0.60, plan 79 §4.5 to §4.7): the brake held a new restriction; the expiry
+	// comes in 30 or 7 days; a gatekeeper is paused (once a day); a device got a second exemption in 30 days.
+	GatekeeperBrake             = "alert.gatekeeper_brake"
+	GatekeeperExpiring          = "alert.gatekeeper_expiring"
+	GatekeeperPaused            = "alert.gatekeeper_paused"
+	GatekeeperExemptionRepeated = "alert.gatekeeper_exemption_repeated"
 	// GatekeeperRestricted and GatekeeperReleased (release 0.60, plan 79 §4.10): a verdict of a gatekeeper started a
 	// cause of devices, or a cause of a gatekeeper ended (an ok, or the end of the verdict).
 	GatekeeperRestricted = "gatekeeper.restricted"
@@ -49,7 +55,8 @@ const (
 )
 
 // Kinds are all kinds, sorted.
-var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, GatekeeperEnded, IdentityLimit, IdpAuthTime, LimitLonger, LogDiverged,
+var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, GatekeeperBrake, GatekeeperEnded,
+	GatekeeperExemptionRepeated, GatekeeperExpiring, GatekeeperPaused, IdentityLimit, IdpAuthTime, LimitLonger, LogDiverged,
 	OldVoter, ReportsMissing, SignerRefused,
 	UnloggedCert, ApprovalsLoweringActive, ApprovalsLoweringCancelled, ApprovalsLoweringPending, BackupDisabled, BackupFailed, BackupTargetActive, BackupTargetCancelled, BackupTargetPending,
 	ChangeProposed, ConsentRestricted, DevicePending, GatekeeperReleased, GatekeeperRestricted, RoleLapsed, ScimHeld}

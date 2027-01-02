@@ -235,6 +235,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.resumeGatekeeper(ctx, o.ResumeGatekeeper)
 	case *raftv1.Operation_RevokeGatekeeper:
 		return c.revokeGatekeeper(ctx, o.RevokeGatekeeper)
+	case *raftv1.Operation_ExemptDevice:
+		return c.exemptDevice(ctx, o.ExemptDevice)
+	case *raftv1.Operation_DecideGatekeeperHold:
+		return c.decideGatekeeperHold(ctx, o.DecideGatekeeperHold)
 	case *raftv1.Operation_SetManagedScopes:
 		return c.setManagedScopes(ctx, o.SetManagedScopes)
 	case *raftv1.Operation_SetEdgeAttachment:

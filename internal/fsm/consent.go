@@ -869,7 +869,7 @@ func applyConsentStep(ctx context.Context, a *apply) error {
 	if err := consentGate(ctx, a, net.id, now); err != nil {
 		return err
 	}
-	return gatekeeperStep(ctx, a, net.id, now) // plan 79 §4.6 (after the gate gatekeeper/verdicts)
+	return gatekeeperStep(ctx, a, net.id, last, now) // plan 79 §4.6 (after the gate gatekeeper/verdicts)
 }
 
 // applyRecordConsent is the node command RECORD_CONSENT (plan 47 §4.2): the acceptance or the withdrawal that the

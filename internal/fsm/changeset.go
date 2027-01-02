@@ -188,12 +188,21 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 		return err
 	}
 	// Plan 79 §4.7 (G-10): an owner as the author or an approver, also in version 1.
-	if gatekeeperOwnerNeeded(ctx, a.tx, net.id, cs.GetOperations()) {
+	if gatekeeperOwnerNeeded(ctx, a.tx, net.id, cs.GetOperations(), now) {
 		var users []string
 		for _, ap := range approvals {
 			users = append(users, ap.user)
 		}
 		if err := activeOwnerAmong(ctx, a, users); err != nil {
+			return err
+		}
+	}
+	if exemptsOwnDevice(ctx, a.tx, author, cs.GetOperations()) { // plan 79 §4.7 (G-11)
+		var users []string
+		for _, ap := range approvals {
+			users = append(users, ap.user)
+		}
+		if err := otherApproverAmong(ctx, a, author, users); err != nil {
 			return err
 		}
 	}

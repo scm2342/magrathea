@@ -107,10 +107,15 @@ func TestIdentityFieldsOracle(t *testing.T) {
 				n.exec(`INSERT OR REPLACE INTO device_exemptions VALUES (?, ?, 'x', 'r', 0)`, gpick(devices),
 					[]int64{0, 1 << 50}[rg.IntN(2)])
 				n.exec(`UPDATE networks SET consent_step_ms = ?`, []int64{0, 1 << 51}[rg.IntN(2)])
-			case 2: // the scope, the mode and the pause; a first verdict
-				n.exec(`UPDATE gatekeepers SET scope_id = ?, mode = ?, paused_ms = ?`, gpick(groups),
-					[]string{"verdict", "required"}[rg.IntN(2)], []any{nil, 5}[rg.IntN(2)])
+			case 2: // the scope, the mode, the pause and the stop of the mode required; a first verdict; a join grace
+				n.exec(`UPDATE gatekeepers SET scope_id = ?, mode = ?, paused_ms = ?, required_stopped_ms = ?`, gpick(groups),
+					[]string{"verdict", "required"}[rg.IntN(2)], []any{nil, 5}[rg.IntN(2)], []any{nil, nil, 5}[rg.IntN(3)])
 				n.exec(`INSERT OR IGNORE INTO gatekeeper_verdicts VALUES ('gtk_1', ?, 'ok', '', '', 1, 0, '', 1)`, gpick(devices))
+				if rg.IntN(2) == 0 {
+					n.exec(`INSERT OR IGNORE INTO gatekeeper_join_grace VALUES ('gtk_1', ?, 9)`, gpick(devices))
+				} else {
+					n.exec(`DELETE FROM gatekeeper_join_grace WHERE device_id = ?`, gpick(devices))
+				}
 			}
 		}
 		compareIdentityOracle(t, n, round)

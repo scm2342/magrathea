@@ -252,7 +252,9 @@ func TestGatekeeperVerdictEntries(t *testing.T) {
 		t.Error("ok ended the consent cause")
 	}
 	n.exec(`UPDATE devices SET consent_restricted_ms = NULL WHERE id = ?`, n.carol.device)
-	// ok for a device that left the scope deletes the row of the gatekeeper (G-04).
+	// ok for a device that left the scope deletes the row of the gatekeeper (G-04). The brake of a scope of two devices
+	// permits one new cause in 72 hours (TestGatekeeperBrakeWindow): its count starts again here.
+	n.exec(`DELETE FROM gatekeeper_restricts`)
 	mustApply(t, n.verdicts(gk, key, restrictV(dave.device)))
 	mustApply(t, n.apply(n.cs(ops(&raftv1.SetDeviceGroups{DeviceId: dave.device}))))
 	if !n.hasCause(gk, dave.device) || n.isRestricted(dave.device) {
@@ -343,7 +345,9 @@ func TestGatekeeperLastOwner(t *testing.T) {
 	if n.hasCause(gk, n.owner.device) {
 		t.Fatal("the step restricted the last device of the owners")
 	}
-	// A second owner with a device: the next step writes the cause.
+	// A second owner with a device: the next step writes the cause (the count of the brake starts again: a scope of two
+	// devices permits one new cause in 72 hours).
+	n.exec(`DELETE FROM gatekeeper_restricts`)
 	erin := n.addUserV2("erin")
 	mustApply(t, n.apply(n.cs(ops(&raftv1.SetUserRoles{UserId: erin.user, Roles: []string{"owner"}},
 		&raftv1.SetUserState{UserId: erin.user, State: "active"}))))

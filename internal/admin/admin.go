@@ -1266,6 +1266,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_ResumeGatekeeper{ResumeGatekeeper: v}}
 	case *raftv1.RevokeGatekeeper:
 		return &raftv1.Operation{Op: &raftv1.Operation_RevokeGatekeeper{RevokeGatekeeper: v}}
+	case *raftv1.ExemptDevice:
+		return &raftv1.Operation{Op: &raftv1.Operation_ExemptDevice{ExemptDevice: v}}
+	case *raftv1.DecideGatekeeperHold:
+		return &raftv1.Operation{Op: &raftv1.Operation_DecideGatekeeperHold{DecideGatekeeperHold: v}}
 	case *raftv1.SetManagedScopes:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetManagedScopes{SetManagedScopes: v}}
 	case *raftv1.SetEdgeAttachment:

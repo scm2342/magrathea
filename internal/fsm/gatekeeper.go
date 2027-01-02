@@ -69,7 +69,7 @@ type gatekeeperSettings struct {
 type gatekeeperRow struct {
 	id, name string
 	gatekeeperSettings
-	revoked, paused, stopped sql.NullInt64
+	revoked, paused, stopped, braked sql.NullInt64
 }
 
 // gatekeeperGate refuses an operation of a gatekeeper before the gate gatekeeper/verdicts.
@@ -89,10 +89,10 @@ func loadGatekeeper(ctx context.Context, q querier, networkID, id, what string) 
 	g := &gatekeeperRow{id: id}
 	var presence int64
 	err := q.QueryRowContext(ctx, `SELECT name, scope_kind, scope_id, mode, fresh_ms, grace_ms, join_grace_ms, brake_count,
-		brake_percent, window_count, window_percent, presence, help, expires_ms, revoked_ms, paused_ms, required_stopped_ms
-		FROM gatekeepers WHERE id = ? AND network_id = ?`, id, networkID).Scan(&g.name, &g.scopeKind, &g.scopeID, &g.mode,
-		&g.freshMs, &g.graceMs, &g.joinGraceMs, &g.brakeCount, &g.brakePercent, &g.windowCount, &g.windowPercent, &presence,
-		&g.help, &g.expiresMs, &g.revoked, &g.paused, &g.stopped)
+		brake_percent, window_count, window_percent, presence, help, expires_ms, revoked_ms, paused_ms, required_stopped_ms,
+		braked_ms FROM gatekeepers WHERE id = ? AND network_id = ?`, id, networkID).Scan(&g.name, &g.scopeKind, &g.scopeID,
+		&g.mode, &g.freshMs, &g.graceMs, &g.joinGraceMs, &g.brakeCount, &g.brakePercent, &g.windowCount, &g.windowPercent,
+		&presence, &g.help, &g.expiresMs, &g.revoked, &g.paused, &g.stopped, &g.braked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, reject("%s: no gatekeeper %q", what, id)
 	}
@@ -343,9 +343,11 @@ func (c *changeSet) resumeGatekeeper(ctx context.Context, o *raftv1.ResumeGateke
 		return err
 	}
 	if g.mode == gatekeeperModeRequired {
-		return c.startRequired(ctx, g.id)
+		if err := c.startRequired(ctx, g.id); err != nil {
+			return err
+		}
 	}
-	return nil
+	return resumeWaiting(ctx, c, g) // §4.3: the recorded restrict entries of the pause, through the brake
 }
 
 // revokeGatekeeper is operation 129: the key is refused at once, and the causes of the gatekeeper end with the alert
@@ -445,15 +447,21 @@ func setGatekeeperRisk(ctx context.Context, q querier, networkID string, o *raft
 }
 
 // gatekeeperOwnerNeeded reports whether the change set needs an owner as the author or an approver (plan 79 §4.7,
-// G-10): the creation of a gatekeeper, the rotation of its key and each larger power. It reads the state before the
-// change; the rule applies also with one owner (in addition to the owner rule of plan 44).
-func gatekeeperOwnerNeeded(ctx context.Context, q querier, networkID string, ops []*raftv1.Operation) bool {
+// G-10): the creation of a gatekeeper, the rotation of its key, each larger power, and an apply of held entries over
+// the limit of 72 hours (§4.5). It reads the state before the change (now: the time of the change set); the rule
+// applies also with one owner (in addition to the owner rule of plan 44).
+func gatekeeperOwnerNeeded(ctx context.Context, q querier, networkID string, ops []*raftv1.Operation, now int64) bool {
 	for _, op := range ops {
 		switch v := op.GetOp().(type) {
 		case *raftv1.Operation_CreateGatekeeper, *raftv1.Operation_RotateGatekeeperKey:
 			return true
 		case *raftv1.Operation_SetGatekeeper:
 			if setGatekeeperRisk(ctx, q, networkID, v.SetGatekeeper) == RiskCritical {
+				return true
+			}
+		case *raftv1.Operation_DecideGatekeeperHold: // §4.5: an apply over the limit of 72 hours
+			if v.DecideGatekeeperHold.GetApply() && heldOverWindow(ctx, q, networkID,
+				v.DecideGatekeeperHold.GetGatekeeperId(), now) {
 				return true
 			}
 		}

@@ -418,7 +418,8 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	}
 	sufficient := rv.Guard == "" && authorApproved && (fourEyesMet || breakGlass) &&
 		!(second && fe.owners < 2 && !breakGlass) &&
-		!(rv.GatekeeperOwner && fe.owners < 1 && !breakGlass) // plan 79 §4.7 (G-10): an owner as the author or an approver
+		!(rv.GatekeeperOwner && fe.owners < 1 && !breakGlass) && // plan 79 §4.7 (G-10): an owner as the author or an approver
+		!(rv.OtherApprover && others < 1 && !breakGlass) // plan 79 §4.7 (G-11): the own device needs a second person
 	if !sufficient || c.signing {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
 		if err == nil {

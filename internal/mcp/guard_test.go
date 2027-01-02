@@ -121,6 +121,8 @@ var mcpProposable = []string{
 	"set_workload_class_state",
 	// plan 79 step b: the settings and the state of a gatekeeper, as proposals that an owner approves
 	"set_gatekeeper", "pause_gatekeeper", "resume_gatekeeper", "revoke_gatekeeper",
+	// plan 79 step d: the exemption of a device and the decision of the held entries, as proposals that a person approves
+	"exempt_device", "decide_gatekeeper_hold",
 }
 
 // TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the

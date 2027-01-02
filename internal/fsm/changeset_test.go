@@ -372,6 +372,10 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_ResumeGatekeeper{ResumeGatekeeper: v}}
 		case *raftv1.RevokeGatekeeper:
 			op = &raftv1.Operation{Op: &raftv1.Operation_RevokeGatekeeper{RevokeGatekeeper: v}}
+		case *raftv1.ExemptDevice:
+			op = &raftv1.Operation{Op: &raftv1.Operation_ExemptDevice{ExemptDevice: v}}
+		case *raftv1.DecideGatekeeperHold:
+			op = &raftv1.Operation{Op: &raftv1.Operation_DecideGatekeeperHold{DecideGatekeeperHold: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

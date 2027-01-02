@@ -68,6 +68,9 @@ type Review struct {
 	Guard string
 	// GatekeeperOwner: an owner must be the author or an approver (plan 79 §4.7, G-10), from the state before.
 	GatekeeperOwner bool
+	// OtherApprover: an approver who is not the author is necessary (an exemption of a device of the author, plan 79
+	// §4.7, G-11), from the state before.
+	OtherApprover bool
 }
 
 // ownerOperation reports whether op has the approver role owner (plan 44 §3.2): the change set needs the approval
@@ -205,7 +208,8 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		return nil, nil, false, err
 	}
 	// Plan 79 §4.4, §4.7: the causes of the gatekeepers and the owner rule of a gatekeeper, from the state before.
-	gkOwner := gatekeeperOwnerNeeded(ctx, c.tx, c.net.id, ops)
+	gkOwner := gatekeeperOwnerNeeded(ctx, c.tx, c.net.id, ops, c.now)
+	ownExempt := exemptsOwnDevice(ctx, c.tx, c.author, ops)
 	gkBefore, gkRestricted, err := c.gatekeeperBefore(ctx)
 	if err != nil {
 		return nil, nil, false, err
@@ -320,6 +324,9 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	if gkOwner {
 		warnings = append(warnings, gatekeeperOwnerWarning)
 	}
+	if ownExempt {
+		warnings = append(warnings, exemptOwnWarning)
+	}
 	risk := max(c.operationsRisk(ops), riskBefore, effectsRisk(eff, len(after.model.Hosts)), c.idleRisk, c.extraRisk, gr)
 	warnings = append(warnings, c.idleWarnings...)
 	warnings = append(warnings, c.extraWarnings...)
@@ -349,7 +356,8 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		}
 		risk, warnings = max(risk, dr), append(warnings, dw...)
 	}
-	return &Review{Effects: eff, Risk: risk, Warnings: warnings, GatekeeperOwner: gkOwner}, undo, reversible, nil
+	return &Review{Effects: eff, Risk: risk, Warnings: warnings, GatekeeperOwner: gkOwner, OtherApprover: ownExempt}, undo,
+		reversible, nil
 }
 
 // serverNodeGrants are the warnings for added grants on a server node (question 116): a server node has a CA key,
@@ -547,6 +555,16 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 				if on, err := gatekeeperActive(context.Background(), c.tx, id); err == nil && !on {
 					r = RiskLow
 				}
+			}
+		case *raftv1.Operation_ExemptDevice:
+			r = RiskMedium // plan 79 §4.7: all gatekeeper causes of one device end for at most 7 days
+			if v.ExemptDevice.GetEnd() {
+				r = RiskLow
+			}
+		case *raftv1.Operation_DecideGatekeeperHold:
+			r = RiskHigh // plan 79 §4.5: the held restrictions start
+			if !v.DecideGatekeeperHold.GetApply() {
+				r = RiskLow
 			}
 		case *raftv1.Operation_PutK8SCluster:
 			r = RiskCritical // plan 56 §4: a new principal that makes devices without a person

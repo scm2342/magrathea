@@ -73,6 +73,42 @@ Without a quorum, a restricted device stays restricted, and no acceptance can be
 
 Check: `magrathea admin consent list` shows no restricted users.
 
+## A gatekeeper restricts too many devices
+
+Signs: the webhook event `alert.gatekeeper_brake`; many webhook events `gatekeeper.restricted`; users report that their
+devices reach only the server nodes; the audit lines `gatekeeper.brake` and `gatekeeper.restricted`
+(`magrathea admin audit list -since 24h`). The steps use the operations of a gatekeeper in a change set (refer to
+[Gatekeepers](gatekeepers.md#the-operations-of-the-admins)).
+
+1. Stop the new restrictions: `PauseGatekeeper` (high). The restrictions stay, and `ok` still applies.
+2. Compare the audit lines of the gatekeeper with the log of the other system: which verdicts are wrong, and why.
+3. Drop the held entries: `DecideGatekeeperHold` with drop (low). Apply them only when the other system is correct.
+4. When the other system is correct again, it sends `ok` for the devices that it restricted by mistake. When it can
+   not, `RevokeGatekeeper` (high) ends all restrictions of the gatekeeper at once; a new gatekeeper needs an owner.
+5. When a person can have the token, do the steps of [A stolen gatekeeper token](#a-stolen-gatekeeper-token) too.
+6. `ResumeGatekeeper` (high) when the other system is correct.
+
+For one device that must work now, `ExemptDevice` stops all restrictions of the gatekeepers of the device for at most
+7 days (medium; the own device needs a second person).
+
+Check: the audit log has `gatekeeper.released` for the devices, and the users reach their services again.
+
+## A stolen gatekeeper token
+
+Signs: verdicts that the other system did not send (compare the audit lines `gatekeeper.*` with the log of the other
+system); a refused batch with a time that the other system did not use; the token is in a place that other persons
+can read.
+
+1. At once: `RotateGatekeeperKey` with a new key (critical; an owner as the author or an approver). The old key is
+   refused at once, and the restrictions stay. Put the new token into the store of secrets of the other system.
+2. When no owner can approve at once: `PauseGatekeeper` stops new restrictions, but a thief can still end each
+   restriction of this gatekeeper with `ok`. `RevokeGatekeeper` stops both, and it ends all restrictions of the
+   gatekeeper.
+3. Find the restrictions that the thief ended: the audit lines `gatekeeper.released` since the theft. The other system
+   sends `restrict` again for these devices with the new token.
+
+Check: `magrathea gatekeeper show` with the new token works; with the old token, the server nodes refuse the request.
+
 ## A device revoked by mistake
 
 A revocation is final: the device can not be activated again (`device activate` is for a suspended device).
