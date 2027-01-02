@@ -163,7 +163,11 @@ tbody tr:not(.warn):hover > td.actions { background: var(--surface-2); }
 /* The head of the actions column stays with it; else the head of the column below it (for example Groups) stands
    above the actions (the second gallery of the GUI review 0.54). */
 table:has(td.actions) thead th:last-child { position: sticky; right: 0; z-index: 1; box-shadow: inset 1px 0 0 var(--line); }
-.state-note { display: block; font-size: var(--t-xs); color: var(--dim); margin-top: 2px; min-width: 10rem; }
+/* Plan 79 step f2 (the gallery of step e): a long note (the causes of a restriction, the lapse of an IdP account) was a
+   box of 160 px and ten lines at 1024 px. A long note takes up to 17rem, a short note only its width (a fixed minimum
+   made the column State wide for a short note). A narrow screen has the stacked rows. */
+.state-note { display: block; font-size: var(--t-xs); color: var(--dim); margin-top: 2px; width: max-content;
+  max-width: 17rem; }
 /* The hidden column heads (.sr, absolute) stay in the box of the table; else they widen the page. */
 .tablewrap { position: relative; }
 table.list td:first-child { min-width: 6rem; }
@@ -190,6 +194,7 @@ table.list td:first-child { min-width: 6rem; }
   table.list td::before { content: attr(data-label); position: absolute; left: var(--s3); width: 7rem; color: var(--dim);
     font-size: var(--t-xs); padding-top: 2px; font-weight: 400; overflow-wrap: anywhere; }
   table.list td:first-child { min-width: 0; font-weight: 650; }
+  .state-note { width: auto; max-width: none; }
   table.list td.actions { width: auto; text-align: left; white-space: normal; position: static; box-shadow: none; }
   table.list td:empty { display: none; }
   tr.panel-row .panel { position: static; max-width: none !important; }
