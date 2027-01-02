@@ -157,3 +157,21 @@ func TestSplitVerdicts(t *testing.T) {
 		}
 	}
 }
+
+// TestGatekeeperCheckRecorded: the check on another node covers each result that leaves a verdict in the state, also
+// held (the brake): without it, a false node could answer "held" and not submit the batch.
+func TestGatekeeperCheckRecorded(t *testing.T) {
+	stale := &staleNode{}
+	g := &GatekeeperClient{Now: time.Now, CheckWait: 0,
+		targets: []*apiv1.ProposerTarget{{NodeId: "nod_first"}, {NodeId: "nod_other"}},
+		service: func(*apiv1.ProposerTarget) apiv1connect.GatekeeperServiceClient { return stale }}
+	const dev = "dev_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	list := []*signv1.GatekeeperVerdict{{DeviceId: dev, State: "restrict", Reason: "no-agent"}}
+	for result, want := range map[string]int{"applied": 1, "unchanged": 1, "recorded": 1, "held": 1, "last-owner": 1,
+		"outside-scope": 1, "carries-traffic": 1, "superseded": 1, "unknown-device": 0, "invalid-reason": 0} {
+		res := &BatchResult{TimeMs: 1000, Node: "nod_first", Results: []*apiv1.VerdictResult{{DeviceId: dev, Result: result}}}
+		if err := g.check(context.Background(), res, list); err != nil || len(res.Differences) != want {
+			t.Errorf("%s: %q %v, want %d differences", result, res.Differences, err, want)
+		}
+	}
+}
