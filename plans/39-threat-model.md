@@ -192,6 +192,16 @@ of plan 30, or the limits of the documentation).
   - The time of a signature on an entitlement is at most 10 minutes after the seal of its entry, and a stored signature
     counts at most for 30 days from the time of the state (S-691): one voter with a false clock can not make a row or
     the warm-up endless. Before, one signature with a time years ahead did.
+  - The ends of the rows and of the warm-up start at the seal of the entry, at most 3 hours after a time that a majority
+    gave (the time of the state, or the hourly statement of the voters; S-692): one node with a false seal makes an end
+    later only by this limit. **Stays:** a false leader can seal its entry with a time up to 10 minutes before the time
+    of the state and hold back the hourly step; then an end is too early by the time that the state is behind.
+  - **Stays (S-691):** an honest voter with a clock far ahead (it is the leader, so no node compares its seal) signs an
+    entitlement with an end far ahead. The state machine limits its effect on the rows, but the signature stays in the
+    Raft log, and the guard of the signer compares only the end of the signature. A false node that keeps it can add
+    its own vote later: that is a majority of three voters for an old content, also after the end of the row
+    (approximately 31 days). It needs two faults at the same time. A limit for the time of the signature in the guard
+    would stop the certificates at a node whose clock is behind. `identity: strict` keeps the table.
   - A certificate of the local queue of a node gets no identity (`no_cert_hosts`); after the commit it meets the row
     with the key (question 660).
   - A mass change uses an identity epoch in the certificate, not a time. A false leader can start an epoch only under
