@@ -161,6 +161,25 @@ func TestGatekeeperVerdictChecks(t *testing.T) {
 	wantReject(t, n.verdicts(gk, newKey, okV(n.carol.device)), "expired")
 }
 
+// TestGatekeeperVerdictQuiet: in a quiet network (no entry for hours: no device is online, or the presence is off) the
+// time of the state is old, and a refused batch does not move it. A batch with the current time must apply: the window
+// of the time compares with the seal of the entry too. A time that is wrong for both is still refused.
+func TestGatekeeperVerdictQuiet(t *testing.T) {
+	n := newGkNet(t)
+	gk, key := n.createGatekeeper("wonko", n.settings(n.managed))
+	n.now += 3 * 3600_000
+	if quiet := n.now - n.stateTime(); quiet < 2*3600_000 {
+		t.Fatalf("the time of the state is not old: %d ms", quiet)
+	}
+	for _, off := range []int64{-3600_000, timeToleranceMs + 60_000} {
+		wantReject(t, n.apply(n.batchCmd(key, n.batch(gk, n.now+off, restrictV(n.carol.device)))), "not within 10 minutes")
+	}
+	mustApply(t, n.apply(n.batchCmd(key, n.batch(gk, n.now+1000, restrictV(n.carol.device)))))
+	if !n.hasCause(gk, n.carol.device) {
+		t.Error("the restrict has no cause")
+	}
+}
+
 // TestGatekeeperVerdictGate: before the gate gatekeeper/verdicts the command is refused.
 func TestGatekeeperVerdictGate(t *testing.T) {
 	n := &gkNet{identityNet: &identityNet{adminNet: newAdminNet(t)}}

@@ -82,11 +82,16 @@ func applyGatekeeperVerdicts(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
+	// now is the time of the state (a majority of the nodes, S-177) for the brake and the causes. at is the time for the
+	// expiry and the window of the batch: in a quiet network (no entry for some minutes) the time of the state is old,
+	// and a refused entry does not move it, so the seal of this entry counts when it is later. One node gets no power
+	// with a false seal: the batch has the signature of the gatekeeper and a time after its last batch.
 	now := a.hwm
+	at := max(a.hwm, a.env.GetSubmittedMs())
 	if g.revoked.Valid {
 		return reject("verdicts: the gatekeeper %s is revoked", g.name)
 	}
-	if g.expiresMs <= now {
+	if g.expiresMs <= at {
 		return reject("verdicts: the gatekeeper %s expired", g.name)
 	}
 	// 2. The signature with the current key (the old key of a rotation is refused).
@@ -106,9 +111,9 @@ func applyGatekeeperVerdicts(ctx context.Context, a *apply) error {
 	switch {
 	case t <= last:
 		return reject("verdicts: the time of the batch (%d) is not after the time of the last batch (%d); the time of "+
-			"the state is %d", t, last, now)
-	case t > now+timeToleranceMs || t < now-verdictPastMs:
-		return reject("verdicts: the time of the batch (%d) is not within 10 minutes of the time of the state (%d)", t, now)
+			"the state is %d", t, last, at)
+	case t > at+timeToleranceMs || t < at-verdictPastMs:
+		return reject("verdicts: the time of the batch (%d) is not within 10 minutes of the time of the state (%d)", t, at)
 	}
 	if _, err := a.tx.ExecContext(ctx, `UPDATE gatekeepers SET last_time_ms = ? WHERE id = ?`, t, g.id); err != nil {
 		return err
