@@ -36,6 +36,9 @@ var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 func TestMain(m *testing.M) {
 	// The overlay address of the node does not exist in this test: fail fast to the underlay endpoint.
 	apiclient.DialTimeout = 200 * time.Millisecond
+	// A test without these options must not read the status files of the agent of the host.
+	nebulaSocketDefault = "/nonexistent/magrathea/nebula.sock"
+	servicesStatusDir = "/nonexistent/magrathea-services"
 	os.Exit(m.Run())
 }
 

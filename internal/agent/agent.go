@@ -312,10 +312,13 @@ type Agent struct {
 	reportReads atomic.Pointer[[]*localv1.LocalReportRead]
 }
 
+// nebulaSocketDefault is defaultNebulaSocket; the tests set a path that does not exist (they never use the host).
+var nebulaSocketDefault = defaultNebulaSocket
+
 // New returns the agent of the directory. Load reads an existing enrollment.
 func New(opt Options) *Agent {
 	if opt.NebulaSocket == "" {
-		opt.NebulaSocket = defaultNebulaSocket
+		opt.NebulaSocket = nebulaSocketDefault
 	}
 	if opt.NebulaRunDir == "" {
 		opt.NebulaRunDir = filepath.Dir(opt.NebulaSocket)

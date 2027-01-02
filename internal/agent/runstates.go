@@ -18,8 +18,8 @@ const (
 	runKindService = "service"
 )
 
-// servicesStatusDir is the runtime directory of the unit magrathea-services.
-const servicesStatusDir = "/run/magrathea-services"
+// servicesStatusDir is the runtime directory of the unit magrathea-services (a variable for the tests).
+var servicesStatusDir = "/run/magrathea-services"
 
 // runStates returns the state of each bridge and each service of the current bundle (nil: none).
 func (a *Agent) runStates() []*apiv1.RunState {
