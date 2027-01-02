@@ -214,6 +214,10 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	if err != nil {
 		return nil, nil, false, err
 	}
+	destsBefore, err := destinationsInScopes(ctx, c.apply, c.net.id) // plan 79 §4.8 (G-14)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
 	var undo []*raftv1.Operation
 	reversible := true
@@ -244,6 +248,9 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		}
 	}
 	if err := checkInvariants(ctx, c.apply, c.net.id); err != nil {
+		return nil, nil, false, err
+	}
+	if err := refuseDestinationsInScopes(ctx, c.apply, c.net.id, destsBefore); err != nil {
 		return nil, nil, false, err
 	}
 	if err := c.limitsAfter(ctx, ops); err != nil { // plan 68 §4.4: the floors, the review, question 603

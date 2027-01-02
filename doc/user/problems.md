@@ -102,7 +102,7 @@ network" in the last 90 days. Ask an admin to set a higher limit for you, or wai
 | State | Meaning | Next step |
 |-------|---------|-----------|
 | restricted by a document or a grant | The device reaches only the server nodes of the network, not the other hosts. | Accept the document or the grant ([Documents of your network](documents.md)). The access comes back in some minutes. |
-| restricted by a gatekeeper | A system of your organization (for example, the device management) reported a problem of this device. The device reaches only the server nodes. | Refer to [A gatekeeper restricted your device](#a-gatekeeper-restricted-your-device). |
+| restricted by a gatekeeper | A system of your organization (for example, the device management) reported a problem of this device. The device reaches only the server nodes and the hosts that your admins set for the repair (for example, the server of the device management). | Refer to [A gatekeeper restricted your device](#a-gatekeeper-restricted-your-device). |
 | `lapsed` | Your identity provider does not confirm your account any more. Your devices are off the network; nothing is lost. | Log in again with the IdP ([Your account](account.md#log-in-with-the-account-of-your-organization-oidc)). All your devices come back. |
 | `pending`, `quarantined`, `auto-restricted`, `suspended` or `revoked` | The state of the device after the join, or a decision of an admin. | Refer to [After the join](join.md#after-the-join). |
 

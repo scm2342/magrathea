@@ -77,9 +77,9 @@ Check: `magrathea admin consent list` shows no restricted users.
 
 Signs: the webhook event `alert.gatekeeper_brake` and the Prometheus alert `MagratheaGatekeeperBraked`; the metric
 `magrathea_consent_restricted_devices{cause="gatekeeper"}` rises; many webhook events `gatekeeper.restricted`; users
-report that their devices reach only the server nodes; the audit lines `gatekeeper.brake` and `gatekeeper.restricted`
-(`magrathea admin audit list -since 24h`). `magrathea admin gatekeeper held` shows the held causes (refer to
-[Gatekeepers](gatekeepers.md#the-commands-of-the-admins)).
+report that their devices reach only the server nodes (and the destinations for the repair); the audit lines
+`gatekeeper.brake` and `gatekeeper.restricted` (`magrathea admin audit list -since 24h`). `magrathea admin gatekeeper
+held` shows the held causes (refer to [Gatekeepers](gatekeepers.md#the-commands-of-the-admins)).
 
 1. Stop the new restrictions: `magrathea admin gatekeeper pause <name>` (high). The restrictions stay, and `ok` still
    applies.

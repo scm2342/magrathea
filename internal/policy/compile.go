@@ -118,6 +118,18 @@ type Host struct {
 	// a policy line. Only on a service identity.
 	OwnUser  string
 	OwnPorts []uint32
+	// Repairs are the destinations for the repair of a device that only gatekeepers restrict (plan 79 §4.8, ADR-0105
+	// item 9): the host has only GroupRestricted, and each destination accepts its certificate name at the ports. The
+	// policy does not select it; no other host gets a rule from it.
+	Repairs []Repair
+}
+
+// Repair is one destination for the repair of a restricted host (plan 79 §4.8): the host ID of the destination (a
+// device, or the device of a Kubernetes Service), the protocol and the ports (sorted, without duplicates).
+type Repair struct {
+	To    string
+	Proto string // tcp or udp
+	Ports []uint32
 }
 
 // Route is a route of the model (plans/24): site networks behind gateways.
@@ -473,6 +485,27 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 		}
 	}
 
+	// The destinations for the repair (plan 79 §4.8): the destination accepts the certificate name of a device that only
+	// gatekeepers restrict. The outbound side is the default rule, or strictOutbound from these inbound rules. A
+	// destination that is a server node, restricted, a bridge identity or without an operational certificate gets no
+	// rule.
+	for i := range m.Hosts {
+		h := &m.Hosts[i]
+		if !h.Operational || !slices.Equal(h.Groups, []string{GroupRestricted}) {
+			continue
+		}
+		for _, r := range h.Repairs {
+			d := c.byID[r.To]
+			if d == nil || d.ID == h.ID || !d.Operational || d.Server || d.Bridge != "" || d.Service != "" ||
+				c.restrictedHost(d) {
+				continue
+			}
+			for _, p := range r.Ports {
+				inbound[d.ID][FirewallRule{Port: strconv.Itoa(int(p)), Proto: r.Proto, Host: h.CertName}] = true
+			}
+		}
+	}
+
 	// The audience own (plan 61 §7.2): the other devices of the owner reach the ports of the service.
 	for i := range m.Hosts {
 		if h := &m.Hosts[i]; h.Service != "" && h.OwnUser != "" {
@@ -772,6 +805,9 @@ func validateModel(m *Model) error {
 			return fmt.Errorf("policy: device name %q twice", h.Device)
 		case h.Operational && (h.CertName == "" || names[h.CertName]):
 			return fmt.Errorf("policy: certificate name %q missing or twice", h.CertName)
+		case len(h.Repairs) > 0 && !validRepairs(h):
+			return fmt.Errorf("policy: host %s: destinations for the repair only on an operational host with only %s, "+
+				"with tcp or udp and ports 1 to 65535", h.ID, GroupRestricted)
 		case (h.Service != "") != slices.Contains(h.Groups, GroupDeviceService):
 			return fmt.Errorf("policy: host %s: %s only on the identity of a service", h.ID, GroupDeviceService)
 		case h.Service != "" && (h.Server || h.Bridge != "" || slices.ContainsFunc(h.Groups, func(g string) bool {
@@ -801,4 +837,19 @@ func validateModel(m *Model) error {
 		ids[h.ID], devices[h.Device], names[h.CertName] = true, h.Device != "", true
 	}
 	return nil
+}
+
+// validRepairs reports whether the destinations for the repair of h are valid: h is an operational device with only
+// GroupRestricted, and each destination has a host, tcp or udp, and ports 1 to 65535.
+func validRepairs(h Host) bool {
+	if !h.Operational || h.Server || h.Device == "" || !slices.Equal(h.Groups, []string{GroupRestricted}) {
+		return false
+	}
+	for _, r := range h.Repairs {
+		if r.To == "" || (r.Proto != ProtoTCP && r.Proto != ProtoUDP) || len(r.Ports) == 0 ||
+			slices.Contains(r.Ports, 0) || slices.ContainsFunc(r.Ports, func(p uint32) bool { return p > 65535 }) {
+			return false
+		}
+	}
+	return true
 }

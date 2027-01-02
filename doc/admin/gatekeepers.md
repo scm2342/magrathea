@@ -16,6 +16,7 @@ only remove access, never give more access than the policy gives.
 | restrict a device of its scope (`restrict`) | restrict a server node, or a device outside its scope |
 | end its own restriction of a device (`ok`) | end a restriction of the documents, of another gatekeeper, a suspension or a revocation |
 | read its verdicts, its scope (the devices with their names, states and key IDs) and the manifest chain | read other data of the network, or call another procedure of the API |
+| let a restricted device reach its [destinations for the repair](#the-destinations-for-the-repair) | give a restricted device access to other hosts |
 | | restrict the last free device of the active owners |
 
 The key of a gatekeeper is an Ed25519 key. The state has only its public key; the token `MGK1:…` has the private key,
@@ -31,11 +32,13 @@ through its profile or through its user), or when it has the profile. These devi
 - a server node;
 - a device without an agent: an unmanaged device, the device of a Kubernetes Service, an instance of a workload class
   and a WireGuard peer;
-- a device that carries traffic for other hosts: a subnet gateway, an exit node and the host of a WireGuard bridge.
+- a device that carries traffic for other hosts: a subnet gateway, an exit node and the host of a WireGuard bridge;
+- a destination for the repair of a gatekeeper that is not revoked.
 
-A change set that makes a device of a scope a gateway, an exit node or the host of a bridge is refused. A device that
-leaves the scope (another group, another profile) loses the restriction of this gatekeeper at once. The review of such
-a change set has at least the risk class high, and it names the devices.
+A change set that makes a device of a scope a gateway, an exit node or the host of a bridge is refused. A change set
+that puts a destination for the repair into the group or the profile of a scope is refused too (`carries-traffic`). A
+device that leaves the scope (another group, another profile) loses the restriction of this gatekeeper at once. The
+review of such a change set has at least the risk class high, and it names the devices.
 
 ## The verdicts
 
@@ -93,7 +96,7 @@ The result of each entry:
 | `held` | the brake holds the `restrict`: no restriction until a person applies it (refer to [The brake](#the-brake)) |
 | `last-owner` | a `restrict` of the last free device of the active owners: recorded, no restriction yet (refer to [The last owner](#the-last-owner)) |
 | `outside-scope` | the device is not in the scope (also a device without an agent) |
-| `carries-traffic` | the device is in the group or the profile, but it is a gateway, an exit node or the host of a bridge |
+| `carries-traffic` | the device is in the group or the profile, but it is a gateway, an exit node, the host of a bridge or a destination for the repair |
 | `unknown-device` | no device has the ID in the network (also the ID of a server node) |
 | `superseded` | the entry applied, but a later batch of this gatekeeper changed the verdict of the device before the answer: read the current verdict with `ListVerdicts` |
 | `invalid-state`, `invalid-reason`, `invalid-text`, `invalid-end` | the entry has a wrong field; the other entries of the batch apply |
@@ -193,8 +196,9 @@ not hold the restriction of the documents. A restriction does this:
 
 - Each operational certificate of the device with other groups goes on the blocklist of the other hosts. A new
   certificate has only the group `mg:restricted`. The agent renews at once when its groups change.
-- The device reaches only the API of the server nodes, so that the user sees the reason and the device gets its
-  groups back without a new join.
+- The device reaches only the API of the server nodes and the
+  [destinations for the repair](#the-destinations-for-the-repair) of its gatekeepers. The user sees the reason, and
+  the device gets its groups back without a new join.
 - A cause comes before the restriction of a new device (`mg:new-device`).
 - A restricted host serves no [service of a device](services.md), and a restricted device sends no reports.
 
@@ -202,6 +206,35 @@ A device that does not reach a server node keeps its certificate until its end. 
 certificates with their new blocklist.
 
 A suspension, a lapse and a revocation are states of the device, not causes: no verdict changes them.
+
+## The destinations for the repair
+
+A device that the other system restricts must often reach the other system to become correct again, for example its
+server for the agent and the reports. When that server is a host of the overlay, the gatekeeper can name it as a
+destination for the repair. This diagram shows what a restricted device reaches:
+
+```mermaid
+flowchart LR
+    D[A device with only causes of gatekeepers] -->|the API port| N[The server nodes]
+    D -->|the ports of the destination| R[The destinations of its gatekeepers]
+    D --x|no rule| H[The other hosts]
+```
+
+- A destination is a device or a Kubernetes Service of the network, with `tcp` or `udp` and 1 to 8 ports. A gatekeeper
+  has at most 8 destinations. A server node is not a destination: each restricted device reaches the API of the
+  server nodes. The device of a Kubernetes Service is named as the Service.
+- A device whose causes are only causes of gatekeepers reaches the destinations of each gatekeeper that restricts it
+  (the union), at their ports. The destination accepts the certificate name of the device; the policy does not select
+  the device, and no other host accepts it.
+- A device with a restriction of the [documents](consent.md#the-gate) reaches no destination, also when a gatekeeper
+  restricts it too.
+- A destination is never in a scope: it keeps its groups, and a verdict for it has the result `carries-traffic`.
+- A new destination, a new port or another protocol is a larger power: the change is critical and needs an owner.
+  The removal of a destination is medium.
+- The review of a gatekeeper in the mode `required` without a destination warns: a restricted device can then not
+  reach the other system, if that system is only in the overlay.
+- The rules grow with the restricted devices: each destination gets one rule for each port and each restricted
+  device. The brake limits the number of restricted devices.
 
 ## The display
 

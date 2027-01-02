@@ -377,6 +377,17 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 		}
 		model.Hosts = append(model.Hosts, h)
 	}
+	// The destinations for the repair of the devices that only gatekeepers restrict (plan 79 §4.8): before the gate
+	// and without a destination the model is as before.
+	repairs, err := Repairs(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range model.Hosts {
+		if h := &model.Hosts[i]; h.Operational && slices.Equal(h.Groups, []string{policy.GroupRestricted}) {
+			h.Repairs = repairs[h.ID]
+		}
+	}
 	if err := hostFeatures(ctx, q, model); err != nil {
 		return nil, err
 	}

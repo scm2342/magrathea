@@ -63,6 +63,7 @@ type gatekeeperSettings struct {
 	presence                                             bool
 	help                                                 string
 	expiresMs                                            int64
+	destinations                                         []gatekeeperDestination
 }
 
 // gatekeeperRow is a gatekeeper of the state.
@@ -157,10 +158,11 @@ func (c *changeSet) gatekeeperSettings(ctx context.Context, what string, o *raft
 	if err := machineCheck(what, machine.CheckExpiry(s.expiresMs, c.now)); err != nil {
 		return nil, err
 	}
-	// The destinations for the repair (§4.8) need the rules of the compiler: not yet.
-	if len(o.GetDestinations()) > 0 {
-		return nil, reject("%s: destinations for the repair are not supported", what)
+	dests, err := c.gatekeeperDestinations(ctx, what, o.GetDestinations()) // §4.8
+	if err != nil {
+		return nil, err
 	}
+	s.destinations = dests
 	return s, nil
 }
 
@@ -212,6 +214,9 @@ func (c *changeSet) createGatekeeper(ctx context.Context, o *raftv1.CreateGateke
 		boolInt(s.presence), s.help, c.author, c.now, s.expiresMs); err != nil {
 		return err
 	}
+	if err := c.writeDestinations(ctx, o.GetId(), s.destinations); err != nil {
+		return err
+	}
 	if s.mode == gatekeeperModeRequired {
 		return c.startRequired(ctx, o.GetId())
 	}
@@ -252,6 +257,9 @@ func (c *changeSet) setGatekeeper(ctx context.Context, o *raftv1.SetGatekeeper) 
 		expires_ms = ?, expiry_alert_ms = CASE WHEN expires_ms = ? THEN expiry_alert_ms END WHERE id = ?`, s.scopeKind,
 		s.scopeID, s.mode, s.freshMs, s.graceMs, s.joinGraceMs, s.brakeCount, s.brakePercent, s.windowCount,
 		s.windowPercent, boolInt(s.presence), s.help, s.expiresMs, s.expiresMs, g.id); err != nil {
+		return err
+	}
+	if err := c.writeDestinations(ctx, g.id, s.destinations); err != nil {
 		return err
 	}
 	switch {
@@ -430,14 +438,12 @@ func setGatekeeperRisk(ctx context.Context, q querier, networkID string, o *raft
 		}
 		return v
 	}
-	var dests int
-	_ = q.QueryRowContext(ctx, `SELECT count(*) FROM gatekeeper_destinations WHERE gatekeeper_id = ?`, g.id).Scan(&dests)
 	if n.GetScopeKind() != g.scopeKind || n.GetScopeId() != g.scopeID ||
 		orDefault(int64(n.GetBrakeCount()), defaultBrakeCount) > g.brakeCount ||
 		int64(n.GetBrakePercent()) > g.brakePercent ||
 		orDefault(int64(n.GetWindowCount()), defaultWindowCount) > g.windowCount ||
 		int64(n.GetWindowPercent()) > g.windowPercent ||
-		(n.GetPresence() && !g.presence) || len(n.GetDestinations()) > dests ||
+		(n.GetPresence() && !g.presence) || moreDestinations(ctx, q, g.id, n.GetDestinations()) ||
 		n.GetExpiresMs() > g.expiresMs ||
 		(n.GetMode() == gatekeeperModeRequired && g.mode != gatekeeperModeRequired) ||
 		n.GetJoinGraceMs() > g.joinGraceMs {

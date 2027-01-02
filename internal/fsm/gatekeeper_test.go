@@ -132,7 +132,7 @@ func TestGatekeeperCreate(t *testing.T) {
 	bad(func(o *raftv1.CreateGatekeeper) { o.Settings.ExpiresMs = n.now + 400*86400_000 }, "at most")
 	bad(func(o *raftv1.CreateGatekeeper) {
 		o.Settings.Destinations = []*raftv1.GatekeeperDestination{{TargetKind: "device", TargetId: n.bob.device}}
-	}, "destinations")
+	}, "tcp or udp")
 	if r := (&changeSet{}).operationsRisk(ops(&raftv1.CreateGatekeeper{})); r != RiskCritical {
 		t.Errorf("the risk of CreateGatekeeper: %v", r)
 	}

@@ -53,6 +53,7 @@ func TestIdentityFieldsOracle(t *testing.T) {
 	pick := func(list []string) string { return list[rnd.IntN(len(list))] }
 	rg := rand.New(rand.NewPCG(79, 1))
 	gpick := func(list []string) string { return list[rg.IntN(len(list))] }
+	rd := rand.New(rand.NewPCG(79, 8)) // plan 79 §4.8: a destination for the repair leaves the scope
 	states := []string{"active", "active", "active", "pending", "quarantined", "lapsed", "suspended", "revoked"}
 	gkRounds := 0
 	for round := range 60 {
@@ -116,6 +117,14 @@ func TestIdentityFieldsOracle(t *testing.T) {
 				} else {
 					n.exec(`DELETE FROM gatekeeper_join_grace WHERE device_id = ?`, gpick(devices))
 				}
+			}
+		}
+		if rd.IntN(3) == 0 {
+			if rd.IntN(2) == 0 {
+				n.exec(`INSERT OR IGNORE INTO gatekeeper_destinations VALUES ('gtk_1', 'device', ?, 'tcp', '443')`,
+					devices[rd.IntN(len(devices))])
+			} else {
+				n.exec(`DELETE FROM gatekeeper_destinations WHERE target_id = ?`, devices[rd.IntN(len(devices))])
 			}
 		}
 		compareIdentityOracle(t, n, round)

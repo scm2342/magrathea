@@ -214,6 +214,10 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if err := c.limitsBefore(ctx); err != nil { // plan 68 §4.4
 		return err
 	}
+	destsBefore, err := destinationsInScopes(ctx, a, net.id) // plan 79 §4.8 (G-14)
+	if err != nil {
+		return err
+	}
 	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
 	var undo []*raftv1.Operation
 	reversible := true
@@ -237,6 +241,9 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 		return reject("the manifest needs the signatures of the voters: use ApplyChangeSet version 2")
 	}
 	if err := checkInvariants(ctx, a, net.id); err != nil {
+		return err
+	}
+	if err := refuseDestinationsInScopes(ctx, a, net.id, destsBefore); err != nil {
 		return err
 	}
 	if err := c.limitsAfter(ctx, cs.GetOperations()); err != nil { // plan 68 §4.4: the floors, question 603

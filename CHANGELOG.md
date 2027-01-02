@@ -67,6 +67,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
   device", and the actions of each row; the token of "Add a gatekeeper" and "New key" is a download of the result.
   The TUI has the commands in its palette. MCP has `list_gatekeepers` and proposes `set`, `pause`, `resume`,
   `revoke`, `decide`, `exempt` and `unexempt` (not `create` and `rotate`: the token is a secret).
+- The destinations for the repair of a gatekeeper (plan 79 step g, ADR-0105 item 9): the settings of a gatekeeper
+  have at most 8 destinations (a device or a Kubernetes Service, `tcp` or `udp`, 1 to 8 ports). A device whose causes
+  are only causes of gatekeepers reaches the destinations of its gatekeepers (the union) at their ports: the
+  destination accepts its certificate name, and the compiler makes no other rule for it. A device with the cause of
+  the documents reaches no destination. A destination is never in a scope: a change set that puts a destination into
+  a scope is refused (`carries-traffic`). A new destination, port or protocol is critical with an owner.
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and
