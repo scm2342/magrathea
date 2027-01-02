@@ -185,3 +185,4 @@ while the false node is the leader. `identity: strict` keeps the table for a ser
 - IDEA-0057 (an SDK for the identity): easier; the host needs less data for the identity.
 - IDEA-0077 (block the old certificate at each removal of a group): less necessary; the rows already remove the group
   from the identity, not from the firewall. Not part of this ADR (question 648).
+- IDEA-0083 (a Go package for an instance of a workload class): no effect; it uses the same identity.

@@ -94,3 +94,4 @@ of its CA; without outbound rules, upstream Nebula stops a flow after the remova
   (`Dial`), the Go package and the cloud OIDC tokens stay in the idea and in plan 73 §10.
 - IDEA-0070 (the signed header bound to a TLS session): not necessary for a dark service, because there is no hop. It
   stays for the backends of the other ways.
+- IDEA-0083 (a Go package for an instance): this ADR makes it easier; the core and the listener exist.

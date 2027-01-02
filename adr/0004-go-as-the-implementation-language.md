@@ -29,3 +29,4 @@ Use Go for the server, the agent, the TUI and the Go core of the mobile apps.
   without cgo.
 - IDEA-0057 (an SDK for applications): the Go SDK does not change this decision; a C ABI of the SDK needs cgo for
   that library and thus a new decision.
+- IDEA-0083 (a Go package for an instance of a workload class): no effect; the package needs no cgo.

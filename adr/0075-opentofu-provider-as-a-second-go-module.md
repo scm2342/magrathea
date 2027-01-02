@@ -68,3 +68,4 @@ recorded exception. Other second modules need their own ADR.
   the idea stays for a later time (question 335).
 - IDEA-0057 (an SDK for applications): easier; a Go SDK is a second Go module with a public package, as the
   provider.
+- IDEA-0083 (a Go package for an instance of a workload class): no effect; the idea proposes the main module.
