@@ -21,6 +21,7 @@ max_height = 16000  # Advanced is long; Chromium can capture up to 16384 px
 PAGES = ["/dashboard", "/device", "/account", "/credentials", "/devices", "/users", "/groups", "/invitations",
          "/certificates", "/audit", "/changes", "/policy", "/policy/edit", "/dns", "/routes", "/exits", "/topology",
          "/profiles", "/settings", "/debug", "/advanced", "/login", "/wireguard",
+         "/gatekeepers",  # plan 79
          # Plan 68: the network access of this device (gallery-access) and the notice after a login (gallery-login);
          # TestGallery selects the variant from the query (galleryHandler in internal/gui/gallery_test.go).
          "/device?gallery-access=info", "/device?gallery-access=warning", "/device?gallery-access=ended",

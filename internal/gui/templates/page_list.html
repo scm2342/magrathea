@@ -94,6 +94,24 @@
   <button type="submit">Add …</button>
 </form>
 </details>
+{{else if eq .Page "gatekeepers"}}
+<details class="create"><summary>Add a gatekeeper</summary>
+<form method="post" action="{{base}}/gatekeepers" class="panel">
+  <p class="small dim">A gatekeeper is an external system (for example a device management system) that signs verdicts about the devices of its scope: restrict or ok. The result shows its token one time.</p>
+  <label>Name (a DNS label) <input name="name" required></label>
+  {{template "gatekeeper-fields" .}}
+  <button type="submit">Add …</button>
+</form>
+</details>
+<details class="create"><summary>Exempt a device</summary>
+<form method="post" action="{{base}}/gatekeepers/exempt" class="panel">
+  <p class="small dim">The restrictions of the gatekeepers stop for the device until the end of the exemption. The restriction of the documents stays.</p>
+  <label>Device <input name="device" list="hosts" required></label>
+  <label>For (default 24h; at most 7d) <input name="for" value="24h"></label>
+  <label>Reason (in the audit log) <input name="reason" required></label>
+  <button type="submit">Exempt …</button>
+</form>
+</details>
 {{else if eq .Page "services"}}
 <details class="create"><summary>Add or change a service</summary>
 <form method="post" action="{{base}}/services" class="panel">
@@ -299,6 +317,24 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   </details>
 {{end}}
 
+{{define "gatekeeper-fields"}}
+  {{$k := index .Fields "scopekind"}}<label>Scope <select name="scopekind"><option value="group"{{if ne $k "profile"}} selected{{end}}>group: the devices of its users and the nodes in it</option><option value="profile"{{if eq $k "profile"}} selected{{end}}>profile: the devices of the profile</option></select></label>
+  <label>Group or profile {{if .Fields}}(empty: keep){{end}} <input name="scope" list="targets"{{if not .Fields}} required{{end}} value="{{index .Fields "scope"}}"></label>
+  {{$m := index .Fields "mode"}}<label>Mode <select name="mode"><option value="verdict"{{if ne $m "required"}} selected{{end}}>verdict: only a restrict verdict restricts</option><option value="required"{{if eq $m "required"}} selected{{end}}>required: also a missing current ok restricts</option></select></label>
+  <label>Time of a current ok (empty: {{if .Fields}}keep{{else}}24h{{end}}) <input name="fresh" value="{{index .Fields "fresh"}}"></label>
+  <label>Grace period of the mode required (empty: {{if .Fields}}keep{{else}}7d{{end}}) <input name="grace" value="{{index .Fields "grace"}}"></label>
+  <label>Grace period after a join (empty: {{if .Fields}}keep{{else}}the grace period{{end}}) <input name="joingrace" value="{{index .Fields "joingrace"}}"></label>
+  <details><summary>The brake (new restrictions in one hour and in 72 hours)</summary>
+  <p class="small dim">More new restrictions than the larger limit stop and wait for an admin. A percent of 0 disables it.</p>
+  <label>Count of one hour (empty: {{if .Fields}}keep{{else}}10{{end}}) <input name="brakecount" value="{{index .Fields "brakecount"}}" inputmode="numeric"></label>
+  <label>Percent of the scope in one hour (empty: {{if .Fields}}keep{{else}}2{{end}}) <input name="brakepercent" value="{{index .Fields "brakepercent"}}" inputmode="numeric"></label>
+  <label>Count of 72 hours (empty: {{if .Fields}}keep{{else}}30{{end}}) <input name="windowcount" value="{{index .Fields "windowcount"}}" inputmode="numeric"></label>
+  <label>Percent of the scope in 72 hours (empty: {{if .Fields}}keep{{else}}5{{end}}) <input name="windowpercent" value="{{index .Fields "windowpercent"}}" inputmode="numeric"></label>
+  </details>
+  <label>Help text for the users of a restricted device <input name="help" value="{{index .Fields "help"}}"></label>
+  <label>Expires in (empty: {{if .Fields}}keep, now {{index .Fields "expires"}}{{else}}90d{{end}}; at most 365d) <input name="expires"></label>
+{{end}}
+
 {{/* The actions and the fields of one row (plan 67 B5): only for the row of the request (open=), not for each row. */}}
 {{define "row-panel"}}<div class="panel">
   {{if eq .Kind "device"}}
@@ -414,6 +450,20 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
     {{if eq .State "suspended"}}<form method="post" action="{{base}}/workloads/{{.ID}}/resume"><button type="submit">Resume …</button></form>
     {{else}}<form method="post" action="{{base}}/workloads/{{.ID}}/suspend"><button type="submit" class="secondary">Suspend …</button></form>{{end}}
     <form method="post" action="{{base}}/workloads/{{.ID}}/remove"><button type="submit" class="danger">Remove the class (revokes all its instances) …</button></form>
+  {{else if eq .Kind "gatekeeper"}}
+    {{if index .Checks "held"}}<p class="warn">The brake holds new restrictions: apply them or drop them.</p>
+    <form method="post" action="{{base}}/gatekeepers/{{.ID}}/apply"><button type="submit">Apply the held causes …</button></form>
+    <form method="post" action="{{base}}/gatekeepers/{{.ID}}/drop"><button type="submit" class="secondary">Drop the held causes …</button></form>{{end}}
+    <form method="post" action="{{base}}/gatekeepers/{{.ID}}/set" class="panel">
+      {{template "gatekeeper-fields" .}}
+      <button type="submit">Change …</button>
+    </form>
+    {{if or (index .Checks "paused") (index .Checks "stopped")}}<form method="post" action="{{base}}/gatekeepers/{{.ID}}/resume"><button type="submit">Resume …</button></form>{{end}}
+    {{if not (index .Checks "paused")}}<form method="post" action="{{base}}/gatekeepers/{{.ID}}/pause"><button type="submit" class="secondary">Pause …</button></form>{{end}}
+    <form method="post" action="{{base}}/gatekeepers/{{.ID}}/rotate"><button type="submit" class="secondary">New key (the old token is refused at once) …</button></form>
+    <form method="post" action="{{base}}/gatekeepers/{{.ID}}/revoke"><button type="submit" class="danger">Revoke (all its restrictions end) …</button></form>
+  {{else if eq .Kind "exemption"}}
+    {{if eq .State "active"}}<form method="post" action="{{base}}/gatekeepers/unexempt"><input type="hidden" name="device" value="{{.ID}}"><button type="submit" class="danger">End the exemption …</button></form>{{end}}
   {{else if eq .Kind "workloadtoken"}}
     <form method="post" action="{{base}}/workloads/{{.ID}}/revoke"><input type="hidden" name="token" value="{{.Value}}"><button type="submit" class="danger">Revoke the token …</button></form>
   {{else if eq .Kind "k8sservice"}}

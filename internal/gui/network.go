@@ -79,6 +79,14 @@ func (s *Server) fetchNetwork(ctx context.Context, page string, l *lists) error 
 		if l.k8s, err = s.b.K8sClusters(ctx); err != nil {
 			return err
 		}
+	case "gatekeepers":
+		if l.gatekeepers, err = s.b.Gatekeepers(ctx); err != nil {
+			return err
+		}
+		if l.profiles, err = s.b.Profiles(ctx); err != nil {
+			return err
+		}
+		l.groups, err = s.b.Groups(ctx)
 	case "services":
 		if l.services, err = s.b.DeviceServices(ctx, l.removed); err != nil {
 			return err
@@ -127,6 +135,8 @@ func (s *Server) networkRows(page string, l *lists, v *listView) {
 		k8sRows(l, v)
 	case "workloads":
 		workloadRows(l, v)
+	case "gatekeepers":
+		gatekeeperRows(l, v)
 	case "services":
 		serviceRows(l, v)
 	case "exits":

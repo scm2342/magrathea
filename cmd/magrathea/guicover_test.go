@@ -104,23 +104,18 @@ var (
 		"service gate": "Services: Set the gate", "service put": "Services: Add or change a service, Change",
 		"service remove": "Services: Remove", "service offer": "Services: Set an offer, Remove the offer",
 		"service approve": "Services: Approve",
+		// Plan 79 step f2: the gatekeepers and the exemptions of the devices.
+		"gatekeeper list": "Gatekeepers", "gatekeeper show": "Gatekeepers: a gatekeeper, All fields",
+		"gatekeeper held": "Gatekeepers: held by", "gatekeeper create": "Gatekeepers: Add a gatekeeper",
+		"gatekeeper set": "Gatekeepers: Change", "gatekeeper rotate": "Gatekeepers: New key",
+		"gatekeeper pause": "Gatekeepers: Pause", "gatekeeper resume": "Gatekeepers: Resume",
+		"gatekeeper revoke": "Gatekeepers: Revoke", "gatekeeper decide": "Gatekeepers: Apply or Drop the held causes",
+		"device exempt": "Gatekeepers: Exempt a device", "device unexempt": "Gatekeepers: End the exemption",
 	}
 	cliOnly = map[string]string{
-		"node endpoints":    "rare, and the overlap needs care (plan 29)",
-		"root set":          "the offline root key stays offline (plan 29)",
-		"idp rules test":    "a local check of a file with the claims of an ID token",
-		"gatekeeper create": "plan 79 step f2 adds the web GUI",
-		"gatekeeper list":   "plan 79 step f2 adds the web GUI",
-		"gatekeeper show":   "plan 79 step f2 adds the web GUI",
-		"gatekeeper set":    "plan 79 step f2 adds the web GUI",
-		"gatekeeper rotate": "plan 79 step f2 adds the web GUI",
-		"gatekeeper pause":  "plan 79 step f2 adds the web GUI",
-		"gatekeeper resume": "plan 79 step f2 adds the web GUI",
-		"gatekeeper revoke": "plan 79 step f2 adds the web GUI",
-		"gatekeeper held":   "plan 79 step f2 adds the web GUI",
-		"gatekeeper decide": "plan 79 step f2 adds the web GUI",
-		"device exempt":     "plan 79 step f2 adds the web GUI",
-		"device unexempt":   "plan 79 step f2 adds the web GUI",
+		"node endpoints": "rare, and the overlap needs care (plan 29)",
+		"root set":       "the offline root key stays offline (plan 29)",
+		"idp rules test": "a local check of a file with the claims of an ID token",
 	}
 )
 

@@ -102,6 +102,8 @@ Other filters: `tail_logs` has `component`; `consent_list_documents` shows the r
 - `consent_list_documents` and `consent_status` show the documents and who accepted them. An AI tool can not accept a
   document.
 - `export_config` gives the document itself only with `-show names` ([The configuration as a document](config.md)).
+- `list_gatekeepers` gives the reason and the text of a held cause as `text_not_verified`: the gatekeeper wrote
+  them, and Magrathea did not check them ([Gatekeepers](gatekeepers.md)).
 
 ### All tools
 
@@ -118,6 +120,7 @@ The permissions of an MCP client name the tools. This is the full list:
   `list_own_documents`, `list_own_credentials`, `list_own_report_reads`.
 - Kubernetes, workloads, WireGuard and services: `list_k8s_clusters`, `list_workload_classes`,
   `get_workload_class_join_text`, `list_wireguard`, `get_wireguard_config`, `list_services`.
+- Gatekeepers: `list_gatekeepers`.
 - Telemetry, reports and debug: `get_metrics`, `tail_logs`, `get_traces`, `reports_aggregates`, `reports_device`,
   `debug_list_clients`, `debug_get_state`, `debug_get_network`, `debug_get_logs`, `debug_get_metrics`,
   `debug_compare_with_expected`.
@@ -150,6 +153,8 @@ The permissions of an MCP client name the tools. This is the full list:
   `propose_wireguard_bridge_put`, `propose_wireguard_bridge_remove`, `propose_wireguard_bridge_rekey`,
   `propose_wireguard_offer`, `propose_wireguard_peer_add`, `propose_wireguard_peer`, `propose_service_gate`,
   `propose_service_put`, `propose_service_remove`, `propose_service_offer`, `propose_service_approve`.
+- Propose, gatekeepers: `propose_gatekeeper_set`, `propose_gatekeeper_pause`, `propose_gatekeeper_resume`,
+  `propose_gatekeeper_revoke`, `propose_gatekeeper_decide`, `propose_device_exempt`, `propose_device_unexempt`.
 - Propose, only off: `propose_debug_session_off`, `propose_debug_allowed_off`, `propose_reports_service_off`.
 - Propose, documents: `propose_document_put`, `propose_document_require`, `propose_document_retire`,
   `propose_document_enforce`.
@@ -211,7 +216,8 @@ Guard rails and trust:
 Secrets:
 
 - the value of a join token, a client secret of `admin idp put`, a new SCIM token, `admin webhook put`,
-  `admin proposer create`, `admin unmanaged create -make-key`, the key of `admin unmanaged renew -key`;
+  `admin proposer create`, `admin unmanaged create -make-key`, the key of `admin unmanaged renew -key`,
+  `admin gatekeeper create` and `admin gatekeeper rotate` (the token of a gatekeeper);
 - a WireGuard key pair of the frontend (`wireguard create` and `wireguard rekey` without `-public-key`).
 
 Actions of a person, and actions without a change set:

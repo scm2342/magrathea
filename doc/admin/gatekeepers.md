@@ -285,8 +285,11 @@ have the steps.
 
 The admins control a gatekeeper with the commands of `magrathea admin gatekeeper` and `magrathea admin device
 exempt|unexempt`. Each command makes a change set; the risk class decides if it applies at once or waits for
-approvals. The TUI has the same commands in its command palette. MCP never proposes `create` and `rotate` (the token is
-a secret).
+approvals. The TUI has the same commands in its command palette. The page **Gatekeepers** of the web GUI (group
+Security) has the same functions: the forms "Add a gatekeeper" and "Exempt a device", and the actions of each row.
+The result of `create` and `rotate` gives the token one time as a download; the token works when the change set
+is applied. MCP reads the gatekeepers with the tool `list_gatekeepers` and proposes the other commands
+([AI tools](mcp.md#all-tools)). MCP never proposes `create` and `rotate` (the token is a secret).
 
 | Command | Operation | Risk class | Effect |
 |---------|-----------|------------|--------|

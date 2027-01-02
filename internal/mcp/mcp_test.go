@@ -16,6 +16,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/attstmt"
 	"google.golang.org/protobuf/proto"
 )
@@ -32,6 +33,7 @@ type fake struct {
 	debugQ              []string // scope and origin of each debug query
 	origin              string
 	proposed            []*raftv1.Operation
+	gkSpec              admin.GatekeeperSpec // the last SetGatekeeperOp (plan 79)
 	token               *raftv1.CreateToken
 	valid               time.Duration
 	changes             []*apiv1.GetChangeSetResponse
@@ -379,6 +381,9 @@ func TestReadTools(t *testing.T) {
 	want = append(want, "list_workload_classes", "propose_workload_class_put", "propose_workload_class_remove",
 		"propose_workload_class_suspend", "propose_workload_class_resume", "propose_workload_token_create", "propose_workload_token_revoke",
 		"get_workload_class_join_text")
+	// Plan 79 step f2: the gatekeepers; no create and no key rotation (the guard rail: a secret).
+	want = append(want, "list_gatekeepers", "propose_gatekeeper_set", "propose_gatekeeper_pause", "propose_gatekeeper_resume",
+		"propose_gatekeeper_revoke", "propose_gatekeeper_decide", "propose_device_exempt", "propose_device_unexempt")
 	// Release 0.50 (plan 58): the WireGuard bridges; a peer only with the public key of the client.
 	want = append(want, "list_wireguard", "get_wireguard_config", "propose_wireguard_range", "propose_wireguard_gate",
 		"propose_wireguard_bridge_put", "propose_wireguard_bridge_remove", "propose_wireguard_bridge_rekey",

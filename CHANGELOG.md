@@ -62,6 +62,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `set` changes only the given flags. The new admin API `ListGatekeepers` (a read role) gives the settings, the state
   (active, paused, braked, required stopped, revoked, expired), the counts of the brake with their limits, the held
   causes and the exemptions. The runbooks name the commands.
+- The gatekeepers in the other admin frontends (plan 79 step f2): the web GUI has the page Gatekeepers (group
+  Security) with the gatekeepers, the held causes and the exemptions, the forms "Add a gatekeeper" and "Exempt a
+  device", and the actions of each row; the token of "Add a gatekeeper" and "New key" is a download of the result.
+  The TUI has the commands in its palette. MCP has `list_gatekeepers` and proposes `set`, `pause`, `resume`,
+  `revoke`, `decide`, `exempt` and `unexempt` (not `create` and `rotate`: the token is a secret).
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

@@ -485,6 +485,9 @@ func (s *Server) names(r *http.Request) admin.Names {
 		if l, err := s.b.WorkloadClasses(ctx); err == nil {
 			n.AddWorkloads(l)
 		}
+		if l, err := s.b.Gatekeepers(ctx); err == nil { // plan 79
+			n.AddGatekeepers(l)
+		}
 		return nil
 	})
 	return n

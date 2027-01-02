@@ -38,6 +38,7 @@ var adminTabs = []tabLink{
 	{Name: "Invitations", Path: "/invitations", Group: "People"}, // release 0.31 (plan 40 §3.5)
 	{Name: "Changes", Path: "/changes", Group: "Security"}, {Name: "Certificates", Path: "/certificates", Group: "Security"},
 	{Name: "Audit", Path: "/audit", Group: "Security"},
+	{Name: "Gatekeepers", Path: "/gatekeepers", Group: "Security"}, // release 0.60 (plan 79)
 	{Name: "Client settings", Path: "/settings", Group: "Advanced"},
 	{Name: "Configuration", Path: "/config", Group: "Advanced"}, // release 0.40 (plan 43 §9)
 	{Name: "Advanced", Path: "/advanced", Group: "Advanced"},
@@ -61,6 +62,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	s.networkRoutes(mux)
 	s.k8sRoutes(mux)
 	s.workloadRoutes(mux)
+	s.gatekeeperRoutes(mux)
 	s.serviceRoutes(mux)
 	s.advancedRoutes(mux)
 	s.oidcRoutes(mux)
@@ -70,27 +72,28 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 // lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the
 // page.
 type lists struct {
-	devices   []*apiv1.Device
-	changes   []*admin.Decoded
-	users     []*apiv1.User
-	groups    []*apiv1.Group
-	audit     []*apiv1.AuditEvent
-	zone      string
-	dns       []*apiv1.DNSRecord
-	routes    []*apiv1.Route
-	exits     *apiv1.ListExitNodesResponse
-	k8s       *apiv1.ListK8SClustersResponse     // the page Kubernetes (release 0.47)
-	workloads *apiv1.ListWorkloadClassesResponse // the page Workloads (release 0.58)
-	services  *apiv1.ListDeviceServicesResponse  // the page Services (plan 61)
-	settings  *apiv1.ListSettingsResponse
-	nodes     *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
-	device    string                   // the device of the effective settings (the page Client settings)
-	profiles  []*apiv1.Profile
-	access    *apiv1.ListAccessRequestsResponse // the page Devices (release 0.22)
-	backups   *apiv1.GetBackupStatusResponse    // the dashboard: a change of a backup target waits (plan 44 §3.3)
-	approvals *apiv1.GetApprovalsResponse       // the dashboard: a lowering of the approval requirements waits (plan 50)
-	since     string                            // the span of the audit page (audit list -since; plan 55 §6)
-	removed   bool                              // the page Users also shows the removed users (user list -removed)
+	devices     []*apiv1.Device
+	changes     []*admin.Decoded
+	users       []*apiv1.User
+	groups      []*apiv1.Group
+	audit       []*apiv1.AuditEvent
+	zone        string
+	dns         []*apiv1.DNSRecord
+	routes      []*apiv1.Route
+	exits       *apiv1.ListExitNodesResponse
+	k8s         *apiv1.ListK8SClustersResponse     // the page Kubernetes (release 0.47)
+	workloads   *apiv1.ListWorkloadClassesResponse // the page Workloads (release 0.58)
+	gatekeepers *apiv1.ListGatekeepersResponse     // the page Gatekeepers (release 0.60)
+	services    *apiv1.ListDeviceServicesResponse  // the page Services (plan 61)
+	settings    *apiv1.ListSettingsResponse
+	nodes       *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
+	device      string                   // the device of the effective settings (the page Client settings)
+	profiles    []*apiv1.Profile
+	access      *apiv1.ListAccessRequestsResponse // the page Devices (release 0.22)
+	backups     *apiv1.GetBackupStatusResponse    // the dashboard: a change of a backup target waits (plan 44 §3.3)
+	approvals   *apiv1.GetApprovalsResponse       // the dashboard: a lowering of the approval requirements waits (plan 50)
+	since       string                            // the span of the audit page (audit list -since; plan 55 §6)
+	removed     bool                              // the page Users also shows the removed users (user list -removed)
 	// servicesErr is the error of DeviceServices on the page Devices (admin.ServiceIdentitiesOf decides).
 	servicesErr error
 }

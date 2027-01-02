@@ -37,7 +37,7 @@ The navigation on the left has these groups:
   last four after a login).
 - "Network": Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes, Kubernetes, Services and Workloads.
 - "People": Users, Groups, Profiles and tokens, and Invitations.
-- "Security": Changes, Certificates and Audit.
+- "Security": Changes, Certificates, Audit and Gatekeepers.
 - "Advanced": Client settings, Configuration, Advanced, Debug and Monitor.
 
 The navigation shows only the pages of your roles. On a screen narrower than approximately 800 pixels, it is a list
@@ -275,6 +275,13 @@ same as the CLI command in brackets; the linked page explains the function.
 - **Audit**: the events of a span (field "Span", for example 30d; default the last 24 hours), and the retention (the
   current value and the form to change it). The column "Action" shows the action in words ("Alert: login failures").
   The details show the name of the action (`alert.login_failures`), as the webhooks and the audit export use it.
+- **Gatekeepers** ([Gatekeepers](admin/gatekeepers.md#the-commands-of-the-admins)): the gatekeepers with their state,
+  the held causes of the brake ("held by"), and the exemptions of the devices of the last 30 days (`magrathea admin
+  gatekeeper` and `magrathea admin device exempt|unexempt`). "Add a gatekeeper" and "Exempt a device" add one. Under
+  "Actions", a gatekeeper has "Change" (an empty field keeps its value), "Pause", "Resume", "New key" and "Revoke";
+  while the brake holds, also "Apply the held causes" and "Drop the held causes". An active exemption has "End the
+  exemption". **The token of a gatekeeper is a secret:** the result of "Add a gatekeeper" and of "New key" gives it
+  one time as a download.
 
 ### Advanced
 

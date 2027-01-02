@@ -174,3 +174,45 @@ func TestGatekeeperTokenOut(t *testing.T) {
 		t.Errorf("the file: %v %v\n%s", fi, err, b.String())
 	}
 }
+
+// TestTUIGatekeeperCommands (plan 79 step f2): the palette of the TUI has the commands of the gatekeepers with their
+// flags; list, show and held are reads, the others make a change set.
+func TestTUIGatekeeperCommands(t *testing.T) {
+	cat := tuiCatalog("/home/x/.local/share/magrathea", "/run/s.sock")
+	by := map[string]int{}
+	for i, c := range cat {
+		by[c.Path] = i
+	}
+	flags := func(path string) map[string]bool {
+		out := map[string]bool{}
+		for _, f := range cat[by[path]].Flags {
+			out[f.Name] = f.Bool
+		}
+		return out
+	}
+	for path, read := range map[string]bool{"admin gatekeeper list": true, "admin gatekeeper show": true,
+		"admin gatekeeper held": true, "admin gatekeeper create": false, "admin gatekeeper set": false,
+		"admin gatekeeper rotate": false, "admin gatekeeper pause": false, "admin gatekeeper resume": false,
+		"admin gatekeeper revoke": false, "admin gatekeeper decide": false, "admin device exempt": false,
+		"admin device unexempt": false} {
+		i, ok := by[path]
+		if !ok {
+			t.Errorf("the palette has no %s", path)
+			continue
+		}
+		if cat[i].Read != read {
+			t.Errorf("%s: read %v", path, cat[i].Read)
+		}
+	}
+	for _, want := range []string{"name", "group", "profile", "mode", "brake-percent", "help-text", "expires", "out"} {
+		if _, ok := flags("admin gatekeeper create")[want]; !ok {
+			t.Errorf("create has no flag -%s", want)
+		}
+	}
+	if f := flags("admin gatekeeper decide"); !f["apply"] || !f["drop"] {
+		t.Errorf("decide: -apply and -drop are not switches: %v", f)
+	}
+	if f := flags("admin device exempt"); len(f) < 2 || f["for"] || f["reason"] {
+		t.Errorf("exempt: %v", f)
+	}
+}

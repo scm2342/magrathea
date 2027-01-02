@@ -163,6 +163,16 @@ type Backend interface {
 	NewWorkloadToken(ctx context.Context, class, instance string, uses uint32, valid time.Duration) (*raftv1.CreateWorkloadToken, string, error)
 	WorkloadTokenRevokeOp(ctx context.Context, class, token string) (*raftv1.Operation, error)
 	WorkloadClassJoin(ctx context.Context, class string, valid time.Duration) (string, error)
+	// The gatekeepers (release 0.60, plan 79 §4.10) and the exemptions of the devices.
+	Gatekeepers(ctx context.Context) (*apiv1.ListGatekeepersResponse, error)
+	Gatekeeper(ctx context.Context, ref string) (*apiv1.GatekeeperInfo, error)
+	CreateGatekeeperOp(ctx context.Context, s admin.GatekeeperSpec) (*raftv1.CreateGatekeeper, []byte, error)
+	GatekeeperToken(ctx context.Context, id string, seed []byte) (string, error)
+	SetGatekeeperOp(ctx context.Context, ref string, s admin.GatekeeperSpec) (*raftv1.SetGatekeeper, error)
+	RotateGatekeeperKeyOp(ctx context.Context, ref string) (*raftv1.RotateGatekeeperKey, []byte, error)
+	GatekeeperOp(ctx context.Context, ref, action string) (*raftv1.Operation, error)
+	ExemptDeviceOp(ctx context.Context, device string, d time.Duration, reason string) (*raftv1.ExemptDevice, error)
+	UnexemptDeviceOp(ctx context.Context, device string) (*raftv1.ExemptDevice, error)
 	// DeviceServices is the gate, the services of devices and the offers (plan 61); removed: also the removed services.
 	DeviceServices(ctx context.Context, removed bool) (*apiv1.ListDeviceServicesResponse, error)
 	// The WireGuard bridges (release 0.50, plan 58): the view of the user, the file of a peer, a new peer.
