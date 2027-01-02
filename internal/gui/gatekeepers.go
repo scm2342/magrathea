@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -57,9 +58,10 @@ func gatekeeperRows(l *lists, v *listView) {
 			"joingrace":  gatekeeperDur(st.GetJoinGraceMs()),
 			"brakecount": strconv.Itoa(int(st.GetBrakeCount())), "brakepercent": strconv.Itoa(int(st.GetBrakePercent())),
 			"windowcount": strconv.Itoa(int(st.GetWindowCount())), "windowpercent": strconv.Itoa(int(st.GetWindowPercent())),
-			"help": st.GetHelp(), "expires": localTime(st.GetExpiresMs())}
+			"help": st.GetHelp(), "expires": localTime(st.GetExpiresMs()),
+			"destinations": strings.Join(liveDestinationTexts(g), " ")}
 		row.Checks = map[string]bool{"held": len(g.GetHeld()) > 0 || g.GetBrakedMs() > 0, "paused": g.GetPausedMs() > 0,
-			"stopped": g.GetRequiredStoppedMs() > 0}
+			"stopped": g.GetRequiredStoppedMs() > 0, "presence": st.GetPresence()}
 		v.Rows = append(v.Rows, row)
 		for _, h := range g.GetHeld() {
 			v.Rows = append(v.Rows, listRow{ID: g.GetId(), Details: details(h),
@@ -74,6 +76,18 @@ func gatekeeperRows(l *lists, v *listView) {
 		v.Rows = append(v.Rows, listRow{ID: e.GetDeviceName(), Kind: "exemption", State: state, Details: details(e),
 			Cells: []string{e.GetDeviceName(), "exemption: " + admin.ExemptionText(e), state}})
 	}
+}
+
+// liveDestinationTexts are the destinations of a gatekeeper for the form field, without the gone targets (a change
+// removes them).
+func liveDestinationTexts(g *apiv1.GatekeeperInfo) []string {
+	var out []string
+	for _, d := range admin.GatekeeperDestinations(g) {
+		if !strings.Contains(d, " (gone):") {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // gatekeeperDur is a duration of the settings for a form field ("" for 0).
@@ -136,6 +150,16 @@ func gatekeeperSpec(r *http.Request) (admin.GatekeeperSpec, error) {
 	if _, ok := r.PostForm["help"]; ok {
 		h := f("help")
 		s.Help = &h
+	}
+	if v, ok := r.PostForm["presence"]; ok { // a hidden off and the check box on
+		p := slices.Contains(v, "on")
+		s.Presence = &p
+	}
+	if _, ok := r.PostForm["destinations"]; ok {
+		s.Destinations = strings.Fields(f("destinations"))
+		if len(s.Destinations) == 0 {
+			s.Destinations = []string{"none"}
+		}
 	}
 	return s, nil
 }

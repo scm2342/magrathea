@@ -23,6 +23,8 @@ type gatekeeperFlags struct {
 	name, group, profile, mode, help                     *string
 	fresh, grace, joinGrace, expires                     *time.Duration
 	brakeCount, brakePercent, windowCount, windowPercent *uint
+	presence                                             *bool
+	destinations                                         listFlag
 }
 
 // newGatekeeperFlags defines the flags. create has the defaults of a new gatekeeper; set keeps each value that the
@@ -61,6 +63,11 @@ func newGatekeeperFlags(fs *flag.FlagSet, create bool) *gatekeeperFlags {
 		"larger (0 to 50)"))
 	f.help = fs.String("help-text", "", keep("the help for the user of a restricted device (plain text, at most 200 characters)"))
 	f.expires = durationFlag(fs, "expires", ex, keep("the gatekeeper ends after this time (at most 365d)"))
+	f.presence = fs.Bool("presence", false, keep("the gatekeeper can read when the server nodes last saw the devices "+
+		"of its scope (critical; the view of the connected devices must be on)"))
+	fs.Var(&f.destinations, "destination", keep("a destination for the repair that a device with only causes of "+
+		"gatekeepers can reach: "+admin.DestinationSyntax+" (repeat it, at most 8; none: no destination; a new "+
+		"destination is critical)"))
 	return f
 }
 
@@ -94,6 +101,13 @@ func (f *gatekeeperFlags) spec(fs *flag.FlagSet, create bool) admin.GatekeeperSp
 	if use("help-text") {
 		h := *f.help
 		s.Help = &h
+	}
+	if use("presence") {
+		p := *f.presence
+		s.Presence = &p
+	}
+	if len(f.destinations) > 0 {
+		s.Destinations = f.destinations
 	}
 	return s
 }
@@ -287,6 +301,17 @@ func gatekeeperText(w io.Writer, g *apiv1.GatekeeperInfo) {
 	}
 	if h := st.GetHelp(); h != "" {
 		fmt.Fprintf(w, "Help text:   %s\n", textsafe.Clean(h))
+	}
+	if st.GetPresence() {
+		fmt.Fprintln(w, "Presence:    yes (the gatekeeper reads when the server nodes last saw the devices of its scope)")
+	} else {
+		fmt.Fprintln(w, "Presence:    no")
+	}
+	if d := admin.GatekeeperDestinations(g); len(d) > 0 {
+		fmt.Fprintln(w, "Destinations for the repair:")
+		for _, x := range d {
+			fmt.Fprintln(w, "  "+x)
+		}
 	}
 	fmt.Fprintf(w, "Made:        %s by %s\n", at(g.GetCreatedMs()), textsafe.Clean(g.GetCreatedBy()))
 	fmt.Fprintf(w, "Expires:     %s\n", at(st.GetExpiresMs()))

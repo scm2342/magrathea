@@ -78,6 +78,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
   rounded down to 5 minutes; only with the right `presence` of the gatekeeper and the view of the connected devices on
   (else `PermissionDenied`). `magrathea gatekeeper show` shows the right. The generated privacy notice names the
   gatekeepers (their verdicts and the data of their scope) and the ones that read the presence; the privacy page too.
+- The presence and the destinations in the admin frontends (plan 79 step g): `-presence` and `-destination
+  <device>:<tcp|udp>/<ports>` (or `<cluster>/<namespace>/<service>:...`; repeated; `none` removes all) of `magrathea
+  admin gatekeeper create|set`, the check box and the field in the web GUI, the inputs `presence` and `destinations` of
+  the MCP tool `propose_gatekeeper_set`. `ListGatekeepers` gives the destinations with their names
+  (`destination_names`); `show`, the web GUI and `list_gatekeepers` show them. A change of the settings removes the
+  destinations whose device is revoked or whose Service is removed.
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

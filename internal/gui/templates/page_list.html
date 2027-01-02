@@ -332,6 +332,8 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   <label>Percent of the scope in 72 hours (empty: {{if .Fields}}keep{{else}}5{{end}}) <input name="windowpercent" value="{{index .Fields "windowpercent"}}" inputmode="numeric"></label>
   </details>
   <label>Help text for the users of a restricted device <input name="help" value="{{index .Fields "help"}}"></label>
+  <input type="hidden" name="presence" value="off"><label><input type="checkbox" name="presence" value="on"{{if index .Checks "presence"}} checked{{end}}> Presence: the gatekeeper reads when the server nodes last saw the devices of its scope (critical)</label>
+  <label>Destinations for the repair (separated by spaces; each &lt;device&gt;:tcp/&lt;port&gt;[,&lt;port&gt;…] or &lt;cluster&gt;/&lt;namespace&gt;/&lt;service&gt;:udp/&lt;port&gt;; empty: none; a new one is critical) <input name="destinations" value="{{index .Fields "destinations"}}"></label>
   <label>Expires in (empty: {{if .Fields}}keep, now {{index .Fields "expires"}}{{else}}90d{{end}}; at most 365d) <input name="expires"></label>
 {{end}}
 

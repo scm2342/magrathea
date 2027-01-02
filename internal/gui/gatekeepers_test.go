@@ -23,7 +23,11 @@ func (f *fake) Gatekeepers(context.Context) (*apiv1.ListGatekeepersResponse, err
 		NetworkWindow: 11, NetworkWindowLimit: 1000,
 		Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: "grp_dev", Mode: "verdict", FreshMs: 86400_000,
 			GraceMs: 7 * 86400_000, BrakeCount: 10, BrakePercent: 2, WindowCount: 30, WindowPercent: 5,
-			Help: "Ask the IT desk.", ExpiresMs: now + 90*86400_000},
+			Help: "Ask the IT desk.", ExpiresMs: now + 90*86400_000, Presence: true,
+			Destinations: []*raftv1.GatekeeperDestination{
+				{TargetKind: "device", TargetId: "dev_repo", Proto: "tcp", Ports: []uint32{443, 8443}},
+				{TargetKind: "device", TargetId: "dev_gone", Proto: "udp", Ports: []uint32{53}}}},
+		DestinationNames: []string{"repo", ""},
 		Held: []*apiv1.HeldVerdict{{DeviceId: "dev_phone", DeviceName: "phone", HeldMs: now - 60_000,
 			Reason: "disk not encrypted", Text: "Encrypt the disk."}},
 	}, {
@@ -66,6 +70,13 @@ func (f *fake) SetGatekeeperOp(ctx context.Context, ref string, s admin.Gatekeep
 	}
 	if s.Expires != nil {
 		st.ExpiresMs = f.now().Add(*s.Expires).UnixMilli()
+	}
+	if s.Presence != nil {
+		st.Presence = *s.Presence
+		st.BrakeCount = 1 // the mark of a given presence
+	}
+	for _, d := range s.Destinations { // the text as the ID: the test reads the spec
+		st.Destinations = append(st.Destinations, &raftv1.GatekeeperDestination{TargetId: d})
 	}
 	return &raftv1.SetGatekeeper{GatekeeperId: g.GetId(), Settings: st}, nil
 }
@@ -123,7 +134,8 @@ func TestGatekeepersPage(t *testing.T) {
 	open := e.req("GET", "/gatekeepers?open=gtk_mdm", nil, nil).Body.String()
 	for _, want := range []string{"/gatekeepers/gtk_mdm/apply", "/gatekeepers/gtk_mdm/drop", "/gatekeepers/gtk_mdm/set",
 		"/gatekeepers/gtk_mdm/pause", "/gatekeepers/gtk_mdm/rotate", "/gatekeepers/gtk_mdm/revoke", "Ask the IT desk.",
-		`name="fresh" value="24h"`, `name="grace" value="7d"`} {
+		`name="fresh" value="24h"`, `name="grace" value="7d"`, `name="destinations" value="repo:tcp/443,8443"`,
+		`name="presence" value="on" checked`} {
 		if !strings.Contains(open, want) {
 			t.Errorf("the open gatekeeper has no %q", want)
 		}
@@ -159,8 +171,21 @@ func TestGatekeepersPage(t *testing.T) {
 	e.apply(e.req("POST", "/gatekeepers/gtk_mdm/set", url.Values{"mode": {"required"}, "help": {"Call 123."},
 		"expires": {""}}, nil))
 	if set := e.f.lastOp().GetSetGatekeeper(); set.GetGatekeeperId() != "gtk_mdm" || set.GetSettings().GetMode() != "required" ||
-		set.GetSettings().GetHelp() != "Call 123." || set.GetSettings().GetExpiresMs() != 0 {
+		set.GetSettings().GetHelp() != "Call 123." || set.GetSettings().GetExpiresMs() != 0 ||
+		set.GetSettings().GetBrakeCount() != 0 || len(set.GetSettings().GetDestinations()) != 0 {
 		t.Fatalf("set: %v", e.f.lastOp())
+	}
+	// Plan 79 step g: the check box of the presence (a hidden off before it) and the destinations (empty: none).
+	e.apply(e.req("POST", "/gatekeepers/gtk_mdm/set", url.Values{"presence": {"off"}, "destinations": {" "}}, nil))
+	if st := e.f.lastOp().GetSetGatekeeper().GetSettings(); st.GetBrakeCount() != 1 || st.GetPresence() ||
+		len(st.GetDestinations()) != 1 || st.GetDestinations()[0].GetTargetId() != "none" {
+		t.Fatalf("set without the presence and the destinations: %v", st)
+	}
+	e.apply(e.req("POST", "/gatekeepers/gtk_mdm/set", url.Values{"presence": {"off", "on"},
+		"destinations": {"repo:tcp/443  prod/it/vpn:udp/1194"}}, nil))
+	if st := e.f.lastOp().GetSetGatekeeper().GetSettings(); !st.GetPresence() || len(st.GetDestinations()) != 2 ||
+		st.GetDestinations()[1].GetTargetId() != "prod/it/vpn:udp/1194" {
+		t.Fatalf("set with the presence and the destinations: %v", st)
 	}
 
 	// Rotate: a new token.

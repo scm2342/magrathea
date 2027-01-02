@@ -4251,8 +4251,12 @@ type GatekeeperInfo struct {
 	NetworkWindow      uint32         `protobuf:"varint,19,opt,name=network_window,json=networkWindow,proto3" json:"network_window,omitempty"`
 	NetworkWindowLimit uint32         `protobuf:"varint,20,opt,name=network_window_limit,json=networkWindowLimit,proto3" json:"network_window_limit,omitempty"`
 	Held               []*HeldVerdict `protobuf:"bytes,21,rep,name=held,proto3" json:"held,omitempty"` // the new causes that the brake holds (DecideGatekeeperHold)
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The names of settings.destinations in the same order: the name of the device, or
+	// <cluster>/<namespace>/<service> of a Kubernetes Service; empty when the target is gone (a revoked device
+	// or a removed Service: the compiler ignores it, and a change of the settings in a frontend removes it).
+	DestinationNames []string `protobuf:"bytes,22,rep,name=destination_names,json=destinationNames,proto3" json:"destination_names,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GatekeeperInfo) Reset() {
@@ -4428,6 +4432,13 @@ func (x *GatekeeperInfo) GetNetworkWindowLimit() uint32 {
 func (x *GatekeeperInfo) GetHeld() []*HeldVerdict {
 	if x != nil {
 		return x.Held
+	}
+	return nil
+}
+
+func (x *GatekeeperInfo) GetDestinationNames() []string {
+	if x != nil {
+		return x.DestinationNames
 	}
 	return nil
 }
@@ -11358,7 +11369,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"exemptions\x18\x02 \x03(\v2!.magrathea.api.v1.DeviceExemptionR\n" +
 	"exemptions\x12\"\n" +
 	"\rstate_time_ms\x18\x03 \x01(\x03R\vstateTimeMs\x12\x18\n" +
-	"\aenabled\x18\x04 \x01(\bR\aenabled\"\xf9\x05\n" +
+	"\aenabled\x18\x04 \x01(\bR\aenabled\"\xa6\x06\n" +
 	"\x0eGatekeeperInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12A\n" +
@@ -11387,7 +11398,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x12brake_window_limit\x18\x12 \x01(\rR\x10brakeWindowLimit\x12%\n" +
 	"\x0enetwork_window\x18\x13 \x01(\rR\rnetworkWindow\x120\n" +
 	"\x14network_window_limit\x18\x14 \x01(\rR\x12networkWindowLimit\x121\n" +
-	"\x04held\x18\x15 \x03(\v2\x1d.magrathea.api.v1.HeldVerdictR\x04held\"\xc1\x01\n" +
+	"\x04held\x18\x15 \x03(\v2\x1d.magrathea.api.v1.HeldVerdictR\x04held\x12+\n" +
+	"\x11destination_names\x18\x16 \x03(\tR\x10destinationNames\"\xc1\x01\n" +
 	"\vHeldVerdict\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +

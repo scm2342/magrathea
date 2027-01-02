@@ -99,4 +99,20 @@ func TestListGatekeepers(t *testing.T) {
 	if x := list().GetExemptions(); len(x) != 1 || x[0].GetActive() {
 		t.Errorf("an ended exemption: %v", x)
 	}
+	// Plan 79 step g: the destinations for the repair with their names; a gone target has no name.
+	for _, q := range []string{
+		`INSERT INTO gatekeeper_destinations VALUES ('` + wonko + `', 'device', '` + laptop.id + `', 'tcp', '443,8443')`,
+		`INSERT INTO gatekeeper_destinations VALUES ('` + wonko + `', 'device', 'dev_gone', 'udp', '53')`,
+	} {
+		if _, err := e.state.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g = list().GetGatekeepers()[0]
+	d, names := g.GetSettings().GetDestinations(), g.GetDestinationNames()
+	if len(d) != 2 || len(names) != 2 || names[0] != "" || d[0].GetTargetId() != "dev_gone" || d[0].GetProto() != "udp" ||
+		names[1] != "laptop" || d[1].GetTargetKind() != "device" || d[1].GetTargetId() != laptop.id ||
+		len(d[1].GetPorts()) != 2 || d[1].GetPorts()[0] != 443 || d[1].GetPorts()[1] != 8443 {
+		t.Errorf("the destinations: %v %v", d, names)
+	}
 }

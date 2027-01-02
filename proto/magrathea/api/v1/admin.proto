@@ -595,6 +595,10 @@ message GatekeeperInfo {
   uint32 network_window = 19;
   uint32 network_window_limit = 20;
   repeated HeldVerdict held = 21; // the new causes that the brake holds (DecideGatekeeperHold)
+  // The names of settings.destinations in the same order: the name of the device, or
+  // <cluster>/<namespace>/<service> of a Kubernetes Service; empty when the target is gone (a revoked device
+  // or a removed Service: the compiler ignores it, and a change of the settings in a frontend removes it).
+  repeated string destination_names = 22;
 }
 
 // HeldVerdict is a new cause that the brake of a gatekeeper holds.

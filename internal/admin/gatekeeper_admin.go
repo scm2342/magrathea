@@ -7,6 +7,7 @@ package admin
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -89,6 +90,108 @@ type GatekeeperSpec struct {
 	Fresh, Grace, JoinGrace, Expires                     *time.Duration
 	BrakeCount, BrakePercent, WindowCount, WindowPercent *uint32
 	Help                                                 *string
+	Presence                                             *bool
+	// Destinations are the destinations for the repair (DestinationSyntax): nil keeps them (without the gone ones), a
+	// list replaces them, and the list ["none"] removes all.
+	Destinations []string
+}
+
+// DestinationSyntax is the form of a destination for the repair: a device or a Kubernetes Service, the protocol and
+// 1 to 8 ports.
+const DestinationSyntax = "<device>:<tcp|udp>/<port>[,<port>...] or <cluster>/<namespace>/<service>:<tcp|udp>/<port>[,...]"
+
+// gatekeeperDestinations resolves the destinations of a spec (DestinationSyntax); ["none"] is the empty list.
+func (c *Client) gatekeeperDestinations(ctx context.Context, list []string) ([]*raftv1.GatekeeperDestination, error) {
+	if len(list) == 1 && strings.TrimSpace(list[0]) == "none" {
+		return nil, nil
+	}
+	var out []*raftv1.GatekeeperDestination
+	for _, v := range list {
+		v = strings.TrimSpace(v)
+		target, rest, ok := strings.Cut(v, ":")
+		proto, ports, ok2 := strings.Cut(rest, "/")
+		if !ok || !ok2 || target == "" || (proto != "tcp" && proto != "udp") || ports == "" {
+			return nil, fmt.Errorf("the destination %q: use %s", v, DestinationSyntax)
+		}
+		d := &raftv1.GatekeeperDestination{Proto: proto}
+		for _, p := range strings.Split(ports, ",") {
+			n, err := strconv.ParseUint(strings.TrimSpace(p), 10, 16)
+			if err != nil || n == 0 {
+				return nil, fmt.Errorf("the destination %q: the port %q is not in 1 to 65535", v, p)
+			}
+			d.Ports = append(d.Ports, uint32(n))
+		}
+		if cluster, service, ok := strings.Cut(target, "/"); ok {
+			id, err := c.k8sPublicationID(ctx, cluster, service)
+			if err != nil {
+				return nil, fmt.Errorf("the destination %q: %w", v, err)
+			}
+			d.TargetKind, d.TargetId = "k8s-service", id
+		} else {
+			dev, err := c.Device(ctx, target)
+			if err != nil {
+				return nil, fmt.Errorf("the destination %q: %w", v, err)
+			}
+			d.TargetKind, d.TargetId = "device", dev.GetId()
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// k8sPublicationID is the ID of the publication of the Service <namespace>/<service> in a cluster.
+func (c *Client) k8sPublicationID(ctx context.Context, cluster, service string) (string, error) {
+	k, _, err := c.K8sCluster(ctx, cluster)
+	if err != nil {
+		return "", err
+	}
+	if k == nil {
+		return "", fmt.Errorf("no Kubernetes cluster %s", cluster)
+	}
+	ns, svc, ok := strings.Cut(service, "/")
+	if !ok || ns == "" || svc == "" {
+		return "", fmt.Errorf("the Service %q: use <namespace>/<service>", service)
+	}
+	for _, p := range k.GetPublications() {
+		if pub := p.GetPublication(); pub.GetNamespace() == ns && pub.GetService() == svc {
+			return pub.GetId(), nil
+		}
+	}
+	return "", fmt.Errorf("no publication of the Service %s in the cluster %s", service, cluster)
+}
+
+// GatekeeperDestinations are the destinations of a gatekeeper as text (DestinationSyntax); a gone target is
+// "<ID> (gone)".
+func GatekeeperDestinations(g *apiv1.GatekeeperInfo) []string {
+	names := g.GetDestinationNames()
+	var out []string
+	for i, d := range g.GetSettings().GetDestinations() {
+		name := ""
+		if i < len(names) {
+			name = names[i]
+		}
+		ports := make([]string, len(d.GetPorts()))
+		for j, p := range d.GetPorts() {
+			ports[j] = strconv.FormatUint(uint64(p), 10)
+		}
+		if name == "" {
+			name = d.GetTargetId() + " (gone)"
+		}
+		out = append(out, textsafe.Clean(name)+":"+d.GetProto()+"/"+strings.Join(ports, ","))
+	}
+	return out
+}
+
+// liveDestinations are the destinations of the settings without the gone targets (an empty name).
+func liveDestinations(g *apiv1.GatekeeperInfo) []*raftv1.GatekeeperDestination {
+	names := g.GetDestinationNames()
+	var out []*raftv1.GatekeeperDestination
+	for i, d := range g.GetSettings().GetDestinations() {
+		if i < len(names) && names[i] != "" {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // settings applies the spec to the settings base (nil: a new gatekeeper with the defaults).
@@ -156,6 +259,16 @@ func (c *Client) gatekeeperSettings(ctx context.Context, s GatekeeperSpec, base 
 	if s.Help != nil {
 		o.Help = strings.TrimSpace(*s.Help)
 	}
+	if s.Presence != nil {
+		o.Presence = *s.Presence
+	}
+	if s.Destinations != nil {
+		d, err := c.gatekeeperDestinations(ctx, s.Destinations)
+		if err != nil {
+			return nil, err
+		}
+		o.Destinations = d
+	}
 	return o, nil
 }
 
@@ -204,6 +317,9 @@ func (c *Client) SetGatekeeperOp(ctx context.Context, ref string, s GatekeeperSp
 	settings, err := c.gatekeeperSettings(ctx, s, g.GetSettings())
 	if err != nil {
 		return nil, err
+	}
+	if s.Destinations == nil { // keep: a gone target (a revoked device, a removed Service) goes away
+		settings.Destinations = liveDestinations(g)
 	}
 	return &raftv1.SetGatekeeper{GatekeeperId: g.GetId(), Settings: settings}, nil
 }

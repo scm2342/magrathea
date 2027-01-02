@@ -76,7 +76,10 @@ func TestAdminGatekeeperReads(t *testing.T) {
 			BrakeHourLimit: 3, BrakeWindow: 4, BrakeWindowLimit: 6, NetworkWindowLimit: 1000, KeyId: "kid",
 			Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", Mode: "required", FreshMs: 3600_000,
 				GraceMs: 86400_000, BrakeCount: 3, BrakePercent: 2, WindowCount: 30, WindowPercent: 5, Help: "Ask IT",
-				ExpiresMs: exp},
+				ExpiresMs: exp, Presence: true, Destinations: []*raftv1.GatekeeperDestination{
+					{TargetKind: "device", TargetId: "dev_1", Proto: "tcp", Ports: []uint32{443, 8443}},
+					{TargetKind: "k8s-service", TargetId: "k8p_1", Proto: "udp", Ports: []uint32{1194}}}},
+			DestinationNames: []string{"mdm", "prod/it/vpn"},
 			Held: []*apiv1.HeldVerdict{{DeviceName: "laptop", HeldMs: 1, Reason: "disk", Text: "Encrypt\x1b[2J"},
 				{DeviceName: "phone", HeldMs: 2, Missing: true}}},
 		{Id: "gtk_2", Name: "old", RevokedMs: 10, Settings: &raftv1.GatekeeperSettings{ScopeKind: "profile",
@@ -99,6 +102,7 @@ func TestAdminGatekeeperReads(t *testing.T) {
 	}
 	for _, want := range []string{"Gatekeeper:  wonko (gtk_1)", "Mode:        required (an ok is current for 1h, then a grace period of 24h)",
 		"max(3, 2% of the scope)", "new causes 3 of 3 in one hour, 4 of 6 in 72 hours", "Help text:   Ask IT",
+		"Presence:    yes", "Destinations for the repair:\n  mdm:tcp/443,8443\n  prod/it/vpn:udp/1194\n",
 		"decide -apply|-drop wonko", "laptop, held", "disk (message, not verified: Encrypt\\x1b[2J)",
 		"phone, held", "no current report"} {
 		if !strings.Contains(out, want) {
@@ -135,7 +139,7 @@ func TestAdminGatekeeperFlags(t *testing.T) {
 	s := f.spec(fs, true)
 	if s.Name != "wonko" || s.Group != "managed" || s.Mode != "verdict" || *s.BrakeCount != 10 || *s.BrakePercent != 2 ||
 		*s.WindowCount != 30 || *s.WindowPercent != 5 || *s.Fresh != 24*time.Hour || *s.Grace != 7*24*time.Hour ||
-		*s.JoinGrace != 0 || *s.Expires != 90*24*time.Hour || *s.Help != "" {
+		*s.JoinGrace != 0 || *s.Expires != 90*24*time.Hour || *s.Help != "" || *s.Presence || s.Destinations != nil {
 		t.Errorf("create: %+v", s)
 	}
 	fs = flag.NewFlagSet("set", flag.ContinueOnError)
@@ -148,8 +152,20 @@ func TestAdminGatekeeperFlags(t *testing.T) {
 	}
 	s = f.spec(fs, false)
 	if s.Mode != "" || s.BrakeCount != nil || s.WindowPercent != nil || s.Help != nil || s.Expires != nil ||
-		s.BrakePercent == nil || *s.BrakePercent != 0 || s.JoinGrace == nil || *s.JoinGrace != 48*time.Hour {
+		s.BrakePercent == nil || *s.BrakePercent != 0 || s.JoinGrace == nil || *s.JoinGrace != 48*time.Hour ||
+		s.Presence != nil || s.Destinations != nil {
 		t.Errorf("set: %+v", s)
+	}
+	// Plan 79 step g: -presence and -destination (repeated; none removes all).
+	fs = flag.NewFlagSet("set", flag.ContinueOnError)
+	f = newGatekeeperFlags(fs, false)
+	if err := fs.Parse([]string{"-presence=false", "-destination", "mdm:tcp/443", "-destination",
+		"prod/it/vpn:udp/1194"}); err != nil {
+		t.Fatal(err)
+	}
+	s = f.spec(fs, false)
+	if s.Presence == nil || *s.Presence || strings.Join(s.Destinations, " ") != "mdm:tcp/443 prod/it/vpn:udp/1194" {
+		t.Errorf("set with the presence and destinations: %+v", s)
 	}
 }
 
@@ -204,7 +220,8 @@ func TestTUIGatekeeperCommands(t *testing.T) {
 			t.Errorf("%s: read %v", path, cat[i].Read)
 		}
 	}
-	for _, want := range []string{"name", "group", "profile", "mode", "brake-percent", "help-text", "expires", "out"} {
+	for _, want := range []string{"name", "group", "profile", "mode", "brake-percent", "help-text", "expires", "out",
+		"presence", "destination"} {
 		if _, ok := flags("admin gatekeeper create")[want]; !ok {
 			t.Errorf("create has no flag -%s", want)
 		}

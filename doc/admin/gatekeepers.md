@@ -236,12 +236,18 @@ flowchart LR
   reach the other system, if that system is only in the overlay.
 - The rules grow with the restricted devices: each destination gets one rule for each port and each restricted
   device. The brake limits the number of restricted devices.
+- When a destination device is revoked or its Service is removed, the destination has no effect. `show` marks it
+  `(gone)`. The next change of the settings in a frontend removes it.
+
+An admin sets the destinations with `-destination` of `magrathea admin gatekeeper create` and `set`, or in the web GUI
+(the field "Destinations for the repair"). `show` and the tool `list_gatekeepers` of MCP show them with their names.
 
 ## The presence
 
 A gatekeeper with the right `presence` can read when the server nodes last saw each device of its scope
-(`ListPresence`, `magrathea gatekeeper presence`). The other system can then, for example, ignore a device that is
-offline for a long time. The time is personal data: the
+(`ListPresence`, `magrathea gatekeeper presence`). An admin gives the right with `-presence` of `magrathea admin
+gatekeeper create` and `set` (in the web GUI: the check box "Presence"). The other system can then, for example,
+ignore a device that is offline for a long time. The time is personal data: the
 [privacy notice](consent.md#the-privacy-notice) names it.
 
 - The time is the newest time when a server node saw the device (a tunnel, or a call of its agent), rounded down to 5
@@ -341,8 +347,8 @@ is applied. MCP reads the gatekeepers with the tool `list_gatekeepers` and propo
 
 | Command | Operation | Risk class | Effect |
 |---------|-----------|------------|--------|
-| `admin gatekeeper create` | `CreateGatekeeper` | critical, an owner as the author or an approver (also in a network with one owner) | the name, the key, the scope, the mode and its times, the limits of the brake, the help text and the expiry; prints the token one time |
-| `admin gatekeeper set` | `SetGatekeeper` | critical for more power (for example another scope, a weaker brake, a later expiry, the mode `required`, a longer join grace), with an owner; else medium | the given settings; the others stay |
+| `admin gatekeeper create` | `CreateGatekeeper` | critical, an owner as the author or an approver (also in a network with one owner) | the name, the key, the scope, the mode and its times, the limits of the brake, the help text, the right `presence`, the destinations for the repair and the expiry; prints the token one time |
+| `admin gatekeeper set` | `SetGatekeeper` | critical for more power (for example another scope, a weaker brake, a later expiry, the mode `required`, a longer join grace, the right `presence`, a new destination or port), with an owner; else medium | the given settings; the others stay |
 | `admin gatekeeper rotate` | `RotateGatekeeperKey` | critical, with an owner | a new key; the old key is refused at once; the restrictions stay; prints the new token one time |
 | `admin gatekeeper pause` | `PauseGatekeeper` | high with a restriction or the mode `required`, else low | no new restriction |
 | `admin gatekeeper resume` | `ResumeGatekeeper` | high | the end of the pause and of a stop of the mode `required` |
@@ -359,14 +365,18 @@ magrathea admin gatekeeper create -name wonko -group managed -help-text "Ask IT,
 magrathea admin gatekeeper list             # the state, the scope, the mode, the restrictions, the held causes
 magrathea admin gatekeeper show wonko       # all settings, the counts of the brake, the held causes
 magrathea admin gatekeeper set -mode required -join-grace 1d wonko
+magrathea admin gatekeeper set -destination mdm-server:tcp/443,8443 -destination prod/it/agent:udp/1194 wonko
 magrathea admin gatekeeper held             # the held causes of all gatekeepers
 magrathea admin gatekeeper decide -drop wonko
 magrathea admin device exempt -for 48h -reason "on a trip, the disk check fails" laptop-alice
 ```
 
 - The flags of `create` and their defaults: `-mode verdict`, `-fresh 24h`, `-grace 7d`, `-join-grace` (none),
-  `-brake-count 10`, `-brake-percent 2`, `-window-count 30`, `-window-percent 5`, `-help-text` (none) and `-expires
-  90d`. The scope is `-group` or `-profile`.
+  `-brake-count 10`, `-brake-percent 2`, `-window-count 30`, `-window-percent 5`, `-help-text` (none), `-presence`
+  (off), `-destination` (none) and `-expires 90d`. The scope is `-group` or `-profile`.
+- `-destination` is a [destination for the repair](#the-destinations-for-the-repair): `<device>:<tcp|udp>/<ports>` or
+  `<cluster>/<namespace>/<service>:<tcp|udp>/<ports>`, with the ports separated by commas. Give the flag one time for
+  each destination. With `set`, the given destinations replace all destinations; `-destination none` removes all.
 - `set` has the same flags without `-name` and `-out`. It changes only the flags that you give, also to 0 (for example
   `-brake-percent 0`).
 - Without `-out`, `create` and `rotate` print the token on the standard output. It is not shown again. The token works

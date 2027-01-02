@@ -137,6 +137,80 @@ func TestGatekeeperOps(t *testing.T) {
 	}
 }
 
+func (n *gkNode) ListK8SClusters(context.Context, *connect.Request[apiv1.ListK8SClustersRequest]) (*connect.Response[apiv1.ListK8SClustersResponse], error) {
+	return connect.NewResponse(&apiv1.ListK8SClustersResponse{Clusters: []*apiv1.K8SClusterInfo{{
+		Cluster: &raftv1.PutK8SCluster{Id: "k8c_1", Name: "prod"},
+		Publications: []*apiv1.K8SPublication{{Publication: &raftv1.PublishService{Id: "k8p_1", Namespace: "it",
+			Service: "mdm"}}}}}}), nil
+}
+
+// TestGatekeeperDestinationsSpec (plan 79 step g): the right presence and the destinations for the repair. A
+// destination is a device or a Kubernetes Service with a protocol and ports; a change without destinations keeps the
+// destinations without the gone targets; "none" removes all; a wrong form or an unknown target is an error.
+func TestGatekeeperDestinationsSpec(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	wonko := &apiv1.GatekeeperInfo{Id: "gtk_1", Name: "wonko", Settings: &raftv1.GatekeeperSettings{ScopeKind: "group",
+		ScopeId: "grp_1", Mode: "verdict", ExpiresMs: now.Add(time.Hour).UnixMilli(), Presence: true,
+		Destinations: []*raftv1.GatekeeperDestination{
+			{TargetKind: "device", TargetId: "dev_1", Proto: "tcp", Ports: []uint32{443, 8443}},
+			{TargetKind: "device", TargetId: "dev_9", Proto: "udp", Ports: []uint32{53}}}},
+		DestinationNames: []string{"laptop", ""}}
+	node := &gkNode{list: &apiv1.ListGatekeepersResponse{Enabled: true, Gatekeepers: []*apiv1.GatekeeperInfo{wonko}}}
+	_, h := apiv1connect.NewAdminServiceHandler(node)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	ctx := context.Background()
+	c, err := New(ctx, nodeDev{url: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Now = func() time.Time { return now }
+
+	if got := strings.Join(GatekeeperDestinations(wonko), " "); got != "laptop:tcp/443,8443 dev_9 (gone):udp/53" {
+		t.Errorf("the text: %q", got)
+	}
+	yes := true
+	cr, _, err := c.CreateGatekeeperOp(ctx, GatekeeperSpec{Name: "z", Group: "managed", Presence: &yes,
+		Destinations: []string{"laptop:tcp/443, 8443", "prod/it/mdm:udp/1194"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := cr.GetSettings().GetDestinations()
+	if !cr.GetSettings().GetPresence() || len(d) != 2 || d[0].GetTargetKind() != "device" || d[0].GetTargetId() != "dev_1" ||
+		d[0].GetProto() != "tcp" || len(d[0].GetPorts()) != 2 || d[0].GetPorts()[1] != 8443 ||
+		d[1].GetTargetKind() != "k8s-service" || d[1].GetTargetId() != "k8p_1" || d[1].GetProto() != "udp" {
+		t.Errorf("create: %v", cr)
+	}
+	if cr, _, err = c.CreateGatekeeperOp(ctx, GatekeeperSpec{Name: "z", Group: "managed"}); err != nil ||
+		cr.GetSettings().GetPresence() || len(cr.GetSettings().GetDestinations()) != 0 {
+		t.Errorf("create without: %v %v", cr, err)
+	}
+	for _, bad := range []string{"laptop", "laptop:tcp", "laptop:icmp/1", "laptop:tcp/0", "laptop:tcp/65536",
+		"laptop:tcp/x", "nothing:tcp/1", "prod/it:tcp/1", "prod/it/other:tcp/1", "dev/it/mdm:tcp/1", ":tcp/1"} {
+		if _, _, err := c.CreateGatekeeperOp(ctx, GatekeeperSpec{Name: "z", Group: "managed",
+			Destinations: []string{bad}}); err == nil {
+			t.Errorf("the destination %q: no error", bad)
+		}
+	}
+
+	set, err := c.SetGatekeeperOp(ctx, "wonko", GatekeeperSpec{Help: new(string)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := set.GetSettings().GetDestinations(); !set.GetSettings().GetPresence() || len(d) != 1 || d[0].GetTargetId() != "dev_1" {
+		t.Errorf("set keeps the live destinations and the presence: %v", set)
+	}
+	no := false
+	if set, err = c.SetGatekeeperOp(ctx, "wonko", GatekeeperSpec{Presence: &no, Destinations: []string{"none"}}); err != nil ||
+		set.GetSettings().GetPresence() || len(set.GetSettings().GetDestinations()) != 0 {
+		t.Errorf("set presence off and none: %v %v", set, err)
+	}
+	if set, err = c.SetGatekeeperOp(ctx, "wonko", GatekeeperSpec{Destinations: []string{"prod/it/mdm:tcp/443"}}); err != nil ||
+		len(set.GetSettings().GetDestinations()) != 1 || set.GetSettings().GetDestinations()[0].GetTargetId() != "k8p_1" {
+		t.Errorf("set replaces: %v %v", set, err)
+	}
+}
+
 // TestGatekeeperState: the words of the state; an expired gatekeeper is a revoked one whose end is at or after its
 // expiry (the step ends it, plan 79 step d).
 func TestGatekeeperState(t *testing.T) {

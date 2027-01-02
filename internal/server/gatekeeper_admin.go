@@ -6,6 +6,9 @@ package server
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"strconv"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -83,6 +86,9 @@ func (a *adminService) ListGatekeepers(ctx context.Context, _ *connect.Request[a
 		if g.Held, err = gatekeeperHeldList(ctx, s.cfg.State, g.GetId()); err != nil {
 			return nil, err
 		}
+		if err := gatekeeperDestinationList(ctx, s.cfg.State, g); err != nil {
+			return nil, err
+		}
 	}
 	if resp.Exemptions, err = exemptionList(ctx, s.cfg.State, n.id, resp.GetStateTimeMs()); err != nil {
 		return nil, err
@@ -109,6 +115,40 @@ func gatekeeperHeldList(ctx context.Context, q querier, id string) ([]*apiv1.Hel
 		out = append(out, h)
 	}
 	return out, rows.Err()
+}
+
+// gatekeeperDestinationList reads the destinations for the repair of a gatekeeper into its settings, with their names:
+// the name of the device, or <cluster>/<namespace>/<service> of a Kubernetes Service; empty when the target is gone (a
+// revoked device or a removed Service).
+func gatekeeperDestinationList(ctx context.Context, q querier, g *apiv1.GatekeeperInfo) error {
+	rows, err := q.QueryContext(ctx, `SELECT t.target_kind, t.target_id, t.proto, t.ports,
+		coalesce(d.name, k.name || '/' || p.namespace || '/' || p.service, '')
+		FROM gatekeeper_destinations t
+		LEFT JOIN devices d ON t.target_kind = 'device' AND d.id = t.target_id AND d.state <> 'revoked'
+		LEFT JOIN k8s_publications p ON t.target_kind = 'k8s-service' AND p.id = t.target_id
+		LEFT JOIN k8s_clusters k ON k.id = p.cluster_id
+		WHERE t.gatekeeper_id = ? ORDER BY 5, t.target_id, t.proto`, g.GetId())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		d := &raftv1.GatekeeperDestination{}
+		var ports, name string
+		if err := rows.Scan(&d.TargetKind, &d.TargetId, &d.Proto, &ports, &name); err != nil {
+			return err
+		}
+		for _, p := range strings.Split(ports, ",") {
+			n, err := strconv.ParseUint(p, 10, 16)
+			if err != nil {
+				return fmt.Errorf("the destination %s of the gatekeeper %s: the port %q: %w", d.GetTargetId(), g.GetName(), p, err)
+			}
+			d.Ports = append(d.Ports, uint32(n))
+		}
+		g.Settings.Destinations = append(g.Settings.Destinations, d)
+		g.DestinationNames = append(g.DestinationNames, name)
+	}
+	return rows.Err()
 }
 
 // exemptionList is the list of the exemptions of the network of the last 30 days; active compares the end with the
