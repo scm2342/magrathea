@@ -718,8 +718,8 @@ changed lines with the tests. All steps are in 0.60 (question 662).
     without it, no replay check between calls). The CLI does not keep the longest chain between calls.
   - A proof with the old key and its old statements stays valid until the end of the statements, also after a
     rotation or a revocation (the docs say so: the other system compares the key epoch with `ListScope`).
-  - Not tested: the real polkit dialog, the proof on macOS, Windows and the BSDs at run time (only `go vet`), the VM
-    test (step i).
+  - Not tested: the graphical dialog of polkit (the VM test `polkit` has the text agent), the proof on macOS, Windows
+    and the BSDs at run time (only `go vet`).
 - [x] **(i) The VM test, plan 39 and the status.** The VM test `gatekeeper` (§6); plan 39 (§9); `README.md`; the
   review of all changed pages of `doc/` against the code. Size: approximately 700 lines.
   **Done (2027-01-02).** All 9 criteria of §6 pass. Measured from the start of the verdict command (the target: less
