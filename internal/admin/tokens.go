@@ -75,18 +75,25 @@ func ForgetToken(id string) {
 	}
 }
 
+// ResultUnknown reports whether the result of a submit or a proposal with the error err is not known (the connection
+// broke, a time limit): the server nodes can have the change.
+func ResultUnknown(err error) bool {
+	switch connect.CodeOf(err) {
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeCanceled, connect.CodeInternal:
+		return true
+	case connect.CodeUnknown:
+		var ce *connect.Error
+		return errors.As(err, &ce) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	}
+	return false
+}
+
 // ForgetTokens is ForgetToken for each token of the operations (join tokens and tokens of a workload class) after
 // the error err of their submit or proposal. When the result is not known (the connection broke, a time limit), the
 // values stay: the server can have the tokens.
 func ForgetTokens(err error, ops ...*raftv1.Operation) {
-	switch connect.CodeOf(err) {
-	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeCanceled, connect.CodeInternal:
+	if ResultUnknown(err) {
 		return
-	case connect.CodeUnknown:
-		var ce *connect.Error
-		if errors.As(err, &ce) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return
-		}
 	}
 	for _, o := range ops {
 		if t := o.GetCreateToken(); t != nil {

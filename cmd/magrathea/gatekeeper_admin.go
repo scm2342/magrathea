@@ -157,6 +157,11 @@ func gatekeeperAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if len(args) != 0 || *gf.name == "" || (*gf.group == "") == (*gf.profile == "") {
 					return errUsage
 				}
+				file, err := openTokenFile(*out)
+				if err != nil {
+					return err
+				}
+				defer file.close()
 				op, seed, err := c.CreateGatekeeperOp(ctx, gf.spec(fs, true))
 				if err != nil {
 					return err
@@ -165,10 +170,13 @@ func gatekeeperAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if err != nil {
 					return err
 				}
-				if err := appliedTo(w)(c.Submit(ctx, admin.Op(op))); err != nil {
+				if err := file.write(tok); err != nil {
 					return err
 				}
-				return gatekeeperTokenOut(w, *out, "gatekeeper "+op.GetName()+" ("+op.GetId()+")", tok)
+				if err := appliedTo(w)(c.Submit(ctx, admin.Op(op))); err != nil {
+					return file.failed(err)
+				}
+				return gatekeeperTokenOut(w, file, "gatekeeper "+op.GetName()+" ("+op.GetId()+")", tok)
 			}
 			if len(args) != 1 {
 				return errUsage
@@ -196,6 +204,11 @@ func gatekeeperAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				}
 				return appliedTo(w)(c.Submit(ctx, admin.Op(op)))
 			case "rotate":
+				file, err := openTokenFile(*out)
+				if err != nil {
+					return err
+				}
+				defer file.close()
 				op, seed, err := c.RotateGatekeeperKeyOp(ctx, args[0])
 				if err != nil {
 					return err
@@ -204,10 +217,13 @@ func gatekeeperAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if err != nil {
 					return err
 				}
-				if err := appliedTo(w)(c.Submit(ctx, admin.Op(op))); err != nil {
+				if err := file.write(tok); err != nil {
 					return err
 				}
-				return gatekeeperTokenOut(w, *out, "the new key of the gatekeeper "+args[0], tok)
+				if err := appliedTo(w)(c.Submit(ctx, admin.Op(op))); err != nil {
+					return file.failed(err)
+				}
+				return gatekeeperTokenOut(w, file, "the new key of the gatekeeper "+args[0], tok)
 			case "decide":
 				if *apply == *drop {
 					return errUsage
@@ -231,13 +247,14 @@ func gatekeeperAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 	}
 }
 
-// gatekeeperTokenOut writes the token one time: to the file, or to the standard output as a secret.
-func gatekeeperTokenOut(w io.Writer, file, what, tok string) error {
-	if file != "" {
-		if err := writePrivate(file, []byte(tok+"\n")); err != nil {
+// gatekeeperTokenOut gives the token one time: the file gets its name, or the token goes to the standard output as a
+// secret.
+func gatekeeperTokenOut(w io.Writer, file *tokenFile, what, tok string) error {
+	if file != nil {
+		if err := file.commit(tok); err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "%s: the token is in %s\n", what, file)
+		fmt.Fprintf(w, "%s: the token is in %s\n", what, file.path)
 	} else {
 		fmt.Fprintf(w, "%s. The token (a secret; it is shown only now):\n", what)
 		fmt.Fprintln(secretWriter(w), tok)

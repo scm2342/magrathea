@@ -173,7 +173,7 @@ func TestAdminGatekeeperFlags(t *testing.T) {
 // secret (with -json only into the JSON object).
 func TestGatekeeperTokenOut(t *testing.T) {
 	var b bytes.Buffer
-	if err := gatekeeperTokenOut(&b, "", "gatekeeper wonko (gtk_1)", "MGK1:secret"); err != nil {
+	if err := gatekeeperTokenOut(&b, nil, "gatekeeper wonko (gtk_1)", "MGK1:secret"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(b.String(), "shown only now") || !strings.Contains(b.String(), "MGK1:secret") ||
@@ -182,7 +182,15 @@ func TestGatekeeperTokenOut(t *testing.T) {
 	}
 	file := filepath.Join(t.TempDir(), "wonko.token")
 	b.Reset()
-	if err := gatekeeperTokenOut(&b, file, "gatekeeper wonko (gtk_1)", "MGK1:secret"); err != nil {
+	f, err := openTokenFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.close()
+	if err := f.write("MGK1:secret"); err != nil {
+		t.Fatal(err)
+	}
+	if err := gatekeeperTokenOut(&b, f, "gatekeeper wonko (gtk_1)", "MGK1:secret"); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(file)

@@ -511,6 +511,8 @@ magrathea admin device exempt -for 48h -reason "on a trip, the disk check fails"
   each destination. With `set`, the given destinations replace all destinations; `-destination none` removes all.
 - `set` has the same flags without `-name` and `-out`. It changes only the flags that you give, also to 0 (for example
   `-brake-percent 0`).
+- `-out` of `create` and `rotate` opens the file and writes the token before the change set goes to the server nodes. If
+  the file can not be written, the command makes no change. If the change set is refused, an older file stays.
 - Without `-out`, `create` and `rotate` print the token on the standard output. It is not shown again. The token works
   when the change set is applied.
 - `list` also shows the exemptions of the last 30 days. The state of a gatekeeper is `active` (with `paused`,

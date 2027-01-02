@@ -32,6 +32,11 @@ func adminProposerCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx
 			if fs.NArg() != 0 || *name == "" || len(list) == 0 {
 				return errUsage
 			}
+			file, err := openTokenFile(*out)
+			if err != nil {
+				return err
+			}
+			defer file.close()
 			fp, targets, err := st.c.ProposerTargets(st.ctx)
 			if err != nil {
 				return err
@@ -46,19 +51,22 @@ func adminProposerCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx
 			}
 			op := &raftv1.CreateProposer{Id: id, Name: *name, PublicKey: pub, Types: sortedCopy(list),
 				ExpiresMs: time.Now().Add(*expires).UnixMilli()}
-			if err := appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(op))); err != nil {
-				return err
-			}
 			tok, err := admin.EncodeProposerToken(&apiv1.ProposerToken{Version: 1, NetworkId: st.c.NetworkID(),
 				NetworkFingerprint: fp, Targets: targets, ProposerId: id, Seed: seed})
 			if err != nil {
 				return err
 			}
-			if *out != "" {
-				if err := writePrivate(*out, []byte(tok+"\n")); err != nil {
+			if err := file.write(tok); err != nil {
+				return err
+			}
+			if err := appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(op))); err != nil {
+				return file.failed(err)
+			}
+			if file != nil {
+				if err := file.commit(tok); err != nil {
 					return err
 				}
-				fmt.Fprintf(x.stdout, "proposer %s (%s): the token is in %s\n", *name, id, *out)
+				fmt.Fprintf(x.stdout, "proposer %s (%s): the token is in %s\n", *name, id, file.path)
 			} else {
 				fmt.Fprintf(x.stdout, "proposer %s (%s). The token (a secret; it is shown only now):\n", *name, id)
 				fmt.Fprintln(secretWriter(x.stdout), tok)
