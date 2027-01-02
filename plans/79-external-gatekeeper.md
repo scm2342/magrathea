@@ -596,9 +596,23 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   held causes of all gatekeepers or of one. `set` changes only the flags that the admin gives. The flags of the
   presence and of the destinations come in step g (the server refuses destinations until then). The runbooks use the
   commands; the TUI reads `held` as a read.
-- [ ] **(f2) The other admin frontends.** The web GUI (a page of the gatekeepers and the forms), the TUI (the
+- [x] **(f2) The other admin frontends.** The web GUI (a page of the gatekeepers and the forms), the TUI (the
   palette), MCP (read and propose, question 515). Tests: `TestParity`; the gallery of the web GUI; the TUI actions.
   Docs: `doc/frontends.md`. Size: approximately 750 lines.
+  Done (2027-01-02). Deviations and small defaults: the web GUI has the page Gatekeepers in the group Security (the
+  gatekeepers, the held causes as rows "held by", the exemptions of the last 30 days; the forms "Add a gatekeeper" and
+  "Exempt a device"; the actions of a row: Change, Pause, Resume, New key, Revoke, and Apply or Drop the held causes
+  while the brake holds; End the exemption). The token of create and of the new key is a download of the result, as
+  the token of a proposer. The TUI needs no code (the palette comes from the commands); a test checks the commands
+  and their reads. MCP: `list_gatekeepers` and the proposals `propose_gatekeeper_set|pause|resume|revoke|decide`,
+  `propose_device_exempt|unexempt`; the reason and the text of a held cause are `text_not_verified`; no tool for the
+  create and the key rotation (the guard rail, a secret). The destinations and the presence are not in the forms
+  and in MCP yet (step g). The finding of the gallery of step e (a narrow `span.state-note` of 160 px at 1024 px, for
+  a restricted device and for "IdP account lapsed") has one cause: the minimum width of the note. The fix is CSS only
+  (a note takes its own width up to 17rem; the full width in the stacked rows of a phone), with the gallery as the
+  test (no finding). Because of it, the device list at 1024 px scrolls in its box (the actions column stays in view).
+  The test `TestRestrictionDetails` of the TUI depended on the spaces of protojson and failed after the new messages;
+  it is fixed.
 - [ ] **(g) The destinations and the presence.** §4.8 and §4.9; `gatekeeper_destinations` in the compiler; the
   refusal of a destination in a scope; `ListPresence`. Tests: a device with only gatekeeper causes reaches its
   destinations and nothing else; a consent cause removes them; two gatekeepers: the union; a destination in a scope is
