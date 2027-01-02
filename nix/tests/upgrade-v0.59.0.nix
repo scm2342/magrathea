@@ -413,11 +413,12 @@ in
 
         with subtest("the old proxies with the new server node: the identity is active; renewals; the signed header"):
             # The gate k8s/identity: one node, and it has the new release. The proxies of v0.59.0 have the
-            # capability of the identity, so the identity is active with them.
+            # capability of the identity, so the identity is active with them. They do not know the mode certificate
+            # (plan 77): the server node sends them the table of the callers.
             out = alice("admin -yes k8s cluster put -name prod -namespace 'apps:::identity=id'")
             show("cluster put identity", out)
             laptop.wait_until_succeeds(as_alice("magrathea admin k8s service show prod apps/id") +
-                                       " | grep -q 'Identity: *on (active)'", timeout=600)
+                                       " | grep -q 'Identity: *on (active; mode table: waits for '", timeout=600)
             show("service show (old proxy)", alice("admin k8s service show prod apps/id"))
             # The old proxies renew with the new server node, and their Services answer.
             for name in ("web", "id"):
@@ -442,7 +443,7 @@ in
             k3s.wait_until_succeeds(KUBE + "k3s kubectl -n magrathea-system rollout status deployment/magrathea-k8s "
                                     "--timeout=10s", timeout=300)
             laptop.wait_until_succeeds(as_alice("magrathea admin k8s service show prod apps/id") +
-                                       " | grep -q 'Identity: *on (active)'", timeout=600)
+                                       " | grep -q 'Identity: *on (active; mode '", timeout=600)
             show("service show (new proxy)", alice("admin k8s service show prod apps/id"))
             k3s.wait_until_succeeds(KUBE + "k3s kubectl -n apps get svc id -o "
                                     "jsonpath='{.status.conditions[?(@.type==\"Identity\")].reason}' | grep -qx Active",
