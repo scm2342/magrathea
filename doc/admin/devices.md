@@ -185,6 +185,10 @@ verification code, the owner, the groups and the notes (`-` for an empty value).
   stderr gives their number.
 - The notes mark the devices with custom settings, the unmanaged devices, and the instances of a workload class (the
   class and the place of the keys: `memory`, `file` or `encrypted`).
+- The notes give the causes of a restriction: `consent` (a document waits), `gatekeeper <name> (<reason>)`, `no
+  current report for <name>` (the mode required), `(exempt)`, a notice with its deadline, and "the agent can not show
+  the reason to its user" for an older agent ([Gatekeepers](gatekeepers.md#the-display)). The texts of the
+  gatekeepers are in the details of the device (web GUI, TUI) and in MCP.
 - After the devices, the list has the identities of the [services of devices](services.md): the name of the identity,
   the state of its service, its address, its host (in the column of the owner) and its groups. An identity is not a
   device: it has no actions of a device.

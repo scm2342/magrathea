@@ -25,6 +25,10 @@ agent does not contact the network.</p>
 </section>
 {{end}}
 {{end}}
+{{if .Restrictions}}<section class="card" aria-labelledby="h-restricted">
+<h2 id="h-restricted">Restricted</h2>
+{{range .Restrictions}}<p class="warn">{{.}}</p>{{end}}
+</section>{{end}}
 {{range .Updates}}<p class="warn">{{.}}</p>{{end}}
 <div class="cards">
 <section class="card" aria-labelledby="h-certs">

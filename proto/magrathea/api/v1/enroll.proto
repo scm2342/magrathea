@@ -270,6 +270,26 @@ message ConfigBundle {
   // identity, only in the bundle of the instance (service: the name of the class). The agreement of a second node
   // covers it. Without the option: none, and the library gives the kind unknown.
   K8sIdentityConfig workload_identity = 25;
+  // Release 0.60 (plan 79 §4.10, ADR-0105 item 8): the causes of the restriction of this device, and the notices of the
+  // mode required, only after the gate gatekeeper/verdicts (before it, the bundle does not change). Consent first, then
+  // by the name of the gatekeeper. In the bundle, so that the configuration agreement of a second node covers it.
+  repeated Restriction restrictions = 26;
+}
+
+// Restriction is one cause of the restriction of a device, or a notice of the mode required of a gatekeeper (plan 79
+// §4.2, §4.10). The text and the help are plain text; a client never loads an address from them.
+message Restriction {
+  // consent (a document waits), gatekeeper (a verdict restrict), missing (no current verdict ok in the mode required),
+  // or notice (the mode required needs a new verdict ok before deadline_ms; the device is not restricted by it yet).
+  string cause = 1;
+  string gatekeeper = 2; // the name of the gatekeeper (empty for consent)
+  int64 since_ms = 3; // the start of the cause (0: not known, for example a new device in a required scope)
+  int64 end_ms = 4; // the end of the verdict (0: none)
+  string reason = 5; // the reason code of the verdict
+  string text = 6; // the text of the gatekeeper for the user (not verified)
+  string help = 7; // the help text of the admins for this gatekeeper
+  int64 deadline_ms = 8; // a notice: the end of the grace period
+  bool exempt = 9; // an admin exempted the device: the cause has no effect until the end of the exemption
 }
 
 // K8sIdentityConfig is the identity of the caller for the backend of a Kubernetes publication (plan 66 §4): the same

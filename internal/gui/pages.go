@@ -558,9 +558,12 @@ type devicePage struct {
 	Status    *localv1.GetStatusResponse
 	Access    devclient.Access // the network access of this device (plan 68 §4.5)
 	Updates   []string         // the device features that this agent lacks (question 174)
-	Certs     []certRow
-	Exit      *exitView
-	Debug     *debugLocal // the debug mode (release 0.17)
+	// Plan 79 §4.10: the causes of a restriction and the notices of the mode required (G-15: the text of a gatekeeper
+	// has the label "not verified").
+	Restrictions []string
+	Certs        []certRow
+	Exit         *exitView
+	Debug        *debugLocal // the debug mode (release 0.17)
 }
 
 // forgetView is the offer to delete the state on this device only, after a self-revocation that no node took.
@@ -607,6 +610,7 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 			append(devclient.DocumentNotices(st, s.o.Now()),
 				append(append(devclient.DebugNotices(st, s.o.Now()), devclient.ReportReadNotices(st, s.o.Now())...),
 					append(devclient.ServiceNotices(st), devclient.OverlapNotices(st)...)...)...)...)} // plan 47, 61, 65; q534, q535
+	p.Restrictions = devclient.RestrictionNotices(st, s.o.Now().Local())
 	now := s.o.Now()
 	for _, c := range st.GetCertificates() {
 		until := time.UnixMilli(c.GetNotAfterMs())

@@ -1310,6 +1310,9 @@ func deviceNotes(d *apiv1.Device, now time.Time) string {
 	if ms := d.GetRestrictedUntilMs(); ms > 0 { // auto-restricted (release 0.17): approve promotes it
 		custom += "  (restricted until " + localTime(time.UnixMilli(ms)) + "; approve: promote)"
 	}
+	if t := admin.RestrictionText(d); t != "" { // plan 79 §4.10: the causes of a restriction
+		custom += "  (" + t + ")"
+	}
 	if p := admin.PresenceText(d, now); p != "" { // release 0.19 (plan 33)
 		custom += "  (" + p + ")"
 	}

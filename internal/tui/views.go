@@ -167,8 +167,8 @@ func (m *model) deviceView() []string {
 			out = append(out, style.Render("  "+w))
 		}
 	}
-	for _, l := range append(append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
-		devclient.DocumentNotices(st, m.o.Now())...), append(append(devclient.DebugNotices(st, m.o.Now()),
+	for _, l := range append(append(append(devclient.RestrictionNotices(st, m.o.Now().Local()), // plan 79 §4.10
+		devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused())...), devclient.DocumentNotices(st, m.o.Now())...), append(append(devclient.DebugNotices(st, m.o.Now()),
 		devclient.ReportReadNotices(st, m.o.Now())...), append(devclient.ServiceNotices(st),
 		devclient.OverlapNotices(st)...)...)...) { // plan 47, plan 61 §8, plan 65 §4; q534, q535
 		if slices.Contains(m.tabs(), tabDocs) { // TUI-03: the view of the TUI, not the command of the terminal
@@ -711,6 +711,15 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 		}
 		if o := admin.RouteOverlapText(d.GetRouteOverlaps()); o != "" { // questions 534, 535
 			out = append(out, field("Routes", o+" (reported by the device)"))
+		}
+		if t := admin.RestrictionText(d); t != "" { // plan 79 §4.10: the causes, then the texts of the gatekeepers
+			out = append(out, field("Restricted", t))
+			for _, r := range d.GetRestrictions() {
+				if r.GetText() != "" {
+					out = append(out, field("Message", textsafe.Clean(r.GetGatekeeper())+", not verified: "+
+						textsafe.Clean(r.GetText())))
+				}
+			}
 		}
 		seen := admin.PresenceText(d, now)
 		if seen == "" {

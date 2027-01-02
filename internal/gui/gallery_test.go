@@ -79,8 +79,8 @@ func TestGallery(t *testing.T) {
 type galleryAccessKey struct{}
 
 // galleryHandler is the handler of the GUI with the variants of the gallery (plan 68): the query parameter
-// gallery-access selects the state of the network access of this device (info, warning, ended, noanswer, other;
-// LocalStatus), and gallery-login=<result> shows the notice after a login with this confirmation (confirmed,
+// gallery-access selects the state of the network access of this device (info, warning, ended, noanswer, other,
+// disconnect; restricted: the causes of a restriction of plan 79; LocalStatus), and gallery-login=<result> shows the notice after a login with this confirmation (confirmed,
 // auth-time, no-quorum, not-necessary): the text of loginNotice, as the redirect of a login gives it.
 func galleryHandler(s *Server, g gallery) http.Handler {
 	h := s.Handler()
@@ -179,8 +179,22 @@ func (g gallery) LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, e
 	case "disconnect": // the network access ended at a disconnect (connection.end_session)
 		st.ConfirmDueMs, st.EndSession, st.AccessEndedMs = at(17, 30), true, at(11, 0)
 		st.DisconnectedMs, st.DisconnectedBy = at(11, 0), "alice"
+	case "restricted": // plan 79 §4.10: two causes of gatekeepers and a notice of the mode required
+		st.Restrictions = galleryRestrictions(at)
 	}
 	return st, nil
+}
+
+// galleryRestrictions are the causes of a restriction and a notice for the gallery (plan 79 §4.10), with long texts.
+func galleryRestrictions(at func(h, m int) int64) []*apiv1.Restriction {
+	return []*apiv1.Restriction{
+		{Cause: "gatekeeper", Gatekeeper: "device-management-of-the-company", SinceMs: at(9, 15), EndMs: at(23, 0),
+			Reason: "disk-unencrypted", Text: "The disk of this laptop is not encrypted. Turn on the disk encryption in the " +
+				"settings of the system, then wait up to one hour for the next check.",
+			Help: "The service desk, phone +49 30 1234567, or the page help.example.com/disk"},
+		{Cause: "missing", Gatekeeper: "edr", SinceMs: at(8, 0)},
+		{Cause: "notice", Gatekeeper: "patch-level", DeadlineMs: at(12, 0) + 3*86400_000, Help: "Install the updates."},
+	}
 }
 
 // Groups adds a group with an idle limit and a confirmation limit (plan 68 §5: the column Limits, "Set the limits").
@@ -317,6 +331,12 @@ func (g gallery) Hosts(ctx context.Context) ([]*apiv1.Device, error) {
 			OperationalNotAfterMs: now.Add(time.Duration(6+i*7) * time.Hour).UnixMilli(), LastSeenMs: now.Add(-time.Duration(i) * time.Hour).UnixMilli(),
 			SeenVia: []string{"n1", "n2"}[:1+i%2], IdleReason: map[bool]string{true: multiLine}[i == 3]})
 	}
+	// Plan 79 §4.10: a device with the causes of two gatekeepers and a notice; its agent can not show the reason.
+	hosts[len(hosts)-4].Restrictions = galleryRestrictions(func(h, m int) int64 {
+		y, mo, d := now.Date()
+		return time.Date(y, mo, d, h, m, 0, 0, now.Location()).UnixMilli()
+	})
+	hosts[len(hosts)-4].RestrictionNotShown = true
 	return hosts, nil
 }
 

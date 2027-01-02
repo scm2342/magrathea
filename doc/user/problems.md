@@ -102,8 +102,37 @@ network" in the last 90 days. Ask an admin to set a higher limit for you, or wai
 | State | Meaning | Next step |
 |-------|---------|-----------|
 | restricted by a document or a grant | The device reaches only the server nodes of the network, not the other hosts. | Accept the document or the grant ([Documents of your network](documents.md)). The access comes back in some minutes. |
+| restricted by a gatekeeper | A system of your organization (for example, the device management) reported a problem of this device. The device reaches only the server nodes. | Refer to [A gatekeeper restricted your device](#a-gatekeeper-restricted-your-device). |
 | `lapsed` | Your identity provider does not confirm your account any more. Your devices are off the network; nothing is lost. | Log in again with the IdP ([Your account](account.md#log-in-with-the-account-of-your-organization-oidc)). All your devices come back. |
 | `pending`, `quarantined`, `auto-restricted`, `suspended` or `revoked` | The state of the device after the join, or a decision of an admin. | Refer to [After the join](join.md#after-the-join). |
+
+### A gatekeeper restricted your device
+
+A gatekeeper is a system of your organization that checks the devices, for example the device management. It can
+restrict your device, and it ends the restriction when the problem is solved. `magrathea status` (the lines
+`Restricted:`), the TUI, the page **This device** of the web GUI and the tab **Home** of the Android app show the same
+lines. The tray shows a notification with only the name of the gatekeeper; a click opens the page **This device**.
+
+```text
+Restricted:  restricted by wonko since 2027-01-02 10:00 (reason: disk-unencrypted)
+Restricted:  Message of wonko, not verified: Turn on the disk encryption.
+Restricted:  Help: Ask the service desk, phone 1234
+```
+
+- `restricted by <gatekeeper> since <time>`: the gatekeeper and the start. `until <time>`: the restriction ends then.
+  The reason is a short code of the gatekeeper.
+- `Message of <gatekeeper>, not verified`: the gatekeeper wrote this text, not your admins, and Magrathea did not
+  check it. Do not trust a link or a phone number in it more than the help line.
+- `Help:`: the text of your admins for this gatekeeper. Use it first when you need help.
+- `<gatekeeper> has no current report of this device: after <time>, this device is restricted`: a notice. The
+  gatekeeper needs a new report of this device before that time (for example, start the agent of the device management).
+- `has no report of this device yet`: a new device waits for its first report.
+- `an admin exempted this device`: the restriction has no effect until the exemption ends.
+
+Solve the problem that the message or the help names. The gatekeeper then ends the restriction, and the device gets
+its full access back in some minutes, without a new join. A device can have more than one restriction; each one ends
+alone. When the device reaches only the server nodes and the status shows no reason, the agent can be too old to
+show it: update Magrathea, or ask your admin (the device list of the admins shows the reason).
 
 ## A configuration was rolled back
 

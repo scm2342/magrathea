@@ -8,10 +8,12 @@ import (
 	"strings"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/hint"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 // Event is a kind of event of plan 37 §3.3 (question 254): its key in the preferences, its text for the page
@@ -28,6 +30,7 @@ var Events = []Event{
 	{"renewal", "The server nodes refuse new certificates (log in on this device)", true},
 	{"network-access", "The network access ends soon, or it ended (log in on this device)", true},
 	{"documents", "A document waits for your acceptance", true},
+	{"restricted", "A gatekeeper restricted this device, or needs a new report of it", true},
 	{"debug", "An admin started a debug session on this device", true},
 	{"debug-grant", "The debug grant of this device ends in 14 days or less", true},
 	{"reports", "A person read the identified values of this device", true},
@@ -160,6 +163,16 @@ func conditions(s Snapshot, now time.Time) []Condition {
 		out = append(out, Condition{"documents", strings.TrimSuffix(lines[0], " (magrathea consent list)"), "documents",
 			st.GetDocumentsDeadlineMs() > 0})
 	}
+	// Plan 79 §4.10: a cause of a gatekeeper, or a notice of the mode required. Only the names of the gatekeepers, not
+	// their texts (the lock screen); the page of the device has the texts and the help. A new cause changes the text:
+	// a new notification.
+	if by := devclient.RestrictedBy(st.GetRestrictions()); len(by) > 0 {
+		out = append(out, Condition{"restricted", "This device is restricted by " + strings.Join(by, ", ") +
+			": open the page of the device for the reason", "device", true})
+	} else if n := notices(st.GetRestrictions()); len(n) > 0 {
+		out = append(out, Condition{"restricted", strings.Join(n, ", ") + " needs a new report of this device: open the " +
+			"page of the device for the deadline", "device", true})
+	}
 	// Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant; no name of the admin (the lock screen).
 	// Plan 65 §5, §6: a session without an end, the end only by the withdrawal, and the end of the grant.
 	for _, l := range devclient.DebugNotices(st, now) {
@@ -232,6 +245,17 @@ func keepSessionEnd(prev, next int64, now time.Time) int64 {
 	return next
 }
 
+// notices are the names of the gatekeepers with a notice of the mode required (plan 79 §4.6).
+func notices(list []*apiv1.Restriction) []string {
+	var out []string
+	for _, r := range list {
+		if r.GetCause() == "notice" {
+			out = append(out, textsafe.Clean(r.GetGatekeeper()))
+		}
+	}
+	return out
+}
+
 func plural(n int, one, more string) string {
 	if n == 1 {
 		return "1 " + one
@@ -254,6 +278,7 @@ var titles = map[string]string{
 	"renewal":        "Magrathea: log in on this device",
 	"network-access": "Magrathea: network access",
 	"documents":      "Magrathea: a document waits",
+	"restricted":     "Magrathea: this device is restricted",
 	"debug":          "Magrathea: debug session of an admin",
 	"debug-grant":    "Magrathea: the debug grant ends soon",
 	"reports":        "Magrathea: a person read the identified values",
@@ -424,7 +449,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	for key, c := range cur {
 		old, was := t.active[key]
 		// Plan 65 §5 (question 562): a session of an admin longer than a day gives a notification each day.
-		again := (key == "network-access" || key == "documents" || key == "debug") && now.Sub(t.notified[key]) >= 24*time.Hour
+		again := (key == "network-access" || key == "documents" || key == "debug" || key == "restricted") && now.Sub(t.notified[key]) >= 24*time.Hour
 		if (!was || old.Text != c.Text || again) && prefs.On(key) {
 			out = append(out, Notification{Key: key, Title: notifyTitle(key), Body: c.Text, Page: c.Page,
 				Urgency: conditionUrgency(c)})

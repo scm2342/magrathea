@@ -361,6 +361,8 @@ type DeviceStatus struct {
 	DocumentsWaiting    uint32 `json:"documents_waiting,omitempty"`
 	DocumentsDeadline   string `json:"documents_deadline,omitempty"`
 	DocumentsRestricted bool   `json:"documents_restricted,omitempty"`
+	// Plan 79 §4.10: the causes of the restriction of this device and the notices of the mode required.
+	Restrictions []Restriction `json:"restrictions,omitempty"`
 	// Release 0.40 (plan 47 §6.1): an admin started a debug session under the debug grant, until this time.
 	DebugAdminUntil string `json:"debug_admin_until,omitempty"`
 	// Plan 65 §5: only the withdrawal of the debug grant ends the session of the admin; the end of the debug grant.
@@ -488,6 +490,7 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.SwitchRight = st.GetSwitchRight()
 	out.DocumentsWaiting, out.DocumentsDeadline = st.GetDocumentsWaiting(), timeText(st.GetDocumentsDeadlineMs())
 	out.DocumentsRestricted = st.GetDocumentsRestricted()
+	out.Restrictions = restrictions(st.GetRestrictions())
 	out.DebugAdminUntil = untilText(st.GetDebugAdminUntilMs())
 	out.DebugAdminNoUserEnd, out.DebugGrantEnd = st.GetDebugAdminNoUserEnd(), timeText(st.GetDebugGrantEndMs())
 	for _, r := range st.GetReportReads() {
@@ -631,6 +634,38 @@ type Device struct {
 	HostFirewall *HostFirewall `json:"host_firewall,omitempty"`
 	// The routes of Magrathea that overlap a local network of the device (release 0.52, questions 534, 535).
 	RouteOverlaps []RouteOverlap `json:"route_overlaps,omitempty"`
+	// Plan 79 §4.10: the causes of the restriction and the notices of the mode required; the agent of the device
+	// can not show the reason to its user (it does not report device/restriction-causes).
+	Restrictions        []Restriction `json:"restrictions,omitempty"`
+	RestrictionNotShown bool          `json:"restriction_not_shown,omitempty"`
+}
+
+// Restriction is a cause of the restriction of a device or a notice of the mode required (plan 79 §4.10): the cause
+// (consent, gatekeeper, missing, notice), the name of the gatekeeper, the times, the reason code, the text of the
+// gatekeeper (not verified: the gatekeeper wrote it, Magrathea did not check it), the help of the admins, and whether an
+// exemption holds the cause.
+type Restriction struct {
+	Cause           string `json:"cause"`
+	Gatekeeper      string `json:"gatekeeper,omitempty"`
+	Since           string `json:"since,omitempty"`
+	End             string `json:"end,omitempty"`
+	Reason          string `json:"reason,omitempty"`
+	TextNotVerified string `json:"text_not_verified,omitempty"`
+	Help            string `json:"help,omitempty"`
+	Deadline        string `json:"deadline,omitempty"`
+	Exempt          bool   `json:"exempt,omitempty"`
+}
+
+// restrictions converts the causes of a restriction; the texts of a gatekeeper are text of another party (F32, F33).
+func restrictions(list []*apiv1.Restriction) []Restriction {
+	var out []Restriction
+	for _, r := range list {
+		out = append(out, Restriction{Cause: r.GetCause(), Gatekeeper: textsafe.Clean(r.GetGatekeeper()),
+			Since: timeText(r.GetSinceMs()), End: timeText(r.GetEndMs()), Reason: textsafe.Clean(r.GetReason()),
+			TextNotVerified: textsafe.Clean(r.GetText()), Help: textsafe.Clean(r.GetHelp()),
+			Deadline: timeText(r.GetDeadlineMs()), Exempt: r.GetExempt()})
+	}
+	return out
 }
 
 // RouteOverlap is a route of Magrathea that overlaps a local network of a device: the path of the addresses of the
@@ -763,6 +798,8 @@ func (t *tools) listDevices(ctx context.Context, in DeviceListIn) (DeviceList, e
 				Text: admin.HostFirewallText(d)}
 		}
 		out.Devices[len(out.Devices)-1].RouteOverlaps = routeOverlaps(d.GetRouteOverlaps())
+		out.Devices[len(out.Devices)-1].Restrictions = restrictions(d.GetRestrictions()) // plan 79 §4.10
+		out.Devices[len(out.Devices)-1].RestrictionNotShown = d.GetRestrictionNotShown()
 	}
 	v, err := t.b.DeviceServices(ctx, false)
 	if out.ServiceIdentities, err = admin.ServiceIdentitiesOf(v, err, filter); err != nil {

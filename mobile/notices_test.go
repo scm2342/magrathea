@@ -60,3 +60,22 @@ func TestErrorsForTheApp(t *testing.T) {
 		}
 	}
 }
+
+// TestRestrictionNotices (plan 79 section 4.10): the app shows the causes of a restriction as the other frontends,
+// with the label of the text of the gatekeeper and without the commands of the CLI.
+func TestRestrictionNotices(t *testing.T) {
+	got := RestrictionNotices(`{"restrictions":[{"cause":"consent","sinceMs":"1"},{"cause":"gatekeeper","gatekeeper":"wonko",` +
+		`"sinceMs":"1","text":"Turn on the disk encryption.","help":"help.example.com/disk"},` +
+		`{"cause":"notice","gatekeeper":"zaphod","deadlineMs":"` + strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10) + `"}]}`)
+	lines := strings.Split(got, "\n")
+	if len(lines) != 5 || !strings.HasPrefix(lines[0], "Restricted since ") || !strings.HasSuffix(lines[0], "(the tab Documents)") ||
+		!strings.HasPrefix(lines[1], "Restricted by wonko since ") ||
+		lines[2] != "Message of wonko, not verified: Turn on the disk encryption." ||
+		lines[3] != "Help: help.example.com/disk" || !strings.HasPrefix(lines[4], "zaphod has no current report") ||
+		strings.Contains(got, "magrathea") {
+		t.Errorf("the lines:\n%s", got)
+	}
+	if RestrictionNotices(`{}`) != "" || RestrictionNotices("no json") != "" {
+		t.Error("lines without a cause")
+	}
+}

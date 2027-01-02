@@ -47,7 +47,9 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 		out.CaptureUntilMs = c.Status().UntilMs
 	}
 	// Release 0.35 (plan 47 §4.3): the documents of the bundle.
-	consent.SetDocuments(out, a.currentBundle().GetDocuments())
+	cur := a.currentBundle()
+	consent.SetDocuments(out, cur.GetDocuments())
+	out.Restrictions = cur.GetRestrictions() // plan 79 §4.10: the causes of a restriction and the notices
 	// Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant (no name: the lock screen).
 	a.mu.RLock()
 	dst := a.state.Debug

@@ -731,6 +731,12 @@ message Device {
   // file or encrypted); empty: not an instance.
   string workload_class = 39;
   string workload_keys = 40;
+  // Release 0.60 (plan 79 §4.10): the causes of the restriction of the device and the notices of the mode required (the
+  // same list as in the bundle of the device; empty before the gate gatekeeper/verdicts). restriction_not_shown: the
+  // device has a cause, and its last report does not have device/restriction-causes (the agent can not show the
+  // reason to its user).
+  repeated Restriction restrictions = 41;
+  bool restriction_not_shown = 42;
 }
 
 message ListDevicesRequest {

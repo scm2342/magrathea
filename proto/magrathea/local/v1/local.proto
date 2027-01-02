@@ -604,6 +604,9 @@ message GetStatusResponse {
   int64 renew_failed_ms = 45;
   // Plan 75: the end of the local diagnostic capture that runs (0: none). Each frontend shows it.
   int64 capture_until_ms = 46;
+  // Plan 79 §4.10: the causes of the restriction of this device and the notices of the mode required, from the bundle
+  // (empty before the gate gatekeeper/verdicts: then documents_restricted is the only sign).
+  repeated magrathea.api.v1.Restriction restrictions = 47;
 }
 
 message LocalReportRead {

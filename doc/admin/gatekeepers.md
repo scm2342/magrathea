@@ -203,6 +203,32 @@ certificates with their new blocklist.
 
 A suspension, a lapse and a revocation are states of the device, not causes: no verdict changes them.
 
+## The display
+
+The configuration of each device has its causes of a restriction and the notices of the mode required (the same list
+on each server node). The user of the device sees them (refer to
+[A gatekeeper restricted your device](../user/problems.md#a-gatekeeper-restricted-your-device)):
+
+- For each gatekeeper: "restricted by <gatekeeper> since <time>", with the end and the reason code of the verdict; then
+  "Message of <gatekeeper>, not verified: <text>" (the text of the verdict); then "Help: <help>" (the help text of the
+  gatekeeper, from the admins).
+- A notice: "<gatekeeper> has no current report of this device: after <time>, this device is restricted". The time
+  is the time of the last `ok` (or of the start of the mode required) plus the fresh time and the grace period. The
+  notice shows after the hourly step that comes after the end of the fresh time.
+- A new device in a required scope: "has no report of this device yet". An exemption: the cause shows with the note
+  that it has no effect.
+- The gate of the documents shows as before, with the documents.
+- `magrathea status`, the TUI, the page **This device** of the web GUI and the Android app show these lines. The tray
+  shows a notification with only the names of the gatekeepers (the lock screen can show it), again each day.
+- The clients show the texts as plain text. They never open an address from them.
+
+The admins see the causes in the device list: `magrathea admin device list` (the notes), the page **Devices** of the
+web GUI (the state, and all fields in the details of the device), the TUI (the preview of the device) and the MCP tool
+`list_devices`. The note "the agent can not show the reason to its user" marks a restricted device whose agent does
+not report `device/restriction-causes`: an agent of an older release. The restriction works the same; its user sees
+only that the device reaches the server nodes. The metrics are in
+[Monitoring](monitoring.md#the-metrics-of-the-features).
+
 ## The client: magrathea gatekeeper
 
 The other system can use the command `magrathea gatekeeper`, or the API (refer to [The API](#the-api)). The command

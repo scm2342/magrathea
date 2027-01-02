@@ -4129,8 +4129,11 @@ type GetStatusResponse struct {
 	RenewFailedMs int64 `protobuf:"varint,45,opt,name=renew_failed_ms,json=renewFailedMs,proto3" json:"renew_failed_ms,omitempty"`
 	// Plan 75: the end of the local diagnostic capture that runs (0: none). Each frontend shows it.
 	CaptureUntilMs int64 `protobuf:"varint,46,opt,name=capture_until_ms,json=captureUntilMs,proto3" json:"capture_until_ms,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Plan 79 §4.10: the causes of the restriction of this device and the notices of the mode required, from the bundle
+	// (empty before the gate gatekeeper/verdicts: then documents_restricted is the only sign).
+	Restrictions  []*v1.Restriction `protobuf:"bytes,47,rep,name=restrictions,proto3" json:"restrictions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetStatusResponse) Reset() {
@@ -4483,6 +4486,13 @@ func (x *GetStatusResponse) GetCaptureUntilMs() int64 {
 		return x.CaptureUntilMs
 	}
 	return 0
+}
+
+func (x *GetStatusResponse) GetRestrictions() []*v1.Restriction {
+	if x != nil {
+		return x.Restrictions
+	}
+	return nil
 }
 
 type LocalReportRead struct {
@@ -6597,7 +6607,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
 	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\x12\x1f\n" +
 	"\vserver_node\x18\a \x01(\bR\n" +
-	"serverNode\"\x93\x10\n" +
+	"serverNode\"\xd6\x10\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -6651,7 +6661,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\vowner_login\x18, \x01(\tR\n" +
 	"ownerLogin\x12&\n" +
 	"\x0frenew_failed_ms\x18- \x01(\x03R\rrenewFailedMs\x12(\n" +
-	"\x10capture_until_ms\x18. \x01(\x03R\x0ecaptureUntilMs\"D\n" +
+	"\x10capture_until_ms\x18. \x01(\x03R\x0ecaptureUntilMs\x12A\n" +
+	"\frestrictions\x18/ \x03(\v2\x1d.magrathea.api.v1.RestrictionR\frestrictions\"D\n" +
 	"\x0fLocalReportRead\x12\x17\n" +
 	"\atime_ms\x18\x01 \x01(\x03R\x06timeMs\x12\x18\n" +
 	"\aclasses\x18\x02 \x03(\tR\aclasses\"\xe9\x01\n" +
@@ -6952,7 +6963,8 @@ var file_magrathea_local_v1_local_proto_goTypes = []any{
 	(*v11.ReportingGrant)(nil),        // 102: magrathea.sign.v1.ReportingGrant
 	(*v11.DeviceReport)(nil),          // 103: magrathea.sign.v1.DeviceReport
 	(*v1.RouteOverlap)(nil),           // 104: magrathea.api.v1.RouteOverlap
-	(*v11.Signed)(nil),                // 105: magrathea.sign.v1.Signed
+	(*v1.Restriction)(nil),            // 105: magrathea.api.v1.Restriction
+	(*v11.Signed)(nil),                // 106: magrathea.sign.v1.Signed
 }
 var file_magrathea_local_v1_local_proto_depIdxs = []int32{
 	0,   // 0: magrathea.local.v1.StartCaptureResponse.status:type_name -> magrathea.local.v1.CaptureStatus
@@ -6990,94 +7002,95 @@ var file_magrathea_local_v1_local_proto_depIdxs = []int32{
 	104, // 32: magrathea.local.v1.GetStatusResponse.route_overlaps:type_name -> magrathea.api.v1.RouteOverlap
 	70,  // 33: magrathea.local.v1.GetStatusResponse.connects:type_name -> magrathea.local.v1.LocalConnect
 	69,  // 34: magrathea.local.v1.GetStatusResponse.report_reads:type_name -> magrathea.local.v1.LocalReportRead
-	68,  // 35: magrathea.local.v1.WatchStatusResponse.status:type_name -> magrathea.local.v1.GetStatusResponse
-	81,  // 36: magrathea.local.v1.GetIdentityResponse.targets:type_name -> magrathea.local.v1.Target
-	105, // 37: magrathea.local.v1.SignRequest.session:type_name -> magrathea.sign.v1.Signed
-	105, // 38: magrathea.local.v1.SignResponse.signed:type_name -> magrathea.sign.v1.Signed
-	88,  // 39: magrathea.local.v1.OnboardQuestion.choices:type_name -> magrathea.local.v1.OnboardChoice
-	89,  // 40: magrathea.local.v1.WatchOnboardResponse.question:type_name -> magrathea.local.v1.OnboardQuestion
-	90,  // 41: magrathea.local.v1.WatchOnboardResponse.notices:type_name -> magrathea.local.v1.OnboardNotice
-	79,  // 42: magrathea.local.v1.LocalAgentService.GetIdentity:input_type -> magrathea.local.v1.GetIdentityRequest
-	82,  // 43: magrathea.local.v1.LocalAgentService.SignRequestHeader:input_type -> magrathea.local.v1.SignRequestHeaderRequest
-	84,  // 44: magrathea.local.v1.LocalAgentService.Sign:input_type -> magrathea.local.v1.SignRequest
-	65,  // 45: magrathea.local.v1.LocalAgentService.GetStatus:input_type -> magrathea.local.v1.GetStatusRequest
-	75,  // 46: magrathea.local.v1.LocalAgentService.WatchStatus:input_type -> magrathea.local.v1.WatchStatusRequest
-	60,  // 47: magrathea.local.v1.LocalAgentService.SetExit:input_type -> magrathea.local.v1.SetExitRequest
-	62,  // 48: magrathea.local.v1.LocalAgentService.CloseTunnel:input_type -> magrathea.local.v1.CloseTunnelRequest
-	53,  // 49: magrathea.local.v1.LocalAgentService.GetSettings:input_type -> magrathea.local.v1.GetSettingsRequest
-	56,  // 50: magrathea.local.v1.LocalAgentService.SetOverride:input_type -> magrathea.local.v1.SetOverrideRequest
-	59,  // 51: magrathea.local.v1.LocalAgentService.SetAdvanced:input_type -> magrathea.local.v1.SetAdvancedRequest
-	38,  // 52: magrathea.local.v1.LocalAgentService.SetDebug:input_type -> magrathea.local.v1.SetDebugRequest
-	40,  // 53: magrathea.local.v1.LocalAgentService.GetDebug:input_type -> magrathea.local.v1.GetDebugRequest
-	46,  // 54: magrathea.local.v1.LocalAgentService.ListGrants:input_type -> magrathea.local.v1.ListGrantsRequest
-	48,  // 55: magrathea.local.v1.LocalAgentService.SetGrant:input_type -> magrathea.local.v1.SetGrantRequest
-	50,  // 56: magrathea.local.v1.LocalAgentService.EndDebug:input_type -> magrathea.local.v1.EndDebugRequest
-	43,  // 57: magrathea.local.v1.LocalAgentService.ListSentReports:input_type -> magrathea.local.v1.ListSentReportsRequest
-	71,  // 58: magrathea.local.v1.LocalAgentService.SetConnected:input_type -> magrathea.local.v1.SetConnectedRequest
-	73,  // 59: magrathea.local.v1.LocalAgentService.Forget:input_type -> magrathea.local.v1.ForgetRequest
-	86,  // 60: magrathea.local.v1.LocalAgentService.StartOnboard:input_type -> magrathea.local.v1.StartOnboardRequest
-	91,  // 61: magrathea.local.v1.LocalAgentService.WatchOnboard:input_type -> magrathea.local.v1.WatchOnboardRequest
-	93,  // 62: magrathea.local.v1.LocalAgentService.AnswerOnboard:input_type -> magrathea.local.v1.AnswerOnboardRequest
-	95,  // 63: magrathea.local.v1.LocalAgentService.CancelOnboard:input_type -> magrathea.local.v1.CancelOnboardRequest
-	36,  // 64: magrathea.local.v1.LocalAgentService.GetCredentialKey:input_type -> magrathea.local.v1.GetCredentialKeyRequest
-	13,  // 65: magrathea.local.v1.LocalAgentService.ListServices:input_type -> magrathea.local.v1.ListServicesRequest
-	20,  // 66: magrathea.local.v1.LocalAgentService.SetServiceBackend:input_type -> magrathea.local.v1.SetServiceBackendRequest
-	22,  // 67: magrathea.local.v1.LocalAgentService.PublishService:input_type -> magrathea.local.v1.PublishServiceRequest
-	32,  // 68: magrathea.local.v1.LocalAgentService.RemoveService:input_type -> magrathea.local.v1.RemoveServiceRequest
-	24,  // 69: magrathea.local.v1.LocalAgentService.StopService:input_type -> magrathea.local.v1.StopServiceRequest
-	26,  // 70: magrathea.local.v1.LocalAgentService.StopAllServices:input_type -> magrathea.local.v1.StopAllServicesRequest
-	28,  // 71: magrathea.local.v1.LocalAgentService.StartService:input_type -> magrathea.local.v1.StartServiceRequest
-	30,  // 72: magrathea.local.v1.LocalAgentService.SetServiceAllow:input_type -> magrathea.local.v1.SetServiceAllowRequest
-	34,  // 73: magrathea.local.v1.LocalAgentService.CheckAttachment:input_type -> magrathea.local.v1.CheckAttachmentRequest
-	11,  // 74: magrathea.local.v1.LocalAgentService.RenewNow:input_type -> magrathea.local.v1.RenewNowRequest
-	1,   // 75: magrathea.local.v1.LocalAgentService.StartCapture:input_type -> magrathea.local.v1.StartCaptureRequest
-	3,   // 76: magrathea.local.v1.LocalAgentService.StopCapture:input_type -> magrathea.local.v1.StopCaptureRequest
-	5,   // 77: magrathea.local.v1.LocalAgentService.GetCapture:input_type -> magrathea.local.v1.GetCaptureRequest
-	7,   // 78: magrathea.local.v1.LocalAgentService.ExportCapture:input_type -> magrathea.local.v1.ExportCaptureRequest
-	9,   // 79: magrathea.local.v1.LocalAgentService.DeleteCapture:input_type -> magrathea.local.v1.DeleteCaptureRequest
-	80,  // 80: magrathea.local.v1.LocalAgentService.GetIdentity:output_type -> magrathea.local.v1.GetIdentityResponse
-	83,  // 81: magrathea.local.v1.LocalAgentService.SignRequestHeader:output_type -> magrathea.local.v1.SignRequestHeaderResponse
-	85,  // 82: magrathea.local.v1.LocalAgentService.Sign:output_type -> magrathea.local.v1.SignResponse
-	68,  // 83: magrathea.local.v1.LocalAgentService.GetStatus:output_type -> magrathea.local.v1.GetStatusResponse
-	76,  // 84: magrathea.local.v1.LocalAgentService.WatchStatus:output_type -> magrathea.local.v1.WatchStatusResponse
-	61,  // 85: magrathea.local.v1.LocalAgentService.SetExit:output_type -> magrathea.local.v1.SetExitResponse
-	63,  // 86: magrathea.local.v1.LocalAgentService.CloseTunnel:output_type -> magrathea.local.v1.CloseTunnelResponse
-	55,  // 87: magrathea.local.v1.LocalAgentService.GetSettings:output_type -> magrathea.local.v1.GetSettingsResponse
-	57,  // 88: magrathea.local.v1.LocalAgentService.SetOverride:output_type -> magrathea.local.v1.SetOverrideResponse
-	58,  // 89: magrathea.local.v1.LocalAgentService.SetAdvanced:output_type -> magrathea.local.v1.SetAdvancedResponse
-	39,  // 90: magrathea.local.v1.LocalAgentService.SetDebug:output_type -> magrathea.local.v1.SetDebugResponse
-	41,  // 91: magrathea.local.v1.LocalAgentService.GetDebug:output_type -> magrathea.local.v1.GetDebugResponse
-	47,  // 92: magrathea.local.v1.LocalAgentService.ListGrants:output_type -> magrathea.local.v1.ListGrantsResponse
-	49,  // 93: magrathea.local.v1.LocalAgentService.SetGrant:output_type -> magrathea.local.v1.SetGrantResponse
-	51,  // 94: magrathea.local.v1.LocalAgentService.EndDebug:output_type -> magrathea.local.v1.EndDebugResponse
-	44,  // 95: magrathea.local.v1.LocalAgentService.ListSentReports:output_type -> magrathea.local.v1.ListSentReportsResponse
-	72,  // 96: magrathea.local.v1.LocalAgentService.SetConnected:output_type -> magrathea.local.v1.SetConnectedResponse
-	74,  // 97: magrathea.local.v1.LocalAgentService.Forget:output_type -> magrathea.local.v1.ForgetResponse
-	87,  // 98: magrathea.local.v1.LocalAgentService.StartOnboard:output_type -> magrathea.local.v1.StartOnboardResponse
-	92,  // 99: magrathea.local.v1.LocalAgentService.WatchOnboard:output_type -> magrathea.local.v1.WatchOnboardResponse
-	94,  // 100: magrathea.local.v1.LocalAgentService.AnswerOnboard:output_type -> magrathea.local.v1.AnswerOnboardResponse
-	96,  // 101: magrathea.local.v1.LocalAgentService.CancelOnboard:output_type -> magrathea.local.v1.CancelOnboardResponse
-	37,  // 102: magrathea.local.v1.LocalAgentService.GetCredentialKey:output_type -> magrathea.local.v1.GetCredentialKeyResponse
-	14,  // 103: magrathea.local.v1.LocalAgentService.ListServices:output_type -> magrathea.local.v1.ListServicesResponse
-	21,  // 104: magrathea.local.v1.LocalAgentService.SetServiceBackend:output_type -> magrathea.local.v1.SetServiceBackendResponse
-	23,  // 105: magrathea.local.v1.LocalAgentService.PublishService:output_type -> magrathea.local.v1.PublishServiceResponse
-	33,  // 106: magrathea.local.v1.LocalAgentService.RemoveService:output_type -> magrathea.local.v1.RemoveServiceResponse
-	25,  // 107: magrathea.local.v1.LocalAgentService.StopService:output_type -> magrathea.local.v1.StopServiceResponse
-	27,  // 108: magrathea.local.v1.LocalAgentService.StopAllServices:output_type -> magrathea.local.v1.StopAllServicesResponse
-	29,  // 109: magrathea.local.v1.LocalAgentService.StartService:output_type -> magrathea.local.v1.StartServiceResponse
-	31,  // 110: magrathea.local.v1.LocalAgentService.SetServiceAllow:output_type -> magrathea.local.v1.SetServiceAllowResponse
-	35,  // 111: magrathea.local.v1.LocalAgentService.CheckAttachment:output_type -> magrathea.local.v1.CheckAttachmentResponse
-	12,  // 112: magrathea.local.v1.LocalAgentService.RenewNow:output_type -> magrathea.local.v1.RenewNowResponse
-	2,   // 113: magrathea.local.v1.LocalAgentService.StartCapture:output_type -> magrathea.local.v1.StartCaptureResponse
-	4,   // 114: magrathea.local.v1.LocalAgentService.StopCapture:output_type -> magrathea.local.v1.StopCaptureResponse
-	6,   // 115: magrathea.local.v1.LocalAgentService.GetCapture:output_type -> magrathea.local.v1.GetCaptureResponse
-	8,   // 116: magrathea.local.v1.LocalAgentService.ExportCapture:output_type -> magrathea.local.v1.ExportCaptureResponse
-	10,  // 117: magrathea.local.v1.LocalAgentService.DeleteCapture:output_type -> magrathea.local.v1.DeleteCaptureResponse
-	80,  // [80:118] is the sub-list for method output_type
-	42,  // [42:80] is the sub-list for method input_type
-	42,  // [42:42] is the sub-list for extension type_name
-	42,  // [42:42] is the sub-list for extension extendee
-	0,   // [0:42] is the sub-list for field type_name
+	105, // 35: magrathea.local.v1.GetStatusResponse.restrictions:type_name -> magrathea.api.v1.Restriction
+	68,  // 36: magrathea.local.v1.WatchStatusResponse.status:type_name -> magrathea.local.v1.GetStatusResponse
+	81,  // 37: magrathea.local.v1.GetIdentityResponse.targets:type_name -> magrathea.local.v1.Target
+	106, // 38: magrathea.local.v1.SignRequest.session:type_name -> magrathea.sign.v1.Signed
+	106, // 39: magrathea.local.v1.SignResponse.signed:type_name -> magrathea.sign.v1.Signed
+	88,  // 40: magrathea.local.v1.OnboardQuestion.choices:type_name -> magrathea.local.v1.OnboardChoice
+	89,  // 41: magrathea.local.v1.WatchOnboardResponse.question:type_name -> magrathea.local.v1.OnboardQuestion
+	90,  // 42: magrathea.local.v1.WatchOnboardResponse.notices:type_name -> magrathea.local.v1.OnboardNotice
+	79,  // 43: magrathea.local.v1.LocalAgentService.GetIdentity:input_type -> magrathea.local.v1.GetIdentityRequest
+	82,  // 44: magrathea.local.v1.LocalAgentService.SignRequestHeader:input_type -> magrathea.local.v1.SignRequestHeaderRequest
+	84,  // 45: magrathea.local.v1.LocalAgentService.Sign:input_type -> magrathea.local.v1.SignRequest
+	65,  // 46: magrathea.local.v1.LocalAgentService.GetStatus:input_type -> magrathea.local.v1.GetStatusRequest
+	75,  // 47: magrathea.local.v1.LocalAgentService.WatchStatus:input_type -> magrathea.local.v1.WatchStatusRequest
+	60,  // 48: magrathea.local.v1.LocalAgentService.SetExit:input_type -> magrathea.local.v1.SetExitRequest
+	62,  // 49: magrathea.local.v1.LocalAgentService.CloseTunnel:input_type -> magrathea.local.v1.CloseTunnelRequest
+	53,  // 50: magrathea.local.v1.LocalAgentService.GetSettings:input_type -> magrathea.local.v1.GetSettingsRequest
+	56,  // 51: magrathea.local.v1.LocalAgentService.SetOverride:input_type -> magrathea.local.v1.SetOverrideRequest
+	59,  // 52: magrathea.local.v1.LocalAgentService.SetAdvanced:input_type -> magrathea.local.v1.SetAdvancedRequest
+	38,  // 53: magrathea.local.v1.LocalAgentService.SetDebug:input_type -> magrathea.local.v1.SetDebugRequest
+	40,  // 54: magrathea.local.v1.LocalAgentService.GetDebug:input_type -> magrathea.local.v1.GetDebugRequest
+	46,  // 55: magrathea.local.v1.LocalAgentService.ListGrants:input_type -> magrathea.local.v1.ListGrantsRequest
+	48,  // 56: magrathea.local.v1.LocalAgentService.SetGrant:input_type -> magrathea.local.v1.SetGrantRequest
+	50,  // 57: magrathea.local.v1.LocalAgentService.EndDebug:input_type -> magrathea.local.v1.EndDebugRequest
+	43,  // 58: magrathea.local.v1.LocalAgentService.ListSentReports:input_type -> magrathea.local.v1.ListSentReportsRequest
+	71,  // 59: magrathea.local.v1.LocalAgentService.SetConnected:input_type -> magrathea.local.v1.SetConnectedRequest
+	73,  // 60: magrathea.local.v1.LocalAgentService.Forget:input_type -> magrathea.local.v1.ForgetRequest
+	86,  // 61: magrathea.local.v1.LocalAgentService.StartOnboard:input_type -> magrathea.local.v1.StartOnboardRequest
+	91,  // 62: magrathea.local.v1.LocalAgentService.WatchOnboard:input_type -> magrathea.local.v1.WatchOnboardRequest
+	93,  // 63: magrathea.local.v1.LocalAgentService.AnswerOnboard:input_type -> magrathea.local.v1.AnswerOnboardRequest
+	95,  // 64: magrathea.local.v1.LocalAgentService.CancelOnboard:input_type -> magrathea.local.v1.CancelOnboardRequest
+	36,  // 65: magrathea.local.v1.LocalAgentService.GetCredentialKey:input_type -> magrathea.local.v1.GetCredentialKeyRequest
+	13,  // 66: magrathea.local.v1.LocalAgentService.ListServices:input_type -> magrathea.local.v1.ListServicesRequest
+	20,  // 67: magrathea.local.v1.LocalAgentService.SetServiceBackend:input_type -> magrathea.local.v1.SetServiceBackendRequest
+	22,  // 68: magrathea.local.v1.LocalAgentService.PublishService:input_type -> magrathea.local.v1.PublishServiceRequest
+	32,  // 69: magrathea.local.v1.LocalAgentService.RemoveService:input_type -> magrathea.local.v1.RemoveServiceRequest
+	24,  // 70: magrathea.local.v1.LocalAgentService.StopService:input_type -> magrathea.local.v1.StopServiceRequest
+	26,  // 71: magrathea.local.v1.LocalAgentService.StopAllServices:input_type -> magrathea.local.v1.StopAllServicesRequest
+	28,  // 72: magrathea.local.v1.LocalAgentService.StartService:input_type -> magrathea.local.v1.StartServiceRequest
+	30,  // 73: magrathea.local.v1.LocalAgentService.SetServiceAllow:input_type -> magrathea.local.v1.SetServiceAllowRequest
+	34,  // 74: magrathea.local.v1.LocalAgentService.CheckAttachment:input_type -> magrathea.local.v1.CheckAttachmentRequest
+	11,  // 75: magrathea.local.v1.LocalAgentService.RenewNow:input_type -> magrathea.local.v1.RenewNowRequest
+	1,   // 76: magrathea.local.v1.LocalAgentService.StartCapture:input_type -> magrathea.local.v1.StartCaptureRequest
+	3,   // 77: magrathea.local.v1.LocalAgentService.StopCapture:input_type -> magrathea.local.v1.StopCaptureRequest
+	5,   // 78: magrathea.local.v1.LocalAgentService.GetCapture:input_type -> magrathea.local.v1.GetCaptureRequest
+	7,   // 79: magrathea.local.v1.LocalAgentService.ExportCapture:input_type -> magrathea.local.v1.ExportCaptureRequest
+	9,   // 80: magrathea.local.v1.LocalAgentService.DeleteCapture:input_type -> magrathea.local.v1.DeleteCaptureRequest
+	80,  // 81: magrathea.local.v1.LocalAgentService.GetIdentity:output_type -> magrathea.local.v1.GetIdentityResponse
+	83,  // 82: magrathea.local.v1.LocalAgentService.SignRequestHeader:output_type -> magrathea.local.v1.SignRequestHeaderResponse
+	85,  // 83: magrathea.local.v1.LocalAgentService.Sign:output_type -> magrathea.local.v1.SignResponse
+	68,  // 84: magrathea.local.v1.LocalAgentService.GetStatus:output_type -> magrathea.local.v1.GetStatusResponse
+	76,  // 85: magrathea.local.v1.LocalAgentService.WatchStatus:output_type -> magrathea.local.v1.WatchStatusResponse
+	61,  // 86: magrathea.local.v1.LocalAgentService.SetExit:output_type -> magrathea.local.v1.SetExitResponse
+	63,  // 87: magrathea.local.v1.LocalAgentService.CloseTunnel:output_type -> magrathea.local.v1.CloseTunnelResponse
+	55,  // 88: magrathea.local.v1.LocalAgentService.GetSettings:output_type -> magrathea.local.v1.GetSettingsResponse
+	57,  // 89: magrathea.local.v1.LocalAgentService.SetOverride:output_type -> magrathea.local.v1.SetOverrideResponse
+	58,  // 90: magrathea.local.v1.LocalAgentService.SetAdvanced:output_type -> magrathea.local.v1.SetAdvancedResponse
+	39,  // 91: magrathea.local.v1.LocalAgentService.SetDebug:output_type -> magrathea.local.v1.SetDebugResponse
+	41,  // 92: magrathea.local.v1.LocalAgentService.GetDebug:output_type -> magrathea.local.v1.GetDebugResponse
+	47,  // 93: magrathea.local.v1.LocalAgentService.ListGrants:output_type -> magrathea.local.v1.ListGrantsResponse
+	49,  // 94: magrathea.local.v1.LocalAgentService.SetGrant:output_type -> magrathea.local.v1.SetGrantResponse
+	51,  // 95: magrathea.local.v1.LocalAgentService.EndDebug:output_type -> magrathea.local.v1.EndDebugResponse
+	44,  // 96: magrathea.local.v1.LocalAgentService.ListSentReports:output_type -> magrathea.local.v1.ListSentReportsResponse
+	72,  // 97: magrathea.local.v1.LocalAgentService.SetConnected:output_type -> magrathea.local.v1.SetConnectedResponse
+	74,  // 98: magrathea.local.v1.LocalAgentService.Forget:output_type -> magrathea.local.v1.ForgetResponse
+	87,  // 99: magrathea.local.v1.LocalAgentService.StartOnboard:output_type -> magrathea.local.v1.StartOnboardResponse
+	92,  // 100: magrathea.local.v1.LocalAgentService.WatchOnboard:output_type -> magrathea.local.v1.WatchOnboardResponse
+	94,  // 101: magrathea.local.v1.LocalAgentService.AnswerOnboard:output_type -> magrathea.local.v1.AnswerOnboardResponse
+	96,  // 102: magrathea.local.v1.LocalAgentService.CancelOnboard:output_type -> magrathea.local.v1.CancelOnboardResponse
+	37,  // 103: magrathea.local.v1.LocalAgentService.GetCredentialKey:output_type -> magrathea.local.v1.GetCredentialKeyResponse
+	14,  // 104: magrathea.local.v1.LocalAgentService.ListServices:output_type -> magrathea.local.v1.ListServicesResponse
+	21,  // 105: magrathea.local.v1.LocalAgentService.SetServiceBackend:output_type -> magrathea.local.v1.SetServiceBackendResponse
+	23,  // 106: magrathea.local.v1.LocalAgentService.PublishService:output_type -> magrathea.local.v1.PublishServiceResponse
+	33,  // 107: magrathea.local.v1.LocalAgentService.RemoveService:output_type -> magrathea.local.v1.RemoveServiceResponse
+	25,  // 108: magrathea.local.v1.LocalAgentService.StopService:output_type -> magrathea.local.v1.StopServiceResponse
+	27,  // 109: magrathea.local.v1.LocalAgentService.StopAllServices:output_type -> magrathea.local.v1.StopAllServicesResponse
+	29,  // 110: magrathea.local.v1.LocalAgentService.StartService:output_type -> magrathea.local.v1.StartServiceResponse
+	31,  // 111: magrathea.local.v1.LocalAgentService.SetServiceAllow:output_type -> magrathea.local.v1.SetServiceAllowResponse
+	35,  // 112: magrathea.local.v1.LocalAgentService.CheckAttachment:output_type -> magrathea.local.v1.CheckAttachmentResponse
+	12,  // 113: magrathea.local.v1.LocalAgentService.RenewNow:output_type -> magrathea.local.v1.RenewNowResponse
+	2,   // 114: magrathea.local.v1.LocalAgentService.StartCapture:output_type -> magrathea.local.v1.StartCaptureResponse
+	4,   // 115: magrathea.local.v1.LocalAgentService.StopCapture:output_type -> magrathea.local.v1.StopCaptureResponse
+	6,   // 116: magrathea.local.v1.LocalAgentService.GetCapture:output_type -> magrathea.local.v1.GetCaptureResponse
+	8,   // 117: magrathea.local.v1.LocalAgentService.ExportCapture:output_type -> magrathea.local.v1.ExportCaptureResponse
+	10,  // 118: magrathea.local.v1.LocalAgentService.DeleteCapture:output_type -> magrathea.local.v1.DeleteCaptureResponse
+	81,  // [81:119] is the sub-list for method output_type
+	43,  // [43:81] is the sub-list for method input_type
+	43,  // [43:43] is the sub-list for extension type_name
+	43,  // [43:43] is the sub-list for extension extendee
+	0,   // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_local_v1_local_proto_init() }

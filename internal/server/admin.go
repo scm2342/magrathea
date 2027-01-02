@@ -15,6 +15,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/hostnet"
@@ -75,6 +76,10 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		return nil, err
 	}
 	presenceOn, err := fsm.PresenceOn(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return nil, err
+	}
+	restrictions, err := statemodel.Restrictions(ctx, s.cfg.State, n.id) // plan 79 §4.10 (nil before the gate)
 	if err != nil {
 		return nil, err
 	}
@@ -170,10 +175,16 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		var custom sql.NullBool
 		var reported sql.NullInt64
 		var posture []byte
-		if err := s.cfg.State.QueryRowContext(ctx, `SELECT custom_settings, reported_ms, posture FROM device_postures
-			WHERE device_id = ?`, id).Scan(&custom, &reported, &posture); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		var features sql.NullString
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT custom_settings, reported_ms, posture, features FROM device_postures
+			WHERE device_id = ?`, id).Scan(&custom, &reported, &posture, &features); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
+		// Plan 79 §4.10, §7: the causes of the restriction; an agent without device/restriction-causes shows only
+		// "restricted" to its user.
+		dev.Restrictions = restrictions[id]
+		dev.RestrictionNotShown = statemodel.Restricted(dev.Restrictions) &&
+			!slices.Contains(strings.Split(features.String, "\n"), devfeature.RestrictionCauses)
 		dev.CustomSettings, dev.PostureReportedMs = custom.Bool, reported.Int64
 		if ps := (&apiv1.Posture{}); len(posture) > 0 && proto.Unmarshal(posture, ps) == nil {
 			dev.AgentVersion = validAgentVersion(ps.GetAgentVersion())    // release 0.19 (plan 33); S-383

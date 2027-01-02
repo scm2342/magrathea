@@ -343,6 +343,9 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if ms := d.GetRestrictedUntilMs(); ms > 0 {
 				state += ", restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime)
 			}
+			if t := admin.RestrictionText(d); t != "" { // plan 79 §4.10: the texts are in the details
+				state += ", " + t
+			}
 			if k := admin.WeakKeyText(d); k != "" { // ADR-0062, S-66: only the weaker protections
 				state += ", keys: " + k
 			}

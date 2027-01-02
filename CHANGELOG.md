@@ -43,6 +43,14 @@ state of the server nodes automatically; an older binary refuses a newer state.
   gatekeeper causes of a device for at most 7 days; the own device needs a second person; a second exemption in 30
   days gives `alert.gatekeeper_exemption_repeated`. `SetVerdicts` gives the result `superseded` when a later batch
   replaced the entry before the answer (before: `unknown-device`).
+- The display of the restrictions (plan 79 step e, ADR-0105): after the gate `gatekeeper/verdicts`, the configuration
+  of a device has its causes of a restriction (the documents, a verdict, a missing verdict of the mode required) and the
+  notices of the mode required with the deadline (`ConfigBundle.restrictions`; before the gate the configuration does
+  not change). `magrathea status` (the lines `Restricted:`), the TUI, the page **This device** of the web GUI and the
+  Android app show "restricted by <gatekeeper> since <time>", "Message of <gatekeeper>, not verified: <text>" and
+  "Help: <help>"; the tray has the notification `restricted` with only the names of the gatekeepers. The agent reports
+  the capability `device/restriction-causes`. The device list of the admins (CLI, web GUI, TUI, MCP; the API field
+  `Device.restrictions`) shows the causes, and "the agent can not show the reason to its user" for an older agent.
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

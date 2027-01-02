@@ -171,6 +171,10 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		docs := &localv1.GetStatusResponse{} // release 0.35 (plan 47 §4.3)
 		consent.SetDocuments(docs, bundle.GetDocuments())
+		docs.Restrictions = bundle.GetRestrictions() // plan 79 §4.10
+		for _, l := range devclient.RestrictionNotices(docs, now) {
+			fmt.Fprintf(stdout, "Restricted:  %s\n", l)
+		}
 		for _, l := range devclient.DocumentNotices(docs, now) {
 			fmt.Fprintf(stdout, "Documents:   %s\n", l)
 		}
@@ -372,6 +376,9 @@ func printSocketStatus(stdout io.Writer, st *localv1.GetStatusResponse, path str
 	}
 	if a := devclient.AccessOf(st, now, ""); a.Text != "" { // plan 68 §4.5: the state of the network access
 		fmt.Fprintf(stdout, "Access:      %s%s\n", a.Text, loginHint(a))
+	}
+	for _, l := range devclient.RestrictionNotices(st, now) { // plan 79 §4.10 (G-15)
+		fmt.Fprintf(stdout, "Restricted:  %s\n", l)
 	}
 	for _, l := range devclient.DocumentNotices(st, now) { // release 0.35 (plan 47 §4.3)
 		fmt.Fprintf(stdout, "Documents:   %s\n", l)

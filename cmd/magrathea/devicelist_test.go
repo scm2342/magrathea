@@ -27,3 +27,13 @@ func TestDeviceNotesWorkload(t *testing.T) {
 		t.Errorf("deviceNotes: %q", got)
 	}
 }
+
+// TestDeviceNotesRestrictions (plan 79 §4.10): admin device list names the causes of a restriction.
+func TestDeviceNotesRestrictions(t *testing.T) {
+	d := &apiv1.Device{Restrictions: []*apiv1.Restriction{{Cause: "gatekeeper", Gatekeeper: "wonko", Reason: "x"}},
+		RestrictionNotShown: true}
+	if got := deviceNotes(d, time.Now()); !strings.Contains(got, "(restricted: gatekeeper wonko (x); the agent can not "+
+		"show the reason to its user)") {
+		t.Errorf("deviceNotes: %q", got)
+	}
+}

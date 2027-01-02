@@ -1,6 +1,7 @@
 package devfeature
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,5 +36,14 @@ func TestNotices(t *testing.T) {
 	}
 	if n := Notices(Lacking(&apiv1.ConfigBundle{}), ""); len(n) != 0 {
 		t.Errorf("no features: %q", n)
+	}
+}
+
+// TestRestrictionCauses (plan 79 §4.2, §7): the agent reports that it shows the causes of a restriction; it is a
+// capability of the host (no ratchet of the gate), and a server node does not report it.
+func TestRestrictionCauses(t *testing.T) {
+	if !slices.Contains(Report(), RestrictionCauses) || !IsHostCapability(RestrictionCauses) ||
+		slices.Contains(Features, RestrictionCauses) || slices.Contains(Host(), RestrictionCauses) {
+		t.Errorf("the capability %s: the report %v, the node %v", RestrictionCauses, Report(), Host())
 	}
 }

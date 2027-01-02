@@ -149,6 +149,11 @@ fun HomeTab(app: MagratheaApp, model: AppModel, open: (String) -> Unit) {
                 Text("An address can not be on the local network and in the route at the same time. Tell your admin when a host is not reachable.")
             }
         }
+        // Plan 79 section 4.10: the causes of a restriction by a gatekeeper and its notices. The text of a gatekeeper
+        // has the label "not verified" (the core writes it); the app shows it as plain text and opens no address from it.
+        n.restrictions.takeIf { it.isNotEmpty() }?.let { notices ->
+            WarningCard("Restricted") { notices.lines().forEach { Text(it) } }
+        }
         // Release 0.35 (plan 47): the documents that wait. ANDROID-17: each card has a button to the place it names.
         n.documents.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Documents") {

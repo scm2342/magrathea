@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"google.golang.org/protobuf/proto"
@@ -167,5 +168,25 @@ func TestStatusWaitingNotice(t *testing.T) {
 	if want := "Notice:      This device waits for the approval of your admin. Tell your admin the verification " +
 		"code ABCD-EFGH."; !strings.Contains(b.String(), want) {
 		t.Errorf("no %q in:\n%s", want, b.String())
+	}
+}
+
+// TestStatusRestrictions (plan 79 §4.10, G-15): magrathea status shows each cause of a restriction with the gatekeeper
+// and the time, the text of the gatekeeper with the label "not verified", the help, and a notice with the deadline.
+func TestStatusRestrictions(t *testing.T) {
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.Local)
+	st := &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home", DeviceState: "active",
+		Restrictions: []*apiv1.Restriction{
+			{Cause: "gatekeeper", Gatekeeper: "wonko", SinceMs: now.Add(-2 * time.Hour).UnixMilli(),
+				Reason: "disk-unencrypted", Text: "Turn on the disk encryption.", Help: "https://help.example/disk"},
+			{Cause: "notice", Gatekeeper: "zaphod", DeadlineMs: now.Add(30 * time.Hour).UnixMilli()}}}
+	var b bytes.Buffer
+	printSocketStatus(&b, st, "/run/magrathea-agent/agent.sock", false, now)
+	want := "Restricted:  restricted by wonko since 2027-01-02 10:00 (reason: disk-unencrypted)\n" +
+		"Restricted:  Message of wonko, not verified: Turn on the disk encryption.\n" +
+		"Restricted:  Help: https://help.example/disk\n" +
+		"Restricted:  zaphod has no current report of this device: after 2027-01-03 18:00, this device is restricted\n"
+	if !strings.Contains(b.String(), want) {
+		t.Errorf("no\n%s\nin:\n%s", want, b.String())
 	}
 }

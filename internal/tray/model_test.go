@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/hint"
 )
@@ -461,5 +462,39 @@ func TestPrefsOldConfirm(t *testing.T) {
 	}
 	if p, _ = LoadPrefs(path); !p.On("network-access") {
 		t.Error("the new switch must win over the old one")
+	}
+}
+
+// TestRestrictedEvent (plan 79 §4.10): a cause of a gatekeeper is an item with the warning sign and a notification with
+// only the name of the gatekeeper (not its text: the lock screen); a new cause gives a new notification; a notice of
+// the mode required is an item too; an exempt cause and the consent cause (the documents) are not.
+func TestRestrictedEvent(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	st := connected()
+	st.Restrictions = []*apiv1.Restriction{{Cause: "consent", SinceMs: 1},
+		{Cause: "gatekeeper", Gatekeeper: "wonko", SinceMs: 1, Text: "SECRET-LOOKING TEXT", Help: "call 1234"}}
+	v, n := tr.Step(Snapshot{Status: st}, Prefs{}, now)
+	if len(v.Attention) != 1 || v.Attention[0].Key != "restricted" || v.Attention[0].Page != "device" ||
+		!strings.Contains(v.Attention[0].Text, "restricted by wonko") {
+		t.Fatalf("the view: %+v", v.Attention)
+	}
+	if len(n) != 1 || n[0].Key != "restricted" || strings.Contains(n[0].Body, "SECRET") || strings.Contains(n[0].Body, "1234") {
+		t.Fatalf("the notification: %+v", n)
+	}
+	st.Restrictions = append(st.Restrictions, &apiv1.Restriction{Cause: "missing", Gatekeeper: "zaphod"})
+	if _, n := tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Minute)); len(n) != 1 ||
+		!strings.Contains(n[0].Body, "wonko, zaphod") {
+		t.Errorf("a new cause: %+v", n)
+	}
+	st.Restrictions = []*apiv1.Restriction{{Cause: "gatekeeper", Gatekeeper: "wonko", Exempt: true},
+		{Cause: "notice", Gatekeeper: "zaphod", DeadlineMs: now.Add(48 * time.Hour).UnixMilli()}}
+	if v, _ := tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(2*time.Minute)); len(v.Attention) != 1 ||
+		!strings.HasPrefix(v.Attention[0].Text, "zaphod needs a new report") {
+		t.Errorf("a notice and an exempt cause: %+v", v.Attention)
+	}
+	st.Restrictions = []*apiv1.Restriction{{Cause: "consent", SinceMs: 1}}
+	if v, _ := tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(3*time.Minute)); len(v.Attention) != 0 {
+		t.Errorf("only the consent cause: %+v", v.Attention)
 	}
 }

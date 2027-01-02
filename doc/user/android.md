@@ -107,6 +107,7 @@ The hints show below the card. The hints with a place have a button to it: **Ope
 | Update necessary | The app is too old for the network. The card shows a date. Install the new release of the app before that date, else the phone gets no new certificate after it ([Daily use](daily-use.md#the-status-of-your-device)). |
 | Routes and the local network | A route of your network overlaps the Wi-Fi or the mobile network of the phone. The card shows the route, the local network and which part stays local ([Routing](../admin/routing.md#a-route-that-overlaps-a-local-network)). |
 | **Documents** | A document waits ([Documents](#documents)). |
+| **Restricted** | A gatekeeper of your organization restricted the phone, or it needs a new report of the phone before a date. The card has the same lines as `magrathea status`: the gatekeeper, the time, its message with the label "not verified", and the help of your admins ([A gatekeeper restricted your device](problems.md#a-gatekeeper-restricted-your-device)). The app does not open an address from these texts. |
 | Debug session | An admin started a debug session ([Debug mode](#debug-mode)). |
 | **Confirm this device** | Log in (**Log in** opens Account): after a long time without use, or at the latest every 180 days ([Daily use](daily-use.md#the-status-of-your-device)). |
 | **Network access** | Your network has a confirmation limit of 24 hours or shorter. The card shows at the start of the last quarter of the limit and at the end, with a notification. Log in in Account. |
@@ -346,6 +347,7 @@ The protections:
   access** on **Home**, its two notifications, the login on Account with a valid session and its result, the time in
   the local time of the phone, and the question before **Disconnect** with `connection.end_session`. The Go core of
   these functions has unit tests.
+- Not tested at all: the card **Restricted** on **Home**. The Go core of its lines has a unit test.
 
 ## Build the app yourself
 

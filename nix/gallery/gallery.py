@@ -25,6 +25,7 @@ PAGES = ["/dashboard", "/device", "/account", "/credentials", "/devices", "/user
          # TestGallery selects the variant from the query (galleryHandler in internal/gui/gallery_test.go).
          "/device?gallery-access=info", "/device?gallery-access=warning", "/device?gallery-access=ended",
          "/device?gallery-access=noanswer", "/device?gallery-access=other", "/device?gallery-access=disconnect",
+         "/device?gallery-access=restricted",  # plan 79: the causes of a restriction
          "/account?gallery-access=warning", "/account?gallery-access=ended", "/account?gallery-access=noanswer",
          "/device?gallery-login=confirmed", "/device?gallery-login=not-necessary", "/device?gallery-login=auth-time",
          "/device?gallery-login=no-quorum"]

@@ -73,6 +73,7 @@ type fake struct {
 	offlineRoot   bool                      // the network has an offline root (Advanced)
 	unmanaged     bool                      // Hosts has the unmanaged device router
 	restricted    bool                      // the laptop is auto-restricted
+	restrictions  []*apiv1.Restriction      // the causes of the restriction of the laptop (plan 79)
 	phoneVpn      *apiv1.AndroidVpn         // the kill switch of Android of the phone (release 0.35)
 	phoneFirewall *apiv1.HostFirewall       // the firewall of the phone as a gateway (release 0.41)
 	phoneOverlaps []*apiv1.RouteOverlap     // the routes that overlap a local network of the phone (questions 534, 535)
@@ -604,6 +605,7 @@ func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
 	if f.restricted {
 		hosts[0].RestrictedUntilMs = f.now().Add(72 * time.Hour).UnixMilli()
 	}
+	hosts[0].Restrictions = f.restrictions
 	hosts[1].AndroidVpn = f.phoneVpn
 	hosts[1].HostFirewall = f.phoneFirewall
 	hosts[1].RouteOverlaps = f.phoneOverlaps

@@ -237,6 +237,12 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM documents`).Scan(&documents); err != nil {
 		return nil, err
 	}
+	// Plan 79 §4.10: the causes of the restrictions and the notices of the mode required (nil before the gate
+	// gatekeeper/verdicts: the same bundles as 0.59).
+	restrictions, err := statemodel.Restrictions(ctx, q, n.id)
+	if err != nil {
+		return nil, err
+	}
 
 	wg4, wg6, err := statemodel.WireGuardRanges(ctx, q, n.id)
 	if err != nil {
@@ -341,6 +347,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 					return nil, err
 				}
 			}
+			b.Restrictions = restrictions[h.ID]
 		}
 		if h.Operational {
 			b.GatewayRoutes = gateways[h.ID]

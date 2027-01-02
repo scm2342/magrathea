@@ -105,6 +105,8 @@ The tray shows a notification for each event of this list. The key of each event
   - `network-access`: the network access ends soon (in the last quarter of the confirmation limit, at most 14 days
     before the end), or it ended; one notification, not the loss of the connection;
   - `documents`: a document waits for your acceptance;
+  - `restricted`: a gatekeeper restricted this device, or it needs a new report of this device before a deadline (the
+    notification has only the name of the gatekeeper; the page of the device has its message and the help);
   - `debug`: an admin started a debug session on this device;
   - `debug-grant`: the debug grant of this device ends in 14 days or less;
   - `reports`: a person read the identified values of this device in the last 24 hours (the page Reports);
@@ -118,8 +120,8 @@ The tray shows a notification for each event of this list. The key of each event
 
 How the notifications behave:
 
-- Each notification comes once, until its condition ends or its text changes. The network access, the documents and
-  the debug session of an admin come again each day.
+- Each notification comes once, until its condition ends or its text changes. The network access, the documents, the
+  restriction by a gatekeeper and the debug session of an admin come again each day.
 - A notification of a read does not name the reader. A new reader gives a new notification.
 - The title gives the event (for example "Magrathea: connection lost"). A new notification of the same event replaces
   the old one: "connected again" replaces "connection lost". When a condition ends, its notification closes.

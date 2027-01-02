@@ -270,6 +270,7 @@ class Notices(
     val update: String = "",
     val overlap: String = "",
     val documents: String = "",
+    val restrictions: String = "",
     val debug: String = "",
     val access: NetworkAccess = NetworkAccess(),
     val disconnect: String = "",
@@ -281,6 +282,7 @@ class Notices(
             update = Mobile.updateNotices(raw),
             overlap = Mobile.overlapNotices(raw),
             documents = Mobile.documentNotices(raw),
+            restrictions = Mobile.restrictionNotices(raw), // plan 79 section 4.10
             debug = Mobile.debugNotices(raw),
             access = NetworkAccess.of(raw), // plan 68 §4.5
             disconnect = Mobile.disconnectNote(raw), // plan 68 §4.6

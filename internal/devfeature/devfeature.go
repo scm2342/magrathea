@@ -74,12 +74,20 @@ const ServiceIdentityCert = "device/service-identity-cert"
 // with attachments only to a device that reports it; an older agent would refuse the hash.
 const ConsentAttachments = "device/consent-attachments"
 
+// RestrictionCauses is a capability of the agent, not a feature of the gate (plan 79 §4.2, §7): the agent shows the
+// causes of a restriction of its device (ConfigBundle.restrictions). It is not a condition of the restriction
+// (ADR-0014): the server nodes restrict each device. The device list of the admins says when the agent of a
+// restricted device can not show the reason. It is not in Features: an older agent does not have to update.
+const RestrictionCauses = "device/restriction-causes"
+
 // IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard, ServiceProxy,
-// ServiceIdentity, ServiceIdentityTCP, ServiceIdentitySigned, ServiceIdentityCert, ConsentAttachments), not a feature
-// of the gate. The ratchet of the gate never records it: one host without it must not stop the server node on it.
+// ServiceIdentity, ServiceIdentityTCP, ServiceIdentitySigned, ServiceIdentityCert, ConsentAttachments,
+// RestrictionCauses), not a feature of the gate. The ratchet of the gate never records it: one host without it must
+// not stop the server node on it.
 func IsHostCapability(f string) bool {
 	return f == WireGuardBridge || f == DNSWildcard || f == ServiceProxy || f == ServiceIdentity ||
-		f == ServiceIdentityTCP || f == ServiceIdentitySigned || f == ServiceIdentityCert || f == ConsentAttachments
+		f == ServiceIdentityTCP || f == ServiceIdentitySigned || f == ServiceIdentityCert || f == ConsentAttachments ||
+		f == RestrictionCauses
 }
 
 // The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).
@@ -95,7 +103,7 @@ func Host() []string { return hostCapabilities(serverBridgeUnit) }
 // sorted.
 func Report() []string {
 	out := slices.Concat(Features, hostCapabilities(agentBridgeUnit), serviceCapabilities(), []string{DNSWildcard,
-		ConsentAttachments})
+		ConsentAttachments, RestrictionCauses})
 	slices.Sort(out)
 	return out
 }
