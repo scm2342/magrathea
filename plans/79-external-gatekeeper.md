@@ -583,10 +583,19 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   restricted host in the device list at 1024 px, the same kind as the existing finding "IdP account lapsed" of the
   user list (the note is cut; the full text is on the device page). Not tested: the Kotlin card "Restricted" (no
   Gradle test in Nix; the Go core has a unit test).
-- [ ] **(f1) The admin CLI (core).** `magrathea admin gatekeeper` with the subcommands `create`, `list`, `show`,
+- [x] **(f1) The admin CLI (core).** `magrathea admin gatekeeper` with the subcommands `create`, `list`, `show`,
   `set`, `rotate`, `pause`, `resume`, `revoke`, `held` and `decide`; `magrathea admin device exempt|unexempt`.
   Without it, no admin can make a gatekeeper. Tests: the CLI tests with a fake backend.
   Docs: `doc/admin/gatekeepers.md` (the commands). Size: approximately 450 lines.
+  Done (2027-01-02). Deviations and small defaults: one admin read `ListGatekeepers` has the gatekeepers (with the
+  settings, the name of the scope, the state times, the count of the devices of the scope, the causes, the brake
+  counts and limits of `fsm.GatekeeperBrakeOf`, and the held causes), the exemptions of the last 30 days (with the
+  count of the exemptions of the device in 30 days), the gate and the state time; there is no separate read of the
+  held causes. The default life of a gatekeeper is 90 days (as a proposer). The flag of the help text is `-help-text`
+  (`-help` is the help of the command); the time of an exemption is `-for` (default 24h). `held [<name>]` shows the
+  held causes of all gatekeepers or of one. `set` changes only the flags that the admin gives. The flags of the
+  presence and of the destinations come in step g (the server refuses destinations until then). The runbooks use the
+  commands; the TUI reads `held` as a read.
 - [ ] **(f2) The other admin frontends.** The web GUI (a page of the gatekeepers and the forms), the TUI (the
   palette), MCP (read and propose, question 515). Tests: `TestParity`; the gallery of the web GUI; the TUI actions.
   Docs: `doc/frontends.md`. Size: approximately 750 lines.
