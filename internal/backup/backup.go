@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
 	"filippo.io/age"
 	"filippo.io/age/armor"
@@ -24,6 +23,7 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/store"
 	"google.golang.org/protobuf/proto"
 
 	_ "modernc.org/sqlite" // the driver of the checkpoint
@@ -170,7 +170,7 @@ func Verify(ctx context.Context, b *backupv1.Backup, tmpDir string) (*manifest.C
 		return nil, err
 	}
 	f.Close()
-	cp, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?mode=ro")
+	cp, err := sql.Open("sqlite", store.URI(path, "mode=ro"))
 	if err != nil {
 		return nil, err
 	}

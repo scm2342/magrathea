@@ -17,6 +17,8 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite" // driver "sqlite", no cgo (spike cross-sqlite)
 )
@@ -87,7 +89,7 @@ func Open(ctx context.Context, path string, kind Kind) (*sql.DB, error) {
 	if err := ownerOnly(path); err != nil {
 		return nil, fmt.Errorf("store: %s database %s: %w", kind, path, err)
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
+	db, err := sql.Open("sqlite", URI(path, q.Encode()))
 	if err != nil {
 		return nil, err
 	}
@@ -96,6 +98,12 @@ func Open(ctx context.Context, path string, kind Kind) (*sql.DB, error) {
 		return nil, fmt.Errorf("store: %s database %s: %w", kind, path, err)
 	}
 	return db, nil
+}
+
+// URI is the name of a database file for sql.Open with the parameters query. SQLite reads the name as a URI: a path with
+// %, ? or # is escaped, else the name ends there, and two databases of one directory are the same file.
+func URI(path, query string) string {
+	return "file:" + strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(filepath.ToSlash(path)) + "?" + query
 }
 
 // OpenAt is Open with the schema version at most version (the tests of a node that runs an older release and
@@ -111,7 +119,7 @@ func OpenAt(ctx context.Context, path string, kind Kind, version int) (*sql.DB, 
 	if err := ownerOnly(path); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate")
+	db, err := sql.Open("sqlite", URI(path, "_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"))
 	if err != nil {
 		return nil, err
 	}

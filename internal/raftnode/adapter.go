@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/raft"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/store"
 )
 
 // ErrHalted means that the state machine stopped at an entry (fsm.ErrUnknownCommand or a database failure). The
@@ -124,7 +125,7 @@ func (a *adapter) completeCheckpoint(index uint64, tmp string) error {
 		(*f)()
 	}
 	// Not store.Open: it changes the file. immutable: nothing writes the copy.
-	cp, err := sql.Open("sqlite", "file:"+filepath.ToSlash(tmp)+"?mode=ro&immutable=1")
+	cp, err := sql.Open("sqlite", store.URI(tmp, "mode=ro&immutable=1"))
 	if err != nil {
 		return err
 	}

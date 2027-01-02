@@ -79,6 +79,27 @@ func TestOpenNew(t *testing.T) {
 	}
 }
 
+// TestOpenSpecialPath: a directory name with the special characters of a URI gives each database its own file.
+func TestOpenSpecialPath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a#b%41c")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []Kind{KindState, KindLocal} {
+		path := filepath.Join(dir, kind.String()+".db")
+		db, err := Open(context.Background(), path, kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if fi, err := os.Stat(path); err != nil || fi.Size() == 0 {
+			t.Errorf("the database %s: %v %v", path, fi, err)
+		}
+	}
+}
+
 // TestGoldenSchema makes sure that the schema of released migrations does not change by accident. After an
 // intended change (a new migration), run: go test ./internal/store -run TestGoldenSchema -update
 func TestGoldenSchema(t *testing.T) {

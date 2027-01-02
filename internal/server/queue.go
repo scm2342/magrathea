@@ -14,6 +14,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/store"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -131,7 +132,7 @@ func (s *Server) buildOverlay(ctx context.Context, index uint64, qs []queuedEnro
 		os.RemoveAll(dir)
 		return nil, "", fmt.Errorf("server: overlay copy: %w", err)
 	}
-	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", store.URI(path, "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"))
 	if err != nil {
 		os.RemoveAll(filepath.Dir(path))
 		return nil, "", err
