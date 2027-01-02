@@ -55,7 +55,7 @@ func TestIdentityFieldsOracle(t *testing.T) {
 	gpick := func(list []string) string { return list[rg.IntN(len(list))] }
 	rd := rand.New(rand.NewPCG(79, 8)) // plan 79 §4.8: a destination for the repair leaves the scope
 	states := []string{"active", "active", "active", "pending", "quarantined", "lapsed", "suspended", "revoked"}
-	gkRounds := 0
+	managed := append([]string{devices[0]}, devices[2:]...) // devices[1] is unmanaged: never in a scope
 	for round := range 60 {
 		for range 4 {
 			switch rnd.IntN(14) {
@@ -127,17 +127,44 @@ func TestIdentityFieldsOracle(t *testing.T) {
 				n.exec(`DELETE FROM gatekeeper_destinations WHERE target_id = ?`, devices[rd.IntN(len(devices))])
 			}
 		}
-		compareIdentityOracle(t, n, round)
-		var c int
-		if err := n.db.QueryRow(`SELECT count(*) FROM restricted_devices r JOIN devices d ON d.id = r.device_id
-			WHERE d.consent_restricted_ms IS NULL AND d.state = 'active'`).Scan(&c); err != nil {
-			t.Fatal(err)
+		// The random rows (verdicts, destinations, exemptions) hide most restrictions: each third round has a device that
+		// the gatekeeper restricts, by turns with a verdict and with the mode required.
+		if round%3 == 0 {
+			restrictInOracle(n, managed[round/3%len(managed)], groups[round%len(groups)], round)
 		}
-		gkRounds += min(c, 1)
+		compareIdentityOracle(t, n, round)
+		if round%3 == 0 {
+			var c int
+			if err := n.db.QueryRow(`SELECT count(*) FROM restricted_devices r JOIN devices d ON d.id = r.device_id
+				WHERE d.consent_restricted_ms IS NULL AND d.state = 'active' AND d.id = ?`,
+				managed[round/3%len(managed)]).Scan(&c); err != nil {
+				t.Fatal(err)
+			}
+			if c != 1 {
+				t.Errorf("round %d: the gatekeeper does not restrict the device", round)
+			}
+		}
 	}
-	if gkRounds == 0 {
-		t.Error("no round with a device that a gatekeeper restricts")
+}
+
+// restrictInOracle changes the state so that only the gatekeeper gtk_1 restricts the active device dev, a member of
+// the group: with a verdict in the even rounds, else with the mode required and no verdict.
+func restrictInOracle(n *adminNet, dev, group string, round int) {
+	n.exec(`UPDATE groups SET deleted_ms = NULL, name = ? WHERE id = ?`, fmt.Sprintf("r%d", round), group)
+	n.exec(`UPDATE devices SET state = 'active', consent_restricted_ms = NULL WHERE id = ?`, dev)
+	n.exec(`INSERT OR IGNORE INTO device_groups VALUES (?, ?)`, dev, group)
+	for _, q := range []string{`DELETE FROM workload_instances WHERE device_id = ?`,
+		`DELETE FROM gatekeeper_destinations WHERE target_id = ?`, `DELETE FROM device_exemptions WHERE device_id = ?`,
+		`DELETE FROM gatekeeper_verdicts WHERE device_id = ?`, `DELETE FROM gatekeeper_join_grace WHERE device_id = ?`,
+		`DELETE FROM device_restrictions WHERE device_id = ?`} {
+		n.exec(q, dev)
 	}
+	mode := "required"
+	if round%2 == 0 {
+		mode = "verdict"
+		n.exec(`INSERT INTO device_restrictions VALUES (?, 'gtk_1', 'verdict', 1, 0, 'r', '')`, dev)
+	}
+	n.exec(`UPDATE gatekeepers SET scope_id = ?, mode = ?, paused_ms = NULL, required_stopped_ms = NULL`, group, mode)
 }
 
 // compareIdentityOracle marks each subject and compares the set queries with statemodel.Entitlement.
