@@ -179,13 +179,18 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   each entry, from the state after the apply.
 - The state machine (`applyGatekeeperVerdicts`, `internal/fsm/gatekeeper.go`), in this order:
   1. The gate is enabled. The gatekeeper exists in the network of the envelope, is not revoked and is not expired at
-     the time of the state (`a.hwm`).
+     the time of item 3.
   2. The signature of the batch with the current key of the gatekeeper (purpose `gatekeeper-verdict`); the network
      ID and the gatekeeper ID of the body are the ones of the state.
-  3. The time (question 663): `time_ms` > `gatekeepers.last_time_ms`, not more than `timeToleranceMs` after `a.hwm`
-     and not more than 10 minutes before it; then `last_time_ms = time_ms`. An old or repeated batch is refused as a
-     whole. The answer of a refusal by the time has the time of the state (G-16), so that the operator of the other
-     system sees a clock that is wrong. The window bounds the time, so a false time far in the future is not possible.
+  3. The time (question 663): `time_ms` > `gatekeepers.last_time_ms`, not more than `timeToleranceMs` after the time of
+     the check and not more than 10 minutes before it; then `last_time_ms = time_ms`. An old or repeated batch is
+     refused as a whole. The answer of a refusal by the time has this time (G-16), so that the operator of the other
+     system sees a clock that is wrong. The time of the check is `a.hwm`, or the seal of the entry when the seal is
+     later: in a quiet network `a.hwm` can be some days old (a follower seals only its renewals). One node selects its
+     seal, so the seal counts at most 3 hours after the later one of `a.hwm` and the last consent step
+     (`consent_step_ms`: a majority of the voters signs this time each hour). Thus one false node with the key of the
+     gatekeeper can move `last_time_ms` approximately 3 hours ahead, not more, and a rotation of the key sets it back
+     (S-666).
   4. For each entry: a device ID of `devices` in the network (else `unknown-device`; a server node is never in
      `devices`); the state `ok` or `restrict`; the reason `[a-z0-9-]{1,32}`; the text plain text of at most 200
      characters (`textsafe`); `end_ms` 0 or after `time_ms` and at most 365 days later.
@@ -317,7 +322,8 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   mode `required` a longer `fresh_ms` or `grace_ms`). Medium: all other changes (the help text, `presence` off, a
   removed destination, a shorter time of the mode `required`), and these changes without an active cause.
 - `RotateGatekeeperKey` (critical with an owner; question 663): a new public key (checked as in §4.1); the old key is
-  refused at once; the causes and the verdicts stay; `last_time_ms` stays. The admin CLI prints the new token.
+  refused at once; the causes and the verdicts stay; `last_time_ms` becomes the time of the state (S-666). The admin CLI
+  prints the new token.
 - `PauseGatekeeper` and `RevokeGatekeeper` (question 663): high when the gatekeeper has an active cause (a row of
   `device_restrictions` or a computed cause) or the mode `required`, else low. `ResumeGatekeeper` is high.
 - The revocation: the key is refused at once; its rows of `device_restrictions`, `gatekeeper_held`,
@@ -693,10 +699,10 @@ changed lines with the tests. All steps are in 0.60 (question 662).
     upstream waits for the review of the owner (as question 130).
   - In a network without an accepted Raft entry for more than 10 minutes, each batch was refused, and a refused entry
     did not move the time of the state. The expiry and the time window of a batch now use the later one of the time of
-    the state and the time of the entry. Stays: the brake, `since` and the join grace use the time of the state, which
-    can be old after a quiet time. The restrictions of the first batch then leave the count of one hour too early, so
-    one more batch of this size can pass; the limit of 72 hours still counts them. The header with the time of the
-    state has the old time too.
+    the state and the time of the entry (with the bound of §4.3 item 3). Stays: the brake, `since` and the join grace
+    use the time of the state, which can be old after a quiet time. The restrictions of the first batch then leave the
+    count of one hour too early, so one more batch of this size can pass; the limit of 72 hours still counts them. The
+    header with the time of the state has the old time too.
   - The client did not compare the result `held` on another server node, so a false node could answer `held` without a
     batch.
 

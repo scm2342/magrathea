@@ -146,12 +146,14 @@ func TestGatekeeperVerdictChecks(t *testing.T) {
 		many = append(many, okV(fmt.Sprintf("dev_%026d", i)))
 	}
 	wantReject(t, n.apply(n.batchCmd(key, n.batch(gk, last+1, many...))), "1001 entries")
-	// The old key after a rotation; the new key works, and the time of the last batch stays.
+	// The old key after a rotation; the new key works, and the time of the last batch is the time of the state (S-666:
+	// also when a wrong clock moved the time of the last batch).
+	n.exec(`UPDATE gatekeepers SET last_time_ms = ? WHERE id = ?`, n.now+60*86400_000, gk)
 	newKey, _, _ := sign.GenerateEd25519()
 	mustApply(t, n.apply(n.cs(ops(&raftv1.RotateGatekeeperKey{GatekeeperId: gk, PublicKey: newKey.Public().Key}))))
 	wantReject(t, n.verdicts(gk, key, restrictV(n.carol.device)), "signature")
-	if n.lastTime(gk) != last {
-		t.Errorf("the rotation changed the time of the last batch: %d", n.lastTime(gk))
+	if got := n.lastTime(gk); got <= 0 || got > n.stateTime() {
+		t.Errorf("the time of the last batch after the rotation: %d, the time of the state %d", got, n.stateTime())
 	}
 	mustApply(t, n.verdicts(gk, newKey, restrictV(n.carol.device)))
 	// A revoked gatekeeper (its key is refused), an expired one.
@@ -161,14 +163,15 @@ func TestGatekeeperVerdictChecks(t *testing.T) {
 	wantReject(t, n.verdicts(gk, newKey, okV(n.carol.device)), "expired")
 }
 
-// TestGatekeeperVerdictQuiet: in a quiet network (no entry for hours: no device is online, or the presence is off) the
-// time of the state is old, and a refused batch does not move it. A batch with the current time must apply: the window
-// of the time compares with the seal of the entry too. A time that is wrong for both is still refused.
+// TestGatekeeperVerdictQuiet: in a quiet network the seals of the nodes can be days old, and a refused batch does not
+// move them; only the voters sign the hourly step. A batch with the current time must apply: the window of the time
+// compares with the seal of the entry too. A time that is wrong for both is still refused.
 func TestGatekeeperVerdictQuiet(t *testing.T) {
 	n := newGkNet(t)
 	gk, key := n.createGatekeeper("wonko", n.settings(n.managed))
-	n.now += 3 * 3600_000
-	if quiet := n.now - n.stateTime(); quiet < 2*3600_000 {
+	n.now += 5 * 86400_000
+	n.exec(`UPDATE networks SET consent_step_ms = ?`, n.now-3600_000)
+	if quiet := n.now - n.stateTime(); quiet < 4*86400_000 {
 		t.Fatalf("the time of the state is not old: %d ms", quiet)
 	}
 	for _, off := range []int64{-3600_000, timeToleranceMs + 60_000} {
@@ -178,6 +181,26 @@ func TestGatekeeperVerdictQuiet(t *testing.T) {
 	if !n.hasCause(gk, n.carol.device) {
 		t.Error("the restrict has no cause")
 	}
+}
+
+// TestGatekeeperVerdictSealAhead (S-666): one server node with a seal time far ahead, and the holder of the key of the
+// gatekeeper, can not move the time of the last batch ahead (each later batch, also each ok, would be refused), and
+// the seal does not make the gatekeeper expire.
+func TestGatekeeperVerdictSealAhead(t *testing.T) {
+	n := newGkNet(t)
+	gk, key := n.createGatekeeper("wonko", n.settings(n.managed))
+	before, now := n.lastTime(gk), n.now
+	for _, d := range []int64{60 * 86400_000, 86400_000, 4 * 3600_000} {
+		n.now = now + d
+		wantReject(t, n.apply(n.batchCmd(key, n.batch(gk, n.now, okV(n.carol.device)))), "not within 10 minutes")
+	}
+	n.now = now + 100*86400_000 // the expiry is 90 days ahead
+	wantReject(t, n.apply(n.batchCmd(key, n.batch(gk, now, okV(n.carol.device)))), "not within 10 minutes")
+	if got := n.lastTime(gk); got != before {
+		t.Fatalf("the time of the last batch: %d, want %d", got, before)
+	}
+	n.now = now
+	mustApply(t, n.verdicts(gk, key, restrictV(n.carol.device)))
 }
 
 // TestGatekeeperVerdictGate: before the gate gatekeeper/verdicts the command is refused.

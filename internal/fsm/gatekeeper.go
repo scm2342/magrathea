@@ -287,8 +287,9 @@ func (c *changeSet) liveGatekeeper(ctx context.Context, id, what string) (*gatek
 	return g, nil
 }
 
-// rotateGatekeeperKey is operation 126 (critical; an owner): the old key is refused at once; the causes, the
-// verdicts and the time of the last batch stay.
+// rotateGatekeeperKey is operation 126 (critical; an owner): the old key is refused at once; the causes and
+// the verdicts stay. The time of the last batch becomes the time of the state: no batch of the new key is older, and the
+// rotation repairs a time that is ahead (S-666).
 func (c *changeSet) rotateGatekeeperKey(ctx context.Context, o *raftv1.RotateGatekeeperKey) error {
 	const what = "RotateGatekeeperKey"
 	if err := c.require(rolesAdmin, what); err != nil {
@@ -307,8 +308,12 @@ func (c *changeSet) rotateGatekeeperKey(ctx context.Context, o *raftv1.RotateGat
 	if err := machineCheck(what, machine.CheckUnused(ctx, c.tx, o.GetPublicKey(), "")); err != nil {
 		return err
 	}
-	return c.exec(ctx, `UPDATE gatekeepers SET public_key = ?, key_id = ? WHERE id = ?`, o.GetPublicKey(),
-		machine.KeyID(o.GetPublicKey()), g.id)
+	now, err := StateTime(ctx, c.tx)
+	if err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE gatekeepers SET public_key = ?, key_id = ?, last_time_ms = ? WHERE id = ?`, o.GetPublicKey(),
+		machine.KeyID(o.GetPublicKey()), now, g.id)
 }
 
 // pauseGatekeeper is operation 127: no new cause; the existing causes stay (question 669).

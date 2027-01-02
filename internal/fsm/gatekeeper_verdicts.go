@@ -39,6 +39,11 @@ const (
 // timeToleranceMs after the time of the state.
 const verdictPastMs = 10 * 60_000
 
+// verdictAheadMs: the seal of an entry with a batch counts at most this much after the time of a majority of the nodes
+// (verdictTime). The voters sign the start of each hour, so a healthy network needs approximately 1 hour; the rest is for
+// statements that failed.
+const verdictAheadMs = 3 * 3600_000
+
 // The audit actions of the state machine for the gatekeepers (plan 79 §4.10).
 const (
 	auditGatekeeperRestricted = "gatekeeper.restricted" // a cause of a gatekeeper started
@@ -82,12 +87,13 @@ func applyGatekeeperVerdicts(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	// now is the time of the state (a majority of the nodes, S-177) for the brake and the causes. at is the time for the
-	// expiry and the window of the batch: in a quiet network (no entry for some minutes) the time of the state is old,
-	// and a refused entry does not move it, so the seal of this entry counts when it is later. One node gets no power
-	// with a false seal: the batch has the signature of the gatekeeper and a time after its last batch.
+	// now is the time of the state (a majority of the nodes, S-177) for the brake and the causes; at is the time for the
+	// expiry and the window of the batch.
 	now := a.hwm
-	at := max(a.hwm, a.env.GetSubmittedMs())
+	at, err := verdictTime(ctx, a, net.id)
+	if err != nil {
+		return err
+	}
 	if g.revoked.Valid {
 		return reject("verdicts: the gatekeeper %s is revoked", g.name)
 	}
@@ -126,6 +132,20 @@ func applyGatekeeperVerdicts(ctx context.Context, a *apply) error {
 		}
 	}
 	return r.events(ctx)
+}
+
+// verdictTime is the time for the expiry of the gatekeeper and the window of a batch. In a quiet network the time of
+// the state is old (a follower can seal nothing for days), and a refused entry does not move it, so the seal of this
+// entry counts when it is later. One node selects its seal, so the seal counts only up to verdictAheadMs after a time
+// that more than half of the nodes gave: the time of the state, or the hourly statement of the voters (the last consent
+// step). Else one node with a false seal and the key of the gatekeeper could move last_time_ms far ahead, and the
+// network would refuse each later batch, also each ok (S-666).
+func verdictTime(ctx context.Context, a *apply, networkID string) (int64, error) {
+	var step int64
+	if err := a.tx.QueryRowContext(ctx, `SELECT consent_step_ms FROM networks WHERE id = ?`, networkID).Scan(&step); err != nil {
+		return 0, err
+	}
+	return max(a.hwm, min(a.env.GetSubmittedMs(), max(a.hwm, step)+verdictAheadMs)), nil
 }
 
 // verdictRun is the application of the entries of one batch or one step for one gatekeeper.

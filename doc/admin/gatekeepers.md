@@ -75,8 +75,8 @@ machine of each server node refuses the whole batch, with no change of the state
 - The network ID or the gatekeeper ID is another one.
 - The time of the batch is not later than the time of the last accepted batch of this gatekeeper (an old or a repeated
   batch), or it is more than 10 minutes from the time of the state. When the state did not change for some time, the
-  time of the server node that took the batch counts. The message of the refusal has this time, so that you can
-  compare the clock of the other system.
+  time of the server node that took the batch counts, but at most 3 hours after the last time that a majority of the
+  server nodes gave. The message of the refusal has this time, so that you can compare the clock of the other system.
 
 Thus one server node alone can not make, change or replay a verdict. Each entry has these checks:
 
@@ -429,7 +429,7 @@ is applied. MCP reads the gatekeepers with the tool `list_gatekeepers` and propo
 |---------|-----------|------------|--------|
 | `admin gatekeeper create` | `CreateGatekeeper` | critical, an owner as the author or an approver (also in a network with one owner) | the name, the key, the scope, the mode and its times, the limits of the brake, the help text, the right `presence`, the destinations for the repair and the expiry; prints the token one time |
 | `admin gatekeeper set` | `SetGatekeeper` | critical for more power (for example another scope, a weaker brake, a later expiry, the mode `required`, a longer join grace, the right `presence`, a new destination or port), with an owner; high for a change that can end or hold restrictions (refer to [The changes of the settings](#the-changes-of-the-settings)); else medium | the given settings; the others stay |
-| `admin gatekeeper rotate` | `RotateGatekeeperKey` | critical, with an owner | a new key; the old key is refused at once; the restrictions stay; prints the new token one time |
+| `admin gatekeeper rotate` | `RotateGatekeeperKey` | critical, with an owner | a new key; the old key is refused at once; the restrictions stay; the time of the last batch goes back to the time of the state; prints the new token one time |
 | `admin gatekeeper pause` | `PauseGatekeeper` | high with a restriction or the mode `required`, else low | no new restriction |
 | `admin gatekeeper resume` | `ResumeGatekeeper` | high | the end of the pause and of a stop of the mode `required` |
 | `admin gatekeeper revoke` | `RevokeGatekeeper` | high with a restriction or the mode `required`, else low | the key is refused at once; all restrictions end |
