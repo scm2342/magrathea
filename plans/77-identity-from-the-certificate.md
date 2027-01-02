@@ -815,9 +815,9 @@ Step g changes the text of ADR-0104 in plan 39 from "not implemented yet" to "im
   test is the proof in the code.
 - A3 with a queued device: a certificate of the local queue of a node gets no identity (`no_cert_hosts`), and after
   the commit it meets the row with the key (question 660).
-- A6 without a CA key: the same result as today. The configuration agreement compares the list; one node can not
-  leave out a row. One false leader can start an epoch only under the condition of §4.4; the effect is a renewal of
-  the devices, not a group.
+- A6 without a CA key: the same result as today, except a false leader that keeps another voter behind (S-692, the note
+  in ADR-0104). The configuration agreement compares the list; one node can not leave out a row. One false leader can
+  start an epoch only under the condition of §4.4; the effect is a renewal of the devices, not a group.
 - A6 with the key of a signer: a certificate for each login and each audience group (question 647); `identity: strict`
   is the control for a service with a high damage.
 - A new risk that stays: a keeper of a group is `unknown` for that group from the start of an epoch until its renewal

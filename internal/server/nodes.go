@@ -329,15 +329,16 @@ var Version = "dev"
 // opens the gate check/entitlements does not store the Nebula key yet (ADR-0052): then a second report follows.
 func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 	for range 2 {
-		if done, err := s.reportVersion(ctx, sharePub); err != nil || done {
+		if done, err := s.reportVersion(ctx, sharePub, false); err != nil || done {
 			return err
 		}
 	}
 	return nil
 }
 
-// reportVersion is one step of ReportVersion. done: the state has the report (nothing was sent).
-func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, error) {
+// reportVersion is one step of ReportVersion. done: the state has the report (nothing was sent). always: send it also
+// then (SignEntitlements uses it as an entry that confirms the replica, S-692).
+func (s *Server) reportVersion(ctx context.Context, sharePub []byte, always bool) (bool, error) {
 	features := fsm.Features()
 	var version, stored, storedSigner, storedProtection string
 	var storedShare, storedNebula []byte
@@ -374,7 +375,7 @@ func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, erro
 	if on, ferr := fsm.FeatureOn(ctx, s.cfg.State, "check/entitlements"); ferr != nil || !on {
 		nebulaDone = true
 	}
-	if err == nil && version == Version && stored == strings.Join(features, "\n") &&
+	if err == nil && !always && version == Version && stored == strings.Join(features, "\n") &&
 		(sharePub == nil || bytes.Equal(storedShare, sharePub)) && nebulaDone && storedSigner == signerState &&
 		storedProtection == protection {
 		return true, nil
@@ -395,6 +396,9 @@ func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, erro
 	}
 	if res.Rejected() {
 		return false, fmt.Errorf("server: version report rejected: %s", res.Reason)
+	}
+	if always {
+		return false, nil
 	}
 	s.log.Info("version reported", "version", Version, "features", len(features))
 	return false, nil

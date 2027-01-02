@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -237,4 +239,110 @@ func TestSignEntitlementsOldVoteSigner(t *testing.T) {
 	if after := e.node.AppliedIndex(); after != before {
 		t.Errorf("the round with the old vote key wrote %d entries into the Raft log", after-before)
 	}
+}
+
+// behindRaft is the Raft of a node whose replica is behind: the entry late is committed, but this node applies it only
+// with the next entry. It keeps the entitlements that the node submits.
+type behindRaft struct {
+	t *testing.T
+	Raft
+	late    []byte
+	entries int
+	sent    []*raftv1.Entitlement
+}
+
+func (r *behindRaft) Apply(ctx context.Context, entry []byte) (fsm.Result, error) {
+	r.entries++
+	env := &raftv1.Envelope{}
+	if err := proto.Unmarshal(entry, env); err != nil {
+		r.t.Error(err)
+	}
+	if env.GetType() == raftv1.CommandType_COMMAND_TYPE_SIGN_ENTITLEMENTS {
+		p := &raftv1.SignEntitlements{}
+		if err := proto.Unmarshal(env.GetPayload(), p); err != nil {
+			r.t.Error(err)
+		}
+		for _, s := range p.GetEntitlements() {
+			e := &raftv1.Entitlement{}
+			if err := proto.Unmarshal(s.GetBody(), e); err != nil {
+				r.t.Error(err)
+			}
+			r.sent = append(r.sent, e)
+		}
+	}
+	if late := r.late; late != nil {
+		r.late = nil
+		if res, err := r.Raft.Apply(ctx, late); err != nil || res.Rejected() {
+			r.t.Errorf("the late entry: %+v %v", res, err)
+		}
+	}
+	return r.Raft.Apply(ctx, entry)
+}
+
+// TestSignEntitlementsBehind (S-692, SR-2027-01-02): a voter with an old replica (it was off, and starts again) does
+// not sign the old content: a signature on it is valid from now on, and it stays in the Raft log also when the state
+// machine refuses it. A round that signs nothing writes nothing; a quiet network signs.
+func TestSignEntitlementsBehind(t *testing.T) {
+	e := newEnv(t, 0)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	g := &raftv1.CreateGroup{Id: mustID(ids.Group), Name: "prod-admin"}
+	if res := e.changeSet(a, op(g), op(&raftv1.SetDeviceGroups{DeviceId: a.id, GroupIds: []string{g.Id}})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	now := time.Now()
+	e.srv.cfg.Now = func() time.Time { return now }
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 1 {
+		t.Fatalf("the first round: %d %v", n, err)
+	}
+	// Another node removes the group; this node was off for two days and does not have the entry yet.
+	now = now.Add(48 * time.Hour)
+	real := e.srv.cfg.Raft
+	r := &behindRaft{t: t, Raft: real, late: e.changeSetEntry(a, op(&raftv1.SetDeviceGroups{DeviceId: a.id}))}
+	e.srv.cfg.Raft = r
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 1 {
+		t.Errorf("the round of the node that is behind: %d %v", n, err)
+	}
+	for _, s := range r.sent {
+		if slices.Contains(s.GetGroups(), "prod-admin") {
+			t.Errorf("the node signed the old content: %v, valid until %s", s.GetGroups(), time.UnixMilli(s.GetValidUntilMs()))
+		}
+	}
+	if len(r.sent) != 1 {
+		t.Errorf("%d signatures, want 1", len(r.sent))
+	}
+	// Nothing to sign: no entry, also a long time after the last confirmation.
+	now = now.Add(time.Hour)
+	r.entries = 0
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 0 || r.entries != 0 {
+		t.Errorf("a round without a change: %d %v, %d entries", n, err, r.entries)
+	}
+	// Without quorum: no signature.
+	now = now.Add(48 * time.Hour)
+	count := &countSigner{Signer: e.srv.cfg.VoteSigner}
+	e.srv.cfg.VoteSigner, e.srv.cfg.Raft = count, noQuorum{real}
+	if n, err := e.srv.SignEntitlements(ctx); err == nil || n != 0 || count.contents != 0 {
+		t.Errorf("a round without quorum: %d %v, %d signed contents", n, err, count.contents)
+	}
+	// The quorum is back, and the network is quiet.
+	e.srv.cfg.Raft = real
+	if n, err := e.srv.SignEntitlements(ctx); err != nil || n != 1 || count.contents != 1 {
+		t.Errorf("the round after the loss of the quorum: %d %v, %d signed contents", n, err, count.contents)
+	}
+}
+
+// countSigner counts the signed entitlements of a subject.
+type countSigner struct {
+	sign.Signer
+	contents int
+}
+
+func (c *countSigner) Sign(msg []byte) ([]byte, error) {
+	if bytes.Contains(msg, []byte("dev_")) {
+		c.contents++
+	}
+	return c.Signer.Sign(msg)
 }

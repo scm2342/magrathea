@@ -206,9 +206,18 @@ func (e *env) enroll(token, name string) *agent {
 
 // changeSet applies a self-approved change set of the owner through Raft (the ChangeService comes later).
 func (e *env) changeSet(owner *agent, ops ...*raftv1.Operation) fsm.Result {
+	e.t.Helper()
+	res, err := e.node.Apply(context.Background(), e.changeSetEntry(owner, ops...))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return res
+}
+
+// changeSetEntry is the sealed entry of changeSet.
+func (e *env) changeSetEntry(owner *agent, ops ...*raftv1.Operation) []byte {
 	t := e.t
 	t.Helper()
-	ctx := context.Background()
 	var user string
 	var base uint64
 	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
@@ -238,11 +247,7 @@ func (e *env) changeSet(owner *agent, ops ...*raftv1.Operation) fsm.Result {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := e.node.Apply(ctx, entry)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
+	return entry
 }
 
 func parseCert(t *testing.T, pemBytes []byte) cert.Certificate {

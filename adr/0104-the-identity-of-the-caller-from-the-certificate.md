@@ -171,6 +171,15 @@ text above; the decision does not change:
 - The warm-up after the gate is at least the longest end that a lost signature can have; the short bound (approximately
   3 days) only when the state shows that no setting became shorter in the last 30 days (question 670).
 
+A limit of the consequence "A3 and A6 (without a CA key) get the same result as today" (2027-01-02, S-692): the end of a
+reduction assumes that no voter signs the old entitlement later than the time tolerance after the change. A voter signs
+only when its replica has an own entry of the last 5 minutes, so a voter that was off does not sign an old content. A
+false leader can still keep a voter behind: it sends no new entries and gives a false answer for the entry of the
+voter. It gets the signatures of this voter directly and does not put them into the log, so the state machine can not
+record a later end. With its own vote, the signatures of enough voters that are behind (one of three), and a device
+that had the right, it gets a certificate with the old right also after the end of the row. This is possible only
+while the false node is the leader. `identity: strict` keeps the table for a service with a high damage.
+
 ## Related ideas
 
 - IDEA-0057 (an SDK for the identity): easier; the host needs less data for the identity.

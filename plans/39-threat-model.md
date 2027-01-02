@@ -184,6 +184,11 @@ of plan 30, or the limits of the documentation).
     signature that only the Raft log has, A3) meets the row of its subject until the old entitlement and its
     certificates can not exist any more. The tests `TestIdentityOracle` and `FuzzIdentityOracle` compare the two
     models for each certificate. One node can not leave out a row.
+  - **Stays (S-692):** a false leader that keeps another voter behind (no new entries, a false answer for the entry with
+    which the voter confirms its replica) gets new signatures of this voter on an old entitlement. With its own vote
+    that is a majority of three voters, so its honest signer issues a certificate with the old right, also after the
+    end of the row (refer to the note in ADR-0104). A voter that only was off does not sign: its replica must have an
+    own entry of the last 5 minutes. `identity: strict` keeps the table.
   - The time of a signature on an entitlement is at most 10 minutes after the seal of its entry, and a stored signature
     counts at most for 30 days from the time of the state (S-691): one voter with a false clock can not make a row or
     the warm-up endless. Before, one signature with a time years ahead did.
