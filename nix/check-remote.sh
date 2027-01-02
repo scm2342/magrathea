@@ -13,17 +13,26 @@ log="$d/$(date +%Y%m%d-%H%M%S).log"
 ln -sfn "$log" "$d/latest.log"
 echo "check-remote: the builds run on $store"
 
+# The evaluation and the copy take some minutes: check-status must not show the result of the run before.
+step() { printf 'check: %s (since %s)\nlog: %s\n' "$1" "$(date +%H:%M:%S)" "$log" > "$d/status.txt"; }
+fail() {
+  printf 'check: ended, %s failed; nothing was built\nexit code: 1\n' "$1" > "$d/status.txt"
+  exit 1
+}
+step "the evaluation (local), no build yet"
+
 # The output path of each check (the evaluation is local).
-outs=$(nix eval --json ".#checks.$CHECK_SYSTEM" --apply 'builtins.mapAttrs (_: c: c.outPath)') || exit 1
+outs=$(nix eval --json ".#checks.$CHECK_SYSTEM" --apply 'builtins.mapAttrs (_: c: c.outPath)') || fail "the evaluation"
 mapfile -t attrs < <(jq -r --arg s "$CHECK_SYSTEM" 'keys[] | ".#checks.\($s).\(.)"' <<< "$outs")
 mapfile -t paths < <(jq -r '.[]' <<< "$outs")
 
 # The derivations first: nix build --eval-store auto copies only a part of them (release 0.53: 73 checks failed with
 # "don't know how to build these paths" on ssh-ng://nixda, and built nothing).
-drvjson=$(nix eval --json ".#checks.$CHECK_SYSTEM" --apply 'builtins.mapAttrs (_: c: c.drvPath)') || exit 1
+drvjson=$(nix eval --json ".#checks.$CHECK_SYSTEM" --apply 'builtins.mapAttrs (_: c: c.drvPath)') || fail "the evaluation"
 mapfile -t drvs < <(jq -r '.[]' <<< "$drvjson")
+step "the copy of the derivations to the store, no build yet"
 echo "check-remote: copying ${#drvs[@]} derivations to $store"
-nix copy --derivation --to "$store" "${drvs[@]}" || exit 1
+nix copy --derivation --to "$store" "${drvs[@]}" || fail "the copy of the derivations"
 
 # --keep-going: one run shows all failures. (writeShellApplication sets errexit: the status of the build in rc.)
 rc=0
