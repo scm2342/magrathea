@@ -10,6 +10,10 @@
 # the overlay address of the caller; a header used again (from the node and from a pod) and the false headers of the
 # probe are refused; a group change closes the open connection; after a rotation of the node keys the proxy renews
 # early, and the sidecar accepts the new statement.
+# Release 0.60 (plan 77 step g, ADR-0104): the network starts in the past (lib/warm-up.nix; k3s has the real time), so
+# the warm-up has ended when the proxies enroll. The Services have the mode certificate, and the owner has no row. With
+# the keys of the proxies in Secrets, a proxy that starts without the server process gives the kind unknown, and the
+# identity again after the start of the server process.
 {
   magratheaModule,
   magrathea,
@@ -165,10 +169,13 @@ in
           pkgs.curl
         ];
       };
-    server = {
-      imports = [ common ];
-      services.magrathea.server.enable = true;
-    };
+    server =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.server.enable = true;
+        environment.systemPackages = [ pkgs.sqlite ]; # lib/warm-up.nix
+      };
     # The owner with `magrathea up` (as in the VM test edge-k3s).
     owner =
       { pkgs, ... }:
@@ -188,6 +195,8 @@ in
     import json
     import re
     import shlex
+
+    ${import ./lib/warm-up.nix}
 
     KUBE = "KUBECONFIG=/etc/rancher/k3s/k3s.yaml "
 
@@ -241,6 +250,7 @@ in
         with subtest("k3s, the server node and the owner"):
             k3s.wait_for_unit("k3s.service")
             k3s.wait_until_succeeds(KUBE + "k3s kubectl get nodes | grep -q ' Ready'", timeout=300)
+            clock_back(server, owner)
             server.succeed(f"magrathea-server-init -network home -owner alice -endpoint {server_ip} "
                            "-cidr4 10.87.0.0/16 -no-offline-root")
             server.wait_for_open_port(4242)
@@ -260,6 +270,13 @@ in
             )
             assert owner.succeed("cat /tmp/setup.rc").strip() == "0", owner.succeed("cat /tmp/setup.out")
             used = owner.succeed(f"oathtool --totp -b $(cat {secret})").strip()
+            # The end of the warm-up. The owner has no units: `down`, the clock, then `up` again.
+            owner.succeed(as_user("alice", "magrathea down"))
+            owner.wait_until_fails("pgrep -f '[m]agrathea up'", timeout=60)
+            end_warm_up(server)
+            owner.succeed(f"date -s '+{WARM_UP_DAYS} days'")
+            owner.succeed("SUDO_USER=alice setsid magrathea up >> /tmp/up.log 2>&1 &")
+            owner.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=300)
             code = used
             while code == used:
                 owner.sleep(5)
@@ -468,11 +485,12 @@ in
             out = alice("admin -yes k8s cluster put -name prod -namespace apps -namespace 'tools:::identity=gitlab,pyid'")
             show("cluster put", out)
             owner.wait_until_succeeds(as_user("alice", "magrathea admin k8s service show prod tools/gitlab")
-                                      + " | grep -q 'Identity: *on (active)'", timeout=300)
+                                      + " | grep -q 'Identity: *on (active; mode certificate)'", timeout=300)
             owner.wait_until_succeeds(as_user("alice", "magrathea admin k8s service show prod tools/pyid")
-                                      + " | grep -q 'Identity: *on (active)'", timeout=300)
+                                      + " | grep -q 'Identity: *on (active; mode certificate)'", timeout=300)
             out = alice("admin k8s service show prod tools/gitlab")
             show("service show (on)", out)
+            assert reductions_of(server, "owner-pc") == 0
             assert "Sidecar of the backend (the field service gitlab.tools.prod" in out, out
             # The operator sees the change of the cluster object at its next comparison (at most 5 minutes).
             k3s.wait_until_succeeds(KUBE + "k3s kubectl -n tools get svc gitlab -o "
@@ -627,6 +645,36 @@ in
             out = tools("get pods -l app=gitlab -o jsonpath='{.items[0].status.containerStatuses[*].ready}'")
             show("ready with the NetworkPolicy", out)
             assert "false" not in out, out
+
+        with subtest("identity: a proxy with its keys in a Secret starts without the server process: unknown (plan 77)"):
+            login(step_up=True)
+            alice("admin -yes k8s cluster put -name prod -proxy-keys secret")
+            # The operator gets the right for the Secrets of the proxies with the chart.
+            k3s.succeed(KUBE + "helm upgrade magrathea-k8s ${chart} -n magrathea-system -f /tmp/values.yaml "
+                        "-f /tmp/image.json --set proxyKeys=secret")
+            sets = KUBE + "k3s kubectl -n magrathea-system get statefulsets -l app.kubernetes.io/name=magrathea-proxy "
+            k3s.wait_until_succeeds(sets + "-o jsonpath='{.items[*].spec.template.spec.automountServiceAccountToken}' "
+                                    "| grep -qx 'true true'", timeout=600)
+            for name in k3s.succeed(sets + "-o name").split():
+                k3s.wait_until_succeeds(KUBE + f"k3s kubectl -n magrathea-system rollout status {name} --timeout=10s",
+                                        timeout=300)
+            owner.wait_until_succeeds(f"curl -sf --max-time 5 http://{gitlab_addr}:443/ | grep -q 'login.:.alice'",
+                                      timeout=300)
+            # Only the process that gives the configurations stops; the Nebula of the node (the relay) goes on.
+            # The path unit first: it starts the stopped service again.
+            server.succeed("systemctl stop magrathea-server.path magrathea-server.service")
+            server.fail("systemctl is-active magrathea-server.service")
+            server.succeed("systemctl is-active magrathea-server-nebula.service")
+            kubectl("-n magrathea-system delete pod -l app.kubernetes.io/name=magrathea-proxy --wait=true")
+            owner.wait_until_succeeds(f"curl -sf --max-time 5 http://{gitlab_addr}:443/ > /tmp/unknown.out", timeout=300)
+            out = owner.succeed("cat /tmp/unknown.out")
+            show("the identity without a server process", out)
+            show("the proxies without a server process", kubectl("-n magrathea-system get pods -o wide"))
+            assert '"kind":"unknown"' in out and "alice" not in out, out
+            server.succeed("systemctl start magrathea-server.path magrathea-server.service")
+            server.wait_for_open_port(4242)
+            owner.wait_until_succeeds(f"curl -sf --max-time 5 http://{gitlab_addr}:443/ | grep -q 'login.:.alice'",
+                                      timeout=300)
 
         with subtest("identity: off for the namespace; the operator removes the ConfigMap (S-523, the right delete)"):
             login(step_up=True)

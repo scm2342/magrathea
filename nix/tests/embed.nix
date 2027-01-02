@@ -9,6 +9,9 @@
 # with the teapot of doc/admin/workload-run.md (as it is in the page) and a handler of the test (/hang, /env): the
 # identity, a large body, the time limit, the maximum of handlers, no secret in the handler, the stop and the restart,
 # a separate user of the handlers (a unit as in the page), and the stop of a handler when the identity changes.
+# Release 0.60 (plan 77 step g, ADR-0104): the network starts in the past (lib/warm-up.nix), so the warm-up has ended
+# when the instances enroll. Each instance has the mode certificate: the caller clienta has no row, and its identity
+# comes from the certificate of its tunnel; a start without the server process gives the kind unknown.
 {
   magratheaModule,
   magrathea,
@@ -81,10 +84,13 @@ in
   name = "embed";
 
   nodes = {
-    n1 = {
-      imports = [ common ];
-      services.magrathea.server.enable = true;
-    };
+    n1 =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.server.enable = true;
+        environment.systemPackages = [ pkgs.sqlite ]; # lib/warm-up.nix
+      };
     routera = router 2;
     routerb = router 3;
     clienta =
@@ -131,6 +137,8 @@ in
     import json
     import re
     import shlex
+
+    ${import ./lib/warm-up.nix}
 
     start_all()
     for m in (n1, routera, routerb, clienta, inst):
@@ -230,6 +238,7 @@ in
                 m.succeed(f"ping -c 1 -W 5 {n1_ip}")
 
         with subtest("setup: n1, the owner on client a, the relay n1"):
+            clock_back(n1, clienta)
             n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
                        f"-endpoint {n1_ip} -cidr4 10.87.0.0/16 -no-offline-root")
             n1.wait_for_unit("magrathea-server.service")
@@ -259,6 +268,7 @@ in
                 flag = "-step-up " if step_up else ""
                 clienta.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
 
+            end_warm_up(n1, clienta)
             login()
             login(step_up=True)
             admin("node relay n1 on")
@@ -289,6 +299,12 @@ in
             assert out.startswith("hello {") and '"login":"alice"' in out and '"kind":"device"' in out, out
             assert '"service":"app"' in out, out
 
+        with subtest("the mode certificate: clienta has no row (plan 77)"):
+            clienta.wait_until_succeeds(as_alice("magrathea admin -yes workload class list")
+                                        + " | grep -q 'on (active; mode certificate)'", timeout=120)
+            show("class list", admin("workload class list"))
+            assert reductions_of(n1, "clienta") == 0
+
         with subtest("a used token: the second instance with the same join text is refused"):
             start_py("used", "join.txt")
             inst.wait_until_succeeds("grep -q 'no uses left' /var/lib/app/used.status", timeout=60)
@@ -313,16 +329,21 @@ in
 
         with subtest("a start from the key directory without the server process"):
             stop_py("py1")
-            n1.succeed("systemctl stop magrathea-server.service")
+            # The path unit first: it starts the stopped service again.
+            n1.succeed("systemctl stop magrathea-server.path magrathea-server.service")
+            n1.fail("systemctl is-active magrathea-server.service")
             device = status("py1").get("device")
             start_py("py1", "join2.txt", "INSTANCE=api")
             inst.wait_until_succeeds("grep -q '\"running\":true' /var/lib/app/py1.status", timeout=120)
             assert status("py1").get("device") == device, (device, status("py1"))
             out = clienta.wait_until_succeeds(f"python3 -u {CLIENT} {api} 1", timeout=120)
-            assert "echo ping 0" in out, out
-            n1.succeed("systemctl start magrathea-server.service")
+            # The key directory keeps no mode and no rows: the secure answer until a server node gives them.
+            assert "hello - unknown" in out and "echo ping 0" in out, out
+            n1.succeed("systemctl start magrathea-server.path magrathea-server.service")
             n1.wait_for_open_port(4242)
             clienta.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
+            clienta.wait_until_succeeds(f"python3 -u {CLIENT} {api} 1 > /tmp/again.out; "
+                                        "grep -q 'hello alice device' /tmp/again.out", timeout=300)
 
         with subtest("the removal of the rule: the open connection stops, a new one fails"):
             clienta.succeed(f"python3 -u {CLIENT} {api} 600 1 > /tmp/held.out 2>&1 & echo $! > /tmp/held.pid")

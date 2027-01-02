@@ -9,6 +9,9 @@
 # documentation for the source address behind a published port; the containers continue after a restart of the agent
 # and after a rotation of the keys of the server node (the mounted folder has the new chain); a change of a group closes
 # an open connection.
+# Release 0.60 (plan 77 step g, ADR-0104): the network starts in the past (lib/warm-up.nix), so the warm-up has ended
+# when the host web joins. The port has the mode certificate: the signed header comes from the certificate of the
+# tunnel, without a row of the laptop, with the same values; after the change of a group it comes from the row.
 {
   magratheaModule,
   magrathea,
@@ -25,10 +28,13 @@ in
   name = "signed-identity";
 
   nodes = {
-    server = {
-      imports = [ common ];
-      services.magrathea.server.enable = true;
-    };
+    server =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.server.enable = true;
+        environment.systemPackages = [ pkgs.sqlite ]; # lib/warm-up.nix
+      };
     laptop =
       { pkgs, ... }:
       {
@@ -73,6 +79,8 @@ in
     import re
     import shlex
     import time
+
+    ${import ./lib/warm-up.nix}
 
     start_all()
     for m in (server, laptop, web):
@@ -137,6 +145,7 @@ in
 
     try:
         with subtest("the network, the laptop of alice, the host web"):
+            clock_back(server, laptop)
             found = re.search(r"inet (\S+)/", server.succeed("ip -4 -o addr show dev eth1"))
             assert found is not None
             server.succeed(f"magrathea-server-init -network home -owner alice -node-name n1 -endpoint {found.group(1)} "
@@ -156,6 +165,7 @@ in
             )
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
             used_codes.append(laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip())
+            end_warm_up(server, laptop)
             login()
             login(step_up=True)
             alice("admin -yes profile put -name web")
@@ -221,6 +231,18 @@ in
             show("the attacker", web.succeed("cat /tmp/thief.out"))
             show("the backend", web.succeed("journalctl -u backend --no-pager -o cat"))
             web.succeed("grep -q '^refused' /tmp/thief.out && journalctl -u backend -o cat | grep -q '^refused before-start'")
+
+        def callers():
+            # The rows of the service in the generation of the host, and the mode.
+            t = json.loads(web.succeed("cat /var/lib/magrathea/current/identities.json"))
+            entry, = [x for x in t.values() if x["service"] == "app.web"]
+            return entry.get("mode"), [c["name"] for c in entry.get("callers") or [] if c.get("cert_name")]
+
+        with subtest("the mode certificate: no row of the laptop (plan 77)"):
+            out = alice("admin -yes service list")
+            show("service list", out)
+            assert "identity of the caller on (active; mode certificate)" in out, out
+            assert callers() == ("certificate", []), callers()
 
         with subtest("the identity of the caller on a loopback TCP port"):
             reaches(443)
@@ -323,6 +345,9 @@ in
             web.wait_until_succeeds("journalctl -u backend -o cat | grep -q '^closed .*alice'", timeout=180)
             laptop.wait_for_file("/tmp/hold.rc")
             laptop.wait_until_succeeds(curl(443) + " | grep -q 'groups.:..apps..'", timeout=180)
+            # The same values, now from the row of the reduced caller.
+            assert callers() == ("certificate", ["laptop"]), callers()
+            reaches(443)
 
         with subtest("without the option, the verifier refuses the connection"):
             login(step_up=True)

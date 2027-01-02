@@ -1712,6 +1712,10 @@
           import ./tests/device-services.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea-nodocs;
+            # Plan 77 step g: a host with the agent of 0.59, the last one without the capability
+            # device/service-identity-cert. When the upgrade test goes to v0.60.0, this input stays for this test.
+            oldModule = "${inputs.magrathea-v0_59_0}/nix/module.nix";
+            oldMagrathea = inputs'.magrathea-v0_59_0.packages.magrathea;
             serviceid = config.packages.magrathea-serviceid;
             # Plan 69 §7a (question 614): a Go backend with serviceid.FileListener on a socket of systemd. A module of
             # its own with only pkg/serviceid (the standard library only): no vendor directory.

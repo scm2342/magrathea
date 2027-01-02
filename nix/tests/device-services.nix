@@ -18,9 +18,18 @@
 # group magrathea-services, the mode 0660) runs as a system user. The caller gets its identity; the probe of
 # magrathea-serviceid (through a relay as magrathea-services) shows that it refuses false headers, and that the
 # recipe backend without the check does not.
+# Release 0.60 (plan 77 step g, ADR-0104): the network starts in the past (lib/warm-up.nix). Until "the end of the
+# warm-up" each host has the mode table, with the reason in the list of the services. Then the hosts are off for 33
+# days and come back: other gets the mode certificate. A caller of a group gets its identity without a row in
+# identities.json; after the removal of the group it has a row, and its open connection closes; identity: strict gives
+# the table of all callers; the option makes a round trip through the network document. The device bobpc has the
+# agent of release 0.59 (the tag): a caller as each other device, and as a host without the capability
+# device/service-identity-cert it gets the table.
 {
   magratheaModule,
   magrathea,
+  oldModule,
+  oldMagrathea,
   serviceid,
   filelistenerBackend,
 }:
@@ -69,7 +78,8 @@ in
     bobpc =
       { pkgs, ... }:
       {
-        imports = [ common ];
+        imports = [ oldModule ];
+        services.magrathea.package = oldMagrathea;
         services.magrathea.agent.enable = true;
         environment.systemPackages = [ pkgs.curl ];
       };
@@ -206,6 +216,8 @@ in
     import shlex
     import time
 
+    ${import ./lib/warm-up.nix}
+
     start_all()
     for m in (server, laptop, other, web, desk, bobpc):
         m.wait_for_unit("multi-user.target")
@@ -296,6 +308,7 @@ in
 
     try:
         with subtest("the network, the owner, the host web and the device other"):
+            clock_back(server, laptop, other, web, bobpc)
             server_ip = addr(server, "eth1")
             server.succeed(f"magrathea-server-init -network home -owner alice -node-name n1 -endpoint {server_ip} "
                            "-cidr4 10.87.0.0/16 -no-offline-root")
@@ -473,6 +486,8 @@ in
             out = alice("admin -yes service list")
             show("service list with the identity", out)
             assert re.search(r"^service ident .*identity of the caller", out, re.M), out
+            # Plan 77: a new network starts with the warm-up, so the host has the table.
+            assert re.search(r"on \(active; mode table: waits for the warm-up until \d{4}-", out), out
             # The groups need the new certificate of the laptop (the group idops): wait for them, not only the login.
             laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | "
                                        "grep -q 'groups.:..idall.,.idops..,.*login.:.alice'", timeout=180)
@@ -565,6 +580,104 @@ in
             out = laptop.succeed(f"curl -sf --max-time 3 http://{ip}:443/")
             show("laptop: the identity after the group change", out)
             assert '"groups":["idall"]' in out, out
+
+        def table(service, m=other):
+            # The mode and the names of the full rows of the devices (without the server node n1, which has a row in each
+            # mode when a rule admits it) of a service in the generation of the host.
+            tables = json.loads(m.succeed("cat /var/lib/magrathea/current/identities.json"))
+            found = [t for t in tables.values() if t["service"] == service]
+            assert len(found) == 1, (service, tables)
+            entry = found[0]
+            return entry.get("mode"), sorted(c["name"] for c in entry.get("callers") or [] if c.get("cert_name") and c["name"] != "n1")
+
+        def wait_table(service, want, m=other, timeout=180):
+            for _ in range(timeout // 2):
+                got = table(service, m)
+                if got == want:
+                    break
+                time.sleep(2)
+            show(f"{m.name}: the table of {service}", str(got))
+            assert got == want, (got, want)
+
+        def mode_of(service, mode):
+            laptop.wait_until_succeeds(as_alice(f"magrathea admin -yes service show {service}") + " | grep -qF "
+                                       + shlex.quote(mode), timeout=180)
+
+        ident = "admin -yes service put -name ident -hosts other -port 443,8443,9443 -to share-id"
+        caller = f"curl -sf --max-time 3 http://{ip}:443/"
+
+        with subtest("the end of the warm-up: the hosts were off for 33 days; the mode certificate"):
+            mode, rows = table("ident.other")
+            assert mode == "table" and {"laptop", "bobpc"} <= set(rows), (mode, rows)
+            end_warm_up(server, laptop, other, web, bobpc)
+            login()
+            login(step_up=True)
+            mode_of("ident", "on (active; mode certificate)")
+            # The reduction of the laptop has ended: no device has a row.
+            wait_table("ident.other", ("certificate", []))
+            ready("ident", other)
+            for m, login_name in ((laptop, "alice"), (bobpc, "bob")):
+                m.wait_until_succeeds(f"{caller} | grep -q 'login.:.{login_name}'", timeout=180)
+                out = m.succeed(caller)
+                show(f"{m.name}: the identity from the certificate, without a row", out)
+                assert f'"device":"{m.name}"' in out and '"groups":["idall"]' in out and '"kind":"device"' in out, out
+
+        with subtest("the mode certificate: a new group without a row; its removal makes a row and closes the connection"):
+            alice("admin -yes group members idops alice")
+            laptop.wait_until_succeeds(f"{caller} | grep -q 'groups.:..idall.,.idops..,.*login.:.alice'", timeout=180)
+            assert table("ident.other") == ("certificate", []), table("ident.other")
+            other.succeed("echo '--- the mode certificate' >> /run/idb/log")
+            laptop.succeed("rm -f /tmp/hold.rc")
+            laptop.succeed(f"(curl -sN --max-time 600 http://{ip}:443/hold > /tmp/hold.out 2>&1; "
+                           "echo $? > /tmp/hold.rc) >/dev/null 2>&1 &")
+            part = "sed '1,/^--- the mode certificate/d' /run/idb/log"
+            other.wait_until_succeeds(f"{part} | grep -q '^hold .*alice'", timeout=60)
+            login(step_up=True)
+            alice("admin -yes group members idops")
+            other.wait_until_succeeds(f"{part} | grep -q '^closed .*alice'", timeout=180)
+            laptop.wait_for_file("/tmp/hold.rc")
+            wait_table("ident.other", ("certificate", ["laptop"]))
+            laptop.wait_until_succeeds(f"{caller} | grep -q 'groups.:..idall..,'", timeout=180)
+
+        with subtest("identity: strict gives the table of all callers; the round trip of the network document"):
+            login(step_up=True)
+            alice(ident + " -identity-strict")
+            mode_of("ident", "mode strict: only the table of the callers")
+            mode, rows = "", []
+            for _ in range(90):
+                mode, rows = table("ident.other")
+                if mode == "table":
+                    break
+                time.sleep(2)
+            show("other: the table of the strict service", f"{mode} {rows}")
+            assert mode == "table" and {"laptop", "bobpc"} <= set(rows), (mode, rows)
+            bobpc.wait_until_succeeds(f"{caller} | grep -q 'login.:.bob'", timeout=180)
+            alice("config export -types services -out /tmp/services.yaml")
+            doc = laptop.succeed("cat /tmp/services.yaml")
+            show("the document with the strict service", doc)
+            assert "identityStrict: true" in doc, doc
+            rc, out = laptop.execute(as_alice("magrathea config plan -detailed-exitcode /tmp/services.yaml") + " 2>&1")
+            assert rc == 0, (rc, out)
+            # Without the key the option is off: the plan shows the change, and the proposal turns it off.
+            laptop.succeed("sed -E '/identityStrict: true$/d; s/, identityStrict: true//' /tmp/services.yaml "
+                           "> /tmp/relaxed.yaml && chmod 0644 /tmp/relaxed.yaml && ! grep -q identityStrict /tmp/relaxed.yaml")
+            rc, out = laptop.execute(as_alice("magrathea config plan -detailed-exitcode /tmp/relaxed.yaml") + " 2>&1")
+            show("the plan without the key", out)
+            assert rc == 2 and "~ service ident" in out, (rc, out)
+            rc, out = laptop.execute(as_alice("magrathea config propose /tmp/relaxed.yaml") + " 2>&1")
+            show("the proposal", out)
+            found = re.search(r"Proposed: (?:change set )?(chg_[0-9A-Z]+)", out)
+            assert rc == 3 and found is not None, (rc, out)
+            # The approval of a proposal with an origin: the step-up for this change set.
+            code = laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip()
+            while code in used_codes:
+                laptop.sleep(5)
+                code = laptop.succeed("oathtool --totp -b $(cat /home/alice/totp)").strip()
+            used_codes.append(code)
+            show("the approval", laptop.succeed(f"echo {code} | " + as_alice(
+                f"magrathea change -yes approve -password-file /tmp/pass {found.group(1)}")))
+            mode_of("ident", "on (active; mode certificate)")
+            wait_table("ident.other", ("certificate", ["laptop"]))
             alice("admin -yes service remove ident")
 
         with subtest("use 3: an offer to a group of users, and the desk of alice"):
@@ -577,6 +690,25 @@ in
             copy_text(laptop.succeed("cat /tmp/desk.mgjoin"), desk, "/tmp/desk.mgjoin")
             desk.succeed("magrathea-join -yes -name desk /tmp/desk.mgjoin")
             desk.wait_until_succeeds("ip -4 addr show dev mg0 | grep -q 10.87", timeout=90)
+
+        with subtest("use 3: a host without the capability (the agent of 0.59) gets the table"):
+            login(step_up=True)
+            show("bobpc", bobpc.succeed("magrathea version"))
+            # A device of a user: the service comes from an offer with the option identity.
+            alice("admin -yes service offer -group idall -to share-id -identity -max 1 -lifetime 8h -approval none")
+            show("publish old", bobpc.succeed("magrathea services publish -name old -port 8443 -to share-id -for 1h"))
+            mode_of("old", "mode table: waits for the capability device/service-identity-cert of the agent of the host")
+            rows = []
+            for _ in range(60):
+                rc, _ = bobpc.execute("grep -q old.bobpc /var/lib/magrathea/current/identities.json")
+                if rc == 0:
+                    _, rows = table("old.bobpc.bob", bobpc)
+                    if rows:
+                        break
+                time.sleep(2)
+            show("bobpc: the table of the old agent", str(rows))
+            assert "laptop" in rows, rows
+            alice("admin -yes service offer -group idall -clear")
 
         with subtest("own: the desk of alice reaches the service dev of the laptop, other does not"):
             # The laptop is a device of alice. Zone names and groups outside the offer are refused.
