@@ -49,6 +49,10 @@ The boundaries:
 | The traffic of the overlay | P-C, P-I | Nebula (end to end between the hosts) |
 | The availability of the overlay | P-A, P-RES | Nebula runs without Magrathea for the outage budget (ADR-0007) |
 | The personal data (names, e-mail addresses, presence, paths) | P-PRIV | the state; the edge in transit |
+| The token of a gatekeeper (`MGK1:` with the Ed25519 seed; release 0.60, plan 79) | P-C | the store of secrets of the other system; the state has only the public key |
+| The consents to a proof of the device ID (`proof_audiences`; release 0.60, plan 79) | P-I, P-PRIV | `agent.json` of the device |
+| The used nonces of `magrathea gatekeeper verify-proof` (only their SHA-256; release 0.60, plan 79) | P-I | the file of `-nonce-file` at the other system; without the file, a proof can be used again until its end |
+| The data of the scope of a gatekeeper: the device IDs, the names, the states and the key IDs, with the right also the presence; the reasons and the texts of its verdicts (release 0.60, plan 79) | P-PRIV | the state; the scope and the presence leave the network to the other system, the texts come from it |
 | The file of a local diagnostic capture (release 0.59, plan 75, ADR-0103): the names of the DNS queries, the local networks, the addresses and the names of the peers, the log at the level `debug` | P-PRIV | the folder `capture` of the state folder of the agent (mode 0700, the files 0600), the private folder of the Android app; while a capture runs, the stream file `nebula-capture.log` of `magrathea nebula` (the lines of Nebula at the level `debug`; mode 0640, the group `magrathea` in the runtime folder; the end of the capture and the stop of `magrathea nebula` remove it, S-662); on Android, the copy for the share in the cache of the app (the next start, the delete and "Forget network" remove it, S-653); an exported copy is outside Magrathea |
 
 ## 3. The attackers
@@ -67,6 +71,10 @@ of plan 30, or the limits of the documentation).
   only, the proof with its key, F21), an IdP login or an approved access request; rate limits and handshake limits
   (S-04); the edge keeps no secret and makes no decision; fuzz targets of the parsers of untrusted text (the join
   text, the node request, the root request, the policy, the manifests, the signatures; E-04).
+- **The verifier of another system (release 0.60, plan 79 §4.11):** `pkg/deviceproof` and `magrathea gatekeeper
+  verify-proof` run at the other system and read a proof from each person who can send one. Controls: a proof needs the
+  signature of the device key and the statements of a majority of the voters of the chain from the pin; the audience,
+  the data, the time and the nonce are checked; a shorter chain is refused; the fuzz target `FuzzVerifyProof`.
 - **Stays:** the availability of a public endpoint under a flood: the limits stop one source, but 16 sources use all
   connections of the internet; the nodes and the sources in the overlay keep their own part (S-608); the web PKI is the
   only proof of a domain without a fingerprint from the admin (question 63; the confirmation says "not verified").
@@ -286,11 +294,13 @@ of plan 30, or the limits of the documentation).
   (the check of a second node finds a deletion); at a restore it can give an old file (the restore shows the time and
   the revision).
 
-### A9 – An IdP or a SCIM client
+### A9 – An IdP, a SCIM client, or another system with a machine identity (a gatekeeper, a proposer)
 
-- **Entry points:** ID tokens, claims, SCIM requests.
+- **Entry points:** ID tokens, claims, SCIM requests; with a machine identity, the verdicts of a gatekeeper and the
+  proposals of a proposer.
 - **Controls:** the identity rules in CEL decide the groups at the issue of a certificate (ADR-0055); the soft lapse
-  and the IdP proof (ADR-0053); the mass brake of SCIM.
+  and the IdP proof (ADR-0053); the mass brake of SCIM; for a machine identity, the allow-list of the procedures of
+  its kind, the scope and the brake of a gatekeeper, and the approval of each proposal by a person (§4).
 - **Stays:** the IdP decides who a user is; a compromised IdP can enroll devices within the identity rules (the
   rules can require an approval). The IdP is also trusted for the group memberships: a membership of the identity
   rules or of SCIM can make the confirmation limit of a device longer (release 0.55, plan 68 §4.1); the node writes the
@@ -299,6 +309,12 @@ of plan 30, or the limits of the documentation).
   access with a short limit (the node checks `auth_time`).
 - **A device management system (release 0.60, plan 79, ADR-0105):** a false or broken gatekeeper is a signal as an IdP,
   but it can only remove access, and only for the devices of its scope, up to the brake (§4).
+- **The IdP and the scope of a gatekeeper (release 0.60, S-685):** SCIM and the identity rules change the members of a
+  group without a change set, so no person sees a review. When the group is the scope of a gatekeeper in the mode
+  `required`, a device that enters it is restricted until the first `ok`, and it counts in the brake: a false IdP that
+  adds many users stops at the limit. **Stays:** the IdP can take a user out of the scope; the restrictions of this
+  gatekeeper then end for the devices of the user (the IdP is trusted for the memberships).
+- **A proposer (plan 43):** a false CI can only propose changes of its object types; a person approves each one (§4).
 
 ### A10 – The supply chain
 
@@ -308,7 +324,7 @@ of plan 30, or the limits of the documentation).
   check that they are still necessary (F46); signed releases (minisign), `release sign` verifies the signature of the
   tag (D-08) and, from release 1.0, requires a recent run of the long tests (E-04; before 1.0 only a warning,
   question 297); an SBOM for each build (the full build and `magrathea-agent`, P-14). The two C libraries
-  (`libmagrathea-serviceid`, `libmagrathea-embed`, release 0.58) contain the Go runtime, Nebula with its three
+  (`libmagrathea-serviceid`, `libmagrathea-embed`, release 0.58) contain the Go runtime, Nebula with its
   patches, and parts of glibc and libgcc of the C toolchain: their SBOMs name the toolchain, the check
   `cgo-only-in-the-library` keeps cgo out of the other binaries, and the ABI checks compare the exported symbols.
 - **Stays:** one maintainer; no independent rebuild; the review of a new dependency is a manual step.
@@ -415,7 +431,7 @@ of plan 30, or the limits of the documentation).
 
 | Function | Attackers | Controls | Stays |
 |----------|-----------|----------|-------|
-| The backup and the restore (ADR-0046, ADR-0050) | A5 (an owner), a thief of a backup file or of a recipient key | The backup is encrypted with age to 1 to 8 recipients (the setting has the risk class critical); only an owner with a step-up makes it; it has no keys of the nodes; the restore needs the offline root, gives the new node new keys, and the root signs the new manifest | A holder of a recipient key and of a backup file reads the whole state, also the credentials; the recipient keys are outside Magrathea |
+| The backup and the restore (ADR-0046, ADR-0050) | A5 (an owner), a thief of a backup file or of a recipient key | The backup is encrypted with age to 1 to 8 recipients (the setting has the risk class critical); only an owner with a step-up makes it; it has no keys of the nodes; the restore needs the offline root, gives the new node new keys, and the root signs the new manifest; release 0.60 (ADR-0104, plan 77 §4.5): a restore starts a new warm-up of the mode certificate, because the restored state does not know the entitlements and the reductions after the backup: the hosts use the table of the callers until its end | A holder of a recipient key and of a backup file reads the whole state, also the credentials; the recipient keys are outside Magrathea; the changes after the backup are lost: a device that was revoked after it is active again, and the old token of a gatekeeper or a proposer that was rotated away or revoked after it is valid again, until an admin does the change again (the runbook of the restore, S-687); the devices that a gatekeeper restricted after it are free until the other system sends its verdicts again |
 | The automatic backup (release 0.37, plan 44, ADR-0074) | A5 (one or two owners), A6 (one node), A8 (the operator of a target), A2 | The targets and the recipients are in the state, each user with a role sees them; with two or more owners a second owner approves a change (the owner rule, `check/owner-approval`); a new remote target and new recipients wait 72 hours with a notice to all owners, each owner cancels alone; the secrets are sealed to the credential key; the URL rule of the webhooks at each connection; the file has a header signed by the node (the manifest chain, the attestations): `backup verify` without the age key; the S3 default is object lock with put-only credentials; the stale alert of each node and the check of a second node (`alert.backup_missing`) | Two owners together send the state (encrypted to their recipient) to their target after the waiting time; on a network with one owner, that owner alone; a compromised credential node reads the secrets of the targets; on WebDAV the credentials of the nodes can delete the backups; the operator of a target sees the header (the network, the node names, the times) and can withhold the files |
 | The overlay DNS (plans/21, plan 26) | A3, A6 | The zone and the views come in the configuration bundle (the agreement of a second node, ADR-0043); a device sees only the names of its view; the stub resolver answers only on the overlay addresses and only a source on loopback or in the overlay networks (S-265); the files of the device are checked strictly (`zone.Parse`, a fuzz target) | A device learns the names of its view; a compromised node and a second one can give false names in the agreement |
 | Subnet gateways and exit nodes (ADR-0038, plan 24) | A3 (the gateway or exit device), A2 | The policy decides which devices use a gateway or an exit node; Nebula enforces it on the peers; `routing.json` is checked strictly before the nft script (`gateway.Parse`, a fuzz target); the kill switch blocks the traffic outside the tunnel | The gateway or the exit node sees the traffic after the tunnel in the clear (as each router); `exit.mode` `required` is a compliance setting, not a security control (root on the device can turn it off) |
@@ -483,9 +499,12 @@ of plan 30, or the limits of the documentation).
 ## 6. Tests of the controls
 
 The negative tests of ADR-0027 (plan 14), the VM tests of each control (`cluster`, `device-keys`, `edge`, `edge-k3s`,
-`tui`, `debug-mode` (also the local diagnostic capture), `oidc`, `restore`, `wireguard`, `embed`), the fuzz targets
-(`check` runs them shortly, `fuzz-long` long), and the long test `vm-test chaos`. The table "Runs of the long tests" of
-plan 14 records the long runs.
+`tui`, `debug-mode` (also the local diagnostic capture), `oidc`, `restore`, `wireguard`, `embed` (also `magrathea
+workload run`), `device-services`, `k8s-services` and `signed-identity` (the identity of the caller, also with the mode
+certificate), `gatekeeper` (the nine criteria of plan 79 §6)), the oracles of the identity of the caller
+(`TestIdentityOracle`, `TestIdentityOracleKinds`, `TestIdentityEpochOracle`, `TestIdentityFieldsOracle`), the fuzz
+targets (`check` runs them shortly, `fuzz-long` long), and the long test `vm-test chaos`. The table "Runs of the long
+tests" of plan 14 records the long runs.
 
 ## 7. Maintenance
 

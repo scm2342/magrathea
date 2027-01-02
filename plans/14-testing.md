@@ -23,7 +23,7 @@ how a developer or an AI agent runs the tests. Refer to ADR-0032.
 | Unit | Functions and packages | `go test` | host |
 | Property | Invariants with random inputs: the compiler always adds the invariants; the reachability diff is the difference of two sets; `FSM.Apply` gives the same state on each node | `testing/quick` or `rapid` | host |
 | Golden | Compiler output (`config.yml` for each host) for example networks; review texts | golden files in the repository | host |
-| Fuzz | All parsers of untrusted input: join descriptor, `MGJ1:`, policy language, signed requests, cluster manifest, API messages; from release 0.13 `FSM.Apply` (each command type and each operation, `FuzzApply`) and the snapshot restore (`FuzzRestore`) | Go native fuzzing | host; the check `fuzz` runs the state machine, the restore and (release 0.31) the parsers of the join text, the node request and the root request for 10 to 30 s each, and (release 0.33, E-07) each other target for 5 s, also the new targets of the identity rules, `dns.json`, `routing.json` and the Nebula configuration of a server; `fuzz-long` runs all targets and copies the 50 smallest inputs of each corpus into `testdata/fuzz/<target>/` (the owner commits them); `go-test` runs the seeds and these inputs |
+| Fuzz | All parsers of untrusted input: join descriptor, `MGJ1:`, policy language, signed requests, cluster manifest, API messages; from release 0.13 `FSM.Apply` (each command type and each operation, `FuzzApply`) and the snapshot restore (`FuzzRestore`) | Go native fuzzing | host; the check `fuzz` runs the state machine, the restore and (release 0.31) the parsers of the join text, the node request and the root request for 10 to 30 s each, and (release 0.33, E-07) each other target for 5 s, also the new targets of the identity rules, `dns.json`, `routing.json` and the Nebula configuration of a server; release 0.60: `FuzzFromCert` (the identity of the caller from a certificate, against the table; 10 s), `FuzzGatekeeperBatch` (the signed batch of a gatekeeper in the state machine), `FuzzVerifyProof` (the proof of a device ID) and `FuzzVerifyHost` (the signed identity for a backend on the host of the proxy); `FuzzIdentityOracle` only in `fuzz-long` (an input takes some seconds); the check `fuzz-targets` refuses a target that is not in the list of `fuzz-long`; `fuzz-long` runs all targets and copies the 50 smallest inputs of each corpus into `testdata/fuzz/<target>/` (the owner commits them); `go-test` runs the seeds and these inputs |
 | Static | `golangci-lint` (the standard linters, `.golangci.yml`) and `govulncheck` (the called vulnerabilities, with a pinned copy of the database: `nix/vulndb.nix`, the devshell command `update-vulndb`); release 0.13, plan 30 | the checks `golangci-lint` and `govulncheck`; `go-mod-tidy` (release 0.31: `go mod tidy -diff`, the Go modules from a fixed-output derivation that `update-vendor-hash` updates) | Nix |
 | Integration | Server and agents with real Nebula in network namespaces, in **one** VM. Fast tests: enrollment, renewal, revocation, reachability matrix against the policy | Go test driver + `ip netns`, inside a NixOS VM test | Nix daemon (VM) |
 | System | More than one VM with a virtual network: clusters, partitions, recovery, upgrades | `nixosTest` | Nix daemon (VM) |
@@ -385,6 +385,26 @@ test clock, 200 confirmations and 200 capped renewals of one device; 2026-12-26 
 confirmation (one Raft command) about 10 to 12 ms, a capped renewal (a signature and an issue log entry) about 8 ms.
 Thus 2000 logins at the start of the work day need about 25 s of one node in one hour, and 28000 renewals a day
 about 4 minutes. The test does not include the password check (argon2id) of each login and the network.
+
+## The mode certificate, `workload run` and the gatekeeper (release 0.60, plans 77 to 79)
+
+- `nix/tests/lib/warm-up.nix`: a library for the VM tests of the mode certificate (plan 77 §4.5). The warm-up is about
+  31 days and has no setting. The test starts the network 33 days in the past (`clock_back`); `end_warm_up` stops the
+  units, sets the clocks forward in two steps (20 and 13 days) and starts the units again, as for hosts that were off.
+  The tests `device-services`, `k8s-services`, `signed-identity` and `embed` use it. `device-services` also checks the
+  mode `table` before the end of the warm-up.
+- `nix/tests/embed.nix`, the part `workload run` (plan 78 §6): the minimal build runs the teapot of
+  `doc/admin/workload-run.md` as a handler. The six points of the acceptance: the identity of the caller, a body of
+  8 MiB that the handler does not read, the end after `-timeout` with the child, the limit of one caller, no secret in the
+  handler, the stop (exit code 0) and the restart with the same key directory. Then the unit with `-handler-user` and
+  the stop of a handler when the identity of its caller changes.
+- `nix/tests/gatekeeper.nix`: the nine criteria of plan 79 §6, with one server node, the owner, a user with a laptop,
+  and the host of the other system (`magrathea gatekeeper`, a raw client for a false signature, a webhook receiver). The
+  clocks of all hosts go forward at most 12 hours at a time, so that the real hourly step and the real renewals run.
+  Only unit tests: a false batch from a false node in the Raft log, the check of a result on a second server node, the
+  statements of more than one voter, the limits of 72 hours and of the network, the expiry, and `ListPresence`.
+- The fuzz targets `FuzzFromCert`, `FuzzIdentityOracle`, `FuzzGatekeeperBatch` and `FuzzVerifyProof`: the row Fuzz of
+  "Test levels".
 
 ## The diagrams of the documentation (release 0.56, plan 69 §7)
 

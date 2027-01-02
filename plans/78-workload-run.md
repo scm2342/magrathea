@@ -387,7 +387,8 @@ command in that build). The handler is the bash teapot of the page `doc/admin/wo
 environment and `/proc/self/fd`) in a second handler of the test, not in the page.
 
 The command runs as a transient unit of the user `app` with `-timeout 5s -max-handlers 2`, a class token and a key
-directory; a second unit runs it with `-handler-user teapot` (with the capabilities `CAP_SETUID` and `CAP_SETGID`).
+directory; a second unit runs it with `-handler-user teapot` (with the capabilities `CAP_SETUID`,
+`CAP_SETGID` and `CAP_KILL`, §4.9).
 
 The six points of the acceptance (IDEA-0078), each a subtest with its diagnostic data in the log:
 
