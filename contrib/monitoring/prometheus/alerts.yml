@@ -271,3 +271,26 @@ groups:
         annotations:
           summary: "The brake of the gatekeeper {{ $labels.gatekeeper }} holds its new restrictions: an admin must apply or drop the held entries."
           runbook_url: "doc/admin/runbooks-devices.md#a-gatekeeper-restricts-too-many-devices"
+      # S-689 (SR-2027-01-02): the expiry of a gatekeeper ends all its restrictions; a pause or a stop of the mode
+      # required stops new ones.
+      - alert: MagratheaGatekeeperExpiresSoon
+        expr: max without (node, instance) (magrathea_gatekeeper_expires_timestamp_seconds) - time() < 7 * 86400
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "The gatekeeper {{ $labels.gatekeeper }} expires in less than 7 days: all its restrictions of devices then end."
+          runbook_url: "doc/admin/runbooks-devices.md#a-gatekeeper-expires-or-is-paused"
+      - alert: MagratheaGatekeeperPaused
+        expr: max without (node, instance) (magrathea_gatekeeper_paused) == 1
+        for: 24h
+        labels: {severity: warning}
+        annotations:
+          summary: "The gatekeeper {{ $labels.gatekeeper }} is paused for 24 hours or longer: it makes no new restriction."
+          runbook_url: "doc/admin/runbooks-devices.md#a-gatekeeper-expires-or-is-paused"
+      - alert: MagratheaGatekeeperRequiredStopped
+        expr: max without (node, instance) (magrathea_gatekeeper_required_stopped) == 1
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "The brake stopped the mode required of the gatekeeper {{ $labels.gatekeeper }}: a device without a verdict is not restricted until the resume."
+          runbook_url: "doc/admin/runbooks-devices.md#a-gatekeeper-expires-or-is-paused"

@@ -24,7 +24,7 @@ The node `/metrics` also has a metric for each of these features. The linked pag
 | The numbered issue logs ([Certificate checks](node-keys.md#certificate-checks)) | `magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines` |
 | The idle devices and the confirmations ([The limits of the devices](#the-limits-of-the-devices)) | `magrathea_device_idle{kind}`, `magrathea_device_confirmations_total{result, reason}`, `magrathea_device_limit_longer_total{by}` |
 | The restricted devices by cause: the gate of the documents ([Documents](consent.md)) or a gatekeeper ([Gatekeepers](gatekeepers.md#the-display)) | `magrathea_consent_restricted_devices{cause}` (`consent`, `gatekeeper`; a device with both causes counts in both) |
-| The gatekeepers ([Gatekeepers](gatekeepers.md#the-display)) | `magrathea_gatekeeper_braked{gatekeeper}` (1 while the brake holds new restrictions), `magrathea_gatekeeper_verdicts_total{gatekeeper, result}` (the entries of the batches that this node took, by result) |
+| The gatekeepers ([Gatekeepers](gatekeepers.md#the-display)) | `magrathea_gatekeeper_braked{gatekeeper}` (1 while the brake holds new restrictions), `magrathea_gatekeeper_verdicts_total{gatekeeper, result}` (the entries of the batches that this node took, by result), `magrathea_gatekeeper_batches_refused_total{gatekeeper, reason}`, `magrathea_gatekeeper_expires_timestamp_seconds{gatekeeper}`, `magrathea_gatekeeper_paused{gatekeeper}`, `magrathea_gatekeeper_required_stopped{gatekeeper}` |
 | The automatic backups ([Backups](backups.md#monitoring)) | `magrathea_backup_*` |
 | A lowering of the approval requirements that waits ([Changes](changes.md#approval-requirements)) | `magrathea_approvals_lowering_until_timestamp_seconds` (0: none) |
 | The WireGuard bridges ([WireGuard](wireguard.md#the-bridge)) | `magrathea_wireguard_bridge_up{bridge}` |
@@ -34,6 +34,11 @@ The node `/metrics` also has a metric for each of these features. The linked pag
 
 - `magrathea_wireguard_bridge_up` and `magrathea_service_proxy_up` are 1 when the bridge or the proxy runs. They are 0
   when it does not run, or when the host sent no report for two hours.
+- `magrathea_gatekeeper_batches_refused_total` counts the batches that this node or the state refused. The label
+  `reason` is `form`, `gatekeeper` (the batch of another gatekeeper), `signature`, `time` (an old, repeated or future
+  time) or `state` (each other refusal). A call that a rate limit refuses counts in `magrathea_rate_limited_total`.
+- `magrathea_gatekeeper_paused` is 1 during a pause. `magrathea_gatekeeper_required_stopped` is 1 when the brake stopped
+  the mode `required`. A revoked or ended gatekeeper has no metric of its state.
 - `magrathea_workload_tokens_used_up` counts the valid tokens with more than one use that are used up.
 - `magrathea_identity_callers` is the number of the rows of the callers of one service identity (`kind` `service`),
   Kubernetes Service (`k8s`, the name `<cluster>/<namespace>/<Service>`) or workload class (`workload`, the most

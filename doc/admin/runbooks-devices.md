@@ -100,8 +100,10 @@ Check: the audit log has `gatekeeper.released` for the devices, and the users re
 ## A stolen gatekeeper token
 
 Signs: verdicts that the other system did not send (compare the audit lines `gatekeeper.*` with the log of the other
-system); a refused batch with a time that the other system did not use; the token is in a place that other persons
-can read.
+system); the token is in a place that other persons can read; refused batches that the other system did not send. The
+metric `magrathea_gatekeeper_batches_refused_total{gatekeeper, reason}` counts the refused batches, and the log of the
+server node has a line at the level `warn` for each one. The reason `time` can show a person who sends an old batch
+again, or only a wrong clock of the other system.
 
 1. At once: `magrathea admin gatekeeper rotate -out <file> <name>` (critical; an owner as the author or an
    approver). The old key is refused when the change set is applied, and the restrictions stay. Put the new token
@@ -113,6 +115,25 @@ can read.
    sends `restrict` again for these devices with the new token.
 
 Check: `magrathea gatekeeper show` with the new token works; with the old token, the server nodes refuse the request.
+
+## A gatekeeper expires or is paused
+
+Signs: the alert `MagratheaGatekeeperExpiresSoon`, `MagratheaGatekeeperPaused` or
+`MagratheaGatekeeperRequiredStopped`; the webhook event `alert.gatekeeper_expiring`, `alert.gatekeeper_ended` or
+`alert.gatekeeper_paused`. **The expiry ends all restrictions of the gatekeeper.** A paused gatekeeper makes no new
+restriction. When the brake stopped the mode `required`, a device without a verdict is not restricted.
+
+1. `magrathea admin gatekeeper show <name>`: the expiry, the pause, the stop of the mode `required` and the held causes.
+2. The gatekeeper expires, and the network still needs it: `magrathea admin gatekeeper set -expires 90d <name>`
+   (critical; an owner as the author or an approver).
+3. The gatekeeper is expired: all its restrictions ended, and it can not come back. Make a new gatekeeper
+   (`magrathea admin gatekeeper create`), and give its token to the other system, which sends all its verdicts again
+   (refer to [The commands of the admins](gatekeepers.md#the-commands-of-the-admins)).
+4. The gatekeeper is paused, or the mode `required` stopped: find the reason in the audit log
+   (`magrathea admin audit list`). When the other system is correct, run `magrathea admin gatekeeper resume <name>`
+   (high).
+
+Check: `magrathea admin gatekeeper list` shows the gatekeeper as `active`, without `paused` and `required stopped`.
 
 ## A device revoked by mistake
 

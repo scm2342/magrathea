@@ -157,8 +157,12 @@ func TestRestrictionsDisplay(t *testing.T) {
 		t.Error("an agent with device/restriction-causes: the reason not shown")
 	}
 	// The metrics: the restricted active devices by cause (the exempt phone does not count), the brake of each
-	// gatekeeper.
-	if _, err := e.state.Exec(`UPDATE gatekeepers SET braked_ms = 1 WHERE id = ?`, zaphod); err != nil {
+	// gatekeeper; S-689 (SR-2027-01-02): the expiry, the pause and the stop of the mode required.
+	if _, err := e.state.Exec(`UPDATE gatekeepers SET braked_ms = 1, required_stopped_ms = 1, expires_ms = 4102444800500
+		WHERE id = ?`, zaphod); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`UPDATE gatekeepers SET paused_ms = 1 WHERE id <> ?`, zaphod); err != nil {
 		t.Fatal(err)
 	}
 	text, err := telemetry.Text(e.reg)
@@ -167,9 +171,12 @@ func TestRestrictionsDisplay(t *testing.T) {
 	}
 	for _, want := range []string{`magrathea_consent_restricted_devices{cause="consent"} 1`,
 		`magrathea_consent_restricted_devices{cause="gatekeeper"} 1`, `magrathea_gatekeeper_braked{gatekeeper="wonko"} 0`,
-		`magrathea_gatekeeper_braked{gatekeeper="zaphod"} 1`} {
+		`magrathea_gatekeeper_braked{gatekeeper="zaphod"} 1`, `magrathea_gatekeeper_paused{gatekeeper="wonko"} 1`,
+		`magrathea_gatekeeper_paused{gatekeeper="zaphod"} 0`, `magrathea_gatekeeper_required_stopped{gatekeeper="wonko"} 0`,
+		`magrathea_gatekeeper_required_stopped{gatekeeper="zaphod"} 1`,
+		`magrathea_gatekeeper_expires_timestamp_seconds{gatekeeper="zaphod"} 4.1024448005e+09`} {
 		if !strings.Contains(text, want) {
-			t.Errorf("no %s in:\n%s", want, grepLines(text, "restricted_devices")+grepLines(text, "gatekeeper_braked"))
+			t.Errorf("no %s in:\n%s", want, grepLines(text, "restricted_devices")+grepLines(text, "magrathea_gatekeeper_"))
 		}
 	}
 }

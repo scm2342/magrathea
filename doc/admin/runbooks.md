@@ -64,7 +64,6 @@ Write down what you do and when. The audit log has the changes: `magrathea admin
 | the webhook event `role.lapsed` | [The attestation of a role](governance-documents.md#the-attestation-of-a-role), [The access review](governance-documents.md#the-access-review) |
 | the webhook event `consent.restricted` | [Devices restricted by the documents](runbooks-devices.md#devices-restricted-by-the-documents) |
 | `MagratheaGatekeeperBraked`, the webhook events `alert.gatekeeper_brake`, `alert.gatekeeper_exemption_repeated` | [A gatekeeper restricts too many devices](runbooks-devices.md#a-gatekeeper-restricts-too-many-devices) |
-| the webhook events `alert.gatekeeper_expiring`, `alert.gatekeeper_ended` | a new expiry (`magrathea admin gatekeeper set -expires 90d <name>`) or a new gatekeeper ([The revocation and the expiry](gatekeepers.md#the-revocation-and-the-expiry)) |
-| the webhook event `alert.gatekeeper_paused` | `magrathea admin gatekeeper resume <name>` when the other system is correct ([The pause](gatekeepers.md#the-pause)) |
+| `MagratheaGatekeeperExpiresSoon`, `MagratheaGatekeeperPaused`, `MagratheaGatekeeperRequiredStopped`, the webhook events `alert.gatekeeper_expiring`, `alert.gatekeeper_ended`, `alert.gatekeeper_paused` | [A gatekeeper expires or is paused](runbooks-devices.md#a-gatekeeper-expires-or-is-paused) |
 | the webhook event `alert.reports_missing` | [Missing reports](reports.md#missing-reports) |
 | the webhook events `alert.old_voter`, `alert.unlogged_certificate` | [An old voter](runbooks-server-nodes.md#an-old-voter), [A compromised server node](runbooks-server-nodes.md#a-compromised-server-node) |

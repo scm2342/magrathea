@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -78,21 +79,24 @@ func (g *gatekeeperService) SetVerdicts(ctx context.Context, req *connect.Reques
 	}
 	batch := req.Msg.GetBatch()
 	if len(batch.GetBody()) > machine.MaxVerdictBatchBytes {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("the batch has more than %d bytes",
-			machine.MaxVerdictBatchBytes))
+		return nil, s.refusedBatch(m, "form", connect.NewError(connect.CodeInvalidArgument,
+			fmt.Errorf("the batch has more than %d bytes", machine.MaxVerdictBatchBytes)))
 	}
 	b := &signv1.GatekeeperVerdictBatch{}
 	if err := proto.Unmarshal(batch.GetBody(), b); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("malformed batch of verdicts"))
+		return nil, s.refusedBatch(m, "form", connect.NewError(connect.CodeInvalidArgument,
+			errors.New("malformed batch of verdicts")))
 	}
 	if err := machine.CheckVerdictBatch(b); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, s.refusedBatch(m, "form", connect.NewError(connect.CodeInvalidArgument, err))
 	}
 	if b.GetGatekeeperId() != m.id {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the batch is of another gatekeeper"))
+		return nil, s.refusedBatch(m, "gatekeeper", connect.NewError(connect.CodePermissionDenied,
+			errors.New("the batch is of another gatekeeper")))
 	}
 	if err := sign.VerifyAll(sign.PurposeGatekeeperVerdict, batch, m.key); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("the signature of the batch: %w", err))
+		return nil, s.refusedBatch(m, "signature", connect.NewError(connect.CodeInvalidArgument,
+			fmt.Errorf("the signature of the batch: %w", err)))
 	}
 	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_GATEKEEPER_VERDICTS,
 		&raftv1.GatekeeperVerdicts{Batch: batch}); err != nil {
@@ -101,6 +105,11 @@ func (g *gatekeeperService) SetVerdicts(ctx context.Context, req *connect.Reques
 			if now, terr := fsm.StateTime(ctx, s.cfg.State); terr == nil {
 				ce.Meta().Set(machine.StateTimeHeader, strconv.FormatInt(now, 10))
 			}
+			reason := "state"
+			if strings.Contains(ce.Message(), "the time of the batch") {
+				reason = "time"
+			}
+			return nil, s.refusedBatch(m, reason, ce)
 		}
 		return nil, err
 	}
@@ -130,6 +139,15 @@ func (g *gatekeeperService) SetVerdicts(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// refusedBatch counts and logs a batch that this node or the state machine refused (S-689, SR-2027-01-02), and returns
+// err. The reasons: form, gatekeeper (the batch of another one), signature, time (old, repeated or in the future) and
+// state (each other refusal of the state machine). A time that the other system did not use can show a stolen token.
+func (s *Server) refusedBatch(m *machineCaller, reason string, err error) error {
+	s.metrics.refusedBatches.WithLabelValues(m.name, reason).Inc()
+	s.log.Warn("a batch of verdicts was refused", "gatekeeper", m.name, "reason", reason, "error", err)
+	return err
 }
 
 // ListVerdicts gives the last verdicts of the gatekeeper.

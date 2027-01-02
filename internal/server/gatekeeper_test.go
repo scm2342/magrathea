@@ -246,6 +246,17 @@ func TestGatekeeperAPI(t *testing.T) {
 	if _, err := c.SetVerdicts(ctx, connect.NewRequest(signedBatch(t, key, b))); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("the batch of another gatekeeper: %v", err)
 	}
+	if _, err := c.SetVerdicts(ctx, connect.NewRequest(signedBatch(t, key, batch(t1+1)))); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("an empty batch: %v", err)
+	}
+	// S-689 (SR-2027-01-02): each refused batch counts, by the reason.
+	text, err := telemetry.Text(e.reg)
+	for _, reason := range []string{"time", "signature", "gatekeeper", "form"} {
+		if want := `magrathea_gatekeeper_batches_refused_total{gatekeeper="wonko",reason="` + reason + `"} 1`; err != nil ||
+			!strings.Contains(text, want) {
+			t.Errorf("no %s (%v) in:\n%s", want, err, grepLines(text, "batches_refused"))
+		}
+	}
 	// The reads of the gatekeeper.
 	lv, err := c.ListVerdicts(ctx, connect.NewRequest(&apiv1.ListVerdictsRequest{}))
 	if err != nil || len(lv.Msg.GetVerdicts()) != 2 {

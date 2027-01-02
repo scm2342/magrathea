@@ -53,7 +53,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `Device.restrictions`) shows the causes, and "the agent can not show the reason to its user" for an older agent. The
   metric `magrathea_consent_restricted_devices` has the label `cause` (`consent`, `gatekeeper`); new metrics
   `magrathea_gatekeeper_braked{gatekeeper}` and `magrathea_gatekeeper_verdicts_total{gatekeeper, result}`, and the
-  alert `MagratheaGatekeeperBraked`.
+  alert `MagratheaGatekeeperBraked`. Also the metrics `magrathea_gatekeeper_batches_refused_total{gatekeeper, reason}`
+  (with a log line for each refused batch), `magrathea_gatekeeper_expires_timestamp_seconds`,
+  `magrathea_gatekeeper_paused` and `magrathea_gatekeeper_required_stopped`, and the alerts
+  `MagratheaGatekeeperExpiresSoon`, `MagratheaGatekeeperPaused` and `MagratheaGatekeeperRequiredStopped`.
 - The admin commands of the gatekeepers (plan 79 step f1, ADR-0105): `magrathea admin gatekeeper create|list|show|set|
   rotate|pause|resume|revoke|held|decide` and `magrathea admin device exempt|unexempt`. `create` and `rotate` make the
   key on the machine of the admin and print the token `MGK1:…` one time (or write it with `-out` into a file of mode

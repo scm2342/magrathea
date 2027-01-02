@@ -40,10 +40,12 @@ type metrics struct {
 	issueLog    *prometheus.CounterVec // result
 	reports     *prometheus.CounterVec // result: taken, refused, store-full (plan 65 §3.6; no device label)
 	verdicts    *prometheus.CounterVec // gatekeeper (the name), result: the entries of the batches (plan 79 §4.10)
-	auditLog    *prometheus.CounterVec // result
-	postureLog  *prometheus.CounterVec // result
-	audit       *prometheus.CounterVec // result of the local write (ok, error)
-	exported    *prometheus.CounterVec // sink, result: audit events exported (ok), failed sends (error)
+	// refusedBatches are the batches of verdicts that were refused (S-689): gatekeeper (the name), reason.
+	refusedBatches *prometheus.CounterVec
+	auditLog       *prometheus.CounterVec // result
+	postureLog     *prometheus.CounterVec // result
+	audit          *prometheus.CounterVec // result of the local write (ok, error)
+	exported       *prometheus.CounterVec // sink, result: audit events exported (ok), failed sends (error)
 	// The automatic backups of the leader (plan 44 §3.8): uploads by target and result, the size of the last file.
 	backupUploads *prometheus.CounterVec
 	backupSize    *prometheus.GaugeVec
@@ -109,7 +111,10 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 	m.verdicts = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_gatekeeper_verdicts_total",
 		Help: "The entries of the batches of verdicts that this node took from a gatekeeper, by gatekeeper and result."},
 		[]string{"gatekeeper", "result"})
-	reg.MustRegister(m.backupUploads, m.backupSize, m.reports, m.confirmations, m.limitLonger, m.verdicts)
+	m.refusedBatches = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_gatekeeper_batches_refused_total",
+		Help: "The batches of verdicts that this node or the state machine refused, by gatekeeper and reason (form, " +
+			"gatekeeper, signature, time, state)."}, []string{"gatekeeper", "reason"})
+	reg.MustRegister(m.backupUploads, m.backupSize, m.reports, m.confirmations, m.limitLonger, m.verdicts, m.refusedBatches)
 	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.apiRefused, m.alerts, m.k8sRefused, m.webhooks, m.issueLog,
 		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m
@@ -218,6 +223,14 @@ var (
 	gatekeeperBrakedDesc = prometheus.NewDesc("magrathea_gatekeeper_braked",
 		"1 while the brake of a gatekeeper holds its new restrictions (a decision of an admin ends it), else 0.",
 		[]string{"gatekeeper"}, nil)
+	// S-689 (SR-2027-01-02): the expiry ends all restrictions; a pause and a stop of the mode required stop new ones.
+	gatekeeperExpiresDesc = prometheus.NewDesc("magrathea_gatekeeper_expires_timestamp_seconds",
+		"The expiry of a gatekeeper that is not revoked: the end of all its restrictions.", []string{"gatekeeper"}, nil)
+	gatekeeperPausedDesc = prometheus.NewDesc("magrathea_gatekeeper_paused",
+		"1 while a gatekeeper is paused (no new restrictions), else 0.", []string{"gatekeeper"}, nil)
+	gatekeeperStoppedDesc = prometheus.NewDesc("magrathea_gatekeeper_required_stopped",
+		"1 while the brake holds the mode required of a gatekeeper stopped (the resume starts it again), else 0.",
+		[]string{"gatekeeper"}, nil)
 	auditLogDesc = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
 	localRevDesc = prometheus.NewDesc("magrathea_local_revocations_open",
 		"Devices that this node revoked locally and the state has not revoked yet (plans/07).", nil, nil)
@@ -271,8 +284,9 @@ var (
 		"The end of the waiting time of a lowering of the approval requirements (0: none waits; plan 50).", nil, nil)
 )
 
-// restrictedDevices gives the restricted active devices by cause, and the brake of each gatekeeper that is not revoked
-// (plan 79 §4.10). Before the gate gatekeeper/verdicts: only the consent cause, and the cause gatekeeper 0.
+// restrictedDevices gives the restricted active devices by cause, and the brake, the pause and the expiry of each
+// gatekeeper that is not revoked (plan 79 §4.10). Before the gate gatekeeper/verdicts: only the consent cause,
+// and the cause gatekeeper 0.
 func (c *stateCollector) restrictedDevices(ctx context.Context, ch chan<- prometheus.Metric) {
 	s := c.s
 	var consent float64
@@ -305,7 +319,8 @@ func (c *stateCollector) restrictedDevices(ctx context.Context, ch chan<- promet
 	if causes == nil { // before the gate: no gatekeeper
 		return
 	}
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT name, braked_ms IS NOT NULL FROM gatekeepers
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT name, braked_ms IS NOT NULL, paused_ms IS NOT NULL,
+		required_stopped_ms IS NOT NULL, expires_ms / 1000.0 FROM gatekeepers
 		WHERE network_id = ? AND revoked_ms IS NULL ORDER BY name`, n.id)
 	if err != nil {
 		return
@@ -313,10 +328,13 @@ func (c *stateCollector) restrictedDevices(ctx context.Context, ch chan<- promet
 	defer rows.Close()
 	for rows.Next() {
 		var name string
-		var braked float64 // 0 or 1
-		if rows.Scan(&name, &braked) != nil {
+		var braked, paused, stopped, expires float64 // 0 or 1; the expiry in seconds
+		if rows.Scan(&name, &braked, &paused, &stopped, &expires) != nil {
 			return
 		}
+		ch <- prometheus.MustNewConstMetric(gatekeeperExpiresDesc, prometheus.GaugeValue, expires, name)
+		ch <- prometheus.MustNewConstMetric(gatekeeperPausedDesc, prometheus.GaugeValue, paused, name)
+		ch <- prometheus.MustNewConstMetric(gatekeeperStoppedDesc, prometheus.GaugeValue, stopped, name)
 		ch <- prometheus.MustNewConstMetric(gatekeeperBrakedDesc, prometheus.GaugeValue, braked, name)
 	}
 }
@@ -330,6 +348,9 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- issueLogDesc
 	ch <- consentRestrictedDesc
 	ch <- gatekeeperBrakedDesc
+	ch <- gatekeeperExpiresDesc
+	ch <- gatekeeperPausedDesc
+	ch <- gatekeeperStoppedDesc
 	ch <- auditLogDesc
 	ch <- auditAgeDesc
 	ch <- stalenessDesc
