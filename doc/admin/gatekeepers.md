@@ -134,7 +134,8 @@ in the scope.
 ### The last owner
 
 A gatekeeper can not restrict the last free device of the active owners: a device of an active owner stays free when no
-other active device of an active owner is free of all restrictions. Such a verdict has the result `last-owner`. The
+other active device of an active owner is free of all restrictions. Only a device that can call the API counts: an
+unmanaged device, a Kubernetes Service and a workload do not count. Such a verdict has the result `last-owner`. The
 state machine tries again in each hourly step, and it starts the restriction when another active owner device is free.
 An owner can always reach the API of the server nodes from a restricted device.
 

@@ -206,7 +206,8 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
      ADR-0105 item 2 with such a role). When the device is not active or operational (pending, quarantined,
      suspended, lapsed, revoked), the verdict is recorded and gives the cause when the device becomes active again.
      The rule of the last active owner: when the owner of the device is an active owner and no other active owner has
-     an active, operational device that is not in `restricted_devices` after this entry, the verdict is recorded at
+     an active device that can call the API (no unmanaged device, no Kubernetes Service, no workload; S-674) and that
+     is not in `restricted_devices` after this entry, the verdict is recorded at
      once with the result `last-owner` and gives no cause yet; the step checks it again each hour and writes the cause
      when the rule permits. Then the brake (§4.5). Then the row in `device_restrictions` (cause `verdict`; a `missing`
      row of the same gatekeeper becomes `verdict`).

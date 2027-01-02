@@ -327,7 +327,8 @@ func (r *verdictRun) startCause(ctx context.Context, dev, cause, reason, text st
 }
 
 // lastOwnerDevice reports whether the device belongs to an active owner and, with its causes, no active owner has an
-// active device without a restriction (ADR-0105 item 2): the way out through the API must stay for an owner.
+// active device that can call the API and has no restriction (ADR-0105 item 2): the way out through the API must stay for
+// an owner. An unmanaged device, a Kubernetes Service and a workload can not call it (S-674).
 func lastOwnerDevice(ctx context.Context, q querier, networkID, dev string) (bool, error) {
 	var owner bool
 	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM devices d JOIN users u ON u.id = d.owner_user_id
@@ -338,7 +339,10 @@ func lastOwnerDevice(ctx context.Context, q querier, networkID, dev string) (boo
 	var free bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM devices d JOIN users u ON u.id = d.owner_user_id
 		AND u.state = 'active' JOIN user_roles r ON r.user_id = u.id AND r.role = 'owner'
-		WHERE d.network_id = ? AND d.state = 'active' AND d.id NOT IN (SELECT device_id FROM restricted_devices))`,
+		WHERE d.network_id = ? AND d.state = 'active' AND d.id NOT IN (SELECT device_id FROM restricted_devices)
+			AND NOT EXISTS (SELECT 1 FROM unmanaged_devices x WHERE x.device_id = d.id)
+			AND NOT EXISTS (SELECT 1 FROM k8s_proxies x WHERE x.device_id = d.id)
+			AND NOT EXISTS (SELECT 1 FROM workload_instances x WHERE x.device_id = d.id))`,
 		networkID).Scan(&free)
 	return !free, err
 }

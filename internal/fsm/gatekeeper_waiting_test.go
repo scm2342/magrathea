@@ -242,3 +242,50 @@ func TestGatekeeperResumeLongPause(t *testing.T) {
 		})
 	}
 }
+
+// TestGatekeeperLastOwnerDevices (S-674, SR-2027-01-02, ADR-0105 item 2): only a device that can call the API is a way
+// out for the owners: an unmanaged device, a Kubernetes Service and a workload of an owner do not count.
+func TestGatekeeperLastOwnerDevices(t *testing.T) {
+	for _, kind := range []string{"unmanaged", "service", "workload", "laptop"} {
+		t.Run(kind, func(t *testing.T) {
+			n := newGkNet(t)
+			gk, key := n.createGatekeeper("wonko", n.settings(n.managed))
+			n.members(n.owner.device, true)
+			other := n.fleet(1)[0]
+			n.exec(`DELETE FROM device_groups WHERE device_id = ?`, other)
+			n.exec(`UPDATE devices SET owner_user_id = ? WHERE id = ?`, n.owner.user, other)
+			switch kind {
+			case "unmanaged":
+				n.exec(`INSERT INTO unmanaged_devices VALUES (?, 86400000, 0, 172800000)`, other)
+			case "service":
+				n.k8sDevice(other)
+			case "workload":
+				n.workloadDevice(other)
+			}
+			mustApply(t, n.verdicts(gk, key, restrictV(n.owner.device)))
+			want := machine.VerdictLastOwner
+			if kind == "laptop" {
+				want = machine.VerdictApplied
+			}
+			if got := n.result(gk, n.owner.device); got != want {
+				t.Errorf("the other device of the owner is a %s: %q, want %q", kind, got, want)
+			}
+		})
+	}
+}
+
+// workloadDevice marks the device as an instance of a workload class.
+func (n *gkNet) workloadDevice(dev string) {
+	n.t.Helper()
+	conn, err := n.db.Conn(ctx)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	defer conn.Close()
+	for _, q := range []string{`PRAGMA foreign_keys = OFF`, `INSERT INTO workload_instances (device_id, class_id, name, keys,
+		enrolled_ms) VALUES ('` + dev + `', 'wlc_x', 'i', 'memory', 1)`, `PRAGMA foreign_keys = ON`} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			n.t.Fatal(err)
+		}
+	}
+}
