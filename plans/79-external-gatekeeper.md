@@ -509,7 +509,7 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   the time of the batch; a later batch of the same gatekeeper at the same moment can make it `unknown-device` (the
   client check on another node shows it). No metrics (step e); no admin command that makes a gatekeeper (step f1):
   `doc/admin/gatekeepers.md` says this.
-- [ ] **(d) The brake, the required mode, the exemption, the alerts.** §4.5 to §4.7: both limits, the held entries,
+- [x] **(d) The brake, the required mode, the exemption, the alerts.** §4.5 to §4.7: both limits, the held entries,
   `DecideGatekeeperHold`, the stop of the required mode; the gatekeeper step (the expiry with the alerts, the pause
   alert, the end of the verdicts, of the grace and of the exemptions, the rows outside the scope, the required mode
   with `pending`, the notice and `missing`); the computed cause of a new device and the join grace; `ExemptDevice`
@@ -525,6 +525,31 @@ changed lines with the tests. All steps are in 0.60 (question 662).
   devices, "the mode `verdict` alone does not stop a new join", a state diagram of the causes of a device),
   `doc/admin/runbooks.md` (a gatekeeper that restricts too many devices: pause, drop the held entries, rotate, revoke;
   a stolen token: rotate at once). Size: approximately 1,600 lines.
+  Done (2027-01-02). First the finding of step c: a replaced entry of a batch gets the result `superseded` (a row
+  with a later time), not `unknown-device`; the client check treats it as recorded. Operations 130 `ExemptDevice` and
+  131 `DecideGatekeeperHold`; no migration. Deviations and small defaults: the brake is in `startCause` after the rule
+  of the last owner (the new result `held`; a drop gives `dropped`); the limit of the network holds as L72. A held
+  missing verdict has an empty reason in `gatekeeper_held` (a `restrict` always has one), and a `missing` row has an
+  empty reason and text. A `restrict` of a device with the computed cause (a new device) is no new cause: the computed
+  cause becomes a row and the restrict changes it (not held, not counted). The apply of the held entries skips a device
+  outside the scope and an ended verdict; the last owner gets `last-owner` (the step tries again); the stop of the mode
+  required stays until the resume. No separate warning for an apply: the review names the devices that become
+  restricted, and the identity limit review of plan 77 applies to each change set. `ResumeGatekeeper` now applies the
+  recorded `restrict` entries of the pause (§4.3; step c did not). The expiry in the step sets `revoked_ms` to the time
+  of the step (so "expired" is `revoked_ms >= expires_ms` for the display) with the audit line `gatekeeper.expired`.
+  The pause alert comes one time for each full day from `paused_ms`, computed with the time of the step before (no
+  column). The expiry alerts come at the first step at or after 30 and 7 days before the expiry. The notice of the
+  mode required has no state: step e computes the deadline from the verdict row. The join grace comes from the
+  enrollment with the time of the state. An ended exemption stays 30 days after its end (the alert of a repeated
+  exemption needs it; the view ignores it); the end of an exemption sets `until_ms` to `consent_step_ms`. An exemption
+  is for each device of the network (not only in a scope), its reason is plain text of at most 200 characters, and a
+  proposer can not give one. The own device: `Review.OtherApprover`, an approval of another active owner or admin
+  (also in a change set of version 1; break-glass passes). The step deletes the held entries of devices outside the
+  scope and of ended verdicts without an audit line. The new audit actions `gatekeeper.brake`,
+  `gatekeeper.required_stopped`, `gatekeeper.expired`; the webhook events `alert.gatekeeper_brake`,
+  `alert.gatekeeper_expiring`, `alert.gatekeeper_paused`, `alert.gatekeeper_exemption_repeated` (no Prometheus alert:
+  the metrics come with step e). The runbooks name the operations (no command yet: step f1 changes them). Two tests of
+  step c start the count of the brake again (a scope of two devices permits one cause in 72 hours).
 - [ ] **(e) The display.** `ConfigBundle.restrictions`; the device feature `device/restriction-causes`;
   `GetStatusResponse`; `magrathea status` with the label of G-15; the tray; Android (the Go core and the status
   screen); the web GUI of the user; the device list and the device page of the admins (`DeviceInfo.restrictions`); the
