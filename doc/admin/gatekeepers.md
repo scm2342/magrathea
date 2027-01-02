@@ -424,7 +424,9 @@ magrathea gatekeeper verify-proof -audience mdm -data 3f7a… -chain chain.txt -
 - The command checks the manifest chain from the fingerprint of the gatekeeper token (without `-chain`, it reads the
   chain from the server nodes). It prints the device ID, the key epoch, the key ID, the time and the voters. A refused
   proof gives the reason and the exit code 1.
-- `-nonce-file` keeps the used nonces in a file until the end of their time. Without it, the command does not know
+- `-nonce-file` keeps the used nonces in a file until the end of their time. Parallel calls on one host can use the
+  same file: each call locks the file `<nonce file>.lock`, so only one call accepts a nonce. Use a local file system,
+  because a lock on a network file system is not safe on each system. Without `-nonce-file`, the command does not know
   the nonces of earlier calls, and the same proof is valid again: the other system must then refuse a nonce that it
   did not give, or that it got before.
 - The Go package `github.com/scm2342/magrathea/pkg/deviceproof` does the same checks in the other system, without a

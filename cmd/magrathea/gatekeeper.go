@@ -254,7 +254,7 @@ func gatekeeperCommand() *command {
 				dataHex := fs.String("data", "", "the data that this system gave: a SHA-256 in `hex`")
 				chainFile := fs.String("chain", "", "the chain `file` (default: the chain of the server nodes)")
 				nonceFile := fs.String("nonce-file", "", "a `file` of the used nonces: a nonce in it is refused, and a "+
-					"valid proof adds its nonce (default: no check across calls)")
+					"valid proof adds its nonce; parallel calls are safe (default: no check across calls)")
 				return func() int {
 					if fs.NArg() != 1 || *audience == "" || *dataHex == "" {
 						fmt.Fprint(x.stderr, gatekeeperUsage)
@@ -453,8 +453,9 @@ func gatekeeperVerifyProof(st *gatekeeperCtx, x cmdIO, proof, audience, dataHex,
 	return 0
 }
 
-// fileNonces is a store of the used nonces in a file (one process at a time): one line "<SHA-256 of the nonce in hex>
-// <end in Unix milliseconds>" for each nonce; ended lines go at the next write.
+// fileNonces is a store of the used nonces in a file: one line "<SHA-256 of the nonce in hex> <end in Unix
+// milliseconds>" for each nonce; ended lines go at the next write. The lock of the file <path>.lock is around the read,
+// the check and the write, so parallel calls accept a nonce one time and lose none (S-671).
 type fileNonces struct {
 	path string
 	now  func() time.Time
@@ -464,6 +465,11 @@ type fileNonces struct {
 const maxNonceFile = 16 << 20
 
 func (f *fileNonces) Use(nonce []byte, until time.Time) error {
+	unlock, err := lockFile(f.path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	b, err := os.ReadFile(f.path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

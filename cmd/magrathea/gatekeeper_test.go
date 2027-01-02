@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -201,5 +202,37 @@ func TestGatekeeperVerifyProof(t *testing.T) {
 	if code := run([]string{"gatekeeper", "verify-proof", "-json", "-audience", "wonko", "-data", d, proof}, &out2, io.Discard); code != 0 ||
 		!strings.Contains(out2.String(), `"device_id":"dev_laptop"`) {
 		t.Errorf("-json: %d %s", code, out2.String())
+	}
+}
+
+// TestFileNoncesParallel (S-671): parallel calls with one nonce file accept each nonce one time and lose none.
+func TestFileNoncesParallel(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nonces")
+	until := time.Now().Add(time.Hour)
+	const n = 64
+	use := func(nonce func(i int) []byte) (accepted int) {
+		errs := make(chan error, n)
+		for i := range n {
+			go func() { errs <- (&fileNonces{path: path, now: time.Now}).Use(nonce(i), until) }()
+		}
+		for range n {
+			switch err := <-errs; {
+			case err == nil:
+				accepted++
+			case !errors.Is(err, deviceproof.ErrUsed):
+				t.Error(err)
+			}
+		}
+		return accepted
+	}
+	if got := use(func(int) []byte { return []byte("the same nonce") }); got != 1 {
+		t.Errorf("the same nonce in %d parallel calls: %d accepted, want 1", n, got)
+	}
+	each := func(i int) []byte { return []byte{'n', byte(i)} }
+	if got := use(each); got != n {
+		t.Errorf("%d nonces: %d accepted", n, got)
+	}
+	if got := use(each); got != 0 {
+		t.Errorf("the same nonces again: %d accepted, want 0", got)
 	}
 }
