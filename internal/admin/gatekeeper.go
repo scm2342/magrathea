@@ -134,6 +134,19 @@ func (g *GatekeeperClient) Scope(ctx context.Context) ([]*apiv1.ScopeDevice, err
 	return out, err
 }
 
+// Presence is ListPresence: when the server nodes last saw each device of the scope (the right presence).
+func (g *GatekeeperClient) Presence(ctx context.Context) (*apiv1.ListPresenceResponse, error) {
+	var out *apiv1.ListPresenceResponse
+	_, err := g.call(func(c apiv1connect.GatekeeperServiceClient) error {
+		r, err := c.ListPresence(ctx, connect.NewRequest(&apiv1.ListPresenceRequest{}))
+		if err == nil {
+			out = r.Msg
+		}
+		return err
+	})
+	return out, err
+}
+
 // ChainFile is the chain file of a verifier: base64 of the ManifestChain of GetChain.
 func (g *GatekeeperClient) ChainFile(ctx context.Context) ([]byte, error) {
 	var chain *signv1.ManifestChain

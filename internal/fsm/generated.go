@@ -181,7 +181,15 @@ func privacyFacts(ctx context.Context, q querier, networkID string) (consent.Pri
 	}
 	f.DebugGrant = n > 0
 	f.Backups = f.Backups && f.BackupTargets > 0
-	return f, nil
+	// Plan 79 §4.9: the gatekeepers, only after the gate (a node before it has the text of 0.59).
+	var gate bool
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`, featureGatekeeper).
+		Scan(&gate); err != nil || !gate {
+		return f, err
+	}
+	err = q.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(presence), 0) FROM gatekeepers WHERE network_id = ?
+		AND revoked_ms IS NULL`, networkID).Scan(&f.Gatekeepers, &f.GatekeeperPresence)
+	return f, err
 }
 
 // requiredOffers are the exit offers with the mode required, with the names of the targets and the exit nodes.

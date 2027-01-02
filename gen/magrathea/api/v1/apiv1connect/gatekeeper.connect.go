@@ -50,6 +50,9 @@ const (
 	// GatekeeperServiceGetChainProcedure is the fully-qualified name of the GatekeeperService's
 	// GetChain RPC.
 	GatekeeperServiceGetChainProcedure = "/magrathea.api.v1.GatekeeperService/GetChain"
+	// GatekeeperServiceListPresenceProcedure is the fully-qualified name of the GatekeeperService's
+	// ListPresence RPC.
+	GatekeeperServiceListPresenceProcedure = "/magrathea.api.v1.GatekeeperService/ListPresence"
 )
 
 // GatekeeperServiceClient is a client for the magrathea.api.v1.GatekeeperService service.
@@ -66,6 +69,9 @@ type GatekeeperServiceClient interface {
 	GetGatekeeper(context.Context, *connect.Request[v1.GetGatekeeperRequest]) (*connect.Response[v1.GetGatekeeperResponse], error)
 	// The manifest chain of the network from version 1 (the chain file of a verifier).
 	GetChain(context.Context, *connect.Request[v1.GetChainRequest]) (*connect.Response[v1.GetChainResponse], error)
+	// When the server nodes last saw each device of the scope (plan 79 §4.9). Only a gatekeeper with the right presence
+	// in a network with the view of the connected devices on; else PermissionDenied with the reason.
+	ListPresence(context.Context, *connect.Request[v1.ListPresenceRequest]) (*connect.Response[v1.ListPresenceResponse], error)
 }
 
 // NewGatekeeperServiceClient constructs a client for the magrathea.api.v1.GatekeeperService
@@ -109,6 +115,12 @@ func NewGatekeeperServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(gatekeeperServiceMethods.ByName("GetChain")),
 			connect.WithClientOptions(opts...),
 		),
+		listPresence: connect.NewClient[v1.ListPresenceRequest, v1.ListPresenceResponse](
+			httpClient,
+			baseURL+GatekeeperServiceListPresenceProcedure,
+			connect.WithSchema(gatekeeperServiceMethods.ByName("ListPresence")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -119,6 +131,7 @@ type gatekeeperServiceClient struct {
 	listScope     *connect.Client[v1.ListScopeRequest, v1.ListScopeResponse]
 	getGatekeeper *connect.Client[v1.GetGatekeeperRequest, v1.GetGatekeeperResponse]
 	getChain      *connect.Client[v1.GetChainRequest, v1.GetChainResponse]
+	listPresence  *connect.Client[v1.ListPresenceRequest, v1.ListPresenceResponse]
 }
 
 // SetVerdicts calls magrathea.api.v1.GatekeeperService.SetVerdicts.
@@ -146,6 +159,11 @@ func (c *gatekeeperServiceClient) GetChain(ctx context.Context, req *connect.Req
 	return c.getChain.CallUnary(ctx, req)
 }
 
+// ListPresence calls magrathea.api.v1.GatekeeperService.ListPresence.
+func (c *gatekeeperServiceClient) ListPresence(ctx context.Context, req *connect.Request[v1.ListPresenceRequest]) (*connect.Response[v1.ListPresenceResponse], error) {
+	return c.listPresence.CallUnary(ctx, req)
+}
+
 // GatekeeperServiceHandler is an implementation of the magrathea.api.v1.GatekeeperService service.
 type GatekeeperServiceHandler interface {
 	// A signed batch of verdicts (magrathea.sign.v1.GatekeeperVerdictBatch). The node submits it and waits for the
@@ -160,6 +178,9 @@ type GatekeeperServiceHandler interface {
 	GetGatekeeper(context.Context, *connect.Request[v1.GetGatekeeperRequest]) (*connect.Response[v1.GetGatekeeperResponse], error)
 	// The manifest chain of the network from version 1 (the chain file of a verifier).
 	GetChain(context.Context, *connect.Request[v1.GetChainRequest]) (*connect.Response[v1.GetChainResponse], error)
+	// When the server nodes last saw each device of the scope (plan 79 §4.9). Only a gatekeeper with the right presence
+	// in a network with the view of the connected devices on; else PermissionDenied with the reason.
+	ListPresence(context.Context, *connect.Request[v1.ListPresenceRequest]) (*connect.Response[v1.ListPresenceResponse], error)
 }
 
 // NewGatekeeperServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -199,6 +220,12 @@ func NewGatekeeperServiceHandler(svc GatekeeperServiceHandler, opts ...connect.H
 		connect.WithSchema(gatekeeperServiceMethods.ByName("GetChain")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gatekeeperServiceListPresenceHandler := connect.NewUnaryHandler(
+		GatekeeperServiceListPresenceProcedure,
+		svc.ListPresence,
+		connect.WithSchema(gatekeeperServiceMethods.ByName("ListPresence")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.GatekeeperService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GatekeeperServiceSetVerdictsProcedure:
@@ -211,6 +238,8 @@ func NewGatekeeperServiceHandler(svc GatekeeperServiceHandler, opts ...connect.H
 			gatekeeperServiceGetGatekeeperHandler.ServeHTTP(w, r)
 		case GatekeeperServiceGetChainProcedure:
 			gatekeeperServiceGetChainHandler.ServeHTTP(w, r)
+		case GatekeeperServiceListPresenceProcedure:
+			gatekeeperServiceListPresenceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -238,4 +267,8 @@ func (UnimplementedGatekeeperServiceHandler) GetGatekeeper(context.Context, *con
 
 func (UnimplementedGatekeeperServiceHandler) GetChain(context.Context, *connect.Request[v1.GetChainRequest]) (*connect.Response[v1.GetChainResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.GatekeeperService.GetChain is not implemented"))
+}
+
+func (UnimplementedGatekeeperServiceHandler) ListPresence(context.Context, *connect.Request[v1.ListPresenceRequest]) (*connect.Response[v1.ListPresenceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.GatekeeperService.ListPresence is not implemented"))
 }

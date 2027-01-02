@@ -24,7 +24,8 @@ import (
 )
 
 const gatekeeperUsage = "usage: magrathea gatekeeper [-token-file <file>] verdict -device <ID> (-restrict | -ok)\n" +
-	"  [-reason <code>] [-text <text>] [-end <time>] | sync -file <file> | verdicts | scope | show | chain [-out <file>]\n" +
+	"  [-reason <code>] [-text <text>] [-end <time>] | sync -file <file> | verdicts | scope | presence | show |\n" +
+	"  chain [-out <file>]\n" +
 	"The token of the gatekeeper (MGK1:…) comes from -token-file, MAGRATHEA_GATEKEEPER_TOKEN_FILE or\n" +
 	"MAGRATHEA_GATEKEEPER_TOKEN. The file of sync is a JSON list: [{\"device\": \"dev_…\", \"state\": \"restrict\",\n" +
 	"\"reason\": \"no-agent\", \"text\": \"…\", \"end\": \"2027-01-31T00:00:00Z\"}, …].\n"
@@ -34,6 +35,7 @@ type gatekeeperAPI interface {
 	Info(ctx context.Context) (*apiv1.GetGatekeeperResponse, error)
 	Verdicts(ctx context.Context, devices []string) (*apiv1.ListVerdictsResponse, error)
 	Scope(ctx context.Context) ([]*apiv1.ScopeDevice, error)
+	Presence(ctx context.Context) (*apiv1.ListPresenceResponse, error)
 	ChainFile(ctx context.Context) ([]byte, error)
 	Send(ctx context.Context, verdicts []*signv1.GatekeeperVerdict) ([]*admin.BatchResult, error)
 }
@@ -192,6 +194,28 @@ func gatekeeperCommand() *command {
 					return 0
 				}
 			}),
+			leaf("presence", func(fs *flag.FlagSet, x cmdIO) func() int {
+				return func() int {
+					if !noArgs(fs, x) {
+						return codeUsage
+					}
+					r, err := st.g.Presence(st.ctx)
+					if err != nil {
+						return fail(x.stderr, err)
+					}
+					if j := jsonResult(x.stdout); j != nil {
+						j.set("devices", protoJSON(r.GetDevices()))
+						j.set("state_time_ms", r.GetStateTimeMs())
+						return 0
+					}
+					t := newTable(x.stdout, "DEVICE", "SEEN")
+					for _, d := range r.GetDevices() {
+						t.row(d.GetDeviceId(), msText(d.GetSeenMs()))
+					}
+					t.flush()
+					return 0
+				}
+			}),
 			leaf("show", func(fs *flag.FlagSet, x cmdIO) func() int {
 				return func() int {
 					if !noArgs(fs, x) {
@@ -209,10 +233,14 @@ func gatekeeperCommand() *command {
 					if g.GetPaused() {
 						state = "paused (no new restriction; ok still applies)"
 					}
+					presence := "no"
+					if g.GetPresence() {
+						presence = "yes (magrathea gatekeeper presence)"
+					}
 					fmt.Fprintf(x.stdout, "gatekeeper %s (%s)\nscope:      %s %s\nmode:       %s\nstate:      %s\n"+
-						"expires:    %s\nlast batch: %s\nstate time: %s\n", textsafe.Clean(g.GetName()), g.GetId(),
-						g.GetScopeKind(), textsafe.Clean(g.GetScopeName()), g.GetMode(), state, msText(g.GetExpiresMs()),
-						msText(g.GetLastTimeMs()), msText(g.GetStateTimeMs()))
+						"presence:   %s\nexpires:    %s\nlast batch: %s\nstate time: %s\n", textsafe.Clean(g.GetName()),
+						g.GetId(), g.GetScopeKind(), textsafe.Clean(g.GetScopeName()), g.GetMode(), state, presence,
+						msText(g.GetExpiresMs()), msText(g.GetLastTimeMs()), msText(g.GetStateTimeMs()))
 					return 0
 				}
 			}),

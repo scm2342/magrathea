@@ -126,7 +126,9 @@ presence, on)". It names:
 - the webhook and its events, and the automatic backups;
 - the identity providers and SCIM;
 - the exit offers;
-- the identity of the caller and the telemetry export.
+- the identity of the caller and the telemetry export;
+- the [gatekeepers](gatekeepers.md) (their verdicts and the data of their scope) and the gatekeepers that read the
+  presence.
 
 The part about the identity of the caller counts the services and the offers with the option `identity`
 ([Services](services.md)) and the namespace entries of Kubernetes clusters with `identity=`
@@ -135,6 +137,9 @@ the device names, the groups, the overlay addresses and the keys of each user wh
 connection.** A workload class with the option `identity` ([Workload classes](workloads.md)) has a part of its own:
 each instance of its application keeps the same list. Thus a change set that turns the identity on makes a new
 version, and its review warns.
+
+The part about the gatekeepers comes with the first gatekeeper. Thus a change set that creates or revokes a gatekeeper,
+or changes its right `presence`, makes a new version of the notice.
 
 ### The notice before the full tunnel
 

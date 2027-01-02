@@ -36,6 +36,9 @@ service GatekeeperService {
   rpc GetGatekeeper(GetGatekeeperRequest) returns (GetGatekeeperResponse);
   // The manifest chain of the network from version 1 (the chain file of a verifier).
   rpc GetChain(GetChainRequest) returns (GetChainResponse);
+  // When the server nodes last saw each device of the scope (plan 79 §4.9). Only a gatekeeper with the right presence
+  // in a network with the view of the connected devices on; else PermissionDenied with the reason.
+  rpc ListPresence(ListPresenceRequest) returns (ListPresenceResponse);
 }
 
 message SetVerdictsRequest {
@@ -114,4 +117,19 @@ message GetChainRequest {}
 
 message GetChainResponse {
   magrathea.sign.v1.ManifestChain chain = 1;
+}
+
+message ListPresenceRequest {}
+
+message ListPresenceResponse {
+  repeated DevicePresence devices = 1; // each device of the scope, by the device ID
+  int64 state_time_ms = 2;
+}
+
+// DevicePresence is the presence of one device of the scope: personal data (the privacy notice lists it).
+message DevicePresence {
+  string device_id = 1;
+  // The newest time when a server node saw the device (a tunnel or a call of its agent), rounded down to 5 minutes (the
+  // precision of the reports of the server nodes). 0: no server node saw it, or the device is revoked.
+  int64 seen_ms = 2;
 }

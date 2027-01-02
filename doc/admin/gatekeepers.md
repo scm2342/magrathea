@@ -16,6 +16,7 @@ only remove access, never give more access than the policy gives.
 | restrict a device of its scope (`restrict`) | restrict a server node, or a device outside its scope |
 | end its own restriction of a device (`ok`) | end a restriction of the documents, of another gatekeeper, a suspension or a revocation |
 | read its verdicts, its scope (the devices with their names, states and key IDs) and the manifest chain | read other data of the network, or call another procedure of the API |
+| read when the server nodes last saw the devices of its scope, with the right [presence](#the-presence) | read the presence without this right |
 | let a restricted device reach its [destinations for the repair](#the-destinations-for-the-repair) | give a restricted device access to other hosts |
 | | restrict the last free device of the active owners |
 
@@ -236,6 +237,19 @@ flowchart LR
 - The rules grow with the restricted devices: each destination gets one rule for each port and each restricted
   device. The brake limits the number of restricted devices.
 
+## The presence
+
+A gatekeeper with the right `presence` can read when the server nodes last saw each device of its scope
+(`ListPresence`, `magrathea gatekeeper presence`). The other system can then, for example, ignore a device that is
+offline for a long time. The time is personal data: the
+[privacy notice](consent.md#the-privacy-notice) names it.
+
+- The time is the newest time when a server node saw the device (a tunnel, or a call of its agent), rounded down to 5
+  minutes. The value 0 is a device that no server node saw, or a revoked device.
+- Without the right, or when the view of the connected devices is off in the network, the answer is
+  `PermissionDenied` with the reason.
+- The right `presence` on is a larger power: the change is critical and needs an owner.
+
 ## The display
 
 The configuration of each device has its causes of a restriction and the notices of the mode required (the same list
@@ -275,6 +289,7 @@ magrathea gatekeeper verdict -device dev_01… -ok
 magrathea gatekeeper sync -file verdicts.json   # a JSON list; more than 1000 entries go in more batches
 magrathea gatekeeper verdicts                   # the last verdict of each device
 magrathea gatekeeper scope                      # the devices of the scope: ID, name, state, key epoch, key ID
+magrathea gatekeeper presence                   # when the server nodes last saw each device (the right presence)
 magrathea gatekeeper show                       # the settings, the state and the time of the last batch
 magrathea gatekeeper chain -out chain.txt       # the manifest chain from version 1 (base64)
 ```
@@ -293,9 +308,9 @@ magrathea gatekeeper chain -out chain.txt       # the manifest chain from versio
 
 The Connect service `magrathea.api.v1.GatekeeperService` (`proto/magrathea/api/v1/gatekeeper.proto`) accepts only a
 signed request with the key of an active gatekeeper (the request signature of the agent, with the key ID of the
-gatekeeper). It has these procedures: `SetVerdicts`, `ListVerdicts`, `ListScope`, `GetGatekeeper` and `GetChain`. Each
-other procedure of the API refuses the key. Each server node permits 120 calls in one hour for each gatekeeper, of which
-60 `SetVerdicts`.
+gatekeeper). It has these procedures: `SetVerdicts`, `ListVerdicts`, `ListScope`, `GetGatekeeper`, `GetChain` and
+`ListPresence`. Each other procedure of the API refuses the key. Each server node permits 120 calls in one hour for each
+gatekeeper, of which 60 `SetVerdicts`.
 
 - `SetVerdicts` gives the result of each entry in the order of the batch, and the time of the state. A refusal of the
   whole batch is `FailedPrecondition`; its metadata `Magrathea-State-Time-Ms` has the time of the state.

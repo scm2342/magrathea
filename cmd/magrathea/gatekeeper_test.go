@@ -36,6 +36,11 @@ func (f *fakeGatekeeper) Scope(context.Context) ([]*apiv1.ScopeDevice, error) {
 	return []*apiv1.ScopeDevice{{DeviceId: "dev_a", Name: "laptop", State: "active", KeyEpoch: 2, KeyId: "k"}}, nil
 }
 
+func (f *fakeGatekeeper) Presence(context.Context) (*apiv1.ListPresenceResponse, error) {
+	return &apiv1.ListPresenceResponse{Devices: []*apiv1.DevicePresence{{DeviceId: "dev_a", SeenMs: 1_800_000_000_000},
+		{DeviceId: "dev_b"}}, StateTimeMs: 1}, nil
+}
+
 func (f *fakeGatekeeper) ChainFile(context.Context) ([]byte, error) { return []byte("Q0hBSU4=\n"), nil }
 
 func (f *fakeGatekeeper) Send(_ context.Context, list []*signv1.GatekeeperVerdict) ([]*admin.BatchResult, error) {
@@ -114,12 +119,18 @@ func TestGatekeeperCommand(t *testing.T) {
 		t.Errorf("a difference: %d %s", code, errs)
 	}
 	for args, want := range map[string]string{"verdicts": "The agent is missing.", "scope": "laptop",
-		"show": "paused", "chain": "Q0hBSU4="} {
+		"show": "paused", "chain": "Q0hBSU4=", "presence": "2027-01-15T08:00:00Z"} {
 		if code, out, errs := cmd(args); code != 0 || !strings.Contains(out, want) {
 			t.Errorf("%s: %d %s %s", args, code, out, errs)
 		}
 	}
 	if code, out, _ := cmd("scope", "-json"); code != 0 || !strings.Contains(out, `"key_epoch"`) {
 		t.Errorf("scope -json: %d %s", code, out)
+	}
+	if code, out, _ := cmd("presence"); code != 0 || !strings.Contains(out, "dev_b") {
+		t.Errorf("presence of a device that no node saw: %d %s", code, out)
+	}
+	if code, out, _ := cmd("presence", "-json"); code != 0 || !strings.Contains(out, `"seen_ms"`) {
+		t.Errorf("presence -json: %d %s", code, out)
 	}
 }

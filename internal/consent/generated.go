@@ -48,6 +48,9 @@ type PrivacyFacts struct {
 	// IdentityClasses: the workload classes with the option identity (S-627); a line of its own, so that the text of
 	// the other parts stays.
 	IdentityClasses int
+	// The gatekeepers that are not revoked, and the ones with the right presence (plan 79 §4.9). Only after the gate
+	// gatekeeper/verdicts (all server nodes have this generator); without a gatekeeper the text does not change.
+	Gatekeepers, GatekeeperPresence int
 }
 
 // PrivacyText is the privacy notice of the facts (the current generator version). Each part names its setting and
@@ -145,6 +148,19 @@ func PrivacyTextVersion(f PrivacyFacts, gen uint32) string {
 			"device names, the groups, the addresses in the network and the keys of each user whom the policy permits to "+
 			"connect, also before a connection. The operator of the application can record them.",
 			"identity of the caller, on: "+classes)
+	}
+	if f.Gatekeepers > 0 {
+		gk := "1 gatekeeper"
+		if f.Gatekeepers > 1 {
+			gk = fmt.Sprintf("%d gatekeepers", f.Gatekeepers)
+		}
+		line("A system of the organization (a gatekeeper, for example the device management) can restrict your devices. "+
+			"It reads the IDs, the names, the states and the keys of the devices of its scope. The network records its "+
+			"verdicts on your devices with their reasons and texts; you and the admins see them.", "gatekeepers: "+gk)
+		if f.Presence && f.GatekeeperPresence > 0 { // ListPresence needs the view of the connected devices on
+			line("A gatekeeper also reads when the server nodes last saw the devices of its scope.",
+				fmt.Sprintf("gatekeeper presence: %d of %d", f.GatekeeperPresence, f.Gatekeepers))
+		}
 	}
 	if f.Telemetry {
 		line("The server nodes send their metrics and traces to a telemetry receiver of the organization; these have "+

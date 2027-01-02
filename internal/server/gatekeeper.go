@@ -34,6 +34,7 @@ var gatekeeperProcedures = map[string]bool{
 	apiv1connect.GatekeeperServiceListScopeProcedure:     true,
 	apiv1connect.GatekeeperServiceGetGatekeeperProcedure: true,
 	apiv1connect.GatekeeperServiceGetChainProcedure:      true,
+	apiv1connect.GatekeeperServiceListPresenceProcedure:  true,
 }
 
 // The limits of a gatekeeper on each node (plan 79 §4.13): 120 calls in one hour, of which 60 SetVerdicts.
@@ -237,4 +238,55 @@ func (g *gatekeeperService) GetChain(ctx context.Context, _ *connect.Request[api
 		return nil, err
 	}
 	return connect.NewResponse(&apiv1.GetChainResponse{Chain: &signv1.ManifestChain{Manifests: chain.Signed(0)}}), nil
+}
+
+// ListPresence gives, for each device of the scope, when the server nodes last saw it (plan 79 §4.9): only with the
+// right presence of the gatekeeper and the view of the connected devices on in the network (personal data). The time
+// is rounded down to PresenceInterval, the precision of the reports; a revoked device has none.
+func (g *gatekeeperService) ListPresence(ctx context.Context, _ *connect.Request[apiv1.ListPresenceRequest]) (*connect.Response[apiv1.ListPresenceResponse], error) {
+	s := g.s
+	m, err := s.gatekeeper(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	var right bool
+	var networkID string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT presence, network_id FROM gatekeepers WHERE id = ?`, m.id).
+		Scan(&right, &networkID); err != nil {
+		return nil, err
+	}
+	if !right {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the gatekeeper has not the right "+
+			"presence (an admin sets it: magrathea admin gatekeeper set -presence)"))
+	}
+	if on, err := fsm.PresenceOn(ctx, s.cfg.State, networkID); err != nil {
+		return nil, err
+	} else if !on {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the view of the connected devices is "+
+			"off in the network"))
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT c.device_id, CASE WHEN d.state = 'revoked' THEN 0
+		ELSE coalesce((SELECT max(p.seen_ms) FROM device_presence p WHERE p.device_id = c.device_id), 0) END
+		FROM gatekeeper_scope c JOIN devices d ON d.id = c.device_id WHERE c.gatekeeper_id = ? ORDER BY c.device_id`, m.id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	resp := &apiv1.ListPresenceResponse{}
+	step := PresenceInterval.Milliseconds()
+	for rows.Next() {
+		d := &apiv1.DevicePresence{}
+		if err := rows.Scan(&d.DeviceId, &d.SeenMs); err != nil {
+			return nil, err
+		}
+		d.SeenMs -= d.SeenMs % step
+		resp.Devices = append(resp.Devices, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if resp.StateTimeMs, err = fsm.StateTime(ctx, s.cfg.State); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
 }

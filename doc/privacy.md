@@ -74,6 +74,10 @@ The admins of a network can connect it to other services. Each service then gets
   application. At each tunnel, the instance gets the certificate of the caller: the device name with the login, and
   all groups of the device. It also gets the underlay address of the caller: its public IP address and port, or the
   address of a relay. The operator of the application can read them, as on each other Nebula host;
+- a device management system as a [gatekeeper](admin/gatekeepers.md): it gets the IDs, the names, the states and the
+  key IDs of the devices of its scope. Its verdicts restrict a device; the network keeps each verdict with its reason
+  and text, and the user of the device and the admins see them. With the right `presence` (and the view of the
+  connected devices on), it also gets the time when the server nodes last saw each device of its scope;
 - the targets of the automatic backups, webhooks, a log or metrics collector (OpenTelemetry, syslog);
 - the provider of an AI tool (an MCP session, `magrathea mcp`): the data that the tools of the session read, for
   example the devices, the audit log or the reports that a version of the reporting grant permits for MCP.

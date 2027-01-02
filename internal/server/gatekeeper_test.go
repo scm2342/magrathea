@@ -389,3 +389,77 @@ func TestGatekeeperSupersededResult(t *testing.T) {
 		t.Errorf("the result of a replaced entry: %q, want %q", got, machine.VerdictSuperseded)
 	}
 }
+
+// TestGatekeeperPresence (plan 79 §4.9): ListPresence needs the right presence of the gatekeeper and the view of the
+// connected devices on; it gives the newest observation of each device of the scope, rounded down to 5 minutes.
+func TestGatekeeperPresence(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	if _, err := e.state.Exec(`UPDATE users SET state = 'active'`); err != nil {
+		t.Fatal(err)
+	}
+	var owner string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	desk := e.enroll(e.makeUserToken(laptop, owner, "auto"), "desk")
+	gid, gk := mustID(ids.Group), mustID(ids.Gatekeeper)
+	key, _, _ := sign.GenerateEd25519()
+	settings := func(presence bool) *raftv1.GatekeeperSettings {
+		return &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: gid, Mode: "verdict", Presence: presence,
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()}
+	}
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: gid, Name: "managed"}),
+		op(&raftv1.SetDeviceGroups{DeviceId: desk.id, GroupIds: []string{gid}}),
+		&raftv1.Operation{Op: &raftv1.Operation_CreateGatekeeper{CreateGatekeeper: &raftv1.CreateGatekeeper{Id: gk,
+			Name: "wonko", PublicKey: key.Public().Key, Settings: settings(false)}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	c := e.gkClient(key)
+	list := func() (*apiv1.ListPresenceResponse, error) {
+		r, err := c.ListPresence(ctx, connect.NewRequest(&apiv1.ListPresenceRequest{}))
+		if err != nil {
+			return nil, err
+		}
+		return r.Msg, nil
+	}
+	if _, err := list(); connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "right presence") {
+		t.Fatalf("without the right: %v", err)
+	}
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_SetGatekeeper{SetGatekeeper: &raftv1.SetGatekeeper{
+		GatekeeperId: gk, Settings: settings(true)}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := e.state.Exec(`DELETE FROM device_presence`); err != nil {
+		t.Fatal(err)
+	}
+	r, err := list()
+	if err != nil || len(r.GetDevices()) != 1 || r.GetDevices()[0].GetDeviceId() != desk.id || r.GetDevices()[0].GetSeenMs() != 0 ||
+		r.GetStateTimeMs() == 0 {
+		t.Fatalf("a device that no node saw: %v %v", r, err)
+	}
+	// The newest observation of the nodes, rounded down to 5 minutes; a device outside the scope is not in the list.
+	seen := int64(1_800_000_000_000) + 4*60_000 + 123
+	if _, err := e.state.Exec(`INSERT INTO device_presence (device_id, node_id, seen_ms, via) VALUES (?, ?, ?, 'tunnel'), (?, ?, ?, 'api')`, desk.id,
+		e.net.NodeID, seen, laptop.id, e.net.NodeID, seen); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = list(); err != nil || len(r.GetDevices()) != 1 || r.GetDevices()[0].GetSeenMs() != 1_800_000_000_000 {
+		t.Fatalf("the presence: %v %v", r, err)
+	}
+	// The view of the connected devices off: refused.
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_SetPresence{SetPresence: &raftv1.SetPresence{}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := list(); connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "view") {
+		t.Fatalf("the view off: %v", err)
+	}
+	// A device can not call it.
+	if _, err := e.gkClient(laptop.signer).ListPresence(ctx, connect.NewRequest(&apiv1.ListPresenceRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a device calls ListPresence: %v", err)
+	}
+}

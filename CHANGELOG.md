@@ -73,6 +73,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   destination accepts its certificate name, and the compiler makes no other rule for it. A device with the cause of
   the documents reaches no destination. A destination is never in a scope: a change set that puts a destination into
   a scope is refused (`carries-traffic`). A new destination, port or protocol is critical with an owner.
+- The presence for a gatekeeper (plan 79 step g, ADR-0105 item 10): `ListPresence` of `GatekeeperService` and
+  `magrathea gatekeeper presence` give, for each device of the scope, the newest time when a server node saw it,
+  rounded down to 5 minutes; only with the right `presence` of the gatekeeper and the view of the connected devices on
+  (else `PermissionDenied`). `magrathea gatekeeper show` shows the right. The generated privacy notice names the
+  gatekeepers (their verdicts and the data of their scope) and the ones that read the presence; the privacy page too.
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

@@ -872,6 +872,149 @@ func (x *GetChainResponse) GetChain() *v1.ManifestChain {
 	return nil
 }
 
+type ListPresenceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPresenceRequest) Reset() {
+	*x = ListPresenceRequest{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPresenceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPresenceRequest) ProtoMessage() {}
+
+func (x *ListPresenceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPresenceRequest.ProtoReflect.Descriptor instead.
+func (*ListPresenceRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{14}
+}
+
+type ListPresenceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Devices       []*DevicePresence      `protobuf:"bytes,1,rep,name=devices,proto3" json:"devices,omitempty"` // each device of the scope, by the device ID
+	StateTimeMs   int64                  `protobuf:"varint,2,opt,name=state_time_ms,json=stateTimeMs,proto3" json:"state_time_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPresenceResponse) Reset() {
+	*x = ListPresenceResponse{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPresenceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPresenceResponse) ProtoMessage() {}
+
+func (x *ListPresenceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPresenceResponse.ProtoReflect.Descriptor instead.
+func (*ListPresenceResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListPresenceResponse) GetDevices() []*DevicePresence {
+	if x != nil {
+		return x.Devices
+	}
+	return nil
+}
+
+func (x *ListPresenceResponse) GetStateTimeMs() int64 {
+	if x != nil {
+		return x.StateTimeMs
+	}
+	return 0
+}
+
+// DevicePresence is the presence of one device of the scope: personal data (the privacy notice lists it).
+type DevicePresence struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// The newest time when a server node saw the device (a tunnel or a call of its agent), rounded down to 5 minutes (the
+	// precision of the reports of the server nodes). 0: no server node saw it, or the device is revoked.
+	SeenMs        int64 `protobuf:"varint,2,opt,name=seen_ms,json=seenMs,proto3" json:"seen_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DevicePresence) Reset() {
+	*x = DevicePresence{}
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DevicePresence) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DevicePresence) ProtoMessage() {}
+
+func (x *DevicePresence) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_gatekeeper_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DevicePresence.ProtoReflect.Descriptor instead.
+func (*DevicePresence) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *DevicePresence) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *DevicePresence) GetSeenMs() int64 {
+	if x != nil {
+		return x.SeenMs
+	}
+	return 0
+}
+
 var File_magrathea_api_v1_gatekeeper_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_gatekeeper_proto_rawDesc = "" +
@@ -942,13 +1085,21 @@ const file_magrathea_api_v1_gatekeeper_proto_rawDesc = "" +
 	"\bpresence\x18\v \x01(\bR\bpresence\"\x11\n" +
 	"\x0fGetChainRequest\"J\n" +
 	"\x10GetChainResponse\x126\n" +
-	"\x05chain\x18\x01 \x01(\v2 .magrathea.sign.v1.ManifestChainR\x05chain2\xd9\x03\n" +
+	"\x05chain\x18\x01 \x01(\v2 .magrathea.sign.v1.ManifestChainR\x05chain\"\x15\n" +
+	"\x13ListPresenceRequest\"v\n" +
+	"\x14ListPresenceResponse\x12:\n" +
+	"\adevices\x18\x01 \x03(\v2 .magrathea.api.v1.DevicePresenceR\adevices\x12\"\n" +
+	"\rstate_time_ms\x18\x02 \x01(\x03R\vstateTimeMs\"F\n" +
+	"\x0eDevicePresence\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x17\n" +
+	"\aseen_ms\x18\x02 \x01(\x03R\x06seenMs2\xb8\x04\n" +
 	"\x11GatekeeperService\x12Z\n" +
 	"\vSetVerdicts\x12$.magrathea.api.v1.SetVerdictsRequest\x1a%.magrathea.api.v1.SetVerdictsResponse\x12]\n" +
 	"\fListVerdicts\x12%.magrathea.api.v1.ListVerdictsRequest\x1a&.magrathea.api.v1.ListVerdictsResponse\x12T\n" +
 	"\tListScope\x12\".magrathea.api.v1.ListScopeRequest\x1a#.magrathea.api.v1.ListScopeResponse\x12`\n" +
 	"\rGetGatekeeper\x12&.magrathea.api.v1.GetGatekeeperRequest\x1a'.magrathea.api.v1.GetGatekeeperResponse\x12Q\n" +
-	"\bGetChain\x12!.magrathea.api.v1.GetChainRequest\x1a\".magrathea.api.v1.GetChainResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
+	"\bGetChain\x12!.magrathea.api.v1.GetChainRequest\x1a\".magrathea.api.v1.GetChainResponse\x12]\n" +
+	"\fListPresence\x12%.magrathea.api.v1.ListPresenceRequest\x1a&.magrathea.api.v1.ListPresenceResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
 
 var (
 	file_magrathea_api_v1_gatekeeper_proto_rawDescOnce sync.Once
@@ -962,7 +1113,7 @@ func file_magrathea_api_v1_gatekeeper_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_gatekeeper_proto_rawDescData
 }
 
-var file_magrathea_api_v1_gatekeeper_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_magrathea_api_v1_gatekeeper_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_magrathea_api_v1_gatekeeper_proto_goTypes = []any{
 	(*GatekeeperToken)(nil),       // 0: magrathea.api.v1.GatekeeperToken
 	(*SetVerdictsRequest)(nil),    // 1: magrathea.api.v1.SetVerdictsRequest
@@ -978,32 +1129,38 @@ var file_magrathea_api_v1_gatekeeper_proto_goTypes = []any{
 	(*GetGatekeeperResponse)(nil), // 11: magrathea.api.v1.GetGatekeeperResponse
 	(*GetChainRequest)(nil),       // 12: magrathea.api.v1.GetChainRequest
 	(*GetChainResponse)(nil),      // 13: magrathea.api.v1.GetChainResponse
-	(*ProposerTarget)(nil),        // 14: magrathea.api.v1.ProposerTarget
-	(*v1.Signed)(nil),             // 15: magrathea.sign.v1.Signed
-	(*v1.ManifestChain)(nil),      // 16: magrathea.sign.v1.ManifestChain
+	(*ListPresenceRequest)(nil),   // 14: magrathea.api.v1.ListPresenceRequest
+	(*ListPresenceResponse)(nil),  // 15: magrathea.api.v1.ListPresenceResponse
+	(*DevicePresence)(nil),        // 16: magrathea.api.v1.DevicePresence
+	(*ProposerTarget)(nil),        // 17: magrathea.api.v1.ProposerTarget
+	(*v1.Signed)(nil),             // 18: magrathea.sign.v1.Signed
+	(*v1.ManifestChain)(nil),      // 19: magrathea.sign.v1.ManifestChain
 }
 var file_magrathea_api_v1_gatekeeper_proto_depIdxs = []int32{
-	14, // 0: magrathea.api.v1.GatekeeperToken.targets:type_name -> magrathea.api.v1.ProposerTarget
-	15, // 1: magrathea.api.v1.SetVerdictsRequest.batch:type_name -> magrathea.sign.v1.Signed
+	17, // 0: magrathea.api.v1.GatekeeperToken.targets:type_name -> magrathea.api.v1.ProposerTarget
+	18, // 1: magrathea.api.v1.SetVerdictsRequest.batch:type_name -> magrathea.sign.v1.Signed
 	3,  // 2: magrathea.api.v1.SetVerdictsResponse.results:type_name -> magrathea.api.v1.VerdictResult
 	6,  // 3: magrathea.api.v1.ListVerdictsResponse.verdicts:type_name -> magrathea.api.v1.VerdictRecord
 	9,  // 4: magrathea.api.v1.ListScopeResponse.devices:type_name -> magrathea.api.v1.ScopeDevice
-	16, // 5: magrathea.api.v1.GetChainResponse.chain:type_name -> magrathea.sign.v1.ManifestChain
-	1,  // 6: magrathea.api.v1.GatekeeperService.SetVerdicts:input_type -> magrathea.api.v1.SetVerdictsRequest
-	4,  // 7: magrathea.api.v1.GatekeeperService.ListVerdicts:input_type -> magrathea.api.v1.ListVerdictsRequest
-	7,  // 8: magrathea.api.v1.GatekeeperService.ListScope:input_type -> magrathea.api.v1.ListScopeRequest
-	10, // 9: magrathea.api.v1.GatekeeperService.GetGatekeeper:input_type -> magrathea.api.v1.GetGatekeeperRequest
-	12, // 10: magrathea.api.v1.GatekeeperService.GetChain:input_type -> magrathea.api.v1.GetChainRequest
-	2,  // 11: magrathea.api.v1.GatekeeperService.SetVerdicts:output_type -> magrathea.api.v1.SetVerdictsResponse
-	5,  // 12: magrathea.api.v1.GatekeeperService.ListVerdicts:output_type -> magrathea.api.v1.ListVerdictsResponse
-	8,  // 13: magrathea.api.v1.GatekeeperService.ListScope:output_type -> magrathea.api.v1.ListScopeResponse
-	11, // 14: magrathea.api.v1.GatekeeperService.GetGatekeeper:output_type -> magrathea.api.v1.GetGatekeeperResponse
-	13, // 15: magrathea.api.v1.GatekeeperService.GetChain:output_type -> magrathea.api.v1.GetChainResponse
-	11, // [11:16] is the sub-list for method output_type
-	6,  // [6:11] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	19, // 5: magrathea.api.v1.GetChainResponse.chain:type_name -> magrathea.sign.v1.ManifestChain
+	16, // 6: magrathea.api.v1.ListPresenceResponse.devices:type_name -> magrathea.api.v1.DevicePresence
+	1,  // 7: magrathea.api.v1.GatekeeperService.SetVerdicts:input_type -> magrathea.api.v1.SetVerdictsRequest
+	4,  // 8: magrathea.api.v1.GatekeeperService.ListVerdicts:input_type -> magrathea.api.v1.ListVerdictsRequest
+	7,  // 9: magrathea.api.v1.GatekeeperService.ListScope:input_type -> magrathea.api.v1.ListScopeRequest
+	10, // 10: magrathea.api.v1.GatekeeperService.GetGatekeeper:input_type -> magrathea.api.v1.GetGatekeeperRequest
+	12, // 11: magrathea.api.v1.GatekeeperService.GetChain:input_type -> magrathea.api.v1.GetChainRequest
+	14, // 12: magrathea.api.v1.GatekeeperService.ListPresence:input_type -> magrathea.api.v1.ListPresenceRequest
+	2,  // 13: magrathea.api.v1.GatekeeperService.SetVerdicts:output_type -> magrathea.api.v1.SetVerdictsResponse
+	5,  // 14: magrathea.api.v1.GatekeeperService.ListVerdicts:output_type -> magrathea.api.v1.ListVerdictsResponse
+	8,  // 15: magrathea.api.v1.GatekeeperService.ListScope:output_type -> magrathea.api.v1.ListScopeResponse
+	11, // 16: magrathea.api.v1.GatekeeperService.GetGatekeeper:output_type -> magrathea.api.v1.GetGatekeeperResponse
+	13, // 17: magrathea.api.v1.GatekeeperService.GetChain:output_type -> magrathea.api.v1.GetChainResponse
+	15, // 18: magrathea.api.v1.GatekeeperService.ListPresence:output_type -> magrathea.api.v1.ListPresenceResponse
+	13, // [13:19] is the sub-list for method output_type
+	7,  // [7:13] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_gatekeeper_proto_init() }
@@ -1018,7 +1175,7 @@ func file_magrathea_api_v1_gatekeeper_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_gatekeeper_proto_rawDesc), len(file_magrathea_api_v1_gatekeeper_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

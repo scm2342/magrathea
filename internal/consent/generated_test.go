@@ -42,3 +42,36 @@ func TestPrivacyIdentity(t *testing.T) {
 		}
 	}
 }
+
+// TestPrivacyGatekeepers (plan 79 §4.9): the privacy notice names the gatekeepers (the verdicts with their reasons and
+// texts, the data of the scope) and the ones with the right presence; without a gatekeeper the text does not change.
+func TestPrivacyGatekeepers(t *testing.T) {
+	base := PrivacyFacts{Presence: true, AuditRetentionMs: 30 * 86400_000, DebugAllowed: true}
+	gk := base
+	gk.Gatekeepers = 2
+	text := PrivacyText(gk)
+	for _, want := range []string{"can restrict your devices", "verdicts on your devices with their reasons and texts",
+		"(setting: gatekeepers: 2 gatekeepers)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "last saw") {
+		t.Errorf("the presence without the right:\n%s", text)
+	}
+	gk.GatekeeperPresence = 1
+	if text = PrivacyText(gk); !strings.Contains(text, "last saw the devices of its scope. (setting: gatekeeper "+
+		"presence: 1 of 2)") {
+		t.Errorf("the presence:\n%s", text)
+	}
+	if CheckText("t", text, MaxText, true) != nil {
+		t.Errorf("not a valid document text:\n%s", text)
+	}
+	gk.Presence = false // the view of the connected devices off: no gatekeeper reads it
+	if strings.Contains(PrivacyText(gk), "last saw") {
+		t.Errorf("the presence of a gatekeeper with the view off:\n%s", PrivacyText(gk))
+	}
+	if strings.Contains(PrivacyText(base), "gatekeeper") {
+		t.Errorf("a text without a gatekeeper names one:\n%s", PrivacyText(base))
+	}
+}
