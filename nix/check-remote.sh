@@ -40,7 +40,13 @@ nix build --eval-store auto --store "$store" -L --log-format internal-json --no-
   "${attrs[@]}" "$@" 2>&1 |
   python3 "$CHECK_LOG" "$log" "$d/status.txt" || rc=$?
 
-if [ "$rc" -eq 0 ]; then
+# After a failure, nix stops other builds, and the log filter counts them as finished: show what has no result.
+if [ "$rc" -ne 0 ]; then
+  if missing=$(nix-store --store "$store" --check-validity --print-invalid "${paths[@]}"); then
+    { echo; echo "checks without a result (failed or stopped; they did not pass):"; echo "$missing"; } |
+      tee -a "$d/status.txt"
+  fi
+else
   if ! missing=$(nix-store --store "$store" --check-validity --print-invalid "${paths[@]}"); then
     echo "check-remote: the store $store did not answer which outputs it has"
     rc=1
