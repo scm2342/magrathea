@@ -4085,6 +4085,267 @@ func (x *GatekeeperVerdict) GetEndMs() int64 {
 	return 0
 }
 
+// DeviceKeyStatement (release 0.60, plan 79 §4.11, ADR-0105 item 11): "the device device_id of the network has the
+// signing key signing_pubkey with the key epoch key_epoch", signed by the vote key of the voter voter_id (purpose
+// "device-key"). Each voter signs it for each active device in the scope of a gatekeeper, in the round of the
+// entitlements; the state machine checks it against the state. A verifier of a proof (pkg/deviceproof) needs the
+// statements of a majority of the voters of the current manifest.
+type DeviceKeyStatement struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
+	NetworkId     string                 `protobuf:"bytes,2,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	SigningPubkey []byte                 `protobuf:"bytes,4,opt,name=signing_pubkey,json=signingPubkey,proto3" json:"signing_pubkey,omitempty"` // 32 bytes Ed25519 or 65 bytes P-256 (the size gives the algorithm)
+	KeyEpoch      uint64                 `protobuf:"varint,5,opt,name=key_epoch,json=keyEpoch,proto3" json:"key_epoch,omitempty"`
+	VoterId       string                 `protobuf:"bytes,6,opt,name=voter_id,json=voterId,proto3" json:"voter_id,omitempty"`
+	TimeMs        int64                  `protobuf:"varint,7,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`                     // the clock of the voter
+	ValidUntilMs  int64                  `protobuf:"varint,8,opt,name=valid_until_ms,json=validUntilMs,proto3" json:"valid_until_ms,omitempty"` // after time_ms; at most the signed validity of an entitlement later
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceKeyStatement) Reset() {
+	*x = DeviceKeyStatement{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceKeyStatement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceKeyStatement) ProtoMessage() {}
+
+func (x *DeviceKeyStatement) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceKeyStatement.ProtoReflect.Descriptor instead.
+func (*DeviceKeyStatement) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *DeviceKeyStatement) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *DeviceKeyStatement) GetNetworkId() string {
+	if x != nil {
+		return x.NetworkId
+	}
+	return ""
+}
+
+func (x *DeviceKeyStatement) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *DeviceKeyStatement) GetSigningPubkey() []byte {
+	if x != nil {
+		return x.SigningPubkey
+	}
+	return nil
+}
+
+func (x *DeviceKeyStatement) GetKeyEpoch() uint64 {
+	if x != nil {
+		return x.KeyEpoch
+	}
+	return 0
+}
+
+func (x *DeviceKeyStatement) GetVoterId() string {
+	if x != nil {
+		return x.VoterId
+	}
+	return ""
+}
+
+func (x *DeviceKeyStatement) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
+func (x *DeviceKeyStatement) GetValidUntilMs() int64 {
+	if x != nil {
+		return x.ValidUntilMs
+	}
+	return 0
+}
+
+// DeviceProofBody (release 0.60, plan 79 §4.11): the proof of the device ID for another system (the audience),
+// signed by the signing key of the device (purpose "device-proof"). The agent signs it only for its local call
+// ProveDevice, after the consent of the user for the audience.
+type DeviceProofBody struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
+	NetworkId     string                 `protobuf:"bytes,2,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	KeyEpoch      uint64                 `protobuf:"varint,4,opt,name=key_epoch,json=keyEpoch,proto3" json:"key_epoch,omitempty"`
+	Audience      string                 `protobuf:"bytes,5,opt,name=audience,proto3" json:"audience,omitempty"`            // a DNS label: the name of the other system
+	Data          []byte                 `protobuf:"bytes,6,opt,name=data,proto3" json:"data,omitempty"`                    // 32 bytes: the SHA-256 that the other system gives (for example of its own key of the device)
+	Nonce         []byte                 `protobuf:"bytes,7,opt,name=nonce,proto3" json:"nonce,omitempty"`                  // 16 to 64 bytes from the other system
+	TimeMs        int64                  `protobuf:"varint,8,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // the clock of the device
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceProofBody) Reset() {
+	*x = DeviceProofBody{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceProofBody) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceProofBody) ProtoMessage() {}
+
+func (x *DeviceProofBody) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceProofBody.ProtoReflect.Descriptor instead.
+func (*DeviceProofBody) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *DeviceProofBody) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *DeviceProofBody) GetNetworkId() string {
+	if x != nil {
+		return x.NetworkId
+	}
+	return ""
+}
+
+func (x *DeviceProofBody) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *DeviceProofBody) GetKeyEpoch() uint64 {
+	if x != nil {
+		return x.KeyEpoch
+	}
+	return 0
+}
+
+func (x *DeviceProofBody) GetAudience() string {
+	if x != nil {
+		return x.Audience
+	}
+	return ""
+}
+
+func (x *DeviceProofBody) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *DeviceProofBody) GetNonce() []byte {
+	if x != nil {
+		return x.Nonce
+	}
+	return nil
+}
+
+func (x *DeviceProofBody) GetTimeMs() int64 {
+	if x != nil {
+		return x.TimeMs
+	}
+	return 0
+}
+
+// DeviceProof is the proof: the text MGD1:<base64url of this message, without padding>.
+type DeviceProof struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Body          *Signed                `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`                                        // DeviceProofBody, purpose "device-proof"
+	KeyStatements []*Signed              `protobuf:"bytes,2,rep,name=key_statements,json=keyStatements,proto3" json:"key_statements,omitempty"` // DeviceKeyStatement, purpose "device-key", one for each voter
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceProof) Reset() {
+	*x = DeviceProof{}
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceProof) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceProof) ProtoMessage() {}
+
+func (x *DeviceProof) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_sign_v1_sign_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceProof.ProtoReflect.Descriptor instead.
+func (*DeviceProof) Descriptor() ([]byte, []int) {
+	return file_magrathea_sign_v1_sign_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *DeviceProof) GetBody() *Signed {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+func (x *DeviceProof) GetKeyStatements() []*Signed {
+	if x != nil {
+		return x.KeyStatements
+	}
+	return nil
+}
+
 var File_magrathea_sign_v1_sign_proto protoreflect.FileDescriptor
 
 const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
@@ -4499,7 +4760,30 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x15\n" +
-	"\x06end_ms\x18\x05 \x01(\x03R\x05endMs*^\n" +
+	"\x06end_ms\x18\x05 \x01(\x03R\x05endMs\"\x88\x02\n" +
+	"\x12DeviceKeyStatement\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
+	"\n" +
+	"network_id\x18\x02 \x01(\tR\tnetworkId\x12\x1b\n" +
+	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x12%\n" +
+	"\x0esigning_pubkey\x18\x04 \x01(\fR\rsigningPubkey\x12\x1b\n" +
+	"\tkey_epoch\x18\x05 \x01(\x04R\bkeyEpoch\x12\x19\n" +
+	"\bvoter_id\x18\x06 \x01(\tR\avoterId\x12\x17\n" +
+	"\atime_ms\x18\a \x01(\x03R\x06timeMs\x12$\n" +
+	"\x0evalid_until_ms\x18\b \x01(\x03R\fvalidUntilMs\"\xe3\x01\n" +
+	"\x0fDeviceProofBody\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
+	"\n" +
+	"network_id\x18\x02 \x01(\tR\tnetworkId\x12\x1b\n" +
+	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x12\x1b\n" +
+	"\tkey_epoch\x18\x04 \x01(\x04R\bkeyEpoch\x12\x1a\n" +
+	"\baudience\x18\x05 \x01(\tR\baudience\x12\x12\n" +
+	"\x04data\x18\x06 \x01(\fR\x04data\x12\x14\n" +
+	"\x05nonce\x18\a \x01(\fR\x05nonce\x12\x17\n" +
+	"\atime_ms\x18\b \x01(\x03R\x06timeMs\"~\n" +
+	"\vDeviceProof\x12-\n" +
+	"\x04body\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04body\x12@\n" +
+	"\x0ekey_statements\x18\x02 \x03(\v2\x19.magrathea.sign.v1.SignedR\rkeyStatements*^\n" +
 	"\tAlgorithm\x12\x19\n" +
 	"\x15ALGORITHM_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11ALGORITHM_ED25519\x10\x01\x12\x1f\n" +
@@ -4518,7 +4802,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),                 // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),         // 1: magrathea.sign.v1.ManifestNode.Role
@@ -4566,7 +4850,10 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*RotateDeviceKeys)(nil),       // 43: magrathea.sign.v1.RotateDeviceKeys
 	(*GatekeeperVerdictBatch)(nil), // 44: magrathea.sign.v1.GatekeeperVerdictBatch
 	(*GatekeeperVerdict)(nil),      // 45: magrathea.sign.v1.GatekeeperVerdict
-	nil,                            // 46: magrathea.sign.v1.Carrier.NetworksEntry
+	(*DeviceKeyStatement)(nil),     // 46: magrathea.sign.v1.DeviceKeyStatement
+	(*DeviceProofBody)(nil),        // 47: magrathea.sign.v1.DeviceProofBody
+	(*DeviceProof)(nil),            // 48: magrathea.sign.v1.DeviceProof
+	nil,                            // 49: magrathea.sign.v1.Carrier.NetworksEntry
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0,  // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -4579,7 +4866,7 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	2,  // 7: magrathea.sign.v1.RootSignature.signatures:type_name -> magrathea.sign.v1.Signature
 	3,  // 8: magrathea.sign.v1.ManifestChain.manifests:type_name -> magrathea.sign.v1.Signed
 	34, // 9: magrathea.sign.v1.ReportingGrant.classes:type_name -> magrathea.sign.v1.ReportingClass
-	46, // 10: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
+	49, // 10: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
 	38, // 11: magrathea.sign.v1.LockedSettings.settings:type_name -> magrathea.sign.v1.LockedSetting
 	40, // 12: magrathea.sign.v1.DeviceReport.health:type_name -> magrathea.sign.v1.ReportHealth
 	41, // 13: magrathea.sign.v1.DeviceReport.services:type_name -> magrathea.sign.v1.ReportCell
@@ -4588,11 +4875,13 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	42, // 16: magrathea.sign.v1.ReportHealth.times:type_name -> magrathea.sign.v1.ReportHistogram
 	42, // 17: magrathea.sign.v1.ReportCell.times:type_name -> magrathea.sign.v1.ReportHistogram
 	45, // 18: magrathea.sign.v1.GatekeeperVerdictBatch.verdicts:type_name -> magrathea.sign.v1.GatekeeperVerdict
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	3,  // 19: magrathea.sign.v1.DeviceProof.body:type_name -> magrathea.sign.v1.Signed
+	3,  // 20: magrathea.sign.v1.DeviceProof.key_statements:type_name -> magrathea.sign.v1.Signed
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_sign_v1_sign_proto_init() }
@@ -4606,7 +4895,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   45,
+			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

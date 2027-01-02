@@ -91,6 +91,12 @@ const (
 	PurposeWorkloadToken  Purpose = "workload-token"
 	// PurposeGatekeeperVerdict: a batch of verdicts of a gatekeeper, signed by the key of the gatekeeper (plan 79 §4.3).
 	PurposeGatekeeperVerdict Purpose = "gatekeeper-verdict"
+	// PurposeDeviceKey: "the device D has the signing key K with the key epoch E" of a voter (DeviceKeyStatement, plan
+	// 79 §4.11), signed by its vote key.
+	PurposeDeviceKey Purpose = "device-key"
+	// PurposeDeviceProof: the proof of the device ID for another system (DeviceProofBody, plan 79 §4.11), signed by the
+	// signing key of the device. The agent signs it only for its local call ProveDevice.
+	PurposeDeviceProof Purpose = "device-proof"
 )
 
 // Limits against resource exhaustion by large or malformed objects.

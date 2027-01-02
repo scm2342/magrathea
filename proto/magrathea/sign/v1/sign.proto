@@ -544,3 +544,39 @@ message GatekeeperVerdict {
   string text = 4; // plain text for the user, at most 200 characters
   int64 end_ms = 5; // 0: no end; else after time_ms and at most 365 days later
 }
+
+// DeviceKeyStatement (release 0.60, plan 79 §4.11, ADR-0105 item 11): "the device device_id of the network has the
+// signing key signing_pubkey with the key epoch key_epoch", signed by the vote key of the voter voter_id (purpose
+// "device-key"). Each voter signs it for each active device in the scope of a gatekeeper, in the round of the
+// entitlements; the state machine checks it against the state. A verifier of a proof (pkg/deviceproof) needs the
+// statements of a majority of the voters of the current manifest.
+message DeviceKeyStatement {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string device_id = 3;
+  bytes signing_pubkey = 4; // 32 bytes Ed25519 or 65 bytes P-256 (the size gives the algorithm)
+  uint64 key_epoch = 5;
+  string voter_id = 6;
+  int64 time_ms = 7; // the clock of the voter
+  int64 valid_until_ms = 8; // after time_ms; at most the signed validity of an entitlement later
+}
+
+// DeviceProofBody (release 0.60, plan 79 §4.11): the proof of the device ID for another system (the audience),
+// signed by the signing key of the device (purpose "device-proof"). The agent signs it only for its local call
+// ProveDevice, after the consent of the user for the audience.
+message DeviceProofBody {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string device_id = 3;
+  uint64 key_epoch = 4;
+  string audience = 5; // a DNS label: the name of the other system
+  bytes data = 6; // 32 bytes: the SHA-256 that the other system gives (for example of its own key of the device)
+  bytes nonce = 7; // 16 to 64 bytes from the other system
+  int64 time_ms = 8; // the clock of the device
+}
+
+// DeviceProof is the proof: the text MGD1:<base64url of this message, without padding>.
+message DeviceProof {
+  Signed body = 1; // DeviceProofBody, purpose "device-proof"
+  repeated Signed key_statements = 2; // DeviceKeyStatement, purpose "device-key", one for each voter
+}
