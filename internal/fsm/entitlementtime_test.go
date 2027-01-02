@@ -26,7 +26,7 @@ func (n *adminNet) signature(subject string, ms int64) *raftv1.Entitlement {
 	return e
 }
 
-// longestEnd is the largest end of a reduction of a device with an agent at the time of the state t, also with a
+// longestEnd is the largest end of a reduction of a device with an agent at the time t (boundedSealTime), also with a
 // stored signature that is ahead.
 func longestEnd(t int64) int64 {
 	return t + timeToleranceMs + entitlementLimitMs + pki.OperationalLifetime(pki.DefaultOutageBudget).Milliseconds() +
@@ -70,19 +70,19 @@ func TestEntitlementAheadBeforeGate(t *testing.T) {
 	if !identityGateOn(n.db) {
 		t.Fatal("the gate of the identity did not open")
 	}
-	at := n.stateTime()
+	at := n.sealTime()
 	if got := n.warmUpEnd(); got > longestEnd(at) {
-		t.Errorf("the warm-up ends %d days after the time of the state", (got-at)/86400_000)
+		t.Errorf("the warm-up ends %d days after the seal", (got-at)/86400_000)
 	}
 	mustApply(t, n.apply(n.cs(ops(&raftv1.SetDeviceGroups{DeviceId: dev}))))
-	if end := n.reductions(dev)["ops"]; end == 0 || end > longestEnd(n.stateTime()) {
-		t.Errorf("the reduction ends %d days after the time of the state", (end-at)/86400_000)
+	if end := n.reductions(dev)["ops"]; end == 0 || end > longestEnd(n.sealTime()) {
+		t.Errorf("the reduction ends %d days after the seal", (end-at)/86400_000)
 	}
 	// The overwrite of the signature and a subject that can not be computed have the same bound.
 	n.exec(`DELETE FROM identity_reductions`)
 	mustApply(t, n.apply(n.entitlements(n.f.node, n.signature(dev, n.now+tenYearsMs+1000))))
-	if end := n.reductions(dev)["ops"]; end == 0 || end > longestEnd(n.stateTime()) {
-		t.Errorf("the overwritten signature: the reduction ends %d days after the time of the state", (end-at)/86400_000)
+	if end := n.reductions(dev)["ops"]; end == 0 || end > longestEnd(n.sealTime()) {
+		t.Errorf("the overwritten signature: the reduction ends %d days after the seal", (end-at)/86400_000)
 	}
 	mustApply(t, n.apply(n.cs(ops(&raftv1.SetDeviceGroups{DeviceId: dev, GroupIds: []string{n.ops.Id}}))))
 
@@ -110,8 +110,8 @@ func TestEntitlementAfterClockAhead(t *testing.T) {
 	mustApply(t, n.apply(n.entitlements(n.f.node, n.signature(dev, n.now))))
 	n.now = now
 	mustApply(t, n.apply(n.cs(ops(&raftv1.SetDeviceGroups{DeviceId: dev}))))
-	if end := n.reductions(dev)["ops"]; end == 0 || end > longestEnd(n.stateTime()) {
-		t.Errorf("the reduction ends %d days after the time of the state", (end-now)/86400_000)
+	if end := n.reductions(dev)["ops"]; end == 0 || end > longestEnd(n.sealTime()) {
+		t.Errorf("the reduction ends %d days after the seal", (end-now)/86400_000)
 	}
 	e := n.signature(dev, n.now)
 	mustApply(t, n.apply(n.entitlements(n.f.node, e)))

@@ -25,6 +25,10 @@ const (
 	// sealKeepMs: the digests of the seals stay this long after the newest time (longer than the tolerance: a
 	// replay inside the tolerance is a second digest).
 	sealKeepMs = 24 * 3600_000
+	// sealAheadMs: a seal counts at most this much after the time that a majority gave (boundedSealTime). The voters
+	// sign the start of each hour, so a healthy network needs approximately 1 hour; the rest is for statements that
+	// failed.
+	sealAheadMs = 3 * 3600_000
 )
 
 // checkSeal checks the seal of the entry; it records the digest and sets a.hwm (the newest time before this entry).
@@ -133,6 +137,20 @@ func StateTime(ctx context.Context, q querier) (int64, error) {
 		return 0, err
 	}
 	return stateTime(ctx, q, majority)
+}
+
+// boundedSealTime is the time of the seal of this entry when it is later than the time of the state, for an end that must
+// not be too early (S-692). In a quiet network the time of the state is old: a follower without devices seals only its
+// signature renewals (each 6 hours with the defaults, each 5 days with the longest validity), and a node that is off
+// or not a voter can seal nothing for a longer time. One node selects its seal, so the seal counts only up to sealAheadMs after a time that a majority gave: the
+// time of the state, or the hourly statement of the voters (the last consent step).
+func boundedSealTime(ctx context.Context, a *apply) (int64, error) {
+	t := identityTime(a)
+	var step int64
+	if err := a.tx.QueryRowContext(ctx, `SELECT coalesce(max(consent_step_ms), 0) FROM networks`).Scan(&step); err != nil {
+		return 0, err
+	}
+	return max(t, min(a.env.GetSubmittedMs(), max(t, step)+sealAheadMs)), nil
 }
 
 // seen records a digest; a digest that is there already is the rejection what.

@@ -55,6 +55,9 @@ func (n *testNet) stateTime() int64 {
 	return t
 }
 
+// sealTime is the seal time of the last entry (the time for the ends, boundedSealTime).
+func (n *testNet) sealTime() int64 { return n.now + n.seals }
+
 func (n *testNet) warmUpEnd() int64 {
 	n.t.Helper()
 	from, err := IdentityCertFrom(ctx, n.db, n.f.payload.GetNetworkId())
@@ -135,8 +138,8 @@ func TestIdentityGateStart(t *testing.T) {
 	if from := n.warmUpEnd(); from != 0 {
 		t.Errorf("before the gate: the end of the warm-up %d", from)
 	}
-	at := n.stateTime()
 	n.enableAll() // recordEnabled opens the gate
+	at := n.sealTime()
 	if c := count(t, n.db, "identity_shadow"); c != 1 {
 		t.Errorf("the shadow after the gate: %d rows, want 1 (the device of the owner)", c)
 	}
@@ -163,8 +166,8 @@ func TestIdentityGateStartFeatureLack(t *testing.T) {
 	e.ValidUntilMs = e.TimeMs + 3600_000
 	mustApply(t, n.apply(n.entitlements(n.f.node, e)))
 	n.exec(`UPDATE nodes SET state = 'removed' WHERE id = 'nod_old01'`)
-	at := n.stateTime()
 	mustApply(t, n.apply(n.cs(ops(n.group("any-change")))))
+	at := n.sealTime()
 	if !identityGateOn(n.db) {
 		t.Fatal("the gate did not open in featureLack")
 	}
@@ -392,9 +395,8 @@ func TestIdentityEnds(t *testing.T) {
 	again := func() int64 { // add ops again and remove it: a new reduction of ops
 		n.t.Helper()
 		mustApply(t, n.apply(n.cs(ops(&raftv1.SetDeviceGroups{DeviceId: dev, GroupIds: []string{n.ops.Id}}))))
-		at := n.stateTime()
 		mustApply(t, n.apply(n.cs(ops(&raftv1.SetDeviceGroups{DeviceId: dev}))))
-		return at
+		return n.sealTime()
 	}
 	// On (the default): the short end, from the shadow (no stored signature).
 	at := again()
@@ -537,8 +539,8 @@ func TestIdentityGateStartUnmanaged(t *testing.T) {
 	n := newAdminNet(t)
 	n.oldNode(featureIdentityCert)
 	mustApply(t, n.apply(n.cs(ops(&raftv1.SetUnmanagedClients{MaxLifetimeMs: 90 * 24 * 3600_000}))))
-	at := n.stateTime()
 	n.oldNodeReports()
+	at := n.sealTime()
 	if got := n.warmUpEnd(); got == 0 || got > longestEnd(at) {
 		t.Errorf("the end of the warm-up %d, want at most %d", got, longestEnd(at))
 	}

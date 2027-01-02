@@ -69,8 +69,8 @@ func (b identityBounds) bound(unmanaged bool) int64 {
 }
 
 // lost is the latest end of a certificate from a signature that the state does not have (a signature that a voter
-// overwrote, a signature of a refused batch) for a compare at the time of the state t: a voter signs with at most the
-// time of the state plus the tolerance; a bound that became smaller keeps its old end (identity_bounds).
+// overwrote, a signature of a refused batch) for a compare at the time t (boundedSealTime): a voter signs with at most
+// this time plus the tolerance; a bound that became smaller keeps its old end (identity_bounds).
 func (b identityBounds) lost(t int64, unmanaged bool) int64 {
 	end := t + timeToleranceMs + b.bound(unmanaged) + clockToleranceMs + timeToleranceMs
 	if unmanaged {
@@ -79,7 +79,7 @@ func (b identityBounds) lost(t int64, unmanaged bool) int64 {
 	return max(end, b.lostDevice)
 }
 
-// storedUntil is the end of a stored signature for the ends of the reductions at the time of the state t (S-691): a
+// storedUntil is the end of a stored signature for the ends of the reductions at the time t (S-691): a
 // voter with a clock that is ahead (or a false one) can store an end years ahead; before the gate check/fixes-0.60 the
 // state machine accepts each time, and after it the time is compared with the seal of the entry only. No honest
 // signature is valid for longer than EntitlementLimit.
@@ -143,7 +143,7 @@ func lifetimesOn(ctx context.Context, q querier) (bool, error) {
 	return on, err
 }
 
-// loadIdentityBounds returns the bounds at the time of the state t. A network marked net:<id> (a setting of the
+// loadIdentityBounds returns the bounds at the time t of the ends (boundedSealTime). A network marked net:<id> (a setting of the
 // bounds changed in this entry) gets its new bound; when the bound became smaller, the old bound stays as the latest
 // end of a certificate from a lost signature (a voter signed with the old settings until t).
 func loadIdentityBounds(ctx context.Context, a *apply, t int64) (identityBounds, error) {
@@ -206,7 +206,8 @@ func identityCertOn(ctx context.Context, a *apply) (bool, error) {
 
 // identityTime is the time of the state for the reductions of this entry. Before the first sealed entry of a new network
 // the state has no time (0): then it is the time of the seal of this entry. Else the warm-up and each end of a reduction
-// ended in 1970. The InitNetwork has no seal (1).
+// ended in 1970. The InitNetwork has no seal (1). It is the time for the start and the removal of a reduction; the ends
+// and the warm-up use boundedSealTime.
 func identityTime(a *apply) int64 {
 	if a.hwm > 0 {
 		return a.hwm
@@ -220,7 +221,10 @@ func identityTime(a *apply) int64 {
 // the latest end of a lost signature to the longest one (the state can not show that no setting of the validity
 // became smaller in the last EntitlementLimit: V is EntitlementLimit), and sets the end of the warm-up.
 func startIdentityCert(ctx context.Context, a *apply, restore bool) error {
-	t := identityTime(a)
+	t, err := boundedSealTime(ctx, a)
+	if err != nil {
+		return err
+	}
 	if restore {
 		// The state is from a backup, and the entry is newer: the signatures after the backup are lost.
 		t = max(t, a.env.GetSubmittedMs())
@@ -533,11 +537,13 @@ func identityLeases(ctx context.Context, q querier, out map[string]*identityNow)
 	return rows.Err()
 }
 
-// reductionWriter records reductions at the time of the state t (the larger end stays).
+// reductionWriter records reductions at the time of the state since (the larger end stays). t is the time for their
+// ends (boundedSealTime).
 type reductionWriter struct {
-	a    *apply
-	t    int64
-	stmt *sql.Stmt
+	a     *apply
+	t     int64
+	since int64
+	stmt  *sql.Stmt
 }
 
 func newReductionWriter(ctx context.Context, a *apply, t int64) (*reductionWriter, error) {
@@ -547,11 +553,11 @@ func newReductionWriter(ctx context.Context, a *apply, t int64) (*reductionWrite
 	if err != nil {
 		return nil, err
 	}
-	return &reductionWriter{a: a, t: t, stmt: st}, nil
+	return &reductionWriter{a: a, t: t, since: identityTime(a), stmt: st}, nil
 }
 
 func (w *reductionWriter) record(ctx context.Context, subject, group string, end int64) error {
-	_, err := w.stmt.ExecContext(ctx, subject, group, w.t, end)
+	_, err := w.stmt.ExecContext(ctx, subject, group, w.since, end)
 	return err
 }
 
@@ -607,11 +613,15 @@ func recordReductions(ctx context.Context, a *apply) error {
 	if err := identityEpochJoin(ctx, a); err != nil {
 		return err
 	}
-	b, err := loadIdentityBounds(ctx, a, t)
+	endT, err := boundedSealTime(ctx, a)
 	if err != nil {
 		return err
 	}
-	w, err := newReductionWriter(ctx, a, t)
+	b, err := loadIdentityBounds(ctx, a, endT)
+	if err != nil {
+		return err
+	}
+	w, err := newReductionWriter(ctx, a, endT)
 	if err != nil {
 		return err
 	}
@@ -626,7 +636,7 @@ func recordReductions(ctx context.Context, a *apply) error {
 		}
 	}
 	for _, c := range a.queued {
-		end, err := queuedEnd(ctx, a, b, t, c.token)
+		end, err := queuedEnd(ctx, a, b, endT, c.token)
 		if err != nil {
 			return err
 		}
@@ -830,7 +840,10 @@ func reduceOverwritten(ctx context.Context, a *apply, b *identityBounds, current
 	if err != nil {
 		return err
 	}
-	t := identityTime(a)
+	t, err := boundedSealTime(ctx, a)
+	if err != nil {
+		return err
+	}
 	if b.sv == 0 {
 		if *b, err = loadIdentityBounds(ctx, a, t); err != nil {
 			return err

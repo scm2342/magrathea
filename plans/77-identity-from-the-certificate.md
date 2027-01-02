@@ -203,7 +203,11 @@ whole subject with the longest end (the end below with `EntitlementLimit` as the
 the network), and the command continues. The compare never rejects a command of an admin. An error of the database is
 a halt, as today.
 
-**The end.** T is the time of the state (`a.hwm`). For an old content O of the subject:
+**The end.** T is the time for the ends (`boundedSealTime`, S-692): the seal of the entry when it is later than the time
+of the state (`a.hwm`), at most `sealAheadMs` (3 hours) after a time that a majority gave (the time of the state, or the
+last consent step, which the voters sign each hour). In a quiet network the time of the state can be hours behind; one
+node with a false seal makes an end later only by this limit. The start (`since_ms`), the removal and the epochs use the
+time of the state. For an old content O of the subject:
 
 end = max(the largest `valid_until_ms` of the stored signatures on O, T + `timeToleranceMs` +
 `SignedValidity(EntitlementValidity(subject))`) + the largest lifetime that O permits (`max_lifetime_ms`; 0:
@@ -225,7 +229,7 @@ of the enrollment (the signatures on the token, its record in `identity_reductio
 the device its row of today, with its key: the certificate of the queue has the name of the enroller and the groups
 of the token, and it meets the row. The host number that left the lease records `host:<n>` of the lease, too.
 
-**The removal.** `recordReductions` deletes each reduction with `end_ms < T`. The builder compares no time: it uses
+**The removal.** `recordReductions` deletes each reduction with `end_ms` before the time of the state. The builder compares no time: it uses
 each reduction in the state.
 
 **The triggers.** Migration 94 adds column-scoped triggers. An `UPDATE` trigger is `AFTER UPDATE OF <columns>` with
@@ -348,7 +352,8 @@ one enrollment.
   on; S-693): the state does not have an unmanaged device that an admin authorized after the backup, so this device has
   no row. The state can not show a setting that an admin turned on or made longer after the backup (the runbook of a
   restore says what to do).
-- The time is always the time of the state, never the clock of a node.
+- T is the time for the ends of §4.2 (the seal of the entry with its limit; after a restore, the seal without a limit).
+  The comparison with the end of the warm-up uses the time of the state, never the clock of a node.
 - Until the end, each host gets the table of today; the state of each service says `waits: warm-up` with the end
   time. A network over the limit thus stays `unknown` for 3 to 31 days after the gate. A network that came from the
   migration of a plain Nebula network with only unmanaged devices gets no gain: an unmanaged device always has a row.
