@@ -9,7 +9,6 @@ package admin
 import (
 	"context"
 	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -28,6 +27,8 @@ import (
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/machine"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/pkg/deviceproof"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
 )
 
 // The environment variables of the gatekeeper token: the file first.
@@ -60,6 +61,7 @@ type GatekeeperClient struct {
 	tok     *apiv1.GatekeeperToken
 	signer  sign.Signer
 	targets []*apiv1.ProposerTarget
+	known   []byte // the chain file of the manifest chain that the start verified
 	Now     func() time.Time
 	// CheckWait is the longest wait for the verdicts of a batch on the other node (the replication).
 	CheckWait time.Duration
@@ -70,12 +72,16 @@ type GatekeeperClient struct {
 // NewGatekeeperClient is a client of the gatekeeper of the token: it checks the manifest chain from the fingerprint of
 // the token first, and then uses only the server nodes of the current manifest.
 func NewGatekeeperClient(ctx context.Context, tok *apiv1.GatekeeperToken) (*GatekeeperClient, error) {
-	targets, err := verifiedTargets(ctx, tok.GetNetworkId(), tok.GetNetworkFingerprint(), tok.GetTargets())
+	targets, chain, err := verifiedTargets(ctx, tok.GetNetworkId(), tok.GetNetworkFingerprint(), tok.GetTargets())
+	if err != nil {
+		return nil, err
+	}
+	known, err := signed.ChainFile(chain.Signed(0))
 	if err != nil {
 		return nil, err
 	}
 	g := &GatekeeperClient{tok: tok, signer: sign.NewEd25519Signer(ed25519.NewKeyFromSeed(tok.GetSeed())),
-		targets: targets, Now: time.Now, CheckWait: 30 * time.Second}
+		targets: targets, known: known, Now: time.Now, CheckWait: 30 * time.Second}
 	g.service = func(t *apiv1.ProposerTarget) apiv1connect.GatekeeperServiceClient {
 		return apiv1connect.NewGatekeeperServiceClient(apiclient.New(t.GetPins(), g.signer, t.GetNodeId()), t.GetBase(),
 			serverOpts)
@@ -152,10 +158,11 @@ func (g *GatekeeperClient) Presence(ctx context.Context) (*apiv1.ListPresenceRes
 	return out, err
 }
 
-// ChainFile is the chain file of a verifier: base64 of the ManifestChain of GetChain.
+// ChainFile is the chain file of a verifier: base64 of the ManifestChain of GetChain. The chain leads to the pin and is
+// not shorter than the chain of the start of the client.
 func (g *GatekeeperClient) ChainFile(ctx context.Context) ([]byte, error) {
 	var chain *signv1.ManifestChain
-	_, err := g.call(func(c apiv1connect.GatekeeperServiceClient) error {
+	node, err := g.call(func(c apiv1connect.GatekeeperServiceClient) error {
 		r, err := c.GetChain(ctx, connect.NewRequest(&apiv1.GetChainRequest{}))
 		if err == nil {
 			chain = r.Msg.GetChain()
@@ -165,11 +172,24 @@ func (g *GatekeeperClient) ChainFile(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(chain)
+	b, err := signed.ChainFile(chain.GetManifests())
 	if err != nil {
 		return nil, err
 	}
-	return []byte(base64.StdEncoding.EncodeToString(b) + "\n"), nil
+	if err := CheckNewerChain(g.Pin(), g.known, b); err != nil {
+		return nil, fmt.Errorf("admin: the manifest chain of the server node %s: %w", node, err)
+	}
+	return append(b, '\n'), nil
+}
+
+// CheckNewerChain refuses the chain file next when it does not lead to the pin, or when it is shorter than the known
+// chain file or does not continue it (S-676): a shorter chain can have a voter that is not in the network any more.
+func CheckNewerChain(pin string, known, next []byte) error {
+	v, err := deviceproof.New(deviceproof.Policy{Pin: pin, Chain: known, Audience: "chain"})
+	if err != nil {
+		return fmt.Errorf("the known chain: %w", err)
+	}
+	return v.SetChain(next)
 }
 
 // BatchResult is the result of one batch: the results of the node that applied it, and the check on another node.
@@ -295,13 +315,13 @@ func splitVerdicts(list []*signv1.GatekeeperVerdict) [][]*signv1.GatekeeperVerdi
 func (g *GatekeeperClient) sendBatch(ctx context.Context, t int64, list []*signv1.GatekeeperVerdict) (*BatchResult, error) {
 	b := &signv1.GatekeeperVerdictBatch{Version: 1, NetworkId: g.tok.GetNetworkId(), GatekeeperId: g.ID(), TimeMs: t,
 		Verdicts: list}
-	signed, err := sign.SignMessage(sign.PurposeGatekeeperVerdict, b, g.signer)
+	batch, err := sign.SignMessage(sign.PurposeGatekeeperVerdict, b, g.signer)
 	if err != nil {
 		return nil, err
 	}
 	res := &BatchResult{TimeMs: t}
 	res.Node, err = g.call(func(c apiv1connect.GatekeeperServiceClient) error {
-		r, err := c.SetVerdicts(ctx, connect.NewRequest(&apiv1.SetVerdictsRequest{Batch: signed}))
+		r, err := c.SetVerdicts(ctx, connect.NewRequest(&apiv1.SetVerdictsRequest{Batch: batch}))
 		if err == nil {
 			res.Results, res.StateTimeMs = r.Msg.GetResults(), r.Msg.GetStateTimeMs()
 		}

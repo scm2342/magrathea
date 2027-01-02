@@ -421,9 +421,13 @@ magrathea gatekeeper chain -out chain.txt
 magrathea gatekeeper verify-proof -audience mdm -data 3f7a… -chain chain.txt - < proof.txt
 ```
 
-- The command checks the manifest chain from the fingerprint of the gatekeeper token (without `-chain`, it reads the
-  chain from the server nodes). It prints the device ID, the key epoch, the key ID, the time and the voters. A refused
+- The command checks the manifest chain from the fingerprint of the gatekeeper token. Without `-chain`, it reads the
+  chain from the server nodes. With `-chain`, it uses the file and needs no server node. It prints the device ID, the key epoch, the key ID, the time and the voters. A refused
   proof gives the reason and the exit code 1.
+- **Renew the chain file after each change of the server nodes**, for example each day with `magrathea gatekeeper chain
+  -out chain.txt`. With an old file, the command accepts the statements of a voter that is not in the network any more,
+  and it refuses proofs with the statements of new voters. `chain -out` does not replace the file with a shorter chain:
+  then it ends with the error `shorter-chain`.
 - `-nonce-file` keeps the used nonces in a file until the end of their time. Parallel calls on one host can use the
   same file: each call locks the file `<nonce file>.lock`, so only one call accepts a nonce. Use a local file system,
   because a lock on a network file system is not safe on each system. Without `-nonce-file`, the command does not know

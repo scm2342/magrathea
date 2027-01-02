@@ -128,7 +128,7 @@ func (p *proposerDevice) CredentialKey(context.Context) (*[32]byte, error) { ret
 // NewProposerClient is a client of the proposer of the token: it checks the manifest chain of a target from the
 // fingerprint of the token first (TLS with the pins of the token).
 func NewProposerClient(ctx context.Context, tok *apiv1.ProposerToken) (*Client, error) {
-	targets, err := verifiedTargets(ctx, tok.GetNetworkId(), tok.GetNetworkFingerprint(), tok.GetTargets())
+	targets, _, err := verifiedTargets(ctx, tok.GetNetworkId(), tok.GetNetworkFingerprint(), tok.GetTargets())
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func NewProposerClient(ctx context.Context, tok *apiv1.ProposerToken) (*Client, 
 // verifiedTargets checks the manifest chain of the network of a token of a machine identity from its fingerprint (as
 // an agent before a join; TLS with the pins of the token), and returns the targets of the token whose node is in the
 // current manifest, with its pin.
-func verifiedTargets(ctx context.Context, networkID string, fingerprint []byte, tokTargets []*apiv1.ProposerTarget) ([]*apiv1.ProposerTarget, error) {
+func verifiedTargets(ctx context.Context, networkID string, fingerprint []byte, tokTargets []*apiv1.ProposerTarget) ([]*apiv1.ProposerTarget, *manifest.Chain, error) {
 	var lastErr error
 	for _, t := range tokTargets {
 		c := apiv1connect.NewEnrollServiceClient(apiclient.New(t.GetPins(), nil, ""), t.GetBase())
@@ -157,24 +157,24 @@ func verifiedTargets(ctx context.Context, networkID string, fingerprint []byte, 
 		}
 		chain, err := manifest.New(ms[0], fingerprint)
 		if err != nil {
-			return nil, fmt.Errorf("admin: the manifests of the network of the token: %w", err)
+			return nil, nil, fmt.Errorf("admin: the manifests of the network of the token: %w", err)
 		}
 		// S-229 (SR-2026-12-09b): the whole chain; then only the nodes of the current manifest, with its pins.
 		for _, m := range ms[1:] {
 			if err := chain.Append(m); err != nil {
-				return nil, fmt.Errorf("admin: the manifests of the network of the token: %w", err)
+				return nil, nil, fmt.Errorf("admin: the manifests of the network of the token: %w", err)
 			}
 		}
 		if chain.Current().GetNetworkId() != networkID {
-			return nil, errors.New("admin: the token names another network than its fingerprint")
+			return nil, nil, errors.New("admin: the token names another network than its fingerprint")
 		}
 		targets := proposerTargets(chain.Current(), tokTargets)
 		if len(targets) == 0 {
-			return nil, errors.New("admin: no server node of the token is in the current manifest: make a new token")
+			return nil, nil, errors.New("admin: no server node of the token is in the current manifest: make a new token")
 		}
-		return targets, nil
+		return targets, chain, nil
 	}
-	return nil, fmt.Errorf("admin: no server node of the token answered: %v", lastErr)
+	return nil, nil, fmt.Errorf("admin: no server node of the token answered: %v", lastErr)
 }
 
 // proposerTargets are the targets of the token whose node is in the manifest, with the pin of the manifest (S-229): a

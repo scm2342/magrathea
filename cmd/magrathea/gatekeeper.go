@@ -55,9 +55,17 @@ var newGatekeeper = func(ctx context.Context, text string) (gatekeeperAPI, error
 }
 
 type gatekeeperCtx struct {
+	token  string // the text of the token
 	g      gatekeeperAPI
 	ctx    context.Context
 	cancel context.CancelFunc
+}
+
+// connect makes the client of the token: it reads and checks the manifest chain from a server node.
+func (st *gatekeeperCtx) connect(x cmdIO) (err error) {
+	st.ctx, st.cancel = x.deadline(2 * time.Minute)
+	st.g, err = newGatekeeper(st.ctx, st.token)
+	return err
 }
 
 func (st *gatekeeperCtx) done() {
@@ -81,6 +89,18 @@ func gatekeeperCommand() *command {
 		}
 		return true
 	}
+	// online is a subcommand that needs a server node. verify-proof with -chain needs none (S-676).
+	online := func(name string, setup func(fs *flag.FlagSet, x cmdIO) func() int) *command {
+		return leaf(name, func(fs *flag.FlagSet, x cmdIO) func() int {
+			run := setup(fs, x)
+			return func() int {
+				if err := st.connect(x); err != nil {
+					return fail(x.stderr, err)
+				}
+				return run()
+			}
+		})
+	}
 	return &command{name: "gatekeeper", usage: gatekeeperUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			file := fs.String("token-file", "", "the `file` with the gatekeeper token (MGK1:…)")
@@ -89,15 +109,12 @@ func gatekeeperCommand() *command {
 				if err != nil {
 					return fail(x.stderr, err)
 				}
-				st.ctx, st.cancel = x.deadline(2 * time.Minute)
-				if st.g, err = newGatekeeper(st.ctx, text); err != nil {
-					return fail(x.stderr, err)
-				}
+				st.token = text
 				return next
 			}
 		},
 		subs: []*command{
-			leaf("verdict", func(fs *flag.FlagSet, x cmdIO) func() int {
+			online("verdict", func(fs *flag.FlagSet, x cmdIO) func() int {
 				device := fs.String("device", "", "the `ID` of the device")
 				restrict := fs.Bool("restrict", false, "restrict the device (the cause of this gatekeeper)")
 				ok := fs.Bool("ok", false, "end the restriction of this gatekeeper on the device")
@@ -123,7 +140,7 @@ func gatekeeperCommand() *command {
 					return gatekeeperSend(st, x, []*signv1.GatekeeperVerdict{v}, fail)
 				}
 			}),
-			leaf("sync", func(fs *flag.FlagSet, x cmdIO) func() int {
+			online("sync", func(fs *flag.FlagSet, x cmdIO) func() int {
 				file := fs.String("file", "", "the JSON `file` with the verdicts (- for the standard input)")
 				return func() int {
 					if !noArgs(fs, x) || *file == "" {
@@ -147,7 +164,7 @@ func gatekeeperCommand() *command {
 					return gatekeeperSend(st, x, list, fail)
 				}
 			}),
-			leaf("verdicts", func(fs *flag.FlagSet, x cmdIO) func() int {
+			online("verdicts", func(fs *flag.FlagSet, x cmdIO) func() int {
 				return func() int {
 					if !noArgs(fs, x) {
 						return codeUsage
@@ -173,7 +190,7 @@ func gatekeeperCommand() *command {
 					return 0
 				}
 			}),
-			leaf("scope", func(fs *flag.FlagSet, x cmdIO) func() int {
+			online("scope", func(fs *flag.FlagSet, x cmdIO) func() int {
 				return func() int {
 					if !noArgs(fs, x) {
 						return codeUsage
@@ -199,7 +216,7 @@ func gatekeeperCommand() *command {
 					return 0
 				}
 			}),
-			leaf("presence", func(fs *flag.FlagSet, x cmdIO) func() int {
+			online("presence", func(fs *flag.FlagSet, x cmdIO) func() int {
 				return func() int {
 					if !noArgs(fs, x) {
 						return codeUsage
@@ -221,7 +238,7 @@ func gatekeeperCommand() *command {
 					return 0
 				}
 			}),
-			leaf("show", func(fs *flag.FlagSet, x cmdIO) func() int {
+			online("show", func(fs *flag.FlagSet, x cmdIO) func() int {
 				return func() int {
 					if !noArgs(fs, x) {
 						return codeUsage
@@ -252,7 +269,8 @@ func gatekeeperCommand() *command {
 			leaf("verify-proof", func(fs *flag.FlagSet, x cmdIO) func() int {
 				audience := fs.String("audience", "", "the `name` of this system (the audience of the proof)")
 				dataHex := fs.String("data", "", "the data that this system gave: a SHA-256 in `hex`")
-				chainFile := fs.String("chain", "", "the chain `file` (default: the chain of the server nodes)")
+				chainFile := fs.String("chain", "", "the chain `file` of gatekeeper chain: no server node is necessary "+
+					"(default: the chain of the server nodes)")
 				nonceFile := fs.String("nonce-file", "", "a `file` of the used nonces: a nonce in it is refused, and a "+
 					"valid proof adds its nonce; parallel calls are safe (default: no check across calls)")
 				return func() int {
@@ -263,7 +281,7 @@ func gatekeeperCommand() *command {
 					return gatekeeperVerifyProof(st, x, fs.Arg(0), *audience, *dataHex, *chainFile, *nonceFile, fail)
 				}
 			}),
-			leaf("chain", func(fs *flag.FlagSet, x cmdIO) func() int {
+			online("chain", func(fs *flag.FlagSet, x cmdIO) func() int {
 				out := fs.String("out", "", "write the chain file to this `file` (default: the standard output)")
 				return func() int {
 					if !noArgs(fs, x) {
@@ -274,6 +292,9 @@ func gatekeeperCommand() *command {
 						return fail(x.stderr, err)
 					}
 					if *out != "" {
+						if err := checkOldChain(*out, st.g.Pin(), b); err != nil {
+							return fail(x.stderr, err)
+						}
 						if err := os.WriteFile(*out, b, 0o644); err != nil {
 							return fail(x.stderr, err)
 						}
@@ -285,6 +306,22 @@ func gatekeeperCommand() *command {
 			}),
 		},
 	}
+}
+
+// checkOldChain refuses to replace the chain file with a shorter chain, or with one that does not continue it. A file that
+// is not there or empty, and a path that is not a file (/dev/stdout), have no old chain.
+func checkOldChain(path, pin string, next []byte) error {
+	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
+		return nil // an error of the path comes at the write
+	}
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := admin.CheckNewerChain(pin, old, next); err != nil {
+		return fmt.Errorf("the chain file %s stays as it is: %w", path, err)
+	}
+	return nil
 }
 
 // errDifference: another node does not confirm the results of a batch.
@@ -398,7 +435,7 @@ func dash(s string) string {
 }
 
 // gatekeeperVerifyProof verifies a proof of the device ID (plan 79 §4.11) with pkg/deviceproof: the pin of the token,
-// the chain of the server nodes (or of the file). proof is the text or - (the standard input).
+// the chain of the server nodes, or the chain of the file without a server node. proof is the text or - (the standard input).
 func gatekeeperVerifyProof(st *gatekeeperCtx, x cmdIO, proof, audience, dataHex, chainFile, nonceFile string,
 	fail func(io.Writer, error) int) int {
 	data, err := hex.DecodeString(dataHex)
@@ -413,9 +450,15 @@ func gatekeeperVerifyProof(st *gatekeeperCtx, x cmdIO, proof, audience, dataHex,
 		proof = string(b)
 	}
 	var chain []byte
-	if chainFile != "" {
-		chain, err = os.ReadFile(chainFile)
-	} else {
+	var pin string
+	if chainFile != "" { // offline: only the pin of the token
+		var tok *apiv1.GatekeeperToken
+		if tok, err = admin.ParseGatekeeperToken(st.token); err == nil {
+			pin = hex.EncodeToString(tok.GetNetworkFingerprint())
+			chain, err = os.ReadFile(chainFile)
+		}
+	} else if err = st.connect(x); err == nil {
+		pin = st.g.Pin()
 		chain, err = st.g.ChainFile(st.ctx)
 	}
 	if err != nil {
@@ -425,7 +468,7 @@ func gatekeeperVerifyProof(st *gatekeeperCtx, x cmdIO, proof, audience, dataHex,
 	if nonceFile != "" {
 		nonces = &fileNonces{path: nonceFile, now: time.Now}
 	}
-	v, err := deviceproof.New(deviceproof.Policy{Pin: st.g.Pin(), Chain: chain, Audience: audience, Nonces: nonces})
+	v, err := deviceproof.New(deviceproof.Policy{Pin: pin, Chain: chain, Audience: audience, Nonces: nonces})
 	if err != nil {
 		return fail(x.stderr, err)
 	}

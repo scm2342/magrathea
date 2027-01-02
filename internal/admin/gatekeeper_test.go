@@ -21,6 +21,9 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/pkg/deviceproof"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed/signedtest"
 )
 
 // staleNode is another node of the token: it answers ListVerdicts with the verdicts of list, ListScope with the devices
@@ -357,5 +360,41 @@ func TestGatekeeperFutureTime(t *testing.T) {
 				t.Errorf("the batches %v, want one with the time %d (%v)", c.first.batches, c.time, err)
 			}
 		})
+	}
+}
+
+// chainNode answers GetChain with a chain.
+type chainNode struct {
+	apiv1connect.GatekeeperServiceClient
+	chain []*signv1.Signed
+}
+
+func (n *chainNode) GetChain(context.Context, *connect.Request[apiv1.GetChainRequest]) (*connect.Response[apiv1.GetChainResponse], error) {
+	return connect.NewResponse(&apiv1.GetChainResponse{Chain: &signv1.ManifestChain{Manifests: n.chain}}), nil
+}
+
+// TestGatekeeperShorterChain (S-676): the client refuses a chain of a server node that is shorter than the chain that it
+// knows, and a chain that does not lead to the pin.
+func TestGatekeeperShorterChain(t *testing.T) {
+	long := signedtest.LongerManifests()
+	known, err := signed.ChainFile(long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp, _ := hex.DecodeString(signed.TestNetwork)
+	n := &chainNode{}
+	g := &GatekeeperClient{tok: &apiv1.GatekeeperToken{NetworkFingerprint: fp}, known: known,
+		targets: []*apiv1.ProposerTarget{{NodeId: "nod_first"}},
+		service: func(*apiv1.ProposerTarget) apiv1connect.GatekeeperServiceClient { return n }}
+	for name, c := range map[string]struct {
+		chain []*signv1.Signed
+		want  deviceproof.Reason
+	}{"the same": {long, ""}, "shorter": {long[:1], deviceproof.ReasonShorterChain},
+		"without the start": {long[1:], deviceproof.ReasonBadChain}, "empty": {nil, deviceproof.ReasonBadChain}} {
+		n.chain = c.chain
+		b, err := g.ChainFile(context.Background())
+		if deviceproof.ReasonOf(err) != c.want || (err == nil) != (len(b) > 0) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
 	}
 }

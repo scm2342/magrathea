@@ -79,6 +79,24 @@ func Chain() []byte {
 	return b
 }
 
+// LongerManifests returns a chain of two manifests of the test network: Manifest, then version 2 with the same voter.
+func LongerManifests() []*signv1.Signed {
+	first := Manifest()
+	fp, err := hex.DecodeString(signed.TestNetwork)
+	if err != nil {
+		panic(err)
+	}
+	c, err := manifest.New(first, fp)
+	if err != nil {
+		panic(err)
+	}
+	s, err := sign.Sign(sign.PurposeManifest, must(c.Next(c.Current())), sign.NewEd25519Signer(NodeKey()))
+	if err != nil {
+		panic(err)
+	}
+	return []*signv1.Signed{first, s}
+}
+
 // Policy returns the policy of a backend of the test network (no permitted source prefix).
 func Policy() signed.Policy {
 	return signed.Policy{Network: signed.TestNetwork, Service: Service, Chain: Chain(), TestAnchor: true}

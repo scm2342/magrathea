@@ -198,6 +198,32 @@ func TestGatekeeperVerifyProof(t *testing.T) {
 	if code, _, errs := cmd("-audience", "wonko", "-data", d, "-nonce-file", nonces, proof); code != 1 || !strings.Contains(errs, "replay") {
 		t.Errorf("the same nonce again: %d %q", code, errs)
 	}
+	// With -chain: without a server node, only with the pin of the token.
+	connected := newGatekeeper
+	newGatekeeper = func(context.Context, string) (gatekeeperAPI, error) {
+		return nil, errors.New("no server node answered")
+	}
+	fp, _ := hex.DecodeString(signed.TestNetwork)
+	tok, err := admin.EncodeGatekeeperToken(&apiv1.GatekeeperToken{Version: 1, NetworkId: signedtest.NetworkID,
+		NetworkFingerprint: fp, GatekeeperId: "gtk_01ARZ3NDEKTSV4RRFFQ69G5FAV", Seed: make([]byte, 32),
+		Targets: []*apiv1.ProposerTarget{{NodeId: signedtest.NodeID, Base: "https://203.0.113.1", Pins: [][]byte{make([]byte, 32)}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(admin.EnvGatekeeperToken, tok)
+	chainFile := filepath.Join(t.TempDir(), "chain.txt")
+	if err := os.WriteFile(chainFile, signedtest.Chain(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := cmd("-audience", "wonko", "-data", d, "-chain", chainFile, proof); code != 0 ||
+		!strings.Contains(out, "valid: the device dev_laptop") {
+		t.Errorf("-chain without a server node: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := cmd("-audience", "wonko", "-data", d, proof); code == 0 || !strings.Contains(errs, "no server node") {
+		t.Errorf("without -chain and without a server node: %d %q", code, errs)
+	}
+	newGatekeeper = connected
+
 	var out2 bytes.Buffer
 	if code := run([]string{"gatekeeper", "verify-proof", "-json", "-audience", "wonko", "-data", d, proof}, &out2, io.Discard); code != 0 ||
 		!strings.Contains(out2.String(), `"device_id":"dev_laptop"`) {
@@ -234,5 +260,36 @@ func TestFileNoncesParallel(t *testing.T) {
 	}
 	if got := use(each); got != 0 {
 		t.Errorf("the same nonces again: %d accepted, want 0", got)
+	}
+}
+
+// TestGatekeeperChainOut (S-676): chain -out does not replace a chain file with a shorter chain.
+func TestGatekeeperChainOut(t *testing.T) {
+	long, err := signed.ChainFile(signedtest.LongerManifests())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeGatekeeper{pin: signed.TestNetwork}
+	old := newGatekeeper
+	newGatekeeper = func(context.Context, string) (gatekeeperAPI, error) { return f, nil }
+	t.Cleanup(func() { newGatekeeper = old })
+	t.Setenv(admin.EnvGatekeeperToken, "MGK1:test")
+	file := filepath.Join(t.TempDir(), "chain.txt")
+	for _, c := range []struct {
+		name  string
+		chain []byte
+		ok    bool
+		want  []byte
+	}{{"a new file", signedtest.Chain(), true, signedtest.Chain()}, {"a longer chain", long, true, long},
+		{"a shorter chain", signedtest.Chain(), false, long}} {
+		f.chain = c.chain
+		var out, errb bytes.Buffer
+		code := run([]string{"gatekeeper", "chain", "-out", file}, &out, &errb)
+		if (code == 0) != c.ok || !c.ok && !strings.Contains(errb.String(), "shorter-chain") {
+			t.Errorf("%s: %d %s", c.name, code, errb.String())
+		}
+		if got, _ := os.ReadFile(file); !bytes.Equal(got, c.want) {
+			t.Errorf("%s: the file has another chain", c.name)
+		}
 	}
 }
