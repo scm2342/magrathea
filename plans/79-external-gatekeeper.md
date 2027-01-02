@@ -311,8 +311,11 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   repair (G-08: a device in the cause can then not reach the other system, if that system is only in the overlay).
 - `SetGatekeeper`: the class comes from the effect. Critical with an owner as the author or an approver: a larger
   scope (another group or profile), a weaker brake, `presence` on, a new or larger destination, a later expiry, the
-  mode `required` on, a longer `join_grace_ms`. Medium: a change in the other direction, the help text, the other
-  times of the required mode.
+  mode `required` on, a longer `join_grace_ms`. A change that ends or can end restrictions, or that holds the new ones,
+  has the class of the operation with the same effect (S-665): high when the gatekeeper has an active cause or the
+  mode `required`, as `RevokeGatekeeper` (an earlier expiry) and `PauseGatekeeper` (a lower limit of the brake; in the
+  mode `required` a longer `fresh_ms` or `grace_ms`). Medium: all other changes (the help text, `presence` off, a
+  removed destination, a shorter time of the mode `required`), and these changes without an active cause.
 - `RotateGatekeeperKey` (critical with an owner; question 663): a new public key (checked as in §4.1); the old key is
   refused at once; the causes and the verdicts stay; `last_time_ms` stays. The admin CLI prints the new token.
 - `PauseGatekeeper` and `RevokeGatekeeper` (question 663): high when the gatekeeper has an active cause (a row of

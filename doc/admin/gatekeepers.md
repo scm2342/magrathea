@@ -428,7 +428,7 @@ is applied. MCP reads the gatekeepers with the tool `list_gatekeepers` and propo
 | Command | Operation | Risk class | Effect |
 |---------|-----------|------------|--------|
 | `admin gatekeeper create` | `CreateGatekeeper` | critical, an owner as the author or an approver (also in a network with one owner) | the name, the key, the scope, the mode and its times, the limits of the brake, the help text, the right `presence`, the destinations for the repair and the expiry; prints the token one time |
-| `admin gatekeeper set` | `SetGatekeeper` | critical for more power (for example another scope, a weaker brake, a later expiry, the mode `required`, a longer join grace, the right `presence`, a new destination or port), with an owner; else medium | the given settings; the others stay |
+| `admin gatekeeper set` | `SetGatekeeper` | critical for more power (for example another scope, a weaker brake, a later expiry, the mode `required`, a longer join grace, the right `presence`, a new destination or port), with an owner; high for a change that can end or hold restrictions (refer to [The changes of the settings](#the-changes-of-the-settings)); else medium | the given settings; the others stay |
 | `admin gatekeeper rotate` | `RotateGatekeeperKey` | critical, with an owner | a new key; the old key is refused at once; the restrictions stay; prints the new token one time |
 | `admin gatekeeper pause` | `PauseGatekeeper` | high with a restriction or the mode `required`, else low | no new restriction |
 | `admin gatekeeper resume` | `ResumeGatekeeper` | high | the end of the pause and of a stop of the mode `required` |
@@ -463,6 +463,15 @@ magrathea admin device exempt -for 48h -reason "on a trip, the disk check fails"
   when the change set is applied.
 - `list` also shows the exemptions of the last 30 days. The state of a gatekeeper is `active` (with `paused`,
   `braked` and `required stopped`), `revoked` or `expired`.
+
+### The changes of the settings
+
+A change of the settings is never easier than the operation with the same effect. When the gatekeeper has a restriction
+or the mode `required`, these changes have the class high, as the revocation and the pause:
+
+- an earlier expiry: the restrictions end at the expiry;
+- a lower limit of the brake: the brake holds new restrictions earlier;
+- in the mode `required`, a longer `-fresh` or `-grace`: a device without an `ok` stays free for a longer time.
 
 ### The pause
 

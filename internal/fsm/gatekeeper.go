@@ -422,7 +422,10 @@ func gatekeeperActive(ctx context.Context, q querier, id string) (bool, error) {
 
 // setGatekeeperRisk is the class of a SetGatekeeper by its effect (plan 79 §4.7): critical for more power (another
 // scope, a weaker brake, the presence on, a new destination, a later expiry, the mode required on, a longer grace period
-// after a join), else medium. q is the state before the operation; without the gatekeeper: critical.
+// after a join). A change that ends or can end restrictions, or holds the new ones, has the class of the operation with
+// the same effect (S-665): high when the gatekeeper has an active cause or the mode required, as the revocation (an
+// earlier expiry) and the pause (a lower limit of the brake; in the mode required a longer fresh time or grace period).
+// Else medium. q is the state before the operation; without the gatekeeper: critical.
 func setGatekeeperRisk(ctx context.Context, q querier, networkID string, o *raftv1.SetGatekeeper) Risk {
 	if q == nil {
 		return RiskCritical
@@ -448,6 +451,18 @@ func setGatekeeperRisk(ctx context.Context, q querier, networkID string, o *raft
 		(n.GetMode() == gatekeeperModeRequired && g.mode != gatekeeperModeRequired) ||
 		n.GetJoinGraceMs() > g.joinGraceMs {
 		return RiskCritical
+	}
+	ends := n.GetExpiresMs() < g.expiresMs ||
+		orDefault(int64(n.GetBrakeCount()), defaultBrakeCount) < g.brakeCount ||
+		int64(n.GetBrakePercent()) < g.brakePercent ||
+		orDefault(int64(n.GetWindowCount()), defaultWindowCount) < g.windowCount ||
+		int64(n.GetWindowPercent()) < g.windowPercent ||
+		(g.mode == gatekeeperModeRequired && (orDefault(n.GetFreshMs(), defaultGatekeeperFresh.Milliseconds()) > g.freshMs ||
+			orDefault(n.GetGraceMs(), defaultGatekeeperGrace.Milliseconds()) > g.graceMs))
+	if ends {
+		if on, err := gatekeeperActive(ctx, q, g.id); err != nil || on {
+			return RiskHigh
+		}
 	}
 	return RiskMedium
 }

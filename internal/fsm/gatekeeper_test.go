@@ -263,6 +263,27 @@ func TestGatekeeperClasses(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
+	// S-665: with an active cause, a change that ends or can end restrictions (an earlier expiry), or that holds the new
+	// ones (a lower limit of the brake), has the class of the revocation and the pause; the longer times of the mode
+	// required have no effect in the mode verdict.
+	n.restrictRow(gk, n.carol.device)
+	for name, c := range map[string]struct {
+		edit func(*raftv1.GatekeeperSettings)
+		want Risk
+	}{
+		"an earlier expiry":        {func(s *raftv1.GatekeeperSettings) { s.ExpiresMs = n.now + 1000 }, RiskHigh},
+		"a smaller count":          {func(s *raftv1.GatekeeperSettings) { s.BrakeCount = 1 }, RiskHigh},
+		"a smaller percent":        {func(s *raftv1.GatekeeperSettings) { s.BrakePercent = 0 }, RiskHigh},
+		"a smaller window":         {func(s *raftv1.GatekeeperSettings) { s.WindowCount = 1 }, RiskHigh},
+		"a smaller window percent": {func(s *raftv1.GatekeeperSettings) { s.WindowPercent = 0 }, RiskHigh},
+		"a longer fresh time":      {func(s *raftv1.GatekeeperSettings) { s.FreshMs = 30 * 86400_000 }, RiskMedium},
+		"the help text":            {func(s *raftv1.GatekeeperSettings) { s.Help = "ask the desk" }, RiskMedium},
+	} {
+		if got := risk(set(c.edit)); got != c.want {
+			t.Errorf("with a cause, %s: %v, want %v", name, got, c.want)
+		}
+	}
+	n.exec(`DELETE FROM device_restrictions`)
 	pause, revoke := ops(&raftv1.PauseGatekeeper{GatekeeperId: gk})[0], ops(&raftv1.RevokeGatekeeper{GatekeeperId: gk})[0]
 	resume := ops(&raftv1.ResumeGatekeeper{GatekeeperId: gk})[0]
 	if risk(pause) != RiskLow || risk(revoke) != RiskLow {
@@ -277,6 +298,21 @@ func TestGatekeeperClasses(t *testing.T) {
 	if risk(pause) != RiskHigh || risk(revoke) != RiskHigh {
 		t.Errorf("the mode required: pause %v, revoke %v", risk(pause), risk(revoke))
 	}
+	for name, c := range map[string]struct { // S-665: also without a cause
+		edit func(*raftv1.GatekeeperSettings)
+		want Risk
+	}{
+		"an earlier expiry":     {func(s *raftv1.GatekeeperSettings) { s.ExpiresMs -= 1000 }, RiskHigh},
+		"a longer fresh time":   {func(s *raftv1.GatekeeperSettings) { s.FreshMs = 30 * 86400_000 }, RiskHigh},
+		"a longer grace period": {func(s *raftv1.GatekeeperSettings) { s.GraceMs = 30 * 86400_000 }, RiskHigh},
+		"a smaller count":       {func(s *raftv1.GatekeeperSettings) { s.BrakeCount = 1 }, RiskHigh},
+		"a shorter fresh time":  {func(s *raftv1.GatekeeperSettings) { s.FreshMs = 3600_000 }, RiskMedium},
+		"the help text":         {func(s *raftv1.GatekeeperSettings) { s.Help = "ask the desk" }, RiskMedium},
+	} {
+		if got := risk(set(func(s *raftv1.GatekeeperSettings) { s.Mode = "required"; c.edit(s) })); got != c.want {
+			t.Errorf("the mode required, %s: %v, want %v", name, got, c.want)
+		}
+	}
 	mustApply(t, n.apply(n.cs(ops(pause))))
 	if risk(resume) != RiskHigh {
 		t.Errorf("the resume: %v", risk(resume))
@@ -284,6 +320,38 @@ func TestGatekeeperClasses(t *testing.T) {
 	wantReject(t, n.apply(n.csBad(ops(pause))), "paused already")
 	mustApply(t, n.apply(n.cs(ops(resume))))
 	wantReject(t, n.apply(n.csBad(ops(resume))), "not paused")
+}
+
+// alone proposes the operations as the admin bob, with only the approval of bob, and returns the state of the change set.
+func (n *gkNet) alone(list []*raftv1.Operation) string {
+	n.t.Helper()
+	data, id := n.propose(n.bob, list, v2{stepUp: true})
+	mustApply(n.t, n.apply(data))
+	return n.state(id)
+}
+
+// TestGatekeeperExpiryFourEyes (S-665): one admin alone can not end the restrictions of a gatekeeper with an earlier
+// expiry, as with the revocation and the pause.
+func TestGatekeeperExpiryFourEyes(t *testing.T) {
+	n := newGkNet(t)
+	gk, key := n.createGatekeeper("wonko", n.settings(n.managed))
+	mustApply(t, n.verdicts(gk, key, restrictV(n.carol.device)))
+	mustApply(t, n.apply(n.cs(ops(&raftv1.SetUserState{UserId: n.bob.user, State: "active"})))) // four-eyes
+	s := n.settings(n.managed)
+	s.ExpiresMs = n.now + 1000
+	for name, op := range map[string][]*raftv1.Operation{
+		"the revocation":    ops(&raftv1.RevokeGatekeeper{GatekeeperId: gk}),
+		"the pause":         ops(&raftv1.PauseGatekeeper{GatekeeperId: gk}),
+		"an earlier expiry": ops(&raftv1.SetGatekeeper{GatekeeperId: gk, Settings: s}),
+	} {
+		if got := n.alone(op); got != "proposed" {
+			t.Errorf("one admin alone, %s: %s", name, got)
+		}
+	}
+	n.step(n.now + 3600_000)
+	if !n.isRestricted(n.carol.device) {
+		t.Error("one admin alone ended the restriction")
+	}
 }
 
 // TestGatekeeperCauses (plan 79 §4.4): a row of device_restrictions gives mg:restricted; a cause wins over the
