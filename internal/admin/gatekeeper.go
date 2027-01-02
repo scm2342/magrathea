@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -83,6 +84,9 @@ func NewGatekeeperClient(ctx context.Context, tok *apiv1.GatekeeperToken) (*Gate
 
 // ID is the ID of the gatekeeper.
 func (g *GatekeeperClient) ID() string { return g.tok.GetGatekeeperId() }
+
+// Pin is the network fingerprint of the token (64 hex digits): the pin of a verifier of a proof of the device ID.
+func (g *GatekeeperClient) Pin() string { return hex.EncodeToString(g.tok.GetNetworkFingerprint()) }
 
 // call runs fn on the first target that answers (in the order of the token); it returns the node.
 func (g *GatekeeperClient) call(fn func(apiv1connect.GatekeeperServiceClient) error) (string, error) {

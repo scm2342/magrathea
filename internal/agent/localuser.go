@@ -29,4 +29,4 @@ func (a *Agent) joinedBy(u localUser) bool {
 // polkit and no groups (Windows, plan 52 §4): the actions that polkit gives an active user without the password of an
 // admin. The settings and the actions for another user need an administrator.
 var joinedUserActions = map[string]bool{actionUse: true, actionJoin: true, actionSwitch: true, actionForget: true,
-	actionGrant: true}
+	actionGrant: true, actionProve: true}

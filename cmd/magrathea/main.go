@@ -88,6 +88,7 @@ func commands() *command {
 		{name: "connect", setup: switchMain(true), usage: connectUsage},
 		{name: "disconnect", setup: switchMain(false), usage: disconnectUsage},
 		{name: "forget", setup: forgetMain, usage: forgetUsage},
+		deviceCommand(),
 		{name: "hooks", setup: hooksMain, values: logValues},
 		gatewayCommand(),
 		wgbridgeCommand(),
@@ -160,7 +161,7 @@ func usage(w io.Writer) {
 // agentUsage keeps the lines of the commands of the minimal build (and their continuation lines).
 func agentUsage(text string) string {
 	keep := map[string]bool{}
-	for _, n := range []string{"nebula", "join", "agent", "up", "down", "service", "status", "connect", "disconnect", "forget", "exit",
+	for _, n := range []string{"nebula", "join", "agent", "up", "down", "service", "status", "connect", "disconnect", "forget", "device", "exit",
 		"tunnel", "settings", "hooks", "gateway", "wgbridge", "services", "workload", "install", "uninstall", "version", "licenses", "help"} {
 		keep[n] = true
 	}
@@ -221,6 +222,8 @@ This device (the commands that need the agent socket work in both modes: with sy
   wireguard  your WireGuard peers (a phone or a computer with the WireGuard app): list, create, config, renew, rekey,
              revoke
   forget     leave the network: the device revokes itself, then the agent deletes its state
+  device     device prove: the proof of the ID of this device for another system, with your consent (needs the agent
+             socket)
   tray       the desktop app: a tray icon with a menu, notifications, the web GUI as its window
   gui        the local web GUI in the browser (on localhost only): this device and all admin pages
   tui        the terminal frontend: this device, and the daily administration (needs a terminal)

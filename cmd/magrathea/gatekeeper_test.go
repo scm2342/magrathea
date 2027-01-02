@@ -5,6 +5,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,13 +17,21 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/pkg/deviceproof"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed"
+	"github.com/scm2342/magrathea/pkg/serviceid/signed/signedtest"
 )
 
 // fakeGatekeeper records the sent verdicts; diff is the difference of the check on the other node.
 type fakeGatekeeper struct {
-	sent []*signv1.GatekeeperVerdict
-	diff []string
+	sent  []*signv1.GatekeeperVerdict
+	diff  []string
+	pin   string
+	chain []byte
 }
+
+func (f *fakeGatekeeper) Pin() string { return f.pin }
 
 func (f *fakeGatekeeper) Info(context.Context) (*apiv1.GetGatekeeperResponse, error) {
 	return &apiv1.GetGatekeeperResponse{Id: "gtk_1", Name: "wonko", ScopeKind: "group", ScopeName: "managed",
@@ -41,7 +52,12 @@ func (f *fakeGatekeeper) Presence(context.Context) (*apiv1.ListPresenceResponse,
 		{DeviceId: "dev_b"}}, StateTimeMs: 1}, nil
 }
 
-func (f *fakeGatekeeper) ChainFile(context.Context) ([]byte, error) { return []byte("Q0hBSU4=\n"), nil }
+func (f *fakeGatekeeper) ChainFile(context.Context) ([]byte, error) {
+	if f.chain != nil {
+		return f.chain, nil
+	}
+	return []byte("Q0hBSU4=\n"), nil
+}
 
 func (f *fakeGatekeeper) Send(_ context.Context, list []*signv1.GatekeeperVerdict) ([]*admin.BatchResult, error) {
 	f.sent = append(f.sent, list...)
@@ -132,5 +148,58 @@ func TestGatekeeperCommand(t *testing.T) {
 	}
 	if code, out, _ := cmd("presence", "-json"); code != 0 || !strings.Contains(out, `"seen_ms"`) {
 		t.Errorf("presence -json: %d %s", code, out)
+	}
+}
+
+// TestGatekeeperVerifyProof (plan 79 §4.11): verify-proof accepts a proof of the device for this audience with the pin
+// of the token and the chain of the server nodes; it refuses another audience, another data and, with -nonce-file, the
+// same nonce a second time.
+func TestGatekeeperVerifyProof(t *testing.T) {
+	f := &fakeGatekeeper{pin: signed.TestNetwork, chain: signedtest.Chain()}
+	old := newGatekeeper
+	newGatekeeper = func(context.Context, string) (gatekeeperAPI, error) { return f, nil }
+	t.Cleanup(func() { newGatekeeper = old })
+	t.Setenv(admin.EnvGatekeeperToken, "MGK1:test")
+	dev, _, _ := sign.GenerateEd25519()
+	now := time.Now()
+	st, err := sign.SignMessage(sign.PurposeDeviceKey, &signv1.DeviceKeyStatement{Version: 1, NetworkId: signedtest.NetworkID,
+		DeviceId: "dev_laptop", SigningPubkey: dev.Public().Key, KeyEpoch: 1, VoterId: signedtest.NodeID,
+		TimeMs: now.UnixMilli(), ValidUntilMs: now.Add(time.Hour).UnixMilli()}, sign.NewEd25519Signer(signedtest.NodeKey()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := sha256.Sum256([]byte("the key of wonko"))
+	proof, err := deviceproof.Make(dev, &signv1.DeviceProofBody{Version: 1, NetworkId: signedtest.NetworkID,
+		DeviceId: "dev_laptop", KeyEpoch: 1, Audience: "wonko", Data: data[:], Nonce: bytes.Repeat([]byte{7}, 16),
+		TimeMs: now.UnixMilli()}, []*signv1.Signed{st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonces := filepath.Join(t.TempDir(), "nonces")
+	cmd := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := run(append([]string{"gatekeeper", "verify-proof"}, args...), &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	d := hex.EncodeToString(data[:])
+	if code, out, errs := cmd("-audience", "zaphod", "-data", d, proof); code != 1 || out != "" || !strings.Contains(errs, "wrong-audience") {
+		t.Errorf("another audience: %d %q %q", code, out, errs)
+	}
+	other := sha256.Sum256([]byte("another key"))
+	if code, _, errs := cmd("-audience", "wonko", "-data", hex.EncodeToString(other[:]), proof); code != 1 ||
+		!strings.Contains(errs, "wrong-data") {
+		t.Errorf("another data: %d %q", code, errs)
+	}
+	code, out, errs := cmd("-audience", "wonko", "-data", d, "-nonce-file", nonces, proof)
+	if code != 0 || !strings.Contains(out, "valid: the device dev_laptop (key epoch 1") {
+		t.Fatalf("a valid proof: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := cmd("-audience", "wonko", "-data", d, "-nonce-file", nonces, proof); code != 1 || !strings.Contains(errs, "replay") {
+		t.Errorf("the same nonce again: %d %q", code, errs)
+	}
+	var out2 bytes.Buffer
+	if code := run([]string{"gatekeeper", "verify-proof", "-json", "-audience", "wonko", "-data", d, proof}, &out2, io.Discard); code != 0 ||
+		!strings.Contains(out2.String(), `"device_id":"dev_laptop"`) {
+		t.Errorf("-json: %d %s", code, out2.String())
 	}
 }

@@ -107,6 +107,28 @@
     <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
   </action>
 
+  <action id="org.magrathea.agent.prove">
+    <description>Permit proofs of the device ID of this host for another system, or withdraw the permission</description>
+    <message>Authentication is required to permit proofs of the device ID of this host for another system</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
+  <action id="org.magrathea.agent.prove-other">
+    <description>Permit proofs of the device ID of this host, which another user joined, or withdraw the permission</description>
+    <message>Authentication is required to permit proofs of the device ID of a host that another user joined</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
   <action id="org.magrathea.agent.service">
     <description>Change the services of this host (the local backends)</description>
     <message>Authentication is required to change the services of this host</message>

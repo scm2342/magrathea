@@ -23,3 +23,25 @@ func TestPolkitGrantTexts(t *testing.T) {
 		t.Errorf("the action grant names only the debug grant:\n%s", a)
 	}
 }
+
+// TestPolkitProveActions (plan 79 §4.11): the consent to proofs of the device ID needs the own password (as the action
+// grant); for a host that another user joined, the password of an admin.
+func TestPolkitProveActions(t *testing.T) {
+	b, err := os.ReadFile("polkit/org.magrathea.agent.policy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for action, active := range map[string]string{"org.magrathea.agent.prove": "auth_self",
+		"org.magrathea.agent.prove-other": "auth_admin"} {
+		i := strings.Index(s, `<action id="`+action+`">`)
+		if i < 0 {
+			t.Fatalf("no action %s", action)
+		}
+		a := s[i:]
+		a = a[:strings.Index(a, "</action>")]
+		if !strings.Contains(a, "<allow_active>"+active+"</allow_active>") || !strings.Contains(a, "<allow_any>auth_admin</allow_any>") {
+			t.Errorf("the action %s:\n%s", action, a)
+		}
+	}
+}

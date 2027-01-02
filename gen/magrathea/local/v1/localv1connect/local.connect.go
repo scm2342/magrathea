@@ -150,6 +150,12 @@ const (
 	// LocalAgentServiceDeleteCaptureProcedure is the fully-qualified name of the LocalAgentService's
 	// DeleteCapture RPC.
 	LocalAgentServiceDeleteCaptureProcedure = "/magrathea.local.v1.LocalAgentService/DeleteCapture"
+	// LocalAgentServiceProveDeviceProcedure is the fully-qualified name of the LocalAgentService's
+	// ProveDevice RPC.
+	LocalAgentServiceProveDeviceProcedure = "/magrathea.local.v1.LocalAgentService/ProveDevice"
+	// LocalAgentServiceForgetProofAudienceProcedure is the fully-qualified name of the
+	// LocalAgentService's ForgetProofAudience RPC.
+	LocalAgentServiceForgetProofAudienceProcedure = "/magrathea.local.v1.LocalAgentService/ForgetProofAudience"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -236,6 +242,11 @@ type LocalAgentServiceClient interface {
 	GetCapture(context.Context, *connect.Request[v1.GetCaptureRequest]) (*connect.Response[v1.GetCaptureResponse], error)
 	ExportCapture(context.Context, *connect.Request[v1.ExportCaptureRequest]) (*connect.Response[v1.ExportCaptureResponse], error)
 	DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error)
+	// Release 0.60 (plan 79 §4.11): the proof of the device ID for another system (the audience). The first proof for
+	// an audience needs the consent of the user (consent true) and the right of the proof; the agent records the
+	// audience. ForgetProofAudience withdraws the consent (the same right).
+	ProveDevice(context.Context, *connect.Request[v1.ProveDeviceRequest]) (*connect.Response[v1.ProveDeviceResponse], error)
+	ForgetProofAudience(context.Context, *connect.Request[v1.ForgetProofAudienceRequest]) (*connect.Response[v1.ForgetProofAudienceResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -477,49 +488,63 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("DeleteCapture")),
 			connect.WithClientOptions(opts...),
 		),
+		proveDevice: connect.NewClient[v1.ProveDeviceRequest, v1.ProveDeviceResponse](
+			httpClient,
+			baseURL+LocalAgentServiceProveDeviceProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("ProveDevice")),
+			connect.WithClientOptions(opts...),
+		),
+		forgetProofAudience: connect.NewClient[v1.ForgetProofAudienceRequest, v1.ForgetProofAudienceResponse](
+			httpClient,
+			baseURL+LocalAgentServiceForgetProofAudienceProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("ForgetProofAudience")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // localAgentServiceClient implements LocalAgentServiceClient.
 type localAgentServiceClient struct {
-	getIdentity       *connect.Client[v1.GetIdentityRequest, v1.GetIdentityResponse]
-	signRequestHeader *connect.Client[v1.SignRequestHeaderRequest, v1.SignRequestHeaderResponse]
-	sign              *connect.Client[v1.SignRequest, v1.SignResponse]
-	getStatus         *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
-	watchStatus       *connect.Client[v1.WatchStatusRequest, v1.WatchStatusResponse]
-	setExit           *connect.Client[v1.SetExitRequest, v1.SetExitResponse]
-	closeTunnel       *connect.Client[v1.CloseTunnelRequest, v1.CloseTunnelResponse]
-	getSettings       *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
-	setOverride       *connect.Client[v1.SetOverrideRequest, v1.SetOverrideResponse]
-	setAdvanced       *connect.Client[v1.SetAdvancedRequest, v1.SetAdvancedResponse]
-	setDebug          *connect.Client[v1.SetDebugRequest, v1.SetDebugResponse]
-	getDebug          *connect.Client[v1.GetDebugRequest, v1.GetDebugResponse]
-	listGrants        *connect.Client[v1.ListGrantsRequest, v1.ListGrantsResponse]
-	setGrant          *connect.Client[v1.SetGrantRequest, v1.SetGrantResponse]
-	endDebug          *connect.Client[v1.EndDebugRequest, v1.EndDebugResponse]
-	listSentReports   *connect.Client[v1.ListSentReportsRequest, v1.ListSentReportsResponse]
-	setConnected      *connect.Client[v1.SetConnectedRequest, v1.SetConnectedResponse]
-	forget            *connect.Client[v1.ForgetRequest, v1.ForgetResponse]
-	startOnboard      *connect.Client[v1.StartOnboardRequest, v1.StartOnboardResponse]
-	watchOnboard      *connect.Client[v1.WatchOnboardRequest, v1.WatchOnboardResponse]
-	answerOnboard     *connect.Client[v1.AnswerOnboardRequest, v1.AnswerOnboardResponse]
-	cancelOnboard     *connect.Client[v1.CancelOnboardRequest, v1.CancelOnboardResponse]
-	getCredentialKey  *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
-	listServices      *connect.Client[v1.ListServicesRequest, v1.ListServicesResponse]
-	setServiceBackend *connect.Client[v1.SetServiceBackendRequest, v1.SetServiceBackendResponse]
-	publishService    *connect.Client[v1.PublishServiceRequest, v1.PublishServiceResponse]
-	removeService     *connect.Client[v1.RemoveServiceRequest, v1.RemoveServiceResponse]
-	stopService       *connect.Client[v1.StopServiceRequest, v1.StopServiceResponse]
-	stopAllServices   *connect.Client[v1.StopAllServicesRequest, v1.StopAllServicesResponse]
-	startService      *connect.Client[v1.StartServiceRequest, v1.StartServiceResponse]
-	setServiceAllow   *connect.Client[v1.SetServiceAllowRequest, v1.SetServiceAllowResponse]
-	checkAttachment   *connect.Client[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse]
-	renewNow          *connect.Client[v1.RenewNowRequest, v1.RenewNowResponse]
-	startCapture      *connect.Client[v1.StartCaptureRequest, v1.StartCaptureResponse]
-	stopCapture       *connect.Client[v1.StopCaptureRequest, v1.StopCaptureResponse]
-	getCapture        *connect.Client[v1.GetCaptureRequest, v1.GetCaptureResponse]
-	exportCapture     *connect.Client[v1.ExportCaptureRequest, v1.ExportCaptureResponse]
-	deleteCapture     *connect.Client[v1.DeleteCaptureRequest, v1.DeleteCaptureResponse]
+	getIdentity         *connect.Client[v1.GetIdentityRequest, v1.GetIdentityResponse]
+	signRequestHeader   *connect.Client[v1.SignRequestHeaderRequest, v1.SignRequestHeaderResponse]
+	sign                *connect.Client[v1.SignRequest, v1.SignResponse]
+	getStatus           *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	watchStatus         *connect.Client[v1.WatchStatusRequest, v1.WatchStatusResponse]
+	setExit             *connect.Client[v1.SetExitRequest, v1.SetExitResponse]
+	closeTunnel         *connect.Client[v1.CloseTunnelRequest, v1.CloseTunnelResponse]
+	getSettings         *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
+	setOverride         *connect.Client[v1.SetOverrideRequest, v1.SetOverrideResponse]
+	setAdvanced         *connect.Client[v1.SetAdvancedRequest, v1.SetAdvancedResponse]
+	setDebug            *connect.Client[v1.SetDebugRequest, v1.SetDebugResponse]
+	getDebug            *connect.Client[v1.GetDebugRequest, v1.GetDebugResponse]
+	listGrants          *connect.Client[v1.ListGrantsRequest, v1.ListGrantsResponse]
+	setGrant            *connect.Client[v1.SetGrantRequest, v1.SetGrantResponse]
+	endDebug            *connect.Client[v1.EndDebugRequest, v1.EndDebugResponse]
+	listSentReports     *connect.Client[v1.ListSentReportsRequest, v1.ListSentReportsResponse]
+	setConnected        *connect.Client[v1.SetConnectedRequest, v1.SetConnectedResponse]
+	forget              *connect.Client[v1.ForgetRequest, v1.ForgetResponse]
+	startOnboard        *connect.Client[v1.StartOnboardRequest, v1.StartOnboardResponse]
+	watchOnboard        *connect.Client[v1.WatchOnboardRequest, v1.WatchOnboardResponse]
+	answerOnboard       *connect.Client[v1.AnswerOnboardRequest, v1.AnswerOnboardResponse]
+	cancelOnboard       *connect.Client[v1.CancelOnboardRequest, v1.CancelOnboardResponse]
+	getCredentialKey    *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
+	listServices        *connect.Client[v1.ListServicesRequest, v1.ListServicesResponse]
+	setServiceBackend   *connect.Client[v1.SetServiceBackendRequest, v1.SetServiceBackendResponse]
+	publishService      *connect.Client[v1.PublishServiceRequest, v1.PublishServiceResponse]
+	removeService       *connect.Client[v1.RemoveServiceRequest, v1.RemoveServiceResponse]
+	stopService         *connect.Client[v1.StopServiceRequest, v1.StopServiceResponse]
+	stopAllServices     *connect.Client[v1.StopAllServicesRequest, v1.StopAllServicesResponse]
+	startService        *connect.Client[v1.StartServiceRequest, v1.StartServiceResponse]
+	setServiceAllow     *connect.Client[v1.SetServiceAllowRequest, v1.SetServiceAllowResponse]
+	checkAttachment     *connect.Client[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse]
+	renewNow            *connect.Client[v1.RenewNowRequest, v1.RenewNowResponse]
+	startCapture        *connect.Client[v1.StartCaptureRequest, v1.StartCaptureResponse]
+	stopCapture         *connect.Client[v1.StopCaptureRequest, v1.StopCaptureResponse]
+	getCapture          *connect.Client[v1.GetCaptureRequest, v1.GetCaptureResponse]
+	exportCapture       *connect.Client[v1.ExportCaptureRequest, v1.ExportCaptureResponse]
+	deleteCapture       *connect.Client[v1.DeleteCaptureRequest, v1.DeleteCaptureResponse]
+	proveDevice         *connect.Client[v1.ProveDeviceRequest, v1.ProveDeviceResponse]
+	forgetProofAudience *connect.Client[v1.ForgetProofAudienceRequest, v1.ForgetProofAudienceResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -712,6 +737,16 @@ func (c *localAgentServiceClient) DeleteCapture(ctx context.Context, req *connec
 	return c.deleteCapture.CallUnary(ctx, req)
 }
 
+// ProveDevice calls magrathea.local.v1.LocalAgentService.ProveDevice.
+func (c *localAgentServiceClient) ProveDevice(ctx context.Context, req *connect.Request[v1.ProveDeviceRequest]) (*connect.Response[v1.ProveDeviceResponse], error) {
+	return c.proveDevice.CallUnary(ctx, req)
+}
+
+// ForgetProofAudience calls magrathea.local.v1.LocalAgentService.ForgetProofAudience.
+func (c *localAgentServiceClient) ForgetProofAudience(ctx context.Context, req *connect.Request[v1.ForgetProofAudienceRequest]) (*connect.Response[v1.ForgetProofAudienceResponse], error) {
+	return c.forgetProofAudience.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -797,6 +832,11 @@ type LocalAgentServiceHandler interface {
 	GetCapture(context.Context, *connect.Request[v1.GetCaptureRequest]) (*connect.Response[v1.GetCaptureResponse], error)
 	ExportCapture(context.Context, *connect.Request[v1.ExportCaptureRequest]) (*connect.Response[v1.ExportCaptureResponse], error)
 	DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error)
+	// Release 0.60 (plan 79 §4.11): the proof of the device ID for another system (the audience). The first proof for
+	// an audience needs the consent of the user (consent true) and the right of the proof; the agent records the
+	// audience. ForgetProofAudience withdraws the consent (the same right).
+	ProveDevice(context.Context, *connect.Request[v1.ProveDeviceRequest]) (*connect.Response[v1.ProveDeviceResponse], error)
+	ForgetProofAudience(context.Context, *connect.Request[v1.ForgetProofAudienceRequest]) (*connect.Response[v1.ForgetProofAudienceResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -1034,6 +1074,18 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("DeleteCapture")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceProveDeviceHandler := connect.NewUnaryHandler(
+		LocalAgentServiceProveDeviceProcedure,
+		svc.ProveDevice,
+		connect.WithSchema(localAgentServiceMethods.ByName("ProveDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceForgetProofAudienceHandler := connect.NewUnaryHandler(
+		LocalAgentServiceForgetProofAudienceProcedure,
+		svc.ForgetProofAudience,
+		connect.WithSchema(localAgentServiceMethods.ByName("ForgetProofAudience")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -1112,6 +1164,10 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceExportCaptureHandler.ServeHTTP(w, r)
 		case LocalAgentServiceDeleteCaptureProcedure:
 			localAgentServiceDeleteCaptureHandler.ServeHTTP(w, r)
+		case LocalAgentServiceProveDeviceProcedure:
+			localAgentServiceProveDeviceHandler.ServeHTTP(w, r)
+		case LocalAgentServiceForgetProofAudienceProcedure:
+			localAgentServiceForgetProofAudienceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1271,4 +1327,12 @@ func (UnimplementedLocalAgentServiceHandler) ExportCapture(context.Context, *con
 
 func (UnimplementedLocalAgentServiceHandler) DeleteCapture(context.Context, *connect.Request[v1.DeleteCaptureRequest]) (*connect.Response[v1.DeleteCaptureResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.DeleteCapture is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) ProveDevice(context.Context, *connect.Request[v1.ProveDeviceRequest]) (*connect.Response[v1.ProveDeviceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.ProveDevice is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) ForgetProofAudience(context.Context, *connect.Request[v1.ForgetProofAudienceRequest]) (*connect.Response[v1.ForgetProofAudienceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.ForgetProofAudience is not implemented"))
 }

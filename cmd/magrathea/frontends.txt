@@ -19,6 +19,7 @@ gatekeeper show	no: the client of a machine identity (the gatekeeper token, plan
 gatekeeper sync	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
 gatekeeper verdict	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
 gatekeeper verdicts	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
+gatekeeper verify-proof	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)	no: the client of a machine identity (the gatekeeper token, plan 79 §4.13)
 k8s operator	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster
 k8s proxy	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster
 gateway check	no: a command of the host (root)	no: a command of the host (root)	no: a command of the host (root)
@@ -97,6 +98,7 @@ disconnect	Device page: Disconnect	This device: C	no: local function of a device
 exit use default	Device page: Exit node	This device: e	no: local function of a device (plan 11)
 exit use off	Device page: Exit node	This device: e	no: local function of a device (plan 11)
 forget	Device page: Forget	This device: F	no: local function of a device (plan 11)
+device prove	no: the other system (the audience) calls it with its data and nonce, and the user consents in a terminal (plan 79 §4.11)	no: the other system (the audience) calls it with its data and nonce, and the user consents in a terminal (plan 79 §4.11)	no: the other system (the audience) calls it with its data and nonce, and the user consents in a terminal (plan 79 §4.11)
 settings advanced off	This device: Settings, Turn off the advanced mode	Settings: v	no: local function of a device (plan 11)
 settings advanced on	This device: Settings, Turn on the advanced mode	Settings: v	no: local function of a device (plan 11)
 settings reset	This device: Settings, Remove; Reset all my values	Settings: x	no: local function of a device (plan 11)

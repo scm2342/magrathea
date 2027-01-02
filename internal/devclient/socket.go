@@ -540,3 +540,23 @@ func (s *Socket) ExportCapture(ctx context.Context, w io.Writer) (int64, error) 
 		}
 	}
 }
+
+// ProveDevice asks the agent for a proof of the device ID for the audience (plan 79 §4.11). consent: the user agreed
+// to proofs for this audience (the first proof).
+func (s *Socket) ProveDevice(ctx context.Context, audience string, data, nonce []byte, consent bool) (*localv1.ProveDeviceResponse, error) {
+	resp, err := s.local.ProveDevice(ctx, connect.NewRequest(&localv1.ProveDeviceRequest{Audience: audience, Data: data,
+		Nonce: nonce, Consent: consent}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+// ForgetProofAudience withdraws the consent to proofs for the audience; removed is false when there was none.
+func (s *Socket) ForgetProofAudience(ctx context.Context, audience string) (removed bool, err error) {
+	resp, err := s.local.ForgetProofAudience(ctx, connect.NewRequest(&localv1.ForgetProofAudienceRequest{Audience: audience}))
+	if err != nil {
+		return false, err
+	}
+	return resp.Msg.GetRemoved(), nil
+}

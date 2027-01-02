@@ -8,12 +8,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,11 +24,12 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/textsafe"
+	"github.com/scm2342/magrathea/pkg/deviceproof"
 )
 
 const gatekeeperUsage = "usage: magrathea gatekeeper [-token-file <file>] verdict -device <ID> (-restrict | -ok)\n" +
 	"  [-reason <code>] [-text <text>] [-end <time>] | sync -file <file> | verdicts | scope | presence | show |\n" +
-	"  chain [-out <file>]\n" +
+	"  chain [-out <file>] | verify-proof -audience <name> -data <hex> [-chain <file>] [-nonce-file <file>] <proof>\n" +
 	"The token of the gatekeeper (MGK1:…) comes from -token-file, MAGRATHEA_GATEKEEPER_TOKEN_FILE or\n" +
 	"MAGRATHEA_GATEKEEPER_TOKEN. The file of sync is a JSON list: [{\"device\": \"dev_…\", \"state\": \"restrict\",\n" +
 	"\"reason\": \"no-agent\", \"text\": \"…\", \"end\": \"2027-01-31T00:00:00Z\"}, …].\n"
@@ -37,6 +41,7 @@ type gatekeeperAPI interface {
 	Scope(ctx context.Context) ([]*apiv1.ScopeDevice, error)
 	Presence(ctx context.Context) (*apiv1.ListPresenceResponse, error)
 	ChainFile(ctx context.Context) ([]byte, error)
+	Pin() string
 	Send(ctx context.Context, verdicts []*signv1.GatekeeperVerdict) ([]*admin.BatchResult, error)
 }
 
@@ -244,6 +249,20 @@ func gatekeeperCommand() *command {
 					return 0
 				}
 			}),
+			leaf("verify-proof", func(fs *flag.FlagSet, x cmdIO) func() int {
+				audience := fs.String("audience", "", "the `name` of this system (the audience of the proof)")
+				dataHex := fs.String("data", "", "the data that this system gave: a SHA-256 in `hex`")
+				chainFile := fs.String("chain", "", "the chain `file` (default: the chain of the server nodes)")
+				nonceFile := fs.String("nonce-file", "", "a `file` of the used nonces: a nonce in it is refused, and a "+
+					"valid proof adds its nonce (default: no check across calls)")
+				return func() int {
+					if fs.NArg() != 1 || *audience == "" || *dataHex == "" {
+						fmt.Fprint(x.stderr, gatekeeperUsage)
+						return codeUsage
+					}
+					return gatekeeperVerifyProof(st, x, fs.Arg(0), *audience, *dataHex, *chainFile, *nonceFile, fail)
+				}
+			}),
 			leaf("chain", func(fs *flag.FlagSet, x cmdIO) func() int {
 				out := fs.String("out", "", "write the chain file to this `file` (default: the standard output)")
 				return func() int {
@@ -376,4 +395,101 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// gatekeeperVerifyProof verifies a proof of the device ID (plan 79 §4.11) with pkg/deviceproof: the pin of the token,
+// the chain of the server nodes (or of the file). proof is the text or - (the standard input).
+func gatekeeperVerifyProof(st *gatekeeperCtx, x cmdIO, proof, audience, dataHex, chainFile, nonceFile string,
+	fail func(io.Writer, error) int) int {
+	data, err := hex.DecodeString(dataHex)
+	if err != nil {
+		return fail(x.stderr, errors.New("-data is hex"))
+	}
+	if proof == "-" {
+		b, err := io.ReadAll(io.LimitReader(x.stdin, deviceproof.MaxProof+1))
+		if err != nil {
+			return fail(x.stderr, err)
+		}
+		proof = string(b)
+	}
+	var chain []byte
+	if chainFile != "" {
+		chain, err = os.ReadFile(chainFile)
+	} else {
+		chain, err = st.g.ChainFile(st.ctx)
+	}
+	if err != nil {
+		return fail(x.stderr, err)
+	}
+	var nonces deviceproof.Nonces
+	if nonceFile != "" {
+		nonces = &fileNonces{path: nonceFile, now: time.Now}
+	}
+	v, err := deviceproof.New(deviceproof.Policy{Pin: st.g.Pin(), Chain: chain, Audience: audience, Nonces: nonces})
+	if err != nil {
+		return fail(x.stderr, err)
+	}
+	res, err := v.Verify(proof, data)
+	if err != nil {
+		if j := jsonResult(x.stdout); j != nil {
+			j.set("valid", false)
+			j.set("reason", string(deviceproof.ReasonOf(err)))
+		}
+		fmt.Fprintf(x.stderr, "magrathea gatekeeper: the proof is not valid: %v\n", err)
+		return codeError
+	}
+	if j := jsonResult(x.stdout); j != nil {
+		j.set("valid", true)
+		j.set("device_id", res.DeviceID)
+		j.set("network_id", res.NetworkID)
+		j.set("key_epoch", res.KeyEpoch)
+		j.set("key_id", res.KeyID)
+		j.set("time_ms", res.Time.UnixMilli())
+		j.set("voters", res.Voters)
+	}
+	fmt.Fprintf(x.stdout, "valid: the device %s (key epoch %d, key %s) at %s, the statements of the voters %s\n",
+		res.DeviceID, res.KeyEpoch, res.KeyID, res.Time.UTC().Format(time.RFC3339), strings.Join(res.Voters, ", "))
+	fmt.Fprintln(x.stdout, "A proof does not say that the device is active: read its state with magrathea gatekeeper scope.")
+	return 0
+}
+
+// fileNonces is a store of the used nonces in a file (one process at a time): one line "<SHA-256 of the nonce in hex>
+// <end in Unix milliseconds>" for each nonce; ended lines go at the next write.
+type fileNonces struct {
+	path string
+	now  func() time.Time
+}
+
+// maxNonceFile is the largest nonce file (bytes).
+const maxNonceFile = 16 << 20
+
+func (f *fileNonces) Use(nonce []byte, until time.Time) error {
+	b, err := os.ReadFile(f.path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if len(b) > maxNonceFile {
+		return fmt.Errorf("the nonce file %s has more than %d bytes", f.path, maxNonceFile)
+	}
+	sum := sha256.Sum256(nonce)
+	key := hex.EncodeToString(sum[:])
+	now := f.now().UnixMilli()
+	var keep []string
+	for _, l := range strings.Split(string(b), "\n") {
+		k, end, ok := strings.Cut(strings.TrimSpace(l), " ")
+		ms, err := strconv.ParseInt(end, 10, 64)
+		if !ok || err != nil || ms <= now {
+			continue
+		}
+		if k == key {
+			return deviceproof.ErrUsed
+		}
+		keep = append(keep, l)
+	}
+	keep = append(keep, fmt.Sprintf("%s %d", key, until.UnixMilli()))
+	tmp := f.path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(strings.Join(keep, "\n")+"\n"), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, f.path)
 }

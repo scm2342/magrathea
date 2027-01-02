@@ -93,6 +93,34 @@ service LocalAgentService {
   rpc GetCapture(GetCaptureRequest) returns (GetCaptureResponse);
   rpc ExportCapture(ExportCaptureRequest) returns (ExportCaptureResponse);
   rpc DeleteCapture(DeleteCaptureRequest) returns (DeleteCaptureResponse);
+  // Release 0.60 (plan 79 §4.11): the proof of the device ID for another system (the audience). The first proof for
+  // an audience needs the consent of the user (consent true) and the right of the proof; the agent records the
+  // audience. ForgetProofAudience withdraws the consent (the same right).
+  rpc ProveDevice(ProveDeviceRequest) returns (ProveDeviceResponse);
+  rpc ForgetProofAudience(ForgetProofAudienceRequest) returns (ForgetProofAudienceResponse);
+}
+
+message ProveDeviceRequest {
+  string audience = 1; // a DNS label: the name of the other system
+  bytes data = 2; // 32 bytes (a SHA-256)
+  bytes nonce = 3; // 16 to 64 bytes
+  bool consent = 4; // the user agreed to proofs for this audience (the first proof)
+}
+
+message ProveDeviceResponse {
+  string proof = 1; // MGD1:…; empty when consent_needed
+  bool consent_needed = 2; // the audience has no consent yet: ask the user, then call again with consent
+  // The voters of the current manifest without a statement on the key of this device: the proof needs a majority.
+  repeated string missing_voters = 3;
+  uint32 voters = 4; // the number of the voters of the current manifest
+}
+
+message ForgetProofAudienceRequest {
+  string audience = 1;
+}
+
+message ForgetProofAudienceResponse {
+  bool removed = 1; // false: the audience had no consent
 }
 
 // CaptureStatus is the state of the local diagnostic capture (plan 75).

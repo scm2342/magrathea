@@ -84,6 +84,15 @@ state of the server nodes automatically; an older binary refuses a newer state.
   the MCP tool `propose_gatekeeper_set`. `ListGatekeepers` gives the destinations with their names
   (`destination_names`); `show`, the web GUI and `list_gatekeepers` show them. A change of the settings removes the
   destinations whose device is revoked or whose Service is removed.
+- The proof of the device ID (plan 79 step h, ADR-0105 item 11): after the gate `gatekeeper/verdicts`, each voter
+  signs the key of each active device in the scope of an active gatekeeper (the purpose `device-key`, in the field
+  `device_keys` of `SignEntitlements`; migration 98, the table `device_key_signatures`). `magrathea device prove`
+  (Linux, macOS, Windows, OpenBSD and FreeBSD; not Android) signs a proof `MGD1:…` for another system (the audience)
+  with its data and nonce; the first proof for an audience needs the consent of the user (the polkit actions
+  `org.magrathea.agent.prove` and `prove-other`), `-forget` withdraws it. `magrathea gatekeeper verify-proof` and the
+  new Go package `pkg/deviceproof` verify a proof offline: the chain to the pin (the longest chain), the statements of
+  a majority of the voters, the device signature, the network, the audience, the data, the time and the nonce. The
+  device API has `GetOwnKeyStatements`; the local API has `ProveDevice` and `ForgetProofAudience`.
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

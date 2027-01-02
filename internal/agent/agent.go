@@ -110,6 +110,9 @@ type State struct {
 	Reporting *ReportingCopy `json:"reporting,omitempty"`
 	// GrantReports are the signed withdrawals of a grant whose report to a node failed (S-226): sent again.
 	GrantReports [][]byte `json:"grant_reports,omitempty"`
+	// ProofAudiences are the audiences for which the user consented to proofs of the device ID (release 0.60, plan 79
+	// §4.11): magrathea device prove asks one time for each; -forget withdraws it.
+	ProofAudiences []string `json:"proof_audiences,omitempty"`
 }
 
 // Options configure the agent.
@@ -223,6 +226,9 @@ type Agent struct {
 	probe      func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
 	// renewFn is the renewal of Step (tests: a refusal, S-26); nil: renew.
 	renewFn func(context.Context, *client) error
+	// keyStatementsFn is the call GetOwnKeyStatements of the proof of the device ID (tests: a fake node); nil: the call
+	// to a server node.
+	keyStatementsFn func(context.Context) (*apiv1.GetOwnKeyStatementsResponse, error)
 	// renewRPC is the call Renew of renew (tests: a fake node); nil: the call to a server node.
 	renewRPC func(ctx context.Context, c *client, req *apiv1.RenewRequest) (*apiv1.RenewResponse, error)
 	// renewForce: RenewNow asked for a renewal at once (plan 68 §4.6); renewWoken: the loop starts the next step

@@ -317,6 +317,29 @@ the right to use the agent, not the right of the settings. With the debug grant 
 device, an admin can start a session without you, in the limits of the grant
 ([Documents](documents.md#the-debug-grant)). Refer to [The debug mode](../admin/debug.md).
 
+## The proof of the device ID
+
+Another system (for example, the device management of your company) can ask for a proof that it talks to this device
+of the network. The other system gives you a command with its name (the audience), its data and a nonce:
+
+```sh
+magrathea device prove -audience mdm -data 3f7a…(64 hex digits) -nonce 9c41…
+magrathea device prove -forget mdm     # withdraw the consent for the audience mdm
+```
+
+- The first proof for an audience needs your consent. The command shows the audience and asks. After your consent, the
+  agent gives proofs for this audience without a question, until `-forget`. `-yes` gives the consent without a
+  question (for a script of root). The agent keeps at most 64 audiences.
+- The proof (`MGD1:…`) contains the ID of this device and the statements of the server nodes about the key of the
+  device. It does not contain the key, your name or other data of the device. With the proof, the other system knows
+  the device also later: the ID stays the same after a new key of the device, and changes only with a new join.
+- The consent and `-forget` need the right of [Who can use this device](security.md#who-can-use-this-device). On
+  Linux, polkit asks for your password; a user who did not join the device needs the password of an admin.
+- The agent gives a proof only when the device is active and a majority of the server nodes signed its key. The server
+  nodes sign the keys only of the devices in the scope of a [gatekeeper](../admin/gatekeepers.md). A new device or a
+  new key waits for the next round of signatures of the server nodes.
+- Not on Android.
+
 ## Add another device of yours
 
 1. Make an invitation. In the TUI: **This device**, key `a`. In the GUI: **Add a device**. Both show a QR code, a join

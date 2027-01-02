@@ -40,6 +40,10 @@ const (
 	// password; actionServiceOther: of a host that another user joined: the password of an admin.
 	actionService      = "org.magrathea.agent.service"
 	actionServiceOther = "org.magrathea.agent.service-other"
+	// actionProve: the consent to proofs of the device ID for an audience, and its withdrawal (release 0.60, plan 79
+	// §4.11): the own password; actionProveOther: of a host that another user joined: the password of an admin.
+	actionProve      = "org.magrathea.agent.prove"
+	actionProveOther = "org.magrathea.agent.prove-other"
 )
 
 // callActions is the action of each call of the socket (P-03: the debug consent needs the settings right).
@@ -91,6 +95,10 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/GetCapture":    actionUse,
 	"/magrathea.local.v1.LocalAgentService/StopCapture":   actionUse,
 	"/magrathea.local.v1.LocalAgentService/DeleteCapture": actionUse,
+	// Plan 79 §4.11: a proof for an audience with the consent of the user: the use; the handler asks for the action
+	// prove (and prove-other) for a new consent and for its withdrawal.
+	"/magrathea.local.v1.LocalAgentService/ProveDevice":         actionUse,
+	"/magrathea.local.v1.LocalAgentService/ForgetProofAudience": actionUse,
 }
 
 // callErrors writes the refusals of authorizeCalls in the protocol of the request (Connect, gRPC or gRPC-Web).
@@ -212,7 +220,8 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 		group = a.opt.SettingsGroup
 	}
 	if action != actionSwitchOther && action != actionForgetOther && action != actionCredentialOther &&
-		action != actionGrantOther && action != actionServiceOther && inGroup(c.localUser, group) {
+		action != actionGrantOther && action != actionServiceOther && action != actionProveOther &&
+		inGroup(c.localUser, group) {
 		return nil
 	}
 	z := &a.authz

@@ -298,6 +298,7 @@ magrathea gatekeeper scope                      # the devices of the scope: ID, 
 magrathea gatekeeper presence                   # when the server nodes last saw each device (the right presence)
 magrathea gatekeeper show                       # the settings, the state and the time of the last batch
 magrathea gatekeeper chain -out chain.txt       # the manifest chain from version 1 (base64)
+magrathea gatekeeper verify-proof -audience mdm -data 3f7a… 'MGD1:…'  # a proof of the device ID
 ```
 
 - `-end` accepts a time (RFC 3339) or a duration (`72h`, `7d`).
@@ -322,6 +323,81 @@ gatekeeper, of which 60 `SetVerdicts`.
   whole batch is `FailedPrecondition`; its metadata `Magrathea-State-Time-Ms` has the time of the state.
 - A device ID stays the same across a key rotation of the device (`ListScope` shows a higher key epoch). A new join is
   a new device ID. A device that is not in `ListScope` left the scope or was removed.
+
+## The proof of the device ID
+
+The other system knows its own devices (for example, by the serial number), and the gatekeeper knows the device IDs of
+Magrathea. The proof of the device ID links the two: the other system asks a device for a proof, and the device signs
+it with its key. The diagram shows the flow and where each check is.
+
+```mermaid
+sequenceDiagram
+    participant V as Voters (server nodes)
+    participant A as Agent of the device
+    participant U as User of the device
+    participant O as Other system
+    V->>V: each voter signs the key of each active device of a scope (statement device-key)
+    O->>U: the audience, the SHA-256 of its data, a new nonce
+    U->>A: magrathea device prove
+    A->>U: first proof for this audience: the consent?
+    A->>V: GetOwnKeyStatements (signed by the device)
+    V-->>A: the statements of the voters
+    A-->>O: MGD1:… (signed by the device key)
+    O->>O: verify: the chain, a majority of the voters, the signature, audience, data, time, nonce
+```
+
+- The voters sign the key of each active device in the scope of an active gatekeeper, in the round that signs the
+  entitlements. A statement has the network ID, the device ID, the public key, the key epoch, the voter and an end.
+  A voter signs again at a new key epoch and before the end. Without a gatekeeper, no voter signs a key.
+- The agent gives a proof only for an active device, with the statements of a majority of the voters of the current
+  manifest. The first proof for an audience needs the consent of the user
+  ([Daily use](../user/daily-use.md#the-proof-of-the-device-id)).
+- The proof `MGD1:…` is the base64url text (without padding) of the protobuf `DeviceProof`
+  (`proto/magrathea/sign/v1/sign.proto`). It has two parts:
+  - the body `DeviceProofBody`: the network ID, the device ID, the key epoch, the audience, the data, the nonce and
+    the time of the device. The device key signs it with the purpose `device-proof`.
+  - the statements `DeviceKeyStatement` of the voters. The vote keys sign them with the purpose `device-key`.
+- A proof has at most 64 KiB and 64 statements.
+- The other system gives the audience (a DNS label: `a-z`, `0-9` and `-`, at most 63 characters), the data (32 bytes,
+  for example the SHA-256 of a value of its own session) and a nonce (16 to 64 random bytes, new for each proof).
+
+**A proof says "this device had this key at this time", not "this device is active".** A proof stays valid until the
+end of the statements in it (approximately 1.5 times the longest staleness of the replicas, at most the limit of an
+entitlement), also after a revocation. Read the state of the device with `magrathea gatekeeper scope` (`ListScope`)
+before each decision.
+
+### Verify a proof
+
+```sh
+magrathea gatekeeper verify-proof -audience mdm -data 3f7a… -nonce-file /var/lib/mdm/nonces 'MGD1:…'
+magrathea gatekeeper chain -out chain.txt
+magrathea gatekeeper verify-proof -audience mdm -data 3f7a… -chain chain.txt - < proof.txt
+```
+
+- The command checks the manifest chain from the fingerprint of the gatekeeper token (without `-chain`, it reads the
+  chain from the server nodes). It prints the device ID, the key epoch, the key ID, the time and the voters. A refused
+  proof gives the reason and the exit code 1.
+- `-nonce-file` keeps the used nonces in a file until the end of their time. Without it, the command does not know
+  the nonces of earlier calls, and the same proof is valid again: the other system must then refuse a nonce that it
+  did not give, or that it got before.
+- The Go package `github.com/scm2342/magrathea/pkg/deviceproof` does the same checks in the other system, without a
+  server node: `New(Policy{Pin, Chain, Audience, MaxAge, Nonces, Now})`, `SetChain`, `Verify(proof, data)`. The pin
+  is the fingerprint of the network (`Pin` in the token). The verifier keeps the longest chain that it saw and refuses
+  a shorter one, so that an old chain with old voters does not come back. The default store of the nonces is in
+  memory; `Nonces` is an interface for a shared store.
+- The reasons of a refusal: `bad-format`, `old-reader` (a newer format), `bad-chain`, `shorter-chain`, `no-majority`
+  (the key of the device does not have the statements of a majority of the voters), `bad-signature`, `wrong-network`,
+  `wrong-audience`, `wrong-data`, `old` (more than 5 minutes old; `MaxAge`), `future` (more than 1 minute in the
+  future) and `replay` (a used nonce).
+
+### The link after a change of the device
+
+- A new key of the device (a key rotation) keeps the device ID. `ListScope` gives a higher key epoch and the new key
+  ID. The voters sign the new key in their next round. The old statements stay valid until their end: a holder of
+  the old key can make proofs with them until then. Compare the key epoch of the result with the key epoch in
+  `ListScope`, and refuse an older one.
+- A new join of the same computer gives a new device ID: the other system asks for a new proof.
+- A device that is not in `ListScope` left the scope or was removed.
 
 ## The audit log and the webhooks
 
