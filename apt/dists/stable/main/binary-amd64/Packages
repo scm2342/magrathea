@@ -1,0 +1,102 @@
+Package: libmagrathea-serviceid-dev
+Version: 0.60.0
+Architecture: amd64
+Maintainer: The Magrathea project <noreply@github.com>
+Depends: libmagrathea-serviceid0 (= 0.60.0)
+Filename: pool/main/libmagrathea-serviceid-dev_0.60.0_amd64.deb
+Size: 30488
+MD5sum: 0489c0a028de14e696bb7d7ea7383cc3
+SHA1: 512701b120ef08880cdc0191fe6081bac1bf173b
+SHA256: 419612f5d1b905c5bf8365af78eba3f04d4843eae90aedd79520dec2dcf96ac5
+Section: libdevel
+Priority: optional
+Multi-Arch: same
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: read and verify the identity of the caller (the C header and the pkg-config file)
+ The library libmagrathea-serviceid.so.0 reads and verifies the identity of the caller that Magrathea gives to the backend of a service.
+
+Package: libmagrathea-serviceid0
+Version: 0.60.0
+Architecture: amd64
+Maintainer: The Magrathea project <noreply@github.com>
+Depends: libc6 (>= 2.34)
+Filename: pool/main/libmagrathea-serviceid0_0.60.0_amd64.deb
+Size: 1884020
+MD5sum: 6f0c53cafe7a5e1b736f0d6c5478ce0c
+SHA1: 1b2cb1116ba17efb878590c38b34c756c4b8458a
+SHA256: 0aac9dfd38d8dc4405e75ccefab09eef2ba8dee6c5730f58c83b763af34342e7
+Section: libs
+Priority: optional
+Multi-Arch: same
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: read and verify the identity of the caller (the C library)
+ The library libmagrathea-serviceid.so.0 reads and verifies the identity of the caller that Magrathea gives to the backend of a service.
+
+Package: magrathea
+Version: 0.60.0
+Architecture: amd64
+Maintainer: The Magrathea project
+Installed-Size: 84805
+Depends: systemd, polkitd
+Conflicts: magrathea-agent
+Replaces: magrathea-agent
+Filename: pool/main/magrathea_0.60.0_amd64.deb
+Size: 27167900
+MD5sum: d14a381b23ee06335a5a67a6b48f1f2d
+SHA1: 5f7ed06ed7b7a3ed332cc85109b4af5d50e91df3
+SHA256: 2c5d553c4b27ec41e4bb11276830c6d3cefadf4bc949ce7f69af5dfe0c0a5b60
+Section: net
+Priority: optional
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: the agent of a Nebula overlay network, with the tray, the web GUI, the TUI and the admin commands
+
+Package: magrathea-agent
+Version: 0.60.0
+Architecture: amd64
+Maintainer: The Magrathea project
+Installed-Size: 29317
+Depends: systemd, polkitd
+Conflicts: magrathea
+Replaces: magrathea
+Filename: pool/main/magrathea-agent_0.60.0_amd64.deb
+Size: 9817164
+MD5sum: ad3b4e33a51e304e6ed0671bd32ecc55
+SHA1: 935452e3c6331c20cb9454bfb487c1d59eedfd13
+SHA256: 8244688e82fa0a23655563a99e9ab29215d302afc9802655023ef72f3fbde484
+Section: net
+Priority: optional
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: the minimal agent of a Nebula overlay network (the agent and the local commands)
+
+Package: magrathea-edge
+Version: 0.60.0
+Architecture: all
+Maintainer: The Magrathea project
+Installed-Size: 22
+Depends: systemd, magrathea (= 0.60.0)
+Filename: pool/main/magrathea-edge_0.60.0_all.deb
+Size: 10750
+MD5sum: c23ffa2ada0b17b8e0884c0fdcadf5d6
+SHA1: 10744f7280751f1701ef02daf238d743ac91e196
+SHA256: 4197fa10916bce71bb51d779be1ef028b4f8629496a3f5315b8a96db6e08415c
+Section: net
+Priority: optional
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: the edge, the public component of a network (OIDC, SCIM, access requests)
+
+Package: magrathea-server
+Version: 0.60.0
+Architecture: all
+Maintainer: The Magrathea project
+Installed-Size: 33
+Depends: systemd, magrathea (= 0.60.0)
+Filename: pool/main/magrathea-server_0.60.0_all.deb
+Size: 14996
+MD5sum: c24c5555914a1913b094e98c0d313105
+SHA1: 235f81531c37ccc8b43ac2decf2cf7b44818a5d9
+SHA256: 9e6c8091914e80e530910894ec10c4b57de1f8ecccf54b3b2b0543f267820beb
+Section: net
+Priority: optional
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: a server node of a Nebula overlay network (the server, the signer and the Nebula of the server)
+
