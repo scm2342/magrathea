@@ -264,7 +264,10 @@ func (c *changeSet) setGatekeeper(ctx context.Context, o *raftv1.SetGatekeeper) 
 	}
 	switch {
 	case g.mode != gatekeeperModeRequired && s.mode == gatekeeperModeRequired:
-		return c.startRequired(ctx, g.id)
+		if err := c.startRequired(ctx, g.id); err != nil {
+			return err
+		}
+		return c.startWaiting(ctx, g.id, what) // S-668
 	case g.mode == gatekeeperModeRequired && s.mode != gatekeeperModeRequired: // the pending rows go with the mode
 		if err := c.exec(ctx, `UPDATE gatekeepers SET required_from_ms = NULL, required_stopped_ms = NULL WHERE id = ?`,
 			g.id); err != nil {
@@ -360,7 +363,7 @@ func (c *changeSet) resumeGatekeeper(ctx context.Context, o *raftv1.ResumeGateke
 			return err
 		}
 	}
-	return resumeWaiting(ctx, c, g) // §4.3: the recorded restrict entries of the pause, through the brake
+	return c.startWaiting(ctx, g.id, what) // §4.3: the recorded restrict entries of the pause, through the brake
 }
 
 // revokeGatekeeper is operation 129: the key is refused at once, and the causes of the gatekeeper end with the alert

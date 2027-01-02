@@ -195,19 +195,10 @@ func (r *verdictRun) entry(ctx context.Context, v *signv1.GatekeeperVerdict, t i
 			r.released = append(r.released, WebhookObject{Type: "device", ID: dev, Name: name, Verified: true})
 		}
 	case "restrict":
-		computed := false // the computed cause of a new device in a required scope (the first verdict ends it)
-		if !hadRow {
-			if computed, err = r.computedCause(ctx, dev); err != nil {
-				return err
-			}
-		}
-		// The verdict row ends the computed cause. The device is restricted already, so the restrict is no new cause:
-		// the computed cause becomes a row, and the restrict changes it (not counted by the brake; question 664).
-		if computed {
-			if _, err := r.exec(ctx, `INSERT OR IGNORE INTO device_restrictions (device_id, gatekeeper_id, cause, since_ms,
-				end_ms, reason, text) VALUES (?, ?, 'missing', ?, 0, '', '')`, dev, r.g.id, r.now); err != nil {
-				return err
-			}
+		// The device can have the computed cause of a required scope: it is restricted already, so the restrict is no new
+		// cause. The computed cause becomes a row, and the restrict changes it (not counted by the brake; question 664).
+		if err := r.keepComputed(ctx, dev); err != nil {
+			return err
 		}
 		if result, action, err = r.restrict(ctx, dev, v.GetReason(), v.GetText(), v.GetEndMs()); err != nil {
 			return err
@@ -284,13 +275,13 @@ const (
 	causeMissing = "missing"
 )
 
-// computedCause reports whether the device has the computed cause of the gatekeeper now (the view gatekeeper_causes: a
-// device of a required scope without a verdict).
-func (r *verdictRun) computedCause(ctx context.Context, dev string) (bool, error) {
-	var on bool
-	err := r.a.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gatekeeper_causes WHERE gatekeeper_id = ? AND
-		device_id = ? AND computed = 1)`, r.g.id, dev).Scan(&on)
-	return on, err
+// keepComputed writes the computed cause of the device (the view gatekeeper_causes), if it has one, as the row missing: a
+// new verdict ends the computed cause, and the restriction must not end with it.
+func (r *verdictRun) keepComputed(ctx context.Context, dev string) error {
+	_, err := r.exec(ctx, `INSERT INTO device_restrictions (device_id, gatekeeper_id, cause, since_ms, end_ms, reason, text)
+		SELECT device_id, gatekeeper_id, 'missing', ?, 0, '', '' FROM gatekeeper_causes WHERE gatekeeper_id = ?
+			AND device_id = ? AND computed = 1`, r.now, r.g.id, dev)
+	return err
 }
 
 // startCause writes a new cause of the gatekeeper (a verdict, or a missing verdict of the step), in the order of §4.3
@@ -426,7 +417,7 @@ func stateAudit(ctx context.Context, a *apply, networkID string, timeMs int64, a
 // gatekeeperStep is the part of the gatekeepers in the hourly step (applyConsentStep, with the time of the voters;
 // §4.6). last is the time of the step before (0: none). For each gatekeeper that is not revoked: the expiry (the end of
 // the causes) and the alerts before it, the alert of a pause, the end of the verdicts, the causes of devices that left
-// the scope, the ended join grace, the verdicts that wait for the rule of the last active owner, and the mode required.
+// the scope, the ended join grace, the restrict verdicts that wait for their cause, and the mode required.
 // The ended exemptions go 30 days after their end (the alert of a repeated exemption needs them).
 func gatekeeperStep(ctx context.Context, a *apply, networkID string, last, now int64) error {
 	if open, err := gateOpen(ctx, a, featureGatekeeper); err != nil || !open {
@@ -467,7 +458,7 @@ func gatekeeperStep(ctx context.Context, a *apply, networkID string, last, now i
 			return err
 		}
 		if !g.paused.Valid {
-			if err := r.retryWaiting(ctx, machine.VerdictLastOwner); err != nil {
+			if err := r.retryWaiting(ctx, false); err != nil {
 				return err
 			}
 			if g.mode == gatekeeperModeRequired && !g.stopped.Valid {
@@ -512,24 +503,31 @@ func (r *verdictRun) endVerdicts(ctx context.Context) error {
 	return err
 }
 
-// retryWaiting writes the causes of the restrict verdicts with the result (last-owner: the rule of the last active
-// owner permits them now; recorded: a restrict of a paused gatekeeper after the resume), through the rule and the
-// brake. A device outside the scope, or with a cause of the gatekeeper, is skipped.
-func (r *verdictRun) retryWaiting(ctx context.Context, waitingResult string) error {
-	rows, err := r.a.tx.QueryContext(ctx, `SELECT v.device_id, v.reason, v.text, v.end_ms, d.name FROM gatekeeper_verdicts v
-		JOIN devices d ON d.id = v.device_id WHERE v.gatekeeper_id = ? AND v.state = 'restrict' AND v.result = ?
-		ORDER BY v.device_id`, r.g.id, waitingResult)
+// retryWaiting writes the causes of the restrict verdicts that gave none yet (S-668): last-owner (the rule permits it
+// now), recorded (a paused gatekeeper after the resume), outside-scope and carries-traffic (the device is in the scope
+// now), and the verdict of a device that left the scope with its cause and came back. Not a held verdict, and not one
+// that ended or that a person dropped. The causes go through the rule of the last active owner and the brake; but a
+// device that has the computed cause of the mode required now is restricted already, so its restrict is not counted.
+// start: the gatekeeper started just now (the resume, the switch to the mode required), so each cause is a new one.
+func (r *verdictRun) retryWaiting(ctx context.Context, start bool) error {
+	rows, err := r.a.tx.QueryContext(ctx, `SELECT v.device_id, v.reason, v.text, v.end_ms, v.result, d.name
+		FROM gatekeeper_verdicts v JOIN devices d ON d.id = v.device_id
+			JOIN gatekeeper_scope s ON s.gatekeeper_id = v.gatekeeper_id AND s.device_id = v.device_id
+		WHERE v.gatekeeper_id = ?1 AND v.state = 'restrict' AND v.result NOT IN (?2, ?3) AND (v.end_ms = 0 OR v.end_ms > ?4)
+			AND NOT EXISTS (SELECT 1 FROM device_restrictions x WHERE x.gatekeeper_id = ?1 AND x.device_id = v.device_id)
+			AND NOT EXISTS (SELECT 1 FROM gatekeeper_held x WHERE x.gatekeeper_id = ?1 AND x.device_id = v.device_id)
+		ORDER BY v.device_id`, r.g.id, machine.VerdictEnded, machine.VerdictDropped, r.now)
 	if err != nil {
 		return err
 	}
 	type waiting struct {
-		dev, reason, text, name string
-		end                     int64
+		dev, reason, text, before, name string
+		end                             int64
 	}
 	var list []waiting
 	for rows.Next() {
 		var w waiting
-		if err := rows.Scan(&w.dev, &w.reason, &w.text, &w.end, &w.name); err != nil {
+		if err := rows.Scan(&w.dev, &w.reason, &w.text, &w.end, &w.before, &w.name); err != nil {
 			rows.Close()
 			return err
 		}
@@ -540,23 +538,16 @@ func (r *verdictRun) retryWaiting(ctx context.Context, waitingResult string) err
 		return err
 	}
 	for _, w := range list {
-		var inScope, hasCause bool
-		if err := r.a.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gatekeeper_scope WHERE gatekeeper_id = ?1
-			AND device_id = ?2), EXISTS (SELECT 1 FROM device_restrictions WHERE gatekeeper_id = ?1 AND device_id = ?2)`,
-			r.g.id, w.dev).Scan(&inScope, &hasCause); err != nil {
-			return err
+		if !start {
+			if err := r.keepComputed(ctx, w.dev); err != nil {
+				return err
+			}
 		}
-		if !inScope || hasCause {
-			continue
-		}
-		if w.end > 0 && w.end <= r.now {
-			continue // the verdict ended while it waited
-		}
-		result, action, err := r.startCause(ctx, w.dev, causeVerdict, w.reason, w.text, w.end)
+		result, action, err := r.restrict(ctx, w.dev, w.reason, w.text, w.end)
 		if err != nil {
 			return err
 		}
-		if result == waitingResult {
+		if result == w.before && action == "" {
 			continue
 		}
 		if _, err := r.exec(ctx, `UPDATE gatekeeper_verdicts SET result = ?, changed_ms = ? WHERE gatekeeper_id = ?
@@ -566,7 +557,9 @@ func (r *verdictRun) retryWaiting(ctx context.Context, waitingResult string) err
 		if action == "" {
 			continue
 		}
-		r.restricted = append(r.restricted, WebhookObject{Type: "device", ID: w.dev, Name: w.name, Verified: true})
+		if action == auditGatekeeperRestricted {
+			r.restricted = append(r.restricted, WebhookObject{Type: "device", ID: w.dev, Name: w.name, Verified: true})
+		}
 		if err := r.audit(ctx, action, w.dev, "restrict", w.reason, result); err != nil {
 			return err
 		}

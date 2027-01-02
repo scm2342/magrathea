@@ -199,17 +199,13 @@ func (r *verdictRun) leftScope(ctx context.Context) error {
 	return err
 }
 
-// requiredStep is the mode required in the step (§4.6): a device of the scope whose last ok (or the start of the mode,
-// pending) is older than the fresh time plus the grace period gets the cause missing, through the rule of the last
-// active owner and the brake. A brake by a missing verdict stops the mode required, so the rest waits.
+// requiredStep is the mode required in the step (§4.6): a device whose deadline passed (the view gatekeeper_deadlines: no
+// fresh ok) gets the cause missing, through the rule of the last active owner and the brake. A brake by a missing verdict
+// stops the mode required, so the rest waits.
 func (r *verdictRun) requiredStep(ctx context.Context) error {
-	rows, err := r.a.tx.QueryContext(ctx, `SELECT v.device_id, d.name FROM gatekeeper_verdicts v
-		JOIN gatekeeper_scope s ON s.gatekeeper_id = v.gatekeeper_id AND s.device_id = v.device_id
-		JOIN devices d ON d.id = v.device_id
-		WHERE v.gatekeeper_id = ?1 AND v.state IN ('ok', 'pending') AND v.time_ms <= ?2
-			AND NOT EXISTS (SELECT 1 FROM device_restrictions x WHERE x.gatekeeper_id = ?1 AND x.device_id = v.device_id)
-			AND NOT EXISTS (SELECT 1 FROM gatekeeper_held x WHERE x.gatekeeper_id = ?1 AND x.device_id = v.device_id)
-		ORDER BY v.device_id`, r.g.id, r.now-r.g.freshMs-r.g.graceMs)
+	rows, err := r.a.tx.QueryContext(ctx, `SELECT w.device_id, d.name FROM gatekeeper_deadlines w
+		JOIN devices d ON d.id = w.device_id WHERE w.gatekeeper_id = ? AND w.deadline_ms <= ? ORDER BY w.device_id`,
+		r.g.id, r.now)
 	if err != nil {
 		return err
 	}
@@ -522,12 +518,16 @@ func otherApproverAmong(ctx context.Context, a *apply, author string, users []st
 	return reject("%s", why)
 }
 
-// resumeWaiting applies the restrict verdicts that a paused gatekeeper recorded, through the rule of the last active
-// owner and the brake (§4.3, at the resume).
-func resumeWaiting(ctx context.Context, c *changeSet, g *gatekeeperRow) error {
-	g.paused.Valid, g.stopped.Valid = false, false // the resume ended both; the brake stays
+// startWaiting applies the restrict verdicts that gave no cause yet when a gatekeeper starts to restrict more devices
+// at once: at the resume (§4.3: the verdicts of the pause) and at the switch to the mode required. All of them go through
+// the rule of the last active owner and the brake.
+func (c *changeSet) startWaiting(ctx context.Context, id, what string) error {
+	g, err := c.liveGatekeeper(ctx, id, what) // after the change
+	if err != nil || g.paused.Valid {
+		return err
+	}
 	r := &verdictRun{a: c.apply, net: c.net.id, g: g, now: c.now}
-	if err := r.retryWaiting(ctx, machine.VerdictRecorded); err != nil {
+	if err := r.retryWaiting(ctx, true); err != nil {
 		return err
 	}
 	return r.events(ctx)

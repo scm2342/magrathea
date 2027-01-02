@@ -52,13 +52,9 @@ func Restrictions(ctx context.Context, q Querier, networkID string) (map[string]
 			JOIN gatekeepers g ON g.id = r.gatekeeper_id WHERE g.network_id = ?1
 		UNION ALL SELECT c.device_id, g.name, ?4, 0, 0, '', '', g.help, 0
 			FROM gatekeeper_causes c JOIN gatekeepers g ON g.id = c.gatekeeper_id WHERE g.network_id = ?1 AND c.computed = 1
-		UNION ALL SELECT v.device_id, g.name, ?5, 0, 0, '', '', g.help, v.time_ms + g.fresh_ms + g.grace_ms
-			FROM gatekeeper_verdicts v JOIN gatekeeper_scope s ON s.gatekeeper_id = v.gatekeeper_id AND s.device_id = v.device_id
-			JOIN gatekeepers g ON g.id = v.gatekeeper_id JOIN networks n ON n.id = g.network_id
-			WHERE g.network_id = ?1 AND g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
-				AND v.state IN ('ok', 'pending') AND v.time_ms + g.fresh_ms <= n.consent_step_ms
-				AND NOT EXISTS (SELECT 1 FROM device_restrictions x WHERE x.gatekeeper_id = g.id AND x.device_id = v.device_id)
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_held x WHERE x.gatekeeper_id = g.id AND x.device_id = v.device_id)`,
+		UNION ALL SELECT w.device_id, g.name, ?5, 0, 0, '', '', g.help, w.deadline_ms
+			FROM gatekeeper_deadlines w JOIN gatekeepers g ON g.id = w.gatekeeper_id JOIN networks n ON n.id = g.network_id
+			WHERE g.network_id = ?1 AND w.deadline_ms - g.grace_ms <= n.consent_step_ms`,
 		networkID, CauseConsent, CauseGatekeeper, CauseMissing, CauseNotice)
 	if err != nil {
 		return nil, err

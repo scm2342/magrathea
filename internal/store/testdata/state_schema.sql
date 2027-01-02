@@ -481,8 +481,20 @@ CREATE VIEW gatekeeper_causes (gatekeeper_id, device_id, computed) AS
 			UNION ALL SELECT s.gatekeeper_id, s.device_id, 1 FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
 				WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
 				AND NOT EXISTS (SELECT 1 FROM device_restrictions r WHERE r.gatekeeper_id = g.id AND r.device_id = s.device_id)
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id
+					AND (v.state <> 'restrict' OR v.result IN ('last-owner', 'ended', 'dropped')
+						OR EXISTS (SELECT 1 FROM gatekeeper_held h WHERE h.gatekeeper_id = g.id AND h.device_id = s.device_id)))
 				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id);
+
+-- view gatekeeper_deadlines
+CREATE VIEW gatekeeper_deadlines (gatekeeper_id, device_id, deadline_ms) AS
+			SELECT g.id, v.device_id, CASE v.state WHEN 'restrict' THEN v.changed_ms ELSE v.time_ms END + g.fresh_ms + g.grace_ms
+			FROM gatekeeper_verdicts v JOIN gatekeeper_scope s ON s.gatekeeper_id = v.gatekeeper_id AND s.device_id = v.device_id
+				JOIN gatekeepers g ON g.id = v.gatekeeper_id
+			WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
+				AND (v.state IN ('ok', 'pending') OR v.result IN ('ended', 'dropped'))
+				AND NOT EXISTS (SELECT 1 FROM device_restrictions x WHERE x.gatekeeper_id = g.id AND x.device_id = v.device_id)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_held x WHERE x.gatekeeper_id = g.id AND x.device_id = v.device_id);
 
 -- table gatekeeper_destinations
 CREATE TABLE gatekeeper_destinations (
@@ -728,6 +740,14 @@ CREATE TRIGGER identity_gatekeeper_destinations_delete AFTER DELETE ON gatekeepe
 CREATE TRIGGER identity_gatekeeper_destinations_insert AFTER INSERT ON gatekeeper_destinations
 			WHEN NEW.target_kind = 'device' BEGIN INSERT OR IGNORE INTO identity_dirty VALUES (NEW.target_id); END;
 
+-- trigger identity_gatekeeper_held_delete
+CREATE TRIGGER identity_gatekeeper_held_delete AFTER DELETE ON gatekeeper_held BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_gatekeeper_held_insert
+CREATE TRIGGER identity_gatekeeper_held_insert AFTER INSERT ON gatekeeper_held BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
 -- trigger identity_gatekeeper_join_grace_delete
 CREATE TRIGGER identity_gatekeeper_join_grace_delete AFTER DELETE ON gatekeeper_join_grace BEGIN
 			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
@@ -743,6 +763,12 @@ CREATE TRIGGER identity_gatekeeper_verdicts_delete AFTER DELETE ON gatekeeper_ve
 -- trigger identity_gatekeeper_verdicts_insert
 CREATE TRIGGER identity_gatekeeper_verdicts_insert AFTER INSERT ON gatekeeper_verdicts BEGIN
 			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_gatekeeper_verdicts_update
+CREATE TRIGGER identity_gatekeeper_verdicts_update AFTER UPDATE OF state, result ON gatekeeper_verdicts
+			WHEN (OLD.state IS NOT NEW.state OR OLD.result IS NOT NEW.result)
+				AND NOT EXISTS (SELECT 1 FROM identity_dirty WHERE subject_id = NEW.device_id)
+			BEGIN INSERT INTO identity_dirty VALUES (NEW.device_id); END;
 
 -- trigger identity_gatekeepers_insert
 CREATE TRIGGER identity_gatekeepers_insert AFTER INSERT ON gatekeepers BEGIN

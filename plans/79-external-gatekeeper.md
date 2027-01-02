@@ -137,8 +137,11 @@ Migration 97, "gatekeepers" (the next free number after plan 77):
   S-667):
   - a row in `device_restrictions` whose device is in `gatekeeper_scope` of that gatekeeper (`computed` 0);
   - (the new device, question 664) the device is in the scope of a gatekeeper in the mode `required` that is not
-    paused and not stopped, it has no row of this gatekeeper in `gatekeeper_verdicts` and no row in
-    `gatekeeper_join_grace` (`computed` 1).
+    paused and not stopped, it has no row in `gatekeeper_join_grace`, and it has no row of this gatekeeper in
+    `gatekeeper_verdicts`, or a row `restrict` that gave no cause yet (S-668; `computed` 1). Not computed: the results
+    `last-owner`, `ended` and `dropped`, and a held verdict.
+- The view `gatekeeper_deadlines (gatekeeper_id, device_id, deadline_ms)`: the devices of a required scope without a
+  cause and without a held verdict that wait for a fresh `ok` (§4.6).
 - The view `restricted_devices (device_id)`: a device with `consent_restricted_ms IS NOT NULL`, or a device in
   `gatekeeper_causes` without an exemption.
   "No exemption" is: no row in `device_exemptions` with `until_ms` > `networks.consent_step_ms` (G-11: the view
@@ -301,11 +304,16 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   - the end of the verdicts: a row of `device_restrictions` with `end_ms` ≤ now goes;
   - the rows of devices that left the scope (§4.4) and the ended rows of `gatekeeper_join_grace` and
     `device_exemptions`;
-  - the verdicts with the result `last-owner`: the cause when the rule permits it now;
-  - for the mode `required` and a gatekeeper that is not paused or stopped: each device of the scope with a row whose
-    last `ok` (or `pending`) time is older than `fresh_ms` gets a notice (the deadline = that time + `fresh_ms` +
-    `grace_ms`, in the bundle); after the deadline, the cause `missing`, through the brake and the rule of the last
-    active owner.
+  - in both modes, the `restrict` verdicts of devices of the scope that gave no cause yet (S-668): `last-owner` (the
+    rule permits it now), `outside-scope` and `carries-traffic` (the device entered the scope later), and a device that
+    left the scope with its cause and came back. They go through the brake and the rule of the last active owner. In
+    the mode `required`, a device with the computed cause is restricted already, so its cause is not counted. The
+    resume and the switch to the mode `required` do the same at once, and there each cause is counted;
+  - for the mode `required` and a gatekeeper that is not paused or stopped: each device of the scope without a fresh
+    `ok` gets a notice `fresh_ms` after the start of its deadline (the deadline = the start + `fresh_ms` + `grace_ms`,
+    in the bundle); after the deadline, the cause `missing`, through the brake and the rule of the last active owner.
+    The start is the time of the last `ok` or `pending`, or, for a `restrict` that ended or that a person dropped, the
+    time of the end or the drop (S-668).
 - A fresh `ok` ends the cause `missing` at once.
 - The pause: no new cause of the gatekeeper, no `missing` and no computed cause; the existing rows stay (question 669).
   The resume sets `required_from_ms` to the time of the resume and writes `pending` for the devices without a row, so
@@ -425,9 +433,9 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   (question 672) keeps the rows of all gatekeepers at most 1,000, far below the limit of 2000.
   The epoch of plan 77 can not replace a restriction (it is not a group reduction; IDEA-0080).
 - Plan 77 step b: the triggers of `identity_dirty` must also be on `device_restrictions`, `device_exemptions`,
-  `gatekeeper_verdicts`, `gatekeepers` (the scope, the mode, the pause) and the consent column. The parity test of plan
-  77 §6 must include `COMMAND_TYPE_GATEKEEPER_VERDICTS`, the new operations and the gatekeeper step. The oracle test of
-  plan 77 gets a restriction, an exemption and a device that leaves a scope.
+  `gatekeeper_verdicts`, `gatekeeper_held`, `gatekeepers` (the scope, the mode, the pause) and the consent column. The
+  parity test of plan 77 §6 must include `COMMAND_TYPE_GATEKEEPER_VERDICTS`, the new operations and the gatekeeper step.
+  The oracle test of plan 77 gets a restriction, an exemption and a device that leaves a scope.
 - The order: plan 77 and this plan change `statemodel.Groups`, `SignEntitlements` and the triggers. Step b of this
   plan comes after step b of plan 77, and step h after the changes of plan 77 to `SignEntitlements`.
 

@@ -54,6 +54,7 @@ func TestIdentityFieldsOracle(t *testing.T) {
 	rg := rand.New(rand.NewPCG(79, 1))
 	gpick := func(list []string) string { return list[rg.IntN(len(list))] }
 	rd := rand.New(rand.NewPCG(79, 8)) // plan 79 §4.8: a destination for the repair leaves the scope
+	rw := rand.New(rand.NewPCG(79, 3)) // S-668: the restrict verdicts without a cause and the held verdicts
 	states := []string{"active", "active", "active", "pending", "quarantined", "lapsed", "suspended", "revoked"}
 	managed := append([]string{devices[0]}, devices[2:]...) // devices[1] is unmanaged: never in a scope
 	for round := range 60 {
@@ -127,6 +128,19 @@ func TestIdentityFieldsOracle(t *testing.T) {
 				n.exec(`DELETE FROM gatekeeper_destinations WHERE target_id = ?`, devices[rd.IntN(len(devices))])
 			}
 		}
+		// S-668: a restrict without a cause (the results that give the computed cause and the results that do not), and a
+		// held verdict.
+		switch rw.IntN(4) {
+		case 0:
+			n.exec(`INSERT INTO gatekeeper_verdicts VALUES ('gtk_1', ?, 'restrict', 'r', '', 1, 0, ?, 1)
+				ON CONFLICT (gatekeeper_id, device_id) DO UPDATE SET state = excluded.state, result = excluded.result`,
+				devices[rw.IntN(len(devices))], []string{"outside-scope", "applied", "last-owner", "ended", "dropped",
+					"held"}[rw.IntN(6)])
+		case 1:
+			n.exec(`INSERT OR REPLACE INTO gatekeeper_held VALUES ('gtk_1', ?, 1, 'r', '', 0)`, devices[rw.IntN(len(devices))])
+		case 2:
+			n.exec(`DELETE FROM gatekeeper_held WHERE device_id = ?`, devices[rw.IntN(len(devices))])
+		}
 		// The random rows (verdicts, destinations, exemptions) hide most restrictions: each third round has a device that
 		// the gatekeeper restricts, by turns with a verdict and with the mode required.
 		if round%3 == 0 {
@@ -148,7 +162,8 @@ func TestIdentityFieldsOracle(t *testing.T) {
 }
 
 // restrictInOracle changes the state so that only the gatekeeper gtk_1 restricts the active device dev, a member of
-// the group: with a verdict in the even rounds, else with the mode required and no verdict.
+// the group: by turns with a row, with the mode required and no verdict, and with the mode required and a restrict that
+// gave no cause (S-668).
 func restrictInOracle(n *adminNet, dev, group string, round int) {
 	n.exec(`UPDATE groups SET deleted_ms = NULL, name = ? WHERE id = ?`, fmt.Sprintf("r%d", round), group)
 	n.exec(`UPDATE devices SET state = 'active', consent_restricted_ms = NULL WHERE id = ?`, dev)
@@ -156,13 +171,16 @@ func restrictInOracle(n *adminNet, dev, group string, round int) {
 	for _, q := range []string{`DELETE FROM workload_instances WHERE device_id = ?`,
 		`DELETE FROM gatekeeper_destinations WHERE target_id = ?`, `DELETE FROM device_exemptions WHERE device_id = ?`,
 		`DELETE FROM gatekeeper_verdicts WHERE device_id = ?`, `DELETE FROM gatekeeper_join_grace WHERE device_id = ?`,
-		`DELETE FROM device_restrictions WHERE device_id = ?`} {
+		`DELETE FROM device_restrictions WHERE device_id = ?`, `DELETE FROM gatekeeper_held WHERE device_id = ?`} {
 		n.exec(q, dev)
 	}
 	mode := "required"
-	if round%2 == 0 {
+	switch round / 3 % 3 {
+	case 0:
 		mode = "verdict"
 		n.exec(`INSERT INTO device_restrictions VALUES (?, 'gtk_1', 'verdict', 1, 0, 'r', '')`, dev)
+	case 1:
+		n.exec(`INSERT INTO gatekeeper_verdicts VALUES ('gtk_1', ?, 'restrict', 'r', '', 1, 0, 'outside-scope', 1)`, dev)
 	}
 	n.exec(`UPDATE gatekeepers SET scope_id = ?, mode = ?, paused_ms = NULL, required_stopped_ms = NULL`, group, mode)
 }

@@ -193,7 +193,8 @@ func TestIdentityTriggers(t *testing.T) {
 	for _, want := range []string{"devices", "users", "groups", "device_groups", "user_groups", "profile_groups",
 		"networks", "tokens", "ip_leases", "nodes", "k8s_proxies", "workload_instances", "profiles",
 		// Plan 79 §4.12: the causes of the gatekeepers and the roles that take a device out of a scope.
-		"device_restrictions", "device_exemptions", "gatekeeper_verdicts", "gatekeeper_join_grace", "gatekeepers",
+		"device_restrictions", "device_exemptions", "gatekeeper_verdicts", "gatekeeper_held",
+		"gatekeeper_join_grace", "gatekeepers",
 		"gatekeeper_destinations", "route_gateways", "exit_nodes", "wireguard_bridges", "unmanaged_devices"} {
 		if !slices.Contains(tables, want) {
 			t.Errorf("no trigger on %s", want)

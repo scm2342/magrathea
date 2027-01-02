@@ -108,6 +108,11 @@ The result of each entry:
 gatekeeper applies too. A verdict with an end stops at the next hourly step after the end (at most about one hour
 later; the result becomes `ended`). `ListVerdicts` also shows the result `dropped`: a person dropped the held entry.
 
+A `restrict` of a device outside the scope waits. When the device enters the scope later, the next hourly step starts
+the restriction, through the rule of [the last owner](#the-last-owner) and [the brake](#the-brake). The same applies to
+a restricted device that left the scope and came back. Send `ok` when the device is correct again, also when it is not
+in the scope.
+
 ### The last owner
 
 A gatekeeper can not restrict the last free device of the active owners: a device of an active owner stays free when no
@@ -160,14 +165,16 @@ In the mode `verdict`, only a `restrict` restricts a device. In the mode `requir
 | `grace_ms` | the grace period after the fresh time (1 day to 30 days) | 7 days |
 | `join_grace_ms` | the grace period after a new join (at most 7 days) | 0 (none) |
 
-- The deadline of a device is the time of its last `ok` plus `fresh_ms` plus `grace_ms`. The first hourly step after
-  the deadline gives the device the cause `missing`, through the rule of [the last owner](#the-last-owner) and the
-  brake. A fresh `ok` ends it at once.
+- The deadline of a device is the time of its last `ok` plus `fresh_ms` plus `grace_ms`. After a `restrict` that ended
+  or that a person dropped, the time of the end or the drop counts. The first hourly step after the deadline gives the
+  device the cause `missing`, through the rule of [the last owner](#the-last-owner) and the brake. A fresh `ok` ends it
+  at once.
 - The start of the mode (the creation, the change of the mode, or the resume) records the verdict `pending` for each
   device of the scope, with the time of the start. The deadline of these devices starts then, so the start restricts
   no device at once.
 - A new device of the scope (a new join, or a device that enters the scope, for example with a new group) has no
-  verdict: it is restricted until the first `ok` of the gatekeeper. The brake does not count this restriction: the
+  verdict: it is restricted until the first `ok` of the gatekeeper. The same applies to a device that enters the scope
+  and whose last verdict is a `restrict`. The brake does not count this restriction: the
   device never had its groups. A `restrict` of such a device is no new restriction, so the brake does not hold it.
 - With `join_grace_ms`, a new join gets a grace period. The first hourly step after its end starts the restriction. A
   device that enters the scope with a change of its groups gets no grace period.
