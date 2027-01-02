@@ -60,7 +60,8 @@ Rules for conflicts:
 ## Non-goals
 
 - Magrathea does not replace the Nebula data plane. Magrathea configures Nebula and embeds it. It does not
-  make a fork of Nebula.
+  make a fork of Nebula. The exception (ADR-0107, plan 80): a generated copy of Nebula with our patches, until upstream
+  has them.
 - Magrathea is not an identity provider for other services: it does not issue tokens, and it is not an OIDC
   provider. It has a full local user store, and OIDC is optional (ADR-0026). It gives the identity of its users and
   devices to the applications in its overlay (ADR-0095, plan 64).

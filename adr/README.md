@@ -43,7 +43,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0037](0037-server-nodes-are-participants-of-the-network.md) | Server nodes are participants of the network | Accepted (in part superseded by ADR-0038) |
 | [ADR-0038](0038-gateways-and-exit-nodes-on-server-nodes-behind-a-gate.md) | Subnet gateways and exit nodes on server nodes behind a gate | Accepted |
 | [ADR-0039](0039-android-client-foundations.md) | Foundations of the Android client | Accepted |
-| [ADR-0040](0040-patches-of-nebula-in-third-party.md) | Patches of Nebula in third_party | Accepted |
+| [ADR-0040](0040-patches-of-nebula-in-third-party.md) | Patches of Nebula in third_party | Accepted (in part superseded by ADR-0107) |
 | [ADR-0041](0041-web-gui-pages-from-the-go-server.md) | The web GUI is pages from the Go server, without a JavaScript toolchain | Accepted |
 | [ADR-0042](0042-snapshots-verified-by-state-attestations.md) | Raft snapshots are checkpoints that a majority of the voters attests | Accepted |
 | [ADR-0043](0043-agents-trust-no-single-node.md) | An agent trusts no single node for its configuration and its manifest | Accepted |
@@ -110,3 +110,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0104](0104-the-identity-of-the-caller-from-the-certificate.md) | The identity of the caller from the certificate, with rows only for changed callers | Accepted |
 | [ADR-0105](0105-an-external-gatekeeper.md) | An external gatekeeper can restrict a device without a human | Accepted |
 | [ADR-0106](0106-workload-run.md) | `magrathea workload run`: an instance of a workload class for each executable, one process for each connection | Accepted |
+| [ADR-0107](0107-a-generated-copy-of-the-patched-nebula.md) | A generated copy of the patched Nebula in the module, until upstream has the patches | Accepted |
