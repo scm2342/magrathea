@@ -54,6 +54,14 @@ state of the server nodes automatically; an older binary refuses a newer state.
   metric `magrathea_consent_restricted_devices` has the label `cause` (`consent`, `gatekeeper`); new metrics
   `magrathea_gatekeeper_braked{gatekeeper}` and `magrathea_gatekeeper_verdicts_total{gatekeeper, result}`, and the
   alert `MagratheaGatekeeperBraked`.
+- The admin commands of the gatekeepers (plan 79 step f1, ADR-0105): `magrathea admin gatekeeper create|list|show|set|
+  rotate|pause|resume|revoke|held|decide` and `magrathea admin device exempt|unexempt`. `create` and `rotate` make the
+  key on the machine of the admin and print the token `MGK1:…` one time (or write it with `-out` into a file of mode
+  0600). The defaults of `create`: the mode `verdict`, the brake of one hour 10 or 2 percent of the scope, the brake of
+  72 hours 30 or 5 percent, an ok is current for 24 hours with a grace period of 7 days, the expiry after 90 days.
+  `set` changes only the given flags. The new admin API `ListGatekeepers` (a read role) gives the settings, the state
+  (active, paused, braked, required stopped, revoked, expired), the counts of the brake with their limits, the held
+  causes and the exemptions. The runbooks name the commands.
 - `magrathea workload run` (Linux; in `magrathea` and in the minimal build `magrathea-agent`) runs an instance of a
   workload class for each executable, also a shell script: one process (the handler) for each connection of one port,
   as inetd does, with the identity of the caller in `MAGRATHEA_IDENTITY`, `MAGRATHEA_KIND`, `MAGRATHEA_LOGIN` and

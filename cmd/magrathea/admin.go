@@ -44,9 +44,9 @@ const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <comm
 The text output can change between releases; for scripts, use -json (one JSON object of version 1).
 
 The nouns (magrathea admin <noun> -h shows only the commands of one noun): token, invite, node, root, auth,
-feature, profile, group, user, idp, k8s, workload, edge, access, device, webhook, proposer, document, review,
-consent, policy, rollout, audit, backup, approval, dns, topology, path, paths, report, route, exit, wireguard,
-service, unmanaged, setting, debug.
+feature, profile, group, user, idp, k8s, workload, edge, access, device, webhook, proposer, gatekeeper, document,
+review, consent, policy, rollout, audit, backup, approval, dns, topology, path, paths, report, route, exit,
+wireguard, service, unmanaged, setting, debug.
 
 Commands (each change is a change set, signed with the key of this device; the approval requirements decide if it
 applies at once or waits for approvals: magrathea admin approval show):
@@ -249,6 +249,10 @@ applies at once or waits for approvals: magrathea admin approval show):
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
   device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
                                       (the text of magrathea forget; no session necessary)
+  device exempt [-for 24h] -reason <text> <name>
+                                      hold the causes of the gatekeepers of the device (medium; at most 7d; not
+                                      the consent cause); the own device needs an approver who is not the author
+  device unexempt <name>              end the exemption at once (low)
   webhook put -url <https://…> -secret-file <file> [-events <kind,…>]
                                       the webhook of the network (an owner; high): the events
                                       as JSON with an HMAC of the secret; -events: the kinds (default: all)
@@ -258,6 +262,29 @@ applies at once or waits for approvals: magrathea admin approval show):
                                       types (critical); prints its token MGP1:… one time
   proposer list | proposer revoke <name or ID>
                                       revoke: low; its open proposals end
+  gatekeeper create -name <n> (-group <g> | -profile <p>) [-mode verdict|required] [-fresh 24h] [-grace 7d]
+               [-join-grace <d>] [-brake-count 10] [-brake-percent 2] [-window-count 30] [-window-percent 5]
+               [-help-text <text>] [-expires 90d] [-out <file>]
+                                      a gatekeeper: a device management system that restricts the devices of
+                                      its scope with signed verdicts (critical, with an owner); prints its token
+                                      MGK1:… one time
+  gatekeeper list | gatekeeper show <name or ID>
+                                      the gatekeepers: the state, the scope, the brake, the held causes; list:
+                                      also the exemptions of the devices
+  gatekeeper set [-group <g> | -profile <p>] [-mode verdict|required] [-fresh <d>] [-grace <d>] [-join-grace <d>]
+               [-brake-count N] [-brake-percent N] [-window-count N] [-window-percent N] [-help-text <text>]
+               [-expires <d>] <name or ID>
+                                      change only the given settings (more power: critical, with an owner; else
+                                      medium)
+  gatekeeper rotate [-out <file>] <name or ID>
+                                      a new key (critical, with an owner): the old token is refused at once, the
+                                      causes stay; prints the new token one time
+  gatekeeper pause|resume|revoke <name or ID>
+                                      pause: no new causes; revoke: its causes end (with a cause or the mode
+                                      required: high, else low); resume: high
+  gatekeeper held [<name or ID>]      the new causes that the brake holds
+  gatekeeper decide -apply|-drop <name or ID>
+                                      apply the held causes (high) or drop them (low); both end the brake
   document put -title <t> -text-file <file> [-id <doc>]
                [-type terms|announcement|guest|privacy|exit-notice|debug-grant|reporting|carrier|locked-settings|role|
                       access-review|break-glass|device-approval|backup-key]
@@ -593,6 +620,18 @@ func adminLeaves() []adminLeaf {
 		{path: "proposer create", setup: adminProposerCreate, values: map[string][]string{"types": netdoc.Types}}, // release 0.40 (plan 43 §6)
 		{path: "proposer list", setup: adminProposerList},
 		{path: "proposer revoke", setup: adminProposerRevoke},
+		{path: "gatekeeper create", setup: gatekeeperAdmin, values: map[string][]string{"mode": {"verdict", "required"}}}, // release 0.60 (plan 79)
+		{path: "gatekeeper list", setup: gatekeeperAdmin},
+		{path: "gatekeeper show", setup: gatekeeperAdmin},
+		{path: "gatekeeper set", setup: gatekeeperAdmin, values: map[string][]string{"mode": {"verdict", "required"}}},
+		{path: "gatekeeper rotate", setup: gatekeeperAdmin},
+		{path: "gatekeeper pause", setup: gatekeeperAdmin},
+		{path: "gatekeeper resume", setup: gatekeeperAdmin},
+		{path: "gatekeeper revoke", setup: gatekeeperAdmin},
+		{path: "gatekeeper held", setup: gatekeeperAdmin},
+		{path: "gatekeeper decide", setup: gatekeeperAdmin},
+		{path: "device exempt", setup: deviceExempt},
+		{path: "device unexempt", setup: deviceExempt},
 		{path: "document require", setup: adminDocumentRequire},
 		{path: "review show", setup: adminReviewShow}, // release 0.40 (plan 47 §7.2)
 		{path: "review confirm", setup: adminReviewConfirm},

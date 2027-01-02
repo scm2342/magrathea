@@ -102,6 +102,9 @@ service AdminService {
   rpc StartReportRead(StartReportReadRequest) returns (StartReportReadResponse);
   rpc GetDeviceReports(GetDeviceReportsRequest) returns (GetDeviceReportsResponse);
   rpc ListOwnReports(ListOwnReportsRequest) returns (ListOwnReportsResponse);
+  // Release 0.60 (plan 79 §4.10): the gatekeepers with their settings, their state, the counts of the brake and the
+  // held entries, and the exemptions of the devices (a read role; never a key).
+  rpc ListGatekeepers(ListGatekeepersRequest) returns (ListGatekeepersResponse);
 }
 
 message ListReportWindowsRequest {
@@ -555,6 +558,66 @@ message ListIdpGroupsResponse {
 }
 
 message ListEdgesRequest {}
+
+message ListGatekeepersRequest {}
+
+message ListGatekeepersResponse {
+  repeated GatekeeperInfo gatekeepers = 1; // sorted by name; also the revoked and the expired ones
+  repeated DeviceExemption exemptions = 2; // the exemptions of the last 30 days, sorted by the device name
+  int64 state_time_ms = 3; // the time of the state (the counts of the brake use it)
+  bool enabled = 4; // the gate gatekeeper/verdicts is enabled: before it, each operation of a gatekeeper is refused
+}
+
+// GatekeeperInfo is a gatekeeper for the frontends of an admin (plan 79 §4.10). The state: revoked (revoked_ms <
+// expires_ms), expired (revoked_ms >= expires_ms: the step ended it at its expiry), else active, with paused,
+// braked and required stopped.
+message GatekeeperInfo {
+  string id = 1;
+  string name = 2;
+  magrathea.raft.v1.GatekeeperSettings settings = 3; // after the defaults of the state machine
+  string scope_name = 4; // the name of the group or of the profile
+  string created_by = 5; // the login
+  int64 created_ms = 6;
+  int64 revoked_ms = 7; // 0: not revoked
+  int64 paused_ms = 8; // 0: not paused
+  int64 braked_ms = 9; // 0: no brake
+  int64 required_stopped_ms = 10; // 0: the mode required is not stopped
+  int64 last_time_ms = 11; // the time of the last accepted batch
+  string key_id = 12; // the key ID of the public key
+  uint32 scope_devices = 13; // the devices of the scope
+  uint32 causes = 14; // the devices that this gatekeeper restricts now (also exempt ones)
+  // The brake (plan 79 §4.5): the new causes in the last hour and in 72 hours, with their limits, and the new causes
+  // of all gatekeepers of the network in 72 hours, with the limit of the network.
+  uint32 brake_hour = 15;
+  uint32 brake_hour_limit = 16;
+  uint32 brake_window = 17;
+  uint32 brake_window_limit = 18;
+  uint32 network_window = 19;
+  uint32 network_window_limit = 20;
+  repeated HeldVerdict held = 21; // the new causes that the brake holds (DecideGatekeeperHold)
+}
+
+// HeldVerdict is a new cause that the brake of a gatekeeper holds.
+message HeldVerdict {
+  string device_id = 1;
+  string device_name = 2;
+  int64 held_ms = 3;
+  bool missing = 4; // a missing verdict of the mode required (no reason and no text)
+  string reason = 5; // the reason code of the verdict
+  string text = 6; // the text of the gatekeeper: not verified
+  int64 end_ms = 7; // the end of the verdict (0: none)
+}
+
+// DeviceExemption is the exemption of a device (ExemptDevice): it holds all causes of the gatekeepers until until_ms.
+message DeviceExemption {
+  string device_id = 1;
+  string device_name = 2;
+  int64 until_ms = 3;
+  string by = 4; // the login of the author
+  string reason = 5;
+  uint32 recent = 6; // the exemptions of the device in the last 30 days (2 or more: an alert)
+  bool active = 7; // the exemption holds the causes now
+}
 
 message ListWorkloadClassesRequest {}
 

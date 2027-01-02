@@ -210,6 +210,7 @@ admin device activate	Devices: Activate	Commands (:)	propose_device_activate
 admin device approve	Devices: Approve (with the code)	Devices: a (asks for the code)	propose_device_approve (refused when the device-approval attestation is required, plan 55 §5)
 admin device confirm-idle	Devices: Confirm	Devices: c	propose_device_confirm
 admin device confirm-oidc	Devices: Confirm OIDC	Commands (:)	propose_device_confirm_oidc
+admin device exempt	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
 admin device groups	Devices: Groups	Commands (:)	propose_device_groups
 admin device idle	Devices: the limits form	Commands (:)	propose_device_idle
 admin device idle-defaults	Advanced: Idle devices	Commands (:)	propose_idle_defaults
@@ -223,6 +224,7 @@ admin device rename	Devices: Rename	Devices: n	propose_device_rename
 admin device revoke	Devices: Actions, Revoke; Revoke on this node (without quorum)	Commands (:)	propose_device_revoke (-local: guard rail of MCP, plan 55 §3)
 admin device setting	Advanced: New devices	Commands (:)	propose_device_settings
 admin device suspend	Devices: Suspend	Commands (:)	propose_device_suspend
+admin device unexempt	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
 
 # Admin: DNS
 admin dns record add	DNS: Add	Commands (:)	propose_dns_record_add
@@ -343,6 +345,18 @@ admin profile put	Profiles and tokens	Commands (:)	propose_profile_put
 admin proposer create	Configuration: Proposers	Commands (:)	no: a secret (plan 22)
 admin proposer list	Configuration: Proposers	Commands (:)	list_proposers
 admin proposer revoke	Configuration: Proposers	Commands (:)	propose_proposer_revoke
+
+# Admin: gatekeepers
+admin gatekeeper create	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper decide	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper held	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper list	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper pause	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper resume	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper revoke	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper rotate	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper set	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
+admin gatekeeper show	no: only the CLI and the TUI yet (plan 79 step f2 adds the web GUI)	Commands (:)	no: only the CLI and the TUI yet (plan 79 step f2 adds MCP)
 
 # Admin: routes
 admin route list	Routes	Commands (:)	list_routes

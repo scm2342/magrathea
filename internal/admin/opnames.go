@@ -16,11 +16,11 @@ import (
 
 // Names are the names of the IDs of a network: users (login), groups, devices and server nodes, profiles, routes, exit
 // nodes, IdPs, WireGuard bridges and peers, the services of devices with their identities ("<name> on <hosts>"), the
-// Kubernetes clusters, and the workload classes with their tokens ("a token of <class>"; S-632).
+// Kubernetes clusters, the workload classes with their tokens ("a token of <class>"; S-632), and the gatekeepers.
 type Names map[string]string
 
 // idRE is an ID in the JSON text of an operation (internal/ids: a prefix, "_", a ULID).
-var idRE = regexp.MustCompile(`"((?:usr|grp|dev|nod|prf|rte|exn|idp|tok|dns|wgb|wgp|dsv|dsi|k8c|wlc|wlt)_[0-9A-Z]{20,32})"`)
+var idRE = regexp.MustCompile(`"((?:usr|grp|dev|nod|prf|rte|exn|idp|tok|dns|wgb|wgp|dsv|dsi|k8c|wlc|wlt|gtk)_[0-9A-Z]{20,32})"`)
 
 // OpText is the operation as JSON, with "name (ID)" for each known ID.
 func OpText(op *raftv1.Operation, names Names) string {
@@ -95,7 +95,17 @@ func (c *Client) Names(ctx context.Context) Names {
 	if l, err := c.WorkloadClasses(ctx); err == nil {
 		n.AddWorkloads(l)
 	}
+	if l, err := c.Gatekeepers(ctx); err == nil {
+		n.AddGatekeepers(l)
+	}
 	return n
+}
+
+// AddGatekeepers adds the names of the gatekeepers (plan 79).
+func (n Names) AddGatekeepers(l *apiv1.ListGatekeepersResponse) {
+	for _, g := range l.GetGatekeepers() {
+		n[g.GetId()] = g.GetName()
+	}
 }
 
 // AddK8sClusters adds the names of the Kubernetes clusters (S-632).

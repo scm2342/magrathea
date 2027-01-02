@@ -122,8 +122,8 @@ the number of devices in the scope.
 | 72 hours | the larger value of `window_count` (1 to 500) and `window_percent` (0 to 50) percent of S, but not more than half of S (at least 1) and not more than 500 |
 | The network | 1,000 new restrictions of all gatekeepers of the network in 72 hours |
 
-In the operation, a count of 0 gets the default (10 for one hour, 30 for 72 hours); a percent of 0 stays 0. A higher
-value is a weaker brake, so a larger value is a critical change.
+The defaults of `magrathea admin gatekeeper create` are 10 and 2 percent for one hour, 30 and 5 percent for 72 hours.
+A higher value is a weaker brake, so a larger value is a critical change.
 
 When a count is at its limit, the state machine holds the new restriction:
 
@@ -132,14 +132,14 @@ When a count is at its limit, the state machine holds the new restriction:
   [webhook event](webhooks.md#the-events) `alert.gatekeeper_brake` comes. Both come one time until the decision.
 - While the gatekeeper is braked, each new restriction is held. `ok` applies and removes a held entry of the same
   device. A new text or a new end of an existing restriction applies.
-- A held missing verdict also stops the mode `required` until `ResumeGatekeeper`: a broken other system can not
-  restrict more devices each hour.
+- A held missing verdict also stops the mode `required` until `magrathea admin gatekeeper resume`: a broken other
+  system can not restrict more devices each hour.
 
-A person decides with the operation `DecideGatekeeperHold`, and both decisions end the brake:
+A person decides with `magrathea admin gatekeeper decide`, and both decisions end the brake:
 
-- Apply (high): the held entries become restrictions, and the brake counts them. When the apply goes over the limit of
-  72 hours, an owner must be the author or an approver.
-- Drop (low): the held entries go. Their result becomes `dropped`.
+- `-apply` (high): the held entries become restrictions, and the brake counts them. When the apply goes over the
+  limit of 72 hours, an owner must be the author or an approver.
+- `-drop` (low): the held entries go. Their result becomes `dropped`.
 
 A held entry of a device that left the scope, or whose end came, does not apply.
 
@@ -281,30 +281,55 @@ missing verdict) and `gatekeeper.expired`. The [webhook events](webhooks.md#the-
 `alert.gatekeeper_exemption_repeated`. The [runbooks](runbooks-devices.md#a-gatekeeper-restricts-too-many-devices)
 have the steps.
 
-## The operations of the admins
+## The commands of the admins
 
-The admins control a gatekeeper with operations in a change set. The CLI, the TUI, the web GUI and MCP have no
-commands for these operations; a program sends them in a change set through the admin API. MCP never proposes
-`CreateGatekeeper` and `RotateGatekeeperKey` (the token is a secret).
+The admins control a gatekeeper with the commands of `magrathea admin gatekeeper` and `magrathea admin device
+exempt|unexempt`. Each command makes a change set; the risk class decides if it applies at once or waits for
+approvals. The TUI has the same commands in its command palette. MCP never proposes `create` and `rotate` (the token is
+a secret).
 
-| Operation | Risk class | Effect |
-|-----------|------------|--------|
-| `CreateGatekeeper` | critical, an owner as the author or an approver (also in a network with one owner) | the name, the public key, the scope, the mode and its times, the limits of the brake, the help text and the expiry |
-| `SetGatekeeper` | critical for more power (for example another scope, a weaker brake, a later expiry, the mode `required`, a longer `join_grace_ms`), with an owner; else medium | all settings |
-| `RotateGatekeeperKey` | critical, with an owner | a new key; the old key is refused at once; the restrictions stay |
-| `PauseGatekeeper` | high with a restriction or the mode `required`, else low | no new restriction |
-| `ResumeGatekeeper` | high | the end of the pause and of a stop of the mode `required` |
-| `RevokeGatekeeper` | high with a restriction or the mode `required`, else low | the key is refused at once; all restrictions end |
-| `ExemptDevice` | medium; its end low | all restrictions of the gatekeepers of one device stop for a time |
-| `DecideGatekeeperHold` | apply high, drop low | refer to [The brake](#the-brake) |
+| Command | Operation | Risk class | Effect |
+|---------|-----------|------------|--------|
+| `admin gatekeeper create` | `CreateGatekeeper` | critical, an owner as the author or an approver (also in a network with one owner) | the name, the key, the scope, the mode and its times, the limits of the brake, the help text and the expiry; prints the token one time |
+| `admin gatekeeper set` | `SetGatekeeper` | critical for more power (for example another scope, a weaker brake, a later expiry, the mode `required`, a longer join grace), with an owner; else medium | the given settings; the others stay |
+| `admin gatekeeper rotate` | `RotateGatekeeperKey` | critical, with an owner | a new key; the old key is refused at once; the restrictions stay; prints the new token one time |
+| `admin gatekeeper pause` | `PauseGatekeeper` | high with a restriction or the mode `required`, else low | no new restriction |
+| `admin gatekeeper resume` | `ResumeGatekeeper` | high | the end of the pause and of a stop of the mode `required` |
+| `admin gatekeeper revoke` | `RevokeGatekeeper` | high with a restriction or the mode `required`, else low | the key is refused at once; all restrictions end |
+| `admin gatekeeper decide -apply` | `DecideGatekeeperHold` | high | refer to [The brake](#the-brake) |
+| `admin gatekeeper decide -drop` | `DecideGatekeeperHold` | low | refer to [The brake](#the-brake) |
+| `admin device exempt` | `ExemptDevice` | medium | all restrictions of the gatekeepers of one device stop for a time |
+| `admin device unexempt` | `ExemptDevice` (the end) | low | the exemption ends at once |
+
+An example: a gatekeeper for the devices of the group `managed`, with the token in a file (mode 0600):
+
+```sh
+magrathea admin gatekeeper create -name wonko -group managed -help-text "Ask IT, room 42" -out wonko.token
+magrathea admin gatekeeper list             # the state, the scope, the mode, the restrictions, the held causes
+magrathea admin gatekeeper show wonko       # all settings, the counts of the brake, the held causes
+magrathea admin gatekeeper set -mode required -join-grace 1d wonko
+magrathea admin gatekeeper held             # the held causes of all gatekeepers
+magrathea admin gatekeeper decide -drop wonko
+magrathea admin device exempt -for 48h -reason "on a trip, the disk check fails" laptop-alice
+```
+
+- The flags of `create` and their defaults: `-mode verdict`, `-fresh 24h`, `-grace 7d`, `-join-grace` (none),
+  `-brake-count 10`, `-brake-percent 2`, `-window-count 30`, `-window-percent 5`, `-help-text` (none) and `-expires
+  90d`. The scope is `-group` or `-profile`.
+- `set` has the same flags without `-name` and `-out`. It changes only the flags that you give, also to 0 (for example
+  `-brake-percent 0`).
+- Without `-out`, `create` and `rotate` print the token on the standard output. It is not shown again. The token works
+  when the change set is applied.
+- `list` also shows the exemptions of the last 30 days. The state of a gatekeeper is `active` (with `paused`,
+  `braked` and `required stopped`), `revoked` or `expired`.
 
 ### The pause
 
 During a pause the restrictions of the gatekeeper stay. A `restrict` is recorded (the result `recorded`), and no missing
 verdict and no restriction of a new device start; `ok` applies. The webhook event `alert.gatekeeper_paused` comes one
-time for each full day of the pause. `ResumeGatekeeper` applies the recorded `restrict` entries through the rule of the
-last owner and the brake, and it starts the mode `required` again (the verdict `pending` for the devices without a
-verdict).
+time for each full day of the pause. `magrathea admin gatekeeper resume` applies the recorded `restrict` entries
+through the rule of the last owner and the brake, and it starts the mode `required` again (the verdict `pending` for
+the devices without a verdict).
 
 ### The revocation and the expiry
 
@@ -312,16 +337,16 @@ The revocation ends all restrictions of the gatekeeper at once: its held entries
 webhook event `alert.gatekeeper_ended` names the devices whose restriction ended. An expired gatekeeper can not send a
 batch; the first hourly step after the expiry ends it in the same way (the audit line `gatekeeper.expired`). The
 webhook event `alert.gatekeeper_expiring` comes 30 days and 7 days before the expiry, one time each. A new expiry
-(`SetGatekeeper`) gives the alerts again.
+(`magrathea admin gatekeeper set -expires`) gives the alerts again.
 
 ### The exemption
 
-`ExemptDevice` (an owner or an admin) holds all restrictions of the gatekeepers of one device until its end, with a
-reason (plain text, at most 200 characters). The end is at most 7 days later (default 24 hours). The device gets its
-groups back at once. New verdicts are recorded, and they apply after the end. The exemption does not hold the
-restriction of the documents.
+`magrathea admin device exempt` (an owner or an admin) holds all restrictions of the gatekeepers of one device until its
+end, with a reason (`-reason`, plain text, at most 200 characters). The end is at most 7 days later (`-for`, default 24
+hours). The device gets its groups back at once. New verdicts are recorded, and they apply after the end. The exemption
+does not hold the restriction of the documents.
 
-- The exemption stops at the first hourly step after its end. `ExemptDevice` with `end` stops it at once.
+- The exemption stops at the first hourly step after its end. `magrathea admin device unexempt` stops it at once.
 - An exemption of a device of the author needs the approval of another owner or admin, also when the risk class alone
   does not need one.
 - A second exemption of the same device in 30 days gives the webhook event `alert.gatekeeper_exemption_repeated`.

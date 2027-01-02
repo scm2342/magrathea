@@ -164,6 +164,9 @@ const (
 	// AdminServiceListOwnReportsProcedure is the fully-qualified name of the AdminService's
 	// ListOwnReports RPC.
 	AdminServiceListOwnReportsProcedure = "/magrathea.api.v1.AdminService/ListOwnReports"
+	// AdminServiceListGatekeepersProcedure is the fully-qualified name of the AdminService's
+	// ListGatekeepers RPC.
+	AdminServiceListGatekeepersProcedure = "/magrathea.api.v1.AdminService/ListGatekeepers"
 )
 
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
@@ -259,6 +262,9 @@ type AdminServiceClient interface {
 	StartReportRead(context.Context, *connect.Request[v1.StartReportReadRequest]) (*connect.Response[v1.StartReportReadResponse], error)
 	GetDeviceReports(context.Context, *connect.Request[v1.GetDeviceReportsRequest]) (*connect.Response[v1.GetDeviceReportsResponse], error)
 	ListOwnReports(context.Context, *connect.Request[v1.ListOwnReportsRequest]) (*connect.Response[v1.ListOwnReportsResponse], error)
+	// Release 0.60 (plan 79 §4.10): the gatekeepers with their settings, their state, the counts of the brake and the
+	// held entries, and the exemptions of the devices (a read role; never a key).
+	ListGatekeepers(context.Context, *connect.Request[v1.ListGatekeepersRequest]) (*connect.Response[v1.ListGatekeepersResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the magrathea.api.v1.AdminService service. By
@@ -554,6 +560,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListOwnReports")),
 			connect.WithClientOptions(opts...),
 		),
+		listGatekeepers: connect.NewClient[v1.ListGatekeepersRequest, v1.ListGatekeepersResponse](
+			httpClient,
+			baseURL+AdminServiceListGatekeepersProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListGatekeepers")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -606,6 +618,7 @@ type adminServiceClient struct {
 	startReportRead           *connect.Client[v1.StartReportReadRequest, v1.StartReportReadResponse]
 	getDeviceReports          *connect.Client[v1.GetDeviceReportsRequest, v1.GetDeviceReportsResponse]
 	listOwnReports            *connect.Client[v1.ListOwnReportsRequest, v1.ListOwnReportsResponse]
+	listGatekeepers           *connect.Client[v1.ListGatekeepersRequest, v1.ListGatekeepersResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -843,6 +856,11 @@ func (c *adminServiceClient) ListOwnReports(ctx context.Context, req *connect.Re
 	return c.listOwnReports.CallUnary(ctx, req)
 }
 
+// ListGatekeepers calls magrathea.api.v1.AdminService.ListGatekeepers.
+func (c *adminServiceClient) ListGatekeepers(ctx context.Context, req *connect.Request[v1.ListGatekeepersRequest]) (*connect.Response[v1.ListGatekeepersResponse], error) {
+	return c.listGatekeepers.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
@@ -936,6 +954,9 @@ type AdminServiceHandler interface {
 	StartReportRead(context.Context, *connect.Request[v1.StartReportReadRequest]) (*connect.Response[v1.StartReportReadResponse], error)
 	GetDeviceReports(context.Context, *connect.Request[v1.GetDeviceReportsRequest]) (*connect.Response[v1.GetDeviceReportsResponse], error)
 	ListOwnReports(context.Context, *connect.Request[v1.ListOwnReportsRequest]) (*connect.Response[v1.ListOwnReportsResponse], error)
+	// Release 0.60 (plan 79 §4.10): the gatekeepers with their settings, their state, the counts of the brake and the
+	// held entries, and the exemptions of the devices (a read role; never a key).
+	ListGatekeepers(context.Context, *connect.Request[v1.ListGatekeepersRequest]) (*connect.Response[v1.ListGatekeepersResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1227,6 +1248,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListOwnReports")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListGatekeepersHandler := connect.NewUnaryHandler(
+		AdminServiceListGatekeepersProcedure,
+		svc.ListGatekeepers,
+		connect.WithSchema(adminServiceMethods.ByName("ListGatekeepers")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
@@ -1323,6 +1350,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceGetDeviceReportsHandler.ServeHTTP(w, r)
 		case AdminServiceListOwnReportsProcedure:
 			adminServiceListOwnReportsHandler.ServeHTTP(w, r)
+		case AdminServiceListGatekeepersProcedure:
+			adminServiceListGatekeepersHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1518,4 +1547,8 @@ func (UnimplementedAdminServiceHandler) GetDeviceReports(context.Context, *conne
 
 func (UnimplementedAdminServiceHandler) ListOwnReports(context.Context, *connect.Request[v1.ListOwnReportsRequest]) (*connect.Response[v1.ListOwnReportsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListOwnReports is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListGatekeepers(context.Context, *connect.Request[v1.ListGatekeepersRequest]) (*connect.Response[v1.ListGatekeepersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListGatekeepers is not implemented"))
 }

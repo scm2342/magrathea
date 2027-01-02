@@ -532,3 +532,25 @@ func resumeWaiting(ctx context.Context, c *changeSet, g *gatekeeperRow) error {
 	}
 	return r.events(ctx)
 }
+
+// GatekeeperBrake is the state of the brake of a gatekeeper for the frontends of the admins (plan 79 §4.10): the new
+// causes in the last hour and in 72 hours with their limits, the new causes of all gatekeepers of the network in 72
+// hours with the limit of the network, and the size of the scope.
+type GatekeeperBrake struct {
+	Hour, HourLimit, Window, WindowLimit, Network, NetworkLimit, Scope int64
+}
+
+// GatekeeperBrakeOf computes the brake of the gatekeeper id of the network at the time now (the time of the state).
+func GatekeeperBrakeOf(ctx context.Context, q querier, networkID, id string, now int64) (GatekeeperBrake, error) {
+	g, err := loadGatekeeper(ctx, q, networkID, id, "the brake")
+	if err != nil {
+		return GatekeeperBrake{}, err
+	}
+	c, err := gatekeeperBrakeCounts(ctx, q, networkID, id, now)
+	if err != nil {
+		return GatekeeperBrake{}, err
+	}
+	hour, window := brakeLimits(g, c.scope)
+	return GatekeeperBrake{Hour: c.hour, HourLimit: hour, Window: c.window, WindowLimit: window, Network: c.network,
+		NetworkLimit: networkBrakeLimit, Scope: c.scope}, nil
+}

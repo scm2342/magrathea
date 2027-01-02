@@ -106,9 +106,21 @@ var (
 		"service approve": "Services: Approve",
 	}
 	cliOnly = map[string]string{
-		"node endpoints": "rare, and the overlap needs care (plan 29)",
-		"root set":       "the offline root key stays offline (plan 29)",
-		"idp rules test": "a local check of a file with the claims of an ID token",
+		"node endpoints":    "rare, and the overlap needs care (plan 29)",
+		"root set":          "the offline root key stays offline (plan 29)",
+		"idp rules test":    "a local check of a file with the claims of an ID token",
+		"gatekeeper create": "plan 79 step f2 adds the web GUI",
+		"gatekeeper list":   "plan 79 step f2 adds the web GUI",
+		"gatekeeper show":   "plan 79 step f2 adds the web GUI",
+		"gatekeeper set":    "plan 79 step f2 adds the web GUI",
+		"gatekeeper rotate": "plan 79 step f2 adds the web GUI",
+		"gatekeeper pause":  "plan 79 step f2 adds the web GUI",
+		"gatekeeper resume": "plan 79 step f2 adds the web GUI",
+		"gatekeeper revoke": "plan 79 step f2 adds the web GUI",
+		"gatekeeper held":   "plan 79 step f2 adds the web GUI",
+		"gatekeeper decide": "plan 79 step f2 adds the web GUI",
+		"device exempt":     "plan 79 step f2 adds the web GUI",
+		"device unexempt":   "plan 79 step f2 adds the web GUI",
 	}
 )
 

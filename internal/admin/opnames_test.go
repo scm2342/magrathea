@@ -72,3 +72,14 @@ func TestOpTextWorkload(t *testing.T) {
 		}
 	}
 }
+
+// TestOpTextGatekeeper (plan 79 step f1): the ID of a gatekeeper shows with its name, so that the review of a pause
+// or a revocation names it.
+func TestOpTextGatekeeper(t *testing.T) {
+	gtk := "gtk_01M8T0K3R4Q5W6E7R8T9Y0U1I2"
+	n := Names{}
+	n.AddGatekeepers(&apiv1.ListGatekeepersResponse{Gatekeepers: []*apiv1.GatekeeperInfo{{Id: gtk, Name: "wonko"}}})
+	if got := OpText(Op(&raftv1.PauseGatekeeper{GatekeeperId: gtk}), n); !strings.Contains(got, `"wonko (`+gtk+`)"`) {
+		t.Errorf("OpText: %s", got)
+	}
+}
