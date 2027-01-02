@@ -210,3 +210,12 @@ func (s *Server) k8sService(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, back, verb, title, note, op)
 }
+
+// withStateNote adds a note to the state of a list: after ", " when the state has no note yet, else after "; ". The
+// web GUI shows the part of a state before the first comma as its badge (stateWord), and the rest as its note.
+func withStateNote(state, note string) string {
+	if strings.Contains(state, ",") {
+		return state + "; " + note
+	}
+	return state + ", " + note
+}

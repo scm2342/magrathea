@@ -48,12 +48,14 @@ func TestServicesPage(t *testing.T) {
 	for _, want := range []string{`href="/services"`, "device_services", "offer of the profile", "servers",
 		"groups db, at most 5 services, approval none, zone names web*", "offer of the group",
 		"lifetime 8 h, own (the other devices of the same user)", "gitlab", "service (admin)",
-		"ports 22, 443; groups db; zone names git", "preview", "service (device)", "pending (waits for an approver)",
+		"ports 22, 443; groups db; zone names git", "preview", "service (device)",
+		`>pending</span> <span class="state-note">waits for an approver`, // the badge has only the state
 		"gitlab.laptop", "10.87.0.40 on laptop", "identity of gitlab", "waits for the key of the host",
-		// The badge of a state has only the word: the notes follow it (plan 77 step f, the gallery).
-		`>active</span> <span class="state-note">it has a signing key`,
+		// The state has only the word; the signing key and the identity of the caller are details (plan 77 step f,
+		// the gallery: a long note made the column of the details narrow).
+		`>active</span></td>`, "10.87.0.40 on laptop; it has a signing key",
 		"the identity of the caller on (waits: more callers than the limit; mode table: waits for the warm-up until " +
-			"2026-12-20T09:30:00Z)", "approval none, zone names web*, identity of the caller, identity: strict",
+			"2026-12-20T09:<wbr>30:<wbr>00Z)", // a long word gets breaks (breakable) "approval none, zone names web*, identity of the caller, identity: strict",
 		"ports 22, 443; groups db; zone names git; identity of the caller", `name="identitystrict"`,
 		"/services/gate", "/services/dsv_gitlab/remove", "/services/dsv_preview/approve", "/services/offers",
 		"Add or change a service", "Set an offer", "Set the gate", "Remove the offer", `name="removed"`,

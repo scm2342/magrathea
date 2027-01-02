@@ -42,7 +42,7 @@ func serviceRows(l *lists, v *listView) {
 		mode = "off"
 	}
 	v.Rows = append(v.Rows, listRow{ID: "gate", Kind: "servicegate", Cells: []string{"device_services", "gate",
-		"off: no service runs; profiles: only the offers of profiles; all: also the offers of groups", mode},
+		"off: no service; profiles: the offers of profiles; all: also those of groups", mode},
 		Fields: map[string]string{"mode": mode}})
 	for _, o := range l.services.GetOffers() {
 		desc := fmt.Sprintf("groups %s, at most %d services, approval %s", dash(strings.Join(o.GetGroups(), ", ")),
@@ -99,6 +99,9 @@ func serviceRows(l *lists, v *listView) {
 			desc += "; end " + time.UnixMilli(ms).Local().Format(time.DateTime)
 		}
 		state := admin.ServiceState(sv)
+		if sv.GetState() == "pending" { // the badge is the word before the first comma (stateWord)
+			state = "pending, waits for an approver"
+		}
 		row := listRow{ID: sv.GetId(), Kind: "service", State: sv.GetState(), Value: sv.GetName(),
 			Cells: []string{sv.GetName(), "service (" + sv.GetSource() + ")", desc, state}, Details: details(sv),
 			Waiting: sv.GetState() == "pending",
@@ -126,23 +129,22 @@ func serviceRows(l *lists, v *listView) {
 				st = word + ", the proxy " + admin.RunStateText(i.GetProxyState(), i.GetProxyReason(),
 					i.GetProxyReportedMs())
 			}
-			var notes []string
-			if i.GetSigningKey() {
-				notes = append(notes, admin.SigningKeyText)
-			}
-			if id := admin.IdentityText(admin.IdentityKindService, admin.ServiceIdentityStatus(i)); id != "" &&
-				id != "off" {
-				notes = append(notes, "the identity of the caller "+id) // plan 74 step f
-			}
-			for _, n := range notes {
-				st = withStateNote(st, n)
-			}
 			addr := dash(i.GetIp4())
 			if i.GetIp6() != "" {
 				addr += ", " + i.GetIp6()
 			}
+			// The signing key and the identity of the caller are details: a long note of the state made the column
+			// of the details narrow (plan 77 step f, the gallery).
+			desc := addr + " on " + i.GetHostName()
+			if i.GetSigningKey() {
+				desc += "; " + admin.SigningKeyText
+			}
+			if id := admin.IdentityText(admin.IdentityKindService, admin.ServiceIdentityStatus(i)); id != "" &&
+				id != "off" {
+				desc += "; the identity of the caller " + id // plan 74 step f
+			}
 			v.Rows = append(v.Rows, listRow{ID: i.GetId(), Cells: []string{i.GetName(), "identity of " + sv.GetName(),
-				addr + " on " + i.GetHostName(), st}, Details: details(i)})
+				desc, st}, Details: details(i)})
 		}
 	}
 }
@@ -160,15 +162,6 @@ func (s *Server) serviceGate(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, servicesBack, "Apply", "Set the gate of the services of devices to "+mode, note,
 		admin.Op(&raftv1.SetDeviceServices{Mode: mode}))
-}
-
-// withStateNote adds a note to the state of a list: after ", " when the state has no note yet, else after "; ". The web GUI
-// shows the part of a state before the first comma as its badge (stateWord), and the rest as its note.
-func withStateNote(state, note string) string {
-	if strings.Contains(state, ",") {
-		return state + "; " + note
-	}
-	return state + ", " + note
 }
 
 // serviceLookup gets the lists that the operations of the services need.
