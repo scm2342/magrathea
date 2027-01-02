@@ -90,7 +90,9 @@ device service; questions 616 to 623; the fixes of SR-2026-12-28); release 0.58 
 workload classes, the C library `libmagrathea-embed`; plan 74: one format of the identity; the Android fallback of the
 exit node; questions 624 to 638; the fixes of SR-2026-12-29); release 0.59 (plan 75, ADR-0103: the local diagnostic
 capture; plan 74: the readers refuse the old format of the signed identity; questions 637, 639 to 646; the fixes of
-SR-2026-12-29b)**
+SR-2026-12-29b); release 0.60 (plan 77, ADR-0104: the identity of the caller from the certificate; plan 78, ADR-0106:
+`magrathea workload run`; plan 79, ADR-0105: an external gatekeeper restricts a device; the Nebula patches 0004 and
+0005; questions 648 to 678; the fixes of SR-2027-01-02)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.

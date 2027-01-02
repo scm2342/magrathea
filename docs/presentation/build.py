@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-30"
+DATE = "2027-01-02"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -550,7 +550,7 @@ add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
          ["The design: stories of users and admins, and how it operates",
-          f"Status: Phases 1 to 8 (releases 0.2 to 0.59) – {DATE}"], size=18, color=WHITE, bullets=False)
+          f"Status: Phases 1 to 8 (releases 0.2 to 0.60) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -742,9 +742,9 @@ row(s, 2.5, [
 row(s, 4.6, [
     ("User stories 1 to 5", ["Chris joins, uses the phone, reaches a host by name, loses a device, and has a "
                              "problem that nobody can explain."], PLAIN),
-    ("Admin stories 1 to 7", ["Ada starts the network, changes the policy with Ben, loses a server node and all "
+    ("Admin stories 1 to 8", ["Ada starts the network, changes the policy with Ben, loses a server node and all "
                               "server nodes, and connects the identity provider. Dana publishes a service. The network "
-                              "goes into git."],
+                              "goes into git. A device management system restricts a laptop."],
      PLAIN),
 ], size=16, gap=0.2)
 
@@ -1127,7 +1127,7 @@ STORIES = [
             "Only the host sets this form.",
             "Ada adds a policy line: allow from group:staff to group:share-web tcp/443. A client reaches the service, "
             "not the server web2 or its other ports.",
-            "Chris opens the wiki. The proxy compares the certificate of the tunnel with the table of the callers. "
+            "Chris opens the wiki. The proxy takes the identity from the certificate of the tunnel. "
             "Then it sends a header with the identity before the data.",
             "The wiki reads the header with the Go package serviceid (or the C library). It decides by user or by "
             "group, and writes the user into its log.",
@@ -1183,6 +1183,39 @@ STORIES = [
              "for this change set.", "style": "SURE"},
             {"text": "The server nodes can not verify git. A managed scope does not prove that the file came from the "
              "repository or had a review.", "style": "LIMIT"},
+        ],
+    },
+    {
+        "title": "Admin story 8: a laptop without encryption",
+        "kicker": "doc/admin/gatekeepers.md, ADR-0105",
+        "person": "The device management system wonko knows which laptops have an encrypted disk. Magrathea does not.",
+        "steps": [
+            "Ada makes a gatekeeper for wonko: magrathea admin gatekeeper create -name wonko -group staff. The risk is "
+            "critical, and an owner must take part. The token goes into the secret store of wonko.",
+            "wonko finds that the disk of the laptop of Chris is not encrypted. It sends a signed verdict restrict. "
+            "No person approves it.",
+            "The old certificate of the laptop goes on the blocklist. The new one has only the group mg:restricted: "
+            "the laptop reaches the API and the destinations for the repair.",
+            "Chris reads the reason in magrathea status and turns on the disk encryption.",
+            "wonko sends ok. The restriction ends, and the laptop has its groups again.",
+            "If wonko is broken and restricts too many devices, the brake holds the rest until a person decides. Ada "
+            "can exempt a device for at most 7 days.",
+        ],
+        "screen_title": "What Chris sees",
+        "screen": [
+            "$ magrathea status",
+            "…",
+            "Restricted:  restricted by wonko since",
+            "  2027-01-02 10:00 (reason:",
+            "  disk-unencrypted)",
+            "Restricted:  Message of wonko, not",
+            "  verified: Turn on the disk encryption.",
+        ],
+        "cards": [
+            {"text": "A gatekeeper can only remove access, in its scope. It can not give access, and it can not restrict "
+             "the last free device of the owners.", "style": "SURE"},
+            {"text": "Magrathea does not examine the device. A verdict is only as good as the reports of the other "
+             "system. Tested only with the client of Magrathea.", "style": "LIMIT"},
         ],
     },
 ]
@@ -1480,7 +1513,7 @@ for i, (n, name, desc) in enumerate(phases):
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(1.2), [
     "The changes of each release are in CHANGELOG.md. The findings of the security rounds and their fixes are in "
-    "plan 30: a security round before each release, the last one SR-2026-12-29b for 0.59.",
+    "plan 30: a security round before each release, the last one SR-2027-01-02 for 0.60.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, "
     "iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
@@ -1591,14 +1624,17 @@ rows = [
     ["0101", "The signed identity for a device service", "Accepted"],
     ["0102", "Dark services as a C library", "Accepted"],
     ["0103", "A local diagnostic capture", "Accepted"],
+    ["0104", "The identity of the caller from the certificate", "Accepted"],
+    ["0105", "An external gatekeeper can restrict a device", "Accepted"],
+    ["0106", "magrathea workload run", "Accepted"],
 ]
-ncol = 3
+ncol = 4
 per = (len(rows) + ncol - 1) // ncol
 col_w = (W - 2 * MARGIN - Inches(0.2) * (ncol - 1)) / ncol
 for i in range(ncol):
     part = rows[i * per:(i + 1) * per]
     table(s, MARGIN + i * (col_w + Inches(0.2)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
-          [0.55, 2.6, 0.95], size=7, row_h=0.17, margin_tb=0.01,
+          [0.44, 1.9, 0.76], size=7, row_h=0.17, margin_tb=0.01,
           highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else (CORAL_LIGHT if r[2] == "Proposed" else SAND_LIGHT))
                      for j, r in enumerate(part)})
 
@@ -1607,15 +1643,17 @@ s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!The conference field test (392–394)",
     "On the branch field-test (plan 49): the probe first.",
-    "!The conntrack flaw of Nebula (130)",
+    "!The conntrack flaws of Nebula (130, 674)",
     "A firewall reload does not stop a running flow when the next packet goes in the other direction "
     "(ADR-0040, patch 0001).",
-    "Reported to Nebula by the owner (2026-12-13); the patch stays until a release of Nebula has a fix.",
+    "An open connection continues after the peer lost the group of the rule (patch 0004).",
+    "Reported to Nebula by the owner (pull requests 2132 and 2174); the patches stay until a release of Nebula has the "
+    "fixes.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Open: questions 526 to 533 (post-quantum, parked)",
-    "646 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0103.",
-    "The last one, 646: the findings of SR-2026-12-29b, all in 0.59.",
+    "678 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0106.",
+    "The findings of SR-2027-01-02 are all in 0.60 (question 676).",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
@@ -1625,7 +1663,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 # 18 Current state
 s = new_slide("Current state", DATE)
 y = row(s, 1.45, [
-    ("Phases 1 to 8", ["Releases 0.2 to 0.59. The changes of each release are in CHANGELOG.md."], SURE),
+    ("Phases 1 to 8", ["Releases 0.2 to 0.60. The changes of each release are in CHANGELOG.md."], SURE),
     ("Platforms", ["Linux, Android, macOS, Windows, OpenBSD and FreeBSD as a device. Linux, OpenBSD and FreeBSD as a "
                    "server node."], DEVICE),
     ("Frontends", ["CLI, TUI, web GUI, MCP, the tray and the Android app. Each function is in each frontend."], ORG),

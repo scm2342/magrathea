@@ -1,7 +1,7 @@
 # 79. An external gatekeeper restricts a device
 
-Status: draft (2027-01-01), for release 0.60 (questions 655, 658, 662: completely; question 666: without the proof on
-Android). The decision is ADR-0105 (Proposed). The owner decided questions 655 to 659 and, after the review of
+Status: implemented (2027-01-02), release 0.60 (questions 655, 658, 662: completely; question 666: without the proof
+on Android). The decision is ADR-0105 (Accepted). The owner decided questions 655 to 659 and, after the review of
 2027-01-01 (Fable, G-01 to G-17), questions 663 to 669 (§11).
 Related: IDEA-0079 (the request of the project Wonko, R-1 to R-16), IDEA-0081 (the proof on Android), ADR-0073 and
 plan 43 §6 (the proposer), ADR-0077 and plan 47 §4.4 (the restriction of the consent gate), ADR-0014, ADR-0018,

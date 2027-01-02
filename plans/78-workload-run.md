@@ -1,6 +1,6 @@
 # 78. `magrathea workload run`: an instance of a workload class for each executable
 
-Status: draft (2027-01-01), for release 0.60 (questions 655 and 662). The decision is ADR-0106 (Proposed). The
+Status: implemented (2027-01-02), release 0.60 (questions 655 and 662). The decision is ADR-0106 (Accepted). The
 questions Q-a to Q-d are decided (questions 667 and 668, the owner, 2027-01-01; §9).
 Related: ADR-0102 (dark services; decision 7: only a listener), ADR-0004 and ADR-0098 (no cgo in `magrathea`),
 ADR-0067 (the minimal build), ADR-0104 and plan 77 (the identity of the caller of an instance), plan 73 (dark

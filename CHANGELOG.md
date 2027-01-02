@@ -5,18 +5,36 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.60.0
 
-- The state of the gatekeepers (plan 79, ADR-0105; the verdicts and the frontends come in the next steps): the
-  operations `CreateGatekeeper`, `SetGatekeeper`, `RotateGatekeeperKey`, `PauseGatekeeper`, `ResumeGatekeeper` and
-  `RevokeGatekeeper` after the gate `gatekeeper/verdicts`. The creation, the key rotation and each larger power are
-  critical and need an owner as the author or an approver, also with one owner. A device has a list of causes of
-  `mg:restricted`: the consent gate and each gatekeeper of its scope. A cause comes before the auto-restriction
-  (`mg:new-device`). With a gatekeeper, the server nodes accept `mg:restricted` at the API port also without a
-  document. A device in the scope of a gatekeeper can not become a gateway, an exit node or the host of a WireGuard
-  bridge. The revocation of a gatekeeper ends its causes with the webhook event `alert.gatekeeper_ended`. The proposer
-  and the gatekeeper share one base of machine identities (the token `MGP1:` or `MGK1:`; a key is never the key of a
-  device or of another machine identity).
+Plan 77 (ADR-0104): the identity of the caller from the certificate, without the limit of 2000 callers in the normal
+case. Plan 78 (ADR-0106): `magrathea workload run`. Plan 79 (ADR-0105): an external gatekeeper restricts a device. The
+security round SR-2027-01-02 found 3 high, 13 medium and 14 low points (S-665 to S-694); all are fixed. Most of them
+are in the new functions. In the releases before 0.60 are: the open connections of a device that loses a group (S-694,
+S-672, refer to **Security** below), and the time of a signature that had no upper bound (a part of S-691).
+
+**Upgrade:** update all server nodes, one after the other, then the devices, the Kubernetes proxies and the workloads.
+The release migrates the state of the server nodes. The gates `services/identity-cert`, `gatekeeper/verdicts` and
+`check/fixes-0.60` open when all server nodes have this release. The identity of the caller without the limit starts
+approximately 31 days later (the warm-up); until then, each service works as before. Update each host that other hosts
+connect to: a host with an older release does not stop the open connections of a device that lost a group.
+
+- **Security (S-691, SR-2027-01-02):** a server node refuses the signature of a voter on an entitlement whose time is
+  more than 10 minutes after the entry, after the gate `check/fixes-0.60`; the gate deletes the stored signatures of
+  this type. Before, one signature with a time far ahead blocked the later signatures of this voter for the device.
+- **Security (S-681):** the tables and the errors of the CLI remove the control characters from the texts of a server
+  node.
+- `magrathea admin proposer create -out` writes the token before it submits the change: a path that can not be written
+  changes nothing (S-678; also the new commands of the gatekeepers).
+- The state of the gatekeepers (plan 79, ADR-0105): the operations `CreateGatekeeper`, `SetGatekeeper`,
+  `RotateGatekeeperKey`, `PauseGatekeeper`, `ResumeGatekeeper` and `RevokeGatekeeper` after the gate
+  `gatekeeper/verdicts`. The creation, the key rotation and each larger power are critical and need an owner as the
+  author or an approver, also with one owner. A device has a list of causes of `mg:restricted`: the consent gate and
+  each gatekeeper of its scope. A cause comes before the auto-restriction (`mg:new-device`). With a gatekeeper, the
+  server nodes accept `mg:restricted` at the API port also without a document. A device in the scope of a gatekeeper can
+  not become a gateway, an exit node or the host of a WireGuard bridge. The revocation of a gatekeeper ends its causes
+  with the webhook event `alert.gatekeeper_ended`. The proposer and the gatekeeper share one base of machine identities
+  (the token `MGP1:` or `MGK1:`; a key is never the key of a device or of another machine identity).
 - The verdicts of a gatekeeper (plan 79 step c, ADR-0105): the Connect service `GatekeeperService` (`SetVerdicts`,
   `ListVerdicts`, `ListScope`, `GetGatekeeper`, `GetChain`) for a signed request of a gatekeeper key only, after the
   gate `gatekeeper/verdicts`, with a limit of the calls on each node (120 at once, then one each 30 seconds; of these

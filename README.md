@@ -68,7 +68,7 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
 
 ## Status
 
-- **Release 0.59**, for early users. There is no promise of compatibility before release 1.0. A release can migrate
+- **Release 0.60**, for early users. There is no promise of compatibility before release 1.0. A release can migrate
   the state of the server nodes; an older binary refuses a newer state. The changes are in the
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md).
 - **Tests.** Unit tests, and more than 50 NixOS VM tests with real hosts. The Kubernetes Services are tested only with
