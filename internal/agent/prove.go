@@ -19,6 +19,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"github.com/scm2342/magrathea/pkg/deviceproof"
 	"google.golang.org/protobuf/proto"
 )
@@ -129,7 +130,7 @@ func (a *Agent) prove(m *localv1.ProveDeviceRequest, st *apiv1.GetOwnKeyStatemen
 			keys[k.ID()], voters[k.ID()] = k, n.GetId()
 		}
 	}
-	resp := &localv1.ProveDeviceResponse{Voters: uint32(len(voters)), MissingVoters: st.GetMissingVoters()}
+	resp := &localv1.ProveDeviceResponse{Voters: uint32(len(voters))}
 	var good []*signv1.Signed
 	seen := map[string]bool{}
 	for _, s := range st.GetStatements() {
@@ -144,10 +145,17 @@ func (a *Agent) prove(m *localv1.ProveDeviceRequest, st *apiv1.GetOwnKeyStatemen
 		seen[ks.GetVoterId()] = true
 		good = append(good, s)
 	}
+	// S-681: the voters without a statement come from the manifest and the checked statements, not from the list of the
+	// server node: its texts go to the terminal of the user.
+	for _, n := range cur.GetNodes() {
+		if n.GetRole() == signv1.ManifestNode_ROLE_VOTER && !seen[n.GetId()] {
+			resp.MissingVoters = append(resp.MissingVoters, textsafe.Clean(n.GetName()))
+		}
+	}
 	if need := sign.Majority(len(voters)); len(good) < need {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the key of this device has the "+
 			"statements of %d of %d voters, the proof needs %d (the voters without one: %v; an older voter signs none, and a "+
-			"device in the scope of no gatekeeper gets none)", len(good), len(voters), need, st.GetMissingVoters()))
+			"device in the scope of no gatekeeper gets none)", len(good), len(voters), need, resp.GetMissingVoters()))
 	}
 	text, err := deviceproof.Make(signer, &signv1.DeviceProofBody{Version: deviceproof.Version,
 		NetworkId: cur.GetNetworkId(), DeviceId: deviceID, KeyEpoch: epoch, Audience: m.GetAudience(), Data: m.GetData(),

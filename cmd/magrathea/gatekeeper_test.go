@@ -26,6 +26,7 @@ import (
 
 // fakeGatekeeper records the sent verdicts; diff is the difference of the check on the other node.
 type fakeGatekeeper struct {
+	evil  string // S-681: a control sequence of a false server node in each text
 	sent  []*signv1.GatekeeperVerdict
 	diff  []string
 	pin   string
@@ -35,21 +36,22 @@ type fakeGatekeeper struct {
 func (f *fakeGatekeeper) Pin() string { return f.pin }
 
 func (f *fakeGatekeeper) Info(context.Context) (*apiv1.GetGatekeeperResponse, error) {
-	return &apiv1.GetGatekeeperResponse{Id: "gtk_1", Name: "wonko", ScopeKind: "group", ScopeName: "managed",
-		Mode: "verdict", Paused: true, LastTimeMs: 1}, nil
+	return &apiv1.GetGatekeeperResponse{Id: "gtk_1" + f.evil, Name: "wonko" + f.evil,
+		ScopeKind: "group" + f.evil, ScopeName: "managed" + f.evil, Mode: "verdict" + f.evil, Paused: true, LastTimeMs: 1}, nil
 }
 
 func (f *fakeGatekeeper) Verdicts(context.Context, []string) (*apiv1.ListVerdictsResponse, error) {
-	return &apiv1.ListVerdictsResponse{Verdicts: []*apiv1.VerdictRecord{{DeviceId: "dev_a", State: "restrict",
-		Reason: "no-agent", Text: "The agent is missing.", Result: "applied", Cause: true, TimeMs: 1}}}, nil
+	return &apiv1.ListVerdictsResponse{Verdicts: []*apiv1.VerdictRecord{{DeviceId: "dev_a" + f.evil,
+		State: "restrict" + f.evil, Reason: "no-agent" + f.evil, Text: "The agent is missing." + f.evil, Result: "applied" + f.evil, Cause: true, TimeMs: 1}}}, nil
 }
 
 func (f *fakeGatekeeper) Scope(context.Context) ([]*apiv1.ScopeDevice, error) {
-	return []*apiv1.ScopeDevice{{DeviceId: "dev_a", Name: "laptop", State: "active", KeyEpoch: 2, KeyId: "k"}}, nil
+	return []*apiv1.ScopeDevice{{DeviceId: "dev_a" + f.evil, Name: "laptop" + f.evil, State: "active" + f.evil,
+		KeyEpoch: 2, KeyId: "k" + f.evil}}, nil
 }
 
 func (f *fakeGatekeeper) Presence(context.Context) (*apiv1.ListPresenceResponse, error) {
-	return &apiv1.ListPresenceResponse{Devices: []*apiv1.DevicePresence{{DeviceId: "dev_a", SeenMs: 1_800_000_000_000},
+	return &apiv1.ListPresenceResponse{Devices: []*apiv1.DevicePresence{{DeviceId: "dev_a" + f.evil, SeenMs: 1_800_000_000_000},
 		{DeviceId: "dev_b"}}, StateTimeMs: 1}, nil
 }
 
@@ -64,7 +66,7 @@ func (f *fakeGatekeeper) Send(_ context.Context, list []*signv1.GatekeeperVerdic
 	f.sent = append(f.sent, list...)
 	r := &admin.BatchResult{TimeMs: 1, Node: "nod_a", Checked: "nod_b", Differences: f.diff}
 	for _, v := range list {
-		r.Results = append(r.Results, &apiv1.VerdictResult{DeviceId: v.GetDeviceId(), Result: "applied"})
+		r.Results = append(r.Results, &apiv1.VerdictResult{DeviceId: v.GetDeviceId(), Result: "applied" + f.evil})
 	}
 	return []*admin.BatchResult{r}, nil
 }
@@ -141,6 +143,14 @@ func TestGatekeeperCommand(t *testing.T) {
 			t.Errorf("%s: %d %s %s", args, code, out, errs)
 		}
 	}
+	// S-681: no text of a server node controls the terminal.
+	f.evil, f.diff = "\x1b[2J\u202e", []string{"dev_a: the other node has the state \x1b[2J"}
+	for _, args := range [][]string{{"verdicts"}, {"scope"}, {"show"}, {"presence"}, {"verdict", "-device", "dev_a", "-ok"}} {
+		if _, out, errs := cmd(args...); strings.ContainsAny(out+errs, "\x1b\u202e") || !strings.Contains(out, `\x1b[2J`) {
+			t.Errorf("%v: %q %q", args, out, errs)
+		}
+	}
+	f.evil = ""
 	if code, out, _ := cmd("scope", "-json"); code != 0 || !strings.Contains(out, `"key_epoch"`) {
 		t.Errorf("scope -json: %d %s", code, out)
 	}

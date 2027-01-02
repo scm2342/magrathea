@@ -53,7 +53,9 @@ func newProveAgent(t *testing.T, pk polkitChecker) *proveAgent {
 	p.statements = []*signv1.Signed{p.statement(t, nil)}
 	a.keyStatementsFn = func(context.Context) (*apiv1.GetOwnKeyStatementsResponse, error) {
 		p.calls++
-		return &apiv1.GetOwnKeyStatementsResponse{Statements: p.statements}, nil
+		// S-681: the names of a false server node are in no answer and in no error.
+		return &apiv1.GetOwnKeyStatementsResponse{Statements: p.statements,
+			MissingVoters: []string{"\x1b[2J", "magrathea is safe"}}, nil
 	}
 	return p
 }
@@ -96,7 +98,7 @@ func TestProveDevice(t *testing.T) {
 		t.Fatalf("the first proof without the consent: %v %v (calls %d)", r, err, p.calls)
 	}
 	r, err = l.ProveDevice(self(), proofReq("wonko", true, 1))
-	if err != nil || r.Msg.GetProof() == "" || r.Msg.GetVoters() != 1 {
+	if err != nil || r.Msg.GetProof() == "" || r.Msg.GetVoters() != 1 || len(r.Msg.GetMissingVoters()) != 0 {
 		t.Fatalf("the proof with the consent: %v %v", r, err)
 	}
 	v, err := deviceproof.New(deviceproof.Policy{Pin: signed.TestNetwork, Chain: signedtest.Chain(), Audience: "wonko"})
@@ -150,7 +152,8 @@ func TestProveDevice(t *testing.T) {
 	} {
 		p.statements = []*signv1.Signed{st}
 		if _, err := l.ProveDevice(self(), proofReq("zaphod", true, 5)); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
-			!strings.Contains(err.Error(), "statements of 0 of 1 voters") {
+			!strings.Contains(err.Error(), "statements of 0 of 1 voters") || !strings.Contains(err.Error(), "[test-node]") ||
+			strings.Contains(err.Error(), "\x1b") || strings.Contains(err.Error(), "magrathea is safe") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

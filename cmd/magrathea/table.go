@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 type table struct {
@@ -26,10 +28,12 @@ func newIndentedTable(w io.Writer, indent string, header ...string) *table {
 	return t
 }
 
-// row adds a line. The last cell is free text (notes): it can have spaces, and it is not padded.
+// row adds a line. The last cell is free text (notes): it can have spaces, and it is not padded. Each cell goes through
+// textsafe (S-681): many cells are the answer of a server node, and it must not control the terminal.
 func (t *table) row(cells ...string) {
 	for i, c := range cells {
 		c = strings.NewReplacer("\t", " ", "\n", " ").Replace(c)
+		c = textsafe.Clean(c)
 		if c == "" {
 			c = "-"
 		}

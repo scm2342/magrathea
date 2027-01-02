@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"github.com/scm2342/magrathea/pkg/deviceproof"
 
 	"golang.org/x/term"
@@ -43,7 +44,7 @@ func deviceProveMain(fs *flag.FlagSet, x cmdIO) func() int {
 	forget := fs.String("forget", "", "withdraw the consent to proofs for the `audience`")
 	return func() int {
 		fail := func(err error) int {
-			fmt.Fprintf(x.stderr, "magrathea device prove: %v\n", err)
+			fmt.Fprintf(x.stderr, "magrathea device prove: %s\n", textsafe.CleanLines(err.Error())) // also of a server node
 			return exitCode(err)
 		}
 		if fs.NArg() != 0 || (*forget != "") == (*audience != "") {
@@ -109,7 +110,7 @@ func deviceProveMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if m := r.GetMissingVoters(); len(m) > 0 {
 			fmt.Fprintf(x.stderr, "Note: the voters %s did not sign the key of this device (an older voter signs none); "+
-				"the proof has the statements of the others.\n", strings.Join(m, ", "))
+				"the proof has the statements of the others.\n", textsafe.Clean(strings.Join(m, ", ")))
 		}
 		fmt.Fprintln(x.stdout, r.GetProof())
 		return 0

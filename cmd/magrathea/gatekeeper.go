@@ -79,7 +79,7 @@ func (st *gatekeeperCtx) done() {
 func gatekeeperCommand() *command {
 	st := &gatekeeperCtx{}
 	fail := func(stderr io.Writer, err error) int {
-		fmt.Fprintf(stderr, "magrathea gatekeeper: %v\n", err)
+		fmt.Fprintf(stderr, "magrathea gatekeeper: %s\n", textsafe.CleanLines(err.Error())) // S-681: also of a server node
 		return exitCode(err)
 	}
 	// noArgs refuses positional arguments.
@@ -262,7 +262,8 @@ func gatekeeperCommand() *command {
 					}
 					fmt.Fprintf(x.stdout, "gatekeeper %s (%s)\nscope:      %s %s\nmode:       %s\nstate:      %s\n"+
 						"presence:   %s\nexpires:    %s\nlast batch: %s\nstate time: %s\n", textsafe.Clean(g.GetName()),
-						g.GetId(), g.GetScopeKind(), textsafe.Clean(g.GetScopeName()), g.GetMode(), state, presence,
+						textsafe.Clean(g.GetId()), textsafe.Clean(g.GetScopeKind()), textsafe.Clean(g.GetScopeName()),
+						textsafe.Clean(g.GetMode()), state, presence,
 						msText(g.GetExpiresMs()), msText(g.GetLastTimeMs()), msText(g.GetStateTimeMs()))
 					return 0
 				}
@@ -370,7 +371,7 @@ func gatekeeperSend(st *gatekeeperCtx, x cmdIO, list []*signv1.GatekeeperVerdict
 				fmt.Fprintf(x.stderr, "batch %s: applied by %s; the node %s has differences:\n", msText(r.TimeMs), r.Node,
 					r.Checked)
 				for _, d := range r.Differences {
-					fmt.Fprintf(x.stderr, "  %s\n", d)
+					fmt.Fprintf(x.stderr, "  %s\n", textsafe.Clean(d))
 				}
 			}
 		}
