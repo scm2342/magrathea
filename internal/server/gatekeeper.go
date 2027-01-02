@@ -192,7 +192,8 @@ func (g *gatekeeperService) ListVerdicts(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(resp), nil
 }
 
-// ListScope gives the devices of the scope (plan 79 §4.11): the ID, the name, the state and the key.
+// ListScope gives the devices of the scope (plan 79 §4.11): the ID, the name, the state, the key and whether this
+// gatekeeper restricts the device. The causes of the documents and of the other gatekeepers are not its data (S-677).
 func (g *gatekeeperService) ListScope(ctx context.Context, _ *connect.Request[apiv1.ListScopeRequest]) (*connect.Response[apiv1.ListScopeResponse], error) {
 	s := g.s
 	m, err := s.gatekeeper(ctx, false)
@@ -200,7 +201,8 @@ func (g *gatekeeperService) ListScope(ctx context.Context, _ *connect.Request[ap
 		return nil, err
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT d.id, d.name, d.state, d.key_epoch, d.signing_key_id,
-		d.id IN (SELECT device_id FROM restricted_devices) FROM gatekeeper_scope c JOIN devices d ON d.id = c.device_id
+		EXISTS (SELECT 1 FROM gatekeeper_causes x WHERE x.gatekeeper_id = c.gatekeeper_id AND x.device_id = c.device_id)
+		FROM gatekeeper_scope c JOIN devices d ON d.id = c.device_id
 		WHERE c.gatekeeper_id = ? ORDER BY d.name, d.id`, m.id)
 	if err != nil {
 		return nil, err

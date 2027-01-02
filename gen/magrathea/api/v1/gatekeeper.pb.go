@@ -549,13 +549,15 @@ func (x *ListScopeResponse) GetDevices() []*ScopeDevice {
 // ScopeDevice is a device of the scope. A higher key epoch is a key rotation of the same device; a new join is a new
 // device ID.
 type ScopeDevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // the device state: pending, active, suspended, lapsed, quarantined, revoked
-	KeyEpoch      uint64                 `protobuf:"varint,4,opt,name=key_epoch,json=keyEpoch,proto3" json:"key_epoch,omitempty"`
-	KeyId         string                 `protobuf:"bytes,5,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"` // base64url of the key ID of the signing key of the device
-	Restricted    bool                   `protobuf:"varint,6,opt,name=restricted,proto3" json:"restricted,omitempty"`   // the device has a cause now (of this or of another gatekeeper, or of the documents)
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	State    string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"` // the device state: pending, active, suspended, lapsed, quarantined, revoked
+	KeyEpoch uint64                 `protobuf:"varint,4,opt,name=key_epoch,json=keyEpoch,proto3" json:"key_epoch,omitempty"`
+	KeyId    string                 `protobuf:"bytes,5,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"` // base64url of the key ID of the signing key of the device
+	// This gatekeeper restricts the device now: its verdict, or no verdict ok in the mode required (also during an
+	// exemption). The causes of another gatekeeper and of the documents are not shown.
+	Restricted    bool `protobuf:"varint,6,opt,name=restricted,proto3" json:"restricted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

@@ -15,7 +15,7 @@ only remove access, never give more access than the policy gives.
 |------------------|----------------------|
 | restrict a device of its scope (`restrict`) | restrict a server node, or a device outside its scope |
 | end its own restriction of a device (`ok`) | end a restriction of the documents, of another gatekeeper, a suspension or a revocation |
-| read its verdicts, its scope (the devices with their names, states and key IDs) and the manifest chain | read other data of the network, or call another procedure of the API |
+| read its verdicts, its scope (the devices with their names, states and key IDs, and its own restrictions) and the manifest chain | read other data of the network, or call another procedure of the API |
 | read when the server nodes last saw the devices of its scope, with the right [presence](#the-presence) | read the presence without this right |
 | let a restricted device reach its [destinations for the repair](#the-destinations-for-the-repair) | give a restricted device access to other hosts |
 | | restrict the last free device of the active owners |
@@ -329,7 +329,7 @@ magrathea gatekeeper verdict -device dev_01… -restrict -reason no-agent -text 
 magrathea gatekeeper verdict -device dev_01… -ok
 magrathea gatekeeper sync -file verdicts.json   # a JSON list; more than 1000 entries go in more batches
 magrathea gatekeeper verdicts                   # the last verdict of each device
-magrathea gatekeeper scope                      # the devices of the scope: ID, name, state, key epoch, key ID
+magrathea gatekeeper scope                      # the devices of the scope, also whether this gatekeeper restricts them
 magrathea gatekeeper presence                   # when the server nodes last saw each device (the right presence)
 magrathea gatekeeper show                       # the settings, the state and the time of the last batch
 magrathea gatekeeper chain -out chain.txt       # the manifest chain from version 1 (base64)
@@ -358,6 +358,9 @@ gatekeeper, of which 60 `SetVerdicts`.
   whole batch is `FailedPrecondition`; its metadata `Magrathea-State-Time-Ms` has the time of the state.
 - A device ID stays the same across a key rotation of the device (`ListScope` shows a higher key epoch). A new join is
   a new device ID. A device that is not in `ListScope` left the scope or was removed.
+- `restricted` in `ListScope` says that this gatekeeper restricts the device: with a verdict, or because the device has
+  no `ok` in the mode `required`. It does not show a restriction of another gatekeeper or of the documents, and it does
+  not show an exemption.
 
 ## The proof of the device ID
 

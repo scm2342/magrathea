@@ -430,7 +430,8 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   proof says "this device had this key", not "this device is active": the other system reads the state with
   `ListScope`.
 - A new key and a removed device: `ListScope` gives for each device of the scope the ID, the name, the state, the key
-  epoch and the key ID. The other system keeps the device ID; a higher key epoch is a rotation (no new proof); a
+  epoch, the key ID and whether this gatekeeper restricts the device (not the causes of the documents and of the other
+  gatekeepers; S-677). The other system keeps the device ID; a higher key epoch is a rotation (no new proof); a
   device that is not in the list left the scope or was removed. `GetChain` gives the chain file for the verifier.
 - R-15: a test in `internal/agent` (a rotation keeps the ID, and the new key gets new statements) and in
   `internal/server` (a new join gives a new ID); the docs state it.

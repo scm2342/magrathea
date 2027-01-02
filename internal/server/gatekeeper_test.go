@@ -272,6 +272,25 @@ func TestGatekeeperAPI(t *testing.T) {
 		sc.Msg.GetDevices()[0].GetKeyId() != desk.signer.Public().ID().String() || !sc.Msg.GetDevices()[0].GetRestricted() {
 		t.Fatalf("ListScope: %v %v", sc, err)
 	}
+	// S-677: restricted is only the cause of this gatekeeper, not the cause of the documents or of another gatekeeper.
+	second := mustID(ids.Gatekeeper)
+	secondKey, _, _ := sign.GenerateEd25519()
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_CreateGatekeeper{CreateGatekeeper: &raftv1.CreateGatekeeper{
+		Id: second, Name: "second", PublicKey: secondKey.Public().Key,
+		Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: gid, Mode: "verdict",
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli()}}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := e.state.Exec(`UPDATE devices SET consent_restricted_ms = 1 WHERE id = ?`, desk.id); err != nil {
+		t.Fatal(err)
+	}
+	sc, err = e.gkClient(secondKey).ListScope(ctx, connect.NewRequest(&apiv1.ListScopeRequest{}))
+	if err != nil || len(sc.Msg.GetDevices()) != 1 || sc.Msg.GetDevices()[0].GetRestricted() {
+		t.Errorf("ListScope of another gatekeeper shows the causes of others: %v %v", sc, err)
+	}
+	if _, err := e.state.Exec(`UPDATE devices SET consent_restricted_ms = NULL WHERE id = ?`, desk.id); err != nil {
+		t.Fatal(err)
+	}
 	ch, err := c.GetChain(ctx, connect.NewRequest(&apiv1.GetChainRequest{}))
 	if err != nil || len(ch.Msg.GetChain().GetManifests()) == 0 {
 		t.Fatalf("GetChain: %v %v", ch, err)

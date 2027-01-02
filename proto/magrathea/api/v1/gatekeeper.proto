@@ -94,7 +94,9 @@ message ScopeDevice {
   string state = 3; // the device state: pending, active, suspended, lapsed, quarantined, revoked
   uint64 key_epoch = 4;
   string key_id = 5; // base64url of the key ID of the signing key of the device
-  bool restricted = 6; // the device has a cause now (of this or of another gatekeeper, or of the documents)
+  // This gatekeeper restricts the device now: its verdict, or no verdict ok in the mode required (also during an
+  // exemption). The causes of another gatekeeper and of the documents are not shown.
+  bool restricted = 6;
 }
 
 message GetGatekeeperRequest {}
