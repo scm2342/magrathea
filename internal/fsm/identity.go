@@ -251,9 +251,20 @@ func startIdentityCert(ctx context.Context, a *apply, restore bool) error {
 				return err
 			}
 		}
-		// B = V + L + the tolerances (plan 77 §4.5), L of a device with an agent. V is the longest validity of a
-		// signature, so the stored ends are not in B (storedUntil, S-691).
-		from := t + timeToleranceMs + entitlementLimitMs + life + clockToleranceMs + timeToleranceMs
+		// B = V + L + the tolerances (plan 77 §4.5), L of a device with an agent: an unmanaged device of the state always
+		// has a row. After a restore, L is also the lifetime of an unmanaged device, when the network permits them: the
+		// state does not have a device that an admin authorized after the backup, so it has no row (S-693). V is the
+		// longest validity of a signature, so the stored ends are not in B (storedUntil, S-691).
+		longest := life
+		if restore {
+			var unmanagedMax int64 // 0: off (networkBounds gives its floor then)
+			if err := a.tx.QueryRowContext(ctx, `SELECT unmanaged_max_lifetime_ms FROM networks WHERE id = ?`, id).
+				Scan(&unmanagedMax); err != nil {
+				return err
+			}
+			longest = max(life, unmanagedMax)
+		}
+		from := t + timeToleranceMs + entitlementLimitMs + longest + clockToleranceMs + timeToleranceMs
 		if _, err := a.tx.ExecContext(ctx, `UPDATE networks SET identity_cert_from_ms = max(coalesce(identity_cert_from_ms, 0), ?)
 			WHERE id = ?`, from, id); err != nil {
 			return err

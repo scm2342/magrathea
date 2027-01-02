@@ -484,7 +484,7 @@ func TestIdentityInvalidGroup(t *testing.T) {
 	}
 }
 
-// TestIdentityRestoreWarmUp (plan 77 §4.5): a restore and a RecoverCluster start a new warm-up from the time of the
+// TestIdentityRestoreWarmUp (plan 77 §4.5, S-693): a restore and a RecoverCluster start a new warm-up from the time of the
 // entry.
 func TestIdentityRestoreWarmUp(t *testing.T) {
 	life := pki.OperationalLifetime(pki.DefaultOutageBudget).Milliseconds()
@@ -503,9 +503,12 @@ func TestIdentityRestoreWarmUp(t *testing.T) {
 			t.Errorf("the end of the warm-up after RecoverCluster %d, want at least %d", n.warmUpEnd(), want)
 		}
 	})
-	t.Run("restore", func(t *testing.T) {
+	restore := func(t *testing.T, unmanagedMs int64) {
 		n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
 		n.enableAll()
+		if unmanagedMs > 0 {
+			mustApply(t, n.apply(n.cs(ops(&raftv1.SetUnmanagedClients{MaxLifetimeMs: unmanagedMs}))))
+		}
 		n.tick(n.warmUpEnd() + 1000)
 		sreq, req, key := n.newNodeRequestKey("n9")
 		inv := &raftv1.CreateToken{Id: newID(t, "tok", time.Now()), Hash: tokenHash("the new owner invitation"), Kind: "user",
@@ -517,10 +520,28 @@ func TestIdentityRestoreWarmUp(t *testing.T) {
 		n.seals++
 		sealed := n.now + n.seals
 		mustApply(t, n.apply(sealEnvelope(t, env, req.GetNodeId(), sealed, key)))
-		if want := sealed + timeToleranceMs + entitlementLimitMs + life + clockToleranceMs + timeToleranceMs; n.warmUpEnd() < want {
-			t.Errorf("the end of the warm-up after a restore %d, want at least %d", n.warmUpEnd(), want)
+		want := sealed + timeToleranceMs + entitlementLimitMs + max(life, unmanagedMs) + clockToleranceMs + timeToleranceMs
+		if n.warmUpEnd() != want {
+			t.Errorf("the end of the warm-up after a restore %d, want %d", n.warmUpEnd(), want)
 		}
-	})
+	}
+	t.Run("restore", func(t *testing.T) { restore(t, 0) })
+	// S-693: an unmanaged device that an admin authorized after the backup has no row, and its certificate is valid for
+	// up to the lifetime of the setting.
+	t.Run("restore with unmanaged devices", func(t *testing.T) { restore(t, 90*24*3600_000) })
+}
+
+// TestIdentityGateStartUnmanaged (S-693): at the gate the state has each unmanaged device (it always has a row), so the
+// warm-up does not get longer.
+func TestIdentityGateStartUnmanaged(t *testing.T) {
+	n := newAdminNet(t)
+	n.oldNode(featureIdentityCert)
+	mustApply(t, n.apply(n.cs(ops(&raftv1.SetUnmanagedClients{MaxLifetimeMs: 90 * 24 * 3600_000}))))
+	at := n.stateTime()
+	n.oldNodeReports()
+	if got := n.warmUpEnd(); got == 0 || got > longestEnd(at) {
+		t.Errorf("the end of the warm-up %d, want at most %d", got, longestEnd(at))
+	}
 }
 
 func hostIP4(t *testing.T, n *adminNet, h uint32) string {

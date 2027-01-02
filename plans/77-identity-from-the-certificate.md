@@ -344,7 +344,10 @@ one enrollment.
   - With the defaults and the proof this is approximately 3 days; else approximately 31 days + L.
 - Each `RecoverCluster` and each restore (`applyRestoreCluster`) starts a new warm-up: the state is from a backup, and
   the signatures and the changes after the backup are lost. It runs `startIdentityCert` again with V =
-  `EntitlementLimit`.
+  `EntitlementLimit`. L is then also the largest lifetime of an unmanaged device (`unmanaged_max_lifetime_ms`, when it is
+  on; S-693): the state does not have an unmanaged device that an admin authorized after the backup, so this device has
+  no row. The state can not show a setting that an admin turned on or made longer after the backup (the runbook of a
+  restore says what to do).
 - The time is always the time of the state, never the clock of a node.
 - Until the end, each host gets the table of today; the state of each service says `waits: warm-up` with the end
   time. A network over the limit thus stays `unknown` for 3 to 31 days after the gate. A network that came from the

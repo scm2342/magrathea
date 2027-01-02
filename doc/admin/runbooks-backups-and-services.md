@@ -50,7 +50,14 @@ The restored state has the time of the backup. Do these steps before you tell th
 4. The credentials, the secrets of the IdPs and the targets of the backups: refer to
    [Restore from a backup](recovery.md#restore-from-a-backup).
 5. The identity of the caller: the hosts get the mode `table` until a new warm-up ends ([When a host gets the mode
-   certificate](service-identity-modes.md#when-a-host-gets-the-mode-certificate)).
+   certificate](service-identity-modes.md#when-a-host-gets-the-mode-certificate)). When the network permits unmanaged
+   devices, the warm-up includes their longest lifetime, as the backup has it. An admin could turn unmanaged devices on,
+   or make their lifetime longer, after the time of the backup. Then the warm-up can end before the last certificate of
+   an unmanaged device that the restored state does not have. In this case, do one of these:
+   - remove the lost nodes ([Restore from a backup](recovery.md#restore-from-a-backup), step 7): the hosts then trust
+     no certificate that these nodes issued;
+   - use [`identity: strict`](service-identity-modes.md#identity-strict) for the services until the longest lifetime
+     after the restore has passed.
 6. The verdicts of the gatekeepers after the backup are lost: a device that a gatekeeper restricted after it has its
    groups again. After the rotations of step 2, let the other system of each gatekeeper send the verdicts of all its
    devices again (`magrathea gatekeeper sync -file <file>`). Do it soon: in the mode `required`, the hourly step

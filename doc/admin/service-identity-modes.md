@@ -138,8 +138,16 @@ uses the rows as a table: each caller without a row is `unknown`. This is the sa
 
 **The warm-up.** The state of the network does not show each old certificate from before the gate. Thus the hosts
 keep the mode `table` until each certificate from before the gate has ended: approximately 31 days plus the longest
-lifetime of a certificate of a device with an agent, after the gate. A restore from a backup starts a new warm-up of
-the same length. During the warm-up, a service over the limit stays `on (waits: more callers than the limit)`.
+lifetime of a certificate of a device with an agent, after the gate. During the warm-up, a service over the limit stays
+`on (waits: more callers than the limit)`.
+
+**The warm-up after a restore.** A restore from a backup, and a recovery without the other voters (`magrathea server
+recover -from-local`), start a new warm-up. When the network permits [unmanaged devices](unmanaged-clients.md), it is
+longer: approximately 31 days plus the longest lifetime of an unmanaged device (for example 121 days with a lifetime
+of 90 days). The restored state does not have an unmanaged device that an admin authorized after the backup, so this
+device has no row, but its certificate stays valid. The warm-up uses the lifetime of the setting in the backup. When an
+admin turned the setting on or made it longer after the backup, refer to
+[the runbook](runbooks-backups-and-services.md#after-a-restore-from-a-backup).
 
 A network with only unmanaged devices gets no gain from the mode `certificate`: an unmanaged device always has a row.
 
