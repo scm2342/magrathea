@@ -20,7 +20,7 @@ Rate each finding against the weakest attacker that can do it. The list is close
 | A6 | One compromised server node | its keys, its state replica, its process (ADR-0042: one node is contained) |
 | A7 | A local attacker on a device | another OS user (A7a), or malware in the account of the user (A7b), or another app on the same phone with network access (A7c, release 0.35, plan 46); not root |
 | A8 | The operator of the edge or of a proxy | sees what passes the edge (plan 32 §4.2) |
-| A9 | An IdP or a SCIM client | sends tokens, claims and SCIM requests within its configuration |
+| A9 | An IdP, a SCIM client, or another system with a machine identity (a gatekeeper, a proposer) | sends tokens, claims, SCIM requests, verdicts or proposals within its configuration |
 | A10 | The supply chain | a dependency, a build input, a release artifact, a pinned upstream |
 | A11 | A compromised Kubernetes cluster (plan 39) | the operator and the proxies of one cluster: its enrollment, its proxy keys, its cluster objects and their scope |
 | A12 | A compromised application of an instance of a workload class (plan 39, ADR-0102) | its key directory, its Nebula, its process, a token of its class |

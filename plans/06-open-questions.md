@@ -2760,7 +2760,7 @@ library first.
      access at once, outside the brake. **Recommendation:** count them in the brake. **Decision (the owner,
      2027-01-02):** the recommendation: each device stays restricted until its first `ok`; over the limits, the mode
      `required` stops with the alert, until a person resumes it.
-678. **The attacker of a machine identity in the standard of the security rounds** (`classification.md` §1, E-08): a
+678. ~~The attacker of a machine identity in the standard of the security rounds~~ (`classification.md` §1, E-08): a
      gatekeeper or a proposer of another system has no attacker ID; A9 is only "an IdP or a SCIM client".
      **Recommendation:** A9 becomes "an IdP, a SCIM client or another system with a machine identity (a gatekeeper, a
-     proposer)".
+     proposer)". **Decision (the owner, 2027-01-02):** the recommendation.
