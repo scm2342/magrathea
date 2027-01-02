@@ -36,8 +36,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `alert.gatekeeper_brake`) until the operation `DecideGatekeeperHold` applies (high; over the limit of 72 hours with
   an owner) or drops (low) them. In the mode `required`, a device without a fresh `ok` gets the cause `missing` after
   the grace period; a new device is restricted until its first `ok` (not counted by the brake), with an optional
-  grace period after the join; a brake by a missing verdict stops the mode until `ResumeGatekeeper`. The resume
-  applies the recorded `restrict` entries of a pause. The hourly step ends an expired gatekeeper as a revoked one,
+  grace period after the join; the devices that SCIM or an identity rule adds to the scope count in the brake. A brake
+  by a missing verdict stops the mode until `ResumeGatekeeper`. The resume applies the recorded `restrict` entries of
+  a pause and starts the deadline of each device again. The hourly step ends an expired gatekeeper as a revoked one,
   gives the alerts `alert.gatekeeper_expiring` (30 and 7 days before) and `alert.gatekeeper_paused` (each day), and
   deletes the causes of devices that left the scope. The operation `ExemptDevice` (medium; its end low) holds all
   gatekeeper causes of a device for at most 7 days; the own device needs a second person; a second exemption in 30
