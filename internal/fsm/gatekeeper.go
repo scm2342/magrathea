@@ -415,22 +415,21 @@ func endGatekeeper(ctx context.Context, a *apply, networkID string, g *gatekeepe
 	return webhookEvent(ctx, a, networkID, EventGatekeeperEnded, now, "", objects...)
 }
 
-// gatekeeperActive reports whether the gatekeeper has an active cause (a row of device_restrictions in its scope, or
-// a computed cause of a new device) or the mode required: the pause and the revocation are high then (question 663).
+// gatekeeperActive reports whether the gatekeeper has an active cause (the view gatekeeper_causes) or the mode required:
+// the pause and the revocation are high then (question 663).
 func gatekeeperActive(ctx context.Context, q querier, id string) (bool, error) {
 	var on bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gatekeepers WHERE id = ?1 AND mode = 'required')
-		OR EXISTS (SELECT 1 FROM device_restrictions r JOIN gatekeeper_scope s ON s.gatekeeper_id = r.gatekeeper_id
-			AND s.device_id = r.device_id WHERE r.gatekeeper_id = ?1)`, id).Scan(&on)
+		OR EXISTS (SELECT 1 FROM gatekeeper_causes WHERE gatekeeper_id = ?1)`, id).Scan(&on)
 	return on, err
 }
 
 // setGatekeeperRisk is the class of a SetGatekeeper by its effect (plan 79 §4.7): critical for more power (another
 // scope, a weaker brake, the presence on, a new destination, a later expiry, the mode required on, a longer grace period
 // after a join). A change that ends or can end restrictions, or holds the new ones, has the class of the operation with
-// the same effect (S-665): high when the gatekeeper has an active cause or the mode required, as the revocation (an
-// earlier expiry) and the pause (a lower limit of the brake; in the mode required a longer fresh time or grace period).
-// Else medium. q is the state before the operation; without the gatekeeper: critical.
+// the same effect (S-665, S-667): high when the gatekeeper has an active cause or the mode required, as the revocation (an
+// earlier expiry) and the pause (the mode required off, a lower limit of the brake; in the mode required a longer fresh
+// time or grace period). Else medium. q is the state before the operation; without the gatekeeper: critical.
 func setGatekeeperRisk(ctx context.Context, q querier, networkID string, o *raftv1.SetGatekeeper) Risk {
 	if q == nil {
 		return RiskCritical
@@ -458,6 +457,7 @@ func setGatekeeperRisk(ctx context.Context, q querier, networkID string, o *raft
 		return RiskCritical
 	}
 	ends := n.GetExpiresMs() < g.expiresMs ||
+		(n.GetMode() != gatekeeperModeRequired && g.mode == gatekeeperModeRequired) ||
 		orDefault(int64(n.GetBrakeCount()), defaultBrakeCount) < g.brakeCount ||
 		int64(n.GetBrakePercent()) < g.brakePercent ||
 		orDefault(int64(n.GetWindowCount()), defaultWindowCount) < g.windowCount ||
@@ -530,11 +530,11 @@ func (c *changeSet) refuseInScope(ctx context.Context, what, deviceID string) er
 	return nil
 }
 
-// gatekeeperCauses returns the causes of the gatekeepers that are in their scope ("<gatekeeper> <device>").
+// gatekeeperCauses returns the causes of the gatekeepers of the network ("<gatekeeper> <device>"), the rows in the scope
+// and the computed causes (the view gatekeeper_causes).
 func gatekeeperCauses(ctx context.Context, q querier, networkID string) (map[string]bool, error) {
-	rows, err := column(ctx, q, `SELECT r.gatekeeper_id || ' ' || r.device_id FROM device_restrictions r
-		JOIN gatekeeper_scope s ON s.gatekeeper_id = r.gatekeeper_id AND s.device_id = r.device_id
-		JOIN gatekeepers g ON g.id = r.gatekeeper_id WHERE g.network_id = ?`, networkID)
+	rows, err := column(ctx, q, `SELECT c.gatekeeper_id || ' ' || c.device_id FROM gatekeeper_causes c
+		JOIN gatekeepers g ON g.id = c.gatekeeper_id WHERE g.network_id = ?`, networkID)
 	out := map[string]bool{}
 	for _, r := range rows {
 		out[r] = true
@@ -542,11 +542,56 @@ func gatekeeperCauses(ctx context.Context, q querier, networkID string) (map[str
 	return out, err
 }
 
+// gatekeeperState is the state of the causes before the operations of a change set (gatekeeperBefore).
+type gatekeeperState struct {
+	causes     map[string]bool // gatekeeperCauses
+	restricted []string        // gatekeeperRestricted
+	own        map[string]bool // the devices of the author
+}
+
+// gatekeeperLeaves returns the devices that had a cause before and are not in the scope of its gatekeeper any more (the
+// row stays until the step, but the view ignores it), and whether one of them is a device of the author (S-667). A
+// revoked gatekeeper and a revoked device do not count: the revocation has its own class, and the device has no access.
+func (c *changeSet) gatekeeperLeaves(ctx context.Context, before *gatekeeperState) (left []string, own bool, err error) {
+	if len(before.causes) == 0 {
+		return nil, false, nil
+	}
+	after, err := gatekeeperCauses(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, false, err
+	}
+	for k := range before.causes {
+		if after[k] {
+			continue
+		}
+		gk, dev, _ := strings.Cut(k, " ")
+		var out bool
+		if err := c.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gatekeepers WHERE id = ?1 AND revoked_ms IS NULL)
+			AND EXISTS (SELECT 1 FROM devices WHERE id = ?2 AND state <> 'revoked')
+			AND NOT EXISTS (SELECT 1 FROM gatekeeper_scope WHERE gatekeeper_id = ?1 AND device_id = ?2)`, gk, dev).
+			Scan(&out); err != nil {
+			return nil, false, err
+		}
+		if out {
+			left = append(left, dev)
+			own = own || before.own[dev]
+		}
+	}
+	slices.Sort(left)
+	return slices.Compact(left), own, nil
+}
+
+// leaveOwnWarning is the text of the review when a restricted device of the author leaves the scope: it ends the
+// restriction as an exemption, so it has the same rule (S-667).
+const leaveOwnWarning = "a restricted device of the author leaves the scope of its gatekeeper: an approver who is not " +
+	"the author is necessary"
+
 // gatekeeperReview is the review of the causes of the gatekeepers (plan 79 §4.4, G-04): a change set that takes a
-// device with a cause out of the scope of its gatekeeper (a group, a profile, the owner, a role) has at least the class
-// high, and the review names the devices; the review also names the devices that the change set restricts.
-func (c *changeSet) gatekeeperReview(ctx context.Context, before map[string]bool, restrictedBefore []string,
-	ops []*raftv1.Operation) (Risk, []string, error) {
+// device with a cause (also the computed cause) out of the scope of its gatekeeper (a group, a profile, the owner, a
+// role) has at least the class high, and the review names the devices; a device of the author needs another approver
+// (own). The review also names the devices that the change set restricts.
+func (c *changeSet) gatekeeperReview(ctx context.Context, before *gatekeeperState, ops []*raftv1.Operation) (risk Risk,
+	own bool, _ []string, _ error) {
 	var warnings []string
 	for _, op := range ops { // G-08: a device in the cause can not reach the other system if it is only in the overlay
 		s := op.GetCreateGatekeeper().GetSettings()
@@ -559,42 +604,27 @@ func (c *changeSet) gatekeeperReview(ctx context.Context, before map[string]bool
 		}
 	}
 	if on, err := c.gatekeepersOn(ctx); err != nil || !on {
-		return RiskLow, warnings, err
+		return RiskLow, false, warnings, err
 	}
-	after, err := gatekeeperCauses(ctx, c.tx, c.net.id)
+	left, own, err := c.gatekeeperLeaves(ctx, before)
 	if err != nil {
-		return RiskLow, nil, err
+		return RiskLow, false, nil, err
 	}
-	var left []string
-	for k := range before {
-		if after[k] {
-			continue
-		}
-		gk, dev, _ := strings.Cut(k, " ")
-		var still bool // the row stays, but the view ignores it: the device left the scope
-		if err := c.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM device_restrictions WHERE gatekeeper_id = ?
-			AND device_id = ?)`, gk, dev).Scan(&still); err != nil {
-			return RiskLow, nil, err
-		}
-		if still {
-			left = append(left, dev)
-		}
-	}
-	risk := RiskLow
 	if len(left) > 0 {
-		slices.Sort(left)
-		left = slices.Compact(left)
 		risk = RiskHigh
 		warnings = append(warnings, fmt.Sprintf("a gatekeeper: %d devices leave the scope of their gatekeeper and lose "+
 			"its restriction: %s", len(left), strings.Join(c.deviceNames(ctx, left), ", ")))
 	}
+	if own {
+		warnings = append(warnings, leaveOwnWarning)
+	}
 	now, err := gatekeeperRestricted(ctx, c.tx, c.net.id)
 	if err != nil {
-		return RiskLow, nil, err
+		return RiskLow, false, nil, err
 	}
 	var added []string
 	for _, d := range now {
-		if !slices.Contains(restrictedBefore, d) {
+		if !slices.Contains(before.restricted, d) {
 			added = append(added, d)
 		}
 	}
@@ -602,21 +632,28 @@ func (c *changeSet) gatekeeperReview(ctx context.Context, before map[string]bool
 		warnings = append(warnings, fmt.Sprintf("a gatekeeper: %d devices become restricted: %s", len(added),
 			strings.Join(c.deviceNames(ctx, added), ", ")))
 	}
-	return risk, warnings, nil
+	return risk, own, warnings, nil
 }
 
-// gatekeeperBefore returns the causes of the gatekeepers and the devices that they restrict before the operations
-// (nothing without a gatekeeper).
-func (c *changeSet) gatekeeperBefore(ctx context.Context) (map[string]bool, []string, error) {
-	if on, err := c.gatekeepersOn(ctx); err != nil || !on {
-		return nil, nil, err
+// gatekeeperBefore returns the causes of the gatekeepers, the devices that they restrict and the devices of the author
+// before the operations (empty without a gatekeeper).
+func (c *changeSet) gatekeeperBefore(ctx context.Context) (*gatekeeperState, error) {
+	b := &gatekeeperState{own: map[string]bool{}}
+	on, err := c.gatekeepersOn(ctx)
+	if err != nil || !on {
+		return b, err
 	}
-	causes, err := gatekeeperCauses(ctx, c.tx, c.net.id)
-	if err != nil {
-		return nil, nil, err
+	if b.causes, err = gatekeeperCauses(ctx, c.tx, c.net.id); err != nil {
+		return nil, err
 	}
-	restricted, err := gatekeeperRestricted(ctx, c.tx, c.net.id)
-	return causes, restricted, err
+	if b.restricted, err = gatekeeperRestricted(ctx, c.tx, c.net.id); err != nil {
+		return nil, err
+	}
+	own, err := column(ctx, c.tx, `SELECT id FROM devices WHERE owner_user_id = ?`, c.author)
+	for _, d := range own {
+		b.own[d] = true
+	}
+	return b, err
 }
 
 // gatekeeperRestricted returns the devices of the network that a gatekeeper restricts and the consent gate does not.

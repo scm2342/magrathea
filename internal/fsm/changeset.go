@@ -187,22 +187,18 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
+	var approvers []string
+	for _, ap := range approvals {
+		approvers = append(approvers, ap.user)
+	}
 	// Plan 79 §4.7 (G-10): an owner as the author or an approver, also in version 1.
 	if gatekeeperOwnerNeeded(ctx, a.tx, net.id, cs.GetOperations(), now) {
-		var users []string
-		for _, ap := range approvals {
-			users = append(users, ap.user)
-		}
-		if err := activeOwnerAmong(ctx, a, users); err != nil {
+		if err := activeOwnerAmong(ctx, a, approvers); err != nil {
 			return err
 		}
 	}
 	if exemptsOwnDevice(ctx, a.tx, author, cs.GetOperations()) { // plan 79 §4.7 (G-11)
-		var users []string
-		for _, ap := range approvals {
-			users = append(users, ap.user)
-		}
-		if err := otherApproverAmong(ctx, a, author, users); err != nil {
+		if err := otherApproverAmong(ctx, a, author, approvers, exemptOwnWarning); err != nil {
 			return err
 		}
 	}
@@ -212,6 +208,10 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 		return err
 	}
 	if err := c.limitsBefore(ctx); err != nil { // plan 68 §4.4
+		return err
+	}
+	gkBefore, err := c.gatekeeperBefore(ctx)
+	if err != nil {
 		return err
 	}
 	destsBefore, err := destinationsInScopes(ctx, a, net.id) // plan 79 §4.8 (G-14)
@@ -245,6 +245,13 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	}
 	if err := refuseDestinationsInScopes(ctx, a, net.id, destsBefore); err != nil {
 		return err
+	}
+	if _, own, err := c.gatekeeperLeaves(ctx, gkBefore); err != nil {
+		return err
+	} else if own { // S-667: as the exemption of the own device
+		if err := otherApproverAmong(ctx, a, author, approvers, leaveOwnWarning); err != nil {
+			return err
+		}
 	}
 	if err := c.limitsAfter(ctx, cs.GetOperations()); err != nil { // plan 68 §4.4: the floors, question 603
 		return err

@@ -50,11 +50,8 @@ func Restrictions(ctx context.Context, q Querier, networkID string) (map[string]
 				r.reason, r.text, g.help, 0
 			FROM device_restrictions r JOIN gatekeeper_scope s ON s.gatekeeper_id = r.gatekeeper_id AND s.device_id = r.device_id
 			JOIN gatekeepers g ON g.id = r.gatekeeper_id WHERE g.network_id = ?1
-		UNION ALL SELECT s.device_id, g.name, ?4, 0, 0, '', '', g.help, 0
-			FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
-			WHERE g.network_id = ?1 AND g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id)
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id)
+		UNION ALL SELECT c.device_id, g.name, ?4, 0, 0, '', '', g.help, 0
+			FROM gatekeeper_causes c JOIN gatekeepers g ON g.id = c.gatekeeper_id WHERE g.network_id = ?1 AND c.computed = 1
 		UNION ALL SELECT v.device_id, g.name, ?5, 0, 0, '', '', g.help, v.time_ms + g.fresh_ms + g.grace_ms
 			FROM gatekeeper_verdicts v JOIN gatekeeper_scope s ON s.gatekeeper_id = v.gatekeeper_id AND s.device_id = v.device_id
 			JOIN gatekeepers g ON g.id = v.gatekeeper_id JOIN networks n ON n.id = g.network_id
@@ -99,23 +96,16 @@ func Restricted(list []*apiv1.Restriction) bool {
 
 // Repairs returns the destinations for the repair of each device that only gatekeepers restrict (plan 79 §4.8,
 // ADR-0105 item 9), by device ID: the union of the destinations of the gatekeepers whose causes restrict the device
-// now (a row of device_restrictions in the scope, or the computed cause of a new device in a required scope), as the
-// view restricted_devices. A device with the consent cause or with an exemption gets none. The destination is the host
-// ID of a device, or of the device of a Kubernetes Service (the proxy); a Service without a device gives nothing. Before
-// the gate gatekeeper/verdicts: nil.
+// now (the view gatekeeper_causes). A device with the consent cause or with an exemption gets none. The destination is
+// the host ID of a device, or of the device of a Kubernetes Service (the proxy); a Service without a device gives
+// nothing. Before the gate gatekeeper/verdicts: nil.
 func Repairs(ctx context.Context, q Querier, networkID string) (map[string][]policy.Repair, error) {
 	if gate, err := gatekeeperGate(ctx, q); err != nil || !gate {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, `WITH causes (device_id, gatekeeper_id) AS (
-			SELECT r.device_id, r.gatekeeper_id FROM device_restrictions r JOIN gatekeeper_scope s
-				ON s.gatekeeper_id = r.gatekeeper_id AND s.device_id = r.device_id
-			UNION SELECT s.device_id, g.id FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
-				WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id)
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id))
-		SELECT c.device_id, CASE x.target_kind WHEN 'device' THEN x.target_id ELSE p.device_id END, x.proto, x.ports
-		FROM causes c JOIN devices d ON d.id = c.device_id JOIN gatekeepers g ON g.id = c.gatekeeper_id
+	rows, err := q.QueryContext(ctx, `SELECT c.device_id, CASE x.target_kind WHEN 'device' THEN x.target_id ELSE p.device_id END,
+			x.proto, x.ports
+		FROM gatekeeper_causes c JOIN devices d ON d.id = c.device_id JOIN gatekeepers g ON g.id = c.gatekeeper_id
 			JOIN gatekeeper_destinations x ON x.gatekeeper_id = g.id
 			LEFT JOIN k8s_proxies p ON x.target_kind = 'k8s-service' AND p.publication_id = x.target_id AND p.replica = 0
 		WHERE d.network_id = ? AND g.revoked_ms IS NULL AND d.consent_restricted_ms IS NULL

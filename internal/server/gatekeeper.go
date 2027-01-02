@@ -165,9 +165,8 @@ func (g *gatekeeperService) ListVerdicts(ctx context.Context, req *connect.Reque
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("at most %d devices", machine.MaxVerdicts))
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT v.device_id, v.state, v.reason, v.text, v.time_ms, v.end_ms,
-		v.result, v.changed_ms, EXISTS (SELECT 1 FROM device_restrictions r JOIN gatekeeper_scope c
-			ON c.gatekeeper_id = r.gatekeeper_id AND c.device_id = r.device_id
-			WHERE r.gatekeeper_id = v.gatekeeper_id AND r.device_id = v.device_id)
+		v.result, v.changed_ms, EXISTS (SELECT 1 FROM gatekeeper_causes c
+			WHERE c.gatekeeper_id = v.gatekeeper_id AND c.device_id = v.device_id)
 		FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = ? ORDER BY v.device_id`, m.id)
 	if err != nil {
 		return nil, err

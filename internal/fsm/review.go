@@ -68,8 +68,8 @@ type Review struct {
 	Guard string
 	// GatekeeperOwner: an owner must be the author or an approver (plan 79 §4.7, G-10), from the state before.
 	GatekeeperOwner bool
-	// OtherApprover: an approver who is not the author is necessary (an exemption of a device of the author, plan 79
-	// §4.7, G-11), from the state before.
+	// OtherApprover: an approver who is not the author is necessary (an exemption of a device of the author, or a
+	// restricted device of the author that leaves the scope of its gatekeeper; plan 79 §4.7, G-11, S-667).
 	OtherApprover bool
 }
 
@@ -210,7 +210,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	// Plan 79 §4.4, §4.7: the causes of the gatekeepers and the owner rule of a gatekeeper, from the state before.
 	gkOwner := gatekeeperOwnerNeeded(ctx, c.tx, c.net.id, ops, c.now)
 	ownExempt := exemptsOwnDevice(ctx, c.tx, c.author, ops)
-	gkBefore, gkRestricted, err := c.gatekeeperBefore(ctx)
+	gkBefore, err := c.gatekeeperBefore(ctx)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -323,7 +323,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			warnings = append(warnings, "policy "+w)
 		}
 	}
-	gr, gw, err := c.gatekeeperReview(ctx, gkBefore, gkRestricted, ops)
+	gr, ownLeaves, gw, err := c.gatekeeperReview(ctx, gkBefore, ops)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -363,7 +363,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		}
 		risk, warnings = max(risk, dr), append(warnings, dw...)
 	}
-	return &Review{Effects: eff, Risk: risk, Warnings: warnings, GatekeeperOwner: gkOwner, OtherApprover: ownExempt}, undo,
+	return &Review{Effects: eff, Risk: risk, Warnings: warnings, GatekeeperOwner: gkOwner, OtherApprover: ownExempt || ownLeaves}, undo,
 		reversible, nil
 }
 

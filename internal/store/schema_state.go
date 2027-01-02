@@ -2100,15 +2100,19 @@ var stateMigrations = []Migration{
 		`CREATE VIEW device_exempt (device_id) AS
 			SELECT e.device_id FROM device_exemptions e JOIN devices d ON d.id = e.device_id
 				JOIN networks n ON n.id = d.network_id WHERE e.until_ms > n.consent_step_ms`,
+		// The causes of the gatekeepers in their scope, also of a device with an exemption: the rows (computed 0), and the
+		// computed cause of a device of a required scope without a verdict (1). Each rule about the causes reads this view.
+		`CREATE VIEW gatekeeper_causes (gatekeeper_id, device_id, computed) AS
+			SELECT r.gatekeeper_id, r.device_id, 0 FROM device_restrictions r JOIN gatekeeper_scope s
+				ON s.gatekeeper_id = r.gatekeeper_id AND s.device_id = r.device_id
+			UNION ALL SELECT s.gatekeeper_id, s.device_id, 1 FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
+				WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
+				AND NOT EXISTS (SELECT 1 FROM device_restrictions r WHERE r.gatekeeper_id = g.id AND r.device_id = s.device_id)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id)`,
 		`CREATE VIEW restricted_devices (device_id) AS
 			SELECT id FROM devices WHERE consent_restricted_ms IS NOT NULL
-			UNION SELECT r.device_id FROM device_restrictions r JOIN gatekeeper_scope s ON s.gatekeeper_id = r.gatekeeper_id
-				AND s.device_id = r.device_id WHERE r.device_id NOT IN (SELECT device_id FROM device_exempt)
-			UNION SELECT s.device_id FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
-				WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id)
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id)
-				AND s.device_id NOT IN (SELECT device_id FROM device_exempt)`,
+			UNION SELECT c.device_id FROM gatekeeper_causes c WHERE c.device_id NOT IN (SELECT device_id FROM device_exempt)`,
 		// The triggers of plan 77 §4.2 for the causes (plan 79 §4.12).
 		`CREATE TRIGGER identity_device_restrictions_insert AFTER INSERT ON device_restrictions BEGIN
 			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END`,

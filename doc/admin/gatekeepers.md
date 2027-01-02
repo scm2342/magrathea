@@ -39,7 +39,8 @@ through its profile or through its user), or when it has the profile. These devi
 A change set that makes a device of a scope a gateway, an exit node or the host of a bridge is refused. A change set
 that puts a destination for the repair into the group or the profile of a scope is refused too (`carries-traffic`). A
 device that leaves the scope (another group, another profile) loses the restriction of this gatekeeper at once. The
-review of such a change set has at least the risk class high, and it names the devices.
+review of such a change set has at least the risk class high, and it names the devices. When the device is a restricted
+device of the author, another owner or admin must approve, as for [the exemption](#the-exemption).
 
 ## The verdicts
 
@@ -470,6 +471,7 @@ A change of the settings is never easier than the operation with the same effect
 or the mode `required`, these changes have the class high, as the revocation and the pause:
 
 - an earlier expiry: the restrictions end at the expiry;
+- the mode `verdict` instead of `required`: the restrictions of the new devices without a verdict end;
 - a lower limit of the brake: the brake holds new restrictions earlier;
 - in the mode `required`, a longer `-fresh` or `-grace`: a device without an `ok` stays free for a longer time.
 

@@ -503,9 +503,9 @@ func exemptsOwnDevice(ctx context.Context, q querier, author string, ops []*raft
 // exemptOwnWarning is the text of the review for exemptsOwnDevice.
 const exemptOwnWarning = "an exemption of a device of the author: an approver who is not the author is necessary"
 
-// otherApproverAmong refuses a change set of version 1 that exempts a device of the author when no approver is another
-// active owner or admin.
-func otherApproverAmong(ctx context.Context, a *apply, author string, users []string) error {
+// otherApproverAmong refuses a change set of version 1 that exempts a device of the author, or takes a restricted one out
+// of the scope, when no approver is another active owner or admin (why: the text of the rejection).
+func otherApproverAmong(ctx context.Context, a *apply, author string, users []string, why string) error {
 	for _, u := range users {
 		if u == author {
 			continue
@@ -519,7 +519,7 @@ func otherApproverAmong(ctx context.Context, a *apply, author string, users []st
 			return nil
 		}
 	}
-	return reject("%s", exemptOwnWarning)
+	return reject("%s", why)
 }
 
 // resumeWaiting applies the restrict verdicts that a paused gatekeeper recorded, through the rule of the last active

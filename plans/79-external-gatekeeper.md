@@ -132,12 +132,15 @@ Migration 97, "gatekeepers" (the next free number after plan 77):
 - The view `gatekeeper_scope (gatekeeper_id, device_id)`: the devices of the group or the profile of each gatekeeper
   that is not revoked, without the devices of ADR-0105 item 2 (no row in `k8s_proxies`, `workload_instances`,
   `unmanaged_devices`, `wireguard_peers`; not a gateway, an exit node, a bridge host or a destination for the repair).
-- The view `restricted_devices (device_id)`: a device is in it when one of these is true:
-  - `consent_restricted_ms IS NOT NULL`;
-  - a row in `device_restrictions` whose device is in `gatekeeper_scope` of that gatekeeper, and no exemption;
+- The view `gatekeeper_causes (gatekeeper_id, device_id, computed)`: the causes of the gatekeepers, also of a device
+  with an exemption. Each rule about the causes reads this view (the review, the class of an operation, the display;
+  S-667):
+  - a row in `device_restrictions` whose device is in `gatekeeper_scope` of that gatekeeper (`computed` 0);
   - (the new device, question 664) the device is in the scope of a gatekeeper in the mode `required` that is not
     paused and not stopped, it has no row of this gatekeeper in `gatekeeper_verdicts` and no row in
-    `gatekeeper_join_grace`, and no exemption.
+    `gatekeeper_join_grace` (`computed` 1).
+- The view `restricted_devices (device_id)`: a device with `consent_restricted_ms IS NOT NULL`, or a device in
+  `gatekeeper_causes` without an exemption.
   "No exemption" is: no row in `device_exemptions` with `until_ms` > `networks.consent_step_ms` (G-11: the view
   compares only values of the state, so each node gets the same result; the step deletes the ended rows).
 
@@ -223,10 +226,11 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   acceptance ends `consent`; `ok` ends the row and the computed cause of its gatekeeper; the end of a verdict, the
   revocation and the expiry of a gatekeeper end its rows.
 - A device that leaves the scope (G-04): the view ignores the row at once; the step deletes it with an audit line and
-  the event `gatekeeper.released`. The review of a change set that takes a restricted device out of a scope (a group,
-  a profile, the owner) shows the devices, and the change set has at least the class high. A change that adds members
-  to a scope is an ordinary change (also of a proposer); its review shows the number of devices that enter a required
-  scope and become restricted.
+  the event `gatekeeper.released`. The review of a change set that takes a restricted device out of a scope (a group, a
+  profile, the owner; also a device with the computed cause) shows the devices, and the change set has at least the
+  class high. A restricted device of the author needs an approver who is not the author, as the exemption (G-11, S-667).
+  A change that adds members to a scope is an ordinary change (also of a proposer); its review shows the number of
+  devices that enter a required scope and become restricted.
 - An exemption (§4.7) holds all gatekeeper causes of the device until its end; it does not hold `consent`.
 - A lapse, a suspension and a revocation are device states, not causes: no verdict changes them.
 - `statemodel.Groups` (G-06): a device in `restricted_devices` gets `[mg:restricted]` before the check of the
@@ -314,13 +318,14 @@ the agent shows the causes. It is not a condition of the restriction (ADR-0014).
   needs an owner as the author or as an approver (G-10: a new rule in the review, in addition to `ownerRule`; it also
   applies with one owner). The review warns when the mode is `required` and the gatekeeper has no destination for the
   repair (G-08: a device in the cause can then not reach the other system, if that system is only in the overlay).
-- `SetGatekeeper`: the class comes from the effect. Critical with an owner as the author or an approver: a larger
-  scope (another group or profile), a weaker brake, `presence` on, a new or larger destination, a later expiry, the
-  mode `required` on, a longer `join_grace_ms`. A change that ends or can end restrictions, or that holds the new ones,
-  has the class of the operation with the same effect (S-665): high when the gatekeeper has an active cause or the
-  mode `required`, as `RevokeGatekeeper` (an earlier expiry) and `PauseGatekeeper` (a lower limit of the brake; in the
-  mode `required` a longer `fresh_ms` or `grace_ms`). Medium: all other changes (the help text, `presence` off, a
-  removed destination, a shorter time of the mode `required`), and these changes without an active cause.
+- `SetGatekeeper`: the class comes from the effect. Critical with an owner as the author or an approver: a larger scope
+  (another group or profile), a weaker brake, `presence` on, a new or larger destination, a later expiry, the mode
+  `required` on, a longer `join_grace_ms`. A change that ends or can end restrictions, or that holds the new ones, has
+  the class of the operation with the same effect (S-665, S-667): high when the gatekeeper has an active cause or the
+  mode `required`, as `RevokeGatekeeper` (an earlier expiry) and `PauseGatekeeper` (the mode `required` off, a lower
+  limit of the brake; in the mode `required` a longer `fresh_ms` or `grace_ms`). Medium: all other changes (the help
+  text, `presence` off, a removed destination, a shorter time of the mode `required`), and these changes without an
+  active cause.
 - `RotateGatekeeperKey` (critical with an owner; question 663): a new public key (checked as in §4.1); the old key is
   refused at once; the causes and the verdicts stay; `last_time_ms` becomes the time of the state (S-666). The admin CLI
   prints the new token.

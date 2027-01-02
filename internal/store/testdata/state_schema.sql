@@ -474,6 +474,16 @@ CREATE TABLE fsm_state (
 			applied_term  INTEGER NOT NULL
 		) STRICT;
 
+-- view gatekeeper_causes
+CREATE VIEW gatekeeper_causes (gatekeeper_id, device_id, computed) AS
+			SELECT r.gatekeeper_id, r.device_id, 0 FROM device_restrictions r JOIN gatekeeper_scope s
+				ON s.gatekeeper_id = r.gatekeeper_id AND s.device_id = r.device_id
+			UNION ALL SELECT s.gatekeeper_id, s.device_id, 1 FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
+				WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
+				AND NOT EXISTS (SELECT 1 FROM device_restrictions r WHERE r.gatekeeper_id = g.id AND r.device_id = s.device_id)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id);
+
 -- table gatekeeper_destinations
 CREATE TABLE gatekeeper_destinations (
 			gatekeeper_id TEXT NOT NULL REFERENCES gatekeepers (id),
@@ -1485,13 +1495,7 @@ CREATE TABLE report_windows (
 -- view restricted_devices
 CREATE VIEW restricted_devices (device_id) AS
 			SELECT id FROM devices WHERE consent_restricted_ms IS NOT NULL
-			UNION SELECT r.device_id FROM device_restrictions r JOIN gatekeeper_scope s ON s.gatekeeper_id = r.gatekeeper_id
-				AND s.device_id = r.device_id WHERE r.device_id NOT IN (SELECT device_id FROM device_exempt)
-			UNION SELECT s.device_id FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
-				WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id)
-				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id)
-				AND s.device_id NOT IN (SELECT device_id FROM device_exempt);
+			UNION SELECT c.device_id FROM gatekeeper_causes c WHERE c.device_id NOT IN (SELECT device_id FROM device_exempt);
 
 -- table revisions
 CREATE TABLE revisions (

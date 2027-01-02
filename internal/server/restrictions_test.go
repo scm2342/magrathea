@@ -156,6 +156,12 @@ func TestRestrictionsDisplay(t *testing.T) {
 	if d := devices()[laptop.id]; d.GetRestrictionNotShown() {
 		t.Error("an agent with device/restriction-causes: the reason not shown")
 	}
+	// The count of the gatekeeper list: also the computed cause of the phone (S-667).
+	gks, err := (&adminService{e.srv}).ListGatekeepers(sctx, connect.NewRequest(&apiv1.ListGatekeepersRequest{}))
+	if err != nil || len(gks.Msg.GetGatekeepers()) != 2 || gks.Msg.GetGatekeepers()[0].GetCauses() != 1 ||
+		gks.Msg.GetGatekeepers()[1].GetCauses() != 1 {
+		t.Errorf("the causes of the gatekeepers: %v %v", gks, err)
+	}
 	// The metrics: the restricted active devices by cause (the exempt phone does not count), the brake of each
 	// gatekeeper; S-689 (SR-2027-01-02): the expiry, the pause and the stop of the mode required.
 	if _, err := e.state.Exec(`UPDATE gatekeepers SET braked_ms = 1, required_stopped_ms = 1, expires_ms = 4102444800500

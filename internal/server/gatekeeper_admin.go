@@ -48,8 +48,7 @@ func (a *adminService) ListGatekeepers(ctx context.Context, _ *connect.Request[a
 		g.window_count, g.window_percent, g.presence, g.help, g.expires_ms, coalesce(u.login, ''), g.created_ms,
 		coalesce(g.revoked_ms, 0), coalesce(g.paused_ms, 0), coalesce(g.braked_ms, 0),
 		coalesce(g.required_stopped_ms, 0), g.last_time_ms, g.key_id,
-		(SELECT count(*) FROM device_restrictions r JOIN gatekeeper_scope c ON c.gatekeeper_id = r.gatekeeper_id
-			AND c.device_id = r.device_id WHERE r.gatekeeper_id = g.id)
+		(SELECT count(*) FROM gatekeeper_causes c WHERE c.gatekeeper_id = g.id)
 		FROM gatekeepers g LEFT JOIN groups gr ON g.scope_kind = 'group' AND gr.id = g.scope_id
 		LEFT JOIN profiles p ON g.scope_kind = 'profile' AND p.id = g.scope_id
 		LEFT JOIN users u ON u.id = g.created_by WHERE g.network_id = ? ORDER BY g.name`, n.id)

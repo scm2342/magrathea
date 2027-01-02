@@ -354,6 +354,77 @@ func TestGatekeeperExpiryFourEyes(t *testing.T) {
 	}
 }
 
+// TestGatekeeperComputedFourEyes (S-667, SR-2027-01-02): the computed cause (a new device of a required scope) ends with
+// the same rules as a row: a change set that takes the device out of the scope is high and names the device, the own
+// device needs an approver who is not the author (also when the cause is a row), and the switch from required to verdict
+// has the class of the pause.
+func TestGatekeeperComputedFourEyes(t *testing.T) {
+	n := newGkNet(t)
+	s := n.settings(n.managed)
+	s.Mode = "required"
+	gk, _ := n.createGatekeeper("wonko", s)
+	set := func(dev string, groups ...string) []*raftv1.Operation {
+		return ops(&raftv1.SetDeviceGroups{DeviceId: dev, GroupIds: groups})
+	}
+	dave := n.addUserV2("dave")
+	mustApply(t, n.apply(n.cs(set(n.bob.device, n.ops.Id, n.managed))))
+	mustApply(t, n.apply(n.cs(set(dave.device, n.managed))))
+	mustApply(t, n.apply(n.cs(ops(&raftv1.SetUserState{UserId: n.bob.user, State: "active"}))))
+	if !n.isRestricted(n.bob.device) || !n.isRestricted(dave.device) || count(t, n.db, "device_restrictions") != 0 {
+		t.Fatal("the devices have no computed cause")
+	}
+	rv, err := Preview(ctx, n.db, n.owner.user, set(dave.device), n.now)
+	if err != nil || rv.Risk < RiskHigh || rv.OtherApprover || !slices.ContainsFunc(rv.Warnings, func(w string) bool {
+		return strings.Contains(w, "leave the scope") && strings.Contains(w, "dave-pc")
+	}) {
+		t.Errorf("the review of a device with a computed cause that leaves the scope: %+v %v", rv, err)
+	}
+	rv, err = Preview(ctx, n.db, n.bob.user, set(n.bob.device, n.ops.Id), n.now)
+	if err != nil || !rv.OtherApprover || !slices.Contains(rv.Warnings, leaveOwnWarning) {
+		t.Errorf("the review of the own device that leaves the scope: %+v %v", rv, err)
+	}
+	off := n.settings(n.managed)
+	off.ExpiresMs = s.ExpiresMs
+	for name, op := range map[string][]*raftv1.Operation{
+		"the exemption of the own device":       ops(&raftv1.ExemptDevice{DeviceId: n.bob.device, Reason: "x"}),
+		"the own device leaves the scope":       set(n.bob.device, n.ops.Id),
+		"the device of a user leaves the scope": set(dave.device),
+		"the mode required off":                 ops(&raftv1.SetGatekeeper{GatekeeperId: gk, Settings: off}),
+	} {
+		if got := n.alone(op); got != "proposed" {
+			t.Errorf("one admin alone, %s: %s", name, got)
+		}
+	}
+	if !n.isRestricted(n.bob.device) || !n.isRestricted(dave.device) {
+		t.Error("one admin alone ended a restriction")
+	}
+	// Other changes that do not end a cause are as before, and a device without a cause leaves the scope freely.
+	if got := n.alone(set(n.carol.device)); got != "applied" {
+		t.Errorf("a device without a cause leaves the scope: %s", got)
+	}
+}
+
+// TestGatekeeperOwnLeavesV1 (S-667): a change set of version 1 that takes a restricted device of the author out of the
+// scope needs another approver.
+func TestGatekeeperOwnLeavesV1(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	bob := n.addUser("bob", "admin")
+	g := n.group("managed")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetUserState{UserId: bob.user, State: "active"},
+		&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetDeviceGroups{DeviceId: bob.device, GroupIds: []string{g.Id}}), nil)))
+	key, _, _ := sign.GenerateEd25519()
+	gk := newID(t, ids.Gatekeeper, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.CreateGatekeeper{Id: gk, Name: "wonko",
+		PublicKey: key.Public().Key, Settings: &raftv1.GatekeeperSettings{ScopeKind: "group", ScopeId: g.Id, Mode: "verdict",
+			ExpiresMs: n.now + 86400_000}}), nil)))
+	n.exec(`INSERT INTO device_restrictions VALUES (?, ?, 'verdict', ?, 0, 'no-agent', '')`, bob.device, gk, n.now)
+	leave := ops(&raftv1.SetDeviceGroups{DeviceId: bob.device})
+	wantReject(t, n.apply(n.changeSet(bob, leave, nil)), leaveOwnWarning)
+	mustApply(t, n.apply(n.changeSet(n.owner, leave, nil)))
+}
+
 // TestGatekeeperCauses (plan 79 §4.4): a row of device_restrictions gives mg:restricted; a cause wins over the
 // auto-restriction; a consent cause and a gatekeeper cause end alone; a device that leaves the scope loses the cause,
 // and the review of such a change is high; the server nodes accept mg:restricted at the API port.

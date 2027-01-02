@@ -284,14 +284,12 @@ const (
 	causeMissing = "missing"
 )
 
-// computedCause reports whether the device has the computed cause of the gatekeeper now (a device of a required scope
-// without a row in gatekeeper_verdicts and without a join grace; the caller knows that it has no row).
+// computedCause reports whether the device has the computed cause of the gatekeeper now (the view gatekeeper_causes: a
+// device of a required scope without a verdict).
 func (r *verdictRun) computedCause(ctx context.Context, dev string) (bool, error) {
 	var on bool
-	err := r.a.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gatekeeper_scope s JOIN gatekeepers g
-		ON g.id = s.gatekeeper_id WHERE g.id = ?1 AND s.device_id = ?2 AND g.mode = 'required' AND g.paused_ms IS NULL
-		AND g.required_stopped_ms IS NULL AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = ?1
-		AND j.device_id = ?2))`, r.g.id, dev).Scan(&on)
+	err := r.a.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM gatekeeper_causes WHERE gatekeeper_id = ? AND
+		device_id = ? AND computed = 1)`, r.g.id, dev).Scan(&on)
 	return on, err
 }
 
