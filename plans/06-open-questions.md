@@ -2744,3 +2744,7 @@ library first.
      gatekeeper. **Decision (the owner, 2027-01-01):** the recommendation.
 673. ~~The acceptance of ADR-0105 and ADR-0106~~ after the reviews and questions 663 to 672: **Decision (the owner,
      2027-01-01):** both accepted.
+674. **Report the second conntrack flaw to upstream Nebula?** (ADR-0040, `third_party/README.md`, patch 0004; plan 79
+     step i): after a handshake with a new certificate of the peer, Nebula does not check a running flow again, so a
+     peer that lost a group keeps its open connections. New connections are refused. **Recommendation:** yes, as in
+     question 130: the owner reviews the text first and sends the report. The release does not wait for it.
