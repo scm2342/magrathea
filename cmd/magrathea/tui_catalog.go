@@ -16,10 +16,20 @@ import (
 	"github.com/scm2342/magrathea/internal/tui"
 )
 
-// tuiHostCommands are the first words of the commands of the host (plan 55 §1): not in the palette.
+// tuiHostCommands are the first words of the commands that are not in the palette: the commands of the host (plan 55
+// §1), the client of a gatekeeper (the token of another system) and the proof of the device ID. TestTUICatalog compares
+// them with the exceptions of the TUI in frontends.txt.
 var tuiHostCommands = []string{"install", "uninstall", "up", "down", "service", "agent", "nebula", "hooks", "server",
 	"signer", "edge", "root", "gateway", "completion", "licenses", "docs", "tray", "gui", "tui", "mcp", "nm-plugin",
-	"help", "join", "backup", "k8s"}
+	"help", "join", "backup", "k8s", "version", "monitor serve", "workload", "wgbridge", "services run",
+	"services supervise", "reports service", "admin root set", "gatekeeper", "device"}
+
+// tuiHasNot reports whether the command of the path is one of tuiHostCommands.
+func tuiHasNot(path []string) bool {
+	return slices.ContainsFunc(tuiHostCommands, func(h string) bool {
+		return strings.HasPrefix(strings.Join(path, " ")+" ", h+" ")
+	})
+}
 
 // tuiReadWords are the last words of the commands that only read: they run in the TUI.
 var tuiReadWords = []string{"list", "show", "status", "plan", "test", "descriptor", "export", "sent", "reads", "device", "held"}
@@ -55,7 +65,7 @@ func tuiCatalog(dir, socket string) []tui.Command {
 			}
 			return
 		}
-		if len(path) == 0 || slices.Contains(tuiHostCommands, path[0]) || strings.Join(path, " ") == "monitor serve" {
+		if len(path) == 0 || tuiHasNot(path) {
 			return
 		}
 		tc := tui.Command{Path: strings.Join(path, " "), Words: words, Area: area(path),

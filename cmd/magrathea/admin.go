@@ -264,7 +264,8 @@ applies at once or waits for approvals: magrathea admin approval show):
                                       revoke: low; its open proposals end
   gatekeeper create -name <n> (-group <g> | -profile <p>) [-mode verdict|required] [-fresh 24h] [-grace 7d]
                [-join-grace <d>] [-brake-count 10] [-brake-percent 2] [-window-count 30] [-window-percent 5]
-               [-help-text <text>] [-expires 90d] [-out <file>]
+               [-help-text <text>] [-presence] [-destination <target>:<tcp|udp>/<ports>]… [-expires 90d]
+               [-out <file>]
                                       a gatekeeper: a device management system that restricts the devices of
                                       its scope with signed verdicts (critical, with an owner); prints its token
                                       MGK1:… one time
@@ -273,7 +274,8 @@ applies at once or waits for approvals: magrathea admin approval show):
                                       also the exemptions of the devices
   gatekeeper set [-group <g> | -profile <p>] [-mode verdict|required] [-fresh <d>] [-grace <d>] [-join-grace <d>]
                [-brake-count N] [-brake-percent N] [-window-count N] [-window-percent N] [-help-text <text>]
-               [-expires <d>] <name or ID>
+               [-presence[=false]] [-destination <target>:<tcp|udp>/<ports> | -destination none]… [-expires <d>]
+               <name or ID>
                                       change only the given settings (more power: critical, with an owner; else
                                       medium)
   gatekeeper rotate [-out <file>] <name or ID>

@@ -326,7 +326,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   {{$m := index .Fields "mode"}}<label>Mode <select name="mode"><option value="verdict"{{if ne $m "required"}} selected{{end}}>verdict: only a restrict verdict restricts</option><option value="required"{{if eq $m "required"}} selected{{end}}>required: also a missing current ok restricts</option></select></label>
   <label>Time of a current ok (empty: {{if .Fields}}keep{{else}}24h{{end}}) <input name="fresh" value="{{index .Fields "fresh"}}"></label>
   <label>Grace period of the mode required (empty: {{if .Fields}}keep{{else}}7d{{end}}) <input name="grace" value="{{index .Fields "grace"}}"></label>
-  <label>Grace period after a join (empty: {{if .Fields}}keep{{else}}the grace period{{end}}) <input name="joingrace" value="{{index .Fields "joingrace"}}"></label>
+  <label>Grace period after a join (empty: {{if .Fields}}keep; 0: none{{else}}none{{end}}; at most 7d) <input name="joingrace" value="{{index .Fields "joingrace"}}"></label>
   <details><summary>The brake (new restrictions in one hour and in 72 hours)</summary>
   <p class="small dim">More new restrictions than the larger limit stop and wait for an admin. A percent of 0 disables it.</p>
   <label>Count of one hour (empty: {{if .Fields}}keep{{else}}10{{end}}) <input name="brakecount" value="{{index .Fields "brakecount"}}" inputmode="numeric"></label>

@@ -63,6 +63,11 @@ func TestTUICatalog(t *testing.T) {
 				t.Errorf("frontends.txt names the palette for %q, but it is not in it", cols[0])
 			}
 		}
+		if len(cols) == 4 && strings.HasPrefix(cols[2], "no: ") { // S-682
+			if _, ok := by[cols[0]]; ok {
+				t.Errorf("frontends.txt says that the TUI does not have %q, but it is in the palette", cols[0])
+			}
+		}
 	}
 }
 

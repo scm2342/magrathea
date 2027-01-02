@@ -64,7 +64,10 @@ func (f *fake) SetGatekeeperOp(ctx context.Context, ref string, s admin.Gatekeep
 	if err != nil {
 		return nil, err
 	}
-	st := &raftv1.GatekeeperSettings{Mode: s.Mode, Help: g.GetSettings().GetHelp()}
+	st := &raftv1.GatekeeperSettings{Mode: s.Mode, Help: g.GetSettings().GetHelp(), JoinGraceMs: -1} // -1: not given
+	if s.JoinGrace != nil {
+		st.JoinGraceMs = s.JoinGrace.Milliseconds()
+	}
 	if s.Help != nil {
 		st.Help = *s.Help
 	}
@@ -174,6 +177,19 @@ func TestGatekeepersPage(t *testing.T) {
 		set.GetSettings().GetHelp() != "Call 123." || set.GetSettings().GetExpiresMs() != 0 ||
 		set.GetSettings().GetBrakeCount() != 0 || len(set.GetSettings().GetDestinations()) != 0 {
 		t.Fatalf("set: %v", e.f.lastOp())
+	}
+	// S-682: an empty grace period after a join is none for a new gatekeeper; for a change, empty keeps it and 0 is none.
+	if !strings.Contains(body, "Grace period after a join (empty: none; at most 7d)") {
+		t.Error("the form of a new gatekeeper does not say that an empty grace period after a join is none")
+	}
+	if !strings.Contains(open, "Grace period after a join (empty: keep; 0: none; at most 7d)") {
+		t.Error("the form of a change does not say how to set no grace period after a join")
+	}
+	for v, want := range map[string]int64{"": -1, "0": 0, "2d": 2 * 86400_000} {
+		e.apply(e.req("POST", "/gatekeepers/gtk_mdm/set", url.Values{"joingrace": {v}}, nil))
+		if got := e.f.lastOp().GetSetGatekeeper().GetSettings().GetJoinGraceMs(); got != want {
+			t.Errorf("the grace period after a join %q: %d, want %d", v, got, want)
+		}
 	}
 	// Plan 79 step g: the check box of the presence (a hidden off before it) and the destinations (empty: none).
 	e.apply(e.req("POST", "/gatekeepers/gtk_mdm/set", url.Values{"presence": {"off"}, "destinations": {" "}}, nil))

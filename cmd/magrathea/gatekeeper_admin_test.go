@@ -199,6 +199,42 @@ func TestGatekeeperTokenOut(t *testing.T) {
 	}
 }
 
+// TestGatekeeperUsage (S-682): the usage of admin gatekeeper create and set names each of their flags, and the usage of
+// magrathea names each subcommand of the client.
+func TestGatekeeperUsage(t *testing.T) {
+	for _, verb := range []string{"create", "set"} {
+		_, text, ok := strings.Cut(adminUsageText(t), "\n  gatekeeper "+verb+" ")
+		if !ok {
+			t.Fatalf("no usage of gatekeeper %s", verb)
+		}
+		text, _, _ = strings.Cut(text, "\n  gatekeeper ")
+		fs := flag.NewFlagSet(verb, flag.ContinueOnError)
+		gatekeeperAdmin("gatekeeper", verb)(fs, &clientCtx{}, cmdIO{})
+		fs.VisitAll(func(f *flag.Flag) {
+			if f.Name != "yes" && !strings.Contains(text, "-"+f.Name+" ") && !strings.Contains(text, "-"+f.Name+"]") && !strings.Contains(text, "-"+f.Name+"[") {
+				t.Errorf("the usage of gatekeeper %s does not have -%s", verb, f.Name)
+			}
+		})
+	}
+	var out bytes.Buffer
+	run([]string{"help"}, &out, &out)
+	_, text, _ := strings.Cut(out.String(), "\n  gatekeeper ")
+	text, _, _ = strings.Cut(text, "\n  monitor ")
+	for _, c := range gatekeeperCommand().subs {
+		if !strings.Contains(text, c.name) {
+			t.Errorf("the usage of magrathea does not have gatekeeper %s: %q", c.name, text)
+		}
+	}
+}
+
+// adminUsageText is the output of magrathea admin without a subcommand.
+func adminUsageText(t *testing.T) string {
+	t.Helper()
+	var out bytes.Buffer
+	run([]string{"help", "admin"}, &out, &out)
+	return out.String()
+}
+
 // TestTUIGatekeeperCommands (plan 79 step f2): the palette of the TUI has the commands of the gatekeepers with their
 // flags; list, show and held are reads, the others make a change set.
 func TestTUIGatekeeperCommands(t *testing.T) {

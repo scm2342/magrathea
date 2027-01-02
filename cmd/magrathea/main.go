@@ -258,7 +258,8 @@ Administration (with the key of this device and a login):
   admin      the administration: tokens, users, devices, policy, routes, settings and more
   change     list, show, approve and reject change sets; list and roll back revisions
   config     the network configuration as a file: export, plan, propose, status, withdraw, manage
-  gatekeeper the client of a gatekeeper (a token MGK1:…): verdict, sync, verdicts, scope, show, chain
+  gatekeeper the client of a gatekeeper (a token MGK1:…): verdict, sync, verdicts, scope, presence, show,
+             chain, verify-proof
   monitor    the telemetry of all server nodes: logs, traces, top, serve (Prometheus)
   mcp        the MCP server for an AI tool through stdio (-local: only this device, without a login)
   root       init|pub|sign: the offline root key on the machine of the admin (not on a server node)
