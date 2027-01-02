@@ -148,10 +148,12 @@ in
             show("dns record list", alice("admin -yes dns record list"))
 
         with subtest("without the server node, the names still resolve"):
-            server.succeed("systemctl stop magrathea-server")
+            # The path unit first: it starts the stopped service again.
+            server.succeed("systemctl stop magrathea-server.path magrathea-server.service")
             resolves(laptop, "db.home.internal", db_ip, timeout=30)
             resolves(laptop, "gitlab.home.internal", "10.87.0.99", timeout=30)
-            server.succeed("systemctl start magrathea-server")
+            server.fail("systemctl is-active magrathea-server.service")
+            server.succeed("systemctl start magrathea-server.path magrathea-server.service")
 
         with subtest("a restart of Nebula: the link DNS comes back"):
             laptop.succeed("systemctl restart magrathea-nebula")
