@@ -7,5 +7,5 @@
 { fetchurl }:
 fetchurl {
   url = "https://vuln.go.dev/vulndb.zip";
-  hash = "sha256-KokaGB0MsOqWnBxT4PRj7/Nmqv/1Hg+tWXLz8qura1M=";
+  hash = "sha256-2CpUQRjXFoVP4uigmVbKt8uPlS3tpZiFqSfjtPJxtcw=";
 }
