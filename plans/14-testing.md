@@ -272,21 +272,24 @@ file is removed. `q` stops the TUI. Go tests: the models of `internal/tui` with 
 
 ## Upgrade tests
 
-- `nix/tests/upgrade-v0.59.0.nix`: a server node, the owner's laptop and `web` start with the binary and the NixOS
-  module of the tag v0.59.0 (the flake input `magrathea-v0_59_0`, with its own lock) and switch to the current
+- `nix/tests/upgrade-v0.60.0.nix`: a server node, the owner's laptop and `web` start with the binary and the NixOS
+  module of the tag v0.60.0 (the flake input `magrathea-v0_60_0`, with its own lock) and switch to the current
   release (a specialisation that replaces the module and the package, as `nixos-rebuild switch`). The order of
   plan 23: the server node first. Then the old agent of `web` renews with the new node, and a change of the old CLI
-  reaches it. Then the devices switch: the new agent continues with the state of v0.59.0, and a policy change of
+  reaches it. Then the devices switch: the new agent continues with the state of v0.60.0, and a policy change of
   the new CLI reaches `web`. Then the steps of the new release on the old network, if it has some (from
   v0.25.1 to 0.26: `admin node credential-roles`, ADR-0058; a network of 0.26 or later has the credential nodes
   from its start). Thus the test covers the data formats (`internal/store`, `proto/`, the FSM) and the
-  feature gate between two releases.
-- The flake input is the tag of the public repository (`github:scm2342/magrathea/v0.59.0`; S-175: no SSH key, and
+  feature gate between two releases. The network is in the warm-up of the mode certificate (plan 77 §4.5): the test
+  compares the end of the warm-up before and after the upgrade. An upgrade with the mode certificate is not tested.
+- The flake input is the tag of the public repository (`github:scm2342/magrathea/v0.60.0`; S-175: no SSH key, and
   Renovate can fetch it); the `narHash` of the lock pins it. After the push of the tag, `nix flake lock` locks it
-  (also an agent: the fetch needs no key). Before the push, `nix flake lock --override-input magrathea-v0_59_0
-  'git+file://<checkout>?ref=refs/tags/v0.59.0'` tests it with the local tag.
+  (also an agent: the fetch needs no key). Before the push, `nix flake lock --override-input magrathea-v0_60_0
+  'git+file://<checkout>?ref=refs/tags/v0.60.0'` tests it with the local tag.
 - At each release, the test of the last release replaces the test of the release before it (a step of
-  `release/README.md`): a new flake input, a new file, and the old input and file go. The rotation stopped after
+  `release/README.md`): a new flake input, a new file, and the old input and file go. The input
+  `magrathea-v0_59_0` stays: `device-services` has a host with the agent of 0.59, the last release without the
+  capability `device/service-identity-cert`. The rotation stopped after
   v0.17.0 and continued with v0.25.1 (a bug report of 2026-12-01), then v0.26.0, v0.27.0, v0.28.0, v0.29.0, v0.30.0,
   v0.32.0, v0.33.0, v0.33.2, v0.34.0, v0.35.1, v0.36.0, v0.37.0, v0.38.0, v0.39.0, v0.39.1, v0.39.2, v0.40.0, v0.40.1,
   v0.41.0, v0.42.0, v0.42.1, v0.43.0, v0.44.0 and v0.45.0 (v0.31.0 of the branch `release-0.31` is older than

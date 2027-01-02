@@ -492,7 +492,7 @@ state database at the start: make a backup first.
 |-----|----------|
 | Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb`, `sudo dnf install ./magrathea-<new version>-1.x86_64.rpm` or `apk add --allow-untrusted ./magrathea-agent_<new version>_x86_64.apk`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora`, `pkg-alpine`); a server node with both files (`magrathea` and `magrathea-server`): it restarts the signer, the server and the Nebula of the server (VM tests `pkg-server-*`) |
 | Linux package from the repositories | `sudo apt update && sudo apt install --only-upgrade magrathea magrathea-server` or `sudo dnf upgrade 'magrathea*'`. A routine upgrade of the host updates them too, unless they are held. Not tested in a VM test. |
-| NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0_59_0` tests this from v0.59.0) |
+| NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0_60_0` tests this from v0.60.0) |
 | systemd installation | [Update the systemd installation](#update-the-systemd-installation) |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 | macOS, Windows, OpenBSD, FreeBSD | [macOS](installation/macos.md#update-on-a-mac), [Windows](installation/windows.md#update-on-windows), [OpenBSD and FreeBSD](installation/bsd.md#update-on-openbsd-or-freebsd) |

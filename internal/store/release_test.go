@@ -16,7 +16,7 @@ import (
 var lastRelease = struct {
 	tag          string
 	state, local int
-}{"v0.59.0", 93, 5}
+}{"v0.60.0", 98, 5}
 
 func (k Kind) released() int {
 	if k == KindState {
@@ -68,10 +68,18 @@ func TestUpgradeFromLastRelease(t *testing.T) {
 		t.Run(kind.String(), func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "old.db")
 			db := rawDB(t, path)
+			// The golden file is in the order of the names: the tables first, then their indexes and triggers.
+			var tables, others []string
 			for _, stmt := range strings.Split(golden(t, kind), ";\n\n") {
-				if strings.TrimSpace(stmt) == "" || strings.Contains(stmt, "-- table sqlite_") {
-					continue // SQLite makes its own tables
+				switch {
+				case strings.TrimSpace(stmt) == "", strings.HasPrefix(stmt, "-- table sqlite_"): // SQLite makes its own tables
+				case strings.HasPrefix(stmt, "-- table "):
+					tables = append(tables, stmt)
+				default:
+					others = append(others, stmt)
 				}
+			}
+			for _, stmt := range append(tables, others...) {
 				if _, err := db.Exec(stmt); err != nil {
 					t.Fatalf("%v\n%s", err, stmt)
 				}

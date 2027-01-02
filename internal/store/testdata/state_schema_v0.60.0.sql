@@ -230,6 +230,20 @@ CREATE TABLE debug_queries (
 			error       TEXT NOT NULL DEFAULT ''
 		) STRICT;
 
+-- view device_exempt
+CREATE VIEW device_exempt (device_id) AS
+			SELECT e.device_id FROM device_exemptions e JOIN devices d ON d.id = e.device_id
+				JOIN networks n ON n.id = d.network_id WHERE e.until_ms > n.consent_step_ms;
+
+-- table device_exemptions
+CREATE TABLE device_exemptions (
+			device_id TEXT PRIMARY KEY,
+			until_ms  INTEGER NOT NULL,
+			by_user   TEXT NOT NULL,
+			reason    TEXT NOT NULL,
+			count_30d INTEGER NOT NULL CHECK (count_30d >= 0)
+		) STRICT;
+
 -- table device_features
 CREATE TABLE device_features (
 			network_id  TEXT NOT NULL REFERENCES networks (id),
@@ -261,6 +275,17 @@ CREATE TABLE device_groups (
 -- index device_groups_group
 CREATE INDEX device_groups_group ON device_groups (group_id);
 
+-- table device_key_signatures
+CREATE TABLE device_key_signatures (
+			device_id      TEXT NOT NULL,
+			voter_id       TEXT NOT NULL,
+			key_epoch      INTEGER NOT NULL CHECK (key_epoch >= 0),
+			time_ms        INTEGER NOT NULL,
+			valid_until_ms INTEGER NOT NULL,
+			signed         BLOB NOT NULL,
+			PRIMARY KEY (device_id, voter_id)
+		) STRICT;
+
 -- table device_postures
 CREATE TABLE device_postures (
 			device_id       TEXT PRIMARY KEY REFERENCES devices (id),
@@ -280,6 +305,21 @@ CREATE TABLE device_presence (
 			PRIMARY KEY (device_id, node_id)
 		) STRICT, WITHOUT ROWID;
 
+-- table device_restrictions
+CREATE TABLE device_restrictions (
+			device_id     TEXT NOT NULL,
+			gatekeeper_id TEXT NOT NULL REFERENCES gatekeepers (id),
+			cause         TEXT NOT NULL CHECK (cause IN ('verdict', 'missing')),
+			since_ms      INTEGER NOT NULL,
+			end_ms        INTEGER NOT NULL, -- 0: no end
+			reason        TEXT NOT NULL,
+			text          TEXT NOT NULL,
+			PRIMARY KEY (device_id, gatekeeper_id)
+		) STRICT;
+
+-- index device_restrictions_gatekeeper
+CREATE INDEX device_restrictions_gatekeeper ON device_restrictions (gatekeeper_id);
+
 -- table devices
 CREATE TABLE devices (
 			id               TEXT PRIMARY KEY,
@@ -297,7 +337,7 @@ CREATE TABLE devices (
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
-			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0, service_reporting_ms INTEGER, confirm_floor_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_floor_ms >= 0), login_confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (login_confirmed_ms >= 0), access_from_ms INTEGER NOT NULL DEFAULT 0 CHECK (access_from_ms >= 0),
+			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0, service_reporting_ms INTEGER, confirm_floor_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_floor_ms >= 0), login_confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (login_confirmed_ms >= 0), access_from_ms INTEGER NOT NULL DEFAULT 0 CHECK (access_from_ms >= 0), identity_epoch INTEGER CHECK (identity_epoch > 0),
 			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 
@@ -434,6 +474,142 @@ CREATE TABLE fsm_state (
 			applied_term  INTEGER NOT NULL
 		) STRICT;
 
+-- view gatekeeper_causes
+CREATE VIEW gatekeeper_causes (gatekeeper_id, device_id, computed) AS
+			SELECT r.gatekeeper_id, r.device_id, 0 FROM device_restrictions r JOIN gatekeeper_scope s
+				ON s.gatekeeper_id = r.gatekeeper_id AND s.device_id = r.device_id
+			UNION ALL SELECT s.gatekeeper_id, s.device_id, 1 FROM gatekeeper_scope s JOIN gatekeepers g ON g.id = s.gatekeeper_id
+				WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
+				AND NOT EXISTS (SELECT 1 FROM device_restrictions r WHERE r.gatekeeper_id = g.id AND r.device_id = s.device_id)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_verdicts v WHERE v.gatekeeper_id = g.id AND v.device_id = s.device_id
+					AND (v.state <> 'restrict' OR v.result IN ('last-owner', 'ended', 'dropped')
+						OR EXISTS (SELECT 1 FROM gatekeeper_held h WHERE h.gatekeeper_id = g.id AND h.device_id = s.device_id)))
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_join_grace j WHERE j.gatekeeper_id = g.id AND j.device_id = s.device_id);
+
+-- view gatekeeper_deadlines
+CREATE VIEW gatekeeper_deadlines (gatekeeper_id, device_id, deadline_ms) AS
+			SELECT g.id, v.device_id, max(coalesce(g.required_from_ms, 0),
+				CASE v.state WHEN 'restrict' THEN v.changed_ms ELSE v.time_ms END) + g.fresh_ms + g.grace_ms
+			FROM gatekeeper_verdicts v JOIN gatekeeper_scope s ON s.gatekeeper_id = v.gatekeeper_id AND s.device_id = v.device_id
+				JOIN gatekeepers g ON g.id = v.gatekeeper_id
+			WHERE g.mode = 'required' AND g.paused_ms IS NULL AND g.required_stopped_ms IS NULL
+				AND (v.state IN ('ok', 'pending') OR v.result IN ('ended', 'dropped'))
+				AND NOT EXISTS (SELECT 1 FROM device_restrictions x WHERE x.gatekeeper_id = g.id AND x.device_id = v.device_id)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_held x WHERE x.gatekeeper_id = g.id AND x.device_id = v.device_id);
+
+-- table gatekeeper_destinations
+CREATE TABLE gatekeeper_destinations (
+			gatekeeper_id TEXT NOT NULL REFERENCES gatekeepers (id),
+			target_kind   TEXT NOT NULL CHECK (target_kind IN ('device', 'k8s-service')),
+			target_id     TEXT NOT NULL,
+			proto         TEXT NOT NULL CHECK (proto IN ('tcp', 'udp')),
+			ports         TEXT NOT NULL, -- sorted, separated by commas
+			PRIMARY KEY (gatekeeper_id, target_id, proto)
+		) STRICT;
+
+-- table gatekeeper_held
+CREATE TABLE gatekeeper_held (
+			gatekeeper_id TEXT NOT NULL REFERENCES gatekeepers (id),
+			device_id     TEXT NOT NULL,
+			held_ms       INTEGER NOT NULL,
+			reason        TEXT NOT NULL,
+			text          TEXT NOT NULL,
+			end_ms        INTEGER NOT NULL,
+			PRIMARY KEY (gatekeeper_id, device_id)
+		) STRICT;
+
+-- table gatekeeper_join_grace
+CREATE TABLE gatekeeper_join_grace (
+			gatekeeper_id TEXT NOT NULL REFERENCES gatekeepers (id),
+			device_id     TEXT NOT NULL,
+			until_ms      INTEGER NOT NULL,
+			PRIMARY KEY (gatekeeper_id, device_id)
+		) STRICT;
+
+-- view gatekeeper_members
+CREATE VIEW gatekeeper_members (gatekeeper_id, device_id) AS
+			SELECT g.id, d.id FROM gatekeepers g JOIN devices d ON d.network_id = g.network_id AND d.owner_profile_id = g.scope_id
+				WHERE g.revoked_ms IS NULL AND g.scope_kind = 'profile'
+			UNION SELECT g.id, dg.device_id FROM gatekeepers g JOIN groups gr ON gr.id = g.scope_id AND gr.deleted_ms IS NULL
+				JOIN device_groups dg ON dg.group_id = g.scope_id WHERE g.revoked_ms IS NULL AND g.scope_kind = 'group'
+			UNION SELECT g.id, d.id FROM gatekeepers g JOIN groups gr ON gr.id = g.scope_id AND gr.deleted_ms IS NULL
+				JOIN user_groups ug ON ug.group_id = g.scope_id JOIN devices d ON d.owner_user_id = ug.user_id
+				WHERE g.revoked_ms IS NULL AND g.scope_kind = 'group'
+			UNION SELECT g.id, d.id FROM gatekeepers g JOIN groups gr ON gr.id = g.scope_id AND gr.deleted_ms IS NULL
+				JOIN profile_groups pg ON pg.group_id = g.scope_id JOIN devices d ON d.owner_profile_id = pg.profile_id
+				WHERE g.revoked_ms IS NULL AND g.scope_kind = 'group';
+
+-- table gatekeeper_restricts
+CREATE TABLE gatekeeper_restricts (
+			gatekeeper_id TEXT NOT NULL REFERENCES gatekeepers (id),
+			device_id     TEXT NOT NULL,
+			at_ms         INTEGER NOT NULL
+		) STRICT;
+
+-- index gatekeeper_restricts_time
+CREATE INDEX gatekeeper_restricts_time ON gatekeeper_restricts (gatekeeper_id, at_ms);
+
+-- view gatekeeper_scope
+CREATE VIEW gatekeeper_scope (gatekeeper_id, device_id) AS
+			SELECT m.gatekeeper_id, m.device_id FROM gatekeeper_members m
+			WHERE NOT EXISTS (SELECT 1 FROM k8s_proxies x WHERE x.device_id = m.device_id)
+				AND NOT EXISTS (SELECT 1 FROM workload_instances x WHERE x.device_id = m.device_id)
+				AND NOT EXISTS (SELECT 1 FROM unmanaged_devices x WHERE x.device_id = m.device_id)
+				AND NOT EXISTS (SELECT 1 FROM route_gateways x WHERE x.device_id = m.device_id)
+				AND NOT EXISTS (SELECT 1 FROM exit_nodes x WHERE x.device_id = m.device_id)
+				AND NOT EXISTS (SELECT 1 FROM wireguard_bridges x WHERE x.device_id = m.device_id AND x.deleted_ms IS NULL)
+				AND NOT EXISTS (SELECT 1 FROM gatekeeper_destinations x JOIN gatekeepers xg ON xg.id = x.gatekeeper_id
+					AND xg.revoked_ms IS NULL WHERE x.target_kind = 'device' AND x.target_id = m.device_id);
+
+-- table gatekeeper_verdicts
+CREATE TABLE gatekeeper_verdicts (
+			gatekeeper_id TEXT NOT NULL REFERENCES gatekeepers (id),
+			device_id     TEXT NOT NULL,
+			state         TEXT NOT NULL CHECK (state IN ('ok', 'restrict', 'pending')),
+			reason        TEXT NOT NULL,
+			text          TEXT NOT NULL,
+			time_ms       INTEGER NOT NULL,
+			end_ms        INTEGER NOT NULL,
+			result        TEXT NOT NULL,
+			changed_ms    INTEGER NOT NULL,
+			PRIMARY KEY (gatekeeper_id, device_id)
+		) STRICT;
+
+-- index gatekeeper_verdicts_device
+CREATE INDEX gatekeeper_verdicts_device ON gatekeeper_verdicts (device_id);
+
+-- table gatekeepers
+CREATE TABLE gatekeepers (
+			id                  TEXT PRIMARY KEY,
+			network_id          TEXT NOT NULL REFERENCES networks (id),
+			name                TEXT NOT NULL,
+			public_key          BLOB NOT NULL CHECK (length(public_key) = 32),
+			key_id              TEXT NOT NULL UNIQUE,
+			scope_kind          TEXT NOT NULL CHECK (scope_kind IN ('group', 'profile')),
+			scope_id            TEXT NOT NULL,
+			mode                TEXT NOT NULL CHECK (mode IN ('verdict', 'required')),
+			fresh_ms            INTEGER NOT NULL CHECK (fresh_ms > 0),
+			grace_ms            INTEGER NOT NULL CHECK (grace_ms > 0),
+			join_grace_ms       INTEGER NOT NULL CHECK (join_grace_ms >= 0),
+			brake_count         INTEGER NOT NULL CHECK (brake_count > 0),
+			brake_percent       INTEGER NOT NULL CHECK (brake_percent >= 0),
+			window_count        INTEGER NOT NULL CHECK (window_count > 0),
+			window_percent      INTEGER NOT NULL CHECK (window_percent >= 0),
+			presence            INTEGER NOT NULL CHECK (presence IN (0, 1)),
+			help                TEXT NOT NULL,
+			created_by          TEXT,
+			created_ms          INTEGER NOT NULL,
+			expires_ms          INTEGER NOT NULL,
+			revoked_ms          INTEGER,
+			paused_ms           INTEGER,
+			braked_ms           INTEGER,
+			required_stopped_ms INTEGER,
+			last_time_ms        INTEGER NOT NULL DEFAULT 0, -- the time of the last batch (question 663)
+			required_from_ms    INTEGER, -- the start of the mode required
+			expiry_alert_ms     INTEGER, -- the last alert before the expiry
+			UNIQUE (network_id, name)
+		) STRICT;
+
 -- table groups
 CREATE TABLE groups (
 			id          TEXT PRIMARY KEY,
@@ -464,6 +640,329 @@ CREATE TABLE host_paths (
 
 -- index host_paths_seen
 CREATE INDEX host_paths_seen ON host_paths (seen_ms);
+
+-- table identity_bounds
+CREATE TABLE identity_bounds (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			kind        TEXT NOT NULL CHECK (kind IN ('device', 'unmanaged')),
+			bound_ms    INTEGER NOT NULL CHECK (bound_ms >= 0),
+			lost_end_ms INTEGER NOT NULL,
+			PRIMARY KEY (network_id, kind)
+		) STRICT;
+
+-- trigger identity_device_exemptions_delete
+CREATE TRIGGER identity_device_exemptions_delete AFTER DELETE ON device_exemptions BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_device_exemptions_insert
+CREATE TRIGGER identity_device_exemptions_insert AFTER INSERT ON device_exemptions BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_device_exemptions_update
+CREATE TRIGGER identity_device_exemptions_update AFTER UPDATE ON device_exemptions BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id), (NEW.device_id); END;
+
+-- trigger identity_device_groups_delete
+CREATE TRIGGER identity_device_groups_delete AFTER DELETE ON device_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_device_groups_insert
+CREATE TRIGGER identity_device_groups_insert AFTER INSERT ON device_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_device_groups_update
+CREATE TRIGGER identity_device_groups_update AFTER UPDATE ON device_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id), (NEW.device_id); END;
+
+-- trigger identity_device_restrictions_delete
+CREATE TRIGGER identity_device_restrictions_delete AFTER DELETE ON device_restrictions BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_device_restrictions_insert
+CREATE TRIGGER identity_device_restrictions_insert AFTER INSERT ON device_restrictions BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_device_restrictions_update
+CREATE TRIGGER identity_device_restrictions_update AFTER UPDATE ON device_restrictions BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id), (NEW.device_id); END;
+
+-- trigger identity_devices_delete
+CREATE TRIGGER identity_devices_delete AFTER DELETE ON devices BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.id); END;
+
+-- trigger identity_devices_epoch
+CREATE TRIGGER identity_devices_epoch AFTER UPDATE OF identity_epoch ON devices
+			WHEN OLD.identity_epoch IS NOT NEW.identity_epoch BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- trigger identity_devices_insert
+CREATE TRIGGER identity_devices_insert AFTER INSERT ON devices BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- trigger identity_devices_update
+CREATE TRIGGER identity_devices_update AFTER UPDATE OF state, name, ip4, ip6, owner_user_id, owner_profile_id,
+				nebula_pubkey, restricted_until_ms, consent_restricted_ms ON devices
+			WHEN OLD.state IS NOT NEW.state OR OLD.name IS NOT NEW.name OR OLD.ip4 IS NOT NEW.ip4 OR OLD.ip6 IS NOT NEW.ip6
+				OR OLD.owner_user_id IS NOT NEW.owner_user_id OR OLD.owner_profile_id IS NOT NEW.owner_profile_id
+				OR OLD.nebula_pubkey IS NOT NEW.nebula_pubkey
+				OR (OLD.restricted_until_ms IS NULL) IS NOT (NEW.restricted_until_ms IS NULL)
+				OR (OLD.consent_restricted_ms IS NULL) IS NOT (NEW.consent_restricted_ms IS NULL)
+			BEGIN INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- table identity_dirty
+CREATE TABLE identity_dirty (subject_id TEXT PRIMARY KEY) STRICT;
+
+-- table identity_epochs
+CREATE TABLE identity_epochs (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			epoch      INTEGER NOT NULL CHECK (epoch > 0),
+			group_name TEXT NOT NULL,
+			started_ms INTEGER NOT NULL,
+			end_ms     INTEGER NOT NULL,
+			PRIMARY KEY (network_id, epoch)
+		) STRICT;
+
+-- index identity_epochs_group
+CREATE INDEX identity_epochs_group ON identity_epochs (network_id, group_name, started_ms);
+
+-- trigger identity_exit_nodes_delete
+CREATE TRIGGER identity_exit_nodes_delete AFTER DELETE ON exit_nodes WHEN OLD.device_id IS NOT NULL BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_exit_nodes_insert
+CREATE TRIGGER identity_exit_nodes_insert AFTER INSERT ON exit_nodes WHEN NEW.device_id IS NOT NULL BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_gatekeeper_destinations_delete
+CREATE TRIGGER identity_gatekeeper_destinations_delete AFTER DELETE ON gatekeeper_destinations
+			WHEN OLD.target_kind = 'device' BEGIN INSERT OR IGNORE INTO identity_dirty VALUES (OLD.target_id); END;
+
+-- trigger identity_gatekeeper_destinations_insert
+CREATE TRIGGER identity_gatekeeper_destinations_insert AFTER INSERT ON gatekeeper_destinations
+			WHEN NEW.target_kind = 'device' BEGIN INSERT OR IGNORE INTO identity_dirty VALUES (NEW.target_id); END;
+
+-- trigger identity_gatekeeper_held_delete
+CREATE TRIGGER identity_gatekeeper_held_delete AFTER DELETE ON gatekeeper_held BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_gatekeeper_held_insert
+CREATE TRIGGER identity_gatekeeper_held_insert AFTER INSERT ON gatekeeper_held BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_gatekeeper_join_grace_delete
+CREATE TRIGGER identity_gatekeeper_join_grace_delete AFTER DELETE ON gatekeeper_join_grace BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_gatekeeper_join_grace_insert
+CREATE TRIGGER identity_gatekeeper_join_grace_insert AFTER INSERT ON gatekeeper_join_grace BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_gatekeeper_verdicts_delete
+CREATE TRIGGER identity_gatekeeper_verdicts_delete AFTER DELETE ON gatekeeper_verdicts BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_gatekeeper_verdicts_insert
+CREATE TRIGGER identity_gatekeeper_verdicts_insert AFTER INSERT ON gatekeeper_verdicts BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_gatekeeper_verdicts_update
+CREATE TRIGGER identity_gatekeeper_verdicts_update AFTER UPDATE OF state, result ON gatekeeper_verdicts
+			WHEN (OLD.state IS NOT NEW.state OR OLD.result IS NOT NEW.result)
+				AND NOT EXISTS (SELECT 1 FROM identity_dirty WHERE subject_id = NEW.device_id)
+			BEGIN INSERT INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_gatekeepers_insert
+CREATE TRIGGER identity_gatekeepers_insert AFTER INSERT ON gatekeepers BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE network_id = NEW.network_id; END;
+
+-- trigger identity_gatekeepers_update
+CREATE TRIGGER identity_gatekeepers_update AFTER UPDATE OF scope_kind, scope_id, mode, paused_ms,
+				required_stopped_ms, revoked_ms ON gatekeepers
+			WHEN OLD.scope_kind IS NOT NEW.scope_kind OR OLD.scope_id IS NOT NEW.scope_id OR OLD.mode IS NOT NEW.mode
+				OR OLD.paused_ms IS NOT NEW.paused_ms OR OLD.required_stopped_ms IS NOT NEW.required_stopped_ms
+				OR OLD.revoked_ms IS NOT NEW.revoked_ms
+			BEGIN INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE network_id = NEW.network_id; END;
+
+-- trigger identity_groups_update
+CREATE TRIGGER identity_groups_update AFTER UPDATE OF name, deleted_ms ON groups
+			WHEN OLD.name IS NOT NEW.name OR (OLD.deleted_ms IS NULL) IS NOT (NEW.deleted_ms IS NULL) BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT device_id FROM device_groups WHERE group_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT d.id FROM user_groups ug JOIN devices d ON d.owner_user_id = ug.user_id
+				WHERE ug.group_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT d.id FROM profile_groups pg
+				JOIN devices d ON d.owner_profile_id = pg.profile_id WHERE pg.group_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT t.id FROM profile_groups pg JOIN tokens t ON t.profile_id = pg.profile_id
+				WHERE pg.group_id = NEW.id; END;
+
+-- trigger identity_ip_leases_delete
+CREATE TRIGGER identity_ip_leases_delete AFTER DELETE ON ip_leases BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || OLD.node_id); END;
+
+-- trigger identity_ip_leases_insert
+CREATE TRIGGER identity_ip_leases_insert AFTER INSERT ON ip_leases BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || NEW.node_id); END;
+
+-- trigger identity_ip_leases_update
+CREATE TRIGGER identity_ip_leases_update AFTER UPDATE OF node_id, host_number, network_id ON ip_leases BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || OLD.node_id), ('lease:' || NEW.node_id); END;
+
+-- trigger identity_k8s_proxies_delete
+CREATE TRIGGER identity_k8s_proxies_delete AFTER DELETE ON k8s_proxies WHEN OLD.device_id IS NOT NULL BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_k8s_proxies_insert
+CREATE TRIGGER identity_k8s_proxies_insert AFTER INSERT ON k8s_proxies WHEN NEW.device_id IS NOT NULL BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_k8s_proxies_update
+CREATE TRIGGER identity_k8s_proxies_update AFTER UPDATE OF device_id ON k8s_proxies
+			WHEN OLD.device_id IS NOT NEW.device_id BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT v FROM (SELECT OLD.device_id AS v UNION ALL SELECT NEW.device_id)
+				WHERE v IS NOT NULL; END;
+
+-- trigger identity_networks_bounds
+CREATE TRIGGER identity_networks_bounds AFTER UPDATE OF max_replica_staleness_ms, unmanaged_max_lifetime_ms ON networks
+			WHEN OLD.max_replica_staleness_ms IS NOT NEW.max_replica_staleness_ms
+				OR OLD.unmanaged_max_lifetime_ms IS NOT NEW.unmanaged_max_lifetime_ms BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('net:' || NEW.id); END;
+
+-- trigger identity_networks_exemptions
+CREATE TRIGGER identity_networks_exemptions AFTER UPDATE OF consent_step_ms ON networks
+			WHEN OLD.consent_step_ms IS NOT NEW.consent_step_ms BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT e.device_id FROM device_exemptions e JOIN devices d
+				ON d.id = e.device_id WHERE d.network_id = NEW.id; END;
+
+-- trigger identity_networks_update
+CREATE TRIGGER identity_networks_update AFTER UPDATE OF cidr4, cidr6, dns_zone ON networks
+			WHEN OLD.cidr4 IS NOT NEW.cidr4 OR OLD.cidr6 IS NOT NEW.cidr6 OR OLD.dns_zone IS NOT NEW.dns_zone BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE network_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM tokens WHERE network_id = NEW.id;
+			INSERT OR IGNORE INTO identity_dirty SELECT 'lease:' || id FROM nodes WHERE network_id = NEW.id; END;
+
+-- trigger identity_nodes_delete
+CREATE TRIGGER identity_nodes_delete AFTER DELETE ON nodes BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || OLD.id); END;
+
+-- trigger identity_nodes_update
+CREATE TRIGGER identity_nodes_update AFTER UPDATE OF state ON nodes WHEN OLD.state IS NOT NEW.state BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('lease:' || NEW.id); END;
+
+-- trigger identity_profile_groups_delete
+CREATE TRIGGER identity_profile_groups_delete AFTER DELETE ON profile_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_profile_id = OLD.profile_id;
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM tokens WHERE profile_id = OLD.profile_id; END;
+
+-- trigger identity_profile_groups_insert
+CREATE TRIGGER identity_profile_groups_insert AFTER INSERT ON profile_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_profile_id = NEW.profile_id;
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM tokens WHERE profile_id = NEW.profile_id; END;
+
+-- trigger identity_profile_groups_update
+CREATE TRIGGER identity_profile_groups_update AFTER UPDATE ON profile_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_profile_id IN (OLD.profile_id, NEW.profile_id);
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM tokens WHERE profile_id IN (OLD.profile_id, NEW.profile_id); END;
+
+-- trigger identity_profiles_delete
+CREATE TRIGGER identity_profiles_delete AFTER DELETE ON profiles BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('net:' || OLD.network_id); END;
+
+-- trigger identity_profiles_insert
+CREATE TRIGGER identity_profiles_insert AFTER INSERT ON profiles BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('net:' || NEW.network_id); END;
+
+-- trigger identity_profiles_update
+CREATE TRIGGER identity_profiles_update AFTER UPDATE OF outage_budget_ms ON profiles
+			WHEN OLD.outage_budget_ms IS NOT NEW.outage_budget_ms BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES ('net:' || NEW.network_id); END;
+
+-- table identity_reductions
+CREATE TABLE identity_reductions (
+			subject_id TEXT NOT NULL,
+			group_name TEXT NOT NULL, -- empty: the whole subject; host:<n>: a host number that left a lease
+			since_ms   INTEGER NOT NULL,
+			end_ms     INTEGER NOT NULL,
+			PRIMARY KEY (subject_id, group_name)
+		) STRICT;
+
+-- index identity_reductions_end
+CREATE INDEX identity_reductions_end ON identity_reductions (end_ms);
+
+-- trigger identity_route_gateways_delete
+CREATE TRIGGER identity_route_gateways_delete AFTER DELETE ON route_gateways BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_route_gateways_insert
+CREATE TRIGGER identity_route_gateways_insert AFTER INSERT ON route_gateways BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_route_gateways_update
+CREATE TRIGGER identity_route_gateways_update AFTER UPDATE OF device_id ON route_gateways BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id), (NEW.device_id); END;
+
+-- table identity_shadow
+CREATE TABLE identity_shadow (
+			subject_id  TEXT PRIMARY KEY,
+			fields      BLOB NOT NULL, -- magrathea.raft.v1.IdentityFields, deterministic
+			lifetime_ms INTEGER NOT NULL CHECK (lifetime_ms >= 0)
+		) STRICT;
+
+-- trigger identity_tokens_delete
+CREATE TRIGGER identity_tokens_delete AFTER DELETE ON tokens BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.id); END;
+
+-- trigger identity_tokens_insert
+CREATE TRIGGER identity_tokens_insert AFTER INSERT ON tokens BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- trigger identity_tokens_update
+CREATE TRIGGER identity_tokens_update AFTER UPDATE OF kind, approval_mode, profile_id, revoked_ms, host_number,
+				proof_pubkey ON tokens
+			WHEN OLD.kind IS NOT NEW.kind OR OLD.approval_mode IS NOT NEW.approval_mode OR OLD.profile_id IS NOT NEW.profile_id
+				OR OLD.revoked_ms IS NOT NEW.revoked_ms OR OLD.host_number IS NOT NEW.host_number
+				OR OLD.proof_pubkey IS NOT NEW.proof_pubkey
+			BEGIN INSERT OR IGNORE INTO identity_dirty VALUES (NEW.id); END;
+
+-- trigger identity_unmanaged_devices_delete
+CREATE TRIGGER identity_unmanaged_devices_delete AFTER DELETE ON unmanaged_devices BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_unmanaged_devices_insert
+CREATE TRIGGER identity_unmanaged_devices_insert AFTER INSERT ON unmanaged_devices BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_user_groups_delete
+CREATE TRIGGER identity_user_groups_delete AFTER DELETE ON user_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_user_id = OLD.user_id; END;
+
+-- trigger identity_user_groups_insert
+CREATE TRIGGER identity_user_groups_insert AFTER INSERT ON user_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_user_id = NEW.user_id; END;
+
+-- trigger identity_user_groups_update
+CREATE TRIGGER identity_user_groups_update AFTER UPDATE ON user_groups BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_user_id IN (OLD.user_id, NEW.user_id); END;
+
+-- trigger identity_users_login
+CREATE TRIGGER identity_users_login AFTER UPDATE OF login ON users WHEN OLD.login IS NOT NEW.login BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT id FROM devices WHERE owner_user_id = NEW.id; END;
+
+-- trigger identity_wireguard_bridges_insert
+CREATE TRIGGER identity_wireguard_bridges_insert AFTER INSERT ON wireguard_bridges WHEN NEW.device_id IS NOT NULL
+			BEGIN INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
+
+-- trigger identity_wireguard_bridges_update
+CREATE TRIGGER identity_wireguard_bridges_update AFTER UPDATE OF device_id, deleted_ms ON wireguard_bridges
+			WHEN OLD.device_id IS NOT NEW.device_id OR (OLD.deleted_ms IS NULL) IS NOT (NEW.deleted_ms IS NULL) BEGIN
+			INSERT OR IGNORE INTO identity_dirty SELECT v FROM (SELECT OLD.device_id AS v UNION ALL SELECT NEW.device_id)
+				WHERE v IS NOT NULL; END;
+
+-- trigger identity_workload_instances_delete
+CREATE TRIGGER identity_workload_instances_delete AFTER DELETE ON workload_instances BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (OLD.device_id); END;
+
+-- trigger identity_workload_instances_insert
+CREATE TRIGGER identity_workload_instances_insert AFTER INSERT ON workload_instances BEGIN
+			INSERT OR IGNORE INTO identity_dirty VALUES (NEW.device_id); END;
 
 -- table idp_clients
 CREATE TABLE idp_clients (
@@ -670,7 +1169,7 @@ CREATE TABLE k8s_namespaces (
 			cluster_id  TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
 			namespace   TEXT NOT NULL,
 			short_names TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'services'
-				CHECK (kind IN ('services', 'routes', 'controller')), zone_names TEXT NOT NULL DEFAULT '', wildcards TEXT NOT NULL DEFAULT '', identity TEXT NOT NULL DEFAULT '',
+				CHECK (kind IN ('services', 'routes', 'controller')), zone_names TEXT NOT NULL DEFAULT '', wildcards TEXT NOT NULL DEFAULT '', identity TEXT NOT NULL DEFAULT '', identity_strict TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (cluster_id, namespace)
 		) STRICT, WITHOUT ROWID;
 
@@ -766,6 +1265,11 @@ CREATE TABLE logout_tokens (
 			PRIMARY KEY (idp_id, jti)
 		) STRICT, WITHOUT ROWID;
 
+-- view machine_identities
+CREATE VIEW machine_identities (id, network_id, kind, name, key_id, public_key, expires_ms, revoked_ms) AS
+			SELECT id, network_id, 'proposer', name, key_id, public_key, expires_ms, revoked_ms FROM proposers
+			UNION ALL SELECT id, network_id, 'gatekeeper', name, key_id, public_key, expires_ms, revoked_ms FROM gatekeepers;
+
 -- table managed_scopes
 CREATE TABLE managed_scopes (
 			network_id   TEXT NOT NULL REFERENCES networks (id),
@@ -823,7 +1327,7 @@ CREATE TABLE networks (
 			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0, backup_run_ms INTEGER NOT NULL DEFAULT 0, credential_pubkey BLOB, approval_requirements BLOB, wireguard_cidr4 TEXT NOT NULL DEFAULT '', wireguard_cidr6 TEXT NOT NULL DEFAULT '', wireguard_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
 			CHECK (wireguard_max_lifetime_ms BETWEEN 0 AND 7776000000), wireguard_peers_per_user INTEGER NOT NULL DEFAULT 3
 			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100), device_services TEXT NOT NULL DEFAULT 'off'
-			CHECK (device_services IN ('off', 'profiles', 'all')), device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0)) STRICT;
+			CHECK (device_services IN ('off', 'profiles', 'all')), device_limit INTEGER NOT NULL DEFAULT 20 CHECK (device_limit >= 0), identity_cert_from_ms INTEGER, identity_epoch_last INTEGER NOT NULL DEFAULT 0 CHECK (identity_epoch_last >= 0)) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -1014,6 +1518,11 @@ CREATE TABLE report_windows (
 			retention_ms INTEGER NOT NULL CHECK (retention_ms > 0),
 			PRIMARY KEY (network_id, day_ms, version_hash, class)
 		) STRICT;
+
+-- view restricted_devices
+CREATE VIEW restricted_devices (device_id) AS
+			SELECT id FROM devices WHERE consent_restricted_ms IS NOT NULL
+			UNION SELECT c.device_id FROM gatekeeper_causes c WHERE c.device_id NOT IN (SELECT device_id FROM device_exempt);
 
 -- table revisions
 CREATE TABLE revisions (
@@ -1220,7 +1729,8 @@ CREATE TABLE service_offers (
 			max         INTEGER NOT NULL CHECK (max BETWEEN 1 AND 100),
 			lifetime_ms INTEGER NOT NULL CHECK (lifetime_ms >= 0),
 			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
-			zone_names  TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)),
+			zone_names  TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)), identity_strict INTEGER NOT NULL DEFAULT 0
+			CHECK (identity_strict IN (0, 1)),
 			PRIMARY KEY (network_id, target_kind, target_id),
 			CHECK (target_kind = 'group' OR own = 0),
 			CHECK (target_kind = 'profile' OR (zone_names = '' AND lifetime_ms > 0))
@@ -1245,7 +1755,7 @@ CREATE TABLE services (
 			state      TEXT NOT NULL CHECK (state IN ('pending', 'active', 'stopped', 'removed')),
 			created_ms INTEGER NOT NULL,
 			end_ms     INTEGER NOT NULL DEFAULT 0,
-			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0), pending_names TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)),
+			removed_ms INTEGER, lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0), pending_names TEXT NOT NULL DEFAULT '', identity INTEGER NOT NULL DEFAULT 0 CHECK (identity IN (0, 1)), identity_strict INTEGER NOT NULL DEFAULT 0 CHECK (identity_strict IN (0, 1)),
 			CHECK ((state = 'removed') = (removed_ms IS NOT NULL))
 		) STRICT;
 
@@ -1484,7 +1994,8 @@ CREATE TABLE workload_classes (
 			k8s_service_account     TEXT NOT NULL DEFAULT '',
 			k8s_service_account_uid TEXT NOT NULL DEFAULT '',
 			created_ms              INTEGER NOT NULL,
-			updated_ms              INTEGER NOT NULL,
+			updated_ms              INTEGER NOT NULL, identity_strict INTEGER NOT NULL DEFAULT 0
+			CHECK (identity_strict IN (0, 1)),
 			UNIQUE (network_id, name),
 			CHECK ((k8s_cluster_id IS NULL) = (k8s_namespace = '') AND (k8s_namespace = '') = (k8s_service_account = '')
 				AND (k8s_service_account = '') = (k8s_service_account_uid = ''))

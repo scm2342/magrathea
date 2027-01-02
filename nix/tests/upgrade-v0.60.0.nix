@@ -1,16 +1,19 @@
-# The upgrade of a v0.59.0 network to the current release (plans/14, plan 23). The hosts start with the binary and
-# the NixOS module of the tag v0.59.0 (the flake input magrathea-v0_59_0) and switch to the current ones (a
+# The upgrade of a v0.60.0 network to the current release (plans/14, plan 23). The hosts start with the binary and
+# the NixOS module of the tag v0.60.0 (the flake input magrathea-v0_60_0) and switch to the current ones (a
 # specialisation that replaces the module and the package, as `nixos-rebuild switch`). The order of plan 23: the
 # server node first, then the devices. Between the steps, old agents and the old CLI operate with the new server
-# node, and the new agent operates with the state of v0.59.0: the data formats (internal/store, proto/, the
+# node, and the new agent operates with the state of v0.60.0: the data formats (internal/store, proto/, the
 # FSM) and the feature ratchet.
-# Plan 66 step (h): a Kubernetes cluster (k3s) with the chart and the image of v0.59.0 and two published Services. The
-# old proxies operate with the new server node and renew after the gate k8s/identity; the proxies of v0.59.0 have
+# Plan 66 step (h): a Kubernetes cluster (k3s) with the chart and the image of v0.60.0 and two published Services. The
+# old proxies operate with the new server node and renew after the gate k8s/identity; the proxies of v0.60.0 have
 # the capability, so the identity of the caller is active with them and the old proxy writes the signed header. After
 # the update of the chart and the image, the new proxy keeps the identity active and writes the signed header too.
 # Plan 71 §8: a service of the device web with a backend on a unix socket (with the identity of the caller), one on TCP
-# and one on TCP with the signed identity (from v0.59.0). All continue after the switch of the server node and of the
+# and one on TCP with the signed identity (from v0.60.0). All continue after the switch of the server node and of the
 # device; then the plain TCP port gets the signed identity too.
+# Plan 77 §4.5: the network of v0.60.0 is in the warm-up of the mode certificate, so each identity of the caller has the
+# mode table. The end of the warm-up does not move with the upgrade. The mode certificate itself is not in this test:
+# the VM tests device-services, k8s-services and signed-identity have it.
 {
   magratheaModule,
   magrathea,
@@ -58,7 +61,7 @@ let
     };
 in
 {
-  name = "upgrade-v0.59.0";
+  name = "upgrade-v0.60.0";
 
   nodes = {
     n1 =
@@ -206,6 +209,12 @@ in
         laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{app_ip}:8444/ | grep -q 'tcp proxy'", timeout=240)
         show("web services", web.succeed("magrathea services list"))
 
+    def warm_up(out):
+        # The end of the warm-up in the text of an identity in the mode table.
+        found = re.search(r"on \(active; mode table: waits for the warm-up until (\d{4}-[^)]+)\)", out)
+        assert found is not None, out
+        return found.group(1)
+
     APP_RULE = "allow from user:alice to group:share-app tcp/443,8443,8444\\n"
 
     n1_ip = ip_of(n1)
@@ -222,7 +231,7 @@ in
         laptop.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
 
     try:
-        with subtest("v0.59.0: a network with the owner's laptop and web"):
+        with subtest("v0.60.0: a network with the owner's laptop and web"):
             show("n1 version (old)", version(n1))
             n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
                        f"-endpoint {n1_ip} -cidr4 10.87.0.0/16 -no-offline-root")
@@ -256,7 +265,7 @@ in
             laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy"))
             laptop.wait_until_succeeds(f"ping -c 1 -W 2 {web_ip}", timeout=120)
 
-        with subtest("v0.59.0: a service of web with a backend on a unix socket, a plain and a signed one on TCP"):
+        with subtest("v0.60.0: a service of web with a backend on a unix socket, a plain and a signed one on TCP"):
             login(step_up=True)
             alice("admin -yes group create share-app")
             laptop.succeed(as_alice("printf 'allow from user:alice to device:web icmp\\n" + APP_RULE + "' > policy.mgpolicy"))
@@ -277,8 +286,10 @@ in
             assert found is not None
             app_ip = found.group(1)
             service_answers()
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes service list") +
+                                       " | grep -q 'mode table: waits for the warm-up until '", timeout=300)
 
-        with subtest("v0.59.0: a Kubernetes cluster with the chart and the image of v0.59.0, two published Services"):
+        with subtest("v0.60.0: a Kubernetes cluster with the chart and the image of v0.60.0, two published Services"):
             k3s.wait_for_unit("k3s.service")
             k3s.wait_until_succeeds(KUBE + "k3s kubectl get nodes | grep -q ' Ready'", timeout=300)
             issuer = json.loads(kubectl("get --raw /.well-known/openid-configuration"))["issuer"]
@@ -336,6 +347,8 @@ in
             assert out[24:32] == "2111000c", out[:64]
 
         with subtest("the server node switches first: old agents and the old CLI operate with it"):
+            warm_up_end = warm_up(alice("admin -yes service list"))
+            show("the end of the warm-up (old)", warm_up_end)
             switch(n1, ["magrathea-signer", "magrathea-server", "magrathea-server-nebula"])
             n1.wait_for_unit("magrathea-server.service")
             n1.wait_for_open_port(4242)
@@ -350,8 +363,11 @@ in
             new_generation(web, before)
             show("web status (old agent, new node)", web.succeed("magrathea status"))
             service_answers()
+            out = alice("admin -yes service list")
+            show("service list (old CLI, new node)", out)
+            assert warm_up(out) == warm_up_end, out  # the upgrade does not start the warm-up again
 
-        with subtest("ADR-0100: the node continues with the encrypted key files of v0.59.0; its Nebula starts with them"):
+        with subtest("ADR-0100: the node continues with the encrypted key files of v0.60.0; its Nebula starts with them"):
             D = "/var/lib/magrathea-server"
             n1.wait_until_succeeds(f"test -s {D}/keys/nebula.key.enc && ! test -e {D}/keys/nebula.key", timeout=180)
             show("n1 keys", n1.succeed(f"ls -la {D} {D}/keys"))
@@ -364,7 +380,7 @@ in
             n1.succeed("systemctl restart magrathea-server-nebula")
             n1.wait_for_unit("magrathea-server-nebula.service")
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=180)
-            # In place of a reboot (a reboot of the test VM boots the system of v0.59.0 again: the specialisation is
+            # In place of a reboot (a reboot of the test VM boots the system of v0.60.0 again: the specialisation is
             # not its boot entry): all units of the node stop, /run goes, and the path units start them again.
             n1.succeed("systemctl stop magrathea-server.path magrathea-server-nebula.path magrathea-signer.path "
                        "magrathea-server-wgbridge.path magrathea-server magrathea-server-nebula magrathea-signer "
@@ -378,7 +394,7 @@ in
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=180)
             laptop.wait_until_succeeds(f"ping -c 1 -W 2 {web_ip}", timeout=180)
 
-        with subtest("the devices switch: the new agent continues with the state of v0.59.0"):
+        with subtest("the devices switch: the new agent continues with the state of v0.60.0"):
             switch(web, ["magrathea-nebula", "magrathea-agent"])
             switch(laptop, ["magrathea-nebula", "magrathea-agent"])
             for m in (web, laptop):
@@ -400,7 +416,7 @@ in
             state = json.loads(web.succeed("cat /var/lib/magrathea/agent.json"))
             show("web agent state", json.dumps(state, indent=2))
 
-        with subtest("plan 71: the service of v0.59.0 continues, also its signed port; then the plain port gets the identity"):
+        with subtest("plan 71: the service of v0.60.0 continues, also its signed port; then the plain port gets the identity"):
             exe = web.succeed("readlink /proc/$(systemctl show -p MainPID --value magrathea-services)/exe").strip()
             assert exe.startswith("${magrathea}/"), exe
             service_answers()
@@ -412,14 +428,16 @@ in
             laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{app_ip}:443/ | grep -q 'login.:.alice'", timeout=120)
 
         with subtest("the old proxies with the new server node: the identity is active; renewals; the signed header"):
-            # The gate k8s/identity: one node, and it has the new release. The proxies of v0.59.0 have the
-            # capability of the identity, so the identity is active with them. They do not know the mode certificate
-            # (plan 77): the server node sends them the table of the callers.
+            # The gate k8s/identity: one node, and it has the new release. The proxies of v0.60.0 have the
+            # capability of the identity, so the identity is active with them. They know the mode certificate
+            # (plan 77), but the network is in the warm-up: the server node sends them the table of the callers.
             out = alice("admin -yes k8s cluster put -name prod -namespace 'apps:::identity=id'")
             show("cluster put identity", out)
             laptop.wait_until_succeeds(as_alice("magrathea admin k8s service show prod apps/id") +
-                                       " | grep -q 'Identity: *on (active; mode table: waits for '", timeout=600)
-            show("service show (old proxy)", alice("admin k8s service show prod apps/id"))
+                                       " | grep -q 'Identity: *on (active; mode table: waits for the warm-up until '", timeout=600)
+            out = alice("admin k8s service show prod apps/id")
+            show("service show (old proxy)", out)
+            assert warm_up(out) == warm_up_end, out
             # The old proxies renew with the new server node, and their Services answer.
             for name in ("web", "id"):
                 count = issued(f"{name}.apps.prod")
@@ -442,9 +460,17 @@ in
                         "-f /tmp/new-image.json")
             k3s.wait_until_succeeds(KUBE + "k3s kubectl -n magrathea-system rollout status deployment/magrathea-k8s "
                                     "--timeout=10s", timeout=300)
+            # The operator replaces the pods of the two proxies: the checks below are for the new image, not the old pods.
+            k3s.wait_until_succeeds(
+                "test \"$(" + KUBE + "k3s kubectl -n magrathea-system get pods -l app.kubernetes.io/name=magrathea-proxy "
+                "-o jsonpath='{range .items[*]}{.spec.containers[0].image} {.status.containerStatuses[0].ready}{\"\\n\"}{end}' "
+                "| sort | uniq -c | xargs)\" = '2 ${k8sImage.imageName}:${k8sImage.imageTag} true'", timeout=300)
+            show("the pods of the new proxies", kubectl("-n magrathea-system get pods -o wide"))
             laptop.wait_until_succeeds(as_alice("magrathea admin k8s service show prod apps/id") +
-                                       " | grep -q 'Identity: *on (active; mode '", timeout=600)
-            show("service show (new proxy)", alice("admin k8s service show prod apps/id"))
+                                       " | grep -q 'Identity: *on (active; mode table: waits for the warm-up until '", timeout=600)
+            out = alice("admin k8s service show prod apps/id")
+            show("service show (new proxy)", out)
+            assert warm_up(out) == warm_up_end, out
             k3s.wait_until_succeeds(KUBE + "k3s kubectl -n apps get svc id -o "
                                     "jsonpath='{.status.conditions[?(@.type==\"Identity\")].reason}' | grep -qx Active",
                                     timeout=600)
@@ -469,7 +495,7 @@ in
             node_fp = n1.succeed("grep -o '\"network_fingerprint\": *\"[0-9a-f]*' "
                                  "/var/lib/magrathea-server/node.json | grep -o '[0-9a-f]*$'").strip()
             assert pinned and pinned == node_fp, (pinned, node_fp)
-            # A v0.59.0 network has the credential nodes in the manifest from its start (server/init.go).
+            # A v0.60.0 network has the credential nodes in the manifest from its start (server/init.go).
             out = laptop.succeed(as_alice("magrathea admin -yes node list"))
             show("node list", out)
             assert "no credential nodes" not in out, out
