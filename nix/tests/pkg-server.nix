@@ -112,9 +112,11 @@
             guest_succeed(host, "systemctl is-active magrathea-signer magrathea-server-nebula")
             guest_succeed(host, "test -f /var/lib/magrathea-signer/wrapping-key.cred")
             if ${if selinux then "True" else "False"}:
-                rc, out = guest_execute(host, "ausearch -m AVC -ts boot 2>&1 || true")
+                # Without a terminal, ausearch reads the log from stdin and waits: </dev/null and --input-logs. An empty
+                # output is not a pass: ausearch says "<no matches>" when there is no denial.
+                rc, out = guest_execute(host, "timeout 60 ausearch --input-logs -m AVC -ts boot </dev/null 2>&1 || true")
                 print(out)
-                assert "denied" not in out, out
+                assert "denied" not in out and out.strip() != "", out
 
         with subtest("a device joins through the node host"):
             data = guest_succeed(host, "base64 -w0 /var/lib/magrathea-server/owner.mgjoin").strip()

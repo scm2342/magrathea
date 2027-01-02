@@ -71,9 +71,10 @@
             guest_succeed(host, "for i in $(seq 60); do code=$(" + ready + "); [ \"$code\" = 200 ] && exit 0; "
                                 "sleep 1; done; exit 1")
             guest_succeed(host, "ps -o user:32= -C magrathea | grep -q magrathea-edge")
-            rc, out = guest_execute(host, "timeout 60 ausearch -m AVC -ts boot </dev/null 2>&1 || true")
+            # As in pkg-server.nix: --input-logs (else ausearch reads stdin), and an empty output is not a pass.
+            rc, out = guest_execute(host, "timeout 60 ausearch --input-logs -m AVC -ts boot </dev/null 2>&1 || true")
             print(out)
-            assert "denied" not in out, out
+            assert "denied" not in out and out.strip() != "", out
 
         with subtest("an update of both packages restarts the edge"):
             before = guest_succeed(host, "systemctl show -p MainPID --value magrathea-edge").strip()
